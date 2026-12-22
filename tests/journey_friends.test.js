@@ -379,7 +379,7 @@ for (const [name, how] of [
     await env.pass(AWAY + 1);
     assert.deepEqual(env.size(), { searches: 0, battles: 0 });
     assert.equal(last(b, 'search').state, 'stopped');
-    assert.deepEqual(last(b, 'friend.news'), { type: 'friend.news', what: 'fell', name: 'Marten' });
+    assert.deepEqual(last(b, 'friend.news'), { type: 'friend.news', what: 'fell', name: 'Marten', battle: last(b, 'found').battle });
     assert.ok((await env.friends(b))[0].challenge, 'still open');
     await env.pass(60);
     assert.deepEqual([count(b, 'found'), count(b, 'full')], [1, 0]);
@@ -467,13 +467,82 @@ test('a phone that does not load ends it: no battle, the challenge open', async 
 });
 
 test('a player whose connection dropped hears that the battle did not start when it is back', async (t) => {
-  const { env, a } = await foundBattle(t);
+  const { env, a, battle } = await foundBattle(t);
   await env.drop(a);
   await env.pass(AWAY + 1);
   const c = { got: [], name: 'Marten', address: a.address };
   await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf('Marten') });
   for (const front of [true, false, true]) await env.ask(c, 'app.front', { front });
-  assert.deepEqual(c.got.filter((m) => m.type === 'friend.news'), [{ type: 'friend.news', what: 'fell', name: 'Raven' }], 'once');
+  assert.deepEqual(c.got.filter((m) => m.type === 'friend.news'), [{ type: 'friend.news', what: 'fell', name: 'Raven', battle }], 'once');
+});
+
+test('the news on a socket that was dead comes again on the next connection, and not on one that lives', async (t) => {
+  const { env, a, b, battle } = await foundBattle(t);
+  await env.pass(DIRECT_GRACE + 1);
+  assert.deepEqual([count(a, 'friend.news'), count(b, 'friend.news')], [1, 1]);
+  await env.ask(b, 'app.front', { front: true });
+  assert.equal(count(b, 'friend.news'), 1, 'heard already');
+  const c = { got: [], name: 'Marten', address: a.address }; // a never closed
+  await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf('Marten') });
+  await env.ask(c, 'app.front', { front: true });
+  assert.deepEqual(last(c, 'friend.news'), { type: 'friend.news', what: 'fell', name: 'Raven', battle });
+});
+
+test('a phone that locks during the countdown gets no battle; back in time, it is counted again', async (t) => {
+  const { env, a, b, battle } = await foundBattle(t);
+  for (const c of [a, b]) await env.ask(c, 'battle.ready', { battle });
+  await env.pass(1);
+  assert.equal(count(a, 'countdown'), 1);
+  await env.ask(a, 'app.front', { front: false });
+  await env.pass(COUNTDOWN_MS / 1000 + 1);
+  assert.deepEqual([count(a, 'full'), count(b, 'full')], [0, 0]);
+  await env.ask(a, 'app.front', { front: true });
+  await env.pass(COUNTDOWN_MS / 1000 + 0.5);
+  assert.deepEqual([count(a, 'countdown'), count(a, 'full'), count(b, 'full')], [2, 1, 1]);
+});
+
+test('no removing a friend from a battle with that friend', async (t) => {
+  const { env, a, b } = await foundBattle(t);
+  assert.equal((await env.ask(a, 'friend.remove', { friend: b.id })).error, 'in-battle');
+  assert.equal((await env.friends(a)).length, 1);
+});
+
+test('the lists do not wait for each other, and a removal meanwhile comes after the list', async (t) => {
+  const env = await setup(t);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  await env.pair(a, b);
+  const real = env.db.query;
+  let under = 0, most = 0, read, release;
+  const reading = new Promise((r) => { read = r; }), gate = new Promise((r) => { release = r; });
+  env.db.query = async (text, values) => {
+    const out = await real(text, values);
+    if (text.includes('ORDER BY p.name_key')) { most = Math.max(most, ++under); if (under === 2) read(); await gate; under--; } // read, and the answer slow to arrive
+    return out;
+  };
+  const say = (c, id, what, args = {}) => env.journey.take(c, JSON.stringify({ type: 'ask', id, do: what, ...args }), c.address);
+  say(a, 900, 'friends.get'); say(b, 901, 'friends.get');
+  await reading;
+  say(b, 902, 'friend.remove', { friend: a.id });
+  for (let i = 0; i < 200 && (await real('SELECT 1 FROM friends', [])).length; i++) await new Promise((r) => setTimeout(r, 5));
+  release();
+  await env.journey.settled();
+  assert.equal(most, 2);
+  assert.deepEqual(a.got.map((m) => m.type), ['answer', 'friend']);
+  assert.deepEqual([a.got[0].friends.length, a.got[1].gone], [1, b.id]);
+});
+
+test('Not now that cannot be read changes nothing: the challenge stays and can be answered again', async (t) => {
+  const env = await setup(t);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  await env.pair(a, b);
+  await env.ask(a, 'challenge.send', { friend: b.id });
+  const { read } = env.players;
+  env.players.read = () => Promise.reject(new Error('gone'));
+  assert.ok((await env.ask(b, 'challenge.answer', { friend: a.id, yes: false })).error);
+  env.players.read = read;
+  assert.equal((await env.friends(b))[0].challenge.state, 'ask');
+  assert.equal((await env.ask(b, 'challenge.answer', { friend: a.id, yes: false })).ok, true);
+  assert.equal(last(a, 'friend.news').what, 'no');
 });
 
 test('a reading that fails after the yes was kept: it stands as said, and the other one is asked', async (t) => {

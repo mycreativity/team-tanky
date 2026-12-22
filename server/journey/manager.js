@@ -18,7 +18,7 @@
 //     empty one first, as many as the line needs (two who will meet need one): a defeat, reason 'left', for each of them.
 // Found. battle.ready from both, or GRACE after found, starts the countdown for both. Until then search.stop ends it: the other one
 //   searches on with the time it had. Somebody who is gone and not back at the end of GRACE does not get into the battle either.
-// Countdown: nobody can stop it. At zero both are seated (also one who just dropped) and the first full state starts them together.
+// Countdown: nobody can stop it. At zero both are seated (also one who just dropped; not in a battle of two friends, see there) and the first full state starts them together.
 // Running. A seat stays the player's until the battle ends; the battle goes on without its players (no RULES.abandonTime). A hello whose
 //   `resume.match` is the battle (the id of `found` is also the match's id) is seated at once; any other hears of it in its welcome
 //   (Running) and asks battle.back. A new connection of a player in 'found' or 'countdown' gets `found` (and `countdown`) after
@@ -42,7 +42,8 @@
 // (both seats, onlookers, a reconnect) carries the same `looks`.
 // Two friends (#393, friends.js): direct() makes a battle of theirs without a search. From `found` on it is any other one, but until the countdown
 //   both must be there (`friends.here`), and the countdown only comes when both have loaded and both phones in it show the app at that moment
-//   (`friends.front`): a locked one never gets into a battle. Not within DIRECT_GRACE: it falls through. Nobody searches on then: both hear 'stopped'.
+//   (`friends.front`): a locked one never gets into a battle, also not at zero: then it is
+//   held as before the countdown, which comes again. Not within DIRECT_GRACE: it falls through. Nobody searches on then: both hear 'stopped'.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -236,7 +237,7 @@ export function createManager({
       tell(again);
     }
     for (const s of humans(b)) friends.moved(s.player);
-    if (b.direct && !stopping) friends.fell(b.seats, leaver);
+    if (b.direct && !stopping) friends.fell(b.seats, leaver, b.id);
   }
 
   // --- rooms ---
@@ -425,7 +426,10 @@ export function createManager({
           b.zeroAt = t + COUNTDOWN_MS / 1000;
           for (const s of humans(b)) for (const conn of s.conns) send(conn, { type: 'countdown', battle: b.id, ms: COUNTDOWN_MS });
         } else if (late) undo(b);
-      } else if (b.stage === 'countdown' && t >= b.zeroAt - 1e-6) start(b);
+      } else if (b.stage === 'countdown' && t >= b.zeroAt - 1e-6) {
+        if (b.direct && !humans(b).every((s) => friends.front(s.player, s.conns))) b.stage = 'found'; // locked or gone in these seconds: held again, and counted again when it is back
+        else start(b);
+      }
     }
     match();
     const again = unsaved.filter((u) => t - u.at >= SAVE_AGAIN);

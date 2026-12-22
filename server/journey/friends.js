@@ -33,10 +33,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   const since = new Map(); // player -> when its last connection in front went; gone after AWAY
   const shown = new Map(); // player -> the state its friends know
   const yeses = new Map(); // `player|friend` -> {player, friend, at, c}
-  const missed = new Map(); // player -> {news, at}: that its battle fell through while it had no connection
+  const missed = new Map(); // player -> {news, at, told}: that its battle fell through, for a connection not in `told`
   let line = Promise.resolve(); // the pushes, in order
+  const lists = new Set(); // the friends.get answers on their way: a push that comes later waits for them, they not for each other
 
-  const later = (what, fn) => { line = track(line.then(fn).catch((err) => log(`friends: ${what}: ${err.message}`))); };
+  const later = (what, fn) => { line = track(Promise.all([line, ...lists]).then(fn).catch((err) => log(`friends: ${what}: ${err.message}`))); };
   const key = (player, friend) => `${player}|${friend}`;
   const frontOf = (player) => [...(pages.get(player) ?? [])].filter(([, front]) => front).map(([c]) => c);
   const here = (player) => frontOf(player).length > 0 || (since.has(player) && now() - since.get(player) < AWAY);
@@ -91,7 +92,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     pages.get(c.id).set(c, on);
     count(c.id, was);
     const m = on && missed.get(c.id);
-    if (m) { missed.delete(c.id); if (now() - m.at < YES) send(c.conn, m.news); }
+    if (m) { missed.delete(c.id); if (now() - m.at < YES && !m.told.has(c)) send(c.conn, m.news); }
     if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${err.message}`)));
   }
   function gone(player) {
@@ -145,7 +146,9 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
 
     async 'friends.get'(c) { // in line with the pushes: none that is newer comes before it
       const list = line.then(async () => (await db.query(`${ROWS} WHERE f.player = $2 ORDER BY p.name_key`, [dayAgo(), c.id])).map(view));
-      line = list.catch(() => {});
+      const sent = list.catch(() => {}).then(() => new Promise((r) => { setImmediate(r); })); // the answer itself goes out a few turns later
+      lists.add(sent);
+      sent.then(() => lists.delete(sent));
       return { friends: await list };
     },
 
@@ -180,6 +183,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
 
     async 'friend.remove'(c, { friend }, { allowed }) {
       if (!allowed(c, 'write')) return { error: 'rate' };
+      if (manager().together(c.id, friend)) return { error: 'in-battle' };
       noYes(c.id, friend);
       const were = await db.transaction(async () => {
         const gone = await db.query('DELETE FROM friends WHERE (player = $1 AND friend = $2) OR (player = $2 AND friend = $1) RETURNING player', [c.id, friend]);
@@ -205,10 +209,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
       if (manager().together(c.id, friend)) return { error: 'in-battle' };
       // Before the wait and after it: a Play now of the other one meanwhile finds no yes here, and its own goes with the challenge.
       noYes(c.id, friend);
+      const me = await players.read(c.id); // first: when it fails, nothing has gone yet
       const [was] = await db.transaction(() => db.query('DELETE FROM challenges WHERE a = least($1::text, $2::text) AND b = greatest($1::text, $2::text) RETURNING yes_by, yes_at', [c.id, friend]));
       noYes(c.id, friend);
       if (!was || was.yes_at <= dayAgo()) return { error: 'over' };
-      if (was.yes_by !== c.id) { const me = await players.read(c.id); tell(friend, { type: 'friend.news', what: 'no', name: me.name }); }
+      if (was.yes_by !== c.id) tell(friend, { type: 'friend.news', what: 'no', name: me.name });
       return { after: () => showPair(c.id, friend) };
     },
   };
@@ -241,11 +246,12 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     // From the manager: `player` went into a battle or out of one; a battle of two friends began; it did not begin (`leaver` or null left it).
     moved(player) { if (manager().inBattle(player)) takeBack(player); showState(player); },
     began([a, b]) { later('a challenge that is over', async () => { await db.query('DELETE FROM challenges WHERE a = least($1::text, $2::text) AND b = greatest($1::text, $2::text)', [a.player, b.player]); showPair(a.player, b.player); }); },
-    fell(seats, leaver) {
+    fell(seats, leaver, battle) {
       seats.forEach((s, i) => {
         if (s.player === leaver) return;
-        const news = { type: 'friend.news', what: 'fell', name: seats[1 - i].me.name };
-        if (pages.has(s.player)) tell(s.player, news); else missed.set(s.player, { news, at: now() });
+        const news = { type: 'friend.news', what: 'fell', name: seats[1 - i].me.name, battle };
+        tell(s.player, news);
+        missed.set(s.player, { news, at: now(), told: new Set(pages.get(s.player)?.keys()) }); // also when it was told: that socket may be dead. The page takes one per battle
       });
       showPair(seats[0].player, seats[1].player);
     },

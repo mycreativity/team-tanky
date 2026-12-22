@@ -70,7 +70,8 @@
 //                                         `state`: 'battle' (`found` comes, before or after the answer) | 'asked' (the other one is asked now) |
 //                                         'busy' (in a battle, asked after it) | 'told' (not there: hears it later)
 //   {type: 'friend', friend: Friend} | {type: 'friend', gone: id}
-//   {type: 'friend.news', what: 'no' | 'fell', name}     said Not now; the battle did not start (the challenge stays open)
+//   {type: 'friend.news', what: 'no' | 'fell', name, battle?}     said Not now; the battle did not start (the challenge stays open): `battle`, its id, may
+//                                                         come once more on a next connection, for a socket that was dead
 // Friend {id, name, rank, state: 'hangar'|'battle'|'away', seen: seconds ago, challenge: null | {state: 'ask'|'waiting', first, now, ago}}
 //        'ask': this player is to answer; 'waiting': the other one. first: the other one began it. now: the last yes still counts, so an answer
 //        starts the battle at once. ago: seconds since that yes
