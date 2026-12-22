@@ -104,7 +104,7 @@ export const ADVICE = Object.freeze({
   },
   bomber: { // the Condor (#375; wiki Spec-2026-12-22-condor-design), written for it in the same voice
     plus: 'One big blast that destroys what stands together.',
-    minus: 'One drone at a time; the next costs {bomber.droneCost|money} at your HQ.',
+    minus: 'One drone at a time; the next costs {bomber.droneCost|money} and takes {bomber.loadTime} s.',
     how: 'Aim at a group or a turret that stands still, {bomber.reachMin} to {bomber.reachMax} m away. Pull sideways to bend the route round air defence.',
     good: 'A Hare in front, to see where they stand.',
     watch: 'It hurts your own units too. Moving units drive clear. Hares, Geckos and a Mantis shoot it down. A loaded truck explodes when it is hit.',

@@ -1,8 +1,8 @@
 // The Condor's orders on the screen (issue #375; design J08l to J08q): the button, the choice of truck, the taps, the bend, when it disarms, the mark on the target
-// also after a reconnect, and the truck's own bar. Without a browser: the page's screen is a flat one, 4 px a metre.
+// also after a reconnect, and buying the next drone. Without a browser: the page's screen is a flat one, 4 px a metre.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SENT_S, barTruck, createCondor, keepBend, truckBarInto } from '../src/ui/condor.js';
+import { SENT_S, createCondor, emptyTruck, keepBend } from '../src/ui/condor.js';
 import { RULES } from '../src/sim/rules.js';
 import { routeLength } from '../src/sim/bomber.js';
 import { createTank } from '../src/sim/drive.js';
@@ -20,17 +20,17 @@ const PX = 4;
 const env = { project(x, y, z, out) { out.x = x * PX; out.y = z * PX; return true; }, ground: (x, y) => ({ x: x / PX, z: y / PX }) };
 
 /** The model on a column that records what it says; `tap(x, z)` a tap on the ground there. */
-function page(units, { seen = () => true, answer = { ok: true } } = {}) {
-  const log = { said: [], sent: [], cues: [], red: [], hushed: 0, notes: [] };
+function page(units, { seen = () => true, answer = { ok: true }, front, money = 1e6 } = {}) {
+  const log = { said: [], sent: [], loads: [], undone: 0, cues: [], red: [], hushed: 0, notes: [] };
   let t = 0, armed = false, shown = false;
-  const c = createCondor({ level: null, visible: seen, launch: (o) => { log.sent.push(o); return answer; }, cue: (n) => log.cues.push(n), notice: (s) => { log.said.push(s); log.notes.push(s); }, refusedAt: (p) => log.red.push(p), now: () => t });
+  const c = createCondor({ level: null, visible: seen, launch: (o) => { log.sent.push(o); return answer; }, load: (id) => { log.loads.push(id); return answer; }, front, cue: (n) => log.cues.push(n), notice: (s) => { log.said.push(s); log.notes.push(s); }, refusedAt: (p) => log.red.push(p), now: () => t });
   const set = (on) => { if (on !== armed) { armed = on; c.strike.onArm(on); } };
-  c.strikes = { say: (id, s) => { if (!s) log.hushed++; if (!shown || !s) return false; log.said.push(s); return true; }, disarm: () => set(false) };
+  c.strikes = { say: (id, s) => { if (!s) log.hushed++; if (!shown || !s) return false; log.said.push(s); return true; }, disarm: () => set(false), bought: () => { log.undone++; } };
   c.env = env;
   const p = {
-    c, log, units, drones: [], side: 0,
+    c, log, units, money, drones: [], side: 0,
     get armed() { return armed; },
-    frame(dt = 1 / 60) { t += dt; c.frame(p.units, p.side, p.drones); const b = c.button; shown = !!b; if (!b) set(false); c.look.rev; },
+    frame(dt = 1 / 60) { t += dt; c.frame(p.units, p.side, p.drones); const b = c.button(p.money); shown = !!b; if (!b || b.price !== undefined || b.seconds !== undefined) set(false); c.look.rev; },
     arm() { set(true); p.frame(); },
     tap(x, z, all = p.units) { c.strike.tap({ x: x * PX, y: z * PX, units: all, side: 0, screenOf: (u) => ({ x: u.x * PX, y: u.z * PX, r: 10 }), ground: { x, z } }); p.frame(); },
   };
@@ -38,20 +38,56 @@ function page(units, { seen = () => true, answer = { ok: true } } = {}) {
   return p;
 }
 
-test('the button: a loaded truck, also driving; the number from two on; gone when launched, lost or empty', () => {
-  const p = page([]);
-  assert.equal(p.c.button, null);
-  p.units = [truck(1, 0, 0, { path: [{ x: 9, z: 0 }], speed: 5 })];
-  p.frame();
-  assert.deepEqual({ ...p.c.button }, { count: undefined });
-  p.units.push(truck(2, 10, 0), truck(3, 20, 0, { side: 1 }), truck(4, 0, 9, { aboard: 0 }));
-  p.frame();
-  assert.equal(p.c.button.count, 2);
-  p.units[0].hp = 0; p.units[1].aboard = 0;
-  p.frame();
-  assert.equal(p.c.button, null);
-  p.units = [truck(1, 0, 0)]; p.side = null; p.frame();
-  assert.equal(p.c.button, null, 'none for an onlooker or after the end');
+const PRICE = RULES.bomber.droneCost, LOAD = RULES.bomber.loadTime;
+/** What the button shows, without what it does not. */
+const shows = (p) => { const b = p.c.button(p.money); return b && Object.fromEntries(Object.entries(b).filter(([k, v]) => v !== undefined && v !== false && k !== 'total')); };
+
+test('the button, one truck: ready, also driving; empty with the price, red without the money; loading; gone with the truck', () => {
+  const p = page([]), t = truck(1, 0, 0, { path: [{ x: 9, z: 0 }], speed: 5 });
+  assert.equal(shows(p), null);
+  p.units = [t, truck(3, 20, 0, { side: 1 })]; p.frame();
+  assert.deepEqual(shows(p), { loads: 0 });
+  t.aboard = 0;
+  assert.deepEqual(shows(p), { price: PRICE, loads: 0 });
+  p.money = PRICE - 1;
+  assert.deepEqual(shows(p), { price: PRICE, short: true, loads: 0 });
+  t.load = 7.5;
+  assert.deepEqual(shows(p), { seconds: 7.5, loads: 1 });
+  assert.equal(p.c.button(0).total, LOAD);
+  t.hp = 0;
+  assert.equal(shows(p), null);
+  t.hp = 100; p.side = null; p.frame();
+  assert.equal(shows(p), null, 'none for an onlooker or after the end');
+});
+
+test('the button, two trucks: the number loaded while one is; both empty the price; one loading the bar, and a tap buys for the other; both loading the first', () => {
+  const a = truck(1, 0, 0), b = truck(2, 10, 0), p = page([a, b]);
+  assert.deepEqual(shows(p), { count: 2, loads: 0 });
+  a.aboard = 0;
+  assert.deepEqual(shows(p), { count: 1, loads: 0 });
+  a.load = 9;
+  assert.deepEqual(shows(p), { count: 1, loads: 1 }, 'the loaded one fires');
+  b.aboard = 0; a.load = 0;
+  assert.deepEqual(shows(p), { price: PRICE, loads: 0 });
+  b.load = 20;
+  assert.deepEqual(shows(p), { price: PRICE, seconds: 20, more: true, loads: 1 });
+  a.load = 12;
+  assert.deepEqual(shows(p), { seconds: 12, loads: 2 });
+});
+
+test('a buy: for the empty truck nearest to the enemy\'s base, none that is loaded, loads or is lost; a refusal is said beside the button', () => {
+  const units = [truck(1, 0, 0, { aboard: 0 }), truck(2, 50, 0, { aboard: 0 }), truck(3, 90, 0), truck(4, 80, 0, { aboard: 0, load: 3 }), truck(5, 85, 0, { aboard: 0, hp: 0 }), truck(6, 95, 0, { aboard: 0, side: 1 })];
+  assert.equal(emptyTruck(units, 0, { x: 100, z: 0 }).id, 2);
+  assert.equal(emptyTruck(units, 0).id, 1, 'without a base the first');
+  assert.equal(emptyTruck([units[2]], 0), null);
+  const p = page([truck(1, 0, 0, { aboard: 0 }), truck(2, 50, 0, { aboard: 0 })], { front: () => ({ x: 100, z: 0 }) });
+  assert.equal(p.c.strike.buy(), true);
+  assert.deepEqual(p.log.loads, [2]);
+  p.c.notLoaded('money');
+  assert.deepEqual([p.log.undone, p.log.said], [1, ['Not enough money']]);
+  const q = page([truck(1, 0, 0, { aboard: 0 })], { answer: { ok: false, reason: 'offline' } });
+  assert.equal(q.c.strike.buy(), false);
+  assert.deepEqual(q.log.said, ['Not connected']);
 });
 
 test('armed: a ring round each loaded truck; the nearest one that reaches the place goes and only its ring stays', () => {
@@ -198,7 +234,7 @@ test('a good tap takes the refusal away; the last truck lost while planning is s
   assert.deepEqual(p.log.notes, ['No Condor with a drone']);
 });
 
-test('over the wire: the page\'s units choose the truck, and a reconnect brings the waiting mark and the bar back', async () => {
+test('over the wire: the page\'s units choose the truck, and a reconnect brings the waiting mark and the loading back', async () => {
   const t = createTank({ id: 5, side: 0, kind: 'bomber', x: 0, z: 0, heading: 0 });
   t.launch = { x: MID, z: 0, bend: null };
   const e = createTank({ id: 6, side: 0, kind: 'bomber', x: 5, z: 40, heading: 1 });
@@ -208,24 +244,12 @@ test('over the wire: the page\'s units choose the truck, and a reconnect brings 
   const view = createOnlineView();
   view.applyFull(JSON.parse(JSON.stringify(encodeFull(match, 0))), 1);
   const f = view.frame(1.2), p = page(f.units);
-  assert.deepEqual({ ...p.c.button }, { count: undefined });
+  assert.deepEqual(shows(p), { count: 1, loads: 1 });
   assert.deepEqual(p.c.look.marks, [{ x: MID, z: 0 }]);
   p.arm(); p.tap(FAR - 2, 0);
   assert.equal(p.c.plan.truck, 5);
-  assert.equal(f.units.find((u) => u.id === 6).load, 4);
-});
-
-test('the truck\'s own bar: every state of J08p', () => {
-  const hq = { id: 100, kind: 'hq', side: 0, x: 0, z: 0, heading: 0, dir: 0, length: 20, width: 16, built: 1, ruin: false, hp: 1500 };
-  const match = { structures: [hq] }, bar = (u, money = 1e6) => { const o = truckBarInto({}, match, u, money); return [o.state, +o.part.toFixed(2), o.seconds]; };
-  assert.deepEqual(bar(truck(1, 20, 0)), ['loaded', 0, 0]);
-  assert.deepEqual(bar(truck(1, 20, 0, { aboard: 0 })), ['hq', 0, 0]);
-  assert.deepEqual(bar(truck(1, 20, 0, { aboard: 0 }), RULES.bomber.droneCost - 1), ['money', 0, 0]);
-  assert.deepEqual(bar(truck(1, 60, 0, { aboard: 0 })), ['away', 0, 0]);
-  assert.deepEqual(bar(truck(1, 20, 0, { aboard: 0, load: 3.6 })), ['loading', 0.64, 4]);
-  assert.deepEqual(bar(truck(1, 20, 0, { aboard: 0, load: 3.6, path: [{ x: MID, z: 0 }], speed: 3 })), ['paused', 0.64, 4]);
-  assert.deepEqual(bar(truck(1, 60, 0, { aboard: 0, load: 3.6 })), ['paused', 0.64, 4]);
-  assert.equal(barTruck([truck(1, 0, 0)]).id, 1);
-  assert.equal(barTruck([truck(1, 0, 0), truck(2, 0, 0)]), null);
-  assert.equal(barTruck([{ id: 3, kind: 'heavy', hp: 5 }]), null);
+  t.aboard = 0; t.launch = null;
+  const again = createOnlineView();
+  again.applyFull(JSON.parse(JSON.stringify(encodeFull(match, 0))), 1);
+  assert.deepEqual(shows(page(again.frame(1.2).units)), { price: PRICE, seconds: 4, more: true, loads: 1 });
 });

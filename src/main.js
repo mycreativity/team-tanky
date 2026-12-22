@@ -156,7 +156,7 @@ import { pageHistory } from './platform/page_history.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
-import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
+import { baseOf, createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { DIGITS_NAME, EMBLEMS_NAME, LOD3, UNITS, BUILDINGS } from './render/model_files.js';
@@ -172,8 +172,8 @@ import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js'
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createStrikeButtons, createDroneTally, droneStrike } from './ui/strike_buttons.js';
-import { barTruck, createCondor, truckBarInto } from './ui/condor.js';
-import { createCondorBar, createLaunchDock } from './ui/condor_bar.js';
+import { createCondor } from './ui/condor.js';
+import { createLaunchDock } from './ui/launch_dock.js';
 import { createCondorMarks } from './render/condor_marks.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createPowerHud } from './ui/mule_hud.js';
@@ -925,7 +925,7 @@ async function main() {
   // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
   // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#condor-bar', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
@@ -1042,16 +1042,15 @@ async function main() {
     if (play.drone) play.strikes = createStrikeButtons(controls.element, {
       buttons: [droneStrike((o) => play.drone(o)), play.condor.strike],
       onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
-      onRefused() { audio.unlock(); cues.fire('refused'); requestRender(); },
+      onRefused(id, short) { audio.unlock(); cues.fire('refused'); if (short) cues.voice?.say('funds_low'); requestRender(); },
     });
-    // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch, and the selected truck's own bar.
+    // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch.
     play.condor.strikes = play.strikes;
     play.condor.env = placeEnv;
     play.launchDock = createLaunchDock(controls.element, {
       onCancel() { play.condor.cancel(); requestRender(); },
       onConfirm() { audio.unlock(); play.condor.confirm(); requestRender(); },
     });
-    play.condorBar = createCondorBar(controls.element, { onLoad() { audio.unlock(); play.loadSelected(); requestRender(); } });
     // The options bar (ui/options_bar.js): the selected units' and building's options, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {
@@ -1527,24 +1526,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     return true;
   };
 
-  // The Condor's button, plan and bar (#375, ui/condor.js), as online.
+  // The Condor's button and plan (#375, ui/condor.js), as online.
   const condor = createCondor({
-    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
   });
-  const truckBar = { state: 'away', part: 0, seconds: 0 };
   const play = {
     condor,
-    launchDock: null, // the cross and the tick, and the selected truck's bar (main.js sets them: ui/condor_bar.js)
-    condorBar: null,
-    /** [Drone] on the selected Condor's bar: buys one when its tile can. */
-    loadSelected() {
-      const u = barTruck(match.tanks.filter((t) => selection.has(t.id)));
-      if (!u) return;
-      const { state } = truckBarInto(truckBar, match, u, match.money[side]);
-      if (state === 'hq') { this.load(u.id); return; }
-      cues.fire('refused'); // the tile says why
-      if (state === 'money') cues.voice?.say('funds_low');
-    },
+    launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     get match() { return match; },
     get nav() { return nav; },
     tanks, structView, selection, wear, spray, combat,
@@ -1654,7 +1642,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.strikes) {
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
         condor.frame(match.tanks, match.result ? null : side, match.drones); known();
-        if (play.strikes.update('condor', condor.button)) play.barChanged = true;
+        if (play.strikes.update('condor', condor.button(match.money[side]))) play.barChanged = true;
         if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
         condorMarks.update(condor.look);
         for (const e of news) if (e.type === 'launchDropped' && e.side === side) condor.dropped();
@@ -1693,8 +1681,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         let note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
         const b = selUnits[selUnits.length - 1];
         if (b?.building) note = withPower(note, b, networkOf(match, b)); // issue #234
-        const truck = barTruck(selUnits); // J08p
-        if (play.condorBar.update(truck && truckBarInto(truckBar, match, truck, match.money[side]))) play.barChanged = true;
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
@@ -1806,7 +1792,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake(); else if (Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: false });
       return result;
     },
-    /** A new drone for the empty Condor `id` at the own HQ (issue #375, sim/bomber.js orderLoad). */
+    /** A new drone for the empty Condor `id` (issue #375, sim/bomber.js orderLoad). */
     load(id) {
       const result = orderLoad(match, side, id);
       cues.fire(result.ok ? 'buy' : 'refused');

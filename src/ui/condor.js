@@ -1,7 +1,9 @@
 // The Condor's orders on the screen (issue #375; design screens J08l to J08q; wiki Spec-2026-12-22-condor-design, "Orders on a phone"): the model behind
 // [Condor] in the strike column (ui/strike_buttons.js), for the sandbox and the online page alike. No DOM and no Three.js (tests/condor_ui.test.js):
-// the cross and the tick and the truck's own bar are ui/condor_bar.js, the rings and the line on the ground render/condor_marks.js.
+// the cross and the tick are ui/launch_dock.js, the rings and the line on the ground render/condor_marks.js.
 //
+//   the button ready while a loaded truck lives; else the price of a drone while none loads (a tap buys it for one empty truck, emptyTruck), else the bar of the first
+//              to be ready. The rules are sim/bomber.js orderLoad's; the truck needs not be selected.
 //   armed      every loaded truck shows its reach. A tap picks a place (an enemy: where it stands at that moment), the nearest loaded truck that reaches it goes.
 //   planning   only that truck keeps its ring; its route with the blast at the end. Dragging the line pulls one bend (down, move, up: input/gestures.js claim);
 //              a tap elsewhere moves the target. The truck that goes stays the same while it can; when it is lost or drives out of reach the next one takes over, else a
@@ -14,24 +16,29 @@
 import { RULES } from '../sim/rules.js';
 import { isBomber } from '../sim/kinds.js';
 import { sampleHeight } from '../world/level.js';
-import { atBase, checkLaunch, clampBend, launchPlace, routePoints } from '../sim/bomber.js';
-import { launchRefusal } from './help.js';
-import { pickDroneTap } from './strike_buttons.js';
+import { checkLaunch, clampBend, launchPlace, routePoints } from '../sim/bomber.js';
+import { launchRefusal, loadRefusal } from './help.js';
+import { pickDroneTap, strikeIcon } from './strike_buttons.js';
 
 export const TOUCH_PX = 22; // half of the 44 px a finger gets: round the handle, and beside the line
 const SLOP_PX = 10, TAP_MS = 500; // as input/gestures.js: less is a tap, not a drag
 export const SENT_S = 1.5, LINGER_S = 0.5; // seconds a mark stays without a word of the match: after the tick, and between the truck's launch and its drone in the air (online they come apart)
 const MOVED = 0.05, TURNED = 0.005; // metres and radians the truck may differ before the route is worked out again
 
-/** The Condor from above: a delta wing with fins on its tips (design J08l). */
-const CONDOR_ICON = '<svg viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-  + '<path d="M12 1L23 19L23 14M12 1L1 19L1 14M1 19L8 16.5L12 20L16 16.5L23 19"/></svg>';
+/** The Condor's drone from above: a slim body, a delta wing with fins on its tips, the propeller behind (design J08l). */
+const CONDOR_ICON = strikeIcon('<path class="ink" d="M22 13L2.6 31.6v4.2L22 32.2l19.4 3.6v-4.2z" fill-opacity=".62" stroke="none"/><path d="M22 12.4L2.6 31.2M22 12.4L41.4 31.2" stroke-width="2.2"/>'
+  + '<path class="edge" d="M6.5 32.6l10.5-2.2M37.5 32.6l-10.5-2.2M11.5 25.8v5.6M32.5 25.8v5.6" stroke-width="1.1"/><path d="M2.4 28.8v9M41.6 28.8v9" stroke-width="2.4"/><path d="M15.5 40.6h13" stroke-width="2" stroke-linecap="round"/>'
+  + '<path class="ink edge" d="M22 1.8c2.4 1.6 3.9 5 3.9 9.2v16.6l-1.5 9.4-1 3.8h-2.8l-1-3.8-1.5-9.4V11c0-4.2 1.5-7.6 3.9-9.2z" stroke-width="1.3"/><path class="edge" d="M18.7 10.5h6.6" stroke-width="1.3"/><path class="gap" d="M20.3 28.5h3.4l-.6 6h-2.2z" fill-opacity=".6"/>');
 
-/** How many live Condors of `side` have a drone aboard (bomber.js loadedTrucks, without its list). */
-export function loadedCount(units, side) {
-  let n = 0;
-  for (let i = 0; i < units.length; i++) { const t = units[i]; if (t.side === side && t.aboard > 0 && !(t.hp <= 0) && isBomber(t.kind)) n++; }
-  return n;
+/** The live Condor of `side` that a new drone is bought for: empty, none loading; the one nearest to `front` {x, z} (the enemy's base), without it the first; null: none. */
+export function emptyTruck(units, side, front = null) {
+  let best = null, bestD = Infinity;
+  for (const t of units) {
+    if (t.side !== side || t.aboard > 0 || t.load > 0 || !(t.hp > 0) || !isBomber(t.kind)) continue;
+    const d = front ? Math.hypot(t.x - front.x, t.z - front.z) : 0;
+    if (d < bestD) { best = t; bestD = d; }
+  }
+  return best;
 }
 
 /** The bend for a target that moved to `to`: `bend` as long as it still lies between the truck and the target, else null (straight). */
@@ -42,19 +49,19 @@ export function keepBend(from, to, bend) {
 }
 
 /**
- * @param {{level: object|null, visible(x, z): boolean, launch(o): {ok, reason?}, cue?(name): void, notice?(text): void, refusedAt?(p): void, now?(): number}} o
- *   visible: whether the side may aim there; launch: sends the order; notice: a line for when the button is not on the screen; refusedAt: the red ring at a refused tap; now: seconds
+ * @param {{level: object|null, visible(x, z): boolean, launch(o): {ok, reason?}, load?(id): {ok, reason?}, front?(side): {x, z}, cue?(name): void, notice?(text): void, refusedAt?(p): void, now?(): number}} o
+ *   visible: whether the side may aim there; launch, load: send the order; front: the enemy's base; notice: a line for when the button is not on the screen; refusedAt: the red ring at a refused tap; now: seconds
  */
-export function createCondor({ level, visible, launch, cue = () => {}, notice = () => {}, refusedAt = () => {}, now = () => performance.now() / 1000 }) {
+export function createCondor({ level, visible, launch, load = () => ({ ok: false }), front = () => null, cue = () => {}, notice = () => {}, refusedAt = () => {}, now = () => performance.now() / 1000 }) {
   let units = [], side = null, armed = false, strikes = null, env = null;
   let plan = null; // {x, z, truck, bend (as pulled), from, shown (the bend in the limits), route}
   let grab = null; // {x, y, t, ox, oy, handle, moved}
   const ordered = new Map(); // truck id -> {x, z, until}: its launch, asked or waiting
-  const state = { count: undefined };
+  const state = { count: undefined, price: undefined, short: false, seconds: undefined, total: undefined, more: false, loads: 0 };
   const look = { rev: 0, dim: false, rings: [], route: null, handle: null, target: null, marks: [] };
   const _p = { x: 0, y: 0 }, _q = { x: 0, y: 0 };
 
-  const say = (text) => { if (!loadedCount(units, side) || !strikes?.say('condor', text)) notice(text); }; // without a loaded truck the button is about to go, and its line with it
+  const say = (text) => { if (!units.some((t) => t.side === side && t.hp > 0 && isBomber(t.kind)) || !strikes?.say('condor', text)) notice(text); }; // without a truck the button is about to go, and its line with it
   function refuse(reason, x, z) { cue('refused'); say(launchRefusal(reason)); if (Number.isFinite(x)) refusedAt({ x, z, ok: false }); }
   const clear = () => { plan = null; grab = null; };
 
@@ -123,13 +130,18 @@ export function createCondor({ level, visible, launch, cue = () => {}, notice = 
   const api = {
     /** The button of the column (strike_buttons.js createStrikeButtons `buttons`). */
     strike: {
-      id: 'condor', name: 'Condor', icon: CONDOR_ICON, place: 1, title: 'Launch a Condor', armedTitle: 'Tap a place you see, or an enemy: the drone flies to where it stands now',
+      id: 'condor', name: 'Condor', icon: CONDOR_ICON, place: 1, title: 'Launch a Condor', waits: 'Drone aboard', buys: 'Buy a new drone for the Condor', armedTitle: 'Tap a place you see, or an enemy: the drone flies to where it stands now',
       onArm(on) { armed = on; clear(); },
       tap({ x, y, units: all, side: own, screenOf, ground }) {
         const pick = pickDroneTap(x, y, all, own, screenOf, ground);
         const at = pick?.target !== undefined ? all.find((u) => u.id === pick.target) : pick;
         if (at) api.aim(at.x, at.z);
         return true; // it stays armed
+      },
+      buy() {
+        const t = emptyTruck(units, side, front(side)), r = t && load(t.id);
+        if (r && !r.ok) say(loadRefusal(r.reason));
+        return !!r?.ok;
       },
     },
     /** The column, set by main.js; and the screen (main.js placeEnv: project, ground). */
@@ -140,11 +152,23 @@ export function createCondor({ level, visible, launch, cue = () => {}, notice = 
     get plan() { return plan; },
     get dragging() { return !!grab?.moved; },
     look,
-    /** What the button shows: null without a loaded truck; a number from two on. */
-    get button() {
-      const n = side === 0 || side === 1 ? loadedCount(units, side) : 0;
-      if (!n) return null;
-      state.count = n > 1 ? n : undefined;
+    /** What the button shows with `money` in hand (strike_buttons.js update): null without a truck. The same object each time. */
+    button(money) {
+      let trucks = 0, loaded = 0, loads = 0, left = Infinity;
+      if (side === 0 || side === 1) for (let i = 0; i < units.length; i++) {
+        const t = units[i];
+        if (t.side !== side || !(t.hp > 0) || !isBomber(t.kind)) continue;
+        trucks++;
+        if (t.aboard > 0) loaded++; else if (t.load > 0) { loads++; left = Math.min(left, t.load); }
+      }
+      if (!trucks) return null;
+      const rule = RULES.bomber, buys = !loaded && trucks > loads;
+      state.count = loaded && trucks > 1 ? loaded : undefined;
+      state.loads = loads;
+      state.price = buys ? rule.droneCost : undefined;
+      state.short = buys && !(money >= rule.droneCost);
+      state.seconds = !loaded && loads ? left : undefined; state.total = rule.loadTime;
+      state.more = buys && loads > 0;
       return state;
     },
     /** One frame: the units the page knows, the side it plays (null: none, or the match is over) and the drones in the air. Before the column's update. */
@@ -217,28 +241,10 @@ export function createCondor({ level, visible, launch, cue = () => {}, notice = 
     cancel() { if (armed) { if (strikes) strikes.disarm(); else api.strike.onArm(false); } },
     /** The match refused the launch (online, after the tick). */
     refused(reason) { ordered.clear(); say(launchRefusal(reason)); },
+    /** The match refused the drone (online). */
+    notLoaded(reason) { strikes?.bought('condor', false); say(loadRefusal(reason)); },
     /** An ordered launch was dropped: the truck was pushed out of reach of its place. */
     dropped() { say('Launch stopped: out of reach'); },
   };
   return api;
 }
-
-/**
- * The truck's own bar (design J08p) for the one selected own Condor `u` into `out`: {state: 'hq' | 'money' | 'away' | 'loading' | 'paused' | 'loaded', part 0..1, seconds}.
- * `match`: {structures} as sim/structures.js reads them; `money` the side's.
- */
-export function truckBarInto(out, match, u, money) {
-  const rule = RULES.bomber, near = atBase(match, u), left = u.load ?? 0;
-  out.part = 0; out.seconds = 0;
-  if (u.aboard > 0) out.state = 'loaded';
-  else if (left > 0) {
-    const still = near && !u.path?.length && !(Math.abs(u.speed ?? 0) > 0.05);
-    out.state = still ? 'loading' : 'paused';
-    out.part = Math.max(0, Math.min(1, 1 - left / rule.loadTime));
-    out.seconds = Math.max(1, Math.ceil(left - 1e-6));
-  } else out.state = !near ? 'away' : money >= rule.droneCost ? 'hq' : 'money';
-  return out;
-}
-
-/** The one Condor among the selected units, when it is all that is selected; else null. */
-export const barTruck = (selected) => (selected.length === 1 && !selected[0].building && isBomber(selected[0].kind) && selected[0].hp > 0 ? selected[0] : null);
