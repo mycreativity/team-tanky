@@ -27,14 +27,15 @@
 // Drones (issue #263, uav.js): a Kestrel's drone over its circle is a target too, wherever it flies to (not only where it ends): a strike drone
 // (not on its way back) between the Hornet's rockets and the Beetle's shells, any other drone last (dronePriority). It aims where the drone will
 // be if it keeps its present phase (uav.js droneAt), at most DRONE_AHEAD s ahead; the same one rng draw a launch and hitChance. A drone it
-// hits is shot down (uav.js downDrone); one it missed is not shot at again, by any Mantis (one rocket a drone: the spec's "stops 3 in 4"). No draw and no search while no enemy drone flies.
+// hits is shot down (uav.js downDrone); one it missed is not shot at again, by any Mantis (one rocket a drone: the spec's "stops 3 in 4").
+// A Condor's drone (issue #375, bomber.js) goes before everything: a hit counts for RULES.bomber.mantisHits of its hits, as many rockets as it still needs fly at it at once, and more after a miss. No draw and no search while no enemy drone flies.
 
 import { RULES, revealTimeOf } from './rules.js';
 import { isAntiAir } from './kinds.js';
 import { SIM_DT, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
 import { shellAt } from './combat.js';
-import { downDrone, droneAt, phaseEnd } from './uav.js'; // uav.js imports combat.js, which imports here: safe, all used inside functions only // combat.js imports from here too: safe, both are only used inside functions
+import { droneAt, hitDrone, isTarget, phaseEnd, seesDrone } from './uav.js'; // uav.js imports combat.js, which imports here: safe, all used inside functions only // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
 const ROCKET_ARC = 0.04; // the interceptor's small arc: drawn as a rocket with a smoke trail (combat_view.js); never a target itself (`aa`)
@@ -47,8 +48,8 @@ export const MISSILE_FLIGHT = 1; // seconds: a Viper's missile in the air this l
 /** How much a Mantis wants shell `s`: a Scorpion rocket 3, a Viper's missile 2.5 (#262), a Hornet's or the HQ launcher's rocket 2, a Beetle's shell 1. */
 export const priorityOf = (s) => (s.arty ? 3 : s.missile ? 2.5 : s.lob ? 1 : 2);
 
-/** How much a Mantis wants drone `d`, on priorityOf's scale: a strike drone on its way in or diving 1.5, any other drone 0.5. */
-export const dronePriority = (d) => (d.mode === 'strike' && d.phase !== 'back' ? 1.5 : 0.5);
+/** How much a Mantis wants drone `d`, on priorityOf's scale: a Condor's drone 3.5 (#375: the most damaging of all), a strike drone on its way in or diving 1.5, any other drone 0.5. */
+export const dronePriority = (d) => (d.kind === 'bomber' ? 3.5 : d.mode === 'strike' && d.phase !== 'back' ? 1.5 : 0.5);
 const DRONE_AHEAD = 3; // seconds ahead a Mantis looks for where its rocket meets a drone
 
 /** Where and when a rocket of Mantis `t`, launched in this step, meets drone `d` over its circle: {at, x, y, z} or null. Pure. */
@@ -119,7 +120,9 @@ function stepOne(match, t) {
     const floor = bestShell ? priorityOf(bestShell) : -Infinity;
     let bestDrone = null, bestAt = null;
     for (const d of match.drones) {
-      if (d.side === t.side || d.downed || d.engaged != null || d.missed) continue; // one rocket a drone: the spec's "3 in 4" (a missed one flies on)
+      if (d.side === t.side || !isTarget(d)) continue;
+      if (d.kind === 'bomber') { if (d.inbound * RULES.bomber.mantisHits >= d.hits || !seesDrone(match, t.side, d)) continue; } // a Condor's (#375): as many rockets as it still needs, and only one its side is shown
+      else if (d.engaged != null || d.missed) continue; // one rocket a drone: the spec's "3 in 4" (a missed one flies on)
       const p = dronePriority(d);
       if (p <= floor || (bestDrone && (p < dronePriority(bestDrone) || (p === dronePriority(bestDrone) && d.id > bestDrone.id)))) continue;
       const at = droneInterceptPoint(match, t, d, rule);
@@ -147,7 +150,7 @@ function launch(match, t, s, p, rule) {
   const kill = match.rng() < rule.hitChance;
   const rocket = { id: match.nextId++, from, to: { x: p.x, y: p.y, z: p.z }, t0, flight, hit: false, aa: true, kill, shooter: t.id, target: s.id, damage: 0, crater: 0, arc: ROCKET_ARC, splash: 0, splashShare: 0, side: t.side };
   match.shells.push(rocket);
-  s.engaged = rocket.id;
+  if (s.kind === 'bomber') s.inbound++; else s.engaged = rocket.id;
   t.rockets--; t.aaGap = rule.launchGap;
   if (t.rockets < rule.rockets && !(t.rearm > EPS && t.rearm < rule.rearm)) t.rearm = rule.rearm;
   t.revealUntil = match.time + SIM_DT + revealTimeOf(t.kind);
@@ -158,9 +161,19 @@ function launch(match, t, s, p, rule) {
 export function landIntercept(match, r) {
   const drone = match.drones?.find((k) => k.id === r.target) ?? null; // a Kestrel's drone (issue #263)
   const s = drone ?? match.shells.find((k) => k.id === r.target);
+  if (drone?.kind === 'bomber') { landOnBomber(match, r, drone); return; }
   const hit = !!(r.kill && s && !s.downed);
-  if (s && !s.downed) { if (hit) { if (drone) downDrone(match, drone, r.shooter); else s.downed = true; } else if (s.engaged === r.id) { s.engaged = null; s.missed = true; } }
+  if (s && !s.downed) { if (hit) { if (drone) hitDrone(match, drone, r.shooter); else s.downed = true; } else if (s.engaged === r.id) { s.engaged = null; s.missed = true; } }
   if (hit && match.stats && (r.side === 0 || r.side === 1)) match.stats[r.side].stopped = (match.stats[r.side].stopped ?? 0) + 1;
+  match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit });
+}
+
+/** The same at a Condor's drone (issue #375): it counts for mantisHits, and `stopped` counts the drone once it falls. */
+function landOnBomber(match, r, d) {
+  const hit = r.kill && isTarget(d);
+  d.inbound--;
+  if (hit) hitDrone(match, d, r.shooter, RULES.bomber.mantisHits);
+  if (hit && !isTarget(d) && match.stats && (r.side === 0 || r.side === 1)) match.stats[r.side].stopped = (match.stats[r.side].stopped ?? 0) + 1;
   match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit });
 }
 

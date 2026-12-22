@@ -37,6 +37,7 @@ export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
 export const BAR_ABOVE = { light: 3.6, heavy: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, howitzer: 4.8, breaker: 4.7, airdefence: 4.6, dragonfly: 3.4, atgm: 4.0,
   uav: 4.4, // the Kestrel (#263): over its closed banks (3.6 m)
+  bomber: 5.6, // the Condor (#375): provisional until its model is measured: over the drone on its raised rail
   laser: 3.1, // the Gecko (#349): over its wings (2.07 m)
   bomber: 4.2, // the Condor (#375): over the fins of the drone on its flat rail (3.37 m)
 }; // the Viper (#262): over its raised launcher (3.65 m)

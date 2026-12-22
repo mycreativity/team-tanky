@@ -132,6 +132,7 @@ import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderBuild, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
 import { orderDrone } from '../src/sim/uav.js';
+import { orderLaunch, orderLoad } from '../src/sim/bomber.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION, DIFFICULTIES } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { hqOf, hqState } from '../src/sim/structures.js';
@@ -483,6 +484,13 @@ export function createLobby({
       const r = orderDrone(match, c.side, o);
       if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, drone: true, ...(o.target === undefined && { x: o.x, z: o.z }) });
     }
+    else if (o.type === 'launch') { // issue #375: a Condor's drone
+      const r = orderLaunch(match, c.side, o);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, launch: true, ...(o.target === undefined && { x: o.x, z: o.z }) });
+    } else if (o.type === 'load') {
+      const r = orderLoad(match, c.side, o.id);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, load: o.id });
+    }
     else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderBuild: the server validates every placement
       const r = orderBuild(match, c.side, o.kind, o.x, o.z, o.dir);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z, dir: o.dir });
@@ -602,7 +610,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone' || msg.type === 'launch' || msg.type === 'load') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

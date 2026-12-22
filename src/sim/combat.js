@@ -146,7 +146,7 @@
 // shot reveals it to the enemy for RULES[kind].revealTime s (`revealUntil`, as the Scorpion's volley). No extra match.rng draw.
 // Issue #167: every gun kind's own shot does the same when its revealTime is above 0 (0, no reveal, for the direct-fire kinds by default).
 //
-// A tank without a gun (hasGun: RULES[kind].range 0: the Mantis, the Kestrel) takes no attack order, never
+// A tank without a gun (hasGun: RULES[kind].range 0: the Mantis, the Kestrel, the Condor) takes no attack order, never
 // aims or fires (its turret follows its hull), has effectiveRange 0, and is shot at like any tank.
 //
 // The step (match.js): steerAttacks before the tanks drive, stepCombat after: shells land
@@ -162,7 +162,7 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, dodgeOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
-import { KINDS, armourOf, holdsPlace, isAmbush, hasArcRamp, hasDrones, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
+import { KINDS, armourOf, holdsPlace, isAmbush, hasArcRamp, hasDrones, isBomber, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
@@ -175,6 +175,7 @@ import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
 import { airborne, isAir, mayAim } from './air.js'; // air.js imports from here too: safe, both are only used inside functions
+import { bombOf, bombsBusy, railBusy, stepBombers } from './bomber.js'; // the Condor (issue #375): the same
 import { dronesBusy, rackBusy, stepDrones } from './uav.js'; // uav.js imports from here too: safe, both are only used inside functions
 
 /** Whether `id` is of something that stands still and is hit by every shell: a building. */
@@ -470,6 +471,8 @@ export function stepCombat(match) {
     match.shells.length = keep;
     if (downed) { keep = 0; for (const s of match.shells) if (!s.downed) match.shells[keep++] = s; match.shells.length = keep; }
   }
+  // The Condors (issue #375, bomber.js): a destroyed loaded truck explodes, launches, their drones fly and strike.
+  stepBombers(match, dead);
   // The Kestrels' drones (issue #263, uav.js): orders sent, legs flown, dives strike; the Hares fire at drones in reach (before their own guns).
   stepDrones(match, dead);
 
@@ -590,6 +593,7 @@ export function stepCombat(match) {
     for (const { tank: t, by } of dead) {
       events.push(destroyedEvent(t, by));
       explode(match, t);
+      bombOf(match, t); // a loaded Condor blows up in one of the next steps (bomber.js)
       if (!isAir(t.kind)) cutWire(match, t); // a Viper's missile in the air misses (atgm.js)
       creditKill(match, by, t); // the last hit's shooter (rank.js, issue #169)
     }
@@ -639,9 +643,10 @@ function land(match, s, dead) {
  * door take nothing; a unit with RULES[kind].coverShare among trees takes that share of it. Destroyed units go on
  * `dead` with `by`. Buildings take `buildingShare` of their amount (the Scorpion's rockets: half, story 01).
  * Every amount is times damageFactor(weapon, the victim's armour) (issue #164; no weapon: 1).
+ * `hqDamage` (the Condor's, issue #375): what an HQ within `r` takes instead, whatever the distance (null: as any building).
  * Order: match.tanks, then match.structures. No rng. Returns the damage done in all.
  */
-export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly) {
+export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly, hqDamage = null) {
   const { level, events } = match;
   let done = 0;
   const hurt = (b, f) => {
@@ -665,7 +670,7 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
   }
   for (const b of match.structures) {
     if (b.side === side || b.hp <= 0 || b.id === skip || b.ruin) continue;
-    const amount = hurt(b, buildingShare);
+    const amount = hqDamage !== null && b.kind === 'hq' ? (hqGap(b, x, z) < r ? hqDamage : 0) : hurt(b, buildingShare);
     if (amount <= 0) continue;
     done += Math.min(amount, b.hp);
     countDamage(match, side, b, amount);
@@ -887,10 +892,10 @@ export function amongTrees(level, x, z, fallen = null, felled = null) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || dronesBusy(match) || buildBusy(match) || treesFalling(match)) return true;
+  if (match.shells.length || dronesBusy(match) || bombsBusy(match) || buildBusy(match) || treesFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : isBomber(t.kind) ? railBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's
