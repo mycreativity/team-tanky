@@ -1,5 +1,5 @@
 // The online page's interpolation buffer: the server sends a snapshot of every live tank about
-// 15 times a second (src/net/protocol.js 'snap'), and the page draws the tanks as they were a
+// 30 times a second (src/net/protocol.js 'snap'), and the page draws the tanks as they were a
 // little in the past (`delay`, 100 ms), between the two snapshots around that moment, so they
 // move smoothly whatever the network does. Pure: no DOM, no Three.js, times in seconds.
 //
@@ -10,6 +10,12 @@
 // back, and a burst of snapshots that queued up while the tab was in the background puts the
 // render time at the newest of them at once (no replay of what was missed). Render time never
 // goes backwards (it waits instead) until the next reset.
+//
+// The delay follows the line with `adapt` (issue #398, the game's; without it `delay` stays as given). What a line needs is the time
+// between two snapshots plus how late the late ones are: so at every arrival it moves towards the interval + the lateness that LATE_SHARE of
+// the last `window` snapshots stay under + a margin, within DELAY_MIN..DELAY_MAX. Longer quickly, shorter slowly, both too little at a time to
+// see (the picture runs at most 15% slower or 3% faster meanwhile). A longer DELAY_MAX makes a bad line smoother and its taps slower: with
+// 0.25 a tap took 446 ms instead of 307 on a simulated line with 60 ms of jitter and 2% loss. It hangs on the arrivals only, so two buffers fed the same agree.
 //
 // Sampling at render time `rt`:
 //   - between two snapshots a and b (a.t <= rt < b.t): positions, hp, mud and a Scorpion's unfold linearly, heading
@@ -25,6 +31,8 @@
 // 0 once held) and prev* equal to its current pose, so tank_view.js update(units, 1) draws it.
 
 export const INTERP_DELAY = 0.1; // seconds the picture runs behind the newest snapshot
+export const DELAY_MIN = 0.05, DELAY_MAX = INTERP_DELAY; // seconds, with `adapt`: never slower to answer than without
+const LATE_SHARE = 0.9, MARGIN = 0.01, SLOWER = 0.15, FASTER = 0.03; // the last two: seconds of delay per second
 export const MAX_EXTRAPOLATE = 0.25; // seconds beyond the newest snapshot at most
 export const SNAP_GAP = 0.5; // seconds of match time between two snapshots that count as a gap
 
@@ -52,10 +60,11 @@ const lerp = (a, b, f) => a + (b - a) * f;
  *   `snap` {t, tanks: [{id, side, kind, x, z, heading, turret, hp, mud}]} (decodeSnap's tanks)
  */
 export function createSnapshotBuffer({
-  delay = INTERP_DELAY, maxExtrapolate = MAX_EXTRAPOLATE, gap = SNAP_GAP, keep = 40, window = 45, pooled = true,
+  delay = INTERP_DELAY, maxExtrapolate = MAX_EXTRAPOLATE, gap = SNAP_GAP, keep = 80, window = 90, pooled = true, adapt = false,
 } = {}) {
   let snaps = []; // {t, arrival, tanks: Map(id -> tank), list: the same tanks as an array}, oldest first
   let offsets = []; // arrival - t of the last `window` snapshots
+  const late = new Float64Array(window); // adapt()'s own, reused
   const last = new Float64Array(1).fill(-Infinity); // the last render time; in an array so that writing it boxes no number (a closure variable would)
   // Issue #118: sample() allocates nothing in steady state. Its result array and the unit objects in it are reused from
   // frame to frame (a unit by tank id, dropped from the pool when the tank is gone): read them within the frame, copy
@@ -87,6 +96,18 @@ export function createSnapshotBuffer({
     snaps = [];
     offsets = [];
     last[0] = -Infinity;
+  }
+
+  /** Moves the delay after the arrival of a snapshot `dt` seconds of match time after the one before. */
+  function follow(dt) {
+    const n = offsets.length;
+    if (dt <= 0 || dt > gap || n < 15) return; // too little known of this line yet
+    let min = Infinity;
+    for (const o of offsets) if (o < min) min = o;
+    for (let i = 0; i < n; i++) late[i] = offsets[i] - min;
+    const sorted = late.subarray(0, n).sort();
+    const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, dt + sorted[Math.floor((n - 1) * LATE_SHARE)] + MARGIN));
+    delay = want > delay ? Math.min(want, delay + SLOWER * dt) : Math.max(want, delay - FASTER * dt);
   }
 
   function renderTime(now) {
@@ -179,11 +200,13 @@ export function createSnapshotBuffer({
       if (snaps.length > keep) snaps.shift();
       offsets.push(arrival - snap.t);
       if (offsets.length > window) offsets.shift();
+      if (adapt && newest) follow(snap.t - newest.t);
       return true;
     },
     sample,
     renderTime,
     reset,
+    get delay() { return delay; },
     get size() { return snaps.length; },
     get newest() { return snaps.length ? snaps[snaps.length - 1] : null; },
   };

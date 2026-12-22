@@ -178,7 +178,7 @@ test('a reconnect in those seconds: the full of any result, then snapshots that 
   env.lobby.close(a);
   const from = b.got.length;
   env.run(30);
-  assert.equal(of(b, 'snap', from).length, 15, 'the other one goes on');
+  assert.equal(of(b, 'snap', from).length, 30 / SNAP_EVERY, 'the other one goes on');
   const back = env.join(env.token(a));
   const [welcome, full] = back.got;
   assert.deepEqual([back.got.length, welcome.type, welcome.state, welcome.side, full.type, full.state, full.result, full.stamps.log], [2, 'welcome', 'ended', 0, 'full', 'ended', m.result, 'all']);

@@ -19,7 +19,7 @@ import { SIM_DT, STAMP_FLOATS, STAMP_SIDE1, MAX_CATCHUP_STEPS } from '../src/sim
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { pendingCount } from '../src/sim/build.js';
-import { ORDER_EVERY, createLobby } from '../server/lobby.js';
+import { ORDER_EVERY, createLobby, SNAP_EVERY } from '../server/lobby.js';
 import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
@@ -174,18 +174,18 @@ test('two players get sides 0 and 1 and snaps start', async () => {
     // Own routes only: a sees its five tanks' routes, b its own.
     assert.deepEqual(Object.keys(fa.routes).map(Number).sort((p, q) => p - q), fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]));
     assert.deepEqual(Object.keys(fb.routes).map(Number).sort((p, q) => p - q), fb.tanks.filter((t) => t[1] === 1).map((t) => t[0]));
-    // A snap every second step (15 a second); the wall-clock count only loosely, as a busy
+    // A snap every step (30 a second); the wall-clock count only loosely, as a busy
     // machine may deliver them in bunches.
     const first = await a.snap();
     const start = Date.now();
     let last = first, n = 0;
     while (Date.now() - start < 1500) {
       const s = await a.snap();
-      assert.ok(Math.abs(s.t - last.t - 2 * SIM_DT) < 1e-3, `snaps ${last.t} and ${s.t} are two steps apart`);
+      assert.ok(Math.abs(s.t - last.t - SIM_DT) < 1e-3, `snaps ${last.t} and ${s.t} are one step apart`);
       last = s; n++;
     }
     const wall = (Date.now() - start) / 1000;
-    assert.ok(n >= 8 && n <= 60, `${n} snaps in ${wall} s`);
+    assert.ok(n >= 15 && n <= 90, `${n} snaps in ${wall} s`);
     // Match time keeps pace with the wall clock (loosely; the fake-clock loop test is exact).
     const rate = (last.t - first.t) / wall;
     assert.ok(rate > 0.5 && rate < 1.3, `${rate} match seconds per second`);
@@ -621,8 +621,8 @@ test('after the result the server plays on for both at the normal pace, then its
     for (const c of [a, b]) {
       const { t } = await c.snap();
       let last;
-      for (let i = 0; i < 15; i++) last = await c.snap();
-      assert.ok(Math.abs(last.t - t - 1) < 0.01, `${last.t - t} s of battle in 15 snapshots`);
+      for (let i = 0; i < 30 / SNAP_EVERY; i++) last = await c.snap();
+      assert.ok(Math.abs(last.t - t - 1) < 0.01, `${last.t - t} s of battle in a second of snapshots`);
     }
     const took = (performance.now() - at) / 1000;
     assert.ok(took > 0.9 && took < 2, `they took ${took} s`);
@@ -669,7 +669,7 @@ test('a backed-up connection gets the full state again instead of its next snap'
   for (let i = 0; i < 20; i++) lobby.step();
   refuse = null;
   const before = sent.get(a).length;
-  lobby.step(); lobby.step();
+  for (let i = 0; i < SNAP_EVERY; i++) lobby.step();
   const next = sent.get(a).slice(before);
   assert.equal(next.length, 1);
   assert.equal(next[0].type, 'full', 'a full in place of the snap');
@@ -679,7 +679,7 @@ test('a backed-up connection gets the full state again instead of its next snap'
   assert.equal(next[0].stamps.from, had.stamps.from + had.stamps.data.length / STAMP_FLOATS, 'stamps from the connection\'s cursor');
   assert.ok(next[0].stamps.from > 0 && next[0].stamps.data.length > 0, 'some before, some missed');
   assert.equal(next[0].stamps.from + next[0].stamps.data.length / STAMP_FLOATS, lobby.memories[0].tracks.count);
-  lobby.step(); lobby.step();
+  for (let i = 0; i < SNAP_EVERY; i++) lobby.step();
   const after = sent.get(a).at(-1);
   assert.equal(after.type, 'snap');
   assert.equal(after.stamps.from, next[0].stamps.from + next[0].stamps.data.length / STAMP_FLOATS);
@@ -769,7 +769,8 @@ test('a reconnect between two snaps does not get the events its full already hol
   const p = inSight(lobby.match, [lobby.match.tanks.find((t) => t.side === 1).id]); // both sides see the craters (story 14)
   const c1 = { x: p.x + 1, z: p.z + 2, r: 3 }, c2 = { x: p.x + 4, z: p.z + 5, r: 6 };
   lobby.step(); lobby.step(); // a snap
-  // An event on the odd step (no snap after it), its effect in the match.
+  const had = sent.get(b).length;
+  // An event before the reconnect, its effect in the match.
   lobby.match.craters.push({ ...c1 });
   lobby.match.events.push({ type: 'crater', ...c1 });
   lobby.step();
@@ -786,10 +787,10 @@ test('a reconnect between two snaps does not get the events its full already hol
   // The tanks next to each other fight (#294: the start force is in range at once): their own craters may come too, so only c1 and c2 are looked at.
   const ours = (m) => craters(m).filter((c) => [t(c1), t(c2)].some((x) => JSON.stringify(x) === JSON.stringify(c)));
   assert.deepEqual(ours(snapA2[0]), [t(c2)], 'only the event after the full');
-  assert.deepEqual(ours(sent.get(b).filter((m) => m.type === 'snap').at(-1)), [t(c1), t(c2)], 'b had no full: both');
-  // And the snap after that carries no old events for anyone.
+  assert.deepEqual(sent.get(b).slice(had).filter((m) => m.type === 'snap').flatMap(ours), [t(c1), t(c2)], 'b had no full: both, once');
+  // And the snaps after that carry no old events for anyone.
   lobby.step(); lobby.step();
-  const last = JSON.stringify(craters(sent.get(a2).filter((m) => m.type === 'snap').at(-1))); // the tanks next to each other fight: their own craters may come
+  const last = JSON.stringify(sent.get(a2).filter((m) => m.type === 'snap').slice(1).map(craters)); // the tanks next to each other fight: their own craters may come
   assert.ok(!last.includes(JSON.stringify(t(c1))) && !last.includes(JSON.stringify(t(c2))));
 });
 
