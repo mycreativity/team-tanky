@@ -189,7 +189,7 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, createShake, felt, glidePoint, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
+import { SHAKE, bombShake, createShake, felt, glidePoint, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -548,7 +548,7 @@ async function main() {
   function soundFrame(time) {
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth; soundFocus.yaw = rig.yaw;
     const units = play?.engineUnits;
-    soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units);
+    soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units, play?.inSight);
     if (soundscape.settling && !soundTimer) soundTimer = setInterval(() => soundFrame(performance.now()), 50);
     else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
   }
@@ -816,6 +816,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     play?.symbols?.setViewWidth(rig.viewWidth); // #260: the symbols' fade (a no-op while the setting is off)
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (play?.events) for (const e of play.events) if (e.type === 'bombBlast' && !calm()) shake.kick(time / 1000, bombShake(e, rig.focus, rig.viewWidth)); // the Condor (#375): only those this side is told of
     if (bases.beats.length) { climax(bases.beats, time / 1000); bases.beats.length = 0; }
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
@@ -1498,6 +1499,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once nothing moves any more. */
     get engineUnits() { return atRest() ? null : shown; },
+    /** What this side is shown, for the Condors' sounds (#375): the units (none that only fades away) and the drones in the air. */
+    inSight: { units: tanksSeen, drones: NO_DRONES },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
@@ -1574,7 +1577,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
-      drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
+      play.inSight.drones = match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES;
+      drones.update(play.inSight.drones, time / 1000); // the fog as online (issue #263)
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
@@ -1590,7 +1594,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanksSeen.length = 0;
       for (const t of match.tanks) if (seesTank(match, viewer, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
-      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
+      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList), rest ? null : play.inSight.drones);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);

@@ -18,7 +18,7 @@
 //   stepFilms(pool, dt);                    // every frame
 //   filmCell(sheet, age, out);              // which two pictures to mix at that age, and the part of the picture they cover
 
-export const FILM_KIND = Object.freeze({ film: 0, wave: 1 });
+export const FILM_KIND = Object.freeze({ film: 0, wave: 1, flash: 2 }); // flash: a white glare turned to the camera (playFlash, #375)
 export const POOL_MAX = 96;
 
 /** Seconds of the simulation the film of `sheet` lasts. */
@@ -69,6 +69,9 @@ export function playFilm(pool, x, y, z, size, { rate = 1, life = 2.4 / rate, fad
 /** The light and the ring of dust an explosion throws over the ground: the ring has run out to `size` metres across after `life` seconds. */
 export const playWave = (pool, x, y, z, size, life, { alpha = 1 } = {}) => playFilm(pool, x, y, z, size, { life, alpha, kind: FILM_KIND.wave });
 
+/** The white glare of a very big explosion (#375), `size` metres across, gone in `life` seconds: one flat picture, so no preset thins it or caps it as it does a soft disc. */
+export const playFlash = (pool, x, y, z, size, life, { alpha = 1 } = {}) => playFilm(pool, x, y, z, size, { life, alpha, over: true, kind: FILM_KIND.flash });
+
 /**
  * What burns on a ruin, for a fire of size 1 (a unit's): tongues of flame, the explosion's first moments drawn upright and tall, and over them its last ones as black
  * smoke that climbs away. `every`: seconds from one to the next; `size` metres across; `turn` radians either way; `up` metres above the fire.
@@ -102,10 +105,10 @@ export function filmsActive(pool, busy = false) {
 }
 export function clearFilms(pool) { pool.live.fill(0); pool.next = 0; }
 
-/** How much of picture `i` shows now, 0..1: a film comes in over `enter` seconds and fades over the last `fade` of its life, a wave thins as it runs out. */
+/** How much of picture `i` shows now, 0..1: a film comes in over `enter` seconds and fades over the last `fade` of its life, a wave and a flash thin as they run out. */
 export function filmAlpha(pool, i) {
   const left = Math.max(0, pool.life[i] - pool.age[i]);
-  if (pool.kind[i] === FILM_KIND.wave) return pool.alpha[i] * (left / pool.life[i]);
+  if (pool.kind[i] !== FILM_KIND.film) return pool.alpha[i] * (left / pool.life[i]);
   return pool.alpha[i] * (pool.fade[i] > 0 ? Math.min(1, left / pool.fade[i]) : 1) * (pool.enter[i] > 0 ? Math.min(1, pool.age[i] / pool.enter[i]) : 1);
 }
 

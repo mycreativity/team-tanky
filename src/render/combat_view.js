@@ -71,6 +71,7 @@ import {
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
+import { createBomberFx } from './bomber_fx.js';
 import { isAmbush, shotOf } from '../sim/kinds.js';
 
 export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
@@ -251,7 +252,7 @@ void main() {
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
- * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
+ * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto, drones?), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
  *   blast(beat), setFilm(sheet), reset(), readonly active: boolean, readonly filming: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
@@ -297,6 +298,8 @@ export function createCombatView(stage, level, opts = {}) {
       for (let j = 0; j < PUFFS.length; j++) for (f.owed[j] += dt / PUFFS[j].every; f.owed[j] >= 1; f.owed[j]--) burnFilm(films.pool, PUFFS[j], f.x, f.y, f.z, f.size, strength, Math.random);
     }
   }
+
+  const bombers = createBomberFx({ fx, films, debris, groundAt: (x, z) => sampleHeight(level, x, z) }); // the Condor (#375)
 
   // ---- Particles
   const colorsA = KINDS.map((k) => new THREE.Color(COLORS[k][0]));
@@ -564,7 +567,10 @@ export function createCombatView(stage, level, opts = {}) {
           burstTail.set(id, { id, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: d / (RULES.buggy.shellSpeed || 140), arc: 0 });
           break;
         }
+        case 'bombBlast': bombers.blast(e); break; // the Condor's explosion and its drone (#375)
+        case 'droneHit': bombers.hit(e); break;
         case 'droneDown': // issue #263: a drone shot down: a small burst in the air
+          if (e.kind === 'bomber') { bombers.down(e); break; }
           emitBlast(fx, 'air', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, 0.6);
           break;
         case 'crater':
@@ -580,6 +586,7 @@ export function createCombatView(stage, level, opts = {}) {
         case 'destroyed': {
           if (e.kind === 'hq') break; // its blasts come one by one from base_view.js (blast below)
           const y = groundAt(e.x, e.z);
+          if (e.id < STRUCTURE_ID && bombers.takesIn(e)) break; // in the middle of a Condor's explosion: no fireball and no fire of its own
           emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
           startPlume(fx, e.x, y, e.z, e.heading ?? 0);
           break;
@@ -608,6 +615,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  const onScreen = (x, y, z) => _frustum.intersectsSphere(_ball.set(_ball.center.set(x, y, z), 6));
   let chimneys = []; // #240: the mouths that give steam or smoke now
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
@@ -626,9 +634,9 @@ export function createCombatView(stage, level, opts = {}) {
   /**
    * One drawn frame: the shells at match time `now` (drawn time), the particles moved on by
    * `dt` seconds (default: the wall time since the last call). Pass no shells once the match
-   * has a result (its frozen shells are never drawn).
+   * has a result (its frozen shells are never drawn). `drones`: those in the air the side is shown (#375: a Condor's smokes and burns).
    */
-  function update(shells, now, dt, camera = null, units = null, beams = null) {
+  function update(shells, now, dt, camera = null, units = null, beams = null, drones = null) {
     if (dt === undefined) {
       const t = performance.now() / 1000;
       dt = wallLast ? t - wallLast : 0;
@@ -657,6 +665,8 @@ export function createCombatView(stage, level, opts = {}) {
       debris.update(dt);
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       if (beams) beamFx(beams, dt);
+      if (camera && drones?.length) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      bombers.update(units, drones, dt, camera ? onScreen : undefined);
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();
@@ -743,6 +753,7 @@ export function createCombatView(stage, level, opts = {}) {
       films.reset();
       debris.reset();
       fires.length = 0;
+      bombers.reset();
       wreckage.reset();
       chimneys = [];
       smoking = 0;

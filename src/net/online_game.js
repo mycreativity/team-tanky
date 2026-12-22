@@ -608,6 +608,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a match, and once nothing moves any more after it (#355). */
     get engineUnits() { return inMatch() && view.hasMatch && !rest ? units : null; },
+    inSight: { units: [], drones: [] }, // for the Condors' sounds (#375): what the server shows this side
     /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks and events, and the side
      *  to mark for (null unless this player plays a running match). */
     get units() { return units; },
@@ -743,12 +744,13 @@ export function createOnline(level, stage, terrain, models, wear, {
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
-      drones.update(f.drones ?? [], nowS());
+      play.inSight.units = units; play.inSight.drones = f.drones ?? [];
+      drones.update(play.inSight.drones, nowS());
       if (play.strikes) { // [Drone] (#378): what the server says of each own Kestrel (its route's `drones` and `make`)
         if (!f.result && seated()) for (const u of units) if (u.side === side && u.hp > 0 && hasDrones(u.kind)) droneTally.add(u.drones ?? u.aboard, u.make ?? RULES.uav.makeTime);
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true;
       }
-      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones)); // units: only what the side sees, so no smoke from the fog
+      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), rest ? null : f.drones); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         const news = told(events); // without what happened after the result (#355)
         hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = f.result ? null : units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);
