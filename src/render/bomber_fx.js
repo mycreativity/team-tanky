@@ -156,6 +156,8 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
         if (d.kind !== 'bomber') continue;
         const s = stateOf(d.id), x = d.x + Math.cos(d.heading) * FLIGHT.tail, z = d.z + Math.sin(d.heading) * FLIGHT.tail, y = d.y;
         s.seen = true; s.gone = 0;
+        if (d.hits < s.left) s.left = d.hits; // a page that did not hear the hit (a reconnect, or the drone was out of sight)
+        if (d.hits === 0) s.falls = true;
         if (s.x === s.x && inView(d.x, d.y, d.z)) {
           const what = s.falls ? FLIGHT.fall : s.left <= 1 ? FLIGHT.thick : s.left < RULES.bomber.hits ? FLIGHT.light : FLIGHT.haze, n = dt * fx.scale * fx.thin, floor = groundAt(d.x, d.z);
           s.owed = shed(what, s.owed + what.rate * n, s, x, y, z, floor);

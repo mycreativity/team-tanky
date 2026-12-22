@@ -14,7 +14,7 @@
 // - Box mode (setBoxHeld(true), or shift on the pointer's down): a pointer that goes down then
 //   drags a rectangle instead of panning: onBox({x0, y0, x1, y1}, done) on every move and once
 //   more with done = true when it lifts or box mode ends (null rectangle when cancelled). No tap.
-// - claim(x, y, type, t) -> bool, asked at every pointer down while no pointer is claimed: true gives that pointer to
+// - claim(x, y, type, t) -> bool, asked at a pointer down while no other is down (a second finger is a pinch, wherever it lands): true gives that pointer to
 //   onClaim('move' | 'end' | 'cancel', x, y, t) for its whole life (decided once, so a thumb sliding off an outline at the screen's
 //   edge never starts to pan); no pan, tap or pinch, and other pointers are ignored meanwhile (#235).
 // - The wheel zooms around the cursor: scrolling up (deltaY < 0) zooms in.
@@ -55,7 +55,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
 
     pointerDown(id, x, y, timeMs, shift = false, type = 'mouse') {
       if (box || claimed !== null) return; // one rectangle at a time; and nothing else while a pointer holds the outline
-      if (claim && claim(x, y, type, timeMs)) { claimed = id; pointers.clear(); multi = false; moved = false; return; }
+      if (claim && pointers.size === 0 && claim(x, y, type, timeMs)) { claimed = id; multi = false; moved = false; return; } // a second finger is a pinch, wherever it lands
       if (boxHeld || shift) { pointers.clear(); multi = false; moved = false; box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
       pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs });
       if (pointers.size >= 2) { multi = true; startPinch(); }

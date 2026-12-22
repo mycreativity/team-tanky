@@ -20,6 +20,7 @@ import { eventVisibleTo, maskEvent, visibleTo } from '../src/sim/vision.js';
 import { fellableIds } from '../src/sim/trees.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
+import { createOnlineView } from '../src/net/online_view.js';
 import { isMoneyPath } from '../src/sim/rules_limits.js';
 import { hitDrone, noseAt } from '../src/sim/uav.js';
 import { DIVE_SLOPE, RAIL_AT, ROUTE_KNOTS, SLIDE, checkLaunch, clampBend, flightPath, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
@@ -459,6 +460,97 @@ test('events: nothing of the truck reaches the enemy', () => {
 
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
+test('who did it: the own side is told of its truck that is gone (its explosion, its drone in flight), the enemy never', () => {
+  const told = (ev, m, side, id) => { const e = ev.find((k) => k.type === 'destroyed' && k.id === id); return wire(encodeSnap(m, [e], 0, side)).events.find((k) => k.type === 'destroyed'); };
+  // A loaded truck shot to pieces takes a unit of each side with it.
+  const { m, c, mine, foes } = setup({ own: [['light', -7, 6]], enemy: [['light', -7, -6]] });
+  // (An own Mantis looks on from outside the blast.)
+  m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'airdefence', x: X - 30, z: Z, heading: 0 }));
+  mine[0].hp = foes[0].hp = 20;
+  const ev = kill(m, c);
+  for (const t of [mine[0], foes[0]]) {
+    assert.equal(ev.find((e) => e.type === 'destroyed' && e.id === t.id).by, c.id);
+    assert.equal(told(ev, m, 0, t.id).by, c.id, `its own side, of the ${t.side ? 'enemy' : 'own'} unit`);
+    const foe = told(ev, m, 1, t.id);
+    if (foe) assert.equal(JSON.stringify(foe).includes(String(c.id)), false);
+  }
+  // A drone whose truck died in flight.
+  const s = setup({ enemy: [['light', 60, 0]] });
+  s.foes[0].hp = 5;
+  eye(s.add, 60);
+  orderLaunch(s.m, 0, { x: X + 60, z: Z });
+  const out = [];
+  until(s.m, () => s.m.drones.length > 0, 5, out);
+  s.m.tanks.splice(s.m.tanks.indexOf(s.c), 1);
+  until(s.m, () => !s.m.drones.length, 12, out);
+  run(s.m, 0.1, out);
+  assert.equal(told(out, s.m, 0, s.foes[0].id).by, s.c.id);
+  const foe = told(out, s.m, 1, s.foes[0].id);
+  assert.equal('by' in foe, false);
+  assert.deepEqual(Object.keys(foe).sort(), ['heading', 'id', 'kind', 'side', 'type', 'x', 'z']);
+});
+
+test('who did it: a building its blast brings down, the truck gone', () => {
+  const { m, c, add } = setup({ hq: true });
+  eye(add, 60);
+  const hq = hqOf(m, 1);
+  hq.hp = 1; c.x = hq.x; c.z = hq.z + 70;
+  add(0)(['airdefence', hq.x - X, hq.z + 40 - Z]);
+  m.drones ??= [];
+  assert.equal(orderLaunch(m, 0, { x: hq.x, z: hq.z }).ok, true);
+  const out = [];
+  until(m, () => m.drones.length > 0, 5, out);
+  m.tanks.splice(m.tanks.indexOf(c), 1);
+  until(m, () => hq.ruin, 14, out);
+  const e = out.find((k) => k.type === 'destroyed' && k.id === hq.id), live = { ...m, result: null };
+  assert.equal(maskEvent(live, 0, e).by, c.id);
+  assert.equal('by' in maskEvent(live, 1, e), false);
+});
+
+test('a rocket that lands after the drone left a side\'s sight tells that side nothing of where it is; its own side hears all', () => {
+  for (const [hits, type] of [[B.hits, 'droneHit'], [1, 'droneDown']]) {
+    const { m, add } = setup();
+    eye(add, 90, 30);
+    orderLaunch(m, 0, { x: X + 90, z: Z });
+    run(m, 1);
+    const d = m.drones[0];
+    d.hits = hits;
+    assert.equal(shownTo(m, 1, d), false);
+    m.events.length = 0;
+    hitDrone(m, d, 9999, type === 'droneHit' ? 1 : B.mantisHits);
+    const e = m.events.find((k) => k.type === type);
+    assert.equal(eventVisibleTo(m, 1, e), false, type);
+    assert.equal(eventVisibleTo(m, 0, e) && eventVisibleTo(m, null, e), true);
+    assert.equal(JSON.stringify(wire(encodeSnap(m, [e], 0, 1)).events), '[]');
+    // And one it is shown.
+    const s = setup({ enemy: [['heavy', 40, 20]] });
+    eye(s.add, 90, 30);
+    orderLaunch(s.m, 0, { x: X + 90, z: Z });
+    until(s.m, () => s.m.drones.length && shownTo(s.m, 1, s.m.drones[0]), 8);
+    s.m.drones[0].hits = hits; s.m.events.length = 0;
+    hitDrone(s.m, s.m.drones[0], 9999, type === 'droneHit' ? 1 : B.mantisHits);
+    assert.equal(eventVisibleTo(s.m, 1, s.m.events.find((k) => k.type === type)), true);
+  }
+});
+
+test('the wire: a side that is shown the drone gets the hits it can still take, 0 while it falls; also after a reconnect', () => {
+  const { m, add } = setup({ enemy: [['heavy', 70, 15]] });
+  eye(add, 90, 30);
+  orderLaunch(m, 0, { x: X + 90, z: Z });
+  until(m, () => m.drones.length && shownTo(m, 1, m.drones[0]), 8);
+  const d = m.drones[0], seen = (side) => decodeFull(wire(encodeFull(m, side))).drones[0];
+  assert.deepEqual([seen(0).hits, seen(1).hits], [B.hits, B.hits]);
+  hitDrone(m, d, 9999, 1);
+  assert.deepEqual([seen(0).hits, seen(1).hits, seen(1).aim], [B.hits - 1, B.hits - 1, null]);
+  assert.deepEqual(seen(0).aim, { x: X + 90, z: Z });
+  hitDrone(m, d, 9999, B.hits);
+  assert.equal(d.phase, 'fall');
+  assert.deepEqual([seen(0).hits, seen(1).hits], [0, 0]);
+  const view = createOnlineView();
+  view.applyFull(wire(encodeFull(m, 1)), 1);
+  assert.equal(view.frame(1.2).drones[0].hits, 0);
+});
+
 test('the wire: the enemy gets the drone only as shown to it, and its bytes never name the truck, its place, the target or the route', () => {
   const { m, c, foes, add } = setup({ enemy: [['heavy', 80, 0], ['heavy', 85, -24]] });
   eye(add, 80, 30);
@@ -474,7 +566,7 @@ test('the wire: the enemy gets the drone only as shown to it, and its bytes neve
       assert.equal(msg.tanks.some((t) => t[0] === c.id), false, 'the truck');
       assert.equal((msg.ghosts ?? []).some((t) => t[0] === c.id), false);
       assert.deepEqual(Object.keys(msg.routes ?? {}).map(Number).filter((id) => !foes.some((f) => f.id === id)), []);
-      for (const d of msg.drones ?? []) { first ??= [d[2], d[4]]; assert.equal(d.length, 8, 'its kind, no target'); }
+      for (const d of msg.drones ?? []) { first ??= [d[2], d[4]]; assert.equal(d.length, 9, 'its kind and its hits, no target'); }
     }
     for (const e of snap.events) texts.push(e);
   }

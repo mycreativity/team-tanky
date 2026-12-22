@@ -130,7 +130,7 @@
 //            and `launch` ({x, z, bend: {x, z} | null} ordered and not gone yet, else null)
 //   drones   (issue #263, full and snap; absent when none) [id, side, x, y, z, heading, dive] per Kestrel drone in the air the receiver sees:
 //            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 0..1 how far it is in its dive (a Condor's -1..1: below 0 its nose is up, bomber.js noseOf)
-//            A Condor's (issue #375) has more: [..., 1, aimX, aimZ]: 1 its kind, and the place it flies to for its own side only. The enemy gets it where it sees the
+//            A Condor's (issue #375) has more: [..., 1, hits, aimX, aimZ]: 1 its kind, the hits it can still take (0: it falls), and the place it flies to for its own side only. The enemy gets it where it sees the
 //            ground under it and in its last seconds (bomber.js shownTo), never what it aims at, its route or its truck
 //   beams    (issue #349, full and snap; absent when none) [id, target or -1, power 0..1, heat 0..1, hot 0/1] per Gecko in `tanks` that fires or is warm (src/sim/laser.js).
 //   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
@@ -354,7 +354,7 @@ function dronesFor(match, side) {
   const out = [];
   for (const d of match.drones ?? []) {
     const all = side !== 0 && side !== 1 || d.side === side;
-    if (all || seesDrone(match, side, d)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(noseAt(d, match.time)), ...(d.kind === 'bomber' ? (all ? [1, r2(d.to.x), r2(d.to.z)] : [1]) : [])]);
+    if (all || seesDrone(match, side, d)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(noseAt(d, match.time)), ...(d.kind === 'bomber' ? (all ? [1, d.hits, r2(d.to.x), r2(d.to.z)] : [1, d.hits]) : [])]);
   }
   return out;
 }
@@ -374,7 +374,7 @@ function withRacks(tanks, racks) {
   for (const t of tanks) if (hasDrones(t.kind)) t.aboard = m.get(t.id) ?? RULES.uav.drones;
   return tanks;
 }
-const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6], ...(a[7] === 1 && { kind: 'bomber', aim: a.length > 9 ? { x: a[8], z: a[9] } : null }) });
+const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6], ...(a[7] === 1 && { kind: 'bomber', hits: a[8], aim: a.length > 10 ? { x: a[9], z: a[10] } : null }) });
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
