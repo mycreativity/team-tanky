@@ -788,9 +788,9 @@ test('a reconnect between two snaps does not get the events its full already hol
   const ours = (m) => craters(m).filter((c) => [t(c1), t(c2)].some((x) => JSON.stringify(x) === JSON.stringify(c)));
   assert.deepEqual(ours(snapA2[0]), [t(c2)], 'only the event after the full');
   assert.deepEqual(sent.get(b).slice(had).filter((m) => m.type === 'snap').flatMap(ours), [t(c1), t(c2)], 'b had no full: both, once');
-  // And the snap after that carries no old events for anyone.
+  // And the snaps after that carry no old events for anyone.
   lobby.step(); lobby.step();
-  const last = JSON.stringify(craters(sent.get(a2).filter((m) => m.type === 'snap').at(-1))); // the tanks next to each other fight: their own craters may come
+  const last = JSON.stringify(sent.get(a2).filter((m) => m.type === 'snap').slice(1).map(craters)); // the tanks next to each other fight: their own craters may come
   assert.ok(!last.includes(JSON.stringify(t(c1))) && !last.includes(JSON.stringify(t(c2))));
 });
 
