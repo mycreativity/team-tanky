@@ -145,6 +145,7 @@ export function createCards({ renderer, load, atlas, makeUnit, wear, mayDraw = (
       renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(target);
       renderer.clear();
+      renderer.shadowMap.needsUpdate = true; // the hangar draws shadows only when told (hangar.js claim())
       renderer.render(scene, camera);
       renderer.readRenderTargetPixels(target, 0, 0, CARD_W, CARD_H, bytes);
     } finally {

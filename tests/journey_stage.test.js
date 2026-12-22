@@ -140,7 +140,7 @@ test('the roller door: up and down in its time, from wherever it is', () => {
   assert.deepEqual([doorAt(0, 0, 1).open, doorAt(DOOR.up, 0, 1).open, doorAt(DOOR.down, 1, 0).open], [0, 1, 0]);
   assert.ok(doorAt(DOOR.up, 0, 1).done && !doorAt(DOOR.up - 50, 0, 1).done);
   assert.equal(doorAt(0, 0.4, 0).open, 0.4);
-  assert.ok(doorAt(DOOR.up * 0.5, 0.5, 1).done || doorAt(DOOR.up * 0.6, 0.5, 1).done, 'half the way takes less time');
+  assert.ok(doorAt(DOOR.up * 0.5, 0.5, 1).done && !doorAt(DOOR.up * 0.45, 0.5, 1).done, 'half the way takes half the time');
 });
 
 test('the drive-in: even speed to 1.6 s, brakes onto the lift by 2.2 s, then still', () => {

@@ -43,14 +43,14 @@ export default {
       busy.textContent = v.busy ?? '';
       busy.hidden = !v.busy;
       el.classList.toggle('is-found', v.found);
-      if (door !== !!v.found) { door = !!v.found; stage?.door?.(door, { now: !!params.still }); }
+      if (door !== !!v.found) { door = !!v.found; stage?.door?.(door, { now: !!params.still, hold: true }); }
     }
 
     return {
       el,
       mount() { draw(); if (!params.still) timer = setInterval(() => draw(), TICK_MS); },
       refresh: draw,
-      unmount() { clearInterval(timer); if (!door) stage?.doorBack?.(); },
+      unmount() { clearInterval(timer); stage?.doorBack?.({ now: !!door }); // as the player left it; under J07 without a sound },
     };
   },
 };

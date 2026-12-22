@@ -7,7 +7,7 @@
 //   unitAt(clientX, clientY)        {kind, where: 'turntable' | 'parked'} of the unit under that point (#343), {where: 'door'}, or null
 //   turnable(el, {onAngle(deg)})    a drag on `el` takes the camera round and up or down, two fingers or the wheel closer, with a run-out; returns off()
 //   setAngle(deg), home(), setLook({sticker, camo}), setParked([kind | null]), setFlag(on)      home: back to the frame's first view
-//   door(open, {now})               the roller door, true or false; without an argument the other way; on('door', fn(open)) says where it goes
+//   door(open, {now, hold})         the roller door, true or false (hold: a search has it, until doorBack()); without an argument the other way; on('door', fn(open)) says where it goes
 //   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
 //   cards([kind], {sticker, camo}, fn(kind, src))   the units' card pictures in that look (cards.js), one a frame; returns stop()
 //   frame('hub' | 'unit' | 'full' | 'look' | 'first' | 'dim', {now})   the camera glides there (now: no glide); the parked units and the equipment only in hub and dim
@@ -22,13 +22,13 @@
 // Debug (?screen=...&debug, tests): hold(ms) stops the clock of the running drive-in or lift at `ms`, for the pictures of J03d and J04h.
 
 import * as THREE from 'three';
-import { UNIT_KINDS, KINDS, isKind } from '../../sim/kinds.js';
+import { KINDS, isKind } from '../../sim/kinds.js';
 import { stickerOf, stickerCells, camoOf, camoShape, CAMOS } from '../data/looks.js';
 import { lidTone } from '../../render/camo_tones.js';
 import { STICKERS_FILE } from '../../ui/logos.js';
 import { TABLE, BAYS, FLAG, standing } from './frames.js';
 import { firstView, keep, eyeOf, between, REACH, ROUND_PER_PX, UP_PER_PX, STROLL } from './camera.js';
-import { driveAt, liftDown, liftUp, runOut, swayAt, doorAt, ease, DRIVE, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
+import { driveAt, liftDown, liftUp, runOut, swayAt, doorAt, ease, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
 import { createLightUniforms, createLookUniforms, unitMaterial, setDoor, HALL } from './materials.js';
 import { createHall, DOOR_BOX } from './hall.js';
 import { createFlag } from './flag.js';
@@ -194,7 +194,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       target.texture.internalFormat = 'RGBA8';
       target.isXRRenderTarget = true; // as render/effects.js: compiled as for the canvas, the bytes are the canvas's
     }
-    aim({ now: true });
+    aim({ now: true, stay: true }); // a turned phone keeps the player's view
     parkedFade.value = PARKED_IN.has(frameName) ? 1 : 0; parkedAt = -1;
     parkedRoot.visible = parkedFade.value > 0;
     wake();
@@ -203,7 +203,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   function aim({ now = false, stay = false } = {}) {
     const was = home;
     home = firstView(frameName, { width, height, size });
-    const next = stay ? keep({ ...cam, dist: cam.dist * home.dist / was.dist, ty: home.ty, tan: home.tan, at: home.at }, frameName, home, size) : home;
+    const view = glideAt >= 0 ? camTo : cam; // in the middle of a glide: where it goes, not where it happens to be
+    const next = stay ? keep({ ...view, dist: view.dist * home.dist / was.dist, ty: home.ty, tan: home.tan, at: home.at }, frameName, home, size) : home;
     speed = climb = 0;
     if (now || reduced || quietOn) { cam = camTo = next; glideAt = -1; } else { camFrom = cam; camTo = next; glideAt = performance.now(); }
   }
@@ -286,7 +287,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (k >= 1) parkedAt = -1; else moving = true;
     }
     // the camera after a drag: its run-out; in the full screen it strolls on by itself
-    if (!dragging && glideAt < 0 && (speed !== 0 || climb !== 0)) {
+    if (!dragging && glideAt < 0 && (speed !== 0 || climb !== 0) && dt <= 0) moving = true; // no time went by yet: the run-out is still to come
+    else if (!dragging && glideAt < 0 && (speed !== 0 || climb !== 0)) {
       const [round, s] = runOut(speed, dt), [up, c] = runOut(climb, dt);
       const was = cam;
       cam = keep({ ...cam, az: cam.az + round, el: cam.el + up }, frameName, home, size);
@@ -309,7 +311,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
         const k = Math.min(1, (now - f.at) / FADE_MS);
         fadeOf(f.unit).value = f.from * (1 - k); // from where it was: a fade that is cut short does not pop
         if (k < 1) { moving = true; return true; }
-        unitPose.remove(f.unit.group); f.unit.dispose(); return false;
+        unitPose.remove(f.unit.group); f.unit.dispose(); dirtyShadow = true; return false; // its shadow goes with it
       });
     }
     if (fadeIn) {
@@ -528,6 +530,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     place(w.kind, model);
     turretDeg = -8;
     if (current.unit.turret) current.unit.turret.rotation.y = rad(turretDeg);
+    if (doorHeld && !doorWant) { turretDeg = standing(frameName).turret; finish(w, 'done'); wanted = null; emit('ready', w.kind); wake(); return; } // a search shut the door meanwhile (#407): it stands there
     const shut = doorOpen < 0.5; // it waits outside until the roller door is high enough
     if (shut) doorTo(true);
     move = { by: 'drive', at: performance.now() + (shut ? DOOR_FIRST : 0), shut, w, kind: w.kind };
@@ -719,11 +722,13 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- the roller door
   const doorKept = () => { try { return globalThis.localStorage?.getItem(DOOR_KEY) !== '0'; } catch { return true; } }; // as the player left it; open for a new one
+  let doorHeld = false; // a search has the door (door(open, {hold}) until doorBack()): a drive-in leaves it as it is
   function doorTo(open, { now = false } = {}) {
+    if (doorWant === !!open && doorMove && !now) return; // on its way there already
     doorWant = !!open;
     const to = doorWant ? 1 : 0;
     emit('door', doorWant);
-    if (now || reduced) { doorMove = null; doorOpen = to; setDoor(light, to); dirtyShadow = true; } else if (doorOpen !== to || doorMove) { doorMove = { at: performance.now(), from: doorOpen, to }; sound.door?.(doorWant ? 'up' : 'down'); }
+    if (now || reduced || suspended) { doorMove = null; doorOpen = to; setDoor(light, to); dirtyShadow = true; } else if (doorOpen !== to || doorMove) { doorMove = { at: performance.now(), from: doorOpen, to }; sound.door?.(doorWant ? 'up' : 'down'); }
     wake();
   }
 
@@ -742,6 +747,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       wake();
     };
     const down = (e) => {
+      if (e.isPrimary) fingers.clear(); // the first finger of a new touch: one whose end was never told (a dialog came over it) is gone
       if (fingers.size > 1) return;
       const control = e.target?.closest?.('button, a, input, [role="button"]');
       if (control && control !== target_ && target_.contains(control)) return; // the buttons over the hangar stay buttons
@@ -773,7 +779,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); };
     const touch = target_.style.touchAction;
     target_.style.touchAction = 'none'; // a finger moves the camera; the page does not scroll or zoom under it
-    const all = [['pointerdown', down], ['pointermove', moveH], ['pointerup', up], ['pointercancel', up], ['wheel', wheel]];
+    const all = [['pointerdown', down], ['pointermove', moveH], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['wheel', wheel]];
     for (const [t, fn] of all) target_.addEventListener(t, fn, t === 'wheel' ? { passive: false } : undefined);
     return () => {
       offAngle();
@@ -799,10 +805,11 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     home() { touchedAt = performance.now(); aim(); emit('angle', 0); wake(); },
     door(open, o) {
       if (open === undefined) { open = !doorWant; try { globalThis.localStorage?.setItem(DOOR_KEY, open ? '1' : '0'); } catch { /* only this visit then */ } } // the player's own choice is kept
+      if (o?.hold !== undefined) doorHeld = !!o.hold;
       doorTo(open, o);
     },
     /** The door as the player left it: after a search that shut it. */
-    doorBack() { doorTo(doorKept()); },
+    doorBack(o) { doorHeld = false; if (doorWant !== doorKept()) doorTo(doorKept(), o); },
     get doorOpen() { return doorWant; },
     setFlag(v) { flagOn = !!v; wake(); },
     frame(name, { now = false } = {}) {
@@ -851,6 +858,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       suspended = false;
       el.hidden = false;
       claim();
+      aim({ now: true });
+      doorHeld = false;
+      doorTo(doorKept(), { now: true }); // after a battle it is as the player left it
       for (const go of resumed.splice(0)) go();
       if (current && current.lod !== 0) upgrade(current.kind, current.unit);
       dirtyShadow = parkedDirty = true;
@@ -877,7 +887,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       el.remove();
     },
   };
-  void UNIT_KINDS; void DRIVE;
-  hall.ready.then((ok) => { if (ok && !move && doorWant && doorOpen === 0 && !doorMove) doorTo(true, { now: true }); }); // it stands as the player left it
+  hall.ready.then((ok) => { if (ok && doorWant && doorOpen === 0 && !doorMove) doorTo(true, { now: true }); }); // it stands as the player left it
   return stage;
 }

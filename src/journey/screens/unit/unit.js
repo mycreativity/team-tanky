@@ -244,7 +244,7 @@ export default {
         if (counting) cancelAnimationFrame(counting.raf);
         counting = null;
         const { player } = store.get();
-        if (stage && player) { const want = stageOf(player, last()).kind; if (stage.kind !== want) stage.show(want, { by: 'stand' }); } // the hangar's own unit back on the turntable
+        if (stage && player) { const want = stageOf(player, last()).kind; if (stage.kind !== want || stage.busy) stage.show(want, { by: 'stand' }); } // the hangar's own unit back on the turntable
       },
     };
   },

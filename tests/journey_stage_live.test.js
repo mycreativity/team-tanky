@@ -312,3 +312,55 @@ test('the roller door: down and up in its time, told to who listens; a drive-in 
   assert.deepEqual(said, [true, false, true]);
   stage.dispose();
 });
+
+test('a search holds the door: a drive-in that was still loading leaves it shut and the unit stands; doorBack gives it back (#407)', async () => {
+  const { stage } = stageWith();
+  const drive = stage.show(A, { by: 'drive' }); // still loading
+  stage.skip();
+  stage.door(false, { now: true, hold: true });
+  await run(600);
+  assert.equal(await drive, 'done');
+  assert.ok(atRest(stage) && stage.kind === A);
+  assert.equal(stage.debug.door, 0);
+  assert.equal(stage.doorOpen, false);
+  stage.door(true, { hold: true }); // found
+  await run(1700);
+  assert.equal(stage.debug.door, 1);
+  stage.door(false, { now: true, hold: true });
+  stage.doorBack();
+  await run(1700);
+  assert.equal(stage.debug.door, 1, 'open, as for a player who never shut it');
+  stage.dispose();
+});
+
+test('the finer model arrives in the middle of the glide to the first view: the glide still ends there', async () => {
+  let give;
+  const long = (kind, lod, by) => { const m = boxModel(kind); return { ...m, lod, xz: new Float32Array([by, 1.5, -by, -1.5]), back: 0, height: 2.4 }; };
+  const { stage } = stageWith({ load: (kind, lod) => (lod === 1 ? Promise.resolve(long(kind, 1, 3)) : kind === B ? new Promise((ok) => { give = () => ok(long(kind, 0, 3.4)); }) : Promise.resolve(null)) });
+  await stage.show(A);
+  stage.frame('unit', { now: true });
+  stage.look({ az: 60, el: 20 });
+  stage.show(B, { by: 'lift' });
+  for (let i = 0; i < 60 && !(stage.debug.glide >= 0 || stage.debug.move?.phase === 'up'); i++) await run(17);
+  await run(200);
+  give();
+  await run(1500);
+  assert.equal(stage.debug.current.lod, 0);
+  assert.ok(Math.abs(stage.debug.view.az - stage.debug.home.az) < 1e-6, `${stage.debug.view.az}`);
+  assert.ok(Math.abs(stage.debug.view.dist - stage.debug.home.dist) < 1e-6);
+  stage.dispose();
+});
+
+test('a finger whose end was never told does not make the next drag a pinch', async () => {
+  const { stage } = stageWith();
+  await stage.show(A);
+  const el = surface(), off = stage.turnable(el);
+  el.fire('pointerdown', 1, 300, 200, { isPrimary: true }); // a dialog comes over it: no pointerup
+  const az = stage.debug.view.az;
+  el.fire('pointerdown', 7, 300, 200, { isPrimary: true });
+  el.fire('pointermove', 7, 250, 200, { isPrimary: true });
+  assert.ok(stage.debug.view.az > az + 10);
+  el.fire('lostpointercapture', 7, 250, 200);
+  off();
+  stage.dispose();
+});

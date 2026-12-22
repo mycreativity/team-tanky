@@ -155,7 +155,8 @@ export function createHall({ light, occ, onChange = () => {}, load = null, fine 
     textures.push(t);
     return { value: t, name };
   };
-  const picture = async (u) => { u.value.image = await sized(`${DIR}${u.name}.webp`, fine ? 2048 : 1024); u.value.needsUpdate = true; };
+  const picture = async (u) => { u.value.image = await sized(`${DIR}${u.name}.webp`, fine || u.name === 'outside' ? 2048 : 1024); // the view stays an <img>: WebGL does not turn an ImageBitmap over (flipY)
+    u.value.needsUpdate = true; };
 
   const read = load ?? (() => new GLTFLoader().loadAsync(`${DIR}hall.glb`));
   const ready = (async () => {
