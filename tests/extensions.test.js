@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
@@ -16,7 +17,7 @@ import { updatePower } from '../src/sim/power.js';
 import { decodeStructure, encodeFull } from '../src/net/protocol.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const level = await loadLevelFromDisk(ROOT, 'valley_02');
+const level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
 const REAL_HQ_POWER = RULES.power.hq;
 
 const fresh = (money = 5e6) => {
@@ -38,7 +39,7 @@ function buy(m, side, kind) {
 /** The point `u` metres ahead of building `b`'s centre and `v` metres to its right (its local frame). */
 const local = (b, x, z) => { const c = Math.cos(b.heading), n = Math.sin(b.heading); return { u: (x - b.x) * c + (z - b.z) * n, v: -(x - b.x) * n + (z - b.z) * c }; };
 
-test('extensionSpot on valley_02: the wheeled one on the HQ\'s left, the tracked one on its right, flush against it, on the grid', () => {
+test('extensionSpot on the level played: the wheeled one on the HQ\'s left, the tracked one on its right, flush against it, on the grid', () => {
   const m = fresh();
   for (const side of [0, 1]) {
     const hq = hqOf(m, side);
@@ -202,7 +203,7 @@ test('a turret or Plant may stand in front of the HQ, within reach (issue #309)'
   }
 });
 
-test('valley_02 has room by each HQ for both extensions, a Plant and four turrets under the rules', () => {
+test('the level played has room by each HQ for both extensions, a Plant and four turrets under the rules', () => {
   const m = fresh(5e7);
   for (const side of [0, 1]) {
     buy(m, side, 'extWheeled'); buy(m, side, 'extTracked');
@@ -223,9 +224,9 @@ test('valley_02 has room by each HQ for both extensions, a Plant and four turret
   }
 });
 
-test('every extension on both sides of valley_02 and island_03 lets its largest unit out onto drivable ground', async () => {
+test('every extension on both sides of the level played and island_03 lets its largest unit out onto drivable ground', async () => {
   const { speedAt } = await import('../src/world/navgrid.js');
-  for (const name of ['valley_02', 'island_03']) {
+  for (const name of [DEFAULT_LEVEL, 'island_03']) {
     const lv = await loadLevelFromDisk(ROOT, name);
     for (const [kind, unit] of [['extWheeled', 'artillery'], ['extTracked', 'breaker'], ['extTracked', 'heavy']]) {
       const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', seed: 3 });

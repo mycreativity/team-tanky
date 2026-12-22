@@ -1,4 +1,4 @@
-// The computer opponent within a loadout (issue #271): bot against bot on valley_02 (the level played) with the game's own opening
+// The computer opponent within a loadout (issue #271): bot against bot on the level played with the game's own opening
 // (no units, RULES.startMoney) and mixed loadouts, one per side, from botLoadout (src/sim/loadout.js) at ranks 1 to 10 and a few made
 // by hand. It never orders a unit outside its loadout (and so the match never has to refuse one), both sides buy and fight, and every
 // battle ends.
@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
@@ -18,7 +19,7 @@ import { maskOf, observe, fallbackPolicy, BUY_KIND, ACTION, ACTIONS } from '../s
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let valley;
-before(async () => { valley = await loadLevelFromDisk(ROOT, 'valley_02'); });
+before(async () => { valley = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL); });
 
 const BATTLES = 20;
 // no Jackal; the Jackal with a Bison and the Scorpion; tracks only (one unit); wheels only; the Bison alone; tracks only; wheels without a gun unit:
@@ -28,7 +29,7 @@ const BY_HAND = [['buggy', 'mortar', 'lynx'], ['light', 'heavy', 'artillery'], [
   ['buggy', 'lynx'], ['buggy', 'heavy'], ['buggy', 'lynx', 'heavy']];
 const IDLE = 1e6; // money a side may have left at the end at most: stuck bots ended with 1.5 to 2.8 million
 // Seconds by which each side has a fighting unit (not the scout). Was 240 (#294: up to 221 s with the trained model). #298 (hand-written macro on
-// valley_02, the first extension the one that makes a kind of its buying mix): at most 28 s measured over these battles.
+// the level played, the first extension the one that makes a kind of its buying mix): at most 28 s measured over these battles.
 const FIRST_GUN = 45;
 
 /** The two loadouts of battle `i`: by hand for the first few, else botLoadout at a rank 1..10 from all units, seeded. */
@@ -108,7 +109,7 @@ test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no
   assert.equal(fallbackPolicy(nm, none), ACTION.wait);
 });
 
-test('a bot whose loadout has no Jackal buys its units on valley_02 (it never idles all match)', () => {
+test('a bot whose loadout has no Jackal buys its units on the level played (it never idles all match)', () => {
   const match = createMatch(valley, buildNavGrid(valley), { mode: 'duel', seed: 7, loadouts: [['buggy', 'mortar', 'lynx'], ['heavy', 'buggy']] });
   const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 11 + s })));
   while (!match.result && match.time < 300) { for (const d of drivers) d.step(match); stepMatch(match); drainEvents(match); }
@@ -120,7 +121,7 @@ test('a bot whose loadout has no Jackal buys its units on valley_02 (it never id
   }
 });
 
-test(`${BATTLES} bot-against-bot battles on valley_02 with mixed loadouts: no buy outside the loadout, both sides buy and fight, every battle ends`, () => {
+test(`${BATTLES} bot-against-bot battles on the level played with mixed loadouts: no buy outside the loadout, both sides buy and fight, every battle ends`, () => {
   const wins = [0, 0, 0], reasons = {};
   let worstGun = 0, mostLeft = 0;
   let length = 0, stalls = 0;

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
@@ -47,7 +48,7 @@ const live = (m, kind, side = 0) => m.structures.find((s) => s.side === side && 
 const fell = (m, s) => damageStructure(m, s, s.hp, null);
 
 test('the opening on the level played, in 8 duels: the HQ from the start, the wheeled extension by 0:50, a gun unit by 1:20, for both sides', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_02');
+  const level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
   for (let seed = 1; seed <= 8; seed++) {
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
     const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s }))), at = [{}, {}];
@@ -62,7 +63,7 @@ test('the opening on the level played, in 8 duels: the HQ from the start, the wh
 });
 
 test('no slow start (#298): the first unit fights (a Jackal or a Lynx), and both sides strike from firstStrike on, before 3:00', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_02');
+  const level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
   for (let seed = 1; seed <= 4; seed++) {
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
     const bots = [0, 1].map((s) => createBot(s, { seed: seed * 31 + s })), drivers = bots.map((b) => createBotDriver(b)), bought = [[], []], strike = [null, null];

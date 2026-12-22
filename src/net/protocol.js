@@ -236,9 +236,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * structure tuple loses `level` and `upgrade` (power moves to index 9), the 'upgrade' order and its refusal are gone. A page of 24 reads the tuples wrongly.
  * 26 (#349): the Gecko, a new kind `laser` (track code 15, the damage row `laser`), and the field `beams`: its beam and its heat. A page of 25 has no
  * KINDS or RULES for it and breaks on its units.
+ * 27 (#357): the game is played on valley_03; nothing on the wire changed, but an app with an older bundle has no files of that level, so every page of
+ * before reloads (platform/live_update.js).
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

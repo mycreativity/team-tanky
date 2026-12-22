@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { buildNavGrid, segmentClear, speedAt } from '../src/world/navgrid.js';
 import { bendRoute, findNavPath, segmentTime } from '../src/sim/navpath.js';
 import { createTank, planRoute } from '../src/sim/drive.js';
@@ -37,7 +38,7 @@ test('a short route stays as it is', () => {
 });
 
 test('on the real valley every leg is clear, no point on slower ground than allowed, a few percent slower at most', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_02'), nav = buildNavGrid(level);
+  const level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL), nav = buildNavGrid(level);
   const spots = [];
   for (let i = 0; spots.length < 14 && i < 4000; i++) {
     const x = nav.minX + ((i * 37) % nav.nx) * nav.cell, z = nav.minZ + ((i * 53) % nav.nz) * nav.cell;

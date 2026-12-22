@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 import { modelMeshesFromGlb, modelProfileFromGlb } from './helpers/model_sizes.js';
 import { raycastLevel, sampleHeight } from '../src/world/level.js';
@@ -633,10 +634,10 @@ test('on purpose: pinching out beside the border of a field slides the view inwa
   }
 });
 
-// ---- valley_02 (#293): a field seen along north-south, with its own widest zoom ----
+// ---- the level played (valley_02 #293, valley_03 #357): a field seen along north-south, with its own widest zoom ----
 
-test('valley_02: the widest zoom on a phone in landscape shows the field\'s whole width on the bottom row, for both sides', async () => {
-  const w = await world('valley_02');
+test('the level played: the widest zoom on a phone in landscape shows the field\'s whole width on the bottom row, for both sides', async () => {
+  const w = await world(DEFAULT_LEVEL);
   const { level } = w, field = level.field;
   const zoom = zoomLimits(true, level);
   assert.deepEqual(zoom, { min: 50, max: 270 });
@@ -654,8 +655,8 @@ test('valley_02: the widest zoom on a phone in landscape shows the field\'s whol
   }
 });
 
-test('valley_02: panning into any corner at any zoom, from both sides, ends at most 8 m past the field, 1 m at the bottom', async () => {
-  const w = await world('valley_02');
+test('the level played: panning into any corner at any zoom, from both sides, ends at most 8 m past the field, 1 m at the bottom', async () => {
+  const w = await world(DEFAULT_LEVEL);
   const { level } = w, field = level.field, zoom = zoomLimits(true, level);
   for (const aspect of [PHONE, WIDE_PHONE, LAPTOP]) for (const side of [0, 1]) for (const width of [50, 130, 200, 270]) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -670,7 +671,7 @@ test('valley_02: panning into any corner at any zoom, from both sides, ends at m
 });
 
 /**
- * Whether some pan position at view width `width` shows both HQ footprints of valley_02 whole (their ground corners and
+ * Whether some pan position at view width `width` shows both HQ footprints of the level played whole (their ground corners and
  * roof corners) on a landscape phone, seen as `side`: the focus is swept along the view axis and clamped as a player's would be.
  */
 function bothHqsFit(w, side, width) {
@@ -689,8 +690,8 @@ function bothHqsFit(w, side, width) {
   return false;
 }
 
-test('valley_02: the widest zoom shows both HQs whole on a landscape phone, from either side; 10 m less does not (#293)', async () => {
-  const w = await world('valley_02');
+test('the level played: the widest zoom shows both HQs whole on a landscape phone, from either side; 10 m less does not (#293)', async () => {
+  const w = await world(DEFAULT_LEVEL);
   let least = null;
   for (let width = 200; width <= 450 && least === null; width += 1) if ([0, 1].every((side) => bothHqsFit(w, side, width))) least = width;
   console.log(`# the least view width that shows both HQs from either side: ${least} m`);
