@@ -215,6 +215,9 @@ body {
   color: var(--on-glass);
   font-family: var(--font-body);
   font-weight: var(--weight-body);
+  /* An iPhone lying down draws text in a wide block up to 40 % bigger by itself, and lines break off (#383). */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
