@@ -121,12 +121,12 @@ FRAY = (2.0, 10.0)  # metres from such an end over which the road comes out of i
 # -- the village: five houses on the south bank round a square off the main road, four on the north bank where the river bends -------------
 HOUSES = [  # kind, x, z, degrees (0: the door to the south)
     ("house_adobe_b", 89.5, 157.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 109.0, 144.6, 8.0), ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 119.0, 169.0, 35.0),
-    ("house_adobe_a", 90.0, 110.0, 172.0), ("house_adobe_ruin", 71.5, 99.5, 215.0), ("house_adobe_b", 112.0, 82.0, 250.0), ("house_adobe_a", 128.5, 103.5, 150.0),
+    ("house_adobe_a", 90.0, 110.0, 172.0), ("house_adobe_ruin", 70.5, 98.0, 225.0), ("house_adobe_b", 112.0, 82.0, 250.0), ("house_adobe_a", 128.5, 103.5, 150.0),
     ("house_adobe_ruin", 158.2, 102.6, 8.0), ("house_adobe_ruin", 170.8, 94.0, -82.0),  # the farm
 ]
 SQUARE = (99.0, 153.5, 6.5, 4.0, 40.0)  # swept ground: x, z, half length, half depth, degrees
 YARD_AT, YARD_HALF = (0.8, 6.6), (4.8, 2.4)  # the swept ground before each door, from the house's middle, turned with it
-FOOTPATHS = [[(107.5, 152.0), (113.5, 157.0), (118.0, 159.5)], [(89.0, 102.0), (84.0, 98.5), (77.5, 96.5)]]
+FOOTPATHS = [[(107.5, 152.0), (113.5, 157.0), (118.0, 159.5)], [(89.0, 102.0), (84.0, 98.0), (76.5, 95.0)]]
 BORDERS = [[(76.0, 143.5), (78.5, 151.5)], [(103.5, 168.0), (115.5, 172.5)]]  # of the plots: low footings of stone, straight
 FIELDS = [(109.0, 174.0, 5.5, 3.6, -20.0), (59.5, 172.0, 4.0, 6.5, 50.0)]  # dry grass with straight sides, as SQUARE
 
