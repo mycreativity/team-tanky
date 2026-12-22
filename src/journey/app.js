@@ -39,7 +39,7 @@ import { isKind, UNIT_KINDS } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
 import { gameSocketUrl, isApp, isIOSApp } from '../platform/app.js';
-import { appReload, startLiveUpdates } from '../platform/live_update.js';
+import { appReload, needsRestart, startLiveUpdates } from '../platform/live_update.js';
 import { showUpdateNotice } from '../platform/update_notice.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
 
@@ -83,13 +83,14 @@ let shown;
 const firstScreen = new Promise((done) => { shown = done; });
 let decided; // the check for a new version has an answer (app only; the opening waits for it a moment, J00b)
 const checked = new Promise((done) => { decided = done; });
-let updateFailed = 0, began = false;
+let updateFailed = 0, began = false, restart = false; // restart: this download applies only at the next start (iOS, #304)
 const update = { // J00b (#273): platform/live_update.js tells, screens/loading/loading.js shows
-  askAbove: ASK_MB * 1e6, decided: () => decided(), confirm: (bytes) => opening.ask(bytes),
-  begin: ({ total }) => { began = true; opening.update({ done: 0, total }); }, progress: (p) => opening.update(p),
+  askAbove: ASK_MB * 1e6, decided: () => decided(),
+  confirm: (bytes) => isIOSApp() || opening.ask(bytes), // iOS downloads without asking (#304)
+  begin: ({ total, bundleId }) => { began = true; restart = needsRestart(bundleId); opening.update({ done: 0, total, restart }); }, progress: (p) => opening.update({ ...p, restart }),
   end(how) {
     if (how === 'declined') { opening.hide(); return; }
-    if (how !== 'failed') return; // done: the app reloads, or on iOS the screen says to close and open the game
+    if (how !== 'failed') return; // done: the app reloads into it, or (`restart`) the screen says to close and open the game
     if (++updateFailed >= UPDATE_TRIES) { opening.hide(); return; }
     opening.offline('offline'); // J00c: it tries the download again by itself
   },
@@ -144,7 +145,7 @@ async function retryUpdate() {
   try { await startLiveUpdates(updates); } catch (err) { console.warn('live update:', err); }
   if (!began) { updateFailed = 0; opening.hide(); } // none, store, broken, ready() false, no network for the check: not a dead end
 }
-const opening = createOpening({ ios: isIOSApp(), retry: () => (updateFailed ? retryUpdate() : link?.retry?.()) }); // J00a to c on #loading
+const opening = createOpening({ retry: () => (updateFailed ? retryUpdate() : link?.retry?.()) }); // J00a to c on #loading
 style(here('./screens/loading/loading.css')).catch(() => {});
 await boot(); // what goes wrong here is told by the script in index.html, with [Try again]
 
@@ -259,7 +260,7 @@ function firstRoute(store) {
 /** ?screen=J00a to J00c: #loading in the shape of the code, held still. */
 function madeLoading(l) {
   if (l.mode === 'start') { for (const [name, value] of Object.entries(l.steps)) opening.step(name, value); opening.start(); }
-  else if (l.mode === 'update') opening.update({ ios: l.ios ?? false, done: l.done, total: l.total });
+  else if (l.mode === 'update') opening.update({ restart: l.restart ?? false, done: l.done, total: l.total });
   else if (l.mode === 'ask') opening.ask(l.bytes);
   else opening.offline(l.conn, { seconds: l.seconds, still: true });
   html.dataset.state = 'ready';

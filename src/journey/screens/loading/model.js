@@ -14,13 +14,13 @@ export function startFraction(done = {}) {
   return Object.entries(WEIGHTS).reduce((sum, [name, w]) => sum + w * Math.min(1, Math.max(0, done[name] ?? 0)), 0);
 }
 
-/** J00b: the download. `done` and `total` in bytes (total 0 until it is known); `ios`: the game cannot switch by itself. */
-export function updateView({ done = 0, total = 0, ios = false } = {}) {
+/** J00b: the download. `done` and `total` in bytes (total 0 until it is known); `restart`: the game cannot switch by itself (iOS, after a switch that rolled back, #304). */
+export function updateView({ done = 0, total = 0, restart = false } = {}) {
   const fraction = total > 0 ? Math.min(1, done / total) : 0;
   return {
     head: 'A new version is ready', fraction, percent: percent(fraction),
     line: total > 0 ? `Downloading new assets · ${mb(done)} of ${mb(total)} MB` : 'Downloading new assets…',
-    foot: ios ? 'When the download is done, close the game and open it again.' : 'The game starts by itself when the download is done.',
+    foot: restart ? 'When the download is done, close the game and open it again.' : 'The game starts by itself when the download is done.',
   };
 }
 

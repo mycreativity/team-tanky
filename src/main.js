@@ -279,8 +279,8 @@ async function main() {
     const f = (params.get('field') ?? '').split(',').map(Number);
     if (f.length === 4 && f.every(Number.isFinite) && f[0] < f[1] && f[2] < f[3]) level.field = { minX: f[0], maxX: f[1], minZ: f[2], maxZ: f[3] };
   }
-  // The Android app (platform/live_update.js): the island loaded, so this bundle works: ready() now
-  // (well inside the plugin's 15 s readyTimeout, not after the models), then the check for a new
+  // The app (platform/live_update.js): the island loaded, so this bundle works: ready() now
+  // (well inside the plugin's 30 s readyTimeout, not after the models), then the check for a new
   // bundle. It runs alongside the loading; the online game may not exist yet, hence `online`.
   // Outside the app it does nothing.
   let online = null, playHeld = false;
