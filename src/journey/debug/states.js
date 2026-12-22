@@ -190,7 +190,7 @@ export const STATES = {
   'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
 
   J03a: { route: 'hangar', state: online(ROOKIE) },
-  J03b: { route: 'hangar', state: online(COMMANDER) },
+  J03b: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   // the stage alone (#272), for the comparisons with the design's clean pictures; J03d: the drive-in held at 1.014 s
   J03d: { route: 'hangar', state: online(ROOKIE), stage: { at: 1014 } },
   'J03b-shut': { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR, door: false } }, // the roller door shut (#407)
@@ -201,9 +201,9 @@ export const STATES = {
   'J04e-stage': stageOnly({ frame: 'unit', show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
   'J04h-stage': stageOnly({ frame: 'unit', from: 'heavy', show: 'mortar', by: 'lift', at: 170, parked: FULL_BAYS, look: ANCHOR }),
   'J05a-stage': stageOnly({ frame: 'look', show: 'heavy', parked: FULL_BAYS, look: { sticker: 'wolf', camo: 'woodland' } }),
-  J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
+  J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
-  S1: { route: 'hangar', state: online(COMMANDER) }, // with &insets=0,59,21,59 (top, right, bottom, left)
+  S1: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }, // with &insets=0,59,21,59 (top, right, bottom, left)
   'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Steenweg1', parts: 99999, rp: 17000, rank: 10 })) }, // the longest name and the most parts
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
   // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.

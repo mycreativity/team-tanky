@@ -49,7 +49,7 @@ export default {
       if (!was || was.kind !== next.kind) stage.show(next.kind, { by: was ? 'stand' : arrival.first(calm()) }); // not awaited: nothing waits for the drive-in
     }
 
-    // a tap on the hangar ends the drive-in at once; a tap (#343: under 8 px, 300 ms) on a unit opens its page or swaps it onto the turntable
+    // a tap on the hangar ends the drive-in at once; a tap (#343: under 8 px, 300 ms) on a unit opens its page or swaps it onto the lift; on the roller door it opens or shuts it (#407)
     let press = null;
     el.addEventListener('pointerdown', (e) => {
       const control = e.target?.closest?.('button, a, input, [role="button"], .j-short, .player-block'); // the pill and the gaps of the plates take no tap (#342)
@@ -62,6 +62,7 @@ export default {
       if (!p || p.id !== e.pointerId || p.drive || !isTap(p, { x: e.clientX, y: e.clientY, t: e.timeStamp })) return;
       const to = tapUnit(store.get(), stage?.unitAt?.(e.clientX, e.clientY));
       if (to?.open) router.open(to.open, to.params);
+      else if (to?.door) stage.door?.();
       else if (to?.turntable) { try { localStorage.setItem(TURNTABLE_KEY, to.turntable); } catch { /* no storage: it stays */ } stageNow(); }
     });
     el.addEventListener('pointercancel', () => { press = null; });
@@ -104,7 +105,7 @@ export default {
       mount() {
         stageNow();
         offs.push(store.on((s) => JSON.stringify(stageOf(s.player, last())), stageNow));
-        const offTurn = stage?.turnable?.(el); // drag the hangar to turn the unit (J03a); the buttons over it stay buttons (#272)
+        const offTurn = stage?.turnable?.(el); // drag the hangar to look round it (J03a); the buttons over it stay buttons (#272)
         if (typeof offTurn === 'function') offs.push(offTurn);
       },
       unmount() { for (const off of offs.splice(0)) off(); },
