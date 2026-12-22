@@ -220,6 +220,11 @@ def build(lod):
     kit.finalize([out["hull"]], 0.0, 1.2)
     for node in ("rail", "drone", "ram_cylinder", "ram_rod"):
         kit.finalize([out[node]], None, 0.5)
+    if lod > 1:  # the body has fewer sides here: the edges between them are no real edges, so no chipped paint on them (near has none either)
+        g = out["drone"]
+        for i, f in enumerate(g.f):
+            if g.nmode[i] != "plate" and max(abs(g.v[k].y) for k in f) < 0.6:
+                g.nmode[i] = "soft"
     for g in out.values():
         tanks.unjitter(g, every=True)
     return out
@@ -349,7 +354,8 @@ def export_drone():
     used = sorted({k for f in out.f for k in f})
     new = {k: i for i, k in enumerate(used)}
     out.v, out.part, out.f = [out.v[k] for k in used], [out.part[k] for k in used], [tuple(new[k] for k in f) for f in out.f]
-    o = kit.make_object("drone", out, Vector(DRONE_AT))
+    out.v = [Vector(v) - Vector(DRONE_AT) for v in out.v]  # from its place on the truck to its own origin: no offset left on the node
+    o = kit.make_object("drone", out, Vector((0.0, 0.0, 0.0)))
     kit.export([o], drone_glb(), texcoords=True)
     tanks.remove_tank([o])
 
@@ -409,6 +415,8 @@ def verify(lods):
         ok = ok and not problems
     info = kit.inspect_glb(drone_glb())
     problems = [] if info["tris"] <= DRONE_LIMITS[0] and set(info["meshes"]) == {"drone"} else ["tris %d, meshes %s" % (info["tris"], sorted(info["meshes"]))]
+    if any(max(abs(c) for c in Vector(m.get("translation", (0.0, 0.0, 0.0)))) > 1e-6 for m in info["meshes"].values()):
+        problems.append("not at its own origin")
     print("%-18s %6d %6d  %s" % ("bomber_drone", info["tris"], DRONE_LIMITS[0], ("  !! " + "; ".join(problems)) if problems else ""))
     ok = ok and not problems
     print("ALL OK" if ok else "PROBLEMS FOUND")

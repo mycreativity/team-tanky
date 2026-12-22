@@ -121,3 +121,12 @@ test('the dive: the nose goes down with it, along the heading; the shadow grows 
   const a = shadowOf(0), b = shadowOf(1);
   assert.ok(b.dark > a.dark && b.size > a.size && b.dark === SHADOW.dark[1]);
 });
+
+test('the flying drone stands at its own origin: the propeller, the shadow and the sim are placed about it', () => {
+  const b = readFileSync(new URL(`../assets/models/${BOMBER_DRONE_MODEL}.glb`, import.meta.url)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
+  const n = j.nodes[0], a = j.accessors[j.meshes[n.mesh].primitives[0].attributes.POSITION];
+  assert.equal(j.nodes.length, 1);
+  assert.deepEqual([n.translation ?? [0, 0, 0], n.rotation ?? [0, 0, 0, 1], n.scale ?? [1, 1, 1]], [[0, 0, 0], [0, 0, 0, 1], [1, 1, 1]]);
+  assert.ok(a.min[1] < 0 && a.max[1] > 0, 'its body is about the origin'); near(a.min[2], -a.max[2], 'both wings', 1e-3);
+  assert.ok(Math.abs(a.min[0] - PROP.x) < 0.4, 'the disc is at its tail');
+});

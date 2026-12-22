@@ -66,7 +66,7 @@ void main() {
   vec2 q = position.xz * aLook.x;
   float c = cos(aAt.z), s = sin(aAt.z);
   vec2 wxz = aAt.xy + vec2(q.x * c - q.y * s, q.x * s + q.y * c);
-  gl_Position = projectionMatrix * viewMatrix * vec4(wxz.x, terrainSurface(wxz), wxz.y, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(wxz.x, terrainSurface(wxz) + 0.15, wxz.y, 1.0); // a little over the ground: a road's edge between two vertices may not cut through it
 }
 `;
 const SHADOW_FRAGMENT = /* glsl */ `
@@ -82,7 +82,7 @@ void main() {
 `;
 
 function createShadows(u) {
-  const plane = new THREE.PlaneGeometry(8, 8.6, 8, 8);
+  const plane = new THREE.PlaneGeometry(8, 8.6, 16, 16);
   plane.rotateX(-Math.PI / 2);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', plane.getAttribute('position'));
