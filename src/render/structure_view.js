@@ -450,6 +450,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         let it = items.get(s.id);
         if (it && ((!it.model && models[s.kind]) || (it.fall && it.ruin && !it.fall.ruin && ruins[s.kind]))) { drop(it); items.delete(s.id); it = null; } // its model has arrived
         if (!it) { it = make(s); items.set(s.id, it); }
+        if (it.fall && !it.warm && ruins[s.kind]) { it.warm = true; if (ruins[s.kind].mask) stage?.renderer?.initTexture?.(ruins[s.kind].mask); } // its ruin's mask goes to the graphics card while it still stands, not in the middle of its explosion (#359)
         const done = s.built >= 1;
         if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
         it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
