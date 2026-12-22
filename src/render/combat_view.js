@@ -60,7 +60,7 @@
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze, SUN_DIR } from './stage.js';
-import { BURN, burnFilm, hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
+import { BURN, SPOT, burnFilm, hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
 import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, hitSize, sizeOf } from './blast_sizes.js';
 import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
@@ -298,14 +298,14 @@ export function createCombatView(stage, level, opts = {}) {
     if (old.length >= FIRE_MAX) old[0].age = Math.max(old[0].age, PLUME.burn - BURN_OUT);
     fires.push({ x, y, z, size, spot, age: 0 - wait, owed: [1, 0.5] });
   }
-  const PUFFS = [BURN.flame, BURN.smoke];
+  const RUIN_PUFFS = [BURN.flame, BURN.smoke], SPOT_PUFFS = [SPOT.flame, SPOT.smoke];
   function burn(dt) {
     for (let k = fires.length - 1; k >= 0; k--) {
-      const f = fires[k];
+      const f = fires[k], puffs = f.spot ? SPOT_PUFFS : RUIN_PUFFS;
       if ((f.age += dt) < 0) continue;
       const strength = flameStrength(f.age);
       if (strength <= 0) { fx.plumes.age[startPlume(fx, f.x, f.y, f.z, 0, f.size)] = PLUME.burn + (f.spot ? PLUME.fade * 0.6 : 0); fires.splice(k, 1); continue; } // burnt out: it smoulders, a spot with less smoke than a ruin
-      for (let j = 0; j < PUFFS.length; j++) for (f.owed[j] += dt / PUFFS[j].every; f.owed[j] >= 1; f.owed[j]--) burnFilm(films.pool, PUFFS[j], f.x, f.y, f.z, f.size, strength, Math.random);
+      for (let j = 0; j < puffs.length; j++) for (f.owed[j] += dt / puffs[j].every; f.owed[j] >= 1; f.owed[j]--) burnFilm(films.pool, puffs[j], f.x, f.y, f.z, f.size, strength, Math.random);
     }
   }
 

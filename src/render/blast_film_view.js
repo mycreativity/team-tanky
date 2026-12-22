@@ -16,7 +16,7 @@ import { FILMS, FILM_KIND, createFilms, stepFilms, filmsActive, clearFilms, film
 const VERTEX = /* glsl */ `
 attribute vec4 aAt;     // the point (world), the age in seconds (a wave: -1)
 attribute vec4 aLook;   // size (m), turn (radians), mirrored (-1 / 1), opacity
-attribute vec4 aMore;   // how much sun the smoke shows, height for each metre of width, how much of the smoke is earth, how strong the noise is
+attribute vec4 aMore;   // how much sun the smoke shows, height for each metre of width, how much of the smoke is earth (below 0: a flame, how much shows through it), how strong the noise is
 attribute vec4 aCells;  // the corner of the first picture's cell in the sheet, and of the second's
 attribute vec4 aFrame;  // a cell's size in the sheet (across, down), how much of the second picture, heat
 attribute vec4 aBox;    // the part of the whole picture to draw: left, top, right, bottom
@@ -26,7 +26,7 @@ varying vec4 vUv;       // where in either cell, 0..1
 varying vec4 vCell;     // the corner of either cell in the sheet
 varying vec4 vLook;     // how much sun the smoke shows (a wave: -1), opacity, mix, heat
 varying vec4 vQ;        // where in the whole picture, -1..1, and a cell's size in the sheet
-varying vec4 vGrain;    // where in the noise, how much of the smoke is earth, how strong the noise is
+varying vec4 vGrain;    // where in the noise, how much of the smoke is earth (aMore.z), how strong the noise is
 varying vec4 vBend;     // from the whole picture to either cell
 void main() {
   bool wave = aAt.w < -0.5;
@@ -71,12 +71,13 @@ void main() {
     vec4 at = clamp(vUv + (fine.rg * uFine.x).xyxy * vBend, 0.0, 1.0);
     vec4 t = mix(texture2D(uFilm, vCell.xy + at.xy * vQ.zw), texture2D(uFilm, vCell.zw + at.zw * vQ.zw), vLook.z);
     float heat = t.g * t.g * vLook.w * (1.0 + fine.b * uFine.z), lit = mix(t.r, t.b, uFront) / max(t.a, 0.02) * (1.0 + fine.b * uFine.y);
-    float a = max(smoothstep(0.04, 0.8, t.a), smoothstep(0.0, 0.12, heat) * smoothstep(0.0, 0.5, t.a)) * vLook.y; // fire hides what is behind it
+    float a = max(smoothstep(0.04, 0.8, t.a), smoothstep(0.0, 0.12, heat) * smoothstep(0.0, 0.5, t.a)) * vLook.y, earth = max(vGrain.z, 0.0); // fire hides what is behind it
     if (a < 0.004) discard;
-    gl_FragColor = vec4((mix(uSoot, uClod, vGrain.z) + mix(uLit, uClay, vGrain.z) * (vLook.x * lit * sqrt(lit))) * (1.0 - smoothstep(0.0, 0.07, heat)), a); // glowing gas shows no sunlight: black soot round the last of the fire, not pink smoke
+    gl_FragColor = vec4((mix(uSoot, uClod, earth) + mix(uLit, uClay, earth) * (vLook.x * lit * sqrt(lit))) * (1.0 - smoothstep(0.0, 0.07, heat)), a); // glowing gas shows no sunlight: black soot round the last of the fire, not pink smoke
     // The game has no tone mapping, so the colours of the fire are set step by step: deep red, orange, yellow, and pale only in the first flash.
     vec3 fire = mix(uRed * smoothstep(0.0, 0.14, heat), uOrange, smoothstep(0.06, 0.32, heat));
     own = mix(mix(fire, uYellow, smoothstep(0.24, 0.58, heat)), uPale, smoothstep(0.5, 0.95, heat)) * a;
+    gl_FragColor.a *= 1.0 + min(vGrain.z, 0.0); // a flame is light: the ground shows through it
   } else {
     // The dust a pressure wave drives out, a ring broken up a little, and inside it the light of the fire on the ground, which goes faster than the dust.
     float r = length(vQ.xy), ang = atan(vQ.y, vQ.x), g = max(0.0, 1.0 - r * r);
@@ -201,7 +202,7 @@ export function createBlastFilmView(sunDir) {
         cells[j] = f.x / sheet.width + (cell.a % f.cols) * w; cells[j + 1] = f.y / sheet.height + Math.floor(cell.a / f.cols) * h;
         cells[j + 2] = f.x / sheet.width + (cell.b % f.cols) * w; cells[j + 3] = f.y / sheet.height + Math.floor(cell.b / f.cols) * h;
         frame[j] = w; frame[j + 1] = h; frame[j + 2] = cell.mix; frame[j + 3] = pool.heat[i];
-        more[j] = pool.light[i] * (f.earth ? 1 : 0.4 + 0.6 * Math.min(1, time / 1.8)); more[j + 1] = pool.tall[i]; more[j + 2] = f.earth ?? 0; more[j + 3] = f.grain ?? 1; // sooty while it burns, paler as it thins; earth is lit from the start
+        more[j] = pool.light[i] * (f.earth ? 1 : 0.4 + 0.6 * Math.min(1, time / 1.8)); more[j + 1] = pool.tall[i]; more[j + 2] = f.earth ?? -pool.clear[i]; more[j + 3] = f.grain ?? 1; // sooty while it burns, paler as it thins; earth is lit from the start
         for (let c = 0; c < 4; c++) { box[j + c] = whole[c]; boxA[j + c] = a[c]; boxB[j + c] = b[c]; }
       }
       mesh.visible = order.length > 0;
