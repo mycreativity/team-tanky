@@ -17,8 +17,10 @@
 // A `plan` (issue #366, createBot) changes these rules on purpose, to measure what they are worth (tools/buildings.mjs); the game gives none:
 //   late     seconds its first extension is held back, its price kept
 //   first    the extension it begins with ('extWheeled' | 'extTracked')
+//   second   the match second from which it wants the other one, or 'never'
 //   plant    the match second from which it wants one Plant whether power is short or not, or 'never' (then nothing that needs one either)
 //   turret   the match second from which it wants one gun turret, raided or not, or 'never'
+//   raid     1: its strikes take a seen enemy Plant that makes money first (bot_raid.js)
 
 import { incomeAt } from './money.js';
 import { powerOf } from './power.js';
@@ -55,7 +57,7 @@ export function baseRules(match, side, { now, state, placing, calm, hurtAt, canT
   if (kind !== state.wanted) { state.wanted = kind; state.since = now; state.kept = 0; }
   const reserve = kind && !siteless(kind) ? saved(match, side, kind, state, now, calm) : 0;
   if (placing || held(match, side, kind, state, now)) return { order: null, reserve };
-  if (kind && canTry && money >= RULES.structure[kind].cost) {
+  if (kind && canTry && money >= placeTerms(match, side, kind).cost) {
     const o = site(kind);
     return { order: o && { ...o, why: 'build' }, reserve: o ? reserve : 0, tried: kind };
   }
@@ -74,7 +76,8 @@ function wanted(match, side, now, state) {
   const loadout = match.loadouts?.[side] ?? null;
   const power = powerOf(match.structures.filter((s) => s.side === side), { promised: true }).nets[0], short = !power || power.made - power.used < RULES.power.use; // a rising Plant counts
   const need = (kind) => (!short ? kind : plan.plant === 'never' ? null : 'plant'); // issue #298: a Plant only when the next building needs power the side has not got
-  const [first, ...rest] = mixExtensions(loadout, plan.first), later = state.armed || now >= TANK_WORKS_AT;
+  const mix = mixExtensions(loadout, plan.first), first = firstOf(match, side, mix), rest = mix.filter((b) => b !== first);
+  const later = plan.second === undefined ? state.armed || now >= TANK_WORKS_AT : now >= plan.second;
   if (first && !has(first)) return need(first);
   if (now >= plan.plant && !has('plant')) return 'plant';
   for (const b of rest) if (!has(b)) return later && finishedOf(match, side, first) ? need(b) : null;
@@ -91,10 +94,14 @@ const mixExtensions = (loadout, begin) => {
   return EXTENSION_KINDS.filter((b) => at.has(b)).sort((a, b) => (b === begin) - (a === begin) || RULES.structure[a].cost - RULES.structure[b].cost);
 };
 
+/** Which extension of `mix` counts as the first of `side`: the first in the list; where the first one is free (issue #366) the one it was given or took, as long as that stands. */
+const firstOf = (match, side, mix) => (RULES.build.firstExtension > 0 ? mix.find((b) => capCount(match.structures, side, b) > 0) : null) ?? mix[0];
+
 /** The money kept back for `kind`, wanted since `state.since` (see the header); `calm`: no enemy near its base lately. */
 function saved(match, side, kind, state, now, calm) {
-  const { cost } = placeTerms(match, side, kind);
-  if (kind === mixExtensions(match.loadouts?.[side] ?? null, state.plan.first)[0] || kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret') return cost; // the first maker of its mix: it cannot do without it
+  const { cost } = placeTerms(match, side, kind), first = firstOf(match, side, mixExtensions(match.loadouts?.[side] ?? null, state.plan.first));
+  const second = RULES.build.nextExtensionCost > 0 && isExtension(kind) && kind !== first; // issue #366: dear, and it has one: units meanwhile
+  if (!second && (kind === first || kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret')) return cost; // the first maker of its mix: it cannot do without it
   if (now >= state.plan[kind === 'gunTurret' ? 'turret' : kind]) return cost; // a plan asks for it now
   if (!calm) { state.since = Math.max(state.since, now - (state.kept / Math.max(1, incomeAt(now) * SAVE_SHARE))); return 0; } // units first; what was saved counts again after it
   return state.kept = Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));

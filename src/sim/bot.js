@@ -150,7 +150,7 @@ import { hqGap, targetOf } from './hq.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { STRUCTURES, finishedOf, hqOf, isBuildingId, liveStructure, sightBoxes } from './structures.js';
+import { STRUCTURES, finishedOf, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes } from './structures.js';
 import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 import { createKestrelBrain, kestrelBuy, kestrelStep } from './bot_kestrel.js';
@@ -417,7 +417,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     }
 
     const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
-    if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
+    if (built) { orders.unshift(built); spent = built.type === 'place' ? placeTerms(match, side, built.kind).cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
     kestrelStep(kestrel, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max: MAX_ORDERS }); // issue #263: the Kestrel's place and drones
 
@@ -435,7 +435,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       lastAction = rule ? `buy_${rule}` : !d ? 'wait' : d.act === 'buy' ? `buy_${d.kind}` : d.act;
       const o = rule ? { type: 'buy', kind: rule, why: 'buy-rule' } : d ? act(match, d, now, scouts, foeHq) : null;
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
-      spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : 0;
+      spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? placeTerms(match, side, o.kind).cost : 0;
     }
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); }
     heronHunt(match, { mine, seenNow, used }); // issue #179: fast units go for an enemy Heron that showed itself // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
@@ -471,7 +471,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     begun = false;
     if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? foeHq.id : lastBuilding(match, foeHq).id; // story 11: the HQ down, its wheeled extension next
     lookAtPower(match, side, told);
-    const plant = striking ? plantGoal(match, side, told) : null;
+    const plant = striking ? plantGoal(match, side, told, plan?.raid > 0) : null;
     if (plant) strikeTarget = plant.id; // what feeds its base first (issue #237)
     const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
     byHome.forEach((t, i) => {

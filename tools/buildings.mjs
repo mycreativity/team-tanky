@@ -12,9 +12,12 @@
 //                      late, idle, first, plant, turret (src/sim/bot_base.js: seconds, an extension, or never)
 //     --one <k=v,…>    the same for one side only
 //     --lose <s>       one side's first Plant falls by itself, <s> seconds after it was finished
-//     --loadout <l>    all (default: every unit, as balance.mjs), start (the units a new player has) or rank (as a live computer opponent:
-//                      two of the same rank, 1 to 10 by seed, each with its own units)
-//   node tools/buildings.mjs table <folder> <name> [name…]   the tables of the runs, each name all its files together
+//     --loadout <l>    all (default: every unit, as balance.mjs), start (the units a new player has), rank (as a live computer opponent:
+//                      two of the same rank, 1 to 10 by seed, each with its own units) or the kinds themselves, light+lynx+heavy; --one
+//                      loadout=lynx+light+heavy gives the one side another
+//     --then <s:a.b=n,…>  rules that change at match second <s>; the name `money` there: that much for both sides, once
+//   node tools/buildings.mjs table <folder> <name> [name…]   every figure of the runs, a column per run (each name all its files together)
+//   node tools/buildings.mjs short <folder> <name> [name…]   the main ones, a row per run
 //
 // Every seed is played on both ends of the level (balance.mjs swapBases), so a better base or a lower side index helps nobody: two duels a
 // seed. With --one or --lose the side it happens to changes as well: four duels a seed.
@@ -34,6 +37,7 @@ import { incomeAt } from '../src/sim/money.js';
 import { RULES } from '../src/sim/rules.js';
 import { limitError } from '../src/sim/rules_limits.js';
 import { botLoadout } from '../src/sim/loadout.js';
+import { KINDS } from '../src/sim/kinds.js';
 import { STRUCTURES, damageStructure, isBuildingId, isExtension } from '../src/sim/structures.js';
 import { swapBases } from './balance.mjs';
 
@@ -48,7 +52,7 @@ export const pairsOf = (text) => Object.fromEntries((text ?? '').split(',').filt
 }));
 
 /** The createBot options in `pairs`: what is no option of the bot itself is its plan (see the header, --bots). */
-export function botOptions({ difficulty = 'normal', artillery = 1, heronRhino = 1, ...plan } = {}) {
+export function botOptions({ difficulty = 'normal', artillery = 1, heronRhino = 1, loadout, ...plan } = {}) { // `loadout`: playSeed's
   return { difficulty, artillery: !!artillery, heronRhino: !!heronRhino, plan };
 }
 
@@ -66,6 +70,7 @@ export function setPairs(pairs, rules = RULES) {
 /** The loadouts of both sides for `seed` (see the header, --loadout), or null. */
 export function loadoutsOf(how, seed) {
   if (how === 'all') return null;
+  if (KINDS[how.split('+')[0]]) return [0, 1].map(() => how.split('+'));
   const catalog = catalogOf();
   if (how === 'start') { const units = botUnits(catalog, 1).filter((k) => catalog.ranks[0].units.includes(k)); return [units, units]; }
   if (how !== 'rank') throw new Error(`no loadout ${how}`);
@@ -77,10 +82,15 @@ const r1 = (v) => Math.round(v * 10) / 10;
 
 /**
  * One duel on `level`: `bots` what each side's computer does (botOptions), `loadouts` per side or null, `lose` {side, after}: the first Plant of that side
- * falls `after` seconds after it was finished. Returns {win, why, t, shot, sides: [2 x {bay, ext, plants, turrets, turretKills, unit, spent, built,
+ * falls `after` seconds after it was finished, `then` {at, pairs}: rules that change at that match second (put back afterwards). Returns {win, why, t, shot, sides: [2 x {bay, ext, plants, turrets, turretKills, unit, spent, built,
  * lost, paid, dark, army, hq}]}: see the lines below.
  */
-export function playDuel(level, { seed, bots = [{}, {}], loadouts = null, lose = null }) {
+export function playDuel(level, { seed, bots = [{}, {}], loadouts = null, lose = null, then = null }) {
+  const back = then && Object.fromEntries(Object.keys(then.pairs).filter((k) => k !== 'money').map((k) => [k, k.split('.').reduce((r, p) => r[p], RULES)]));
+  try { return duel(level, { seed, bots, loadouts, lose, then }); } finally { if (back) setPairs(back); }
+}
+
+function duel(level, { seed, bots, loadouts, lose, then }) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed, loadouts });
   const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, ...botOptions(bots[s]) }))); // the seeds of balance.mjs botDuels
   const sides = [0, 1].map((s) => ({
@@ -93,7 +103,7 @@ export function playDuel(level, { seed, bots = [{}, {}], loadouts = null, lose =
     army: [], // money standing in units at ARMY_AT
   }));
   const of = new Map(); // building id -> its line in `sides`
-  let shot = null, steps = 0, next = 0, fellByHand = false;
+  let shot = null, steps = 0, next = 0, fellByHand = false, changed = false;
   while (!m.result && m.time < RULES.matchTime + 1) {
     for (const d of drivers) d.step(m);
     stepMatch(m);
@@ -113,6 +123,12 @@ export function playDuel(level, { seed, bots = [{}, {}], loadouts = null, lose =
     for (const s of [0, 1]) sides[s].paid += (m.rate[s] - base) / STEPS;
     if (steps % STEPS === 0) for (const s of [0, 1]) if (m.structures.some((b) => b.side === s && !b.ruin && b.built >= 1 && !b.powered)) sides[s].dark++;
     if (next < ARMY_AT.length && m.time >= ARMY_AT[next]) { next++; for (const s of [0, 1]) sides[s].army.push(m.tanks.reduce((v, t) => v + (t.side === s && t.hp > 0 ? RULES.cost[t.kind] : 0), 0)); }
+    if (then && !changed && m.time >= then.at) {
+      changed = true;
+      const { money = 0, ...rules } = then.pairs;
+      setPairs(rules);
+      for (const s of [0, 1]) m.money[s] += money;
+    }
     if (lose && !fellByHand) {
       const line = sides[lose.side].plants[0];
       if (line?.[2] != null && m.time >= line[2] + lose.after) {
@@ -132,11 +148,12 @@ export function playDuel(level, { seed, bots = [{}, {}], loadouts = null, lose =
 }
 
 /** All duels of `seed` in a run (see the header): the records, with `s` the seed, `swap`, and `one` the side that has the difference. */
-export function playSeed(level, seed, { bots = {}, one = null, lose = null, loadout = 'all' } = {}) {
-  const loadouts = loadoutsOf(loadout, seed), swapped = swapBases(level), out = [];
+export function playSeed(level, seed, { bots = {}, one = null, lose = null, loadout = 'all', then = null } = {}) {
+  const both = loadoutsOf(loadout, seed), swapped = swapBases(level), out = [];
   for (const swap of [0, 1]) for (const side of one || lose !== null ? [0, 1] : [null]) {
+    const loadouts = one?.loadout ? [0, 1].map((s) => (s === side ? one.loadout.split('+') : both?.[s] ?? null)) : both;
     const r = playDuel(swap ? swapped : level, {
-      seed, loadouts, bots: [0, 1].map((s) => ({ ...bots, ...(s === side && one) })), lose: lose === null ? null : { side, after: lose },
+      seed, loadouts, then, bots: [0, 1].map((s) => ({ ...bots, ...(s === side && one) })), lose: lose === null ? null : { side, after: lose },
     });
     out.push({ s: seed, swap, ...(side !== null && { one: side }), ...r });
   }
@@ -213,14 +230,23 @@ export function tableOf(runs) {
     ...labels.map((l) => `| ${l} | ${cols.map((c) => c.get(l) ?? '-').join(' | ')} |`)].join('\n');
 }
 
+const SHORT = ['duels', 'the one side wins', 'south wins', 'median length', 'shortest tenth under', 'longest tenth over', 'decided on the clock', 'second extension at', 'only one side a Plant: it wins', 'only one side a turret: it wins', 'kills per turret', 'first shot'];
+
+/** One Markdown table: a row per run with the figures of SHORT. */
+export function shortOf(runs) {
+  return [`| run | ${SHORT.join(' | ')} |`, `|---|${SHORT.map(() => '---').join('|')}|`,
+    ...runs.map(({ name, rows }) => { const f = new Map(figuresOf(rows)); return `| ${name} | ${SHORT.map((l) => f.get(l) ?? '-').join(' | ')} |`; })].join('\n');
+}
+
 async function main() {
   const [what, name, ...rest] = process.argv.slice(2);
   const arg = (flag, dflt = null) => { const i = rest.indexOf(`--${flag}`); return i < 0 ? dflt : rest[i + 1]; };
-  if (what === 'table') return console.log(tableOf(rest.map((n) => ({ name: n, rows: readRun(name, n) }))));
-  if (what !== 'run' || !name) { console.log('node tools/buildings.mjs run <name> [options] | table <folder> <name> [name…]   (see the header)'); process.exitCode = 1; return; }
+  if (what === 'table' || what === 'short') return console.log((what === 'table' ? tableOf : shortOf)(rest.map((n) => ({ name: n, rows: readRun(name, n) }))));
+  if (what !== 'run' || !name) { console.log('node tools/buildings.mjs run <name> [options] | table or short <folder> <name> [name…]   (see the header)'); process.exitCode = 1; return; }
   setPairs(pairsOf(arg('set')));
   const level = await loadLevelFromDisk(ROOT, arg('level', 'valley_02')), from = Number(arg('from', 1)), seeds = Number(arg('seeds', 50));
-  const how = { bots: pairsOf(arg('bots')), one: arg('one') === null ? null : pairsOf(arg('one')), lose: arg('lose') === null ? null : Number(arg('lose')), loadout: arg('loadout', 'all') };
+  const [at, change] = arg('then', '').split(/:(.*)/);
+  const how = { then: at ? { at: Number(at), pairs: pairsOf(change) } : null, bots: pairsOf(arg('bots')), one: arg('one') === null ? null : pairsOf(arg('one')), lose: arg('lose') === null ? null : Number(arg('lose')), loadout: arg('loadout', 'all') };
   const file = path.join(arg('out', '.'), `${name}.${from}.jsonl`), t0 = performance.now(), lines = [];
   for (let seed = from; seed < from + seeds; seed++) lines.push(...playSeed(level, seed, how).map((r) => JSON.stringify(r)));
   fs.writeFileSync(file, `${lines.join('\n')}\n`);
