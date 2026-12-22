@@ -450,7 +450,8 @@ export function dronesShown(match, side, alpha, out, pool, visible) {
   out.length = 0;
   for (const d of match.drones ?? []) {
     if (side === 0 || side === 1) { if (d.side !== side && !visible(match, side, d.x, d.z)) continue; }
-    const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5 };
+    const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0 };
+    o.id = d.id; // a Gecko's beam finds its drone by it (#349)
     o.x = d.prevX + (d.x - d.prevX) * alpha; o.y = d.prevY + (d.y - d.prevY) * alpha; o.z = d.prevZ + (d.z - d.prevZ) * alpha;
     o.heading = d.heading; o.side = d.side; o.dive = diveOf(d, match.time);
     out.push(o);

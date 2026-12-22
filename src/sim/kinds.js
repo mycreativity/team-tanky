@@ -47,7 +47,7 @@ export const KINDS = {
   uav: { class: 'vehicle', armour: 'light', weapon: 'drone', gun: null, buyAt: 'extWheeled', code: 13, engine: 'light', shot: null, drones: true, max: 2 },
   // The Gecko (issue #349; src/sim/laser.js; wiki Spec-2026-12-22-gecko-design): a small tracked laser vehicle, the cheap unit of the tracked extension.
   // `beam`: no shells; combat.js aims it as any gun, its beam grows stronger while it stays on one target and the vehicle overheats (laser.js).
-  // `noAir`: it cannot hit a flying unit. Code 15 is the last of four bits: the next kind needs a wider stamp (render/wear_stamp.js); 14 is the Bat's (#264).
+  // `noAir`: it cannot hit a flying unit (the Kestrel's drones it can: laser.js droneInReach). Code 15 is the last of four bits: the next kind needs a wider stamp (render/wear_stamp.js); 14 is the Bat's (#264).
   laser: { class: 'vehicle', armour: 'medium', weapon: 'laser', gun: 'laser', buyAt: 'extTracked', code: 15, engine: 'light', shot: null, beam: true, noAir: true },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the

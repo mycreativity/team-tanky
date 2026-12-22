@@ -1515,7 +1515,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanksSeen.length = 0;
       for (const t of match.tanks) if (seesTank(match, side, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
-      combat.update(match.result ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen, match.result ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList));
+      combat.update(match.result ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen, match.result ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);

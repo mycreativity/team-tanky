@@ -170,7 +170,7 @@ import { hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
-import { BEAM_SLACK, beamBusy, landBeams, stepBeam } from './laser.js';
+import { BEAM_SLACK, beamBusy, droneInReach, landBeams, stepBeam } from './laser.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
@@ -559,9 +559,11 @@ export function stepCombat(match) {
       const d = b ? gap(b, t) : Infinity;
       if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
     }
+    const drone = isBeam(t.kind) && !(aim && aim.id === t.target) ? droneInReach(match, t) : null; // a Gecko burns drones down by itself (#349), but not off an ordered target
+    if (drone) aim = drone;
     const at = ambush && t.deploy !== 2 ? null : aim ?? ordered; // a Viper's launcher turns only set up; folded it points ahead
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
-    if (isBeam(t.kind)) { stepBeam(match, t, aim && left <= (t.beam?.target === aim.id ? BEAM_SLACK : AIM_TOLERANCE) ? aim : null, beams); continue; }
+    if (isBeam(t.kind)) { stepBeam(match, t, aim && left <= (t.beam?.target === aim.id ? BEAM_SLACK : AIM_TOLERANCE) ? aim : null, beams, drone !== null); continue; }
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t))) {
       const shell = fireShell(match, t, aim);

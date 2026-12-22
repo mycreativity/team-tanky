@@ -89,13 +89,13 @@ export const ADVICE = Object.freeze({
   },
   uav: { // the Kestrel (#263; wiki Spec-2026-12-17-viper-and-kestrel-design), written for it in the same voice
     plus: 'Its drones look behind the front and dive on what they find.',
-    minus: 'No gun, and a Mantis or a Hare can shoot its drones down.',
+    minus: 'No gun, and a Mantis, a Hare or a Gecko can shoot its drones down.',
     how: 'Park it behind your front. It strikes enemies within {uav.guardRange} m by itself. Tap Drone, then the ground: it scouts and attacks what it meets.',
     good: 'Jackals in front, so nothing reaches the truck.',
     watch: 'A target that turns in time slips away. One new drone every {uav.makeTime} s, {uav.inAir} in the air at most.',
     holds: [
       ['no gun', (R) => !(R.uav.range > 0)],
-      ['a Mantis or a Hare can shoot its drones down', (R) => R.buggy.droneChance > 0 && R.buggy.droneReach > 0],
+      ['a Mantis, a Hare or a Gecko can shoot its drones down', (R) => R.buggy.droneChance > 0 && R.buggy.droneReach > 0 && R.laser.droneReach > 0],
       ['strikes further than the truck sees', (R) => R.uav.strikeRange > R.vision.uav],
       ['a driving target can slip away', (R) => R.uav.diveTime > 0],
       ['strikes by itself', (R) => R.uav.guardRange > 0],
@@ -105,14 +105,15 @@ export const ADVICE = Object.freeze({
     plus: 'Never misses, and burns harder the longer it stays on one target.',
     minus: 'Overheats after {laser.heatTime} s of fire.',
     how: 'Stay on one light unit: its beam is at its strongest after {laser.rampTime} s. It also fires while it drives.',
-    good: 'A second Gecko: one fires while the other cools.',
+    good: 'A second Gecko: one fires while the other cools. It burns down drones by itself.',
     watch: 'Bright wings: nearly too hot, then it cools {laser.reload} s. The beam shows its place. Jackals and Bisons beat it.',
     holds: [
       ['never misses: also while it drives', (R, K) => K.laser.beam === true],
       ['burns harder on one target', (R) => R.laser.damage > R.laser.beamStart && R.laser.rampTime > 0],
       ['kills a light unit before it overheats', (R) => (R.laser.beamStart + R.laser.damage) / 2 * R.laser.rampTime + R.laser.damage * (R.laser.heatTime - R.laser.rampTime) > R.mortar.hp],
+      ['burns down drones by itself', (R) => R.laser.droneReach > 0],
       ['the beam shows its place', (R) => R.laser.revealTime > 0],
-      ['hardly warms a Jackal or a Bison', (R) => R.damageTable.laser.medium <= 0.5 && R.damageTable.laser.heavy <= 0.25],
+      ['hardly warms a Jackal or a Bison', (R) => R.damageTable.laser.medium <= 0.6 && R.damageTable.laser.heavy <= 0.25],
     ],
   },
   howitzer: {

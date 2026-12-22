@@ -9,6 +9,9 @@
 //         the vehicle: a new target does not cool it.
 //   hot   true from full heat until it is completely cool: it does not fire meanwhile, it can drive.
 //
+// Drones (owner, 22 December 2026): a Gecko that is not on an ordered target in reach turns by itself on the nearest enemy drone within droneReach metres that its
+// side sees (droneInReach), and burns it down after droneTime s of beam. It heats up as on any target. The Mantis and the Hare are the other answers (airdefence.js, uav.js).
+//
 // The damage lands every `tick` s, after every unit has aimed (landBeams), so two units that kill each other in one step both do so whatever their
 // order in the list. Each time is a 'hit' event with `beam: true`, so the page draws no shell's flash for it. The statistics count one shot and one hit
 // a beam (not a tick), here, because the page is not told of a beam by an event: the beam is state (protocol.js `beams`), so a player who
@@ -22,9 +25,12 @@ import { baseAimPoint } from './sight.js';
 import { damageStructure, isBuildingId } from './structures.js';
 import { rankReload } from './rank.js';
 import { countDamage } from './stats.js';
+import { downDrone } from './uav.js'; // it imports combat.js, which imports here: safe, used inside a function only
+import { visibleTo } from './vision.js';
 
 const EPS = 1e-6;
 const HIT_HEIGHT = 1.3; // metres above the ground where the beam strikes a hull (combat.js HIT_HEIGHT)
+const TAKEN = 1e4; // metres a drone another own beam is on counts further away
 export const BEAM_SLACK = 0.35; // rad; a beam that is on stays on while the turret points this close (a fast target up close runs ahead of the turret)
 
 /** Damage a second of a beam at `power` 0..1. */
@@ -36,8 +42,23 @@ export const coolTime = (t) => RULES[t.kind].reload * (1 + damageReloadOf(t.kind
 /** Whether a laser unit still changes by itself (combat.js matchBusy). */
 export const beamBusy = (t) => t.beam !== null || t.heat > 0;
 
-/** One step of `t`'s laser on `target` (null: nothing to fire at, or the turret does not point there yet). The damage due now goes on `due`. */
-export function stepBeam(match, t, target, due) {
+/** The enemy drone `t` turns its beam on: the one it is on while that is in reach, else the nearest that no other own beam is on, else the nearest; null: none, or it is too hot. */
+export function droneInReach(match, t) {
+  if (t.hot || !match.drones?.length) return null;
+  let best = null, bestD = Infinity;
+  for (const d of match.drones) {
+    if (d.side === t.side || d.downed) continue;
+    const dist = Math.hypot(d.x - t.x, d.z - t.z);
+    if (dist > RULES[t.kind].droneReach || !visibleTo(match, t.side, d.x, d.z)) continue;
+    if (d.id === t.beam?.target) return d;
+    const d2 = dist + (match.tanks.some((o) => o !== t && o.side === t.side && o.beam?.target === d.id) ? TAKEN : 0);
+    if (d2 < bestD) { best = d; bestD = d2; }
+  }
+  return best;
+}
+
+/** One step of `t`'s laser on `target` (null: nothing to fire at, or the turret does not point there yet). The damage due now goes on `due`; a `drone` has no health: it falls after droneTime s. */
+export function stepBeam(match, t, target, due, drone = false) {
   const rule = RULES[t.kind];
   if (!target || t.hot) {
     t.beam = null;
@@ -45,7 +66,7 @@ export function stepBeam(match, t, target, due) {
     if (t.heat <= EPS) { t.heat = 0; t.hot = false; }
     return;
   }
-  const stats = match.stats?.[t.side];
+  const stats = drone ? null : match.stats?.[t.side]; // a drone counts in no statistic, as a Hare's burst at one
   if (t.beam?.target !== target.id) {
     t.beam = { target: target.id, power: 0, owed: 0, tick: 0, struck: false };
     if (stats) stats.shots++;
@@ -57,6 +78,16 @@ export function stepBeam(match, t, target, due) {
   t.heat = Math.min(1, t.heat + SIM_DT / rule.heatTime);
   t.revealUntil = match.time + SIM_DT + revealTimeOf(t.kind); // the enemy sees where it comes from (vision.js seesTank)
   const full = t.heat >= 1 - EPS;
+  if (drone) {
+    b.power = rule.droneTime > 0 ? Math.min(1, b.tick / rule.droneTime) : 1; // it goes from red to white as the drone burns
+    if (b.tick >= rule.droneTime - EPS) {
+      downDrone(match, target, t.id);
+      match.drones = match.drones.filter((d) => !d.downed);
+      t.beam = null;
+    }
+    if (full) { t.heat = 1; t.hot = true; t.beam = null; }
+    return;
+  }
   if (b.tick >= rule.tick - EPS || full) {
     if (!b.struck && stats) stats.hits++;
     b.struck = true;

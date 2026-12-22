@@ -627,7 +627,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
     const shared = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     // #196: the hub model (HUB) carries the same plates on its own mask
-    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' || kind === 'atgm' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
+    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' || kind === 'atgm' || kind === 'laser' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
     for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres

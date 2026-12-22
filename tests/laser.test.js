@@ -9,7 +9,7 @@ import { KINDS, UNIT_KINDS, isBeam } from '../src/sim/kinds.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack, matchBusy } from '../src/sim/combat.js';
-import { coolTime } from '../src/sim/laser.js';
+import { coolTime, droneInReach, stepBeam } from '../src/sim/laser.js';
 import { seesTank } from '../src/sim/vision.js';
 import { encodeSnap, decodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -162,4 +162,27 @@ test('the picture of the beam: from the lens to the target, dark red to nearly w
   assert.equal(beamsInto([u], [], () => 0, []).length, 0, 'a target this page does not see draws no beam');
   assert.equal(beamsInto([{ ...u, beam: null, hot: true }], [], () => 0, [])[0].power, -1);
   assert.equal(beamsInto([{ ...u, hp: 0 }, t], [], () => 0, []).length, 0);
+});
+
+test('it burns down an enemy drone in reach by itself, in droneTime s of beam; not an own one, not when too hot, not off an ordered target in reach', () => {
+  const drone = (m, side = 1) => { const d = { id: 900, side, truck: 1, mode: 'watch', target: null, phase: 'hover', x: 110, y: 18, z: 100, downed: false }; m.drones = [d]; return d; };
+  const step = (m, g, target) => { const due = []; stepBeam(m, g, target ?? droneInReach(m, g), due, !target); return due; };
+  { const { m, g } = field(); drone(m);
+    let n = 0; while (m.drones.length && n < 60) { assert.equal(step(m, g).length, 0, 'no damage lands'); n++; }
+    near(n * SIM_DT, R.droneTime, SIM_DT + 1e-6, 'seconds of beam');
+    assert.deepEqual(m.events.filter((e) => e.type === 'droneDown').map((e) => [e.id, e.by]), [[900, g.id]]);
+    assert.equal(g.beam, null); assert.ok(g.heat > 0, 'it heats up'); }
+  { const { m, g } = field(); drone(m, 0); assert.equal(droneInReach(m, g), null, 'its own'); }
+  { const { m, g } = field(); const d = drone(m); g.hot = true; assert.equal(droneInReach(m, g), null, 'too hot'); g.hot = false; d.x = 100 + R.droneReach + 1; assert.equal(droneInReach(m, g), null, 'out of reach'); }
+});
+
+test('two Geckos take different drones; a volley of four strikes gets past one Gecko and not past two', async () => {
+  const { m, g } = field(); const g2 = createTank({ id: 499, side: 0, kind: 'laser', x: 100, z: 104 }); m.tanks.push(g2);
+  m.drones = [{ id: 900, side: 1, x: 110, y: 18, z: 100 }, { id: 901, side: 1, x: 114, y: 18, z: 100 }];
+  g.beam = { target: 900, power: 0 };
+  assert.equal(droneInReach(m, g).id, 900); assert.equal(droneInReach(m, g2).id, 901);
+  m.drones.pop(); assert.equal(droneInReach(m, g2).id, 900, 'the only one: together');
+  const { DRONE_CASES, droneFight } = await import('../tools/balance.mjs');
+  const arena = { level: fixtureLevel(), x: 240, z: 141 }, killed = (n) => droneFight(arena, DRONE_CASES.find((c) => c.name.includes(n)), 1).destroyed;
+  assert.deepEqual([killed('1 Gecko,'), killed('2 Geckos,')], [true, false]);
 });

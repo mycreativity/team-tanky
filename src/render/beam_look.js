@@ -28,20 +28,21 @@ const byId = (list, id) => { for (let i = 0; i < list.length; i++) if (list[i].i
 
 /**
  * The beams to draw into the list `out` (its objects are reused): one per live Gecko of `units` that fires at something the page shows (a unit
- * or a building of `structures`), or that is overheated (`power` -1: only its steam): {id, x, y, z, tx, ty, tz, power, hot}. `groundAt(x, z)`.
+ * or a building of `structures`, or one of the `drones` in the air), or that is overheated (`power` -1: only its steam): {id, x, y, z, tx, ty, tz, power, hot}. `groundAt(x, z)`.
  */
-export function beamsInto(units, structures, groundAt, out) {
+export function beamsInto(units, structures, groundAt, out, drones = null) {
   let n = 0;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!isBeam(u.kind) || !(u.hp > 0) || u.memory || (!u.beam && !u.hot)) continue;
-    const t = u.beam ? byId(units, u.beam.target) ?? byId(structures ?? [], u.beam.target) : null;
+    const drone = u.beam && drones ? byId(drones, u.beam.target) : null;
+    const t = drone ?? (u.beam ? byId(units, u.beam.target) ?? byId(structures ?? [], u.beam.target) : null);
     if (!t && !u.hot) continue;
     const rule = RULES[u.kind], b = out[n] ??= {};
     b.id = u.id; b.hot = u.hot === true; b.power = t ? u.beam.power : -1;
     b.x = u.x + Math.cos(u.turret) * rule.muzzleForward; b.z = u.z + Math.sin(u.turret) * rule.muzzleForward; b.y = groundAt(u.x, u.z) + rule.muzzleHeight;
     b.wx = u.x; b.wz = u.z; // between the wings, where the steam comes from
-    if (t) {
+    if (drone) { b.tx = t.x; b.ty = t.y; b.tz = t.z; } else if (t) {
       const r = RULES[t.kind]?.bodyRadius, p = r ? t : baseAimPoint(t, u.x, u.z), dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1, back = r ? Math.min(d, r * HIT_IN) : 0;
       b.tx = p.x + dx / d * back; b.tz = p.z + dz / d * back; b.ty = groundAt(p.x, p.z) + HIT_Y;
     }

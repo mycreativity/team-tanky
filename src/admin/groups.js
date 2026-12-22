@@ -122,6 +122,8 @@ const LASER = {
   damage: 'Damage a second of the beam at full strength, before the laser row of the damage table. Higher: a deadlier beam once it has grown.',
   beamStart: 'Damage a second of the beam at the first moment on a target. Higher: breaking the beam helps less.',
   rampTime: 'Seconds on the same target until the beam is at full strength. Higher: it must stay on longer; 0: full strength at once.',
+  droneReach: `Metres over the ground within which the ${U.laser} turns its beam on an enemy drone by itself, unless an ordered target is in reach. 0: never.`,
+  droneTime: 'Seconds of beam that bring a drone down. Higher: more drones get through.',
   tick: 'Seconds between two moments the beam\'s damage lands. The damage a second stays the same.',
   heatTime: `Seconds of fire until the ${U.laser} is overheated and stops. Higher: longer bursts.`,
   reload: `Seconds an overheated ${U.laser} needs to cool before it fires again (a warm one cools as fast). Longer when damaged (damageReload), shorter with rank.`,

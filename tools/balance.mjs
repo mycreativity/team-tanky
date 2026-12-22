@@ -133,6 +133,8 @@ export const DRONE_CASES = [
   { name: 'Kestrel v Bison, 110 m', target: 'heavy', d: 110, spotter: true, time: 400 },
   { name: 'Kestrel v Kestrel with 1 Hare, 110 m', target: 'uav', d: 110, spotter: true, guards: [['buggy', 5, 0]] },
   { name: 'Kestrel v Kestrel with 2 Hares, 110 m', target: 'uav', d: 110, spotter: true, guards: [['buggy', 5, 0], ['buggy', -5, 0]] },
+  { name: 'Kestrel v Kestrel with 1 Gecko, 110 m', target: 'uav', d: 110, spotter: true, guards: [['laser', 5, 0]] },
+  { name: 'Kestrel v Kestrel with 2 Geckos, 110 m', target: 'uav', d: 110, spotter: true, guards: [['laser', 5, 0], ['laser', -5, 0]] },
   { name: 'Kestrel v Kestrel under a Mantis, 110 m', target: 'uav', d: 110, spotter: true, guards: [['airdefence', 0, -12]] },
   { name: 'Kestrel v Kestrel, 110 m, its own watch drone', target: 'uav', d: 110 },
   { name: 'Kestrel v Kestrel with 1 Hare, 110 m, its own watch drone', target: 'uav', d: 110, guards: [['buggy', 5, 0]] },
