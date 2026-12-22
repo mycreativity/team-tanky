@@ -21,11 +21,11 @@ const env = { project(x, y, z, out) { out.x = x * PX; out.y = z * PX; return tru
 
 /** The model on a column that records what it says; `tap(x, z)` a tap on the ground there. */
 function page(units, { seen = () => true, answer = { ok: true } } = {}) {
-  const log = { said: [], sent: [], cues: [], red: [] };
+  const log = { said: [], sent: [], cues: [], red: [], hushed: 0, notes: [] };
   let t = 0, armed = false, shown = false;
-  const c = createCondor({ level: null, visible: seen, launch: (o) => { log.sent.push(o); return answer; }, cue: (n) => log.cues.push(n), notice: (s) => log.said.push(s), refusedAt: (p) => log.red.push(p), now: () => t });
+  const c = createCondor({ level: null, visible: seen, launch: (o) => { log.sent.push(o); return answer; }, cue: (n) => log.cues.push(n), notice: (s) => { log.said.push(s); log.notes.push(s); }, refusedAt: (p) => log.red.push(p), now: () => t });
   const set = (on) => { if (on !== armed) { armed = on; c.strike.onArm(on); } };
-  c.strikes = { say: (id, s) => { if (!shown) return false; log.said.push(s); return true; }, disarm: () => set(false) };
+  c.strikes = { say: (id, s) => { if (!s) log.hushed++; if (!shown || !s) return false; log.said.push(s); return true; }, disarm: () => set(false) };
   c.env = env;
   const p = {
     c, log, units, drones: [], side: 0,
@@ -184,6 +184,18 @@ test('a tick that cannot be sent keeps the plan; one the server refuses takes th
   q.arm(); q.tap(MID, 0); q.c.confirm(); q.frame(); q.c.refused('seen'); q.frame();
   assert.equal(q.c.look.marks.length, 0);
   assert.equal(q.log.said.at(-1), 'Only at a place you see');
+});
+
+test('a good tap takes the refusal away; the last truck lost while planning is said beside the column, whose button goes', () => {
+  const p = page([truck(1, 0, 0)]);
+  p.arm(); p.tap(NEAR - 5, 0);
+  assert.equal(p.log.hushed, 0);
+  p.tap(MID, 0);
+  assert.equal(p.log.hushed, 1);
+  assert.deepEqual(p.log.notes, []);
+  p.units[0].hp = 0; p.frame();
+  assert.equal(p.c.plan, null); assert.equal(p.armed, false);
+  assert.deepEqual(p.log.notes, ['No Condor with a drone']);
 });
 
 test('over the wire: the page\'s units choose the truck, and a reconnect brings the waiting mark and the bar back', async () => {

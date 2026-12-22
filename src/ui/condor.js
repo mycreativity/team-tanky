@@ -54,7 +54,7 @@ export function createCondor({ level, visible, launch, cue = () => {}, notice = 
   const look = { rev: 0, dim: false, rings: [], route: null, handle: null, target: null, marks: [] };
   const _p = { x: 0, y: 0 }, _q = { x: 0, y: 0 };
 
-  const say = (text) => { if (!strikes?.say('condor', text)) notice(text); };
+  const say = (text) => { if (!loadedCount(units, side) || !strikes?.say('condor', text)) notice(text); }; // without a loaded truck the button is about to go, and its line with it
   function refuse(reason, x, z) { cue('refused'); say(launchRefusal(reason)); if (Number.isFinite(x)) refusedAt({ x, z, ok: false }); }
   const clear = () => { plan = null; grab = null; };
 
@@ -160,6 +160,7 @@ export function createCondor({ level, visible, launch, cue = () => {}, notice = 
       if (!r.ok) { refuse(r.reason, x, z); return false; }
       const bend = plan && plan.truck === r.truck.id ? keepBend(r.from, { x, z }, plan.shown) : null;
       plan = { x, z, truck: r.truck.id, bend, from: null, shown: null, route: null };
+      strikes?.say('condor', ''); // what an earlier tap was refused for
       settle();
       cue('button');
       return true;

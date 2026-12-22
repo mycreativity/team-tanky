@@ -62,6 +62,7 @@ export function createCondorMarks(level, terrainUniforms) {
   const { mesh, builder: m } = createGroundMarks(terrainUniforms, CAPACITY);
   mesh.name = 'condor rings and route';
   mesh.visible = false;
+  mesh.material.depthTest = false; // as the design: houses and trees do not hide the line a finger drags, nor the target
   const at = new THREE.BufferAttribute(new Float32Array(6), 3), geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', at);
   geometry.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array([0, 1]), 1));

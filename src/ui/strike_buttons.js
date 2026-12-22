@@ -96,6 +96,7 @@ export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefus
   }
   function say(id, text) {
     const s = slots.get(id);
+    if (!text && said === id) hush(); // an empty text takes its line away
     if (!s || !s.shown || !text) return false;
     hush();
     said = id;
