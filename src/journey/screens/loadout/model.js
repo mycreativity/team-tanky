@@ -1,11 +1,13 @@
-// The loadout (J04a to d, m, n; S2; #276), without DOM: first the place, then the unit. `state` is the store's, `local` is what only this
-// screen knows: {chosen, pending}. view(state, local, table) says what is drawn; tap(...) says what a tap does. The screen draws and calls.
+// The loadout (J04a to d, m, n; S2; #276, #380), without DOM: every unit is one tile, in its list above or in the rack below. A unit is
+// picked and then its place; or a place first and then the unit. `state` is the store's, `local` is what only this screen knows:
+// {chosen, pending}. view(state, local, table) says what is drawn; tap(...) says what a tap does. The screen draws and calls.
 //
-//   chosen   undefined: the first free place (on opening); null: none (let go, or full); 1..6: that place
-//   pending  null | kind: a seventh unit was tapped with a full rack (J04m): the places pulse, one tap swaps
+//   chosen   null or missing: none; 1..6: that place (in the rack: its unit is the one chosen)
+//   pending  null | kind: a unit of the lists above is picked: the six places can take it, one tap puts it there
 //
 // The units are a table [{kind, name, level, role, src}] (unitTable): the kinds of src/sim/kinds.js, or a made-up one (J04n, debug/states.js).
 // Prices and the ranks that open a unit are the server's, read through catalogOf() only.
+// The order of the places says nothing in the battle (the building menus have their own order); the hangar parks the first ones in its bays.
 
 import { KINDS } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
@@ -21,7 +23,9 @@ export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Es
 /** The order of the design (the table of Spec-2026-12-17-unit-field-advice; the Mantis with the medium units since #379); a kind it does not name comes after, in the order it is given. */
 export const ORDER = Object.freeze(['buggy', 'mortar', 'laser', 'lynx', 'light', 'howitzer', 'airdefence', 'heavy', 'breaker', 'artillery', 'atgm', 'uav']); // the Viper (#262): after the design's table // the Kestrel (#263): after the design's table
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
-export const SUMMARY_SLOW = ': a slow start';
+export const SUMMARY_SLOW = ', a slow start';
+export const TAP_A_UNIT = 'Tap a unit, then a place.';
+export const ALL_IN = 'All in your loadout';
 
 /** The units the loadout can show: every kind with a level, then `extra` (made-up ones). */
 export function unitTable(extra = [], kinds = KINDS) {
@@ -44,10 +48,9 @@ export function catalogOf(catalog) {
 /** The row of six as the model holds it: places 1..6, null for free. */
 export const rowOf = (player) => Array.from({ length: PLACES }, (_, i) => player?.loadout?.[i] ?? null);
 const placeOf = (row, kind) => row.indexOf(kind) + 1; // 0 when not placed
-const freeFrom = (row, from = 0) => { for (let k = 0; k < PLACES; k++) { const i = (from + k) % PLACES; if (row[i] === null) return i + 1; } return null; };
 const count = (row) => row.filter(Boolean).length;
-/** The chosen place: 1..6 or null. */
-export const chosenOf = (row, local = {}) => (local.chosen === undefined ? freeFrom(row) : local.chosen);
+/** The chosen place: 1..6 or null. Nothing is chosen by itself. */
+export const chosenOf = (row, local = {}) => local.chosen ?? null;
 
 /**
  * One unit's tile: status 'own' | 'placed' | 'buy' | 'locked', its line and, for a unit that is not owned, the price and the rank
@@ -74,20 +77,24 @@ export function worldOf(table) {
   return { kinds, rules: kinds === KINDS ? RULES : { ...RULES, cost } };
 }
 
-function sideOf(state, local, row, tiles) {
+function sideOf(local, row, tiles) {
   const chosen = chosenOf(row, local), n = count(row);
-  const home = tiles.some((t) => t.status === 'own');
-  if (local.pending) return { mode: 'place', title: `Place the ${tiles.find((t) => t.kind === local.pending)?.name}`, body: 'Tap a place. The unit in it goes back to the list.', buttons: [{ id: 'cancel', label: 'Cancel' }] };
+  const nameOf = (kind) => tiles.find((t) => t.kind === kind)?.name ?? kind;
+  if (local.pending) return { mode: 'place', title: `Place the ${nameOf(local.pending)}`, body: 'Tap a place.', buttons: [{ id: 'cancel', label: 'Cancel' }] };
   if (chosen && row[chosen - 1]) {
-    const t = tiles.find((u) => u.kind === row[chosen - 1]);
-    return { mode: 'swap', title: `${chosen} \u00b7 ${t?.name ?? row[chosen - 1]}`, body: 'Tap another unit to swap, or:', buttons: [{ id: 'remove', label: 'Remove', disabled: n <= 1 }, { id: 'details', label: 'Details' }] };
+    return { mode: 'swap', title: `${chosen} \u00b7 ${nameOf(row[chosen - 1])}`, body: 'Tap another unit to swap, here or above, or:', buttons: [{ id: 'remove', label: 'Remove', disabled: n <= 1 }, { id: 'details', label: 'Details' }] };
   }
-  if (chosen) {
-    const room = PLACES - n;
-    return home ? { mode: 'free', title: `Place ${chosen} is free`, body: 'Tap a unit above. It goes into this place.', buttons: [] }
-      : { mode: 'room', title: `Room for ${room} more`, body: 'All your units are in. Win battles and buy a new one from the list above.', buttons: [] };
-  }
-  return { mode: 'full', title: n >= PLACES ? `${n} of ${PLACES} \u00b7 Full` : `${n} of ${PLACES}`, body: n >= PLACES ? 'Tap a place to change or empty it.' : 'Tap a place, or a unit above.', buttons: [] };
+  if (chosen) return { mode: 'free', title: `Place ${chosen} is free`, body: 'Tap a unit. It goes into this place.', buttons: [] };
+  return n >= PLACES ? { mode: 'full', title: `${n} of ${PLACES} \u00b7 Full`, body: TAP_A_UNIT, buttons: [] }
+    : { mode: 'room', title: `Room for ${PLACES - n} more`, body: TAP_A_UNIT, buttons: [] };
+}
+
+/** The buildings in few words, so the line stays one line on a phone (#380): 'Needs: wheeled and tracked extension'. */
+function needsWords(needs) {
+  if (!needs.length) return 'Needs: nothing';
+  const names = needs.map((n) => structureName(n.building));
+  if (!names.every((n) => / extension$/i.test(n))) return `Needs: ${needsLine(needs, structureName)}`;
+  return `Needs: ${names.map((n) => n.replace(/ extension$/i, '').toLowerCase()).join(' and ')} extension`;
 }
 
 /** Everything the screen draws. `table`: unitTable(). */
@@ -99,20 +106,24 @@ export function view(state, local = {}, table = unitTable()) {
   const { kinds, rules } = worldOf(table);
   const sum = loadoutSummary(row.filter(Boolean), { kinds, rules });
   const chosen = chosenOf(row, local);
-  const first = sum.first ? `First unit for ${kilo(sum.first.cost)}, building included${sum.marked ? SUMMARY_SLOW : ''}` : '';
-  const columns = LEVELS.map((level) => ({
-    level, name: LEVEL_NAMES[level], bars: LEVEL_BARS[level],
-    range: range(table.filter((u) => u.level === level).map((u) => rules.cost[u.kind]).filter(Number.isFinite)),
-    tiles: tiles.filter((t) => t.level === level).map((t) => ({ ...t, selected: local.pending === t.kind })),
-  }));
+  const first = sum.first ? `First unit: ${kilo(sum.first.cost)} with building${sum.marked ? SUMMARY_SLOW : ''}` : '';
+  const columns = LEVELS.map((level) => {
+    const list = tiles.filter((t) => t.level === level && t.status !== 'placed').map((t) => ({ ...t, selected: local.pending === t.kind })); // what is in the rack is not up here
+    return {
+      level, name: LEVEL_NAMES[level], bars: LEVEL_BARS[level],
+      range: range(table.filter((u) => u.level === level).map((u) => rules.cost[u.kind]).filter(Number.isFinite)),
+      tiles: list, empty: list.length ? null : ALL_IN,
+    };
+  });
+  const full = count(row) >= PLACES;
   const places = row.map((kind, i) => {
     const t = kind ? table.find((u) => u.kind === kind) : null;
-    return { n: i + 1, kind, name: t?.name ?? kind, src: t?.src ?? null, level: t ? LEVEL_BARS[t.level] : 0, selected: chosen === i + 1 && !local.pending, pulse: !!local.pending };
+    return { n: i + 1, kind, name: t?.name ?? kind, src: t?.src ?? null, level: t ? LEVEL_BARS[t.level] : 0, selected: chosen === i + 1 && !local.pending, offer: !!local.pending, pulse: !!local.pending && full };
   });
   return {
     empty: false, offline: state.conn !== 'online', parts: player.parts,
-    needs: !(player.stats?.battles > 0) ? '' : sum.needs.length ? `Needs in battle: ${needsLine(sum.needs, structureName)}` : 'Needs in battle: nothing', first, marked: sum.marked,
-    columns, places, side: sideOf(state, local, row, tiles), chosen,
+    needs: !(player.stats?.battles > 0) ? '' : needsWords(sum.needs), first, marked: sum.marked,
+    columns, places, side: sideOf(local, row, tiles), chosen,
   };
 }
 
@@ -121,7 +132,7 @@ const put = (row, i, kind) => { const next = [...row]; next[i] = kind; return ne
 /**
  * What a tap does. `what`: {unit: kind} | {info: kind} | {place: n} | {button: 'remove' | 'details' | 'cancel'} | {outside: true}.
  * Returns null (nothing happens), or {local, loadout?, open?: {route, params}, say?}. `local` replaces the screen's; `loadout`: the new row
- * of six, to save at once. A server screen without a connection says why (`say`).
+ * of six, to save at once, with `placed` the kind that came from the lists. A server screen without a connection says why (`say`).
  */
 export function tap(state, local, what, table = unitTable()) {
   const v = view(state, local, table);
@@ -130,23 +141,22 @@ export function tap(state, local, what, table = unitTable()) {
   const row = rowOf(player);
   const cat = catalogOf(state.catalog);
   const chosen = chosenOf(row, local);
-  const save = (next, picked) => {
+  const save = (next, placed) => {
     if (state.conn !== 'online') return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
-    const after = freeFrom(next, picked ?? 0); // the choice jumps to the next free place, after this one; none left: nothing chosen
-    return { loadout: next, local: { chosen: after, pending: null } };
+    return { loadout: next, ...(placed && { placed }), local: { chosen: null, pending: null } }; // nothing is chosen afterwards
   };
   const detail = (kind) => ({ open: { route: 'unit', params: { kind } } });
+  const letGo = () => ({ local: { chosen: null, pending: null } });
 
   if (what.info) return detail(what.info);
-  if (what.outside) return local.pending ? { local: { ...local, pending: null } } : null;
+  if (what.outside) return local.pending ? letGo() : null;
 
   if (what.button) {
-    if (what.button === 'cancel') return local.pending ? { local: { ...local, pending: null } } : null;
+    if (what.button === 'cancel') return local.pending ? letGo() : null;
     if (what.button === 'details') return chosen && row[chosen - 1] ? detail(row[chosen - 1]) : null;
     if (what.button === 'remove') {
       if (!chosen || !row[chosen - 1] || count(row) <= 1) return null;
-      const r = save(put(row, chosen - 1, null));
-      return r.say ? r : { ...r, local: { chosen, pending: null } }; // the place stays chosen, now free
+      return save(put(row, chosen - 1, null));
     }
     return null;
   }
@@ -154,30 +164,19 @@ export function tap(state, local, what, table = unitTable()) {
   if (what.place) {
     const i = what.place - 1;
     if (!(i >= 0 && i < PLACES)) return null;
-    if (local.pending) return save(put(row, i, local.pending), i + 1); // J04m: the unit goes in, the one in it goes back to the list
-    if (chosen === what.place) return { local: { chosen: null, pending: null } }; // a second tap lets go
+    if (local.pending) return save(put(row, i, local.pending), local.pending); // the unit in it goes back to its list
+    if (chosen === what.place) return letGo(); // a second tap lets go
+    if (chosen && (row[chosen - 1] || row[i])) return save(put(put(row, i, row[chosen - 1]), chosen - 1, row[i])); // the two change places, or one moves to a free place
     return { local: { chosen: what.place, pending: null } };
   }
 
-  if (what.unit) {
+  if (what.unit) { // a tile of the lists above: what is in the rack is not there
     const t = v.columns.flatMap((c) => c.tiles).find((u) => u.kind === what.unit);
     if (!t) return null;
     if (t.status === 'buy' || t.status === 'locked' || t.status === 'soon') return detail(t.kind); // any tap
-    if (t.status === 'placed') {
-      const mine = row.indexOf(t.kind);
-      if (local.pending) return { local: { chosen: mine + 1, pending: null } };
-      if (chosen && row[chosen - 1] && chosen - 1 !== mine) { // a filled place is chosen: the two swap
-        const next = [...row]; next[chosen - 1] = t.kind; next[mine] = row[chosen - 1];
-        return save(next, chosen);
-      }
-      return { local: { chosen: chosen === mine + 1 ? null : mine + 1, pending: null } }; // a tap on it chooses its place; again lets go
-    }
-    // owned and at home
-    if (local.pending === t.kind) return { local: { ...local, pending: null } }; // the Beetle again stops it
-    if (local.pending) return { local: { ...local, pending: t.kind } };
-    const target = chosen ?? freeFrom(row);
-    if (!target) return { local: { chosen: null, pending: t.kind } }; // full: choose a place (J04m)
-    return save(put(row, target - 1, t.kind), target);
+    if (local.pending === t.kind) return letGo(); // the same unit again
+    if (chosen && !local.pending) return save(put(row, chosen - 1, t.kind), t.kind); // the place was chosen first
+    return { local: { chosen: null, pending: t.kind } }; // picked: now its place
   }
   return null;
 }

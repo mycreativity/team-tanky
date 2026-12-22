@@ -151,9 +151,9 @@ test('what the main button does', () => {
   assert.deepEqual(T(st({ parts: 640 }), 'heavy', { button: 'main' }), { click: 'dull' }, 'too few parts: a dull click and nothing else');
   assert.deepEqual(T(st({ loadout: row('mortar') }), 'mortar', { button: 'main' }), { click: 'dull', say: 'last' });
   assert.deepEqual(T(st(), 'mortar', { button: 'main' }).loadout, row('buggy', null, 'lynx', 'light'));
-  assert.deepEqual(T(st({ units: [...STARTERS, 'heavy'] }), 'heavy', { button: 'main' }).loadout, row(...STARTERS, 'heavy'), 'a free place: in at once');
+  assert.deepEqual(T(st({ units: [...STARTERS, 'heavy'] }), 'heavy', { button: 'main' }), { pending: 'heavy' }, 'with room too: the player chooses the place (#380)');
   const full = st({ units: [...STARTERS, 'heavy', 'artillery', 'x'], loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'x'] });
-  assert.deepEqual(T(full, 'heavy', { button: 'main' }), { pending: 'heavy' }, 'full: back to the loadout to choose a place (J04m)');
+  assert.deepEqual(T(full, 'heavy', { button: 'main' }), { pending: 'heavy' }, 'full: the same (J04m)');
   assert.equal(T(st(), 'artillery', { button: 'main' }), null, 'locked: a plate, not a button');
   assert.deepEqual(T(st({}, { conn: 'offline' }), 'heavy', { button: 'main' }), { click: 'dull', say: 'offline' });
   assert.deepEqual(T(st(), 'heavy', { buy: 'yes' }), { buy: 'heavy' });
