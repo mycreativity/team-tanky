@@ -232,7 +232,7 @@ function launch(match, t, o, now) {
   const dist = Math.hypot(o.x - t.x, o.z - t.z), r = Math.min(o.mode === 'strike' ? rule.diveLead : HOVER_R, dist / 2);
   const to = { x: o.x - ((o.x - t.x) / (dist || 1)) * r, y: centre.y, z: o.z - ((o.z - t.z) / (dist || 1)) * r }; // the rim of its circle, on the truck's side
   const d = { id: match.nextId++, side: t.side, truck: t.id, mode: o.mode, target: o.target, phase: 'out', from: null, to: null, t0: 0, flight: 0,
-    until: 0, centre, r, hunts: o.mode === 'watch', post: centre, fuel: 0, climb: rule.climbTime, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, prevX: from.x, prevY: from.y, prevZ: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false };
+    until: 0, centre, r, hunts: o.mode === 'watch', post: centre, fuel: 0, climb: rule.climbTime, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, prevX: from.x, prevY: from.y, prevZ: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false, sees: true };
   setLeg(d, from, to, now, o.mode === 'strike' ? rule.strikeSpeed : rule.watchSpeed);
   d.flight += rule.climbTime / 2; // it gathers speed while it climbs
   d.fuel = now + d.flight + rule.hoverTime;
@@ -400,6 +400,7 @@ export function stepDrones(match, dead) {
         } else alive = startBack(match, d, now);
       }
     }
+    if (d.target !== null && (d.phase === 'out' || d.phase === 'wait')) { const tgt = targetOf(match, d.target); if (tgt) d.sees = strikable(match, d.side, tgt); } // whether its side would see it destroyed
     if (alive && d.hunts && now < d.fuel) {
       if (d.mode === 'watch' && (d.phase === 'hover' || (d.phase === 'out' && now - d.t0 >= d.climb))) hunt(match, d, now);
       else if (d.phase === 'wait') {
@@ -412,7 +413,7 @@ export function stepDrones(match, dead) {
     }
     if (alive && d.phase === 'wait') { // it dives as soon as its side sees its target within diveReach
       const tgt = targetOf(match, d.target);
-      if (!tgt || tgt.side === d.side || tgt.mode === 'air') alive = startBack(match, d, now);
+      if (!tgt ? d.sees : tgt.side === d.side || tgt.mode === 'air') alive = startBack(match, d, now); // gone out of its side's sight: it waits as for any it does not see (#396)
       else if (strikable(match, d.side, tgt) && Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) startDive(match, d, tgt, now);
     }
     if (!alive) continue;

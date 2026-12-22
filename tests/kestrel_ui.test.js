@@ -94,6 +94,12 @@ test('a tap up to 44 px beside an enemy is that enemy, the nearest of several; c
   assert.equal(REACH_PX, 44);
 });
 
+test('a unit beside a building goes before it within a finger of its middle; the rest of the building is still the building', () => {
+  const p = page([truck(1, 0, 0), foe(5, 112, 100), { ...foe(7, 100, 100), kind: undefined, building: true, r: 40 }]); // the unit's middle at 448 px, the building's at 400
+  p.tap(448 - 19, 400); p.tap(448 - 23, 400);
+  assert.deepEqual(p.log.sent, [{ target: 5 }, { target: 7 }]);
+});
+
 test('an enemy gone into the fog a moment ago under the tap: nothing is sent, a red ring, the button stays armed; later its spot is a place', () => {
   const p = page([truck(1, 0, 0), foe(5, 100, 100)]);
   const ghost = { ...p.units.pop(), memory: true };

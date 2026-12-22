@@ -21,7 +21,7 @@
 
 import { formatPrice } from './money_format.js';
 
-const REASON_MS = 2000;
+const REASON_MS = 2000, FINGER_PX = 22;
 export const AGAIN_MS = 600; // a second tap this soon is a double tap
 export const ANSWER_MS = 3000; // a buy the match never answered is forgotten
 
@@ -38,8 +38,16 @@ export function pickDroneTap(x, y, units, side, screenOf, ground, reach = null) 
     const p = screenOf(u);
     if (!p) continue;
     const d = Math.hypot(p.x - x, p.y - y), r = p.r ?? 0, gap = reach === null ? 0 : Math.max(0, d - r);
-    if (reach === null ? d > Math.max(r, 22) : gap > reach) continue;
+    if (reach === null ? d > Math.max(r, FINGER_PX) : gap > reach) continue;
     if (gap < bestGap || (gap === bestGap && d < bestD)) { best = u; bestGap = gap; bestD = d; }
+  }
+  if (reach !== null && best?.building) { // a unit beside a building goes before it: the building's disc is wide and has room for a tap of its own
+    bestD = FINGER_PX;
+    for (const u of units) {
+      if (u.building || u.side === side || u.side === null || u.side === undefined || !(u.hp > 0)) continue;
+      const p = screenOf(u), d = p ? Math.hypot(p.x - x, p.y - y) : Infinity;
+      if (d <= bestD) { best = u; bestD = d; }
+    }
   }
   if (best) return { target: best.id };
   return ground ? { x: ground.x, z: ground.z } : null;

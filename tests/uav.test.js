@@ -263,6 +263,23 @@ test('a drone sent at a target attacks nothing else (#397): another enemy on its
   }
 });
 
+test('a target destroyed out of its side\'s sight tells nothing: the drone comes back at the same moment as when it only drove off; in sight it turns back on arrival', () => {
+  const back = (change, seen) => {
+    const { m, foes: [f] } = setup({ enemy: [['light', 100, 0]] }), eye = spot(m, f);
+    assert.equal(orderDrone(m, 0, { target: f.id }).ok, true);
+    run(m, 1);
+    if (!seen) { eye.x = eye.z = -80; run(m, 0.5); }
+    change(m, f);
+    for (let i = 0; i < 25 / SIM_DT; i++) { run(m, SIM_DT); if (m.drones[0]?.phase === 'back') return i; }
+    return null;
+  };
+  const gone = (m, f) => { f.hp = 0; m.tanks = m.tanks.filter((t) => t !== f); }, away = (m, f) => { f.x = 100; f.z = -90; };
+  const unseen = back(gone), seen = back(gone, true);
+  assert.ok(unseen !== null && seen !== null);
+  assert.equal(unseen, back(away));
+  assert.ok(seen < unseen - 1 / SIM_DT, `${seen} v ${unseen} steps`);
+});
+
 test('two orders quickly after each other are both carried out: in one step, and while the rack still opens', () => {
   for (const closed of [false, true]) {
     const { m, k, foes } = setup({ closed, enemy: [['uav', 290, 150], ['uav', 290, 175]] });
