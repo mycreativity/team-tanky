@@ -87,7 +87,7 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   const num = (k, id) => numbersOf(k).find((r) => r.id === id), part = (v) => Math.round(v * 1000) / 1000;
   assert.deepEqual([num('bomber', 'damage').value, num('bomber', 'range').value], ['250 a drone', '60\u201390 m'], 'the Condor (#375): one blast a drone, and its reach');
   assert.equal(num('bomber', 'range').bar, part(90 / 95), 'the same bar as the Scorpion, which reaches as far');
-  const cycle = RULES.bomber.loadTime + RULES.bomber.openTime + RULES.bomber.reachMax / RULES.bomber.flySpeed; // 22 s
+  const cycle = RULES.bomber.loadTime + RULES.bomber.openTime + RULES.bomber.reachMax / RULES.bomber.flySpeed; // 37 s
   assert.equal(num('bomber', 'damage').bar, part(250 / cycle / (RULES.heavy.damage / RULES.heavy.reload)), 'per second as every bar: a drone over the least time between two');
   assert.deepEqual([num('uav', 'damage').value, num('uav', 'range').value], ['40 a drone', '120 m'], 'the Kestrel (#263)');
   assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / 25 / (RULES.heavy.damage / RULES.heavy.reload)), 1], 'a drone every 25 s; further than any gun');
