@@ -13,11 +13,12 @@ import { DEFAULTS } from '../server/rules_store.js';
 import { RULES } from '../src/sim/rules.js';
 import { setRules } from '../src/sim/rules_diff.js';
 import { SIM_DT } from '../src/sim/drive.js';
-import { createMatch } from '../src/sim/match.js';
+import { createMatch, orderMove } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
+import { AFTERMATH } from '../src/sim/aftermath.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel();
@@ -549,6 +550,174 @@ test('the server goes down: no defeat, the damage so far counts, the results are
   assert.deepEqual((await env.join('Otter')).welcome.results.map((x) => [x.id, x.reason]), [[away, 'server']]);
 });
 
+// --- the seconds after the end (#355) ---
+
+const { seconds: AFTER } = AFTERMATH;
+/** The snapshots connection `c` got since message number `from`. */
+const snapsOf = (c, from = 0) => c.got.slice(from).filter((m) => m.type === 'snap');
+/** How often an HQ of `side` was told to go up since message number `from`. */
+const fallsOf = (c, side, from = 0) => snapsOf(c, from).flatMap((s) => s.events).filter((e) => e.type === 'destroyed' && e.kind === 'hq' && e.side === side).length;
+
+test('after the end who is in the battle keeps getting it for 8 seconds, against anybody; the result, the log and the reward are those of the decision, once', async (t) => {
+  const rewards = [];
+  const env = await setup(t, { reward: (p, r) => { rewards.push([p.name, r.outcome]); return null; } });
+  const [a, b] = await env.joinAll(NAMES);
+  for (const vs of ['person', 'computer', 'any']) {
+    const battle = vs === 'person' ? await env.fight(a, b) : await env.solo(a, vs), { side } = last(a, 'full'), here = vs === 'person' ? [a, b] : [a];
+    await env.win(battle, side, 'damage');
+    const told = JSON.stringify([env.games, rewards, here.map((c) => c.got.filter((m) => m.type === 'result'))]), from = here.map((c) => c.got.length), { t: end } = last(a, 'snap');
+    assert.deepEqual([env.m.lingering, env.m.state, size(env)], [1, 'playing', nothing], 'over for everything that counts, and the loop goes on for it');
+    await env.pass(AFTER + 1);
+    here.forEach((c, i) => {
+      const snaps = snapsOf(c, from[i]);
+      assert.deepEqual([...new Set(c.got.slice(from[i]).map((m) => m.type))], ['snap'], vs);
+      assert.ok(Math.abs(snaps.length - AFTER * 15) <= 1, `${snaps.length} snapshots`);
+      assert.ok(Math.abs(snaps.at(-1).t - end - AFTER) < 0.04, `until ${snaps.at(-1).t - end} s after it`);
+      assert.equal(fallsOf(c, 1 - side, from[i]), 1, 'the HQ of who lost goes up');
+      assert.deepEqual([last(c, 'result').id, last(c, 'result').me.buildingsLost, last(c, 'result').foe.buildingsLost], [battle, [], []], 'and that is in no figure');
+    });
+    assert.equal(JSON.stringify([env.games, rewards, here.map((c) => c.got.filter((m) => m.type === 'result'))]), told, vs);
+    assert.deepEqual([env.m.lingering, env.m.state, size(env)], [0, 'idle', nothing], 'nothing is left of it');
+  }
+  const { results } = (await env.join('Marten')).welcome;
+  assert.deepEqual(results.map((r) => ({ type: 'result', ...r })), a.got.filter((m) => m.type === 'result'), 'stored as told');
+  assert.deepEqual(env.logs, []);
+});
+
+test('somebody who leaves: the other one gets those seconds, the leaver nothing; who gives up against the computer leaves nothing behind', async (t) => {
+  const env = await setup(t);
+  const [a, b] = await env.joinAll(NAMES);
+  for (const how of ['leave', 'giveUp']) {
+    const battle = await env.fight(a, b), { side } = last(a, 'full');
+    if (how === 'leave') await env.say(a, { type: 'leave' }); else await env.ask(a, 'battle.giveUp', { battle });
+    const from = [a, b].map((c) => c.got.length);
+    await env.pass(AFTER + 1);
+    assert.deepEqual(a.got.slice(from[0]), [], how);
+    assert.ok(snapsOf(b, from[1]).length >= AFTER * 15 - 1, how);
+    assert.equal(fallsOf(b, side, from[1]), 1);
+    assert.deepEqual([count(b, 'result'), last(b, 'result').reason, env.m.lingering], [how === 'leave' ? 1 : 2, 'left', 0]);
+  }
+  await env.ask(a, 'battle.giveUp', { battle: await env.solo(a) });
+  assert.deepEqual([env.m.lingering, env.m.state], [0, 'idle']);
+  assert.equal(env.games.length, 3);
+});
+
+test('who goes on gets nothing more of the old battle, on none of its devices, and the new one alone; the other one still watches', async (t) => {
+  const env = await setup(t);
+  const [a, b, c] = await env.joinAll(NAMES);
+  for (const next of ['computer', 'person']) {
+    const battle = await env.fight(a, b), a2 = await env.join('Marten');
+    await env.ask(a2, 'battle.back', { battle });
+    await env.pass(30);
+    await env.win(battle, 0);
+    await env.pass(0.5);
+    const mine = [a, a2].map((k) => k.got.length), from = b.got.length;
+    if (next === 'computer') await env.search(a, 'computer'); else { await env.search(a); await env.search(c); }
+    for (const k of [a, c]) await env.ask(k, 'battle.ready', { battle: last(a, 'found').battle });
+    await env.pass(AFTER - 1);
+    const fresh = a.got.slice(mine[0]).filter((m) => 't' in m);
+    assert.equal(fresh[0].type, 'full');
+    assert.ok(fresh.length > 40 && fresh.every((m) => m.t < AFTER), 'the time of the new battle only');
+    assert.deepEqual(a2.got.slice(mine[1]).filter((m) => 't' in m), [], next);
+    assert.ok(snapsOf(b, from).length > 100 && snapsOf(b, from).every((m) => m.t > 30), 'the old one to its end');
+    await env.ask(a, 'battle.giveUp', { battle: last(a, 'found').battle });
+    await env.pass(AFTER + 1);
+    env.drop(a2);
+  }
+  assert.deepEqual([env.m.lingering, size(env)], [0, nothing]);
+});
+
+test('a page that closes or comes back in those seconds: the hub and the result as after any battle; when nobody watches any more the old battle is gone at once', async (t) => {
+  const env = await setup(t);
+  const [a, b] = await env.joinAll(NAMES);
+  const battle = await env.fight(a, b), { side } = last(a, 'full');
+  await env.win(battle, side);
+  await env.pass(1);
+  env.drop(a);
+  const a2 = await env.join('Marten', { match: battle, log: 'all', count: 0 });
+  assert.deepEqual([a2.got.length, a2.welcome.state, a2.welcome.battle, a2.welcome.results.map((r) => r.id)], [1, 'hub', null, [battle]]);
+  assert.equal((await env.ask(a2, 'battle.back', { battle })).error, 'over');
+  const from = b.got.length;
+  await env.pass(1);
+  assert.deepEqual([count(a2, 'snap'), snapsOf(b, from).length, env.m.lingering], [0, 15, 1]);
+  env.drop(b);
+  assert.deepEqual([env.m.lingering, env.m.state], [0, 'idle']);
+  const next = await env.solo(a2);
+  env.drop(a2);
+  await env.win(next, 0); // nobody is there: decided all the same, and nobody to play on for
+  assert.deepEqual([env.m.lingering, env.m.state, size(env)], [0, 'idle', nothing]);
+});
+
+test('a battle that breaks in those seconds is let go, told once: its result stands and the others go on; one that breaks as it is decided has none of them', async (t) => {
+  const env = await setup(t);
+  const [a, b, c, d] = await env.joinAll(NAMES);
+  let battle = await env.fight(a, b);
+  const { side } = last(a, 'full'), other = await env.fight(c, d), { match } = env.m.battles[0].lobby;
+  await env.win(battle, side);
+  match.tanks = null;
+  await env.pass(1);
+  assert.deepEqual([env.logs.length, env.m.lingering, env.m.battles.map((x) => x.id)], [1, 0, [other]]);
+  assert.ok(env.logs[0].includes(battle), env.logs[0]);
+  for (const [k, outcome] of [[a, 'win'], [b, 'loss']]) assert.deepEqual([count(k, 'result'), last(k, 'result').outcome], [1, outcome]);
+  const got = count(c, 'snap');
+  await env.pass(1);
+  assert.equal(count(c, 'snap'), got + 15);
+
+  battle = await env.fight(a, b);
+  a.got.push = (m) => { if (m.type !== 'welcome') return Array.prototype.push.call(a.got, m); delete a.got.push; throw new Error('this one'); }; // its 'ended'
+  await env.win(battle, side);
+  assert.deepEqual([last(a, 'result').id, last(a, 'result').reason, env.m.lingering], [battle, 'server', 0]);
+});
+
+test('the server goes down in those seconds: nothing to store any more, and it does not wait for them', async (t) => {
+  const env = await setup(t);
+  const [a, b] = await env.joinAll(NAMES);
+  const battle = await env.fight(a, b);
+  await env.win(battle, last(a, 'full').side);
+  await env.pass(1);
+  const from = [a, b].map((c) => c.got.length);
+  env.m.stop();
+  assert.deepEqual([env.m.busy, env.m.lingering, env.m.state], [false, 0, 'idle']);
+  env.m.step();
+  assert.deepEqual([a, b].map((c) => c.got.length), from);
+  assert.deepEqual((await env.join('Raven')).welcome.results.map((r) => [r.id, r.outcome]), [[battle, 'loss']]);
+});
+
+test('those seconds go by the rules of their battle, and the battles that run keep theirs', async (t) => {
+  t.after(() => setRules(RULES, DEFAULTS, {}));
+  const diffs = { 'x.1': {}, 'x.2': { light: { speedFactor: RULES.light.speedFactor * 1.5 } } };
+  let version, inUse = null;
+  const rules = { current: () => ({ version, diff: diffs[version] }), use(v) { if (v.version !== inUse) { setRules(RULES, DEFAULTS, v.diff); inUse = v.version; } } };
+  /** Battles against the computer, one after the other begun on `versions`, the first (with `decide`) decided 40 s in, its units on their way: where everything is 47 s into each. */
+  const play = async (versions, decide = true) => {
+    const env = await setup(t, { rules, random: () => 0.1 }), list = [], out = [];
+    for (const [i, v] of versions.entries()) {
+      version = v;
+      await env.solo(await env.join(NAMES[i]));
+      list.push(env.m.battles.at(-1).lobby.match);
+    }
+    let both = 0;
+    for (let i = 0; i < 50 / SIM_DT; i++) {
+      env.t += SIM_DT;
+      env.m.step();
+      const [m] = list, own = m.tanks.filter((k) => k.side === 0);
+      if (decide && !m.result && m.time >= 40) {
+        rules.use({ version: versions[0], diff: diffs[versions[0]] });
+        assert.ok(orderMove(m, 0, own.map((k) => k.id), own[0].x + 100, own[0].z).ok);
+        m.result = { winner: 0, reason: 'damage' };
+      }
+      if (env.m.lingering && env.m.battles.length) both++;
+      list.forEach((k, j) => { if (k.time >= 47) out[j] ??= JSON.stringify([k.time, k.tanks.map((x) => [x.id, x.kind, x.x, x.z, x.hp, x.heading])]); });
+    }
+    return { out, both };
+  };
+  const [over, runs] = [(await play(['x.2'])).out[0], (await play(['x.1'], false)).out[0]];
+  assert.notEqual((await play(['x.1'])).out[0], over, 'the version shows');
+  const { out, both } = await play(['x.2', 'x.1']);
+  assert.ok(both > 200, `${both} steps with one of each`);
+  assert.deepEqual(out, [over, runs]);
+});
+
 // --- the cap ---
 
 test('all battlefields are busy: a line, first in first out, today\'s lobby counts too', async (t) => {
@@ -732,7 +901,7 @@ test('step times by the number of battles: kept in a ring of a fixed size, and o
   assert.deepEqual(figures.byBattles.map((x) => [x.battles, x.meanMs, x.maxMs]), [[1, 0.5, 0.5], [2, 0.5, 0.5]]);
   assert.ok(figures.byBattles[1].steps >= 29);
   await env.win(last(a, 'full').match, 0);
-  await env.pass(301);
+  await env.pass(301 + AFTERMATH.seconds); // it plays on for those first (#355)
   assert.deepEqual(env.m.load().byBattles.map((x) => x.battles), [1], 'the steps of more than 5 minutes ago are gone');
 });
 

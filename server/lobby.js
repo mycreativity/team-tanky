@@ -214,6 +214,7 @@ export function createLobby({
   const human = (side) => !!seats[side] && !seats[side].bot;
   const sideOf = (token) => (human(0) && seats[0].token === token ? 0 : human(1) && seats[1].token === token ? 1 : null);
   const present = (side) => [...conns.values()].some((c) => c.token !== null && c.side === side);
+  const watched = () => present(0) || present(1);
 
   function standing(c) {
     if (c.outdated) return 'full'; // an old page: no seat, no match (see above)
@@ -388,7 +389,7 @@ export function createLobby({
    */
   function playOn() {
     playsOn = false;
-    if (!present(0) && !present(1)) return;
+    if (!watched()) return;
     stepAftermath(match);
     events.push(...drainEvents(match));
     steps++;
@@ -546,11 +547,11 @@ export function createLobby({
       snaps(); // the opponent gets the 'ended' event (the leaver's connections are seatless already)
       if (steps % SNAP_EVERY === 0) { // its page drops a second snapshot of one moment (src/net/interp.js push), so the next one tells all of it again
         events.push(...decision);
-        for (const k of conns.values()) k.known = null;
+        for (const k of conns.values()) if (k.log === 'all') k.eventsFrom = events.length; else k.known = null; // 'all': it was backed up, and got a full with the result just now
       }
       logMatch();
       state = 'ended';
-      playsOn = true;
+      playsOn = watched();
       holdUntil = null; // a leave in the level-change hold ends the hold too
       for (const k of conns.values()) k.queue.length = 0;
     }
@@ -612,6 +613,7 @@ export function createLobby({
       if (!c) return;
       conns.delete(conn);
       if (c.side !== null && seats[c.side] && !present(c.side)) seats[c.side].goneSince = now();
+      playsOn &&= watched();
     },
 
     /** One step of the match (SIM_DT) while playing: orders, the rules, snapshots, the result; then of the seconds after it (`lingering`). */
@@ -652,7 +654,7 @@ export function createLobby({
         snaps(); // the last steps' events, the 'ended' among them
         logMatch();
         state = 'ended';
-        playsOn = true;
+        playsOn = watched();
         left.clear(); // the match is over: its leavers get the normal start screen (a visitor's takeover rule again)
         for (const c of conns.values()) c.queue.length = 0;
         broadcast();
