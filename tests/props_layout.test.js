@@ -228,6 +228,9 @@ test('props view (#357): the shader and the draw lists switch a kind at the same
   assert.match(src, /role === 'nearS' \|\| role === 'mid' \? midSwitch\(m\.userData\.share\)/); // the uniform (applyLod)
   assert.match(src, /const smallSwitch = \(\) => Math\.min\(screenDistance, lodDistance\)/);
   assert.match(src, /split: \(\) => screenDistance \* MID_EARLY/);
+  // the big blobs keep the fine grid on rock slopes, not under a house: it stands on levelled ground
+  assert.match(src, /\['house_', \{ circle: 1\.15, strength: 0\.45, flat: true \}\]/);
+  assert.match(src, /b\[2\] > BLOB_COARSE_MAX_RADIUS && !flat\[i\]/);
 });
 
 test('sector size per geometry level: 128 m full (high unchanged), larger with screen', () => {

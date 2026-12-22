@@ -126,7 +126,8 @@ const CASTERS = {
 };
 
 // Contact blobs (L5) per kind prefix: radius at scale 1 in metres and darkness 0..1. Rock
-// piles use their collider circles times `circle`.
+// piles use their collider circles times `circle`. `flat`: the kind stands on levelled ground,
+// so a blob of any size may be drawn with the coarse grid (BLOB_COARSE_MAX_RADIUS).
 const BLOBS = [
   ['pine_dense_', { radius: 2.8, strength: 0.45 }],
   ['pine_tall_', { radius: 2.0, strength: 0.4 }],
@@ -137,15 +138,15 @@ const BLOBS = [
   ['massif_', { circle: 1.1, strength: 0.5 }],
   ['hut_', { circle: 1.15, strength: 0.45 }],
   ['palm_', { radius: 1.6, strength: 0.35 }],
-  ['house_', { circle: 1.15, strength: 0.45 }],
+  ['house_', { circle: 1.15, strength: 0.45, flat: true }],
   ['lighthouse', { circle: 1.25, strength: 0.5 }],
   ['watchtower_', { circle: 1.2, strength: 0.5 }],
   ['shipwreck', { circle: 1.15, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
 const BLOB_GRID_FAR = 4; // ... beyond MID_EARLY of the screen distance with geometry:screen (createBlobs opts.split)
-// Only blobs up to this radius (m) get the coarse grid: the big ones under rock piles and cliffs
-// lie on steep ground, where 4 x 4 quads showed (a few pixels at the gorge's rocks, w350 crops).
+// Only blobs up to this radius (m) get the coarse grid, and those of a `flat` kind: the big ones under rock piles and
+// cliffs lie on steep ground, where 4 x 4 quads showed (a few pixels at the gorge's rocks, w350 crops).
 const BLOB_COARSE_MAX_RADIUS = 3.5;
 const BLOB_FADE_START = 300; // metres from the camera
 
@@ -867,12 +868,14 @@ function blobsFor(level, p, d) {
  * {mesh, meshes, hide(id, hidden), update(camera), count}.
  */
 export function createBlobs(level, props, terrain, propData = null, opts = {}) {
-  const list = [], owner = [];
+  const list = [], owner = [], flat = [];
   for (const p of props) {
+    const levelled = BLOBS.find(([prefix]) => p.kind.startsWith(prefix))?.[1].flat === true;
     for (const b of blobsFor(level, p, propData?.get(p.id))) {
       if (b[3] <= 0) continue;
       list.push(b);
       owner.push(p.id);
+      flat.push(levelled);
     }
   }
   if (!terrain || list.length === 0) return { mesh: null, meshes: [], hide() {}, update() {} };
@@ -882,7 +885,7 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   // Culling spheres: the blob drapes over the ground within its radius, so the sphere is wide
   // enough for a 45 degree slope across it, plus the drawn surface's offset from the height grid.
   const spheres = new Float32Array(n * 4);
-  const fineOnly = Uint8Array.from(list, (b) => (b[2] > BLOB_COARSE_MAX_RADIUS ? 1 : 0));
+  const fineOnly = Uint8Array.from(list, (b, i) => (b[2] > BLOB_COARSE_MAX_RADIUS && !flat[i] ? 1 : 0));
   let minY = Infinity;
   list.forEach((b, i) => {
     const y = sampleHeight(level, b[0], b[1]);
