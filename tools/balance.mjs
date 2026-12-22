@@ -16,6 +16,9 @@
 //                                            --no-heron-rhino: bots that never buy a Heron or a Rhino (createBot `heronRhino: false`)
 //   node tools/balance.mjs --drones [seeds]  the Kestrel's trial (issue #263, DRONE_CASES): one Kestrel against a target that stands still
 //                                            110 m away, alone or with Hares or a Mantis beside it; default 24 seeds per case
+//   node tools/balance.mjs --condor [seeds]  the Condor's trials (issue #375, tools/condor_trials.mjs); default 40 seeds a trial
+//   node tools/balance.mjs --condor-duels [seeds] [--from <seed>] [--difficulty <d>]  whole matches between two computers on the level played, one side allowed Condors
+//                                            (the odd seeds side 1), and the same seeds with none; default 40
 //                                            --tank-works-2: a finished Tank Works is level 2 at once (until #249 adds the upgrade)
 //                                            --swap: side 0 takes the massif base (swapBases), to tell the base's share from the side index's
 //                                            --from <seed>: the first seed (default 1), to spread a long run over processes
@@ -57,7 +60,7 @@ import { seesTank } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
-import { LEVELS } from '../src/net/levels.js';
+import { DEFAULT_LEVEL, LEVELS } from '../src/net/levels.js';
 import { fixtureLevel } from './level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -273,7 +276,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -302,7 +305,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav} / ${x.laser}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav} / ${x.laser} / ${x.bomber}`;
   return [
     '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Kestrel, side 0 | side 1 | Scorpion volleys 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|',
@@ -335,6 +338,20 @@ async function main() {
       const r = droneMeasure(arena, c, seeds);
       console.log(`| ${c.name} | ${r.destroyed} | ${r.time === null ? '-' : r.time.toFixed(0)} | ${r.strikes.toFixed(1)} | ${r.down.toFixed(1)} |`);
     }
+    return;
+  }
+  if (argv[0] === '--condor') {
+    const { condorAtHq, condorTrials } = await import('./condor_trials.mjs'), seeds = Number(argv[1]) || 40;
+    console.log(`seeds ${seeds}, fixture`);
+    console.log('| trial | what | wanted | measured | |\n|---|---|---|---|---|');
+    for (const r of condorTrials((await arenas())[0], seeds)) console.log(`| ${r.id} | ${r.name} | ${r.want} | ${r.value} | ${r.ok === null ? '' : r.ok ? 'pass' : 'FAIL'} |`);
+    const h = condorAtHq(await loadLevelFromDisk(ROOT, DEFAULT_LEVEL));
+    return console.log(`| j | a whole match of drones at the HQ alone, ${DEFAULT_LEVEL}: ${h.drones} drones | at most 1000 | ${h.damage} | ${h.damage <= 1000 ? 'pass' : 'FAIL'} |`);
+  }
+  if (argv[0] === '--condor-duels') {
+    const { condorDuels } = await import('./condor_trials.mjs'), seeds = Number(argv[1]) || 40, level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
+    const o = { from: Number(argAfter(argv, '--from')) || 1, difficulty: argAfter(argv, '--difficulty') ?? 'normal' };
+    for (const none of [false, true]) console.log(JSON.stringify({ level: DEFAULT_LEVEL, difficulty: o.difficulty, condors: none ? 'none' : 'one side', ...condorDuels(level, seeds, { ...o, none }) }));
     return;
   }
   if (argv.includes('--baseline') && !argAfter(argv, '--baseline')) throw new Error('--baseline needs a file: node tools/balance.mjs [seeds] --baseline <file.json>');

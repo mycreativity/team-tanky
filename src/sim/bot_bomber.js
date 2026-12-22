@@ -1,7 +1,7 @@
 // The computer and the Condor (issue #375; wiki Spec-2026-12-22-condor-design, "The computer opponent"): hand-written rules, part of bot.js's think. Pure and
 // deterministic: no randomness of its own. It goes by what its side has seen, never by where an unseen unit or a drone's target is.
 //   - Buy (bomberBuy): once it has seen two enemy turrets, or three enemy units standing together, and has the truck and one more drone to spare (300K); at most one,
-//     hard two; with its wheeled extension and a loadout that allows it. Behind ESCORT fighting units it saves for it, and for the next drone (bomberSaves).
+//     hard two; with its wheeled extension and a loadout that allows it. With ESCORT fighting units and ahead it saves for it, and for the next drone (bomberSaves).
 //   - Launch (bomberStep): at the largest group (GROUP or more within GROUP_R m) that has stood still STILL s in sight, else at a turret or the Plant it has seen; never where an own unit is
 //     within SAFE m of the place, never at the HQ. On normal and hard the route bends round the Hares, Geckos and Mantises it has seen (routeFor: the least metres in their reach).
 //   - The loaded truck stands BACK m behind its line and APART m from own units; for a turret it knows it comes up to where it reaches it, but never past LINE m behind the line.
@@ -25,7 +25,7 @@ export const GROUP = 2, GROUP_BUY = 3; // units of a group worth a drone, and of
 export const GROUP_R = 9; // metres from the middle of a group to its members
 export const SAFE = 18; // metres from the place to the nearest own unit
 export const BACK = 35, LINE = 20; // metres behind its line the loaded truck stands, and at least
-export const ESCORT = 4; // units with a gun it has before it saves for a Condor (without saving the mix spends everything: it never has 300K)
+export const ESCORT = 5, AHEAD = 2, SAVE_FROM = 100000; // units with a gun it has before it saves for a Condor (without saving the mix spends everything: it never has 300K)
 export const APART = 18; // metres from own units
 export const REACT = { easy: 3, normal: 4.5, hard: 6 }; // seconds before it lands that its units begin to move (of the warnTime they are shown it at least)
 const REACH_IN = 6; // metres inside the furthest reach it aims from
@@ -82,9 +82,10 @@ export function bomberBuy(s, match, side, spare, difficulty) {
   return { type: 'buy', kind: 'bomber', why: 'condor' };
 }
 
-/** Whether the mix's unit buys wait, so that a Condor or an empty one's next drone can be paid (`fighters`: its units with a gun): only behind ESCORT of them, as for the Rhino (bot.js). */
-export function bomberSaves(s, match, side, fighters, difficulty) {
-  if (fighters < ESCORT || !reason(s, match, side) || !allows(match.loadouts?.[side] ?? null, 'bomber') || !finishedOf(match, side, 'extWheeled')) return false;
+/** Whether the mix's unit buys wait, so that a Condor or an empty one's next drone can be paid (`fighters`: its units with a gun, `foes`: the enemy's it knows of, `calm`:
+ * no enemy near its HQ): only with ESCORT of them, AHEAD more than the enemy shows, and SAVE_FROM in hand, as for the Rhino (bot.js): a side that saves while it is behind loses. */
+export function bomberSaves(s, match, side, { fighters, foes, calm }, difficulty) {
+  if (fighters < ESCORT || fighters < foes + AHEAD || !calm || match.money[side] < SAVE_FROM || !reason(s, match, side) || !allows(match.loadouts?.[side] ?? null, 'bomber') || !finishedOf(match, side, 'extWheeled')) return false;
   if (match.tanks.some((t) => t.side === side && t.hp > 0 && isBomber(t.kind) && !t.aboard && !(t.load > 0))) return true;
   return ownedCount(match, side, 'bomber') < Math.min(KINDS.bomber.max, difficulty === 'hard' ? 2 : 1);
 }

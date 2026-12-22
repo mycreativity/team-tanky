@@ -438,7 +438,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       let d = policy ? policy(f) : macroDecide(f, level);
       savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
-      if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, combat.length, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
+      if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
       macroAt = Math.max(macroAt + level.macro, now); macros++;
       const rule = !policy && heronRhino && (!d || d.act === 'buy') ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
       lastAction = rule ? `buy_${rule}` : !d ? 'wait' : d.act === 'buy' ? `buy_${d.kind}` : d.act;

@@ -35,18 +35,16 @@ function field(arena, seed) {
 
 /**
  * One drone from `d` m at the middle of `targets` [[kind, along, across]] (from that point), with `guards` the same; `flee` {after}: the targets drive away that many
- * seconds after the drone is shown to them. `bend`: round the guards (bot_bomber.js routeFor). The Condor's side sees the place. {through, dead (targets), hurt, shown (s before it lands)}
+ * seconds after the drone is shown to them. `bend`: round the guards (bot_bomber.js routeFor). {through, dead (targets), hurt, shown (s before it lands)}
  */
 export function raid(arena, { d = 80, targets, guards = [], flee = null, bend = false }, seed) {
   const { m, at, add } = field(arena, seed), c = add(0, 'bomber', -d / 2, 0, 0), T = at(d / 2, 0);
   const foes = targets.map(([k, a, b]) => add(1, k, d / 2 + a, b, 0.5)), g = guards.map(([k, a, b]) => add(1, k, d / 2 + a, b, 0.5));
-  for (const t of foes) t.reload = 1e9;
-  const see = createTank({ id: m.nextId++, side: 0, kind: 'airdefence', ...at(d / 2 + 10, 34), heading: 0 }); // it sees the place; nobody shoots at it here
-  see.hp = 1e9;
-  m.tanks.push(see);
+  for (const t of foes) { t.reload = 1e9; if (t.kind === 'airdefence') { t.deploy = 0; t.unfold = 0; } } // a target drives: packed
   const route = bend ? routeFor(c, T, g.map((t) => ({ x: t.x, z: t.z, r: RULES[t.kind].droneReach ?? RULES.airdefence.radius }))) : null;
-  const r = orderLaunch(m, 0, { ...T, bend: route });
+  const r = checkLaunch(m.tanks, 0, { ...T, bend: route }); // no spotter in the field (the targets would drive at it): the place was seen a moment ago
   if (!r.ok) throw new Error(`launch refused: ${r.reason}`);
+  c.launch = { ...T, bend: r.bend };
   let shownAt = null, fled = false, through = true, over = false, left = 0;
   while (!over && m.time < 30) {
     stepMatch(m);
@@ -64,7 +62,7 @@ export function raid(arena, { d = 80, targets, guards = [], flee = null, bend = 
 /** A Condor's truck and one more drone at two Badgers `gap` m apart with `guards` beside them: how many fall. The second drone starts when the first is spent. */
 export function badgers(arena, guards, seed, gap = 24) {
   const { m, at, add } = field(arena, seed), d = 80, c = add(0, 'bomber', -d / 2, 0, 0);
-  const towers = [-1, 1].map((s) => { const p = at(d / 2, s * gap / 2), b = addStructure(m, 1, 'gunTurret', footprint(m.level, 'gunTurret', p.x, p.z, 0), { cost: 0, buildTime: 0 }); b.built = 1; b.powered = true; b.seen = [true, true]; return b; });
+  const towers = [-1, 1].map((s) => { const p = at(d / 2, s * gap / 2), b = addStructure(m, 1, 'gunTurret', footprint(m.level, 'gunTurret', p.x, p.z, 0), { cost: 0, buildTime: 0 }); b.built = 1; b.hp = RULES.structure.gunTurret.hp; b.powered = true; b.seen = [true, true]; return b; });
   for (const [k, a, b] of guards) add(1, k, d / 2 + a, b, 0.5).reload = 1e9;
   let sent = 0;
   while (m.time < 60 && (sent < 2 || m.drones.length)) {
@@ -82,8 +80,8 @@ export function badgers(arena, guards, seed, gap = 24) {
   return towers.filter((b) => b.ruin || b.hp <= 0).length;
 }
 
-/** A fight to the end between `sides` of [kinds] at `gap` m: gun units attack the nearest, a Condor stands `back` m behind and launches at the best group it may (its side has `spare` more drones, each `RULES.bomber.loadTime` s and a drive home after the last). The winner, or null. */
-export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0] } = {}) {
+/** A fight to the end between `sides` of [kinds] at `gap` m: gun units attack the nearest, a Condor stands `back` m behind and launches at the best group it may (its side has `spare` more drones, each `RULES.bomber.loadTime` s and a drive home after the last). `holds`: that side's guns stand where they are and fire at what comes. `first`: side 0's guns wait up to 10 s for its first drone to land, as a player would. The winner, or null. */
+export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0], holds = null, first = false } = {}) {
   const { m, add } = field(arena, seed), left = [...spare], again = new Map();
   sides.forEach((kinds, side) => {
     const sign = side ? 1 : -1, guns = kinds.filter((k) => hasGun(k)), rest = kinds.filter((k) => !hasGun(k));
@@ -103,7 +101,7 @@ export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0]
         if (best) orderLaunch(m, t.side, { x: best.x, z: best.z, ids: [t.id] });
         continue;
       }
-      if (!hasGun(t.kind) || (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0)) || !foes.length) continue;
+      if (!hasGun(t.kind) || t.side === holds || (first && t.side === 0 && m.time < 10 && (m.time < 1 || m.drones.some((d) => d.kind === 'bomber'))) || (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0)) || !foes.length) continue;
       orderAttack(m, t.side, [t.id], foes.reduce((a, b) => (Math.hypot(a.x - t.x, a.z - t.z) <= Math.hypot(b.x - t.x, b.z - t.z) ? a : b)).id);
     }
     stepMatch(m); drainEvents(m);
@@ -184,13 +182,16 @@ export function condorTrials(arena, seeds) {
   f = fell([]); v = share(f.filter((n) => n === 2).length, seeds); put('c', 'the same without the Hares: both fall', '100 %', `${v} %`, v === 100);
   const line = { guards: [['buggy', -40, 0]] }, straight = through(line), bent = through({ ...line, bend: true });
   put('d', 'one Hare half way under the straight line: bent round it v straight over it', 'more often', `${bent} % v ${straight} %`, bent > straight);
-  for (const d of [40, 60, 90]) {
+  for (const d of [40, 60, 80, 90]) {
     const bad = UNIT_KINDS.map((k) => [k, Math.max(...Array.from({ length: Math.min(8, seeds) }, (_, i) => raid(arena, { d, targets: [[k, 0, 0]], flee: { after: 0 } }, i + 1).hurt))]).filter(([, h]) => h > 0);
     put('e', `every unit that starts to drive when it is shown gets out, from ${d} m`, 'no harm', bad.length ? bad.map(([k, h]) => `${k} loses ${Math.round(100 * h)} %`).join(', ') : 'no harm', !bad.length);
   }
   const wins = (sides, o) => share(Array.from({ length: seeds }, (_, i) => battle(arena, sides, i + 1, o)).filter((w) => w === 0).length, seeds);
   for (const [k, n, name] of [['light', 6, 'Jackals'], ['lynx', 7, 'Lynxes'], ['heavy', 3, 'Bisons']]) { v = wins([of(2, 'bomber'), of(n, k)], { spare: [2, 0] }); put('f', `600K of Condors (two, two more drones) v ${n} ${name}, no escort: wins`, 'at most 30 %', `${v} %`, v <= 30); }
-  v = wins([['bomber', ...of(3, 'light')], ['uav', ...of(3, 'light')]]); put('g', '500K with a Condor v 500K with a Kestrel, three Jackals each: the Condor wins', '40-60 %', `${v} %`, within(v, 40, 60));
+  const escort = ['buggy', ...of(3, 'light')], even = (name, o) => { v = wins([['bomber', ...escort], ['uav', ...escort]], { gap: 60, back: 25, ...o }); put('g', name, '40-60 %', `${v} %`, within(v, 40, 60)); };
+  even('a Condor v a Kestrel, each with a Hare and three Jackals (560K a side), all attack at once: the Condor wins', {});
+  even('the same, the Condor launches first and its escort waits for the drone', { first: true });
+  even('the same, and the Kestrel\'s side holds its place', { first: true, holds: 1 });
   v = wins([['bomber', 'light'], of(5, 'buggy')]); put('h', 'opening, 300K: a Condor and a Jackal v five Hares: wins', 'at most 50 %', `${v} %`, v <= 50);
   v = wins([['bomber', 'light'], of(5, 'laser')]); put('h', 'opening, 300K: a Condor and a Jackal v five Geckos: wins', 'at most 50 %', `${v} %`, v <= 50);
   return rows;
