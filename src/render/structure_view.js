@@ -127,15 +127,16 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // near to medium and medium to far of a model with an lod3 (setLod3Distances); a model with two levels switches at LOD_DISTANCE
+  const loadMasks = opts.loadMasks ?? loadTankMasks;
   const models = {}; // kind -> {levels: [near, far] or [near, medium, far], mask} once all its models have loaded (a mask that cannot be loaded is null: the plain paint)
   for (const [k, file] of MODEL_FILES) {
-    Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
+    Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadMasks([maskName(BUILDINGS, file, 1)])])
       .then((all) => { const masks = all.pop(); if (all.every(Boolean)) models[k] = { levels: all, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
   }
   const ruins = {}; // kind -> {near, far, mask}: the ruin that is a model of its own, once it has loaded
   for (const [k, file] of MODEL_FILES) {
     if (!hasRuin(file)) continue;
-    Promise.all([...[1, 3].map((lod) => (opts.loadModel ?? loadKitModel)(ruinName(file, lod))), loadTankMasks([ruinMaskName(file)])])
+    Promise.all([...[1, 3].map((lod) => (opts.loadModel ?? loadKitModel)(ruinName(file, lod))), loadMasks([ruinMaskName(file)])])
       .then(([near, far, masks]) => { if (near && far) ruins[k] = { near, far, mask: masks.get(ruinMaskName(file)) ?? null }; }).catch(() => {});
   }
   let emblems = null; // the logos' atlas, for the flags

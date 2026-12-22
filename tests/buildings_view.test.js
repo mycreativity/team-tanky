@@ -170,14 +170,14 @@ test('an HQ\'s ruin has a stand-in outside the scene for the shader prewarm (#35
 });
 
 // Issue #234: the power buildings (the Plant; the HQ extensions since #295) with their own models, what shows that they work, and their ruin.
-async function powerView({ noRuin = false } = {}) {
+async function powerView({ noRuin = false, renderer = null, loadMasks } = {}) {
   const { createStructureView } = await import('../src/render/structure_view.js');
   const part = (name, y = 0) => ({ name, geometry: box(1), matrix: new THREE.Matrix4().makeTranslation(0, y, 0) });
   const loadModel = async (name) => (noRuin && name.includes('_ruin_') ? Promise.reject(new Error('missing')) : { name, parts: name.includes('_ruin_') ? [part('base')] : name.includes('/turret_') ? [part('base'), part('head', 2)]
     : ['base', 'lights', ...(name.includes('/plant') ? ['flag'] : []), ...(name.includes('/ext_') ? ['door_build'] : [])].map((n) => part(n, 2)) });
   const casters = new Set(), movers = new Set();
-  const stage = { shadows: 'high', staticCaster: (m) => casters.add(m), dropCaster: (m) => casters.delete(m), invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } };
-  const view = createStructureView(fixtureLevel(), stage, null, { loadModel });
+  const stage = { renderer, shadows: 'high', staticCaster: (m) => casters.add(m), dropCaster: (m) => casters.delete(m), invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } };
+  const view = createStructureView(fixtureLevel(), stage, null, { loadModel, loadMasks });
   await new Promise((r) => setTimeout(r, 20));
   const out = { chimneys: [], falls: [], more: [] };
   const combat = { setChimneys: (l) => { out.chimneys = l.map((c) => ({ ...c })); }, collapse: (s) => (s.id === undefined ? out.more : out.falls).push(s.id ?? s) };
@@ -230,6 +230,21 @@ test('structure view: a Plant that falls sinks into its ruin inside one burst, i
   for (let k = 0; k < 10; k++) later.frame([ruin]);
   assert.deepEqual([later.out.falls, later.view.animating], [[], false]);
   assert.deepEqual(later.view.group.children.filter((o) => o.isLOD).map((l) => l.visible), [false, true]);
+});
+
+test('structure view: the paint mask of a ruin goes to the graphics card while its building still stands, once, not in the frame in which it blows up (#359)', async () => {
+  const up = [], masks = async (names) => new Map(names.map((name) => [name, Object.assign(new THREE.Texture(), { name })]));
+  const v = await powerView({ renderer: { initTexture: (t) => up.push(t.name) }, loadMasks: masks }), plant = building('plant'), works = building('extTracked', { x: 140, length: 10, width: 8, height: 6, built: 0.3 });
+  const wanted = ['plant', 'ext_tracked'].map((name) => ruinMaskName(name));
+  v.frame([plant]);
+  assert.deepEqual(up, wanted.slice(0, 1), 'with its first frame');
+  for (let k = 0; k < 5; k++) v.frame([plant, works]);
+  assert.deepEqual(up, wanted, 'each its own, once; also of one that is still being built');
+  v.view.onEvents([{ type: 'destroyed', id: plant.id, side: 0, kind: 'plant', x: plant.x, z: plant.z }]);
+  for (let k = 0; k < 30; k++) v.frame([{ ...plant, ruin: true, hp: 0 }, works]);
+  const ruin = v.view.group.children.filter((o) => o.isLOD && o.visible).flatMap((o) => { const list = []; o.traverse((m) => { if (m.isMesh) list.push(m.material.userData.own?.uMask?.value?.name); }); return list; });
+  assert.ok(ruin.includes(wanted[0]), 'the ruin that stands there now wears it');
+  assert.deepEqual(up, wanted, 'nothing more while it fell');
 });
 
 test('structure view: an HQ extension falls into its own ruin (#295), also a half-built one', async () => {
