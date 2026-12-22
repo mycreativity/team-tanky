@@ -209,6 +209,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   let side = null;
+  let matchId = null; // the match of the last full state
   let state = null; // the lobby state of the last welcome
   let playHeld = held; // the app's live update holds Play (a broken server bundle, or "Updating…"): a seat is refused
   let connected = false;
@@ -396,6 +397,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onFull(msg) {
       syncRules(msg);
+      matchId = msg.match ?? null;
       const { newMatch, lost } = view.applyFull(msg, nowS());
       if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
       buyArgs.loadout = msg.loadout ?? null; // #271: the units this seat may buy (journey battles); none: every unit
@@ -648,6 +650,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
     placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
     get events() { return events; },
+    /** #384, for the speed record: the battle on screen for this seat (also after its result), and its result; else null. */
+    get battleId() { return seated() && view.hasMatch && (state === 'playing' || state === 'ended') ? matchId : null; },
+    get battleResult() { return result; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
     /** Whether this page holds a seat (the settings sheet shows [Leave match] only then). */

@@ -336,15 +336,16 @@ test('the rewards: with reduced motion everything is there at once, and the plat
   assert.equal(timers.size, 0, 'unmount leaves no timer');
 });
 
-test('the rewards: a tap skips the count to the end; two ranks show J10c twice in order, then J10d, then the buttons work', () => {
+test('the rewards: a tap skips the count to the end; two ranks show J10c twice in order, then J10d, then the hangar', () => {
   const t = screen('J10c-two', { params: { step: 'count' } });
   assert.equal(t.sc.step, 'count');
   assert.equal(t.plate(), '560', 'the count starts from the plate before the battle');
   t.sc.el.listeners.pointerdown[0]({ target: { closest: () => null } });
   assert.equal(t.plate(), '820');
   const order = [t.sc.step];
-  for (let i = 0; i < 4; i++) { t.sc.back(); order.push(t.sc.step); }
-  assert.deepEqual(order, ['count', 'rank:4', 'rank:5', 'units', 'done']);
+  for (let i = 0; i < 3; i++) { assert.equal(t.sc.back(), true); order.push(t.sc.step); }
+  assert.deepEqual(order, ['count', 'rank:4', 'rank:5', 'units']);
+  assert.equal(t.sc.back(), false, 'after the last new thing the router closes the dialog: J10a does not come back (#382)');
   assert.ok(t.calls.some(([k, v]) => k === 'show' && v === 'artillery'), 'J10d puts the new unit on the turntable');
   const ranks = [];
   t.done();
@@ -356,17 +357,12 @@ test('the rewards: a tap skips the count to the end; two ranks show J10c twice i
   u.done();
 });
 
-test('the rewards: the X during the count with a rank-up queued skips and shows J10c; it closes only on the last step', () => {
+test('the rewards: the X during the count with a rank-up queued shows J10c at once; its last button closes the dialog', () => {
   const t = screen('J10c', { params: { step: 'count' } });
-  const x = t.sc.el.all('rw-close')[0];
-  x.listeners.click[0]();
-  assert.equal(t.sc.step, 'count');
-  x.listeners.click[0]();
+  t.sc.el.all('rw-close')[0].listeners.click[0]();
   assert.equal(t.sc.step, 'rank:4');
   assert.equal(t.calls.some(([k]) => k === 'close'), false);
-  x.listeners.click[0]();
-  assert.equal(t.sc.step, 'done');
-  x.listeners.click[0]();
+  t.sc.el.all('plate').filter((p) => p.tag === 'button')[0].listeners.click[0](); // Later
   assert.deepEqual(t.calls.filter(([k]) => k === 'close'), [['close']]);
   t.done();
 });
@@ -378,8 +374,7 @@ test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look op
   assert.equal(t.sc.step, 'looks');
   assert.equal(t.sc.el.dataset.code, 'J10d');
   assert.equal(t.sc.el.all('rw-big')[0].textContent, 'A new insignia');
-  t.sc.back();
-  assert.equal(t.sc.step, 'done');
+  assert.equal(t.sc.back(), false, 'the last new thing: the hangar');
   t.done();
   const n = screen('J10b-nothing');
   assert.equal(n.sc.el.all('rw-line').length, 0, 'no rows of zeros');
@@ -387,14 +382,14 @@ test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look op
   n.done();
 });
 
-test('the rewards: Into battle closes the dialog and searches; the X, the backdrop and Back close it alone; the result is seen each time', () => {
+test('the rewards: no button on J10a, the hangar\'s are behind it (#382); the X, the backdrop and Back close it; the result is seen each time', () => {
   const seenBy = [];
   const make = (code) => { const t = screen(code, { params: { flow: { memo: () => null, finish: (id, then) => seenBy.push([id, then]) } } }); return t; };
   const t = make('J10a');
   assert.equal(t.sc.step, 'done');
-  assert.equal(t.sc.el.all('plate').filter((p) => p.tag === 'button').length, 1, 'To the hangar is gone');
-  t.sc.el.all('plate').filter((p) => p.tag === 'button')[0].listeners.click[0]();
-  assert.deepEqual(t.calls.filter(([k]) => k === 'close' || k === 'battle').map(([k]) => k), ['close', 'battle']);
+  assert.equal(t.sc.el.all('plate').filter((p) => p.tag === 'button').length, 0, 'neither To the hangar nor Into battle');
+  t.sc.el.all('rw-close')[0].listeners.click[0]();
+  assert.deepEqual(t.calls.map(([k]) => k), ['close']);
   assert.deepEqual(seenBy, [['b-win', null]]);
   t.done();
   const x = make('J10b');
@@ -407,7 +402,7 @@ test('the rewards: Into battle closes the dialog and searches; the X, the backdr
   b.done();
   const k = make('J10b');
   assert.equal(k.sc.keepsBack, true);
-  assert.equal(k.sc.back(), false, 'Back on the buttons: the router closes the dialog');
+  assert.equal(k.sc.back(), false, 'the router closes the dialog');
   assert.equal(seenBy.length, 4);
   k.done();
 });

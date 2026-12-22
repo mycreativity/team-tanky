@@ -66,6 +66,7 @@ import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
+import { handleSpeedsRequest, pruneSpeeds } from './speed_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
 import { createRulesStore, handleRulesRequest, DEFAULTS, MIN_TOKEN_LENGTH } from './rules_store.js';
@@ -285,6 +286,7 @@ export async function startServer({
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { db, token: store ? token : null })) return;
+    if (handleSpeedsRequest(req, res, { db, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
     if (handleLoadRequest(req, res, journey.battles)) return;
     serveStatic(req, res, root);
@@ -344,6 +346,7 @@ export async function startServer({
   const stopBattles = journey.battles ? startLoop(journey.battles, { monotonic, guard }) : () => {};
 
   if (db) await Promise.all([store.load(), progress.store.load()]); // when that fails: tried again by itself, the game starts all the same
+  if (db) pruneSpeeds(db, log); // #384; not awaited: the server listens either way
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => { server.off('error', reject); resolve(); });

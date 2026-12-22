@@ -1,0 +1,5 @@
+# The Hare as a small MRAP (id buggy, #376), far: the node turret, in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X, +Y left).
+p5_ring = cyl(0.52, 0.1, segs=8, at=(0, 0, 1.9)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p2_front = [box(0.06, 0.34, 0.42, at=(0.26, s * 0.28, 2.14)) for s in [1, -1]] | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p2_sides = [box(0.56, 0.06, 0.36, at=(-0.08, s * 0.46, 2.11)) for s in [1, -1]] | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p6_bands = [box(0.5, 0.08, 0.1, at=(-0.09, s * 0.46, 2.26)) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
