@@ -3,7 +3,7 @@ valley_02's (its script was the start): 210 x 252 m from (0, 0), the same rock r
 riverbed, the adobe village and the desert are valley_01's ideas, written anew for this size.
 
 North is -z. The south half is grassland, the north half desert; the riverbed between them runs from the west rim to the
-east rim, about 1.6 m deep, and can be driven through everywhere. Three ways cross it: the main road through the village,
+east rim, about 1.4 m deep, and can be driven through everywhere. Three ways cross it: the main road through the village,
 which bends round the houses, and a wide worn ford on either side.
 
 How it stays fair (half-turn symmetry about the centre (105, 126)), and still has two different halves:
@@ -12,9 +12,10 @@ How it stays fair (half-turn symmetry about the centre (105, 126)), and still ha
     Blocking    every house, rock and tree stands with its half-turned twin of the same size: a house or a rock has the same
                 kind, a pine has a palm of the same scale (to the sim both are trees by one rule: the radius, cover, felling
                 and what is left standing hang on the scale alone; src/world/level.js isTreeKind)
-    Speed       the whole field is painted as grassland. dress(), the last step of the export, then gives every texel of the
-                north the bytes of its twin in the south and repaints them without changing the sum of the speeds
-                (navgrid.js: path 9, earth 8, grass 7, sand 5 m/s). So a route and its twin take exactly as long
+    Speed       roads 9 m/s, the bed's loose silt 6, all other ground 7, whatever it looks like. The whole field is painted as
+                grassland; dress(), the last step of the export, gives every texel of the north the bytes of its twin in the
+                south and then repaints it without changing the sum of the speeds (navgrid.js: path 9, earth 8, grass 7,
+                sand 5 m/s). So a route and its twin take exactly as long
 
 What it draws is kept within valley_02's budget (the owner's rule of 22 December 2026: fast on phones first): few kinds of
 props, each with a middle and a far model, and no texture or shader step of its own; the halves differ by the ground's
@@ -28,7 +29,7 @@ Where things are (x, z); each has its twin at (210 - x, 252 - z):
     HQ south, north     (105, 201) and (105, 51)
     The riverbed        z = 126 + 9 sin(2 pi (x - 105) / 140), its bed about 16 m wide in the village and 22 m at the fords
     Fords               (50, 120) and (160, 132)
-    Houses, south bank  adobe_a (75, 147), adobe_b (106, 148), ruin (127, 157)
+    Houses, south bank  adobe_a (74, 148), adobe_b (106, 151), ruin (127, 160)
     Rocks               (29, 139) and (183, 148), grey; their twins ochre: one on either bank of each ford
     Trees               pines round (41, 162) and (169, 162); palms round (169, 90) and (41, 90)
     Kept open           both fords and the bed beside them out to the rim: room for targets later
@@ -64,37 +65,36 @@ RIM_APRON = 1.2  # metres the field rises to the foot, over its last 13 m
 
 # -- the riverbed ----------------------------------------------------------------------------------------------
 RIVER_SWING, RIVER_WAVE = 9.0, 140.0  # metres its middle line swings either way, and the length of one swing
-RIVER_FLOOR = 1.5  # metres: the bed's height (water shows below 0.3)
-RIVER_HALF = 8.0  # metres: half the bed's width in the village
-RIVER_BANK = 6.4  # metres over which a bank rises: at least 3.8 x its height, or the north bank's shadow fills the bed
+RIVER_FLOOR = 1.75  # metres: the bed's height (water shows below 0.3)
+RIVER_HALF = 7.6  # metres: half the bed's width in the village
+RIVER_BANK = 6.0  # a bank is this many times as long as it is high: the sun stands low in the north-east, and a north bank
+#                   steeper than about 1 in 3 gets no light of its own and looks burnt
 FORD_AT = 55.0  # metres west and east of the middle line x = 105
-FORD_HALF, FORD_BANK = 11.0, 12.0  # half the bed's width and the banks' run at a ford
+FORD_HALF, FORD_BANK = 11.0, 8.4  # half the bed's width and the banks' length over their height at a ford
 FORD_REACH = (11.0, 24.0)  # metres along the river: full ford inside the first, none beyond the second
 MOUTH = (15.0, 1.5, 3.4)  # the bed's ends at the rim: metres over which it rises and narrows, metres it rises, half its width
 
-# -- roads: the south half's; the north half's are their half-turned twins, which meet them on the river's middle line --
+# -- roads: the south half's, each to the river's middle line, where it goes on as the half-turned twin of another ------
 ROAD_WIDTH, FORD_ROAD_WIDTH = 4.2, 3.4
-ROADS_SOUTH = {
-    "main": ([(105, 214), (105, 198), (104.5, 184), (99, 170), (90.5, 157), (90, 145), (96.5, 134.5), (105, 126)], ROAD_WIDTH),
-    "west": ([(105, 189), (91, 181), (72, 167), (57, 146), (50, 120.4)], FORD_ROAD_WIDTH),
-    "east": ([(105, 189), (119, 181), (140, 167), (154, 150), (160, 131.6)], FORD_ROAD_WIDTH),
-}
+MAIN = [(105, 214), (105, 198), (104.5, 184), (99, 171), (91, 159), (90, 147), (96, 135.5), (105, 126)]
+WEST = [(105, 189), (91, 181), (72, 167), (57, 146), (50, 120.4)]
+EAST = [(105, 189), (119, 181), (140, 167), (154, 150), (160, 131.6)]
 EDGES = 6  # grass lips along the roads: each is some 170 triangles, in view or not
 
 # -- props by hand: the south half's; each has its half-turned twin. Trees and rocks stand at z 166 or less: nearer to the HQ
 # -- a phone's widest view draws their middle and far models at once (props_layout.js farDistanceFor) --
-HOUSES = [("house_adobe_a", 75.0, 147.0, 12.0), ("house_adobe_b", 106.0, 148.0, -14.0), ("house_adobe_ruin", 127.0, 157.0, 26.0)]  # kind, x, z, degrees
+HOUSES = [("house_adobe_a", 74.0, 148.0, 12.0), ("house_adobe_b", 106.0, 151.0, -14.0), ("house_adobe_ruin", 127.0, 160.0, 26.0)]  # kind, x, z, degrees
 ROCKS = [(29.0, 139.0, 0.5, 0.85), (183.0, 148.0, 2.4, 0.8)]  # rock_tor_c: x, z, rot, scale
-PINES = [  # x, z, kind here, kind of its twin, scale of both
-    (39.0, 157.5, "pine_tall_b", "palm_a", 1.02), (45.0, 161.5, "pine_tall_c", "palm_b", 0.94), (38.0, 165.5, "pine_tall_b", "palm_a", 0.92),
-    (165.5, 159.0, "pine_tall_c", "palm_b", 1.0), (172.0, 161.5, "pine_tall_b", "palm_a", 0.95), (168.5, 165.0, "pine_tall_b", "palm_a", 1.04),
+TREES = [  # pines, their twins palms: x, z, scale of both
+    (39.0, 157.5, 1.02), (45.0, 161.5, 0.9), (38.0, 165.5, 0.96), (165.5, 159.0, 0.94), (172.0, 161.5, 1.04), (168.5, 165.0, 0.88),
 ]
+PINE, PALM = "pine_tall_b", "palm_a"  # one kind of each: every kind more is two or more draw calls
 
 OPENING_VIEW = (105.0, 126.0, 200.0)
 
 # -- the look -----------------------------------------------------------------------------------------------------
 GROUND_COLORS = {"sand": "#dcb06a", "sand_wet": "#ead2a4", "rock": "#a39382"}
-GROUND_CONTRAST = {"sand_wet": 0.08, "rock": 0.7}  # sand_wet's texture is long straight strokes: only a hint of them on the silt
+GROUND_CONTRAST = {"sand_wet": 0.16, "rock": 0.7}  # sand_wet's texture is long straight strokes: only a hint of them on the silt
 SAND = 0.571  # mix(): the light at which ground of 7 m/s looks like pure sand
 DUNE = 17.0  # metres from crest to crest of the painted dunes
 WIND = (-0.62, 0.78)  # the way the wind blows over the desert: the ripples lie across it
@@ -224,13 +224,12 @@ class World:
         level = self.level
         off = np.abs(self.X - CENTRE[0])
         self.ford = 1.0 - smoothstep(*FORD_REACH, np.abs(off - FORD_AT))
-        half = RIVER_HALF + (FORD_HALF - RIVER_HALF) * self.ford - 1.2 * smoothstep(78.0, 98.0, off)
-        bank = RIVER_BANK + (FORD_BANK - RIVER_BANK) * self.ford + 1.4 * even(self.noise("bank run", 24.0, 2))
-        frays = (1.0 - 0.6 * self.ford) * even(2.4 * self.noise("bank edge", 12.0, 2) + 1.0 * self.noise("bank edge 2", 4.5, 2))
+        half = RIVER_HALF + (FORD_HALF - RIVER_HALF) * self.ford - 1.0 * smoothstep(78.0, 98.0, off)
+        frays = (1.0 - 0.5 * self.ford) * even(1.9 * self.noise("bank edge", 15.0, 2) + 0.6 * self.noise("bank edge 2", 6.0, 2))
         self.edge = np.abs(self.across) + frays - half  # metres beyond the bed's edge, negative in the bed
-        # The sun stands low in the north-east: a bank turned from it that is steeper than this throws a shadow over the bed.
-        bank = self.bank = np.maximum(bank, 4.2 * np.clip(level.height - RIVER_FLOOR, 0.0, None))
-        rise = smoothstep(0.0, 1.0, self.edge / bank)
+        steep = RIVER_BANK + (FORD_BANK - RIVER_BANK) * self.ford
+        self.bank = np.maximum(steep * (level.height - RIVER_FLOOR) * (1.0 + 0.12 * even(self.noise("bank run", 24.0, 2))), 4.0)
+        rise = smoothstep(0.0, 1.0, self.edge / self.bank)
         self.thread = self.across - 3.6 * np.sin(2.0 * math.pi * (self.X - CENTRE[0]) / 58.0)  # metres across from the low-water channel, which winds in the bed
         self.channel = 1.0 - smoothstep(0.6, 2.0, np.abs(self.thread) + 1.0 * even(self.noise("thread", 6.0, 2)))
         floor = RIVER_FLOOR + 0.12 * even(self.noise("bars", 9.0, 2)) - 0.18 * self.channel
@@ -251,35 +250,44 @@ class World:
         level.paint_grid("path", 0.6 * (1.0 - smoothstep(0.6, 1.1, front)))
 
     def bed_paint(self):
-        """The bed's speed: loose silt at 6 m/s, dried mud in the low-water channel at 7. Bare earth on the banks."""
-        g = self.level.ground
+        """The bed's speed: loose silt at 6 m/s, dried mud in the low-water channel at 7, stones in both. Bare earth on the banks."""
+        level, g = self.level, self.level.ground
         self.in_bed = 1.0 - smoothstep(-0.8, 0.8, self.edge)
-        silt = np.zeros_like(g)
-        silt[..., 2] = (1.0 + self.channel) / 3.0
-        silt[..., 5] = 1.0 - silt[..., 2]
-        on_bank = smoothstep(-1.0, 0.6, self.edge) * (1.0 - smoothstep(0.55, 1.0, self.edge / self.bank + 0.35 * self.noise("bank earth", 7.0, 3)))
-        self.level.paint_grid("earth", 2.2 * on_bank)
+        bank = smoothstep(-1.0, 0.6, self.edge) * (1.0 - smoothstep(0.4, 0.9, self.edge / self.bank + 0.4 * self.noise("bank earth", 7.0, 3)))
+        level.paint_grid("earth", 2.2 * bank)
+        self.silt = np.zeros_like(g)
+        self.silt[..., 2] = (1.0 + self.channel) / 3.0
+        self.silt[..., 5] = 1.0 - self.silt[..., 2]
+        stones = 0.36 * smoothstep(0.16, 0.3, lf.fbm(self.X / 11.0, self.across / 2.6, lf.Rand(3571, "stones").seed(), 1.0, 3)) * (1.0 - self.channel)
+        self.silt *= 1.0 - stones[..., None]
+        self.silt[..., 7] = stones  # under half rock: free to drive, and no part of the speed (navgrid.js)
         g[...] = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-9)
-        g[...] = g + (silt - g) * self.in_bed[..., None]
+        g[...] = g + (self.silt - g) * self.in_bed[..., None]
 
     def village_ground(self):
         """One piece of packed earth from house to house and along the street, tongues of grass reaching in."""
         n = self.noise("village", 9.0, 3) + 0.4 * self.noise("village fine", 3.0, 2)
         spots = [(x, z) for _, x, z, _ in HOUSES]
-        d = np.minimum(np.min([self.near(p) for p in spots], axis=0), self.to_line([spots[0], (90.0, 151.0), *spots[1:]]) + 4.0)
-        self.level.paint_grid("earth", 1.6 * (1.0 - smoothstep(8.0, 11.5, d + 6.0 * n)) * smoothstep(0.0, 3.0, self.edge))
+        self.village = 1.0 - smoothstep(8.0, 11.5, np.minimum(np.min([self.near(p) for p in spots], axis=0), self.to_line([spots[0], (90.0, 152.0), *spots[1:]]) + 4.0) + 6.0 * n)
+        self.level.paint_grid("earth", 1.6 * self.village * smoothstep(0.0, 3.0, self.edge))
 
     def roads(self):
         level = self.level
-        for i, (pts, width) in enumerate(ROADS_SOUTH.values()):
-            lf.path(level, pts, width, seed=3580 + i)
-            lf.path(level, [twin(x, z) for x, z in pts], width, seed=3590 + i)
-        for (pts, width) in ROADS_SOUTH.values():  # its end and its twin's meet on the river's middle line: one road, no joint
-            for spot in (pts[-1], twin(*pts[-1])):
-                level.paint_grid("path", 3.0 * (1.0 - smoothstep(0.42 * width, 0.75 * width, self.near(spot) + 0.5 * self.noise("joint", 2.2, 2))))
-        # The kit's path edges have a green lip: only on the grass.
+
+        def way(there, back):
+            return there + [twin(x, z) for x, z in reversed(back[:-1])]
+
+        for i, (points, width) in enumerate(((way(MAIN, MAIN), ROAD_WIDTH), (way(WEST, EAST), FORD_ROAD_WIDTH), (way(EAST, WEST), FORD_ROAD_WIDTH))):
+            lf.path(level, points, width, seed=3580 + i)
+        # In the bed a road runs through silt, without the dark fringe it has elsewhere.
+        g = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
+        tread = smoothstep(0.3, 0.6, g[..., 3])[..., None]
+        road = np.zeros_like(g)
+        road[..., 3] = 1.0
+        level.ground[...] = g + (self.silt * (1.0 - tread) + road * tread - g) * self.in_bed[..., None]
+        # The kit's path edges have a green lip: only on the grass, and only the ones the opening view shows.
         lips = [d for d in level.decals if self.across[node(d["x"], d["z"])] > self.bank[node(d["x"], d["z"])] + FORD_HALF]
-        level.decals = sorted(lips, key=lambda d: abs(d["z"] - 172.0) + 0.3 * abs(d["x"] - CENTRE[0]))[:EDGES]  # the ones the opening view shows
+        level.decals = sorted(lips, key=lambda d: abs(d["z"] - 172.0) + 0.3 * abs(d["x"] - CENTRE[0]))[:EDGES]
 
     # -- the rim ------------------------------------------------------------------------------------------------
 
@@ -328,9 +336,10 @@ class World:
         for x, z, rot, scale in ROCKS:
             hl, hw = lf.TORS["rock_tor_c"][:2]
             self.pair("rock_tor_c", x, z, rot, scale, seat=(hl * scale, hw * scale), other_tint=OCHRE)
-        for i, (x, z, kind, other, scale) in enumerate(PINES):
+        for i, (x, z, scale) in enumerate(TREES):
             r = lf.Rand(3575 + i, "trees")
-            self.pair(kind, x, z, r.angle(), scale, tint=lf._tint(r, 0.05), other=other, other_tint=lf._tint(r, 0.05))
+            self.pair(PINE, x, z, r.angle(), scale, tint=lf._tint(r, 0.05), other=PALM, other_tint=lf._tint(r, 0.05))
+        self.rubble()
         level.height[...] = even(level.height)
 
     def pair(self, kind, x, z, rot, scale, seat=None, tint=None, other=None, other_tint=None):
@@ -341,55 +350,68 @@ class World:
             p = self.level.place(k, px, pz, r % (2.0 * math.pi), scale, t)
             assert p is not None, f"{k} at ({px:.1f}, {pz:.1f}) stands on a road"
 
+    def rubble(self):
+        """Broken brick and stones at the houses' feet, as ground decals: they share the one draw call of the road's edges."""
+        r = lf.Rand(3576, "rubble")
+        for _, x, z, deg in HOUSES:
+            for px, pz in ((x, z), twin(x, z)):
+                for k in range(2):
+                    a, d = r.angle(), r.uniform(5.2, 6.6)
+                    size = r.uniform(3.0, 4.2)
+                    lf._decal(self.level, r.choice(lf.PEBBLES), px + d * math.cos(a), pz + d * math.sin(a), r.angle(), size, size)
+
     # -- the final paint ---------------------------------------------------------------------------------------------
 
     def dress(self, gb):
-        """The bytes the level ships (level.ground_rule). First the north becomes the south's half-turned twin, exactly; then both the
-        riverbed and the desert get their look from mix(), which leaves every texel's speed as it is."""
-        gb = np.where(self.south[..., None], self.bare_top(gb), turned(self.bare_top(gb))).astype(np.int64)
-        speed, blocked = (gb * SPEED).sum(axis=2), gb[..., 7].copy()
-        total = 255 - gb[..., 4] - gb[..., 7]
-
-        mean = speed / np.maximum(total, 1)
-        light, pale = self.desert_look(mean)
-        bed_light, bed_pale = self.bed_look(mean)
-        bed = smoothstep(0.9, -0.3, self.edge + 1.1 * self.noise("bed fray", 3.0, 3))
-        light, pale = light + (bed_light - light) * bed, pale + (bed_pale - pale) * bed
-        e, p, s, w = mix(total, speed, light, pale)
-        ok = (~self.south | (bed > 0.5)) & (e >= 0) & (p >= 0) & (gb[..., 3] < 90)
-        for k, v in ((0, 0), (1, 0), (2, e), (3, p), (5, s), (6, w)):
-            gb[..., k] = np.where(ok, v, gb[..., k])
-
-        assert np.array_equal((gb * SPEED).sum(axis=2), speed) and np.array_equal(gb[..., 7], blocked), "the repaint changed a speed"
+        """The bytes the level ships (level.ground_rule): one speed for all ground beside the roads and the bed, the north made the south's
+        half-turned twin, exactly, and then the looks of the riverbed and the desert, which mix() paints without touching a speed."""
+        gb = self.bare_top(gb)
+        k = np.where(self.edge > 0.0, gb[..., 2] // 3, 0)  # bare earth drives like grass: 3 earth (24) for 2 earth and 1 sand (21),
+        gb[..., 2] -= k
+        gb[..., 5] += k - k // 2  # half of it as sand_wet, so that neither shows
+        gb[..., 6] += k // 2
+        gb = np.where(self.south[..., None], gb, turned(gb))
+        speed, total = (gb * SPEED).sum(axis=2), 255 - gb[..., 4] - gb[..., 7]
         assert np.array_equal(speed[self.south], turned(speed)[self.south]), "the halves drive differently"
+
+        north, bed = ~self.south, smoothstep(0.9, -0.3, self.edge + 0.9 * self.noise("bed fray", 3.0, 3))
+        light, pale = self.desert_look()
+        bed_light, bed_pale = self.bed_look()
+        light, pale = light + (bed_light - light) * bed, pale + (bed_pale - pale) * bed
+        earth, path, sand, wet = mix(total, speed, light, pale)
+        ok = (north | (bed > 0.5)) & (earth >= 0) & (path >= 0) & (gb[..., 3] < 90)
+        for channel, weight in ((0, 0), (1, 0), (2, earth), (3, path), (5, sand), (6, wet)):
+            gb[..., channel] = np.where(ok, weight, gb[..., channel])
+        assert np.array_equal((gb * SPEED).sum(axis=2), speed), "the repaint changed a speed"
         return gb.astype(np.uint8)
 
-    def desert_look(self, mean):
-        """Bright sand in low painted dunes: from one crest the ground darkens towards the next, whose edge is sharp. Wind ripples in
-        some hollows. Hard, pale ground where the south has bare earth; dark earth on the river's bank."""
+    def desert_look(self):
+        """(light, pale) of mix() for the desert. Bright sand in low painted dunes: past each crest, whose edge is sharp, the ground is dark
+        and brightens towards the next. Fine wind ripples here and there, flats swept to a paler ground, trodden earth round the HQ and the
+        houses, dark earth on the river's bank."""
         ux, uz = WIND
-        u, v = self.X * ux + self.Z * uz, -self.X * uz + self.Z * ux  # metres along the wind and across it
+        u = self.X * ux + self.Z * uz  # metres along the wind
         phase = (u + 9.0 * self.noise("dune bend", 42.0, 2) + 1.2 * self.noise("dune edge", 6.0, 2)) / DUNE
         f = phase - np.floor(phase)  # 0 just past a crest ... 1 on the next
-        shown = smoothstep(-0.12, 0.2, self.noise("dunes shown", 38.0, 2))
-        light = SAND - 0.42 * shown * smoothstep(0.55, 0.0, f)
-        wave = np.sin((u + 1.4 * self.noise("ripple bend", 12.0, 2)) * 2.0 * math.pi / 2.0)
-        keep = smoothstep(0.1, 0.3, self.noise("ripple keep", 24.0, 2)) * smoothstep(0.35, 0.6, f)
-        light = light - 0.3 * keep * smoothstep(0.35, 0.9, wave + 0.8 * self.noise("ripple breaks", 6.0, 2))
-        hard = smoothstep(7.15, 7.5, mean)
-        light = light + (1.0 - light) * hard
-        bank = smoothstep(1.0, 0.45, self.edge / self.bank + 0.3 * self.noise("bank earth", 7.0, 3))
-        light = light * (1.0 - bank)
-        return np.clip(light, 0.0, 1.0), 0.5 * bank
+        shown = smoothstep(-0.1, 0.2, self.noise("dunes shown", 38.0, 2))
+        wave = np.sin((u + 1.4 * self.noise("ripple bend", 12.0, 2)) * 2.0 * math.pi / 2.0) + 0.8 * self.noise("ripple breaks", 6.0, 2)
+        ripples = smoothstep(0.12, 0.3, self.noise("ripple keep", 24.0, 2)) * smoothstep(0.4, 0.65, f) * smoothstep(0.35, 0.9, wave)
+        trodden = np.maximum(turned(self.village), 1.0 - smoothstep(0.7, 1.15, np.hypot((self.X - HQ_NORTH[0]) / YARD[0], (self.Z - HQ_NORTH[1]) / YARD[1])
+                                                                       + 0.35 * self.noise("yard north", 7.0, 3) + 0.12 * self.noise("yard north fine", 2.6, 2)))
+        light = SAND - 0.36 * np.maximum(shown * smoothstep(0.55, 0.0, f), 0.5 * ripples) * (1.0 - trodden)
+        light = light - trodden * np.clip(0.36 + 0.5 * self.noise("trodden", 5.0, 3), 0.1, 0.55)
+        light = light + 0.3 * smoothstep(0.16, 0.34, self.noise("flats", 30.0, 3)) * smoothstep(0.3, 0.6, f) * (1.0 - trodden)
+        bank = smoothstep(1.0, 0.5, self.edge / self.bank + 0.35 * self.noise("bank earth", 7.0, 3))
+        return np.clip(light * (1.0 - bank), 0.0, 1.0), 0.5 * bank
 
-    def bed_look(self, mean):
-        """Pale silt in long soft streaks along the flow, some ochre sand between them; the low-water channel is dried mud, cracked."""
+    def bed_look(self):
+        """The same for the riverbed: pale silt with some ochre sand in long soft streaks along the flow; the low-water channel is dried mud,
+        cracked into plates."""
         streak = lf.fbm(self.X / 24.0, self.across / 3.2, lf.Rand(3571, "bed streaks").seed(), 1.0, 3)
-        pale = np.clip(0.86 + 0.9 * streak, 0.0, 1.0)
-        light = np.full(pale.shape, 0.5)
-        crack = self.plates(2.1)
-        k = self.channel
-        return light * (1.0 - k), pale + (0.96 - 0.46 * crack - pale) * k
+        pale = np.clip(0.88 + 0.9 * streak, 0.0, 1.0)
+        crack = self.plates(1.9)
+        light = 0.5 + (0.44 * (1.0 - crack) - 0.5) * self.channel
+        return light, pale + (1.0 - 0.45 * crack - pale) * self.channel
 
     def plates(self, size):
         """1 on the borders of a warped Voronoi pattern of cells about `size` metres, 0 inside them (valley_01's)."""
