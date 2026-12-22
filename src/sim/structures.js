@@ -625,13 +625,18 @@ export function liveStructure(match, id) {
   return null;
 }
 
-/** Takes `dmg` off structure `s` (nothing once a ruin); at 0 it becomes a ruin: 'destroyed' and soot. */
+/** Takes `dmg` off structure `s` (nothing once a ruin, nor off an HQ once the match is decided: aftermath.js); at 0 it becomes a ruin. */
 export function damageStructure(match, s, dmg, by) {
-  if (s.ruin) return;
-  if (STRUCTURES[s.kind]?.vital) match.vitalDamage[s.side] += Math.min(dmg, s.hp);
+  const vital = STRUCTURES[s.kind]?.vital;
+  if (s.ruin || (vital && match.result)) return;
+  if (vital) match.vitalDamage[s.side] += Math.min(dmg, s.hp);
   s.hp -= dmg;
   s.hitAt = match.time;
-  if (s.hp > 0) return;
+  if (s.hp <= 0) ruinStructure(match, s, by);
+}
+
+/** Structure `s` becomes a ruin, by unit `by` (null: nobody's): 'destroyed' and soot. */
+export function ruinStructure(match, s, by) {
   s.hp = 0; s.ruin = true;
   match.events.push({ type: 'destroyed', id: s.id, side: s.side, kind: s.kind, x: s.x, z: s.z, heading: s.heading, by });
   creditKill(match, by, s); // rank.js (issue #169)

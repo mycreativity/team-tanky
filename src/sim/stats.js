@@ -24,7 +24,7 @@
 // `damageDone` (#269) is the health the side really took off enemy units and buildings: no more than was left, nothing for hits on
 // its own units. combat.js counts it where the health goes down (countDamage), as a 'hit' event does not say how much was left. It
 // never goes to a page before the result (protocol.js statsOf): it would tell of hits in the fog.
-// Once match.result is set stepMatch does nothing, so the statistics freeze with the result.
+// Once match.result is set stepMatch does nothing, so the statistics freeze with the result; the seconds the battle plays on (aftermath.js) count for nothing.
 
 import { UNIT_KINDS } from './kinds.js';
 import { STRUCTURES, isBuildingId } from './structures.js';
