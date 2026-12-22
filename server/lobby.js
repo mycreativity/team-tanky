@@ -547,7 +547,7 @@ export function createLobby({
       snaps(); // the opponent gets the 'ended' event (the leaver's connections are seatless already)
       if (steps % SNAP_EVERY === 0) { // its page drops a second snapshot of one moment (src/net/interp.js push), so the next one tells all of it again
         events.push(...decision);
-        for (const k of conns.values()) k.known = null;
+        for (const k of conns.values()) if (k.log === 'all') k.eventsFrom = events.length; else k.known = null; // 'all': it was backed up, and got a full with the result just now
       }
       logMatch();
       state = 'ended';

@@ -158,6 +158,19 @@ test('a side that left: the page of who stayed learns of the result, once, and o
   }
 });
 
+test('a side that left while who stayed was backed up: a full with the result, and no event tells it again', () => {
+  const env = setup(), { a, b, m } = env.play();
+  env.refuse = (c, msg) => c === b && (msg.type === 'snap' || msg.type === 'full');
+  env.run(10);
+  env.refuse = () => false;
+  const from = b.got.length;
+  env.lobby.message(a, { type: 'leave' });
+  env.run(ALL);
+  assert.deepEqual([b.got[from].type, of(b, 'full', from).map((f) => f.result), told(b, 'ended', from)], ['full', [m.result], []]); // its page would take a second one for a new result
+  assert.deepEqual(b.view.frame(env.wall).result, m.result);
+  assert.equal(b.view.log.count, m.tracks.count);
+});
+
 test('a reconnect in those seconds: the full of any result, then snapshots that follow on from it', () => {
   const env = setup(), { a, b, m } = env.play();
   decide.base(env);
