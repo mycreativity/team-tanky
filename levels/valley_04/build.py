@@ -70,6 +70,8 @@ RIVER = [  # west to east: x, z of its middle line; half the bed's width; how ma
     (75.0, 129.0, 10.5, 5.0, 10.0, 4.0), (85.0, 136.8, 10.0, 2.4, 11.0, 5.5), (96.0, 136.6, 9.0, 2.4, 10.0, 4.5), (108.0, 133.4, 8.5, 4.0, 7.0, 1.5), (120.0, 129.3, 8.5, 6.0, 6.0, -2.5), (134.0, 122.6, 9.0, 6.0, 5.5, -3.5),
     (146.0, 118.0, 9.5, 7.0, 7.0, 0.0), (158.0, 116.4, 9.0, 6.0, 6.0, 2.5), (170.0, 114.2, 8.2, 5.0, 6.0, 3.0), (184.0, 108.4, 7.6, 4.0, 6.0, 1.0), (200.0, 102.0, 6.0, 5.0, 6.0, 0.0), (218.0, 98.0, 5.0, 6.0, 6.0, 0.0),
 ]
+MESH, MESH_OFF = 4.0, (0.75, 0.95)  # metres: the lattice phones draw the ground on, and how far from it a shape stays as it is and may stand at most: past 1 m
+# in three blocks side by side a finer mesh comes in, 7,680 triangles (src/render/rim_strips.js featurePatches)
 MOUTH = (15.0, 1.5, 3.4)  # the bed's ends at the rim: metres over which it rises and narrows, metres it rises, half its width
 BARS = [  # sandbanks in the bed, a crest along the flow: x, z and the metres it stands above the floor
     [(70.0, 118.5, 0.0), (76.0, 124.5, 0.8), (85.0, 129.6, 1.0), (95.0, 130.0, 0.85), (105.0, 128.2, 0.0)],  # inside the bend
@@ -78,16 +80,28 @@ BARS = [  # sandbanks in the bed, a crest along the flow: x, z and the metres it
 BAR_FACE = 0.14  # metres it falls per metre: what lies steeper to the south-west gets no light here
 
 # -- the south bank's strong point: a spur of the wall, a hollow in its lee, boulders before its tip ---------------
-SPUR = [  # blocks of rock from the wall to the tip: the corners of the top, its height, metres it falls per metre to the east and to the south
-    ([(2.0, 124.0), (13.0, 126.0), (18.0, 131.0), (19.0, 137.0), (13.0, 143.0), (2.0, 147.0)], 8.6, 0.06, 0.10),
-    ([(17.0, 131.0), (28.0, 132.4), (29.5, 135.5), (27.5, 139.5), (17.0, 140.0)], 6.0, 0.02, 0.10),
-    ([(27.5, 132.3), (37.0, 132.6), (40.5, 135.5), (37.5, 139.5), (27.5, 140.0)], 7.8, 0.08, 0.15),
-    ([(38.0, 134.5), (44.0, 136.0), (46.0, 138.5), (43.0, 140.5), (37.5, 140.0)], 5.9, 0.08, 0.08),
-    ([(45.0, 137.5), (48.0, 139.5), (47.0, 141.5), (44.5, 141.5)], 4.6, 0.10, 0.05),
+SPUR = [  # beds of rock that broke out of the wall and slid apart, each a tilted block: the corners of its top, its height, metres it falls per metre to the east
+    # and to the south. Each has its prow to the river and a tilt of its own: a face to the north-east takes three times the light of one to the north-west
+    ([(2.0, 124.0), (7.0, 125.0), (11.5, 129.0), (10.5, 137.0), (2.0, 140.0)], 10.0, 0.18, 0.10),  # the root, in two steps
+    ([(10.0, 131.0), (14.0, 128.0), (19.0, 132.0), (18.0, 135.5), (13.5, 138.5), (9.0, 138.5)], 8.0, -0.12, 0.12),
+    ([(2.0, 139.0), (13.0, 138.5), (18.0, 140.5), (16.0, 144.5), (2.0, 147.5)], 5.3, 0.05, 0.14),  # its lower shelf along the wall
+    ([(18.0, 134.0), (22.0, 131.5), (27.0, 134.0), (26.5, 138.5), (18.0, 138.5)], 5.6, 0.10, 0.28),  # a saddle: the light falls through it into the first bay
+    ([(26.5, 135.0), (30.0, 131.0), (33.5, 134.0), (33.0, 138.5), (27.5, 138.5)], 8.0, -0.14, 0.10),  # the crest, broken in two
+    ([(33.0, 134.0), (36.5, 131.0), (40.5, 135.5), (38.5, 138.0), (33.0, 138.5)], 7.6, 0.20, 0.14),
+    ([(28.0, 138.0), (35.5, 138.0), (37.5, 140.5), (34.0, 144.6), (29.5, 143.8)], 5.0, 0.10, 0.12),  # its lower shelf
+    ([(39.5, 136.5), (43.0, 134.0), (46.0, 137.5), (43.0, 139.8), (39.0, 139.5)], 5.8, -0.08, 0.08),
+    ([(44.5, 137.0), (47.0, 138.5), (46.8, 141.6), (42.5, 143.0), (40.0, 141.0), (40.5, 139.5)], 4.5, 0.14, 0.05),  # the tip
+    ([(18.0, 131.0), (21.0, 127.5), (24.5, 130.5), (24.5, 132.5), (18.5, 132.5)], 4.8, 0.14, -0.06),  # shelves on the river's side
+    ([(33.5, 132.0), (37.0, 129.0), (40.5, 132.5), (39.0, 134.5), (34.0, 134.0)], 5.0, 0.16, -0.06),
 ]
-SPUR_FACE = (0.92, 0.5)  # metres its sides fall per metre: rock stops every unit anyway, and steeper sides need a finer ground mesh on a phone; to the south, away from the sun, less
+SPUR_FACE = (0.92, 0.85)  # metres its sides fall per metre: rock stops every unit anyway, and steeper sides need a finer ground mesh on a phone; the second to the south
 SPUR_RAGGED = (1.2, 7.0)  # metres its edges wander, and over how many metres
-SPUR_LAYER = (1.0, 0.09, 0.05)  # the rock lies in layers: metres thick, metres they fall per metre to the south and to the east
+SPUR_LAYER = (2.2, 0.10, 0.06)  # the rock lies in layers, each a steep step and a ledge: metres thick, metres they fall per metre to the south and to the east
+CLEFTS = [  # the breaks between its beds: they run with the light, from the north-east to the south-west
+    [(28.5, 126.5), (27.2, 131.5), (24.5, 136.5), (22.5, 141.5)], [(41.0, 134.5), (39.0, 138.0), (38.3, 142.5)], [(19.5, 125.5), (18.0, 130.5), (15.5, 135.5), (12.5, 140.0)],
+]
+CLEFT = (0.8, 1.3)  # metres deep, half their width
+SCREE_FANS = [(25.0, 139.5, 6.5), (38.5, 143.0, 5.0), (15.5, 146.0, 5.0), (30.5, 125.0, 4.5)]  # stones fallen out of the clefts: x, z of the top, metres they reach
 CRAG_ROCK = 134  # of 255: the least rock in the spur, under grass and in the cracks (over 127 stops every unit)
 HOLLOW = [(19.0, 150.5, 2.0), (28.0, 151.5, 4.6), (38.0, 151.5, 6.0), (48.0, 152.5, 5.0)]  # its middle line with half its width
 HOLLOW_FLOOR, HOLLOW_BANK = 2.1, 0.22  # metres above the water level; metres its sides rise per metre
@@ -146,7 +160,7 @@ STONE, OCHRE = (0.95, 0.85, 0.70), (1.15, 0.78, 0.45)  # the rocks of the south 
 
 # -- the look -----------------------------------------------------------------------------------------------------
 GROUND_COLORS = {"sand": "#dcb06a", "sand_wet": "#e6ca94", "rock": "#b09a7a"}
-GROUND_CONTRAST = {"sand_wet": 0.16, "rock": 0.7}  # sand_wet's texture is long straight strokes: only a hint of them on the silt
+GROUND_CONTRAST = {"sand_wet": 0.16, "rock": 0.45}  # sand_wet's texture is long straight strokes: only a hint of them on the silt
 RIM_ROCK = (155, 130)  # of 255: the rock in the wall on the desert's side, the rest is sand; it wanders between these (over 127 stops every unit)
 SAND = 0.571  # mix(): the light at which ground of 7 m/s looks like pure sand
 DUNES = 17.0  # metres from crest to crest of the painted dunes
@@ -311,33 +325,36 @@ class World:
         order = np.sort(tops, axis=0)
         rock = order[-1] + 0.2 * self.noise("ridge", 2.6, 2)
         thick, south, east = SPUR_LAYER
-        layer = (rock + south * self.Z + east * self.X + 0.5 * self.noise("layers", 10.0, 2)) / thick
+        layer = (rock + south * self.Z + east * self.X + 0.9 * self.noise("layers", 11.0, 2)) / thick
         layer -= np.floor(layer)
-        on_top = smoothstep(0.0, 2.5, np.max(np.where(tops == order[-1], inside, -9.0), axis=0))
-        rock += thick * on_top * (smoothstep(0.0, 0.5, layer) - layer)  # a step and a ledge in each: relief for the light, too small for a phone's coarse mesh
-        self.cracks = smoothstep(0.45, 0.1, order[-1] - order[-2])  # where one block meets the next
+        rock += thick * (0.12 * layer + 0.88 * smoothstep(0.0, 0.55, layer) - layer - 0.2)
+        cleft = smoothstep(CLEFT[1], 0.2, np.min([self.to_line(c) for c in CLEFTS], axis=0) + 0.8 * self.noise("cleft", 4.0, 2))
+        rock -= CLEFT[0] * cleft
+        self.cracks = np.maximum(smoothstep(0.45, 0.1, order[-1] - order[-2]), cleft)  # where one block meets the next
         self.under, stands = h, rock - h  # the ground without the spur; metres the spur stands out of it
         level.raise_grid(upper(h, rock, 0.3), "set")
         ragged = stands + 0.25 * self.noise("crag edge", 2.2, 2)
         self.crag = np.maximum(smoothstep(0.35, 0.7, ragged), smoothstep(-0.12, 0.12, banks - FARM_WALL + 0.2 * self.noise("wall edge", 2.0, 2)))
         n, rag = self.noise("tracks", 6.0, 3), self.noise("tracks edge", 2.2, 2)
-        self.scree = smoothstep(-SCREE - 0.3, 0.2 - SCREE, ragged + 0.8 * n) * smoothstep(3.0, 1.0, hollow) * (1.0 - self.crag)
+        fans = np.max([smoothstep(r, 0.7 * r, self.near((x, z)) + 2.5 * n + 0.6 * rag) for x, z, r in SCREE_FANS], axis=0)
+        self.scree = np.maximum(smoothstep(-SCREE - 0.3, 0.2 - SCREE, ragged + 1.6 * n) * smoothstep(3.0, 1.0, hollow), fans) * (1.0 - self.crag)
         self.tracks = np.max([smoothstep(2.7, 1.2, self.to_line(t) + 2.6 * n + 0.8 * rag) for t in TRACKS], axis=0) * (1.0 - self.crag) * (1.0 - self.scree)
         self.edge = self.edge + (np.maximum(self.edge, 0.6 * self.bank) - self.edge) * self.crag
 
     def block(self, corners, high, east, south):
-        """One block of the spur on the whole grid, a tilted top with ragged edges and steep sides (the lowest plane counts): its height, and how
+        """One block of the spur on the whole grid, a tilted top with ragged edges and steep sides: its height, and how
         many metres inside the top's edge."""
         far, size = SPUR_RAGGED
         X, Z = self.X + 2.0 * far * self.noise("ragged x", size, 2), self.Z + 2.0 * far * self.noise("ragged z", size, 2)
         P = np.array(corners)
-        mid, out = P.mean(axis=0), np.full(X.shape, -np.inf)
+        mid, inside, off = P.mean(axis=0), np.full(X.shape, -np.inf), np.zeros(X.shape)
         for a, b in zip(P, np.roll(P, -1, axis=0)):
             nx, nz = np.array([b[1] - a[1], a[0] - b[0]]) / math.hypot(*(b - a))
             side = 1.0 if (mid[0] - a[0]) * nx + (mid[1] - a[1]) * nz < 0.0 else -1.0
             fall = SPUR_FACE[0] + (SPUR_FACE[1] - SPUR_FACE[0]) * max(side * nz, 0.0)
-            out = np.maximum(out, fall * side * ((X - a[0]) * nx + (Z - a[1]) * nz))
-        return high - east * (X - mid[0]) - south * (Z - mid[1]) - np.maximum(out, 0.0), -out / SPUR_FACE[0]
+            out = fall * side * ((X - a[0]) * nx + (Z - a[1]) * nz)
+            inside, off = np.maximum(inside, out), off + np.maximum(out, 0.0) ** 6  # corners a little blunt, no spikes
+        return high - east * (X - mid[0]) - south * (Z - mid[1]) - off ** (1.0 / 6.0), -inside / SPUR_FACE[0]
 
     def crags(self):
         """The spur's rock and the farm's wall, all over: over half rock stops every unit. Grass grows on the spur's flat tops, and earth lies in
@@ -502,10 +519,24 @@ class World:
         would be a scatter of small yellow spots."""
         self.level.erode()
         self.level.erode = lambda: None
+        self.to_mesh()
         g = self.level.ground
         spots = 0.9 * g[..., 1] * smoothstep(1.9, 1.3, self.edge / self.bank)
         g[..., 1] -= spots
         g[..., 2] += spots
+
+    def to_mesh(self):
+        """Keeps the ground close to the lattice phones draw it on (MESH_OFF), fading out towards the level's edge, where it is drawn as it is."""
+        h, n = self.level.height, round(MESH / HEIGHT_CELL)
+        j, i = np.indices(h.shape)
+        j0, i0 = np.minimum(j // n * n, h.shape[0] - 1 - n), np.minimum(i // n * n, h.shape[1] - 1 - n)
+        u, v = (i - i0) / n, (j - j0) / n
+        a, b, c, d = h[j0, i0], h[j0, i0 + n], h[j0 + n, i0], h[j0 + n, i0 + n]
+        off = h - np.where(u + v <= 1.0, a + (b - a) * u + (c - a) * v, d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v))
+        keep, most = MESH_OFF
+        less = np.sign(off) * (keep + (most - keep) * np.tanh(np.maximum(np.abs(off) - keep, 0.0) / (most - keep))) - off
+        edge = np.minimum(np.minimum(self.X - FIELD[0], FIELD[1] - self.X), np.minimum(self.Z - FIELD[2], FIELD[3] - self.Z))
+        h += np.where(np.abs(off) > keep, less, 0.0) * smoothstep(14.0, 18.0, edge)
 
     # -- the final paint ---------------------------------------------------------------------------------------------
 
