@@ -636,8 +636,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The screen for placing (ui/placing.js env), set by main.js. */
     set env(e) { penv = e; },
     /** The outline is grabbed / dragged / let go (input/gestures.js claim). */
-    placeDown(x, y, type, t = nowS()) { return !!penv && spot.down(x, y, type, penv, t); },
-    placeMove(x, y, t = nowS()) { if (penv) { spot.move(x, y, penv, t); requestRender(); } },
+    placeDown(x, y) { return !!penv && spot.down(x, y, penv); },
+    placeMove(x, y) { if (penv) { spot.move(x, y, penv); requestRender(); } },
     placeUp() { spot.up(); },
     /** [✗]: placement mode ends, no cost. */
     buildCancel() { leavePlacement(); requestRender(); },

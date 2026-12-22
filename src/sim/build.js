@@ -11,20 +11,21 @@
 // the building's build door (doors.js: an extension's front roller door), the door
 // opens for RULES.doorTime, the tank rolls at RULES.exitSpeed along the lane to the building's
 // front and on to the spot, and the door closes once the tank has cleared it. While `tank.exit`
-// is set the tank is moved by this file, not by drive.js, and cannot be ordered to move. The
+// is set the tank is moved by this file, not by drive.js. The
 // door state is not stored: doorWanted(tanks) gives it from the exiting tanks' `exit` (the view rolls the door at RULES.doorTime).
 // tank.exit = {building, door, t, go, clear, arrived, from, via, to, len}: the structure's id, the door's index, seconds since the exit began, the time the roll (re)starts, the time the
 // door starts to close, whether the tank is at the spot, the polyline (bay, building front, spot)
 // and its length.
-// An exiting tank cannot be targeted (hq.js targetOf, combat.js) and takes no order until it is at the spot.
+// An exiting tank cannot be targeted (hq.js targetOf, combat.js) until it is at the spot. It takes every order at once (#362): a route is planned from
+// the spot (drive.js standOf) and waits, and the tank rolls on along it without a stop; an attack, a deploy or a drone order begins when it is out.
 //
 // Each building builds one unit at a time, in parallel with the others. stepBuild steps the records in match.structures order (by
 // id). A ruin's record keeps stepping the trip already under way (a unit driving out) until it is
 // done; its queue was lost with no refund (structures.js producerLost, issue #295). RULES.unitCap counts the queued and ready units of
 // every building (pendingCount).
 
-import { RULES } from './rules.js';
-import { SIM_DT, bodyRadius, createTank } from './drive.js';
+import { RULES, topSpeedOf } from './rules.js';
+import { SIM_DT, bodyRadius, createTank, planRoute } from './drive.js';
 import { nextSerial } from './unit_numbers.js';
 import { DOORS_OF } from './doors.js';
 import { KINDS } from './kinds.js';
@@ -121,8 +122,12 @@ function stepExit(match, t, spawnSpot) {
       if (!spotTaken(match, t)) e.arrived = true;
       else { // someone parked on the spot meanwhile: roll on to a free one, or wait here
         const p = spawnSpot(match, match.structures.find((k) => k.id === e.building), t.kind);
-        if (p) { e.from = { x: t.x, z: t.z }; e.via = e.to = { x: p.x, z: p.z }; e.len = Math.hypot(p.x - t.x, p.z - t.z); e.go = e.t; }
+        if (p) {
+          e.from = { x: t.x, z: t.z }; e.via = e.to = { x: p.x, z: p.z }; e.len = Math.hypot(p.x - t.x, p.z - t.z); e.go = e.t;
+          if (t.path && !planRoute(match.nav, t, t.dest.x, t.dest.z).ok) t.path = t.dest = null; // its order goes on from the new spot
+        }
       }
+      if (e.arrived && t.path) t.speed = Math.min(RULES.exitSpeed, topSpeedOf(t.kind)); // an order waits: it does not stop first
     }
   }
   if (e.arrived && e.t >= e.clear + RULES.doorTime) t.exit = null;

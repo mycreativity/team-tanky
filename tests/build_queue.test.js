@@ -8,8 +8,11 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, bodyRadius, createTank } from '../src/sim/drive.js';
 import { orderAttack } from '../src/sim/combat.js';
+import { orderDeploy } from '../src/sim/deploy.js';
+import { orderDrone } from '../src/sim/uav.js';
 import { targetOf } from '../src/sim/hq.js';
 import { RULES } from '../src/sim/rules.js';
+import { KINDS } from '../src/sim/kinds.js';
 import { drainEvents, orderBuy, orderMove, spawnSpot, stepMatch } from '../src/sim/match.js';
 import { buildBusy, pendingCount } from '../src/sim/build.js';
 import { doorPlane, doorWanted } from '../src/sim/doors.js';
@@ -20,7 +23,7 @@ import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/proto
 import { buyStateInto, pendingOf, queueInfoInto } from '../src/ui/buy_panel.js';
 import { stepUntil } from './helpers/queue.js';
 import { beside, hqMatch } from './helpers/hq.js';
-import { giveWorkshop } from './helpers/workshop.js';
+import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -141,16 +144,85 @@ test('a unit rolls out of the bay: inside while the door opens, then out along t
   assert.deepEqual(doorWanted(live(m, 0), out).get(site.id), [0, 0, 0]);
 });
 
-test('a tank still driving out takes no move order; once out it does', () => {
+/** A match with a unit of `kind` that has just begun to drive out, bought by side 0. */
+function leaving(kind) {
   const m = fresh({});
-  orderBuy(m, 0, 'light');
+  if (KINDS[kind].buyAt === 'extTracked') giveTankWorks(m, 0);
+  assert.ok(orderBuy(m, 0, kind).ok, kind);
   stepUntil(m, () => exiting(m, 0), 30);
-  const t = exiting(m, 0);
-  assert.ok(t.exit);
-  assert.deepEqual(orderMove(m, 0, [t.id], t.x + 40, t.z), { ok: false, reason: 'no tanks' });
-  stepUntil(m, () => t.exit === null || t.exit.arrived, 20);
-  const r = orderMove(m, 0, [t.id], t.x + 20, t.z);
-  assert.ok(r.ok, JSON.stringify(r));
+  return { m, t: exiting(m, 0) };
+}
+
+test('a tank still driving out takes a move order and rolls on without a stop (#362)', () => {
+  for (const kind of ['light', 'heavy']) { // on wheels and on tracks
+    const { m, t } = leaving(kind);
+    const to = { x: t.exit.to.x + 30 * Math.cos(t.heading), z: t.exit.to.z + 30 * Math.sin(t.heading) };
+    const r = orderMove(m, 0, [t.id], to.x, to.z);
+    assert.ok(r.ok && r.dests[t.id], JSON.stringify(r));
+    const lane = { ...t.exit.to };
+    stepUntil(m, () => t.exit.arrived, 20);
+    assert.ok(Math.hypot(t.x - lane.x, t.z - lane.z) < 1.5, 'it came out along its own lane');
+    let slowest = Infinity;
+    for (let i = 0; i < 1.5 / SIM_DT; i++) { const x = t.x, z = t.z; stepMatch(m); slowest = Math.min(slowest, Math.hypot(t.x - x, t.z - z) / SIM_DT); }
+    assert.ok(slowest > 2, `${kind}: never slower than 2 m/s at the end of its lane (${slowest.toFixed(1)})`);
+    stepUntil(m, () => !t.path, 30);
+    assert.ok(Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z) < 1.5, 'and it is where it was sent');
+  }
+});
+
+test('the last order to a tank driving out counts: another place, an attack, a deploy (#362)', () => {
+  const { m, t } = leaving('light');
+  const lane = { ...t.exit.to }, c = Math.cos(t.heading), s = Math.sin(t.heading), at = (u, v) => ({ x: lane.x + u * c - v * s, z: lane.z + u * s + v * c }); // from the end of its lane
+  const a = at(30, 0), b = at(26, -12);
+  assert.ok(orderMove(m, 0, [t.id], a.x, a.z).ok);
+  const r = orderMove(m, 0, [t.id], b.x, b.z);
+  assert.ok(r.ok);
+  stepUntil(m, () => !t.exit && !t.path, 30);
+  assert.ok(Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z) < 1.5, 'the second place');
+
+  const gun = leaving('light'), foe = createTank({ id: gun.m.nextId++, side: 1, kind: 'heavy', ...at(28, 0) });
+  gun.m.tanks.push(foe);
+  const back = { x: gun.t.exit.to.x - 1, z: gun.t.exit.to.z + 20 };
+  orderMove(gun.m, 0, [gun.t.id], back.x, back.z);
+  assert.ok(orderAttack(gun.m, 0, [gun.t.id], foe.id).ok, 'an attack order is taken in the hall');
+  assert.equal(gun.t.target, foe.id);
+  let first = null;
+  stepUntil(gun.m, () => { for (const e of drainEvents(gun.m)) if (e.type === 'shot' && e.id === gun.t.id) first ??= { free: baseDistance(shop(gun.m, 0), gun.t.x, gun.t.z), target: e.target }; return first; }, 30);
+  assert.equal(first.target, foe.id, 'it fires at what it was sent at');
+  assert.ok(first.free > 0, 'from outside its hall');
+
+  const arty = leaving('artillery'), out = { ...arty.t.exit.to };
+  orderMove(arty.m, 0, [arty.t.id], arty.t.x + 60, arty.t.z);
+  assert.ok(orderDeploy(arty.m, 0, [arty.t.id], true).ok, 'a deploy order too');
+  stepUntil(arty.m, () => arty.t.deploy === 2, 30);
+  assert.ok(Math.hypot(arty.t.x - out.x, arty.t.z - out.z) < 1.5 && !arty.t.path, 'it unfolds at the end of its lane and does not go to the first place');
+});
+
+test('a group order gives the tank in the hall a place of its own; a Kestrel in the hall takes a drone order (#362)', () => {
+  const { m, t } = leaving('light');
+  const near = createTank({ id: m.nextId++, side: 0, kind: 'light', x: t.exit.to.x + 6 * Math.cos(t.heading), z: t.exit.to.z + 6 * Math.sin(t.heading), heading: t.heading });
+  m.tanks.push(near);
+  const r = orderMove(m, 0, [near.id, t.id], t.exit.to.x + 35 * Math.cos(t.heading), t.exit.to.z + 35 * Math.sin(t.heading));
+  assert.ok(r.ok && r.dests[t.id] && r.dests[near.id]);
+  assert.ok(Math.hypot(r.dests[t.id].x - r.dests[near.id].x, r.dests[t.id].z - r.dests[near.id].z) > 2 * RULES.light.bodyRadius - 0.1, 'side by side');
+  stepUntil(m, () => !t.exit && !t.path && !near.path, 40);
+  assert.ok(Math.hypot(t.x - near.x, t.z - near.z) >= 2 * RULES.light.bodyRadius - 0.1);
+
+  const truck = leaving('uav');
+  const p = { x: truck.t.exit.to.x + 40 * Math.cos(truck.t.heading), z: truck.t.exit.to.z + 40 * Math.sin(truck.t.heading) };
+  assert.ok(orderDrone(truck.m, 0, { ...p, ids: [truck.t.id] }).ok);
+  stepUntil(truck.m, () => truck.m.drones.length > 0, 30);
+  assert.equal(truck.m.drones[0].truck, truck.t.id);
+});
+
+test('a building placed while a unit drives out does not send that unit back to its hall (#362)', () => {
+  const { m, t } = leaving('light');
+  const lane = { ...t.exit.to };
+  giveTankWorks(m, 0); // as in nearly every opening: the second extension, while the first unit is on its way out
+  assert.equal(t.path, null);
+  stepUntil(m, () => !t.exit, 20);
+  for (let i = 0; i < 4 / SIM_DT; i++) stepMatch(m);
+  assert.ok(Math.hypot(t.x - lane.x, t.z - lane.z) < 1.5, 'it waits at the end of its lane');
 });
 
 test('a unit that dies while driving out frees the bay for the next one', () => {
@@ -266,16 +338,6 @@ test('enemies cannot target a tank still driving out', () => {
   assert.deepEqual(orderAttack(m, 1, [m.tanks.find((k) => k.side === 1 && k.hp > 0 && !k.exit)?.id ?? -99], t.id), { ok: false, reason: 'invalid' });
 });
 
-test('an exiting light tank cannot be ordered to attack', () => {
-  const m = fresh({});
-  orderBuy(m, 0, 'light');
-  stepUntil(m, () => exiting(m, 0), 30);
-  const t = exiting(m, 0);
-  const foe = m.tanks.find((k) => k.side === 1 && k.hp > 0);
-  assert.equal(orderAttack(m, 0, [t.id], foe.id).ok, false);
-  assert.equal(t.target, null);
-});
-
 test('a unit finding its spot taken on arrival picks a free one: no overlap', () => {
   const m = fresh({});
   orderBuy(m, 0, 'buggy');
@@ -284,6 +346,14 @@ test('a unit finding its spot taken on arrival picks a free one: no overlap', ()
   const squatter = buyOutSquat(m, t);
   stepUntil(m, () => !t.exit, 20);
   assert.ok(Math.hypot(t.x - squatter.x, t.z - squatter.z) >= RULES.buggy.bodyRadius + RULES.light.bodyRadius, 'no overlap');
+});
+
+test('the spot is taken on arrival and an order waits: it goes on from the other spot (#362)', () => {
+  const { m, t } = leaving('buggy');
+  const r = orderMove(m, 0, [t.id], t.exit.to.x + 25 * Math.cos(t.heading), t.exit.to.z + 25 * Math.sin(t.heading));
+  buyOutSquat(m, t);
+  stepUntil(m, () => !t.exit && !t.path, 30);
+  assert.ok(Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z) < 1.5);
 });
 function buyOutSquat(m, t) {
   const sq = createTank({ id: m.nextId++, side: 0, kind: 'light', x: t.exit.to.x + 0.5, z: t.exit.to.z, heading: 0 });

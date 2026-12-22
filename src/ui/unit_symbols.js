@@ -1,12 +1,10 @@
-// Unit symbols when zoomed out (issue #260): from high up the Jackal, Bison and Lynx look alike, so a player who turns
-// the setting "Unit symbols when zoomed out" on sees a small shape just above each unit that tells its type. Calm: no
-// background, only the shape in a soft tint of the side's colour (SIDE_COLOR) with a thin dark edge, slightly see-through.
-// The shape carries the type, so it works for colour-blind players too.
+// Unit symbols when zoomed out (issue #260): from high up the Jackal, Bison and Lynx look alike, so a small shape just above each
+// unit tells its type. Calm: no background, only the shape in a soft tint of the side's colour (SIDE_COLOR) with a thin dark edge,
+// slightly see-through. The shape carries the type, so it works for colour-blind players too.
 //
-// Off by default (settings.js `unitSymbols`) and then it costs nothing: no elements are made (the pool exists only while
-// the switch is on), and draw() returns before it looks at a unit. On, it works as the health bars do (health_bars.js): DOM
-// elements over the canvas, a fixed pool made once, a slot's transform, shape and side written only when they change,
-// nothing allocated per frame. The fade is one opacity on the container, so the pool is not touched while it moves.
+// On by default since #364, with the switch "Unit symbols when zoomed out" (settings.js `unitSymbols`) to turn them off; off they cost
+// nothing: no view is made, and draw() returns before it looks at a unit. On, they are drawn into the canvas over the finished
+// frame, all in one draw call (render/symbol_view.js); here is which units get one, where, and how visible they are.
 //
 // The symbol shares its place with the health bar and the rank chevrons: it sits right over the bar's slot (BAR_BOX, or
 // RANK_BOXES[rank - 1] with the chevrons grown over it), so the three never overlap, and it keeps that place whether or not
@@ -14,9 +12,8 @@
 //
 // Which units: draw(units, seen, place) is given the units the player may see; `seen(u)` is the sandbox's fog test (null
 // online, where the server sends no hidden enemy), `place(u, out)` writes the bar's screen point and says whether it is on
-// screen. Nothing is drawn for a unit that is dead, unseen, off screen, or of a kind
-// without a shape. The Rhino (breaker) and Heron (howitzer) are kinds and show their shapes; the Mantis (airdefence) has a
-// shape already and shows as soon as the kind is in sim/kinds.js.
+// screen. Nothing is drawn for a unit that is dead, unseen, off screen, or of a kind without a shape.
+// Per frame: setViewWidth, draw (left out when a battle shows none), and render once the frame is on the canvas.
 
 import { KINDS } from '../sim/kinds.js';
 import { RULES } from '../sim/rules.js';
@@ -28,8 +25,8 @@ export const SYMBOL_FADE_TO = 100; // ... fully there from this (the phone's nor
 export const SYMBOL_SIZE = 15; // CSS px
 export const SYMBOL_GAP = 2; // CSS px between the symbol and the bar's slot (as the chevrons keep over the bar)
 const MAX_OPACITY = 0.9; // slightly see-through
-const OPACITY_STEPS = 20;
-const POOL = Math.max(64, 2 * RULES.unitCap);
+const MAX_SYMBOLS = Math.max(64, 2 * RULES.unitCap);
+const EDGE = '#10151a', EDGE_OPACITY = 0.6, EDGE_WIDTH = 3.6, LINE_WIDTH = 1.8, FILL_OPACITY = 0.4; // in units of the box
 
 // The shapes, in an 18 x 18 box, one family: every shape is a line of 1.8 with round joins and, where it is a closed
 // area, a faint fill of the same tint (a filled block would weigh far more than a chevron). Each is [tag, attributes, closed].
@@ -72,8 +69,8 @@ export function symbolBoxInto(x, y, rank, out) {
 }
 
 // Presentation attributes, not CSS classes: the rules of a style sheet do not reach the shapes of a <symbol> that a <use> draws.
-const parts = (kind, pass) => SHAPES[kind].map(([tag, attrs, closed]) => `<${tag} ${attrs}${pass === 'tint' && closed ? ' fill="currentColor" fill-opacity=".4"' : ''}/>`).join('');
-const group = (kind) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#10151a" stroke-opacity=".6" stroke-width="3.6">${parts(kind, 'edge')}</g><g stroke="currentColor" stroke-width="1.8">${parts(kind, 'tint')}</g></g>`;
+const parts = (kind, pass) => SHAPES[kind].map(([tag, attrs, closed]) => `<${tag} ${attrs}${pass === 'tint' && closed ? ` fill="currentColor" fill-opacity="${FILL_OPACITY}"` : ''}/>`).join('');
+const group = (kind) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="${EDGE}" stroke-opacity="${EDGE_OPACITY}" stroke-width="${EDGE_WIDTH}">${parts(kind, 'edge')}</g><g stroke="currentColor" stroke-width="${LINE_WIDTH}">${parts(kind, 'tint')}</g></g>`;
 const SVG_ATTRS = 'viewBox="0 0 18 18" width="15" height="15"';
 
 /** The kind's symbol as inline <svg> markup, tinted for `side` (the help's list); '' for a kind without a shape. */
@@ -82,17 +79,35 @@ export function symbolSvg(kind, side = 0) {
   return `<svg class="unit-symbol-svg" data-side="${side}" ${SVG_ATTRS} aria-hidden="true">${group(kind)}</svg>`;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const ID = (kind) => `us-${kind}`;
+/** A shape's outline on a 2D canvas, from the attributes above. */
+function outline([tag, attrs]) {
+  const a = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[1] === 'd' ? m[2] : Number(m[2])]));
+  if (tag === 'path') return new Path2D(a.d);
+  const p = new Path2D();
+  if (tag === 'circle') p.arc(a.cx, a.cy, a.r, 0, 2 * Math.PI); else p.rect(a.x, a.y, a.width, a.height); // the round joins round a block's corners
+  return p;
+}
+/** Draws `kind`'s shape into the unit square of `ctx`: the line and its fill white, the edge black (render/symbol_view.js gives them their colours). */
+function paintShape(ctx, kind) {
+  ctx.scale(1 / 18, 1 / 18);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const shapes = SHAPES[kind].map((s) => ({ path: outline(s), closed: s[2] }));
+  ctx.strokeStyle = `rgba(0, 0, 0, ${EDGE_OPACITY})`; ctx.lineWidth = EDGE_WIDTH;
+  for (const { path } of shapes) ctx.stroke(path);
+  ctx.strokeStyle = '#fff'; ctx.fillStyle = `rgba(255, 255, 255, ${FILL_OPACITY})`; ctx.lineWidth = LINE_WIDTH;
+  for (const { path, closed } of shapes) { if (closed) ctx.fill(path); ctx.stroke(path); }
+}
+/** What render/symbol_view.js createSymbolView needs: the shapes in SYMBOL_KINDS order, their size and their colours. */
+export const symbolLook = () => ({ paint: SYMBOL_KINDS.map((kind) => (ctx) => paintShape(ctx, kind)), size: SYMBOL_SIZE, colours: SIDE_COLOR, edge: EDGE, max: MAX_SYMBOLS });
+const SHAPE_AT = Object.fromEntries(SYMBOL_KINDS.map((kind, i) => [kind, i]));
 
 /**
- * @param {HTMLElement} parent where the layer goes while it is on
+ * @param {(look: object) => {put: Function, draw: Function, measure: Function, dispose: Function}} makeView render/symbol_view.js, asked for when the symbols go on
  * @param {{avoid?: HTMLElement}} [opts] avoid: no symbol over this element (the match HUD), as the bars
  */
-export function createUnitSymbols(parent = document.body, { avoid = null } = {}) {
-  let element = null; // the container while on, else null
-  let slots = null; // the pool, made with the container
-  let enabled = false, alpha = 0, wrote = -1, shown = 0;
+export function createUnitSymbols(makeView, { avoid = null } = {}) {
+  let view = null; // while on, else null
+  let alpha = 0, shown = 0;
   let avoidRect = null;
   const forget = () => { avoidRect = null; };
   addEventListener('resize', forget);
@@ -100,73 +115,31 @@ export function createUnitSymbols(parent = document.body, { avoid = null } = {})
   const _box = { left: 0, top: 0, width: 0, height: 0 };
   const _at = { x: 0, y: 0 };
 
-  function build() {
-    element = document.createElement('div');
-    element.id = 'unit-symbols';
-    element.setAttribute('aria-hidden', 'true');
-    element.hidden = true;
-    element.style.setProperty?.('--sym-0', SIDE_COLOR[0]);
-    element.style.setProperty?.('--sym-1', SIDE_COLOR[1]);
-    const defs = document.createElementNS(SVG_NS, 'svg'); // the shapes once; a slot only points at one
-    defs.setAttribute('width', '0');
-    defs.setAttribute('height', '0');
-    defs.innerHTML = SYMBOL_KINDS.map((k) => `<symbol id="${ID(k)}" viewBox="0 0 18 18">${group(k)}</symbol>`).join('');
-    element.appendChild(defs);
-    slots = [];
-    for (let i = 0; i < POOL; i++) {
-      const box = document.createElement('div');
-      box.className = 'unit-symbol';
-      box.hidden = true;
-      const svg = document.createElementNS(SVG_NS, 'svg');
-      svg.setAttribute('width', String(SYMBOL_SIZE));
-      svg.setAttribute('height', String(SYMBOL_SIZE));
-      svg.setAttribute('viewBox', '0 0 18 18');
-      const use = document.createElementNS(SVG_NS, 'use');
-      svg.appendChild(use);
-      box.appendChild(svg);
-      element.appendChild(box);
-      slots.push({ box, use, x: NaN, y: NaN, kind: '', side: -1, shown: false });
-    }
-    parent.appendChild(element);
-    wrote = -1;
-    writeAlpha();
-  }
-
-  function writeAlpha() {
-    if (!element) return;
-    const step = Math.round(alpha * OPACITY_STEPS);
-    if (step === wrote) return;
-    wrote = step;
-    element.hidden = step === 0;
-    element.style.opacity = String(Math.round(step * MAX_OPACITY / OPACITY_STEPS * 100) / 100);
-  }
-
-  const api = {
-    /** The container while on (null while off). */
-    get element() { return element; },
-    get enabled() { return enabled; },
+  return {
+    get enabled() { return view !== null; },
     /** True when a frame has something to do: on, and wide enough to show. */
-    get live() { return enabled && alpha > 0; },
-    /** Turns the layer on (makes the pool) or off (removes it). */
+    get live() { return view !== null && alpha > 0; },
+    /** How many symbols this frame shows. */
+    get shown() { return shown; },
+    /** Turns the symbols on or off. */
     setEnabled(on) {
-      on = !!on;
-      if (on === enabled) return;
-      enabled = on;
-      if (on) build();
-      else { element.remove(); element = slots = null; shown = 0; }
+      if (!!on === (view !== null)) return;
+      if (on) view = makeView(symbolLook());
+      else { view.dispose(); view = null; shown = 0; }
     },
-    /** The view width in metres across at the screen's centre, once per frame; the fade follows it. */
+    /** A new frame: the view width in metres across at the screen's centre, which the fade follows. Nothing is shown until draw(). */
     setViewWidth(w) {
-      if (!enabled) return; // off: not even the fade is worked out
+      if (!view) return; // off: not even the fade is worked out
       alpha = symbolAlpha(w);
-      writeAlpha();
+      shown = 0;
     },
-    /** Shows a symbol over each of `units` that the player sees (see the header); hides the rest. */
+    /** A symbol over each of `units` that the player sees (see the header). */
     draw(units, seen, place) {
-      if (!enabled || !(alpha > 0)) return;
+      shown = 0;
+      if (!view || !(alpha > 0)) return;
+      view.measure();
       if (avoid && !(avoidRect?.right > avoidRect?.left)) avoidRect = avoid.getBoundingClientRect();
-      let n = 0;
-      for (let i = 0; i < units.length && n < POOL; i++) {
+      for (let i = 0; i < units.length && shown < MAX_SYMBOLS; i++) {
         const u = units[i];
         if (!(u.hp > 0) || !hasSymbol(u.kind)) continue;
         if (seen && !seen(u)) continue;
@@ -174,19 +147,12 @@ export function createUnitSymbols(parent = document.body, { avoid = null } = {})
         const rank = u.rank > 0 ? Math.min(3, u.rank | 0) : 0;
         symbolBoxInto(_at.x, _at.y, rank, _box);
         if (avoidRect && barUnder(0, 0, avoidRect, AVOID_MARGIN, _box)) continue;
-        const s = slots[n++];
-        if (!s.shown) { s.box.hidden = false; s.shown = true; }
-        const x = Math.round(_box.left * 2) / 2, y = Math.round(_box.top * 2) / 2;
-        if (x !== s.x || y !== s.y) { s.x = x; s.y = y; s.box.style.transform = `translate(${x}px, ${y}px)`; }
-        if (u.kind !== s.kind) { s.kind = u.kind; s.use.setAttribute('href', `#${ID(u.kind)}`); }
-        const side = u.side === 1 ? 1 : 0;
-        if (side !== s.side) { s.side = side; s.box.dataset.side = String(side); }
+        view.put(shown++, _box.left, _box.top, SHAPE_AT[u.kind], u.side === 1 ? 1 : 0);
       }
-      for (let i = n; i < shown; i++) { const s = slots[i]; if (s.shown) { s.box.hidden = true; s.shown = false; } }
-      shown = n;
     },
+    /** Puts this frame's symbols on the canvas, over the finished frame. */
+    render() { if (shown) view.draw(shown, alpha * MAX_OPACITY); },
   };
-  return api;
 }
 
 /**

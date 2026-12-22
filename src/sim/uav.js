@@ -119,10 +119,10 @@ export function rackBusy(match, t) {
 /** Whether the match has drones in the air or a drone order waiting (combat.js matchBusy). */
 export const dronesBusy = (match) => !!(match.drones?.length || match.droneOrders?.[0] || match.droneOrders?.[1]);
 
-/** The side's live Kestrels: those of `ids` when it names any, else all; none that is driving out of a door. */
+/** The side's live Kestrels: those of `ids` when it names any, else all; one that still drives out of its building sends its drone once it stands (#362). */
 function ownTrucks(match, side, ids) {
   const pick = Array.isArray(ids) && ids.length ? ids : null;
-  return match.tanks.filter((t) => t.side === side && t.hp > 0 && hasDrones(t.kind) && !(t.exit && !t.exit.arrived) && (!pick || pick.includes(t.id)));
+  return match.tanks.filter((t) => t.side === side && t.hp > 0 && hasDrones(t.kind) && (!pick || pick.includes(t.id)));
 }
 
 /** The point a strike at `tgt` flies to: where it stands (a building's middle). */

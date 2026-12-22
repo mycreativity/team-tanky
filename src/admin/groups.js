@@ -143,7 +143,7 @@ const E = {
   reloadJitter: 'Each reload is randomly longer or shorter by up to this share (0.08 = 8 %), so guns do not fire in unison. Higher: more random firing rhythm; 0: every gun fires on a fixed beat.',
   uphillMin: 'The slowest an uphill slope can make a tank, as a share of its normal speed (0.35 = 35 %). Higher: steep slopes slow less; lower: steep slopes nearly stop a tank.',
   heightBonusPerMetre: 'Extra gun range, as a share, for every metre the shooter stands above its target (0.01 = 1 % per metre). Higher: high ground matters more.',
-  chaseLeash: 'Metres an idle tank drives from where it stood to go after an enemy it sees outside its gun range; it drives back afterwards. 0: tanks stay put. Higher: units pursue further and spread out.',
+  chaseLeash: 'Metres an idle tank drives from where it stood to go after an enemy it sees outside its gun range; it drives back afterwards (the Heron and the Viper never do). 0: tanks stay put. Higher: units pursue further and spread out.',
   heightBonusMax: 'The most extra range height can ever give, as a share (0.3 = 30 %). Higher: hills are worth more; lower: caps the high-ground advantage.',
   splashFriendly: 'Share of splash damage that your own units take (0 = none, 1 = as much as enemies). Only the default: each unit kind has its own splashFriendly, which wins; the turrets and the HQ use this one.',
   treeCover: 'How much lower the chance to hit is when the target stands among trees (0.4 = 40 % lower). Higher: forests protect more; 0: trees give no cover.',

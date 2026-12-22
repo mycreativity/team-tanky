@@ -14,13 +14,13 @@ import { deploys } from './kinds.js';
 import { SIM_DT, stopSoon } from './drive.js';
 import { endVolley } from './artillery.js'; // artillery.js imports from here too: safe, both are only used inside functions
 
-/** The side's live deploying units among `ids` that take an order (not driving out of a door), without repeats. */
+/** The side's live deploying units among `ids`, without repeats; one that still drives out of its building deploys at the end of its lane (#362). */
 function ownDeploying(match, side, ids) {
   const out = [];
   if (!Array.isArray(ids)) return out;
   for (const id of ids) {
     const t = match.tanks.find((k) => k.id === id);
-    if (t && t.side === side && t.hp > 0 && deploys(t.kind) && !(t.exit && !t.exit.arrived) && !out.includes(t)) out.push(t);
+    if (t && t.side === side && t.hp > 0 && deploys(t.kind) && !out.includes(t)) out.push(t);
   }
   return out;
 }

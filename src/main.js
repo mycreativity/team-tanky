@@ -149,6 +149,7 @@ import { createLeaveRow } from './ui/leave_match.js';
 import { createLostConnection } from './ui/lost_connection.js';
 import { warmSteel } from './ui/steel.js';
 import { createBattleBack } from './ui/battle_back.js';
+import { pageHistory } from './platform/page_history.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
@@ -174,6 +175,7 @@ import { createOpening, createPowerSampler } from './ui/mule_ui.js';
 import { orderDeploy } from './sim/artillery.js';
 import { createHealthBars, unitBarInto, hiddenTag, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { createUnitSymbols } from './ui/unit_symbols.js';
+import { createSymbolView } from './render/symbol_view.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted } from './sim/doors.js';
 import { finishedOf } from './sim/structures.js';
@@ -772,6 +774,7 @@ async function main() {
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
+    play?.symbols?.render(); // over the finished frame
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
@@ -855,9 +858,9 @@ async function main() {
     ground: (x, y) => groundPoint(x, y, false),
   };
   const gestures = createGestures({
-    claim: (x, y, type, t) => !!play?.placeDown && play.placeDown(x, y, type, t / 1000),
-    onClaim(phase, x, y, t) {
-      if (phase === 'move') { play.placeMove(x, y, t / 1000); requestRender(); } else { play.placeUp(); requestRender(); }
+    claim: (x, y) => !!play?.placeDown && play.placeDown(x, y),
+    onClaim(phase, x, y) {
+      if (phase === 'move') { play.placeMove(x, y); requestRender(); } else { play.placeUp(); requestRender(); }
     },
     onPan(dx, dy) {
       glide.on = false;
@@ -972,7 +975,7 @@ async function main() {
       },
     });
     play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
-    play.symbols = createUnitSymbols(document.body, { avoid: play.hud.element }); // #260: the pool exists only while the setting is on
+    play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
   }
@@ -1061,12 +1064,12 @@ async function main() {
   // Back, the browser's back and Escape in a battle open the question of J08i; again, or Stay, closes it (ui/battle_back.js).
   const inBattle = () => !!leaveApi && !host?.parked && (sandbox || (play.seated && !play.away && play.lobbyState === 'playing'));
   const back = leaveApi ? createBattleBack({
-    history, win: window, doc: document, running: inBattle, asking: () => leaveApi.isAsking(), ask: () => leaveApi.ask(), stay: () => leaveApi.stay(),
+    history: pageHistory(), doc: document, running: inBattle, asking: () => leaveApi.isAsking(), ask: () => leaveApi.ask(), stay: () => leaveApi.stay(),
     blocked: () => sheet.isOpen() || howToPlay.isOpen(), modal: () => !!lostApi?.visible,
   }) : null;
   if (sandbox) back?.sync(); // the sandbox and ?vsbot battle runs from the start: back opens the question there too
   onSettingChange((key, value) => {
-    if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once, the pool made or removed
+    if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once
     if (key !== 'showFps') return;
     hud.element.hidden = !readoutOn();
     marks?.measure(); // the frame-rate line is a keep-out
@@ -1420,8 +1423,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     placeSwallow: (x, y, now) => build.placeSwallow(x, y, now),
     placeAt: (x, z, dir) => build.placeAt(x, z, dir),
     get ghost() { return build.ghost; },
-    placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),
-    placeMove: (x, y, t) => build.placeMove(x, y, t),
+    placeDown: (x, y) => build.placeDown(x, y),
+    placeMove: (x, y) => build.placeMove(x, y),
     placeUp: () => build.placeUp(),
     set env(e) { build.env = e; },
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
@@ -1538,7 +1541,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         const open = buyArgs.menu && finishedOf(match, side, buyArgs.menu);
-        if (open) buyArgs.status = withPower(buyArgs.status, open, networkOf(match, open));
+        if (open && open.kind !== 'hq') buyArgs.status = withPower(buyArgs.status, open, networkOf(match, open)); // the HQ's line is the power sum already
         play.buyPanel.update(buyArgs);
       }
       if (play.powerHud) play.powerHud.update(match.result ? null : powerNow.read(match, side, match.time));
