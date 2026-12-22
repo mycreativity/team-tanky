@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
-import { BUY_KINDS, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf, lockNote } from '../src/ui/buy_panel.js';
+import { BUY_KINDS, buyOrder, orderButtons, tankCountText, tileShown, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf, lockNote } from '../src/ui/buy_panel.js';
 import { unitPicture } from '../src/ui/unit_pictures.js';
 import { incomeAt } from '../src/sim/money.js';
 import { formatRate } from '../src/ui/money_format.js';
@@ -76,4 +76,32 @@ test('#271: a building menu shows only the loadout kinds it makes; without a loa
   assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extTracked', loadout)), ['heavy'], 'no Lynx (nor Viper, #327: not in J04b)');
   assert.ok(tileShown('atgm', 'extTracked') && !tileShown('atgm', 'extWheeled'), 'the Viper is sold at the tracked extension (#327)');
   assert.equal(tileShown('light', 'hq', loadout), false, 'the HQ makes no unit (#294)');
+});
+
+test('#386: the buttons stand in the order of the loadout, the rest after them; without a loadout cheap to expensive', () => {
+  assert.deepEqual(buyOrder(null), BUY_KINDS);
+  assert.deepEqual(buyOrder(), BUY_KINDS);
+  const loadout = ['uav', 'light', 'heavy', 'buggy', 'atgm', 'lynx'];
+  const order = buyOrder(loadout);
+  assert.deepEqual(order.slice(0, 6), loadout);
+  assert.deepEqual(order.slice(6), BUY_KINDS.filter((k) => !loadout.includes(k)), 'the hidden ones keep their order');
+  assert.deepEqual([...order].sort(), [...BUY_KINDS].sort(), 'every kind once');
+  assert.deepEqual(order.filter((k) => tileShown(k, 'extWheeled', loadout)), loadout.filter((k) => KINDS[k].buyAt === 'extWheeled'), 'so each hall shows its own in the order of the loadout');
+  assert.deepEqual(order.filter((k) => tileShown(k, 'extTracked', loadout)), loadout.filter((k) => KINDS[k].buyAt === 'extTracked'));
+  assert.deepEqual(buyOrder(['nope', 'heavy']).slice(0, 2), ['heavy', 'buggy'], 'a kind without a button is passed over');
+});
+
+test('#386: the buttons are moved in the page itself (the keyboard and a screen reader follow it), and only when the order is another one', () => {
+  const group = { list: [], moves: 0, append(...els) { this.moves++; this.list = [...this.list.filter((e) => !els.includes(e)), ...els]; } };
+  const buttons = BUY_KINDS.map((kind) => ({ kind, b: { kind } }));
+  group.list = buttons.map((k) => k.b);
+  const shown = () => group.list.map((b) => b.kind);
+  let key = orderButtons(group, buttons, null, BUY_KINDS.join());
+  assert.deepEqual([shown(), group.moves], [BUY_KINDS, 0], 'no loadout: nothing moves');
+  key = orderButtons(group, buttons, ['heavy', 'buggy'], key);
+  assert.deepEqual([shown().slice(0, 2), group.moves], [['heavy', 'buggy'], 1]);
+  key = orderButtons(group, buttons, ['heavy', 'buggy'], key);
+  assert.equal(group.moves, 1, 'the same loadout in a new list (a reconnect): nothing moves, so the keyboard keeps its place');
+  orderButtons(group, buttons, null, key);
+  assert.deepEqual([shown(), group.moves], [BUY_KINDS, 2], 'the next match without one: cheap to expensive again');
 });

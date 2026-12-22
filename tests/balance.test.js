@@ -89,12 +89,12 @@ test('every unit that can shoot is in a field fight (issue #256), and a Scorpion
   assert.deepEqual(fight(arena, c, 3), fight(arena, c, 3));
 });
 
-test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money they lose at least 9 in 10 against Jackals, Lynxes and Hares', () => {
+test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money they lose at least 9 in 10 against Lynxes and Hares and 3 in 4 against Jackals (#387)', () => {
   const heavy = measure(arena, byName('4 Vipers v 2H, ambush'), SEEDS).win[0];
   assert.ok(heavy >= 80, `4 Vipers in ambush v 2 Bisons: the Vipers win ${heavy} %`);
-  for (const name of ['4 Vipers v 5L, ambush', '4 Vipers v 5 Lynx, ambush', '4 Vipers v 8B, ambush']) {
+  for (const [name, most] of [['4 Vipers v 5L, ambush', 25], ['4 Vipers v 5 Lynx, ambush', 10], ['4 Vipers v 8B, ambush', 10]]) { // Jackals: 15 % over 100 seeds since #387 (its missile hits better), was 1 %
     const win = measure(arena, byName(name), SEEDS).win[0];
-    assert.ok(win <= 10, `${name}: the Vipers win ${win} %`);
+    assert.ok(win <= most, `${name}: the Vipers win ${win} %`);
   }
 });
 

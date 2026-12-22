@@ -149,7 +149,7 @@ const slope = (deg) => [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 
 export const STICKERS_AT = {
   light: [['hull', [0.25, 1.35, 1.40], [0, 0, 1], 0.84], ['hull', [2.03, 1.71, 0.10], slope(70), 1.6], ['hull', [-2.80, 1.35, -0.04], [-1, 0, 0], 1.14]],
   heavy: [['turret', [0.30, 0.41, 1.32], [0, 0, 1], 0.66], ['hull', [2.57, 1.19, 0.22], slope(75), 1.6], ['hull', [-3.58, 1.02, -0.77], [-1, 0, 0], 0.66]],
-  buggy: [['hull', [0.34, 0.60, 0.56], [0, 0, 1], 0.36], ['hull', [0.93, 0.87, -0.02], slope(70), 0.63]],
+  buggy: [['hull', [-0.86, 1.28, 0.965], [0, 0, 1], 0.33], ['hull', [1.40, 1.41, 0], slope(80.8), 0.6]], // the MRAP (#376): the wall behind the door, the bonnet
   mortar: [['hull', [1.37, 1.59, 1.18], [0, 0, 1], 0.72], ['hull', [2.88, 1.43, 0.20], [1, 0, 0], 0.87], ['hull', [-2.42, 1.36, -0.23], [-1, 0, 0], 0.81]],
   lynx: [['turret', [-0.57, 0.33, 0.84], [0, 0, 1], 0.51], ['hull', [2.11, 1.13, 0.29], slope(70), 1.35], ['hull', [-2.22, 0.98, -0.50], [-1, 0, 0], 0.57]],
   artillery: [['hull', [2.83, 1.57, 1.34], [0, 0, 1], 0.81], ['hull', [3.60, 1.39, 0.39], [1, 0, 0], 0.81]],
@@ -198,7 +198,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 9.2, W: 2.9, H: 1.6, gun: 1.0 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 9.2, W: 2.9, H: 1.6, gun: 1.0 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {

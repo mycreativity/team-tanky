@@ -61,6 +61,7 @@ export const COUNTDOWN_MS = 3000;
 export const GRACE = LEVEL_GRACE; // seconds after found that a slow player can hold up the other
 export const ABANDONED = 120; // seconds without any connection of its players after which a battle gives up its place to somebody in line
 export const MAX_RESULTS = 10; // unseen results in a welcome at most
+const PLAYED = 4000; // seats remembered after their battle, for its speed record (#384)
 export const LOAD_WINDOW = 300; // seconds of step times kept for /load.json
 export const CAP = Infinity; // battles at once when nothing says otherwise: no cap (owner, #367); BATTLE_CAP sets one, see the README
 const SAVE_AGAIN = 1; // seconds between two tries to store a result
@@ -111,6 +112,7 @@ export function createManager({
   const battleOf = new Map(); // player -> battle
   const rooms = new Map(); // conn -> {battle, seat, welcome: the room's last one to it}
   const lingering = new Map(); // battle -> its lobby: over, and still to be seen (see the header)
+  const played = new Map(); // `${battle}|${player}` -> {side, level}: who was in which battle, also after it (#384); the newest PLAYED
   let unsaved = []; // [{entries, at}]: results the store did not take
   const saving = new Set(); // results on their way to the store
   const work = new Set(); // promises not done yet
@@ -255,6 +257,8 @@ export function createManager({
     b.rates = rates(); // #270: the rewards count as they were when the battle began
     const bot = b.seats.find((s) => s.player === null);
     const order = humans(b); // side 0 first: the lobby gives the first to play the side that random() says
+    for (const s of order) played.set(`${b.id}|${s.player}`, { side: s.side, level });
+    while (played.size > PLAYED) played.delete(played.keys().next().value);
     const away = new Map(order.map((s) => [s, {}]));
     const loadouts = b.loadouts = [0, 1].map((side) => loadoutOf(b, b.seats.find((s) => s.side === side))); // #271: fixed from here on
     const looks = b.looks ??= battleLooks([0, 1].map((side) => lookOf(b.seats.find((s) => s.side === side)))); // #275: fixed at found (found() above), after the clash rule
@@ -468,6 +472,8 @@ export function createManager({
     asks,
     /** What the welcome says: Running or null. */
     battleOf: (player) => { const b = running(player); return b ? runningOf(b, player) : null; },
+    /** The side and level of `player` in battle `id`, running or over (since the server started), else null. */
+    played: (player, id) => played.get(`${id}|${player}`) ?? null,
     async resultsOf(player) {
       const all = await results.unseen(player);
       for (const r of all.slice(0, -MAX_RESULTS)) await results.seen(player, r.id);

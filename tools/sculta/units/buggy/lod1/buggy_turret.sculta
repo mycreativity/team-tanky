@@ -1,0 +1,10 @@
+# The Hare as a small MRAP (id buggy, #376), near: the node turret, in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X, +Y left).
+# The open gun ring on the roof (it turns about Z on the origin) with shield plates on three sides; the gun fires through the slot in front.
+p5_ring = (cyl(0.52, 0.1, segs=20) | cut(cyl(0.4, 0.2, segs=20))) | align(z, min, 1.85) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_hatch = cyl(0.41, 0.03, segs=20, at=(0, 0, 1.865)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p2_front = [box(0.05, 0.34, 0.42, at=(0, 0, 0)) | rot(0, -12, s * 14) | move(0.26, s * 0.27, 2.14) for s in [1, -1]] | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p2_sides = [box(0.56, 0.05, 0.36, at=(-0.08, s * 0.46, 2.11)) for s in [1, -1]] | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p6_bands = [box(0.5, 0.08, 0.1, at=(-0.09, s * 0.46, 2.26)) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_braces = [box(0.04, 0.04, 0.3, at=(0.1, s * 0.42, 2.05)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_mount = [box(0.12, 0.12, 0.16, at=(0.02, 0, 1.97)), box(0.08, 0.8, 0.05, at=(0.02, 0, 1.92))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p4_ammo = box(0.22, 0.13, 0.17, at=(-0.12, 0.14, 2.06)) | mat("p4_fit", color=(0.52, 0.48, 0.33))

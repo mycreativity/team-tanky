@@ -22,9 +22,7 @@
 //                camo_tones.js); these are the tones without one
 // KIND_PAINT, per kind outside the camo schemes, per side [west, east]: [paint, second, third] tone by the mask's R
 // zone (as the camo):
-//   buggy    the Hare: bare galvanised steel all over, a little blue-grey (west) or warm grey (east) (the roll cage is dark metal, the seats canvas: model colours);
-//            the third tone is the dark board under its tactical numbers (paint_mask.py PLATE_R), as the off-white
-//            would not read on bare steel
+//   none now: the Hare's bare steel went with the buggy (#376)
 // FITTINGS: the stowage boxes, racks, bags and jerrycans of every unit: canvas khaki, not team coloured.
 // BUILDING_PAINT: the bases' and structures' walls: a neutral olive concrete (the team shows by the flag).
 // STENCIL: the off-white of the two-digit tactical numbers.
@@ -48,12 +46,12 @@ export const SIDE_COLOR = SIDES.map((s) => s.mark);
 export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
   'laser', // the Gecko (#349)
+  'buggy', // the Hare, a small MRAP since #376
   'bomber', // the Condor (#375)
 ];
 
 /** The other kinds' paint per side [west, east]: [paint (R 0), second tone (R 128), third tone (R 255)]. */
 export const KIND_PAINT = {
-  buggy: [['#8a979e', '#8a979e', '#2b2d2b'], ['#a89e8b', '#a89e8b', '#2b2d2b']],
 };
 
 export const FITTINGS = '#857a55';

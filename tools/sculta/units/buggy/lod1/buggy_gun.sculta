@@ -1,0 +1,4 @@
+# The Hare as a small MRAP (id buggy, #376), near: the node gun, in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X, +Y left).
+# The machine gun: it tips about Y at (-0.1, 0, 2.1); its mouth is at (0.4, 0, 2.1), as RULES.buggy says.
+p3_receiver = [box(0.42, 0.1, 0.13, at=(-0.13, 0, 2.1)), box(0.16, 0.05, 0.05, at=(-0.4, 0, 2.08)), box(0.05, 0.03, 0.06, at=(-0.02, 0, 2.19))] | mat("p3_dark", color=(0.10, 0.11, 0.11))
+p3_barrel = [cyl(0.045, 0.2, segs=8, axis=x, at=(0.16, 0, 2.1)), cyl(0.028, 0.18, segs=8, axis=x, at=(0.31, 0, 2.1))] | smooth(38) | mat("p3_dark", color=(0.10, 0.11, 0.11))

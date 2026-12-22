@@ -452,11 +452,12 @@ CAMO = {
                  "turn": (-0.5, 0.2, 0.12)},  # the Kestrel (uav.py)
     "tank_laser": {"style": "bands", "cell": 1.8, "stretch": 1.8, "warp": 0.1, "share": (0.42, 0.32), "seed": 24,
                    "turn": (0.5, 0.2, -0.12)},  # the Gecko (laser.py)
+    "tank_buggy": {"style": "bands", "cell": 1.3, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 125,
+                   "turn": (0.55, 0.2, -0.12)},  # the Hare (buggy.py)
     "tank_bomber": {"style": "bands", "cell": 1.8, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 62,
                     "turn": (0.55, -0.2, 0.12)},  # the Condor (bomber.py)
     # outside tanks.CAMO_KINDS (NO_CAMO): kept for the record, unused
     "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},
-    "tank_buggy": {"style": "blotch", "freq": 0.9, "warp": 0.4, "t2": 0.286, "t3": 0.534, "ring": 0.03, "seed": 113},
 }
 CAMO_DEFAULT = {"style": "angular", "cell": 1.3, "seed": 17, "share": (0.45, 0.3)}  # kinds not tuned yet
 _TURN = Matrix.Rotation(0.53, 3, "Z") @ Matrix.Rotation(0.31, 3, "X") @ Matrix.Rotation(-0.22, 3, "Y")  # off the hull's axes
@@ -860,39 +861,6 @@ def _salvage_marks(p, n, part, texel):
     return NONE_G
 
 
-# the buggy's front grille on its nose's top (the bonnet sloping down to the bumper), slats across
-# every 5 cm
-BUGGY_GRILLES = [((1.33, 0.0, 0.75), (0.4, 0.3, 0.3), 0.05, 0, (0.29, 0.0, 0.957))]
-
-
-def _buggy_marks(p, n, part, texel):
-    """The buggy's G: the front grille on the nose (BUGGY_GRILLES); a seam across the scuttle and the
-    rear deck; an access panel on the rear deck; a stencil on each side's front; a chevron on the
-    scuttle's left."""
-    x, y, z = p.x, p.y, p.z
-    g = _grilles(p, n, texel, BUGGY_GRILLES)
-    if g is not None:
-        return g
-    w = 0.014
-    if part == 0 and n.z > 0.8:  # the tub's top
-        if abs(x - 1.06) < w and abs(y) < 0.4:
-            return LINE_G
-        if -1.5 < x < -0.9:
-            g = _hatch(x + 1.2, y, 0.22, 0.3)
-            if g is not None:
-                return g
-        if 0.55 < x < 1.0 and _chevron(x - 0.78, y - 0.24, half=0.14, depth=0.1):
-            return SIGN_G
-    if part == 0 and abs(n.y) > 0.9 and 0.4 < z < 0.7:  # the sides
-        if 0.35 < x < 0.75 and 0.45 < z < 0.52:
-            k = int((x - 0.35) / 0.06)
-            if k % 2 == 0 or k == 5:
-                return STENCIL_G
-        if abs(x + 0.86) < w:
-            return LINE_G
-    return NONE_G
-
-
 # the Scorpion's front grille on the cab's nose (tanks.ARTY_GRILLE, a frame round it in the mesh): level
 # slats every 9 cm (33 mm a texel near)
 ARTY_GRILLES = [((3.57, 0.0, 1.25), (0.04, 1.1, 0.36), 0.09, 2, (1.0, 0.0, 0.0))]
@@ -1208,7 +1176,7 @@ def _light_hub_marks(p, n, part, texel):
 
 
 HUB_MARKS = {"tank_heavy": _heavy_hub_marks, "tank_light": _light_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
-MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, "tank_buggy": _buggy_marks,
+MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, 
          "tank_mortar": _mortar_marks, "tank_lynx": _lynx_marks, "tank_artillery": _arty_marks}
 
 
@@ -1369,7 +1337,7 @@ def _salvage_zone(p, part):
 
 
 ZONES = {"tank_salvage": _salvage_zone}
-PLATE_R = {"tank_buggy": 255}  # #111: the Hare's number plates on a dark board (its third tone): bare steel is too light for the stencil
+PLATE_R = {}  # #111: kinds whose number plates lie on a board of another tone
 
 
 def _texel(geo, i, w, sharp, kind, marks, texel, step=None):

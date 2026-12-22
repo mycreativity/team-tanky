@@ -138,6 +138,8 @@ import { pageQuality, storePreset, storeAutoTextures, AUTO_TEXTURES_KEY } from '
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
 import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
+import { createSpeedSession } from './perf/battle_speed.js';
+import { readDevice, refineDevice } from './perf/device.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
@@ -667,6 +669,7 @@ async function main() {
   const meter = createFpsMeter();
   const frameCap = createFrameCap({ force: parseFramesParam(params.get('frames')) }); // #117: render/frame_cap.js
   const hud = createFpsReadout();
+  const speed = host?.onSpeed ? speedRecorder() : null; // #384: how fast each battle ran, for the server
   // The readout is for phone performance reports: on with the "Show frame rate" setting or ?debug.
   const readoutOn = () => debug || getSetting('showFps');
   hud.element.hidden = !readoutOn();
@@ -796,7 +799,8 @@ async function main() {
     chainAt = 0; // set again below when this frame asks for the next at once
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
-    if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
+    const frameMs = drawnContinuously && lastFrameAt ? time - lastFrameAt : 0;
+    if (frameMs) frameTime(frameMs, time);
     lastFrameAt = drawnContinuously ? time : 0;
     if (glide.on) {
       const t = performance.now() / 1000;
@@ -831,6 +835,7 @@ async function main() {
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     play?.symbols?.render(); // over the finished frame
+    speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing'); // #384
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
@@ -856,6 +861,35 @@ async function main() {
       // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
     }
+  }
+
+  /** #384: the speed records of this page's battles (perf/battle_speed.js), sent through the journey. */
+  function speedRecorder() {
+    let version;
+    fetch('version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { version = /^[0-9a-f]{7,40}\s*$/.test(t) ? t.slice(0, 7) : 'dev'; }).catch(() => {});
+    const safe = () => {
+      const probe = document.body.appendChild(document.createElement('div'));
+      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+      const s = getComputedStyle(probe), edges = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map((v) => parseFloat(v) || 0);
+      probe.remove();
+      return edges;
+    };
+    let device = null;
+    const setup = () => {
+      if (!device) {
+        device = readDevice({
+          app: isApp(), platform: isApp() ? globalThis.Capacitor?.getPlatform?.() ?? null : null, nav: navigator, screen: window.screen,
+          width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1, gl: stage.renderer.getContext(), safe,
+        });
+        refineDevice(device, navigator); // the Android model comes a moment later, long before the record is sent
+      }
+      return { device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
+    };
+    const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.hz), divisor: frameCap.divisor, reduced: calm() });
+    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
+    // Put away: what there is goes now, and the time until the next frame is no frame time.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
+    return session;
   }
 
   function onResize() {
@@ -1238,6 +1272,7 @@ async function main() {
     beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
+      speed?.flush(); // #384: a battle that was left, or looked at after its end
       bound = fallen = null;
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
