@@ -82,8 +82,8 @@ export function unitBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
 const _look = { fill: 1, tone: 'ok', bar: true, wide: false, progress: null, tag: null };
 /**
  * What building `s` shows over it for the player of `side`, or null (nothing: whole, with power): {fill, tone, bar, wide, progress (0..1 while it rises, else null),
- * tag}, the same object each call. The HQ's bar is the base's (issue #385): a hall has no health of its own, so it shows how far it has risen and "No power" with
- * `bar` false, never a bar.
+ * tag}, the same object each call. The HQ's bar is the base's (issue #385): a hall has no health of its own, so it shows how far it has risen (data-bar="rise") and
+ * "No power" with `bar` false, never a health bar.
  */
 export function buildingBar(s, side) {
   const hall = isExtension(s.kind), max = structureMaxHp(s) || s.hp, tag = buildingTag(s, side);
@@ -147,7 +147,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     tag.hidden = true;
     bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(fuel); bar.appendChild(rank); bar.appendChild(tag);
     element.appendChild(bar);
-    bars.push({ bar, fill, prog, fuel, fu: -1, rank, tag, tagText: '', x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false, wide: false });
+    bars.push({ bar, fill, prog, fuel, fu: -1, rank, tag, tagText: '', x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', look: '', wide: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -185,8 +185,8 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; b.tag.dataset.tag = it.tag ?? ''; }
         const r = it.rank > 0 ? String(it.rank) : ''; // issue #169 (unitBarInto); a building's item has none
         if (r !== b.r) { b.r = r; if (r) b.bar.dataset.rank = r; else delete b.bar.dataset.rank; }
-        const off = it.bar === false; // a ranked unit at full health: only its chevrons
-        if (off !== b.off) { b.off = off; if (off) b.bar.dataset.bar = 'off'; else delete b.bar.dataset.bar; }
+        const look = it.bar !== false ? '' : it.progress == null ? 'off' : 'rise'; // 'off': a ranked unit at full health, only its chevrons; 'rise': a hall of the HQ, only how far it has risen (#385)
+        if (look !== b.look) { b.look = look; if (look) b.bar.dataset.bar = look; else delete b.bar.dataset.bar; }
       }
     },
   };

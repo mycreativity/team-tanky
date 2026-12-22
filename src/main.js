@@ -162,7 +162,7 @@ import { createBaseView, baseModelNames, baseMaskNames } from './render/base_vie
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
-import { createSelection, partDisc } from './input/selection.js';
+import { createSelection, partDisc, ringOf } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { installHelp, droneRefusal } from './ui/help.js';
 import { createMatchHud, hqLeftInto } from './ui/match_hud.js';
@@ -1692,12 +1692,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (result.ok) {
           const aim = units.find((u) => u.id === r.attack.target), line = aim && tooCloseText(r.attack.ids, aim, units); // #346: a Viper, Beetle or Heron ordered at a target inside its minimum range
           if (line) hints.event('tooClose', line);
-          const b = foes.find((k) => k.id === r.attack.target);
-          if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
+          tanks.showTarget(r.attack.target, aim?.building && ringOf(aim)); // round the whole base (#385)
           wake();
         } else {
-          const p = centreOf(r.attack.target) ?? foes.find((k) => k.id === r.attack.target);
-          if (p) tanks.showOrder({ x: p.x, z: p.z, ok: false });
+          const p = centreOf(r.attack.target), b = foes.find((k) => k.id === r.attack.target);
+          if (p || b) tanks.showOrder({ ...(b ? ringOf(b) : { x: p.x, z: p.z }), ok: false });
         }
       }
     },
@@ -1713,7 +1712,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const result = orderDrone(match, side, o);
       cues.fire(result.ok ? (o.target != null ? 'attack' : 'move') : 'refused');
       if (o.target == null && Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: result.ok });
-      else if (o.target != null) { if (result.ok) tanks.showTarget(o.target); }
+      else if (o.target != null && result.ok) { const b = build.foes().find((k) => k.id === o.target); tanks.showTarget(o.target, b && ringOf(b)); }
       if (result.ok) wake();
       else this.strikes?.say('drone', droneRefusal(result.reason)); // beside the button (#378)
       return result;

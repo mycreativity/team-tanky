@@ -233,7 +233,7 @@ function match(root) {
     controlsIn(box, side);
     hintIn(box, 'move');
     const bars = createHealthBars(box);
-    bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'ok' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 },
+    bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'ok' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 }, { x: 550, y: 150, fill: 1, tone: 'ok', bar: false, progress: 0.5 },
       // issue #169: ranks 1, 2 and 3 at full health (chevrons only), rank 2 damaged (bar and chevrons)
       { x: 300, y: 230, fill: 1, tone: 'ok', rank: 1, bar: false }, { x: 350, y: 230, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 400, y: 230, fill: 1, tone: 'ok', rank: 3, bar: false }, { x: 450, y: 230, fill: 0.4, tone: 'low', rank: 2, bar: true }, { x: 600, y: 150, fill: 0.7, tone: 'ok', wide: true }]);
     const edge = createEdgeMarkers({ onTap() {}, parent: box });

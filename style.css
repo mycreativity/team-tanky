@@ -1149,7 +1149,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #health-bars .health-bar[data-rank="3"] .health-rank { height: 18px; }
 #health-bars .health-rank i { display: block; width: 100%; height: 100%; background: var(--accent); -webkit-mask: var(--chevron) top / 14px 6px repeat-y; mask: var(--chevron) top / 14px 6px repeat-y; }
 #health-bars .health-bar[data-bar="off"] { background: none; box-shadow: none; }
-#health-bars .health-bar[data-bar="off"] .health-fill { visibility: hidden; }
+#health-bars .health-bar[data-bar="off"] .health-fill, #health-bars .health-bar[data-bar="rise"] .health-fill { visibility: hidden; }
+#health-bars .health-bar[data-bar="rise"] .health-progress { top: 0; height: 100%; border-radius: var(--radius-bar); } /* a hall of the HQ that rises (#385): no health of its own, so its progress lies in the slot */
 /* The unit symbols (#260, src/ui/unit_symbols.js) in the help's list; over the units they are drawn in the canvas (src/render/symbol_view.js). */
 .unit-symbol-svg { display: block; }
 .unit-symbol-svg[data-side="0"] { color: var(--you); }

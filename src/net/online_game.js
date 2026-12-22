@@ -87,7 +87,7 @@ import { createDroneView } from '../render/drone_view.js';
 import { createDroneTally } from '../ui/strike_buttons.js';
 import { droneRefusal } from '../ui/help.js';
 import { buildingBar, unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
-import { createSelection, foesOf, partDisc } from '../input/selection.js';
+import { createSelection, foesOf, partDisc, ringOf } from '../input/selection.js';
 import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
 import { createSeatView, openingFocus } from '../render/view_yaw.js';
@@ -579,7 +579,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (o.ids?.length) msg.ids = o.ids.slice(0, MAX_IDS);
       const sent = client.send(msg);
       cues?.fire(sent ? (o.target != null ? 'attack' : 'move') : 'refused');
-      if (o.target == null) tanks.showOrder({ x: o.x, z: o.z, ok: sent }); else if (sent) tanks.showTarget(o.target);
+      if (o.target == null) { tanks.showOrder({ x: o.x, z: o.z, ok: sent }); return; }
+      const b = foesOf(structures, side).find((k) => k.id === o.target);
+      if (sent) tanks.showTarget(o.target, b && ringOf(b));
     },
     get side() { return side; },
     /** issue #109: [side 0, side 1] each seat's {name, avatar} or null (the latest welcome's), null before one. */
@@ -814,14 +816,13 @@ export function createOnline(level, stage, terrain, models, wear, {
           cues?.fire('attack'); hints?.event('attack');
           const aim = all.find((u) => u.id === r.attack.target), line = aim && tooCloseText(r.attack.ids, aim, all); // #346: a Viper, Beetle or Heron ordered at a target inside its minimum range
           if (line) hints?.event('tooClose', line);
-          const b = foes.find((k) => k.id === r.attack.target);
-          if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
+          tanks.showTarget(r.attack.target, aim?.building && ringOf(aim)); // round the whole base (#385)
         }
         else {
           cues?.fire('refused'); // not sent (connection lost): the red ring on the target, as for a move
           hints?.event('refused');
           const t = all.find((u) => u.id === r.attack.target);
-          if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
+          if (t) tanks.showOrder({ ...(t.building ? ringOf(t) : { x: t.x, z: t.z }), ok: false });
         }
       }
     },

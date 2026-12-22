@@ -61,6 +61,19 @@ export function partDisc(b, x, y, discOf) {
   return best;
 }
 
+/** The circle on the ground round building `b` of foesOf, of a base round all its parts: {x, z, r}, `margin` metres outside its corners (the ring of an attack on it, tank_view.js). */
+export function ringOf(b, margin = 1) {
+  const c = Math.cos(b.heading), n = Math.sin(b.heading);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity; // the box round the parts in the building's own frame (halls stand square to their HQ)
+  for (const p of b.parts) {
+    const dx = p.x - b.x, dz = p.z - b.z, u = dx * c + dz * n, v = dz * c - dx * n;
+    u0 = Math.min(u0, u - p.length / 2); u1 = Math.max(u1, u + p.length / 2);
+    v0 = Math.min(v0, v - p.width / 2); v1 = Math.max(v1, v + p.width / 2);
+  }
+  const u = (u0 + u1) / 2, v = (v0 + v1) / 2;
+  return { x: b.x + u * c - v * n, z: b.z + u * n + v * c, r: Math.hypot(u1 - u0, v1 - v0) / 2 + margin };
+}
+
 /**
  * @param {{hitRadiusPx?: number, doubleTapMs?: number}} [opts]
  */
