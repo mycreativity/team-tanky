@@ -128,7 +128,7 @@ import { LOD_DISTANCE, screenDistanceFor, farDistanceFor, kitModelNames, tankLod
 import { atlasFilesFor, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
-import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, makeGroundFarTexture, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
+import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, makeGroundFarTexture, loadBlastFilm, makeBlastFilmTexture, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
   formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP, PRESETS, zoomLimits,
@@ -175,6 +175,8 @@ import { orderDeploy } from './sim/artillery.js';
 import { createHealthBars, unitBarInto, hiddenTag, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { createUnitSymbols } from './ui/unit_symbols.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
+import { aftermathBusy, shownTime, stepAftermath, told } from './sim/aftermath.js';
+import { fallAfter } from './ui/battle_end.js';
 import { doorWanted } from './sim/doors.js';
 import { finishedOf } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
@@ -184,6 +186,7 @@ import { DRONE_MODEL, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
+import { SHAKE, createShake, felt, glideWidth, GLIDE } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -388,6 +391,23 @@ async function main() {
       console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
     }
   }
+  /** The film of the explosions (#355, render/blast_film.js): after the first frame too, as ASTC where the GPU has it, else the PNG; without it the particles of old. */
+  let filmAsked = false;
+  async function loadFilm() {
+    if (filmAsked) return;
+    filmAsked = true;
+    for (const astc of stage.renderer.extensions.has('WEBGL_compressed_texture_astc') ? [true, false] : [false]) {
+      try {
+        const film = await loadBlastFilm(astc), texture = makeBlastFilmTexture(film), t0 = performance.now();
+        if (astc) { const failed = verifyUpload(stage.renderer, [texture]); if (failed) { texture.dispose(); throw new Error(`ASTC refused: ${failed}`); } }
+        else stage.renderer.initTexture(texture);
+        play.combat.setFilm({ texture, meta: film.meta });
+        console.info(`film of the explosions ready (${astc ? 'ASTC' : 'PNG'}), uploaded in ${(performance.now() - t0).toFixed(1)} ms`);
+        requestRender();
+        return;
+      } catch (err) { console.warn(`no film of the explosions${astc ? ' as ASTC' : ''}: ${err.message || err}`); }
+    }
+  }
   /** The far bake's part of the debug panel's ground line (#213): its memory, and whether the current zoom draws it. */
   const farLine = () => {
     const f = terrain.farInfo();
@@ -519,7 +539,7 @@ async function main() {
     logCtx.now = performance.now() / 1000; logCtx.time = play.matchTime;
     logCtx.structures = play.structures ?? NO_STRUCTURES;
     let events = play.events;
-    if (logCtx.ended && events.length) { logEnd.length = 0; for (const e of events) if (e.type === 'destroyed' && e.kind === 'hq') logEnd.push(e); events = logEnd; }
+    if (logCtx.ended && events.length) { logEnd.length = 0; for (const e of events) if (e.type === 'destroyed' && e.kind === 'hq' && !e.after) logEnd.push(e); events = logEnd; }
     battleLog.update(events, logCtx, size);
   }
   function soundFrame(time) {
@@ -659,8 +679,25 @@ async function main() {
     });
     requestRender();
   }
+  // An HQ that goes up (render/hq_climax.js, #355): its blasts come out of base_view.js one by one. The camera glides there, unless a finger is on the screen; the
+  // ground shakes it for a moment; each blast is heard, and the big one felt in the hand. With reduced motion the camera stays where it is.
+  const shake = createShake(), shakeBy = { x: 0, y: 0 };
+  const calm = () => params.get('reduced') === '1' || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let shaking = false;
+  function climax(beats, now) {
+    const quiet = calm();
+    let go = null, near = Infinity;
+    for (const b of beats) {
+      const d = Math.hypot(b.hq.x - rig.focus.x, b.hq.z - rig.focus.z);
+      if (b.t === 0 && d < near) { near = d; go = b.hq; } // both at once: the nearer one
+      if (!quiet) shake.kick(now, (b.big ? SHAKE.big : SHAKE.small) * felt(b, rig.focus, rig.viewWidth));
+      audio.play(b.big ? 'hq_blast' : 'destroyed_building', b, b.big ? 1 : 0.6);
+      if (b.big && !document.hidden) haptics.buzz('long');
+    }
+    if (go && !quiet && !pointersDown.size) glideTo(go.x, go.z, glideWidth(rig.viewWidth), GLIDE.seconds);
+  }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
+  const continuous = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
@@ -754,6 +791,8 @@ async function main() {
       }
     }
     rig.update();
+    shaking = shake.at(time / 1000, shakeBy);
+    if (shaking) rig.nudge(shakeBy.x, shakeBy.y);
     terrain.update(rig.camera, rig.focus);
     props.update(rig.camera);
     detail.update(rig.camera);
@@ -763,6 +802,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     play?.symbols?.setViewWidth(rig.viewWidth); // #260: the symbols' fade (a no-op while the setting is off)
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (bases.beats.length) { climax(bases.beats, time / 1000); bases.beats.length = 0; }
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
@@ -777,6 +817,7 @@ async function main() {
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
     if (farWanted()) loadFar(); // likewise
+    if (play) loadFilm(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
       const info = stage.renderer.info.render;
@@ -1321,7 +1362,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   let driver = null;
   const newDriver = () => { driver = botMod ? botMod.createBotDriver(botMod.createBot(1 - side, { seed: (Math.random() * 2 ** 32) >>> 0, difficulty: params.get('difficulty') ?? undefined })) : null; };
   newDriver();
-  const stepBot = (m) => { driver?.step(m); stepMatch(m); };
+  const stepBot = (m) => { if (m.result) { stepAftermath(m); return; } driver?.step(m); stepMatch(m); }; // after the result the battle plays on for a few seconds (#355)
+  /** Nothing moves any more: the match is decided and the seconds after it are over. */
+  const atRest = () => !!match.result && !aftermathBusy(match);
   let clock = createClock(stepBot);
   let awake = false; // the match steps
   let lastAt = 0; // rAF time of the previous ticking frame; 0 while nothing ticks, so waking starts without a jump
@@ -1334,7 +1377,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
-  // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
+  // A duel steps until its result and the seconds after it; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
   // First-match hints (ui/hints.js): on while the duel runs; the model is fed once per frame.
   let hinting = false;
@@ -1360,6 +1403,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   /** The health bars over damaged tanks and buildings, at their screen positions. */
   function drawBars(camera, size) {
     if (!play.bars) return;
+    if (match.result) { play.bars.update(barItems, 0); return; } // decided: the picture is the explosion's
     let n = 0;
     build.barsInto((k) => { // placed buildings first, as online
       if (n >= BAR_MAX) return null;
@@ -1377,7 +1421,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       it.tag = hiddenTag(u, side, u.revealUntil > match.time); // issue #262: an own Viper set up and not revealed by a shot shows "Hidden", also at full health
       if (!unitBarInto(u, it) && !isAir(u.kind) && !it.tag) continue; // fill, tone and rank (issue #169) straight into the slot
       if (isAir(u.kind)) { it.fuel = fuelShare(u); it.fuelLow = !!u.low; it.bar = true; } // issue #265: a helicopter always shows its health and its fuel
-      if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
+      if (!isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = centreOf(u.id);
       if (!c) continue;
       _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;
@@ -1386,7 +1430,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       n++;
     }
     play.bars.update(barItems, n);
-    if (play.symbols?.live && !match.result) { _symCamera = camera; _symSize = size; play.symbols.draw(match.tanks, isSeen, symbolPlace); } // #260: the seen units only, also those without a bar
+    if (play.symbols?.live) { _symCamera = camera; _symSize = size; play.symbols.draw(match.tanks, isSeen, symbolPlace); } // #260: the seen units only, also those without a bar
   }
   let _symCamera = null, _symSize = null;
   /** The bar's screen point of unit `u` for the unit symbols (the same point the bar uses, so they share its place). */
@@ -1429,14 +1473,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     onEvents: null,
     get side() { return side; },
     get awake() { return awake; },
-    /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
-    get engineUnits() { return match.result ? null : shown; },
+    /** The live tanks for the engine sounds (the soundscape): null once nothing moves any more. */
+    get engineUnits() { return atRest() ? null : shown; },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
     get logSide() { return side; },
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined once it is gone). */
-    get matchTime() { return match.time; },
+    get matchTime() { return shownTime(match); },
     unitKind(id) { return match.tanks.find((t) => t.id === id)?.kind; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
@@ -1450,7 +1494,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || air.animating || drones.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
+    busy() { return awake || combat.filming || tanks.animating || air.animating || drones.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /**
@@ -1479,14 +1523,18 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         memory.update(match);
         for (const e of memory.fresh) play.events.push(e); // craters and soot made in the fog, seen now
         memory.settle();
+      } else {
+        memory.update(match); memory.settle(); // the tracks of what still drives
+        if (selection.count()) { selection.clear(); showSelection(); } // no orders any more
       }
+      const news = told(play.events); // without what happened after the result
       if (play.events.length) {
         combat.onEvents(play.events);
         tanks.onHits(play.events);
         bases.onEvents(play.events); // an HQ's shot snaps its launcher onto the target and kicks it
         structView.onEvents(play.events); // a turret's shot kicks its head (story 05)
         audio.onEvents(play.events, kindOf);
-        cues.onEvents(play.events, side);
+        cues.onEvents(news, side);
         if (play.onEvents) play.onEvents(play.events);
       }
       routeUnits.length = 0;
@@ -1509,19 +1557,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       bases.update(build.known, dt, doors, shown, yard); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
       bases.dress(combat); // the fall of an HQ (#255)
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
-      // step); none once there is a result (match.shells then stays frozen for good).
+      // step); none once nothing moves any more (match.shells then stays frozen for good).
+      const rest = atRest(), viewer = match.result ? null : side; // the fog is off after the result
       shellsSeen.length = 0;
-      if (!match.result) { const byId = tanksById(match); for (const sh of match.shells) if (shellVisibleTo(match, side, sh, byId)) shellsSeen.push(sh); } // none of a hidden shooter (#167)
+      if (!rest) { const byId = tanksById(match); for (const sh of match.shells) if (shellVisibleTo(match, viewer, sh, byId)) shellsSeen.push(sh); } // none of a hidden shooter (#167)
       tanksSeen.length = 0;
-      for (const t of match.tanks) if (seesTank(match, side, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
+      for (const t of match.tanks) if (seesTank(match, viewer, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
-      combat.update(match.result ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen, match.result ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
+      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
-        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
-        hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);
-        workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, build.known), build.known); // story 11: the Workshop left once an HQ fell
-        hudArgs.attacks = ownAttacks(play.events, side, build.known, alertInView); // #280
+        hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);
+        hudArgs.buildingHit = ownBuildingHit(news, side, build.known); hudArgs.news = workshopNews(news, side);
+        if (!(fallAfter(match.result) > 0)) workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, build.known), build.known); // story 11: the Workshop left once an HQ fell; an HQ that only falls after the result keeps its meter
+        hudArgs.attacks = ownAttacks(news, side, build.known, alertInView); // #280
         play.hud.update(hudArgs);
         if (play.hud.moments.fired) cues.fire('hq_hit');
       }
@@ -1543,7 +1592,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       if (play.powerHud) play.powerHud.update(match.result ? null : powerNow.read(match, side, match.time));
       hintFrame(time, view);
-      cues.clock(match.time, match.result, side); // the last minute, and the end phrase with the end card
+      cues.clock(shownTime(match), match.result, side); // the last minute, and the end phrase
       if (size) drawBars(camera, size);
       if (awake && !keepStepping(match, still)) awake = false;
       if (!awake && !spray.active && !combat.active) lastAt = 0;

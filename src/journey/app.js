@@ -271,7 +271,7 @@ function makeHost() {
     canvas: document.getElementById('view'), params, audio: audio(), // the one the first tap unlocked
     loading: battleLoading, connect: (opts) => link.connect(opts), // the battle over the hangar's socket: its room's messages only (link.js)
     onRestart: () => renew(false), onOutdated: () => renew(true),
-    onResult: () => after?.ended(), // J09 over the battle (#281)
+    onResult: (result) => after?.ended(result), // J09 over the battle (#281)
     toHangar: () => trip?.away(), // J08j: the connection stayed away for 60 s, or the button
     beforeReload: () => trip?.mark(), // another preset or quality in the battle's settings: straight back after the reload
   });

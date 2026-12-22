@@ -92,7 +92,7 @@ function page(port, storage = memory(), session = memory()) {
   };
   const p = { link, store, actions, router, room, host, storage, get scene() { return scene; }, get net() { return net; } };
   p.go = () => { // the hangar is up (app.js makes trip and flow then)
-    p.trip = createTrip({ store, link, host, ui, session, afterResultMs: 50, hornMs: 10 });
+    p.trip = createTrip({ store, link, host, ui, session, afterResultMs: () => 50, hornMs: 10 });
     p.flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', current: () => p.trip.battle?.id ?? null, toHangar: () => p.trip.done() });
   };
   p.close = () => { p.trip?.off(); p.flow?.stop(); link.close(); };

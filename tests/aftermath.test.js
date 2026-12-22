@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, stepMatch, drainEvents, orderMove, orderBuy } from '../src/sim/match.js';
-import { AFTERMATH, aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
+import { AFTERMATH, aftermathBusy, shownTime, stepAftermath, told } from '../src/sim/aftermath.js';
+import { encodeSnap } from '../src/net/protocol.js';
 import { unitAt } from '../src/sim/air_trial.js';
 import { damageStructure, hqOf } from '../src/sim/structures.js';
 import { keepStepping } from '../src/sim/stepping.js';
@@ -105,9 +106,30 @@ test('it tells of what is seen and heard only: no rank, no unit or building fini
   topple(m, 1);
   drainEvents(m);
   run(m, AFTERMATH.seconds);
-  const told = new Set(drainEvents(m).map((e) => e.type));
-  for (const type of ['rank', 'finished', 'built', 'queued', 'placed', 'halted', 'ended']) assert.equal(told.has(type), false, type);
-  assert.ok(told.has('destroyed') && told.has('exploded'));
+  const events = drainEvents(m), types = new Set(events.map((e) => e.type));
+  for (const type of ['rank', 'finished', 'built', 'queued', 'placed', 'halted', 'ended']) assert.equal(types.has(type), false, type);
+  assert.ok(types.has('destroyed') && types.has('exploded'));
+});
+
+test('what happens after the result says so, also over the wire: told() leaves it out; the match time to show stands still', () => {
+  const m = fight();
+  drainEvents(m);
+  topple(m, 1);
+  const deciding = m.events.slice(), at = m.time;
+  assert.ok(deciding.some((e) => e.type === 'ended') && deciding.every((e) => !e.after));
+  assert.equal(told(deciding), deciding, 'nothing to leave out: the same list');
+  assert.equal(shownTime(m), at);
+  run(m, 4);
+  const later = m.events.slice(deciding.length);
+  assert.ok(later.length > 3 && later.every((e) => e.after === true));
+  assert.deepEqual(told(m.events), deciding);
+  assert.equal(shownTime(m), at);
+  assert.ok(m.time > at + 3.9);
+  for (const side of [0, 1, null]) {
+    const sent = encodeSnap(m, later, 0, side).events;
+    assert.equal(sent.length, later.length, 'the fog is off: everybody gets everything');
+    assert.ok(sent.every((e) => e.after === true));
+  }
 });
 
 test('it ends by itself after AFTERMATH.seconds, and before a result there is none', () => {

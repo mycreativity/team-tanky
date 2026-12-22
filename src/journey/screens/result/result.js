@@ -1,11 +1,9 @@
 // The result (J09a victory, J09b defeat, J09c draw; #281): what happened, the numbers of both sides, and Continue to the rewards. A dialog,
-// so it also shows over the battle (.j-over): the battle stays in sight behind the card for 2 seconds, then the picture fades in (`wait`).
+// so it also shows over the battle (.j-over): the battle stays in sight behind the card for `wait` ms, then the picture fades in.
 // Its words and numbers come from model.js; the flow (flow.js) decides when it opens and what Continue leads to.
 
 import { h, plate, panel } from '../../ui/index.js';
 import { resultView } from './model.js';
-
-export const WAIT_MS = 2000; // the battle behind the card before the picture
 
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -39,7 +37,7 @@ export default {
       mount() {
         if (!params.wait) { el.classList.add('is-pictured'); return; }
         el.classList.toggle('is-calm', calm());
-        timer = setTimeout(() => { timer = 0; el.classList.add('is-pictured'); }, WAIT_MS);
+        timer = setTimeout(() => { timer = 0; el.classList.add('is-pictured'); }, params.wait);
       },
       back() { go(); return true; },
       unmount() { clearTimeout(timer); timer = 0; },

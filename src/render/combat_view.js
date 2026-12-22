@@ -36,8 +36,10 @@
 //     Both go through one ledger by position (combat_fx.js createCraterLedger), so events
 //     and snapshots may come in any order and each crater is stamped once.
 //   - A soot event stamps a soot mark (wear_map.js stampSoot) the same way: syncSoot(list) after
-//     every full state, its own ledger by position, reset() forgets it. The 'destroyed' effect of
-//     an HQ is the tank's at scale HQ_BLAST_SCALE.
+//     every full state, its own ledger by position, reset() forgets it.
+//   - A destroyed building's explosion is the tank's, BUILDING_BLAST times as big. An HQ's is a film (#355: blast_film.js, blast_film_view.js): base_view.js
+//     hands over its blasts one by one (blast), small ones along the building and then the one that takes it; until the film has loaded (setFilm) they are
+//     tanks' explosions too.
 //   - A destroyed unit (#294) leaves no wreck, only a scorch mark: the 'exploded' event stamps it (radius
 //     RULES.soot.factor x its kind's body radius, as the sim's match.scorch) through the soot ledger, and
 //     syncScorch(list) stamps a snapshot's `scorch` list ({x, z, r}), so a page that joins late draws the same marks.
@@ -49,7 +51,7 @@
 // debris, water and the unlit fireball; additive muzzle flash, hot core and glare) of fixed
 // size (FX_PRESET per preset: pool size and counts, a cap on a point's size on screen with
 // the bigger puffs faded, fewer and smaller puffs the closer a phone zooms in), one tracer mesh
-// of TRACER_MAX shells: at most three draw calls, each hidden while empty. No allocation per frame or
+// of TRACER_MAX shells and one of every film picture: at most four draw calls, each hidden while empty. No allocation per frame or
 // per shot after the first frame. Particle colours are unlit, dimmed where the bake says the
 // ground is in a hill's shadow, and the matte ones are hazed like the rest of the scene.
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
@@ -57,7 +59,9 @@
 
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
-import { applyHaze } from './stage.js';
+import { applyHaze, SUN_DIR } from './stage.js';
+import { hushFilms, playFilm, playWave } from './blast_film.js';
+import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
 import { sampleHeight } from '../world/level.js';
@@ -107,7 +111,15 @@ const COLORS = {
   stack: ['#7d7a75', '#a5a29c'], // a Tank Works' chimney
   spark: ['#ffd890', '#ff7a28'],
 };
-const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
+const BUILDING_BLAST = 2.5; // a destroyed building's explosion: the tank's, this much bigger
+// An HQ that goes up (hq_climax.js), from the film (blast_film.js). `small`, `big`: how each blast is played; the big one runs slowly, that is what makes it big.
+const CLIMAX = {
+  small: { rate: 1.05, life: 2.1, rise: 0.6 },
+  big: { rate: 0.62, life: 5.2, fade: 2.6, grow: 1.2, rise: 0.9, over: true },
+  hush: 0.25, // seconds in which the big one takes in the small ones that still burn
+  wave: 1.85, waveLife: 1.5, // how far across its ring of dust runs, times the film's size, and for how long
+  oldSize: 14, // without the film: the tank's blast of old, 1 for this size
+};
 /** The scorch mark's radius of a destroyed unit of `kind` (#294): as the sim's (combat.js explode: RULES.soot.factor x the kind's body radius). */
 export const scorchRadius = (kind) => RULES.soot.factor * (RULES[kind]?.bodyRadius ?? 3);
 const blastScale = (splash) => 1 + (splash ?? 0) / 4; // a splash shell's landing blast grows with its radius (1 for a plain shell)
@@ -239,7 +251,7 @@ void main() {
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
  * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
- *   reset(), readonly active: boolean}}
+ *   blast(beat), setFilm(sheet), reset(), readonly active: boolean, readonly filming: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
   const group = new THREE.Group();
@@ -259,6 +271,8 @@ export function createCombatView(stage, level, opts = {}) {
     },
   });
   group.add(wreckage.group);
+  const films = createBlastFilmView(SUN_DIR); // the explosions played from the film (#355); setFilm brings the sheet
+  group.add(films.mesh);
 
   // ---- Particles
   const colorsA = KINDS.map((k) => new THREE.Color(COLORS[k][0]));
@@ -540,8 +554,9 @@ export function createCombatView(stage, level, opts = {}) {
           wreckage.spawn(e); // 3 to 5 pieces of its model that sink away (#296)
           break;
         case 'destroyed': {
+          if (e.kind === 'hq') break; // its blasts come one by one from base_view.js (blast below)
           const y = groundAt(e.x, e.z);
-          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.kind === 'hq' || e.id >= STRUCTURE_ID ? HQ_BLAST_SCALE : 1); // a building's blast is the HQ's
+          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
           startPlume(fx, e.x, y, e.z, e.heading ?? 0);
           break;
         }
@@ -608,6 +623,7 @@ export function createCombatView(stage, level, opts = {}) {
     tMaterial.uniforms.uPxRatio.value = pxRatio;
     lastNow = now;
     wreckage.update(dt);
+    films.update(dt, camera);
     drawShells(shells, now, camera, beams);
     rocketTrail(shells, now, dt, camera);
 
@@ -676,11 +692,28 @@ export function createCombatView(stage, level, opts = {}) {
       if (s.blast) emitBlast(fx, 'destroyed', s.x, y + (s.lift ?? 1.6), s.z, y, Math.random, s.blast);
       lightNew();
     },
+    /** One blast of an HQ that goes up (hq_climax.js beatsDue): from the film, with clods, pieces and sparks; until the film is here with the particles of a tank's blast. */
+    blast(b) {
+      const ground = groundAt(b.x, b.z), y = ground + b.up;
+      markLanes();
+      if (films.ready) {
+        if (b.big) { hushFilms(films.pool, CLIMAX.hush); playWave(films.pool, b.x, ground, b.z, b.size * CLIMAX.wave, CLIMAX.waveLife); }
+        playFilm(films.pool, b.x, y, b.z, b.size, { ...CLIMAX[b.big ? 'big' : 'small'], turn: b.turn, flip: b.flip });
+        emitBlast(fx, b.big ? 'havoc' : 'breakup', b.x, y + b.size * 0.08, b.z, ground, Math.random, b.size / (b.big ? 26 : 13));
+      } else emitBlast(fx, 'destroyed', b.x, y + 1.6, b.z, ground, Math.random, b.size / CLIMAX.oldSize);
+      if (b.big) startPlume(fx, b.x, ground, b.z);
+      lightNew();
+    },
+    /** The film of the explosions has loaded: {texture, meta} (textures.js loadBlastFilm, makeBlastFilmTexture). */
+    setFilm(sheet) { films.setSheet(sheet); },
+    /** True while an explosion plays from the film: the page draws every frame for it. */
+    get filming() { return films.active; },
     /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
     setChimneys(list) { chimneys = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
+      films.reset();
       wreckage.reset();
       chimneys = [];
       smoking = 0;
@@ -695,6 +728,6 @@ export function createCombatView(stage, level, opts = {}) {
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a burnt-out spot smokes or a hurt tank smokes (the page keeps drawing). */
-    get active() { return smoking > 0 || wreckage.active || chimneys.length > 0 || fxActive(fx); },
+    get active() { return smoking > 0 || wreckage.active || chimneys.length > 0 || films.active || fxActive(fx); },
   };
 }

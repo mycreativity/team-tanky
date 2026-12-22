@@ -21,8 +21,8 @@
 //     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
 //     destroyed, tanks bought, hit rate; left out without them), and [Fight again] (calls
 //     onRematch); behind it the victory or the defeat picture (style.css #match-end[data-outcome]). The card appears
-//     END_DELAY_MS after the result when this page saw the match run, at once on a reconnect into an ended match (a timer, since frames stop once the smoke is gone), so it
-//     follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
+//     after the HQ has gone up (battle_end.js endTimes, #355; a draw on the clock: END_DELAY_MS) when this page saw the match run, at once on a reconnect into an ended
+//     match (a timer, since frames stop once the smoke is gone), so it follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
 //     the card appears (it fades in meanwhile), so a thumb still tapping orders when the
 //     result comes does not wipe the battlefield before anyone has read it.
 // The DOM is written only when a shown value changes, never every frame, and a frame
@@ -36,6 +36,7 @@ import { SIDE_COLOR } from './sides.js';
 import { createForceCount } from './force_count.js';
 import { createMoments, openingText, endStats, TEXTS } from './moments.js';
 import { icon } from './icons.js';
+import { endTimes, fallAfter } from './battle_end.js';
 import { cleanProfile, avatarUrl } from '../net/profile.js';
 
 const TIME_SLACK = 1e-6; // as result.js: the float sum of the steps may fall this short of matchTime
@@ -45,11 +46,6 @@ export const END_DELAY_MS = 1200; // the end card appears this long after the re
 
 export const LIVE_GAP_MS = 1500; // a longer gap since the last live frame is a reconnect or a frozen tab, not a match seen running
 
-/**
- * Ms until the end card shows: END_DELAY_MS (the last blast) when this page drew the match running
- * (no result) at most LIVE_GAP_MS before `now`, else 0: a result there on arrival, after a dropped
- * connection or after a tab that was frozen has no blast to wait for. `lastLiveAt` null: never seen live.
- */
 /**
  * The two slots' {name, avatar} (avatar a picture's URL or null) for the welcome's `players` ([side 0, side 1] {name, avatar}, issue
  * #109) seen by `side`: "You" and "Enemy" without them (the sandbox, before a welcome) or for a seat without a valid profile.
@@ -63,8 +59,14 @@ export function playerLabels(players, side) {
   return { you: slot(players?.[mine], TEXTS.stats.you), enemy: slot(players?.[1 - mine], TEXTS.stats.enemy) };
 }
 
-export function endCardDelay(lastLiveAt, now) {
-  return lastLiveAt !== null && Number.isFinite(lastLiveAt) && now - lastLiveAt < LIVE_GAP_MS ? END_DELAY_MS : 0;
+/**
+ * Ms until the end card for `result` shows: after the HQ that goes up (battle_end.js), or END_DELAY_MS (the last blast) when none does, when this page drew
+ * the match running (no result) at most LIVE_GAP_MS before `now`; else 0: a result there on arrival, after a dropped connection or after a tab that was frozen
+ * has no blast to wait for. `lastLiveAt` null: never seen live.
+ */
+export function endCardDelay(lastLiveAt, now, result = null) {
+  if (lastLiveAt === null || !Number.isFinite(lastLiveAt) || now - lastLiveAt >= LIVE_GAP_MS) return 0;
+  return fallAfter(result) === null ? END_DELAY_MS : endTimes(result).card;
 }
 
 /** Whether [Rematch] takes a tap at `now` (ms) for an end card shown at `shownAt` (ms; null: not shown). */
@@ -304,7 +306,7 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
           end.hidden = true;
         } else if (end.hidden && !endTimer) {
           // shown a moment after the result; armed REMATCH_ARM_MS after that (a side switch does not re-arm)
-          const delay = endCardDelay(lastLiveAt, frameAt);
+          const delay = endCardDelay(lastLiveAt, frameAt, result);
           if (delay === 0) { end.hidden = false; shownAt = performance.now(); } // a reconnect into an ended match: no blast to wait for
           else endTimer = setTimeout(() => { endTimer = 0; end.hidden = false; shownAt = performance.now(); }, delay);
         }

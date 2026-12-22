@@ -12,9 +12,9 @@
 // rotation.y = -heading). While it is built a clip plane rises from the floor to the roof with `built`; the scaffold and the
 // dust round it are structure_view.js's.
 //
-// A destroyed HQ is a ruin with a model of its own (#255: base_hq_ruin_lod1, _lod3 and their mask, loaded with the rest). One that falls in sight (ruin_fall.js:
-// its 'destroyed' event and the list together) goes inside a burst: the ruin appears in the blast and the standing HQ, leaning over the yard as its tower does,
-// comes down into it for HQ_FALL.drop seconds, with more explosions up to the one where the tower lands (BURSTS; dress() gives them to the combat view). Without
+// A destroyed HQ is a ruin with a model of its own (#255: base_hq_ruin_lod1, _lod3 and their mask, loaded with the rest). When it falls (ruin_fall.js: its
+// 'destroyed' event and the list together) small blasts run along it while it stands dark, and in the big one (hq_climax.js, #355) the ruin appears and the standing
+// HQ, leaning over the yard as its tower does, comes down into it. `beats` holds the blasts of the frame; dress() gives them to the combat view. Without
 // the ruin's model: the material's uChar is 1 (burnt), the building sinks RUIN_SINK metres and tilts
 // RUIN_TILT rad. Only a change of state touches anything (and redraws the cached sun map); the scorch on the ground is the soot map's.
 //
@@ -50,6 +50,7 @@ import { createTankMaterial } from './tank_view.js';
 import { applyHaze } from './stage.js';
 import { BUILDINGS, EMBLEMS_NAME, LOD3, hasRuin, matchModelNames, maskName, ruinMaskName, ruinName } from './model_files.js';
 import { FALL, createFalls } from './ruin_fall.js';
+import { BIG_AT, beatsDue } from './hq_climax.js';
 import { gantryAt, hqLook, RADAR_RATE } from './hq_look.js';
 import { flagSwing } from './power_look.js';
 
@@ -66,16 +67,9 @@ const LOD_HYSTERESIS = 0.05; // as tank_view.js
 const ROOF = 14.5; // metres from the floor to the top of the radar's mast: what the rising cut travels
 const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
 const RUIN_TILT = 0.04; // radians it leans
-export const HQ_FALL = { ...FALL, drop: 1.5 }; // ruin_fall.js FALL; the HQ comes down longer
+/** ruin_fall.js FALL for an HQ: it stands while the small blasts run, and is a ruin before the fire of the big one clears (hq_climax.js). */
+export const HQ_FALL = Object.freeze({ ...FALL, hold: BIG_AT, show: 0.12, drop: 0.9, patient: true });
 const FALL_LEAN = 0.5; // radians a falling HQ leans over its yard at the end
-// The bursts of its fall besides the first, over the whole building: when it is `at` (0..1) down, where (u, v in the footprint's frame), over what, the explosion's size
-// and height (combat_view.js collapse): dust up the tower, the tower's waist, the yard's crane, and where the tower lands.
-const BURSTS = [
-  { at: 0, u: -3.4, v: 5.2, length: 8, width: 8, height: 13 },
-  { at: 0.02, u: -2, v: 5.2, length: 6, width: 6, height: 11, blast: 0.9, lift: 6 },
-  { at: 0.16, u: -2.6, v: -4.8, length: 6, width: 6, height: 5, blast: 0.7, lift: 2 },
-  { at: 0.4, u: 2.8, v: -2.8, length: 9, width: 10, height: 6, blast: 1.1, lift: 1.6 },
-];
 const LAUNCHER_RATE = 6; // radians a second the turret turns
 const LAUNCHER_PITCH_RATE = 2.5; // and tips
 const IDLE_PITCH = 0.3; // rad the head rests at
@@ -98,7 +92,7 @@ export const baseMaskNames = () => [HQ_MASK, ...(hasRuin(HQ) ? [ruinMaskName(HQ)
  * @param {object} level the Level (heights, bake)
  * @param {Map<string, object|null>} models loadKitModel results by name (baseModelNames()), the mask textures (baseMaskNames(); null: plain paint) and the emblem atlas (EMBLEMS_NAME; none: a plain flag)
  * @param {object} [opts] `lod3`: model_files.js LOD3's shape, whether base_hq has a third level (only the tests give another)
- * @returns {{group: THREE.Group, setLod3Distances(mid, far): void, update(structures, dt?, doors?, tanks?, yard?): void, onEvents(events): void, dress(combat): void, reset(): void, animating: boolean, dispose(): void}}
+ * @returns {{group: THREE.Group, beats: object[], setLod3Distances(mid, far): void, update(structures, dt?, doors?, tanks?, yard?): void, onEvents(events): void, dress(combat): void, reset(): void, animating: boolean, dispose(): void}}
  */
 export function createBaseView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
@@ -108,12 +102,12 @@ export function createBaseView(stage, level, models, opts = {}) {
   const bases = names.map((n) => part(n, 'base')?.geometry);
   if (!bases.every(Boolean)) {
     console.warn('bases: model base_hq is not available; the HQs are not drawn');
-    return { group, setLod3Distances() {}, update() {}, onEvents() {}, dress() {}, reset() {}, animating: false, dispose() {} };
+    return { group, beats: [], setLod3Distances() {}, update() {}, onEvents() {}, dress() {}, reset() {}, animating: false, dispose() {} };
   }
   let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // the switches with an lod3 (setLod3Distances); with two levels far is LOD_DISTANCE
   const mask = models.get(HQ_MASK) ?? null;
   const ruinParts = RUIN_NAMES.map((n) => part(n, 'base')?.geometry), ruinHere = ruinParts.length > 0 && ruinParts.every(Boolean);
-  const falls = createFalls(HQ_FALL), bursts = [];
+  const falls = createFalls(HQ_FALL), beats = [];
   const shadows = stage.shadows !== 'off';
   /** The launcher of one LOD level: the yaw part at its pivot, the head at the trunnion relative to it (model frame); null parts are left out. */
   const launcherOf = (name) => {
@@ -216,7 +210,7 @@ export function createBaseView(stage, level, models, opts = {}) {
     });
     for (const name of SHUT_DOORS) { const leaf = part(names[0], name); if (leaf) doors.push({ mesh: fixed(leaf, `door ${s.side} ${name}`), panel: null, open: 0, wantOpen: 0, shut: true }); }
     group.add(own);
-    return { site: s, own, lod, material, materials, plane, casters, y, look: '', settled: false, unmove: stage.addMover(lod), pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors, movers, unyard: [], workT: 0, ruin: null, burst: BURSTS.length };
+    return { site: s, own, lod, material, materials, plane, casters, y, look: '', settled: false, unmove: stage.addMover(lod), pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors, movers, unyard: [], workT: 0, ruin: null, fell: -1 };
   }
 
   function drop(b) {
@@ -261,21 +255,21 @@ export function createBaseView(stage, level, models, opts = {}) {
 
   /** An HQ that is a ruin with its own model: `f` ruin_fall.js's state now. */
   function fall(b, s, f) {
-    if (b.look !== 'fallen') { // once: dark, shut off
+    if (b.look !== 'fallen') { // once: dark
       b.look = 'fallen';
+      b.fell = -1; // seconds of its climax played so far
       b.plane.constant = b.y + (s.built >= 1 ? 100 : ROOF * Math.max(0.02, s.built)); // one that was still rising falls as far as it was
-      for (const d of b.doors) { d.mesh.visible = false; if (d.panel) d.panel.visible = false; }
       for (const m of b.movers.lights) m.visible = false;
       if (!f.standing) for (const m of b.movers.flag) m.visible = false;
     }
-    const up = s.built >= 1 ? ROOF : ROOF * Math.max(0.15, s.built); // a half-built one bursts no higher than it stood
-    if (f.burst) { bursts.push({ ...s, height: up }); b.burst = 0; }
     if (f.falling) moving = true;
-    if (f.sink > 0 && f.standing && b.settled) { unsettle(b); b.unmove ??= stage.addMover(b.lod); } // it comes down, its shadow with it
-    while (b.burst < BURSTS.length && (f.sink >= BURSTS[b.burst].at || !f.standing)) {
-      const p = BURSTS[b.burst++], c = Math.cos(s.heading), n = Math.sin(s.heading);
-      bursts.push({ ...p, height: Math.min(p.height, up), lift: p.lift && Math.min(p.lift, up * 0.6), x: s.x + p.u * c - p.v * n, z: s.z + p.u * n + p.v * c, heading: s.heading });
+    if (f.age >= 0 || (b.fell >= 0 && b.fell < BIG_AT)) { // the last: a stalled frame jumped over the big one
+      const to = f.age >= 0 ? f.age : Infinity;
+      beatsDue(s, b.fell, to, s.built, beats);
+      b.fell = to;
     }
+    if (f.sink > 0 || !f.standing) for (const d of b.doors) { d.mesh.visible = false; if (d.panel) d.panel.visible = false; } // shut until the big one takes them
+    if (f.sink > 0 && f.standing && b.settled) { unsettle(b); b.unmove ??= stage.addMover(b.lod); } // it comes down, its shadow with it
     if (f.standing) {
       b.lod.position.y = b.y - ROOF * f.sink;
       b.lod.rotation.z = -FALL_LEAN * f.sink;
@@ -376,7 +370,7 @@ export function createBaseView(stage, level, models, opts = {}) {
      */
     update(structures, dt = 0, doors = null, tanks = null, yard = null) {
       moving = false;
-      bursts.length = 0;
+      beats.length = 0;
       clock += dt;
       for (const s of structures) {
         if (s.kind !== 'hq') continue;
@@ -411,8 +405,10 @@ export function createBaseView(stage, level, models, opts = {}) {
         b.recoil = 1;
       }
     },
-    /** The dust of an HQ that falls this frame, after update(): to the combat view. */
-    dress(combat) { for (const s of bursts) combat.collapse(s); },
+    /** The blasts of the HQs that go up, this frame's (hq_climax.js beatsDue; main.js: the camera and the sounds). */
+    beats,
+    /** The same, after update(): to the combat view. */
+    dress(combat) { for (const b of beats) combat.blast(b); },
     /** Empties everything (a new match: ids repeat). */
     reset() {
       falls.reset();

@@ -1,12 +1,14 @@
 // The way from the hangar into a battle and back (#279, src/journey/trip.js), with a made-up link, battle and screens on a clock of its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrip, AFTER_RESULT_MS, LOST_MS, HORN_MS, QUEUE_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
+import { endTimes } from '../src/ui/battle_end.js';
+import { createTrip, LOST_MS, HORN_MS, QUEUE_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE } from '../src/journey/debug/states.js';
 import { view as versusView, COMPUTER } from '../src/journey/screens/versus/model.js';
 
+const WON = { id: 'b1', outcome: 'win', reason: 'buildings' }, AFTER = endTimes(WON).leave; // their HQ went up
 const ME = { name: 'Marten', rank: 1, sticker: 'anchor', camo: 'woodland' }, FOE = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert' };
 const found = (id = 'b1') => ({ battle: id, level: 'valley_01', side: 0, me: ME, foe: FOE });
 const tick = () => new Promise((r) => setImmediate(r));
@@ -79,10 +81,10 @@ test('a whole battle: J06, the horn, J07 while the level loads, ready, the count
   assert.ok(w.log.includes('enter'));
   assert.equal(w.trip.phase, 'battle');
   assert.equal(w.store.get().battle.phase, 'running');
-  w.link.say('result', { id: 'b1', outcome: 'win' });
+  w.link.say('result', WON);
   w.link.battle = null;
   assert.equal(w.store.get().battle, null);
-  w.pass(AFTER_RESULT_MS - 1);
+  w.pass(AFTER - 1);
   assert.ok(!w.log.includes('park'));
   w.pass(1);
   assert.deepEqual(w.log.slice(-2), ['park', 'home']);
@@ -104,8 +106,8 @@ test('Fight the AI (#283): no J06 and no horn, search.start asks for the compute
   w.finishLoad(); await tick();
   w.link.say('room', { state: 'playing' });
   assert.equal(w.trip.phase, 'battle');
-  w.link.say('result', { id: 'b1', outcome: 'win' });
-  w.pass(AFTER_RESULT_MS);
+  w.link.say('result', WON);
+  w.pass(AFTER);
   assert.equal(w.trip.phase, 'hangar');
   w.trip.search();
   assert.deepEqual(w.link.asked.at(-1), { do: 'search.start', args: { vs: 'any' } });
@@ -422,6 +424,40 @@ test('J06 and the hangar know no J08j of their own (the strip says it there)', (
   assert.equal(w.trip.phase, 'searching', 'away() is only for J07 and the battle');
 });
 
+test('#355: the battle stays while the HQ goes up: until the record comes any HQ may be going up; a draw on the clock goes sooner, counted from the end', async () => {
+  const start = async () => {
+    const w = setup({ built: true });
+    w.trip.search();
+    w.link.say('found', found());
+    w.link.battle = 'b1';
+    w.pass(HORN_MS); await tick();
+    w.link.say('room', { state: 'playing' });
+    assert.equal(w.trip.phase, 'battle');
+    w.link.say('room', { state: 'ended' }); // the room says it first
+    return w;
+  };
+  const draw = { id: 'b1', outcome: 'draw', reason: 'time' }, left = { id: 'b1', outcome: 'win', reason: 'left' };
+  for (const r of [WON, draw, left]) {
+    const w = await start();
+    w.pass(400);
+    assert.equal(w.trip.phase, 'over');
+    w.link.say('result', r);
+    w.pass(endTimes(r).leave - 401);
+    assert.equal(w.trip.phase, 'over', r.reason);
+    w.pass(1);
+    assert.equal(w.trip.phase, 'hangar', r.reason);
+  }
+  const slow = await start(); // the record comes later than a draw would have stayed
+  slow.pass(5000);
+  assert.equal(slow.trip.phase, 'over');
+  slow.link.say('result', draw);
+  slow.pass(0);
+  assert.equal(slow.trip.phase, 'hangar');
+  const none = await start(); // it never comes
+  none.pass(AFTER);
+  assert.equal(none.trip.phase, 'hangar');
+});
+
 test('the result\'s Continue (#281): done() goes to the hangar at once, the end timer is cleared; outside the end it does nothing', async () => {
   const w = setup({ built: true });
   w.trip.done();
@@ -436,14 +472,14 @@ test('the result\'s Continue (#281): done() goes to the hangar at once, the end 
   assert.equal(w.trip.phase, 'battle');
   w.trip.done();
   assert.equal(w.trip.phase, 'battle', 'in the battle: nothing');
-  w.link.say('result', { id: 'b1', outcome: 'win' });
+  w.link.say('result', WON);
   w.link.battle = null;
   w.pass(1000);
   w.trip.done();
   assert.deepEqual(w.log.slice(-2), ['park', 'home']);
   assert.equal(w.trip.phase, 'hangar');
   const homes = w.log.filter((l) => l === 'home').length;
-  w.pass(AFTER_RESULT_MS);
+  w.pass(AFTER);
   assert.equal(w.log.filter((l) => l === 'home').length, homes, 'the end timer does not go home a second time');
 });
 

@@ -7,6 +7,7 @@ import { resultView, lineOf, rewardsView, stepsOf, rankView, unitsView, looksVie
 import { createResultFlow, SEEN_KEY } from '../src/journey/screens/result/flow.js';
 import { createStore } from '../src/journey/store.js';
 import { STICKERS } from '../src/journey/data/looks.js';
+import { PLAIN, endTimes } from '../src/ui/battle_end.js';
 import { STATES } from '../src/journey/debug/states.js';
 
 const POINTS = [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000];
@@ -155,9 +156,10 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online', 
     async home() { stack = ['hangar']; changed(); },
   };
   const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); } };
-  let clock = 1000, waiting = null;
-  const flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn) => { waiting = fn; } });
-  return { store, router, flow, seen, opened, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; const fn = waiting; waiting = null; fn?.(); } };
+  let clock = 1000;
+  const timers = [];
+  const flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn, ms) => { timers.push({ fn, at: clock + ms }); } });
+  return { store, router, flow, seen, opened, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
 }
 const tick = async () => { for (let i = 0; i < 10; i++) await null; };
 const memoryStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -184,23 +186,46 @@ test('the flow: a result from the welcome shows at the next start, J09 then J10,
   assert.deepEqual(b.seen, [r.id]);
 });
 
-test('the flow: after the battle J09 opens over it at once; taken away, it comes back where it was', async () => {
-  const r = { ...R('loss', 'time'), rewards: REWARDS() };
-  const a = rig({ scene: 'battle' });
-  a.flow.ended();
-  a.store.set({ results: [r] });
+test('the flow: after the battle J09 opens over it once the HQ has gone up; taken away, it comes back where it was', async () => {
+  const r = { ...R('loss', 'time'), rewards: REWARDS() }, times = endTimes(r);
+  const a = rig({ scene: 'battle', current: r.id });
+  a.store.set({ results: [r] }); // the server's push, a moment before the page draws the end
   await tick();
-  assert.deepEqual(a.opened, [], 'not before the battle has taken its guard out of the history');
-  a.later(300);
+  a.later(100);
+  a.flow.ended({ winner: 1, reason: 'damage' }); // the page draws it
+  a.later(times.card - 1);
+  await tick();
+  assert.deepEqual(a.opened, [], 'not while the HQ goes up');
+  a.later(1);
   await tick();
   assert.equal(a.opened[0][0], 'result');
-  assert.equal(a.opened[0][1].wait, true, 'the battle in sight for 2 s');
+  assert.equal(a.opened[0][1].wait, times.picture - times.card, 'the battle in sight behind the card');
   a.setScene('hangar');
   a.wipe(); // the trip goes home (#279: router.home())
   await tick();
   assert.equal(a.opened.length, 2);
   assert.equal(a.opened[1][0], 'result');
-  assert.equal(a.opened[1][1].wait, false, 'the picture at once');
+  assert.equal(a.opened[1][1].wait, 0, 'the picture at once');
+});
+
+test('the flow: a push that comes late does not hold J09 back again; the hangar in sight meanwhile shows it there', async () => {
+  const r = { ...R('win', 'buildings'), rewards: REWARDS() }, times = endTimes(r);
+  const a = rig({ scene: 'battle', current: r.id });
+  a.flow.ended({ winner: 0, reason: 'base' });
+  a.later(times.card - 500);
+  a.store.set({ results: [r] });
+  await tick();
+  assert.deepEqual(a.opened, []);
+  a.later(500);
+  await tick();
+  assert.deepEqual(a.opened.map(([route]) => route), ['result'], 'counted from the end of the battle, not from the push');
+  const b = rig({ scene: 'battle', current: r.id });
+  b.flow.ended({ winner: 0, reason: 'base' });
+  b.store.set({ results: [r] });
+  b.setScene('hangar'); // the player left the battle while the HQ went up
+  b.flow.check();
+  await tick();
+  assert.deepEqual(b.opened.map(([route, p]) => [route, p.wait]), [['result', 0]]);
 });
 
 test('the flow: the server going down ends the battle with a push and no last state: J09 (a draw, reason server) over the battle all the same (#283)', async () => {
@@ -208,15 +233,18 @@ test('the flow: the server going down ends the battle with a push and no last st
   const a = rig({ scene: 'battle', current: r.id, conn: 'maintenance' });
   a.store.set({ results: [{ ...R('win', 'time'), id: 'older' }] }); // an older one from a welcome: not this battle's end, not over the battle
   await tick();
-  a.later(300);
+  a.later(PLAIN.card);
   await tick();
   assert.deepEqual(a.opened, []);
   a.store.set({ results: [...a.store.get().results, r] });
   await tick();
-  a.later(300);
+  a.later(PLAIN.card - 1);
+  await tick();
+  assert.deepEqual(a.opened, [], 'not before the battle has taken its guard out of the history');
+  a.later(1);
   await tick();
   assert.equal(a.opened.length, 1);
-  assert.deepEqual([a.opened[0][0], a.opened[0][1].id, a.opened[0][1].wait], ['result', r.id, true], 'this battle\'s result first, with the battle in sight');
+  assert.deepEqual([a.opened[0][0], a.opened[0][1].id, a.opened[0][1].wait], ['result', r.id, 2000], 'this battle\'s result first, with the battle in sight');
 });
 
 test('the flow: a result without rewards shows J09 alone', async () => {
@@ -393,7 +421,7 @@ test('opened and closed 20 times, the count running and J09 waiting for its pict
     let subs = 0; const on = store.on.bind(store); store.on = (p, f) => { subs++; const off = on(p, f); return () => { subs--; off(); }; };
     globalThis.setTimeout = (fn, ms) => { const id = realSet(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
     globalThis.clearTimeout = (id) => { timers.delete(id); realClear(id); };
-    const j = result.create({ store, params: { id: s.over.params.id, wait: true }, close() {} });
+    const j = result.create({ store, params: { id: s.over.params.id, wait: 2000 }, close() {} });
     j.mount();
     j.unmount();
     globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;

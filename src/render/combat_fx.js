@@ -468,6 +468,10 @@ export const BLASTS = {
     ['dust', 14, 1.7, 11, 0.6, -1.0], ['smoke', 12, 1.6, 3, 2, 1],
     ['flame', 9, 1.7, 3.5, 4, 0.2], ['spark', 30, 1, 9, 15, 0.3],
   ],
+  // What an HQ throws round the fire of the film (#355; combat_view.js blast): the small blasts along its walls, and the one that takes it. No soft smoke: the film
+  // has the fire and the smoke, and a phone pays for every soft disc on top of it.
+  breakup: [['metal', 8, 0.9, 6, 9, 0], ['dirt', 6, 0.9, 6, 8, 0], ['spark', 12, 1, 8, 10, 0]],
+  havoc: [['metal', 34, 1.1, 11, 12, 0.2], ['dirt', 26, 1.2, 12, 11, 0], ['earth', 12, 1.5, 7, 9, -0.4], ['spark', 44, 1.2, 14, 13, 0.4], ['dust', 12, 1.8, 15, 0.6, -0.8]],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
   // A Mantis rocket meets a shell in the air (issue #246): a hit bursts both (a flash, a fireball, fragments falling, a black puff that hangs);
   // a miss is the rocket's own small burst beside it. No earth, no dust: nothing touches the ground.
