@@ -149,6 +149,7 @@ import { createLeaveRow } from './ui/leave_match.js';
 import { createLostConnection } from './ui/lost_connection.js';
 import { warmSteel } from './ui/steel.js';
 import { createBattleBack } from './ui/battle_back.js';
+import { pageHistory } from './platform/page_history.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
@@ -1061,7 +1062,7 @@ async function main() {
   // Back, the browser's back and Escape in a battle open the question of J08i; again, or Stay, closes it (ui/battle_back.js).
   const inBattle = () => !!leaveApi && !host?.parked && (sandbox || (play.seated && !play.away && play.lobbyState === 'playing'));
   const back = leaveApi ? createBattleBack({
-    history, win: window, doc: document, running: inBattle, asking: () => leaveApi.isAsking(), ask: () => leaveApi.ask(), stay: () => leaveApi.stay(),
+    history: pageHistory(), doc: document, running: inBattle, asking: () => leaveApi.isAsking(), ask: () => leaveApi.ask(), stay: () => leaveApi.stay(),
     blocked: () => sheet.isOpen() || howToPlay.isOpen(), modal: () => !!lostApi?.visible,
   }) : null;
   if (sandbox) back?.sync(); // the sandbox and ?vsbot battle runs from the start: back opens the question there too
