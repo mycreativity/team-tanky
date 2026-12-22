@@ -186,3 +186,22 @@ test('two Geckos take different drones; a volley of four strikes gets past one G
   const arena = { level: fixtureLevel(), x: 240, z: 141 }, killed = (n) => droneFight(arena, DRONE_CASES.find((c) => c.name.includes(n)), 1).destroyed;
   assert.deepEqual([killed('1 Gecko,'), killed('2 Geckos,')], [true, false]);
 });
+
+test('online: a page is told of a beam on a drone and draws it to that drone, and draws none once the drone is down', async () => {
+  const { encodeFull } = await import('../src/net/protocol.js');
+  const { createOnlineView } = await import('../src/net/online_view.js');
+  const { beamsInto } = await import('../src/render/beam_look.js');
+  const { m, g } = field();
+  m.drones = [{ id: 900, side: 1, truck: 1, mode: 'watch', target: null, phase: 'hover', x: 110, y: 18, z: 100, heading: 0, downed: false }];
+  const v = createOnlineView(), wire = (x) => JSON.parse(JSON.stringify(x));
+  v.applyFull(wire(encodeFull(m, 0)), 100);
+  const beams = (now) => { const f = v.frame(now); return beamsInto(f.units, f.structures, () => 0, [], f.drones); };
+  let now = 100;
+  const run = (steps) => { for (let i = 0; i < steps; i++) { stepBeam(m, g, droneInReach(m, g), [], true); m.time += SIM_DT; now += SIM_DT; v.applySnap(wire(encodeSnap(m, [], 0, 0)), now); } };
+  run(10);
+  const [b] = beams(now);
+  assert.deepEqual([b.id, b.tx, b.ty, b.tz], [g.id, 110, 18, 100]);
+  run(60);
+  assert.equal(m.drones.length, 0);
+  assert.equal(beams(now + 1).length, 0);
+});
