@@ -207,22 +207,25 @@ test('plantCap: so many Plants standing or rising at a time; a fallen one makes 
   });
 });
 
-test('the whole plan the way /admin publishes it: the values pass, both sides have both extensions at 0:00 and only their own player is told, a turret works without a Plant', () => {
-  const diff = { build: { firstExtension: 3 }, power: { use: 0 }, structure: { plant: { income: 1000 } }, plantCap: 1 };
+test('the whole plan the way /admin publishes it: the values pass, both sides have both extensions and a Plant at 0:00 and only their own player is told, a turret works by itself', () => {
+  const diff = { startMoney: 100000, build: { firstExtension: 3, startPlant: 1 }, power: { use: 0 }, structure: { plant: { income: 1000, hp: 1000 } }, plantCap: 1 };
   assert.deepEqual(validateDiff(diff, structuredClone(RULES)), { diff });
-  withRules({ 'build.firstExtension': 3, 'power.use': 0, 'structure.plant.income': 1000, plantCap: 1 }, () => {
-    const m = duel();
-    for (const side of [0, 1]) assert.deepEqual(mine(m, side).map((s) => [s.kind, s.built]), EXTENSIONS.map((k) => [k, 1]));
-    assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
-    const sent = encodeFull(m, 0).structures.map(decodeStructure).filter((s) => isExtension(s.kind));
-    assert.deepEqual(sent.map((s) => [s.side, s.kind]), EXTENSIONS.map((k) => [0, k]), 'nothing of the enemy\'s from the fog');
-    assert.equal(orderBuy(m, 0, 'light').ok, true);
+  withRules({ startMoney: 100000, 'build.firstExtension': 3, 'build.startPlant': 1, 'power.use': 0, 'structure.plant.income': 1000, 'structure.plant.hp': 1000, plantCap: 1 }, () => {
+    const m = duel(), standing = [...EXTENSIONS, 'plant'];
+    for (const side of [0, 1]) assert.deepEqual(m.structures.filter((s) => s.side === side && s.kind !== 'hq').map((s) => [s.kind, s.built]), standing.map((k) => [k, 1]));
+    assert.equal(mine(m, 0, 'plant')[0].hp, 1000);
+    assert.deepEqual(m.money, [100000, 100000]);
+    const sent = encodeFull(m, 0).structures.map(decodeStructure).filter((s) => s.kind !== 'hq');
+    assert.deepEqual(sent.map((s) => [s.side, s.kind]), standing.map((k) => [0, k]), 'nothing of the enemy\'s from the fog');
+    assert.equal(orderBuy(m, 0, 'light').ok, true, 'a unit from the first money');
+    m.money[0] = RULES.cost.lynx + RULES.structure.gunTurret.cost;
     assert.equal(orderBuy(m, 0, 'lynx').ok, true, 'from both at once');
-    m.money[0] = RULES.structure.gunTurret.cost;
     assert.equal(place(m, 0, 'gunTurret').ok, true);
     steps(m, RULES.structure.gunTurret.buildTime + 1);
     const [turret] = mine(m, 0, 'gunTurret');
     assert.deepEqual([turret.built, turret.powered], [1, true]);
-    assert.ok(mine(m, 0).every((s) => s.powered), 'and nothing stopped for it');
+    fell(m, mine(m, 0, 'plant')[0]);
+    steps(m, 1);
+    assert.ok(turret.powered && mine(m, 0).every((s) => s.powered), 'nothing stops without the Plant either');
   });
 });

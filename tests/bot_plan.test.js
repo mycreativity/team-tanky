@@ -106,6 +106,10 @@ test('where a Plant pays the computer builds one for its money at once, after it
       const both = opening(null, 30);
       assert.ok(when(both, 'plant') < 4 && both.filter(([k, t]) => k !== 'plant' && t < 10).length >= 2, `with both extensions there: the Plant and two units (${JSON.stringify(both.slice(0, 4))})`);
     });
+    withBuild({ firstExtension: 3, startPlant: 1 }, () => {
+      const list = opening(null, 60);
+      assert.ok(when(list, 'plant') === null && list[0][1] < 4, `one that stands from 0:00: units only (${JSON.stringify(list.slice(0, 3))})`);
+    });
     const none = opening({ plant: 'never' }, 150);
     assert.equal(when(none, 'plant'), null);
     // A side with all it needs and money for a Plant: with a Jackal of the enemy before its HQ it buys none, without it does.
