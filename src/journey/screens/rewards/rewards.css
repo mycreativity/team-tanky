@@ -8,6 +8,9 @@
 
 .rewards { position: absolute; inset: 0; }
 .rw-backdrop { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); } /* as the sheets' */
+/* A tap beside the panel is a tap on the backdrop: the boxes that hold the panel and the plate cover the screen, so they let it through (#382). */
+.rewards .j-safe { pointer-events: none; }
+.rw-panel, .rw-pane { pointer-events: auto; }
 .rw-close { position: absolute; top: 4px; right: 6px; width: 44px; height: 44px; background-size: contain; }
 .rw-close .j-icon svg { width: 20px; height: 20px; }
 /* J10a and J10b */
@@ -35,9 +38,6 @@
 .rw-buttons .plate-label { font-size: 21px; letter-spacing: 0.04em; }
 .rw-buttons .plate-face { gap: 12px; padding-top: 2px; }
 .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"]) .rw-count { display: none; }
-.rw-earned .rw-buttons .plate-yellow { width: 231px; }
-.rw-buttons .plate.is-off .plate-art { filter: grayscale(0.85) brightness(0.62); }
-.rw-buttons .plate.is-off .plate-face { color: var(--j-dim); text-shadow: var(--j-words-steel); }
 
 /* J10c and J10d */
 .rewards .rw-pane { inset: 0; }

@@ -1,7 +1,9 @@
-// The rewards dialog's taps (#281, #305, #382): the count runs; Into battle while it runs skips to its end, the next tap goes on, and
-// when the buttons work it starts a battle; the cross and Back close it. A small stand-in for the DOM, as journey_screens_leak.test.js.
+// The rewards dialog's taps (#281, #305, #382): it has no button of its own, the hangar's Into battle is behind it; the cross and Back close
+// it at once, a tap beside the panel skips the count and then closes it; what is new (J10c, J10d) always comes first. A small stand-in for
+// the DOM, as journey_screens_leak.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.listeners = new Map(); this.style = {}; this.dataset = {}; this.hidden = false; this._cls = new Set(); this.textContent = ''; this.innerHTML = ''; }
@@ -27,51 +29,66 @@ const { createStore } = await import('../src/journey/store.js');
 const { STATES } = await import('../src/journey/debug/states.js');
 const { default: rewards, NEXT_MS } = await import('../src/journey/screens/rewards/rewards.js');
 
-function open(t) {
+function open(t, code = 'J10a-count') {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const calls = [], { state, over } = STATES['J10a-count'];
+  const calls = [], { state, over } = STATES[code];
   const flow = { memo: () => ({ step: null, counted: false }), finish: () => calls.push('seen') };
-  const screen = rewards.create({ store: createStore({ initial: state }), router: {}, stage: null, close: () => calls.push('closed'), battle: () => calls.push('battle'), params: { ...over.params, flow } });
+  const router = { open: async (route) => { calls.push(route); return true; } };
+  const screen = rewards.create({ store: createStore({ initial: state }), router, stage: null, close: () => calls.push('closed'), params: { ...over.params, step: 'count', flow } });
   screen.mount();
   const one = (cls) => all(screen.el, cls)[0];
-  const into = all(screen.el, 'plate').find((p) => p._cls.has('plate-yellow'));
-  return { screen, calls, into, cross: one('rw-close'), number: () => one('parts-number').textContent, lines: () => all(screen.el, 'rw-line').filter((l) => l._cls.has('is-in')).length, one };
+  const button = (label) => all(screen.el, 'plate').find((p) => all(p, 'plate-label').some((l) => l.textContent === label || l.children.includes(label)));
+  return { screen, calls, button, cross: one('rw-close'), beside: one('rw-backdrop'), number: () => one('parts-number').textContent, lines: () => all(screen.el, 'rw-line').filter((l) => l._cls.has('is-in')).length, one };
 }
 
-test('a tap on Into battle while the count runs skips to its end, the next goes on, then it starts a battle', (t) => {
+test('the rewards have no button of their own; a tap beside the panel skips the count, the next one closes them', (t) => {
   const r = open(t);
   assert.equal(r.screen.step, 'count');
   assert.equal(r.lines(), 0);
-  r.into.click();
+  assert.deepEqual(all(r.screen.el, 'plate').map((p) => p.className), [], 'Into battle is the hangar\'s, behind the backdrop');
+  r.beside.click();
   assert.equal(r.lines(), 3, 'every line at once');
   assert.equal(r.number().replace(/\s/g, ' '), '1 364', 'the plate on the total');
-  assert.deepEqual(r.calls, [], 'the grey button starts nothing yet');
-  r.into.click();
-  assert.equal(r.screen.step, 'done', 'the next tap does not wait');
-  r.into.click();
-  assert.deepEqual(r.calls, ['seen', 'closed', 'battle']);
+  assert.deepEqual(r.calls, [], 'the first tap only skips the count: it may be the second half of a double tap on Continue');
+  t.mock.timers.tick(10 * NEXT_MS);
+  assert.deepEqual(r.calls, [], 'nothing closes by itself');
+  r.beside.click();
+  assert.deepEqual(r.calls, ['seen', 'closed']);
 });
 
-test('left alone after a skipped count, the buttons come by themselves', (t) => {
+test('the cross and Back close the rewards at once, also while the count runs', (t) => {
   const r = open(t);
-  r.into.click();
-  t.mock.timers.tick(NEXT_MS);
-  assert.equal(r.screen.step, 'done');
-});
-
-test('the cross and Back: the count ends first, then they close', (t) => {
-  const r = open(t);
-  r.cross.click(); // counting: to the end
-  r.cross.click(); // on to the buttons
-  assert.deepEqual(r.calls, []);
   r.cross.click();
   assert.deepEqual(r.calls, ['seen', 'closed']);
-  r.calls.length = 0;
   t.mock.timers.reset();
   const b = open(t);
-  assert.equal(b.screen.back(), true);
-  assert.equal(b.screen.back(), true);
   assert.equal(b.screen.back(), false, 'the router takes the dialog away');
   assert.deepEqual(b.calls, ['seen']);
   b.screen.unmount();
+});
+
+test('a new rank comes before the hangar: by itself after the count, or at once with the cross; after it the hangar, not the panel again', (t) => {
+  const r = open(t, 'J10c');
+  r.beside.click();
+  t.mock.timers.tick(NEXT_MS);
+  assert.equal(r.screen.step, 'rank:4', 'by itself');
+  assert.deepEqual(r.calls, []);
+  t.mock.timers.reset();
+  const x = open(t, 'J10c');
+  x.cross.click();
+  assert.equal(x.screen.step, 'rank:4', 'the cross while it counts');
+  assert.deepEqual(x.calls, []);
+  x.button('Later').click();
+  assert.deepEqual(x.calls, ['seen', 'closed']);
+  t.mock.timers.reset();
+  const l = open(t, 'J10c');
+  l.cross.click();
+  l.button('Show my look').click();
+  assert.deepEqual(l.calls, ['seen', 'closed', 'look'], 'the look opens over the hangar');
+});
+
+test('a tap beside the panel reaches the backdrop: what holds the panel covers the screen and lets it through', () => {
+  const css = fs.readFileSync(new URL('../src/journey/screens/rewards/rewards.css', import.meta.url), 'utf8');
+  assert.match(css, /\.rewards \.j-safe \{ pointer-events: none; \}/);
+  assert.match(css, /\.rw-panel, \.rw-pane \{ pointer-events: auto; \}/);
 });
