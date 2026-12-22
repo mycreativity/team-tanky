@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createVoice, MOMENTS } from '../src/audio/voice.js';
 import { RULES } from '../src/sim/rules.js';
-import { createCues, HQ_ALERT_GAP_MS } from '../src/audio/cues.js';
+import { createCues, HQ_ALERT_GAP_MS, END_PHRASE_MS } from '../src/audio/cues.js';
 
 function rig({ on = true, len = 1 } = {}) {
   let t = 10000;
@@ -137,7 +137,9 @@ test('Voice off silences the voice only, and the cues keep their beeps', () => {
   cues.onEvents([{ type: 'finished', side: ME, kind: 'turret', id: 1 }, EVENTS.base_attack], ME);
   cues.clock(0, null, ME);
   cues.clock(RULES.matchTime - 30, null, ME);
-  cues.clock(RULES.matchTime, { winner: ME }, ME);
+  const won = { winner: ME, reason: 'base' };
+  cues.clock(RULES.matchTime - 10, won, ME);
+  r.advance(END_PHRASE_MS); cues.clock(RULES.matchTime - 10, won, ME); // the end phrase waits until the HQ has gone up (#355)
   assert.deepEqual(r.played, []);
   assert.ok(beeps.includes('cue_button') && beeps.includes('cue_plateau_lost') && beeps.includes('cue_last_minute') && beeps.includes('cue_win'));
   r.state.on = true;
@@ -152,7 +154,11 @@ test('cues feed the voice: last minute, win and lose (no line for a draw)', () =
   assert.equal(r.played.length, 1);
   assert.ok(MOMENTS.last_minute.lines.includes(r.played[0]));
   r.advance(5000);
-  cues.clock(RULES.matchTime, { winner: THEM }, ME);
+  const lost = { winner: THEM, reason: 'base' };
+  cues.clock(RULES.matchTime - 10, lost, ME);
+  r.advance(END_PHRASE_MS - 100); cues.clock(RULES.matchTime - 10, lost, ME);
+  assert.equal(r.played.length, 1, 'not over the explosion of the HQ (#355)');
+  r.advance(100); cues.clock(RULES.matchTime - 10, lost, ME);
   assert.ok(MOMENTS.lose.lines.includes(r.played[1]));
   const d = rig();
   createCues({ play: () => true, voice: d.voice, now: () => d.at() }).clock(1, { winner: null }, ME);

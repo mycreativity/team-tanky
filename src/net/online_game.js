@@ -386,7 +386,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       joining = false;
       if (!inMatch() && view.hasMatch) { // the match is gone (the lobby reset, no seat, or Leave match): nothing of it stays on the start screen
         view.clear(); result = null;
-        leavePlacement(); structView.reset(); bases?.reset(); selStructure = null; gridKey = null;
+        leavePlacement(); structView.reset(); bases?.reset(); combat.reset(); selStructure = null; gridKey = null; // the fires of a fallen HQ go with it (#355)
         selection.clear(); tanks.setSelection([]);
       }
       if (seated() && side !== focusedSide) focusOwn(null);
