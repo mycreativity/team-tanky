@@ -83,6 +83,8 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 .has-sheet .hangar { visibility: hidden; }
 /* J10c and J10d over the hangar (#308): the rewards dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
 .j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"])) .hangar { visibility: hidden; }
+/* J10a and b: the rewards' counting plate (and its "short" line) stands on the hangar's own, so the parts are there once (#382). */
+.j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar-player :is(.parts-plate, .j-short) { visibility: hidden; }
 
 /* J06 into J07 (#279): the screen goes dark for a moment, then J07 is there. Under the strip and the toast. */
 .j-fade { position: absolute; inset: 0; z-index: 1; background: var(--glass-solid); opacity: 0; transition: opacity 300ms ease-in-out; }

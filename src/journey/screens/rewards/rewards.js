@@ -62,9 +62,22 @@ export default {
       h('div', { class: 'rw-buttons' }, intoBattle));
     // ---- J10c and J10d: made when their step comes
     const pane = h('div', { class: 'rw-pane' });
+    const counter = h('div', { class: 'rw-count' }, parts, pill);
+    // J10a/b: the counting plate stands exactly on the hangar's own, which is hidden meanwhile (journey.css), so the parts are on the screen
+    // once, with a long name or on any screen size (#382). Measured when a size changes, never per frame; without it rewards.css has the place.
+    let watch = null;
+    const onHangar = () => {
+      const own = globalThis.document?.querySelector('.hangar .player-block .parts-plate');
+      const at = own?.getBoundingClientRect(), safe = counter.parentElement?.getBoundingClientRect();
+      if (!at?.width || !safe) return;
+      counter.style.top = `${at.top - safe.top}px`;
+      counter.style.right = `${safe.right - at.right}px`;
+      parts.style.width = `${at.width}px`;
+      parts.style.height = `${at.height}px`;
+    };
     // a tap beside the panel: skips the count, then closes (on J10a/b only; J10c and J10d have their buttons)
     const backdrop = h('div', { class: 'rw-backdrop', onclick: () => { if (step() === 'count' && !counted) done(); else if (step() === 'count') next(); else if (step() === 'done') finish(); } });
-    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-count' }, parts, pill), earned, pane));
+    el.append(backdrop, h('div', { class: 'j-safe' }, counter, earned, pane));
 
     const setBar = (to) => { old.style.transform = `scaleX(${v.bar.from})`; fresh.style.left = `${v.bar.from * 100}%`; fresh.style.transform = `scaleX(${Math.max(0, to - v.bar.from) / Math.max(1e-6, 1 - v.bar.from)})`; };
     const step = () => steps[at];
@@ -226,7 +239,15 @@ export default {
     return {
       el,
       keepsBack: true, // Back goes through the steps first (the router closes the dialog itself when back() answers false)
-      mount() { draw(); },
+      mount() {
+        draw();
+        if (globalThis.ResizeObserver) {
+          watch = new ResizeObserver(onHangar); // also once, right after the first layout
+          watch.observe(el);
+          const block = globalThis.document?.querySelector('.hangar .player-block');
+          if (block) watch.observe(block);
+        }
+      },
       refresh() { // back from the look or the loadout: the hangar's frame again
         if (!away) return;
         away = false;
@@ -238,7 +259,7 @@ export default {
         flow?.finish(params.id, null); // seen; the router takes this dialog away itself (false), so no second step in the history
         return false;
       },
-      unmount() { gone = true; cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; unitBack(); },
+      unmount() { gone = true; watch?.disconnect(); cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; unitBack(); },
       get step() { return step(); },
       get plate() { return parts; },
     };
