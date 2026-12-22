@@ -16,6 +16,7 @@ import { HUB, MAINTENANCE, parseJourneyMessage } from '../../src/net/journey_pro
 import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
+import { createFriends } from './friends.js';
 import { createManager } from './manager.js';
 import { createComputers, createResults } from './results.js';
 import { speedAsks } from '../speed_log.js';
@@ -45,7 +46,7 @@ export function addressOf(req) {
  */
 export function createJourney({
   progress = null, players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
-  limits, more, ready = () => true, battles = null, reward = progress?.reward ?? null,
+  limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null,
 }) {
   const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome}
   const work = new Set(); // promises not done yet
@@ -54,8 +55,10 @@ export function createJourney({
     send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
     push, changed: (player) => pushPlayer(toPlayer(player)),
+    friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (seats, leaver) => friends.fell(seats, leaver), tick: () => friends.tick() },
   });
-  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...(manager && speedAsks({ db: players.db, played: manager.played, log })), ...progress?.asks, ...more } });
+  const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, open: (conn) => conns.has(conn), log }); // #393
+  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...friends?.asks, ...(manager && speedAsks({ db: players.db, played: manager.played, log })), ...progress?.asks, ...more } });
   // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
   progress?.onChange((c) => {
     for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });
@@ -142,7 +145,7 @@ export function createJourney({
       else manager?.message(conn, parseClientMessage(text)); // an order in a battle
       return true;
     },
-    close(conn) { conns.delete(conn); manager?.close(conn); },
+    close(conn) { const c = conns.get(conn); conns.delete(conn); manager?.close(conn); if (c) friends?.close(c); },
     /** After a publish of the rules in /admin (#277): the new rules to every page in a hangar; a battle keeps its room's version. */
     rulesPublished() { const info = rules(); if (info) for (const conn of conns.keys()) send(conn, { type: 'rules', rules: info }); },
     /** The battles (manager.js), or null. */

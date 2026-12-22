@@ -106,6 +106,36 @@ export const MIGRATIONS = [
      PRIMARY KEY (battle, side)
    );
    CREATE INDEX speeds_at ON speeds (at);`,
+  // #393: friends by link, and challenges (server/journey/friends.js).
+  `ALTER TABLE players ADD COLUMN seen timestamptz;
+   CREATE TABLE invites (
+     player text PRIMARY KEY REFERENCES players (id) ON DELETE CASCADE,
+     code text NOT NULL UNIQUE,
+     created timestamptz NOT NULL
+   );
+   CREATE TABLE friends (
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     friend text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     since timestamptz NOT NULL,
+     PRIMARY KEY (player, friend)
+   );
+   CREATE INDEX friends_friend ON friends (friend);
+   CREATE TABLE unfriended (
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     other text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     PRIMARY KEY (player, other)
+   );
+   CREATE INDEX unfriended_other ON unfriended (other);
+   CREATE TABLE challenges (
+     a text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     b text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     by text NOT NULL,
+     yes_by text NOT NULL,
+     yes_at timestamptz NOT NULL,
+     PRIMARY KEY (a, b),
+     CHECK (a < b)
+   );
+   CREATE INDEX challenges_b ON challenges (b);`,
 ];
 
 /** Whether `err` is a unique value that exists already. */

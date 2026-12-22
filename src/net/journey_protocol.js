@@ -56,6 +56,24 @@
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
 //        units, stickers, camos: [id] new}. The units are the player's at once and are not put in the loadout.
+// The asks and pushes of #393 (server/journey/friends.js). `friend`: a player's id, which only friends get.
+//   app.front      front: bool         -> {}. The app is on the screen, or went to the back. After every welcome with a player, and at each
+//                                         change: without it this player counts as away and is never put into a battle by a friend
+//   friends.get                        -> friends: [Friend]
+//   invite.link                        -> code: this player's link, the same every time
+//   invite.renew                       -> code: the one before stops working. 'rate'
+//   invite.open    code                -> friend: {id, name, rank}, fresh: were they no friends yet, state. Friends, and a yes as challenge.send.
+//                                         'no-invite', 'own', 'setup' (a name and a look first), 'full', 'in-battle', 'rate'
+//   friend.remove  friend              -> {}. That player cannot use this one's link any more
+//   challenge.send friend              -> friend, state. 'no-friend', 'in-battle', 'rate'
+//   challenge.answer friend, yes: bool -> yes: as challenge.send; no: {}, also for a challenge of one's own. 'over': there is none any more
+//                                         `state`: 'battle' (`found` comes, before or after the answer) | 'asked' (the other one is asked now) |
+//                                         'busy' (in a battle, asked after it) | 'told' (not there: hears it later)
+//   {type: 'friend', friend: Friend} | {type: 'friend', gone: id}
+//   {type: 'friend.news', what: 'no' | 'fell', name}     said Not now; the battle did not start (the challenge stays open)
+// Friend {id, name, rank, state: 'hangar'|'battle'|'away', seen: seconds ago, challenge: null | {state: 'ask'|'waiting', first, now, ago}}
+//        'ask': this player is to answer; 'waiting': the other one. first: the other one began it. now: the last yes still counts, so an answer
+//        starts the battle at once. ago: seconds since that yes
 // Any ask can also end with 'no-player' (make one first), 'bad' (malformed: a wrong type, or a field that ask does not have, so nobody
 // can send points or parts along), 'unknown-ask', 'server' (the store failed; nothing changed); on the page also 'timeout' and 'offline'.
 
@@ -71,6 +89,7 @@ export const MAINTENANCE = 'maintenance'; // ... or: no player store
 const isText = (v) => typeof v === 'string' && v.length <= 64;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isRow = (v) => Array.isArray(v) && v.length === LOADOUT_PLACES && v.every((k) => k === null || isText(k));
+const isYesNo = (v) => typeof v === 'boolean';
 const oneOf = (...values) => (v) => values.includes(v);
 
 /**
@@ -93,6 +112,14 @@ export const ASKS = {
   'battle.giveUp': { need: { battle: isText } },
   'result.seen': { need: { battle: isText } }, // not `id`: that is the ask's own
   'unit.buy': { need: { kind: isText } },
+  'app.front': { need: { front: isYesNo } },
+  'friends.get': {},
+  'invite.link': {},
+  'invite.renew': {},
+  'invite.open': { need: { code: isText } },
+  'friend.remove': { need: { friend: isText } },
+  'challenge.send': { need: { friend: isText } },
+  'challenge.answer': { need: { friend: isText, yes: isYesNo } },
   'battle.speed': { need: { battle: isText, speed: isObject } }, // #384: what of it is kept: src/perf/speed_record.js
 };
 
