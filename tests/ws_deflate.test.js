@@ -18,9 +18,10 @@ import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
-/** A server on a free port sending `messages`, and a client that has read them all: {got, bytes, extensions}. */
+/** A server on a free port sending `messages`, and a client that has read them all: {got, bytes, extensions}. On 127.0.0.1 only: on all
+ *  addresses the system may give a port that something else has on 127.0.0.1, and then the client waits for ever for the test database (#392). */
 async function roundTrip(messages) {
-  const wss = new WebSocketServer({ port: 0, perMessageDeflate: { ...WS_DEFLATE } });
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1', perMessageDeflate: { ...WS_DEFLATE } });
   await new Promise((r) => wss.on('listening', r));
   wss.on('connection', (ws) => { for (const m of messages) ws.send(m); });
   const ws = new WebSocket(`ws://127.0.0.1:${wss.address().port}`);
