@@ -21,8 +21,8 @@ import { fellableIds } from '../src/sim/trees.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { isMoneyPath } from '../src/sim/rules_limits.js';
-import { hitDrone } from '../src/sim/uav.js';
-import { ROUTE_KNOTS, checkLaunch, clampBend, flightPath, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
+import { hitDrone, noseAt } from '../src/sim/uav.js';
+import { DIVE_SLOPE, RAIL_AT, ROUTE_KNOTS, SLIDE, checkLaunch, clampBend, flightPath, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const B = RULES.bomber;
@@ -96,7 +96,7 @@ test('a launch: the drone flies to the place at flySpeed, high over the ground, 
     }
     return !m.drones.length;
   }, 10, ev);
-  near(s, 60 / B.flySpeed, 0.15, 'seconds');
+  near(s, (60 - RAIL_AT) / B.flySpeed, 0.15, 'seconds');
   near(high, 3 + B.flyHeight, 2.5, 'height');
   const e = ev.find((k) => k.type === 'bombBlast');
   near(e.x, X + 60, 0.01); near(e.z, Z, 0.01);
@@ -109,12 +109,12 @@ test('on the level played its way goes over the ground, the houses and the rocks
   const pick = () => { for (;;) { const x = l.minX + rnd() * l.width, z = l.minZ + rnd() * l.depth; if (speedAt(nav, x, z) > 0) return { x, z }; } };
   let n = 0, low = 0;
   while (n < 1500) {
-    const a = pick(), b = pick(), d = Math.hypot(a.x - b.x, a.z - b.z);
+    const a = { ...pick(), heading: rnd() * 6.28 }, b = pick(), d = Math.hypot(a.x - b.x, a.z - b.z);
     if (d < B.reachMin || d > B.reachMax) continue;
     n++;
     const off = (rnd() - 0.5) * 80, pts = flightPath({ level: l }, a, b, clampBend(a, b, { x: (a.x + b.x) / 2 - (b.z - a.z) / d * off, z: (a.z + b.z) / 2 + (b.x - a.x) / d * off }));
     const end = pts[ROUTE_KNOTS].s;
-    for (const p of pts) if (p.s > 4 && p.s < end - 4 && (p.y < sampleHeight(l, p.x, p.z) + 1 || shapes.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.r + 2 && p.y < s.top && Math.hypot(s.x - a.x, s.z - a.z) > s.r && Math.hypot(s.x - b.x, s.z - b.z) > s.r))) { low++; break; }
+    for (const p of pts) if (p.s > SLIDE + 0.1 && p.s < end - 4 && (p.y < sampleHeight(l, p.x, p.z) + 1 || shapes.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.r + 2 && p.y < s.top && Math.hypot(s.x - a.x, s.z - a.z) > s.r && Math.hypot(s.x - b.x, s.z - b.z) > s.r))) { low++; break; }
   }
   assert.equal(low, 0, `${low} of ${n} routes touch something`);
 });
@@ -148,6 +148,52 @@ test('a tap on a unit is the place where it stands: it flies there, not after th
   run(m, 7);
   assert.equal(foes[0].hp, RULES.heavy.hp);
   assert.ok(m.craters.some((k) => Math.abs(k.x - aim) < 0.01));
+});
+
+test('the start: off the raised rail along the truck, 30 degrees up, then an even turn to its way, whichever way the truck stands', () => {
+  for (const deg of [0, 45, 90, 135, 180, -90]) {
+    const { m, c, add } = setup();
+    eye(add, 60);
+    c.heading = deg * Math.PI / 180;
+    const y0 = sampleHeight(level, X, Z) + B.launchHeight, ux = Math.cos(c.heading), uz = Math.sin(c.heading);
+    orderLaunch(m, 0, { x: X + 60, z: Z });
+    const line = checkLaunch(m.tanks, 0, { x: X + 60, z: Z });
+    assert.ok(line.ok && line.length <= B.routeMax, `${deg}: the way fits`);
+    stepMatch(m);
+    const d = m.drones[0];
+    near(d.prevX, X + ux * RAIL_AT, 0.4, 'on the rail'); near(d.prevZ, Z + uz * RAIL_AT, 0.4); near(d.prevY, y0, 0.3);
+    let h = d.heading, nose = noseAt(d, m.time), flown = 0;
+    near(h, Math.atan2(uz, ux), 1e-6, 'heading');
+    near(Math.atan(-nose * DIVE_SLOPE) * 180 / Math.PI, 30, 0.1, 'nose up');
+    until(m, () => {
+      if (!m.drones.length) return true;
+      flown += Math.hypot(d.x - d.prevX, d.z - d.prevZ);
+      const turn = Math.abs(Math.atan2(Math.sin(d.heading - h), Math.cos(d.heading - h))), n = noseAt(d, m.time);
+      assert.ok(turn < 0.09, `${deg}: heading jumps ${turn}`); // 10 m/s on a circle of 8 m: 0.042 a step
+      assert.ok(Math.abs(n - nose) < 0.12, `${deg}: nose jumps ${n - nose}`);
+      if (flown < SLIDE - 0.5) near(Math.abs((d.x - X) * uz - (d.z - Z) * ux), 0, 0.01, 'straight along the rail');
+      h = d.heading; nose = n;
+      return false;
+    }, 14);
+  }
+  // Every direction and reach leaves room under routeMax, without a bend and with one that is pulled in.
+  for (let deg = 0; deg < 360; deg += 5) for (const r of [B.reachMin, 65, B.reachMax + 1]) {
+    const from = { x: 0, z: 0, heading: deg * Math.PI / 180 }, to = { x: r, z: 0 };
+    assert.ok(routeLength(from, to) <= B.routeMax);
+    for (const bend of [{ x: r / 2, z: 30 }, { x: 8, z: -20 }, { x: -20, z: 50 }]) assert.ok(routeLength(from, to, clampBend(from, to, bend)) <= B.routeMax + 0.01, `${deg} ${r}`);
+  }
+});
+
+test('a drone that turns round past its own truck: the warning waits until it is hideRun m away from it', () => {
+  const { m, c, add } = setup();
+  eye(add, 40, 30);
+  c.heading = Math.PI;
+  orderLaunch(m, 0, { x: X + 40, z: Z });
+  stepMatch(m);
+  const d = m.drones[0], at = { x: X - RAIL_AT, z: Z };
+  let near20 = 0;
+  until(m, () => { if (m.drones.length && Math.hypot(d.x - at.x, d.z - at.z) < B.hideRun - 0.5) { near20 += d.flown > B.hideRun ? 1 : 0; assert.equal(shownTo(m, 1, d), false); } return !m.drones.length; }, 14);
+  assert.ok(near20 > 10, 'it passed there after its first 20 m');
 });
 
 test('the route: one smooth curve through the point let go at, no longer than routeMax; one far too long is refused', () => {

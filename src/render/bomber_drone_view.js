@@ -24,10 +24,10 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v || 0));
 const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 const _m = new THREE.Matrix4(), _spin = new THREE.Matrix4();
 
-/** The pose of drone `d` {x, y, z, heading, dive} at `time` into `m`: a slow roll that stops in the dive, the nose down with it. Pure but for `m`. */
+/** The pose of drone `d` {x, y, z, heading, dive} at `time` into `m`: a slow roll that stops in the dive, the nose down with it, or up while it climbs (`dive` below 0, the same scale). Pure but for `m`. */
 export function bomberDroneMatrix(d, time, m, i = 0) {
-  const dive = clamp01(d.dive);
-  _e.set(ROLL * (1 - dive) * Math.sin(time * ROLL_RATE + i * 1.7), -(d.heading ?? 0), -Math.atan(Math.tan(BOMBER_DIVE) * dive), 'YXZ');
+  const dive = clamp01(d.dive), nose = Math.max(-1, Math.min(1, d.dive || 0));
+  _e.set(ROLL * (nose < 0 ? 1 + nose : 1 - dive) * Math.sin(time * ROLL_RATE + i * 1.7), -(d.heading ?? 0), -Math.atan(Math.tan(BOMBER_DIVE) * nose), 'YXZ');
   return m.compose(_p.set(d.x, d.y, d.z), _q.setFromEuler(_e), _one);
 }
 

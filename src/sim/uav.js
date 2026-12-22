@@ -56,7 +56,7 @@ import { sampleHeight } from '../world/level.js';
 import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
-import { bomberAt, bomberDive, hitBomber, shownTo } from './bomber.js'; // the Condor's drone is a record in match.drones too (issue #375)
+import { bomberAt, bomberDive, hitBomber, noseOf, shownTo } from './bomber.js'; // the Condor's drone is a record in match.drones too (issue #375)
 import { landShell } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
@@ -203,7 +203,9 @@ function setLeg(d, from, to, t0, speed) {
   d.flight = Math.max(SIM_DT, Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / speed);
 }
 
-/** How far drone `d` is in its dive, 0..1 (0: it does not dive): the view pitches the nose with it. */
+/** What the picture gets as `dive`, it pitches the nose with it: diveOf, for a Condor's drone below 0 while it climbs (bomber.js noseOf). */
+export const noseAt = (d, at) => (d.kind === 'bomber' ? noseOf(d, at) : diveOf(d, at));
+/** How far drone `d` is in its dive, 0..1 (0: it does not dive). */
 export const diveOf = (d, at) => (d.kind === 'bomber' ? bomberDive(d, at) : d.phase === 'dive' ? Math.min(1, Math.max(0.01, (at - d.t0) / d.flight)) : 0);
 
 /** Truck `t` sends a drone on order `o` (it stands, open, with one ready). */
@@ -463,7 +465,7 @@ export function dronesShown(match, side, alpha, out, pool, visible) {
     const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0 };
     o.id = d.id; // a Gecko's beam finds its drone by it (#349)
     o.x = d.prevX + (d.x - d.prevX) * alpha; o.y = d.prevY + (d.y - d.prevY) * alpha; o.z = d.prevZ + (d.z - d.prevZ) * alpha;
-    o.heading = d.heading; o.side = d.side; o.dive = diveOf(d, match.time);
+    o.heading = d.heading; o.side = d.side; o.dive = noseAt(d, match.time);
     o.kind = d.kind ?? 'uav'; o.aim = d.kind === 'bomber' && (side === d.side || (side !== 0 && side !== 1)) ? d.to : null; // a Condor's (issue #375): its own side's mark on the target
     out.push(o);
   }

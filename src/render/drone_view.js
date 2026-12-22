@@ -7,6 +7,8 @@
 //   drones.update(list, wallTime);                    // list: [{x, y, z, heading, side, dive}], every frame; wallTime in seconds
 //   drones.dispose();
 //
+// (`dive` of a Condor's goes below 0 while it climbs: its nose is up, bomber_drone_view.js.)
+//
 // `heading` is the sim's (0 along +x, turning towards +z, as a tank's); `dive` 0..1 is how far a drone is in its dive: the nose follows
 // the arc (uav.js legAt), down to DIVE at the end. A gentle bob and roll keep a hovering drone alive; it is a look only (the sim's y stays where the sim put it).
 // A record with `kind: 'bomber'` is a Condor's (#375): one large delta with a propeller and a shadow on the ground, drawn by bomber_drone_view.js

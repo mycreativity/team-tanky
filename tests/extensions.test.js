@@ -228,7 +228,7 @@ test('every extension on both sides of the level played and island_03 lets its l
   const { speedAt } = await import('../src/world/navgrid.js');
   for (const name of [DEFAULT_LEVEL, 'island_03']) {
     const lv = await loadLevelFromDisk(ROOT, name);
-    for (const [kind, unit] of [['extWheeled', 'artillery'], ['extTracked', 'breaker'], ['extTracked', 'heavy']]) {
+    for (const [kind, unit] of [['extWheeled', 'artillery'], ['extWheeled', 'bomber'], ['extTracked', 'breaker'], ['extTracked', 'heavy']]) {
       const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', seed: 3 });
       m.money = [5e6, 5e6];
       for (const side of [0, 1]) {

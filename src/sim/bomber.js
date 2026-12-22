@@ -11,7 +11,8 @@
 // ('launchDropped'). Then the truck drives to a free spot at its own HQ (homeSpot) unless it has another order.
 // orderLoad: an empty truck within loadReach m of its own HQ's footprint: droneCost is paid at once; loading takes loadTime s of standing there, and waits meanwhile.
 //
-// The route: straight, or one smooth curve (a quadratic Bezier) through the point `bend`, at most routeMax m long (routeLength, clampBend). It is worked out once,
+// The route: from the drone's place on the raised rail SLIDE m straight on along it (the truck's heading, 30 degrees up), a turn of TURN_R m if the way lies elsewhere, then
+// straight, or one smooth curve (a quadratic Bezier) through the point `bend`; with all of that at most routeMax m long (routeLength, clampBend). It is worked out once,
 // at the launch, as ROUTE_KNOTS knots {x, y, z, s} (s metres along it): climbing from the rail to flyHeight over the ground, diving over the last diveRun m,
 // and lifted over any house, rock or known building under it on the way up or down (clearWay).
 //
@@ -23,7 +24,7 @@
 // A loaded truck that is destroyed (combat.js) is put on match.bombs; one explodes per step, the lowest id first, so a chain is the same everywhere.
 //
 // What the enemy may know (shownTo): the drone where it sees the ground under it, and in its last warnTime s, but by that warning never in its first
-// hideRun m. A Mantis, a Hare and a Gecko shoot only at one their side is shown. Events:
+// hideRun m, nor nearer than that to where it started (a drone that turns round passes its truck again). A Mantis, a Hare and a Gecko shoot only at one their side is shown. Events:
 //   {type: 'droneLaunch', kind: 'bomber', id, truck, side}, {type: 'launchDropped', id, side}, {type: 'bombLoaded', id, side}: own side only
 //   {type: 'droneHit', kind: 'bomber', id, side, by, left, x, y, z}, {type: 'droneDown', kind: 'bomber', ...}: both (only a side that is shown it can hit it)
 //   {type: 'bombBlast', side, x, y, z, r, drone?}: the explosion, `drone` its id (absent: a truck's); told to a side that sees the place, was shown the drone, or was hurt
@@ -45,8 +46,14 @@ import { fellNear } from './trees.js';
 import { blast } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
-export const ROUTE_KNOTS = 48; // pieces of a route
-const CLIMB_RUN = 18; // metres over which it climbs from the rail to its flying height
+export const ROUTE_KNOTS = 72; // pieces of a route
+export const RAIL_AT = -1.4; // metres from the truck's centre to the drone on the raised rail, along its heading (src/render/bomber_pose.js; RULES.bomber.launchHeight up)
+export const SLIDE = 5.3; // metres it goes straight on along the rail, at the rail's angle: by then its tail is past the rail's end
+const RAIL_SLOPE = Math.tan(Math.PI / 6); // the raised rail: 30 degrees
+const TURN_R = 8, TURN_KNOTS = 40; // metres, the turn towards its route after the rail, and at most so many pieces of it
+const TAU = 2 * Math.PI;
+export const DIVE_SLOPE = Math.tan((55 * Math.PI) / 180); // the slope the view draws at dive 1 (src/render/bomber_drone_view.js BOMBER_DIVE); noseOf counts in it
+const CLIMB_RUN = 28; // metres after the rail over which it climbs to its flying height, never much steeper than the rail
 const WING = 3, CLEAR = 1.5, STEEP = 2.5; // metres beside a house it keeps over it, metres it keeps above, and the steepest it climbs or dives for that
 const SOOT_SHARE = 0.6; // the soot mark's radius, of the blast's
 const LONG_SLACK = 1.05; // a bend asked this much too long is pulled in, not refused: the page measured from where it drew the truck
@@ -67,20 +74,66 @@ function control(a, b, p) {
   return { x: (p.x - v * v * a.x - u * u * b.x) / (2 * u * v), z: (p.z - v * v * a.z - u * u * b.z) / (2 * u * v) };
 }
 
-/** The route from `from` to `to` {x, z} through `bend` (null: straight) as ROUTE_KNOTS + 1 points {x, z, s}, s metres from the start. */
+/** The route from `from` {x, z, heading} to `to` {x, z} through `bend` (null: straight) as ROUTE_KNOTS + 1 points {x, z, s}, s metres from the start; null when no turn leads there. `from` is the truck (its centre): the drone starts on the raised rail and leaves along it. Without a heading: from the point itself, no rail. */
 export function routePoints(from, to, bend = null) {
-  const c = control(from, to, bend), out = [{ x: from.x, z: from.z, s: 0 }];
-  for (let i = 1; i <= ROUTE_KNOTS; i++) {
-    const u = i / ROUTE_KNOTS, v = 1 - u, p = out[i - 1];
+  if (!Number.isFinite(from.heading)) return knots([{ x: from.x, z: from.z, s: 0 }], to, bend);
+  const cos = Math.cos(from.heading), sin = Math.sin(from.heading), at = (d) => ({ x: from.x + cos * d, z: from.z + sin * d, s: d - RAIL_AT });
+  const end = at(RAIL_AT + SLIDE), slide = [at(RAIL_AT), at(RAIL_AT + SLIDE / 2), end];
+  let best = null;
+  for (const turn of [1, -1]) {
+    const a = turnFor(end, from.heading, turn, to, bend);
+    if (a === null) continue;
+    const n = Math.min(TURN_KNOTS, Math.ceil(a * TURN_R / 0.8)), pts = slide.slice();
+    for (let i = 1; i <= n; i++) pts.push({ ...onTurn(end, from.heading, turn, a * i / n), s: SLIDE + a * TURN_R * i / n });
+    const r = knots(pts, to, bend);
+    if (!best || r[ROUTE_KNOTS].s < best[ROUTE_KNOTS].s) best = r;
+    if (a === 0) break;
+  }
+  return best;
+}
+
+/** `pts` (the way so far) with the curve from its last point to `to` through `bend`, in all ROUTE_KNOTS + 1 points. */
+function knots(pts, to, bend) {
+  const from = pts[pts.length - 1], c = control(from, to, bend), n = ROUTE_KNOTS + 1 - pts.length;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n, v = 1 - u, p = pts[pts.length - 1];
     const x = c ? v * v * from.x + 2 * u * v * c.x + u * u * to.x : from.x + (to.x - from.x) * u;
     const z = c ? v * v * from.z + 2 * u * v * c.z + u * u * to.z : from.z + (to.z - from.z) * u;
-    out.push({ x, z, s: p.s + Math.hypot(x - p.x, z - p.z) });
+    pts.push({ x, z, s: p.s + Math.hypot(x - p.x, z - p.z) });
   }
-  return out;
+  return pts;
+}
+
+/** The point after `a` radians of a turn of TURN_R m from `e` with heading `h`; `turn` 1 towards +z of it, -1 the other way. */
+function onTurn(e, h, turn, a) {
+  const g = h + turn * a;
+  return { x: e.x + turn * TURN_R * (Math.sin(g) - Math.sin(h)), z: e.z - turn * TURN_R * (Math.cos(g) - Math.cos(h)) };
+}
+
+/** Radians it turns that way until it looks along the curve from there to `to` through `bend`; null: never (the bend lies inside the turn). */
+function turnFor(e, h, turn, to, bend) {
+  const left = (a) => { // radians still to turn, 0..2 pi
+    const p = onTurn(e, h, turn, a), c = control(p, to, bend) ?? to;
+    const d = turn * (Math.atan2(c.z - p.z, c.x - p.x) - h) - a;
+    return d - Math.floor(d / TAU) * TAU;
+  };
+  const first = left(0);
+  if (first < 1e-6 || first > TAU - 1e-6) return 0;
+  const step = TAU / 48;
+  for (let a = 0, l = first; a < TAU; a += step) {
+    const next = left(a + step);
+    if (next > l + Math.PI) { // past it
+      let lo = a, hi = a + step;
+      for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (left(m) > l + 1e-9 && left(m) > Math.PI) hi = m; else lo = m; }
+      return hi;
+    }
+    l = next;
+  }
+  return null;
 }
 
 /** The length in metres of that route. */
-export const routeLength = (from, to, bend = null) => (bend ? routePoints(from, to, bend)[ROUTE_KNOTS].s : Math.hypot(to.x - from.x, to.z - from.z));
+export const routeLength = (from, to, bend = null) => routePoints(from, to, bend)?.[ROUTE_KNOTS].s ?? Infinity;
 
 /** `bend`, pulled back towards the straight line as far as the route needs to be no longer than RULES.bomber.routeMax (null stays null). */
 export function clampBend(from, to, bend) {
@@ -91,15 +144,15 @@ export function clampBend(from, to, bend) {
   const at = (f) => ({ x: mx + (bend.x - mx) * f, z: mz + (bend.z - mz) * f });
   let lo = 0, hi = 1;
   for (let i = 0; i < 24; i++) { const f = (lo + hi) / 2; if (routeLength(from, to, at(f)) <= max) lo = f; else hi = f; }
-  return at(lo);
+  return lo > 0 ? at(lo) : null;
 }
 
-/** Where truck `t` will launch from when it is told to now: where it comes to rest (its lane's end while it still drives out of its hall). */
+/** Where, and with which heading, truck `t` will launch from when it is told to now: where it comes to rest (its lane's end while it still drives out of its hall). */
 export function launchPlace(t) {
   const p = standOf(t) ?? t;
-  if (p !== t || !t.path || !(t.speed > 0)) return { x: p.x, z: p.z };
+  if (p !== t || !t.path || !(t.speed > 0)) return { x: p.x, z: p.z, heading: t.heading };
   const d = brakeDistance(t.speed, t.kind), a = t.heading + (t.reverse ? Math.PI : 0);
-  return { x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d };
+  return { x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d, heading: t.heading };
 }
 
 /** The live Condors of `side` with a drone aboard among `units` (the match's tanks, or a page's decoded units): the button's number is its length. */
@@ -252,18 +305,17 @@ export function homeSpot(match, t, hq) {
 /** The knots {x, y, z, s} of a flight: the route with its heights over the ground of `match`. */
 export function flightPath(match, from, to, bend, side = null) {
   const rule = RULES.bomber, pts = routePoints(from, to, bend), n = ROUTE_KNOTS, length = pts[n].s;
-  const g = pts.map((p) => ground(match, p.x, p.z)), y0 = g[0] + rule.launchHeight;
+  const g = pts.map((p) => ground(match, p.x, p.z)), y0 = ground(match, from.x, from.z) + rule.launchHeight, yRail = y0 + RAIL_SLOPE * SLIDE;
   for (let i = 0; i <= n; i++) {
     let sum = 0, k = 0;
     for (let j = Math.max(0, i - 4); j <= Math.min(n, i + 4); j++) { sum += g[j]; k++; }
     const cruise = Math.max(sum / k, g[i] - rule.flyHeight * 0.3) + rule.flyHeight; // evened out over the ground's bumps
-    const c = Math.min(1, pts[i].s / CLIMB_RUN);
-    pts[i].y = y0 + (cruise - y0) * c * c * (3 - 2 * c);
+    const c = Math.min(1, (pts[i].s - SLIDE) / CLIMB_RUN);
+    pts[i].y = c <= 0 ? y0 + RAIL_SLOPE * pts[i].s : yRail + (cruise - yRail) * c * c * (3 - 2 * c) + RAIL_SLOPE * CLIMB_RUN * c * (1 - c) * (1 - c); // it goes on at the rail's slope and levels off
   }
   const start = Math.max(0, length - rule.diveRun);
-  let top = y0;
-  for (const p of pts) if (p.s <= start) top = p.y;
-  for (const p of pts) if (p.s > start) { const k = (p.s - start) / (length - start); p.y = top + (g[n] - top) * k * k; }
+  const top = along(pts, start, {}).y, up = (top - along(pts, Math.max(0, start - 2), {}).y) / 2, run = length - start; // a short flight still climbs there: it bends over, no kink
+  for (const p of pts) if (p.s > start) { const k = (p.s - start) / run; p.y = top + (g[n] - top) * k * k + up * run * k * (1 - k) * (1 - k); }
   clearWay(match, side, pts, g);
   return pts;
 }
@@ -280,7 +332,7 @@ function clearWay(match, side, pts, g) {
   const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, far = length / 2 + 20;
   for (const s of sightBlockers(match.level).shapes) if (Math.abs(s.x - mx) < far && Math.abs(s.z - mz) < far) over((p) => Math.hypot(p.x - s.x, p.z - s.z) - (s.r ?? Math.hypot(s.hw, s.hd)), s.top);
   for (const s of match.structures ?? []) if (!s.ruin && (s.side === side || s.seen?.[side])) over((p) => hqGap(s, p.x, p.z), ground(match, s.x, s.z) + (s.height ?? 6));
-  for (let j = 1; j < n; j++) if (need[j] > pts[j].y) for (let i = 1; i < n; i++) pts[i].y = Math.max(pts[i].y, need[j] - STEEP * Math.abs(pts[i].s - pts[j].s));
+  for (let j = 1; j < n; j++) if (need[j] > pts[j].y) for (let i = 1; i < n; i++) if (pts[i].s > SLIDE + EPS) pts[i].y = Math.max(pts[i].y, need[j] - STEEP * Math.abs(pts[i].s - pts[j].s));
 }
 
 /** The point `s` metres along knots `pts` into `out`. */
@@ -309,10 +361,27 @@ export function bomberDive(d, at) {
   return left >= RULES.bomber.diveRun ? 0 : Math.min(1, Math.max(0.01, 1 - left / RULES.bomber.diveRun));
 }
 
+/** Where drone `d`'s nose points, -1..1: its dive, less the climb (-0.4: 30 degrees up, on the rail). What the picture gets as `dive`. */
+export function noseOf(d, at) {
+  const dive = bomberDive(d, at);
+  if (d.phase === 'fall') return dive;
+  const w = ends(d, at), slope = w > 0 ? (_b.y - _a.y) / w : 0;
+  return Math.max(-1, dive - Math.max(0, slope) / DIVE_SLOPE);
+}
+const _a = {}, _b = {};
+
+/** The points of `d`'s path a metre behind and ahead of where it is, into _a and _b; the metres between them. So its heading and its nose turn evenly over the knots. */
+function ends(d, at) {
+  const end = d.path[ROUTE_KNOTS].s, s = Math.min(end, Math.max(0, (at - d.t0) * d.speed)), a = Math.max(0, s - 1), b = Math.min(end, s + 1);
+  along(d.path, a, _a); along(d.path, b, _b);
+  return b - a;
+}
+
 /** Whether `side` is shown the Condor's drone `d` now (see the header; null: a spectator). */
 export function shownTo(match, side, d) {
   if ((side !== 0 && side !== 1) || d.side === side || visibleTo(match, side, d.x, d.z)) return true;
-  return d.flown >= RULES.bomber.hideRun - EPS && d.t0 + d.flight - match.time <= RULES.bomber.warnTime + EPS;
+  const hide = RULES.bomber.hideRun - EPS, a = d.path[0];
+  return d.flown >= hide && Math.hypot(d.x - a.x, d.z - a.z) >= hide && d.t0 + d.flight - match.time <= RULES.bomber.warnTime + EPS;
 }
 
 /** Truck `t` launches at `o` = {x, z, bend}. */
@@ -388,7 +457,7 @@ export function stepBombers(match, dead) {
     bomberAt(d, now, d);
     const run = Math.hypot(d.x - d.prevX, d.z - d.prevZ);
     d.flown += run;
-    if (run > 1e-4) d.heading = Math.atan2(d.z - d.prevZ, d.x - d.prevX);
+    if (d.phase === 'fly' && ends(d, now) > 0) d.heading = Math.atan2(_b.z - _a.z, _b.x - _a.x);
     if (now >= d.t0 + d.flight - EPS) { d.spent = true; spent = true; blowUp(match, d.x, d.z, d.side, d.truck, d, dead); }
   }
   if (spent) match.drones = match.drones.filter((d) => !d.spent);

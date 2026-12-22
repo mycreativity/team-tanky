@@ -411,7 +411,7 @@ const BOMBER = {
   loadReach: 'Metres from the walls of the own HQ within which a drone can be loaded. Higher: more room to load, a shorter way home.',
   reachMin: 'Metres from the truck to the target at least. Higher: no use close by.',
   reachMax: 'Metres from the truck to the target at most. Higher: the truck can stay further from the front.',
-  routeMax: 'Length in metres of the drone\'s route at most, bend included. Higher: a wider way round the enemy\'s air defence.',
+  routeMax: 'Length in metres of the drone\'s route at most, the turn off its rail and the bend included. Higher: a wider way round the enemy\'s air defence.',
   flySpeed: 'Metres a second the drone flies over the ground. Higher: less time to shoot it down or to drive away.',
   flyHeight: 'Metres over the ground the drone flies. Looks, and how far a Mantis rocket has to go.',
   launchHeight: 'Metres above the ground where the drone leaves the rail. Looks only.',

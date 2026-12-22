@@ -129,7 +129,7 @@
 //            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246); a Condor's (issue #375) `load` (seconds of loading left, 1/100; 0 none)
 //            and `launch` ({x, z, bend: {x, z} | null} ordered and not gone yet, else null)
 //   drones   (issue #263, full and snap; absent when none) [id, side, x, y, z, heading, dive] per Kestrel drone in the air the receiver sees:
-//            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 0..1 how far it is in its dive
+//            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 0..1 how far it is in its dive (a Condor's -1..1: below 0 its nose is up, bomber.js noseOf)
 //            A Condor's (issue #375) has more: [..., 1, aimX, aimZ]: 1 its kind, and the place it flies to for its own side only. The enemy gets it where it sees the
 //            ground under it and in its last seconds (bomber.js shownTo), never what it aims at, its route or its truck
 //   beams    (issue #349, full and snap; absent when none) [id, target or -1, power 0..1, heat 0..1, hot 0/1] per Gecko in `tanks` that fires or is warm (src/sim/laser.js).
@@ -191,7 +191,7 @@
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { hasDrones, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
-import { diveOf, readyOf, seesDrone } from '../sim/uav.js';
+import { noseAt, readyOf, seesDrone } from '../sim/uav.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
@@ -354,7 +354,7 @@ function dronesFor(match, side) {
   const out = [];
   for (const d of match.drones ?? []) {
     const all = side !== 0 && side !== 1 || d.side === side;
-    if (all || seesDrone(match, side, d)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(diveOf(d, match.time)), ...(d.kind === 'bomber' ? (all ? [1, r2(d.to.x), r2(d.to.z)] : [1]) : [])]);
+    if (all || seesDrone(match, side, d)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(noseAt(d, match.time)), ...(d.kind === 'bomber' ? (all ? [1, r2(d.to.x), r2(d.to.z)] : [1]) : [])]);
   }
   return out;
 }
