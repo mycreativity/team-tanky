@@ -182,7 +182,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
-  const view = createOnlineView();
+  const view = createOnlineView({ adapt: true });
   const fade = createUnitFade(); // enemies fade in when first seen (render/unit_fade.js)
   tanks.setFade(fade.alphaOf);
   const nowS = () => performance.now() / 1000;
