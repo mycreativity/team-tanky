@@ -96,7 +96,7 @@ HOLLOWS = [  # the old arm's middle line with half its width, from the river rou
     [(182.0, 125.5, 3.0), (187.5, 128.5, 3.6), (191.0, 134.0, 3.9), (190.6, 140.5, 4.1), (186.0, 146.6, 4.6), (179.0, 149.0, 5.6), (171.0, 150.0, 6.8), (164.0, 151.0, 6.6)],
 ]
 HOLLOW_FLOOR, HOLLOW_BANK = 1.95, 0.24  # metres above the water level; metres its banks rise per metre
-BAR = [(57.5, 119.0), (63.5, 116.6), (70.5, 117.2), (78.0, 118.2), (84.0, 117.0)]  # the crest of the gravel bar in the bed, on the village's side
+BAR = [(57.5, 119.0), (63.5, 116.6), (70.5, 117.2), (78.0, 118.2), (84.0, 117.0)]  # the crest of the sandbank in the bed, on the village's side
 #                                                                                   of the west ford; its twin lies at the east ford
 BAR_TOP, BAR_HALF, BAR_FACE, BAR_END = 3.9, 1.0, 0.5, 9.0  # metres high, half its crest's width, metres it falls per metre, metres its ends are long
 
@@ -334,7 +334,7 @@ class World:
         top, inside, _ = self.crest(BAR, RIVER_FLOOR - 0.5, BAR_TOP, (BAR_END, BAR_END))
         bar = top - BAR_FACE * round_off(np.abs(inside) - BAR_HALF)
         bar = np.maximum(bar, turned(bar))
-        self.gravel = smoothstep(RIVER_FLOOR + 0.9, RIVER_FLOOR + 1.2, bar + 1.6 * even(self.noise("gravel", 4.0, 3)))
+        self.sandbank = smoothstep(RIVER_FLOOR + 0.3, RIVER_FLOOR + 0.8, bar + 0.5 * even(self.noise("sandbank", 5.0, 2)))
         level.raise_grid(upper(h, bar), "set")
         self.bank = np.where(arm < self.edge, (PLAIN - HOLLOW_FLOOR) / HOLLOW_BANK, self.bank)
         self.edge = np.minimum(self.edge, arm)
@@ -389,7 +389,7 @@ class World:
         self.silt = np.zeros_like(g)
         self.silt[..., 2], self.silt[..., 5] = 1.0 / 3.0, 2.0 / 3.0
         self.stones = smoothstep(0.24, 0.32, lf.fbm(self.X / 9.0, self.across / 3.0, lf.Rand(3571, "stones").seed(), 1.0, 3)) * (1.0 - self.channel)
-        self.stones = np.maximum(self.stones, self.gravel)
+        self.stones *= 1.0 - self.sandbank  # sand, which drives: stone on a height is a wall everywhere in this level
         self.silt *= 1.0 - 0.38 * self.stones[..., None]
         self.silt[..., 7] = 0.38 * self.stones  # under half rock: free to drive, and no part of the speed (navgrid.js)
         g[...] = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-9)
@@ -589,9 +589,9 @@ class World:
         """The same for the riverbed: pale silt with ochre sand in long soft streaks along the flow and in the low-water channel. Where the
         stones lie, silt and sand are equal and hide each other, so that the stones show whole."""
         streak = lf.fbm(self.X / 24.0, self.across / 3.2, lf.Rand(3571, "bed streaks").seed(), 1.0, 3)
-        pale = np.clip(0.88 + 0.9 * streak, 0.0, 1.0) * (1.0 - self.channel)
+        pale = np.clip(0.88 + 0.9 * streak, 0.0, 1.0) * (1.0 - self.channel) * (1.0 - self.sandbank)
         stones = np.where(self.south, self.stones, turned(self.stones))  # the north's lie where the south's do, turned
-        return 0.5 - 0.12 * self.channel, pale + (0.5 - pale) * stones
+        return 0.5 - 0.12 * self.channel * (1.0 - self.sandbank) + 0.05 * self.sandbank, pale + (0.5 - pale) * stones
 
     def bare_top(self, gb):
         """The rim's top and the ridges are rock all over: over half rock stops every unit (navgrid.js), and the export wears earth into a slope."""
