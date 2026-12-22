@@ -16,7 +16,8 @@
 // all of that goes to units, and while there is no place for the building nothing is kept.
 // Where a Plant makes money (issue #366, RULES.structure.plant.income) it builds one for that at once, before a second extension: then it has paid for itself
 // before the first fight. (Measured on valley_02 at 1K a second: at once wins 53 % against none at all and 58 % against one at 0:45.) When it fell, a new one
-// from what it saves beside its units, and never with an enemy near its base.
+// from what it saves beside its units, and never with an enemy near its base. (Measured on valley_03, a side whose Plant falls at 1:30: with a new one at once
+// for 100K it wins 16 %, with none 34 %; for 50K 29 %. So where it matters a new one should be cheap.)
 // A `plan` (issue #366, createBot) changes these rules on purpose, to measure what they are worth (tools/buildings.mjs); the game gives none:
 //   late     seconds its first extension is held back, its price kept
 //   first    the extension it begins with ('extWheeled' | 'extTracked')

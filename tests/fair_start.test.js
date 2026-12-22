@@ -15,7 +15,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
-import { EXTENSIONS, canPlace, capOf, damageStructure, extensionSpot, hqOf, isExtension, orderBuild, placeTerms } from '../src/sim/structures.js';
+import { EXTENSIONS, canPlace, capOf, damageStructure, extensionSpot, hqOf, isExtension, orderBuild, placeTerms, structureMaxHp } from '../src/sim/structures.js';
 import { STEPS_PER_SECOND, incomeAt } from '../src/sim/money.js';
 import { mainExtension } from '../src/sim/loadout.js';
 import { pickSite } from '../src/sim/bot_build.js';
@@ -116,7 +116,7 @@ test('a side that chose none gets one by itself after build.firstAfter seconds; 
 test('standing from 0:00: finished, whole, with power, and it sells at once', () => {
   withRules({ 'build.firstExtension': 2, 'build.nextExtensionCost': 200000 }, () => {
     const m = duel([['lynx', 'laser', 'buggy'], null]);
-    assert.deepEqual([0, 1].map((side) => mine(m, side).map((s) => [s.kind, s.built, s.hp, s.powered])), [[['extTracked', 1, T.hp, true]], [['extWheeled', 1, W.hp, true]]]);
+    assert.deepEqual([0, 1].map((side) => mine(m, side).map((s) => [s.kind, s.built, s.hp === structureMaxHp(s), s.powered])), [[['extTracked', 1, true, true]], [['extWheeled', 1, true, true]]]);
     assert.deepEqual([m.money[0], m.stats[0].buildSpent, m.stats[0].builtBy], [RULES.startMoney, 0, {}], 'nothing bought');
     assert.equal(orderBuy(m, 0, 'lynx').ok, true);
     assert.equal(placeTerms(m, 0, 'extWheeled').cost, 200000);
@@ -208,9 +208,9 @@ test('plantCap: so many Plants standing or rising at a time; a fallen one makes 
 });
 
 test('the whole plan the way /admin publishes it: the values pass, both sides have both extensions and a Plant at 0:00 and only their own player is told, a turret works by itself', () => {
-  const diff = { startMoney: 100000, build: { firstExtension: 3, startPlant: 1 }, power: { use: 0 }, structure: { plant: { income: 1000, hp: 1000 } }, plantCap: 1 };
+  const diff = { startMoney: 100000, build: { firstExtension: 3, startPlant: 1 }, power: { use: 0 }, structure: { plant: { income: 1000, hp: 1000, cost: 50000 } }, plantCap: 1 };
   assert.deepEqual(validateDiff(diff, structuredClone(RULES)), { diff });
-  withRules({ startMoney: 100000, 'build.firstExtension': 3, 'build.startPlant': 1, 'power.use': 0, 'structure.plant.income': 1000, 'structure.plant.hp': 1000, plantCap: 1 }, () => {
+  withRules({ startMoney: 100000, 'build.firstExtension': 3, 'build.startPlant': 1, 'power.use': 0, 'structure.plant.income': 1000, 'structure.plant.hp': 1000, 'structure.plant.cost': 50000, plantCap: 1 }, () => {
     const m = duel(), standing = [...EXTENSIONS, 'plant'];
     for (const side of [0, 1]) assert.deepEqual(m.structures.filter((s) => s.side === side && s.kind !== 'hq').map((s) => [s.kind, s.built]), standing.map((k) => [k, 1]));
     assert.equal(mine(m, 0, 'plant')[0].hp, 1000);
@@ -227,5 +227,7 @@ test('the whole plan the way /admin publishes it: the values pass, both sides ha
     fell(m, mine(m, 0, 'plant')[0]);
     steps(m, 1);
     assert.ok(turret.powered && mine(m, 0).every((s) => s.powered), 'nothing stops without the Plant either');
+    m.money[0] = 50000;
+    assert.equal(place(m, 0, 'plant').ok, true, 'a new one at half the price of today');
   });
 });
