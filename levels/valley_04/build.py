@@ -59,14 +59,14 @@ RIM_LEAST = 5.8  # metres of rise, nowhere less but at the river's ends
 RIM_FLAT = (12, 10)  # metres along the edge over which the top takes the highest foot, and over which that is smoothed
 RIM_FOOT = 5.5  # metres: the highest foot that counts, so that the spur does not lift the wall it comes out of
 RIM_APRON = 1.2  # metres the field rises to the foot, over its last 13 m
-NOTCH = (2.0, 8.0)  # the wall over the river's two ends: metres it is lower, half the width of that
+NOTCH = (1.6, 18.0)  # the wall over the river's two ends: metres it is lower, half the width of that
 
 # -- the riverbed ----------------------------------------------------------------------------------------------
 RIVER_FLOOR = 1.75  # metres: the bed's height (water shows below 0.3)
 RIVER = [  # west to east: x, z of its middle line; half the bed's width; how many metres long the south and the north bank are for each metre they
     # are high; where the low-water channel runs, metres south of the middle line. The sun stands low in the north-east: a north bank steeper than
     # about 1 in 3 gets no light of its own and looks burnt, so the steep banks are the south's
-    (-8.0, 116.0, 5.0, 6.0, 6.0, 0.0), (10.0, 113.5, 7.0, 4.0, 6.0, -1.0), (26.0, 111.0, 10.0, 3.5, 7.0, -3.0), (42.0, 110.0, 11.5, 4.5, 8.4, -4.5), (55.0, 112.2, 12.5, 7.0, 8.4, -2.0), (66.0, 118.6, 12.0, 8.4, 9.0, 1.0),
+    (-8.0, 112.6, 5.0, 6.0, 6.0, 0.0), (10.0, 111.4, 7.0, 4.0, 6.0, -1.0), (26.0, 110.4, 10.0, 3.5, 7.0, -3.0), (42.0, 110.0, 11.5, 4.5, 8.4, -4.5), (55.0, 112.2, 12.5, 7.0, 8.4, -2.0), (66.0, 118.6, 12.0, 8.4, 9.0, 1.0),
     (75.0, 129.0, 10.5, 5.0, 10.0, 4.0), (85.0, 136.8, 10.0, 2.4, 11.0, 5.5), (96.0, 136.6, 9.0, 2.4, 10.0, 4.5), (108.0, 133.4, 8.5, 4.0, 7.0, 1.5), (120.0, 129.3, 8.5, 6.0, 6.0, -2.5), (134.0, 122.6, 9.0, 6.0, 5.5, -3.5),
     (146.0, 118.0, 9.5, 7.0, 7.0, 0.0), (158.0, 116.4, 9.0, 6.0, 6.0, 2.5), (170.0, 114.2, 8.2, 5.0, 6.0, 3.0), (184.0, 108.4, 7.6, 4.0, 6.0, 1.0), (200.0, 102.0, 6.0, 5.0, 6.0, 0.0), (218.0, 98.0, 5.0, 6.0, 6.0, 0.0),
 ]
@@ -99,9 +99,9 @@ TRACKS = [  # where vehicles come in: from the cart track, and through the gap b
 ]
 
 # -- the north bank's places ----------------------------------------------------------------------------------------
-DUNE = [(27.0, 57.0, 0.2), (29.0, 67.0, 1.6), (37.0, 77.0, 2.8), (48.0, 82.5, 3.0), (58.0, 82.5, 2.3), (66.0, 78.5, 1.0), (72.0, 71.0, 0.1)]  # a crescent, its crest: x, z, metres above the ground
+DUNE = [(27.0, 57.0, 0.2), (29.0, 67.0, 1.5), (37.0, 77.0, 2.65), (48.0, 82.5, 2.9), (58.0, 82.5, 2.2), (66.0, 78.5, 0.95), (72.0, 71.0, 0.1)]  # a crescent, its crest: x, z, metres above the ground
 DUNE_FACE = (0.17, 0.5)  # metres it falls per metre: to the river, long and low; to its lee, which the sun is on
-FARM_BANKS = [[(153.4, 100.6, 2.0), (150.3, 97.6, 2.2), (147.7, 93.6, 2.3), (147.0, 89.4, 1.5), (147.9, 86.2, 0.1)], [(161.7, 103.1, 2.0), (166.5, 102.3, 1.9), (170.0, 99.0, 1.6)],
+FARM_BANKS = [[(153.4, 100.6, 2.0), (150.3, 97.6, 2.2), (147.7, 93.6, 2.3), (147.0, 89.4, 1.5), (147.9, 86.2, 0.1)], [(161.7, 103.1, 2.0), (166.6, 102.0, 2.2), (170.0, 99.0, 2.0)],
               [(171.0, 89.2, 1.5), (170.0, 85.5, 0.1)],  # what is left of the farm's earth wall, as DUNE
               [(123.4, 103.9, 1.9), (119.4, 102.6, 1.7), (116.0, 101.6, 1.9), (112.8, 100.6, 0.1)]]  # and of a garden's, in the village
 FARM_BANK_FACE = 0.48
@@ -120,7 +120,7 @@ FRAY = (2.0, 10.0)  # metres from such an end over which the road comes out of i
 
 # -- the village: five houses on the south bank round a square off the main road, four on the north bank where the river bends -------------
 HOUSES = [  # kind, x, z, degrees (0: the door to the south)
-    ("house_adobe_b", 89.5, 157.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 109.0, 144.6, 8.0), ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 119.0, 169.0, 35.0),
+    ("house_adobe_b", 89.5, 157.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 107.5, 145.0, 8.0), ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 119.0, 169.0, 35.0),
     ("house_adobe_a", 90.0, 110.0, 172.0), ("house_adobe_ruin", 70.5, 98.0, 225.0), ("house_adobe_b", 112.0, 82.0, 250.0), ("house_adobe_a", 128.5, 103.5, 150.0),
     ("house_adobe_ruin", 158.2, 102.6, 8.0), ("house_adobe_ruin", 170.8, 94.0, -82.0),  # the farm
 ]
@@ -132,15 +132,15 @@ FIELDS = [(109.0, 174.0, 5.5, 3.6, -20.0), (59.5, 172.0, 4.0, 6.5, 50.0)]  # dry
 
 # -- rocks, trees and loose things -------------------------------------------------------------------------------------
 ROCKS = [  # kind, x, z, rot (radians), scale, metres it stands in the ground
-    ("rock_tor_c", 63.0, 143.5, 2.05, 0.85, 0.2), ("rock_tor_c", 66.0, 150.5, 0.7, 0.5, 0.2),  # the boulders before the spur
+    ("rock_tor_c", 63.0, 143.5, 2.05, 0.85, 0.2), ("rock_tor_c", 66.2, 151.2, 0.35, 0.55, 0.2),  # the boulders before the spur
     ("rock_tor_c", 43.5, 138.4, -0.75, 0.85, 1.5),  # its bare head
     ("rock_tor_c", 34.0, 95.0, 2.2, 1.0, 0.7),  # by the river
 ]
 TREES = [(177.0, 142.5, 1.0), (181.0, 138.5, 0.9), (186.0, 146.5, 1.05), (191.5, 141.0, 0.86), (193.0, 152.5, 0.95), (31.0, 168.0, 0.95),  # x, z, scale: pines on the south bank,
-         (190.0, 88.0, 1.0), (194.0, 92.0, 0.9), (192.5, 83.5, 1.02), (32.0, 46.0, 1.0)]  # palms on the north bank
+         (190.0, 88.0, 1.0), (195.5, 93.0, 0.9), (192.5, 83.5, 1.02), (32.0, 46.0, 1.0)]  # palms on the north bank
 PINE, PALM = "pine_tall_b", "palm_a"  # one kind of each: every kind more is two or more draw calls
 LOOSE = [("rubble_a", 126.4, 144.8, 0.7, 1.0), ("rubble_a", 163.9, 106.2, 2.1, 1.0), ("scrap_car", 112.5, 160.5, 1.75, 1.0),  # they block nothing, give no cover and hide nobody
-         ("bush_b", 103.5, 143.0, 0.0, 1.05), ("bush_b", 82.5, 152.0, 2.3, 0.85)]
+         ("bush_b", 101.4, 143.8, 0.0, 1.05), ("bush_b", 82.5, 152.0, 2.3, 0.85)]
 ADOBE = (1.7, 1.25, 0.8)  # the rubble's stone, tinted to the walls it fell from
 STONE, OCHRE = (0.95, 0.85, 0.70), (1.15, 0.78, 0.45)  # the rocks of the south and of the desert
 
