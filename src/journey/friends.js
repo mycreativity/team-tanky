@@ -44,7 +44,10 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
   const say = (what, name) => toast(SAY[what](name), { ms: NEWS_MS });
   const stamp = (f) => ({ ...f, at: now() });
   const yesAt = (f) => f.at - f.challenge.ago * 1000;
-  const put = (friends) => { store.set({ friends }); check(); };
+  const put = (friends) => {
+    for (const id of seen.keys()) if (!friends.some((f) => f.id === id && f.challenge?.state === 'ask')) seen.delete(id); // answered or over: the next yes is a new one, however soon
+    store.set({ friends }); check();
+  };
 
   let due = false;
   /** Once for a welcome, however many listeners hear of it. */

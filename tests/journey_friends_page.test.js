@@ -74,6 +74,18 @@ test('a challenge asks once for each yes; its answer goes to the server', async 
   assert.equal(put.asked('challenge.answer').length, 0);
 });
 
+test('"Not now", and challenged again within seconds: the question comes again', async () => {
+  const env = rig();
+  await env.welcome();
+  await env.push(friend({ challenge: ask() }));
+  env.dialogs[0].answer(false);
+  await settle();
+  await env.push(friend({ challenge: null }));
+  env.t += 2000;
+  await env.push(friend({ challenge: ask() }));
+  assert.equal(env.dialogs.length, 2);
+});
+
 test('never over a battle or another dialog; it waits', async () => {
   const env = rig();
   env.battleFree = false;
