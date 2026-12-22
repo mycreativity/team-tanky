@@ -4,9 +4,10 @@
 #   mast   about Y at the deck hinge HX, HZ: 0 up, 90 degrees back = folded (the panel's front then faces the sky)
 #     turn   about Z on the mast: the turning antenna; only with the mast up, back at 0 before it folds
 #       panel  about Y at the pin under its lower edge: 15 degrees back at work, 0 folded, so it lies level on the deck
+# The panel is 0.48 m thick for its edge-on moment: with this tilt that is 71 degrees from the camera, about 2 px at 200 m on a phone when it was 0.36.
 # The tilt goes in the first 40 % of the way down: at 15 degrees the panel's upper edge would go through the deck.
 HX = 0.55
-HZ = 1.66
+HZ = 1.72
 PZ = HZ + 0.8
 def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
 
@@ -28,12 +29,12 @@ p5_rests = box(0.12, 0.12, 0.13, at=[(-1.5, 0.68, 1.4), (-1.5, -0.68, 1.4)]) | m
 p6_accents = [box(0.5, 0.04, 0.1, at=(-1.85, s * 1.165, 1.02)) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
 
 # ---- the foot of the mast: two cheeks round the hinge ----
-p5_foot = [box(0.62, 0.86, 0.1, at=(HX, 0, 1.37)), box(0.4, 0.1, 0.5, at=[(HX, 0.33, 1.62), (HX, -0.33, 1.62)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_foot = [box(0.62, 0.86, 0.1, at=(HX, 0, 1.37)), box(0.4, 0.1, 0.56, at=[(HX, 0.33, 1.65), (HX, -0.33, 1.65)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 
 # ---- mast, turntable, panel ----
 p5_mast = [cyl(0.17, 0.52, segs=14, axis=y, at=(HX, 0, HZ)), cyl(0.2, 0.6, segs=14, at=(HX, 0, HZ + 0.3))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("mast", pivot=(HX, 0, HZ))
 p5_turn = [cyl(0.27, 0.14, segs=16, at=(HX, 0, HZ + 0.65)), box(0.2, 0.08, 0.19, at=[(HX, 0.27, PZ - 0.025), (HX, -0.27, PZ - 0.025)])] | mat("p5_dark", color=(0.10, 0.11, 0.11)) | group("mast/turn", pivot=(HX, 0, HZ + 0.58))
-p5_panel = box(0.36, 2.84, 1.5, at=(HX, 0, PZ + 0.9)) | bevel("all", 0.06) | mat("p5_panel", color=(0.76, 0.67, 0.45)) | group("mast/turn/panel", pivot=(HX, 0, PZ))
-p5_face = box(0.03, 2.56, 1.22, at=(HX + 0.19, 0, PZ + 0.9)) | mat("p5_face", color=(0.65, 0.57, 0.39)) | group("mast/turn/panel")
-p5_back = box(0.12, 1.0, 0.8, at=(HX - 0.22, 0, PZ + 0.82)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("mast/turn/panel")
+p5_panel = box(0.48, 2.84, 1.5, at=(HX, 0, PZ + 0.9)) | bevel("all", 0.06) | mat("p5_panel", color=(0.76, 0.67, 0.45)) | group("mast/turn/panel", pivot=(HX, 0, PZ))
+p5_face = box(0.03, 2.56, 1.22, at=(HX + 0.25, 0, PZ + 0.9)) | mat("p5_face", color=(0.65, 0.57, 0.39)) | group("mast/turn/panel")
+p5_back = box(0.12, 1.0, 0.8, at=(HX - 0.26, 0, PZ + 0.82)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("mast/turn/panel")
 p5_pin = [cyl(0.06, 0.44, segs=10, axis=y, at=(HX, 0, PZ)), box(0.12, 0.3, 0.17, at=(HX, 0, PZ + 0.08))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("mast/turn/panel")
