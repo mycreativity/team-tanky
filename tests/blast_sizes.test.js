@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
-import { BLAST_SIZES, GROUND_SIZE, hitSize, sizeOf } from '../src/render/blast_sizes.js';
+import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, hitSize, sizeOf } from '../src/render/blast_sizes.js';
 import { FILMS, RANK, createFilms, filmCell, justBlown, playBlast, playFilm, stepFilms } from '../src/render/blast_film.js';
 import { BLASTS, FIRE_MAX, K, PLUME } from '../src/render/combat_fx.js';
 import { beatsDue } from '../src/render/hq_climax.js';
@@ -14,6 +14,7 @@ import { STRUCTURES, STRUCTURE_ID } from '../src/sim/structures.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createCombatView } = await import('../src/render/combat_view.js');
+const { DEBRIS } = await import('../src/render/blast_debris.js');
 const THREE = await import('three');
 const SHEET = JSON.parse(readFileSync(new URL('../assets/effects/explosion.json', import.meta.url)));
 const ORDER = ['hit', 'burst', 'light', 'medium', 'heavy', 'turret', 'building', 'hq'];
@@ -72,6 +73,14 @@ test('two that go up side by side never show the same picture: another film, or 
   }
 });
 
+test('the fire of a shell and the earth it throws up are one explosion: they start together, also when the shell before it burst there in the same moment', () => {
+  const rand = dice(13), pool = createFilms();
+  playBlast(pool, SHEET, BLAST_SIZES.burst, 50, 0, 50, { rand });
+  const fire = playBlast(pool, SHEET, BLAST_SIZES.burst, 53, 0, 50, { rand }), earth = playBlast(pool, SHEET, GROUND_SIZE, 53, 0, 50, { rand, part: fire });
+  assert.ok(pool.age[fire] < 0, 'a moment after its neighbour');
+  assert.equal(pool.age[earth], pool.age[fire]);
+});
+
 test('from a heavy unit up it is the HQ\'s film, the sharpest there is; a second heavy unit beside the first gets another one', () => {
   const rand = dice(5), hq = FILMS.indexOf('hq');
   for (const name of ['heavy', 'turret', 'building']) for (let k = 0; k < 50; k++) {
@@ -125,15 +134,17 @@ function scene({ film = true, kindOf = () => 'light' } = {}) {
   const camera = new THREE.PerspectiveCamera(30, 844 / 390, 1, 1000);
   camera.position.set(100, 80, 160); camera.lookAt(100, 5, 100); camera.updateMatrixWorld(true);
   if (film) view.setFilm({ texture: new THREE.Texture(), meta: SHEET });
-  // Every picture on screen now, the ones drawn first in front: {wave: metres across, shows, x, y, z} or {film, fire: metres across, picture: which one of the film, shows: its opacity, flip, burns: of a fire that goes on, x, y, z}.
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(camera.matrixWorld).y; // how long a metre of height is on the screen
+  // Every picture on screen now, the ones drawn first in front: {wave: metres across, shows, x, y, z} or {film, fire: metres across, picture: which one of the film, shows: its opacity, flip, burns: of a fire that goes on, x, y, z,
+  // middle: how high over (x, z) the camera sees the middle of the part that is drawn}.
   const drawn = () => {
     const g = mesh.geometry, get = (n, k) => g.attributes[n].array.subarray(k * g.attributes[n].itemSize, (k + 1) * g.attributes[n].itemSize), out = [];
     for (let k = 0; mesh.visible && k < g.instanceCount; k++) {
-      const at = get('aAt', k), look = get('aLook', k), cell = get('aCells', k), place = { shows: look[3], x: at[0], y: at[1], z: at[2] };
+      const at = get('aAt', k), look = get('aLook', k), cell = get('aCells', k), box = get('aBox', k), place = { shows: look[3], x: at[0], y: at[1], z: at[2] };
       if (at[3] < 0) { out.push({ wave: look[0], ...place }); continue; }
       const u = cell[0] * SHEET.width + 1, v = cell[1] * SHEET.height + 1;
       const [film, f] = Object.entries(SHEET.films).find(([, f]) => u > f.x && u < f.x + f.cols * f.cell && v > f.y && v < f.y + Math.ceil(f.at.length / f.cols) * f.cell);
-      out.push({ film, fire: look[0] * f.fire, picture: Math.floor((v - f.y) / f.cell) * f.cols + Math.floor((u - f.x) / f.cell), flip: look[2], burns: get('aMore', k)[1] !== 1 || get('aFrame', k)[3] === 0, ...place }); // tongues of flame are drawn taller, their smoke without fire
+      out.push({ film, fire: look[0] * f.fire, picture: Math.floor((v - f.y) / f.cell) * f.cols + Math.floor((u - f.x) / f.cell), flip: look[2], burns: get('aMore', k)[1] !== 1 || get('aFrame', k)[3] === 0, middle: at[1] + (0.5 - (box[1] + box[3]) / 2) * look[0] / up, ...place }); // tongues of flame are drawn taller, their smoke without fire
     }
     return out;
   };
@@ -146,8 +157,13 @@ function scene({ film = true, kindOf = () => 'light' } = {}) {
     }
     return out;
   };
+  const pieces = () => { // the length of every big piece in the scene (blast_debris.js), metres
+    const d = view.group.getObjectByName('debris'), m = d.instanceMatrix.array, out = [];
+    for (let i = 0; d.visible && i < d.count; i++) { const long = Math.hypot(m[16 * i], m[16 * i + 1], m[16 * i + 2]); if (long > 0) out.push(long); }
+    return out;
+  };
   const step = (dt = 1 / 30) => view.update([], 0, dt, camera), run = (seconds, each = () => {}) => { for (let f = 0; f < Math.round(seconds * 30); f++) { step(); each((f + 1) / 30); } };
-  return { view, camera, drawn, films, waves, burning, soft, step, run };
+  return { view, camera, drawn, films, waves, burning, soft, pieces, step, run };
 }
 const rule = (kind) => (kind === 'hq' ? RULES.hq.defence : RULES[kind] ?? RULES.structure[kind]); // what a kind's gun does (rules.js)
 const near = (a, b, by) => Math.abs(a - b) <= by * b;
@@ -220,11 +236,13 @@ test('shells: each strikes by who fired it, on the hull and not in the ground; b
     const s = scene({ kindOf: (id) => kinds[id] });
     s.view.onEvents([shot(shooter, 900)]);
     s.step(); s.view.onEvents([{ type: 'hit', id: 50, shell: 900, x: 100, y: 7.5, z: 100, damage: 20, hp: 80, ...more }]); s.step();
+    for (const f of s.films()) assert.ok(Math.abs(f.middle - (more.y ?? 7.5)) < 0.2 * f.fire, `${kinds[shooter]}: it struck at ${more.y ?? 7.5} m, its fire begins at ${f.middle.toFixed(1)} m`);
     return s.films();
   };
   assert.ok(near(strike(1)[0].fire, BLAST_SIZES.hit.fire, 0.02));
   assert.ok(near(strike(2, { blast: 3 })[0].fire, BLAST_SIZES.burst.fire, 0.05));
   assert.ok(near(strike(4, { id: STRUCTURE_ID + 3, blast: 2 })[0].fire, BLAST_SIZES.burst.fire, 0.15), 'a Rhino on a wall');
+  strike(1, { y: 14 }); // high on a roof
   assert.deepEqual(strike(3), [], 'a bullet');
   assert.deepEqual(strike(2, { splash: true, shell: undefined }), [], 'beside where it burst');
   const s = scene();
@@ -242,12 +260,13 @@ test('an explosive shell that lands beside its target bursts there, in the middl
     s.view.onEvents([{ type: 'miss', shell: 900, x: 90, y: 5, z: 90, water: false, ...(splash > 0 && { blast: splash }), ...more }, { type: 'crater', x: 90, z: 90, r: crater || 1.5 }]); s.step();
     return s;
   };
-  const explosive = [], plain = [], bits = [];
+  const explosive = [], plain = [], bits = [], across = {};
   for (const kind of FIRES) {
     const s = land(kind), pictures = s.drawn().filter((p) => p.film);
     if (pictures.length === 2) {
       explosive.push(kind);
       const [earth, fire] = pictures; // drawn in this order, both in the first frame
+      across[kind] = fire.fire;
       assert.ok(earth.film === 'earth' && fire.film !== 'earth', `${kind}: the fire over the earth`);
       assert.ok(near(fire.fire, BLAST_SIZES.burst.fire, 0.27), `${kind}: ${fire.fire.toFixed(1)} m of fire`);
       assert.ok(earth.fire > 1.1 * fire.fire, `${kind}: earth round it, ${earth.fire.toFixed(1)} m`);
@@ -255,6 +274,7 @@ test('an explosive shell that lands beside its target bursts there, in the middl
     } else if (pictures.length === 1) { plain.push(kind); assert.equal(pictures[0].film, 'earth', kind); } else { bits.push(kind); assert.ok(s.soft()[K.dirt] > 0, kind); }
   }
   assert.deepEqual(explosive, ['mortar', 'artillery', 'howitzer', 'atgm', 'dragonfly', 'rocketTurret', 'hq']);
+  assert.ok(across.artillery > 1.4 * across.atgm && across.howitzer > across.mortar, `the further its splash reaches, the larger its fire: ${JSON.stringify(across)}`);
   assert.deepEqual(plain, ['light', 'heavy', 'lynx', 'breaker', 'gunTurret']);
   assert.deepEqual(bits, ['buggy'], 'a bullet: only bits of earth');
   assert.equal(land('nobody', { blast: 5 }).films().length, 2, 'a Scorpion out of sight');
@@ -287,6 +307,95 @@ test('a shooter nobody saw (vision.js maskEvent: its shot comes without an id): 
   for (const page of ['main.js', 'net/online_game.js']) { // the 'light' gun a page hears in place of one it does not know is no kind for the shell
     assert.ok(/createCombatView\(stage, level, \{[^}]*kindOf: knownKind,/.test(readFileSync(new URL(`../src/${page}`, import.meta.url), 'utf8')), page);
   }
+});
+
+test('a plain shell in the ground throws up earth by its crater: a heavy gun\'s more than a light one\'s', () => {
+  const land = (r) => {
+    const s = scene({ kindOf: () => 'light' });
+    s.view.onEvents([shot(1, 900)]); s.step();
+    s.view.onEvents([{ type: 'miss', shell: 900, x: 90, y: 5, z: 90, water: false }, ...(r ? [{ type: 'crater', x: 90, z: 90, r }] : [])]); s.step();
+    return s.films()[0].fire;
+  };
+  for (const [r, across] of [[1, 3.77], [CRATER_REF, 5], [2.4, 6.38], [undefined, 5]]) assert.ok(near(land(r), across, 0.01), `a crater of ${r} m: ${land(r).toFixed(2)} m of earth`);
+});
+
+test('the dust of a blast runs out over the ground under its fire, as far as the table says; a plain shell raises none', () => {
+  const kinds = [...Object.keys(KINDS), ...Object.keys(STRUCTURES)];
+  for (const [name, size] of Object.entries(BLAST_SIZES)) {
+    if (name === 'hq') continue; // the end of an HQ, above
+    const shooter = { hit: 'heavy', burst: 'mortar' }[name], s = scene({ kindOf: () => shooter });
+    if (shooter) { s.view.onEvents([shot(1, 900)]); s.step(); }
+    s.view.onEvents([shooter ? { type: 'hit', id: 50, shell: 900, x: 100, y: 7, z: 100, damage: 20, hp: 80, blast: rule(shooter).splash } : die(7, kinds.find((k) => sizeOf(k) === name))]);
+    let far = 0, first = true;
+    s.run(4, () => { for (const w of s.waves()) { far = Math.max(far, w.wave); first &&= s.drawn()[0].wave > 0 && w.y < 8; } });
+    const wanted = size.wave * (name === 'burst' ? burstScale(rule(shooter).splash) : 1);
+    assert.ok(wanted ? near(far, wanted, 0.01) : far === 0, `${name}: ${far.toFixed(1)} of ${wanted.toFixed(1)} m`);
+    assert.ok(first, `${name}: drawn first, so under the fire`);
+  }
+});
+
+test('in the air, a drone that is shot down and a shell that a rocket meets burst up there, small; a rocket that misses only strikes sparks', () => {
+  const air = (e) => { const s = scene(); s.view.onEvents([{ x: 100, y: 30, z: 100, ...e }]); s.step(); return s; };
+  for (const [e, scale] of [[{ type: 'droneDown', id: 4 }, 0.9], [{ type: 'intercept', hit: true }, 1.3]]) {
+    const [f, ...more] = air(e).films();
+    assert.ok(f && !more.length && near(f.fire, scale * BLAST_SIZES.hit.fire, 0.01), e.type);
+    assert.ok(Math.abs(f.middle - 30) < 0.2 * f.fire, `${e.type}: at ${f.middle.toFixed(1)} m`);
+  }
+  const past = air({ type: 'intercept', hit: false });
+  assert.deepEqual(past.films(), []);
+  assert.ok(past.soft()[K.spark] > 0);
+});
+
+test('what flies out of a blast: bits from every one and no soft smoke, big pieces from a heavy unit up, as large as the table says', () => {
+  const SHAPES = [0.62, 1.3], [short, long] = DEBRIS.small.size; // the shortest and the longest shape, for each metre of size (blast_debris.js)
+  for (const kind of [...Object.keys(KINDS), ...Object.keys(STRUCTURES)]) {
+    if (kind === 'hq') continue;
+    const s = scene(), size = BLAST_SIZES[sizeOf(kind)];
+    s.view.onEvents([die(7, kind)]); s.step();
+    const bits = s.soft(), pieces = s.pieces();
+    for (const k of ['metal', 'dirt', 'spark']) assert.ok(bits[K[k]] >= 3, `${kind}: ${k}`);
+    for (const k of ['smoke', 'haze', 'fire', 'core', 'glare', 'plume']) assert.ok(!bits[K[k]], `${kind}: ${k} is the film's`);
+    assert.equal(pieces.length, size.pieces ? DEBRIS.small.count : 0, kind);
+    for (const p of pieces) assert.ok(p >= SHAPES[0] * short * size.pieces && p <= SHAPES[1] * long * size.pieces, `${kind}: ${p.toFixed(1)} m`);
+  }
+  assert.deepEqual(['light', 'medium', 'heavy', 'turret', 'building'].map((n) => BLAST_SIZES[n].pieces > 0), [false, false, true, true, true]);
+  const beats = beatsDue({ x: 100, z: 100, heading: 0 }, -1, Infinity), thrown = (b) => { const s = scene(); s.view.blast(b); s.step(); return s.pieces(); };
+  assert.deepEqual(beats.map((b) => thrown(b).length), beats.map((b) => (b.big ? DEBRIS.big : DEBRIS.small).count), 'an HQ: at each of its blasts');
+  assert.ok(Math.max(...thrown(beats.at(-1))) > 2.5, 'whole slabs of wall at the end');
+});
+
+test('a Rhino breaks chunks and dust out of a wall, on top of its burst; on armour it does not', () => {
+  const kinds = { 1: 'breaker', 2: 'mortar' }, bits = (shooter, id) => {
+    const s = scene({ kindOf: (i) => kinds[i] });
+    s.view.onEvents([shot(shooter, 900)]); s.step();
+    const was = s.soft();
+    s.view.onEvents([{ type: 'hit', id, shell: 900, x: 100, y: 7.5, z: 100, damage: 20, hp: 80, blast: 2 }]); s.step();
+    return Object.fromEntries(['dirt', 'metal', 'dust'].map((k) => [k, (s.soft()[K[k]] ?? 0) - (was[K[k]] ?? 0)]));
+  };
+  const wall = bits(1, STRUCTURE_ID + 3), other = bits(2, STRUCTURE_ID + 3), hull = bits(1, 50);
+  assert.ok(wall.dirt >= 2 * other.dirt && wall.metal >= other.metal + 2 && wall.dust > other.dust, JSON.stringify({ wall, other }));
+  assert.ok(hull.dirt <= 0 && hull.dust <= 0, JSON.stringify(hull));
+});
+
+test('a new match: nothing of the last one burns, flies or smokes on', () => {
+  const s = scene();
+  s.view.onEvents([die(1, 'light', 60), die(2, 'heavy', 90)]);
+  s.run(2);
+  s.view.onEvents([die(3, 'heavy', 130)]); s.step(); // it still explodes: its fire waits
+  assert.ok(s.burning().length && s.films().length && s.pieces().length && s.view.active && s.view.filming);
+  s.view.reset();
+  assert.deepEqual([s.drawn(), s.pieces(), s.view.active, s.view.filming], [[], [], false, false]);
+  s.run(6, () => assert.deepEqual([s.drawn(), s.pieces(), s.soft(), s.view.active], [[], [], {}, false]));
+});
+
+test('what the first shot and the first explosion need is there from the start, hidden and without size: prewarm.js draws it once behind the loading screen', () => {
+  const s = scene({ film: false }), of = (name) => s.view.group.getObjectByName(name), none = (a) => a.array.every((v) => v === 0);
+  for (const name of ['explosions', 'debris', 'combat smoke', 'combat glow', 'shells']) assert.ok(of(name) && !of(name).visible && !of(name).frustumCulled, name);
+  const { geometry, material } = of('explosions'), pieces = of('debris');
+  assert.ok(geometry.instanceCount === 1 && none(geometry.attributes.aLook), 'one picture: with none at all three.js would not draw');
+  assert.ok(pieces.count > 0 && pieces.instanceColor && pieces.instanceMatrix.array.every((v, i) => v === (i % 16 === 15 ? 1 : 0)), 'every piece, with a colour of its own: another shader without');
+  assert.ok(none(of('combat smoke').geometry.attributes.aParams) && none(of('combat glow').geometry.attributes.aParams) && none(of('shells').geometry.attributes.aEnd));
+  assert.deepEqual(s.view.prewarmTextures, [material.uniforms.uGrain.value], 'and the noise in the films goes to the graphics card');
 });
 
 test('a gun that fires fast does not pile up clouds: the same spot burns once', () => {
