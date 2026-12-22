@@ -107,7 +107,7 @@ function createShadows(u) {
 export function createBomberDrones(stage, model) {
   const base = model.parts[0].geometry.clone().applyMatrix4(model.parts[0].matrix), look = stage.unitLook ?? null;
   const plain = look ? null : new THREE.MeshLambertMaterial({ vertexColors: true });
-  const discMaterial = applyHaze(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  const discMaterial = applyHaze(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); // flat: one pass shows both sides
   let cap = 0, bodies = [], discs = null;
   const shadows = look?.terrain ? createShadows(look.terrain) : null;
   if (shadows) { shadows.frustumCulled = false; shadows.matrixAutoUpdate = false; stage.scene.add(shadows); }
