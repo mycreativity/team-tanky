@@ -178,3 +178,10 @@ test('sharing: the sheet, closed without a word, else a copy', async () => {
   assert.equal(got, 'http://x/i/abc');
   assert.equal(await shareLink('abc', null, g({})), 'failed');
 });
+
+test('the news of one battle is told once, also when it comes again after a new connection', async () => {
+  const env = rig();
+  await env.welcome();
+  for (const battle of ['x', 'x', 'y']) env.link.say('friend.news', { what: 'fell', name: 'Raven', battle });
+  assert.deepEqual(env.toasts, [SAY.fell(), SAY.fell()]);
+});

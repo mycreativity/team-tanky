@@ -38,6 +38,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
   let card = null; // the friend the question is open for
   let opening = false;
   let held = null; // news that came during a battle
+  let fell = null; // the battle whose news was told: the server may send it once more after a new connection
   const offs = [];
 
   const online = () => { const s = store.get(); return s.conn === 'online' && !!s.player; };
@@ -137,7 +138,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
       const list = store.get().friends ?? [];
       if (m.gone !== undefined) { seen.delete(m.gone); put(list.filter((f) => f.id !== m.gone)); } else put([...list.filter((f) => f.id !== m.friend.id), stamp(m.friend)]);
     }),
-    link.on('friend.news', (m) => { if (!SAY[m.what]) return; held = { what: m.what, name: m.name }; check(); }),
+    link.on('friend.news', (m) => { if (!SAY[m.what] || (m.battle && m.battle === fell)) return; fell = m.battle ?? fell; held = { what: m.what, name: m.name }; check(); }),
   );
   meet();
   return api;
