@@ -87,9 +87,10 @@ RIDGE_TOP = 5.7  # metres: 2.6 over the plain and 3.75 over the hollow, more tha
 #                  shoots over it, so whoever wants to hit something comes to its end, where he can be hit
 RIDGE_FOOT = 2.8  # metres: the height at which its two ends go into the ground
 RIDGE_HALF = 1.2  # metres: half the crest's width
-RIDGE_FACE = (0.6, 0.85)  # metres it falls per metre: outside, which drives, and inside, which is rock. Steeper, and a phone's coarse ground
+RIDGE_FACE = (0.6, 0.85)  # metres it falls per metre: outside, whose foot drives, and inside, which is rock. Steeper, and a phone's coarse ground
 #                           needs a mesh of its own there (rim_strips.js featurePatches: 1 m off a lattice of 4 m)
 RIDGE_ROUND = 1.0  # metres over which its edges are round
+RIDGE_CLIMB = 4.2  # metres: as high as a tank drives up its outside; above it is rock. From the crest it would fire down on all of the lee
 HOLLOWS = [  # the old arm's middle line with half its width, from the river round the ridge's outer end into the lee
     [(28.0, 130.0, 3.0), (22.5, 134.0, 3.6), (19.2, 139.5, 3.9), (19.8, 145.5, 4.1), (24.5, 150.8, 4.6), (31.5, 153.0, 6.0), (39.0, 152.3, 7.0), (46.5, 151.5, 6.5)],
     [(182.0, 125.5, 3.0), (187.5, 128.5, 3.6), (191.0, 134.0, 3.9), (190.6, 140.5, 4.1), (186.0, 146.6, 4.6), (179.0, 149.0, 5.6), (171.0, 150.0, 6.8), (164.0, 151.0, 6.6)],
@@ -325,8 +326,9 @@ class World:
             top, inside, up = self.crest(line, RIDGE_FOOT, RIDGE_TOP, ends)
             h = upper(h, top - np.where(inside > 0.0, RIDGE_FACE[1], RIDGE_FACE[0]) * round_off(np.abs(inside) - RIDGE_HALF))
             foot = RIDGE_HALF + (top - HOLLOW_FLOOR) / RIDGE_FACE[1]
-            ragged = inside + 0.9 * self.noise("crag edge", 3.0, 2)
-            self.crag = np.maximum(self.crag, smoothstep(-0.5, 0.3, ragged) * smoothstep(foot + 0.4, foot - 0.4, ragged) * smoothstep(0.35, 0.55, up))
+            climb = RIDGE_HALF + np.sqrt((np.maximum(top - RIDGE_CLIMB, 0.0) / RIDGE_FACE[0] + RIDGE_ROUND) ** 2 - RIDGE_ROUND ** 2)  # round_off() the other way round
+            fray = self.noise("crag edge", 3.0, 2)  # little of it on the river's side: a notch in the rock there would be a gun's place over the lee
+            self.crag = np.maximum(self.crag, smoothstep(-climb - 0.7, -climb, inside + 0.35 * fray) * smoothstep(foot + 0.4, foot - 0.4, inside + 0.9 * fray) * smoothstep(0.2, 0.35, up))
         raised = smoothstep(0.1, 0.6, h - hollow)  # the ridges stand clear of the bed: grass, or sand, down to their feet
         h, arm, self.raised = (np.where(self.south, a, turned(a)) for a in (h, arm, raised))
         top, inside, _ = self.crest(BAR, RIVER_FLOOR - 0.5, BAR_TOP, (BAR_END, BAR_END))
@@ -356,7 +358,7 @@ class World:
         return out
 
     def crags(self):
-        """Bare rock on the ridges' inner faces, as on the rim: over half of the ground, so that it stops every unit."""
+        """Bare rock on the ridges' crests and inner faces, as on the rim: over half of the ground, so that it stops every unit."""
         level = self.level
         g = level.ground = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
         stone = np.zeros_like(g)
@@ -592,8 +594,8 @@ class World:
         return 0.5 - 0.12 * self.channel, pale + (0.5 - pale) * stones
 
     def bare_top(self, gb):
-        """The rim's top is rock all over: over half rock stops every unit (navgrid.js)."""
-        weak = (self.rim_e > 0.4) & (gb[..., 7] < 160)
+        """The rim's top and the ridges are rock all over: over half rock stops every unit (navgrid.js), and the export wears earth into a slope."""
+        weak = ((self.rim_e > 0.4) | (self.crag > 0.5)) & (gb[..., 7] < 160)
         out = gb.astype(np.int64)
         rest = np.maximum(255 - out[..., 7], 1)
         small = out * (255 - 160) // rest[..., None]
