@@ -193,14 +193,14 @@ export function createCondor({ level, visible, launch, load = () => ({ ok: false
     down(x, y, t = 0) {
       if (!plan?.route || !env || grab) return false;
       const h = plan.shown ?? plan.route[plan.route.length >> 1];
-      if (onScreen(h, _p) && Math.hypot(_p.x - x, _p.y - y) <= TOUCH_PX) { grab = { x, y, t, ox: _p.x - x, oy: _p.y - y, handle: true, moved: false }; return true; }
+      if (onScreen(h, _p) && Math.hypot(_p.x - x, _p.y - y) <= TOUCH_PX) { grab = { x, y, t, ox: _p.x - x, oy: _p.y - y, handle: true, moved: false, was: plan.bend }; return true; }
       let best = TOUCH_PX, bx = 0, by = 0, had = false;
       for (const p of plan.route) {
         if (!onScreen(p, _p)) { had = false; continue; }
         if (had) {
           const dx = _p.x - _q.x, dy = _p.y - _q.y, k = Math.max(0, Math.min(1, ((x - _q.x) * dx + (y - _q.y) * dy) / (dx * dx + dy * dy || 1)));
           const cx = _q.x + dx * k, cy = _q.y + dy * k, d = Math.hypot(cx - x, cy - y);
-          if (d <= best) { best = d; bx = cx; by = cy; grab = { x, y, t, ox: 0, oy: 0, handle: false, moved: false }; }
+          if (d <= best) { best = d; bx = cx; by = cy; grab = { x, y, t, ox: 0, oy: 0, handle: false, moved: false, was: plan.bend }; }
         }
         _q.x = _p.x; _q.y = _p.y; had = true;
       }
@@ -216,11 +216,12 @@ export function createCondor({ level, visible, launch, load = () => ({ ok: false
       const g = env.ground(x + grab.ox, y + grab.oy);
       if (g) plan.bend = { x: g.x, z: g.z };
     },
-    /** It was lifted at `t` ms: the bend stays where the line is. True when it was only a tap on the line: the page's tap then moves the target. `lost`: the pointer was taken away. */
+    /** It was lifted at `t` ms: the bend stays where the line is. True when it was only a tap on the line: the page's tap then moves the target. `lost`: the pointer was taken away, or a second finger makes it a pinch: the line is as before. */
     up(t = 0, lost = false) {
       const g = grab;
       grab = null;
       if (!g) return false;
+      if (lost) { if (plan && g.moved) { plan.bend = g.was; settle(); } return false; } // a second finger, or the pointer was taken: as it was
       if (g.moved) { if (plan) { settle(); if (plan) plan.bend = plan.done = plan.shown; } return false; }
       return !lost && !g.handle && t - g.t < TAP_MS;
     },

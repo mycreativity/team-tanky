@@ -780,7 +780,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
-      kestrel.frame(units, canBuild ? side : null, f.orders, f.drones ?? undefined, f.ghosts, seenFoe);
+      kestrel.frame(units, canBuild ? side : null, f.orders, f.aimed, f.ghosts, seenFoe);
       tanks.update(drawn, 1, viewRect);
       play.inSight.units = units; play.inSight.drones = f.drones ?? [];
       drones.update(play.inSight.drones, nowS());

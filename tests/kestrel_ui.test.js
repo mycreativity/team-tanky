@@ -160,7 +160,7 @@ test('in a real match, sandbox and online alike: the button and the marks, also 
     const money = match.money[0];
     sandbox.frame(match.tanks, 0, waitingOf(match, 0), dronesShown(match, 0, 1, [], [], visibleTo), [], foeOf(match.tanks));
     const f = view.frame(at + 0.3);
-    online.frame(f.units, 0, f.orders, f.drones, f.ghosts, foeOf(f.units));
+    online.frame(f.units, 0, f.orders, f.aimed, f.ghosts, foeOf(f.units));
     const a = { ...sandbox.button(money) }, b = { ...online.button(money) };
     if (a.seconds) a.seconds = Math.ceil(a.seconds - 1e-6);
     assert.deepEqual(b, a);

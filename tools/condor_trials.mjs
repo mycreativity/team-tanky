@@ -7,9 +7,12 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderMove, placeStartHq, stepMatch } from '../src/sim/match.js';
 import { hasGun, orderAttack } from '../src/sim/combat.js';
-import { UNIT_KINDS, isBomber } from '../src/sim/kinds.js';
+import { UNIT_KINDS, hasDrones, isBomber } from '../src/sim/kinds.js';
 import { addStructure, footprint, hqOf } from '../src/sim/structures.js';
-import { checkLaunch, maySeePlace, orderLaunch, orderLoad, shownTo } from '../src/sim/bomber.js';
+import { checkLaunch, maySeePlace, orderLaunch, shownTo } from '../src/sim/bomber.js';
+import { emptyOf, orderLoad } from '../src/sim/loading.js';
+import { dronesFor, orderDrone, readyOf, waitingOf } from '../src/sim/uav.js';
+import { seesTank } from '../src/sim/vision.js';
 import { routeFor } from '../src/sim/bot_bomber.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { RULES } from '../src/sim/rules.js';
@@ -19,7 +22,7 @@ const B = () => RULES.bomber;
 const share = (n, of) => Math.round((100 * n) / of);
 
 /** A match with the Condor's side `w`: `at(along, across)` metres from the middle of `arena`, along towards the enemy. */
-function field(arena, seed) {
+export function field(arena, seed) {
   const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed }), dir = seed % 2 ? -1 : 1, jitter = mulberry32(seed * 7919 + 13);
   m.tanks = [];
   const at = (along, across) => ({ x: arena.x + dir * along, z: arena.z + across });
@@ -101,7 +104,15 @@ export function group(arena, kind, n, seed, more, step = 8) {
   return siege(m, c, foes, more, (left) => left.flatMap((a) => left.map((b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }))).reduce((p, q) => (near(q, left) > near(p, left) ? q : p)));
 }
 
-/** A fight to the end between `sides` of [kinds] at `gap` m: gun units attack the nearest, a Condor stands `back` m behind and launches at the best group it may (its side has the money for `spare` more drones, bought as soon as the last one left). `holds`: that side's guns stand where they are and fire at what comes. `first`: side 0's guns wait up to 10 s for its first drone to land, as a player would. The winner, or null. */
+/** Kestrel `t` as a player plays it (#396: nothing leaves by itself): each drone ready goes at the nearest enemy its side sees within reach that still needs one, and an empty rack is bought again while there is money. */
+export function playKestrel(m, t) {
+  if (emptyOf(m, t)) orderLoad(m, t.side, t.id);
+  if (readyOf(m, t) <= 0) return;
+  const seen = m.tanks.filter((e) => e.side !== t.side && e.hp > 0 && seesTank(m, t.side, e)).map((e) => ({ e, d: Math.hypot(e.x - t.x, e.z - t.z) })).filter((k) => k.d <= RULES.uav.strikeRange).sort((a, b) => a.d - b.d);
+  for (const { e } of seen) for (let n = dronesFor(m, t.side, e) - waitingOf(m, t.side).filter((o) => o.target === e.id).length; n > 0; n--) if (!orderDrone(m, t.side, { target: e.id, ids: [t.id] }).ok) return;
+}
+
+/** A fight to the end between `sides` of [kinds] at `gap` m: gun units attack the nearest, a Kestrel stands `back` m behind and strikes at the nearest it sees (playKestrel), a Condor there launches at the best group it may (its side has the money for `spare` more drones, or as many full racks of a Kestrel (both 100K), bought as soon as the last one left). `holds`: that side's guns stand where they are and fire at what comes. `first`: side 0's guns wait up to 10 s for its first drone to land, as a player would. The winner, or null. */
 export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0], holds = null, first = false } = {}) {
   const { m, add } = field(arena, seed);
   m.money = spare.map((n) => n * B().droneCost);
@@ -122,6 +133,7 @@ export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0]
         if (best) orderLaunch(m, t.side, { x: best.x, z: best.z, ids: [t.id] });
         continue;
       }
+      if (hasDrones(t.kind)) { if (!(Math.round(m.time / SIM_DT) % 15)) playKestrel(m, t); continue; }
       if (!hasGun(t.kind) || t.side === holds || (first && t.side === 0 && m.time < 10 && (m.time < 1 || m.drones.some((d) => d.kind === 'bomber'))) || (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0)) || !foes.length) continue;
       orderAttack(m, t.side, [t.id], foes.reduce((a, b) => (Math.hypot(a.x - t.x, a.z - t.z) <= Math.hypot(b.x - t.x, b.z - t.z) ? a : b)).id);
     }

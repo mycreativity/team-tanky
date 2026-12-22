@@ -186,3 +186,18 @@ test('a second finger is never claimed: a pinch while planning stays a pinch, wh
   g.pointerUp(3, 300, 100, 220);
   assert.deepEqual(log.at(-1), ['end']);
 });
+
+test("a claim that yields (a Condor's route): a second finger takes it back and the two pinch", () => {
+  const log = [];
+  const g = createGestures({
+    onPan: () => {}, onZoom: (k) => log.push(['zoom', k > 1]), onTap: () => log.push(['tap']), onHover: () => {},
+    claim: () => { log.push(['claim']); return 'yield'; }, onClaim: (phase) => log.push([phase]),
+  });
+  g.pointerDown(1, 100, 100, 0, false, 'touch');
+  g.pointerMove(1, 120, 100, 20);
+  g.pointerDown(2, 300, 100, 40, false, 'touch');
+  g.pointerMove(2, 340, 100, 60);
+  g.pointerUp(2, 340, 100, 80);
+  g.pointerUp(1, 120, 100, 90);
+  assert.deepEqual(log, [['claim'], ['move'], ['cancel'], ['zoom', true]]);
+});

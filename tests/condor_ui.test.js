@@ -160,6 +160,9 @@ test('a short tap on the line is a tap; a hold, the handle or a lost pointer is 
   assert.equal(p.c.down(280, 0, 0), true); assert.equal(p.c.up(120), true);
   p.c.down(280, 0, 0); assert.equal(p.c.up(900), false);
   p.c.down(280, 0, 0); assert.equal(p.c.up(100, true), false);
+  const was = p.c.plan.bend;
+  p.c.down(280, 0, 0); p.c.move(280, 120); p.frame(); assert.equal(p.c.up(100, true), false);
+  assert.deepEqual(p.c.plan?.bend ?? null, was, 'taken away (a pinch): the line is as before');
   const h = p.c.look.handle;
   p.c.down(h.x * PX, h.z * PX, 0); assert.equal(p.c.up(100), false);
   assert.equal(p.c.holding, false);

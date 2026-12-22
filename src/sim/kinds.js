@@ -51,7 +51,7 @@ export const KINDS = {
   // `noAir`: it cannot hit a flying unit (the Kestrel's drones it can: laser.js droneInReach). Code 14 is the Bat's (#264); from 16 on a code uses the stamp's fifth bit (drive.js stampFlags).
   laser: { class: 'vehicle', armour: 'medium', weapon: 'laser', gun: 'laser', buyAt: 'extTracked', code: 15, engine: 'light', shot: null, beam: true, noAir: true },
   // The Condor (issue #375; src/sim/bomber.js; wiki Spec-2026-12-22-condor-design): a truck with one large winged drone on a launch rail. No gun; `bomber`: the
-  // rail comes up when it stands, the drone flies once to a place and explodes (weapon 'bomb'), a new one is bought at the own HQ. At most two a side.
+  // rail comes up when it stands, the drone flies once to a place and explodes (weapon 'bomb'), a new one is bought with the strike button and loads wherever the truck is. At most two a side.
   bomber: { class: 'vehicle', armour: 'light', weapon: 'bomb', gun: null, buyAt: 'extWheeled', code: 16, engine: 'heavy', shot: null, bomber: true, max: 2 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the

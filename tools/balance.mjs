@@ -16,6 +16,7 @@
 //                                            --no-heron-rhino: bots that never buy a Heron or a Rhino (createBot `heronRhino: false`)
 //   node tools/balance.mjs --drones [seeds]  the Kestrel's trial (issue #263, DRONE_CASES): one Kestrel against a target that stands still
 //                                            110 m away, alone or with Hares or a Mantis beside it; default 24 seeds per case
+//   node tools/balance.mjs --kestrel [seeds] what one rack of four drones destroys, and a Kestrel at equal money against the usual kinds (issue #396, tools/kestrel_trials.mjs); default 40
 //   node tools/balance.mjs --condor [seeds]  the Condor's trials (issue #375, tools/condor_trials.mjs); default 40 seeds a trial
 //   node tools/balance.mjs --condor-duels [seeds] [--from <seed>] [--difficulty <d>]  whole matches between two computers on the level played, one side allowed Condors
 //                                            (the odd seeds side 1), and the same seeds with none; default 40
@@ -55,7 +56,8 @@ import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { orderDeploy } from '../src/sim/artillery.js';
 import { isAmbush, isManual } from '../src/sim/kinds.js';
-import { orderDrone, readyOf } from '../src/sim/uav.js';
+import { orderDrone, readyOf, waitingOf } from '../src/sim/uav.js';
+import { emptyOf, orderLoad } from '../src/sim/loading.js';
 import { seesTank } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
@@ -124,7 +126,7 @@ export const CASES = [
  * `target` standing still `d` m away, with `guards` beside it ([kind, metres across the axis, metres along it towards the Kestrel]); nobody
  * on side 1 gets an order (Hares and a Mantis shoot drones by themselves). With `spotter` a Hare of side 0 stands still SPOT m short of the
  * target and sees it (out of every gun's reach); without, the Kestrel keeps a watch drone WATCH_OFF m short of the target while it does not
- * see it. It sends a strike whenever it sees the target and has a drone ready, as a player would. A trial ends when the target is destroyed or
+ * see it. It sends a strike whenever it sees the target and has a drone ready, as a player would, and buys a new rack as soon as it is empty, while there is `money` (#396). A trial ends when the target is destroyed or
  * after `time` s.
  */
 const SPOT = 70; // metres: a Hare sees 85 m, every gun of these targets reaches less than 30 m
@@ -144,7 +146,7 @@ export const DRONE_CASES = [
 ];
 
 /** One seeded Kestrel trial: {destroyed, time (of the kill, or the end), strikes (drones sent to strike), down (drones shot down)}. */
-export function droneFight(arena, c, seed) {
+export function droneFight(arena, c, seed, money = 1e9) {
   const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed });
   m.tanks = [];
   const add = (side, kind, x, z) => { const t = createTank({ id: m.nextId++, side, kind, x, z, heading: side ? Math.PI : 0 }); m.tanks.push(t); return t; };
@@ -155,12 +157,13 @@ export function droneFight(arena, c, seed) {
     const g = add(1, kind, target.x - along, target.z + across);
     if (kind === 'airdefence') { g.deploy = 2; g.unfold = 1; }
   }
-  if (target.kind === 'uav') { target.aboard = 0; target.make = Infinity; } // its own guard (#339) would strike the spotter: this trial is about the raid
+  m.money[0] = money;
   if (isManual(target.kind)) { target.deploy = 2; target.unfold = 1; }
   if (c.spotter) add(0, 'buggy', target.x - SPOT, target.z);
   let strikes = 0, down = 0, end = null;
   while (end === null && m.time < (c.time ?? 240)) {
-    if (!m.droneOrders?.[0] && readyOf(m, k) > 0) {
+    if (emptyOf(m, k)) orderLoad(m, 0, k.id);
+    if (!waitingOf(m, 0).length && readyOf(m, k) > 0) {
       if (seesTank(m, 0, target)) orderDrone(m, 0, { target: target.id });
       else if (!m.drones.some((d) => d.side === 0 && d.mode === 'watch')) orderDrone(m, 0, { x: target.x - WATCH_OFF, z: target.z }); // short of it: out of a Hare's reach, the target within its sight
     }
@@ -175,10 +178,10 @@ export function droneFight(arena, c, seed) {
 }
 
 /** `seeds` Kestrel trials of `c`: {destroyed %, time (mean of the kills, s), strikes and down (means)}. */
-export function droneMeasure(arena, c, seeds) {
+export function droneMeasure(arena, c, seeds, money) {
   let kills = 0, time = 0, strikes = 0, down = 0;
   for (let seed = 1; seed <= seeds; seed++) {
-    const r = droneFight(arena, c, seed);
+    const r = droneFight(arena, c, seed, money);
     if (r.destroyed) { kills++; time += r.time; }
     strikes += r.strikes; down += r.down;
   }
@@ -338,6 +341,12 @@ async function main() {
       const r = droneMeasure(arena, c, seeds);
       console.log(`| ${c.name} | ${r.destroyed} | ${r.time === null ? '-' : r.time.toFixed(0)} | ${r.strikes.toFixed(1)} | ${r.down.toFixed(1)} |`);
     }
+    return;
+  }
+  if (argv[0] === '--kestrel') {
+    const { kestrelTrials } = await import('./kestrel_trials.mjs'), seeds = Number(argv[1]) || 40;
+    console.log(`The Kestrel's trials (issue #396), ${seeds} seeds a row.\n\n| trial | result |\n|---|---|`);
+    for (const r of kestrelTrials((await arenas())[0], seeds)) console.log(`| ${r.name} | ${r.value} |`);
     return;
   }
   if (argv[0] === '--condor') {
