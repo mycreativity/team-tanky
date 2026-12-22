@@ -544,7 +544,10 @@ export function createLobby({
       const decision = drainEvents(match);
       events.push(...decision);
       snaps(); // the opponent gets the 'ended' event (the leaver's connections are seatless already)
-      if (steps % SNAP_EVERY === 0) events.push(...decision); // its page drops a second snapshot of one moment (src/net/interp.js push), so the next one tells it again
+      if (steps % SNAP_EVERY === 0) { // its page drops a second snapshot of one moment (src/net/interp.js push), so the next one tells all of it again
+        events.push(...decision);
+        for (const k of conns.values()) k.known = null;
+      }
       logMatch();
       state = 'ended';
       playsOn = true;

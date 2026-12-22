@@ -119,14 +119,19 @@ test('a side that left: who stayed gets those seconds and sees the HQ of the oth
   assert.deepEqual([env.games.length, env.ends.length], [1, 1]);
 });
 
-test('a side that left: the page of who stayed learns of the result, once, whether or not the last step before it brought a snapshot', () => {
+test('a side that left: the page of who stayed learns of the result, once, and of the HQ it never found before that goes up, whether or not the last step brought a snapshot', () => {
   for (const more of [0, 1]) {
-    const env = setup(), { a, b, m } = env.play(), shown = [];
+    const env = setup(), { a, b, m } = env.play(), events = [], hq = [];
     env.run(more);
     env.lobby.message(a, { type: 'leave' });
-    for (let i = 0; i < 30; i++) { env.run(1); shown.push(...b.view.frame(env.wall).events); }
+    for (let i = 0; i < 30; i++) {
+      env.run(1);
+      const f = b.view.frame(env.wall);
+      events.push(...f.events); hq.push(f.structures.find((s) => s.kind === 'hq' && s.side === 0)?.ruin);
+    }
     assert.deepEqual(b.view.frame(env.wall).result, m.result, `${30 + more} steps`);
-    assert.deepEqual(shown.filter((e) => e.type === 'ended').map((e) => [e.winner, e.reason, e.stats]), [[1, 'left', told(b, 'ended')[0].stats]]);
+    assert.deepEqual(events.filter((e) => e.type === 'ended').map((e) => [e.winner, e.reason, e.stats]), [[1, 'left', told(b, 'ended')[0].stats]]);
+    assert.deepEqual([...new Set(hq)].filter((r) => r !== undefined), [false, true], `${30 + more} steps: it stands, then it is a ruin`);
   }
 });
 
