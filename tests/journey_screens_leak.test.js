@@ -60,6 +60,7 @@ const { default: hangar } = await import('../src/journey/screens/hangar/hangar.j
 const { default: settings } = await import('../src/journey/screens/settings/settings.js');
 const { default: howto } = await import('../src/journey/screens/howto/howto.js');
 const { default: unit } = await import('../src/journey/screens/unit/unit.js');
+const { default: search } = await import('../src/journey/screens/search/search.js');
 
 function rig(code = 'J03b') {
   const store = createStore({ initial: STATES[code].state });
@@ -110,6 +111,20 @@ test('the hangar updates in place: a change of parts or the connection keeps the
   screen.refresh(r.store.get());
   assert.deepEqual(buttons(), first);
   assert.equal(screen.el.querySelector('.hangar-battle').children[0].querySelector('.plate')?.classList.contains('is-off') ?? true, true);
+});
+
+test('the search shuts the roller door, opens it when the opponent is there and gives it back at the end (#407)', () => {
+  for (const found of [false, true]) {
+    const r = rig('J06');
+    const said = [];
+    r.ctx.stage = { door: (open, o) => said.push(['door', open, o.hold]), doorBack: (o) => said.push(['back', o.now]) };
+    const screen = search.create({ ...r.ctx, close() {} });
+    screen.mount();
+    screen.refresh(r.store.get());
+    if (found) { r.store.set({ search: null, battle: STATES['J06-found'].state.battle }); screen.refresh(r.store.get()); }
+    screen.unmount();
+    assert.deepEqual(said, [['door', false, true], ...(found ? [['door', true, true]] : []), ['back', found]]);
+  }
 });
 
 test('the unit page: the full screen takes every button away, a tap or Back brings them again (#408)', () => {
