@@ -28,9 +28,9 @@ Where things are (x, z); each has its twin at (210 - x, 252 - z):
 
     HQ south, north     (105, 201) and (105, 51)
     The riverbed        z = 126 + 9 sin(2 pi (x - 105) / 140), its bed about 16 m wide in the village and 22 m at the fords
-    Fords               (50, 120) and (160, 132)
+    Fords               (55, 119) and (155, 133)
     Houses, south bank  adobe_a (74, 148), adobe_b (106, 151), ruin (127, 160)
-    Rocks               (29, 139) and (183, 148), grey; their twins ochre: one on either bank of each ford
+    Rocks               (29, 145) and (184, 151), grey; their twins ochre: one behind either bank, out by the rim
     Trees               pines round (41, 162) and (169, 162); palms round (169, 90) and (41, 90)
     Kept open           both fords and the bed beside them out to the rim: room for targets later
 """
@@ -69,7 +69,8 @@ RIVER_FLOOR = 1.75  # metres: the bed's height (water shows below 0.3)
 RIVER_HALF = 7.6  # metres: half the bed's width in the village
 RIVER_BANK = 6.0  # a bank is this many times as long as it is high: the sun stands low in the north-east, and a north bank
 #                   steeper than about 1 in 3 gets no light of its own and looks burnt
-FORD_AT = 55.0  # metres west and east of the middle line x = 105
+FORD_AT = 50.0  # metres west and east of the middle line x = 105: just out of reach of a Badger turret (45 m) or a Lynx (48 m) at the
+#                village's crossing, and where a bot's flanking strike goes (bot.js FLANK_OFF: 0.33 x 150 m)
 FORD_HALF, FORD_BANK = 11.0, 8.4  # half the bed's width and the banks' length over their height at a ford
 FORD_REACH = (11.0, 24.0)  # metres along the river: full ford inside the first, none beyond the second
 MOUTH = (15.0, 1.5, 3.4)  # the bed's ends at the rim: metres over which it rises and narrows, metres it rises, half its width
@@ -77,14 +78,14 @@ MOUTH = (15.0, 1.5, 3.4)  # the bed's ends at the rim: metres over which it rise
 # -- roads: the south half's, each to the river's middle line, where it goes on as the half-turned twin of another ------
 ROAD_WIDTH, FORD_ROAD_WIDTH = 4.2, 3.4
 MAIN = [(105, 214), (105, 198), (104.5, 184), (99, 171), (91, 159), (90, 147), (96, 135.5), (105, 126)]
-WEST = [(105, 189), (90, 183), (73, 172), (62, 158), (52, 143), (50, 120.4)]
-EAST = [(105, 189), (118, 179), (136, 171), (151, 158), (155, 144), (160, 131.6)]
+WEST = [(105, 189), (92, 180.5), (77, 168.5), (66, 155), (58, 139.5), (55, 119)]
+EAST = [(105, 189), (119, 180.5), (135, 171), (147, 158.5), (152.5, 146), (155, 133)]
 EDGES = 6  # grass lips along the roads: each is some 170 triangles, in view or not
 
 # -- props by hand: the south half's; each has its half-turned twin. Trees and rocks stand at z 166 or less: nearer to the HQ
 # -- a phone's widest view draws their middle and far models at once (props_layout.js farDistanceFor) --
 HOUSES = [("house_adobe_a", 74.0, 148.0, 12.0), ("house_adobe_b", 106.0, 151.0, -14.0), ("house_adobe_ruin", 127.0, 160.0, 26.0)]  # kind, x, z, degrees
-ROCKS = [(29.0, 139.0, 0.5, 0.85), (183.0, 148.0, 2.4, 0.8)]  # rock_tor_c: x, z, rot, scale
+ROCKS = [(29.0, 145.0, 0.5, 0.85), (184.0, 151.0, 2.4, 0.8)]  # rock_tor_c: x, z, rot, scale
 TREES = [  # pines, their twins palms: x, z, scale of both
     (39.0, 157.5, 1.02), (45.0, 161.5, 0.9), (38.0, 165.5, 0.96), (165.5, 159.0, 0.94), (172.0, 161.5, 1.04), (168.5, 165.0, 0.88),
 ]
