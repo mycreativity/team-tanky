@@ -93,7 +93,7 @@ PINE, PALM = "pine_tall_b", "palm_a"  # one kind of each: every kind more is two
 OPENING_VIEW = (105.0, 126.0, 200.0)
 
 # -- the look -----------------------------------------------------------------------------------------------------
-GROUND_COLORS = {"sand": "#dcb06a", "sand_wet": "#ead2a4", "rock": "#a8997f"}
+GROUND_COLORS = {"sand": "#dcb06a", "sand_wet": "#e6ca94", "rock": "#a8997f"}
 GROUND_CONTRAST = {"sand_wet": 0.16, "rock": 0.7}  # sand_wet's texture is long straight strokes: only a hint of them on the silt
 RIM_SAND = 150  # of 255: the rock left in the rim on the desert's side (over 127 stops every unit)
 SAND = 0.571  # mix(): the light at which ground of 7 m/s looks like pure sand
@@ -114,6 +114,7 @@ def build(level):
     w.rim()
     w.symmetric()
     w.props()
+    w.wear()
     level.view = OPENING_VIEW
     level.camera = "behind"
     level.field = FIELD
@@ -137,6 +138,13 @@ def turned(a):
 
 def even(a):
     return (a + turned(a)) / 2.0
+
+
+def soft(a, reach=2):
+    """A grid averaged over the nodes up to `reach` away along x and z."""
+    for axis in (0, 1):
+        a = np.mean([np.roll(a, k, axis=axis) for k in range(-reach, reach + 1)], axis=0)
+    return a
 
 
 def node(x, z):
@@ -207,6 +215,18 @@ class World:
         level.path_dir = np.where(self.south[..., None], level.path_dir, turned(level.path_dir))
         level.no_props = level.no_props | turned(level.no_props)
 
+    def wear(self):
+        """The kit's wear pass (Level.erode), here instead of after build(), so that the heights can be averaged once more behind it:
+        a route and its twin climb exactly as much. The dry grass it leaves on the banks' tops and in the village goes back to earth: there
+        it would be a scatter of small yellow spots."""
+        self.level.erode()
+        self.level.height[...] = even(self.level.height)
+        self.level.erode = lambda: None
+        g = self.level.ground
+        spots = 0.9 * g[..., 1] * np.maximum(self.village, smoothstep(1.9, 1.3, self.edge / self.bank))
+        g[..., 1] -= spots
+        g[..., 2] += spots
+
     # -- height -----------------------------------------------------------------------------------------------
 
     def ground(self):
@@ -230,7 +250,7 @@ class World:
         self.edge = np.abs(self.across) + frays - half  # metres beyond the bed's edge, negative in the bed
         steep = RIVER_BANK + (FORD_BANK - RIVER_BANK) * self.ford
         self.bank = np.maximum(steep * (level.height - RIVER_FLOOR) * (1.0 + 0.12 * even(self.noise("bank run", 24.0, 2))), 4.0)
-        rise = smoothstep(0.0, 1.0, self.edge / self.bank)
+        rise = 0.35 * smoothstep(0.0, 1.0, self.edge / self.bank) + 0.65 * np.clip(self.edge / self.bank, 0.0, 1.0)  # nearly straight: no steep, dark middle
         self.thread = self.across - 3.6 * np.sin(2.0 * math.pi * (self.X - CENTRE[0]) / 58.0)  # metres across from the low-water channel, which winds in the bed
         self.channel = 1.0 - smoothstep(0.6, 2.0, np.abs(self.thread) + 1.0 * even(self.noise("thread", 6.0, 2)))
         floor = RIVER_FLOOR + 0.12 * even(self.noise("bars", 9.0, 2)) - 0.18 * self.channel
@@ -251,17 +271,17 @@ class World:
         level.paint_grid("path", 0.6 * (1.0 - smoothstep(0.6, 1.1, front)))
 
     def bed_paint(self):
-        """The bed's speed: loose silt at 6 m/s, dried mud in the low-water channel at 7, stones in both. Bare earth on the banks."""
+        """The bed: loose silt at 6 m/s with beds of stones in it. Bare earth on the banks, washed out in rills that run down them."""
         level, g = self.level, self.level.ground
         self.in_bed = 1.0 - smoothstep(-0.8, 0.8, self.edge)
-        bank = smoothstep(-1.0, 0.6, self.edge) * (1.0 - smoothstep(0.25, 0.7, self.edge / self.bank + 0.45 * self.noise("bank earth", 7.0, 3)))
+        self.rills = lf.fbm(self.X / 5.5, self.across / 16.0, lf.Rand(3571, "rills").seed(), 1.0, 3)
+        bank = smoothstep(-1.0, 0.6, self.edge) * (1.0 - smoothstep(0.35, 0.7, self.edge / self.bank + 0.4 * self.rills))
         level.paint_grid("earth", 2.2 * bank)
         self.silt = np.zeros_like(g)
-        self.silt[..., 2] = (1.0 + self.channel) / 3.0
-        self.silt[..., 5] = 1.0 - self.silt[..., 2]
-        stones = 0.36 * smoothstep(0.16, 0.3, lf.fbm(self.X / 11.0, self.across / 2.6, lf.Rand(3571, "stones").seed(), 1.0, 3)) * (1.0 - self.channel)
-        self.silt *= 1.0 - stones[..., None]
-        self.silt[..., 7] = stones  # under half rock: free to drive, and no part of the speed (navgrid.js)
+        self.silt[..., 2], self.silt[..., 5] = 1.0 / 3.0, 2.0 / 3.0
+        self.stones = smoothstep(0.24, 0.32, lf.fbm(self.X / 9.0, self.across / 3.0, lf.Rand(3571, "stones").seed(), 1.0, 3)) * (1.0 - self.channel)
+        self.silt *= 1.0 - 0.38 * self.stones[..., None]
+        self.silt[..., 7] = 0.38 * self.stones  # under half rock: free to drive, and no part of the speed (navgrid.js)
         g[...] = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-9)
         g[...] = g + (self.silt - g) * self.in_bed[..., None]
 
@@ -289,7 +309,7 @@ class World:
             lf.path(level, points, width, seed=3580 + i)
         # In the bed a road runs through silt, without the dark fringe it has elsewhere.
         g = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
-        tread = smoothstep(0.3, 0.6, g[..., 3])[..., None]
+        tread = smoothstep(0.3, 0.7, soft(g[..., 3]))[..., None]
         road = np.zeros_like(g)
         road[..., 3] = 1.0
         level.ground[...] = g + (self.silt * (1.0 - tread) + road * tread - g) * self.in_bed[..., None]
@@ -402,15 +422,15 @@ class World:
         light = SAND - 0.36 * np.maximum(shown * smoothstep(0.55, 0.0, f), 0.5 * ripples) * (1.0 - trodden)
         light = light - trodden * np.clip(0.36 + 0.5 * self.noise("trodden", 5.0, 3), 0.1, 0.55)
         light = light + 0.3 * smoothstep(0.16, 0.34, self.noise("flats", 30.0, 3)) * smoothstep(0.3, 0.6, f) * (1.0 - trodden)
-        bank = smoothstep(0.85, 0.35, self.edge / self.bank + 0.4 * self.noise("bank earth", 7.0, 3))
+        bank = 0.7 * smoothstep(0.8, 0.3, self.edge / self.bank + 0.4 * self.rills)
         return np.clip(light * (1.0 - bank), 0.0, 1.0), 0.5 * bank
 
     def bed_look(self):
-        """The same for the riverbed: pale silt with some ochre sand in long soft streaks along the flow, darker in the low-water channel."""
+        """The same for the riverbed: pale silt with ochre sand in long soft streaks along the flow and in the low-water channel. Where the
+        stones lie, silt and sand are equal and hide each other, so that the stones show whole."""
         streak = lf.fbm(self.X / 24.0, self.across / 3.2, lf.Rand(3571, "bed streaks").seed(), 1.0, 3)
-        pale = np.clip(0.88 + 0.9 * streak, 0.0, 1.0)
-        damp = self.channel * np.clip(0.75 + 0.9 * self.noise("damp", 7.0, 2), 0.0, 1.0)
-        return 0.5 - 0.2 * damp, pale + (1.0 - pale) * self.channel
+        pale = np.clip(0.88 + 0.9 * streak, 0.0, 1.0) * (1.0 - self.channel)
+        return np.full_like(pale, 0.5) - 0.12 * self.channel, pale + (0.5 - pale) * self.stones
 
     def bare_top(self, gb):
         """The rim's top is rock all over: over half rock stops every unit (navgrid.js)."""

@@ -85,7 +85,7 @@
   ],
   "groundColors": {
     "sand": "#dcb06a",
-    "sand_wet": "#ead2a4",
+    "sand_wet": "#e6ca94",
     "rock": "#a8997f"
   },
   "camera": "behind",
