@@ -24,7 +24,7 @@
 // a navigation grid of its own on its level (wrecks change it) and a random seed. The loop steps it
 // at SIM_DT on a monotonic clock with the fixed-step clock of src/sim/drive.js (createClock:
 // at most MAX_CATCHUP_STEPS steps per wake-up, the rest of a backlog dropped, so it never
-// races to catch up and never drifts), and the lobby sends a snapshot every 2nd step. The seconds
+// races to catch up and never drifts), and the lobby sends a snapshot every step. The seconds
 // a match plays on after its result (src/sim/aftermath.js, issue #355) run in the same loop.
 //
 // Never crashing on a client: every socket, the WebSocket server and the HTTP server have

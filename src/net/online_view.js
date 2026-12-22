@@ -62,7 +62,7 @@ import { told } from '../sim/aftermath.js';
 
 export const REST_AFTER = 0.5; // seconds render time runs past the newest snapshot of a decided match before the picture is at rest (a late one must not blink the shells)
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
-export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at most
+export const MAX_PENDING = 120; // snapshots (about 4 s) waiting for a frame at most
 const STRUCTURE_EASE = 0.15; // seconds: a building's drawn build progress and hit points follow the snapshots'
 const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed', 'exploded']);
 
@@ -105,12 +105,12 @@ export function createTrackLog(stride = STAMP_FLOATS) {
 }
 
 /**
- * @param {{delay?: number}} [opts]
+ * @param {{delay?: number, adapt?: boolean}} [opts]  `adapt`: the delay follows the line (interp.js)
  * @returns {{applyFull(msg, arrival): {newMatch: boolean}, applySnap(msg, arrival): void,
  *   clear(): void, frame(now): object, readonly log: object, readonly hasMatch: boolean}}
  */
-export function createOnlineView({ delay = INTERP_DELAY } = {}) {
-  const buffer = createSnapshotBuffer({ delay });
+export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
+  const buffer = createSnapshotBuffer({ delay, adapt });
   const log = createTrackLog();
   const due = { count: 0, data: log.data }; // the log up to the due stamps (what frame() hands out)
   let pending = []; // {t, events, stampEnd} per snapshot, oldest first, not yet drawn
@@ -125,7 +125,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   const flyingOut = []; // the shells in flight, reused every frame
   // The Kestrels' drones in the air (issue #263): a buffer of their own, interpolated as the tanks are (a drone as a tank: its height in `hp`,
   // diving in `mud`), and handed out as {x, y, z, heading, side, dive} in `drones`, reused every frame.
-  const droneBuffer = createSnapshotBuffer({ pooled: false });
+  const droneBuffer = createSnapshotBuffer({ delay, adapt, pooled: false });
   const dronesOut = [], dronePool = [];
   const asTank = (d) => ({ id: d.id, side: d.side, kind: 'drone', x: d.x, z: d.z, heading: d.heading, turret: d.heading, hp: d.y, mud: d.dive });
   const pushDrones = (s, arrival) => droneBuffer.push({ t: s.t, tanks: (s.drones ?? []).map(asTank) }, arrival);
