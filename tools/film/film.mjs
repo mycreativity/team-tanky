@@ -13,6 +13,7 @@
 // --view x,z,w    where the camera looks and how many metres wide (default: what the scene says in `view`)
 // --before 3      seconds that play before moment 0; --seconds 6: seconds after it; --from -0.5: the first moment that is kept as a picture
 // --every 1       keep every nth frame as <out dir>/f_0001.jpg …; 0 keeps none
+// --keep t,t,…    keep only the pictures at these moments (seconds), as <out dir>/t_0.10.jpg …
 // --count t,t,…   at these moments (seconds): how often the see-through effects paint the whole screen (`layers`), the most over one spot (`most`), the part of the
 //                 explosions in it (`film`), draw calls and triangles; to <out dir>/count.json. Rule 12 of AGENTS.md: layers are what a phone feels, so compare those
 //                 with the game before the change. Milliseconds of a laptop say little about a phone and are not counted here.
@@ -32,9 +33,9 @@ const opt = (name, otherwise) => { const i = args.indexOf(`--${name}`); return i
 const root = path.resolve(opt('root', path.join(HERE, '..', '..')));
 const query = opt('query', 'preset=medium'), view = opt('view', ''), scale = Number(opt('scale', 2));
 const before = Number(opt('before', 3)), seconds = Number(opt('seconds', 6)), from = Number(opt('from', -0.5)), every = Number(opt('every', 1));
-const count = opt('count', '').split(',').filter(Boolean).map(Number), mp4 = opt('mp4', '');
+const times = (name) => opt(name, '').split(',').filter(Boolean).map(Number), count = times('count'), keep = times('keep'), mp4 = opt('mp4', '');
 const [sceneArg, out] = args;
-if (!sceneArg || !out) { console.error('usage: node tools/film/film.mjs <scene.js> <out dir> [--root dir] [--query q] [--view x,z,width] [--before s] [--seconds s] [--from s] [--every n] [--count t,t] [--mp4 file] [--scale n]'); process.exit(2); }
+if (!sceneArg || !out) { console.error('usage: node tools/film/film.mjs <scene.js> <out dir> [--root dir] [--query q] [--view x,z,width] [--before s] [--seconds s] [--from s] [--every n] [--keep t,t] [--count t,t] [--mp4 file] [--scale n]'); process.exit(2); }
 const sceneFile = fs.existsSync(path.join(HERE, sceneArg)) ? path.join(HERE, sceneArg) : path.resolve(sceneArg);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -94,7 +95,7 @@ const CLOCK = `(() => {
 
 try {
   fs.mkdirSync(out, { recursive: true });
-  for (const f of fs.readdirSync(out)) if (/^f_\d+\.jpg$/.test(f)) fs.rmSync(path.join(out, f)); // the pictures of the film before this one
+  for (const f of fs.readdirSync(out)) if (/^[ft]_[\d.-]+\.jpg$/.test(f)) fs.rmSync(path.join(out, f)); // the pictures of the film before this one
   await send('Runtime.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: scale, mobile: true, screenWidth: WIDTH, screenHeight: HEIGHT, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -112,10 +113,13 @@ try {
   await run('__film.on()');
   const counts = [];
   let n = 0;
+  const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 })).data, 'base64'));
   const step = async (moment) => {
     await run(`tanky.render(); __film.step(${1000 / FPS})`);
-    if (count.some((c) => Math.abs(c - moment) < 0.5 / FPS)) { counts.push({ at: +moment.toFixed(2), ...(await run(`import('/__film/count.js').then((c) => c.count())`)) }); console.log(JSON.stringify(counts.at(-1))); }
-    if (every && moment >= from && n++ % every === 0) fs.writeFileSync(path.join(out, `f_${String(n).padStart(4, '0')}.jpg`), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 })).data, 'base64'));
+    const due = (list) => list.find((t) => Math.abs(t - moment) < 0.5 / FPS);
+    if (due(count) !== undefined) { counts.push({ at: +moment.toFixed(2), ...(await run(`import('/__film/count.js').then((c) => c.count())`)) }); console.log(JSON.stringify(counts.at(-1))); }
+    if (keep.length) { if (due(keep) !== undefined) await picture(`t_${due(keep).toFixed(2)}.jpg`); }
+    else if (every && moment >= from && n++ % every === 0) await picture(`f_${String(n).padStart(4, '0')}.jpg`);
   };
   for (let i = Math.round(-before * FPS); i < 0; i++) await step(i / FPS);
   await run(`import('/__film/scene.js').then((s) => s.go())`);

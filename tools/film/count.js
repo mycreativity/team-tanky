@@ -1,9 +1,11 @@
 // What one frame costs a phone (tools/film/film.mjs --count): runs in the page, needs ?debug.
 // `layers`: how many times the see-through effects of the battle (particles and explosions) paint the whole screen; `most`: the same over the worst spot, on a grid
-// of 32 x 15; `film`: the part of the explosions in `layers`; `n`: how many pictures; with the draw calls and triangles of the whole frame.
+// of 32 x 15; `film`: the part of the explosions in `layers`; `by`: the part of each kind of particle (render/combat_fx.js KINDS), the largest first; `n`: how many
+// pictures; with the draw calls and triangles of the whole frame.
 const NX = 32, NY = 15, PITCH = Math.sin(50 * Math.PI / 180); // a wave lies on the ground and is seen 50 degrees from above
 
-export function count() {
+export async function count() {
+  const { KINDS } = await import('/src/render/combat_fx.js'), by = {};
   const { renderer, scene, camera, effects, sandbox } = globalThis.tanky;
   const V = camera.matrixWorldInverse.elements, P = camera.projectionMatrix.elements, W = renderer.domElement.width, H = renderer.domElement.height;
   const grid = new Float64Array(NX * NY), cw = W / NX, ch = H / NY;
@@ -28,7 +30,7 @@ export function count() {
         const [x, y, z] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]], size = look[i * 4], d = depth(x, y, z);
         if (!(size > 0 && look[i * 4 + 1] > 0 && d > 0)) continue;
         const half = Math.min(u.uMaxPx.value, Math.max(1.5, size * u.uScale.value / d)) / 2, sx = screenX(x, y, z, d), sy = screenY(x, y, z, d);
-        paint(sx - half, sx + half, sy - half, sy + half);
+        by[KINDS[look[i * 4 + 2]]] = (by[KINDS[look[i * 4 + 2]]] ?? 0) + paint(sx - half, sx + half, sy - half, sy + half);
       }
     } else if (o.name === 'explosions') { // the films and their waves (render/blast_film_view.js)
       const { aAt, aLook, aBox, aMore } = o.geometry.attributes;
@@ -44,6 +46,6 @@ export function count() {
   if (effects) effects.render(); else renderer.render(scene, camera);
   const { calls, triangles } = info.render;
   info.autoReset = true;
-  const screen = W * H;
-  return { layers: +(total / screen).toFixed(2), film: +(film / screen).toFixed(2), most: +Math.max(...grid).toFixed(1), n, calls, triangles };
+  const screen = W * H, share = (v) => +(v / screen).toFixed(2);
+  return { layers: share(total), film: share(film), most: +Math.max(...grid).toFixed(1), n, calls, triangles, by: Object.fromEntries(Object.entries(by).filter(([, v]) => v / screen >= 0.05).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, share(v)])) };
 }
