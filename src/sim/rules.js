@@ -159,7 +159,7 @@ export const RULES = {
   // beam count 1, a Mantis rocket `mantisHits`); then it falls on for `fallTime` s and explodes there. The enemy is shown it where it sees the ground under it and in its last `warnTime` s, but
   // never by that warning in its first `hideRun` m. A new drone costs `droneCost`, loaded in `loadTime` s while the truck stands within `loadReach` m of its own HQ.
   bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 4.6, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 5.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
-    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 10, loadReach: 20, reachMin: 40, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 4.12, diveRun: 24,
+    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 10, loadReach: 20, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 4.12, diveRun: 24,
     hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
