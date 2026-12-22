@@ -148,7 +148,7 @@ export function createBlastFilmView(sunDir) {
     uniforms: {
       uFilm: { value: null }, uGrain: { value: grain() }, uFine: { value: new THREE.Vector3(0.016, 0.5, 1) }, uFront: { value: 0 },
       uSoot: { value: linear('#0c0a08') }, uLit: { value: linear('#8a7763') }, uDust: { value: linear('#b39a74') },
-      uClod: { value: linear('#2e2115') }, uClay: { value: linear('#a98a62') }, // thrown earth: dark clods, the dust of the valley's ground
+      uClod: { value: linear('#2a1d12') }, uClay: { value: linear('#94764f') }, // thrown earth: dark clods, the dust of the valley's ground
       uRed: { value: linear('#8a3a10') }, uOrange: { value: linear('#f2600f') }, uYellow: { value: linear('#ffb83a') }, uPale: { value: linear('#fff0b8') },
     },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false,

@@ -20,13 +20,13 @@ from PIL import Image
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 OUT = os.path.join(ROOT, 'assets', 'effects')
 # The sheet, and where each film lies in it: its first cell (x, y), texels across a cell, cells in a row, cells in all. The HQ's explosion is seen large: large cells.
-# `earth`, `grain`: how much of its smoke is earth, and how strong the game's fine noise over it is (1; the smaller a picture is drawn, the more it holds itself).
+# `earth`, `grain`: how much of its smoke is earth, and how strong the game's fine noise over it is (the HQ's 1; less on a small fire, which holds enough itself; more on earth: clods).
 WIDTH, HEIGHT = 2048, 1632
 FILMS = {
     'hq': dict(x=0, y=0, cell=256, cols=8, count=32),
     'fuel': dict(x=0, y=1024, cell=160, cols=6, count=18, grain=0.6),
     'cook': dict(x=960, y=1024, cell=160, cols=6, count=18, grain=0.6),
-    'earth': dict(x=0, y=1504, cell=128, cols=16, count=16, earth=1, grain=0.6),
+    'earth': dict(x=0, y=1504, cell=128, cols=16, count=16, earth=1, grain=1.3),
 }
 PAD = 4  # texels left empty round the picture in its cell: neighbours do not bleed in, down to the third mip level
 BLOCK = (5, 5)
