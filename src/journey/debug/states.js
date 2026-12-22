@@ -78,8 +78,8 @@ const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 // Into battle (#279): J06 over the hangar, J07 in its place, J03f over it. Clocks held still (params.still). Kestrel_77 as in the pictures.
 const KESTREL = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'woodland' };
 const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: COMMANDER.sticker, camo: COMMANDER.camo };
-const VERSUS = { id: 'J07', level: 'valley_02', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
-const RUNNING = { id: 'J03f', level: 'valley_02', side: 0, foe: KESTREL, elapsed: 600 - 372 }; // 6:12 to go (a 10-minute match)
+const VERSUS = { id: 'J07', level: 'valley_03', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
+const RUNNING = { id: 'J03f', level: 'valley_03', side: 0, foe: KESTREL, elapsed: 600 - 372 }; // 6:12 to go (a 10-minute match)
 
 // Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
 // the server (the next rev), so a tap on the made-up screen stays on. The stage shows the Bison, as the pictures.
@@ -123,7 +123,7 @@ const MARINE_UP = fight('b-marine', 'win', 'time', 900, numbers(4200, 9, 4), num
 const TWO_UP = fight('b-two', 'win', 'buildings', 640, numbers(26000, 22, 6), numbers(9000, 6, 22, ['hq']),
   { rp: { result: 20, score: 10 }, parts: 260, damage: 26000, before: { rp: 1990, rank: 3, parts: 560 }, after: { rp: 2020, rank: 5, parts: 820 }, ranks: [4, 5], units: ['artillery'], stickers: ['wolf'], camos: ['swamp'] }); // made-up: 4 to 5 in one battle
 const COMMANDER_UP = fight('b-commander', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq']),
-  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'rhino'], stickers: [], camos: [] });
+  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'breaker'], stickers: [], camos: [] });
 const as = (r, over) => freeze({ ...r, ...over });
 const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r] }), over: { route: 'result', params: { id: r.id } } });
 const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle

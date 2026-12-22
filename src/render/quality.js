@@ -44,7 +44,8 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   300 m switch (props_layout.js screenDistanceFor: about 130 m on an iPhone in landscape at
  *   medium, about 100 m at low), the trees use their mid models (the near tree without its
  *   clumps' undersides, about 70 % of the triangles) and the small contact blobs 4 x 4 quads
- *   instead of 8 x 8. The near-to-far switch stays at 300 m as on the laptop: earlier far
+ *   instead of 8 x 8. The pines, the big rocks and the buildings take their mid models at 0.45 of
+ *   that distance already, and the blobs their 4 x 4 quads (props_layout.js midShareOf, #357). The near-to-far switch stays at 300 m as on the laptop: earlier far
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
  *   keeps geometry:full, the look as designed.
  *   Units and buildings with a third level (model_files.js LOD3, #238) use their medium model from the same

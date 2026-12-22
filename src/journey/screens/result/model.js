@@ -83,7 +83,8 @@ export function resultView(r, player = null) {
 
 /**
  * The steps after J09: 'count' (J10a or b, counting), one 'rank:<id>' per new rank in order (J10c), 'units' when a rank gave units (J10d),
- * then 'done' (J10a or b again, its buttons now work). Without rewards there is nothing after J09: [].
+ * then 'done': the player is through, the hangar (#382; the debug list starts there to show J10a or b with all of it counted). Without rewards
+ * there is nothing after J09: [].
  */
 export function stepsOf(r) {
   const w = r?.rewards;

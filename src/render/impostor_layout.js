@@ -4,7 +4,7 @@
 //
 // An atlas (assets/models/<name>_impostor_color.png, _normal.png, .json; made by the tool from
 // the near models): every kind of its list (ATLASES: the pines in one, island_04's palms in
-// another, so a level downloads only the trees it has: atlasNamesFor) seen from IMPOSTOR_AZIMUTHS
+// another, so a level downloads only the trees it has, if there are enough: atlasNamesFor) seen from IMPOSTOR_AZIMUTHS
 // directions round it at each of IMPOSTOR_ELEVATIONS, one CELL_W x CELL_H cell per view. The
 // camera never turns (camera_rig.js: always along -Z, tilted 50 degrees down, 30 degrees field
 // of view), so a tree is seen from 35 to 65 degrees above the horizon; its own rotation gives
@@ -70,13 +70,20 @@ export function hasImpostor(kind) {
   return Object.values(ATLASES).some((a) => a.kinds.includes(kind));
 }
 
-/** The names of the atlases the prop kinds `kinds` (any iterable) need. */
+/**
+ * Trees of its kinds a level must have before an atlas is loaded (#357). The pines' atlas is 3.1 MB to download and 15 MiB on
+ * the GPU, the palms' 1.6 MB and 7.5 MiB, for 6 trees as for 2000. Without it a tree keeps its far model at any distance, as
+ * on high (204 to 614 triangles each): a handful of trees is cheaper that way.
+ */
+export const IMPOSTOR_MIN_TREES = 12;
+
+/** The names of the atlases to load for props of the kinds `kinds` (any iterable, one entry per prop): IMPOSTOR_MIN_TREES. */
 export function atlasNamesFor(kinds) {
-  const set = new Set(kinds);
-  return Object.keys(ATLASES).filter((name) => ATLASES[name].kinds.some((k) => set.has(k)));
+  const list = [...kinds];
+  return Object.keys(ATLASES).filter((name) => list.filter((k) => ATLASES[name].kinds.includes(k)).length >= IMPOSTOR_MIN_TREES);
 }
 
-/** The files (under assets/models/) of the atlases a level needs: level.props' kinds. */
+/** The files (under assets/models/) of the atlases a level loads: level.props' kinds. */
 export function atlasFilesFor(level) {
   return atlasNamesFor(level.props.map((p) => p.kind)).flatMap((name) => Object.values(ATLASES[name].files));
 }

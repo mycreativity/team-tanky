@@ -18,13 +18,13 @@
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
 //
 // The levels: every level a match can be played on (src/net/levels.js LEVELS: only
-// valley_02) is loaded from disk once at start and kept in memory. The lobby still lets the
-// first Play choose among LEVELS (server/lobby.js); LEVEL (default valley_02) is the level of a
+// valley_03) is loaded from disk once at start and kept in memory. The lobby still lets the
+// first Play choose among LEVELS (server/lobby.js); LEVEL (default valley_03) is the level of a
 // Play that names none. Each match and rematch gets
 // a navigation grid of its own on its level (wrecks change it) and a random seed. The loop steps it
 // at SIM_DT on a monotonic clock with the fixed-step clock of src/sim/drive.js (createClock:
 // at most MAX_CATCHUP_STEPS steps per wake-up, the rest of a backlog dropped, so it never
-// races to catch up and never drifts), and the lobby sends a snapshot every 2nd step. The seconds
+// races to catch up and never drifts), and the lobby sends a snapshot every step. The seconds
 // a match plays on after its result (src/sim/aftermath.js, issue #355) run in the same loop.
 //
 // Never crashing on a client: every socket, the WebSocket server and the HTTP server have
@@ -66,6 +66,7 @@ import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
+import { handleSpeedsRequest, pruneSpeeds } from './speed_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
 import { createRulesStore, handleRulesRequest, DEFAULTS, MIN_TOKEN_LENGTH } from './rules_store.js';
@@ -285,6 +286,7 @@ export async function startServer({
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { db, token: store ? token : null })) return;
+    if (handleSpeedsRequest(req, res, { db, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
     if (handleLoadRequest(req, res, journey.battles)) return;
     serveStatic(req, res, root);
@@ -344,6 +346,7 @@ export async function startServer({
   const stopBattles = journey.battles ? startLoop(journey.battles, { monotonic, guard }) : () => {};
 
   if (db) await Promise.all([store.load(), progress.store.load()]); // when that fails: tried again by itself, the game starts all the same
+  if (db) pruneSpeeds(db, log); // #384; not awaited: the server listens either way
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => { server.off('error', reject); resolve(); });

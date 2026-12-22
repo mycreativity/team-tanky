@@ -11,7 +11,7 @@
 //          search, steering through each other and a running fight on the way.
 // Prints per scenario: ms per stepMatch (mean, p95, max) and the share of the 33.3 ms of one
 // SIM_DT step (30 Hz), the tanks still alive at the end, and the size of a snapshot
-// (encodeSnap for side 0 as server/lobby.js sends it 15 times a second: fog memory, stamp
+// (encodeSnap for side 0 as server/lobby.js sends it 30 times a second: fog memory, stamp
 // cursor, only changed routes) in bytes, as raw JSON, deflated one by one (no context, what the
 // server sent before issue #134) and as it goes over the wire now: through ws's own
 // PerMessageDeflate with server/ws_deflate.js's settings (context takeover), one stream
@@ -41,7 +41,7 @@ const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; 
 const seconds = Number(opt('--seconds', 20));
 const profile = flag('--profile');
 const counts = (args[0] ?? '10,25,50,100').split(',').map(Number);
-const SNAP_EVERY = 2; // server/lobby.js: a snapshot every 2 steps, 15 a second
+const SNAP_EVERY = 1; // server/lobby.js: a snapshot every step, 30 a second
 
 const level = await loadLevelFromDisk(ROOT, 'valley_01');
 // Open ground with room for a block of 50 (groupSlots at the sandbox's 8.2 m gap); the island is Tiny.
@@ -122,7 +122,7 @@ async function run(name, n) {
     stepMatch(m);
     ms.push(performance.now() - t0);
     events.push(...drainEvents(m));
-    if (i % SNAP_EVERY === 1) {
+    if ((i + 1) % SNAP_EVERY === 0) {
       mem.update(m);
       const json = JSON.stringify(encodeSnap(m, events, stamps, 0, mem, known));
       stamps = mem.tracks.count;
@@ -149,7 +149,7 @@ for (const name of Object.keys(SCENARIOS)) {
   for (const n of counts) {
     await run(name, Math.min(n, 10)); // warm the JIT
     const r = await run(name, n);
-    console.log(`${name.padEnd(8)} ${String(r.tanks).padStart(5)} ${String(r.alive).padStart(5)} ${f2(r.meanMs).padStart(8)} ${f2(r.p95Ms).padStart(7)} ${f2(r.maxMs).padStart(8)} ${(f1(r.budget * 100) + ' %').padStart(9)} ${String(Math.round(r.snapRaw)).padStart(8)} ${String(Math.round(r.snapDeflated)).padStart(7)} ${String(Math.round(r.snapWire)).padStart(7)} ${f1(r.snapRaw * 15 / 1024).padStart(10)} ${f1(r.snapWire * 15 / 1024).padStart(10)}`);
+    console.log(`${name.padEnd(8)} ${String(r.tanks).padStart(5)} ${String(r.alive).padStart(5)} ${f2(r.meanMs).padStart(8)} ${f2(r.p95Ms).padStart(7)} ${f2(r.maxMs).padStart(8)} ${(f1(r.budget * 100) + ' %').padStart(9)} ${String(Math.round(r.snapRaw)).padStart(8)} ${String(Math.round(r.snapDeflated)).padStart(7)} ${String(Math.round(r.snapWire)).padStart(7)} ${f1(r.snapRaw * 30 / SNAP_EVERY / 1024).padStart(10)} ${f1(r.snapWire * 30 / SNAP_EVERY / 1024).padStart(10)}`);
   }
 }
 

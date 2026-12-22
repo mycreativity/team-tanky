@@ -5,6 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { buildLevel, propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
 import {
   bakeAt, buildDetailIndex, cellsInRect, detailKeep, groupBySector, hasFarModel, isDetail, propFamily, propLit,
@@ -210,6 +211,28 @@ test('screenDistanceFor: none with full; with screen where a prop has the MacBoo
   assert.ok(Math.abs(ppm(780, screenDistanceFor('screen', 780)) - ppm(1800, 300)) < 1e-9);
 });
 
+test('midShareOf (#357): on a phone the houses, pines and big rocks leave their near model sooner, the palms where they did', async () => {
+  const { midShareOf, MID_EARLY, MID_KINDS } = await import('../src/render/props_layout.js');
+  assert.ok(MID_EARLY >= 0.45 && MID_EARLY < 1, `${MID_EARLY}: nearer than 0.45 nobody compared the models`);
+  for (const kind of MID_KINDS) assert.equal(midShareOf(kind), kind.startsWith('palm_') ? 1 : MID_EARLY, kind);
+  // high has no mid models: its distance is Infinity, and so is any share of it
+  assert.equal(screenDistanceFor('full', 1800) * MID_EARLY, Infinity);
+});
+
+test('props view (#357): the shader and the draw lists switch a kind at the same distance; the blobs go with the buildings, the bushes and stones keep the screen distance', () => {
+  const src = fs.readFileSync(new URL('../src/render/props_view.js', import.meta.url), 'utf8');
+  assert.match(src, /const midSwitch = \(share\) => Math\.min\(screenDistance \* share, lodDistance\)/);
+  assert.match(src, /if \(role === 'nearS'\) return \[-Infinity, midSwitch\(share\), MID_BAND\]/); // the lists (refill)
+  assert.match(src, /if \(role === 'mid'\) return \[midSwitch\(share\), lodDistance, LOD_BAND\]/);
+  assert.match(src, /lodRange\(lod\.role, lod\.share\)/);
+  assert.match(src, /role === 'nearS' \|\| role === 'mid' \? midSwitch\(m\.userData\.share\)/); // the uniform (applyLod)
+  assert.match(src, /const smallSwitch = \(\) => Math\.min\(screenDistance, lodDistance\)/);
+  assert.match(src, /split: \(\) => screenDistance \* MID_EARLY/);
+  // the big blobs keep the fine grid on rock slopes, not under a house: it stands on levelled ground
+  assert.match(src, /\['house_', \{ circle: 1\.15, strength: 0\.45, flat: true \}\]/);
+  assert.match(src, /b\[2\] > BLOB_COARSE_MAX_RADIUS && !flat\[i\]/);
+});
+
 test('sector size per geometry level: 128 m full (high unchanged), larger with screen', () => {
   assert.equal(SECTOR_SIZES.full, SECTOR_SIZE);
   assert.equal(SECTOR_SIZE, 128);
@@ -241,6 +264,9 @@ test('families and far models of the kit kinds', () => {
   assert.equal(propFamily('massif_small'), 'rock');
   assert.ok(hasFarModel('pine_tall_a') && hasFarModel('stone_b') && hasFarModel('rock_coast_a') && hasFarModel('cliff_top_a'));
   assert.ok(!hasFarModel('tuft_a') && !hasFarModel('rubble_b') && !hasFarModel('pebbles_a'));
+  // the wrecks of the old salvage game, now loose props (#357): rust takes the planks' light, and there is no far file
+  assert.equal(propFamily('scrap_car'), 'wood');
+  assert.ok(!hasFarModel('scrap_car'));
 });
 
 test('nextShadowWindow: redrawn only after a quarter of the window, a 20 % zoom or a change', () => {
