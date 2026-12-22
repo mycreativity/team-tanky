@@ -13,6 +13,7 @@ import { UNIT_KINDS, isAmbush, isIndirect, weaponOf } from '../src/sim/kinds.js'
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
 import { blast, fireShell, hasGun, orderAttack } from '../src/sim/combat.js';
+import { autoAim } from '../src/sim/artillery.js';
 import { orderDrone } from '../src/sim/uav.js';
 import { hqGap, targetOf } from '../src/sim/hq.js';
 import { AFTERMATH, stepAftermath } from '../src/sim/aftermath.js';
@@ -145,6 +146,14 @@ test('the Scorpion\'s volleys: the base is one target worth one HQ, aimed at the
   assert.ok(hits.length > 0 && hits.every((e) => e.kind === 'hq' && e.splash));
   assert.ok(hq.hp < HQ_HP());
   assert.equal(hall.extTracked.hp, structureMaxHp(hall.extTracked));
+  const worth = (halls) => {
+    const { m: k, hq: base } = setup({ halls }), t = unit(k, 0, 'artillery', base, 60, 0, { deploy: 2, unfold: 1 });
+    spotter(k, base, 0);
+    run(k, 0.6);
+    const aim = autoAim(k, t);
+    return [aim.id === base.id, aim.score];
+  };
+  assert.deepEqual(worth(EXTENSIONS), worth([]), 'two halls make the base worth no more than its HQ');
 });
 
 test('a drone sent at a hall dives on the part nearest to its truck and takes the HQ\'s health', () => {
@@ -255,6 +264,22 @@ test('a group on the flank stands spread in range of the hall, none of them roun
   }
 });
 
+test('a group ordered from the flank keeps its distance and its spread, as one from the front does', () => {
+  for (const flank of [true, false]) {
+    const { m, hq, watched } = setup(), range = reachOf('buggy'), far = range + 40;
+    const tanks = [-2, -1, 0, 1, 2].map((i) => (flank ? unit(m, 0, 'buggy', hq, i * 8, 16 + far) : unit(m, 0, 'buggy', hq, 6 + far, i * 8)));
+    hq.seen[0] = true;
+    for (const s of m.structures) if (isExtension(s.kind)) s.seen[0] = true;
+    assert.equal(orderAttack(m, 0, tanks.map((t) => t.id), hq.id).ok, true);
+    run(m, 8, watched);
+    const off = (t) => Math.min(...m.structures.filter((s) => s.side === 1).map((s) => hqGap(s, t.x, t.z)));
+    tanks.forEach((t, i) => {
+      assert.ok(off(t) > 0.7 * range && off(t) <= range, `flank ${flank}: ${off(t).toFixed(1)} m from the base, its range is ${range}`);
+      for (const o of tanks.slice(i + 1)) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) > 6.5, `flank ${flank}: two stand ${Math.hypot(t.x - o.x, t.z - o.z).toFixed(1)} m apart`);
+    });
+  }
+});
+
 test('with the halls in between the HQ\'s launcher still fires at who stands on its flank', () => {
   for (const across of [-1, 1]) {
     const { m, hq, watched } = setup();
@@ -280,6 +305,19 @@ test('whoever sees a part knows the base, with the health it has now; a hall nev
   assert.equal(seen.hp, HQ_HP() - 100, 'the health of the base, seen on its hall');
   assert.notEqual(seen.memory, true);
   assert.deepEqual(encodeFull(m, 0).structures.map(decodeStructure).filter((s) => s.side === 1).map((s) => s.kind).sort(), ['extTracked', 'hq']);
+});
+
+test('a hall a side never saw is not shot at, and does not stand in the way: the shot goes to the HQ behind it', () => {
+  const { m, hq, hall, watched } = setup(), h = hall.extTracked, off = 56;
+  assert.ok(off > RULES.vision.atgm + 4 && off + 8 < RULES.atgm.range, 'a Viper strikes further than it sees');
+  const t = unit(m, 0, 'atgm', hq, -1, 16 + off), at = { x: t.x, z: t.z };
+  hq.seen[0] = true; // known from before
+  assert.equal(orderAttack(m, 0, [t.id], hq.id).ok, true);
+  const hits = run(m, 16, watched).filter((e) => e.type === 'hit' && e.id === hq.id);
+  assert.equal(h.seen[0], false, 'nobody of its side ever saw the hall');
+  assert.ok(hits.length > 0, 'it hits the HQ, over the hall');
+  for (const e of hits) near(local(hq, e.x, e.z).v, 8, 1.5, 'the wall it strikes is the HQ\'s own');
+  assert.ok(Math.hypot(t.x - at.x, t.z - at.z) < 1, 'from where it stands');
 });
 
 test('a rising hall is part of the base already: its walls are shot at, its progress goes on, no hit sets it back', () => {

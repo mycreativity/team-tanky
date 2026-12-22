@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
-import { stepAftermath } from '../src/sim/aftermath.js';
+import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
 import { canPlace, damageStructure, extensionSpot, structureMaxHp } from '../src/sim/structures.js';
 import { RULES } from '../src/sim/rules.js';
 
@@ -96,7 +96,7 @@ test('sandbox: the halls stand until they go up after the HQ, then their ruins a
   stepMatch(match);
   b.frame(0.1, null);
   assert.ok(hq.ruin && !hall.ruin && views.at(-1).includes(hall.id), 'the hall still stands beside the ruin of its HQ');
-  while (!hall.ruin && match.time < 30) stepAftermath(match);
+  while (!hall.ruin && aftermathBusy(match)) stepAftermath(match);
   assert.ok(hall.ruin, 'and goes up after it');
   b.frame(0.1, null);
   assert.ok(views.at(-1).includes(hall.id) && views.at(-1).includes(hq.id), 'both ruins are drawn');
