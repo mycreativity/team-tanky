@@ -41,6 +41,7 @@ import { isKind, UNIT_KINDS } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
 import { gameSocketUrl, isApp, isIOSApp } from '../platform/app.js';
+import { followLinks } from '../platform/app_links.js';
 import { appReload, needsRestart, startLiveUpdates } from '../platform/live_update.js';
 import { showUpdateNotice } from '../platform/update_notice.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
@@ -240,7 +241,8 @@ async function boot() {
     });
     friends.front(document.visibilityState !== 'hidden');
     document.addEventListener('visibilitychange', () => friends.front(document.visibilityState !== 'hidden'));
-    const invite = params.get('invite'); // the way in for a link, until the app opens it itself (#389)
+    followLinks((c) => friends.open(c)); // #412
+    const invite = params.get('invite'); // the same without the app, for tests
     if (invite) { friends.open(invite); const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(history.state, '', url); }
     if (window.tankyJourney) window.tankyJourney.friends = friends;
   }

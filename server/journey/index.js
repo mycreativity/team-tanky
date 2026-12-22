@@ -153,6 +153,8 @@ export function createJourney({
     push,
     /** When everything said so far is answered, and every result stored or given up for now. */
     async settled() { while (work.size || manager?.busy) { await Promise.all([...work]); await manager?.settled(); } },
+    /** {name, rank} of who sent the invite link with this code, or null (#412). */
+    inviteFrom: async (code) => (friends ? friends.inviteFrom(code) : null),
     /** Whether player `id` has a connection. */
     online: (id) => [...conns.values()].some((c) => c.id === id),
     players,

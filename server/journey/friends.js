@@ -216,6 +216,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   return {
     asks,
     here,
+    /** Who sent the link with this code, for the page behind it (server/invite_page.js): {name, rank}, or null. */
+    async inviteFrom(code) {
+      const [p] = await db.query('SELECT p.name, p.rp FROM invites i JOIN players p ON p.id = i.player WHERE i.code = $1', [code]);
+      return p ? { name: p.name, rank: rankOf(p.rp, catalog().ranks) } : null;
+    },
     /** Whether one of `conns` (a Set) shows the app of `player` now. */
     front: (player, conns) => frontOf(player).some((c) => conns.has(c.conn)),
     /** A connection is gone. */
