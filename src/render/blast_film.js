@@ -1,73 +1,119 @@
-// Explosions played from a film (issue #355): fire and smoke computed once in Blender (tools/blender/blast_film.py), seen from the game's fixed camera, and
+// Explosions played from a film (issues #355, #359): fire and smoke computed once in Blender (tools/blender/blast_film.py), seen from the game's fixed camera, and
 // kept as one sheet of pictures (tools/textures/blast_film.py -> assets/effects/). An explosion is then one flat picture turned to the camera instead of a
 // hundred soft discs on top of each other: it looks like fire, and a phone fills a fraction of the pixels. No three.js here, so Node tests can check it;
-// blast_film_view.js draws it.
+// blast_film_view.js draws it, blast_sizes.js says how big each one is.
 //
-// The sheet: cols x rows cells, one picture each, the channels kept apart (the shader colours them):
+// The sheet holds several films (FILMS), one picture per cell, the channels kept apart (the shader colours them):
 //   R  the sun on the smoke with the sun behind it,  B  the same with the sun behind the camera (the two sides look at the valley from opposite ends),
 //   G  the light of the fire itself (its square root, so the dark reds keep their steps),  A  opacity.  R and B are already times the opacity.
-// explosion.json: {cols, rows, view: metres of the simulation across a whole picture, aim: metres above the ground at its middle, at: [seconds each picture was
-// taken], box: [[left, top, right, bottom] of the picture its cell holds, 0..1]}: every picture is cut to what it holds, so only that part is drawn.
+// explosion.json: {width, height: texels of the sheet, films: {name: film}}. A film: {x, y: texels of its first cell, cell: texels across a cell, cols: cells in a row,
+// view: metres of the simulation across a whole picture, aim: metres above the ground at its middle, fire: how much of a picture its fire is across at its
+// largest, earth: how much its smoke is earth (0..1), at: [seconds each picture was taken], box: [[left, top, right, bottom] of the picture its cell holds, 0..1]}:
+// every picture is cut to what it holds, so only that part is drawn.
 //
-// A pool holds every picture on screen, in slots (POOL_MAX, the oldest is reused): a film, or a wave (the light an explosion throws on the ground and the dust
-// its pressure drives out, one flat picture on the ground). All of them together are one draw call, far ones first.
+// A pool holds every picture on screen, in slots (POOL_MAX; when it is full the least of them makes room, `rank`): a film, or a wave (the light an explosion throws
+// on the ground and the dust its pressure drives out, one flat picture on the ground). All of them together are one draw call, far ones first.
 //
 //   const pool = createFilms();
-//   playFilm(pool, x, y, z, size, {...});   // y: the ground; size: metres across a whole picture (the fire itself is about half of it)
+//   playBlast(pool, sheet, BLAST_SIZES.heavy, x, y, z); // an explosion of that size: its film, its ring of dust; y: the ground
+//   playFilm(pool, x, y, z, size, {...});   // size: metres across a whole picture (the fire itself is about half of it)
 //   playWave(pool, x, y, z, size, life);    // size: how far across the ring of dust runs out
 //   stepFilms(pool, dt);                    // every frame
-//   filmCell(sheet, age, out);              // which two pictures to mix at that age, and the part of the picture they cover
+//   filmCell(film, age, out);               // which two pictures to mix at that age, and the part of the picture they cover
 
+export const FILMS = Object.freeze(['hq', 'fuel', 'cook', 'earth']); // the films a sheet can hold; a slot keeps its number here
 export const FILM_KIND = Object.freeze({ film: 0, wave: 1 });
 export const POOL_MAX = 96;
 
-/** Seconds of the simulation the film of `sheet` lasts. */
-export const filmSeconds = (sheet) => sheet.at[sheet.at.length - 1];
+/** Seconds of the simulation `film` lasts. */
+export const filmSeconds = (film) => film.at[film.at.length - 1];
 
 /** The two pictures to mix at `age` seconds of the simulation: {a, b, mix: how much of the second, box: [l, t, r, b] that holds both}. Past the end the last one. */
-export function filmCell(sheet, age, out = {}) {
-  const at = sheet.at, last = at.length - 1;
+export function filmCell(film, age, out = {}) {
+  const at = film.at, last = at.length - 1;
   let i = 0;
   if (age >= at[last]) i = last;
   else while (at[i + 1] <= age) i++;
   out.a = i; out.b = Math.min(i + 1, last);
   out.mix = out.b === i || !(age > at[i]) ? 0 : (age - at[i]) / (at[out.b] - at[i]);
-  const p = sheet.box[out.a], q = sheet.box[out.b], box = out.box ??= [0, 0, 1, 1];
+  const p = film.box[out.a], q = film.box[out.b], box = out.box ??= [0, 0, 1, 1];
   box[0] = Math.min(p[0], q[0]); box[1] = Math.min(p[1], q[1]); box[2] = Math.max(p[2], q[2]); box[3] = Math.max(p[3], q[3]);
   return out;
 }
 
 export function createFilms(max = POOL_MAX) {
   const f = () => new Float32Array(max);
-  return { max, next: 0, live: new Uint8Array(max), kind: new Uint8Array(max), over: new Uint8Array(max), x: f(), y: f(), z: f(), size: f(), grow: f(), rise: f(), turn: f(), flip: f(), age: f(), rate: f(), life: f(), fade: f(), enter: f(), skip: f(), light: f(), tall: f(), calm: new Uint8Array(max), alpha: f(), heat: f() };
+  return { max, next: 0, live: new Uint8Array(max), kind: new Uint8Array(max), film: new Uint8Array(max), rank: new Uint8Array(max), over: new Uint8Array(max), x: f(), y: f(), z: f(), size: f(), grow: f(), rise: f(), turn: f(), flip: f(), age: f(), rate: f(), life: f(), fade: f(), enter: f(), skip: f(), light: f(), tall: f(), calm: new Uint8Array(max), alpha: f(), heat: f() };
 }
 
-function slot(pool) {
+/** A place for something of `rank`: a free one; else the least that plays makes room, of those the one nearest its end. -1: everything there is bigger. */
+function slot(pool, rank) {
   for (let k = 0; k < pool.max; k++) { const i = (pool.next + k) % pool.max; if (!pool.live[i]) { pool.next = (i + 1) % pool.max; return i; } }
-  let i = pool.next; // full: the oldest goes, a puff of a fire before an explosion
-  for (let k = 0; k < pool.max; k++) { const j = (pool.next + k) % pool.max; if (pool.calm[j]) { i = j; break; } }
-  pool.next = (i + 1) % pool.max;
+  let i = -1, left = 0;
+  for (let k = 0; k < pool.max; k++) {
+    const j = (pool.next + k) % pool.max, l = pool.life[j] - pool.age[j];
+    if (pool.rank[j] <= rank && (i < 0 || pool.rank[j] < pool.rank[i] || (pool.rank[j] === pool.rank[i] && l < left))) { i = j; left = l; }
+  }
+  if (i >= 0) pool.next = (i + 1) % pool.max;
   return i;
 }
+
+export const RANK = Object.freeze({ puff: 0, wave: 1, top: 9 }); // of a fire that goes on, of a ring of dust, of the HQ's; blast_sizes.js has the others
 
 /**
  * An explosion at (x, z) on the ground at height `y`, `size` metres across a whole picture. `rate`: how fast the film runs (a big one slower: that is what makes
  * it big), `life` seconds until it is gone, the last `fade` of them fading; `turn` radians, `flip` mirrored; `grow` metres a second it goes on growing and `rise`
  * metres a second it climbs; `heat` how bright the fire is; `over`: drawn over the others, wherever it stands. `skip`: it starts that many seconds into the film,
  * coming in over `enter` seconds; `light` how much sun its smoke shows (0: black soot); `tall`: that much higher than wide; `calm`: part of a fire that goes on
- * (burnFilm), for which the page need not draw every frame. Returns its slot.
+ * (burnFilm), for which the page need not draw every frame. `film` one of FILMS; `rank`: what gives way when the pool is full; `late`: seconds until it starts.
+ * Returns its slot, or -1 when the pool is full of bigger ones.
  */
-export function playFilm(pool, x, y, z, size, { rate = 1, life = 2.4 / rate, fade = life * 0.45, turn = 0, flip = false, grow = 0, rise = 0, alpha = 1, heat = 1, over = false, skip = 0, enter = 0, light = 1, tall = 1, calm = false, kind = FILM_KIND.film } = {}) {
-  const i = slot(pool);
-  pool.live[i] = 1; pool.kind[i] = kind; pool.over[i] = over ? 1 : 0;
+export function playFilm(pool, x, y, z, size, { rate = 1, life = 2.4 / rate, fade = life * 0.45, turn = 0, flip = false, grow = 0, rise = 0, alpha = 1, heat = 1, over = false, skip = 0, enter = 0, light = 1, tall = 1, calm = false, film = 'hq', rank = calm ? RANK.puff : RANK.top, late = 0, kind = FILM_KIND.film } = {}) {
+  const i = slot(pool, rank);
+  if (i < 0) return i;
+  pool.live[i] = 1; pool.kind[i] = kind; pool.film[i] = Math.max(0, FILMS.indexOf(film)); pool.rank[i] = rank; pool.over[i] = over ? 1 : 0;
   pool.x[i] = x; pool.y[i] = y; pool.z[i] = z; pool.size[i] = size; pool.grow[i] = grow; pool.rise[i] = rise; pool.turn[i] = turn; pool.flip[i] = flip ? -1 : 1;
   pool.skip[i] = skip; pool.enter[i] = enter; pool.light[i] = light; pool.tall[i] = tall; pool.calm[i] = calm ? 1 : 0;
-  pool.age[i] = 0; pool.rate[i] = rate; pool.life[i] = life; pool.fade[i] = fade; pool.alpha[i] = alpha; pool.heat[i] = heat;
+  pool.age[i] = 0 - late; pool.rate[i] = rate; pool.life[i] = life; pool.fade[i] = fade; pool.alpha[i] = alpha; pool.heat[i] = heat;
   return i;
 }
 
 /** The light and the ring of dust an explosion throws over the ground: the ring has run out to `size` metres across after `life` seconds. */
-export const playWave = (pool, x, y, z, size, life, { alpha = 1 } = {}) => playFilm(pool, x, y, z, size, { life, alpha, kind: FILM_KIND.wave });
+export const playWave = (pool, x, y, z, size, life, { alpha = 1, late = 0 } = {}) => playFilm(pool, x, y, z, size, { life, alpha, late, rank: RANK.wave, kind: FILM_KIND.wave });
+
+const TURN = 0.3, WAVE_LIFE = 0.075; // radians an explosion is turned at most; seconds its ring of dust takes for each metre of fire
+/**
+ * An explosion of `size` (blast_sizes.js) at (x, z), its foot at height `y`, from the films of `sheet` (explosion.json): each turned, mirrored and run a little differently,
+ * and next to another one the film that one does not show, or the same the other way round, a moment later. `scale` times as large; `soft`, `brief`: how much of
+ * its smoke and of its time are left (a phone's preset); `wave` false: no ring of dust. Returns its slot, or -1 when the pool is full of bigger ones.
+ */
+export function playBlast(pool, sheet, size, x, y, z, { scale = 1, brief = 1, wave = true, rand = Math.random } = {}) {
+  const near = size.fire * scale * 2.5;
+  let film = null, flip = false, least = Infinity, late = 0;
+  for (const name of size.films) {
+    if (!sheet.films[name]) continue;
+    for (const f of rand() < 0.5 ? [1, -1] : [-1, 1]) {
+      let same = 0.5 * rand();
+      for (let i = 0; i < pool.max; i++) {
+        if (!pool.live[i] || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || Math.hypot(pool.x[i] - x, pool.z[i] - z) > near + pool.size[i] * 0.5) continue;
+        if (FILMS[pool.film[i]] === name) same += pool.flip[i] === f ? 10 : 1;
+        if (pool.age[i] < 0.1) late = 0.05 + 0.08 * rand();
+      }
+      if (same < least) { least = same; film = name; flip = f < 0; }
+    }
+  }
+  film ??= 'hq';
+  const f = sheet.films[film], life = size.seconds * brief, across = (size.fire * scale) / f.fire, rate = size.rate * (0.92 + 0.16 * rand());
+  const i = playFilm(pool, x, y, z, across, { film, flip, rate, life, fade: size.thin * brief, turn: (rand() * 2 - 1) * TURN * (f.earth ? 0.3 : 1), alpha: size.smoke, rise: 0.05 * size.fire, rank: size.rank, late });
+  if (i >= 0 && wave && size.wave) playWave(pool, x, y, z, size.wave * scale, WAVE_LIFE * size.fire, { alpha: 0.9, late });
+  return i;
+}
+
+/** True when a film younger than `seconds` started within `reach` metres of (x, z): a shell that strikes the same spot again needs no fire of its own. */
+export function justBlown(pool, x, z, reach, seconds) {
+  for (let i = 0; i < pool.max; i++) if (pool.live[i] && !pool.calm[i] && pool.kind[i] === FILM_KIND.film && pool.age[i] < seconds && Math.hypot(pool.x[i] - x, pool.z[i] - z) <= reach) return true;
+  return false;
+}
 
 /**
  * What burns on a ruin, for a fire of size 1 (a unit's): tongues of flame, the explosion's first moments drawn upright and tall, and over them its last ones as black

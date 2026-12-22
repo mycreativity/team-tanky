@@ -1,6 +1,6 @@
 // What one frame costs a phone (tools/film/film.mjs --count): runs in the page, needs ?debug.
 // `layers`: how many times the see-through effects of the battle (particles and explosions) paint the whole screen; `most`: the same over the worst spot, on a grid
-// of 32 x 15; `film`: the part of the explosions in `layers`; `by`: the part of each kind of particle (render/combat_fx.js KINDS), the largest first; `n`: how many
+// of 32 x 15; `film`: the part of the explosions in `layers`; `by`: the part of each kind of particle (render/combat_fx.js KINDS) and of the explosions, the largest first; `n`: how many
 // pictures; with the draw calls and triangles of the whole frame.
 const NX = 32, NY = 15, PITCH = Math.sin(50 * Math.PI / 180); // a wave lies on the ground and is seen 50 degrees from above
 
@@ -35,9 +35,10 @@ export async function count() {
     } else if (o.name === 'explosions') { // the films and their waves (render/blast_film_view.js)
       const { aAt, aLook, aBox, aMore } = o.geometry.attributes;
       for (let i = 0; i < o.geometry.instanceCount; i++) {
-        const [x, y, z, age] = aAt.array.subarray(i * 4, i * 4 + 4), d = depth(x, y, z), px = aLook.array[i * 4] * P[5] * H / 2 / d, tall = age < 0 ? PITCH : aMore.array[i * 2 + 1];
+        const [x, y, z, age] = aAt.array.subarray(i * 4, i * 4 + 4), d = depth(x, y, z), px = aLook.array[i * 4] * P[5] * H / 2 / d, tall = age < 0 ? PITCH : aMore.array[i * aMore.itemSize + 1];
         const [l, t, r, b] = aBox.array.subarray(i * 4, i * 4 + 4), sx = screenX(x, y, z, d), sy = screenY(x, y, z, d);
-        film += paint(sx + (l - 0.5) * px, sx + (r - 0.5) * px, sy + (t - 0.5) * px * tall, sy + (b - 0.5) * px * tall);
+        const part = paint(sx + (l - 0.5) * px, sx + (r - 0.5) * px, sy + (t - 0.5) * px * tall, sy + (b - 0.5) * px * tall), what = age < 0 ? 'film: rings of dust' : 'film: fire and smoke';
+        film += part; by[what] = (by[what] ?? 0) + part;
       }
     }
   }

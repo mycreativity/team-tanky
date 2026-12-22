@@ -60,14 +60,15 @@
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze, SUN_DIR } from './stage.js';
-import { BURN, burnFilm, hushFilms, playFilm, playWave } from './blast_film.js';
+import { BURN, burnFilm, hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
+import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, hitSize, sizeOf } from './blast_sizes.js';
 import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
 import { DEBRIS, createDebris } from './blast_debris.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, PLUME, flameStrength, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, FIRE_MAX, PLUME, flameStrength, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -112,11 +113,15 @@ const COLORS = {
   stack: ['#7d7a75', '#a5a29c'], // a Tank Works' chimney
   spark: ['#ffd890', '#ff7a28'],
 };
-const BUILDING_BLAST = 2.5; // a destroyed building's explosion: the tank's, this much bigger
+const BUILDING_BLAST = 2.5; // without the film, a destroyed building's explosion: the tank's, this much bigger
+const HEART = 0.085; // how high the heart of an explosion stands above its foot, for each metre across its film
+const BURN_OUT = 1.5; // seconds a fire that has to make room still burns
+const AGAIN = { reach: 1.6, seconds: 0.35 }; // a shell that strikes this near a burst this young strikes sparks only: a gun that fires fast does not pile up clouds
+const HQ = BLAST_SIZES.hq;
 // An HQ that goes up (hq_climax.js), from the film (blast_film.js). `small`, `big`: how each blast is played; the big one runs slowly, that is what makes it big.
 const CLIMAX = {
   small: { rate: 1.05, life: 2.1, rise: 0.6 },
-  big: { rate: 0.62, life: 4.6, fade: 2.4, grow: 1.2, rise: 0.9, over: true }, // gone in time for the burning ruin to be seen before the picture of the result
+  big: { rate: HQ.rate, life: HQ.seconds, fade: HQ.thin, grow: 1.2, rise: 0.9, over: true }, // gone in time for the burning ruin to be seen before the picture of the result
   hush: 0.25, // seconds in which the big one takes in the small ones that still burn there (not the other HQ's, when both fall)
   wave: 1.85, waveLife: 1.5, // how far across its ring of dust runs, times the film's size, and for how long
   oldSize: 14, // without the film: the tank's blast of old, 1 for this size
@@ -124,7 +129,6 @@ const CLIMAX = {
 /** The scorch mark's radius of a destroyed unit of `kind` (#294): as the sim's (combat.js explode: RULES.soot.factor x the kind's body radius). */
 export const scorchRadius = (kind) => RULES.soot.factor * (RULES[kind]?.bodyRadius ?? 3);
 const blastScale = (splash) => 1 + (splash ?? 0) / 4; // a splash shell's landing blast grows with its radius (1 for a plain shell)
-const CRATER_REF = 1.6; // metres: the crater radius of a miss drawn at scale 1 (between light and heavy)
 const SHADE_DIM = 0.55; // colour in full baked shade (as the spray)
 const POINT_VERTEX = /* glsl */ `
 attribute vec4 aParams; // size (m), opacity, kind, age share (0 born, 1 dying)
@@ -285,15 +289,21 @@ export function createCombatView(stage, level, opts = {}) {
     },
   });
   group.add(debris.mesh);
-  const fires = []; // what burns on a ruin (hq_climax.js firesOf): {x, y, z, size, age, owed: [flames, smoke]}
-  function setFire(x, y, z, size) {
-    if (films.ready) fires.push({ x, y, z, size, age: 0, owed: [1, 0.5] }); else startPlume(fx, x, y, z, 0, size);
+  const fires = []; // what burns: on the ruin of an HQ (hq_climax.js firesOf) and where a unit or a building stood (`spot`): {x, y, z, size, spot, age, owed: [flames, smoke]}
+  /** Sets the ground (or a ruin) at (x, y, z) on fire. Of the spots at most FIRE_MAX burn at once: the oldest goes to smoulder early. */
+  function setFire(x, y, z, size, spot = false) {
+    if (!films.ready) { startPlume(fx, x, y, z, 0, size); return; }
+    const old = spot ? fires.filter((f) => f.spot) : [];
+    if (old.length >= FIRE_MAX) old[0].age = Math.max(old[0].age, PLUME.burn - BURN_OUT);
+    fires.push({ x, y, z, size, spot, age: spot ? -0.4 : 0, owed: [1, 0.5] }); // a spot: from when the fire of the explosion has lifted off it
   }
   const PUFFS = [BURN.flame, BURN.smoke];
   function burn(dt) {
     for (let k = fires.length - 1; k >= 0; k--) {
-      const f = fires[k], strength = flameStrength(f.age += dt);
-      if (strength <= 0) { fx.plumes.age[startPlume(fx, f.x, f.y, f.z, 0, f.size)] = PLUME.burn; fires.splice(k, 1); continue; } // burnt out: it smoulders
+      const f = fires[k];
+      if ((f.age += dt) < 0) continue;
+      const strength = flameStrength(f.age);
+      if (strength <= 0) { fx.plumes.age[startPlume(fx, f.x, f.y, f.z, 0, f.size)] = PLUME.burn + (f.spot ? PLUME.fade * 0.6 : 0); fires.splice(k, 1); continue; } // burnt out: it smoulders, a spot with less smoke than a ruin
       for (let j = 0; j < PUFFS.length; j++) for (f.owed[j] += dt / PUFFS[j].every; f.owed[j] >= 1; f.owed[j]--) burnFilm(films.pool, PUFFS[j], f.x, f.y, f.z, f.size, strength, Math.random);
     }
   }
@@ -420,10 +430,12 @@ export function createCombatView(stage, level, opts = {}) {
   const lobbed = new Set(); // ids of Beetle mortar rounds (#143), from shells in flight and shot events: their hit and miss events carry no lob
   const markLob = (id) => { lobbed.add(id); if (lobbed.size > 256) lobbed.delete(lobbed.values().next().value); };
   const bigShells = new Map(); // shell id -> 'howitzer' | 'breaker' | false (#179, #180): from shells in flight and shot events; their hits and misses carry no kind
+  const firedBy = new Map(); // shell id -> the kind that fired it (#359: how big its burst is)
   const markBig = (id, shooter) => {
-    const shot = shotOf(kindOf(shooter));
-    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kindOf(shooter)) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
-    if (bigShells.size > 256) bigShells.delete(bigShells.keys().next().value);
+    const kind = kindOf(shooter), shot = shotOf(kind);
+    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
+    firedBy.set(id, kind);
+    for (const m of [bigShells, firedBy]) if (m.size > 256) m.delete(m.keys().next().value);
   };
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
@@ -526,6 +538,30 @@ export function createCombatView(stage, level, opts = {}) {
   const sooted = createCraterLedger(); // soot marks, by position: an event and a full state stamp each once
   const stampSoot = (x, z, r) => { if (sooted.add(x, z) && wear) wear.stampSoot(x, z, r); };
   let droneBurst = 0; // ids of the bursts at drones (negative: never a shell's)
+
+  // ---- Explosions from the film (#359), in proportion to what blows up (blast_sizes.js)
+  /** An explosion of `size` with its foot at (x, y, z), over the ground at height `ground`, and what flies out of it. */
+  function explode(size, x, y, z, ground, scale = 1) {
+    if (playBlast(films.pool, films.sheet, size, x, y, z, { scale }) < 0) return;
+    const [bits, big] = size.throws;
+    emitBlast(fx, bits, x, y + HEART * size.fire * scale, z, ground, Math.random, big * scale);
+    if (size.pieces) debris.burst(x, y, z, DEBRIS.small, size.pieces * scale);
+  }
+  /** The same with its heart at (x, y, z): a shell on a hull, a rocket in the air. */
+  const explodeAt = (size, x, y, z, ground, scale = 1) => explode(size, x, Math.max(ground, y - 2 * HEART * size.fire * scale), z, ground, scale);
+  /** A shell (event `e`) strikes armour or a wall: a short burst as large as the shell is heavy; only sparks for a bullet, for the edge of a blast that burst elsewhere and for a spot that burns already. */
+  function strike(e, ground) {
+    const blast = e.blast ?? splashOf.get(e.shell) ?? 0, name = e.splash ? null : hitSize(firedBy.get(e.shell) ?? '', blast, isBuildingId(e.id));
+    if (!name || justBlown(films.pool, e.x, e.z, AGAIN.reach, AGAIN.seconds)) emitBlast(fx, 'sparks', e.x, e.y, e.z, ground, Math.random, e.splash || name ? 1 : 0.6);
+    else explodeAt(BLAST_SIZES[name], e.x, e.y, e.z, ground, name === 'burst' ? 0.75 + 0.08 * blast : 1);
+  }
+  /** A shell in the ground throws up earth, by its crater of `r` metres. */
+  function plough(e, r) {
+    const scale = (r / CRATER_REF) ** 0.6;
+    if (scale < 0.5) emitBlast(fx, 'soil', e.x, e.y, e.z, e.y, Math.random, scale); // a bullet
+    else explode(GROUND_SIZE, e.x, e.y, e.z, e.y, scale);
+  }
+
   function onEvents(events) {
     markLanes();
     for (let k = 0; k < events.length; k++) {
@@ -545,6 +581,7 @@ export function createCombatView(stage, level, opts = {}) {
         }
         case 'hit': {
           if (e.beam) break; // a Gecko's beam (#349): beamFx draws its spot and sparks
+          if (films.ready) { strike(e, groundAt(e.x, e.z)); break; }
           const big = e.splash ? null : bigShells.get(e.shell);
           if (big === 'howitzer') { emitBlast(fx, 'howitzer', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, blastScale(e.blast ?? splashOf.get(e.shell))); break; } // its column of earth, on a unit too (as the Beetle's)
           if (big === 'breaker' && isBuildingId(e.id)) { emitBlast(fx, 'breach', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, BREACH_SCALE); break; } // dust and chunks out of the wall
@@ -553,10 +590,12 @@ export function createCombatView(stage, level, opts = {}) {
         }
         case 'miss':
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
+          else if (films.ready) plough(e, craterAfter(events, k, CRATER_REF));
           else emitBlast(fx, bigShells.get(e.shell) === 'howitzer' ? 'howitzer' : lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         case 'intercept': // a Mantis rocket arrives (issue #246): the burst in the air (the shell it downed is gone from the next snapshot)
-          emitBlast(fx, e.hit ? 'air' : 'airMiss', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random);
+          if (films.ready && e.hit) explodeAt(BLAST_SIZES.hit, e.x, e.y, e.z, groundAt(e.x, e.z), 1.3);
+          else emitBlast(fx, e.hit ? 'air' : 'airMiss', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random);
           break;
         case 'droneShot': { // issue #263: a Hare's burst at a drone, a tracer from its gun up to the drone (none from a hidden Hare: no muzzle)
           if (e.x === undefined || !e.to) break;
@@ -565,7 +604,8 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         }
         case 'droneDown': // issue #263: a drone shot down: a small burst in the air
-          emitBlast(fx, 'air', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, 0.6);
+          if (films.ready) explodeAt(BLAST_SIZES.hit, e.x, e.y, e.z, groundAt(e.x, e.z), 0.9);
+          else emitBlast(fx, 'air', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, 0.6);
           break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);
@@ -579,9 +619,10 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         case 'destroyed': {
           if (e.kind === 'hq') break; // its blasts come one by one from base_view.js (blast below)
-          const y = groundAt(e.x, e.z);
-          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
-          startPlume(fx, e.x, y, e.z, e.heading ?? 0);
+          const y = groundAt(e.x, e.z), size = BLAST_SIZES[sizeOf(e.kind)];
+          if (films.ready) explode(size, e.x, y, e.z, y);
+          else emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
+          setFire(e.x, y, e.z, size.smoulder, true);
           break;
         }
         default:
@@ -733,6 +774,8 @@ export function createCombatView(stage, level, opts = {}) {
     },
     /** The film of the explosions has loaded: {texture, meta} (textures.js loadBlastFilm, makeBlastFilmTexture). */
     setFilm(sheet) { films.setSheet(sheet); },
+    /** What the first explosion needs on the graphics card (prewarm.js). */
+    get prewarmTextures() { return films.textures; },
     /** True while an explosion plays from the film or its pieces fly: the page draws every frame for it. */
     get filming() { return films.busy || debris.flying; },
     /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
@@ -753,6 +796,7 @@ export function createCombatView(stage, level, opts = {}) {
       splashOf.clear();
       lobbed.clear();
       bigShells.clear();
+      firedBy.clear();
       tips.clear();
       for (const c of clouds) c.obj.visible = false;
     },

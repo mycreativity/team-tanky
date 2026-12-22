@@ -1190,7 +1190,7 @@ async function main() {
         target: effects ? effects.sceneTarget : null,
         variants: terrain.prewarmVariants,
         roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
-        textures: bases.prewarmTextures(),
+        textures: [...bases.prewarmTextures(), ...(play?.combat?.prewarmTextures ?? [])],
         lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
       });
     } catch (err) {

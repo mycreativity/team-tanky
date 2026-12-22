@@ -472,6 +472,12 @@ export const BLASTS = {
   // blast_debris.js's; these are the small ones, fast enough to come out of the fire. No soft smoke: the film has the fire and the smoke, and a phone pays for
   // every soft disc on top of it.
   breakup: [['metal', 6, 0.9, 8, 10, 0], ['dirt', 6, 0.9, 8, 9, 0], ['spark', 14, 1.1, 11, 11, 0]],
+  // What stays round the film of every other explosion (#359; blast_sizes.js `throws`): the bits, no fire and no soft smoke. A shell on a hull or a wall, an explosive
+  // one, a unit or a building that goes, a shell in the ground.
+  hit: [['metal', 4, 0.8, 5, 6, 0], ['spark', 9, 0.9, 7, 8, 0]],
+  burst: [['metal', 5, 0.9, 7, 8, 0], ['dirt', 7, 0.8, 6, 8, -0.4], ['spark', 14, 1, 9, 10, 0]],
+  wreck: [['metal', 16, 1.1, 9, 14, 0], ['dirt', 12, 1, 8, 10, -0.4], ['spark', 28, 1.1, 12, 14, 0], ['dust', 5, 1.6, 11, 0.6, -0.6]],
+  soil: [['dirt', 18, 0.9, 5, 12, 0], ['dust', 3, 1.2, 8, 0.5, 0.2]],
   havoc: [['metal', 16, 1.1, 21, 15, 0.2], ['dirt', 20, 1.2, 20, 14, 0], ['earth', 10, 1.5, 9, 10, -0.4], ['spark', 48, 1.3, 26, 17, 0.4], ['dust', 10, 1.8, 15, 0.6, -0.8]],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
   // A Mantis rocket meets a shell in the air (issue #246): a hit bursts both (a flash, a fireball, fragments falling, a black puff that hangs);
