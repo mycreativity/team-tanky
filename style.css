@@ -1869,6 +1869,7 @@ html[data-lobby]:not([data-lobby="playing"]) #controls :is(.strike-button, .stri
 #controls #condor-bar [data-load="money"] .buy-price { color: var(--alert); }
 #controls #condor-bar :is([data-load="away"], [data-load="paused"], [data-load="loading"]) .buy-price { font-family: var(--font-body); font-weight: var(--weight-label); white-space: nowrap; } /* words, not a price */
 #controls #condor-bar .buy-picture { left: 5%; width: 90%; }
+#controls #condor-bar :is([data-load="loading"], [data-load="paused"]) .buy-picture { height: calc(100% - 5px); } /* above the loading bar */
 #condor-bar [data-load="loading"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; } /* over the picture and the foot: the whole edge */
 #controls #condor-bar :is([data-load="away"], [data-load="paused"]) .buy-price, #controls #condor-bar :is([data-load="away"], [data-load="paused"], [data-load="money"]) .buy-name { color: var(--on-glass-dim); }
 html[data-lobby]:not([data-lobby="playing"]) :is(#launch-dock, #condor-bar) { display: none; }
