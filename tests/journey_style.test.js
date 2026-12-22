@@ -26,6 +26,14 @@ test('colours and fonts of the journey come from tokens', () => {
   }
 });
 
+test('an iPhone does not make the text bigger by itself', () => {
+  const page = bare(read('style.css')).match(/html,\s*body\s*\{([^}]*)\}/)[1];
+  assert.match(page, /-webkit-text-size-adjust:\s*100%/);
+  assert.match(page, /[^-]text-size-adjust:\s*100%/);
+  // `none` or another size on one screen would switch it on again, or stop a reader's own zoom
+  for (const f of ['style.css', ...walk('src').filter((n) => n.endsWith('.css'))]) for (const m of bare(read(f)).matchAll(/text-size-adjust:\s*([^;}]+)/g)) assert.equal(m[1].trim(), '100%', f);
+});
+
 test('the images are at most 4 MB together', () => {
   const total = walk('assets/ui/journey').reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
   assert.ok(total <= 4e6, `${(total / 1e6).toFixed(2)} MB`);

@@ -46,7 +46,7 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
 });
 
 test('BUY_KINDS is cheap to expensive (story 15): buggy, mortar, lynx, light, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'laser', 'mortar', 'lynx', 'light', 'atgm', 'howitzer', 'uav', 'heavy', 'airdefence', 'breaker', 'artillery']); // the Viper 120K (#262); the Heron 200K (#179), the Kestrel 200K (#263); the Rhino buyable at once (#295)
+  assert.deepEqual(BUY_KINDS, ['buggy', 'laser', 'mortar', 'lynx', 'light', 'atgm', 'airdefence', 'howitzer', 'uav', 'heavy', 'breaker', 'artillery']); // the Viper 120K (#262); the Mantis 150K (#379); the Heron 200K (#179), the Kestrel 200K (#263); the Rhino buyable at once (#295)
   assert.equal(lockNote('breaker', { extTracked: 0 }), 'Needs Tracked extension', '#295: no levels, only the building');
   assert.ok(!lockNote('breaker', { extTracked: 1 }), 'the Rhino is buyable once the tracked extension stands');
   for (const k of BUY_KINDS) {

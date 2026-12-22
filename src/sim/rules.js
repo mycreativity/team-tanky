@@ -243,7 +243,7 @@ export const RULES = {
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 300000, // money per side at the start (issue #297: 300K)
   // #170: the Bison 220K (was 250K), a little over two Jackals.
-  cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 250000, dragonfly: 300000,
+  cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 150000, dragonfly: 300000, // the Mantis: 150K since #379 (was 250K): less than the drone or the rocket truck it stops
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
     laser: 60000, // the Gecko (#349)

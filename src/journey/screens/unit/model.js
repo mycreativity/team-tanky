@@ -14,7 +14,7 @@ import { KINDS, isBeam } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
 import { GROUND_SPEED } from '../../../world/level.js';
 import { structureName } from '../../../ui/names.js';
-import { unitTable, catalogOf, tileOf, rowOf, LEVEL_NAMES, LEVEL_BARS, PLACES } from '../loadout/model.js';
+import { unitTable, catalogOf, tileOf, rowOf, LEVEL_NAMES, LEVEL_BARS } from '../loadout/model.js';
 import { adviceOf, figure } from '../../data/advice.js';
 import { rankInfo } from '../../data/ranks.js';
 import { battlesFor } from '../../data/progress.js';
@@ -154,7 +154,7 @@ export function view(state, local, table = unitTable(), { rules = RULES, kinds =
  *   loadout   the new row of six, to save at once (actions.setLoadout)
  *   ask       open the question before buying (J04k)
  *   buy       buy it now (actions.buy; a second one while it runs sends nothing: the store's `busy`)
- *   pending   the rack is full: back to the loadout, the places pulse (J04m)
+ *   pending   'Put in loadout': back to the loadout with the unit picked; a tap on a place puts it there (J04b, J04m)
  */
 export function tap(state, local, what, table = unitTable()) {
   const v = view(state, local, table);
@@ -172,8 +172,7 @@ export function tap(state, local, what, table = unitTable()) {
     const row = rowOf(state.player);
     if (b.mode === 'remove') return { loadout: row.map((k) => (k === v.kind ? null : k)) };
     if (b.mode === 'add') {
-      const free = row.indexOf(null);
-      return free < 0 || free >= PLACES ? { pending: v.kind } : { loadout: row.map((k, j) => (j === free ? v.kind : k)) };
+      return { pending: v.kind }; // the player chooses its place on the loadout, with room and without (#380)
     }
     if (b.mode === 'buy') return { ask: 'unit_buy' };
     return null;
