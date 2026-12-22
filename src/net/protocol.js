@@ -397,7 +397,7 @@ function routesOf(match, side) {
       ...(t.wantDeploy !== undefined && !isAntiAir(t.kind) && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
       ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }), // a Mantis (issue #246): rockets ready, seconds to the next
       ...(hasDrones(t.kind) && { drones: readyOf(match, t), make: r2(Math.max(0, t.make ?? 0)), aboard: t.aboard ?? 0 }), // a Kestrel (issue #263): drones it can send now, seconds to the next, in the rack
-      ...(isBomber(t.kind) && { load: Math.ceil(t.load - 1e-6), launch: t.launch && { x: r2(t.launch.x), z: r2(t.launch.z), bend: t.launch.bend && { x: r2(t.launch.bend.x), z: r2(t.launch.bend.z) } } }), // a Condor (issue #375): the loading in whole seconds, so the route goes out once a second, not with every snap
+      ...(isBomber(t.kind) && { load: Math.max(0, Math.ceil(t.load - 1e-6)), launch: t.launch && { x: r2(t.launch.x), z: r2(t.launch.z), bend: t.launch.bend && { x: r2(t.launch.bend.x), z: r2(t.launch.bend.z) } } }), // a Condor (issue #375): the loading in whole seconds, so the route goes out once a second, not with every snap
     };
   }
   return routes;
