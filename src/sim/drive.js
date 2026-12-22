@@ -9,6 +9,12 @@
 //     sight of its path (for example after the ground changed), or it is within LOOKAHEAD of
 //     its next waypoint while the leg after that waypoint is no longer clear (a wreck on it),
 //     it plans again from where it stands. The nose turns at most RULES[kind].turnRate rad/s (1.6; the Hare 3, #340).
+//   - Wheels (#350): a kind with RULES[kind].turnRadius turns only while it rolls, at most the metres driven / turnRadius,
+//     and never on the spot. In a bend it keeps at least WHEEL_CREEP of its speed. `reverse` is its gear (chooseGear): it
+//     backs up, its nose swinging towards its way, when its next waypoint lies inside its turning circle or something
+//     stands before its nose; it drives tail first to a destination close behind it, or out of a lane too narrow to turn in. It stands still before it changes
+//     gear. `speed` stays positive: travelOf gives the direction it moves in. It has also arrived when it passes
+//     its destination within WHEEL_ARRIVE metres, and gives up after WHEEL_STALL seconds without coming HELD_PROGRESS nearer.
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
 //     kind's, see rules.js) times its uphill factor (uphillAt: the grade along its heading,
 //     from sampleHeight at the nose and the tail of its hull, 2 x bodyRadius apart, through
@@ -51,7 +57,7 @@
 //      headings STEER_STEP rad apart, up to STEER_TRIES steps off, and steers to the first
 //      one that is clear of circles and, for LOOKAHEAD metres, of blocked ground. The
 //      smallest turn wins, at equal turns the side away from the nearest circle in the way
-//      first. A circle dead ahead, and a tank with an order coming the other way, are passed
+//      first (wheels: the least of the turn off the route plus STEER_TURN of the turn off their nose, WHEEL_PROBE ahead). A circle dead ahead, and a tank with an order coming the other way, are passed
 //      on one fixed side (a negative turn), and past an oncoming tank every heading on that
 //      side is tried before the other side. So two tanks head on both turn the same way and
 //      pass, streams in opposite directions mostly form two lanes, and on a bridge, where no
@@ -134,9 +140,11 @@ export const STAMP_SIDE1 = 32; // a stamp's flags bit: made by a side-1 tank (#1
 
 // Avoidance (see the header).
 const PROBE = 13; // metres; how far ahead a heading is checked for others
+const WHEEL_PROBE = 18; // metres; the same for wheels, which need a longer run to bend round something
 const CLEARANCE = 0.6; // metres kept between two circles when steering past
 const STEER_STEP = 0.3; // rad between the headings tried
 const STEER_TRIES = 5; // headings tried on each side, so up to 1.5 rad off the route
+const STEER_TURN = 0.7; // wheels: how much a radian off the nose weighs against one off the route
 const GAP = 0.4; // metres; the speed cap stops a tank this far short of touching
 const FOLLOW_SPEED = 0.5; // m/s; a tank moving at least this fast the same way is followed
 const FOLLOW_COS = 0.5; // the same way: headings within 60 degrees
@@ -145,6 +153,14 @@ const HELD_PROGRESS = 2; // metres nearer the destination along the route: a hel
 const GIVE_UP_NEAR = 2.5; // seconds held within NEAR of the destination: the tank stops there
 const GIVE_UP_FAR = 8; // seconds held anywhere: the tank stops
 const NEAR = 15; // metres
+// Wheels (see the header).
+const WHEEL_CREEP = 0.6, WHEEL_BACK = 0.4; // shares of the ground's speed: kept in the tightest bend, and backing up
+const WHEEL_ERROR = 1.6; // rad of heading error at which that share is reached
+export const WHEEL_ARRIVE = 3 * ARRIVE; // metres; the same slack as combat.js softSteer's way home
+const WHEEL_STALL = 20; // seconds without coming nearer
+const WHEEL_HELD = 0.2; // a held wheeled tank that rolls counts this share of the time: backing up to get round others takes it longer
+const WHEEL_WAIT = 0.7; // seconds held by a unit on its way before a wheeled one backs up to get round it
+const TAIL_FIRST = 2.2; // rad off the nose: a destination this far behind it, within 2.5 turning radii, is driven to tail first
 const NEAR_SLACK = 1; // metres added to every radius gatherNear is asked for (rounding)
 
 /**
@@ -172,6 +188,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     haltedAt: null, // match time of the last order given up (set by the match)
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
+    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, // wheels (#350): backing up, metres since the last gear change, metres to back up at least, the last step was refused; seconds without progress
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
@@ -277,7 +294,8 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   const stranded = here < 0 || nav.speed[here] === 0;
   // The others that can matter this step, with their reach (see gatherNear), once for all the tests below.
   const maxReach = Math.max(r, TANK_RADIUS) + (others.grid ? others.grid.maxRad : 0);
-  const nearRadius = Math.max(PROBE + CLEARANCE, SNAP + EXIT_MARGIN) + maxReach + NEAR_SLACK;
+  const probe = RULES[tank.kind].turnRadius ? WHEEL_PROBE : PROBE;
+  const nearRadius = Math.max(probe + CLEARANCE, SNAP + EXIT_MARGIN) + maxReach + NEAR_SLACK;
   gatherNear(tank, r, others, nearRadius, ignores);
   let target, waiting = false;
   if (stranded) {
@@ -319,27 +337,35 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   // Steer past others in the way (not while stranded: the exit is the only way out).
   let avoiding = false, holder = null;
   if (!stranded && !waiting && others.length) {
-    const steer = steerPast(nav, tank, r, target, Math.min(PROBE, left), left <= PROBE);
+    const steer = steerPast(nav, tank, r, target, Math.min(probe, left), left <= probe);
     if (steer) { avoiding = steer !== target; target = steer; }
     else { avoiding = true; holder = inTheWay; } // nothing clear: keep the route heading and let the speed cap hold it
   }
 
-  // Turn towards the target.
+  // Turn towards the target (wheels: below, with the move).
   const want = Math.atan2(target.z - tank.z, target.x - tank.x);
-  const diff = wrapAngle(want - tank.heading);
-  const accel = RULES[tank.kind].accel, maxTurn = RULES[tank.kind].turnRate * SIM_DT;
-  const turn = Math.max(-maxTurn, Math.min(maxTurn, diff));
+  const accel = RULES[tank.kind].accel, maxTurn = RULES[tank.kind].turnRate * SIM_DT, radius = RULES[tank.kind].turnRadius ?? 0;
+  let diff = wrapAngle(want - tank.heading), shift = false; // shift: brake for a gear change
+  if (radius && !waiting) {
+    const gear = chooseGear(tank, stranded ? target : tank.path[0], diff, radius, stranded, nav);
+    if (gear.reverse !== tank.reverse) {
+      if (tank.speed === 0) { tank.reverse = gear.reverse; tank.gearRun = 0; tank.backRun = tank.jammed && gear.reverse ? 0.6 * radius : 0; tank.jammed = false; } else shift = true;
+    }
+    if (gear.tail) diff = wrapAngle(diff + Math.PI);
+  }
+  let turn = radius ? 0 : Math.max(-maxTurn, Math.min(maxTurn, diff));
   tank.heading = wrapAngle(tank.heading + turn);
   tank.turret = wrapAngle(tank.turret + turn);
   const error = Math.abs(diff - turn);
   // Stranded and facing away from the exit: stop at once rather than roll away from it.
-  if (stranded && error > STOP_ERROR) tank.speed = 0;
+  if (stranded && !radius && error > STOP_ERROR) tank.speed = 0;
 
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
   const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z, RULES[tank.kind].waterFactor) * speedFactor * uphillAt(nav, tank);
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
-  if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * accel * left));
-  if (waiting) wanted = 0;
+  if (radius) wanted = ground * (tank.reverse ? WHEEL_BACK : Math.max(WHEEL_CREEP, 1 - error / WHEEL_ERROR));
+  if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * accel * (radius ? Math.max(left, WHEEL_ARRIVE) : left)));
+  if (waiting || shift) wanted = 0;
   // ... and braking in time for others ahead along the nose.
   let heldBy = false;
   if (others.length) {
@@ -354,9 +380,16 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
 
   // Move, unless that puts the centre in a blocked cell or the body into another.
   let moved = 0;
+  tank.jammed = radius > 0 && heldBy && tank.speed === 0 && wanted === 0;
   if (tank.speed > 0) {
-    const step = tank.speed * SIM_DT;
-    const nx = tank.x + Math.cos(tank.heading) * step, nz = tank.z + Math.sin(tank.heading) * step;
+    const step = tank.speed * SIM_DT, was = tank.heading;
+    if (radius) { // wheels turn by rolling
+      const most = Math.min(maxTurn, step / radius);
+      turn = Math.max(-most, Math.min(most, diff));
+      tank.heading = wrapAngle(was + turn);
+    }
+    const dir = tank.reverse ? -step : step;
+    const nx = tank.x + Math.cos(tank.heading) * dir, nz = tank.z + Math.sin(tank.heading) * dir;
     const to = cellIndex(nav, nx, nz);
     const intoBlocked = to < 0 || nav.speed[to] === 0;
     const bumped = to < 0 || (intoBlocked && !stranded) ? null : bumps(tank, nx, nz);
@@ -365,6 +398,9 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
     if (to < 0 || (intoBlocked && !stranded)) tank.speed = 0;
     else if (bumped) { tank.speed = 0; heldBy = true; holder = bumped; }
     else { tank.x = nx; tank.z = nz; moved = step; }
+    if (radius) {
+      if (moved > 0) { tank.turret = wrapAngle(tank.turret + turn); tank.gearRun += moved; } else { tank.heading = was; turn = 0; tank.jammed = true; }
+    }
   }
 
   if (moved > 0 && mudAt(nav, tank.x, tank.z) > WET_MUD) tank.mud = Math.min(1, tank.mud + MUD_RATE * SIM_DT);
@@ -372,20 +408,73 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
 
   const d = tank.dest;
   if (Math.hypot(tank.x - d.x, tank.z - d.z) < ARRIVE && speedAt(nav, tank.x, tank.z) > 0) { stop(tank); return false; }
+  if (radius && !stranded && tank.path.length === 1 && passed(tank, d)) { stop(tank); return false; }
 
   // Held up by others: give up the order after a while, sooner close (along the route) to
   // the destination. Once held, every step counts until the tank has made HELD_PROGRESS.
+  if (radius) {
+    const go = stranded ? Math.hypot(tank.x - d.x, tank.z - d.z) : left;
+    if (tank.path !== tank.stallPath || go <= tank.stallLeft - HELD_PROGRESS) { tank.stallPath = tank.path; tank.stallLeft = go; tank.stall = 0; }
+    else if ((tank.stall += SIM_DT) >= WHEEL_STALL) return halt(tank);
+  }
   const togo = stranded ? Math.hypot(tank.x - d.x, tank.z - d.z) : left;
   if (tank.held > 0) {
     if (tank.path !== tank.heldPath) { tank.heldPath = tank.path; tank.heldLeft = togo; }
     if (togo <= tank.heldLeft - HELD_PROGRESS) { tank.held = 0; tank.blocker = null; tank.heldPath = null; }
-    else { tank.held += SIM_DT; if (holder) tank.blocker = holder.id ?? null; }
+    else { tank.held += radius && moved > 0 ? WHEEL_HELD * SIM_DT : SIM_DT; if (holder) tank.blocker = holder.id ?? null; }
   } else if (tank.speed < HELD_SPEED && (heldBy || avoiding)) {
     tank.held = SIM_DT; tank.heldPath = tank.path; tank.heldLeft = togo;
     if (holder) tank.blocker = holder.id ?? null;
   }
   if (tank.held >= GIVE_UP_FAR || (tank.held >= GIVE_UP_NEAR && !stranded && left <= NEAR)) return halt(tank);
   return false;
+}
+
+/** The world angle a tank moves in: its heading, or the other way when it backs up. */
+export const travelOf = (tank) => (tank.reverse ? tank.heading + Math.PI : tank.heading);
+
+const GEAR = { reverse: false, tail: false };
+
+/**
+ * The gear of a wheeled tank (see the header): {reverse, tail}, tail: the tail, not the nose, is to point at the target.
+ * `p` is its next waypoint (stranded: its exit), `diff` the turn to its steering point.
+ * A turn round to a point behind it takes 2 radii beside it: without that room it drives there tail first.
+ */
+function chooseGear(tank, p, diff, radius, stranded, nav) {
+  const dx = p.x - tank.x, dz = p.z - tank.z, d2 = dx * dx + dz * dz;
+  const err = Math.abs(wrapAngle(Math.atan2(dz, dx) - tank.heading));
+  GEAR.tail = false;
+  if (stranded) { GEAR.reverse = GEAR.tail = tank.jammed && tank.speed === 0 ? !tank.reverse : err > Math.PI / 2; return GEAR; }
+  const beside = 2 * Math.sqrt(d2) * Math.sin(err); // the point lies inside the circle of radius r when d2 < r * beside
+  const last = tank.path.length === 1, inside = d2 < radius * beside;
+  const tail = (from) => err > from && !inside && ((last && d2 < (2.5 * radius) ** 2) || !roomToTurn(nav, tank, p, radius));
+  if (!tank.reverse) {
+    if (tank.jammed) GEAR.reverse = !inFrontOf(tank)?.path || tank.held > WHEEL_WAIT; // a unit on its way gets a moment to clear off, a parked one or a wall does not
+    else if (tail(TAIL_FIRST)) GEAR.reverse = GEAR.tail = true;
+    else GEAR.reverse = tank.gearRun >= 1 && Math.abs(diff) > 0.35 && err > 0.35 && inside;
+    return GEAR;
+  }
+  if (tank.jammed) { GEAR.reverse = false; return GEAR; }
+  if (tail(Math.PI / 2)) { GEAR.reverse = GEAR.tail = true; return GEAR; }
+  GEAR.reverse = tank.gearRun < tank.backRun
+    || (tank.gearRun < 1.5 * radius && Math.abs(diff) > 0.3 && !(err < 1 && d2 >= 1.15 * radius * beside));
+  return GEAR;
+}
+
+/** The body right before the tank the way it drives, or null. */
+const inFrontOf = (tank) => (freeAhead(tank) <= GAP + 0.1 ? aheadBody : null);
+
+/** True when the ground two radii beside the tank, on the side of `p`, is clear: the room to turn round in one bend. */
+function roomToTurn(nav, tank, p, radius) {
+  const c = Math.cos(tank.heading), n = Math.sin(tank.heading);
+  const w = 2 * radius * (c * (p.z - tank.z) - n * (p.x - tank.x) < 0 ? -1 : 1);
+  return segmentClear(nav, tank, { x: tank.x - n * w, z: tank.z + c * w });
+}
+
+/** True when a wheeled tank within WHEEL_ARRIVE of `d` is moving past it. */
+function passed(tank, d) {
+  const dx = d.x - tank.x, dz = d.z - tank.z, dir = travelOf(tank);
+  return dx * dx + dz * dz < WHEEL_ARRIVE * WHEEL_ARRIVE && Math.cos(Math.atan2(dz, dx) - dir) < 0.8;
 }
 
 /**
@@ -406,7 +495,7 @@ const regionsOf = (nav, tank) => (KINDS[tank.kind]?.fells === true && nav.fellTr
 
 /** The tank's uphill speed factor where it stands, along its heading (see the header). */
 export function uphillAt(nav, tank) {
-  return uphillFactor(gradeAt(nav, tank), RULES[tank.kind].uphillK);
+  return uphillFactor(tank.reverse ? -gradeAt(nav, tank) : gradeAt(nav, tank), RULES[tank.kind].uphillK);
 }
 
 /**
@@ -433,7 +522,7 @@ export function stopSoon(nav, tank) {
   if (!tank.path) return;
   if (tank.speed < HELD_SPEED) { stop(tank); tank.dest = null; return; }
   const brake = brakeDistance(tank.speed, tank.kind) + ARRIVE;
-  const x = tank.x + Math.cos(tank.heading) * brake, z = tank.z + Math.sin(tank.heading) * brake;
+  const dir = travelOf(tank), x = tank.x + Math.cos(dir) * brake, z = tank.z + Math.sin(dir) * brake;
   if (!planRoute(nav, tank, x, z).ok) { stop(tank); tank.dest = null; }
 }
 
@@ -463,6 +552,7 @@ export function brakeDistance(speed, kind) {
 /** Arrived, or the order is over: no path, standing still. */
 function stop(tank) {
   tank.path = null; tank.speed = 0; tank.held = 0; tank.blocker = null; tank.stranded = null;
+  tank.reverse = false; tank.gearRun = 1; tank.jammed = false; tank.stallPath = null;
 }
 
 /** Gives up the order: stops and forgets the destination. Returns true (stepDrive's "halted"). */
@@ -559,10 +649,12 @@ function steerPast(nav, tank, r, target, probe, atDest) {
   // the other way, are always passed on the same side (a negative turn), so two tanks head
   // on both keep to that side and streams in opposite directions form two lanes.
   const cross = Math.cos(base) * (first.z - tank.z) - Math.sin(base) * (first.x - tank.x);
-  const oncoming = first.path && Math.cos(first.heading - base) < -FOLLOW_COS;
+  const oncoming = first.path && Math.cos(travelOf(first) - base) < -FOLLOW_COS;
   const away = oncoming || cross >= 0 ? -1 : 1;
   // Past a tank coming the other way every heading on the keep side is tried before the
   // other side; otherwise the smallest turn wins, the side away first.
+  const wheels = RULES[tank.kind].turnRadius > 0;
+  let best = null, bestCost = Infinity;
   for (let i = 0; i < 2 * STEER_TRIES; i++) {
     const k = oncoming ? (i % STEER_TRIES) + 1 : (i >> 1) + 1;
     const s = (oncoming ? i < STEER_TRIES : i % 2 === 0) ? away : -away;
@@ -570,9 +662,13 @@ function steerPast(nav, tank, r, target, probe, atDest) {
     const cx = Math.cos(h), cz = Math.sin(h);
     if (blocker(tank, cx, cz, probe, base, atDest)) continue;
     const p = { x: tank.x + cx * LOOKAHEAD, z: tank.z + cz * LOOKAHEAD };
-    if (segmentClear(nav, tank, p)) return p;
+    if (!segmentClear(nav, tank, p)) continue;
+    if (!wheels) return p;
+    // Wheels cannot swing to any heading at once: the way with the least turn from their nose as well, so they do not dither.
+    const cost = k * STEER_STEP + STEER_TURN * Math.abs(wrapAngle(h - tank.heading)) + (oncoming && s !== away ? STEER_TRIES * STEER_STEP : 0);
+    if (cost < bestCost) { best = p; bestCost = cost; }
   }
-  return null;
+  return best;
 }
 
 /**
@@ -586,7 +682,7 @@ function blocker(tank, cx, cz, probe, base, atDest) {
   let best = null, bestT = Infinity;
   for (let k = 0; k < nearCount; k++) {
     const o = near[k];
-    if (o.path && o.speed >= FOLLOW_SPEED && Math.cos(o.heading - base) > FOLLOW_COS) continue;
+    if (o.path && o.speed >= FOLLOW_SPEED && Math.cos(travelOf(o) - base) > FOLLOW_COS) continue;
     const dx = o.x - tank.x, dz = o.z - tank.z;
     const t = dx * cx + dz * cz; // along the heading
     if (t <= 0) continue; // behind or beside: this heading moves away from it
@@ -600,11 +696,11 @@ function blocker(tank, cx, cz, probe, base, atDest) {
 }
 
 /**
- * Metres the tank can drive along its nose before its circle touches another; Infinity when
+ * Metres the tank can drive the way it moves (travelOf) before its circle touches another; Infinity when
  * nothing is ahead. `aheadBody` is then the circle it would touch first (or null).
  */
 function freeAhead(tank) {
-  const cx = Math.cos(tank.heading), cz = Math.sin(tank.heading);
+  const dir = travelOf(tank), cx = Math.cos(dir), cz = Math.sin(dir);
   let free = Infinity;
   aheadBody = null;
   for (let k = 0; k < nearCount; k++) {
@@ -657,7 +753,8 @@ const segmentClearStrict = segmentClear;
 /** Drops waypoints the tank is close to once it can see the one after them in a straight line. */
 function dropPassedPoints(nav, tank, fells = false) {
   const path = tank.path, clear = fells ? segmentPassable : segmentClear;
-  while (path.length > 1 && Math.hypot(path[0].x - tank.x, path[0].z - tank.z) < LOOKAHEAD && clear(nav, tank, path[1])) {
+  const near = Math.max(LOOKAHEAD, RULES[tank.kind].turnRadius ?? 0); // wheels start their bend earlier
+  while (path.length > 1 && Math.hypot(path[0].x - tank.x, path[0].z - tank.z) < near && clear(nav, tank, path[1])) {
     path.shift();
   }
 }
@@ -700,7 +797,7 @@ function leaveTracks(nav, tank, tracks, moved, turn) {
     while (tank.odometer >= TRACK_SPACING) {
       tank.odometer -= TRACK_SPACING;
       // The stamp lies where the tank passed the spacing mark, `back` metres behind it.
-      const back = tank.odometer;
+      const back = tank.reverse ? -tank.odometer : tank.odometer;
       const x = tank.x - Math.cos(tank.heading) * back, z = tank.z - Math.sin(tank.heading) * back;
       addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + (tank.side === 1 ? STAMP_SIDE1 : 0));
     }

@@ -28,6 +28,7 @@ const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buil
 const NO_GUN = { min: 0, max: 0 }; // a unit without a gun (the Mantis, the Kestrel): its gun numbers stay exactly 0
 
 export const LIMITS = {
+  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
   ...Object.fromEntries(Object.entries({ minRange: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,

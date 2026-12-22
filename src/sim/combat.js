@@ -302,7 +302,7 @@ function softSteer(match, t) {
   const home = t.home ?? (t.home = { x: t.x, z: t.z });
   if (t.pick) {
     const o = targetOf(match, t.pick.id);
-    const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed, t.kind) >= RULES.chaseLeash;
+    const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed, t.kind) + (RULES[t.kind].turnRadius ?? 0) >= RULES.chaseLeash; // wheels need a bend to turn back (#350)
     const d = o ? gap(o, t) : Infinity, range = o ? effectiveRange(match, t, o) : 0;
     if (o && d <= range && looks(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
     if (!o || out || !(isIndirect(t.kind) ? sideSees(match, t, o) : isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }

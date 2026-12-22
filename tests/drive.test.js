@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TANK_RADIUS, buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
 import {
-  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE, createTank, planRoute, stepDrive, createTrackLog, createClock,
+  SIM_DT, WHEEL_ARRIVE, TRACK_SPACING, MAX_CATCHUP_STEPS, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE, createTank, planRoute, stepDrive, createTrackLog, createClock,
 } from '../src/sim/drive.js';
 import { fixtureLevel, richLevel, findShorePointInWater } from '../tools/level_fixture.js';
 import { RULES } from '../src/sim/rules.js';
@@ -212,8 +212,9 @@ test('tankPrev holds the pose before the last step', () => {
 });
 
 test('turning on the spot leaves one stamp per 0.2 rad', () => {
-  const g = flat(); orderMove(g, g.tank.x - 30, g.tank.z); // straight behind: turn half a circle first
-  run(g, 1.3); // it starts to drive once the heading error is under 0.8 rad, after about 1.46 s
+  const g = flat(); g.tank.kind = 'heavy'; // a tracked kind: wheels never turn on the spot (#350, wheels.test.js)
+  orderMove(g, g.tank.x - 30, g.tank.z); // straight behind: turn half a circle first
+  run(g, 1.3);
 
   assert.equal(g.tank.speed, 0);
   const turned = Math.abs(Math.atan2(Math.sin(g.tank.heading), Math.cos(g.tank.heading)));
@@ -296,7 +297,7 @@ test('an obstacle over the tank and its destination: it ends at a drivable snapp
   assert.ok(speedAt(g.nav, g.tank.x, g.tank.z) > 0);
   assert.ok(speedAt(g.nav, g.tank.dest.x, g.tank.dest.z) > 0);
   assert.ok(Math.hypot(g.tank.dest.x - goal.x, g.tank.dest.z - goal.z) <= 8);
-  assert.ok(Math.hypot(g.tank.x - g.tank.dest.x, g.tank.z - g.tank.dest.z) < 0.3);
+  assert.ok(Math.hypot(g.tank.x - g.tank.dest.x, g.tank.z - g.tank.dest.z) < WHEEL_ARRIVE); // wheels (#350)
 });
 
 test('an obstacle over the destination ahead: the tank never enters it and stops at its edge', () => {

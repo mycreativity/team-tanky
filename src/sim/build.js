@@ -111,7 +111,8 @@ function stepExit(match, t, spawnSpot) {
     const l1 = Math.hypot(e.via.x - e.from.x, e.via.z - e.from.z);
     const [a, b, k] = s <= l1 ? [e.from, e.via, l1 > 1e-9 ? s / l1 : 0] : [e.via, e.to, (s - l1) / (e.len - l1)];
     t.x = a.x + (b.x - a.x) * k; t.z = a.z + (b.z - a.z) * k;
-    if (Math.hypot(b.x - a.x, b.z - a.z) > 1e-9) { // turn towards the leg (a bay exit already faces it)
+    const rolls = t.x !== t.prevX || t.z !== t.prevZ || !RULES[t.kind].turnRadius; // wheels turn only while they roll (#350)
+    if (rolls && Math.hypot(b.x - a.x, b.z - a.z) > 1e-9) { // turn towards the leg (a bay exit already faces it)
       const want = Math.atan2(b.z - a.z, b.x - a.x), d = Math.atan2(Math.sin(want - t.heading), Math.cos(want - t.heading)), step = EXIT_TURN * SIM_DT;
       t.heading = Math.abs(d) <= step ? want : t.heading + Math.sign(d) * step;
       t.turret = t.heading;

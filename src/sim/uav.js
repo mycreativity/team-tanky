@@ -323,7 +323,7 @@ function startCircle(d, phase, now, until) {
 /** A strike drone `d` dives on `tgt`: the leg to the point where it will be at the end of the dive if it drives on as now. */
 function startDive(match, d, tgt, now) {
   const fixed = isBuildingId(tgt.id);
-  const lead = fixed ? 0 : (tgt.speed ?? 0) * RULES.uav.diveTime, x = tgt.x + Math.cos(tgt.heading ?? 0) * lead, z = tgt.z + Math.sin(tgt.heading ?? 0) * lead;
+  const lead = fixed ? 0 : (tgt.reverse ? -1 : 1) * (tgt.speed ?? 0) * RULES.uav.diveTime, x = tgt.x + Math.cos(tgt.heading ?? 0) * lead, z = tgt.z + Math.sin(tgt.heading ?? 0) * lead;
   const to = { x, y: ground(match, x, z) + (fixed ? BUILDING_H : HIT_H), z };
   d.phase = 'dive';
   d.from = { x: d.x, y: d.y, z: d.z }; d.to = to; d.t0 = now; d.flight = Math.max(SIM_DT, RULES.uav.diveTime);
