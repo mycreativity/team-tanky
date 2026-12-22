@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The Condor's screens and the strike buttons at the right edge (#375, #378): J08l to J08q on the journey page.
+# The Condor's screens and the strike buttons at the right edge (#375, #378, #395): J08l to J08q on the journey page.
 #
 #   python3 art/brand-v2/condor_375.py
 #
@@ -9,7 +9,7 @@
 # (a second run makes no doubles), touches no other frame, and writes screens/J08l..q.jpg and figcraft/prototype.html.
 #   --file F.figcraft   edit another copy      --out DIR   write the pictures and prototype.html there instead
 # img/condor-*.png are cut from the concept art/winged-drone/img/raw/views-d.png (#372), the map ones mirrored.
-import argparse, base64, io, json, os, re, subprocess, sys
+import argparse, base64, io, json, math, os, re, subprocess, sys
 
 from PIL import Image   # the pictures are JPEG as the other screens' (86), the prototype's too (80)
 
@@ -149,29 +149,66 @@ X, Y = below['x'], below['y'] + 460  # under J08k, in the column of the battle s
 BW, GAP, TOP, EDGE = 64, 12, 92, 12
 COND_Y = TOP + BW + GAP
 
-def quad_icon(f, x, y, col):   # the Kestrel's drone from above: two arms and four rotors
-    vector(f, 'Arms', f'M{x + 6} {y + 6}L{x + 16} {y + 16}M{x + 16} {y + 6}L{x + 6} {y + 16}', stroke=col, strokeWeight=2.4, strokeCap='round')
-    for dx, dy in ((0, 0), (14, 0), (0, 14), (14, 14)):
-        new('ellipse', f, 'Rotor', x + dx + 0.5, y + dy + 0.5, 7, 7, fill='none', stroke=col, strokeWeight=2)
+# The icons, drawn after the drones' models (#395): 44 x 44 units, 38 px with a number, a price or a bar under them, 50 px alone. DARK is the button's own ground.
+DARK = '#1C1F22'
 
-def delta_icon(f, x, y, col):  # the Condor from above: a delta wing with fins on its tips
-    pts = lambda dx, dy: f'{x + dx} {y + dy}'
-    vector(f, 'Delta', f'M{pts(12, 1)}L{pts(23, 19)}L{pts(23, 14)}M{pts(12, 1)}L{pts(1, 19)}L{pts(1, 14)}M{pts(1, 19)}L{pts(8, 16.5)}L{pts(12, 20)}L{pts(16, 16.5)}L{pts(23, 19)}',
-           stroke=col, strokeWeight=2.4, strokeCap='round', strokeJoin='round')
+def scaled(path, x, y, k):
+    """An SVG path (M L H V C and their small letters, z) moved to (x, y) and scaled by k."""
+    out, up = [], None
+    for tok in re.findall(r'[A-Za-z]|-?\d*\.?\d+', path):
+        if tok.isalpha():
+            up, n = tok, 0
+            out.append(tok)
+            continue
+        v = float(tok) * k
+        if up.isupper(): v += {'H': x, 'V': y}.get(up, (x, y)[n % 2])
+        n += 1
+        out.append(f'{v:.3f}')
+    return ' '.join(out)
+
+def quad_icon(f, x, y, px, col):   # the Kestrel's drone from above: a slim body, four arms, four rotors with a blade
+    k = px / 44
+    line = lambda name, d, c, w, **o: vector(f, name, scaled(d, x, y, k), stroke=c, strokeWeight=w * k, **o)
+    def disc(name, cx, cy, r, **o): new('ellipse', f, name, x + (cx - r) * k, y + (cy - r) * k, 2 * r * k, 2 * r * k, **o)
+    corners = ((10, 10), (34, 10), (10, 34), (34, 34))
+    line('Arms', ''.join(f'M22 22L{a} {b}' for a, b in corners), col, 3)
+    for (a, b), turn in zip(corners, (35, -35, -35, 35)):
+        dx, dy = 7.4 * math.cos(math.radians(turn)), 7.4 * math.sin(math.radians(turn))
+        disc('Rotor ground', a, b, 8.6, fill=DARK)
+        disc('Rotor', a, b, 8.6, fill=col + '38', stroke=col, strokeWeight=1.5 * k, strokeAlign='center')
+        line('Blade', f'M{a - dx:.2f} {b - dy:.2f}L{a + dx:.2f} {b + dy:.2f}', col, 2.2, strokeCap='round')
+        disc('Hub', a, b, 2.1, fill=col)
+    line('Body', 'M19.4 8.5h5.2l3.4 6v15l-2.4 6h-7.2l-2.4-6v-15z', DARK, 1.4, fill=col)
+    disc('Camera', 22, 13.6, 2, fill=DARK)
+    line('Seams', 'M18.6 19h6.8M18.6 28.5h6.8', DARK, 1.3)
+    vector(f, 'Hatch', scaled('M20 21.8h4v4h-4z', x, y, k), fill=DARK + '8C')
+
+def delta_icon(f, x, y, px, col):  # the Condor's drone from above: a slim body, the delta wing with its fins, the propeller behind
+    k = px / 44
+    line = lambda name, d, c, w, **o: vector(f, name, scaled(d, x, y, k), stroke=c, strokeWeight=w * k, **o)
+    vector(f, 'Wing', scaled('M22 13L2.6 31.6v4.2L22 32.2l19.4 3.6v-4.2z', x, y, k), fill=col + '9E')
+    line('Leading edge', 'M22 12.4L2.6 31.2M22 12.4L41.4 31.2', col, 2.2)
+    line('Flaps', 'M6.5 32.6l10.5-2.2M37.5 32.6l-10.5-2.2M11.5 25.8v5.6M32.5 25.8v5.6', DARK, 1.1)
+    line('Fins', 'M2.4 28.8v9M41.6 28.8v9', col, 2.4)
+    line('Propeller', 'M15.5 40.6h13', col, 2, strokeCap='round')
+    line('Body', 'M22 1.8c2.4 1.6 3.9 5 3.9 9.2v16.6l-1.5 9.4-1 3.8h-2.8l-1-3.8-1.5-9.4V11c0-4.2 1.5-7.6 3.9-9.2z', DARK, 1.3, fill=col)
+    line('Seam', 'M18.7 10.5h6.6', DARK, 1.3)
+    vector(f, 'Hatch', scaled('M20.3 28.5h3.4l-.6 6h-2.2z', x, y, k), fill=DARK + '99')
 
 def button(parent, x, y, kind, state='ready', third=''):
-    grey, armed = state == 'grey', state == 'armed'
+    """One button, without a word: 'ready' or 'armed' with a number or nothing; 'empty' with its price; 'short': the price, too little money; 'loading' with how far it is, 0..1."""
+    grey, armed = state in ('empty', 'short', 'loading'), state == 'armed'
     f = new('frame', parent, f'Strike · {kind} · {state}', x, y, BW, BW, fill='#1C1F22E6', clip=True, cornerRadius=6, cornerStyle='chamfer',
             stroke='#F5C400' if armed else '#50575E', strokeWeight=3 if armed else 1, strokeAlign='inside')
-    col = '#8A857C' if grey else '#F1ECE2'
-    iy, ly = (7, 31) if third else (11, 38)
-    if kind == 'Drone': quad_icon(f, 21, iy, col)
-    else: delta_icon(f, 20, iy, col)
-    text(f, kind.upper(), kind.upper(), 0, ly, BW, 12, col, 'center')
-    if third: text(f, 'Number', third, 0, 46, BW, 14, '#F1ECE2' if grey else '#F5C400', 'center')
+    px = 38 if third else 50
+    (quad_icon if kind == 'Drone' else delta_icon)(f, (BW - px) / 2, 5 if third else 7, px, '#8A857C' if grey else '#F1ECE2')
+    if state == 'loading':
+        new('rectangle', f, 'Bar track', 9, 48, 46, 6, fill='#4A4F54')
+        new('rectangle', f, 'Bar', 9, 48, 46 * third, 6, fill='#F5C400')
+    elif third: text(f, 'Price' if grey else 'Number', third, 0, 42, BW, 14, '#F05A44' if state == 'short' else '#F5C400', 'center')
     return f
 
-def column(parent, w, drone=('ready', '2'), condor=('ready', ''), dx=0, dy=0):
+def column(parent, w, drone=('ready', '4'), condor=('ready', ''), dx=0, dy=0):
     x = w - EDGE - BW + dx
     d = button(parent, x, TOP + dy, 'Drone', *drone) if drone else None
     c = button(parent, x, COND_Y + dy, 'Condor', *condor) if condor else None
@@ -252,71 +289,39 @@ def panel(s, i, cols, PW, PH, caption):
     return new('frame', s, 'State · ' + caption, x, y + 34, PW, PH, fill='#000000', clip=True)
 
 # ---- J08o: every state of the column, each the right edge of the 844 screen at 1:1
-o = sheet('J08o · Battle · strike buttons: every state', Y + 1380, 4, 2, 300, 180)
+o = sheet('J08o · Battle · strike buttons: every state', Y + 1380, 4, 3, 300, 180)
 states = [
     ('Ready', dict()),
-    ('Drone armed', dict(drone=('armed', '2'))),
-    ('Condor armed, two trucks', dict(condor=('armed', '2'))),
-    ('No drone ready: seconds', dict(drone=('grey', '12 s'), condor=('ready', '2'))),
-    ('Tap the grey Drone', dict(drone=('grey', '12 s'))),
+    ('Drone armed', dict(drone=('armed', '4'))),
+    ('Condor armed, two trucks loaded', dict(condor=('armed', '2'))),
+    ('Two trucks, one of them loaded', dict(condor=('ready', '1'))),
+    ('Empty: a tap buys', dict(drone=('empty', '100K'), condor=('empty', '100K'))),
+    ('Loading', dict(drone=('loading', 0.35), condor=('loading', 0.7))),
+    ('Empty, too little money: tapped', dict(condor=('short', '100K'))),
+    ('Tapped while it loads', dict(condor=('loading', 0.7))),
     ('Target out of reach', dict(condor=('armed', ''))),
-    ('Condor launched: it goes', dict(condor=None)),
     ('No Kestrel: Condor keeps its place', dict(drone=None)),
+    ('No Condor: Drone keeps its place', dict(condor=None)),
 ]
 for i, (caption, st) in enumerate(states):
     p = panel(o, i, 4, 300, 180, caption)
     picture(p, 'Background', IMG + '/match-wide.jpg', 300 - 844, -76, 844, 390, mode='fill')
     column(p, 300, dy=-76, **st)
-    if caption == 'Tap the grey Drone': reason(p, 'Next drone in 12 s', 300 - EDGE - BW - 10, TOP - 76 + 24)
+    if 'too little' in caption: reason(p, 'Not enough money', 300 - EDGE - BW - 10, COND_Y - 76 + 24)
+    if caption == 'Tapped while it loads': reason(p, 'Drone aboard in 8 s', 300 - EDGE - BW - 10, COND_Y - 76 + 24)
     if caption == 'Target out of reach':
         new('ellipse', p, 'Tap', 55, 75, 14, 14, fill='#F1ECE233', stroke='#F1ECE2', strokeWeight=1.5)
         reason(p, 'Drive the Condor closer', 300 - EDGE - BW - 10, COND_Y - 76 + 24)
 
-def drone_tile(dock, state):
-    off = state in ('away', 'money')
-    paused, loading = state == 'paused', state == 'loading'
-    t = new('frame', dock, 'Tile · DRONE · ' + state, 6, 6, 72, 66, fill='#1C1F22E6', clip=True, cornerRadius=6, cornerStyle='chamfer',
-            stroke='#F5C400' if loading else '#50575E', strokeWeight=3 if loading else 1, strokeAlign='inside')
-    w = new('frame', t, 'Window', 0, 0, 72, 39, fill='#4A5056' if off or loading or paused else '#9A9C98', clip=True)
-    if loading or paused:   # the ground turns light from the left as the drone is loaded
-        new('rectangle', w, 'Loaded so far', 0, 0, 43, 39, fill='#9A9C98' if loading else '#6E7276')
-    pic = picture(w, 'Picture · drone', IMG + '/condor-drone.png', 5, 3, 62, 32)
-    if off: put(pic, opacity=0.4)
-    if loading or paused:
-        new('rectangle', w, 'Bar track', 0, 34, 72, 5, fill='#000000A6')
-        new('rectangle', w, 'Bar', 0, 34, 43, 5, fill='#F5C400' if loading else '#A8A296')
-    text(t, 'DRONE', 'DRONE', 0, 39.5, 72, 12, '#A8A296' if off or paused else '#F1ECE2', 'center')
-    foot, col = {'hq': ('100K', '#F5C400'), 'away': ('At your HQ', '#A8A296'), 'loading': ('4 s', '#F5C400'), 'paused': ('Paused', '#A8A296'), 'money': ('100K', '#F05A44')}[state]
-    text(t, 'Foot', foot, 0, 52, 72, 12, col, 'center')
-    return t
-
-
 # ---- J08p: the truck's own bar, each the bottom right corner of the screen at 1:1
 PW, PH = 400, 180
-q = sheet('J08p · Battle · Condor: the truck\u2019s own bar', Y + 1890, 3, 2, PW, PH)
-panels = [
-    ('At your own HQ: tap to buy a drone', 'hq', 'match-base.jpg'),
-    ('Loading, 10 s', 'loading', 'match-base.jpg'),
-    ('Loaded: no button, launch at the edge', 'loaded', 'match-base.jpg'),
-    ('Empty, away from the HQ', 'away', 'match-wide.jpg'),
-    ('Driven away while loading', 'paused', 'match-wide.jpg'),
-    ('At the HQ, short of money', 'money', 'match-base.jpg'),
-]
-tiles = {}
-for i, (caption, state, ground) in enumerate(panels):
-    p = panel(q, i, 3, PW, PH, caption)
+q = sheet('J08p · Battle · Condor: the truck\u2019s own bar', Y + 2110, 2, 1, PW, PH)
+for i, (caption, truck, ground) in enumerate([('With its drone', 'loaded', 'match-base.jpg'), ('Empty, or loading: the same', 'empty', 'match-wide.jpg')]):
+    p = panel(q, i, 2, PW, PH, caption)
     picture(p, 'Background', f'{IMG}/{ground}', PW - 844, PH - 390, 844, 390, mode='fill')
     new('ellipse', p, 'Selected', 96, 74, 130, 74, fill='none', stroke='#F5C400', strokeWeight=2)
-    picture(p, 'Condor (stand-in)', IMG + ('/condor-map-loaded.png' if state == 'loaded' else '/condor-map-empty.png'), 108, 58, 106, 72)
-    if state == 'loaded':   # the selection's line alone, as for any unit without an option
-        glow(text(p, 'Condor', 'Condor', PW - 112, PH - 28, 100, align='right'))
-        continue
-    tw, th = 72, 66
-    dw, dh = tw + 12, th + 12
-    new('rectangle', p, 'Label ground (glass)', PW - 70, PH - dh - 25, 70, 25, fill='#1C1F22CC')
-    text(p, 'Condor', 'Condor', PW - 70, PH - dh - 20, 62, align='right')
-    dock = new('frame', p, 'Dock/Actions', PW - dw, PH - dh, dw, dh, fill='#1C1F22BF', stroke='#50575E', strokeWeight=1, strokeAlign='inside', clip=False)
-    tiles[state] = drone_tile(dock, state)
+    picture(p, 'Condor (stand-in)', f'{IMG}/condor-map-{truck}.png', 108, 58, 106, 72)
+    glow(text(p, 'Condor', 'Condor', PW - 112, PH - 28, 100, align='right'))   # the selection's line alone, as for any unit without an option
 
 # ---- J08q: the smallest screen, 667 x 375, with the widest bar open
 src = find('J08c · Battle')
@@ -340,11 +345,11 @@ goto(condor_m, l)
 goto(cancel, l)
 goto(build, l)
 
-note(l, "J08l · The strike buttons at the right edge (#378): Drone for the Kestrel, Condor for the Condor, nothing selected. Each is 64 x 64 px, 12 px from the safe right edge; Drone at 92 px from the top, Condor at 168 px, on every screen size. The places are fixed: a button that comes or goes never moves the other. Drone shows while the side has a Kestrel, with the drones ready. Condor shows while a Condor with a drone aboard lives, also while it drives or raises its rail; with two such trucks it shows 2. The truck is a flat stand-in from the concept art.")
-note(m, "J08m · Condor tapped: it is armed (yellow ring) and no truck needs to be selected. Every loaded truck shows its reach on the ground: solid at 90 m, dashed at 60 m. Here two, so the button says 2. Next: tap the place or the enemy; the nearest loaded truck that reaches it goes. A second tap on the button puts it away, and so does arming Drone. The picture is 200 m wide; a ring does not fit, the rest is found by panning.")
+note(l, "J08l · The strike buttons at the right edge (#378, #395): the Kestrel's drone above, the Condor's below, nothing selected. Each is 64 x 64 px, 12 px from the safe right edge; the upper at 92 px from the top, the lower at 168 px, on every screen size. They carry no words: the icons are drawn after the drones' models. The places are fixed: a button that comes or goes never moves the other, and it changes its state in place. The upper shows while the side has a Kestrel, with the drones ready; the lower while it has a Condor. The truck is a flat stand-in from the concept art.")
+note(m, "J08m · The Condor's button tapped: it is armed (yellow ring) and no truck needs to be selected. Every loaded truck shows its reach on the ground: solid at 90 m, dashed at 60 m. Here two are loaded, so the button says 2. Next: tap the place or the enemy; the nearest loaded truck that reaches it goes. A second tap on the button puts it away, and so does arming the Drone's. The picture is 200 m wide; a ring does not fit, the rest is found by panning.")
 note(n, "J08n · The target is tapped: only the truck that goes keeps its ring. A tap on an enemy unit means the place where it stands now; the drone does not follow it. The line is the route; dragging it pulls one bend, and the handle stays where the finger let go (touch area 44 px). Without a drag it flies straight. The circle is the blast, 14 m radius. The route stops growing at 130 m and the target stays within 90 m. Cross: stop, nothing is launched. Tick: launch; no calling it back. The two sit in the bottom bar, J08b's without Turn, well below the column. Only your own side sees the line and the circle; your circle stays on the target until the drone lands.")
-note(o, "J08o · Every state of the strike buttons; the right edge of the screen at real size. 1: ready, the number of drones ready under Drone. 2 and 3: armed, a yellow ring; only one is armed at a time. 4: no drone ready, Drone is grey with the seconds until the next one. 5: a tap on a grey button arms nothing and says why, in one line beside it. 6: a target out of reach says 'Drive the Condor closer'; Condor stays armed. 7: Condor has no grey state: launched, destroyed or empty it goes, and it is back when a drone is loaded. 8: without a Kestrel, Condor keeps its own place.")
-note(q, "J08p · The truck's own bar. Launch is not in it: that is the Condor button at the edge (J08l). 1: empty, within 20 m of your own HQ: Drone, 100K, paid at once. 2: loading takes 10 s; the picture's ground fills from the left with a yellow bar, the seconds left stand in place of the price, ringed in yellow as a unit being built (J08d). The truck must stand still. 3: loaded: only its name, no tile. 4: empty elsewhere: grey, 'At your HQ' in place of the price. 5: driven away while loading: 'Paused', the bar grey. 6: less than 100K: the price is red, as in J08c. Loading takes no place in a build queue.")
+note(o, "J08o · Every state of the strike buttons; the right edge of the screen at real size. Ready: the icon, with the number ready; the Condor shows a number only with two trucks, and then how many are loaded. Armed: a yellow ring; only one is armed at a time. Empty: a grey icon and the price; a tap buys, paid at once: a new winged drone for 100K, a full rack of four small ones for 100K. Loading: a grey icon and a yellow bar that fills, no seconds. Too little money: the price is red and a tap says why, in one line beside the button. A tap while it loads says how long; with a second, empty truck it buys that one's drone. With both trucks empty each tap loads one; the bar is that of the first to be ready. A target out of reach says 'Drive the Condor closer' and the button stays armed. Without a Kestrel or without a Condor the other keeps its own place.")
+note(q, "J08p · The truck's own bar: only its name, with a drone, without one and while one loads. Launching and buying are both the button at the edge (J08l, J08o). The truck stays where it launched; the next drone loads anywhere, also while it drives.")
 note(r, "J08q · The smallest screen, 667 x 375, with a build bar open. The column ends 232 px from the top; a bar with its name line begins at 272 px, the top bar ends at 32 px. The buttons cover no other control here or at 844 x 390.")
 tool('save_file', path=FILE)
 def jpeg(png, quality):
