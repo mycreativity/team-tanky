@@ -153,7 +153,9 @@ export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefus
         if (said === id) hush();
         return changed;
       }
+      const was = s.reason;
       s.reason = state.reason ?? '';
+      if (said === id && s.reason && s.reason !== was && line.textContent === was) line.textContent = s.reason; // the line counts with its button
       const grey = !!s.reason, turned = grey !== s.grey;
       if (turned) {
         s.grey = grey;

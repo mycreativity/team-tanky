@@ -91,6 +91,8 @@ test('a tap on a grey button arms nothing, plays the refused cue and says why; t
   assert.equal(c.line().textContent, 'Next drone in 12 s');
   assert.equal(c.line().dataset.place, '0');
   assert.equal(c.timers.at(-1).ms, 2000);
+  c.strikes.update('drone', { seconds: 11, reason: 'Next drone in 11 s' });
+  assert.equal(c.line().textContent, 'Next drone in 11 s', 'the line counts with its button');
   c.timers.at(-1).fn();
   assert.equal(c.line().hidden, true);
 });
