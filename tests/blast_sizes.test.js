@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { BLAST_SIZES, GROUND_SIZE, hitSize, sizeOf } from '../src/render/blast_sizes.js';
-import { FILMS, createFilms, justBlown, playBlast, playFilm, stepFilms } from '../src/render/blast_film.js';
+import { FILMS, RANK, createFilms, justBlown, playBlast, playFilm, stepFilms } from '../src/render/blast_film.js';
 import { BLASTS } from '../src/render/combat_fx.js';
 import { eventSound } from '../src/audio/mix.js';
 import { KINDS, armourOf } from '../src/sim/kinds.js';
@@ -85,6 +85,16 @@ test('from a heavy unit up it is the HQ\'s film, the sharpest there is; a second
   for (const [name, size] of Object.entries(BLAST_SIZES)) { // metres of the world for each texel of its pictures: never coarser than the HQ's own explosion
     const texel = (s, film) => s.fire / SHEET.films[film].fire / SHEET.films[film].cell;
     for (const film of size.films) assert.ok(texel(size, film) <= texel(BLAST_SIZES.hq, 'hq') + 1e-9, `${name} from ${film}`);
+  }
+});
+
+test('whatever is destroyed goes up at once, also when the shell that killed it burst there in the same moment: the unit itself is gone from the first frame', () => {
+  const rand = dice(7), shells = [...Object.values(BLAST_SIZES), GROUND_SIZE].filter((s) => s.rank < RANK.unit);
+  assert.deepEqual(shells, [BLAST_SIZES.hit, BLAST_SIZES.burst, GROUND_SIZE], 'RANK.unit parts the shells from what they destroy');
+  for (const shell of shells) for (const [name, size] of Object.entries(BLAST_SIZES)) for (let k = 0; size.rank >= RANK.unit && k < 40; k++) {
+    const pool = createFilms();
+    playBlast(pool, SHEET, shell, 50, 0, 50, { rand, scale: 0.7 + 0.02 * k }); // up to larger than a Scorpion's
+    assert.equal(pool.age[playBlast(pool, SHEET, size, 50.5, 0, 50, { rand })], 0, name);
   }
 });
 

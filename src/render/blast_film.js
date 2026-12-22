@@ -58,7 +58,7 @@ function slot(pool, rank) {
   return i;
 }
 
-export const RANK = Object.freeze({ puff: 0, wave: 1, top: 9 }); // of a fire that goes on, of a ring of dust, of the HQ's; blast_sizes.js has the others
+export const RANK = Object.freeze({ puff: 0, wave: 1, unit: 4, top: 9 }); // of a fire that goes on, of a ring of dust, of the least that is destroyed (below it: shells), of the HQ's; blast_sizes.js has the others
 
 /**
  * An explosion at (x, z) on the ground at height `y`, `size` metres across a whole picture. `rate`: how fast the film runs (a big one slower: that is what makes
@@ -95,7 +95,7 @@ export function playBlast(pool, sheet, size, x, y, z, { scale = 1, rand = Math.r
     for (const f of rand() < 0.5 ? [1, -1] : [-1, 1]) {
       let same = 0.5 * rand() + (size.films.includes(name) ? 0 : 0.6); // one of `beside`: not before the first film, but before that one mirrored
       for (let i = 0; i < pool.max; i++) {
-        if (!pool.live[i] || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || pool.size[i] < fire || Math.hypot(pool.x[i] - x, pool.z[i] - z) > 2.5 * fire + 0.5 * pool.size[i]) continue; // far off, or much smaller: the shell that struck it
+        if (!pool.live[i] || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || (pool.rank[i] < RANK.unit && size.rank >= RANK.unit) || Math.hypot(pool.x[i] - x, pool.z[i] - z) > 2.5 * fire + 0.5 * pool.size[i]) continue; // far off, or the shell that destroyed it
         if (FILMS[pool.film[i]] === name) same += pool.flip[i] === f ? 10 : 1;
         if (pool.age[i] < 0.1) late = 0.05 + 0.08 * rand();
       }
