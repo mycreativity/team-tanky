@@ -250,7 +250,7 @@ void main() {
  *   wear: the wear map craters go into;
  *   partsOf: (kind) => {hull, top, turretAt} the unit model's geometries (tank_view.js wreckParts) for the wreckage of a destroyed unit (#296; none: no pieces);
  *   kindOf: a shooter's kind, for its flash and for what its shell does where it lands; undefined for one the page does not know (out of sight): then the flash
- *   is a 'light' one's, and its shell strikes by what it says itself (blast_sizes.js hitSize); preset: the quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
+ *   is a 'light' one's, and its shell strikes by what it did (blast_sizes.js unseenSize); preset: the quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
  * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto, drones?: [{id}] in the air), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
  *   blast(beat), setFilm(sheet), reset(), readonly active: boolean, readonly filming: boolean}}
