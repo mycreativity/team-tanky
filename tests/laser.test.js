@@ -35,12 +35,12 @@ test('the Gecko: a cheap light-level unit of the tracked extension, the only one
   assert.equal(KINDS.laser.buyAt, 'extTracked'); assert.equal(KINDS.laser.level, 'light'); assert.equal(KINDS.laser.armour, 'medium');
   assert.deepEqual([RULES.cost.laser, RULES.buildTime.laser, R.hp, R.speedFactor, RULES.vision.laser, R.range], [60000, 3, 60, 1.1, 50, 30]);
   assert.deepEqual([R.beamStart, R.damage, R.rampTime, R.heatTime, R.reload, R.tick, R.revealTime], [4, 16, 4, 8, 4, 0.25, 1]);
-  assert.deepEqual(RULES.damageTable.laser, { light: 1, medium: 0.55, heavy: 0.25, building: 0.25 });
+  assert.deepEqual(RULES.damageTable.laser, { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 });
   assert.deepEqual(UNIT_KINDS.filter(isBeam), ['laser']);
 });
 
 test('kill times of the design page, with the stops to cool', () => {
-  for (const [kind, s] of [['buggy', 4.6], ['atgm', 5.2], ['mortar', 5.9], ['lynx', 17.3], ['light', 27.5], ['heavy', 90]]) {
+  for (const [kind, s] of [['buggy', 4.6], ['atgm', 5.2], ['mortar', 5.9], ['lynx', 17.9], ['light', 28.2], ['heavy', 90]]) {
     const { m, foes } = field([{ kind, x: 120, z: 100 }]);
     near(run(m, 120, () => foes[0].hp <= 0), s, 0.5, kind);
   }

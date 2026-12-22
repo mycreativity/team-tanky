@@ -31,7 +31,7 @@ p5_rings = [torus(0.04, 0.012, segs=12, rings=5) | rot(90, 0, 0) | move(x, y, z)
 # ---- the rear deck: the generator's grille in its frame, louvres; two exhausts with a hollow end; tail lamps; a service door ----
 p5_grille = box(0.62, 1.0, 0.03, at=(-1.34, 0, 0.945)) | mat("p5_dark", color=_dark)
 p5_grille_frame = [box(0.03, 1.04, 0.055, at=(x, 0, 0.955)) for x in [-1.655, -1.025]] + [box(0.6, 0.03, 0.055, at=(-1.34, y, 0.955)) for y in [0.505, -0.505, 0]] | mat("p5_steel", color=_steel)
-p5_slats = [box(0.045, 0.48, 0.01) | rot(0, 32, 0) | move(-1.6 + 0.058 * i, s * 0.25, 0.97) for (i, s) in [(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1), (0, -1), (1, -1), (2, -1), (3, -1), (4, -1), (5, -1), (6, -1), (7, -1), (8, -1), (9, -1)]] | mat("p5_steel", color=_steel)
+p5_slats = [box(0.045, 0.48, 0.01) | rot(0, 32, 0) | move(-1.6 + 0.058 * i, s * 0.25, 0.97) for (i, s) in [(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1), (0, -1), (1, -1), (2, -1), (3, -1), (4, -1), (5, -1), (6, -1), (7, -1), (8, -1), (9, -1)]] | mat("p5_steel2", color=_steel2)
 p5_exhaust = [cyl(0.07, 0.26, segs=14, axis="x", at=(-1.86, y, 0.78)) | cut(cyl(0.052, 0.16, segs=14, axis="x", at=(-1.97, y, 0.78))) for y in [0.3, -0.3]] | mat("p5_dark", color=_dark)
 p5_exhaust_rings = [cyl(0.085, 0.03, segs=14, axis="x", at=(-1.87, y, 0.78)) for y in [0.3, -0.3]] | mat("p5_steel", color=_steel)
 def rear(p, y, z) = p | rot(0, 12.8, 0) | move(-1.74 - (z - 0.42) * 0.2273, y, z)

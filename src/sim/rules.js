@@ -178,7 +178,7 @@ export const RULES = {
     // #345 (wiki Research-2026-12-12-unit-balance, "Round 2 (#345)"): the Heron's shell (was `he`): HE on buildings, but a light unit and heavy
     // armour take less, so at equal money it wins at most half of its fights against any kind (its spec) and no longer beats Beetles 93-100 %.
     howitzer: { light: 0.5, medium: 1, heavy: 1.0, building: 1.5 },
-    laser: { light: 1, medium: 0.55, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
+    laser: { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },
