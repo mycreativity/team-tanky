@@ -62,7 +62,7 @@ import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -445,17 +445,19 @@ export function createCombatView(stage, level, opts = {}) {
   }
 
   const _beam = {}, beamRgb = new THREE.Color();
-  const SPARKS = 9, STEAM = 5; // a second, per beam at full strength and per overheated Gecko
+  const GLOW = 25, SPARKS = 9, STEAM = 5; // a second: glows per beam, sparks per beam at full strength, steam per overheated Gecko
   /** The beams' glow at the lens and the target, their sparks, and the steam of the overheated (#349), for `dt` seconds. */
   function beamFx(beams, dt) {
     for (let k = 0; k < beams.length; k++) {
       const b = beams[k];
+      if (b.power >= 0 && Math.random() < dt * GLOW) {
+        spawn(fx, 'flash', b.x, b.y, b.z, 0, 0, 0, b.y - 1, Math.random, 0.25 + 0.35 * b.power, 0.3 + 0.4 * b.power); // the lens
+        spawn(fx, 'core', b.tx, b.ty, b.tz, 0, 0, 0, b.ty - 1, Math.random, 0.2 + 0.4 * b.power, 0.25 + 0.6 * b.power); // the spot it burns
+      }
       if (b.power >= 0) {
-        spawn(fx, K.flash, b.x, b.y, b.z, 0, 0, 0, b.y - 1, Math.random, 0.25 + 0.35 * b.power, 0.3 + 0.4 * b.power); // the lens
-        spawn(fx, K.core, b.tx, b.ty, b.tz, 0, 0, 0, b.ty - 1, Math.random, 0.2 + 0.4 * b.power, 0.25 + 0.6 * b.power); // the spot it burns
         if (Math.random() < dt * SPARKS * (0.3 + 0.7 * b.power)) emitBlast(fx, 'sparks', b.tx, b.ty, b.tz, groundAt(b.tx, b.tz), Math.random, 0.2 + 0.25 * b.power);
       }
-      if (b.hot && Math.random() < dt * STEAM) spawn(fx, K.steam, b.x, b.y + 0.5, b.z, 0, 1.2, 0, b.y - 1, Math.random, 0.45, 0.6);
+      if (b.hot && Math.random() < dt * STEAM) spawn(fx, 'steam', b.wx, b.y + 0.5, b.wz, 0, 1.2, 0, b.y - 1, Math.random, 0.45, 0.6);
     }
   }
 

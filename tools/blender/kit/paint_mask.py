@@ -450,7 +450,7 @@ CAMO = {
                   "turn": (-0.52, 0.2, 0.12)},  # the Viper (atgm.py)
     "tank_uav": {"style": "bands", "cell": 1.7, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 127,
                  "turn": (-0.5, 0.2, 0.12)},  # the Kestrel (uav.py)
-    "tank_laser": {"style": "bands", "cell": 1.1, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 24,
+    "tank_laser": {"style": "bands", "cell": 1.8, "stretch": 1.8, "warp": 0.1, "share": (0.42, 0.32), "seed": 24,
                    "turn": (0.5, 0.2, -0.12)},  # the Gecko (laser.py)
     # outside tanks.CAMO_KINDS (NO_CAMO): kept for the record, unused
     "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},

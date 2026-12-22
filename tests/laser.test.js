@@ -35,12 +35,12 @@ test('the Gecko: a cheap light-level unit of the tracked extension, the only one
   assert.equal(KINDS.laser.buyAt, 'extTracked'); assert.equal(KINDS.laser.level, 'light'); assert.equal(KINDS.laser.armour, 'medium');
   assert.deepEqual([RULES.cost.laser, RULES.buildTime.laser, R.hp, R.speedFactor, RULES.vision.laser, R.range], [60000, 3, 60, 1.1, 50, 30]);
   assert.deepEqual([R.beamStart, R.damage, R.rampTime, R.heatTime, R.reload, R.tick, R.revealTime], [4, 16, 4, 8, 4, 0.25, 1]);
-  assert.deepEqual(RULES.damageTable.laser, { light: 1, medium: 0.5, heavy: 0.25, building: 0.25 });
+  assert.deepEqual(RULES.damageTable.laser, { light: 1, medium: 0.55, heavy: 0.25, building: 0.25 });
   assert.deepEqual(UNIT_KINDS.filter(isBeam), ['laser']);
 });
 
 test('kill times of the design page, with the stops to cool', () => {
-  for (const [kind, s] of [['buggy', 4.6], ['atgm', 5.2], ['mortar', 5.9], ['lynx', 18.2], ['light', 28.8], ['heavy', 90]]) {
+  for (const [kind, s] of [['buggy', 4.6], ['atgm', 5.2], ['mortar', 5.9], ['lynx', 17.3], ['light', 27.5], ['heavy', 90]]) {
     const { m, foes } = field([{ kind, x: 120, z: 100 }]);
     near(run(m, 120, () => foes[0].hp <= 0), s, 0.5, kind);
   }
@@ -150,4 +150,16 @@ test('the page keeps stepping while a Gecko is warm', () => {
   assert.equal(matchBusy(m), false);
   g.heat = 0.5; assert.equal(matchBusy(m), true);
   run(m, 2.1); assert.equal(g.heat, 0); assert.equal(matchBusy(m), false);
+});
+
+test('the picture of the beam: from the lens to the target, dark red to nearly white; an overheated Gecko gives steam alone', async () => {
+  const { beamLook, beamsInto } = await import('../src/render/beam_look.js');
+  const cold = { ...beamLook(0) }, hot = { ...beamLook(1) };
+  assert.ok(cold.r < 0.6 && cold.g < 0.1 && hot.g > 0.9 && hot.halfPx > cold.halfPx && hot.alpha > cold.alpha);
+  const u = { id: 1, kind: 'laser', hp: 60, x: 0, z: 0, turret: 0, hot: false, beam: { target: 2, power: 0.5 } }, t = { id: 2, kind: 'buggy', hp: 50, x: 20, z: 0 };
+  const [b] = beamsInto([u, t], [], () => 3, []);
+  near(b.x, RULES.laser.muzzleForward, 1e-9); near(b.y, 3 + RULES.laser.muzzleHeight, 1e-9); assert.ok(b.tx > 17 && b.tx < 20 && b.power === 0.5);
+  assert.equal(beamsInto([u], [], () => 0, []).length, 0, 'a target this page does not see draws no beam');
+  assert.equal(beamsInto([{ ...u, beam: null, hot: true }], [], () => 0, [])[0].power, -1);
+  assert.equal(beamsInto([{ ...u, hp: 0 }, t], [], () => 0, []).length, 0);
 });

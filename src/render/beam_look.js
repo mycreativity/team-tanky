@@ -40,6 +40,7 @@ export function beamsInto(units, structures, groundAt, out) {
     const rule = RULES[u.kind], b = out[n] ??= {};
     b.id = u.id; b.hot = u.hot === true; b.power = t ? u.beam.power : -1;
     b.x = u.x + Math.cos(u.turret) * rule.muzzleForward; b.z = u.z + Math.sin(u.turret) * rule.muzzleForward; b.y = groundAt(u.x, u.z) + rule.muzzleHeight;
+    b.wx = u.x; b.wz = u.z; // between the wings, where the steam comes from
     if (t) {
       const r = RULES[t.kind]?.bodyRadius, p = r ? t : baseAimPoint(t, u.x, u.z), dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1, back = r ? Math.min(d, r * HIT_IN) : 0;
       b.tx = p.x + dx / d * back; b.tz = p.z + dz / d * back; b.ty = groundAt(p.x, p.z) + HIT_Y;

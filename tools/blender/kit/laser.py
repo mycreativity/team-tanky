@@ -30,7 +30,9 @@ WING_TILT, WING_ROOT = math.radians(28), (0.27, 1.38)  # the wings of laser_turr
 
 base.ID, base.KIND = "laser", "tank_laser"
 base.PARTS = os.path.join(kit.ROOT, "tools", "sculta", "units", "laser")
-base.HUB_LIMITS, base.LIMITS = {"laser": 16000}, {"laser": (3500, 1400)}  # triangles (the design page); lod3: model_files.py LOD3
+HUB_LIMITS = {"laser": 16000}  # triangles (the design page)
+LIMITS = {"laser": (3500, 1400)}  # lod1, lod2; lod3: model_files.py LOD3
+base.HUB_LIMITS, base.LIMITS = HUB_LIMITS, LIMITS
 base.NODES, base.MUZZLE = NODES, MUZZLE
 base.TONES.update({"fit": tanks.paint(tone=tanks.NEUTRAL, grime=0.1), "wing": tanks.metal(tanks.hexc("#34373a"), 0.6), "lens": tanks.glow(tanks.hexc("#2a1012"))})
 
