@@ -130,13 +130,13 @@ test('the main button in every state', () => {
 
 test('previous and next walk through the overview in its order, round; the tab stays chosen', () => {
   const table = unitTable(); // every unit of the design's row of nine is a kind now (#179, #180, #246)
-  const s = { ...st(), catalog: { ...CATALOG, prices: { howitzer: 600, heavy: 1000, airdefence: 1000 }, ranks: [{ id: 1, units: STARTERS }, { id: 5, units: ['artillery', 'breaker'] }] } };
+  const s = { ...st(), catalog: { ...CATALOG, prices: { howitzer: 600, heavy: 1000, airdefence: 600 }, ranks: [{ id: 1, units: STARTERS }, { id: 5, units: ['artillery', 'breaker'] }] } };
   const v = view(s, { kind: 'heavy', tab: 'field' }, table);
-  assert.equal(`${v.index} of ${v.total}`, '6 of 9');
-  assert.deepEqual([v.prev.name, v.next.name], ['Heron', 'Mantis']);
+  assert.equal(`${v.index} of ${v.total}`, '7 of 9', 'the Mantis stands with the medium units (#379)');
+  assert.deepEqual([v.prev.name, v.next.name], ['Mantis', 'Rhino']);
   const last = view(s, { kind: 'artillery' }, table);
   assert.deepEqual([last.index, last.prev.name, last.next.name], [9, 'Rhino', 'Hare']);
-  assert.deepEqual(tap(s, { kind: 'heavy', tab: 'field' }, { step: 1 }, table).local, { kind: 'airdefence', tab: 'field' });
+  assert.deepEqual(tap(s, { kind: 'heavy', tab: 'field' }, { step: -1 }, table).local, { kind: 'airdefence', tab: 'field' });
   assert.deepEqual(tap(s, { kind: 'artillery', tab: 'numbers' }, { step: 1 }, table).local.kind, 'buggy');
   const heron = view(s, { kind: 'howitzer', tab: 'field' }, table);
   assert.equal(heron.draft, null, 'the Heron is a kind (#179)');
