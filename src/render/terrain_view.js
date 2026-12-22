@@ -1139,7 +1139,7 @@ const WEAR_ALBEDO_LIGHT = /* glsl */ `
       float band = smoothstep(0.5 - softEdge, 0.5 + softEdge, w.r);
       float strength = ${glMix(PRESS_SHOW)} * band * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
       vec3 ground = diffuseColor.rgb;
-      vec3 track = ground * mix(0.85, 0.25, depth) * mix(1.0, 0.8, wet);
+      vec3 track = ground * mix(0.85, 0.25, depth) * mix(1.0, 0.8, wet) * mix(1.0, 0.65, press); // no relief here: weight shows as a darker track, on hard ground too
       float rim = smoothstep(0.06, 0.3, w.r) * (1.0 - band) * mix(${RIM_LIFT[0].toFixed(2)}, ${RIM_LIFT[1].toFixed(2)}, wet) * (0.3 + depth);
       diffuseColor.rgb = mix(ground * (1.0 + rim), track, strength);
     }
