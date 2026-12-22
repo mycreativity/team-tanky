@@ -56,6 +56,9 @@
   --target: #ff7a2e;
   --place-pale: #efe9dc;           /* the squares under and round a building being placed, and its outline */
   --place-rust: #b4573b;           /* a square in the way: muted, not a warning red */
+  --tile-off: #4a5056;            /* a Condor's [Drone] tile while it cannot be had, or the part not loaded yet (#375) */
+  --tile-light: #9a9c98;          /* the part that is loaded; and its ground while loading waits: */
+  --tile-paused: #6e7276;
   --strike-off: #8a857c;           /* a strike button that is not ready yet (#378): its icon and name */
   /* shadows and glows: a glow appears once and settles, it never pulses */
   --accent-glow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 2px 0 rgba(0, 0, 0, 0.55);  /* a yellow plate: lit top, heavy foot */
@@ -1825,3 +1828,44 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 #controls .strike-reason[data-place="1"] { top: calc(var(--safe-t) + 200px); }
 #controls .strike-reason[hidden] { display: none; }
 html[data-lobby]:not([data-lobby="playing"]) #controls :is(.strike-button, .strike-reason) { display: none; }
+
+/* ---- The Condor (issue #375, ui/condor_bar.js; design J08n and J08p): two docks in the bottom right corner, in the context row. ---- */
+:is(#launch-dock, #condor-bar) {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px calc(6px + var(--safe-r)) 6px 6px;
+  border-top: 1px solid var(--panel-border);
+  border-left: 1px solid var(--panel-border);
+  border-radius: var(--radius-dock) 0 0 0;
+  background: var(--glass);
+  color: var(--on-glass);
+  pointer-events: auto;
+}
+:is(#launch-dock, #condor-bar)[hidden] { display: none; }
+/* Planning a launch: the cross and the tick alone; the selection's tiles and the building menu are back after it. */
+#controls:has(#launch-dock:not([hidden])) :is(#build-menu, #options, #condor-bar, .context-status) { display: none; }
+#controls #launch-dock button { box-sizing: border-box; height: 62px; min-width: 0; padding: 6px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--panel-border); border-radius: var(--radius-tile); font: var(--weight-label) var(--text-xs)/15px var(--font-body); text-transform: uppercase; }
+#controls #launch-dock .launch-cancel { width: 62px; background: rgba(var(--glass-rgb), 0.9); color: var(--on-glass); }
+#controls #launch-dock .launch-ok { width: 96px; border-color: var(--accent); background: var(--accent); color: var(--glass-solid); }
+#controls #launch-dock .launch-ok:active { background: var(--accent-press); }
+#launch-dock .launch-hint { position: absolute; right: calc(var(--space-2) + var(--safe-r)); bottom: calc(100% + 6px); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); text-shadow: var(--text-shadow-hud); white-space: nowrap; pointer-events: none; }
+/* The truck's own bar: the buy tile of the building menu; its name stands on glass over the dock. */
+#condor-bar { --build-tile-h: calc(var(--tile) + 10px); --tile-foot-h: 27px; }
+#controls #condor-bar .buy-button { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; width: auto; min-width: max(72px, calc(var(--tile) * 1.28)); height: var(--build-tile-h); padding: 0 3px; }
+#controls:has(#condor-bar:not([hidden])) .option-status { position: absolute; right: 0; bottom: calc(var(--tile) + 23px); min-width: 0; padding: 5px max(var(--space-2), var(--safe-r)) 5px var(--space-3); background: var(--glass); line-height: 15px; }
+#controls:has(#condor-bar:not([hidden])) .option-status[hidden] { display: none; }
+#condor-bar .load-ground { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left center; }
+#condor-bar .load-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--tile-foot); visibility: hidden; }
+#condor-bar .load-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
+#controls #condor-bar .buy-button:not([data-load="hq"]) { background: var(--tile-off); }
+#condor-bar :is([data-load="loading"], [data-load="paused"]) .load-bar { visibility: visible; }
+#condor-bar [data-load="loading"] .load-ground { background: var(--tile-light); }
+#condor-bar [data-load="paused"] .load-ground { background: var(--tile-paused); }
+#condor-bar [data-load="paused"] .load-fill { background: var(--on-glass-dim); }
+#condor-bar :is([data-load="away"], [data-load="money"]) .buy-picture { opacity: 0.4; }
+#controls #condor-bar [data-load="money"] .buy-price { color: var(--alert); }
+#controls #condor-bar :is([data-load="away"], [data-load="paused"]) .buy-price, #controls #condor-bar :is([data-load="away"], [data-load="paused"], [data-load="money"]) .buy-name { color: var(--on-glass-dim); }
+html[data-lobby]:not([data-lobby="playing"]) :is(#launch-dock, #condor-bar) { display: none; }

@@ -120,7 +120,7 @@ import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from './sim/vision.js';
 import { dronesShown, orderDrone, readyOf } from './sim/uav.js';
-import { orderLaunch, orderLoad } from './sim/bomber.js';
+import { maySeePlace, orderLaunch, orderLoad } from './sim/bomber.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { networkOf } from './sim/power.js';
 import { createDecalsView } from './render/decals_view.js';
@@ -170,6 +170,9 @@ import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js'
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createStrikeButtons, createDroneTally, droneStrike } from './ui/strike_buttons.js';
+import { barTruck, createCondor, truckBarInto } from './ui/condor.js';
+import { createCondorBar, createLaunchDock } from './ui/condor_bar.js';
+import { createCondorMarks } from './render/condor_marks.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createPowerHud } from './ui/mule_hud.js';
 import { createOpening, createPowerSampler } from './ui/mule_ui.js';
@@ -887,7 +890,7 @@ async function main() {
   // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
   // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#condor-bar', '#controls .context-status'], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
@@ -910,10 +913,23 @@ async function main() {
     project(x, y, z, out) { _pe.x = x; _pe.y = y; _pe.z = z; if (!projectInto(rig.camera, _pe, size, _ps)) return false; out.x = _ps.x; out.y = _ps.y; return true; },
     ground: (x, y) => groundPoint(x, y, false),
   };
+  function tapAt(x, y) {
+    if (!play) return;
+    // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
+    // the match's level (net/levels.js) starts without a tap on [Play].
+    audio.unlock();
+    if (play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel], or on a launch's tick
+    play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
+    requestRender();
+  }
   const gestures = createGestures({
-    claim: (x, y) => !!play?.placeDown && play.placeDown(x, y),
-    onClaim(phase, x, y) {
-      if (phase === 'move') { play.placeMove(x, y); requestRender(); } else { play.placeUp(); requestRender(); }
+    claim: (x, y, type, t) => !!play?.placeDown && (play.placeDown(x, y) || play.condor.down(x, y, t)), // the outline of a building, or a Condor's route (#375)
+    onClaim(phase, x, y, t) {
+      if (play.condor.holding) {
+        if (phase === 'move') play.condor.move(x, y);
+        else if (play.condor.up(t, phase === 'cancel')) tapAt(x, y); // a tap on the line moves the target there
+      } else if (phase === 'move') play.placeMove(x, y); else play.placeUp();
+      requestRender();
     },
     onPan(dx, dy) {
       glide.on = false; fallen = null;
@@ -925,15 +941,7 @@ async function main() {
       rig.zoomAt(factor, groundPoint(x, y));
       requestRender();
     },
-    onTap(x, y) {
-      if (!play) return;
-      // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
-      // the match's level (net/levels.js) starts without a tap on [Play].
-      audio.unlock();
-      if (play.placeSwallow?.(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel]
-      play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
-      requestRender();
-    },
+    onTap: tapAt,
     onHover() {},
     onBox(r, done) {
       if (!play) return;
@@ -980,14 +988,14 @@ async function main() {
       const k = e.key.toLowerCase();
       if (Object.hasOwn(MENU_KEY, k)) { audio.unlock(); play.openMenu(MENU_KEY[k]); }
       else if (k === 'r') play.buildTurn?.(); // #235: a quarter turn while placing
-      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
+      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); play.strikes?.disarm(); }
       else return;
       requestRender();
     });
     // The build sheet (the HQ menu's buildings row) and placement (ui/build_mode.js, story 09): online and in the sandbox.
     if (play.buildPick) {
       play.buildMode = createBuildMode(play.buyPanel.menu, controls.element, {
-        onPick(kind) { play.buildPick(kind); requestRender(); },
+        onPick(kind) { play.strikes?.disarm(); play.buildPick(kind); requestRender(); },
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
         onTurn() { play.buildTurn(); requestRender(); },
@@ -997,10 +1005,18 @@ async function main() {
     }
     // The strike buttons at the right edge (ui/strike_buttons.js, issue #378): [Drone] while the side has a Kestrel; the play's tap asks them first.
     if (play.drone) play.strikes = createStrikeButtons(controls.element, {
-      buttons: [droneStrike((o) => play.drone(o))],
-      onArm() { audio.unlock(); cues.fire('button'); requestRender(); },
+      buttons: [droneStrike((o) => play.drone(o)), play.condor.strike],
+      onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused() { audio.unlock(); cues.fire('refused'); requestRender(); },
     });
+    // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch, and the selected truck's own bar.
+    play.condor.strikes = play.strikes;
+    play.condor.env = placeEnv;
+    play.launchDock = createLaunchDock(controls.element, {
+      onCancel() { play.condor.cancel(); requestRender(); },
+      onConfirm() { audio.unlock(); play.condor.confirm(); requestRender(); },
+    });
+    play.condorBar = createCondorBar(controls.element, { onLoad() { audio.unlock(); play.loadSelected(); requestRender(); } });
     // The options bar (ui/options_bar.js): the selected units' and building's options, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {
@@ -1352,6 +1368,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName, partsOf: tanks.wreckParts });
   stage.scene.add(combat.group);
   const beamList = []; // the Geckos' beams drawn this frame (#349)
+  const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
+  stage.scene.add(condorMarks.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the HQ extensions of #295): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
@@ -1466,7 +1484,24 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     return true;
   };
 
+  // The Condor's button, plan and bar (#375, ui/condor.js), as online.
+  const condor = createCondor({
+    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+  });
+  const truckBar = { state: 'away', part: 0, seconds: 0 };
   const play = {
+    condor,
+    launchDock: null, // the cross and the tick, and the selected truck's bar (main.js sets them: ui/condor_bar.js)
+    condorBar: null,
+    /** [Drone] on the selected Condor's bar: buys one when its tile can. */
+    loadSelected() {
+      const u = barTruck(match.tanks.filter((t) => selection.has(t.id)));
+      if (!u) return;
+      const { state } = truckBarInto(truckBar, match, u, match.money[side]);
+      if (state === 'hq') { this.load(u.id); return; }
+      cues.fire('refused'); // the tile says why
+      if (state === 'money') cues.voice?.say('funds_low');
+    },
     get match() { return match; },
     get nav() { return nav; },
     tanks, structView, selection, wear, spray, combat,
@@ -1572,6 +1607,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.strikes) {
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
+        condor.frame(match.tanks, match.result ? null : side, match.drones);
+        if (play.strikes.update('condor', condor.button)) play.barChanged = true;
+        if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
+        condorMarks.update(condor.look);
+        for (const e of news) if (e.type === 'launchDropped' && e.side === side) condor.dropped();
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
       drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
@@ -1606,6 +1646,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         let note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
         const b = selUnits[selUnits.length - 1];
         if (b?.building) note = withPower(note, b, networkOf(match, b)); // issue #234
+        const truck = barTruck(selUnits); // J08p
+        if (play.condorBar.update(truck && truckBarInto(truckBar, match, truck, match.money[side]))) play.barChanged = true;
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
@@ -1632,6 +1674,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     rematch() {
       cues.voice?.reset();
+      this.strikes?.disarm();
       nav = buildNavGrid(level);
       match = newMatch();
       air.reset();
@@ -1769,6 +1812,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     },
     setSide(s) {
       build.openMenu(null); // the menu belongs to the side left
+      play.strikes?.disarm();
       side = s;
       memory = createFogMemory(s); memory.update(match); // the other side's memory starts from what it sees now
       wear.clear(); wear.restampAll(memory.tracks);

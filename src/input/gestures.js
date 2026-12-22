@@ -15,7 +15,7 @@
 //   drags a rectangle instead of panning: onBox({x0, y0, x1, y1}, done) on every move and once
 //   more with done = true when it lifts or box mode ends (null rectangle when cancelled). No tap.
 // - claim(x, y, type, t) -> bool, asked at every pointer down while no pointer is claimed: true gives that pointer to
-//   onClaim('move' | 'end', x, y, t) for its whole life (decided once, so a thumb sliding off an outline at the screen's
+//   onClaim('move' | 'end' | 'cancel', x, y, t) for its whole life (decided once, so a thumb sliding off an outline at the screen's
 //   edge never starts to pan); no pan, tap or pinch, and other pointers are ignored meanwhile (#235).
 // - The wheel zooms around the cursor: scrolling up (deltaY < 0) zooms in.
 
@@ -111,7 +111,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
     },
 
     pointerCancel(id) {
-      if (claimed !== null) { if (id === claimed) { claimed = null; onClaim('end', 0, 0, 0); } return; }
+      if (claimed !== null) { if (id === claimed) { claimed = null; onClaim('cancel', 0, 0, 0); } return; }
       if (box) {
         if (id === box.id) { box = null; onBox(null, true); }
         return;

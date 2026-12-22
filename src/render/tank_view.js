@@ -1154,6 +1154,16 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       }
       for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
     },
+    /** A filled disc of `radius` metres that follows the ground at every point, on a slope too (fillDisc hangs from its centre): a Condor's blast (#375). */
+    disc(x, z, radius, hex, alpha, rings = 6, seg = 48) {
+      if (verts + (rings + 1) * (seg + 1) > capacity) return;
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace), base = verts, per = seg + 1;
+      for (let k = 0; k <= rings; k++) for (let j = 0; j <= seg; j++) {
+        const a = (j / seg) * Math.PI * 2, r = (radius * k) / rings;
+        vertex(x + Math.cos(a) * r, z + Math.sin(a) * r, 0, 0, 0, 0, 0, 2, rgb, alpha);
+      }
+      for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
     /** #172: a selected shooter's range rings round (x, z): `max` metres solid in the selection yellow, `min` metres (when > 0) dashed red. No allocation. */
     rangeRings(x, z, max, min) {
       if (max > 0) builder.ring(x, z, max, RANGE_RING.minPx, RANGE_RING.halfPx, MARK, RANGE_RING.alpha);
