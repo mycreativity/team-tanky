@@ -733,7 +733,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
 // match, `<id>_lod0.glb` with its own 1024 x 1024 mask `<id>_lod0_mask.png`. The same nodes, pivots and
 // muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
 // position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
-const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026)
+const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 }, buggy: { tris: 10000 } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026), the Hare's (#376) 10 000 (20 December 2026)
 for (const [kind, spec] of Object.entries(HUB)) {
   const base = modelName(UNITS, kind, 1), name = modelName(UNITS, kind, 0);
 
@@ -758,7 +758,7 @@ for (const [kind, spec] of Object.entries(HUB)) {
         `${'xyz'[i]}: hub ${hub.min[i].toFixed(2)}..${hub.max[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}..${near.max[i].toFixed(2)}`);
     }
     assert.ok(Math.abs(hub.min[1]) < 1e-3, `${name}: base on y = 0 (${hub.min[1]})`);
-    for (const p of hub.parts) assert.ok([0, 1, 2, 3, 4, 5].includes(p), `${name}: _PART ${p}`);
+    for (const p of hub.parts) assert.ok([0, 1, 2, 3, 4, 5, ...(KINDS[kind].accent ? [6] : [])].includes(p), `${name}: _PART ${p}`);
   });
 
   test(`paint: ${maskName(UNITS, kind, 0)}.png is 1024 x 1024 opaque RGB, the hub model's painted faces fill it with the near model's camo, finer markings and wear`, async () => {

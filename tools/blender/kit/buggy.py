@@ -62,7 +62,7 @@ def plates(geos, lod):
     sh = base.TONES["army"]
     for s in (1, -1):
         z = 1.27
-        tanks.number_plate(geos["hull"], (0.42, s * (WALL(z) + 0.004), z), (0, s * math.cos(LEAN), math.sin(LEAN)), 0.24, 0, sh)
+        tanks.number_plate(geos["hull"], (0.42, s * (WALL(z) + (0.019 if lod == 0 else 0.004)), z), (0, s * math.cos(LEAN), math.sin(LEAN)), 0.24, 0, sh)
     tanks.logo_plate(geos["hull"], (-0.98, 0.0, 1.864), (0, 0, 1), 0.62, 0, sh, right=(0, -1, 0))  # read with the front up
 
 
@@ -100,7 +100,42 @@ base.bake = lambda lods, path, size: _bake(lods, path, size, kind=KIND)  # its d
 # ---------------------------------------------------------------------------
 
 
+def _hub_marks(p, n, part, texel):
+    """The hub's marks (1024 px): grooves with a lit edge, round bolt heads, small stencils. What the hub models itself (doors, hinges, the bonnet's lid)
+    is not painted again."""
+    x, y, z = p.x, p.y, p.z
+    seam = lambda d: paint_mask._hub_seam(d, texel)  # noqa: E731
+    bolts = lambda u, u0, pitch, v: paint_mask._hub_bolt(paint_mask._along(u, u0, pitch), v, texel)  # noqa: E731
+    side, top = abs(n.y) > 0.9, n.z > 0.7
+    g = None
+    if part == 0 and side and z > 1.1 and abs(y) > 0.8:
+        if 0.09 < x < 0.79:  # the door: bolts round its edge
+            g = paint_mask._first(bolts(z, 1.18, 0.112, x - 0.75), bolts(x, 0.17, 0.116, z - 1.15))
+        elif x < 0.06:  # the wall behind it: two seams, bolts along the knee and under the roof
+            g = paint_mask._first(seam(x + 0.2), seam(x + 0.86), bolts(x, -1.7, 0.1, z - 1.13), bolts(x, -1.7, 0.1, z - 1.83))
+            if g is None and base._stencil(x if y < 0 else -x, z, -0.78 if y < 0 else 0.3, 1.36, 0.05, (3, 2)):
+                g = base.PALE_G
+    elif part == 0 and top and z > 1.84:  # the roof: plate seams, bolts round the ring and along the edges
+        r, a = math.hypot(x, y), math.atan2(y, x)
+        g = paint_mask._first(seam(x + 1.36), paint_mask._hub_bolt(paint_mask._along(a, 0.0, math.pi / 16) * r, r - 0.58, texel) if r < 0.65 else None,
+                              bolts(x, -1.3, 0.12, abs(y) - 0.75) if x < 0.6 else None, bolts(y, -0.6, 0.12, x + 1.42))
+    elif part == 0 and top and 1.05 < x < 1.75 and abs(y) < 0.54:  # the bonnet's lid: bolts along its sides, a warning stencil
+        g = bolts(x, 1.16, 0.1, abs(y) - 0.48)
+        if g is None and base._stencil(-y, x, -0.4, 1.6, 0.045, (4, 2)):
+            g = base.PALE_G
+    elif part == 0 and top and abs(y) > 0.68 and 0.8 < x < 1.6 and z < 1.3:  # the mudguards: tread plate where a man steps
+        g = base._tread(x, y, texel)
+    elif part == 0 and n.x < -0.9 and x < -1.7 and z > 1.1:  # the rear door: bolts round its edge, a seam down the middle
+        g = paint_mask._first(bolts(y, -0.63, 0.105, z - 1.17), bolts(y, -0.63, 0.105, z - 1.73), seam(y + 0.18))
+    elif part == 2 and top and z < 1.95:  # the hatch's leaves: bolts along the rim
+        r, a = math.hypot(x, y), math.atan2(y, x)
+        g = paint_mask._hub_bolt(paint_mask._along(a, 0.1, math.pi / 14) * r, r - 0.36, texel)
+    return base.NONE_G if g is None else 33 if g == paint_mask.HUB_SEAM_G else g  # 33: about half of the paint, as the Viper's seams
+
+
 def _marks(p, n, part, texel):
+    if texel < 0.0095:  # only the hub's mask is that fine
+        return _hub_marks(p, n, part, texel)
     x, y, z = p.x, p.y, p.z
     w, b = max(0.018, 1.05 * texel), max(0.018, 0.8 * texel)
     side, top = abs(n.y) > 0.9, n.z > 0.7
@@ -170,11 +205,11 @@ base.buy_picture = buy_picture
 
 def check(cam):
     """Close pictures of every match level in both sides' paint, from the front and the rear."""
-    for lod in base.levels():
+    for lod in [0] if "--hub" in kit.ARGS else base.levels():
         for name, tint, yaw in (("front", "west", 218), ("rear", "east", 40)):
             objs = base.objects(lod, None, "c_")
             objs["hull"].rotation_euler.z = math.radians(yaw)
-            _paint(objs, tint)
+            _paint(objs, tint, hub=lod == 0)
             kit.frame_camera(cam, list(objs.values()), elevation=28, res=(1000, 700), margin=1.06)
             kit.render(os.path.join(base.SHOT_DIR, "buggy_check_lod%d_%s.png" % (lod, name)))
             base.remove(objs)

@@ -1,0 +1,21 @@
+# The Hare as a small MRAP (id buggy, #376), hub: the node turret, in the vehicle's frame: the open gun ring with its shields. Nobody stands in it (the owner,
+# 22 December 2026: no people on the models): the hatch under the gun is closed.
+p5_ring = cyl(0.52, 0.1, segs=32, at=(0, 0, 1.9)) | cut(cyl(0.42, 0.3, segs=32, at=(0, 0, 1.9))) | smooth(38) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_ring_bolts = [cyl(0.016, 0.02, segs=6, at=(0.47, 0, 1.955)) | rot(0, 0, 45 * i + 22.5) for i in range(8)] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+# the closed hatch: two leaves with a gap, hinges and grips
+_leaf = cyl(0.405, 0.05, segs=32, at=(0, 0, 1.895)) | bevel(top_rim, 0.012)
+p2_leaves = [_leaf | intersect(box(1.0, 0.5, 0.3, at=(0, s * 0.258, 1.9))) for s in [1, -1]] | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p5_leaf_hinges = [cyl(0.018, 0.1, segs=6, axis="x", at=(x, s * 0.375, 1.925)) for (x, s) in [(0.1, 1), (-0.1, 1), (0.1, -1), (-0.1, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_leaf_grips = [box(0.14, 0.02, 0.02, at=(-0.2, s * 0.1, 1.95)) for s in [1, -1]] + [box(0.02, 0.02, 0.04, at=(x, s * 0.1, 1.93)) for (x, s) in [(-0.26, 1), (-0.14, 1), (-0.26, -1), (-0.14, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# the shields: plates with a cut-off edge, a glass block in each front plate, braces, bolts
+def front(p, s) = p | rot(0, -12, s * 14) | move(0.26, s * 0.27, 2.14)
+p2_front = [front(box(0.05, 0.34, 0.42) | bevel(all, 0.01) | cut(box(0.3, 0.2, 0.11, at=(0, 0, 0.09))), s) for s in [1, -1]] | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p5_blocks = [front(box(0.035, 0.21, 0.12, at=(0, 0, 0.09)), s) for s in [1, -1]] | mat("p5_glass", color=(0.10, 0.14, 0.16))
+p5_front_bolts = [front(cyl(0.013, 0.07, segs=6, axis="x", at=(0, y, z)), s) for (s, y, z) in [(1, -0.13, -0.05), (1, 0, -0.05), (1, 0.13, -0.05), (-1, -0.13, -0.05), (-1, 0, -0.05), (-1, 0.13, -0.05)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p2_sides = [box(0.56, 0.05, 0.36, at=(-0.08, s * 0.46, 2.11)) | bevel(all, 0.01) for s in [1, -1]] | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p5_side_bolts = [cyl(0.013, 0.07, segs=6, axis="y", at=(x, s * 0.46, 1.99)) for (x, s) in [(-0.28, 1), (-0.08, 1), (0.12, 1), (-0.28, -1), (-0.08, -1), (0.12, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_bands = [box(0.5, 0.08, 0.1, at=(-0.09, s * 0.46, 2.26)) | bevel(all, 0.008) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_braces = [cyl(0.016, 0.3, segs=6, at=(x, s * 0.42, 2.06)) for (x, s) in [(0.1, 1), (-0.26, 1), (0.1, -1), (-0.26, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# the gun's mount across the ring, the ammunition box with its lid
+p5_mount = [box(0.07, 0.84, 0.045, at=(0.02, 0, 1.955)), cyl(0.045, 0.1, segs=12, at=(0.02, 0, 2.0)), box(0.12, 0.016, 0.09, at=[(0.02, 0.062, 2.07), (0.02, -0.062, 2.07)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p4_ammo = [box(0.22, 0.13, 0.15, at=(-0.12, 0.15, 2.05)) | bevel(all, 0.008), box(0.23, 0.14, 0.022, at=(-0.12, 0.15, 2.135))] | mat("p4_fit", color=(0.52, 0.48, 0.33))
