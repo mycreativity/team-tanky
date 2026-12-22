@@ -175,6 +175,7 @@ import { createOpening, createPowerSampler } from './ui/mule_ui.js';
 import { orderDeploy } from './sim/artillery.js';
 import { createHealthBars, unitBarInto, hiddenTag, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { createUnitSymbols } from './ui/unit_symbols.js';
+import { createSymbolView } from './render/symbol_view.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted } from './sim/doors.js';
 import { finishedOf } from './sim/structures.js';
@@ -773,6 +774,7 @@ async function main() {
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
+    play?.symbols?.render(); // over the finished frame
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
@@ -973,7 +975,7 @@ async function main() {
       },
     });
     play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
-    play.symbols = createUnitSymbols(document.body, { avoid: play.hud.element }); // #260: the pool exists only while the setting is on
+    play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
   }
@@ -1067,7 +1069,7 @@ async function main() {
   }) : null;
   if (sandbox) back?.sync(); // the sandbox and ?vsbot battle runs from the start: back opens the question there too
   onSettingChange((key, value) => {
-    if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once, the pool made or removed
+    if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once
     if (key !== 'showFps') return;
     hud.element.hidden = !readoutOn();
     marks?.measure(); // the frame-rate line is a keep-out
