@@ -119,6 +119,17 @@ test('a side that left: who stayed gets those seconds and sees the HQ of the oth
   assert.deepEqual([env.games.length, env.ends.length], [1, 1]);
 });
 
+test('a side that left: the page of who stayed learns of the result, once, whether or not the last step before it brought a snapshot', () => {
+  for (const more of [0, 1]) {
+    const env = setup(), { a, b, m } = env.play(), shown = [];
+    env.run(more);
+    env.lobby.message(a, { type: 'leave' });
+    for (let i = 0; i < 30; i++) { env.run(1); shown.push(...b.view.frame(env.wall).events); }
+    assert.deepEqual(b.view.frame(env.wall).result, m.result, `${30 + more} steps`);
+    assert.deepEqual(shown.filter((e) => e.type === 'ended').map((e) => [e.winner, e.reason, e.stats]), [[1, 'left', told(b, 'ended')[0].stats]]);
+  }
+});
+
 test('a reconnect in those seconds: the full of any result, then snapshots that follow on from it', () => {
   const env = setup(), { a, b, m } = env.play();
   decide.base(env);

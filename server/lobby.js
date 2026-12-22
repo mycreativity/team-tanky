@@ -541,8 +541,10 @@ export function createLobby({
     if (running) { // owner decision (#176): leaving a running match against a person is a loss
       match.result = { winner: 1 - side, reason: 'left' };
       match.events.push({ type: 'ended', winner: 1 - side, reason: 'left' });
-      events.push(...drainEvents(match));
+      const decision = drainEvents(match);
+      events.push(...decision);
       snaps(); // the opponent gets the 'ended' event (the leaver's connections are seatless already)
+      if (steps % SNAP_EVERY === 0) events.push(...decision); // its page drops a second snapshot of one moment (src/net/interp.js push), so the next one tells it again
       logMatch();
       state = 'ended';
       playsOn = true;
