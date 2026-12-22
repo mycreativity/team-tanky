@@ -1610,7 +1610,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
-      drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
+      const flying = match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES; // the fog as online (issue #263)
+      drones.update(flying, time / 1000);
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
@@ -1626,7 +1627,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanksSeen.length = 0;
       for (const t of match.tanks) if (seesTank(match, viewer, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
-      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
+      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, flying), flying);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);

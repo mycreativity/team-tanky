@@ -252,7 +252,7 @@ void main() {
  *   kindOf: a shooter's kind, for its flash and for what its shell does where it lands; undefined for one the page does not know (out of sight): then the flash
  *   is a 'light' one's, and its shell strikes by what it says itself (blast_sizes.js hitSize); preset: the quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
- * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
+ * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto, drones?: [{id}] in the air), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
  *   blast(beat), setFilm(sheet), reset(), readonly active: boolean, readonly filming: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
@@ -415,11 +415,12 @@ export function createCombatView(stage, level, opts = {}) {
   const firedBy = new Map(); // shell id -> the kind that fired it (#359: how big its burst is)
   const markBig = (id, shooter) => {
     const kind = knownKind(shooter), shot = shotOf(kind);
-    if (kind === undefined) return; // asked again the next frame: a unit that comes out of the dark shooting is in the page's list a moment later
+    if (kind === undefined) return; // a shooter out of sight: what its shell does will say how big it is (shellSize)
     bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
     firedBy.set(id, kind);
     for (const m of [bigShells, firedBy]) if (m.size > 256) m.delete(m.keys().next().value);
   };
+  const droneIds = new Set(); // every drone seen in the air in this match (#263): one that strikes lands as a shell with its own id (uav.js), and is gone from the list by then; no event says that it was one
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
@@ -537,7 +538,7 @@ export function createCombatView(stage, level, opts = {}) {
   const reachOf = (e) => e.blast ?? splashOf.get(e.shell) ?? 0; // metres the splash of a shell goes that lands (event `e`)
   /** How the shell of event `e` bursts, a hit or a miss with a crater of `crater` metres (0: not told): 'hit', 'burst' or null, by who fired it; out of sight by what it did. */
   function shellSize(e, crater = 0) {
-    const size = hitSize(firedBy.get(e.shell), isBuildingId(e.id));
+    const size = hitSize(droneIds.has(e.shell) ? 'uav' : firedBy.get(e.shell), isBuildingId(e.id));
     if (size !== undefined) return size;
     const struck = knownKind(e.id);
     return unseenSize({ damage: e.damage, blast: reachOf(e), crater }, struck && armourOf(struck));
@@ -663,7 +664,7 @@ export function createCombatView(stage, level, opts = {}) {
    * `dt` seconds (default: the wall time since the last call). Pass no shells once the match
    * has a result (its frozen shells are never drawn).
    */
-  function update(shells, now, dt, camera = null, units = null, beams = null) {
+  function update(shells, now, dt, camera = null, units = null, beams = null, drones = null) {
     if (dt === undefined) {
       const t = performance.now() / 1000;
       dt = wallLast ? t - wallLast : 0;
@@ -683,6 +684,7 @@ export function createCombatView(stage, level, opts = {}) {
     lastNow = now;
     wreckage.update(dt);
     drawShells(shells, now, camera, beams);
+    for (let k = 0; drones && k < drones.length; k++) droneIds.add(drones[k].id);
     rocketTrail(shells, now, dt, camera);
 
     fires.step(dt);
@@ -792,6 +794,7 @@ export function createCombatView(stage, level, opts = {}) {
       lobbed.clear();
       bigShells.clear();
       firedBy.clear();
+      droneIds.clear();
       tips.clear();
       for (const c of clouds) c.obj.visible = false;
     },

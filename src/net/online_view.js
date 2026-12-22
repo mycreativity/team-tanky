@@ -370,6 +370,8 @@ const NO_EVENTS = Object.freeze([]);
  * when given, the sound (`audio`: onEvents, src/audio/engine.js; the same event lists, with
  * `kindOf(id)`, a shooter's kind, for the light or the heavy gun's sound) and `onEvents(events)`
  * (the interface cues, src/audio/cues.js: the same lists, without what happened after the result).
+ * - `kinds`, a Map, is filled first of all: id -> kind of every unit and building the page has been shown in this match, also of those that are gone since. What is
+ *   not in it nobody told the page of: a shooter out of sight.
  * - A new match clears the wear map (tracks and craters), resets the combat view (smoke,
  *   shells and its crater ledger) before the new state is drawn.
  * - A reconnect into the same match keeps the wear map's craters: restampAll replays the full
@@ -385,12 +387,17 @@ const NO_EVENTS = Object.freeze([]);
  * - Scorch (issue #294): syncScorch(the list) after every full state and whenever the list grows; the combat view's ledger stamps
  *   each mark once (its 'exploded' event stamps it too).
  */
-export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', onEvents = null }) {
+export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', kinds = null, onEvents = null }) {
   let craterCount = -1;
   let sootCount = -1;
   let scorchCount = -1;
   return {
     apply(f) {
+      if (kinds) { // before the events: the shot of a unit nobody had seen comes in the message that shows it
+        if (f.newMatch) kinds.clear(); // ids repeat in a rematch
+        for (const u of f.units) kinds.set(u.id, u.kind);
+        for (const s of f.structures) kinds.set(s.id, s.kind); // a turret's shot
+      }
       if (f.rebuild) {
         if (f.newMatch) {
           wear.clear();

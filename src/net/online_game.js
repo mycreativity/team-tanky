@@ -167,13 +167,13 @@ export function createOnline(level, stage, terrain, models, wear, {
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => structures, preset });
   stage.scene.add(tanks.group);
-  const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
+  const kinds = new Map(); // id -> kind, for the combat view's flashes and shells and the guns' sounds: filled by the scene sync, before it hands out a frame's events
   const knownKind = (id) => kinds.get(id), kindOf = (id) => knownKind(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf: knownKind, preset, partsOf: tanks.wreckParts });
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
+  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, kinds, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView({ adapt: true });
@@ -700,14 +700,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       events = f.events; newMatch = f.newMatch; matchT = f.clock;
       if (f.newMatch) shotAt.clear();
       for (const e of events) if (e.type === 'shot' && e.id !== undefined) shotAt.set(e.id, f.t);
-      if (f.newMatch) kinds.clear(); // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
-      for (const u of units) kinds.set(u.id, u.kind);
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
       tanks.showRoutes(routeUnits);
       if (f.newMatch) { fade.reset(); structView.reset(); bases?.reset(); leavePlacement(); selStructure = null; gridKey = null; }
       structures = known.structures = shapedStructures(f.structures ?? NO_STRUCTURES);
-      for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
       structView.update(structures, selStructure, dt, doors);
@@ -742,7 +739,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (!f.result && seated()) for (const u of units) if (u.side === side && u.hp > 0 && hasDrones(u.kind)) droneTally.add(u.drones ?? u.aboard, u.make ?? RULES.uav.makeTime);
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true;
       }
-      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones)); // units: only what the side sees, so no smoke from the fog
+      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), f.drones); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         const news = told(events); // without what happened after the result (#355)
         hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = f.result ? null : units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);

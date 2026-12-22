@@ -11,12 +11,12 @@ import { eventSound } from '../src/audio/mix.js';
 import { ARMOURS, KINDS, STRUCTURE_WEAPON, armourOf, weaponOf } from '../src/sim/kinds.js';
 import { RULES, damageFactor } from '../src/sim/rules.js';
 import { STRUCTURES, STRUCTURE_ID } from '../src/sim/structures.js';
+import { SHEET, explosionsIn } from './helpers/explosions.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createCombatView } = await import('../src/render/combat_view.js');
 const { DEBRIS } = await import('../src/render/blast_debris.js');
 const THREE = await import('three');
-const SHEET = JSON.parse(readFileSync(new URL('../assets/effects/explosion.json', import.meta.url)));
 const ORDER = ['hit', 'burst', 'light', 'medium', 'heavy', 'turret', 'building', 'hq'];
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 Math.random = dice(Number(process.env.SEED) || 359); // the view throws its dice with it: the same battle every run (SEED=… for another)
@@ -160,24 +160,11 @@ test('forty explosions in one second: every unit and the HQ play to the end, how
 const flat = { minX: 0, minZ: 0, maxX: 200, maxZ: 200, height: { cell: 100, nx: 3, nz: 3, data: new Float32Array(9).fill(5) } };
 function scene({ film = true, kindOf = () => 'light' } = {}) {
   const stage = { renderer: { getDrawingBufferSize: (v) => v.set(844, 390), getPixelRatio: () => 1 } };
-  const view = createCombatView(stage, flat, { preset: 'medium', kindOf }), mesh = view.group.getObjectByName('explosions');
+  const view = createCombatView(stage, flat, { preset: 'medium', kindOf });
   const camera = new THREE.PerspectiveCamera(30, 844 / 390, 1, 1000);
   camera.position.set(100, 80, 160); camera.lookAt(100, 5, 100); camera.updateMatrixWorld(true);
   if (film) view.setFilm({ texture: new THREE.Texture(), meta: SHEET });
-  const up = new THREE.Vector3(0, 1, 0).transformDirection(camera.matrixWorld).y; // how long a metre of height is on the screen
-  // Every picture on screen now, the ones drawn first in front: {wave: metres across, shows, x, y, z} or {film, fire: metres across, picture: which one of the film, shows: its opacity, flip, burns: of a fire that goes on, x, y, z,
-  // middle: how high over (x, z) the camera sees the middle of the part that is drawn}.
-  const drawn = () => {
-    const g = mesh.geometry, get = (n, k) => g.attributes[n].array.subarray(k * g.attributes[n].itemSize, (k + 1) * g.attributes[n].itemSize), out = [];
-    for (let k = 0; mesh.visible && k < g.instanceCount; k++) {
-      const at = get('aAt', k), look = get('aLook', k), cell = get('aCells', k), box = get('aBox', k), place = { shows: look[3], x: at[0], y: at[1], z: at[2] };
-      if (at[3] < 0) { out.push({ wave: look[0], ...place }); continue; }
-      const u = cell[0] * SHEET.width + 1, v = cell[1] * SHEET.height + 1;
-      const [film, f] = Object.entries(SHEET.films).find(([, f]) => u > f.x && u < f.x + f.cols * f.cell && v > f.y && v < f.y + Math.ceil(f.at.length / f.cols) * f.cell);
-      out.push({ film, fire: look[0] * f.fire, picture: Math.floor((v - f.y) / f.cell) * f.cols + Math.floor((u - f.x) / f.cell), flip: look[2], burns: get('aMore', k)[1] !== 1 || get('aFrame', k)[3] === 0, middle: at[1] + (0.5 - (box[1] + box[3]) / 2) * look[0] / up, ...place }); // tongues of flame are drawn taller, their smoke without fire
-    }
-    return out;
-  };
+  const drawn = () => explosionsIn(view, camera);
   const films = () => drawn().filter((p) => p.film && !p.burns), waves = () => drawn().filter((p) => p.wave), burning = () => drawn().filter((p) => p.burns);
   const soft = () => { // particles alive, by kind (combat_fx.js K)
     const out = {};
@@ -246,6 +233,18 @@ test('where a unit stood it goes on burning, when the smoke of its explosion thi
 });
 
 const ONE_SPOT = 12; // pictures a burning spot has on screen at most
+test('what has burnt out smokes on: the spot where a unit stood less than the ruin of an HQ, though the fire was as large', () => {
+  const smoke = (light) => { // puffs in the air in the ten seconds after the flames, on average
+    const s = scene(), spot = [];
+    light(s);
+    s.run(PLUME.burn + 16, () => { if (!s.burning().length) spot.push(s.soft()[K.plume] ?? 0); });
+    const after = spot.slice(-300); // the flames are out for longer than that
+    return after.reduce((a, b) => a + b, 0) / after.length;
+  };
+  const { smoulder } = BLAST_SIZES.medium, spot = smoke((s) => s.view.onEvents([die(1, 'light')])), ruin = smoke((s) => s.view.blast({ x: 100, z: 100, up: 0, size: 0.1, fires: [{ x: 100, z: 100, up: 0, size: smoulder }] }));
+  assert.ok(spot > 2 && spot < 0.7 * ruin, `${spot.toFixed(1)} puffs over a spot, ${ruin.toFixed(1)} over a ruin`);
+});
+
 test('at most FIRE_MAX spots burn, however many die: the pool is not filled with their flames', () => {
   for (const gap of [1, 0.5, 0.2]) { // seconds from death to death
     const s = scene();
@@ -422,6 +421,27 @@ test('a new match: nothing of the last one burns, flies or smokes on', () => {
   s.view.reset();
   assert.deepEqual([s.drawn(), s.pieces(), s.view.active, s.view.filming], [[], [], false, false]);
   s.run(6, () => assert.deepEqual([s.drawn(), s.pieces(), s.soft(), s.view.active], [[], [], {}, false]));
+});
+
+test('a new match: the shells\' numbers start again, and nothing of the last match says what they are', () => {
+  const s = scene({ kindOf: (id) => ({ 1: 'buggy', 2: 'breaker', 50: 'heavy', [STRUCTURE_ID + 3]: 'plant' })[id] }), at = { x: 100, y: 7, z: 100 };
+  s.view.onEvents([shot(1, 900), shot(2, 901)]);
+  s.view.update([{ id: 902, from: { x: 60, y: 7, z: 100 }, to: at, t0: 0, flight: 9, splash: 5 }], 0, 1 / 30, s.camera, null, null, [{ id: 903, x: 60, y: 20, z: 60 }]); // one whose splash was seen in flight, and a drone in the air
+  s.view.reset(); s.step();
+  const next = (e) => { s.view.onEvents(e); s.step(); const out = s.films().map((f) => (f.film === 'earth' ? 'earth' : near(f.fire, BLAST_SIZES.hit.fire, 0.02) ? 'hit' : 'burst')), bits = s.soft()[K.dust] ?? 0; s.run(3); return [out, bits]; };
+  assert.deepEqual(next([{ type: 'hit', id: 50, shell: 900, ...at, ...told('heavy', 'heavy'), hp: 80 }])[0], ['hit'], 'not a bullet of the Hare that fired number 900 then');
+  const wall = { type: 'hit', id: STRUCTURE_ID + 3, ...at, ...told('howitzer', 'building'), hp: 80 };
+  assert.ok(next([{ ...wall, shell: 901 }])[1] < 2 + next([{ ...wall, shell: 999 }])[1], 'nor a Rhino\'s that breaks a wall');
+  assert.deepEqual(next([{ type: 'hit', id: 50, shell: 902, ...at, ...told('buggy', 'heavy'), hp: 80 }])[0], [], 'nor one that reaches 5 m');
+  assert.deepEqual(next([{ type: 'miss', shell: 903, x: 100, y: 5, z: 100, water: false, ...told('light') }, { type: 'crater', x: 100, z: 100, r: RULES.light.crater }])[0], ['earth'], 'nor a drone');
+});
+
+test('a drone is known by its number for as long as it flies, however many shells fall meanwhile: no event says that what struck was one', () => {
+  const s = scene({ kindOf: () => 'light' }), drones = [{ id: 7, x: 60, y: 20, z: 60 }];
+  for (let k = 0; k < 40; k++) { s.view.onEvents(Array.from({ length: 10 }, (_, n) => shot(1, 100 + 10 * k + n))); s.view.update([], 0, 1 / 30, s.camera, null, null, drones); }
+  s.view.onEvents([...Array.from({ length: 10 }, (_, n) => shot(1, 600 + n)), { type: 'miss', shell: 7, x: 100, y: 5, z: 100, water: false }, { type: 'crater', x: 100, z: 100, r: RULES.uav.droneCrater }]);
+  s.view.update([], 0, 1 / 30, s.camera, null, null, []); // it is gone from the list in the frame in which it strikes
+  assert.deepEqual(s.films().map((f) => f.film === 'earth'), [true, false], 'a burst in the earth');
 });
 
 test('what the first shot and the first explosion need is there from the start, hidden and without size: prewarm.js draws it once behind the loading screen', () => {
