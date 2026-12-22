@@ -155,7 +155,7 @@ test('an HQ\'s ruin has a stand-in outside the scene for the shader prewarm (#35
   const view = createBaseView(stage, level, models), meshesOf = (root) => { const list = []; root.traverse((o) => { if (o.isMesh) list.push(o); }); return list; };
   const warm = view.prewarmRoot();
   assert.equal(view.prewarmRoot(), warm, 'one');
-  assert.equal(warm.parent, null, 'never drawn');
+  assert.equal(warm.parent, null, 'in no frame of the page');
   assert.deepEqual(view.prewarmTextures(), [mask], 'its paint mask goes up with it');
   view.update([hq], 0.05);
   view.update([{ ...hq, hp: 0, ruin: true }], 0.05); // known as a ruin at once, or after its blasts

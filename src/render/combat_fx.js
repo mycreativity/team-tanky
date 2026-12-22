@@ -3,6 +3,9 @@
 // combat_view.js draws it. Picture only (never in the match
 // state), so Math.random is fine here; every emitter takes `rand` for the tests.
 //
+// A hit, a miss on land and whatever is destroyed play from a film (#359: blast_film.js, blast_sizes.js); of those only the bits thrown out come from here (BLASTS
+// hit, burst, wreck, soil, rubble). Their fire, smoke and dust described below are what the page shows until that film has loaded, soon after the first frame.
+//
 // The look (the controller's brief after Task 7; board r4-A; anti-goals: no cartoon effects,
 // no comic flashes, no bouncing debris). Sizes are for the normal zoom, about 130 m across a
 // phone (1 m about 6.5 CSS px) and 40 to 200 m on a laptop:
@@ -473,6 +476,13 @@ export const BLASTS = {
   // blast_debris.js's; these are the small ones, fast enough to come out of the fire. No soft smoke: the film has the fire and the smoke, and a phone pays for
   // every soft disc on top of it.
   breakup: [['metal', 6, 0.9, 8, 10, 0], ['dirt', 6, 0.9, 8, 9, 0], ['spark', 14, 1.1, 11, 11, 0]],
+  // What stays round the film of every other explosion (#359; blast_sizes.js `throws`): the bits, no fire and no soft smoke. A shell on a hull or a wall, an explosive
+  // one, a unit or a building that goes, a shell in the ground; `rubble`: what a Rhino's breaks out of a wall, on top of its burst, at BREACH_SCALE.
+  hit: [['metal', 4, 0.8, 5, 6, 0], ['spark', 9, 0.9, 7, 8, 0]],
+  burst: [['metal', 5, 0.9, 7, 8, 0], ['dirt', 7, 0.8, 6, 8, -0.4], ['spark', 14, 1, 9, 10, 0]],
+  wreck: [['metal', 16, 1.1, 9, 14, 0], ['dirt', 12, 1, 8, 10, -0.4], ['spark', 28, 1.1, 12, 14, 0], ['dust', 5, 1.6, 11, 0.6, -0.6]],
+  soil: [['dirt', 18, 0.9, 5, 12, 0], ['dust', 3, 1.2, 8, 0.5, 0.2]],
+  rubble: [['dirt', 16, 1.1, 6, 8, 0.2], ['metal', 6, 1, 6, 7, 0], ['dust', 4, 1.4, 8, 0.6, -0.6]],
   havoc: [['metal', 16, 1.1, 21, 15, 0.2], ['dirt', 20, 1.2, 20, 14, 0], ['earth', 10, 1.5, 9, 10, -0.4], ['spark', 48, 1.3, 26, 17, 0.4], ['dust', 10, 1.8, 15, 0.6, -0.8]],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
   // A Mantis rocket meets a shell in the air (issue #246): a hit bursts both (a flash, a fireball, fragments falling, a black puff that hangs);

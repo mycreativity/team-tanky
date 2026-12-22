@@ -51,7 +51,7 @@
 //   for the frame rate line and the adaptive resolution), for SETTLE_S after the last message
 //   otherwise (the tanks come to rest where the server left them), and while the combat
 //   view's smoke lives.
-// - Combat view (createCombatView(stage, level, {terrain, wear, kindOf}), as the sandbox's):
+// - Combat view (createCombatView(stage, level, {terrain, wear, kindOf: undefined for a shooter it does not know}), as the sandbox's):
 //   every frame onEvents(the due events, 'crater' ones included: it stamps them into the wear
 //   map), update(shells, t, undefined, camera) with t the render time in match seconds (what a
 //   shell's t0 counts in), no shells once there is a result.
@@ -168,8 +168,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => structures, preset });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
-  const kindOf = (id) => kinds.get(id) ?? 'light';
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset, partsOf: tanks.wreckParts });
+  const knownKind = (id) => kinds.get(id), kindOf = (id) => knownKind(id) ?? 'light';
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf: knownKind, preset, partsOf: tanks.wreckParts });
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   stage.scene.add(combat.group);

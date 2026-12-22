@@ -1218,8 +1218,8 @@ async function main() {
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
   }
-  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled now behind the loading
-  // screen (nothing is drawn): the hidden effects, the terrain's placement variants, and the lit programs with
+  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled and checked now behind the loading
+  // screen (nothing is seen of it): the hidden effects, the terrain's placement variants, and the lit programs with
   // the movers' shadow on as in a match (the online page has no tanks before its match, so it is off until the first).
   rig.update();
   const mover = stage.mover;
@@ -1230,7 +1230,8 @@ async function main() {
         target: effects ? effects.sceneTarget : null,
         variants: terrain.prewarmVariants,
         roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
-        textures: bases.prewarmTextures(),
+        textures: [...bases.prewarmTextures(), ...(play?.combat?.prewarmTextures ?? [])],
+        once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
         lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
       });
     } catch (err) {
@@ -1378,13 +1379,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   stage.scene.add(tanks.group);
   const spray = createSprayView(level, nav); // reads the mud only, which a match never changes
   stage.scene.add(spray.points);
-  // A shooter's kind for its flash and its gun's sound: the tank with that id (a loop, nothing allocated).
-  const kindOf = (id) => {
+  // A shooter's kind for its flash, its shell and its gun's sound: the tank with that id (a loop, nothing allocated).
+  const knownKind = (id) => {
     for (const t of match.tanks) if (t.id === id) return t.kind;
     for (const s of match.structures ?? []) if (s.id === id) return s.kind; // a turret's shot (story 05)
-    return 'light';
+    return undefined;
   };
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName, partsOf: tanks.wreckParts });
+  const kindOf = (id) => knownKind(id) ?? 'light';
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf: knownKind, preset: presetName, partsOf: tanks.wreckParts });
   stage.scene.add(combat.group);
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
