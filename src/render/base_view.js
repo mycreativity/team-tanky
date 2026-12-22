@@ -102,7 +102,7 @@ export function createBaseView(stage, level, models, opts = {}) {
   const bases = names.map((n) => part(n, 'base')?.geometry);
   if (!bases.every(Boolean)) {
     console.warn('bases: model base_hq is not available; the HQs are not drawn');
-    return { group, beats: [], setLod3Distances() {}, update() {}, onEvents() {}, dress() {}, reset() {}, animating: false, dispose() {} };
+    return { group, beats: [], prewarmRoot: () => null, prewarmTextures: () => [], setLod3Distances() {}, update() {}, onEvents() {}, dress() {}, reset() {}, animating: false, dispose() {} };
   }
   let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // the switches with an lod3 (setLod3Distances); with two levels far is LOD_DISTANCE
   const mask = models.get(HQ_MASK) ?? null;
@@ -223,10 +223,9 @@ export function createBaseView(stage, level, models, opts = {}) {
     stage.invalidateShadow();
   }
 
-  /** The ruin's own model (#255), level on the floor. */
-  function addRuin(b, s) {
-    const material = createTankMaterial(shared, s.side, models.get(ruinMaskName(HQ)) ?? null), bake = bakeAt(level, s.x, s.z), lod = new THREE.LOD(), casters = [];
-    material.userData.own.uBake.value.set(b.y, bake.clear, bake.sun, bake.sky);
+  /** The ruin's own model (#255) for `side`: {lod, material, casters}. */
+  function ruinOf(side) {
+    const material = createTankMaterial(shared, side, models.get(ruinMaskName(HQ)) ?? null), lod = new THREE.LOD(), casters = [];
     ruinParts.forEach((geometry, i) => {
       const m = new THREE.Mesh(geometry, material);
       m.castShadow = shadows;
@@ -234,7 +233,15 @@ export function createBaseView(stage, level, models, opts = {}) {
       casters.push(m);
       lod.addLevel(m, i === 0 ? 0 : names.length === 3 ? lod3Far : LOD_DISTANCE, i === 0 ? 0 : LOD_HYSTERESIS);
     });
-    lod.name = `ruin ${s.side}`;
+    lod.name = `ruin ${side}`;
+    return { lod, material, casters };
+  }
+
+  /** The ruin stands where the HQ stood, level on the floor. */
+  function addRuin(b, s) {
+    b.ruin = ruinOf(s.side);
+    const { lod, material, casters } = b.ruin, bake = bakeAt(level, s.x, s.z);
+    material.userData.own.uBake.value.set(b.y, bake.clear, bake.sun, bake.sky);
     lod.position.set(s.x, b.y, s.z);
     lod.rotation.y = -s.heading;
     lod.updateMatrixWorld(true);
@@ -242,7 +249,6 @@ export function createBaseView(stage, level, models, opts = {}) {
     for (const m of casters) stage.staticCaster(m);
     stage.invalidateShadow();
     b.materials.push(material);
-    b.ruin = { lod, material, casters };
   }
 
   /** The standing HQ no longer casts into the cached sun map, nor its yard into the movers'. */
@@ -352,9 +358,13 @@ export function createBaseView(stage, level, models, opts = {}) {
     for (const h of b.heads) { h.rotation.z = b.pitch; h.position.x = h.userData.trunnion.x - RECOIL * b.recoil * b.recoil * (3 - 2 * b.recoil); } // tips up; the kick eases back
   }
 
-  let moving = false, clock = 0;
+  let moving = false, clock = 0, warm = null;
   const view = {
     group,
+    /** For prewarm.js (#117): a ruin outside the scene. Its shader is made while the page loads, not in the frame in which the first HQ blows up (#355). null without the model. */
+    prewarmRoot() { return ruinHere ? (warm ??= ruinOf(0)).lod : null; },
+    /** ... and the paint mask of that ruin, to go to the graphics card with it. */
+    prewarmTextures() { const mask = ruinHere && models.get(ruinMaskName(HQ)); return mask ? [mask] : []; },
     /** The switches in metres of an HQ model with an lod3 (#238; main.js sets props_layout.js lod3DistancesFor), for every HQ now and later. */
     setLod3Distances(mid, far) {
       lod3Mid = mid; lod3Far = far;
@@ -417,6 +427,7 @@ export function createBaseView(stage, level, models, opts = {}) {
     },
     dispose() {
       view.reset();
+      warm?.material.dispose();
       for (const g of geometries) g.dispose();
       for (const g of panelGeometries) g.dispose();
       litMat.dispose();
