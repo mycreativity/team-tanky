@@ -240,11 +240,14 @@ test('structure view: the paint mask of a ruin goes to the graphics card while i
   assert.deepEqual(up, wanted.slice(0, 1), 'with its first frame');
   for (let k = 0; k < 5; k++) v.frame([plant, works]);
   assert.deepEqual(up, wanted, 'each its own, once; also of one that is still being built');
+  assert.deepEqual(v.view.prewarmTextures().map((t) => t.name), wanted, 'and these go up again after a lost WebGL context (main.js)');
   v.view.onEvents([{ type: 'destroyed', id: plant.id, side: 0, kind: 'plant', x: plant.x, z: plant.z }]);
   for (let k = 0; k < 30; k++) v.frame([{ ...plant, ruin: true, hp: 0 }, works]);
   const ruin = v.view.group.children.filter((o) => o.isLOD && o.visible).flatMap((o) => { const list = []; o.traverse((m) => { if (m.isMesh) list.push(m.material.userData.own?.uMask?.value?.name); }); return list; });
   assert.ok(ruin.includes(wanted[0]), 'the ruin that stands there now wears it');
   assert.deepEqual(up, wanted, 'nothing more while it fell');
+  v.view.reset();
+  assert.deepEqual(v.view.prewarmTextures(), [], 'a new match has none yet');
 });
 
 test('structure view: an HQ extension falls into its own ruin (#295), also a half-built one', async () => {

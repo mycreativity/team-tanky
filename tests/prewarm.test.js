@@ -12,6 +12,7 @@ const { prewarmPrograms } = await import('../src/render/prewarm.js');
 function fakeRenderer({ fails = false } = {}) {
   const log = [], programs = [];
   let target = 'the page';
+  const some = (o) => (o.isInstancedMesh ? o.count : o.geometry.isInstancedBufferGeometry ? o.geometry.instanceCount : 1) > 0; // three.js sends no draw for none
   return {
     log, info: { programs }, shadowMap: { enabled: true, autoUpdate: true, needsUpdate: true }, autoClear: true,
     getRenderTarget: () => target,
@@ -27,7 +28,7 @@ function fakeRenderer({ fails = false } = {}) {
         if (o.layers.test(camera.layers)) {
           if (o.isLOD && o.autoUpdate) o.update(camera);
           if (o.isLight) lights.push(o);
-          if ((o.isMesh || o.isPoints) && (!o.frustumCulled || eye.intersectsObject(o))) drawn.push(o);
+          if ((o.isMesh || o.isPoints) && some(o) && (!o.frustumCulled || eye.intersectsObject(o))) drawn.push(o);
         }
         for (const c of o.children) walk(c);
       };
@@ -93,7 +94,28 @@ test('after that one drawing everything is as it was, also when it fails', () =>
   }
 });
 
+test('what has nothing to show at the moment is drawn too: after a battle no explosion is left, and three.js sends no draw for none', () => {
+  const { scene, camera } = battle(), renderer = fakeRenderer(), quads = box('explosions'), pieces = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 4);
+  quads.geometry = new THREE.InstancedBufferGeometry().copy(quads.geometry); quads.geometry.instanceCount = 0;
+  pieces.name = 'pieces'; pieces.count = 0;
+  const effects = new THREE.Group().add(quads, pieces);
+  scene.add(effects);
+  prewarmPrograms(renderer, scene, camera, { once: [effects] });
+  assert.deepEqual(renderer.log.filter(([w]) => w === 'draw').flatMap(([, drawn]) => drawn.map((o) => o.name)), ['explosions', 'pieces']);
+  assert.deepEqual([quads.geometry.instanceCount, pieces.count], [0, 0], 'and none is left behind');
+});
+
+test('after a lost WebGL context the page makes everything ready once more, when its textures are made again; a page behind the hangar when it takes the renderer back', () => {
+  const page = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), between = (a, b) => { const i = page.indexOf(a); assert.ok(i >= 0, a); return page.slice(i, page.indexOf(b, i)); };
+  const inOrder = (text, ...parts) => parts.reduce((at, part) => { const i = text.indexOf(part, at); assert.ok(i >= 0, `${part}, in its place`); return i + part.length; }, 0);
+  inOrder(between("addEventListener('webglcontextrestored', () => {", '\n  });'), 'terrain.rebuildTextures()', 'play.restoreContext()', 'if (host?.parked) unready = true;', 'else prepare();', 'requestRender()');
+  inOrder(between('\n    enter() {', '\n    },'), 'stage.claim()', 'play.tanks.claim()', 'if (unready) prepare();');
+  inOrder(between('const prepare = () => {', '\n  };'), 'unready = false', 'prewarmPrograms(');
+  assert.ok(/\n  prepare\(\);\n  firstFrameOk = true;/.test(page), 'and behind the loading screen, before the first frame');
+});
+
 test('the page has the explosions, the flying pieces, the smoke, the shells and the ruin of an HQ drawn that way', () => {
   const page = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.ok(/once: \[play\?\.combat\?\.group, bases\.prewarmRoot\(\)\]\.filter\(Boolean\)/.test(page), 'main.js hands them to prewarmPrograms');
+  assert.ok(['bases.prewarmTextures()', 'play?.combat?.prewarmTextures', 'play?.structView?.prewarmTextures()'].every((t) => page.includes(`...(${t}`) || page.includes(`...${t}`)), 'with the textures they need');
 });

@@ -22,6 +22,7 @@
 // Even then something is left for the first drawing of an object: its buffers go up, and the driver makes the pipeline
 // of its program. What a shot, an explosion or the end of an HQ shows (`once`) is therefore drawn one time, by a camera
 // that has all of it behind its back: no pixel changes, so nothing flashes.
+// A lost WebGL context takes all of this from the graphics card, so main.js does it once more when the context is back, also in the middle of a battle (#359).
 
 import * as THREE from 'three';
 
@@ -97,6 +98,8 @@ function drawOnce(renderer, scene, camera, target, roots) {
         if (!o.isMesh && !o.isPoints && !o.isLine) return; // an LOD is not on the layer, so it does not choose: every model of it is drawn
         set(o, 'frustumCulled', false);
         set(o.layers, 'mask', 1 << ALONE);
+        if (o.count === 0) set(o, 'count', 1); // none of it at the moment, as after a battle: three.js would send no draw
+        if (o.geometry.instanceCount === 0) set(o.geometry, 'instanceCount', 1);
       });
     }
     renderer.setRenderTarget(target);

@@ -900,7 +900,11 @@ async function main() {
 
   // A lost WebGL context (tab in the background, memory pressure): three.js stops drawing
   // and, when the context comes back, sets itself up again. The textures are then remade
-  // from the Level's arrays, which are the authority, and the frame is drawn again.
+  // from the Level's arrays, which are the authority, and the frame is drawn again. The
+  // programs are gone too: they are made ready again now (`prepare` below), or the next
+  // explosion would hold its frame for them (#359). Behind the hangar that waits for the
+  // next battle: enter(), under its loading screen (warm()).
+  let unready = false;
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => {
     terrain.rebuildTextures();
@@ -908,6 +912,7 @@ async function main() {
     water.rebuildTextures();
     if (play) play.restoreContext(); // the wear map draws the whole track log again
     stage.invalidateShadow(); // the cached shadow map is gone with the context
+    if (host?.parked) unready = true; else prepare();
     requestRender();
   });
 
@@ -1222,22 +1227,26 @@ async function main() {
   // the movers' shadow on as in a match (the online page has no tanks before its match, so it is off until the first).
   rig.update();
   const mover = stage.mover;
-  let prewarm = null;
-  if (params.get('prewarm') !== 'off') {
-    try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
-      prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
-        target: effects ? effects.sceneTarget : null,
-        variants: terrain.prewarmVariants,
-        roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
-        textures: [...bases.prewarmTextures(), ...(play?.combat?.prewarmTextures ?? [])],
-        once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
-        lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
-      });
-    } catch (err) {
-      console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+  let prewarm = null; // the last one: {ms, programs}
+  const prepare = () => {
+    unready = false;
+    if (params.get('prewarm') !== 'off') {
+      try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
+        prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
+          target: effects ? effects.sceneTarget : null,
+          variants: terrain.prewarmVariants,
+          roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
+          textures: [...bases.prewarmTextures(), ...(play?.structView?.prewarmTextures() ?? []), ...(play?.combat?.prewarmTextures ?? [])],
+          once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
+          lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
+        });
+      } catch (err) {
+        console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+      }
     }
-  }
-  if (debug) window.tanky.prewarm = prewarm; // {ms, programs}
+    if (debug) window.tanky.prewarm = prewarm;
+  };
+  prepare();
   firstFrameOk = true;
   requestRender();
   return host && {
@@ -1248,6 +1257,7 @@ async function main() {
       stage.renderer.setPixelRatio(resolution.ratio);
       lastFrameAt = chainAt = 0;
       onResize();
+      if (unready) prepare(); // the context was lost behind the hangar
       back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
     /** One frame while parked, under the journey's J07 (#279): textures go up and programs link before the countdown, not in the first frame. */

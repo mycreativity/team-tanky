@@ -452,6 +452,9 @@ test('what the first shot and the first explosion need is there from the start, 
   assert.ok(pieces.count > 0 && pieces.instanceColor && pieces.instanceMatrix.array.every((v, i) => v === (i % 16 === 15 ? 1 : 0)), 'every piece, with a colour of its own: another shader without');
   assert.ok(none(of('combat smoke').geometry.attributes.aParams) && none(of('combat glow').geometry.attributes.aParams) && none(of('shells').geometry.attributes.aEnd));
   assert.deepEqual(s.view.prewarmTextures, [material.uniforms.uGrain.value], 'and the noise in the films goes to the graphics card');
+  const texture = new THREE.Texture();
+  s.view.setFilm({ texture, meta: SHEET });
+  assert.deepEqual(s.view.prewarmTextures, [material.uniforms.uGrain.value, texture], 'the films too once they are here: after a lost WebGL context they are gone from the card');
 });
 
 test('a gun that fires fast does not pile up clouds: the same spot burns once', () => {
