@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { isTreeKind, sampleHeight } from '../src/world/level.js';
+import { isTreeKind, propColliders, sampleHeight } from '../src/world/level.js';
 import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { baseOf, createMatch } from '../src/sim/match.js';
@@ -22,6 +22,9 @@ const PAD = { x: 20, z: 15 }; // half the flat room round each HQ the extensions
 const WAYS = { west: [43, 67], village: [90, 120], east: [143, 167] }; // where each way crosses the bed: x from, to
 const TWIN_WAY = { west: 'east', village: 'village', east: 'west' }; // the way that is its half-turned twin
 const FLANK_AT_MOST = 1.2; // a way round the village takes at most this many times the village road's time
+const BETWEEN_WALLS = [12, 16]; // metres from house to house: a fight of three or four tanks fits, and the houses still make one village
+const ROAD_FREE = 10; // metres the village road is free from wall to wall at least: two heavies pass each other
+const LOOSE = ['rubble_', 'scrap_', 'bush_']; // the village's loose things: they block nothing and give no cover, so they need no twin
 
 const level = await loadLevelFromDisk(ROOT, NAME), nav = buildNavGrid(level);
 const bases = [0, 1].map((s) => baseOf(level, s));
@@ -29,8 +32,18 @@ const home = regionAt(nav, bases[0].x, bases[0].z);
 const blocking = level.props.filter((p) => p.blocks);
 const twin = (p) => ({ x: 2 * CENTRE.x - p.x, z: 2 * CENTRE.z - p.z });
 const river = (x) => CENTRE.z + 9 * Math.sin((2 * Math.PI * (x - CENTRE.x)) / 140); // the bed's middle line (build.py river_z)
+const houses = blocking.filter((p) => p.kind.startsWith('house_'));
 const time = (a, b, n = nav) => findNavPath(n, a, b)?.cost ?? Infinity;
+const village = metres(findNavPath(nav, bases[0], bases[1]).points).filter((p) => Math.abs(p.z - CENTRE.z) < 40); // the way from HQ to HQ through the village
 const off = (a, b) => Math.abs(a - b) / Math.min(a, b);
+
+/** The points of a route a metre apart. */
+function metres(points) {
+  return points.slice(1).flatMap((b, i) => {
+    const a = points[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
+    return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n }));
+  });
+}
 
 test('valley_03: the level folder: valley_02\'s frame, 210 x 252 m, seen from behind the HQs, its own zoom, no scrap', () => {
   assert.equal(level.name, NAME);
@@ -168,24 +181,60 @@ test('valley_03: green against desert: grass in the south half, none in the nort
   assert.ok(share.north.sand > 0.35 && share.south.sand < 0.1, `sand: ${share.north.sand} and ${share.south.sand}`);
 });
 
-test('valley_03: clear: six houses, few trees in groups, nothing small, open ground on both flanks', () => {
-  const houses = blocking.filter((p) => p.kind.startsWith('house_')), trees = blocking.filter((p) => isTreeKind(p.kind));
+test('valley_03: a village: four houses on either bank round the village road, each 12 to 16 m from the wall of the next', () => {
+  const gap = (a, b) => Math.min(...propColliders(a).flatMap((c) => propColliders(b).map((d) => Math.hypot(c.x - d.x, c.z - d.z) - c.r - d.r)));
+  assert.equal(houses.length, 8);
+  for (const bank of [houses.filter((p) => p.z > river(p.x)), houses.filter((p) => p.z < river(p.x))]) {
+    assert.equal(bank.length, 4);
+    for (const p of bank) {
+      const near = Math.min(...bank.filter((q) => q !== p).map((q) => gap(p, q)));
+      console.log(`# ${p.kind} (${p.x}, ${p.z}): ${near.toFixed(1)} m to the next house`);
+      assert.ok(near >= BETWEEN_WALLS[0] && near <= BETWEEN_WALLS[1], `${p.kind} at (${p.x}, ${p.z}): ${near.toFixed(1)} m to the next house`);
+    }
+    const x = bank.map((p) => p.x), road = river(105) + (bank[0].z > river(bank[0].x) ? 24 : -24); // both sides of the road where it passes them
+    const at = village.filter((p) => Math.abs(p.z - road) < 2);
+    assert.ok(at.length > 0 && at.every((p) => Math.min(...x) < p.x - 8 && Math.max(...x) > p.x + 8), 'the road runs between the houses');
+  }
+});
+
+test('valley_03: the village road is at least 10 m free from wall to wall everywhere', () => {
+  const circles = blocking.flatMap(propColliders);
+  // How far a straight line from (x, z) runs free, to 40 m.
+  const free = (x, z, dx, dz) => circles.reduce((t, c) => {
+    const along = (c.x - x) * dx + (c.z - z) * dz, beside = (c.x - x) ** 2 + (c.z - z) ** 2 - along ** 2;
+    return along > 0 && beside < c.r ** 2 ? Math.min(t, along - Math.sqrt(c.r ** 2 - beside)) : t;
+  }, 40);
+  let least = { width: Infinity };
+  for (const { x, z } of village) for (let a = 0; a < Math.PI; a += Math.PI / 60) { // the narrowest line across through each metre of it
+    const width = free(x, z, Math.cos(a), Math.sin(a)) + free(x, z, -Math.cos(a), -Math.sin(a));
+    if (width < least.width) least = { width, x, z };
+  }
+  console.log(`# the village road is ${least.width.toFixed(1)} m free at its narrowest, at (${least.x.toFixed(0)}, ${least.z.toFixed(0)})`);
+  assert.ok(least.width >= ROAD_FREE, `${least.width.toFixed(1)} m at (${least.x.toFixed(0)}, ${least.z.toFixed(0)})`);
+});
+
+test('valley_03: clear: few trees in groups, a few loose things in the village only, open ground on both flanks', () => {
+  const trees = blocking.filter((p) => isTreeKind(p.kind)), loose = level.props.filter((p) => !p.blocks);
   console.log(`# ${houses.length} houses, ${trees.length} trees, ${blocking.length} blocking props, ${level.props.length} props in all`);
-  assert.equal(houses.length, 6);
   assert.ok(trees.length <= 16, `${trees.length} trees`);
   assert.ok(blocking.length <= 24, `${blocking.length} blocking props`);
-  assert.equal(level.props.length, blocking.length, 'no loose small props');
-  for (const p of trees) assert.ok(trees.filter((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 14).length >= 2, `the tree at (${p.x}, ${p.z}) stands in a group`);
+  assert.ok(loose.length <= 8, `${loose.length} loose props`);
+  for (const p of loose) {
+    assert.ok(LOOSE.some((k) => p.kind.startsWith(k)), `${p.kind} at (${p.x}, ${p.z})`);
+    assert.ok(houses.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 16), `${p.kind} at (${p.x}, ${p.z}) lies away from the houses`);
+  }
+  for (const p of trees) assert.ok(trees.filter((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 14).length <= 2, `the tree at (${p.x}, ${p.z}) stands in a wood`);
   // Room for targets later (the issue): 30 x 20 m free beside each ford.
   for (const at of [{ x: 27, z: 121 }, twin({ x: 27, z: 121 })]) {
     for (let x = at.x - 15; x <= at.x + 15; x += 1) for (let z = at.z - 10; z <= at.z + 10; z += 1) assert.ok(speedAt(nav, x, z) > 0, `(${x}, ${z}) on the flank is not free`);
   }
 });
 
-test('valley_03: light on a phone: few kinds of props, each with a middle and a far model', () => {
-  const kinds = [...new Set(level.props.map((p) => p.kind))];
-  assert.ok(kinds.length <= 6, kinds.join(', '));
-  for (const kind of kinds) for (const lod of ['', '_mid', '_far']) assert.ok(fs.existsSync(`${ROOT}assets/models/${kind}${lod}.glb`), `${kind}${lod}.glb`);
+test('valley_03: light on a phone: few kinds of props, each one that blocks with a middle and a far model', () => {
+  const kinds = new Set(level.props.map((p) => p.kind)), big = new Set(blocking.map((p) => p.kind));
+  console.log(`# ${kinds.size} kinds: ${[...kinds].join(', ')}`);
+  assert.ok(kinds.size <= 9 && big.size <= 6, `${big.size} kinds that block, ${kinds.size} in all`);
+  for (const kind of big) for (const lod of ['', '_mid', '_far']) assert.ok(fs.existsSync(`${ROOT}assets/models/${kind}${lod}.glb`), `${kind}${lod}.glb`);
 });
 
 test('valley_03: the HQ stands on its base point, facing the enemy, its snapped footprint a half-turned twin of the other one, and may be placed there', () => {
