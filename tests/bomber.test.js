@@ -16,6 +16,7 @@ import { eventVisibleTo, maskEvent, visibleTo } from '../src/sim/vision.js';
 import { fellableIds } from '../src/sim/trees.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
+import { isMoneyPath } from '../src/sim/rules_limits.js';
 import { hitDrone } from '../src/sim/uav.js';
 import { ROUTE_KNOTS, checkLaunch, clampBend, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
 
@@ -330,6 +331,33 @@ test('a Hare hits it once a burst, a Gecko once a beam and two may share it, a M
   assert.equal(none.hits, 0);
 });
 
+test('a beam that goes up at the drone passes over a unit that stands in the line below it (#373)', () => {
+  const { m, foes, add } = setup({ enemy: [['laser', 45, 20]] });
+  eye(add, 90, 30);
+  orderLaunch(m, 0, { x: X + 90, z: Z });
+  until(m, () => m.drones[0] && foes[0].beam);
+  const d = m.drones[0], g = foes[0];
+  assert.equal(g.beam.target, d.id);
+  const block = add(0)(['airdefence', (g.x + d.x) / 2 - X, (g.z + d.z) / 2 - Z]);
+  run(m, 0.5);
+  assert.equal(g.beam.target, d.id);
+  assert.equal(block.hp, RULES.airdefence.hp);
+});
+
+test('a second Mantis rocket goes when the first misses, and none more than it needs while they fly', () => {
+  const { m, foes, add } = setup({ enemy: [['airdefence', 60, 30]] });
+  Object.assign(foes[0], { deploy: 2, unfold: 1, rockets: 4 });
+  eye(add, 90, 30);
+  m.rng = () => 0.999; // every rocket misses
+  orderLaunch(m, 0, { x: X + 90, z: Z });
+  const ev = [];
+  let most = 0;
+  until(m, () => { most = Math.max(most, m.drones[0]?.inbound ?? 0); return m.time > 1 && !m.drones.length; }, 12, ev);
+  assert.ok(ev.filter((e) => e.type === 'intercept').length >= 3);
+  assert.ok(most <= Math.ceil(B.hits / B.mantisHits), String(most));
+  assert.equal(ev.some((e) => e.type === 'droneHit'), false);
+});
+
 test('the enemy is shown it where it sees the ground, always in its last 6 s, never by that warning in its first 20 m', () => {
   const { m, add } = setup();
   eye(add, 90, 30);
@@ -448,6 +476,11 @@ test('the match sleeps with a Condor whose rail is up, and is awake while anythi
   run(m, 9);
   assert.equal(matchBusy(m), false, 'no HQ: it stays');
   assert.equal(c.deploy, 0);
+});
+
+test('the price of a drone is a money path of the published rules', () => {
+  assert.equal(isMoneyPath('bomber.droneCost'), true);
+  assert.equal(isMoneyPath('bomber.bombDamage'), false);
 });
 
 test('deterministic', () => {
