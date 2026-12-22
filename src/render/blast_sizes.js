@@ -47,12 +47,13 @@ export function sizeOf(kind) {
 const EXPLOSIVE = new Set(['he', 'howitzer', 'missile', 'drone']), EXPLOSIVE_FROM = 2; // metres of splash (rules.js): a Bison's reaches 1.5
 /**
  * The size of a hit by a shell of a unit or building of `kind`, whose splash reaches `blast` metres: 'hit', 'burst', or null for a bullet, which only strikes
- * sparks. A Rhino's shell breaks a wall open, on armour it is a plain one. Any other that reaches EXPLOSIVE_FROM metres bursts, whatever the page thinks its
- * shooter is: of one out of sight it does not know the kind.
+ * sparks. A Rhino's shell breaks a wall open, on armour it is a plain one. Of a shooter out of sight the page does not know the kind (any name that has no
+ * weapon, ''): its shell bursts when it says that it reaches EXPLOSIVE_FROM metres, else it may be a bullet and strikes sparks too.
  */
 export function hitSize(kind, blast = 0, onBuilding = false) {
   const weapon = weaponOf(kind);
   if (weapon === 'mg') return null;
   if (weapon === 'demo') return onBuilding ? 'burst' : 'hit';
-  return EXPLOSIVE.has(weapon) || blast >= EXPLOSIVE_FROM ? 'burst' : 'hit';
+  if (EXPLOSIVE.has(weapon) || blast >= EXPLOSIVE_FROM) return 'burst';
+  return weapon ? 'hit' : null;
 }

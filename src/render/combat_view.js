@@ -249,8 +249,8 @@ void main() {
  * @param {{terrain?: object, wear?: object, kindOf?: (id: number) => string, preset?: string, fxScale?: number}} [opts]
  *   wear: the wear map craters go into;
  *   partsOf: (kind) => {hull, top, turretAt} the unit model's geometries (tank_view.js wreckParts) for the wreckage of a destroyed unit (#296; none: no pieces);
- *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
- *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
+ *   kindOf: a shooter's kind, for its flash and for what its shell does where it lands; undefined for one the page does not know (out of sight): then the flash
+ *   is a 'light' one's, and its shell strikes by what it says itself (blast_sizes.js hitSize); preset: the quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
  * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
  *   blast(beat), setFilm(sheet), reset(), readonly active: boolean, readonly filming: boolean}}
@@ -263,7 +263,7 @@ export function createCombatView(stage, level, opts = {}) {
   // The GPU's widest point (ALIASED_POINT_SIZE_RANGE; some phones allow less than 511 px).
   const gl = stage.renderer.getContext?.();
   const gpuMaxPx = (gl && gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)?.[1]) || 64;
-  const kindOf = opts.kindOf ?? (() => 'light');
+  const knownKind = opts.kindOf ?? (() => undefined), kindOf = (id) => knownKind(id) ?? 'light';
   const wear = opts.wear ?? null;
   const wreckage = createWreckageView({ // the pieces of the destroyed (#296), with embers and smoke on them for their first seconds
     partsOf: opts.partsOf ?? (() => null), groundAt: (x, z) => sampleHeight(level, x, z),
@@ -414,7 +414,8 @@ export function createCombatView(stage, level, opts = {}) {
   const bigShells = new Map(); // shell id -> 'howitzer' | 'breaker' | false (#179, #180): from shells in flight and shot events; their hits and misses carry no kind
   const firedBy = new Map(); // shell id -> the kind that fired it (#359: how big its burst is)
   const markBig = (id, shooter) => {
-    const kind = kindOf(shooter), shot = shotOf(kind);
+    const kind = knownKind(shooter), shot = shotOf(kind);
+    if (kind === undefined) return; // asked again the next frame: a unit that comes out of the dark shooting is in the page's list a moment later
     bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
     firedBy.set(id, kind);
     for (const m of [bigShells, firedBy]) if (m.size > 256) m.delete(m.keys().next().value);

@@ -1377,13 +1377,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   stage.scene.add(tanks.group);
   const spray = createSprayView(level, nav); // reads the mud only, which a match never changes
   stage.scene.add(spray.points);
-  // A shooter's kind for its flash and its gun's sound: the tank with that id (a loop, nothing allocated).
-  const kindOf = (id) => {
+  // A shooter's kind for its flash, its shell and its gun's sound: the tank with that id (a loop, nothing allocated).
+  const knownKind = (id) => {
     for (const t of match.tanks) if (t.id === id) return t.kind;
     for (const s of match.structures ?? []) if (s.id === id) return s.kind; // a turret's shot (story 05)
-    return 'light';
+    return undefined;
   };
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName, partsOf: tanks.wreckParts });
+  const kindOf = (id) => knownKind(id) ?? 'light';
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf: knownKind, preset: presetName, partsOf: tanks.wreckParts });
   stage.scene.add(combat.group);
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
