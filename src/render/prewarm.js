@@ -16,8 +16,13 @@
 // - the shadow pass's own depth programs for casters without a depth material of their own (three's shared depth
 //   material, one program per side setting): compiled from materials of the same settings, kept alive here so the
 //   programs are not released, under a plain render target as the shadow map is.
-// Nothing is drawn, so nothing flashes. compile() only builds the programs; with KHR_parallel_shader_compile the
-// driver links them in the background and three.js checks them at first use.
+// compile() only asks for the programs: the driver links them in the background (KHR_parallel_shader_compile), and
+// three.js checks each at its first use, which holds that frame until the driver has answered (10 to 15 ms on a
+// laptop, #359). So when all are asked for, each is checked here, also those that no frame has used yet.
+// Even then something is left for the first drawing of an object: its buffers go up, and the driver makes the pipeline
+// of its program. What a shot, an explosion or the end of an HQ shows (`once`) is therefore drawn one time, by a camera
+// that has all of it behind its back: no pixel changes, so nothing flashes.
+// A lost WebGL context takes all of this from the graphics card, so main.js does it once more when the context is back, also in the middle of a battle (#359).
 
 import * as THREE from 'three';
 
@@ -25,13 +30,14 @@ const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE
 const keep = []; // depth materials whose programs the shadow pass shares; never disposed
 
 /**
- * Compiles the programs (header). `target`: the render target the scene is drawn into (null: the canvas);
+ * Makes the programs ready (header). `target`: the render target the scene is drawn into (null: the canvas);
  * `variants`: [{root, on(), off()}], each compiled with `on` applied; `roots`: objects outside the scene (stand-ins
  * for what is made later, tank_view.js prewarmRoot) compiled with the scene's lights; `lightStates`: [{apply(), restore()}],
- * further light states the whole scene is compiled under; `textures`: those that go to the graphics card now instead of at
- * first use. Returns {ms, programs} (the time it took and the renderer's program count after).
+ * further light states the whole scene is compiled under, the last one that of a battle; `textures`: those that go to the
+ * graphics card now instead of at first use; `once`: objects in the scene or outside it that are drawn one time, hidden
+ * parts too. Returns {ms, programs} (the time it took and the renderer's program count after).
  */
-export function prewarmPrograms(renderer, scene, camera, { target = null, variants = [], roots = [], lightStates = [], textures = [] } = {}) {
+export function prewarmPrograms(renderer, scene, camera, { target = null, variants = [], roots = [], lightStates = [], textures = [], once = [] } = {}) {
   const t0 = performance.now();
   const previous = renderer.getRenderTarget();
   const depthTarget = new THREE.WebGLRenderTarget(1, 1);
@@ -60,7 +66,48 @@ export function prewarmPrograms(renderer, scene, camera, { target = null, varian
     depthTarget.dispose();
   }
   for (const t of textures) renderer.initTexture(t);
+  for (const p of renderer.info.programs ?? []) p.getUniforms(); // three.js: checks the program if nothing has yet
+  if (once.length) {
+    const battle = lightStates.at(-1);
+    battle?.apply();
+    try { drawOnce(renderer, scene, camera, target, once); } finally { battle?.restore(); }
+  }
   return { ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
+}
+
+const ALONE = 31; // the layer on which nothing stands but what drawOnce draws
+
+/** Draws `roots` and nothing else into `target`, under the scene's lights, with all of it behind the camera (header). */
+function drawOnce(renderer, scene, camera, target, roots) {
+  const undo = [], set = (o, key, value) => { const was = o[key]; undo.push(() => { o[key] = was; }); o[key] = value; };
+  const eye = camera.clone();
+  eye.layers.set(ALONE);
+  eye.position.set(0, 1e5, 0);
+  eye.rotation.set(Math.PI / 2, 0, 0); // it looks up
+  set(renderer, 'autoClear', false);
+  set(renderer.shadowMap, 'autoUpdate', false); // the cached shadow maps (stage.js) are drawn by the first frame, as always
+  set(renderer.shadowMap, 'needsUpdate', false);
+  set(scene, 'onBeforeRender', () => {}); // no frame of the page
+  const previous = renderer.getRenderTarget();
+  try {
+    scene.traverse((o) => { if (o.isLight) set(o.layers, 'mask', o.layers.mask | 1 << ALONE); }); // without its lights the scene has other programs
+    for (const root of roots) {
+      if (!root.parent) { scene.add(root); undo.push(() => scene.remove(root)); }
+      root.traverse((o) => {
+        set(o, 'visible', true);
+        if (!o.isMesh && !o.isPoints && !o.isLine) return; // an LOD is not on the layer, so it does not choose: every model of it is drawn
+        set(o, 'frustumCulled', false);
+        set(o.layers, 'mask', 1 << ALONE);
+        if (o.count === 0) set(o, 'count', 1); // none of it at the moment, as after a battle: three.js would send no draw
+        if (o.geometry.instanceCount === 0) set(o.geometry, 'instanceCount', 1);
+      });
+    }
+    renderer.setRenderTarget(target);
+    renderer.render(scene, eye);
+  } finally {
+    renderer.setRenderTarget(previous);
+    while (undo.length) undo.pop()();
+  }
 }
 
 /** A group of stand-ins for the shadow pass: per (mesh type, depth side) of the casters without a customDepthMaterial. */

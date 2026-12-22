@@ -4,9 +4,8 @@
 //     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
 //     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (10:00),
 //     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.structure.hq.hp full; update's `hq` is
-//     [hp0, hp1] from hqLeftInto; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
-//     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "What is left of your base" / "What
-//     is left of the enemy base"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
+//     [hp0, hp1] from hqLeftInto; each fill hugs its side's end and shrinks towards it): the health of the whole base, a hit on a hall of the HQ too
+//     (issue #385). Then the plate runs on under the money
 //     (ui/buy_panel.js #money), which keeps its own module and is pinned by CSS over the plate's reserved right end (the menu
 //     button, #menu-button, is its own dock at the top left), so this element's box (an edge-marker keep-out) never changes width.
 //   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
@@ -31,7 +30,6 @@
 // is made only by createMatchHud.
 
 import { RULES } from '../sim/rules.js';
-import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { SIDE_COLOR } from './sides.js';
 import { createForceCount } from './force_count.js';
 import { createMoments, openingText, endStats, TEXTS } from './moments.js';
@@ -87,23 +85,6 @@ export function hqLeftInto(out, structures) {
     if (s.kind !== 'hq') continue;
     if (!s.ruin) out[s.side] = s.hp;
     else if (out[s.side] === null) out[s.side] = 0;
-  }
-  return out;
-}
-
-/**
- * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (none since #294: only the HQ is vital) in
- * `structures` for each side whose HQ is down (0 in `hq`, from hqLeftInto), else null (the meter shows the HQ). Returns `out`; allocates nothing.
- */
-export function workshopLeftInto(out, hq, structures) {
-  for (let side = 0; side < 2; side++) {
-    out[side] = null;
-    if (hq?.[side] !== 0) continue;
-    for (const s of structures ?? []) {
-      if (s.side !== side || s.ruin || !STRUCTURES[s.kind]?.vital) continue;
-      const share = Math.max(0, Math.min(1, s.hp / (structureMaxHp(s) || 1)));
-      if (out[side] === null || share > out[side]) out[side] = share;
-    }
   }
   return out;
 }
@@ -250,16 +231,13 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
     get moments() { return model.state; },
     /** Test hook (?debug, tanky.moments.alert): an attack alert for a building at world (x, z), as if it was hit out of view now. */
     alert(x, z, { hq = true, name = null } = {}) { this.update({ time: lastTime, side: lastSide, attacks: [{ id: 1e9, hq, name, x, z }] }); },
-    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, ws = null, players = null } = {}) {
+    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, players = null } = {}) {
       if (units) force.update(units, side);
       const who = playerLabels(players, side); // issue #109: names and avatars online, "You" / "Enemy" in the sandbox
       set('playerYou', `${who.you.name}|${who.you.avatar}`, () => showPlayer(labelYou, faceYou, $(table, '.stats-you'), who.you));
       set('playerEnemy', `${who.enemy.name}|${who.enemy.avatar}`, () => showPlayer(labelEnemy, faceEnemy, $(table, '.stats-enemy'), who.enemy));
       const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
-      const wYou = ws?.[mine] ?? null, wEnemy = ws?.[1 - mine] ?? null; // story 11: the Workshop left once the HQ fell
-      const pYou = wYou !== null ? Math.round(100 * wYou) : hqPercent(hq?.[mine]), pEnemy = wEnemy !== null ? Math.round(100 * wEnemy) : hqPercent(hq?.[1 - mine]);
-      set('wsYou', wYou !== null, (v) => { meterYou.classList.toggle('hq-ws', v); meterYou.setAttribute('aria-label', v ? 'What is left of your base' : 'Your base'); });
-      set('wsEnemy', wEnemy !== null, (v) => { meterEnemy.classList.toggle('hq-ws', v); meterEnemy.setAttribute('aria-label', v ? 'What is left of the enemy base' : 'Enemy base'); });
+      const pYou = hqPercent(hq?.[mine]), pEnemy = hqPercent(hq?.[1 - mine]);
       set('hqYou', pYou, (v) => { fillYou.style.transform = `scaleX(${v / 100})`; meterYou.setAttribute('aria-valuenow', v); meterYou.classList.toggle('hq-low', v <= 25); });
       set('hqEnemy', pEnemy, (v) => { fillEnemy.style.transform = `scaleX(${v / 100})`; meterEnemy.setAttribute('aria-valuenow', v); meterEnemy.classList.toggle('hq-low', v <= 25); });
       const left = timeLeft(time);

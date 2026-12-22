@@ -7,7 +7,7 @@
 import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { ARMOURS, KINDS, UNIT_KINDS, weaponOf } from '../sim/kinds.js';
-import { STRUCTURES } from '../sim/structures.js';
+import { STRUCTURES, isExtension } from '../sim/structures.js';
 import { UNIT_NAMES, structureName } from './names.js';
 
 export const LONG_MS = 450;
@@ -29,9 +29,9 @@ export const ROLE = {
   bomber: `Drone truck with one large winged drone, used once. Tap its button at the right edge, then a place you see ${RULES.bomber.reachMin} to ${RULES.bomber.reachMax} m from the truck, then [Launch]: it flies there and destroys what stands together, your own units too. A driving unit gets out of the way in time. Drag the line to bend its route round air defence. Hares, Geckos and the Mantis shoot it down, and it explodes where it falls. The truck stays where it is; tap the grey button for a new drone: ${formatPrice(RULES.bomber.droneCost)}, aboard in ${RULES.bomber.loadTime} s, also while it drives. A loaded truck that is destroyed explodes as well. At most ${KINDS.bomber.max} a side.`,
 };
 export const STRUCTURE_ROLE = {
-  hq: `Your main building, standing from the start: it gives ${RULES.power.hq} power and has a rocket launcher. Tap it to place buildings. It is never rebuilt: lose it and you lose the match.`,
-  extWheeled: `A small annex on your HQ's left that builds the wheeled units: Hare, Jackal, Beetle, Scorpion, Mantis, Kestrel and Condor. Bought from the HQ menu; uses ${RULES.power.use} power.`,
-  extTracked: `A small annex on your HQ's right that builds the tracked units: Gecko, Lynx, Viper, Bison, Heron and Rhino. Bought from the HQ menu; uses ${RULES.power.use} power.`,
+  hq: `Your main building, standing from the start: it gives ${RULES.power.hq} power and has a rocket launcher. Tap it to place buildings. Its extensions are part of it: one health, and they fall with it. It is never rebuilt: lose it and you lose the match.`,
+  extWheeled: `A small annex on your HQ's left that builds the wheeled units: Hare, Jackal, Beetle, Scorpion, Mantis, Kestrel and Condor. Bought from the HQ menu; uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
+  extTracked: `A small annex on your HQ's right that builds the tracked units: Gecko, Lynx, Viper, Bison, Heron and Rhino. Bought from the HQ menu; uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
   plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, the building finished last stops first. Place it within ${RULES.build.hqRadius} m of your HQ, not ahead of it.`,
   gunTurret: `Gun turret: guards the ground around it. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
   rocketTurret: `Rocket turret: long range, hits groups. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
@@ -89,6 +89,7 @@ export function helpText(key, table = RULES.damageTable) {
   if (type === 'structure' && STRUCTURES[id]) {
     const r = RULES.structure?.[id] ?? {}, gun = r.range ? `, range ${r.range} m, damage ${r.damage}` : '';
     const role = typeof STRUCTURE_ROLE[id] === 'function' ? STRUCTURE_ROLE[id]() : STRUCTURE_ROLE[id] ?? '';
+    if (isExtension(id)) return `${structureName(id)}. ${role} Cost ${formatPrice(r.cost)}, builds in ${r.buildTime} s.`; // no health of its own: the HQ's (#385)
     const made = id === 'hq' ? `Hp ${r.hp}${gun}` : `Cost ${formatPrice(r.cost)}, hp ${r.hp}${gun}, builds in ${r.buildTime} s`; // the HQ is nobody's to buy (#294)
     return `${structureName(id)}. ${role} ${made}.${tail(counterText(id, table))} One that falls stays as a ruin that nobody can clear or build on.`;
   }

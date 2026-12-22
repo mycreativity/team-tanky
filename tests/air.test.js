@@ -11,7 +11,10 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderAttack, orderBuild, orderBuy, orderBuyAir, orderHome, orderMove, stepMatch } from '../src/sim/match.js';
-import { damageStructure } from '../src/sim/structures.js';
+import { damageStructure, structureMaxHp } from '../src/sim/structures.js';
+import { hqGap } from '../src/sim/hq.js';
+import { beside } from './helpers/hq.js';
+import { giveExtension } from './helpers/workshop.js';
 import { blast } from '../src/sim/combat.js';
 import { airCount, airborne, canHitAir, padOf, timeTo } from '../src/sim/air.js';
 import { placeNear, setupTrial, unitAt } from '../src/sim/air_trial.js';
@@ -202,6 +205,20 @@ test('who hits it: no mortar, Scorpion or splash in the air; guns and the Hornet
   const hits = ev.filter((e) => e.type === 'shot' && e.id === jackal.id);
   assert.ok(hits.length > 0, 'the Jackal fires at it');
   assert.ok(hits.every((e) => e.to.y > 5 || e.to.y < heli.y), 'aimed at its height (or a miss on the ground)');
+});
+
+test('at a base it stands off from the nearest part: over the flank from the hall there, not from the HQ behind it (#385)', () => {
+  const { m, heli, hq: [, hq] } = scene(), hall = giveExtension(m, 1, { kind: 'extTracked' }), at = beside(hq, 0, 90);
+  m.structures = m.structures.filter((s) => s === hq || s === hall || s.side === 0); // nothing else that shoots at it
+  Object.assign(heli, { x: at.x, z: at.z, prevX: at.x, prevZ: at.z, mode: 'air', hp: 1e6 });
+  heli.y = heli.prevY = sampleHeight(level, at.x, at.z) + RULES.dragonfly.flyHeight;
+  hq.seen[0] = hall.seen[0] = true;
+  assert.ok(orderAttack(m, 0, [heli.id], hall.id).ok);
+  const hits = until(m, () => hq.hp < structureMaxHp(hq) - 1, 20).filter((e) => e.type === 'hit');
+  steps(m, 6); // it fires on its way in: measure where it comes to a stand
+  const off = hqGap(hall, heli.x, heli.z), R = RULES.dragonfly;
+  assert.ok(off <= R.range && off > R.range * R.hoverShare - 2, `${off.toFixed(1)} m from the hall: its range is ${R.range}, it hovers at ${R.range * R.hoverShare}`);
+  assert.ok(hits.every((e) => e.id === hq.id && hqGap(hall, e.x, e.z) < 1), 'its rockets strike the hall and the HQ loses the health');
 });
 
 test('two helicopters keep clear of each other', () => {

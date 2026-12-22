@@ -8,7 +8,8 @@
 //   ghosts      the enemy units last seen and not seen now, frozen copies ({..., memory: true}). One goes
 //               when its spot is seen and it is not (vision.js visibleTo).
 //   structures  the enemy buildings last seen (a copy each, `memory` true while not seen now): state frozen
-//               (built, hp, ruin, turret). Seen = centre or a corner (structures.js footprintSeen); one the side is
+//               (built, hp, ruin, turret). Seen = centre or a corner (structures.js footprintSeen; an HQ also by any of its halls, issue #385:
+//               the health of the base is seen on every part of it); one the side is
 //               shown without seeing it (what is left once its HQ fell: structures.js `seen`) is added as it stands then.
 //   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed since settle()
 //               that were made in the fog, as 'crater' / 'soot' events (the visible ones came as their own events).
@@ -103,7 +104,7 @@ export function createFogMemory(side) {
     structList.length = 0;
     liveIds.clear();
     for (const s of match.structures ?? []) {
-      if (s.side === side || s.replaced) continue; // a ruin an extension was bought on again is gone (issue #295): the copy stays till its spot is seen
+      if (s.side === side) continue;
       liveIds.add(s.id);
       if (footprintSeen(match, side, s)) structs.set(s.id, { ...s, build: null, seen: null, memory: false });
       else if (structs.has(s.id)) structs.get(s.id).memory = true;

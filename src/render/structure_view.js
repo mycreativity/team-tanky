@@ -127,15 +127,16 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // near to medium and medium to far of a model with an lod3 (setLod3Distances); a model with two levels switches at LOD_DISTANCE
+  const loadMasks = opts.loadMasks ?? loadTankMasks;
   const models = {}; // kind -> {levels: [near, far] or [near, medium, far], mask} once all its models have loaded (a mask that cannot be loaded is null: the plain paint)
   for (const [k, file] of MODEL_FILES) {
-    Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
+    Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadMasks([maskName(BUILDINGS, file, 1)])])
       .then((all) => { const masks = all.pop(); if (all.every(Boolean)) models[k] = { levels: all, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
   }
   const ruins = {}; // kind -> {near, far, mask}: the ruin that is a model of its own, once it has loaded
   for (const [k, file] of MODEL_FILES) {
     if (!hasRuin(file)) continue;
-    Promise.all([...[1, 3].map((lod) => (opts.loadModel ?? loadKitModel)(ruinName(file, lod))), loadTankMasks([ruinMaskName(file)])])
+    Promise.all([...[1, 3].map((lod) => (opts.loadModel ?? loadKitModel)(ruinName(file, lod))), loadMasks([ruinMaskName(file)])])
       .then(([near, far, masks]) => { if (near && far) ruins[k] = { near, far, mask: masks.get(ruinMaskName(file)) ?? null }; }).catch(() => {});
   }
   let emblems = null; // the logos' atlas, for the flags
@@ -450,6 +451,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         let it = items.get(s.id);
         if (it && ((!it.model && models[s.kind]) || (it.fall && it.ruin && !it.fall.ruin && ruins[s.kind]))) { drop(it); items.delete(s.id); it = null; } // its model has arrived
         if (!it) { it = make(s); items.set(s.id, it); }
+        if (it.fall && !it.warm && ruins[s.kind]) { it.warm = ruins[s.kind]; if (it.warm.mask) stage?.renderer?.initTexture?.(it.warm.mask); } // its ruin's mask goes to the graphics card while it still stands, not in the middle of its explosion (#359)
         const done = s.built >= 1;
         if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
         it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
@@ -490,6 +492,8 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       for (const [id, it] of items) if (!keep.has(id)) { drop(it); items.delete(id); }
       drawSelection(selectedId === null ? null : list.find((s) => s.id === selectedId) ?? null);
     },
+    /** The masks update() has sent ahead that way: for prewarm.js, after a lost WebGL context. */
+    prewarmTextures() { return [...items.values()].map((it) => it.warm?.mask).filter(Boolean); },
     /** What stands apart from the models this frame, after update(): the steam and the smoke of every building at work and the bursts of those that fall to the
      * combat view, the green lamps for `camera`. */
     dress(combat, camera) {

@@ -14,13 +14,14 @@ import { isBomber } from '../sim/kinds.js';
 import { RAIL_AT } from '../sim/bomber.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
 import { hushFilms, playFilm, playFlash, playWave } from './blast_film.js';
+import { BLAST_SIZES } from './blast_sizes.js';
 import { emitBlast, spawn } from './combat_fx.js';
 
-// Metres and seconds. `fire.size` is across the film's whole picture, the fire is about half of it (an HQ's: 52). `ring`: puffs of dust that run out with the wave.
+// Metres and seconds. How large, long and slow its fire is stands with all the others in blast_sizes.js (`bomb`). `ring`: puffs of dust that run out with the wave.
 export const BOMB = Object.freeze({
   hush: 0.15,
   flash: Object.freeze({ size: 40, life: 0.24, up: 5 }),
-  fire: Object.freeze({ size: 45, rate: 0.72, life: 2.8, fade: 1.5, grow: 1, rise: 1.6, over: true }),
+  fire: Object.freeze({ rate: BLAST_SIZES.bomb.rate, life: BLAST_SIZES.bomb.seconds, fade: BLAST_SIZES.bomb.thin, rank: BLAST_SIZES.bomb.rank, grow: 1, rise: 1.6, over: true }),
   // The smoke that climbs out of the fire: it starts `at` seconds after it (before that the fire hides it, and a phone would paint it for nothing).
   column: Object.freeze({ at: 0.9, up: 7.2, size: 22.5, film: Object.freeze({ rate: 0.24, life: 7, fade: 3.4, enter: 0.5, skip: 1.45, rise: 2.5, grow: 1.6, tall: 1.5, light: 0.3, heat: 0, alpha: 0.95 }) }),
   waves: Object.freeze([{ life: 0.8, alpha: 1.35 }, { life: 1.6, alpha: 1.35 }].map(Object.freeze)), // the first is out from under the fire at once, the second hangs on
@@ -115,7 +116,7 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
       const { pool } = films, { flash, fire } = BOMB;
       hushFilms(pool, BOMB.hush, x, z, r * 0.6);
       for (const w of crowd ? BOMB.waves.slice(0, 1) : BOMB.waves) playWave(pool, x, y, z, 2 * r, w.life, w); // its edge is the edge of the blast
-      playFilm(pool, x, y, z, fire.size * k * (crowd ? BOMB.crowd.size : 1), { ...fire, ...(crowd ? { life: BOMB.crowd.life, fade: BOMB.crowd.fade } : null), turn });
+      playFilm(pool, x, y, z, (BLAST_SIZES.bomb.fire / films.sheet.films.hq.fire) * k * (crowd ? BOMB.crowd.size : 1), { ...fire, ...(crowd ? { life: BOMB.crowd.life, fade: BOMB.crowd.fade } : null), turn });
       playFlash(pool, x, y + flash.up * k, z, flash.size * k, flash.life);
       if (!wet) {
         emitBlast(fx, 'bomb', x, y + 1, z, y, rand, BOMB.throws * k);

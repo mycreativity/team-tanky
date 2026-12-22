@@ -25,8 +25,8 @@
 //     all but the GUARD tanks nearest the HQ get an attack order on the enemy HQ (re-sent only to
 //     a tank that has nothing to do: never to one still on its way, or one that already has the
 //     HQ as its target). Once started it goes on while STRIKE_LEFT of its units are left.
-//     One target for all: there is no split into groups. Every striker gets the same target (the enemy HQ, or the wheeled extension when STRIKE_WORKSHOP_SHARE picks it, then the next vital building), so the whole force goes to the same enemy structure; focus fire only pulls a tank aside for an enemy in range. (Forgejo #53: the old "both groups to the same enemy point" is gone with the capture points, commit eb19581.)
-//   - Defence: when the macro rules chose 'defend' (its HQ or wheeled extension was hit), for DEFEND_FOR seconds every
+//     One target for all: there is no split into groups. Every striker gets the same target (the enemy base, issue #385: its HQ's id, and combat.js finds the nearest part of it to shoot at; or first the Plant that feeds it), so the whole force goes to the same enemy structure; focus fire only pulls a tank aside for an enemy in range. (Forgejo #53: the old "both groups to the same enemy point" is gone with the capture points, commit eb19581.)
+//   - Defence: when the macro rules chose 'defend' (its base was hit), for DEFEND_FOR seconds every
 //     combat tank attacks the enemy tank nearest to its HQ within HQ_DEFEND_R (none left: the
 //     tanks that hold go back to a slot), then the strike goes on.
 //   - Focus fire: the enemy with the lowest health share that some of its tanks have in range
@@ -63,10 +63,8 @@
 // The enemy's HQ is where it has seen it; until then a strike drives to the enemy's start point (enemyHq).
 // Scouts (story 04): the recon buggy ("buggy") is not a combat tank: it never strikes, holds or attacks the HQ. Sent out (scout), it visits the watch points (the middle of the road, SCOUT_FRONT m in front of the enemy HQ), holding each SCOUT_HOLD s;
 // hit, or with an enemy gun unit within SCOUT_FLEE m, it drives back to the previous watch point (the retreat point before the first).
-// The strike (attack_enemy) goes for the enemy wheeled extension instead of the HQ STRIKE_WORKSHOP_SHARE of the time when it has seen it and it lies
-// within WS_ON_PATH m of the way from its muster to the enemy HQ; else the HQ. Story 11 (a side is out only with its HQ and every wheeled extension
-// down): once the enemy HQ fell the strike goes on against its seen, standing vital building nearest the muster (lastBuilding). A hit on
-// its HQ or wheeled extension is a fact the macro rules see; 'defend' sends the fighting tanks at the raider nearest the building that was hit.
+// The strike (attack_enemy) goes for the enemy base: the HQ and its halls are one target (issue #385). A hit on its own base, on whatever part, is a fact the
+// macro rules see (its HQ lost health); 'defend' sends the fighting tanks at the raider nearest its HQ.
 // The Scorpion (story 01, issue #231; kinds.js `manual`): a support unit with 90 m range that fires by itself at what its side sees. The
 // macro rules play it (bot_macro.js): they buy it, and 'volley' means "use the Scorpion": the first time it is chosen (artyReady: an own Scorpion, packed and not
 // about to unfold, with a place to go: artyPlan) the code takes over (artyStep, each think) and moves it as a player would:
@@ -133,7 +131,7 @@ import { KINDS } from './kinds.js';
 import { allows } from './loadout.js';
 import { createViperBrain, viperBuy, viperSaw, viperStep } from './bot_viper.js';
 import { createLaserBrain, laserBuy, laserCover, laserStep } from './bot_laser.js';
-import { DEFEND_FOR, THREAT_FOR, canMake, lastHit, levelOf, macroDecide } from './bot_macro.js';
+import { DEFEND_FOR, THREAT_FOR, canMake, levelOf, macroDecide } from './bot_macro.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { pickSite } from './bot_build.js';
 import { lookAtPower, plantGoal } from './bot_raid.js';
@@ -152,7 +150,7 @@ import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
 import { STRUCTURES, finishedOf, hqOf, isBuildingId, liveStructure, sightBoxes } from './structures.js';
 import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
-import { aimScorer, bestAim } from './artillery.js';
+import { addBuildings, aimScorer, bestAim } from './artillery.js';
 import { createKestrelBrain, kestrelBuy, kestrelSaves, kestrelStep } from './bot_kestrel.js';
 import { orderDrone } from './uav.js';
 import { bomberBuy, bomberDodge, bomberSaves, bomberSaw, bomberStep, createBomberBrain } from './bot_bomber.js';
@@ -186,8 +184,6 @@ const PLACE_DROPPED = 3; // seconds after which an unreported placement counts a
 const SAME_PLACE = 2; // metres within which two places for a building are the same one
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 const SITE_RETRY = 60; // seconds before the base rules look for a place again after none was found
-export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy wheeled extension when it is known and on the way (story 06 tuned it to 0; story 11, the wheeled extension must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the wheeled extension)
-const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy wheeled extension counts as on the way
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 const ARTY_GROUP = 2; // enemy units close together that make a group (artyPlan's `group` fact)
 const ARTY_GROUP_R = 12; // metres between the units of a group
@@ -238,7 +234,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
   let savingRhino = false; // issue #180: saving for a Rhino (rhinoWanted), the mix's unit buys wait
   let via = null; // the point {x, z} beside the straight road this strike drives through first, or null
-  let macroAt = null, wsHurtAt = -Infinity; // the next macro tick, the last hit on its wheeled extension
+  let macroAt = null; // the next macro tick
   const toured = new Set(); // scouts sent on their tour (scout)
   let placingAt = null; // match time of a placement ordered and not yet carried out (no second one meanwhile)
   const foe = 1 - side;
@@ -257,8 +253,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   const viper = createViperBrain(); // the Viper's hand-written rules (issue #262, bot_viper.js) until #251
   const laser = createLaserBrain(); // the Gecko's hand-written rules (issue #349, bot_laser.js)
-  let hqHurtAt = -Infinity; // match time of the last hit on its HQ
-  let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
+  let hqHurtAt = -Infinity; // match time of the last hit on its base (issue #385: whatever part of it, the HQ loses the health)
+  let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own base
   let threatAt = -Infinity; // the last match time an enemy was seen within THREAT_R of its HQ
   let noSite = null; // the kind the last search found no place for
   let siteAt = -Infinity; // match time before which baseStep looks for no site
@@ -266,9 +262,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const told = new Map(); // enemy building id -> whether it had power when last in sight (bot_raid.js)
   const base = createBase(); // the state of the base rules (bot_base.js, issue #237)
   let reserve = 0; // money the base rules keep back in this think
-  let lastWsHp = null, wsId = null; // its wheeled extension's health at the previous think, and which wheeled extension that was
-  let defendAt = null; // the building {x, z} whose hit started the defence
-  let strikeTarget = null; // the strike's goal: the id of the enemy HQ or wheeled extension, null: the enemy's start point while its HQ is not found
+  let strikeTarget = null; // the strike's goal: the id of the enemy HQ (or of the Plant that comes first), null: the enemy's start point while its HQ is not found
   let lastAction = null, macros = 0; // the macro decision of the last tick ('wait', 'attack', 'buy_light', ...), and the macro ticks so far
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
@@ -378,16 +372,14 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const known = [...lastSeen.values()];
     const home = ownHq(match), foeHq = enemyHq(match);
     if (seenNow.some((e) => distTo(e, home) <= THREAT_R)) threatAt = now;
-    const ws = (match.structures).find((k) => k.side === side && k.kind === 'extWheeled' && !k.ruin) ?? null; // its wheeled extension (#295; was the wheeled extension), finished or rising
+    const ws = (match.structures).find((k) => k.side === side && k.kind === 'extWheeled' && !k.ruin) ?? null; // its wheeled extension (#295), finished or rising
     const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer' && e.kind !== 'atgm').length; // as `combat`: no scouts, no Beetles, no Herons, no Vipers
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
-    // Hits on its HQ or wheeled extension since the last think (facts for the macro rules; a defence answers them).
-    if (lastHq && home.id === lastHq.id && home.hp < lastHq.hp) { defendAt = home; hqHurtAt = now; }
+    // Hits on its base since the last think (a fact for the macro rules; a defence answers them).
+    if (lastHq && home.id === lastHq.id && home.hp < lastHq.hp) hqHurtAt = now;
     lastHq = { id: home.id, hp: home.hp };
-    if (ws && ws.id === wsId && lastWsHp !== null && ws.hp < lastWsHp) { defendAt = ws; wsHurtAt = now; }
-    wsId = ws?.id ?? null; lastWsHp = ws?.hp ?? null;
-    if (now < defendUntil && Math.max(hqHurtAt, wsHurtAt) === now) defendUntil = now + DEFEND_FOR; // a defence goes on while the base is being hit
+    if (now < defendUntil && hqHurtAt === now) defendUntil = now + DEFEND_FOR; // a defence goes on while the base is being hit
 
     const ducking = laserCover(laser, match, { side, mine, seenNow, usable, orders, max: MAX_ORDERS, notice: level.notice, rng }); // issue #349: out of a hot beam, before anything else
     for (const id of bomberDodge(condor, match, { side, mine, usable, orders, max: MAX_ORDERS, difficulty })) ducking.add(id); // issue #375: out of the way of a Condor's drone
@@ -479,9 +471,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     // 3. Strike or muster: who goes for the enemy HQ.
     const goalUp = (id) => (id === null ? foeHq.hp > 0 && foeHq.id === null : !!liveStructure(match, id));
     const strikers = fighting.filter((t) => mem.get(t.id).role === 'strike').length;
-    striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2 && (begun || strikers >= STRIKE_LEFT); // started by attack_enemy, on while enough of those that went fight
+    striking = striking && foeHq.hp > 0 && fighting.length >= 2 && (begun || strikers >= STRIKE_LEFT); // started by attack_enemy, on while enough of those that went fight
     begun = false;
-    if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? foeHq.id : lastBuilding(match, foeHq).id; // story 11: the HQ down, its wheeled extension next
+    if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.id;
     lookAtPower(match, side, told);
     const plant = striking ? plantGoal(match, side, told) : null;
     if (plant) strikeTarget = plant.id; // what feeds its base first (issue #237)
@@ -492,12 +484,11 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       if (m.role !== role) { m.role = role; m.goal = null; m.fails = 0; }
     });
 
-    // 4. Defence (defend_base): the fighting tanks attack the raider nearest the building last hit.
+    // 4. Defence (defend_base): the fighting tanks attack the raider nearest the own HQ.
     const defending = now < defendUntil;
     if (defending) {
       let raider = null, best = HQ_DEFEND_R;
-      const at = defendAt ?? home;
-      for (const e of foes) { const d = distTo(e, at); if (d <= best) { raider = e; best = d; } }
+      for (const e of foes) { const d = distTo(e, home); if (d <= best) { raider = e; best = d; } }
       if (raider) {
         const ids = fighting.filter((t) => !used.has(t.id) && t.target !== raider.id).map((t) => t.id);
         if (ids.length) {
@@ -647,7 +638,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
   /** The base rules (bot_base.js) in this think: one order, or null. A raid is a hit with an enemy seen near lately (not a volley from afar). */
   function baseStep(match, known, now) {
-    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), calm: now - threatAt > THREAT_FOR, hurtAt: now - threatAt <= THREAT_FOR ? lastHit({ hqHurtAt, wsHurtAt }) : -Infinity, canTry: now >= siteAt, siteless: (kind) => noSite === kind, site: (kind) => {
+    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), calm: now - threatAt > THREAT_FOR, hurtAt: now - threatAt <= THREAT_FOR ? hqHurtAt : -Infinity, canTry: now >= siteAt, siteless: (kind) => noSite === kind, site: (kind) => {
       return siteFor(match, (skip) => pickSite(match, side, kind, STRUCTURES[kind].group === 'turret' ? 'front' : 'behind', (s) => skip(s) || danger(known, s, now)));
     } });
     reserve = r.reserve;
@@ -710,11 +701,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     return out;
   }
 
-  /** The enemy units in sight (with their speed) and the buildings its side sees now, for the Scorpion's score. */
+  /** The enemy units in sight (with their speed) and the buildings its side sees now, for the Scorpion's score; the base as one, with the parts it sees (issue #385). */
   function artyFoes(match, seenNow) {
-    const out = seenNow.slice();
-    for (const k of match.structures) if (k.side === foe && k.hp > 0 && !k.ruin && k.seen[side] && visibleTo(match, side, k.x, k.z)) out.push(k);
-    return out;
+    return addBuildings(seenNow.slice(), match, foe, (b) => b.seen[side] && visibleTo(match, side, b.x, b.z));
   }
 
   /**
@@ -728,7 +717,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     for (const k of fighting) if (!front || prog(k) > prog(front)) front = k;
     const foes = artyFoes(match, seenNow);
     let target = null, group = false, best = 0;
-    for (const p of foes) {
+    for (const o of foes) for (const p of o.parts ?? [o]) {
       const d = Math.hypot(own.x - p.x, own.z - p.z) || 1, from = { x: p.x + (own.x - p.x) / d * ARTY_STANDOFF, z: p.z + (own.z - p.z) / d * ARTY_STANDOFF };
       const score = aimScorer('artillery', from, foes)(p);
       if (score > best || (score === best && score > 0 && target && distTo(p, t) < distTo(target, t))) { best = score; target = p; }
@@ -770,17 +759,6 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     }
   }
 
-  /** The enemy's seen, standing vital structure nearest the muster (story 11: what is left to destroy once its HQ fell), or null. */
-  function lastBuilding(match, foeHq) {
-    let best = null, bd = Infinity;
-    for (const k of match.structures) {
-      if (k.side !== foe || k.ruin || !k.seen[side] || !STRUCTURES[k.kind]?.vital) continue;
-      const d = distTo(k, geo.site);
-      if (d < bd) { best = k; bd = d; }
-    }
-    return best;
-  }
-
   /** The own HQ, rising or finished; without one its start point with no health. */
   const ownHq = (match) => hqOf(match, side) ?? { id: null, hp: 0, x: geo.own.x, z: geo.own.z };
 
@@ -792,14 +770,6 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     let known = null;
     for (const k of match.structures) if (k.side === foe && k.kind === 'hq' && k.seen[side]) known = k;
     return known ?? { id: null, hp: RULES.structure.hq.hp, x: geo.enemy.x, z: geo.enemy.z };
-  }
-
-  /** The strike's goal (see the header): the enemy wheeled extension STRIKE_WORKSHOP_SHARE of the time when it was seen and lies on the way, else the HQ (once it fell: lastBuilding). */
-  function pickStrikeTarget(match, foeHq) {
-    if (foeHq.hp <= 0) return lastBuilding(match, foeHq).id;
-    const w = (match.structures).find((k) => k.side === foe && k.kind === 'extWheeled' && !k.ruin && k.seen[side]);
-    if (!w || segDist(w, geo.site, foeHq) > WS_ON_PATH) return foeHq.id;
-    return rng() < STRIKE_WORKSHOP_SHARE ? w.id : foeHq.id;
   }
 
   /** The point this strike drives through first: to the left or the right of the straight road, or null for the straight one. */
@@ -815,12 +785,11 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const own = {}, foeKinds = {};
     for (const t of match.tanks) if (t.side === side && t.hp > 0) own[t.kind] = (own[t.kind] ?? 0) + 1; // also those in a door
     for (const e of known) foeKinds[e.kind] = (foeKinds[e.kind] ?? 0) + 1;
-    const near = (e) => distTo(e, home) <= HQ_DEFEND_R || (ws && distTo(e, ws) <= HQ_DEFEND_R);
     return {
       now, money: match.money?.[side] ?? 0, owed: 0, own, foe: foeKinds, pending: pendingCount(match, side), live: liveCount(match, side),
       combat: combat.length, fighting: fighting.length, fit, foeGuns,
       ws: ws ? { built: ws.built } : null, tankWorks: !!finishedOf(match, side, 'extTracked'), // its HQ extensions (#295)
-      threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, defendUntil, striking, strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq),
+      threatAt, raiderNear: foes.some((e) => distTo(e, home) <= HQ_DEFEND_R), hqHurtAt, defendUntil, striking, strikeable: foeHq.hp > 0,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length,
       noArtillery: !artillery, artyReady: ready.length,
       loadout: match.loadouts?.[side] ?? null, // issue #271: the units it may buy (createMatch `loadouts`; null: every unit)
@@ -831,8 +800,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   function act(match, d, now, scouts, foeHq) {
     if (d.act === 'buy') return { type: 'buy', kind: d.kind, why: 'buy' };
     if (d.act === 'volley') arty.active = true; // "use the Scorpion": from now on artyStep places it (kinds.js max: one)
-    if (d.act === 'defend') { defendUntil = Math.max(lastHit({ hqHurtAt, wsHurtAt }), now) + DEFEND_FOR; if (lastHit({ hqHurtAt, wsHurtAt }) < now - DEFEND_FOR) defendAt = ownHq(match); } // DEFEND_FOR from the last hit (each further hit extends it); a threat before any hit: round the HQ
-    if (d.act === 'attack') { striking = true; begun = true; via = pickVia(match); for (const m of mem.values()) m.past = null; strikeTarget = pickStrikeTarget(match, foeHq); }
+    if (d.act === 'defend') defendUntil = now + DEFEND_FOR; // each further hit extends it (think)
+    if (d.act === 'attack') { striking = true; begun = true; via = pickVia(match); for (const m of mem.values()) m.past = null; strikeTarget = foeHq.id; }
     if (d.act === 'scout') for (const t of scouts) toured.add(t.id);
     return null;
   }
@@ -1144,12 +1113,6 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
 }
 
 function distTo(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
-/** Distance from point p to the segment a-b. */
-function segDist(p, a, b) {
-  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
-  const k = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
-  return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
-}
 /** To the centimetre; never -0, which JSON would send as 0. */
 function round(v) { return Math.round(v * 100) / 100 + 0; }
 /** The unit vector (dx, dz), or (fx, fz) scaled by `sign` when it has no length. */

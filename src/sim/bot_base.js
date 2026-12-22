@@ -7,9 +7,9 @@
 // one ('extTracked') where the Tank Works was; their place is fixed on the HQ (structures.js extensionSpot), so `site` always finds it.
 // baseRules(match, side, view) -> {order, reserve}: at most one order, and the money the unit buys must leave alone. The next building (wanted): the wheeled extension,
 // the tracked one, then a gun turret for each raid it had, TURRETS_MAX at most; a Plant first whenever the next one needs power the side has not got, and
-// whenever buildings stand without power (issue #298: the HQ's 2 feed both extensions, so the first Plant comes with the first turret). One that fell is wanted again at once, on
-// another place (its ruin stays). New places keep clear of enemy guns seen lately.
-// Saving: the price of what it cannot do without (the wheeled extension; a tracked extension or a Plant that fell) is kept back whole.
+// whenever buildings stand without power (issue #298: the HQ's 2 feed both extensions, so the first Plant comes with the first turret). A Plant or a turret that fell is wanted
+// again at once, on another place (its ruin stays); an extension stands as long as its HQ does (issue #385). New places keep clear of enemy guns seen lately.
+// Saving: the price of what it cannot do without (the wheeled extension; a Plant that fell) is kept back whole.
 // With a loadout (issue #271, match.loadouts) it builds only the extensions that make a unit of it: first, at once and kept back whole, the
 // cheapest one that makes a kind of its buying mix (#298, bot_macro.js mixOf), then the other. For the second extension, the
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
@@ -25,7 +25,7 @@ import { mixOf } from './bot_macro.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the tracked extension at the latest: before that, as soon as a first gun unit is bought
-const TURRETS_MAX = 2, RAID_GAP = 60; // gun turrets it builds by rule at most, one for each raid on its HQ or wheeled extension; hits closer together in seconds are one raid
+const TURRETS_MAX = 2, RAID_GAP = 60; // gun turrets it builds by rule at most, one for each raid on its base; hits closer together in seconds are one raid
 const DANGER_R = 50; // metres from an enemy gun seen lately within which it places nothing
 const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
 

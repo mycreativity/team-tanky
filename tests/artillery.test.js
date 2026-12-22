@@ -157,15 +157,15 @@ test('splash: units round the landing point take damage falling to 0 at 5 m; bui
   run(m, 9);
   const lost = RULES.heavy.hp - foe.hp;
   assert.ok(lost > 0 && lost <= 2 * R.damage * damageFactor('he', 'heavy'), `the Bison took ${lost}`);
-  // a building: the same rockets on an HQ extension do half
+  // a building: the same rockets on a Plant do half
   const m2 = setup();
-  const ws = giveBuilding(m2, 1, 'extWheeled', 300, 150); // away from its HQ, which the pick would value more
-  m2.tanks[0].x = ws.x - 70; m2.tanks[0].z = ws.z; m2.tanks[0].deploy = 2; m2.tanks[0].unfold = 1;
-  m2.tanks[1].x = ws.x - 62; m2.tanks[1].z = ws.z; // the spotter (out of its machine gun's reach)
-  const hp0 = ws.hp;
+  const plant = giveBuilding(m2, 1, 'plant', 300, 150); // away from its HQ, which the pick would value more
+  m2.tanks[0].x = plant.x - 70; m2.tanks[0].z = plant.z; m2.tanks[0].deploy = 2; m2.tanks[0].unfold = 1;
+  m2.tanks[1].x = plant.x - 62; m2.tanks[1].z = plant.z; // the spotter (out of its machine gun's reach)
+  const hp0 = plant.hp;
   run(m2, 10);
-  const took = hp0 - ws.hp;
-  assert.ok(took > 0 && took <= R.salvo * R.damage * R.buildingShare * damageFactor('he', 'building') + 1e-9, `the extension took ${took}`);
+  const took = hp0 - plant.hp;
+  assert.ok(took > 0 && took <= R.salvo * R.damage * R.buildingShare * damageFactor('he', 'building') + 1e-9, `the Plant took ${took}`);
   assert.ok(m2.stats[0].artyDamage >= took);
 });
 

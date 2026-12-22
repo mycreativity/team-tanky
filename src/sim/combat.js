@@ -125,6 +125,11 @@
 // footprint's edge (ring radius plus half its length from the centre). Every shell at a building hits,
 // with no match.rng draw, aimed at that point at HIT_HEIGHT; land() damages it (structures.js damageStructure).
 //
+// The base is one whole (issue #385, structures.js): the HQ is the target, its halls are parts of it. An order on a hall is one on its HQ (hq.js targetOf),
+// and auto-aim, the soft pick, a burst and a beam only ever hold the HQ's id. What a unit fires at is the nearest part of it that its side knows, in range and in
+// sight (partInReach; the parts do not hide each other); range, the chase and the turret count to that part, and the shell flies to it. So a unit on the flank fires
+// from its range to the hall there, and does not drive round it. A blast over several parts counts once, by the nearest.
+//
 // The HQ's launcher and the turrets (hq_defence.js, stepDefences, called at the end of the firing loop) fires
 // through the same fireShell with its own rule and muzzle point; its shots carry the building's
 // id, and its shells hit tanks as any other (hitChance with RULES.hq.defence.range).
@@ -166,8 +171,8 @@ import { KINDS, armourOf, holdsPlace, isAmbush, hasArcRamp, hasDrones, isBomber,
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
-import { hqGap, targetOf } from './hq.js';
-import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
+import { hqGap, nearestPart, targetOf } from './hq.js';
+import { STRUCTURES, boxesPast, damageStructure, hallsFalling, isBuildingId, isExtension, isKnown, partsOf, sightBoxes, wholeOf } from './structures.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
 import { BEAM_SLACK, beamBusy, droneInReach, inTheWay, landBeams, stepBeam } from './laser.js';
@@ -233,7 +238,7 @@ export function orderAttack(match, side, ids, targetId) {
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
-    if (gap(target, t) <= effectiveRange(match, t, target) && (isIndirect(t.kind) ? sideSees(match, t, target) : canLook(match, t, target))) stopSoon(match.nav, t);
+    if (inReach(match, t, target, isIndirect(t.kind) ? sideSees : canLook)) stopSoon(match.nav, t);
   }
   return { ok: true };
 }
@@ -259,9 +264,51 @@ function ring(target, range) {
   return ATTACK_RING * range + (isBuildingId(target.id) ? target.length / 2 : 0);
 }
 
-/** Metres from `from` to `target`: to the footprint for a building, to the centre for a tank. */
+/**
+ * ring() for a base with halls, in direction `a`: as far out as leaves `want` metres to the nearest of its `parts`. Each step goes on by what is short, which never
+ * overshoots: no part gets further away faster than the spot moves.
+ */
+function baseRing(parts, target, a, want) {
+  let r = want + target.length / 2;
+  for (let i = 0; i < 8; i++) {
+    const x = target.x + Math.cos(a) * r, z = target.z + Math.sin(a) * r;
+    let least = Infinity;
+    for (const p of parts) least = Math.min(least, hqGap(p, x, z));
+    if (want - least < 0.5) break;
+    r += want - least;
+  }
+  return r;
+}
+
+/** Metres from `from` to `target`: to the footprint for a building (itself, or the part of a base at hand), to the centre for a tank. */
 function gap(target, from) {
   return isFixed(target.id) ? hqGap(target, from.x, from.z) : Math.hypot(target.x - from.x, target.z - from.z);
+}
+
+/** The part of `o` that counts for unit `t`: of a base the nearest of its HQ and halls that t's side knows (issue #385); a unit or another building is itself. */
+const partOf = (match, t, o) => (o.kind === 'hq' ? nearestPart(match, o, t.x, t.z, t.side) : o);
+
+/**
+ * The nearest part of building `o` that unit `t` can fire at from where it stands (issue #385): one its side knows, no nearer than `min` metres, nearer than
+ * `under`, within `reach` metres (0: its effective range at that part) and in sight (`look`). null: none. A building that is no base is its own only part.
+ */
+function partInReach(match, t, o, min = 0, under = Infinity, reach = 0, look = looks) {
+  const parts = partsOf(match, o), indirect = isIndirect(t.kind);
+  let best = null, bd = under;
+  for (let k = 0; k < parts.length; k++) {
+    const p = parts[k];
+    if (p !== o && !indirect && !isKnown(p, t.side)) continue; // a hall its side never saw (an indirect gun: `look` asks the side's vision of now)
+    const d = hqGap(p, t.x, t.z);
+    if (d >= bd || d < min || d > (reach || effectiveRange(match, t, p)) || !look(match, t, p)) continue;
+    best = p; bd = d;
+  }
+  return best;
+}
+
+/** What `t` would strike of its target `o` from where it stands: a unit itself, of a building the part (partInReach); null when nothing of it is in range and in sight. */
+function inReach(match, t, o, look = looks) {
+  if (isFixed(o.id)) return partInReach(match, t, o, 0, Infinity, 0, look);
+  return gap(o, t) <= effectiveRange(match, t, o) && look(match, t, o) ? o : null;
 }
 
 function wrapAngle(a) {
@@ -305,11 +352,10 @@ function softSteer(match, t) {
   if (t.pick) {
     const o = targetOf(match, t.pick.id);
     const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed, t.kind) + (RULES[t.kind].turnRadius ?? 0) >= RULES.chaseLeash; // wheels need a bend to turn back (#350)
-    const d = o ? gap(o, t) : Infinity, range = o ? effectiveRange(match, t, o) : 0;
-    if (o && d <= range && looks(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
-    if (!o || out || !(isIndirect(t.kind) ? sideSees(match, t, o) : isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }
+    if (o && inReach(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
+    if (!o || out || !(isIndirect(t.kind) ? sideSeesAny(match, t, o) : isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }
     else {
-      const moved = t.pick.at ? Math.hypot(o.x - t.pick.x, o.z - t.pick.z) : Infinity;
+      const d = gap(partOf(match, t, o), t), moved = t.pick.at ? Math.hypot(o.x - t.pick.x, o.z - t.pick.z) : Infinity;
       if (now - t.pick.time >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
         if (planChase(match, t, o)) t.pick = { id: o.id, time: now, x: o.x, z: o.z, at: true };
         else { dropPick(t, now); stopSoon(match.nav, t); }
@@ -333,8 +379,9 @@ function follow(match, t) {
     if (chasing) stopSoon(match.nav, t);
     return;
   }
-  const d = gap(target, t), range = effectiveRange(match, t, target);
-  t.sight = looks(match, t, target);
+  const hit = inReach(match, t, target), o = hit ?? partOf(match, t, target); // the part it can fire at, else the nearest
+  const d = gap(o, t), range = effectiveRange(match, t, o);
+  t.sight = hit !== null || looks(match, t, o);
   if (d > range || !t.sight) {
     const since = t.chase ? match.time - t.chase.time : Infinity;
     const moved = t.chase ? Math.hypot(target.x - t.chase.x, target.z - t.chase.z) : Infinity;
@@ -360,19 +407,20 @@ function planChaseOn(match, nav, t, target) {
   const { level } = match, range = RULES[t.kind].range;
   const from = planStart(nav, t);
   const region = from ? regionAt(nav, from.x, from.z) : 0;
-  const hTarget = sampleHeight(level, target.x, target.z);
+  const parts = isFixed(target.id) ? partsOf(match, target).filter((o) => o === target || isKnown(o, t.side)) : [target]; // of a base every part counts (issue #385)
   const usable = (x, z) => {
     const p = snapOrder(nav, region, x, z);
     if (!p.ok) return null;
-    const reach = rangeOver(range, sampleHeight(level, p.x, p.z) - hTarget);
+    const h = sampleHeight(level, p.x, p.z);
     // A tank stops within ARRIVE of its destination, so the end needs that much to spare.
-    return gap(target, p) <= reach - CHASE_END_SPARE ? p : null;
+    return parts.some((o) => gap(o, p) <= rangeOver(range, h - sampleHeight(level, o.x, o.z)) - CHASE_END_SPARE) ? p : null;
   };
-  const a = t.attackAngle ?? Math.atan2(t.z - target.z, t.x - target.x);
+  const a = t.attackAngle ?? Math.atan2(t.z - target.z, t.x - target.x), near = partOf(match, t, target);
+  const r = parts.length > 1 ? baseRing(parts, target, a, ATTACK_RING * range) : ring(target, range);
   // In range but out of sight: straight towards the target until it comes into view.
-  const hidden = gap(target, t) <= effectiveRange(match, t, target);
-  const p = (hidden ? null : usable(target.x + Math.cos(a) * ring(target, range), target.z + Math.sin(a) * ring(target, range)))
-    ?? usable(target.x, target.z);
+  const hidden = gap(near, t) <= effectiveRange(match, t, near);
+  const p = (hidden ? null : usable(target.x + Math.cos(a) * r, target.z + Math.sin(a) * r))
+    ?? usable(near.x, near.z) ?? (near === target ? null : usable(target.x, target.z));
   return !!p && planRoute(nav, t, p.x, p.z).ok;
 }
 
@@ -394,7 +442,7 @@ function chase(match, t, target) {
  */
 export function attackInRange(match, t) {
   const target = t.target === null ? null : targetOf(match, t.target);
-  return !!target && gap(target, t) <= effectiveRange(match, t, target) && looks(match, t, target);
+  return !!target && inReach(match, t, target) !== null;
 }
 
 /**
@@ -418,10 +466,13 @@ export function looks(match, t, o) {
   return isIndirect(t.kind) ? sideSees(match, t, o) : sees(match, t, o);
 }
 
-/** Whether the side of `t` sees `o` now (vision.js; a building at its centre): never the fog memory `b.seen`, never cached. */
+/** Whether the side of `t` sees `o` now (vision.js; a building, or the part of a base at hand, at its centre): never the fog memory `b.seen`, never cached. */
 function sideSees(match, t, o) {
   return isFixed(o.id) ? visibleTo(match, t.side, o.x, o.z) : seesTank(match, t.side, o);
 }
+
+/** sideSees for a target: of a base any part of it (issue #385). */
+const sideSeesAny = (match, t, o) => (isFixed(o.id) ? partsOf(match, o).some((p) => sideSees(match, t, p)) : sideSees(match, t, o));
 
 const KEY_SHIFT = 2 ** 21, KEY_OFFSET = 2 ** 20; // ids from -2^20 to 2^20 - 1 (HQs, tanks, structures, mines) fit one key
 
@@ -435,10 +486,9 @@ export function sightKeyIds(key) {
   return [Math.floor(key / KEY_SHIFT), (key % KEY_SHIFT) - KEY_OFFSET];
 }
 
-/** sight.js for `o` a tank or a building, uncached; placed buildings block the line. */
+/** sight.js for `o` a tank or a building (of a base: the part at hand), uncached; placed buildings block the line, but not the other parts of the same base. */
 function canLook(match, t, o) {
-  const boxes = sightBoxes(match);
-  return isBuildingId(o.id) ? canSeeBase(match.level, t, o, boxes) : canSee(match.level, t, o, boxes);
+  return isBuildingId(o.id) ? canSeeBase(match.level, t, o, boxesPast(match, o)) : canSee(match.level, t, o, sightBoxes(match));
 }
 
 /** Whether `t` sees `o`: the kept answer when there is one, else sight.js; never writes the cache. */
@@ -499,7 +549,7 @@ export function stepCombat(match) {
     if (!hasGun(t.kind)) { turnTurret(t, t.heading, rule.turretRate); continue; } // no gun: the turret follows the hull
     t.reload = Math.max(0, t.reload - SIM_DT);
     if (isAir(t.kind) && (!airborne(t) || t.homing || t.dry)) { turnTurret(t, t.heading, rule.turretRate); continue; } // issue #265: it fires only in the air, never on its way home
-    let aim = null, ordered = null, best = Infinity;
+    let aim = null, ordered = null, best = Infinity, part = null; // part: of a building in `aim` the part it fires at (issue #385), else null
     const beam = isBeam(t.kind);
     beamNear.length = 0;
     const to = t.target === null ? undefined : index.get(t.target);
@@ -522,17 +572,18 @@ export function stepCombat(match) {
     const hq = t.target !== null && isFixed(t.target) ? targetOf(match, t.target) : null;
     if (hq) {
       ordered = hq;
-      const d = gap(hq, t);
-      if (d <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && d >= minRange && looks(match, t, hq)) aim = hq;
+      const p = partInReach(match, t, hq, minRange);
+      if (p) { aim = hq; part = p; }
     }
     // No enemy unit to shoot and no order: the nearest enemy building it has seen (one under construction too) in range and sight.
     if (!aim && t.target === null && !ambush) { // (a Viper shoots at a building only on an order)
       let bd = Infinity;
       for (const b of buildings) {
-        if (b.side === t.side || b.hp <= 0 || b.ruin || (!indirect && !b.seen[t.side])) continue; // an indirect shooter: looks asks the side's vision now instead
-        const g = gap(b, t), d = g - (STRUCTURES[b.kind]?.gun && b.built >= 1 ? TURRET_FIRST : 0); // a finished turret shoots back: it counts before a workshop or the HQ
-        if (d >= bd || g > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || g < minRange || !looks(match, t, b)) continue;
-        aim = b; bd = d;
+        if (b.side === t.side || b.hp <= 0 || b.ruin || isExtension(b.kind) || (!indirect && !b.seen[t.side])) continue; // a hall is no target of its own: its HQ is in the list; an indirect shooter: looks asks the side's vision now instead
+        const first = STRUCTURES[b.kind]?.gun && b.built >= 1 ? TURRET_FIRST : 0; // a finished turret shoots back: it counts before the Plant or the base
+        const p = partInReach(match, t, b, minRange, bd + first);
+        if (!p) continue;
+        aim = b; part = p; bd = gap(p, t) - first;
       }
     } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
     // Idle and nothing in range: pick the nearest enemy the side sees within the leash (units before buildings, not one given up lately); steerAttacks drives, and brings it back.
@@ -551,11 +602,10 @@ export function stepCombat(match) {
       }
       if (!pick) {
         for (const o of buildings) {
-          if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (t.skipPick[o.id] > match.time)) continue;
+          if (o.side === t.side || o.hp <= 0 || o.ruin || isExtension(o.kind) || (t.skipPick[o.id] > match.time)) continue;
           if (!indirect && !o.seen[t.side]) continue; // the side's fog, no peeking (indirect: looks, the side's vision now)
-          const d = gap(o, t);
-          if (d >= pd || d > reach || d < minRange || !looks(match, t, o)) continue;
-          pick = o; pd = d;
+          const p = partInReach(match, t, o, minRange, pd, reach);
+          if (p) { pick = o; pd = gap(p, t); }
         }
       }
       if (pick) { t.pick = { id: pick.id, time: -Infinity }; t.home ??= { x: t.x, z: t.z }; }
@@ -563,22 +613,26 @@ export function stepCombat(match) {
     const held = t.burst ?? (t.beam && !(aim && aim.id === t.target) ? t.beam : null); // a beam too (issue #349), but an order in reach takes it over
     if (held && aim?.id !== held.target) { // a burst keeps its own target while that stays valid (alive, in range and sight); a nearer pick does not cut it
       const j = index.get(held.target), b = j !== undefined ? live[j] : isFixed(held.target) ? targetOf(match, held.target) : null;
-      const d = b ? gap(b, t) : Infinity;
-      if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
+      if (b && isFixed(b.id)) { const p = b.side !== t.side && b.hp > 0 ? partInReach(match, t, b, minRange) : null; if (p) { aim = b; part = p; } }
+      else {
+        const d = b ? gap(b, t) : Infinity;
+        if (b && b.side !== t.side && b.hp > 0 && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
+      }
     }
     const drone = beam && !(aim && aim.id === t.target) ? droneInReach(match, t) : null; // a Gecko burns drones down by itself (#349), but not off an ordered target
     if (drone) aim = drone;
-    const at = ambush && t.deploy !== 2 ? null : aim ?? ordered; // a Viper's launcher turns only set up; folded it points ahead
+    if (!aim || !isFixed(aim.id)) part = null; // a unit or a drone took over
+    const at = ambush && t.deploy !== 2 ? null : part ?? aim ?? (ordered && partOf(match, t, ordered)); // a Viper's launcher turns only set up; folded it points ahead
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
     if (beam) {
-      const struck = aim && !drone ? inTheWay(t, aim, beamNear) : aim; // an enemy that drove into the beam catches it (#373)
+      const struck = aim && !drone ? inTheWay(t, aim, beamNear, part ?? aim) : aim; // an enemy that drove into the beam catches it (#373)
       const on = aim !== null && t.beam !== null && (t.beam.target === aim.id || t.beam.target === struck.id);
-      stepBeam(match, t, aim && left <= (on ? BEAM_SLACK : AIM_TOLERANCE) ? struck : null, beams, drone !== null);
+      stepBeam(match, t, aim && left <= (on ? BEAM_SLACK : AIM_TOLERANCE) ? struck : null, beams, drone !== null, struck === aim ? part : null);
       continue;
     }
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t))) {
-      const shell = fireShell(match, t, aim);
+      const shell = fireShell(match, t, aim, rule, null, part);
       if (ambush) arm(t, shell); // its missile, on a wire (atgm.js)
     }
   }
@@ -638,7 +692,7 @@ function land(match, s, dead) {
 
 /**
  * Damage round (x, z): every live unit, HQ and live placed building of the side opposite `side` within `r` metres takes
- * dmg * share * (1 - d / r), d the distance to its body edge (bodyRadius) or footprint; own units take
+ * dmg * share * (1 - d / r), d the distance to its body edge (bodyRadius) or footprint (a base counts once, by its nearest part: issue #385); own units take
  * `friendly` of that (the shooter kind's splashFriendlyOf; own buildings nothing). `skip` is the id that took the direct hit. Units inside a
  * door take nothing; a unit with RULES[kind].coverShare among trees takes that share of it. Destroyed units go on
  * `dead` with `by`. Buildings take `buildingShare` of their amount (the Scorpion's rockets: half, story 01).
@@ -649,17 +703,14 @@ function land(match, s, dead) {
 export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly, hqDamage = null) {
   const { level, events } = match;
   let done = 0;
-  const hurt = (b, f) => {
-    const d = isBuildingId(b.id) ? hqGap(b, x, z) : Math.max(0, Math.hypot(b.x - x, b.z - z) - bodyRadius(b));
-    return d >= r ? 0 : dmg * share * (1 - d / r) * f * damageFactor(weapon, isBuildingId(b.id) ? 'building' : armourOf(b.kind));
-  };
+  const hurt = (d, f, armour) => (d >= r ? 0 : dmg * share * (1 - d / r) * f * damageFactor(weapon, armour)); // at `d` metres
   for (const t of match.tanks) {
     if (t.hp <= 0 || t.id === skip || (t.exit && !t.exit.arrived) || airborne(t)) continue; // issue #265: a blast on the ground misses a flying one
     let f = t.side === side ? friendly : 1;
     if (f <= 0) continue;
     const cover = RULES[t.kind]?.coverShare; // story 02's marines: among trees a squad takes only this share
     if (cover != null && amongTrees(level, t.x, t.z, match.fallen, match.nav?.felled)) f *= cover;
-    const amount = hurt(t, f);
+    const amount = hurt(Math.max(0, Math.hypot(t.x - x, t.z - z) - bodyRadius(t)), f, armourOf(t.kind));
     if (amount <= 0) continue;
     done += Math.min(amount, t.hp);
     countDamage(match, side, t, amount);
@@ -669,13 +720,14 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
     if (t.hp <= 0) dead.push({ tank: t, by });
   }
   for (const b of match.structures) {
-    if (b.side === side || b.hp <= 0 || b.id === skip || b.ruin) continue;
-    const amount = hqDamage !== null && b.kind === 'hq' ? (hqGap(b, x, z) < r ? hqDamage : 0) : hurt(b, buildingShare);
+    if (b.side === side || b.hp <= 0 || b.id === skip || b.ruin || isExtension(b.kind)) continue; // a hall: its HQ counts, once
+    const part = nearestPart(match, b, x, z), gap = hqGap(part, x, z);
+    const amount = hqDamage !== null && b.kind === 'hq' ? (gap < r ? hqDamage : 0) : hurt(gap, buildingShare, 'building');
     if (amount <= 0) continue;
     done += Math.min(amount, b.hp);
     countDamage(match, side, b, amount);
     damageStructure(match, b, amount, by);
-    const p = nearestOnFootprint(b, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
+    const p = nearestOnFootprint(part, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
     events.push({ type: 'hit', id: b.id, side: b.side, kind: b.kind, x: p.x, y: sampleHeight(level, p.x, p.z) + HIT_HEIGHT, z: p.z, dx: (p.x - x) / dl, dz: (p.z - z) / dl, damage: amount, hp: b.hp, splash: true });
   }
   return done;
@@ -691,7 +743,7 @@ function nearestOnFootprint(b, x, z) {
 function landOne(match, s, dead) {
   const { level, events } = match;
   if (s.hit && isBuildingId(s.target)) {
-    const b = match.structures.find((k) => k.id === s.target);
+    const struck = match.structures.find((k) => k.id === s.target), b = wholeOf(match, struck) ?? struck;
     const dmg = s.damage * damageFactor(s.weapon, 'building'), damage = b.hp > 0 ? dmg : 0; // a shell landing after the building fell strikes the ruin
     countDamage(match, s.side, b, damage);
     damageStructure(match, b, dmg, s.shooter);
@@ -731,11 +783,12 @@ function landOne(match, s, dead) {
 /**
  * Fires one shell from `shooter` at `target` now, whatever the range, aim or reload (the
  * step checks those): the outcome drawn from match.rng, the shell added to match.shells, a
- * 'shot' event, the gun reloading. Returns the shell.
+ * 'shot' event, the gun reloading. Returns the shell. `part`: of a base the part it flies to (issue #385; the nearest when not given); the shell's target is the HQ, also when `target` is a hall.
  */
-export function fireShell(match, shooter, target, rule = RULES[shooter.kind], from = null) {
+export function fireShell(match, shooter, target, rule = RULES[shooter.kind], from = null, part = null) {
   const { level } = match;
   const atHq = isBuildingId(target.id);
+  if (atHq) { part ??= partOf(match, shooter, target); target = wholeOf(match, target) ?? target; } else part = target;
   const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building hits, no draw
   // `rule` and `from` are the HQ launcher's (hq_defence.js): its own numbers and muzzle point.
   from ??= {
@@ -744,7 +797,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   };
   // Where the target will be when the shell gets there, at its speed over the last step (an HQ stands still: its aim point).
   const lead = atHq ? 0 : Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;
-  const aimed = atHq ? baseAimPoint(target, shooter.x, shooter.z) : target;
+  const aimed = atHq ? baseAimPoint(part, shooter.x, shooter.z) : target;
   const ax = aimed.x + (atHq ? 0 : (target.x - target.prevX) * lead), az = aimed.z + (atHq ? 0 : (target.z - target.prevZ) * lead);
   let to;
   if (hit) to = { x: ax, y: airborne(target) ? target.y : sampleHeight(level, ax, az) + HIT_HEIGHT, z: az }; // a flying one is hit at its height (issue #265)
@@ -755,7 +808,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
     to = { x, y: g < WATER_LEVEL ? 0 : g, z }; // in the water (as land() counts it): on its surface
   }
   const flat = Math.hypot(to.x - from.x, to.z - from.z), ramp = rule === RULES[shooter.kind] && hasArcRamp(shooter.kind) && rule.range > (rule.minRange ?? 0) // a Viper's own missile (issue #341)
-    ? Math.min(1, Math.max(0, (Math.hypot(target.x - shooter.x, target.z - shooter.z) - (rule.minRange ?? 0)) / (rule.range - (rule.minRange ?? 0)))) : 1; // 0 at minRange, 1 at range: the shooter's centre to the target, as the range check measures
+    ? Math.min(1, Math.max(0, (Math.hypot(part.x - shooter.x, part.z - shooter.z) - (rule.minRange ?? 0)) / (rule.range - (rule.minRange ?? 0)))) : 1; // 0 at minRange, 1 at range: the shooter's centre to the target, as the range check measures
   const arc = (rule.arc ?? 0) * flat * ramp; // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
   const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
@@ -892,7 +945,7 @@ export function amongTrees(level, x, z, fallen = null, felled = null) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || dronesBusy(match) || bombsBusy(match) || buildBusy(match) || treesFalling(match)) return true;
+  if (match.shells.length || dronesBusy(match) || bombsBusy(match) || buildBusy(match) || treesFalling(match) || hallsFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;

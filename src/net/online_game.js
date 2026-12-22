@@ -51,7 +51,7 @@
 //   for the frame rate line and the adaptive resolution), for SETTLE_S after the last message
 //   otherwise (the tanks come to rest where the server left them), and while the combat
 //   view's smoke lives.
-// - Combat view (createCombatView(stage, level, {terrain, wear, kindOf}), as the sandbox's):
+// - Combat view (createCombatView(stage, level, {terrain, wear, kindOf: undefined for a shooter it does not know}), as the sandbox's):
 //   every frame onEvents(the due events, 'crater' ones included: it stamps them into the wear
 //   map), update(shells, t, undefined, camera) with t the render time in match seconds (what a
 //   shell's t0 counts in), no shells once there is a result.
@@ -85,14 +85,14 @@ import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
 import { createKestrel } from '../ui/kestrel.js';
-import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
-import { createSelection } from '../input/selection.js';
+import { buildingBar, unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
+import { createSelection, foesOf, partDisc, ringOf } from '../input/selection.js';
 import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
 import { createSeatView, openingFocus } from '../render/view_yaw.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
-import { buildingTag, comes, createOpening, createPowerSampler } from '../ui/mule_ui.js';
+import { comes, createOpening, createPowerSampler } from '../ui/mule_ui.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { RULES } from '../sim/rules.js';
 import { told } from '../sim/aftermath.js';
@@ -107,7 +107,7 @@ import { onOutdated as outdatedAction } from './outdated.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
 import { createLobbyMark, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
-import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
+import { hqLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
 import { networkOf } from '../sim/power.js';
@@ -170,16 +170,16 @@ export function createOnline(level, stage, terrain, models, wear, {
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => structures, preset });
   stage.scene.add(tanks.group);
-  const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
+  const kinds = new Map(); // id -> kind, for the combat view's flashes and shells and the guns' sounds: filled by the scene sync, before it hands out a frame's events
   const sides = new Map(); // unit id -> side, kept as `kinds`: a Condor's truck may be gone when its drone lands (the battle log)
-  const kindOf = (id) => kinds.get(id) ?? 'light';
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset, partsOf: tanks.wreckParts });
+  const knownKind = (id) => kinds.get(id), kindOf = (id) => knownKind(id) ?? 'light';
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf: knownKind, preset, partsOf: tanks.wreckParts });
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
   stage.scene.add(condorMarks.group);
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
+  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, kinds, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView({ adapt: true });
@@ -455,7 +455,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null }; // reused every frame
   let events = [], newMatch = false, matchT = 0, rest = false; // the last frame's, for the edge markers and the sounds
   const shotAt = new Map(); // unit id -> match time of its last shot event (issue #262: the "Hidden" sign waits out a Viper's reveal)
   let money = [0, 0];
@@ -525,18 +525,16 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (!play.bars || !camera || !size) return;
     if (result) { play.bars.update(barItems, 0); return; } // decided: the picture is the explosion's
     let n = 0;
-    for (const s of structures) { // placed buildings: damaged or building up
-      const max = structureMaxHp(s) || s.hp;
-      const tag = buildingTag(s, side); // "No power" (issue #236)
-      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && !tag)) continue;
+    for (const s of structures) { // placed buildings: damaged or building up, or without power (health_bars.js buildingBar)
+      const look = n < BAR_MAX ? buildingBar(s, side) : null;
+      if (!look) continue;
       _v.set(s.x, sampleHeight(level, s.x, s.z) + s.height + 2, s.z).project(camera);
       if (_v.z > 1 || _v.z < -1) continue;
       const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
       if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
       const it = barItems[n++];
-      it.x = x; it.y = y; it.fill = Math.max(0, Math.min(1, s.hp / max)); it.tone = s.hp / max < 0.3 ? 'critical' : 'ok';
-      it.progress = s.built < 1 ? s.built : null; // construction
-      it.rank = 0; it.bar = true; it.wide = s.kind === 'hq'; it.tag = tag; // the slot may have held a ranked unit's (issue #169)
+      it.x = x; it.y = y; it.rank = 0; // the slot may have held a ranked unit's (issue #169)
+      Object.assign(it, look);
     }
     for (const u of units) {
       if (n >= BAR_MAX) break;
@@ -625,7 +623,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (o.ids?.length) msg.ids = o.ids.slice(0, MAX_IDS);
       const sent = client.send(msg);
       cues?.fire(sent ? (o.target != null ? 'attack' : 'move') : 'refused');
-      if (o.target == null) tanks.showOrder({ x: o.x, z: o.z, ok: sent }); else if (sent) tanks.showTarget(o.target);
+      if (o.target == null) { tanks.showOrder({ x: o.x, z: o.z, ok: sent }); return; }
+      const b = foesOf(structures, side).find((k) => k.id === o.target);
+      if (sent) tanks.showTarget(o.target, b && ringOf(b));
     },
     get side() { return side; },
     /** issue #109: [side 0, side 1] each seat's {name, avatar} or null (the latest welcome's), null before one. */
@@ -744,14 +744,13 @@ export function createOnline(level, stage, terrain, models, wear, {
       events = f.events; newMatch = f.newMatch; matchT = f.clock;
       if (f.newMatch) shotAt.clear();
       for (const e of events) if (e.type === 'shot' && e.id !== undefined) shotAt.set(e.id, f.t);
-      if (f.newMatch) { kinds.clear(); sides.clear(); } // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
-      for (const u of units) { kinds.set(u.id, u.kind); sides.set(u.id, u.side); }
+      if (f.newMatch) sides.clear(); // as `kinds` in the scene sync: ids repeat in a rematch
+      for (const u of units) sides.set(u.id, u.side);
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
       tanks.showRoutes(routeUnits);
       if (f.newMatch) { fade.reset(); structView.reset(); bases?.reset(); leavePlacement(); selStructure = null; gridKey = null; }
       structures = known.structures = shapedStructures(f.structures ?? NO_STRUCTURES);
-      for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
       structView.update(structures, selStructure, dt, doors);
@@ -794,11 +793,11 @@ export function createOnline(level, stage, terrain, models, wear, {
         for (const e of events) if (e.type === 'launchDropped' && e.side === side) condor.dropped(); else if (e.type === 'droneDropped' && e.side === side) kestrel.refused(e.reason);
         if (play.strikes.update('drone', kestrel.button(money[side] ?? 0))) play.barChanged = true;
       }
-      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), rest ? null : f.drones); // units: only what the side sees, so no smoke from the fog
+      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), f.drones); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         const news = told(events); // without what happened after the result (#355)
         hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = f.result ? null : units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);
-        if (!(fallAfter(f.result) > 0)) workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures); // an HQ that only falls after the result keeps its meter
+        if (!(fallAfter(f.result) > 0)) hqLeftInto(hudArgs.hq, structures); // an HQ that only falls after the result keeps its meter
         hudArgs.attacks = ownAttacks(news, side, structures, inView); // #280: only what is out of view
         hud.update(hudArgs);
         if (hud.moments.fired) cues?.fire('hq_hit'); // J08f: sound and a buzz for the alert, per building at most every 10 s
@@ -836,11 +835,12 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       if (wantKind) return;
-      const foes = result ? [] : structures.filter((k) => k.side !== side && !k.ruin).map((k) => ({ ...k, building: true })); // enemy buildings: attack targets
+      const foes = result ? [] : foesOf(structures, side); // enemy buildings: attack targets, the base as one
       const all = units.concat(foes);
       const screen = new Map();
+      const bScreen = (k) => project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2);
       for (const u of all) {
-        if (u.building) { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + u.height / 2, z: u.z }, Math.max(u.length, u.width) / 2)); continue; }
+        if (u.building) { screen.set(u.id, partDisc(u, x, y, bScreen)); continue; } // the base: the part of it under the tap
         const p = tanks.centreOf(u.id);
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
@@ -850,8 +850,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (!result && this.strikes?.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), ground, lost })) return;
       // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin
-        && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)));
+      const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin && hitAt(bScreen(k)));
       if (tapped && !result) {
         selStructure = selStructure === tapped.id ? null : tapped.id;
         if (selection.count()) { selection.clear(); showSelection(); }
@@ -876,14 +875,13 @@ export function createOnline(level, stage, terrain, models, wear, {
           cues?.fire('attack'); hints?.event('attack');
           const aim = all.find((u) => u.id === r.attack.target), line = aim && tooCloseText(r.attack.ids, aim, all); // #346: a Viper, Beetle or Heron ordered at a target inside its minimum range
           if (line) hints?.event('tooClose', line);
-          const b = foes.find((k) => k.id === r.attack.target);
-          if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
+          tanks.showTarget(r.attack.target, aim?.building && ringOf(aim)); // round the whole base (#385)
         }
         else {
           cues?.fire('refused'); // not sent (connection lost): the red ring on the target, as for a move
           hints?.event('refused');
           const t = all.find((u) => u.id === r.attack.target);
-          if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
+          if (t) tanks.showOrder({ ...(t.building ? ringOf(t) : { x: t.x, z: t.z }), ok: false });
         }
       }
     },

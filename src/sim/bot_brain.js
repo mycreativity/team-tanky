@@ -15,7 +15,8 @@
 // (its buy action and its inputs), bump SCHEMA_VERSION, `node tools/ai/schema.mjs`, re-record, retrain, commit the new model.
 // Issue #294 removed the Mule ('salvage'), the wrecks and the repair bay. The schema and the trained model stay as they are until the new
 // computer opponent (#298): buy_salvage is never valid, and bot.js feeds the Mule inputs constants (ever_salvage 1, as it learned with a Mule
-// from the start; own_salvage, enemy_salvage and wrecks 0; owed is only what the base rules keep back).
+// from the start; own_salvage, enemy_salvage and wrecks 0; owed is only what the base rules keep back). Since issue #385 the base has one health: a hit on
+// the wheeled extension is one on the HQ, so base_hit_fresh and the last hit read the HQ's, and no extension is ever lost while the match goes on.
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
@@ -45,8 +46,6 @@ export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RU
 const clamp = (v) => (v > 1 ? 1 : v < 0 || !(v === v) ? 0 : v);
 const recent = (now, at, win) => clamp(1 - (now - at) / win); // 1 just now, 0 after `win` seconds (or never)
 const STRUCT = () => RULES.structure;
-/** The match time of the last hit on its HQ or wheeled extension. */
-export const lastHit = (f) => Math.max(f.hqHurtAt, f.wsHurtAt);
 
 /** The actions, in output order. */
 export const ACTIONS = ['wait', ...MODEL_KINDS.map((k) => `buy_${k}`), 'place_workshop', 'upgrade_workshop', 'place_gun_turret', 'place_rocket_turret', 'defend_base', 'attack_enemy', 'scout',
@@ -86,7 +85,7 @@ const FEATURES = [
   ['threat_near_hq', 'enemy seen near the own HQ: 1 just now, 0 after THREAT_FOR s', (f) => recent(f.now, f.threatAt, THREAT_FOR)],
   ['raider_near', '1 when a seen enemy is within reach of the own HQ or wheeled extension', (f) => +f.raiderNear],
   ['hq_hit_recent', 'own HQ hit: 1 just now, 0 after RECENT s', (f) => recent(f.now, f.hqHurtAt, RECENT)],
-  ['base_hit_fresh', '1 when the own HQ or wheeled extension lost health since the previous macro tick', (f) => +(Math.max(f.hqHurtAt, f.wsHurtAt) > f.lastMacroAt)],
+  ['base_hit_fresh', '1 when the own HQ or wheeled extension lost health since the previous macro tick', (f) => +(f.hqHurtAt > f.lastMacroAt)],
   ['defending', 'defence left / DEFEND_FOR', (f) => (f.defendUntil - f.now) / DEFEND_FOR],
   ['striking', '1 while the strike is on', (f) => +f.striking],
   ['heavy_seen_recent', 'an enemy wheeled extension unit (Bison) seen: 1 just now, 0 after RECENT s', (f) => recent(f.now, f.heavySeenAt, RECENT)],
@@ -167,7 +166,7 @@ export function maskOf(f) {
     if (a === 'place_workshop') return madeAt(f, 'extWheeled') && !f.ws && f.hqHp > 0 && free >= s.extWheeled.cost && f.now >= f.placeAt && !f.placing; // the wheeled extension (#295); not while a placement is on its way
     if (a === 'upgrade_workshop') return false; // no building levels since #295
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
-    if (a === 'defend_base') return f.fighting > 0 && f.raiderNear && f.now < lastHit(f) + DEFEND_FOR && f.now >= f.defendUntil; // hit lately, a raider seen, not defending yet
+    if (a === 'defend_base') return f.fighting > 0 && f.raiderNear && f.now < f.hqHurtAt + DEFEND_FOR && f.now >= f.defendUntil; // hit lately, a raider seen, not defending yet
     if (a === 'attack_enemy') return !f.striking && f.fighting >= 2 && f.strikeable;
     if (a === 'scout') return f.idleScouts > 0;
     if (a === 'fire_volley') return !f.noArtillery && f.artyReady > 0;

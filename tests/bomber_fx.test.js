@@ -10,13 +10,15 @@ import { bombShake, BEATS, SHAKE } from '../src/render/hq_climax.js';
 import { BOMBER_SOUNDS, createBomberSounds, droneSound } from '../src/audio/bomber_sound.js';
 import { createSoundscape } from '../src/audio/soundscape.js';
 import { eventSound, place } from '../src/audio/mix.js';
+import { BLAST_SIZES } from '../src/render/blast_sizes.js';
+import { SHEET } from './helpers/explosions.js';
 
 function made({ scale = 1, ready = true, width = 130, floor = 1, ground = 5 } = {}) {
   let n = 7;
   const rand = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
   const fx = createFx({ scale }), pool = createFilms(), bursts = [];
   setThin(fx, viewThin(width, floor));
-  return { fx, pool, bursts, rand, bomber: createBomberFx({ fx, films: { ready, pool }, debris: { burst: (...a) => bursts.push(a) }, groundAt: () => ground, rand }) };
+  return { fx, pool, bursts, rand, bomber: createBomberFx({ fx, films: { ready, pool, sheet: SHEET }, debris: { burst: (...a) => bursts.push(a) }, groundAt: () => ground, rand }) };
 }
 const alive = (m) => poolAlive(m.fx.matte) + poolAlive(m.fx.glow);
 const kinds = (pool, k) => pool.kind.reduce((c, v) => c + (v === K[k] ? 1 : 0), 0);
@@ -36,8 +38,9 @@ test('the explosion: bigger than any other but the HQ, its ring ends at the edge
     for (const i of films(m.pool, FILM_KIND.wave)) assert.ok(filmSize(m.pool, i) <= 2 * RULES.bomber.blastRadius + 1e-3);
     assert.ok(filmSize(m.pool, films(m.pool, FILM_KIND.wave)[0]) > 1.95 * RULES.bomber.blastRadius);
   }
-  const hq = BEATS.at(-1).size;
-  assert.ok(BOMB.fire.size < hq && BOMB.fire.size > 0.75 * hq);
+  const m = made();
+  boom(m);
+  assert.ok(Math.abs(m.pool.size[films(m.pool, FILM_KIND.film)[0]] * SHEET.films.hq.fire - BLAST_SIZES.bomb.fire) < 0.01, 'as large as the table says');
 });
 
 test('the ring of dust comes to rest at the edge of the blast', () => {

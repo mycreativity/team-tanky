@@ -18,8 +18,8 @@
 //   selection when it is the only one selected.
 // - Enemy tank, with a selection: attack it with the selected tanks that have a gun (hasGun);
 //   none left (only Scorpions selected: a Scorpion takes no attack order, it fires by itself): nothing happens. An enemy
-//   building the side knows of (in `units` with its structure id and `building`, a disc like a tank) is attacked the same way. Own buildings
-//   are never in `units`.
+//   building the side knows of (in `units` with its structure id and `building`, a disc like a tank: foesOf) is attacked the same way. Own buildings
+//   are never in `units`. The enemy's base is one (issue #385): its HQ, with the HQ's halls as `parts`; a tap on any of them (partDisc) is a tap on it.
 // - Only Kestrels selected (#397): an enemy counts up to 44 px beside its disc, since their drones go for exactly what is tapped; and a tap on an enemy that
 //   went into the fog a moment ago (`lost`, ui/kestrel.js) is neither an attack nor a drive: {lost: that enemy}. A mixed selection keeps the usual reach.
 // - Ground, with a selection: the selected tanks drive there, the Scorpion too (a deployed one folds first).
@@ -31,10 +31,49 @@
 
 import { hasGun } from '../sim/combat.js';
 import { hasDrones } from '../sim/kinds.js';
+import { isExtension } from '../sim/structures.js';
 
 const GROUND_DOUBLE_PX = 30; // how far apart the two taps of a ground double tap may be (a quick re-aim elsewhere is a new move, not a deselect)
 const DRONE_REACH_PX = 44; // ui/kestrel.js REACH_PX
 const gun = (u) => !!u && hasGun(u.kind);
+
+/**
+ * The enemy buildings `side` may aim at among those it knows (`list`), each a copy with `building` and `parts`: the building itself and, of an HQ, its halls that
+ * stand or rise (issue #385: one base, so a hall is not in it by itself).
+ */
+export function foesOf(list, side) {
+  const out = [];
+  for (const b of list) {
+    if (b.side === side || b.ruin || isExtension(b.kind)) continue;
+    const parts = [b];
+    if (b.kind === 'hq') for (const h of list) if (h.side === b.side && !h.ruin && isExtension(h.kind)) parts.push(h);
+    out.push({ ...b, building: true, parts });
+  }
+  return out;
+}
+
+/** The disc on screen of building `b` of foesOf for a tap at (x, y): that of the part it lies nearest to. `discOf(part)` -> {x, y, r} | null (behind the camera). */
+export function partDisc(b, x, y, discOf) {
+  let best = null, bestGap = Infinity;
+  for (const p of b.parts) {
+    const disc = discOf(p);
+    if (!disc) continue;
+    const gap = Math.hypot(disc.x - x, disc.y - y) - (disc.r ?? 0);
+    if (gap < bestGap) { best = disc; bestGap = gap; }
+  }
+  return best;
+}
+
+/** The circle on the ground round building `b` of foesOf, of a base round all its parts: {x, z, r}, `margin` metres outside the outermost corner (the ring of an attack on it, tank_view.js). */
+export function ringOf(b, margin = 1) {
+  const c = Math.cos(b.heading), n = Math.sin(b.heading), us = [], vs = []; // the corners of all parts in the building's own frame, so the middle turns with it
+  for (const p of b.parts) {
+    const dx = p.x - b.x, dz = p.z - b.z, u = dx * c + dz * n, v = dz * c - dx * n, a = p.heading - b.heading, ac = Math.cos(a) / 2, an = Math.sin(a) / 2;
+    for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { us.push(u + l * p.length * ac - w * p.width * an); vs.push(v + l * p.length * an + w * p.width * ac); }
+  }
+  const u = (Math.min(...us) + Math.max(...us)) / 2, v = (Math.min(...vs) + Math.max(...vs)) / 2;
+  return { x: b.x + u * c - v * n, z: b.z + u * n + v * c, r: Math.max(...us.map((k, i) => Math.hypot(k - u, vs[i] - v))) + margin };
+}
 
 /**
  * @param {{hitRadiusPx?: number, doubleTapMs?: number}} [opts]

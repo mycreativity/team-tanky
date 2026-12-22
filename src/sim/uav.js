@@ -21,6 +21,7 @@
 //           not in a door) is still within its body radius plus hitSlack m of it, a building or a piece of cable always; strikeDamage x the
 //           damage table's `drone` row, through combat.js's landing of a shell (the hit, the kill, the stats, the rank of the truck). A miss
 //           digs a droneCrater. Either way the drone is spent. So a target that turns or brakes in time slips away.
+//           The base is one target (issue #385): it dives on the part of it, the HQ or a hall its side knows, nearest to the truck that sent it.
 //   back:   to where its truck stands at the start of the leg; at the end of the leg it lands when the truck is within CATCH m, else a new leg
 //           to the truck. A truck destroyed meanwhile: the drone is lost ('droneLost').
 // At most `inAir` drones of one truck fly at once. While it flies a drone sees droneSight m round it for its side (vision.js). An enemy is
@@ -51,7 +52,7 @@ import { RULES, damageFactor } from './rules.js';
 import { armourOf, hasDrones } from './kinds.js';
 import { SIM_DT, bodyRadius, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
-import { targetOf } from './hq.js';
+import { nearestPart, targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
 import { bomberAt, bomberDive, hitBomber, noseOf, shownTo } from './bomber.js'; // the Condor's drone is a record in match.drones too (issue #375)
@@ -125,8 +126,8 @@ function ownTrucks(match, side, ids) {
   return match.tanks.filter((t) => t.side === side && t.hp > 0 && hasDrones(t.kind) && (!pick || pick.includes(t.id)));
 }
 
-/** The point a strike at `tgt` flies to: where it stands (a building's middle). */
-const pointOf = (tgt) => ({ x: tgt.x, z: tgt.z });
+/** What a strike of `side` at `tgt` goes for, seen from `from` ({x, z}): the target itself, of a base the nearest part `side` knows. It flies to its middle. */
+const strikeAt = (match, side, tgt, from) => (isBuildingId(tgt.id) ? nearestPart(match, tgt, from.x, from.z, side) : tgt);
 
 /** Whether `side` may strike `tgt` now: an enemy unit it sees, or an enemy building it has seen. */
 function strikable(match, side, tgt) {
@@ -160,11 +161,11 @@ export function orderDrone(match, side, { x, z, target = null, ids = null } = {}
   const invalid = { ok: false, reason: 'invalid' };
   const trucks = ownTrucks(match, side, ids);
   if (!trucks.length) return invalid;
-  let mode = 'watch', p;
+  let mode = 'watch', p, tgt = null;
   if (target !== null && target !== undefined) {
-    const tgt = targetOf(match, target);
+    tgt = targetOf(match, target);
     if (!strikable(match, side, tgt)) return invalid;
-    mode = 'strike'; p = pointOf(tgt);
+    mode = 'strike'; p = { x: tgt.x, z: tgt.z };
   } else {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return invalid;
     const L = match.level; // a point off the island is moved onto its edge
@@ -173,9 +174,9 @@ export function orderDrone(match, side, { x, z, target = null, ids = null } = {}
   const ready = trucks.filter((t) => readyOf(match, t) > 0);
   if (!ready.length) return { ok: false, reason: 'drones' };
   const reach = RULES.uav[mode === 'strike' ? 'strikeRange' : 'watchRange'];
-  const near = ready.filter((t) => Math.hypot(p.x - t.x, p.z - t.z) <= reach);
+  const near = ready.filter((t) => { const at = tgt ? strikeAt(match, side, tgt, t) : p; return Math.hypot(at.x - t.x, at.z - t.z) <= reach; });
   if (!near.length) return { ok: false, reason: 'range' };
-  const order = { mode, x: p.x, z: p.z, target: mode === 'strike' ? target : null, ids: near.map((t) => t.id) };
+  const order = { mode, x: p.x, z: p.z, target: tgt ? tgt.id : null, ids: near.map((t) => t.id) };
   match.droneOrders ??= [[], []];
   if (!fits([order, ...match.droneOrders[side]], readyMap(match, side))) return { ok: false, reason: 'drones' };
   match.droneOrders[side].push(order);
@@ -249,15 +250,12 @@ function sendOrders(match, now) {
     if (!orders.length) continue;
     const sent = new Set();
     for (let i = 0; i < orders.length; i++) {
-      const o = orders[i], drop = (reason) => { orders.splice(i--, 1); match.events.push({ type: 'droneDropped', side, reason }); };
-      if (o.mode === 'strike') {
-        const tgt = targetOf(match, o.target);
-        if (!strikable(match, side, tgt)) { drop('invalid'); continue; }
-        o.x = tgt.x; o.z = tgt.z; // where it stands now
-      }
+      const o = orders[i], tgt = o.mode === 'strike' ? targetOf(match, o.target) : null, drop = (reason) => { orders.splice(i--, 1); match.events.push({ type: 'droneDropped', side, reason }); };
+      if (o.mode === 'strike' && !strikable(match, side, tgt)) { drop('invalid'); continue; }
+      const goal = (t) => (tgt ? strikeAt(match, side, tgt, t) : o); // where it stands now, of a base the part nearest to that truck
       const able = ownTrucks(match, side, o.ids).filter((t) => readyOf(match, t) > 0);
       if (!able.length) { drop('drones'); continue; }
-      const reach = RULES.uav[o.mode === 'strike' ? 'strikeRange' : 'watchRange'], dist = (t) => Math.hypot(o.x - t.x, o.z - t.z);
+      const reach = RULES.uav[o.mode === 'strike' ? 'strikeRange' : 'watchRange'], dist = (t) => { const p = goal(t); return Math.hypot(p.x - t.x, p.z - t.z); };
       const open = able.filter((t) => t.deploy === 2 && !t.path), near = open.filter((t) => dist(t) <= reach).sort((a, b) => dist(a) - dist(b));
       if (!near.length) { if (open.length === able.length) drop('range'); continue; }
       const rest = orders.slice(i + 1), left = readyMap(match, side);
@@ -265,7 +263,8 @@ function sendOrders(match, now) {
       if (sent.has(best.id)) continue; // its next one leaves in the next step
       sent.add(best.id);
       orders.splice(i--, 1);
-      launch(match, best, o, now);
+      const p = goal(best);
+      launch(match, best, { mode: o.mode, target: o.target, x: p.x, z: p.z }, now);
     }
   }
 }
@@ -323,7 +322,7 @@ function startCircle(d, phase, now, until) {
   d.phase0 = Math.atan2(d.to.z - d.centre.z, d.to.x - d.centre.x); // the way out ended there, on the rim
 }
 
-/** A strike drone `d` dives on `tgt`: the leg to the point where it will be at the end of the dive if it drives on as now. */
+/** A strike drone `d` dives on `tgt` (of a base the part at hand; its `target` stays the HQ): the leg to the point where it will be at the end of the dive if it drives on as now. */
 function startDive(match, d, tgt, now) {
   const fixed = isBuildingId(tgt.id);
   const lead = fixed ? 0 : (tgt.reverse ? -1 : 1) * (tgt.speed ?? 0) * RULES.uav.diveTime, x = tgt.x + Math.cos(tgt.heading ?? 0) * lead, z = tgt.z + Math.sin(tgt.heading ?? 0) * lead;
@@ -412,9 +411,9 @@ export function stepDrones(match, dead) {
       }
     }
     if (alive && d.phase === 'wait') { // it dives as soon as its side sees its target within diveReach
-      const tgt = targetOf(match, d.target);
+      const tgt = targetOf(match, d.target), at = tgt && strikeAt(match, d.side, tgt, d.centre); // of a base the part it was sent to
       if (!tgt ? d.sees : tgt.side === d.side || tgt.mode === 'air') alive = startBack(match, d, now); // gone out of its side's sight: it waits as for any it does not see (#396)
-      else if (strikable(match, d.side, tgt) && Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) startDive(match, d, tgt, now);
+      else if (strikable(match, d.side, tgt) && Math.hypot(at.x - d.centre.x, at.z - d.centre.z) <= rule.diveReach) startDive(match, d, at, now);
     }
     if (!alive) continue;
     const px = d.x, pz = d.z;

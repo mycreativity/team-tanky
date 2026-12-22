@@ -148,11 +148,11 @@ test('at matchTime the side whose HQ took more damage loses (damage); equal dama
   assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'a draw on the clock (story 11: no winner, reason damage)');
 });
 
-test('RULES.matchTime is 600, duelStart no units (#294: the HQ stands from the start), startMoney 300K (#297), the HQ 1500 hp', () => {
+test('RULES.matchTime is 600, duelStart no units (#294: the HQ stands from the start), startMoney 300K (#297), the HQ 2000 hp (#385: the health of the whole base)', () => {
   assert.equal(RULES.matchTime, 600);
   assert.deepEqual(RULES.duelStart, { light: 0, heavy: 0 });
   assert.equal(RULES.startMoney, 300000);
-  assert.equal(RULES.structure.hq.hp, 1500);
+  assert.equal(RULES.structure.hq.hp, 2000);
 });
 
 test('a match that a tank cannot afford to continue is not eliminated: no tanks, no money, play goes on', () => {
@@ -176,7 +176,7 @@ test('encodeFull and encodeSnap carry the HQs among the structures', () => {
   const m = matchWith(fixtureLevel(), [], 'duel');
   const hps = (msg) => msg.structures.map((s) => [s.kind, s.side, s.dir, s.hp]);
   hqOf(m, 1).hp = 1234.5678;
-  const both = [['hq', 0, 0, 1500], ['hq', 1, 2, 1234.57]];
+  const both = [['hq', 0, 0, RULES.structure.hq.hp], ['hq', 1, 2, 1234.57]];
   assert.deepEqual(hps(decodeFull(encodeFull(m, null))), both, 'a spectator');
   assert.deepEqual(hps(decodeSnap(encodeSnap(m, [], 0, null))), both);
   assert.deepEqual(hps(decodeFull(encodeFull(m, 0))), both.slice(0, 1), 'a player: the enemy\'s only once seen');

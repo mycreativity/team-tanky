@@ -1,8 +1,8 @@
 // Issue #295: the HQ extensions. A wheeled ('extWheeled') and a tracked ('extTracked') annex stand flush against the HQ, the wheeled
 // one on its left and the tracked one on its right seen from the HQ's front (structures.js extensionSpot). One of each a side, bought
-// from the HQ menu (orderBuild at the spot), they rise by themselves, have their own hit points, fall and can be bought again. Units
-// drive out of their door; each has its own queue. Destroyed: the queue is lost (no refund), a unit already driving out keeps going.
-// Without power the queue pauses. The Plant and the turrets stand by the HQ: within RULES.build.hqRadius and not ahead of its front.
+// from the HQ menu (orderBuild at the spot), they rise by themselves and are part of the base from then on: no health of their own, they stand as long
+// as the HQ does (issue #385, tests/one_base.test.js). Units drive out of their door; each has its own queue. When the HQ falls the queue is lost (no
+// refund), a unit already driving out keeps going. Without power the queue pauses. The Plant and the turrets stand by the HQ: within RULES.build.hqRadius and not ahead of its front.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadLevelFromDisk } from '../server/level_fs.js';
@@ -13,8 +13,8 @@ import { KINDS } from '../src/sim/kinds.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
 import { STRUCTURES, canPlace, damageStructure, extensionSpot, finishedOf, footprint, hqOf, orderBuild, structureMaxHp } from '../src/sim/structures.js';
+import { AFTERMATH, stepAftermath } from '../src/sim/aftermath.js';
 import { updatePower } from '../src/sim/power.js';
-import { decodeStructure, encodeFull } from '../src/net/protocol.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
@@ -58,7 +58,7 @@ test('extensionSpot on the level played: the wheeled one on the HQ\'s left, the 
   assert.ok(extensionSpot(hqOf(m, 1), 'extWheeled').x > hqOf(m, 1).x);
 });
 
-test('an extension is bought from the HQ: one of each a side, it rises by itself with its own hit points, paid once', () => {
+test('an extension is bought from the HQ: one of each a side, it rises by itself, paid once; it has no health of its own', () => {
   const m = fresh();
   for (const kind of ['extWheeled', 'extTracked']) {
     const money = m.money[0], at = extensionSpot(hqOf(m, 0), kind);
@@ -71,10 +71,12 @@ test('an extension is bought from the HQ: one of each a side, it rises by itself
     assert.equal(orderBuild(m, 0, kind, at.x, at.z, at.dir).reason, 'cap', 'one of each');
     steps(m, RULES.structure[kind].buildTime + 0.5);
     assert.equal(s.built, 1);
-    assert.equal(structureMaxHp(s), RULES.structure[kind].hp);
-    assert.equal(s.hp, RULES.structure[kind].hp);
+    assert.equal(s.hp, structureMaxHp(s), 'the whole of it stands');
+    damageStructure(m, s, 10, null);
+    assert.equal(s.hp, structureMaxHp(s), 'a hit on it is one on the HQ');
     assert.ok(STRUCTURES[kind].extension && STRUCTURES[kind].needs === 'hq');
   }
+  assert.equal(hqOf(m, 0).hp, RULES.structure.hq.hp - 20);
   assert.ok(!('workshop' in STRUCTURES) && !('tankWorks' in STRUCTURES), 'the Workshop and the Tank Works are gone');
 });
 
@@ -116,7 +118,7 @@ test('units are built at their own extension, each with its own queue, and drive
   assert.ok(local(w, out.x, out.z).u > w.length / 2, 'in front of the extension');
 });
 
-test('extension destroyed mid-exit', () => {
+test('the HQ destroyed while a unit drives out of its hall: the queue is lost, the unit gets out in the seconds after the result', () => {
   const m = fresh();
   const w = buy(m, 0, 'extWheeled');
   assert.ok(orderBuy(m, 0, 'light').ok);
@@ -127,29 +129,17 @@ test('extension destroyed mid-exit', () => {
   drainEvents(m);
   const money = m.money[0], queued = w.build.queue.length;
   assert.ok(queued >= 1);
-  damageStructure(m, w, w.hp, null);
-  assert.ok(w.ruin);
+  damageStructure(m, hqOf(m, 0), 1e9, null);
   assert.deepEqual(w.build.queue, [], 'the queue is lost');
   assert.equal(m.money[0], money, 'no refund');
-  steps(m, 10);
+  assert.equal(orderBuy(m, 0, 'light').reason, 'locked');
+  stepMatch(m);
+  assert.deepEqual(m.result, { winner: 1, reason: 'base' });
+  for (let i = 0; i < Math.round(AFTERMATH.seconds / SIM_DT); i++) stepAftermath(m);
+  assert.ok(w.ruin, 'the hall went up behind it');
   assert.ok(out.hp > 0 && !out.exit, 'the unit already driving out keeps going');
   assert.ok(local(w, out.x, out.z).u > w.length / 2, 'and gets out');
   assert.ok(!m.tanks.some((k) => k.kind === 'buggy'), 'nothing of the lost queue comes');
-});
-
-test('a destroyed extension can be bought again; its ruin is no longer sent', () => {
-  const m = fresh();
-  const w = buy(m, 0, 'extWheeled');
-  damageStructure(m, w, w.hp, null);
-  assert.equal(orderBuy(m, 0, 'light').reason, 'locked');
-  const w2 = buy(m, 0, 'extWheeled');
-  assert.notEqual(w2.id, w.id);
-  assert.ok(w.replaced, 'the old ruin is replaced');
-  assert.ok(orderBuy(m, 0, 'light').ok);
-  assert.equal(finishedOf(m, 0, 'extWheeled'), w2);
-  const sent = encodeFull(m, 0).structures.map(decodeStructure);
-  assert.ok(!sent.some((s) => s.id === w.id), 'the replaced ruin is not sent');
-  assert.ok(sent.some((s) => s.id === w2.id));
 });
 
 test('without power an extension\'s queue pauses; with power back it goes on', () => {
@@ -254,20 +244,19 @@ const tankAt = (m, side, kind, x, z) => { const t = createTank({ id: m.nextId++,
 /** Whether (x, z) lies on building `b`'s footprint. */
 const onFootprint = (b, x, z) => { const p = local(b, x, z); return Math.abs(p.u) < b.length / 2 && Math.abs(p.v) < b.width / 2; };
 
-test('an own unit on an extension\'s spot is nudged out when it is bought, and again when it is bought again', () => {
+test('an own unit on an extension\'s spot is nudged out when it is bought', () => {
   const m = fresh();
-  for (const round of ['first', 'again']) {
-    if (round === 'again') { const old = finishedOf(m, 0, 'extTracked'); damageStructure(m, old, old.hp, null); steps(m, 1); }
-    const at = extensionSpot(hqOf(m, 0), 'extTracked');
+  for (const kind of ['extTracked', 'extWheeled']) {
+    const at = extensionSpot(hqOf(m, 0), kind);
     const t = tankAt(m, 0, 'heavy', at.x, at.z);
     stepMatch(m);
-    const r = orderBuild(m, 0, 'extTracked', at.x, at.z, at.dir);
-    assert.ok(r.ok, `${round}: an own unit never refuses the spot (${r.reason})`);
+    const r = orderBuild(m, 0, kind, at.x, at.z, at.dir);
+    assert.ok(r.ok, `${kind}: an own unit never refuses the spot (${r.reason})`);
     const b = m.structures.find((k) => k.id === r.id);
-    steps(m, 3);
-    assert.ok(t.hp > 0 && !onFootprint(b, t.x, t.z), `${round}: the Bison left the footprint (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`);
-    assert.ok(m.nav.speed[Math.round((t.z - m.nav.minZ) / m.nav.cell) * m.nav.nx + Math.round((t.x - m.nav.minX) / m.nav.cell)] > 0, `${round}: on drivable ground`);
-    steps(m, RULES.structure.extTracked.buildTime);
+    steps(m, 6); // one that looks at the HQ turns round first
+    assert.ok(t.hp > 0 && !onFootprint(b, t.x, t.z), `${kind}: the Bison left the footprint (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`);
+    assert.ok(m.nav.speed[Math.round((t.z - m.nav.minZ) / m.nav.cell) * m.nav.nx + Math.round((t.x - m.nav.minX) / m.nav.cell)] > 0, `${kind}: on drivable ground`);
+    steps(m, RULES.structure[kind].buildTime);
     m.tanks.splice(m.tanks.indexOf(t), 1);
   }
 });

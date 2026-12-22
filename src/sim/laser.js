@@ -62,9 +62,9 @@ export function droneInReach(match, t) {
   return best;
 }
 
-/** What the beam of `t` strikes on its way to `target`: the first unit of `near` (enemy units in reach that it and its side see) that stands in the line, else `target` itself. */
-export function inTheWay(t, target, near) {
-  const end = isBuildingId(target.id) ? baseAimPoint(target, t.x, t.z) : target;
+/** What the beam of `t` strikes on its way to `target`: the first unit of `near` (enemy units in reach that it and its side see) that stands in the line, else `target` itself. `part`: of a base the part the beam is on (issue #385). */
+export function inTheWay(t, target, near, part = target) {
+  const end = isBuildingId(target.id) ? baseAimPoint(part, t.x, t.z) : target;
   const dx = end.x - t.x, dz = end.z - t.z, length = Math.hypot(dx, dz);
   let first = target, at = length;
   for (let i = 0; i < near.length; i++) {
@@ -75,8 +75,11 @@ export function inTheWay(t, target, near) {
   return first;
 }
 
-/** One step of `t`'s laser on `target` (null: nothing to fire at, or the turret does not point there yet). The damage due now goes on `due`; a `drone` has no health: it falls after droneTime s. */
-export function stepBeam(match, t, target, due, drone = false) {
+/**
+ * One step of `t`'s laser on `target` (null: nothing to fire at, or the turret does not point there yet). The damage due now goes on `due`; a `drone` has no health: it falls
+ * after droneTime s. `part`: of a base the part the beam is on (issue #385); from one part to another it is the same beam, for the base is its target.
+ */
+export function stepBeam(match, t, target, due, drone = false, part = null) {
   const rule = RULES[t.kind];
   if (!target || t.hot) {
     t.beam = null;
@@ -109,7 +112,7 @@ export function stepBeam(match, t, target, due, drone = false) {
   if (b.tick >= rule.tick - EPS || full) {
     if (!b.struck && stats) stats.hits++;
     b.struck = true;
-    due.push({ shooter: t, target, amount: b.owed });
+    due.push({ shooter: t, target, part: part ?? target, amount: b.owed });
     b.owed = 0; b.tick = 0;
   }
   if (full) { t.heat = 1; t.hot = true; t.beam = null; }
@@ -117,11 +120,11 @@ export function stepBeam(match, t, target, due, drone = false) {
 
 /** The beams' damage of this step lands; a unit it destroys goes on `dead` (combat.js stepCombat). */
 export function landBeams(match, due, dead) {
-  for (const { shooter: t, target: o, amount } of due) {
+  for (const { shooter: t, target: o, part = o, amount } of due) {
     if (o.hp <= 0 || o.ruin) continue; // another beam of this step was first
     const fixed = isBuildingId(o.id), damage = amount * damageFactor(weaponOf(t.kind), fixed ? 'building' : armourOf(o.kind));
     countDamage(match, t.side, o, damage);
-    const at = fixed ? baseAimPoint(o, t.x, t.z) : o, d = Math.hypot(at.x - t.x, at.z - t.z) || 1;
+    const at = fixed ? baseAimPoint(part, t.x, t.z) : o, d = Math.hypot(at.x - t.x, at.z - t.z) || 1;
     const where = { x: at.x, y: sampleHeight(match.level, at.x, at.z) + HIT_HEIGHT, z: at.z };
     if (fixed) damageStructure(match, o, damage, t.id); else o.hp -= damage;
     const hit = { type: 'hit', id: o.id, ...(fixed && { side: o.side, kind: o.kind }), beam: true, ...where, dx: (at.x - t.x) / d, dz: (at.z - t.z) / d, damage, hp: Math.max(0, o.hp) };

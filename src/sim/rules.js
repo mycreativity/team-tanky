@@ -208,7 +208,7 @@ export const RULES = {
   // Placed buildings (story 09; src/sim/structures.js): the HQ and a Plant at least `enemyStart` metres from the enemy's start point, every building `minGap` metres
   // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
   // A Plant and a turret stand with their centre within `hqRadius` metres of the own HQ's centre and no part nearer the enemy than the HQ's front edge (issue #295).
-  // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
+  // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>; the HQ extensions have no `hp` (issue #385, `structure` below).
   build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, hqRadius: 40 },
   // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
@@ -219,18 +219,19 @@ export const RULES = {
   // Buggy's machine gun, the Scorpion's rockets, the turrets or the HQ's launcher. A fallen pine gives no cover and blocks nothing: its cells reopen once it is down.
   trees: { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, cannonShells: 1, mortarShells: 1 },
   // The HQ (issue #294): placed by the game at the side's base site when the match starts (match.js placeStartHq), never bought or rebuilt.
-  // Destroying it wins the duel (result.js). Its launcher: hq.defence below.
+  // Destroying it wins the duel (result.js). Its launcher: hq.defence below. `hp` is the health of the whole base: the HQ and its extensions are one target (issue #385).
   // The HQ extensions (issue #295; structures.js extensionSpot): `extWheeled` builds the wheeled units, `extTracked` the tracked ones (kinds.js buyAt).
-  // One of each a side, bought from the HQ menu; each stands at its fixed place on the HQ's flank and rises by itself over buildTime.
+  // One of each a side, bought from the HQ menu; each stands at its fixed place on the HQ's flank and rises by itself over buildTime. No `hp`: a hit on one is a hit on
+  // the HQ, and they go up with it (structures.js HALLS_FALL).
   // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,
   // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
   // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
   // `ruinHeight` (issue #255): metres a kind's ruin stands high, for the line of sight; a kind without one keeps its full height (sightBoxes).
   // The Plant (issue #234) makes power; see `power` below. Issue #298 (owner's tempo): the Plant, Airbase and Badger build in 9 s (were 15), the Hornet in 11 s (was 18).
   structure: {
-    hq: { hp: 1500, ruinHeight: 3.6 },
-    extWheeled: { hp: 800, cost: 80000, buildTime: 6, ruinHeight: 3.1 }, // issue #295; the spec's 80K and 6 s
-    extTracked: { hp: 900, cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
+    hq: { hp: 2000, ruinHeight: 3.6 }, // was 1500 with halls of 800 and 900 beside it; now every hit on the base counts, and 500 duels of the computer last as long as before (#385)
+    extWheeled: { cost: 80000, buildTime: 6, ruinHeight: 3.1 }, // issue #295; the spec's 80K and 6 s
+    extTracked: { cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
     plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3 },
     airbase: { hp: 600, cost: 150000, buildTime: 9 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
     // #170: the Badger's damage 10 (was 14): its AP does x 1.25 on medium armour, so a Lynx that starts inside its reach can still get out.

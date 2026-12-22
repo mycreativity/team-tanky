@@ -1,6 +1,7 @@
 // #384: the numbers of a battle's speed, the session that follows the battles of a page, and what is read of the device.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { START_MS, createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
 import { gpuOf, readDevice, refineDevice } from '../src/perf/device.js';
 import { cleanRecord, MAX_BYTES } from '../src/perf/speed_record.js';
@@ -97,6 +98,21 @@ test('the first seconds of a battle are kept apart: what stalls while it starts 
   assert.ok(start.secs >= 3 && start.secs < 4 && start.fps < 30, JSON.stringify(start));
   assert.deepEqual([speed.fps, speed.lowFps, speed.under30, speed.stalls], [50, 50, 0, 0]);
   assert.deepEqual(cleanRecord(p.sent[0][1]), p.sent[0][1], 'the server keeps it');
+});
+
+test('with the first seconds goes how long the page made ready for its battles (render/prewarm.js, #359): nothing is drawn meanwhile, so no frame time tells', () => {
+  const record = (prepare) => {
+    const sent = [], session = createSpeedSession({ setup: () => ({ prepare, device: { app: true }, display: { preset: 'low' } }), finish: () => ({}), send: (id, r) => sent.push(r), version: () => 'abc1234' });
+    for (let t = 0; t < 6000; t += 40) session.tick(t, 'b1', null, t && 40, t / 1000, 130, 7, 2);
+    session.flush();
+    return sent[0];
+  };
+  const known = record(1234.6), start = known.start;
+  assert.deepEqual([start.prepare, start.stalls, start.stallMax], [1235, 0, 0], 'apart from the stalls');
+  assert.deepEqual(cleanRecord(known), known, 'the server keeps it');
+  for (const prepare of [undefined, null]) assert.ok(!('prepare' in record(prepare).start), 'nothing was made ready: nothing is said');
+  for (const prepare of ['long', -1, 1e6, Infinity]) assert.ok(!('prepare' in cleanRecord({ ...known, start: { ...start, prepare } }).start), `the server does not take ${prepare}`);
+  assert.ok(/return \{ prepare: prewarm\?\.ms, device, display/.test(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')), 'and the page hands it over');
 });
 
 test('put away, left and come back: the later record holds the whole battle; no explosion, no boom', () => {
