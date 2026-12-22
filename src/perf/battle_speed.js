@@ -20,9 +20,9 @@ const r1 = (v) => Math.round(v * 10) / 10;
 
 export function createBattleSpeed() {
   const hist = new Uint32Array(BINS + 1);
-  const sFps = new Float64Array(SLOWEST), sT = new Float64Array(SLOWEST), sView = new Float64Array(SLOWEST), sUnits = new Float64Array(SLOWEST);
+  const sFps = new Float64Array(SLOWEST), sT = new Float64Array(SLOWEST), sView = new Float64Array(SLOWEST), sUnits = new Float64Array(SLOWEST), sWork = new Float64Array(SLOWEST);
   let frames = 0, total = 0, longest = 0, stalls = 0, stallMax = 0;
-  let secMs = 0, secFrames = 0, seconds = 0, low = Infinity, under = 0, slow = 0;
+  let secMs = 0, secFrames = 0, seconds = 0, low = Infinity, under = 0, slow = 0, works = 0, secWork = 0;
 
   /** The frame time that the share `p` of all frames stays within. */
   function within(p) {
@@ -33,8 +33,11 @@ export function createBattleSpeed() {
   }
 
   return {
-    /** One frame time `ms`; `t`, `view`, `units`: the match second, the width of the view and the units, for the slowest seconds. */
-    frame(ms, t = 0, view = 0, units = 0) {
+    /**
+     * One frame time `ms`; `t`, `view`, `units`: the match second, the width of the view and the units, for the slowest seconds. `work`: the ms of it in which the
+     * page's own script ran; the rest is the graphics chip, the browser and waiting for the screen.
+     */
+    frame(ms, t = 0, view = 0, units = 0, work = 0) {
       if (!(ms > 0) || ms > GAP_MS) return;
       const bin = Math.floor(ms / BIN_MS);
       hist[bin < BINS ? bin : BINS]++;
@@ -42,7 +45,9 @@ export function createBattleSpeed() {
       total += ms;
       if (ms > longest) longest = ms;
       if (ms > STALL_MS) { stalls++; if (ms > stallMax) stallMax = ms; }
+      works += work;
       secMs += ms;
+      secWork += work;
       secFrames++;
       if (secMs < 1000) return;
       const fps = (secFrames * 1000) / secMs;
@@ -52,8 +57,9 @@ export function createBattleSpeed() {
       let at = slow;
       if (slow < SLOWEST) slow++;
       else { at = 0; for (let i = 1; i < SLOWEST; i++) if (sFps[i] > sFps[at]) at = i; if (fps >= sFps[at]) at = -1; }
-      if (at >= 0) { sFps[at] = fps; sT[at] = t; sView[at] = view; sUnits[at] = units; }
+      if (at >= 0) { sFps[at] = fps; sT[at] = t; sView[at] = view; sUnits[at] = units; sWork[at] = secWork / secFrames; }
       secMs = 0;
+      secWork = 0;
       secFrames = 0;
     },
     /** The numbers so far (speed_record.js `stretch`); null without a frame. */
@@ -61,12 +67,12 @@ export function createBattleSpeed() {
       if (!frames) return null;
       return {
         frames, secs: r1(total / 1000), fps: r1((frames * 1000) / total), p50: within(0.5), p95: within(0.95), p99: within(0.99),
-        ...(seconds && { lowFps: r1(low) }), under30: under, stalls, stallMax: Math.round(stallMax),
+        ...(works && { work: r1(works / frames) }), ...(seconds && { lowFps: r1(low) }), under30: under, stalls, stallMax: Math.round(stallMax),
       };
     },
     /** The five slowest seconds, the slowest first. */
     slowest() {
-      return Array.from({ length: slow }, (_, i) => ({ t: Math.round(sT[i]), fps: r1(sFps[i]), view: Math.round(sView[i]), units: sUnits[i] })).sort((a, b) => a.fps - b.fps);
+      return Array.from({ length: slow }, (_, i) => ({ t: Math.round(sT[i]), fps: r1(sFps[i]), view: Math.round(sView[i]), units: sUnits[i], ...(sWork[i] && { work: r1(sWork[i]) }) })).sort((a, b) => a.fps - b.fps);
     },
   };
 }
@@ -99,9 +105,9 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
     /**
      * After a drawn frame. `id`: the battle on screen, null without one; `result`: null while it runs; `ms`: the time since the
      * frame before when both were drawn back to back, else 0; `time` ms on the clock of requestAnimationFrame; `running`: the
-     * battle is still being played (without a result, only then does a frame count).
+     * battle is still being played (without a result, only then does a frame count); `work`: frame().
      */
-    tick(time, id, result, ms, matchT, view, units, ratio, running = true) {
+    tick(time, id, result, ms, matchT, view, units, ratio, running = true, work = 0) {
       if (id === null) { flush(); return; }
       if (now === null || now.id !== id) {
         flush();
@@ -111,7 +117,7 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
       if (!result) {
         now.until = null;
         if (!(ms > 0) || !running) return; // over for this page without a result here: it left the battle
-        (time - now.since < START_MS ? now.start : now.main).frame(ms, matchT, view, units);
+        (time - now.since < START_MS ? now.start : now.main).frame(ms, matchT, view, units, work);
       } else {
         if (now.until === null) {
           now.until = fallAfter(result) === null ? time : time + AFTERMATH.seconds * 1000;
@@ -120,7 +126,7 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
         }
         if (time >= now.until) { flush(); return; }
         if (!(ms > 0)) return;
-        now.boom.frame(ms, matchT, view, units);
+        now.boom.frame(ms, matchT, view, units, work);
       }
       now.dirty = true;
       now.last = ratio;

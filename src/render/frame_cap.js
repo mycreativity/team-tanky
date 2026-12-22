@@ -54,12 +54,15 @@ export function shouldDraw(now, lastDrawAt, divisor, intervalMs) {
  * - interval(ms): one interval between two directly following callbacks
  * - draw(now, lastDrawAt): shouldDraw with the current divisor
  * - hz, intervalMs, divisor: the current estimate (hz 0 and divisor 1 until MIN_SAMPLES)
+ * - screenHz: the highest estimate so far, 0 until known: the screen's own rate for the speed log (#384). A GPU that cannot keep up for a while only
+ *   lowers the estimate, and the log is sent in the middle of the HQ's explosion
  */
 export function createFrameCap({ force = null } = {}) {
   const ring = new Float64Array(WINDOW), sorted = new Float64Array(WINDOW);
   let count = 0, next = 0;
   const cap = {
     hz: 0,
+    screenHz: 0,
     intervalMs: 0,
     divisor: force ?? 1,
     forced: force !== null,
@@ -77,6 +80,7 @@ export function createFrameCap({ force = null } = {}) {
       for (let i = 0; i < count; i++) if (Math.abs(view[i] - anchor) <= CLUSTER * anchor) { sum += view[i]; n++; }
       cap.intervalMs = sum / n;
       cap.hz = 1000 / cap.intervalMs;
+      if (cap.hz > cap.screenHz) cap.screenHz = cap.hz;
       if (force === null) cap.divisor = divisorFor(cap.hz);
     },
     draw(now, lastDrawAt) {

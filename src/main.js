@@ -136,7 +136,7 @@ import {
 import { pageQuality, storePreset, storeAutoTextures, AUTO_TEXTURES_KEY } from './render/preset_choice.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
-import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
+import { createFrameCap, divisorFor, parseFramesParam } from './render/frame_cap.js';
 import { createSpeedSession } from './perf/battle_speed.js';
 import { readDevice, refineDevice } from './perf/device.js';
 import { msaaSamples } from './render/effects_maps.js';
@@ -784,6 +784,7 @@ async function main() {
   function render(time) {
     pending = false;
     if (host?.parked) return;
+    const began = speed ? performance.now() : 0;
     const drawnContinuously = continuous();
     if (drawnContinuously && chainAt) frameCap.interval(time - chainAt);
     if (drawnContinuously && lastFrameAt && !frameCap.draw(time, lastFrameAt)) {
@@ -830,7 +831,7 @@ async function main() {
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     play?.symbols?.render(); // over the finished frame
-    speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing'); // #384
+    speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing', performance.now() - began); // #384
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
@@ -880,7 +881,7 @@ async function main() {
       }
       return { device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
-    const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.hz), divisor: frameCap.divisor, reduced: calm() });
+    const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.screenHz), divisor: frameCap.forced ? frameCap.divisor : divisorFor(frameCap.screenHz), reduced: calm() });
     const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
     // Put away: what there is goes now, and the time until the next frame is no frame time.
     document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
