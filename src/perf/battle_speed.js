@@ -73,7 +73,7 @@ export function createBattleSpeed() {
 
 /**
  * The records of a page's battles.
- *   setup()   once a battle, when it is first seen: {display, device}; either may be filled in later (device.js)
+ *   setup()   once a battle, when it is first seen: {display, device, prepare}; the first two may be filled in later (device.js); `prepare`: speed_record.js
  *   finish()  at each send: what of the display is read then; gets the last pixel ratio
  *   send(battle, record)
  *   version() the version of the game, or undefined while it is not known
@@ -86,9 +86,9 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
     const speed = now.main.summary();
     if (!speed) return;
     now.dirty = false;
-    const start = now.start.summary(), boom = now.boom.summary();
+    const start = now.start.summary(), boom = now.boom.summary(), { prepare } = now.at;
     send(now.id, {
-      v: version(), ...(start && { start: { secs: start.secs, fps: start.fps, stalls: start.stalls, stallMax: start.stallMax } }), speed, ...(boom && { boom }), slow: now.main.slowest(),
+      v: version(), ...(start && { start: { ...(prepare > 0 && { prepare: Math.round(prepare) }), secs: start.secs, fps: start.fps, stalls: start.stalls, stallMax: start.stallMax } }), speed, ...(boom && { boom }), slow: now.main.slowest(),
       display: { ...now.at.display, ...finish(now.last), ratioStart: now.first, ratioLow: now.low, ratioEnd: now.last },
       device: now.at.device,
     });

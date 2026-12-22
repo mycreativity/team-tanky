@@ -878,7 +878,7 @@ async function main() {
         });
         refineDevice(device, navigator); // the Android model comes a moment later, long before the record is sent
       }
-      return { device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
+      return { prepare: prewarm?.ms, device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
     const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.hz), divisor: frameCap.divisor, reduced: calm() });
     const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
