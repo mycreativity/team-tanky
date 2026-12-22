@@ -712,6 +712,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
     get matchTime() { return matchT; },
     unitKind(id) { return kinds.get(id); },
+    unitSide(id) { return units.find((t) => t.id === id)?.side; },
     /** For the battle log: the side while in a match, also after its result; null outside one. */
     get logSide() { return state === 'playing' && seated() && view.hasMatch ? side : null; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },

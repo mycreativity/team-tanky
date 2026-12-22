@@ -536,7 +536,7 @@ async function main() {
   // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
   const NO_STRUCTURES = Object.freeze([]);
   const battleLog = createBattleLog({ isOn: () => getSetting('battleLog') });
-  const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
+  const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id), sideOf: (id) => play.unitSide(id) };
   const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
   function logFrame() {
     if (play.newMatch) { battleLog.reset(); voice.reset(); }
@@ -1540,6 +1540,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined once it is gone). */
     get matchTime() { return shownTime(match); },
     unitKind(id) { return match.tanks.find((t) => t.id === id)?.kind; },
+    unitSide(id) { return match.tanks.find((t) => t.id === id)?.side; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
       const ts = live(s);

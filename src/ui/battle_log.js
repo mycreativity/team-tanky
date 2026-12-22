@@ -13,6 +13,7 @@
 
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { RULES } from '../sim/rules.js';
+import { isBomber } from '../sim/kinds.js';
 import { structureName, unitName, DEFENCE_NAME } from './names.js';
 
 export const LINE_TTL = 12; // seconds a line stays
@@ -38,9 +39,10 @@ const article = (name) => (/^(HQ|[AEIOU])/i.test(name) ? 'an' : 'a');
 
 /**
  * The line {actor, text} for event `e` as `side` reads it, or null (nothing to say). `structures` the known buildings
- * [{id, side, kind}]; `kindOf(id)` a unit's kind, or undefined for a shooter the page does not know.
+ * [{id, side, kind}]; `kindOf(id)` a unit's kind, or undefined for a shooter the page does not know;
+ * `sideOf(id)` its side (a Condor's blast takes its own side's units too, #375).
  */
-export function lineOf(e, side, structures, kindOf) {
+export function lineOf(e, side, structures, kindOf, sideOf) {
   if (side !== 0 && side !== 1) return null;
   const own = e.side === side;
   const structure = (id) => structures.find((s) => s.id === id);
@@ -50,7 +52,7 @@ export function lineOf(e, side, structures, kindOf) {
       const target = `${owner(own)} ${victim}`;
       let by = null; // the killer: a building (an HQ by its launcher's name), or a tank
       if (e.by >= STRUCTURE_ID) { const s = structure(e.by); if (s) by = { own: s.side === side, name: s.kind === 'hq' ? DEFENCE_NAME : structureName(s.kind) }; }
-      else if (e.by >= 0) { const k = kindOf?.(e.by); if (k) by = { own: !own, name: unitName(k) }; } // a tank kills across sides
+      else if (e.by >= 0) { const k = kindOf?.(e.by); if (k) by = { own: isBomber(k) && sideOf ? sideOf(e.by) === side : !own, name: unitName(k) }; } // a tank kills across sides, a Condor also its own
       if (!by) return { actor: target, text: 'was destroyed' };
       return { actor: `${owner(by.own)} ${by.name}`, text: `destroyed ${own ? 'your' : `${article(victim)}`} ${victim}` };
     }
@@ -76,7 +78,7 @@ const SOURCES = new Set(['hq', 'plant']); // give power, never lose it
 
 /**
  * The log's model. feed(events, ctx) per drawn frame with ctx {side, now (seconds, any steady clock), time (match
- * seconds elapsed), structures, kindOf}; lines[] the live ones, oldest first. feed returns true when the list changed;
+ * seconds elapsed), structures, kindOf, sideOf}; lines[] the live ones, oldest first. feed returns true when the list changed;
  * `version` counts the changes (the view draws when it moves). Nothing is allocated on a frame that changes nothing.
  */
 export function createLogModel() {
@@ -110,11 +112,11 @@ export function createLogModel() {
       if (n) { lines.splice(0, n); version++; }
       return n > 0;
     },
-    feed(events, { side, now, time, structures = NO_STRUCTURES, kindOf }) {
+    feed(events, { side, now, time, structures = NO_STRUCTURES, kindOf, sideOf }) {
       if (side !== 0 && side !== 1) return false;
       let changed = false;
       for (const e of events) {
-        let l = lineOf(e, side, structures, kindOf);
+        let l = lineOf(e, side, structures, kindOf, sideOf);
         if (!l) {
           const a = attacked(e, side);
           if (!a || now - (lastAttack.get(a.key) ?? -Infinity) < ATTACK_GAP) continue;

@@ -15,7 +15,7 @@ const LOOK = {
   linePx: 1.6, blastPx: 1.3, fill: 0.2,
   edgePx: 1.4, edge: 0.3, // the dark edge under a line, that keeps it readable on any ground
 };
-const CAPACITY = 12288; // vertices: two trucks' rings, a route and four blasts, each with its edge
+const CAPACITY = 12288; // vertices: four trucks' rings, or a route and many blasts, each with its edge; what is over is left out
 
 const POINT_VERTEX = /* glsl */ `
 attribute float aKind;
