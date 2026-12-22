@@ -59,7 +59,7 @@ import * as THREE from 'three';
 import { applyHaze, SUN_DIR } from './stage.js';
 import { hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
 import { createFires } from './blast_fires.js';
-import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, groundScale, hitSize, sizeOf } from './blast_sizes.js';
+import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, groundScale, hitSize, sizeOf, unseenSize } from './blast_sizes.js';
 import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
@@ -70,7 +70,7 @@ import {
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
-import { isAmbush, shotOf } from '../sim/kinds.js';
+import { armourOf, isAmbush, shotOf } from '../sim/kinds.js';
 
 export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
@@ -535,16 +535,23 @@ export function createCombatView(stage, level, opts = {}) {
   /** The same with its heart at (x, y, z): a shell on a hull, a rocket in the air. */
   const explodeAt = (size, x, y, z, ground, scale = 1) => explode(size, x, Math.max(ground, y - 2 * HEART * size.fire * scale), z, ground, scale);
   const reachOf = (e) => e.blast ?? splashOf.get(e.shell) ?? 0; // metres the splash of a shell goes that lands (event `e`)
+  /** How the shell of event `e` bursts, a hit or a miss with a crater of `crater` metres (0: not told): 'hit', 'burst' or null, by who fired it; out of sight by what it did. */
+  function shellSize(e, crater = 0) {
+    const size = hitSize(firedBy.get(e.shell), isBuildingId(e.id));
+    if (size !== undefined) return size;
+    const struck = knownKind(e.id);
+    return unseenSize({ damage: e.damage, blast: reachOf(e), crater }, struck && armourOf(struck));
+  }
   /** A shell (event `e`) strikes armour or a wall: a short burst as large as the shell is heavy; only sparks for a bullet, for the edge of a blast that burst elsewhere and for a spot where one as large burns already. */
   function strike(e, ground) {
-    const name = e.splash ? null : hitSize(firedBy.get(e.shell), reachOf(e), isBuildingId(e.id)), size = BLAST_SIZES[name], scale = name === 'burst' ? burstScale(reachOf(e)) : 1;
+    const name = e.splash ? null : shellSize(e), size = BLAST_SIZES[name], scale = name === 'burst' ? burstScale(reachOf(e)) : 1;
     if (!size || justBlown(films.pool, films.sheet, e.x, e.z, AGAIN.reach, AGAIN.seconds, size.fire * scale)) emitBlast(fx, 'sparks', e.x, e.y, e.z, ground, Math.random, e.splash || name ? 1 : 0.6);
     else explodeAt(size, e.x, e.y, e.z, ground, scale);
     if (name === 'burst' && bigShells.get(e.shell) === 'breaker') emitBlast(fx, 'rubble', e.x, e.y, e.z, ground, Math.random, BREACH_SCALE); // it breaks chunks and dust out of a wall
   }
-  /** A shell in the ground throws up earth, by its crater of `r` metres; one that bursts on armour bursts here too, in the middle of it (a Scorpion's rocket always lands so: it is never aimed at a unit). */
+  /** A shell in the ground throws up earth, by its crater of `r` metres (0: not told); one that bursts on armour bursts here too, in the middle of it (a Scorpion's rocket always lands so: it is never aimed at a unit). */
   function plough(e, r) {
-    const burst = hitSize(firedBy.get(e.shell), reachOf(e)) === 'burst' ? burstScale(reachOf(e)) : 0, scale = groundScale(r, burst);
+    const burst = shellSize(e, r) === 'burst' ? burstScale(reachOf(e)) : 0, scale = groundScale(r || CRATER_REF, burst);
     if (scale < 0.5) { emitBlast(fx, 'soil', e.x, e.y, e.z, e.y, Math.random, scale); return; } // a bullet
     explode(GROUND_SIZE, e.x, e.y, e.z, e.y, scale, burst ? explode(BLAST_SIZES.burst, e.x, e.y, e.z, e.y, burst) : -1);
   }
@@ -577,7 +584,7 @@ export function createCombatView(stage, level, opts = {}) {
         }
         case 'miss':
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
-          else if (films.ready) plough(e, craterAfter(events, k, CRATER_REF));
+          else if (films.ready) plough(e, craterAfter(events, k, 0));
           else emitBlast(fx, bigShells.get(e.shell) === 'howitzer' ? 'howitzer' : lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         case 'intercept': // a Mantis rocket arrives (issue #246): the burst in the air (the shell it downed is gone from the next snapshot)

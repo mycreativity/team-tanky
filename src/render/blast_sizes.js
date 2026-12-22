@@ -15,6 +15,7 @@
 
 import { RANK } from './blast_film.js';
 import { armourOf, weaponOf } from '../sim/kinds.js';
+import { RULES, damageFactor } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 
 const VEHICLE = Object.freeze(['fuel', 'cook']), BIG = Object.freeze(['hq']);
@@ -51,16 +52,34 @@ export function sizeOf(kind) {
   return armour === 'building' ? 'medium' : armour; // a kind nobody knows: as a medium unit
 }
 
-const EXPLOSIVE = new Set(['he', 'howitzer', 'missile', 'drone']), EXPLOSIVE_FROM = 2; // metres of splash (rules.js): a Bison's reaches 1.5
+const EXPLOSIVE = new Set(['he', 'howitzer', 'missile', 'drone']);
 /**
- * The size of a hit by a shell of a unit or building of `kind`, whose splash reaches `blast` metres: 'hit', 'burst', or null for a bullet, which only strikes
- * sparks. A Rhino's shell breaks a wall open, on armour it is a plain one. Of a shooter out of sight the page does not know the kind (any name that has no
- * weapon, ''): its shell bursts when it says that it reaches EXPLOSIVE_FROM metres, else it may be a bullet and strikes sparks too.
+ * The size of a hit by a shell of a unit or building of `kind`: 'hit', 'burst', or null for a bullet, which only strikes sparks. A Rhino's shell breaks a wall
+ * open, on armour it is a plain one. undefined for a kind that has no gun and for none: a shooter the page does not know (unseenSize).
  */
-export function hitSize(kind, blast = 0, onBuilding = false) {
+export function hitSize(kind, onBuilding = false) {
   const weapon = weaponOf(kind);
+  if (!weapon) return undefined;
   if (weapon === 'mg') return null;
   if (weapon === 'demo') return onBuilding ? 'burst' : 'hit';
-  if (EXPLOSIVE.has(weapon) || blast >= EXPLOSIVE_FROM) return 'burst';
-  return weapon ? 'hit' : null;
+  return EXPLOSIVE.has(weapon) ? 'burst' : 'hit';
+}
+
+/** What a shell of `kind`, whose gun is `rule`, does to `armour`; without one the most it does to any. */
+const harm = (kind, rule, armour) => rule.damage * (armour ? damageFactor(weaponOf(kind), armour) : Math.max(...Object.values(RULES.damageTable[weaponOf(kind)])));
+const ROUNDED = 0.01; // the numbers of an event come over the network rounded to 1/1000
+/**
+ * The same for a shooter out of sight, whose kind nobody tells the page, by what every side is told of its shell: the `damage` it did to `armour` (kinds.js
+ * ARMOURS), how far its splash reaches (`blast` metres, absent when it has none) and in the ground the `crater` it left (0: not told). The numbers of rules.js part
+ * them like this (damage on light, medium, heavy armour and a building):
+ *   null     no more than a bullet does to that armour (9, 6, 1.5, 1.5): a Hare's, and the scratch of a Jackal's (4) or a Badger's (5.5) on light armour
+ *   'hit'    more than that: a Jackal's and a Badger's on anything heavier, and always a Lynx's (15, 10, 5, 15), a Bison's (20 to 75), a Rhino's (15 to 150) and a Hornet's
+ *   'burst'  a splash that reaches further than a Rhino's 2 m: a Beetle's (3), a Heron's (4), a Scorpion's (5). Or none at all and still more than any gun without one
+ *            does (9, 12.5, 15, 10; a crater of 0.8 m): only a Viper's missile (40, 50, 100, 30; 1 m), the rocket of an HQ and a Kestrel's drone do that
+ * So an unseen shell looks like a seen one or smaller, never larger (tests/blast_sizes.test.js has the whole table).
+ */
+export function unseenSize({ damage = 0, blast = 0, crater = 0 }, armour) {
+  const turret = RULES.structure.gunTurret, bullet = harm('buggy', RULES.buggy, armour), gun = Math.max(bullet, harm('gunTurret', turret, armour));
+  if (blast > RULES.breaker.splash || (!blast && (damage > gun + ROUNDED || crater > turret.crater + ROUNDED))) return 'burst';
+  return damage > bullet + ROUNDED ? 'hit' : null;
 }
