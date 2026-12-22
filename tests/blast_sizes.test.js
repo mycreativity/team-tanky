@@ -8,6 +8,7 @@ import { FILMS, createFilms, justBlown, playBlast, playFilm, stepFilms } from '.
 import { BLASTS } from '../src/render/combat_fx.js';
 import { eventSound } from '../src/audio/mix.js';
 import { KINDS, armourOf } from '../src/sim/kinds.js';
+import { RULES } from '../src/sim/rules.js';
 import { STRUCTURES, STRUCTURE_ID } from '../src/sim/structures.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
@@ -46,6 +47,11 @@ test('a hit goes by the shell: a bullet strikes sparks, a cannon a short burst, 
   for (const kind of ['mortar', 'howitzer', 'artillery', 'atgm', 'uav', 'rocketTurret', 'hq']) assert.equal(of(kind), 'burst', kind);
   assert.deepEqual([of('breaker'), of('breaker', true)], ['hit', 'burst']);
   assert.deepEqual([hitSize('', 0.5), hitSize('', 3)], ['hit', 'burst'], 'a shooter nobody saw: by how far its shell reaches');
+  assert.equal(hitSize('light', 4), 'burst', 'main.js says \'light\' for a shooter out of sight: a Heron\'s shell bursts all the same');
+  for (const kind of [...Object.keys(KINDS), ...Object.keys(STRUCTURES)]) { // what a kind's own shell reaches never says something else than its weapon
+    const splash = (RULES[kind] ?? RULES.structure[kind])?.splash ?? 0;
+    assert.equal(hitSize(kind, splash, true), hitSize(kind, 0, true), kind);
+  }
 });
 
 test('the sound goes the same way as the picture: the heavier the armour, the louder and the deeper', () => {

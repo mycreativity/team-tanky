@@ -44,14 +44,15 @@ export function sizeOf(kind) {
   return armour === 'building' ? 'medium' : armour; // a kind nobody knows: as a medium unit
 }
 
-const EXPLOSIVE = new Set(['he', 'howitzer', 'missile', 'drone']);
+const EXPLOSIVE = new Set(['he', 'howitzer', 'missile', 'drone']), EXPLOSIVE_FROM = 2; // metres of splash (rules.js): a Bison's reaches 1.5
 /**
- * The size of a hit by a shell of a unit or building of `kind` ('' when nobody knows: then by `blast`, the metres its splash reaches): 'hit', 'burst', or null for
- * a bullet, which only strikes sparks. A Rhino's shell breaks a wall open, on armour it is a plain one.
+ * The size of a hit by a shell of a unit or building of `kind`, whose splash reaches `blast` metres: 'hit', 'burst', or null for a bullet, which only strikes
+ * sparks. A Rhino's shell breaks a wall open, on armour it is a plain one. Any other that reaches EXPLOSIVE_FROM metres bursts, whatever the page thinks its
+ * shooter is: of one out of sight it does not know the kind.
  */
 export function hitSize(kind, blast = 0, onBuilding = false) {
   const weapon = weaponOf(kind);
   if (weapon === 'mg') return null;
   if (weapon === 'demo') return onBuilding ? 'burst' : 'hit';
-  return EXPLOSIVE.has(weapon) || (!weapon && blast >= 2) ? 'burst' : 'hit';
+  return EXPLOSIVE.has(weapon) || blast >= EXPLOSIVE_FROM ? 'burst' : 'hit';
 }
