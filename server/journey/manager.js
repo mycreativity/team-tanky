@@ -40,6 +40,8 @@
 // Looks (#275): each side's sticker and camo are fixed at found (so J07 shows what the battle shows, #279), a player's as it is at that moment, the computer's from its person, and the
 // clash rule of #124 (looks.js battleLooks: two camos too alike, side 1 shows another) is applied once, so every full state of the battle
 // (both seats, onlookers, a reconnect) carries the same `looks`.
+// Two friends (#393, friends.js): direct() makes a battle of theirs without a search. From `found` on it is any other one, but until the countdown
+//   both must be there with the app in front (`friends.here`), and when it falls through nobody searches on: both hear 'stopped'.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -105,6 +107,7 @@ export function numbersOf(match, side) {
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, gameLog = () => {},
+  friends = { here: () => true, moved() {}, began() {}, fell() {}, tick() {} },
   rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0, me: the player, standIn: the computer's person once picked, picking, pickAt}
@@ -132,7 +135,7 @@ export function createManager({
   const tell = (s) => { if (s.conn) send(s.conn, { type: 'search', state: s.place ? 'busy' : 'searching', elapsed: tenth(now() - s.since), ...(s.place && { place: s.place }) }); };
   const stopped = (conn) => { if (conn) send(conn, { type: 'search', state: 'stopped', elapsed: 0 }); };
 
-  function found(a, b) {
+  function found(a, b, direct = false) {
     const t = now();
     const side = random() < 0.5 ? 0 : 1; // of the first
     const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s });
@@ -142,7 +145,10 @@ export function createManager({
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
     battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
-    for (const s of humans(battle)) { searches.delete(s.player); battleOf.set(s.player, battle); showFound(battle, s); }
+    if (direct) battle.direct = true;
+    for (const s of humans(battle)) { searches.delete(s.player); battleOf.set(s.player, battle); if (!direct) showFound(battle, s); }
+    for (const s of humans(battle)) friends.moved(s.player);
+    return battle;
   }
 
   function showFound(b, seat, only = null) {
@@ -219,6 +225,7 @@ export function createManager({
     battles.delete(b.id);
     for (const s of humans(b)) {
       battleOf.delete(s.player);
+      if (b.direct) { if (s.player !== leaver) for (const conn of s.conns) stopped(conn); continue; }
       const conn = [...s.conns].at(-1) ?? null;
       if (s.player === leaver || !conn) continue;
       if (stopping) { stopped(conn); continue; }
@@ -226,6 +233,8 @@ export function createManager({
       searches.set(s.player, again);
       tell(again);
     }
+    for (const s of humans(b)) friends.moved(s.player);
+    if (b.direct && !stopping) friends.fell(b.seats, leaver);
   }
 
   // --- rooms ---
@@ -279,6 +288,7 @@ export function createManager({
     });
     b.emptySince = null;
     looked(b);
+    if (b.direct && battles.has(b.id)) friends.began(b.seats);
   }
   /**
    * The loadout `seat` brings to battle `b` (see the header), as the match keeps it (normalLoadout). Never an empty one: a saved loadout that
@@ -354,6 +364,7 @@ export function createManager({
       if (r && b.lobby?.lingering) lingering.set(b, b.lobby); // read, and only to be seen from here on
       b.lobby = null;
     }
+    for (const b of list) for (const s of humans(b)) friends.moved(s.player);
     save(entries);
   }
 
@@ -401,9 +412,11 @@ export function createManager({
 
   function tick() {
     const t = now();
+    friends.tick();
     for (const [player, s] of searches) if (!s.conn && t - s.goneAt >= AWAY) searches.delete(player);
     for (const b of [...battles.values()]) {
-      if (b.stage === 'found') {
+      if (b.stage === 'found' && b.direct && !humans(b).every((s) => friends.here(s.player))) undo(b);
+      else if (b.stage === 'found') {
         const here = humans(b).every((s) => s.conns.size), late = t - b.foundAt >= GRACE;
         if (here && (late || b.seats.every((s) => (s.player === null ? t >= s.readyAt : s.ready)))) {
           b.stage = 'countdown';
@@ -470,6 +483,22 @@ export function createManager({
 
   return {
     asks,
+    /** Whether `player` is in a battle, from found to its end. */
+    inBattle: (player) => battleOf.has(player),
+    /** Whether `a` and `b` are in the same one. */
+    together: (a, b) => battleOf.has(a) && battleOf.get(a) === battleOf.get(b),
+    /** A battle for two friends ({player, conn, me} each) and what tells them `found`; null when it cannot be. It ends a search of either. Not held back by `cap`. */
+    direct(a, b) {
+      if (stopping || [a, b].some((x) => battleOf.has(x.player) || !live.has(x.conn))) return null;
+      const t = now();
+      for (const x of [a, b]) {
+        const s = searches.get(x.player);
+        if (s?.conn && s.conn !== x.conn) stopped(s.conn);
+        goOn((seat) => seat.player === x.player);
+      }
+      const battle = found({ ...a, vs: 'any', since: t, botAt: Infinity }, { ...b, vs: 'any', since: t, botAt: Infinity }, true);
+      return () => { if (battles.has(battle.id)) for (const s of humans(battle)) showFound(battle, s); };
+    },
     /** What the welcome says: Running or null. */
     battleOf: (player) => { const b = running(player); return b ? runningOf(b, player) : null; },
     /** The side and level of `player` in battle `id`, running or over (since the server started), else null. */

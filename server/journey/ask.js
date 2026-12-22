@@ -12,6 +12,8 @@ import { callSign, judge, suggest } from './names.js';
 export const LIMITS = {
   create: { conn: { burst: 3, per: 60 }, address: { burst: 20, per: 180 } }, // 20 new players at once, then 20 an hour
   name: { conn: { burst: 20, per: 1 }, address: { burst: 60, per: 0.25 } },
+  invite: { conn: { burst: 10, per: 20 }, address: { burst: 60, per: 10 } }, // opening and making links (#393): nobody guesses a code
+  challenge: { conn: { burst: 12, per: 5 } },
   write: { conn: { burst: 20, per: 0.3 } }, // a write waits for the disk, and the battles run in the same process
 };
 
