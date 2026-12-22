@@ -130,7 +130,7 @@ export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefus
     el.title = def.title ?? def.name;
     el.setAttribute('aria-pressed', 'false');
     el.innerHTML = `<span class="strike-icon">${def.icon}</span><span class="strike-name">${def.name}</span><span class="strike-count"></span>`;
-    const s = { def, el, number: el.querySelector('.strike-count'), shown: false, grey: false, count: undefined, seconds: undefined, reason: '' };
+    const s = { def, el, number: el.querySelector('.strike-count'), shown: false, grey: false, numbered: false, count: undefined, seconds: undefined, reason: '' };
     slots.set(def.id, s);
     el.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -166,7 +166,7 @@ export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefus
         s.count = state.count; s.seconds = state.seconds;
         const text = grey ? (s.seconds === undefined ? '' : `${s.seconds} s`) : (s.count === undefined ? '' : String(s.count));
         s.number.textContent = text;
-        s.el.dataset.number = text ? 'shown' : 'none';
+        if (!!text !== s.numbered) { s.numbered = !!text; s.el.dataset.number = text ? 'shown' : 'none'; }
       }
       return changed;
     },
