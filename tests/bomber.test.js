@@ -638,7 +638,9 @@ test('the wire: the own side sees all of it after a reconnect: rail, drone aboar
   assert.equal(t().aboard, 0);
   assert.deepEqual([full.drones[0].kind, full.drones[0].aim, full.routes[c.id].launch, full.routes[c.id].load], ['bomber', { x: X + 60, z: Z }, null, 0]);
   c.load = 4;
-  assert.equal(encodeFull(m, 0).routes[c.id].load, 4);
+  const sent = (load) => { c.load = load; return encodeFull(m, 0).routes[c.id].load; };
+  assert.deepEqual([4, 3.98, 3.01, 0.02, 0].map(sent), [4, 4, 4, 1, 0], 'whole seconds: not a new route with every snap');
+  c.load = 4;
   // An enemy beside the truck sees it empty, and not that it loads.
   add(1)(['airdefence', -15, 0]);
   const foe = decodeSnap(wire(encodeSnap(m, [], 0, 1)));
