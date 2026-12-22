@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { SIDES, KIND_PAINT, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js';
+import { SIDES, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js';
 import { UNITS, maskName } from '../src/render/model_files.js';
 import { KINDS } from '../src/sim/kinds.js';
 
@@ -35,7 +35,7 @@ test('without a mask: uHasMask 0; no kind (a building, base_view.js and structur
   assert.equal(createTankMaterial(shared).userData.own.uHasMask.value, 0);
 });
 
-test('paint per kind: the camo kinds their side scheme (shared uniforms), the Hare its own paint per side, the accent per side', () => {
+test('paint per kind: the camo kinds their side scheme (shared uniforms), the accent per side', () => {
   const tex = new THREE.Texture();
   for (const side of [0, 1]) {
     for (const kind of ['heavy', 'light', 'artillery']) {
@@ -47,13 +47,6 @@ test('paint per kind: the camo kinds their side scheme (shared uniforms), the Ha
       close(own.uCamo2.value, SIDES[side].camo[2]);
       close(own.uFlag.value, SIDES[side].accent);
       close(own.uFit.value, FITTINGS);
-    }
-    for (const kind of ['buggy']) {
-      const own = createTankMaterial(shared, side, tex, null, { kind }).userData.own;
-      close(own.uPaint.value, KIND_PAINT[kind][side][0]);
-      close(own.uCamo1.value, KIND_PAINT[kind][side][1]);
-      close(own.uCamo2.value, KIND_PAINT[kind][side][2]);
-      close(own.uFlag.value, SIDES[side].accent);
     }
   }
   // one Bison of each side: the same uniform objects as another camo unit of its side, not of the other side
@@ -87,7 +80,7 @@ test("the Viper's box in the hangar follows the hangar's look, not the battle's 
 test("setCamoTones: the level's schemes reach the camo materials already made and those made later; null restores SIDES camo; other kinds untouched", () => {
   const tex = new THREE.Texture();
   const before = [0, 1].map((side) => createTankMaterial(shared, side, tex, null, { kind: 'heavy' }).userData.own);
-  const hare = createTankMaterial(shared, 0, tex, null, { kind: 'buggy' }).userData.own;
+  const house = createTankMaterial(shared, 0, tex).userData.own, plain = house.uPaint.value.clone(); // a building: no camo
   const tones = [['#4a5a30', '#5a4a30', '#202818'], ['#505530', '#a09060', '#383d22']];
   try {
     setCamoTones(tones);
@@ -97,7 +90,7 @@ test("setCamoTones: the level's schemes reach the camo materials already made an
       close(own.uCamo1.value, tones[side][1]);
       close(own.uCamo2.value, tones[side][2]);
     }
-    close(hare.uPaint.value, KIND_PAINT.buggy[0][0]);
+    assert.deepEqual(house.uPaint.value, plain);
   } finally {
     setCamoTones(null);
   }
@@ -365,7 +358,7 @@ test('setSideLooks (#275): a side\'s look on every unit and building of that sid
   const base = tank.uEmblems.value; // the first emblem atlas any material was given (one for the whole page)
   assert.ok(base?.isTexture);
   assert.equal(tank.uLookOn.value, 0);
-  assert.equal(hare.uCamoPattern.value, 1, 'the Hare has no camo bands: the pattern');
+  assert.equal(hare.uCamoPattern.value, 0, 'the Hare too, since #376');
   assert.equal(tank.uCamoPattern.value, 0, 'the Bison wears the look by its mask');
   assert.equal(house.uCamoPattern.value, 1, 'a building: the pattern');
   try {
@@ -381,8 +374,9 @@ test('setSideLooks (#275): a side\'s look on every unit and building of that sid
     }
     close(tank.uPaint.value, tones[0]); // no level: the tones as they are
     close(tank.uCamo1.value, tones[1]);
-    close(hare.uLook2.value, tones[2]);
-    close(hare.uPaint.value, KIND_PAINT.buggy[1][0]); // its own paint stays for the zones the pattern leaves
+    close(hare.uPaint.value, tones[0]);
+    close(house.uLook2.value, tones[2]);
+    close(house.uPaint.value, BUILDING_PAINT); // its own paint stays for the zones the pattern leaves
     assert.equal(other.uLookOn.value, 0, 'the other side keeps its own');
     assert.equal(other.uSticker.value, -1);
     close(other.uPaint.value, SIDES[0].camo[0]);

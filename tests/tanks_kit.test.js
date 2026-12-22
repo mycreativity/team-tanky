@@ -36,8 +36,8 @@ const KINDS = {
     plates: { 'hull top': 0.55, 'hull back': 0.3 }, logos: { 'turret top': 1.3, 'turret left': 0.55, 'turret right': 0.55 } },
   salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 5500, mid: 2000, far: 700, accent: true, mask: true, // the Mule (#241): a six-wheeled builder truck; the player's colour as small accents (_PART 6)
     plates: { 'hull top': 0.5, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'turret top': 0.6, 'hull left': 0.6, 'hull right': 0.6 } },
-  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, mid: 1200, far: 500, rebuilt: 1100, mask: true,
-    plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
+  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, mid: 1200, far: 500, accent: true, wear: 0.6, mask: true, // the Hare: a small MRAP since #376 (tools/blender/kit/buggy.py)
+    plates: { 'hull left': 0.24, 'hull right': 0.24 }, logos: { 'hull top': 0.6 } },
   mortar: { length: [5.3, 5.7], maxWidth: 2.7, near: 3500, mid: 1400, far: 700, mask: true, // the Beetle (issue #139): a four-wheeled truck, the tube fixed at 60 degrees
     plates: { 'hull top': 0.5, 'hull left': 0.3, 'hull right': 0.3, 'hull back': 0.3 }, logos: { 'hull top': 0.55, 'hull left': 0.42, 'hull right': 0.42 } },
   lynx: { length: [4.8, 5.2], maxWidth: 2.7, near: 4000, mid: 1400, far: 800, mask: true, // the Lynx (issue #140): the Bison's lighter cousin, narrow tracks, the turret ring on the origin
@@ -206,7 +206,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(Math.abs(m.max[2] + m.min[2]) <= 0.05, 'the model is centred on the origin along z');
       const muzzle = m.nodes.muzzle.world;
       if (kind !== 'salvage' && kind !== 'artillery' && kind !== 'mortar') { // the salvage tank's hook hangs over the cab, the Scorpion's pod lies on its bed, the Beetle's tube points up: own tests below
-      if (kind !== 'buggy') assert.ok(muzzle[0] > h.max[0], // the buggy's gun stands on a ring above the cage, not past the nose
+      if (kind !== 'buggy') assert.ok(muzzle[0] > h.max[0], // the Hare's gun stands in a ring on the roof, not past the nose
         `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
       assert.ok(Math.abs(muzzle[0] - m.nodes.gun.mesh.max[0]) <= 0.05, 'the muzzle is at the barrel tip');
       assert.ok(Math.abs(muzzle[2]) <= 0.01, 'the muzzle is on the centre line');
@@ -339,10 +339,10 @@ test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (
   assert.ok(Math.abs(up - RULES.artillery.muzzleHeight) <= 0.2, `height ${up.toFixed(2)} m, RULES ${RULES.artillery.muzzleHeight}`);
 });
 
-test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the player\'s colour (6: the Hare\'s pennant, the accents of the kinds made since #241), marked metal (7: the Mule\'s rims)', () => {
+test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the player\'s colour (6: the accents of the kinds made since #241), marked metal (7: the Mule\'s rims)', () => {
   for (const kind of Object.keys(KINDS)) for (const name of [modelName(UNITS, kind, 1), modelName(UNITS, kind, 2)]) {
     for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6, 7].includes(p), `${name} _PART ${p}`);
-    assert.equal(model(name).parts.has(6), kind === 'buggy' || !!KINDS[kind].accent, `${name}: _PART 6 on the Hare's pennant and on the kinds with accents`);
+    assert.equal(model(name).parts.has(6), !!KINDS[kind].accent, `${name}: _PART 6 on the kinds with accents`);
   }
   for (const name of [modelName(UNITS, 'salvage', 1), modelName(UNITS, 'salvage', 2)]) {
     const parts = model(name).parts;
@@ -420,7 +420,6 @@ const GRILLES = {
   light: [{ name: 'nose', min: [2.7, 1.2, -0.5], max: [2.9, 1.32, 0.5], facing: [1, 0, 0] },
     { name: 'engine deck', min: [0.55, 1.9, 0.4], max: [1.13, 2.0, 0.85], facing: [0, 1, 0] }],
   salvage: [{ name: 'cab nose', min: [3.05, 0.98, -0.55], max: [3.1, 1.16, 0.55], facing: [1, 0, 0] }],
-  buggy: [{ name: 'nose', min: [1.2, 0.6, -0.08], max: [1.46, 0.9, 0.08], facing: [0.29, 0.957, 0] }],
   mortar: [{ name: 'cab nose', min: [2.85, 1.22, -0.4], max: [2.95, 1.42, 0.4], facing: [1, 0, 0] }],
   lynx: [{ name: 'engine deck', min: [-1.95, 1.3, 0.3], max: [-1.45, 1.34, 0.7], facing: [0, 1, 0] }],
   artillery: [{ name: 'cab nose', min: [3.5, 1.15, -0.45], max: [3.65, 1.35, 0.45], facing: [1, 0, 0] }],
@@ -434,11 +433,11 @@ const GRILLES = {
 const PAINTED_PARTS = new Set([0, 2, 3]);
 // camo only on the Bison, the Scorpion, the Jackal (owner, 10 December 2026), the Beetle (#139) and the Lynx (#140; tools/blender/kit/tanks.py CAMO_KINDS),
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
-// (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
-// boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser']);
+// (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); it keeps its
+// markings, wear and plates
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
-const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
+const PLATE_R = {}; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
 // the zone the shader picks (thresholds at 0.25 and 0.75); texels on a zone border hold the mean
 // of 4 x 4 samples (anti-aliased), so R is a level (within 2) on most texels, between levels on the rest
@@ -713,14 +712,14 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
         assert.ok(logoSize[key], `${name}: a logo plate on the ${key}`);
         assert.ok(logoSize[key] >= a - 1e-3, `${name}: the ${key} logo is ${logoSize[key].toFixed(2)} m, want ${a} m`);
       }
-      // #111: no team-coloured panels, bands or blocks on the older kinds: _PART 6 is only the Hare's pennant. Since #241 (the owner) a unit has a few small
+      // #111: no team-coloured panels, bands or blocks on the older kinds: none. Since #241 (the owner) a unit has a few small
       // accents in the player's colour: seen, and at most 6 % of what is painted or bare
       const flag = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).filter((t) => t.part === 6);
       if (spec.accent) {
         const area = (t) => Math.hypot(...cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]))) / 2;
         const all = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).reduce((a, t) => a + area(t), 0), share = flag.reduce((a, t) => a + area(t), 0) / all;
         assert.ok(share > 0.005 && share < 0.06, `${name}: the player's colour on ${(100 * share).toFixed(1)} % of the surface`);
-      } else assert.ok(flag.length <= (kind === 'buggy' ? 12 : 0), `${name}: ${flag.length} accent (_PART 6) triangles`);
+      } else assert.ok(flag.length === 0, `${name}: ${flag.length} accent (_PART 6) triangles`);
       for (const [key, h] of Object.entries(spec.plates)) {
         assert.ok(size[key], `${name}: a number plate on the ${key}`);
         const [w, ph] = size[key];
