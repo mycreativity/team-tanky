@@ -554,6 +554,19 @@ export function emitCollapse(fx, s, floor, rand) {
   return born;
 }
 
+/**
+ * How long a puff behind a thrown piece lives on a phone (a preset below high), as a share of its full life. A puff starts about a metre and a half wide and is four times
+ * that when it goes: at the end of a whole trail, a dozen discs lie over each other that hardly show and cost the most (issue #385, rule 12).
+ */
+export const TRAIL_LIFE = 0.6;
+
+/** One puff of dark smoke at (x, y, z) behind a piece of `size` metres that an explosion threw (blast_debris.js). */
+export function emitDebrisTrail(fx, x, y, z, size, rand) {
+  if (rand() >= fx.scale) return;
+  const i = spawn(fx, 'smoke', x, y, z, 0, 0.4, 0, y - 20, rand, 0.16 * size * fx.thinSize, 0.75);
+  if (fx.scale < 1) fx.matte.life[i] *= TRAIL_LIFE;
+}
+
 const COLUMN_TYPES = Object.keys(COLUMN);
 
 /** An explosion's column of `type` (COLUMN) rising from (x, y, z) over ground `floor`. Returns its emitter. */
