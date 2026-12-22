@@ -36,6 +36,7 @@ import { SIM_DT, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
 import { shellAt } from './combat.js';
 import { droneAt, hitDrone, isTarget, phaseEnd, seesDrone } from './uav.js'; // uav.js imports combat.js, which imports here: safe, all used inside functions only // combat.js imports from here too: safe, both are only used inside functions
+import { shownTo } from './bomber.js'; // a Condor's drone: whether a side is shown it (issue #375)
 
 const EPS = 1e-6;
 const ROCKET_ARC = 0.04; // the interceptor's small arc: drawn as a rocket with a smoke trail (combat_view.js); never a target itself (`aa`)
@@ -170,11 +171,11 @@ export function landIntercept(match, r) {
 
 /** The same at a Condor's drone (issue #375): it counts for mantisHits, and `stopped` counts the drone once it falls. */
 function landOnBomber(match, r, d) {
-  const hit = r.kill && isTarget(d);
+  const hit = r.kill && isTarget(d), told = shownTo(match, r.side, d); // its side learns of the hit only where it is shown the drone
   d.inbound--;
   if (hit) hitDrone(match, d, r.shooter, RULES.bomber.mantisHits);
   if (hit && !isTarget(d) && match.stats && (r.side === 0 || r.side === 1)) match.stats[r.side].stopped = (match.stats[r.side].stopped ?? 0) + 1;
-  match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit });
+  match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit: hit && told });
 }
 
 /** Whether Mantis `t` still changes by itself (combat.js matchBusy): unfolding, folding, a wish to, or rearming while deployed. */

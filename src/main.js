@@ -958,7 +958,7 @@ async function main() {
     requestRender();
   }
   const gestures = createGestures({
-    claim: (x, y, type, t) => !!play?.placeDown && (play.placeDown(x, y) || play.condor.down(x, y, t)), // the outline of a building, or a Condor's route (#375)
+    claim: (x, y, type, t) => !!play?.placeDown && (play.placeDown(x, y) || (play.condor.down(x, y, t) && 'yield')), // the outline of a building, or a Condor's route (#375)
     onClaim(phase, x, y, t) {
       if (play.condor.holding) {
         if (phase === 'move') play.condor.move(x, y);
