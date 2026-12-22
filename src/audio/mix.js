@@ -18,7 +18,9 @@
 // - parseManifest(): assets/audio/manifest.json, checked.
 // - eventSound(): which sound a match event makes (src/sim/combat.js events): a shot by its
 //   shooter's kind, a hit on armour or one that does no damage (a shell landing where its target just died: hit_wreck), a miss on land (sized by its crater) or in
-//   the water, a destruction. A killing hit sounds as well as the 'destroyed' that follows it. A Scorpion's
+//   the water, a destruction (issue #355: a unit
+//   one of the `destroyed` variants by its id, higher and softer when light, lower and louder when heavy, by its armour
+//   class; a building `destroyed_building`; the HQ none, the picture plays `hq_blast` at its own moments). A killing hit sounds as well as the 'destroyed' that follows it. A Scorpion's
 //   (kind 'artillery', story 01) rockets sound by its kinds.js `shot` ('rocket': shot_rocket); its 'deploy' event
 //   (unfolding, on true, or folding back) plays deploy_servo, folding a little lower (DEPLOY_FOLD_RATE). Each rocket of a
 //   volley gets the engine's per-play pitch and level spread (vary), so a volley does not machine-gun.
@@ -26,7 +28,7 @@
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { hash2 } from '../sim/rng.js';
 import { RULES } from '../sim/rules.js';
-import { STRUCTURE_SHOTS, shotOf } from '../sim/kinds.js';
+import { STRUCTURE_SHOTS, shotOf, armourOf } from '../sim/kinds.js';
 import { craterAfter } from '../render/combat_fx.js';
 
 export const BUSES = ['effects', 'ambience', 'interface', 'music'];
@@ -46,7 +48,8 @@ const DISTANT_DULL = 3; // cutoff / (1 + this * view widths outside)
 // A miss on land is sized by its crater: the light gun's crater sounds at MISS_SMALL, the
 // heavy gun's at MISS_BIG (gain and playback rate), others in between or beyond, clamped.
 
-const BUILDING_BLAST_GAIN = 1.4; // a placed building's destruction sounds louder (story 09)
+// A unit's blast by its armour class (kinds.js): in proportion to what blows up (#355). An unknown kind counts as medium.
+const UNIT_BLAST = { light: { gain: 0.72, rate: 1.12 }, medium: { gain: 0.92, rate: 1 }, heavy: { gain: 1.15, rate: 0.87 } };
 const DEPLOY_FOLD_RATE = 0.9; // folding back plays the servo a little lower than unfolding
 const MISS_SMALL = { gain: 0.75, rate: 1.06 }, MISS_BIG = { gain: 1, rate: 0.94 };
 
@@ -71,13 +74,15 @@ export function place(x, z, focusX, focusZ, viewWidth, out, yaw = 0) {
 
 /**
  * The playing one-shot voices, at most `max`, in fixed slots. Times in seconds.
- * start(name, gain, now, endsAt, handle): true when the sound may play (it then holds a
+ * A `priority` sound (hq_blast, #355) is never refused for being quiet and never gives way.
+ * start(name, gain, now, endsAt, handle, priority?): true when the sound may play (it then holds a
  * slot until endsAt or release(handle)); `evicted` is then the handle of the voice that gave
  * way for it (stop it), else null. false: refused (repeat guard, or quieter than all).
  */
 export function createVoices(max) {
   const names = new Array(max).fill(null), gains = new Float64Array(max), starts = new Float64Array(max);
   const ends = new Float64Array(max), handles = new Array(max).fill(null);
+  const kept = new Array(max).fill(false); // the slot holds a priority sound
   const lastStart = new Map(), lastGain = new Map(), lastHandle = new Map(); // name -> the latest start, for the repeat guard
   let cap = max; // slots open to new sounds: max less the voices held for the engines (reserve)
   const voices = {
@@ -85,7 +90,7 @@ export function createVoices(max) {
     /** Holds `n` of the slots for the tank engines: new one-shots use max - n (at least 1); sounds already in a higher slot play out. */
     reserve(n) { cap = Math.max(1, max - Math.max(0, Math.floor(n))); },
     get capacity() { return cap; },
-    start(name, gain, now, endsAt, handle) {
+    start(name, gain, now, endsAt, handle, priority = false) {
       voices.evicted = null;
       const last = lastStart.get(name);
       let slot = -1;
@@ -97,13 +102,15 @@ export function createVoices(max) {
         voices.evicted = handles[slot];
       } else for (let i = 0; i < cap; i++) {
         if (handles[i] === null || ends[i] <= now) { slot = i; break; }
+        if (kept[i]) continue;
         if (slot < 0 || gains[i] < gains[slot] || (gains[i] === gains[slot] && starts[i] < starts[slot])) slot = i;
       }
+      if (slot < 0) return false; // every slot holds a priority sound
       if (!voices.evicted && handles[slot] !== null && ends[slot] > now) {
-        if (gain < gains[slot]) return false;
+        if (!priority && gain < gains[slot]) return false;
         voices.evicted = handles[slot];
       }
-      names[slot] = name; gains[slot] = gain; starts[slot] = now; ends[slot] = endsAt; handles[slot] = handle;
+      names[slot] = name; gains[slot] = gain; starts[slot] = now; ends[slot] = endsAt; handles[slot] = handle; kept[slot] = priority;
       lastStart.set(name, now); lastGain.set(name, gain); lastHandle.set(name, handle);
       return true;
     },
@@ -129,8 +136,8 @@ export function vary(seed, variants, out) {
 }
 
 /**
- * The manifest {sounds: [{name, files, bus, gain?, loop?}]}: Map name -> {name, files, bus,
- * gain (default 1), loop (default false)}, and a list of problems for the entries skipped.
+ * The manifest {sounds: [{name, files, bus, gain?, loop?, late?, priority?}]}: Map name -> {name, files, bus,
+ * gain (default 1), loop (default false), late, priority (both default false)}, and a list of problems for the entries skipped.
  * `files` are the sound's variants (paths under assets/audio/).
  */
 export function parseManifest(json) {
@@ -146,20 +153,21 @@ export function parseManifest(json) {
     if (!Array.isArray(s.files) || !s.files.length || !s.files.every((f) => typeof f === 'string' && f)) { problems.push(`${name}: no files`); continue; }
     if (!BUSES.includes(s.bus)) { problems.push(`${name}: unknown bus "${s.bus}"`); continue; }
     const gain = Number.isFinite(s.gain) && s.gain >= 0 ? s.gain : 1;
-    sounds.set(name, { name, files: [...s.files], bus: s.bus, gain, loop: s.loop === true, late: s.late === true });
+    sounds.set(name, { name, files: [...s.files], bus: s.bus, gain, loop: s.loop === true, late: s.late === true, priority: s.priority === true });
   }
   return { sounds, problems };
 }
 
 /**
  * The sound of events[k] for a shooter kind lookup `kindOf(id)` ('light' / 'heavy'): its name
- * and a gain and playback rate factor (1 unless sized), written into `out`. Returns false for
+ * and a gain and playback rate factor (1 unless sized) and the variant to take (-1: the engine's choice), written into `out`. Returns false for
  * an event that makes no sound.
  */
 export function eventSound(events, k, kindOf, out) {
   const e = events[k];
   out.gain = 1;
   out.rate = 1;
+  out.variant = -1;
   const big = e.blast > 0 ? 1 + e.blast / 10 : 1; // a splash shell lands louder and deeper
   switch (e.type) {
     case 'shot': { if (e.x === undefined && e.id === undefined) return false; /* a hidden shooter's shot has no muzzle to place it (#167) */ const kind = kindOf(e.id); out.name = `shot_${shotOf(kind) ?? 'light'}`; out.rate = STRUCTURE_SHOTS[kind]?.rate ?? 1; return true; } // a turret's gun a little higher (story 05)
@@ -167,7 +175,16 @@ export function eventSound(events, k, kindOf, out) {
     case 'droneShot': if (e.x === undefined) return false; out.name = 'shot_mg'; return true; // issue #263: a Hare's burst at a drone
     case 'droneDown': out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
     case 'deploy': out.name = 'deploy_servo'; out.rate = e.on === false ? DEPLOY_FOLD_RATE : 1; return true; // story 01: the Scorpion's legs and pod
-    case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true; // a unit's 'exploded' (#294, its scorch mark) comes with it and makes no sound of its own
+    case 'destroyed': { // a unit's 'exploded' (#294, its scorch mark) comes with it and makes no sound of its own
+      if (e.kind === 'hq') return false;
+      if (e.id >= STRUCTURE_ID) { out.name = 'destroyed_building'; return true; }
+      const size = UNIT_BLAST[armourOf(e.kind)] ?? UNIT_BLAST.medium;
+      out.name = 'destroyed';
+      out.gain = size.gain;
+      out.rate = size.rate;
+      if (e.id >= 0) out.variant = e.id;
+      return true;
+    }
     case 'miss': {
       if (e.water) { out.name = 'miss_water'; return true; }
       out.name = 'miss_land';

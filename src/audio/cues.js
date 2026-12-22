@@ -15,7 +15,10 @@
 //                                 plateau-lost sound), at most once per HQ_ALERT_GAP of wall time. A batch
 //                                 with 'ended' gives none of these: the end phrase has it.
 //   cues.clock(time, result, side) every frame (or any time): the clock passing 1:00 left gives
-//                                 'last_minute' once; the first frame with a result gives win / lose / draw.
+//                                 'last_minute' once; a result gives win / lose / draw once,
+//                                 END_PHRASE_MS after the first frame with it (the HQ goes up first, #355; by `now`, not the
+//                                 match clock), at once for a draw on the clock (no HQ goes up). A new match or fadePhrases()
+//                                 before then drops it.
 //   voice (optional env, voice.js): the commander. onEvents and clock feed it (build, warnings, last minute, win / lose);
 //                                 the beeps above stay. cues.voice is it, for the pages.
 //   cues.fadePhrases()            the end phrase fades out (a quick [Rematch] or a move to another island); it is not
@@ -33,6 +36,7 @@ export const DOUBLE_TAP_MS = 350; // as selection.js's double-tap window
 const LAST_MINUTE = 60; // seconds left
 export const FADE_S = 0.4;
 export const PHRASE_MS = 4000; // an end phrase (win, lose, draw) is about this long at most
+export const END_PHRASE_MS = 3200; // the end phrase comes this long after the result: not over the HQ's explosion (#355)
 export const LATE_MS = 1500; // a cue waits this long for its sound to be decoded
 const LATE_POLL_MS = 100;
 
@@ -61,6 +65,7 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
   const last = new Map(); // cue -> now() of its last firing
   let lastSelect = { ids: [], at: -Infinity };
   let prevLeft = NaN, ended = false, lastHqAlert = -Infinity, lastFade = -Infinity, phraseAt = -Infinity, fadingUntil = -Infinity;
+  let due = null; // the end phrase still to come: {end, at}
 
   // One pending retry per sound: a newer request replaces the older (taps before the decode do not pile up
   // and sound together). It gives up at once when the sound is decoded but play() still says no (the context
@@ -131,20 +136,29 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
     clock(time, result, side) {
       if (result) {
         prevLeft = NaN;
-        if (ended) return;
-        ended = true;
-        const end = result.winner === 0 || result.winner === 1 ? (result.winner === side ? 'win' : 'lose') : 'draw';
-        fire(end);
-        voice?.say(end); // no line for a draw
+        if (!ended) {
+          ended = true;
+          const won = result.winner === 0 || result.winner === 1;
+          const end = won ? (result.winner === side ? 'win' : 'lose') : 'draw';
+          due = { end, at: now() + (!won && result.reason === 'damage' ? 0 : END_PHRASE_MS) };
+        }
+        if (due && now() >= due.at) {
+          const { end } = due;
+          due = null;
+          fire(end);
+          voice?.say(end); // no line for a draw
+        }
         return;
       }
       ended = false;
+      due = null;
       const left = RULES.matchTime - time;
       if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) { fire('last_minute'); voice?.say('last_minute'); }
       prevLeft = left;
     },
 
     fadePhrases() {
+      due = null; // [Rematch] or a move before the phrase came: it does not come
       const t = now();
       if (t - lastFade < FADE_S * 1000) return t < fadingUntil; // fade once (the HUD and the online page both ask); a phrase is still fading
       lastFade = t;
