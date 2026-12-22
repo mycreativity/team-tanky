@@ -20,7 +20,7 @@ const page = (over = {}) => invitePage({ from: { name: 'Marten', rank: 5 }, devi
 const buttons = (html) => [...html.matchAll(/<a class="go( main)?" href="([^"]*)">([^<]*)</g)].map((m) => `${m[3]}${m[1] ? ' (main)' : ''}`);
 
 test('each device gets its own buttons', () => {
-  assert.deepEqual([ANDROID, IPHONE, LAPTOP, undefined].map(deviceOf), ['android', 'iphone', 'other', 'other']);
+  assert.deepEqual([ANDROID, IPHONE, 'Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X)', LAPTOP, undefined].map(deviceOf), ['android', 'iphone', 'iphone', 'other', 'other']);
   assert.deepEqual(buttons(page()), ['Install (main)', 'Open Team Tanky']);
   assert.deepEqual(buttons(page({ device: 'iphone' })), ['Open Team Tanky (main)']);
   assert.deepEqual(buttons(page({ device: 'other' })), []);
@@ -29,6 +29,12 @@ test('each device gets its own buttons', () => {
   const gone = page({ from: null, code: null });
   assert.match(gone, /This invite no longer works/);
   assert.deepEqual(buttons(gone), ['Install (main)', 'Open Team Tanky'], 'the app is still offered');
+});
+
+test('Install gives the app of this version: one that knows the links', () => {
+  const info = JSON.parse(fs.readFileSync(path.join(ROOT, 'downloads/app.json'), 'utf8')), gradle = fs.readFileSync(path.join(ROOT, 'app/android/app/build.gradle'), 'utf8');
+  assert.deepEqual([info.versionCode, info.versionName], [Number(/versionCode (\d+)/.exec(gradle)[1]), /versionName "([^"]+)"/.exec(gradle)[1]]);
+  assert.equal(info.bytes, fs.statSync(path.join(ROOT, 'downloads/team-tanky.apk')).size);
 });
 
 test('Open Team Tanky carries the code; on Android without the app it leads back to the page', () => {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE } from '../src/journey/debug/states.js';
-import { createFriendsFlow, INVITE_KEY, SAY, asking } from '../src/journey/friends.js';
+import { createFriendsFlow, INVITE_KEY, NEWS_MS, RATE_MS, SAY, asking } from '../src/journey/friends.js';
 import { view, question, agoText } from '../src/journey/screens/friends/model.js';
 import { view as hangarView } from '../src/journey/screens/hangar/model.js';
 import { shareLink } from '../src/platform/share.js';
@@ -13,17 +13,17 @@ const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(
 const friend = (over = {}) => ({ id: 'b', name: 'Raven', rank: 2, state: 'hangar', seen: 0, challenge: null, ...over });
 const ask = (over = {}) => ({ state: 'ask', first: true, now: true, ago: 0, ...over });
 
-function rig({ friends = [], player = ROOKIE, kept = null, answers = {} } = {}) {
-  const box = new Map(kept ? [[INVITE_KEY, kept]] : []);
-  const env = { t: 0, toasts: [], errors: [], dialogs: [], battleFree: true, dialogFree: true };
+function rig({ friends = [], player = ROOKIE, kept = null, answers = {}, box = new Map(kept ? [[INVITE_KEY, kept]] : []), t = 0 } = {}) {
+  const env = { t, box, waits: [], toasts: [], errors: [], dialogs: [], battleFree: true, dialogFree: true };
   env.storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k) };
   env.store = createStore();
   env.link = createFakeLink({ 'friends.get': () => ({ ok: true, friends }), 'challenge.answer': () => ({ ok: true, state: 'battle' }), ...answers });
   followLink(env.store, env.link, { now: () => env.t });
   env.router = { current: null, dialog(route, params) { env.dialogFree = false; env.router.current = { route }; return new Promise((r) => { env.dialogs.push({ route, params, answer(v = null) { env.dialogFree = true; env.router.current = null; r(v); } }); }); }, back() { env.dialogs.at(-1).answer(); } };
-  env.flow = createFriendsFlow({ store: env.store, link: env.link, router: env.router, storage: env.storage, toast: (t) => env.toasts.push(t), onError: (e) => env.errors.push(e), now: () => env.t, free: { battle: () => env.battleFree, dialog: () => env.dialogFree } });
+  env.flow = createFriendsFlow({ store: env.store, link: env.link, router: env.router, storage: env.storage, toast: (t) => env.toasts.push(t), onError: (e) => env.errors.push(e), now: () => env.t, wall: () => 1e12 + env.t, wait: (fn, ms) => env.waits.push({ fn, at: env.t + ms }), free: { battle: () => env.battleFree, dialog: () => env.dialogFree } });
   env.welcome = async (p = player) => { env.link.say('welcome', { state: 'hub', player: p }); await settle(); };
   env.asked = (what) => env.link.asked.filter((a) => a.do === what).map((a) => a.args);
+  env.pass = async (ms) => { env.t += ms; for (const w of env.waits.filter((x) => x.at <= env.t)) { env.waits.splice(env.waits.indexOf(w), 1); w.fn(); } await settle(); };
   env.push = async (f) => { env.link.say('friend', { friend: f }); await settle(); };
   return env;
 }
@@ -171,17 +171,66 @@ test('the question: who began, and since when the other one is ready', () => {
 test('sharing: the sheet, closed without a word, else a copy', async () => {
   const g = (navigator) => ({ location: { origin: 'http://x' }, navigator });
   let got;
-  assert.equal(await shareLink('abc', 'Marten', g({ share: async (o) => { got = o; } })), 'shared');
-  assert.equal(got.url, 'http://x/i/abc');
-  assert.equal(await shareLink('abc', null, g({ share: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })) })), 'closed');
-  assert.equal(await shareLink('abc', null, g({ clipboard: { writeText: async (t) => { got = t; } } })), 'copied');
+  assert.equal(await shareLink('abc', g({ share: async (o) => { got = o; } })), 'shared');
+  assert.deepEqual([got.url, got.text], ['http://x/i/abc', 'Play Team Tanky with me']);
+  assert.equal(await shareLink('abc', g({ share: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })) })), 'closed');
+  assert.equal(await shareLink('abc', g({ clipboard: { writeText: async (t) => { got = t; } } })), 'copied');
   assert.equal(got, 'http://x/i/abc');
-  assert.equal(await shareLink('abc', null, g({})), 'failed');
+  assert.equal(await shareLink('abc', g({})), 'failed');
 });
 
 test('the news of one battle is told once, also when it comes again after a new connection', async () => {
   const env = rig();
   await env.welcome();
   for (const battle of ['x', 'x', 'y']) env.link.say('friend.news', { what: 'fell', name: 'Raven', battle });
+  await env.pass(NEWS_MS);
   assert.deepEqual(env.toasts, [SAY.fell(), SAY.fell()]);
+});
+
+test('news of a battle long: each is said, one after the other', async () => {
+  const env = rig();
+  await env.welcome();
+  env.battleFree = false;
+  for (const name of ['Heron', 'Osprey']) env.link.say('friend.news', { what: 'no', name });
+  assert.deepEqual(env.toasts, []);
+  env.battleFree = true;
+  env.flow.check(); env.flow.check();
+  assert.deepEqual(env.toasts, [SAY.no('Heron')]);
+  await env.pass(NEWS_MS);
+  assert.deepEqual(env.toasts, [SAY.no('Heron'), SAY.no('Osprey')]);
+});
+
+test('a question put away does not come back when the app starts again; a new yes does', async () => {
+  const one = rig({ friends: [friend({ challenge: ask() })] });
+  await one.welcome();
+  one.dialogs[0].answer();
+  await settle();
+  const two = rig({ box: one.box, t: 600000, friends: [friend({ challenge: ask({ now: false, ago: 600 }) })] });
+  await two.welcome();
+  assert.deepEqual([two.dialogs.length, asking(two.store.get().friends)], [0, 1]);
+  await two.push(friend({ challenge: ask({ first: false }) }));
+  assert.equal(two.dialogs.length, 1);
+});
+
+test('a link that brings the app to the front: the server first hears that the player is there', async () => {
+  const env = rig({ answers: { 'invite.open': () => ({ ok: true, state: 'asked', fresh: true, friend: { name: 'Raven' } }) } });
+  await env.welcome();
+  env.flow.front(false);
+  env.flow.open('abcDEF234567');
+  await settle();
+  assert.equal(env.asked('invite.open').length, 0);
+  env.flow.front(true);
+  await settle();
+  assert.deepEqual(env.link.asked.map((a) => a.do).slice(-2), ['app.front', 'invite.open']);
+});
+
+test('too many links: said once, and tried again by itself later', async () => {
+  let rate = true;
+  const env = rig({ kept: 'abcDEF234567', answers: { 'invite.open': () => (rate ? { ok: false, error: 'rate' } : { ok: true, state: 'asked', fresh: true, friend: { name: 'Raven' } }) } });
+  await env.welcome();
+  for (let i = 0; i < 5; i++) { env.flow.check(); await settle(); }
+  assert.deepEqual([env.asked('invite.open').length, env.errors], [1, ['rate']]);
+  rate = false;
+  await env.pass(RATE_MS);
+  assert.deepEqual([env.asked('invite.open').length, env.flow.pending], [2, null]);
 });

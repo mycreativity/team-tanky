@@ -17,7 +17,7 @@ const CODE = /^[A-Za-z0-9]{6,32}$/;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** 'android' | 'iphone' | 'other', from the user agent. */
-export const deviceOf = (agent = '') => (/Android/i.test(agent) ? 'android' : /iPhone|iPod/i.test(agent) ? 'iphone' : 'other');
+export const deviceOf = (agent = '') => (/Android/i.test(agent) ? 'android' : /iPhone|iPad|iPod/i.test(agent) ? 'iphone' : 'other');
 
 /** The address of the button Open Team Tanky. On Android without the app (or with one from before the links) it leads back to `back`, this page. */
 export function openUrl(device, code, back) {

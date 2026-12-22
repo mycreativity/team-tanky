@@ -235,7 +235,7 @@ async function boot() {
     friends = createFriendsFlow({
       store, link, router, toast, storage, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.'),
       free: {
-        battle: () => html.dataset.scene === 'hangar' && (!trip || trip.phase === 'hangar') && !after?.busy && !router.stack.some((r) => busy.includes(r)),
+        battle: () => html.dataset.scene === 'hangar' && (!trip || trip.phase === 'hangar') && !after?.busy && !store.get().results.length && store.get().battle?.phase !== 'running' && !router.stack.some((r) => busy.includes(r)),
         dialog: () => !root.classList.contains('has-over'),
       },
     });
