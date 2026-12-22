@@ -9,3 +9,11 @@ Result: six different launchers with one drone each, no guns, no text. Off: the 
 
 ## Result of drone-concepts-a
 As predicted: six distinct shapes in flight, no cockpits, no markings. Off: 6 has one pair of large wings and a cross tail instead of two pairs, so it reads close to 2; 3 resembles the wartime flying bomb closely.
+
+## views-c (16:9, 1K, ref 1: img/truck-b-2.jpg, ref 2: img/drone-a-1.jpg, ref 3: img/truck-b-1.jpg)
+Owner's pick: drone-a-1 on truck-b-2 with the rail of truck-b-1; the truck drives home empty. Prediction: one design in six cells: driving, ready, launch, empty, top view, side view. Risks guarded: the wrong drone from images 1 and 3 (excluded by name), the hinge in the wrong place (rear end named), a second drone in the launch cell (rail empty). Possible miss, as with the Viper's views (#325): the rail's length drifts between cells; the side view may face the other way; the drone may lose its tip fins.
+Result: the six states are right, but the truck is not one design: cells 1, 4 and 5 show the low 8x8 of truck-b-2, cells 2, 3 and 6 the 6x6 of truck-b-1, copied with its cab. The drone is plain grey-green in five cells and in camouflage in one, and lost its tip fins in 1 and 2.
+
+## views-d (16:9, 1K, ref 1: img/views-c-4.jpg, ref 2: img/drone-a-1.jpg)
+Retry of views-c. truck-b-1 is no longer a reference, because its cab was copied; the empty 8x8 with its own rail is the only truck. Four states instead of six views; the top view of views-c is good enough. Prediction: one 8x8 in four states with the camouflaged drone. Possible miss: fewer wheels when the rail is up; the rail may change length.
+Result: as predicted, one 8x8 in all four states, the drone in camouflage with its fins and propeller. Off: the rail tilts about 15 degrees instead of 30 and is a little shorter when raised; the block-out sets both exactly.
