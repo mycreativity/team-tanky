@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FILM_KIND, POOL_MAX, clearFilms, createFilms, filmAlpha, filmCell, filmSeconds, filmSize, filmsActive, hushFilms, playFilm, playWave, stepFilms } from '../src/render/blast_film.js';
+import { BURN, FILM_KIND, POOL_MAX, burnFilm, clearFilms, createFilms, filmAlpha, filmCell, filmSeconds, filmSize, filmsActive, hushFilms, playFilm, playWave, stepFilms } from '../src/render/blast_film.js';
 import { parseTktx } from '../src/render/astc_container.js';
 
 const DIR = new URL('../assets/effects/', import.meta.url);
@@ -61,4 +61,43 @@ test('the pool: films and waves play and end by themselves; a bigger one takes t
   for (let k = 0; k < POOL_MAX + 3; k++) playFilm(pool, k, 0, 0, 10);
   assert.equal(pool.live.reduce((a, b) => a + b, 0), POOL_MAX);
   assert.deepEqual([...pool.x].sort((a, b) => a - b).slice(0, 2), [3, 4], 'the three oldest made room');
+});
+
+test('a film can start part way and come in softly', () => {
+  const pool = createFilms(), i = playFilm(pool, 0, 0, 0, 8, { life: 2, fade: 1, enter: 0.5, skip: 0.4 });
+  assert.equal(filmAlpha(pool, i), 0);
+  stepFilms(pool, 0.25);
+  assert.equal(filmAlpha(pool, i), 0.5);
+  stepFilms(pool, 0.5);
+  assert.equal(filmAlpha(pool, i), 1);
+  assert.ok(Math.abs(pool.skip[i] - 0.4) < 1e-6);
+});
+
+test('a ruin that burns: tongues of flame and black smoke that go on, in few pictures, and the page need not draw every frame for them', () => {
+  const pool = createFilms(), rand = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(), owed = [0, 0];
+  let most = 0, area = 0, frames = 0;
+  for (let t = 0; t < 12; t += 1 / 30) {
+    [BURN.flame, BURN.smoke].forEach((what, j) => { for (owed[j] += 1 / 30 / what.every; owed[j] >= 1; owed[j]--) burnFilm(pool, what, 50, 4, 60, 1.9, 1, rand); });
+    stepFilms(pool, 1 / 30);
+    let n = 0;
+    for (let i = 0; i < pool.max; i++) if (pool.live[i]) {
+      n++; const cell = filmCell(SHEET, pool.skip[i] + pool.age[i] * pool.rate[i], {}), [l, u, r, b] = cell.box;
+      if (t > 4) area += filmSize(pool, i) ** 2 * pool.tall[i] * (r - l) * (b - u);
+    }
+    most = Math.max(most, n); if (t > 4) frames++;
+  }
+  assert.ok(most <= 16, `${most} pictures at once`);
+  assert.ok(area / frames < 1300, `${Math.round(area / frames)} m2 painted: under half a phone screen of 84 x 39 m`);
+  assert.equal(filmsActive(pool), true);
+  assert.equal(filmsActive(pool, true), false, 'nothing to draw every frame for');
+  for (let i = 0; i < pool.max; i++) if (pool.live[i]) assert.ok(Math.hypot(pool.x[i] - 50, pool.z[i] - 60) < 3 && pool.y[i] > 2, 'on the ruin');
+  playFilm(pool, 0, 0, 0, 50, { life: 5 });
+  assert.equal(filmsActive(pool, true), true);
+});
+
+test('a full pool: a puff of a fire makes room before an explosion does', () => {
+  const pool = createFilms(4), big = playFilm(pool, 1, 0, 0, 50, { life: 9 });
+  for (let k = 0; k < 3; k++) playFilm(pool, 10 + k, 0, 0, 5, { life: 9, calm: true });
+  for (let k = 0; k < 3; k++) playFilm(pool, 20 + k, 0, 0, 5, { life: 9, calm: true });
+  assert.ok(pool.live[big] && pool.x[big] === 1);
 });

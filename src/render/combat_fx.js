@@ -242,7 +242,7 @@ export function createFx({ scale = 1 } = {}) {
     },
     plumes: {
       x: new Float32Array(PLUME_MAX), y: new Float32Array(PLUME_MAX), z: new Float32Array(PLUME_MAX),
-      age: new Float32Array(PLUME_MAX), owed: new Float32Array(PLUME_MAX), fowed: new Float32Array(PLUME_MAX), gowed: new Float32Array(PLUME_MAX), live: new Uint8Array(PLUME_MAX), next: 0,
+      age: new Float32Array(PLUME_MAX), owed: new Float32Array(PLUME_MAX), fowed: new Float32Array(PLUME_MAX), gowed: new Float32Array(PLUME_MAX), size: new Float32Array(PLUME_MAX), live: new Uint8Array(PLUME_MAX), next: 0,
     },
   };
 }
@@ -468,10 +468,11 @@ export const BLASTS = {
     ['dust', 14, 1.7, 11, 0.6, -1.0], ['smoke', 12, 1.6, 3, 2, 1],
     ['flame', 9, 1.7, 3.5, 4, 0.2], ['spark', 30, 1, 9, 15, 0.3],
   ],
-  // What an HQ throws round the fire of the film (#355; combat_view.js blast): the small blasts along its walls, and the one that takes it. No soft smoke: the film
-  // has the fire and the smoke, and a phone pays for every soft disc on top of it.
-  breakup: [['metal', 8, 0.9, 6, 9, 0], ['dirt', 6, 0.9, 6, 8, 0], ['spark', 12, 1, 8, 10, 0]],
-  havoc: [['metal', 34, 1.1, 11, 12, 0.2], ['dirt', 26, 1.2, 12, 11, 0], ['earth', 12, 1.5, 7, 9, -0.4], ['spark', 44, 1.2, 14, 13, 0.4], ['dust', 12, 1.8, 15, 0.6, -0.8]],
+  // What an HQ throws round the fire of the film (#355; combat_view.js blast): the small blasts along its walls, and the one that takes it. The large pieces are
+  // blast_debris.js's; these are the small ones, fast enough to come out of the fire. No soft smoke: the film has the fire and the smoke, and a phone pays for
+  // every soft disc on top of it.
+  breakup: [['metal', 6, 0.9, 8, 10, 0], ['dirt', 6, 0.9, 8, 9, 0], ['spark', 14, 1.1, 11, 11, 0]],
+  havoc: [['metal', 16, 1.1, 21, 15, 0.2], ['dirt', 20, 1.2, 20, 14, 0], ['earth', 10, 1.5, 9, 10, -0.4], ['spark', 48, 1.3, 26, 17, 0.4], ['dust', 10, 1.8, 15, 0.6, -0.8]],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
   // A Mantis rocket meets a shell in the air (issue #246): a hit bursts both (a flash, a fireball, fragments falling, a black puff that hangs);
   // a miss is the rocket's own small burst beside it. No earth, no dust: nothing touches the ground.
@@ -563,8 +564,8 @@ export function startColumn(fx, type, x, y, z, floor, scale = 1) {
   return i;
 }
 
-/** A destroyed unit's or building's spot starts to burn and smoke at (x, z) on ground height y, facing `heading`. Returns its emitter or -1. */
-export function startPlume(fx, x, y, z, heading = 0) {
+/** A destroyed unit's or building's spot starts to burn and smoke at (x, z) on ground height y, facing `heading`; `size` 1: a unit's fire (a ruin's is larger, #355). Returns its emitter or -1. */
+export function startPlume(fx, x, y, z, heading = 0, size = 1) {
   const p = fx.plumes;
   // A free emitter, else the oldest (the next in the ring).
   let i = -1;
@@ -581,7 +582,7 @@ export function startPlume(fx, x, y, z, heading = 0) {
   p.x[i] = x - Math.cos(heading) * PLUME.back;
   p.z[i] = z - Math.sin(heading) * PLUME.back;
   p.y[i] = y + PLUME.height;
-  p.age[i] = 0; p.owed[i] = 0; p.fowed[i] = 0; p.gowed[i] = 0; p.live[i] = 1;
+  p.age[i] = 0; p.owed[i] = 0; p.fowed[i] = 0; p.gowed[i] = 0; p.size[i] = size; p.live[i] = 1;
   return i;
 }
 
@@ -664,6 +665,7 @@ export function stepFx(fx, dt, rand) {
     const strength = plumeStrength(p.age[i]);
     if (strength <= 0) { p.live[i] = 0; continue; }
     const flame = flameStrength(p.age[i]);
+    const size = p.size[i], quick = Math.sqrt(size); // a larger fire: larger flames over a wider foot, not more of them
     if (flame > 0) {
       // flicker: the fire breathes (two sines per plume, by its position) and gutters in gusts
       const flick = 0.7 + 0.3 * Math.sin(p.age[i] * 11 + p.x[i]) * Math.sin(p.age[i] * 4.3 + p.z[i]) + 0.25 * rand();
@@ -671,22 +673,22 @@ export function stepFx(fx, dt, rand) {
       p.gowed[i] += 5 * flame * flick * fx.thin * dt; // ember glow: short additive flashes at the base, night-dark spots show it most
       while (p.gowed[i] >= 1) {
         p.gowed[i] -= 1;
-        spawn(fx, 'core', p.x[i] + (rand() - 0.5) * 1.2, p.y[i] - 0.5, p.z[i] + (rand() - 0.5) * 1.2, 0, 0.4, 0, p.y[i] - PLUME.height, rand, 0.9 * fx.thinSize);
+        spawn(fx, 'core', p.x[i] + (rand() - 0.5) * 1.2 * size, p.y[i] - 0.5, p.z[i] + (rand() - 0.5) * 1.2 * size, 0, 0.4, 0, p.y[i] - PLUME.height, rand, 0.9 * size * fx.thinSize);
       }
       if (rand() < 2.5 * flame * dt) spawn(fx, 'spark', p.x[i], p.y[i] - 0.2, p.z[i], (rand() - 0.5) * 3, lerp(rand(), 3, 6), (rand() - 0.5) * 3, p.y[i] - PLUME.height, rand, 1);
       while (p.fowed[i] >= 1) {
         p.fowed[i] -= 1;
-        const a = rand() * Math.PI * 2, r = rand() * 1.1;
-        spawn(fx, 'flame', p.x[i] + Math.cos(a) * r, p.y[i] - 0.3, p.z[i] + Math.sin(a) * r, 0, lerp(rand(), 1.4, 3), 0, p.y[i] - PLUME.height, rand, lerp(flame * flick, 0.6, 1.25) * fx.thinSize);
+        const a = rand() * Math.PI * 2, r = rand() * 1.1 * size;
+        spawn(fx, 'flame', p.x[i] + Math.cos(a) * r, p.y[i] - 0.3, p.z[i] + Math.sin(a) * r, 0, lerp(rand(), 1.4, 3) * quick, 0, p.y[i] - PLUME.height, rand, lerp(flame * flick, 0.6, 1.25) * size * fx.thinSize);
       }
     }
     p.owed[i] += PLUME.rate * strength * fx.thin * dt;
     while (p.owed[i] >= 1) {
       p.owed[i] -= 1;
-      const a = rand() * Math.PI * 2, r = rand() * 0.5;
+      const a = rand() * Math.PI * 2, r = rand() * 0.5 * size;
       spawn(fx, 'plume', p.x[i] + Math.cos(a) * r, p.y[i], p.z[i] + Math.sin(a) * r,
-        Math.cos(a) * 0.2, lerp(rand(), PLUME.rise[0], PLUME.rise[1]), Math.sin(a) * 0.2, p.y[i] - PLUME.height, rand,
-        lerp(strength, 0.7, 1) * fx.thinSize, lerp(strength, 0.45, 1));
+        Math.cos(a) * 0.2, lerp(rand(), PLUME.rise[0], PLUME.rise[1]) * quick, Math.sin(a) * 0.2, p.y[i] - PLUME.height, rand,
+        lerp(strength, 0.7, 1) * size * fx.thinSize, lerp(strength, 0.45, 1));
     }
   }
   stepPool(fx.glow, dt);

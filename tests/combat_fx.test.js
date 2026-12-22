@@ -617,3 +617,17 @@ test('#180 a Rhino shot: a bright flash and a ball of grey smoke; on a building 
   const chunks = (type) => countOf(type, 'dirt') + countOf(type, 'metal'), dust = (type) => countOf(type, 'dust') + countOf(type, 'haze');
   assert.ok(chunks('breach') > chunks('tank') && dust('breach') > dust('tank'), 'more dust and chunks than the Bison\'s hit, before its size');
 });
+
+test('a larger fire (a ruin, #355): larger flames over a wider foot, not more of them', () => {
+  const run = (size) => {
+    const fx = createFx(), rand = (() => { let s = 3; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+    startPlume(fx, 0, 0, 0, 0, size);
+    for (let t = 0; t < 3; t += 1 / 30) stepFx(fx, 1 / 30, rand);
+    let n = 0, across = 0, wide = 0;
+    for (let i = 0; i < fx.matte.max; i++) if (fx.matte.kind[i] === K.flame) { n++; across += fx.matte.size[i]; wide = Math.max(wide, Math.hypot(fx.matte.x[i], fx.matte.z[i])); }
+    return { n, across: across / n, wide };
+  };
+  const one = run(1), two = run(2);
+  assert.equal(one.n, two.n);
+  assert.ok(two.across > one.across * 1.5 && two.wide > one.wide);
+});

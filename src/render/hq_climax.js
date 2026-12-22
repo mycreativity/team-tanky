@@ -16,23 +16,37 @@ const SMALL = [
 ];
 export const BEATS = Object.freeze([...SMALL, { t: BIG_AT, u: 0, v: 0, up: 0, size: 52, turn: 0, big: true }].map((b) => Object.freeze({ flip: false, big: false, ...b })));
 
+// Where the ruin burns from the big blast on, in the same frame: on top of its pile (`up`: the ruin's height there), two fires of different size, so that the ruin
+// is still on fire when the smoke has gone.
+export const FIRES = Object.freeze([{ u: -4, v: 5, up: 4.6, size: 1.9 }, { u: 1, v: -4, up: 3.6, size: 1.35 }].map(Object.freeze));
+
+/** The fires of HQ `s`'s ruin at their places in the world: [{x, z, up, size}]. */
+export function firesOf(s) {
+  const c = Math.cos(s.heading), n = Math.sin(s.heading);
+  return FIRES.map((f) => ({ x: s.x + f.u * c - f.v * n, z: s.z + f.u * n + f.v * c, up: f.up, size: f.size }));
+}
+
 /**
- * The beats of HQ `s` ({x, z, heading}) due after `from` seconds up to and with `to`, each at its place in the world: {t, x, z, up, size, turn, flip, big, hq: {x, z}}.
+ * The beats of HQ `s` ({x, z, heading}) due after `from` seconds up to and with `to`, each at its place in the world: {t, x, z, up, size, turn, flip, big, hq: {x, z}, fires: firesOf(s) on the big one}.
  * `built` (0..1): an HQ that was still rising goes with less, and no higher than it stood.
  */
 export function beatsDue(s, from, to, built = 1, out = []) {
   const c = Math.cos(s.heading), n = Math.sin(s.heading), k = Math.min(1, Math.max(0, built));
   for (const b of BEATS) {
     if (b.t <= from || b.t > to) continue;
-    out.push({ t: b.t, x: s.x + b.u * c - b.v * n, z: s.z + b.u * n + b.v * c, up: b.up * k, size: b.size * (0.5 + 0.5 * k), turn: b.turn, flip: b.flip, big: b.big, hq: { x: s.x, z: s.z } });
+    out.push({ t: b.t, x: s.x + b.u * c - b.v * n, z: s.z + b.u * n + b.v * c, up: b.up * k, size: b.size * (0.5 + 0.5 * k), turn: b.turn, flip: b.flip, big: b.big, hq: { x: s.x, z: s.z }, fires: b.big ? firesOf(s) : null });
   }
   return out;
 }
 
 // ---- The camera
 
-export const GLIDE = Object.freeze({ min: 60, max: 95, seconds: 1.3 }); // the view glides to the HQ, no closer and no wider than this (metres across)
+// The view glides to the HQ, no closer and no wider than `min` and `max` metres across: the fire stands 30 m high and has to fit under the top of a phone's screen,
+// which shows less than half its width in height. For the same reason it looks `ahead` metres past the HQ, which then stands in the lower half.
+export const GLIDE = Object.freeze({ min: 84, max: 105, seconds: 1.3, ahead: 9 });
 export const glideWidth = (width) => Math.min(GLIDE.max, Math.max(GLIDE.min, width));
+/** The point the view glides to for an HQ at `hq`, looking along `axes` (view_yaw.js viewAxes): {x, z}. */
+export const glidePoint = (hq, axes) => ({ x: hq.x + axes.fx * GLIDE.ahead, z: hq.z + axes.fz * GLIDE.ahead });
 
 export const SHAKE = Object.freeze({ seconds: 0.75, big: 0.007, small: 0.0016 }); // how long, and how far the picture moves, as a share of its width: 6 and 1.4 px of 844
 

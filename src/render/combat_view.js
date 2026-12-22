@@ -60,13 +60,14 @@
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze, SUN_DIR } from './stage.js';
-import { hushFilms, playFilm, playWave } from './blast_film.js';
+import { BURN, burnFilm, hushFilms, playFilm, playWave } from './blast_film.js';
 import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
+import { DEBRIS, createDebris } from './blast_debris.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, PLUME, flameStrength, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -273,6 +274,29 @@ export function createCombatView(stage, level, opts = {}) {
   group.add(wreckage.group);
   const films = createBlastFilmView(SUN_DIR); // the explosions played from the film (#355); setFilm brings the sheet
   group.add(films.mesh);
+  const debris = createDebris({ // and the big pieces they throw, on a trail of dark smoke, with dust where they come down
+    groundAt: (x, z) => sampleHeight(level, x, z),
+    emit: {
+      trail: (x, y, z, size) => { if (Math.random() < fx.scale) spawn(fx, 'smoke', x, y, z, 0, 0.4, 0, y - 20, Math.random, 0.16 * size * fx.thinSize, 0.75); },
+      land: (x, y, z, size) => {
+        if (size >= 2.4 && wear) wear.stampCrater(x, z, 0.45 * size); // it lies in the earth it threw up
+        for (let k = size < 2 ? 1 : 3; k > 0; k--) spawn(fx, 'dust', x, y + 0.4, z, (Math.random() - 0.5) * 5, 0.6, (Math.random() - 0.5) * 5, y, Math.random, 0.45 * size * fx.thinSize);
+      },
+    },
+  });
+  group.add(debris.mesh);
+  const fires = []; // what burns on a ruin (hq_climax.js firesOf): {x, y, z, size, age, owed: [flames, smoke]}
+  function setFire(x, y, z, size) {
+    if (films.ready) fires.push({ x, y, z, size, age: 0, owed: [1, 0.5] }); else startPlume(fx, x, y, z, 0, size);
+  }
+  const PUFFS = [BURN.flame, BURN.smoke];
+  function burn(dt) {
+    for (let k = fires.length - 1; k >= 0; k--) {
+      const f = fires[k], strength = flameStrength(f.age += dt);
+      if (strength <= 0) { fx.plumes.age[startPlume(fx, f.x, f.y, f.z, 0, f.size)] = PLUME.burn; fires.splice(k, 1); continue; } // burnt out: it smoulders
+      for (let j = 0; j < PUFFS.length; j++) for (f.owed[j] += dt / PUFFS[j].every; f.owed[j] >= 1; f.owed[j]--) burnFilm(films.pool, PUFFS[j], f.x, f.y, f.z, f.size, strength, Math.random);
+    }
+  }
 
   // ---- Particles
   const colorsA = KINDS.map((k) => new THREE.Color(COLORS[k][0]));
@@ -623,12 +647,14 @@ export function createCombatView(stage, level, opts = {}) {
     tMaterial.uniforms.uPxRatio.value = pxRatio;
     lastNow = now;
     wreckage.update(dt);
-    films.update(dt, camera);
     drawShells(shells, now, camera, beams);
     rocketTrail(shells, now, dt, camera);
 
+    if (dt > 0 && fires.length) burn(dt);
+    films.update(dt, camera);
     if (dt > 0) {
       markLanes();
+      debris.update(dt);
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       if (beams) beamFx(beams, dt);
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
@@ -692,7 +718,7 @@ export function createCombatView(stage, level, opts = {}) {
       if (s.blast) emitBlast(fx, 'destroyed', s.x, y + (s.lift ?? 1.6), s.z, y, Math.random, s.blast);
       lightNew();
     },
-    /** One blast of an HQ that goes up (hq_climax.js beatsDue): from the film, with clods, pieces and sparks; until the film is here with the particles of a tank's blast. */
+    /** One blast of an HQ that goes up (hq_climax.js beatsDue): from the film, with large pieces, clods and sparks; until the film is here with the particles of a tank's blast. The big one sets its ruin on fire. */
     blast(b) {
       const ground = groundAt(b.x, b.z), y = ground + b.up;
       markLanes();
@@ -700,20 +726,23 @@ export function createCombatView(stage, level, opts = {}) {
         if (b.big) { hushFilms(films.pool, CLIMAX.hush); playWave(films.pool, b.x, ground, b.z, b.size * CLIMAX.wave, CLIMAX.waveLife); }
         playFilm(films.pool, b.x, y, b.z, b.size, { ...CLIMAX[b.big ? 'big' : 'small'], turn: b.turn, flip: b.flip });
         emitBlast(fx, b.big ? 'havoc' : 'breakup', b.x, y + b.size * 0.08, b.z, ground, Math.random, b.size / (b.big ? 26 : 13));
+        debris.burst(b.x, y, b.z, b.big ? DEBRIS.big : DEBRIS.small, b.size / (b.big ? 52 : 13));
       } else emitBlast(fx, 'destroyed', b.x, y + 1.6, b.z, ground, Math.random, b.size / CLIMAX.oldSize);
-      if (b.big) startPlume(fx, b.x, ground, b.z);
+      for (const f of b.fires ?? []) setFire(f.x, groundAt(f.x, f.z) + f.up, f.z, f.size); // on top of its ruin
       lightNew();
     },
     /** The film of the explosions has loaded: {texture, meta} (textures.js loadBlastFilm, makeBlastFilmTexture). */
     setFilm(sheet) { films.setSheet(sheet); },
-    /** True while an explosion plays from the film: the page draws every frame for it. */
-    get filming() { return films.active; },
+    /** True while an explosion plays from the film or its pieces fly: the page draws every frame for it. */
+    get filming() { return films.busy || debris.flying; },
     /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
     setChimneys(list) { chimneys = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
       films.reset();
+      debris.reset();
+      fires.length = 0;
       wreckage.reset();
       chimneys = [];
       smoking = 0;
@@ -728,6 +757,6 @@ export function createCombatView(stage, level, opts = {}) {
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a burnt-out spot smokes or a hurt tank smokes (the page keeps drawing). */
-    get active() { return smoking > 0 || wreckage.active || chimneys.length > 0 || films.active || fxActive(fx); },
+    get active() { return smoking > 0 || wreckage.active || chimneys.length > 0 || films.active || debris.flying || fxActive(fx); },
   };
 }

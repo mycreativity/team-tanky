@@ -111,7 +111,7 @@ import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
-import { viewYaw, sideNames } from './render/view_yaw.js';
+import { viewAxes, viewYaw, sideNames } from './render/view_yaw.js';
 import { FIELD_OVERHANG } from './render/camera_math.js';
 import { projectInto, projectToScreen } from './render/screen_point.js';
 import { createTerrainView } from './render/terrain_view.js';
@@ -186,7 +186,7 @@ import { DRONE_MODEL, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, createShake, felt, glideWidth, GLIDE } from './render/hq_climax.js';
+import { SHAKE, createShake, felt, glidePoint, glideWidth, GLIDE } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -694,7 +694,7 @@ async function main() {
       audio.play(b.big ? 'hq_blast' : 'destroyed_building', b, b.big ? 1 : 0.6);
       if (b.big && !document.hidden) haptics.buzz('long');
     }
-    if (go && !quiet && !pointersDown.size) glideTo(go.x, go.z, glideWidth(rig.viewWidth), GLIDE.seconds);
+    if (go && !quiet && !pointersDown.size) { const at = glidePoint(go, viewAxes(rig.yaw)); glideTo(at.x, at.z, glideWidth(rig.viewWidth), GLIDE.seconds); }
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
   const continuous = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;

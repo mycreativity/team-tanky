@@ -2,7 +2,7 @@
 """The sheet of the simulated explosion (issue #355): the pictures Blender drew (tools/blender/blast_film.py), packed for the game.
 
     python3 tools/textures/blast_film.py <folder with r_001.exr …>      write assets/effects/ (explosion.png, explosion.tktx, explosion.json)
-    python3 tools/textures/blast_film.py <folder> --look <file.jpg>     only a picture of every frame as the game colours it, over the valley's ground
+    python3 tools/textures/blast_film.py <folder> --png-only            without the ASTC file (a quick look in the game with ?textures=png)
 
 Developer tool, laptop only: Pillow, numpy, OpenCV (it reads the EXR files) and astcenc (as encode_astc.py). What the files hold: src/render/blast_film.js.
 

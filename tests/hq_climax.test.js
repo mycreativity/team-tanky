@@ -2,10 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { BEATS, BIG_AT, GLIDE, SHAKE, beatsDue, createShake, felt, glideWidth } from '../src/render/hq_climax.js';
+import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, createShake, felt, firesOf, glidePoint, glideWidth } from '../src/render/hq_climax.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createCameraRig } = await import('../src/render/camera_rig.js');
+const { viewAxes } = await import('../src/render/view_yaw.js');
+const THREE = await import('three');
 const HQ = { x: 100, z: 60, heading: Math.PI / 2 };
 
 test('small blasts run along the HQ, then one big one takes it; no two look alike', () => {
@@ -32,8 +34,25 @@ test('beatsDue: each blast once at any frame rate, at its place in the world, le
   assert.ok(half.every((b, i) => b.up <= all[i].up * 0.3 + 1e-9 && b.size < all[i].size * 0.7 && b.size >= all[i].size * 0.5));
 });
 
-test('the view keeps its width when it shows the HQ well, and is felt less the further away it is', () => {
-  assert.deepEqual([40, 75, 200].map(glideWidth), [GLIDE.min, 75, GLIDE.max]);
+test('the ruin burns from the big blast on, on top of its pile, wherever the HQ faces', () => {
+  const beats = beatsDue(HQ, -1, Infinity);
+  assert.ok(beats.slice(0, -1).every((b) => !b.fires), 'not before it is a ruin');
+  assert.deepEqual(beats.at(-1).fires, firesOf(HQ));
+  assert.ok(FIRES.length >= 2 && FIRES.every((f) => f.up > 2.5 && f.up < 6), 'above the rubble, not inside it');
+  const f = FIRES[0], [at] = firesOf(HQ); // heading 90 degrees: ahead is +z, the right is -x
+  assert.ok(Math.abs(at.x - (HQ.x - f.v)) < 1e-9 && Math.abs(at.z - (HQ.z + f.u)) < 1e-9);
+});
+
+test('the view keeps its width when it shows the whole blast, looks past the HQ, and a blast is felt less the further away it is', () => {
+  assert.deepEqual([40, 90, 200].map(glideWidth), [GLIDE.min, 90, GLIDE.max]);
+  const big = BEATS.at(-1).size;
+  assert.ok(GLIDE.min * (390 / 844) > big * 0.7, 'the fire fits under the top of a phone screen');
+  for (const yaw of [0, Math.PI, -Math.PI / 2]) { // whichever way the player looks, the HQ stands lower on the screen, on its middle line
+    const rig = createCameraRig(844 / 390, { minX: 0, minZ: 0, maxX: 400, maxZ: 400 }, { yaw }), hq = { x: 200, z: 200 };
+    Object.assign(rig.focus, glidePoint(hq, viewAxes(yaw))); rig.viewWidth = 90; rig.update();
+    const p = new THREE.Vector3(hq.x, 0, hq.z).project(rig.camera);
+    assert.ok(Math.abs(p.x) < 1e-6 && p.y < -0.2 && p.y > -0.7, `at ${p.y.toFixed(2)} of the half height`);
+  }
   const at = (x) => felt({ x, z: 0 }, { x: 0, z: 0 }, 80);
   assert.equal(at(0), 1);
   assert.equal(at(40), 1, 'at the edge of the picture still whole');
