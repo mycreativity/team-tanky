@@ -151,3 +151,13 @@ test('the run-out slows a flick to a stop; the flag\'s sway dies out to 0, so dr
 });
 
 // the look's data (tones, the stickers' cells) is src/journey/data/looks.js's since #275: tests/journey_looks.test.js
+
+test('the Condor (#375) stands complete in the hangar: models.js draws every node of its files that has a mesh', () => {
+  const stage = fs.readFileSync(new URL('../src/journey/stage/models.js', import.meta.url), 'utf8');
+  const drawn = new Set(['hull', ...stage.match(/kind === 'bomber'\) for \(const name of \[([^\]]*)\]/)[1].split(',').map((n) => n.trim().replaceAll("'", ''))]);
+  for (const lod of [0, 1]) {
+    const buf = fs.readFileSync(new URL(`../assets/models/${modelName(UNITS, 'bomber', lod)}.glb`, import.meta.url));
+    const js = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+    for (const n of js.nodes) if (n.mesh !== undefined) assert.ok(drawn.has(n.name), `lod${lod}: ${n.name}`);
+  }
+});

@@ -52,10 +52,10 @@ const read = (name) => {
   const buf = readFileSync(new URL(`../assets/models/${name}.glb`, import.meta.url));
   return JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
 };
-const LEVELS = [[1, 4000, 800], [2, 1600, 350], [3, 700, 150]];
+const LEVELS = [[0, 13000, 3000], [1, 4000, 800], [2, 1600, 350], [3, 700, 150]];
 const trisOf = (js, n) => js.meshes[js.nodes.find((k) => k.name === n).mesh].primitives.reduce((s, p) => s + js.accessors[p.indices].count / 3, 0);
 
-test('every match level: the same nodes on the same pivots, the truck and the drone each within its own limit', () => {
+test('every match level and the hub model: the same nodes on the same pivots, the truck and the drone each within its own limit', () => {
   for (const [lod, truck, drone] of LEVELS) {
     const js = read(modelName(UNITS, 'bomber', lod)), node = (n) => js.nodes.find((k) => k.name === n), kids = (n) => (node(n).children ?? []).map((i) => js.nodes[i].name).sort();
     assert.deepEqual(kids('hull'), ['rail', 'ram_cylinder', 'ram_rod']); assert.deepEqual(kids('rail'), ['drone']);

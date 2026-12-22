@@ -40,6 +40,17 @@ const pool = (rules, kinds) => Object.keys(kinds).filter((k) => kinds[k].level &
 const dps = (rules, k) => (isBeam(k) ? rules[k].damage : rules[k].reload > 0 ? (rules[k].damage * (rules[k].salvo ?? 1)) / rules[k].reload : 0);
 const kmh = (rules, k) => GROUND_SPEED.grass * rules[k].speedFactor * KMH; // rules.js topSpeedOf, for the rules given
 
+/**
+ * A truck without a gun that sends drones, each spent when it hits: {damage, from, to, every}, null for every other kind. `every`: the least
+ * seconds from one hit to the next, for the bar per second. The Condor (#375) loads, raises its rail and flies to its furthest place (the
+ * drive to its HQ for a new drone is not in it: that depends on the front); the Kestrel (#263) makes a new drone every makeTime.
+ */
+function droneOf(r) {
+  if (r.bombDamage > 0) return { damage: r.bombDamage, from: r.reachMin, to: r.reachMax, every: r.loadTime + r.openTime + r.reachMax / r.flySpeed };
+  if (r.strikeDamage > 0) return { damage: r.strikeDamage, from: 0, to: r.strikeRange, every: r.makeTime };
+  return null;
+}
+
 /** The five numbers of `kind`: [{id, name, value, bar 0..1}], null for a unit the rules do not have yet (a draft). */
 export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
   if (!has(rules, kind) || !kinds[kind]?.level) return null; // a kind without a level has no page
@@ -61,6 +72,11 @@ export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
   if (kinds[kind].antiAir) { // the Mantis (#246): no damage on the ground; its range is the circle it guards in the air
     values.damage = ['none on the ground', 0];
     values.range = [`${figure(r.radius)} m, in the air`, share(r.radius, direct)];
+  }
+  const drone = droneOf(r);
+  if (drone) {
+    values.damage = [`${figure(drone.damage)} a drone`, share(drone.damage / drone.every, best((k) => dps(rules, k)))];
+    values.range = [drone.from ? `${figure(drone.from)}\u2013${figure(drone.to)} m` : `${figure(drone.to)} m`, share(drone.to, direct)];
   }
   return ROWS.map((id) => ({ id, name: ROW_NAMES[id], value: values[id][0], bar: Math.round(values[id][1] * 1000) / 1000 }));
 }
