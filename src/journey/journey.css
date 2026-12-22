@@ -31,6 +31,8 @@
   --j-ink: #101112;                             /* words on yellow and on bone */
   --j-bar-line: #c9c6bf;                        /* the outline of the rank bar on the profile plate (#342) */
   --j-pill: rgba(28, 31, 34, 0.95);             /* the short-of-parts pill */
+  --side-w: calc(288px + max(0px, var(--island-r) - 21px)); /* the side panel of Your look and the unit page, wider by the camera island (#347) */
+  --side-island: max(0px, var(--island-r) - 21px);
   --j-dim: #a3a29e;                             /* second-rank words on a panel */
   --j-scrim: rgba(13, 16, 19, 0.66);
   --j-screen-shade: linear-gradient(rgba(13, 16, 19, 0.62), rgba(13, 16, 19, 0.62));

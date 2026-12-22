@@ -150,6 +150,11 @@
 
 /* ---- Tabs */
 .tabs { display: flex; gap: 2px; }
+/* #347: the side panel of Your look (J05a) and the unit page (J04e, S3): the full height, 288 wide at 844 x 390 and as much wider as the camera island takes;
+   the screens add their padding and their words. --side-w is also what the buttons beside it measure from. */
+.j-safe > .j-side { position: absolute; top: 8px; right: 8px; bottom: 8px; width: var(--side-w); height: auto; display: flex; flex-direction: column; --cut: 10px; }
+.j-side .tabs { gap: 2px; }
+.j-side .tab { height: 44px; }
 .tab { --cut: 7px; --line: 1px; flex: 1; min-width: 88px; height: 44px; clip-path: polygon(var(--o)); background: var(--j-tile); font-weight: var(--weight-label); font-size: var(--text-s); letter-spacing: 0.06em; text-transform: uppercase; }
 .tab[aria-selected="true"] { background: var(--on-glass); color: var(--j-ink); }
 .tab:is(:active, .is-pressed):not(:disabled, .is-off) { filter: brightness(0.8); }

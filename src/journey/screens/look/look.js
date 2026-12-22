@@ -31,7 +31,7 @@ export default {
       h('div', { class: 'j-safe' },
         h('div', { class: 'look-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
         h('h1', { class: 'look-title' }, 'Your look'),
-        panel({ tone: 'glass', class: 'look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, grid, bar),
+        panel({ tone: 'glass', class: 'j-side look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, grid, bar),
         status, units));
     let key = '', unitsKey = '', lookKey = '';
     let stopCards = () => {};
