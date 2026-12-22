@@ -42,8 +42,8 @@ const kmh = (rules, k) => GROUND_SPEED.grass * rules[k].speedFactor * KMH; // ru
 
 /**
  * A truck without a gun that sends drones, each spent when it hits: {damage, from, to, every}, null for every other kind. `every`: the least
- * seconds from one hit to the next, for the bar per second. The Condor (#375) loads, raises its rail and flies to its furthest place (the
- * drive to its HQ for a new drone is not in it: that depends on the front); the Kestrel (#263) makes a new drone every makeTime.
+ * seconds from one hit to the next, for the bar per second. The Condor (#375) loads, raises its rail and flies to its
+ * furthest place; the Kestrel (#263) makes a new drone every makeTime.
  */
 function droneOf(r) {
   if (r.bombDamage > 0) return { damage: r.bombDamage, from: r.reachMin, to: r.reachMax, every: r.loadTime + r.openTime + r.reachMax / r.flySpeed };

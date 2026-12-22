@@ -152,7 +152,7 @@ export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefus
   function press(s) {
     const at = now(), soon = at - s.at < AGAIN_MS;
     if (s.ordered !== null && at - s.orderedAt > ANSWER_MS) s.ordered = null;
-    if (soon || s.ordered !== null) { s.at = at; return; } // a double tap, or the match has not answered yet
+    if (s.def.buy && (soon || s.ordered !== null)) { s.at = at; return; } // a double tap, or the match has not answered yet
     if ((s.look === 'empty' || s.more) && !s.short) {
       hush();
       s.at = at;
