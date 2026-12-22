@@ -422,7 +422,7 @@ button, input { font-family: inherit; }
   text-transform: uppercase;
 }
 /* A small capitals label. */
-:is(#match-hud .side-label, #match-end .match-end-stats th, #controls .buy-name, .kit-label), .level-choice::before {
+:is(#match-hud .side-label, #match-end .match-end-stats th, .kit-label), .level-choice::before {
   font: var(--weight-label) var(--text-xs)/1.2 var(--font-body);
   letter-spacing: var(--track-label);
   text-transform: uppercase;
@@ -851,24 +851,25 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 :is(#controls .buy-button, #controls .build-card, .kit-tile):is(:active, .is-pressed) { background: linear-gradient(var(--steel-light), var(--steel-light)); }
 :is(#controls .buy-button, #controls .build-card, .kit-tile):is(.is-building, .is-selected) { box-shadow: inset 0 0 0 2px var(--accent); }
 #controls :is(.buy-button, .build-card) .tile-picture { position: absolute; inset: 0 0 var(--tile-foot-h) 0; pointer-events: none; }
-#controls :is(.buy-picture, .build-picture) { position: absolute; left: calc(var(--tile) * -0.065); top: calc(var(--tile) * -0.065); width: calc(var(--tile) * 1.13); height: calc(var(--tile) * 0.72); /* 52 × 33 at 46 px */ object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
+#controls :is(.buy-picture, .build-picture) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; /* the window above the foot: nothing of the unit falls behind the name */ object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
 #controls .build-card .build-picture[hidden] { display: none; }
 #controls :is(.buy-button, .build-card) .tile-foot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  position: relative;
+  margin: 0 -3px; /* over the tile's side padding */
   box-sizing: border-box;
   min-height: var(--tile-foot-h);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 2px;
+  padding: 1px 3px 2px;
   background: var(--tile-foot);
   pointer-events: none;
 }
-#controls :is(.buy-price, .build-price) { color: var(--accent); }
-#controls :is(.buy-name, .build-name) { display: none; } /* the name is in the aria-label and the long-press tooltip */
+#controls :is(.buy-price, .build-price) { color: var(--accent); font-size: 12px; line-height: 12px; }
+/* #360: the name above the price (design J08c, J08d), 12 px, the floor on a phone. A long one widens its tile. */
+#controls :is(.buy-name, .build-name) { font: var(--weight-label) 12px/12px var(--font-body); letter-spacing: 0; text-transform: uppercase; white-space: nowrap; color: var(--on-glass); }
+#controls :is(.buy-button, .build-card):is([data-state="full"], [data-state="queue"], [data-state="locked"]) :is(.buy-name, .build-name) { color: var(--on-glass-dim); }
 #controls :is(.buy-button, .build-card)[data-state="short"] :is(.buy-price, .build-price) { color: var(--alert); }
 #controls :is(.buy-button, .build-card)[data-state="short"] .tile-picture { opacity: 0.4; }
 #controls :is(.buy-button, .build-card):is([data-state="full"], [data-state="queue"], [data-state="locked"]) .tile-picture { opacity: 0.25; filter: grayscale(1); }
@@ -888,11 +889,17 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #controls .buy-button[data-state="locked"] .buy-price { display: none; }
 #controls .buy-button[data-state="locked"] .buy-lock { display: block; }
 #controls .buy-button .buy-lock .icon { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; color: var(--on-glass); filter: var(--icon-shadow-hud); }
-#controls :is(.buy-lock-note, .build-note) { display: block; font: var(--weight-label) var(--text-tile-label)/1 var(--font-body); letter-spacing: -0.06em; overflow-wrap: anywhere; font-size: max(8px, var(--text-tile-label) - 1px); padding: 0; text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
+#controls :is(.buy-lock-note, .build-note) { display: block; width: 0; min-width: 100%; /* a long reason wraps, it does not widen the tile */ font: var(--weight-label) var(--text-tile-label)/1 var(--font-body); letter-spacing: -0.06em; overflow-wrap: anywhere; font-size: 12px; line-height: 12px; letter-spacing: 0; padding: 0; text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
 #controls .build-card .build-note:empty { display: none; }
-#controls :is(.buy-button, .build-card) .tile-foot:has(:is(.buy-lock-note, .build-note):not(:empty)) { padding-inline: 0; } /* the longest reason ("Needs Workshop") fills the 46 px tile edge to edge */
 #controls .build-card:has(.build-note:not(:empty)) .build-price { display: none; }
 #controls .buy-button[hidden] { display: none; }
+/* #360: the dock's buy and build tiles carry a name, so they are 10 px higher than an action tile and at least 1.28 times
+   --tile wide (72 px on a phone, as the design). The picture keeps the window above the foot. */
+#build-menu { --build-tile-h: calc(var(--tile) + 10px); --tile-foot-h: 27px; height: var(--build-tile-h); }
+#controls #build-menu :is(.buy-button, .build-card):not([hidden]) { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; width: auto; min-width: calc(var(--tile) * 1.28); height: var(--build-tile-h); padding: 0 3px; }
+#controls #build-menu .option-button { height: var(--build-tile-h); }
+#controls #build-menu .tile-foot .buy-lock { align-self: stretch; } /* the reason takes the tile's width */
+#controls .build-card .build-word { display: none; } /* a building with no picture (the trial Airbase): its name is on the foot */
 #buy-note { font-size: var(--text-s); }
 /* Online: money and the building menu only while this player's match is playing, as [Box]. */
 html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line) { display: none; }
