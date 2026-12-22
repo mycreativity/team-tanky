@@ -321,6 +321,7 @@ const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercin
   howitzer: 'howitzer shell', // issue #345
   turret: 'turret gun', // issue #345
   laser: 'laser beam', // the Gecko (#349)
+  bomb: 'winged drone', // the Condor (#375)
 };
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
@@ -388,7 +389,45 @@ const UAV = {
   strikeDamage: 'Damage of one diving drone before the damage table\'s drone row (light 1, heavy 0.4, buildings 2). The spec\'s 40: two do not kill a Scorpion, three do.',
   droneCrater: 'Radius in metres of the crater a drone that misses digs. Looks only.',
 };
-const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER }; // per-kind overrides of the tank lines
+// The Condor (issue #375, src/sim/bomber.js): no gun; one large winged drone, used once.
+const BOMBER = {
+  hp: `Health of the ${U.bomber}. Light armour: a loaded one that is destroyed explodes as its drone does.`,
+  range: `Not used: the ${U.bomber} has no gun; its drone reaches reachMin to reachMax.`,
+  damage: 'Not used: its drone does bombDamage.',
+  reload: 'Not used: a new drone is bought at the HQ and loaded in loadTime.',
+  shellSpeed: 'Not used: its drone flies at flySpeed.',
+  crater: 'Not used: its drone leaves bombCrater.',
+  muzzleForward: 'Not used: the drone leaves the rail.',
+  muzzleHeight: 'Not used: the drone leaves the rail launchHeight metres up.',
+  turretRate: 'Not used: the truck has no turret.',
+  splash: 'Not used: its drone has blastRadius.',
+  splashShare: 'Not used: the blast falls from bombDamage to nothing at blastRadius.',
+  splashFriendly: `Share of the blast that own units take (own buildings never). 1: keep the ${U.bomber} and its target away from your own line; 0: no friendly fire.`,
+  revealTime: `Seconds the enemy sees the ${U.bomber} after a launch. 0: a launch never gives the truck away.`,
+  openTime: 'Seconds the rail takes to come up by itself once the truck stands. Higher: it must stand longer before it can launch.',
+  foldTime: 'Seconds the rail takes to go down before the truck can drive. Higher: harder to run when found.',
+  droneCost: 'Price of a new drone, paid at the start of the loading. Higher: fewer blasts in a match.',
+  loadTime: 'Seconds a new drone takes to load while the truck stands at its own HQ. Higher: a longer pause between two launches.',
+  loadReach: 'Metres from the middle of the own HQ within which a drone can be loaded. Higher: more room to load, a shorter way home.',
+  reachMin: 'Metres from the truck to the target at least. Higher: no use close by.',
+  reachMax: 'Metres from the truck to the target at most. Higher: the truck can stay further from the front.',
+  routeMax: 'Length in metres of the drone\'s route at most, bend included. Higher: a wider way round the enemy\'s air defence.',
+  flySpeed: 'Metres a second the drone flies over the ground. Higher: less time to shoot it down or to drive away.',
+  flyHeight: 'Metres over the ground the drone flies. Looks, and how far a Mantis rocket has to go.',
+  launchHeight: 'Metres above the ground where the drone leaves the rail. Looks only.',
+  diveRun: 'Metres before the target where the drone starts to dive. Lower: a steeper dive. Looks only.',
+  hits: `Hits that bring the drone down: a ${U.buggy}'s burst that hits and droneTime seconds of a ${U.laser}'s beam count for one, a ${U.airdefence}'s rocket for mantisHits. Higher: it gets through more often.`,
+  mantisHits: `Hits one rocket of a ${U.airdefence} counts for on this drone. Higher: one rocket is enough.`,
+  fallTime: 'Seconds a drone that was shot down falls on in its direction before it explodes on the ground. Higher: it comes further.',
+  bombDamage: 'Damage in the middle of the blast, before the damage table\'s bomb row; it falls in a straight line to nothing at blastRadius.',
+  blastRadius: 'Metres from the middle of the blast to a unit\'s edge at which it does nothing any more. Higher: whole groups at once, and harder to drive out of.',
+  hqDamage: 'Damage the HQ takes from one blast, whatever the distance within blastRadius. Higher: drones alone can decide a match.',
+  bombCrater: 'Radius in metres of the crater of the blast. Looks only.',
+  treeRadius: 'Metres round the blast within which single pines fall (a wood stays).',
+  hideRun: 'Metres of its route at the start on which the warning of warnTime never shows the drone, so it does not give the truck\'s place away.',
+  warnTime: 'Seconds before the blast from which the enemy is always shown the drone, also under the fog. Higher: more time to drive away.',
+};
+const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER, bomber: BOMBER }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -424,6 +463,9 @@ Object.assign(EXPLAIN, {
   'cost.uav': `Price of a ${U.uav} (wheeled extension, at most two a side). Higher: fewer drone raids.`,
   'buildTime.uav': `Seconds the wheeled extension needs to build one ${U.uav}. Higher: it arrives later.`,
   'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,
+  'cost.bomber': `Price of a ${U.bomber} with one drone aboard (wheeled extension, at most two a side). Higher: fewer big blasts.`,
+  'buildTime.bomber': `Seconds the wheeled extension needs to build one ${U.bomber}. Higher: it arrives later.`,
+  'vision.bomber': `Metres round a ${U.bomber} that its side sees. Its drone sees nothing.`,
   'buggy.droneReach': `Metres over the ground within which a ${U.buggy}'s machine gun shoots at an enemy drone by itself (issue #263).`,
   'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it droneReload. 0.4 since #338: two Hares answer four drones.`,
   'buggy.droneReload': `Seconds a ${U.buggy}'s machine gun reloads after a burst at a drone (#170; its own timer: it may fire at a drone during the ground reload, not in a ground burst). Higher: fewer tries at a passing drone.`,

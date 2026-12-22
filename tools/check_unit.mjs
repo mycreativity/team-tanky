@@ -269,7 +269,7 @@ function unitRows(tree, id, must, add) {
   must('rules', 'row in KINDS', !!K, at('src/sim/kinds.js', new RegExp(K ? `^ +${id}:` : 'export const KINDS =', 'm')));
   if (!K) { add('rules', 'the rest of the code', '?', 'no row in KINDS: nothing else is looked at'); return; }
   const same = m.kinds.UNIT_KINDS.filter((k) => m.kinds.KINDS[k].code === K.code);
-  add('rules', 'track code', K.code >= 1 && K.code <= 15 && same.length === 1 ? 'ok' : 'WRONG', `${K.code}, 1 to 15, its own`);
+  add('rules', 'track code', K.code >= 1 && K.code <= 31 && same.length === 1 ? 'ok' : 'WRONG', `${K.code}, 1 to 31, its own`);
   must('rules', `numbers in RULES.${id}`, !!R[id], at('src/sim/rules.js', new RegExp(R[id] ? `^ +${id}: \\{|^const ${id} =` : 'export const RULES =', 'm')));
   for (const t of ['cost', 'buildTime', 'vision']) must('rules', `RULES.${t}.${id}`, typeof R[t]?.[id] === 'number', at('src/sim/rules.js', new RegExp(`^  ${t}: \\{`, 'm')));
   const gone = ['wreckOwn', 'wreckEnemy', 'repairRate', 'stealth', 'size', 'push', 'weight'].filter((f) => typeof R[id]?.[f] !== 'number');
