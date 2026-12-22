@@ -47,7 +47,7 @@ const FRAGMENT = /* glsl */ `
 uniform sampler2D uFilm;
 uniform vec2 uGrid;
 uniform float uFront;   // 0: the sun stands behind the smoke, 1: behind the camera
-uniform vec3 uSoot, uLit, uRed, uOrange, uYellow, uDust;
+uniform vec3 uSoot, uLit, uRed, uOrange, uYellow, uPale, uDust;
 varying vec4 vUv;
 varying vec4 vCell;
 varying vec4 vLook;
@@ -56,12 +56,13 @@ void main() {
   vec3 own = vec3(0.0); // light of its own: not hazed
   if (vLook.x < 0.5) {
     vec4 t = mix(texture2D(uFilm, (vCell.xy + clamp(vUv.xy, 0.0, 1.0)) / uGrid), texture2D(uFilm, (vCell.zw + clamp(vUv.zw, 0.0, 1.0)) / uGrid), vLook.z);
-    float heat = t.g * t.g * vLook.w;
-    float a = max(t.a, smoothstep(0.0, 0.12, heat) * smoothstep(0.0, 0.5, t.a)) * vLook.y; // fire hides what is behind it
+    float heat = t.g * t.g * vLook.w, lit = mix(t.r, t.b, uFront) / max(t.a, 0.02);
+    float a = max(smoothstep(0.04, 0.8, t.a), smoothstep(0.0, 0.12, heat) * smoothstep(0.0, 0.5, t.a)) * vLook.y; // fire hides what is behind it
     if (a < 0.004) discard;
-    gl_FragColor = vec4(uSoot + uLit * (mix(t.r, t.b, uFront) / max(t.a, 0.02)), a);
-    // Dark red at the edge, orange, then yellow only in the heart of a lobe.
-    own = (uRed * smoothstep(0.0, 0.12, heat) + uOrange * smoothstep(0.05, 0.5, heat) + uYellow * smoothstep(0.35, 1.0, heat)) * a;
+    gl_FragColor = vec4((uSoot + uLit * lit * sqrt(lit)) * (1.0 - smoothstep(0.02, 0.3, heat)), a); // the glowing gas shows no sunlight
+    // The game has no tone mapping, so the colours of the fire are set step by step: deep red, orange, yellow, and pale only in the first flash.
+    vec3 fire = mix(uRed * smoothstep(0.0, 0.1, heat), uOrange, smoothstep(0.05, 0.26, heat));
+    own = mix(mix(fire, uYellow, smoothstep(0.2, 0.55, heat)), uPale, smoothstep(0.45, 0.9, heat)) * a;
   } else {
     // The dust a pressure wave drives out, a ring broken up a little, and inside it the light of the fire on the ground, which goes faster than the dust.
     float r = length(vQ), ang = atan(vQ.y, vQ.x), g = max(0.0, 1.0 - r * r);
@@ -100,8 +101,8 @@ export function createBlastFilmView(sunDir) {
   const material = applyHaze(new THREE.ShaderMaterial({
     uniforms: {
       uFilm: { value: null }, uGrid: { value: new THREE.Vector2(1, 1) }, uFront: { value: 0 },
-      uSoot: { value: linear('#100d0b') }, uLit: { value: linear('#8c7b67') }, uDust: { value: linear('#b39a74') },
-      uRed: { value: linear('#8a1a05', 1.1) }, uOrange: { value: linear('#ff6a14', 1.5) }, uYellow: { value: linear('#ffc860', 2.2) },
+      uSoot: { value: linear('#0c0a08') }, uLit: { value: linear('#8a7763') }, uDust: { value: linear('#b39a74') },
+      uRed: { value: linear('#8a3a10') }, uOrange: { value: linear('#f2600f') }, uYellow: { value: linear('#ffb83a') }, uPale: { value: linear('#fff0b8') },
     },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
