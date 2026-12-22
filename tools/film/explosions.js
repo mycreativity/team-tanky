@@ -1,13 +1,13 @@
 // Scene for tools/film/film.mjs: one explosion in the middle of the picture (#359), to look at every size from both sides of the valley.
 //   node tools/film/film.mjs explosions.js <folder> --query 'preset=medium&boom=heavy&from=north' --view 0,0,50 --before 1 --seconds 2.6 --keep 0.1,0.3,0.6,1,1.6,2.5
-// (of --view only the width counts: the scene looks for its own place, open ground out of reach of the other HQ)
+// (of --view only the width counts: the scene has a place of its own, open ground out of reach of the other HQ)
 // ?boom=   a kind of unit or building that is destroyed (heavy, buggy, gunTurret, plant, …), a kind of unit with `hit-` before it: its shell on a Bison
 //          (hit-light, hit-mortar, hit-buggy: a whole burst), `wall-` its shell on a building, `miss-` its shell in the ground, `pair-` two of them side by side in
 //          the same moment, `rows`: every kind of unit, one after the other
 // ?from=   north: from the other side, with the sun behind the camera (default south, looking into the sun)
 // Nobody shoots: everything in the scene is on the side that looks.
 const ask = new URLSearchParams(location.search), boom = ask.get('boom') ?? 'heavy', north = ask.get('from') === 'north', back = north ? -1 : 1, side = north ? 1 : 0;
-const x = north ? 105 : 112, z = north ? 97 : 152;
+const x = north ? 68 : 142, z = north ? 115 : 137; // open and flat on valley_02 and on valley_03, 20 m to the nearest rock or house
 export const view = [x, z, 50];
 const HIDE = '#match-hud, #match-end, #match-moments, #side-switch, #battle-log, #controls, #select-box, #menu-button, #hud, #hint, #edge-markers, #health-bars, #money, #power, #buy { visibility: hidden !important; }';
 let S = null, m = null, victim = [], gun = null;
