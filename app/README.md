@@ -138,11 +138,15 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
 - `CURRENT_PROJECT_VERSION` (the build number, `ios/App/App.xcodeproj`) is the shell version that
   the plugin's `getVersionCode()` returns and that `APP_MIN_SHELL` in `server/app_bundle.js` is
   compared with, like `versionCode` on Android. Keep the two equal.
-- Updates apply at the next start on iOS, never in-process (`isIOSApp`, `src/platform/live_update.js`):
-  in WKWebView the first module load after the plugin's in-process reload into a downloaded bundle
-  can fail, which left a white page, a rollback and a blocked bundle (#120). Android still reloads
-  at once outside a match. An update that arrives during a match is kept; when the match ends the
-  iOS app shows the restart notice (Android reloads).
+- Updates switch in-process on iOS too, outside a match only, as on Android (#304,
+  `src/platform/live_update.js`). Before the reload the old page lets go of its WebGL contexts and
+  waits a moment, because #120 saw a white page, a rollback and a blocked bundle after an
+  in-process switch (wiki `Research-iOS-live-update-reload`). A switch that still rolls back gets
+  one more chance: the bundle is unblocked, downloaded again and applied at the next start, with
+  "Update ready: close and reopen the app". If it also fails at that start it stays blocked.
+- iOS checks for an update only when the app starts and downloads it without asking, whatever the
+  size. A redeploy during play does not check; a server on another protocol does, because the old
+  version cannot play there.
 - An iPhone cannot vibrate from a web page; the settings sheet hides the Haptics switch there.
 
 ### Test on the iPhone
@@ -156,9 +160,9 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
    Inspector on the iPhone, then Safari > Develop > the iPhone > the app (Debug builds are
    inspectable).
 5. A live update: once a commit that changes `style.css` is deployed (`version.txt` shows it),
-   restart the app. It downloads only the manifest and `style.css`, sets it as the next bundle and
-   shows "Update ready: close and reopen the app". Close the app (swipe it away) and open it again:
-   it starts on the new bundle.
+   restart the app. It downloads only the manifest and `style.css` and reloads into the new bundle
+   by itself. The full check of the switch (several modules, a broken bundle, a match) is in the
+   wiki page `Research-iOS-live-update-reload`.
 
 #### Troubleshooting
 

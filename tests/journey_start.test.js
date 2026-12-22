@@ -48,7 +48,7 @@ test('J00b: real megabytes, a question above 20 MB, and the iOS words', () => {
   assert.equal(v.line, 'Downloading new assets · 12.4 of 30.0 MB');
   assert.equal(v.percent, 41);
   assert.match(v.foot, /starts by itself/);
-  assert.match(updateView({ done: 1, total: 2, ios: true }).foot, /close the game and open it again/);
+  assert.match(updateView({ done: 1, total: 2, restart: true }).foot, /close the game and open it again/);
   assert.equal(updateView({}).fraction, 0);
   assert.equal(needsAsk(20e6), false);
   assert.equal(needsAsk(20.1e6), true);
