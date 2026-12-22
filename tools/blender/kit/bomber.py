@@ -233,7 +233,11 @@ def unseen(geo, lod):
         if geo.nmode[i] == "plate" or part not in (0, 2, 3, 7):
             continue
         a, b, c = (geo.v[k] for k in f)
-        thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < {0: 0.02, 1: 0.045, 2: 0.17, 3: 0.3}[lod]
+        high = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length)
+        if lod > 1 and high < 0.06:  # the wing's trailing edge and the like: less than a texel, and lone specks of camouflage in the mask
+            skip.add(i)
+            continue
+        thin = high < {0: 0.02, 1: 0.045, 2: 0.17, 3: 0.3}[lod]
         dim = sum(sum(geo.colours[3 * i + k]) for k in range(3)) / 9.0 < 0.5
         under = n.z < -0.45
         if (thin or dim or under and (a.z + b.z + c.z) / 3.0 > 0.9) and not _plain(a, b, c):
