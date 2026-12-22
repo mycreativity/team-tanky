@@ -1,0 +1,136 @@
+// #384: the numbers of a battle's speed, the session that follows the battles of a page, and what is read of the device.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
+import { gpuOf, readDevice, refineDevice } from '../src/perf/device.js';
+import { cleanRecord, MAX_BYTES } from '../src/perf/speed_record.js';
+
+const feed = (s, ms, n, t = 0, view = 0, units = 0) => { for (let i = 0; i < n; i++) s.frame(ms, t, view, units); };
+
+test('mean, percentiles, lowest second, seconds under 30 and stalls', () => {
+  const s = createBattleSpeed();
+  // frame times that a float adds exactly, so the seconds fall where they are meant to
+  feed(s, 15.625, 576, 1, 100, 5); // 9 s at 64
+  feed(s, 50, 20, 40, 300, 30); // one second at 20
+  feed(s, 31.25, 32, 50, 80, 8); // one at 32: not under 30
+  s.frame(400, 60, 90, 9); // a stall
+  feed(s, 24, 25, 60, 90, 9); // ... and the rest of its second: 26 frames
+  const got = s.summary();
+  assert.deepEqual(got, { frames: 654, secs: 12, fps: 54.5, p50: 16, p95: 31.5, p99: 50.5, lowFps: 20, under30: 2, stalls: 1, stallMax: 400 });
+  const held = createBattleSpeed(); // a phone at 30 by its vsync is not under 30
+  for (let i = 0; i < 300; i++) held.frame(i % 2 ? 33.4 : 33.3);
+  assert.equal(held.summary().under30, 0);
+  const slow = s.slowest();
+  assert.equal(slow.length, 5);
+  assert.deepEqual(slow[0], { t: 40, fps: 20, view: 300, units: 30 });
+  assert.ok(slow.every((x, i) => !i || x.fps >= slow[i - 1].fps));
+});
+
+test('a gap of seconds is no frame; without a frame there is no summary', () => {
+  const s = createBattleSpeed();
+  for (const ms of [0, -5, NaN, 2500, 60000]) s.frame(ms);
+  assert.equal(s.summary(), null);
+  s.frame(300);
+  assert.deepEqual([s.summary().frames, s.summary().p99, s.summary().lowFps], [1, 300, undefined]);
+});
+
+const fakePage = () => {
+  const sent = [], timers = [];
+  const session = createSpeedSession({
+    setup: () => ({ device: { app: false, system: 'iOS' }, display: { preset: 'medium', chosen: 'game' } }),
+    finish: (ratio) => ({ drawW: 844 * ratio }), send: (id, record) => sent.push([id, record]), version: () => 'abc1234', later: (fn) => timers.push(fn),
+  });
+  let time = 1000;
+  return {
+    sent, timers, session,
+    /** `n` drawn frames of `ms`; `drawn` false: frames on demand, which say nothing. */
+    run(n, ms, { id = 'b1', result = null, drawn = true, ratio = 2 } = {}) {
+      for (let i = 0; i < n; i++) { time += ms; session.tick(time, id, result, drawn ? ms : 0, 12, 130, 7, ratio); }
+    },
+  };
+};
+
+test('only the running battle and the seconds in which an HQ blows up count; it is sent once', () => {
+  const p = fakePage();
+  p.run(60, 16, { id: null }); // the hangar, or no battle yet
+  p.run(100, 20);
+  p.run(30, 500, { drawn: false }); // nothing moves
+  p.run(50, 20, { ratio: 1.5 });
+  assert.equal(p.sent.length, 0, 'never during the fight');
+  const lost = { reason: 'base', outcome: 'loss', winner: 1 };
+  p.run(201, 40, { result: lost, ratio: 1.75 }); // 8 s, and the frame that finds them over
+  assert.equal(p.sent.length, 1);
+  p.run(100, 100, { result: lost }); // after them: not counted
+  p.timers.forEach((fn) => fn());
+  p.session.flush();
+  assert.equal(p.sent.length, 1);
+  const [id, record] = p.sent[0];
+  assert.equal(id, 'b1');
+  assert.deepEqual([record.speed.frames, record.speed.fps, record.boom.frames, record.boom.fps], [150, 50, 200, 25]);
+  assert.deepEqual([record.display.ratioStart, record.display.ratioLow, record.display.ratioEnd, record.display.drawW], [2, 1.5, 1.75, 844 * 1.75]);
+  assert.deepEqual(cleanRecord(record), record, 'the server keeps every field the page sends');
+});
+
+test('put away, left and come back: the later record holds the whole battle; no explosion, no boom', () => {
+  const p = fakePage();
+  p.run(100, 20);
+  p.session.flush(); // put away
+  p.session.flush(); // nothing new
+  p.run(100, 20);
+  p.run(1, 20, { id: null }); // left
+  p.run(100, 20); // and back to the same battle
+  p.run(5, 20, { result: { reason: 'server', winner: null } });
+  assert.deepEqual(p.sent.map(([, r]) => [r.speed.frames, r.boom]), [[100, undefined], [200, undefined], [300, undefined]]);
+  p.run(10, 20, { id: 'b2' });
+  p.session.flush();
+  assert.equal(p.sent.at(-1)[1].speed.frames, 10, 'another battle starts from nothing');
+  p.run(10, 20, { id: 'b3', result: { reason: 'base' } }); // over before this page saw it
+  p.session.flush();
+  assert.equal(p.sent.length, 4);
+});
+
+test('the server keeps only known fields within their limits', () => {
+  const good = { speed: { fps: 55, frames: 10 } };
+  assert.equal(cleanRecord(null), null);
+  assert.equal(cleanRecord({ speed: { frames: 1 } }), null, 'without a frame rate it says nothing');
+  assert.equal(cleanRecord({ ...good, filler: 'x'.repeat(MAX_BYTES) }), null, 'too large');
+  const got = cleanRecord({
+    ...good, name: 'Marten', token: 'secret', player: 'p1', boom: { fps: -1, under30: 2.5 },
+    device: { gpu: 'g'.repeat(200), cores: 1e9, app: 'yes', safe: [1, 2, 3, 4, 5], memory: Infinity, playerId: 'p1' },
+    display: { layers: { water: 'low', name: 'Marten' }, preset: 7 },
+    slow: [{ fps: 10, who: 'Marten' }, {}, 'x', ...Array.from({ length: 9 }, () => ({ fps: 1 }))],
+  });
+  assert.deepEqual(got, {
+    speed: { frames: 10, fps: 55 }, slow: [{ fps: 10 }, { fps: 1 }, { fps: 1 }].slice(0, got.slow.length),
+    display: { layers: { water: 'low' } }, device: { gpu: 'g'.repeat(64), safe: [1, 2, 3, 4] },
+  });
+});
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+const APPVIEW = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36';
+const WEBVIEW = 'Mozilla/5.0 (Linux; Android 12; GM1903 Build/SKQ1.211113.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/139.0.7258.1 Mobile Safari/537.36';
+
+test('the device: an iPhone in Safari and in the app, Android in Chrome and in the app', async () => {
+  const env = { nav: { userAgent: IPHONE, hardwareConcurrency: 6, maxTouchPoints: 5 }, screen: { width: 393, height: 852 }, width: 852, height: 393, dpr: 3, safe: () => [0, 59, 21, 59] };
+  assert.deepEqual(readDevice(env), { app: false, system: 'iOS', version: '26.0', model: 'iPhone', browser: 'Safari 26', cores: 6, screenW: 393, screenH: 852, winW: 852, winH: 393, dpr: 3, safe: [0, 59, 21, 59] });
+  const app = readDevice({ ...env, app: true, platform: 'ios', nav: { userAgent: APPVIEW } });
+  assert.deepEqual([app.browser, app.system, app.version, app.app], ['app', 'iOS', '18.5', true]);
+  const nav = { userAgent: ANDROID, deviceMemory: 8, userAgentData: { getHighEntropyValues: async () => ({ model: 'Pixel 7', platformVersion: '14.0.0' }) } };
+  const chrome = readDevice({ nav });
+  assert.deepEqual([chrome.system, chrome.version, chrome.model, chrome.browser, chrome.memory], ['Android', '10', undefined, 'Chrome 139', 8]);
+  await refineDevice(chrome, nav);
+  assert.deepEqual([chrome.model, chrome.version], ['Pixel 7', '14.0.0']);
+  const oneplus = readDevice({ app: true, platform: 'android', nav: { userAgent: WEBVIEW } });
+  assert.deepEqual([oneplus.model, oneplus.version, oneplus.browser], ['GM1903', '12', 'app']);
+  await refineDevice(oneplus, { userAgentData: { getHighEntropyValues: async () => { throw new Error('no'); } } });
+  assert.equal(oneplus.model, 'GM1903');
+});
+
+test('the graphics chip, shortened; a context that does not tell', () => {
+  const gl = (name) => ({ RENDERER: 1, getExtension: () => null, getParameter: () => name });
+  assert.equal(gpuOf(gl('ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)')), 'Apple M3 Pro');
+  assert.equal(gpuOf(gl('ANGLE (Qualcomm, Adreno (TM) 640, OpenGL ES 3.2)')), 'Adreno (TM) 640');
+  assert.equal(gpuOf(gl('Apple GPU')), 'Apple GPU');
+  assert.equal(gpuOf({ getExtension: () => { throw new Error('lost'); } }), undefined);
+});

@@ -29,6 +29,9 @@
 //   battle.back    battle              -> {}, then the room's welcome and full state. 'over': there is a result
 //   battle.giveUp  battle              -> {}, then `result` (a defeat). 'over'
 //   result.seen    battle              -> {}; until then every welcome brings it again (the 10 newest: older ones count as seen)
+// The ask of #384 (server/speed_log.js):
+//   battle.speed   battle, speed       -> {}: how fast the battle ran on this page; again for the same battle: it takes the place. 'over'
+//                                         (not in that battle, or from before the server started), 'bad', 'rate'. The page reads no answer
 // The pushes of #269:
 //   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
 //                                         a search.stop: another device took it over, or the server goes down
@@ -66,6 +69,7 @@ export const HUB = 'hub'; // the welcome's state: in the hangar
 export const MAINTENANCE = 'maintenance'; // ... or: no player store
 
 const isText = (v) => typeof v === 'string' && v.length <= 64;
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isRow = (v) => Array.isArray(v) && v.length === LOADOUT_PLACES && v.every((k) => k === null || isText(k));
 const oneOf = (...values) => (v) => values.includes(v);
 
@@ -89,6 +93,7 @@ export const ASKS = {
   'battle.giveUp': { need: { battle: isText } },
   'result.seen': { need: { battle: isText } }, // not `id`: that is the ask's own
   'unit.buy': { need: { kind: isText } },
+  'battle.speed': { need: { battle: isText, speed: isObject } }, // #384: what of it is kept: src/perf/speed_record.js
 };
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */
