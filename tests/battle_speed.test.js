@@ -34,6 +34,15 @@ test('a gap of seconds is no frame; without a frame there is no summary', () => 
   assert.deepEqual([s.summary().frames, s.summary().p99, s.summary().lowFps], [1, 300, undefined]);
 });
 
+test("the page's own work in a frame is kept next to the frame time, over all frames and in the slowest seconds: it tells a slow script from a slow graphics chip", () => {
+  const s = createBattleSpeed();
+  for (let i = 0; i < 128; i++) s.frame(15.625, 1, 100, 5, 5); // 2 s at 64
+  for (let i = 0; i < 25; i++) s.frame(40, 40, 130, 30, 30); // one second at 25
+  assert.equal(s.summary().work, 9.1); // (128 x 5 + 25 x 30) / 153
+  assert.deepEqual(s.slowest()[0], { t: 40, fps: 25, view: 130, units: 30, work: 30 });
+  assert.equal(s.slowest()[1].work, 5);
+});
+
 const fakePage = () => {
   const sent = [], timers = [];
   const session = createSpeedSession({
@@ -46,8 +55,8 @@ const fakePage = () => {
     /** A battle comes on the page and its first seconds pass, without a frame that counts. */
     begin(id = 'b1') { session.tick(time, id, null, 0, 0, 130, 0, 2, true); time += START_MS; },
     /** `n` drawn frames of `ms`; `drawn` false: frames on demand, which say nothing. */
-    run(n, ms, { id = 'b1', result = null, drawn = true, ratio = 2, running = true } = {}) {
-      for (let i = 0; i < n; i++) { time += ms; session.tick(time, id, result, drawn ? ms : 0, 12, 130, 7, ratio, running); }
+    run(n, ms, { id = 'b1', result = null, drawn = true, ratio = 2, running = true, work = 6 } = {}) {
+      for (let i = 0; i < n; i++) { time += ms; session.tick(time, id, result, drawn ? ms : 0, 12, 130, 7, ratio, running, work); }
     },
   };
 };
@@ -61,7 +70,7 @@ test('only the running battle and the seconds in which an HQ blows up count; it 
   p.run(50, 20, { ratio: 1.5 });
   assert.equal(p.sent.length, 0, 'never during the fight');
   const lost = { reason: 'base', outcome: 'loss', winner: 1 };
-  p.run(201, 40, { result: lost, ratio: 1.75 }); // 8 s, and the frame that finds them over
+  p.run(201, 40, { result: lost, ratio: 1.75, work: 18 }); // 8 s, and the frame that finds them over
   assert.equal(p.sent.length, 1);
   p.run(100, 100, { result: lost }); // after them: not counted
   p.timers.forEach((fn) => fn());
@@ -70,6 +79,7 @@ test('only the running battle and the seconds in which an HQ blows up count; it 
   const [id, record] = p.sent[0];
   assert.equal(id, 'b1');
   assert.deepEqual([record.speed.frames, record.speed.fps, record.boom.frames, record.boom.fps], [150, 50, 200, 25]);
+  assert.deepEqual([record.speed.work, record.boom.work, record.slow[0].work], [6, 18, 6]);
   assert.deepEqual([record.display.ratioStart, record.display.ratioLow, record.display.ratioEnd, record.display.drawW], [2, 1.5, 1.75, 844 * 1.75]);
   assert.deepEqual(cleanRecord(record), record, 'the server keeps every field the page sends');
 });
