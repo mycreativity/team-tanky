@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCues, CUES, MIN_GAP_MS, END_PHRASE_MS } from '../src/audio/cues.js';
+import { LATE_FALL } from '../src/ui/battle_end.js';
+
+const ON_CLOCK_MS = END_PHRASE_MS + LATE_FALL * 1000; // a win on the clock: the loser's HQ goes up a moment later
 
 function rig({ sound = true } = {}) {
   let t = 1000;
@@ -134,7 +137,7 @@ test('clock: the result gives win, lose or draw once, with the end card', () => 
     r.cues.clock(300, null, side);
     r.cues.clock(301, result, side);
     r.cues.clock(301, { ...result }, side); // every frame hands in a new object online
-    r.advance(END_PHRASE_MS);
+    r.advance(result.reason === 'damage' ? ON_CLOCK_MS : END_PHRASE_MS);
     r.cues.clock(301, { ...result }, side);
     r.cues.clock(301, { ...result }, side);
     assert.deepEqual(r.played, [name]);
@@ -142,7 +145,7 @@ test('clock: the result gives win, lose or draw once, with the end card', () => 
   }
   const r = rig();
   r.cues.clock(600, { winner: 0, reason: 'damage' }, 0);
-  r.advance(END_PHRASE_MS);
+  r.advance(ON_CLOCK_MS);
   r.cues.clock(600, { winner: 0, reason: 'damage' }, 0);
   r.cues.clock(0, null, 0);
   r.cues.clock(400, { winner: 1, reason: 'base' }, 0);
@@ -174,7 +177,12 @@ test('clock (#355): the end phrase waits for the HQ to go up; a draw on the cloc
 
   const onClock = make(); // a win on the clock: the loser's HQ goes up all the same
   onClock.cues.clock(600, { winner: 1, reason: 'damage' }, 0);
-  assert.deepEqual(onClock.played, []);
+  onClock.advance(END_PHRASE_MS);
+  onClock.cues.clock(600, { winner: 1, reason: 'damage' }, 0);
+  assert.deepEqual(onClock.played, [], 'that HQ starts half a second later, and so does the phrase');
+  onClock.advance(LATE_FALL * 1000);
+  onClock.cues.clock(600, { winner: 1, reason: 'damage' }, 0);
+  assert.deepEqual(onClock.played, ['cue_lose']);
 
   const draw = make();
   draw.cues.clock(600, { winner: null, reason: 'damage' }, 0);
@@ -252,7 +260,7 @@ test('fadePhrases twice in one go (the HUD and the online page both ask) fades o
 test('fadePhrases says whether an end phrase may still be playing, so a page move can wait for the fade', () => {
   let t = 1000;
   const cues = createCues({ play: () => true, now: () => t, fadePhrases: () => {} });
-  const end = (time, result) => { cues.clock(time, result, 0); t += END_PHRASE_MS; cues.clock(time, result, 0); };
+  const end = (time, result) => { cues.clock(time, result, 0); t += result.reason === 'damage' ? ON_CLOCK_MS : END_PHRASE_MS; cues.clock(time, result, 0); };
   assert.equal(cues.fadePhrases(), false, 'no phrase was started');
   t += 5000;
   end(600, { winner: 0, reason: 'damage' }); // the end phrase starts
@@ -322,7 +330,7 @@ test('late cues: decoded but refused (hidden page) gives up; a late end phrase c
   assert.deepEqual(played, [], 'nothing plays on return');
   loaded = false;
   cues.clock(600, { winner: 0, reason: 'damage' }, 0);
-  t += END_PHRASE_MS;
+  t += ON_CLOCK_MS;
   cues.clock(600, { winner: 0, reason: 'damage' }, 0); // end phrase, not decoded yet
   t += 200; loaded = true;
   timers.shift()();
@@ -334,7 +342,7 @@ test('fadePhrases: a duplicate call inside the fade still reports the phrase tha
   let t = 1000;
   const cues = createCues({ play: () => true, now: () => t, fadePhrases: () => {} });
   cues.clock(600, { winner: 0, reason: 'damage' }, 0);
-  t += END_PHRASE_MS;
+  t += ON_CLOCK_MS;
   cues.clock(600, { winner: 0, reason: 'damage' }, 0);
   t += 500;
   assert.equal(cues.fadePhrases(), true); // [Rematch]
