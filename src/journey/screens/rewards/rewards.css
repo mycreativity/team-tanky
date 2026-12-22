@@ -90,6 +90,16 @@
 .rw-pane .rw-buttons .plate-yellow { width: 225px; }
 /* the lowest screens (568 x 320): the words stay above the buttons */
 @media (max-height: 340px) {
+  .rw-panel { top: 96px; padding-top: 8px; padding-bottom: 8px; }
+  .rw-lines { margin-top: 12px; padding-bottom: 6px; }
+  .rw-line { height: 20px; }
+  .rw-rank { margin-top: 7px; }
+  .rw-bar { margin-top: 5px; }
+  .rw-buttons .plate { --plate-h: 44px; }
+  .rw-units { margin-top: 6px; }
+  .rw-unit { height: 80px; }
+  .rw-unit-picture { height: 50px; }
+  .rw-unit-picture img { height: 48px; }
   .rw-also { margin-top: 8px; }
   .rw-say { margin-top: 6px; }
   .rw-text .rw-looks .look-tile { width: 40px; height: 40px; }
