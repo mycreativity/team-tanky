@@ -128,16 +128,6 @@ def circle(parent, name, c, metres, index, **props):
     rx, ry = metres * PXM, metres * PXM * KY
     return new('ellipse', parent, name, c[0] - rx, c[1] - ry, 2 * rx, 2 * ry, index, **props)
 
-def rings(f, strength):
-    a = circle(f, 'Range · 90 m', T, 90, 1, fill='none', stroke=f'#F1ECE2{strength[0]}', strokeWeight=1.5)
-    b = circle(f, 'Range · 40 m', T, 40, 2, fill='none', stroke=f'#F1ECE2{strength[1]}', strokeWeight=1.5, dashes=[6, 6])
-    glow(a); glow(b)
-
-def truck(f, index, health):
-    sel = new('ellipse', f, 'Selected', T[0] - 37, T[1] - 18, 74, 46, index, fill='none', stroke='#F5C400', strokeWeight=2)
-    picture(f, 'Condor (stand-in)', IMG + '/condor-map-loaded.png', T[0] - 30, T[1] - 24, 60, 36, index + 1)
-    put(health, x=T[0] - 18, y=T[1] - 33)
-
 def base_screen(name, y):
     """A battle screen made from J08e: its top bar and box control, another ground, one unit selected."""
     src = find('J08e · Battle · fighting')
@@ -250,7 +240,7 @@ put(dock, x=670, y=316, width=174, height=74)
 put(cancel, name='Tile · CANCEL → J08l', x=6, y=6)
 put(build, name='Tile · LAUNCH → J08l', x=72, y=6)
 put(kid(build, 'BUILD'), characters='LAUNCH', name='LAUNCH')
-glow(text(n, 'Hint', 'Drag the line to bend it', 360, 345, 298, align='right'))
+glow(text(n, 'Hint', 'Drag the line to bend it', 538, 294, 298, align='right'))
 
 def sheet(name, y, cols, rows, PW, PH):
     return one('node.create', type='frame', name=name, x=X, y=y, width=16 + cols * (PW + 16), height=8 + rows * (PH + 40),
@@ -352,7 +342,7 @@ goto(build, l)
 
 note(l, "J08l · The strike buttons at the right edge (#378): Drone for the Kestrel, Condor for the Condor, nothing selected. Each is 64 x 64 px, 12 px from the safe right edge; Drone at 92 px from the top, Condor at 168 px, on every screen size. The places are fixed: a button that comes or goes never moves the other. Drone shows while the side has a Kestrel, with the drones ready. Condor shows while a Condor with a drone aboard lives, also while it drives or raises its rail; with two such trucks it shows 2. The truck is a flat stand-in from the concept art.")
 note(m, "J08m · Condor tapped: it is armed (yellow ring) and no truck needs to be selected. Every loaded truck shows its reach on the ground: solid at 90 m, dashed at 40 m. Here two, so the button says 2. Next: tap the place or the enemy; the nearest loaded truck that reaches it goes. A second tap on the button puts it away, and so does arming Drone. The picture is 200 m wide; a ring does not fit, the rest is found by panning.")
-note(n, "J08n · The target is tapped: only the truck that goes keeps its ring. A tap on an enemy unit means the place where it stands now; the drone does not follow it. The line is the route; dragging it pulls one bend, and the handle stays where the finger let go (touch area 44 px). Without a drag it flies straight. The circle is the blast, 14 m radius. The route stops growing at 130 m and the target stays within 90 m. Cross: stop, nothing is launched. Tick: launch; no calling it back. The two sit in the bottom bar, J08b's without Turn, well below the column. Only your own side sees the line and the circle; your circle stays on the target until the drone lands. A truck whose rail is down first raises it (3 s), then launches.")
+note(n, "J08n · The target is tapped: only the truck that goes keeps its ring. A tap on an enemy unit means the place where it stands now; the drone does not follow it. The line is the route; dragging it pulls one bend, and the handle stays where the finger let go (touch area 44 px). Without a drag it flies straight. The circle is the blast, 14 m radius. The route stops growing at 130 m and the target stays within 90 m. Cross: stop, nothing is launched. Tick: launch; no calling it back. The two sit in the bottom bar, J08b's without Turn, well below the column. Only your own side sees the line and the circle; your circle stays on the target until the drone lands.")
 note(o, "J08o · Every state of the strike buttons; the right edge of the screen at real size. 1: ready, the number of drones ready under Drone. 2 and 3: armed, a yellow ring; only one is armed at a time. 4: no drone ready, Drone is grey with the seconds until the next one. 5: a tap on a grey button arms nothing and says why, in one line beside it. 6: a target out of reach says 'Drive the Condor closer'; Condor stays armed. 7: Condor has no grey state: launched, destroyed or empty it goes, and it is back when a drone is loaded. 8: without a Kestrel, Condor keeps its own place.")
 note(q, "J08p · The truck's own bar. Launch is not in it: that is the Condor button at the edge (J08l). 1: empty, within 20 m of your own HQ: Drone, 100K, paid at once. 2: loading takes 10 s; the picture's ground fills from the left with a yellow bar, the seconds left stand in place of the price, ringed in yellow as a unit being built (J08d). The truck must stand still. 3: loaded: only its name, no tile. 4: empty elsewhere: grey, 'At your HQ' in place of the price. 5: driven away while loading: 'Paused', the bar grey. 6: less than 100K: the price is red, as in J08c. Loading takes no place in a build queue.")
 note(r, "J08q · The smallest screen, 667 x 375, with a build bar open. The column ends 232 px from the top; a bar with its name line begins at 272 px, the top bar ends at 32 px. The buttons cover no other control here or at 844 x 390.")
