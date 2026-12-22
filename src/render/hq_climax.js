@@ -43,7 +43,9 @@ export function beatsDue(s, from, to, built = 1, out = []) {
 
 // The view glides to the HQ, no closer and no wider than `min` and `max` metres across: the fire stands 30 m high and has to fit under the top of a phone's screen,
 // which shows less than half its width in height. For the same reason it looks `ahead` metres past the HQ, which then stands in the lower half.
-export const GLIDE = Object.freeze({ min: 84, max: 105, seconds: 1.3, ahead: 9 });
+export const GLIDE = Object.freeze({ min: 84, max: 105, seconds: 1.3, least: 0.6, ahead: 9 });
+/** Seconds a glide takes that starts `t` seconds after the HQ began to go up (a finger was on the screen until then): there by the big blast, but never in less than `least`. */
+export const glideSeconds = (t) => Math.max(GLIDE.least, Math.min(GLIDE.seconds, BIG_AT - t));
 export const glideWidth = (width) => Math.min(GLIDE.max, Math.max(GLIDE.min, width));
 /** The point the view glides to for an HQ at `hq`, looking along `axes` (view_yaw.js viewAxes): {x, z}. The HQ then stands `right` metres to the right of the middle. */
 export const glidePoint = (hq, axes, right = 0) => ({ x: hq.x + axes.fx * GLIDE.ahead - axes.rx * right, z: hq.z + axes.fz * GLIDE.ahead - axes.rz * right });

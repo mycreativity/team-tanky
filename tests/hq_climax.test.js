@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, besideCard, createShake, felt, firesOf, glidePoint, glideWidth } from '../src/render/hq_climax.js';
+import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, besideCard, createShake, felt, firesOf, glidePoint, glideSeconds, glideWidth } from '../src/render/hq_climax.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createCameraRig } = await import('../src/render/camera_rig.js');
@@ -115,4 +115,9 @@ test('the card of the result comes: the ruin moves to the middle of the side the
     const seen = new THREE.Vector3(hq.x, 0, hq.z).project(rig.camera), x = (seen.x + 1) / 2;
     assert.ok(x > to + 0.1 && x < 0.9, `looking ${yaw}: the HQ stands at ${x.toFixed(2)} of the width, the card ends at ${to.toFixed(2)}`);
   }
+});
+
+test('a view that could not go at once (a finger on the screen) is still there by the big blast, and never jumps', () => {
+  assert.equal(glideSeconds(0), GLIDE.seconds);
+  for (const b of BEATS) assert.ok(glideSeconds(b.t) >= GLIDE.least && glideSeconds(b.t) <= GLIDE.seconds && (b.t + glideSeconds(b.t) <= BIG_AT + 0.25 || b.big), `from ${b.t} s: ${glideSeconds(b.t)}`);
 });

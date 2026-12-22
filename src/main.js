@@ -188,7 +188,7 @@ import { DRONE_MODEL, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, createShake, felt, glidePoint, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
+import { SHAKE, createShake, felt, glidePoint, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -681,28 +681,32 @@ async function main() {
     });
     requestRender();
   }
-  // An HQ that goes up (render/hq_climax.js, #355): its blasts come out of base_view.js one by one. The camera glides there, unless a finger is on the screen; the
-  // ground shakes it for a moment; each blast is heard, and the big one felt in the hand. With reduced motion the camera stays where it is.
+  // An HQ that goes up (render/hq_climax.js, #355): its blasts come out of base_view.js one by one. The camera glides there; with a finger on the
+  // screen it waits until that is lifted, at most until the big blast. The ground shakes it for a moment; each blast is heard, and the big one felt in the hand. With
+  // reduced motion the picture is there at once and nothing shakes.
   const shake = createShake(), shakeBy = { x: 0, y: 0 };
   const calm = () => params.get('reduced') === '1' || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let shaking = false, fallen = null; // the HQ the view went to, until the player moves the view
+  let shaking = false, bound = null, fallen = null; // the HQ the view still has to go to; the one it went to, until the player moves the view
   function climax(beats, now) {
     const quiet = calm();
-    let go = null, near = Infinity;
+    let near = Infinity;
     for (const b of beats) {
       const d = Math.hypot(b.hq.x - rig.focus.x, b.hq.z - rig.focus.z);
-      if (b.t === 0 && d < near) { near = d; go = b.hq; } // both at once: the nearer one
+      if (b.t === 0 && d < near) { near = d; bound = b.hq; } // both at once: the nearer one
       if (!quiet) shake.kick(now, (b.big ? SHAKE.big : SHAKE.small) * felt(b, rig.focus, rig.viewWidth));
       audio.play(b.big ? 'hq_blast' : 'destroyed_building', b, b.big ? 1 : 0.6);
       if (b.big && !document.hidden) haptics.buzz('long');
     }
-    if (go && !quiet && !pointersDown.size) { const at = glidePoint(go, viewAxes(rig.yaw)); glideTo(at.x, at.z, glideWidth(rig.viewWidth), GLIDE.seconds); fallen = go; }
+    if (!bound || pointersDown.size) return;
+    const at = glidePoint(bound, viewAxes(rig.yaw));
+    glideTo(at.x, at.z, glideWidth(rig.viewWidth), quiet ? 0 : glideSeconds(beats.at(-1).t));
+    fallen = bound; bound = null;
   }
   /** The card of the result lies from `from` to `to` over the screen (shares of its width): the ruin burns on beside it. Only while the view is still where climax() took it. */
   function beside(from, to) {
     if (!fallen || pointersDown.size) return;
     const width = glideWidth(rig.viewWidth), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width);
-    glideTo(at.x, at.z, width, GLIDE.seconds);
+    glideTo(at.x, at.z, width, calm() ? 0 : GLIDE.seconds);
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
   const continuous = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
@@ -1210,7 +1214,7 @@ async function main() {
     beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
-      fallen = null;
+      bound = fallen = null;
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
       sheet.close();
