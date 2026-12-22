@@ -104,14 +104,16 @@ function hurtAt(o, d, rule, weapon, flight) {
 }
 
 /**
- * Building `b` in the lists below: itself, or, of an HQ with halls (issue #385), {id, kind, side, x, z, parts}: one target with the `parts` for which `seen(part)` holds as its places. null when
- * none does.
+ * Adds the standing buildings of side `foe` for which `seen(building)` holds to the list `out`: each itself, an HQ with halls (issue #385) as one target {id, kind, side, x, z, parts}
+ * with those `parts` of the base for which it holds as its places. A hall is never in it by itself.
  */
-export function foeBuilding(match, b, seen) {
-  const all = partsOf(match, b);
-  if (all.length === 1) return seen(b) ? b : null;
-  const parts = all.filter(seen);
-  return parts.length ? { id: b.id, kind: b.kind, side: b.side, x: parts[0].x, z: parts[0].z, parts } : null;
+export function addBuildings(out, match, foe, seen) {
+  for (const b of match.structures ?? []) {
+    if (b.side !== foe || b.hp <= 0 || b.ruin || isExtension(b.kind)) continue; // a hall comes with its HQ
+    const all = partsOf(match, b), parts = all.filter(seen);
+    if (parts.length) out.push(all.length === 1 ? b : { id: b.id, kind: b.kind, side: b.side, x: parts[0].x, z: parts[0].z, parts });
+  }
+  return out;
 }
 
 /** Metres from point `p` to enemy `o` of the lists: to its place, of a base the nearest of its places. */
@@ -123,7 +125,7 @@ function distanceTo(o, p) {
 }
 
 /**
- * The value of aiming at a point p, for a launcher of `kind` at `from`: the sum over `enemies` (seen units and buildings, foeBuilding) of hurtAt,
+ * The value of aiming at a point p, for a launcher of `kind` at `from`: the sum over `enemies` (seen units and buildings, addBuildings) of hurtAt,
  * minus `friendly` x the same for the `own` units (only with its friendly share above 0, see the header). No rng.
  */
 export function aimScorer(kind, from, enemies, own = []) {
@@ -176,11 +178,7 @@ function aimScene(match, t) {
   const near = (o, scale = 1) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0, scale)); };
   const enemies = [];
   for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && !(o.mode === 'air') && near(o, stealthOfUnit(o)) && seesTank(match, side, o)) enemies.push(o); // a unit at its stealth (#167); never a flying one (issue #265)
-  for (const b of match.structures ?? []) {
-    if (b.side !== foe || b.hp <= 0 || b.ruin || isExtension(b.kind)) continue; // a hall comes with its HQ
-    const o = foeBuilding(match, b, (p) => near(p) && visibleTo(match, side, p.x, p.z));
-    if (o) enemies.push(o);
-  }
+  addBuildings(enemies, match, foe, (b) => near(b) && visibleTo(match, side, b.x, b.z));
   const own = [];
   if (splashFriendlyOf(t.kind) > 0) for (const o of match.tanks) if (o.side === side && o.hp > 0 && !(o.exit && !o.exit.arrived)) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d >= lo && d <= hi) own.push(o); }
   return { enemies, own, score: aimScorer(t.kind, t, enemies, own) };

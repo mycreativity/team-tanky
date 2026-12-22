@@ -148,9 +148,9 @@ import { hqGap, targetOf } from './hq.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { STRUCTURES, finishedOf, hqOf, isBuildingId, isExtension, liveStructure, sightBoxes } from './structures.js';
+import { STRUCTURES, finishedOf, hqOf, isBuildingId, liveStructure, sightBoxes } from './structures.js';
 import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
-import { aimScorer, bestAim, foeBuilding } from './artillery.js';
+import { addBuildings, aimScorer, bestAim } from './artillery.js';
 import { createKestrelBrain, kestrelBuy, kestrelStep } from './bot_kestrel.js';
 import { orderDrone } from './uav.js';
 
@@ -690,13 +690,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
   /** The enemy units in sight (with their speed) and the buildings its side sees now, for the Scorpion's score; the base as one, with the parts it sees (issue #385). */
   function artyFoes(match, seenNow) {
-    const out = seenNow.slice();
-    for (const k of match.structures) {
-      if (k.side !== foe || k.hp <= 0 || k.ruin || isExtension(k.kind)) continue;
-      const o = foeBuilding(match, k, (p) => p.seen[side] && visibleTo(match, side, p.x, p.z));
-      if (o) out.push(o);
-    }
-    return out;
+    return addBuildings(seenNow.slice(), match, foe, (b) => b.seen[side] && visibleTo(match, side, b.x, b.z));
   }
 
   /**

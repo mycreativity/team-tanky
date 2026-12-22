@@ -171,7 +171,7 @@ test('the picture of a beam on a base (#385): it ends on the part the wings poin
   const own = { ...hall, id: 200003, side: 0, z: -12 };
   const u = (at) => ({ id: 1, side: 0, kind: 'laser', hp: 60, x: 0, z: 12, turret: Math.atan2(at.z - 12, at.x), hot: false, beam: { target: hq.id, power: 0.5 } });
   const end = (at, list) => { const [b] = beamsInto([u(at)], list, () => 0, []); return b; };
-  assert.ok(end(hall, [hq, hall, own]).tz > 8, 'on the hall straight ahead');
+  assert.ok(Math.abs(end(hall, [hq, hall, own]).tz - 12) < 1, 'on the hall straight ahead');
   assert.ok(Math.abs(end(hq, [hq, hall, own]).tz) < 8.1, 'on the HQ when it points there');
   assert.ok(Math.abs(end(hall, [hq, { ...hall, ruin: true }, own]).tz) < 8.1, 'no hall stands, and one of its own side is none');
 });
