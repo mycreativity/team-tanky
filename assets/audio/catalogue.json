@@ -852,7 +852,7 @@
     },
     {
       "id": "destroyed.a1",
-      "name": "Tank destroyed: Dynamite blast, mountain echo (felix.blume)",
+      "name": "Unit destroyed: Unit blasts: dynamite with mountain echo, a tank explosion, a charge with debris (felix.blume, unfa, qubodup) (variant 1)",
       "group": "Combat",
       "category": "explosion",
       "sound": "destroyed",
@@ -871,6 +871,198 @@
           "author": "felix.blume",
           "licence": "CC0 1.0",
           "page": "https://freesound.org/s/251401/"
+        }
+      ]
+    },
+    {
+      "id": "destroyed.a2",
+      "name": "Unit destroyed: Unit blasts: dynamite with mountain echo, a tank explosion, a charge with debris (felix.blume, unfa, qubodup) (variant 2)",
+      "group": "Combat",
+      "category": "explosion",
+      "sound": "destroyed",
+      "candidate": "a",
+      "file": "destroyed_a2.m4a",
+      "duration": 3.41,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a tank destroyed"
+      ],
+      "source": [
+        {
+          "title": "Tank Explosion",
+          "author": "unfa",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/231765/"
+        },
+        {
+          "title": "Dynamite explosion in the mountain",
+          "author": "felix.blume",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/251401/"
+        }
+      ]
+    },
+    {
+      "id": "destroyed.a3",
+      "name": "Unit destroyed: Unit blasts: dynamite with mountain echo, a tank explosion, a charge with debris (felix.blume, unfa, qubodup) (variant 3)",
+      "group": "Combat",
+      "category": "explosion",
+      "sound": "destroyed",
+      "candidate": "a",
+      "file": "destroyed_a3.m4a",
+      "duration": 3.44,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a tank destroyed"
+      ],
+      "source": [
+        {
+          "title": "Explosive 1 v1 [DOD 130303].flac",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/182432/"
+        },
+        {
+          "title": "Dynamite explosion in the mountain",
+          "author": "felix.blume",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/251401/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
+        }
+      ]
+    },
+    {
+      "id": "destroyed.building.a1",
+      "name": "Building destroyed: Blast and falling masonry (craigsmith, qubodup, xkeril and others) (variant 1)",
+      "group": "Combat",
+      "category": "collapse",
+      "sound": "destroyed_building",
+      "candidate": "a",
+      "file": "destroyed_building_a1.m4a",
+      "duration": 2.71,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a building destroyed, and the first small blasts of a falling HQ"
+      ],
+      "source": [
+        {
+          "title": "S17-28 Large explosion with debris.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/674899/"
+        },
+        {
+          "title": "Building Collapse",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/845932/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
+        }
+      ]
+    },
+    {
+      "id": "destroyed.building.a2",
+      "name": "Building destroyed: Blast and falling masonry (craigsmith, qubodup, xkeril and others) (variant 2)",
+      "group": "Combat",
+      "category": "collapse",
+      "sound": "destroyed_building",
+      "candidate": "a",
+      "file": "destroyed_building_a2.m4a",
+      "duration": 2.73,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a building destroyed, and the first small blasts of a falling HQ"
+      ],
+      "source": [
+        {
+          "title": "Explosive 1 v1 [DOD 130303].flac",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/182432/"
+        },
+        {
+          "title": "Bakers house collapse",
+          "author": "DasWaff",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/721600/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
+        }
+      ]
+    },
+    {
+      "id": "hq.blast.a1",
+      "name": "HQ explosion: HQ: crack, deep body, rolling tail with debris (craigsmith and others)",
+      "group": "Combat",
+      "category": "blast_big",
+      "sound": "hq_blast",
+      "candidate": "a",
+      "file": "hq_blast_a1.m4a",
+      "duration": 5.13,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the HQ's big explosion"
+      ],
+      "source": [
+        {
+          "title": "Tank Explosion",
+          "author": "unfa",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/231765/"
+        },
+        {
+          "title": "Explosion with debris - authentic. 4kg TNT",
+          "author": "sidohzen",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/165808/"
+        },
+        {
+          "title": "R30-01-Large Explosions with Debris.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/483292/"
+        },
+        {
+          "title": "massive explosion",
+          "author": "Hugofski",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/177556/"
+        },
+        {
+          "title": "Building Collapse",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/845932/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
         }
       ]
     },
