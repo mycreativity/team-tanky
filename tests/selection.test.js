@@ -274,9 +274,18 @@ test('the ring of an attack on a building goes round all of it: the whole base (
     const box = (id, kind, across, length, width) => ({ id, side: 1, kind, x: 50 + right[0] * across, z: 20 + right[1] * across, heading, length, width, hp: 1, ruin: false });
     const hq = box(200000, 'hq', 0, 12, 16), wheeled = box(200001, 'extWheeled', -12, 10, 8), tracked = box(200002, 'extTracked', 12, 10, 8);
     near(ringOf(foesOf([hq], 0)[0]), 50, 20, 11);
-    near(ringOf(foesOf([hq, wheeled, tracked], 0)[0]), 50, 20, Math.hypot(12, 32) / 2 + 1);
+    near(ringOf(foesOf([hq, wheeled, tracked], 0)[0]), 50, 20, Math.hypot(5, 16) + 1);
     near(ringOf(foesOf([hq, tracked], 0)[0]), 50 + right[0] * 4, 20 + right[1] * 4, Math.hypot(12, 24) / 2 + 1);
   }
+  // whatever way a part faces and wherever it stands: every corner lies inside the ring, the outermost one the margin away from it
+  const hq = { id: 200000, side: 1, kind: 'hq', x: 50, z: 20, heading: 0.7, length: 12, width: 16, hp: 1, ruin: false };
+  const parts = [hq, { ...hq, id: 200001, kind: 'extWheeled', x: 71, z: 31, heading: 0.7 + Math.PI / 2, length: 10, width: 8 }, { ...hq, id: 200002, kind: 'extTracked', x: 38, z: 44, heading: 0.7 - Math.PI / 2, length: 10, width: 8 }];
+  const ring = ringOf(foesOf(parts, 0)[0], 2);
+  const far = parts.flatMap((p) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([l, w]) => {
+    const u = l * p.length / 2, v = w * p.width / 2;
+    return Math.hypot(p.x + u * Math.cos(p.heading) - v * Math.sin(p.heading) - ring.x, p.z + u * Math.sin(p.heading) + v * Math.cos(p.heading) - ring.z);
+  }));
+  assert.ok(Math.abs(Math.max(...far) - (ring.r - 2)) < 1e-9, `the outermost corner is ${Math.max(...far)} m from the middle, the ring ${ring.r}`);
 });
 
 test('a Scorpion among the selected is left out of an attack order', () => {
