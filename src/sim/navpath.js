@@ -21,6 +21,8 @@
 // Smoothing never pulls a segment across such cells (segmentClear refuses them): the route keeps its cell centres
 // through the pine. Every other profile searches exactly as before.
 
+// Bends (issue #351): bendRoute gives a found route gentle bends that differ per unit; drive.js calls it on every route it plans.
+
 import { cellIndex, cellSpeed, fellRegions, forEachCellOnSegment, segmentClear, speedAt } from '../world/navgrid.js';
 import { RULES } from './rules.js';
 
@@ -255,6 +257,66 @@ export function segmentTime(nav, a, b, k = DEFAULT_PROFILE) {
     t += ds / (slopes ? s * uphillFactor(nav.gx[o] * ux + nav.gz[o] * uz, k.uphillK) : s);
   }
   return t;
+}
+
+// Bends (bendRoute).
+const BEND_STEP = 7; // metres between the points of a bent route (well above drive.js LOOKAHEAD)
+const BEND_WIDTH = 4.5; // metres a route swings out at most, either side
+const BEND_FADE = 25; // metres from either end over which the swing grows
+const BEND_SLOWER = 0.95; // a point never moves to ground slower than this share of the speed under the route
+const BEND_COST = 1.05; // a bent route takes at most this much longer
+const BEND_ROOM = 6; // metres of clear ground wanted either side of the route, two points on and back as well
+const BEND_TRIES = [1, 0.6, 0.3];
+
+/** How far (-1..1) unit `id` swings out at (x, z): slow waves over the ground, so planning again on the way keeps the same line. */
+function swing(id, x, z) {
+  const a = id * 2.399963, b = id * 1.7; // the golden angle: neighbouring ids get unlike waves
+  return 0.6 * Math.sin((x * Math.cos(a) + z * Math.sin(a)) / 13 + b) + 0.4 * Math.sin((x * Math.cos(a + 2) + z * Math.sin(a + 2)) / 7.5 + 2 * b);
+}
+
+/**
+ * The route `points` (findNavPath) with gentle bends of its own for unit `id`, and its corners rounded: a point every BEND_STEP
+ * metres, swung out sideways where the ground allows. The ends stay; every leg stays clear and on ground about as fast. The same
+ * route when it is short or the bends would cost too much time.
+ */
+export function bendRoute(nav, points, id, k = DEFAULT_PROFILE) {
+  const base = [points[0]], along = [0];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], len = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.round(len / BEND_STEP));
+    for (let j = 1; j <= n; j++) {
+      base.push(j === n ? b : { x: a.x + ((b.x - a.x) * j) / n, z: a.z + ((b.z - a.z) * j) / n });
+      along.push(along[along.length - 1] + len / n);
+    }
+  }
+  const total = along[along.length - 1];
+  if (total < 2 * BEND_STEP) return points;
+  const wf = k.waterFactor, speed = (p) => { const o = cellIndex(nav, p.x, p.z); return o < 0 ? 0 : cellSpeed(nav, o, wf); };
+  // Near a choke (a bridge, a gap) every unit keeps to the route itself: groups pass it in file.
+  const wide = base.map((p, i) => {
+    const q = base[Math.max(0, i - 1)], r = base[Math.min(base.length - 1, i + 1)], len = Math.hypot(r.x - q.x, r.z - q.z) || 1;
+    const nx = (-(r.z - q.z) / len) * BEND_ROOM, nz = ((r.x - q.x) / len) * BEND_ROOM;
+    return segmentClear(nav, p, { x: p.x + nx, z: p.z + nz }) && segmentClear(nav, p, { x: p.x - nx, z: p.z - nz });
+  });
+  const roomy = (i) => { for (let j = Math.max(0, i - 2); j <= Math.min(base.length - 1, i + 2); j++) if (!wide[j]) return false; return true; };
+  const out = [base[0]];
+  for (let i = 1; i < base.length - 1; i++) {
+    if (!roomy(i)) { out.push(base[i]); continue; }
+    const p = base[i], q = base[i - 1], r = base[i + 1], last = out[out.length - 1];
+    const tx = r.x - q.x, tz = r.z - q.z, len = Math.hypot(tx, tz) || 1;
+    const w = BEND_WIDTH * swing(id, p.x, p.z) * Math.min(1, along[i] / BEND_FADE, (total - along[i]) / BEND_FADE);
+    // Half way to the middle of its neighbours (a corner is cut), plus the swing across the way.
+    const dx = ((q.x + r.x) / 2 - p.x) / 2 - (tz / len) * w, dz = ((q.z + r.z) / 2 - p.z) / 2 + (tx / len) * w;
+    const least = speed(p) * BEND_SLOWER;
+    let best = p; // always clear from the last point: that one was chosen with p in sight
+    for (const s of BEND_TRIES) {
+      const c = { x: p.x + dx * s, z: p.z + dz * s };
+      if (speed(c) >= least && segmentClear(nav, last, c) && segmentClear(nav, c, r)) { best = c; break; }
+    }
+    out.push(best);
+  }
+  out.push(base[base.length - 1]);
+  const time = (route) => { let t = 0; for (let i = 1; i < route.length; i++) t += segmentTime(nav, route[i - 1], route[i], k); return t; };
+  return time(out) <= time(points) * BEND_COST ? out : points;
 }
 
 /** Greedy string pulling with a travel-time check, repeated until nothing changes. */

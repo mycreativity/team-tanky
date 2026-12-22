@@ -115,7 +115,7 @@
 
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, cellIndex, fellRegions, mudAt, nearestDrivable, regionAt, segmentClear, segmentPassable, speedAt } from '../world/navgrid.js';
-import { findNavPath, uphillFactor } from './navpath.js';
+import { bendRoute, findNavPath, uphillFactor } from './navpath.js';
 import { RULES, bodyRadiusOf } from './rules.js';
 import { KINDS } from './kinds.js';
 
@@ -141,6 +141,7 @@ export const STAMP_SIDE1 = 32; // a stamp's flags bit: made by a side-1 tank (#1
 // Avoidance (see the header).
 const PROBE = 13; // metres; how far ahead a heading is checked for others
 const WHEEL_PROBE = 18; // metres; the same for wheels, which need a longer run to bend round something
+const DODGE_SKIP = 20; // metres; steering past others, a tank skips the waypoints this near, so it does not swing back into them
 const CLEARANCE = 0.6; // metres kept between two circles when steering past
 const STEER_STEP = 0.3; // rad between the headings tried
 const STEER_TRIES = 5; // headings tried on each side, so up to 1.5 rad off the route
@@ -189,6 +190,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
     reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, // wheels (#350): backing up, metres since the last gear change, metres to back up at least, the last step was refused; seconds without progress
+    dodging: false, // it steered past others in its last step: it lets go of the bends of its route near it (#351)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
@@ -263,11 +265,17 @@ export function planRoute(nav, tank, x, z) {
   }
   const route = findNavPath(nav, start, dest, routeProfile(tank.kind));
   if (!route) return { ok: false, reason: 'unreachable' };
-  tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
-  tank.pathFells = route.fells > 0;
+  setPath(nav, tank, route, start.x === tank.x && start.z === tank.z);
   tank.dest = { x: dest.x, z: dest.z };
   tank.held = 0;
   return { ok: true, dest };
+}
+
+/** Puts the tank on `route` (findNavPath) with its own bends (#351), but not through pines it is to knock over. `onIt`: it stands at the first point. */
+function setPath(nav, tank, route, onIt) {
+  const points = route.fells > 0 ? route.points : bendRoute(nav, route.points, tank.id, routeProfile(tank.kind));
+  tank.path = onIt ? points.slice(1) : points.slice();
+  tank.pathFells = route.fells > 0;
 }
 
 /**
@@ -341,6 +349,8 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
     if (steer) { avoiding = steer !== target; target = steer; }
     else { avoiding = true; holder = inTheWay; } // nothing clear: keep the route heading and let the speed cap hold it
   }
+
+  tank.dodging = avoiding;
 
   // Turn towards the target (wheels: below, with the move).
   const want = Math.atan2(target.z - tank.z, target.x - tank.x);
@@ -743,20 +753,30 @@ function replan(nav, tank) {
   }
   const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest, routeProfile(tank.kind));
   if (!route) return false;
-  tank.path = route.points.slice(1);
-  tank.pathFells = route.fells > 0;
+  setPath(nav, tank, route, true);
   return true;
 }
 
 const segmentClearStrict = segmentClear;
 
-/** Drops waypoints the tank is close to once it can see the one after them in a straight line. */
+/** Drops waypoints the tank is close to, has driven past or that a parked body covers (#351), once it can see the one after them in a straight line. */
 function dropPassedPoints(nav, tank, fells = false) {
   const path = tank.path, clear = fells ? segmentPassable : segmentClear;
   const near = Math.max(LOOKAHEAD, RULES[tank.kind].turnRadius ?? 0); // wheels start their bend earlier
-  while (path.length > 1 && Math.hypot(path[0].x - tank.x, path[0].z - tank.z) < near && clear(nav, tank, path[1])) {
+  while (path.length > 1 && done(tank, path[0], path[1], near) && clear(nav, tank, path[1])) {
     path.shift();
   }
+}
+
+function done(tank, p, next, close) {
+  const dx = tank.x - p.x, dz = tank.z - p.z;
+  if (Math.hypot(dx, dz) < (tank.dodging ? DODGE_SKIP : close) || (Math.hypot(dx, dz) < PROBE && dx * (next.x - p.x) + dz * (next.z - p.z) > 0)) return true;
+  if (Math.hypot(dx, dz) > PROBE) return false; // gatherNear holds every body this near
+  for (let k = 0; k < nearCount; k++) {
+    const o = near[k];
+    if (!o.path && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < nearReach[k] ** 2) return true;
+  }
+  return false;
 }
 
 /**

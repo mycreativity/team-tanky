@@ -70,8 +70,8 @@ test('turnRate: the kind\'s own value sets how fast the hull turns; another kind
     } finally { RULES[kind].turnRate = old; }
   };
   const d = (h) => Math.abs(h - Math.PI / 2);
-  assert.ok(Math.abs(d(heading('light', 1.6)) - 1.6 * 10 * SIM_DT) < 1e-9);
-  assert.ok(Math.abs(d(heading('light', 3.2)) - 3.2 * 10 * SIM_DT) < 1e-9);
+  assert.ok(Math.abs(d(heading('lynx', 1.6)) - 1.6 * 10 * SIM_DT) < 1e-9);
+  assert.ok(Math.abs(d(heading('lynx', 3.2)) - 3.2 * 10 * SIM_DT) < 1e-9);
   assert.ok(Math.abs(d(heading('heavy', 1.6)) - 1.6 * 10 * SIM_DT) < 1e-9, 'heavy as before');
 });
 
