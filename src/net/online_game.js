@@ -85,7 +85,7 @@ import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
 import { pickDroneTap } from '../ui/drone_button.js';
-import { droneRefusal } from '../ui/help.js';
+import { droneRefusal, launchRefusal, loadRefusal } from '../ui/help.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
@@ -424,6 +424,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
       if (msg.drone) { cues?.fire('refused'); flash(droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
+      if (msg.launch || msg.load) { cues?.fire('refused'); flash(msg.launch ? launchRefusal(msg.reason) : loadRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -569,6 +570,16 @@ export function createOnline(level, stage, terrain, models, wear, {
     symbols: null,
     /** Money and the buy buttons (main.js sets them). */
     buyPanel: null,
+    /** A Condor's drone (issue #375): {target} or {x, z}, with a `bend` {x, z}; `ids` the Condors that may send it. The server answers a refusal. */
+    launch(o) {
+      if (!seated() || state !== 'playing' || result) return;
+      const msg = o.target != null ? { type: 'launch', target: o.target } : { type: 'launch', x: o.x, z: o.z };
+      if (o.bend) msg.bend = { x: o.bend.x, z: o.bend.z };
+      if (o.ids?.length) msg.ids = o.ids.slice(0, MAX_IDS);
+      cues?.fire(client.send(msg) ? 'attack' : 'refused');
+    },
+    /** A new drone for the empty Condor `id` at the own HQ (issue #375). */
+    load(id) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'load', id }) ? 'buy' : 'refused'); },
     /** The options bar (main.js sets it). */
     optionsBar: null,
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */

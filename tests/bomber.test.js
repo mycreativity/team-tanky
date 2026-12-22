@@ -14,6 +14,8 @@ import { hqGap } from '../src/sim/hq.js';
 import { hqOf } from '../src/sim/structures.js';
 import { eventVisibleTo, maskEvent, visibleTo } from '../src/sim/vision.js';
 import { fellableIds } from '../src/sim/trees.js';
+import { createFogMemory } from '../src/sim/fog_memory.js';
+import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { hitDrone } from '../src/sim/uav.js';
 import { ROUTE_KNOTS, checkLaunch, clampBend, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
 
@@ -27,7 +29,7 @@ const X = 270, Z = 176; // open, flat ground of valley_01 for 100 m round (314, 
 function setup({ seed = 1, down = false, enemy = [], own = [], hq = false } = {}) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed });
   if (hq) { placeStartHq(m, 0); placeStartHq(m, 1); }
-  m.tanks = [];
+  m.tanks = []; m.nextId = 701;
   const add = (side) => ([kind, dx, dz]) => { const t = createTank({ id: m.nextId++, side, kind, x: X + dx, z: Z + dz, heading: 0 }); t.reload = 1e9; m.tanks.push(t); return t; };
   const c = add(0)(['bomber', 0, 0]);
   if (!down) { c.deploy = 2; c.unfold = 1; }
@@ -360,6 +362,78 @@ test('events: nothing of the truck reaches the enemy', () => {
   assert.ok(told.some((e) => e.type === 'bombBlast'), 'it was shown the drone: it sees the explosion');
   assert.equal(told.some((e) => e.type === 'droneLaunch'), false);
   for (const e of told) assert.ok(!Object.values(e).includes(c.id), JSON.stringify(e));
+});
+
+const wire = (msg) => JSON.parse(JSON.stringify(msg));
+
+test('the wire: the enemy gets the drone only as shown to it, and its bytes never name the truck, its place, the target or the route', () => {
+  const { m, c, foes, add } = setup({ enemy: [['heavy', 80, 0], ['heavy', 85, -24]] });
+  eye(add, 80, 30);
+  const memory = createFogMemory(1);
+  assert.equal(orderLaunch(m, 0, { x: X + 80, z: Z, bend: { x: X + 40, z: Z - 20 } }).ok, true);
+  const p = m.tanks[0].launch, texts = [];
+  let first = null, hits = 0;
+  for (let i = 0; i < 11 / SIM_DT; i++) {
+    stepMatch(m); memory.update(m);
+    const events = m.events.splice(0), snap = wire(encodeSnap(m, events, 0, 1, memory)), full = wire(encodeFull(m, 1, null, null, memory));
+    hits += snap.events.filter((e) => e.type === 'hit').length;
+    for (const msg of [snap, full]) {
+      assert.equal(msg.tanks.some((t) => t[0] === c.id), false, 'the truck');
+      assert.equal((msg.ghosts ?? []).some((t) => t[0] === c.id), false);
+      assert.deepEqual(Object.keys(msg.routes ?? {}).map(Number).filter((id) => !foes.some((f) => f.id === id)), []);
+      for (const d of msg.drones ?? []) { first ??= [d[2], d[4]]; assert.equal(d.length, 8, 'its kind, no target'); }
+    }
+    for (const e of snap.events) texts.push(e);
+  }
+  assert.ok(first && Math.hypot(first[0] - X, first[1] - Z) >= B.hideRun - 1, `first shown at ${first}`);
+  assert.ok(hits > 0, 'the Bison was hit');
+  assert.ok(p.x === X + 80);
+  const scan = (v, path) => {
+    if (typeof v === 'number') assert.notEqual(v, c.id, `the truck's id at ${path}`);
+    else if (v && typeof v === 'object') for (const k of Object.keys(v)) scan(v[k], `${path}.${k}`);
+  };
+  for (const e of texts) { scan(e, e.type); assert.ok(!(Math.abs((e.x ?? 1e9) - X) < 5 && Math.abs((e.z ?? 1e9) - Z) < 5), `an event at the truck: ${JSON.stringify(e)}`); }
+});
+
+test('the wire: the own side sees all of it after a reconnect: rail, drone aboard, the waiting launch, the loading, the target of its drone', () => {
+  const { m, c, add } = setup({ down: true });
+  eye(add, 60);
+  orderLaunch(m, 0, { x: X + 60, z: Z, bend: { x: X + 30, z: Z + 15 } });
+  run(m, 1);
+  let full = decodeFull(wire(encodeFull(m, 0)));
+  const t = () => full.tanks.find((k) => k.id === c.id);
+  assert.deepEqual([t().aboard, t().deploy], [1, 1]);
+  assert.deepEqual(full.routes[c.id].launch, { x: X + 60, z: Z, bend: { x: X + 30, z: Z + 15 } });
+  run(m, 3);
+  full = decodeFull(wire(encodeFull(m, 0)));
+  assert.equal(t().aboard, 0);
+  assert.deepEqual([full.drones[0].kind, full.drones[0].aim, full.routes[c.id].launch, full.routes[c.id].load], ['bomber', { x: X + 60, z: Z }, null, 0]);
+  c.load = 4;
+  assert.equal(encodeFull(m, 0).routes[c.id].load, 4);
+  // An enemy beside the truck sees it empty, and not that it loads.
+  add(1)(['airdefence', -15, 0]);
+  const foe = decodeSnap(wire(encodeSnap(m, [], 0, 1)));
+  assert.equal(foe.tanks.find((k) => k.id === c.id).aboard, 0);
+  assert.equal(JSON.stringify(foe).includes('load'), false);
+});
+
+test('fog memory: a truck out of sight stays loaded or empty as last seen', () => {
+  const { m, c, add } = setup();
+  const scout = add(1)(['airdefence', -20, 0]), memory = createFogMemory(1);
+  run(m, 0.1); memory.update(m);
+  scout.x -= 80;
+  c.aboard = 0;
+  for (let i = 0; i < 30; i++) { stepMatch(m); memory.update(m); }
+  const g = decodeFull(wire(encodeFull(m, 1, null, null, memory))).ghosts.find((k) => k.id === c.id);
+  assert.equal(g?.aboard, 1);
+});
+
+test('the wire: the orders launch and load, checked', () => {
+  const p = (o) => parseClientMessage(JSON.stringify(o));
+  assert.deepEqual(p({ type: 'launch', x: 1, z: 2, bend: { x: 3, z: 4, q: 1 }, ids: [5] }), { type: 'launch', x: 1, z: 2, bend: { x: 3, z: 4 }, ids: [5] });
+  assert.deepEqual(p({ type: 'launch', target: 7 }), { type: 'launch', target: 7 });
+  assert.deepEqual(p({ type: 'load', id: 7 }), { type: 'load', id: 7 });
+  for (const bad of [{ type: 'launch' }, { type: 'launch', x: 1, z: 'a' }, { type: 'launch', x: 1, z: 2, bend: { x: 1 } }, { type: 'launch', x: 1, z: 2, bend: 3 }, { type: 'launch', target: 1.5 }, { type: 'load' }, { type: 'load', id: '3' }]) assert.equal(p(bad), null, JSON.stringify(bad));
 });
 
 test('the match sleeps with a Condor whose rail is up, and is awake while anything of it still changes', () => {

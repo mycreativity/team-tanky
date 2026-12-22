@@ -34,6 +34,9 @@
 //   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
 //   {type: 'drone', target?, x?, z?, ids?}  issue #263: a Kestrel's drone strikes the enemy `target`, or (no target) watches the point (x, z);
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
+//   {type: 'launch', target?, x?, z?, bend?, ids?}  issue #375: a Condor's drone flies to the place (x, z), or to where the enemy `target` stands now; `bend` {x, z} the
+//                                  point its route curves through (absent: straight); `ids` the sender's Condors that may send it (absent: any; bomber.js orderLaunch)
+//   {type: 'load', id}             issue #375: the sender's empty Condor `id`, at its own HQ, buys and loads a new drone (bomber.js orderLoad)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -92,6 +95,10 @@
 //       'loadout' (#271): the kind is not in the seat's loadout (full `loadout`).
 //   {type: 'refused', reason, drone: true, x?, z?}
 //       A drone order refused (uav.js orderDrone, issue #263): 'invalid' | 'drones' (none ready) | 'range'; x and z for a watch order.
+//   {type: 'refused', reason, launch: true, x?, z?}
+//       A launch refused (bomber.js orderLaunch, issue #375): 'invalid' | 'drones' (no loaded Condor) | 'near' | 'range' | 'seen' | 'long' (the bend); x and z when it named a place.
+//   {type: 'refused', reason, load: id}
+//       A loading refused (bomber.js orderLoad, issue #375): 'invalid' | 'loaded' | 'base' (not at the own HQ) | 'money'.
 //   {type: 'refused', reason, place, x, z, dir}
 //       A building order the match refused (orderBuild): `place` the kind, `reason` one of orderBuild's or canPlace's
 //       (src/sim/structures.js), x, z and dir as ordered, so the page shows it at the spot.
@@ -100,7 +107,7 @@
 //   t        match time in seconds (match.time), for interpolating between snaps
 //   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
 //   tanks    one tuple per live tank the receiver sees (its own, and the enemy's inside its vision: fog of war,
-//            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank]
+//            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank(, aboard)]
 //            (kind a src/sim/kinds.js kind, angles in radians as atan2(dz, dx), mud 0-1,
 //            exit 0 or [t, clear, door, hid, building]: a unit passing a door of its base (bay: driving out),
 //            seconds since the door began to open, when it starts to close, the door's index
@@ -110,7 +117,8 @@
 //            and pod, src/sim/artillery.js; 0 and 0 for every other kind), serial: the unit number on its
 //            plates (tank.serial: the shown tactical number 10..99 since #111, offset per match by unitNumber in
 //            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none), rank 0..3 (src/sim/rank.js: own units
-//            and seen enemy units only, as every field here; a fog-memory ghost carries 0). Protocol 24 (issue #294) dropped the Mule's
+//            and seen enemy units only, as every field here; a fog-memory ghost carries 0), aboard 0 | 1 only on a Condor's
+//            (issue #375): its drone on the rail, to whoever sees the truck, a ghost's as last seen; its rail is deploy and unfold. Protocol 24 (issue #294) dropped the Mule's
 //            tow, auto, repair and upgraded fields.
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
@@ -118,9 +126,12 @@
 //            target and whether the tank sees it (combat.js; the ring is dashed while false); a Scorpion's also
 //            `reload` (seconds left, 1/100) and `wait` (why a deployed one holds its fire: 'none' nothing in range, 'fast' only
 //            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees); a Mantis's
-//            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246)
+//            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246); a Condor's (issue #375) `load` (seconds of loading left, 1/100; 0 none)
+//            and `launch` ({x, z, bend: {x, z} | null} ordered and not gone yet, else null)
 //   drones   (issue #263, full and snap; absent when none) [id, side, x, y, z, heading, dive] per Kestrel drone in the air the receiver sees:
 //            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 0..1 how far it is in its dive
+//            A Condor's (issue #375) has more: [..., 1, aimX, aimZ]: 1 its kind, and the place it flies to for its own side only. The enemy gets it where it sees the
+//            ground under it and in its last seconds (bomber.js shownTo), never what it aims at, its route or its truck
 //   beams    (issue #349, full and snap; absent when none) [id, target or -1, power 0..1, heat 0..1, hot 0/1] per Gecko in `tanks` that fires or is warm (src/sim/laser.js).
 //   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
 //            A Kestrel's route also carries `drones` (how many it can send now), `make` (seconds to the next, 1/100) and `aboard`: own only
@@ -179,15 +190,15 @@
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
-import { hasDrones, isAntiAir, isBeam, isKind } from '../sim/kinds.js';
-import { diveOf, readyOf } from '../sim/uav.js';
+import { hasDrones, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
+import { diveOf, readyOf, seesDrone } from '../sim/uav.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
 import { STRUCTURES, finishedOf, footprint } from '../sim/structures.js';
 import { isSource } from '../sim/power.js';
-import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from '../sim/vision.js';
+import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '../sim/vision.js';
 
 /**
  * The version of these messages. 2 (issue #32): money is x1000 (a Jackal 100000, shown as 100K). 3 (feat/smooth-units, merged
@@ -236,9 +247,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * structure tuple loses `level` and `upgrade` (power moves to index 9), the 'upgrade' order and its refusal are gone. A page of 24 reads the tuples wrongly.
  * 26 (#349): the Gecko, a new kind `laser` (track code 15, the damage row `laser`), and the field `beams`: its beam and its heat. A page of 25 has no
  * KINDS or RULES for it and breaks on its units.
+ * 27 (#375): the Condor, a new kind `bomber` (track code 16: a fifth bit in the stamp's flags, the damage row `bomb`), its `aboard` on the tank tuple, `load` and
+ * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. A page of 26 has no KINDS or RULES for it and breaks on its units.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -305,6 +318,16 @@ export function parseClientMessage(text) {
       if (m.ids !== undefined && !validIds(m.ids)) return null;
       if (m.target !== undefined && m.target !== null) return Number.isSafeInteger(m.target) ? { type: 'drone', target: m.target, ...(m.ids && { ids: [...m.ids] }) } : null;
       return coord(m.x) && coord(m.z) ? { type: 'drone', x: m.x, z: m.z, ...(m.ids && { ids: [...m.ids] }) } : null;
+    case 'launch': { // issue #375: a Condor's drone to the enemy `target`'s place, else to (x, z)
+      if (m.ids !== undefined && !validIds(m.ids)) return null;
+      const bend = m.bend ?? null;
+      if (bend !== null && !(typeof bend === 'object' && coord(bend.x) && coord(bend.z))) return null;
+      const more = { ...(bend && { bend: { x: bend.x, z: bend.z } }), ...(m.ids && { ids: [...m.ids] }) };
+      if (m.target !== undefined && m.target !== null) return Number.isSafeInteger(m.target) ? { type: 'launch', target: m.target, ...more } : null;
+      return coord(m.x) && coord(m.z) ? { type: 'launch', x: m.x, z: m.z, ...more } : null;
+    }
+    case 'load': // issue #375: an empty Condor buys a new drone
+      return Number.isSafeInteger(m.id) ? { type: 'load', id: m.id } : null;
     default:
       return null;
   }
@@ -323,11 +346,14 @@ const eyesOf = (match, side) => (match.result ? null : side);
 
 /**
  * The Kestrels' drones in the air the `side` may see (issue #263, uav.js): its own, and the enemy's while it sees the point under them, as
- * [id, side, x, y, z, heading, dive 0..1]; only where it is now, so the launch place of one first seen far out is never sent.
+ * [id, side, x, y, z, heading, dive 0..1] (a Condor's longer, #375: the header); only where it is now, so the launch place of one first seen far out is never sent.
  */
 function dronesFor(match, side) {
   const out = [];
-  for (const d of match.drones ?? []) if (side !== 0 && side !== 1 || d.side === side || visibleTo(match, side, d.x, d.z)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(diveOf(d, match.time))]);
+  for (const d of match.drones ?? []) {
+    const all = side !== 0 && side !== 1 || d.side === side;
+    if (all || seesDrone(match, side, d)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(diveOf(d, match.time)), ...(d.kind === 'bomber' ? (all ? [1, r2(d.to.x), r2(d.to.z)] : [1]) : [])]);
+  }
   return out;
 }
 /** The Geckos in `tanks` (those the side sees) that fire or are warm (issue #349): [[id, target or -1, power, heat, hot 0/1], ...]. State, not an event: a player who joins sees a beam that was already on. */
@@ -346,11 +372,11 @@ function withRacks(tanks, racks) {
   for (const t of tanks) if (hasDrones(t.kind)) t.aboard = m.get(t.id) ?? RULES.uav.drones;
   return tanks;
 }
-const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6] });
+const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6], ...(a[7] === 1 && { kind: 'bomber', aim: a.length > 9 ? { x: a[8], z: a[9] } : null }) });
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0, ...(isBomber(t.kind) ? [t.aboard ? 1 : 0] : [])];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -369,6 +395,7 @@ function routesOf(match, side) {
       ...(t.wantDeploy !== undefined && !isAntiAir(t.kind) && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
       ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }), // a Mantis (issue #246): rockets ready, seconds to the next
       ...(hasDrones(t.kind) && { drones: readyOf(match, t), make: r2(Math.max(0, t.make ?? 0)), aboard: t.aboard ?? 0 }), // a Kestrel (issue #263): drones it can send now, seconds to the next, in the rack
+      ...(isBomber(t.kind) && { load: r2(t.load), launch: t.launch && { x: r2(t.launch.x), z: r2(t.launch.z), bend: t.launch.bend && { x: r2(t.launch.bend.x), z: r2(t.launch.bend.z) } } }), // a Condor (issue #375)
     };
   }
   return routes;
@@ -591,7 +618,7 @@ function seenTanks(match, side) {
 
 /** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank}. */
 export function decodeTank(a) {
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], exit: Array.isArray(a[9]) ? { t: a[9][0], clear: a[9][1], door: a[9][2] ?? 0, hid: a[9][3] ?? 0, building: a[9][4] || null } : null, deploy: a[10] ?? 0, unfold: a[11] ?? 0, serial: a[12] ?? 0, rank: a[13] ?? 0 };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], exit: Array.isArray(a[9]) ? { t: a[9][0], clear: a[9][1], door: a[9][2] ?? 0, hid: a[9][3] ?? 0, building: a[9][4] || null } : null, deploy: a[10] ?? 0, unfold: a[11] ?? 0, serial: a[12] ?? 0, rank: a[13] ?? 0, ...(a.length > 14 && { aboard: a[14] }) };
 }
 
 function decodeShell(a) {

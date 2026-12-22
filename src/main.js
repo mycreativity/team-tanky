@@ -120,6 +120,7 @@ import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from './sim/vision.js';
 import { dronesShown, orderDrone, readyOf } from './sim/uav.js';
+import { orderLaunch, orderLoad } from './sim/bomber.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { networkOf } from './sim/power.js';
 import { createDecalsView } from './render/decals_view.js';
@@ -1701,6 +1702,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     deploy(ids, on) {
       const result = orderDeploy(match, side, ids, on);
       cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** A Condor's drone (issue #375): {target} or {x, z}, with a `bend` {x, z}; `ids` the Condors that may send it (sim/bomber.js orderLaunch). */
+    launch(o) {
+      const result = orderLaunch(match, side, o);
+      cues.fire(result.ok ? 'attack' : 'refused');
+      if (result.ok) wake(); else if (Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: false });
+      return result;
+    },
+    /** A new drone for the empty Condor `id` at the own HQ (issue #375, sim/bomber.js orderLoad). */
+    load(id) {
+      const result = orderLoad(match, side, id);
+      cues.fire(result.ok ? 'buy' : 'refused');
       if (result.ok) wake();
       return result;
     },
