@@ -97,9 +97,10 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
     flush,
     /**
      * After a drawn frame. `id`: the battle on screen, null without one; `result`: null while it runs; `ms`: the time since the
-     * frame before when both were drawn back to back, else 0; `time` ms on the clock of requestAnimationFrame.
+     * frame before when both were drawn back to back, else 0; `time` ms on the clock of requestAnimationFrame; `running`: the
+     * battle is still being played (without a result, only then does a frame count).
      */
-    tick(time, id, result, ms, matchT, view, units, ratio) {
+    tick(time, id, result, ms, matchT, view, units, ratio, running = true) {
       if (id === null) { flush(); return; }
       if (now === null || now.id !== id) {
         flush();
@@ -108,7 +109,7 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
       }
       if (!result) {
         now.until = null;
-        if (!(ms > 0)) return;
+        if (!(ms > 0) || !running) return; // over for this page without a result here: it left the battle
         now.main.frame(ms, matchT, view, units);
       } else {
         if (now.until === null) {

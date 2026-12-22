@@ -44,8 +44,8 @@ const fakePage = () => {
   return {
     sent, timers, session,
     /** `n` drawn frames of `ms`; `drawn` false: frames on demand, which say nothing. */
-    run(n, ms, { id = 'b1', result = null, drawn = true, ratio = 2 } = {}) {
-      for (let i = 0; i < n; i++) { time += ms; session.tick(time, id, result, drawn ? ms : 0, 12, 130, 7, ratio); }
+    run(n, ms, { id = 'b1', result = null, drawn = true, ratio = 2, running = true } = {}) {
+      for (let i = 0; i < n; i++) { time += ms; session.tick(time, id, result, drawn ? ms : 0, 12, 130, 7, ratio, running); }
     },
   };
 };
@@ -87,6 +87,20 @@ test('put away, left and come back: the later record holds the whole battle; no 
   p.run(10, 20, { id: 'b3', result: { reason: 'base' } }); // over before this page saw it
   p.session.flush();
   assert.equal(p.sent.length, 4);
+});
+
+test('a page that left gets no result: its frames after that do not count; the frames before a late result start no explosion', () => {
+  const left = fakePage();
+  left.run(100, 20);
+  left.run(100, 20, { running: false });
+  left.session.flush();
+  assert.equal(left.sent[0][1].speed.frames, 100);
+  const hq = fakePage();
+  hq.run(100, 20);
+  hq.run(5, 20, { running: false }); // 'ended' is said a moment before the result shows
+  hq.run(50, 20, { running: false, result: { reason: 'base', winner: 0 } });
+  hq.session.flush();
+  assert.deepEqual([hq.sent[0][1].speed.frames, hq.sent[0][1].boom.frames], [100, 50]);
 });
 
 test('the server keeps only known fields within their limits', () => {
