@@ -408,10 +408,34 @@ test('a gun that fires fast does not pile up clouds: the same spot burns once', 
     most = Math.max(most, s.films().length); all += s.films().length;
   }
   assert.ok(all > 0 && most <= 2, `${most} fires at once`);
-  const pool = createFilms(); playFilm(pool, 5, 0, 5, 6, { life: 2 });
-  assert.deepEqual([justBlown(pool, 6, 5, 1.6, 0.35), justBlown(pool, 9, 5, 1.6, 0.35)], [true, false]);
+  const pool = createFilms(), blown = (x, fire = 2.4) => justBlown(pool, SHEET, x, 5, 1.6, 0.35, fire); playFilm(pool, 5, 0, 5, 6, { life: 2 });
+  assert.deepEqual([blown(6), blown(9)], [true, false]);
+  assert.deepEqual([blown(6, 6 * SHEET.films.hq.fire), blown(6, 6.2 * SHEET.films.hq.fire)], [true, false], 'one as large, but none that is larger');
   stepFilms(pool, 0.5);
-  assert.equal(justBlown(pool, 6, 5, 1.6, 0.35), false, 'a moment later it burns again');
+  assert.equal(blown(6), false, 'a moment later it burns again');
+});
+
+test('a small hit never swallows a larger one: what strikes the same tank a moment later burns by itself when it is larger than what burns there, and strikes sparks when it is not', () => {
+  const kinds = { 1: 'light', 2: 'howitzer', 3: 'atgm' }, fire = { 1: BLAST_SIZES.hit.fire, 2: BLAST_SIZES.burst.fire * burstScale(RULES.howitzer.splash), 3: BLAST_SIZES.burst.fire * burstScale(0) };
+  const land = (s, shooter, shell, type = 'hit', x = 100) => {
+    const { splash } = rule(kinds[shooter]);
+    s.view.onEvents([shot(shooter, shell)]); s.step(1 / 120);
+    s.view.onEvents([{ type, id: 50, shell, x, y: 7, z: 100, damage: 20, hp: 80, ...(splash > 0 && { blast: splash }) }]);
+  };
+  const second = (first, then, type) => { // the largest fire and ring of dust there is after the second shell that was not there before it, metres
+    const s = scene({ kindOf: (id) => kinds[id] });
+    land(s, first, 900, type, type ? 101 : 100); s.run(0.1);
+    const n = s.films().length, dust = s.waves().length;
+    land(s, then, 901);
+    let more = 0, ring = 0;
+    s.run(0.2, () => { if (s.films().length > n) more = Math.max(more, ...s.films().filter((f) => f.film !== 'earth').map((f) => f.fire)); ring = Math.max(ring, s.waves().length - dust); });
+    return { more, ring };
+  };
+  const heron = second(1, 2);
+  assert.ok(near(heron.more, fire[2], 0.01) && heron.ring === 1, `a Heron after a Jackal: ${JSON.stringify(heron)}`);
+  assert.ok(near(second(3, 2).more, fire[2], 0.01), 'a Heron after a Viper: the larger of two bursts');
+  for (const [a, b] of [[2, 1], [2, 3], [2, 2], [1, 1], [3, 1]]) assert.deepEqual(second(a, b), { more: 0, ring: 0 }, `${kinds[b]} after ${kinds[a]}`);
+  assert.ok(near(second(1, 1, 'miss').more, fire[1], 0.01), 'the earth that a miss throws up beside the tank is no fire');
 });
 
 test('a fight of units that go up one after another: hardly a soft disc; without the film the particles of old', () => {

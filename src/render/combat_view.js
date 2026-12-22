@@ -23,7 +23,7 @@
 //   - A hit, a miss on land and whatever is destroyed: an explosion from a film (#359: blast_film.js), as large as what it stands for (blast_sizes.js),
 //     that throws out metal bits or clods (combat_fx.js BLASTS hit, burst, wreck, soil, rubble) and, from a heavy unit up, large pieces (blast_debris.js); they
 //     arc back down and are gone where they land. A miss on land throws up earth and hardly any fire, sized by its crater (the 'crater' event that
-//     follows it: a heavy gun's miss throws more); a miss in the water a white column of spray. A shell that strikes where one just burst strikes sparks
+//     follows it: a heavy gun's miss throws more); a miss in the water a white column of spray. A shell that strikes where one as large just burst strikes sparks
 //     only, so that a gun that fires fast does not pile up clouds. Where a unit or a building stood, small flames and dark smoke go on
 //     (blast_fires.js), and then it only smokes (PLUME; #294: no wreck is left).
 //   - Until the film has loaded (setFilm, soon after the first frame) all of these are particles: a fireball of soft discs with a hot core, a glare on the
@@ -113,7 +113,7 @@ const COLORS = {
 };
 const BUILDING_BLAST = 2.5; // without the film, a destroyed building's explosion: the tank's, this much bigger
 const HEART = 0.085; // how high the heart of an explosion stands above its foot, for each metre across its film
-const AGAIN = { reach: 1.6, seconds: 0.35 }; // a shell that strikes this near a burst this young strikes sparks only: a gun that fires fast does not pile up clouds
+const AGAIN = { reach: 1.6, seconds: 0.35 }; // a shell that strikes this near a burst this young, and no smaller than its own, strikes sparks only: a gun that fires fast does not pile up clouds
 const HQ = BLAST_SIZES.hq;
 // An HQ that goes up (hq_climax.js), from the film (blast_film.js). `small`, `big`: how each blast is played; the big one runs slowly, that is what makes it big.
 const CLIMAX = {
@@ -535,11 +535,11 @@ export function createCombatView(stage, level, opts = {}) {
   /** The same with its heart at (x, y, z): a shell on a hull, a rocket in the air. */
   const explodeAt = (size, x, y, z, ground, scale = 1) => explode(size, x, Math.max(ground, y - 2 * HEART * size.fire * scale), z, ground, scale);
   const reachOf = (e) => e.blast ?? splashOf.get(e.shell) ?? 0; // metres the splash of a shell goes that lands (event `e`)
-  /** A shell (event `e`) strikes armour or a wall: a short burst as large as the shell is heavy; only sparks for a bullet, for the edge of a blast that burst elsewhere and for a spot that burns already. */
+  /** A shell (event `e`) strikes armour or a wall: a short burst as large as the shell is heavy; only sparks for a bullet, for the edge of a blast that burst elsewhere and for a spot where one as large burns already. */
   function strike(e, ground) {
-    const name = e.splash ? null : hitSize(firedBy.get(e.shell), reachOf(e), isBuildingId(e.id));
-    if (!name || justBlown(films.pool, e.x, e.z, AGAIN.reach, AGAIN.seconds)) emitBlast(fx, 'sparks', e.x, e.y, e.z, ground, Math.random, e.splash || name ? 1 : 0.6);
-    else explodeAt(BLAST_SIZES[name], e.x, e.y, e.z, ground, name === 'burst' ? burstScale(reachOf(e)) : 1);
+    const name = e.splash ? null : hitSize(firedBy.get(e.shell), reachOf(e), isBuildingId(e.id)), size = BLAST_SIZES[name], scale = name === 'burst' ? burstScale(reachOf(e)) : 1;
+    if (!size || justBlown(films.pool, films.sheet, e.x, e.z, AGAIN.reach, AGAIN.seconds, size.fire * scale)) emitBlast(fx, 'sparks', e.x, e.y, e.z, ground, Math.random, e.splash || name ? 1 : 0.6);
+    else explodeAt(size, e.x, e.y, e.z, ground, scale);
     if (name === 'burst' && bigShells.get(e.shell) === 'breaker') emitBlast(fx, 'rubble', e.x, e.y, e.z, ground, Math.random, BREACH_SCALE); // it breaks chunks and dust out of a wall
   }
   /** A shell in the ground throws up earth, by its crater of `r` metres; one that bursts on armour bursts here too, in the middle of it (a Scorpion's rocket always lands so: it is never aimed at a unit). */
