@@ -231,12 +231,13 @@ async function boot() {
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   if (!made) { // #399: before the trip, so a `found` that comes with the first answers finds the page told
-    const busy = ['versus', 'search', 'result', 'rewards', 'running', 'start', 'name', 'first_look'];
+    const inSearch = () => trip?.phase === 'searching' && router.current?.route === 'search'; // J06: the question may take its place
+    const busy = ['versus', 'result', 'rewards', 'running', 'start', 'name', 'first_look'];
     friends = createFriendsFlow({
       store, link, router, toast, storage, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.'),
       free: {
-        battle: () => html.dataset.scene === 'hangar' && (!trip || trip.phase === 'hangar') && !after?.busy && !store.get().results.length && store.get().battle?.phase !== 'running' && !router.stack.some((r) => busy.includes(r)),
-        dialog: () => !root.classList.contains('has-over'),
+        battle: () => html.dataset.scene === 'hangar' && (!trip || trip.phase === 'hangar' || inSearch()) && !after?.busy && !store.get().results.length && store.get().battle?.phase !== 'running' && !router.stack.some((r) => busy.includes(r)),
+        dialog: () => !root.classList.contains('has-over') || inSearch(),
       },
     });
     friends.front(document.visibilityState !== 'hidden');
@@ -320,11 +321,20 @@ function makeTrip({ root, store, stage, router, toast }) {
   let lost = null; // J08j over J07 (ui/lost_connection.js, the battle's own rules), made when first needed
   const top = () => router.current?.route;
   const ui = {
-    search: () => router.dialog('search'),
+    /** J06. A friend's question (J11c) takes its place while the search goes on; after it J06 is back, unless the search is over or became a battle. */
+    async search() {
+      for (;;) {
+        const out = await friends?.asked;
+        if (out?.state === 'battle' || trip.phase !== 'searching') return new Promise(() => {}); // no Cancel
+        const answer = await router.dialog('search');
+        if (answer !== null || !friends?.asked) return answer;
+      }
+    },
     closeSearch() { fader.classList.remove('is-on'); if (top() === 'search') router.back(); },
     horn: () => playHorn(audio()),
     async fade() { if (!calmNow()) { fader.classList.add('is-on'); await wait(FADE_MS); } }, // J06 and its Cancel stay under it (trip.js)
     async versus(battle) {
+      friends?.hide();
       warmSteel(); // J08j's pictures, while the connection is there
       if (top() === 'search') router.back(); // J06 goes (it answers null: J07 is shown, so that is no Cancel)
       // A step above the hangar, not in its place: back on J07 comes to versus.js back(), which keeps the step, so back does nothing here

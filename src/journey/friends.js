@@ -6,7 +6,9 @@
 //                      player who is there is ever put into a battle by a friend
 //   flow.open(code)    somebody came in through a link. Kept on the device until the server has answered, so a new player first picks a name
 //                      and a look, and a lost connection loses nothing
-//   flow.check()       the question (J11c), when there is one and the page is free: never over a battle, a search, a result or another question
+//   flow.check()       the question (J11c), when there is one and the page is free: never over a battle, a result or another question. It may take
+//                      the place of J06: the search goes on, and app.js brings J06 back when `flow.asked` (what came of the question) is there
+//   flow.hide()        a found battle takes the screen: the question goes unanswered and comes again after it
 //   flow.challenge(friend), answer(friend, yes), remove(friend), renew(), link()      for the screens; each says what came of it
 //
 // A question comes once for every yes of the friend, also over a restart of the app (kept on the device). Put away without an answer it stays in
@@ -37,8 +39,9 @@ export const asking = (friends) => (friends ?? []).filter((f) => f.challenge?.st
 export function createFriendsFlow({ store, link, router, toast, free, onError = () => {}, storage = null, now = () => performance.now(), wall = Date.now, wait = setTimeout }) {
   let shown = true; // the app is on the screen
   let told = null; // what the server knows of that, on this connection
-  const seen = new Map(asked()); // friend -> when (wall clock) the yes was that the question has been put for
+  const seen = new Map(putBefore()); // friend -> when (wall clock) the yes was that the question has been put for
   let card = null; // the friend the question is open for
+  let asked = null; // while the question is open, and its answer on its way: a promise of that answer
   let opening = false;
   let held = []; // news that waits: for the end of a battle, or for the one before it
   let saying = false;
@@ -49,7 +52,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
   const online = () => { const s = store.get(); return s.conn === 'online' && !!s.player; };
   const say = (what, name) => toast(SAY[what](name), { ms: NEWS_MS });
   const stamp = (f) => ({ ...f, at: now(), yes: f.challenge ? wall() - f.challenge.ago * 1000 : 0 });
-  function asked() { try { return Object.entries(JSON.parse(storage?.getItem(ASKED_KEY)) ?? {}); } catch { return []; } }
+  function putBefore() { try { return Object.entries(JSON.parse(storage?.getItem(ASKED_KEY)) ?? {}); } catch { return []; } }
   const remember = () => { try { storage?.setItem(ASKED_KEY, JSON.stringify(Object.fromEntries(seen))); } catch { /* no storage: this visit only */ } };
   const put = (friends) => {
     for (const id of seen.keys()) if (!friends.some((f) => f.id === id && f.challenge?.state === 'ask') && seen.delete(id)) remember(); // answered or over: the next yes is a new one, however soon
@@ -93,18 +96,17 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
       if (!open().some((f) => f.id === card)) { card = null; if (router.current?.route === 'challenge') router.back({ force: true }); }
       return;
     }
-    if (!free.battle() || !free.dialog()) return;
+    if (asked || !free.battle() || !free.dialog()) return;
     const f = open().filter((x) => !(Math.abs((seen.get(x.id) ?? -Infinity) - x.yes) < SAME_MS)).sort((a, b) => b.yes - a.yes)[0]; // the newest first
     if (!f) return;
     seen.set(f.id, f.yes);
     remember();
     card = f.id;
-    router.dialog('challenge', { friend: f }).then((yes) => {
-      if (card !== f.id) return; // closed from here
+    asked = router.dialog('challenge', { friend: f }).then((yes) => {
+      if (card !== f.id) return null; // closed from here
       card = null;
-      if (yes === true || yes === false) api.answer(f, yes);
-      queueMicrotask(check); // the next one
-    });
+      return yes === true || yes === false ? api.answer(f, yes) : null;
+    }).then((out) => { asked = null; queueMicrotask(check); return out; }); // the next one
   }
 
   async function yes(what, friend, args = {}) {
@@ -134,6 +136,14 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
     async remove(friend) { const a = await link.ask('friend.remove', { friend: friend.id }); if (!a.ok) onError(a.error); return a; },
     async renew() { const a = await link.ask('invite.renew'); if (!a.ok) onError(a.error); return a; },
     link: () => link.ask('invite.link'),
+    hide() {
+      if (!card) return;
+      seen.delete(card);
+      remember();
+      card = null;
+      if (router.current?.route === 'challenge') router.back({ force: true });
+    },
+    get asked() { return asked; },
     get pending() { return code; },
     off() { for (const off of offs.splice(0)) off(); },
   };

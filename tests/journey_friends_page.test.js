@@ -234,3 +234,24 @@ test('too many links: said once, and tried again by itself later', async () => {
   await env.pass(RATE_MS);
   assert.deepEqual([env.asked('invite.open').length, env.flow.pending], [2, null]);
 });
+
+test('a question over a search: what came of it is there to wait for; a battle found meanwhile puts it off', async () => {
+  const env = rig();
+  await env.welcome();
+  await env.push(friend({ challenge: ask() }));
+  const { asked } = env.flow;
+  env.dialogs[0].answer(true);
+  assert.equal((await asked).state, 'battle');
+  assert.equal(env.flow.asked, null);
+  const late = rig();
+  await late.welcome();
+  await late.push(friend({ challenge: ask() }));
+  late.router.back = () => late.dialogs.at(-1).answer(null);
+  late.flow.hide();
+  late.battleFree = false;
+  await settle();
+  assert.deepEqual([late.dialogs.length, late.asked('challenge.answer').length], [1, 0]);
+  late.battleFree = true;
+  late.flow.check();
+  assert.equal(late.dialogs.length, 2, 'again after the battle');
+});
