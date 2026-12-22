@@ -116,7 +116,7 @@ const BUILDING_BLAST = 2.5; // a destroyed building's explosion: the tank's, thi
 // An HQ that goes up (hq_climax.js), from the film (blast_film.js). `small`, `big`: how each blast is played; the big one runs slowly, that is what makes it big.
 const CLIMAX = {
   small: { rate: 1.05, life: 2.1, rise: 0.6 },
-  big: { rate: 0.62, life: 5.2, fade: 2.6, grow: 1.2, rise: 0.9, over: true },
+  big: { rate: 0.62, life: 4.6, fade: 2.4, grow: 1.2, rise: 0.9, over: true }, // gone in time for the burning ruin to be seen before the picture of the result
   hush: 0.25, // seconds in which the big one takes in the small ones that still burn
   wave: 1.85, waveLife: 1.5, // how far across its ring of dust runs, times the film's size, and for how long
   oldSize: 14, // without the film: the tank's blast of old, 1 for this size
