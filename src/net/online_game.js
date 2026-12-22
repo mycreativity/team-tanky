@@ -84,7 +84,7 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
-import { pickDroneTap } from '../ui/drone_button.js';
+import { createDroneTally } from '../ui/strike_buttons.js';
 import { droneRefusal, launchRefusal, loadRefusal } from '../ui/help.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
@@ -98,7 +98,7 @@ import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { RULES } from '../sim/rules.js';
 import { told } from '../sim/aftermath.js';
 import { fallAfter } from '../ui/battle_end.js';
-import { KINDS } from '../sim/kinds.js';
+import { KINDS, hasDrones } from '../sim/kinds.js';
 import { createRulesSync, RULES_DEFAULTS } from './rules_sync.js';
 import { connectGame, defaultStorage } from './client.js';
 import { gameSocketUrl, isApp } from '../platform/app.js';
@@ -218,6 +218,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let result = null;
   let units = [];
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
+  const droneTally = createDroneTally(); // the [Drone] button's state (#378), reused every frame
   let tracks = view.log;
   let hud = null; // the match HUD (main.js sets play.hud)
   let settleUntil = 0;
@@ -423,7 +424,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
-      if (msg.drone) { cues?.fire('refused'); flash(droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
+      if (msg.drone) { cues?.fire('refused'); play.strikes?.say('drone', droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
       if (msg.launch || msg.load) { cues?.fire('refused'); flash(msg.launch ? launchRefusal(msg.reason) : loadRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
@@ -743,7 +744,10 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
       drones.update(f.drones ?? [], nowS());
-      if (play.droneButton) { let ready = 0; if (!f.result && seated()) for (const u of units) if (u.side === side && u.drones) ready += u.drones; play.droneButton.update(ready); }
+      if (play.strikes) { // [Drone] (#378): what the server says of each own Kestrel (its route's `drones` and `make`)
+        if (!f.result && seated()) for (const u of units) if (u.side === side && u.hp > 0 && hasDrones(u.kind)) droneTally.add(u.drones ?? u.aboard, u.make ?? RULES.uav.makeTime);
+        if (play.strikes.update('drone', droneTally.done())) play.barChanged = true;
+      }
       combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         const news = told(events); // without what happened after the result (#355)
@@ -794,6 +798,8 @@ export function createOnline(level, stage, terrain, models, wear, {
         const p = tanks.centreOf(u.id);
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
+      // An armed strike button takes the tap (#378), as in the sandbox: before an own building is selected.
+      if (!result && this.strikes?.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), ground })) return;
       // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
       const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin
@@ -805,12 +811,6 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       selStructure = null;
-      if (this.droneButton?.armed && !result) { // [Drone], then a tap: a strike on an enemy, else a watch at the ground (issue #263)
-        const pick = pickDroneTap(x, y, all, side, (u) => screen.get(u.id), ground);
-        this.droneButton.disarm();
-        if (pick) this.drone(pick);
-        return;
-      }
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
       if (!r) return;

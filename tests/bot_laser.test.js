@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { createMatch as make, stepMatch as step, drainEvents as drain } from '../src/sim/match.js';
