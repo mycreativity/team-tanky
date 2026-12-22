@@ -82,7 +82,6 @@ ROAD_WIDTH, FORD_ROAD_WIDTH = 4.2, 3.4
 MAIN = [(105, 214), (105, 198), (104.5, 184), (99, 171), (91, 159), (90, 147), (96, 135.5), (105, 126)]
 WEST = [(105, 189), (92, 180.5), (77, 168.5), (66, 155), (58, 139.5), (55, 119)]
 EAST = [(105, 189), (119, 180.5), (135, 171), (147, 158.5), (152.5, 146), (155, 133)]
-EDGES = 5  # grass lips along the roads: each is some 170 triangles, in view or not
 
 # -- the village: the south bank's half, its half-turned twin on the north bank. Four houses round an open square that the main
 # -- road runs through, 12 to 14 m from wall to wall: room for a fight of three or four tanks between them --
@@ -347,10 +346,10 @@ class World:
         road = np.zeros_like(g)
         road[..., 3] = 1.0
         level.ground[...] = g + (self.silt * (1.0 - tread) + road * tread - g) * self.in_bed[..., None]
-        # The kit's path edges have a green lip: only on the grass, and only the ones the opening view shows.
-        lips = [d for d in level.decals if self.across[node(d["x"], d["z"])] > self.bank[node(d["x"], d["z"])] + FORD_HALF]
-        level.decals = sorted(lips, key=lambda d: abs(d["z"] - 172.0) + 0.3 * abs(d["x"] - CENTRE[0]))[:EDGES]
-        for (x0, z0), (x1, z1) in BORDERS:  # and one along each plot's border
+        # The kit's grass lips: along the plots' borders on the south bank, but for the first, which lies in a house's shadow. None along the
+        # roads: each is some 170 triangles.
+        level.decals = []
+        for (x0, z0), (x1, z1) in BORDERS[1:]:
             long = math.hypot(x1 - x0, z1 - z0)
             lf._decal(level, lf.PATH_EDGES[len(level.decals) % 2], (x0 + x1) / 2.0, (z0 + z1) / 2.0, lf.rot_up((z1 - z0) / long, (x0 - x1) / long), min(long, 10.0), 1.4)
 
