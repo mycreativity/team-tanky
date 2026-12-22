@@ -87,7 +87,7 @@ import { pickDroneTap } from '../ui/drone_button.js';
 import { droneRefusal } from '../ui/help.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
-import { enemyInView, groundEvent } from '../ui/hints.js';
+import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
 import { createSeatView, openingFocus } from '../render/view_yaw.js';
 import { sampleHeight } from '../world/level.js';
@@ -801,6 +801,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (r.attack) {
         if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) {
           cues?.fire('attack'); hints?.event('attack');
+          const aim = all.find((u) => u.id === r.attack.target), line = aim && tooCloseText(r.attack.ids, aim, all); // #346: a Viper, Beetle or Heron ordered at a target inside its minimum range
+          if (line) hints?.event('tooClose', line);
           const b = foes.find((k) => k.id === r.attack.target);
           if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
         }

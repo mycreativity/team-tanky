@@ -25,7 +25,7 @@ COPY assets/ assets/
 COPY levels/ levels/
 # The Android app (#119): downloads/team-tanky.apk and app.json, served at /downloads/
 COPY downloads/ downloads/
-# The bot's macro model (story 12): the server's bot reads ai/rts_bot.onnx at start, the sandbox fetches it.
+# The bot's retired macro model (story 12): nothing reads it at run time since #298 (the bot plays by hand-written rules); the server still serves the file.
 COPY ai/ ai/
 # (.dockerignore lets only ai/rts_bot.onnx and ai/ai_schema.json into the context)
 
