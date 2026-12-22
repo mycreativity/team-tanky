@@ -32,7 +32,8 @@ const BOUNCE = 0.2, ENV = [0.13, 0.142, 0.156];
 /** The day comes in as far as the roller door is open (0..1): on the units, and a little on the walls' light round them. */
 export function setDoor(light, open) {
   light.uL_door.value.copy(LIGHTS.door.L).multiplyScalar(open);
-  light.uEnv.value.set(...ENV).multiplyScalar(1 + 0.35 * open);
+  for (const [name, more] of [['fill', 0.4], ['hall', 0.25], ['side', 0.3]]) light[`uL_${name}`].value.copy(LIGHTS[name].L).multiplyScalar(1 + more * (1 - open)); // shut, the eye opens up to the lamps: no unit in the dark
+  light.uEnv.value.set(...ENV).multiplyScalar(1.15 + 0.2 * open);
 }
 /** The hall's air over the units (the render script's day haze) and the share of it. */
 export const HAZE = { colour: [0.62, 0.66, 0.70], k: 0.02 };

@@ -50,7 +50,7 @@ function boxModel(kind) {
 function stageWith(opts = {}) {
   const asked = [];
   const load = async (kind, lod) => { asked.push(`${kind}/${lod}`); return lod === 1 ? boxModel(kind) : null; };
-  const stage = createStage({ root: new El('div'), renderer, load, shape: async () => null, ...opts });
+  const stage = createStage({ root: new El('div'), renderer, load, shape: async () => null, hall: async () => { throw new Error('no hall in this test'); }, ...opts });
   return { stage, asked };
 }
 const atRest = (stage) => stage.debug.pose.every((v) => Math.abs(v) < 1e-9);
@@ -215,5 +215,100 @@ test('cards: one a frame, kept for the same look, none while the battle has the 
   stage.cards([C], look, (kind) => got.push(kind))();
   await run(100);
   assert.deepEqual(got, [], 'stopped');
+  stage.dispose();
+});
+
+// ---- the camera, the empty hall and the roller door (#407, #408)
+
+/** An element that keeps its listeners, for turnable(). */
+function surface() {
+  const on = {};
+  return { style: {}, contains: () => true, setPointerCapture() {}, addEventListener(t, fn) { on[t] = fn; }, removeEventListener(t) { delete on[t]; }, on,
+    fire(type, id, x, y, more = {}) { on[type]({ pointerId: id, clientX: x, clientY: y, timeStamp: clock, target: null, preventDefault() {}, ...more }); } };
+}
+
+test('a drag takes the camera round and up while the hall empties: the empty hall and the frame still arrive (#408)', async () => {
+  const { stage } = stageWith();
+  await stage.show(A);
+  await run(100);
+  const el = surface(), off = stage.turnable(el);
+  stage.frame('unit');
+  await run(200);
+  const before = stage.debug.view;
+  el.fire('pointerdown', 1, 300, 200);
+  el.fire('pointermove', 1, 200, 240);
+  assert.ok(stage.debug.view.az > before.az + 20 && stage.debug.view.el > before.el, 'left: round to the right; down: up');
+  await run(200); // the finger rests: no run-out
+  el.fire('pointerup', 1, 200, 240);
+  await run(900);
+  assert.equal(stage.debug.hall.state.gear.value, 0, 'the equipment is gone, not half faded');
+  assert.deepEqual(stage.debug.view.at, stage.debug.home.at, 'the unit stands where the frame has it');
+  assert.ok(Math.abs(stage.debug.view.az - (stage.debug.home.az + 32)) < 1);
+  stage.home();
+  await run(900);
+  assert.ok(Math.abs(stage.debug.view.az - stage.debug.home.az) < 1e-6);
+  off();
+  assert.deepEqual(Object.keys(el.on), [], 'nothing left behind');
+  stage.dispose();
+});
+
+test('two fingers come closer on the unit page, not in the hub', async () => {
+  const { stage } = stageWith();
+  await stage.show(A);
+  const el = surface(), off = stage.turnable(el);
+  const pinch = () => { el.fire('pointerdown', 1, 300, 200); el.fire('pointerdown', 2, 400, 200); el.fire('pointermove', 2, 500, 200); el.fire('pointerup', 1, 300, 200); el.fire('pointerup', 2, 500, 200); };
+  const hub = stage.debug.view.dist;
+  pinch();
+  assert.equal(stage.debug.view.dist, hub);
+  stage.frame('unit', { now: true });
+  const far = stage.debug.view.dist;
+  pinch();
+  assert.ok(stage.debug.view.dist < far * 0.8, `${stage.debug.view.dist} of ${far}`);
+  off();
+  stage.dispose();
+});
+
+test('the full screen strolls round by itself until a finger takes it; elsewhere nothing is drawn at rest', async () => {
+  const { stage } = stageWith();
+  await stage.show(A);
+  stage.frame('unit', { now: true });
+  await run(4000); // the flag settles
+  const still = stage.debug.frames;
+  await run(1000);
+  assert.equal(stage.debug.frames, still, 'at rest: no frames');
+  stage.frame('full');
+  await run(1500);
+  const az = stage.debug.view.az;
+  await run(5000);
+  assert.ok(stage.debug.view.az > az + 5, 'it goes round');
+  media.matches = true; for (const fn of media.listeners) fn();
+  await run(100);
+  const calm = stage.debug.view.az;
+  await run(3000);
+  assert.equal(stage.debug.view.az, calm, 'not with reduced motion');
+  media.matches = false; for (const fn of media.listeners) fn();
+  stage.dispose();
+});
+
+test('the roller door: down and up in its time, told to who listens; a drive-in opens a shut one first', async () => {
+  const { stage } = stageWith();
+  await stage.show(A);
+  const said = [];
+  stage.on('door', (open) => said.push(open));
+  stage.door(true, { now: true });
+  stage.door(false);
+  await run(1000);
+  assert.ok(stage.debug.door > 0 && stage.debug.door < 1, 'on its way');
+  await run(1200);
+  assert.equal(stage.debug.door, 0);
+  const drive = stage.show(B, { by: 'drive' });
+  await run(500);
+  assert.ok(stage.doorOpen && stage.debug.door > 0);
+  assert.equal(stage.debug.move?.by, 'drive');
+  await run(4000);
+  assert.equal(await drive, 'done');
+  assert.equal(stage.kind, B);
+  assert.equal(stage.debug.door, 1);
+  assert.deepEqual(said, [true, false, true]);
   stage.dispose();
 });

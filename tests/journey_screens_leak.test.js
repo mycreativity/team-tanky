@@ -112,6 +112,28 @@ test('the hangar updates in place: a change of parts or the connection keeps the
   assert.equal(screen.el.querySelector('.hangar-battle').children[0].querySelector('.plate')?.classList.contains('is-off') ?? true, true);
 });
 
+test('the unit page: the full screen takes every button away, a tap or Back brings them again (#408)', () => {
+  const r = rig('J04e');
+  const frames = [];
+  const { stage } = r.ctx;
+  r.ctx.stage = new Proxy(stage, { get: (t, k) => (k === 'frame' ? (name) => frames.push(name) : t[k]) });
+  const screen = unit.create(r.ctx);
+  doc.body.append(screen.el);
+  screen.mount(r.ctx.params);
+  const buttons = find(screen.el, 'un-back').children.filter((x) => x.tag === 'button');
+  assert.deepEqual(buttons.map((b) => b['aria-label'] ?? b.getAttribute?.('aria-label')), ['Back', 'Full screen', 'Roller door']);
+  assert.equal(screen.back(), false, 'Back is the page\'s own way out');
+  buttons[1].click();
+  assert.ok(screen.el.classList.contains('is-full'));
+  assert.equal(screen.frame(), 'full');
+  assert.equal(screen.back(), true, 'Back ends the full screen first');
+  assert.ok(!screen.el.classList.contains('is-full'));
+  assert.equal(screen.back(), false);
+  assert.deepEqual(frames, ['full', 'unit']);
+  screen.unmount();
+  screen.el.remove();
+});
+
 test('the unit page: a purchase still on its way when the player goes back draws, sounds and counts nothing', async () => {
   const r = rig('J04e');
   let frames = 0, toasts = 0, release;

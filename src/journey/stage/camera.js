@@ -24,7 +24,7 @@ export const PANEL = 304; // px at the right that the side panel takes (unit.css
 export const FRAMES = {
   hub: HUB, dim: HUB, look: CLOSE, first: CLOSE,
   unit: { az: -38, el: 7, dist: 10, ty: 1.25, tan: 0.36, at: [0.32, 0.5], fit: true, beside: true },
-  full: { az: -38, el: 7, dist: 10, ty: 1.25, tan: 0.37, at: [0.5, 0.53], fit: true },
+  full: { az: -38, el: 7, dist: 10, ty: 1.25, tan: 0.4, at: [0.5, 0.53], fit: true },
 };
 /** What a finger may do in a frame: how far round (degrees either side of the first view; null: all the way), the highest view, the zoom. */
 export const REACH = {

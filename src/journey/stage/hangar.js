@@ -42,6 +42,7 @@ const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
 const TABLE_HALL = { x: HALL.x, y: HALL.y + 1.5, z: HALL.z, w: 7, d: 10 }; // the lamps over the lift, and the floods beside it
+const HALL_WAIT = 3000; // ms a drive-in waits for a hall that is slow to load, at the most
 const DOOR_FIRST = 850; // ms the roller door has before a unit drives in under it
 const DOOR_KEY = 'tanky.door'; // '0': the player shut the roller door
 const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
@@ -93,7 +94,7 @@ function wear(look, { sticker, camo }) {
 }
 
 /** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). */
-export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf, hall: hallFile = null }) {
+export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf, hall: hallFile = null, fine = true }) {
   if (!renderer) throw new Error('hangar: no renderer');
   // reduced motion: forced (&reduced=1) or the system's setting, followed when it changes
   const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -122,7 +123,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const parkedFade = { value: 1 };
   let parkedAt = -1, parkedFrom = 1;
   const occ = { texture: tableShadow.texture, rect: tableShadow.rect, parked: parkedShadow.texture, parkedRect: parkedShadow.rect, parkedK: parkedFade };
-  const hall = createHall({ light, occ, load: hallFile, onChange: () => { renderer.compile?.(scene, camera); wake(); } });
+  const hall = createHall({ light, occ, load: hallFile, fine, onChange: () => { renderer.compile?.(scene, camera); wake(); } });
   scene.add(hall.root);
   const flag = createFlag({ light });
   scene.add(flag.group);
@@ -520,7 +521,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // The drive-in (J03d): from the door down the middle lane, braking onto the turntable; the buttons work all the time.
   async function startDrive(w) {
-    const [model] = await Promise.all([modelFor(w.kind, w.lod0), hall.ready]); // it drives into a hall, not into a gap
+    const [model] = await Promise.all([modelFor(w.kind, w.lod0), Promise.race([hall.ready, new Promise((ok) => setTimeout(ok, HALL_WAIT))])]); // it drives into a hall, not into a gap
     if (wanted !== w) return;
     clearTable();
     if (!model) { missing(w); return; }

@@ -2,7 +2,7 @@
 // group has its paint (<group>_albedo) and two light maps, `base` (skylights, windows, lamps, floods) and `door` (the day through the
 // open roller door), added by how far the door is open. Nine draw calls with everything on.
 //
-//   const hall = createHall({light, occ, onChange})
+//   const hall = createHall({light, occ, onChange, fine})      fine: the pictures at full size (the laptop), else at most 1024 px
 //   hall.root, hall.ready (Promise), hall.set({door, lift, gear, time})      door 0..1 open; lift: m the platform is down; gear 0..1: the hub's equipment
 //   hall.release()     the GPU gives back its share for a battle; the next frame uploads it again
 //
@@ -134,7 +134,15 @@ function halos(state) {
 
 const fetchImage = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error(src)); i.src = src; });
 
-export function createHall({ light, occ, onChange = () => {}, load = null }) {
+/** A picture no larger than `most` px a side (phones: a quarter of the memory of the two big ones, no difference on a small screen). */
+async function sized(src, most) {
+  const image = await fetchImage(src);
+  if (Math.max(image.width, image.height) <= most || typeof createImageBitmap !== 'function') return image;
+  const k = most / Math.max(image.width, image.height);
+  return createImageBitmap(image, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k), resizeQuality: 'high' });
+}
+
+export function createHall({ light, occ, onChange = () => {}, load = null, fine = true }) {
   const root = new THREE.Group();
   const state = { door: { value: 0 }, gear: { value: 1 }, exposure: { value: 1 }, height: { value: 390 }, pulse: { value: 0 } };
   const textures = [], parts = {};
@@ -147,7 +155,7 @@ export function createHall({ light, occ, onChange = () => {}, load = null }) {
     textures.push(t);
     return { value: t, name };
   };
-  const picture = async (u) => { u.value.image = await fetchImage(`${DIR}${u.name}.webp`); u.value.needsUpdate = true; };
+  const picture = async (u) => { u.value.image = await sized(`${DIR}${u.name}.webp`, fine ? 2048 : 1024); u.value.needsUpdate = true; };
 
   const read = load ?? (() => new GLTFLoader().loadAsync(`${DIR}hall.glb`));
   const ready = (async () => {
