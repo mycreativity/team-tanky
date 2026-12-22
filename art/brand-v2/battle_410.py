@@ -12,7 +12,7 @@
 #   --file F.figcraft   edit another copy      --out DIR   write the pictures and prototype.html there instead
 #   --no-prototype      pictures only (faster, for a try)
 # The backgrounds are pictures of the game on Dry River (22 December 2026, 844 x 390 at 2x): two pages in a real battle on a real server, img/bg-battle-*.jpg
-# and img/battle-says-*.jpg. Rings, health bars, unit symbols and the mark NO POWER are part of those pictures.
+# and img/battle-says-*.jpg, with the explosions of #359. Rings, health bars, unit symbols and the mark NO POWER are part of those pictures.
 import argparse, base64, io, json, os, re, subprocess, sys, tempfile
 
 from PIL import Image
@@ -402,7 +402,7 @@ NOTES = {
     E: "J08e · The middle of a battle. Drag a box or use the box control (top left) to select, tap the ground to drive, tap an enemy to attack. Yellow rings = selected; bars = health, only over a damaged unit; blue is yours. The corner at the bottom right says who is selected (J08aa): the numbers on their plates, or the name, number and rank of one unit. Only a Scorpion and a Mantis have a button there: Deploy. Nothing is repaired. Seen from 100 m wide and more (the battle starts at 130 m) every unit has a small symbol of its kind just above it, in its side's colour (#260, #364; fading in from 80 m); on by default. Battle log (#342): 12 px on a dark corner, at most five lines, so it never climbs over your own units; each stays 12 seconds; it can be turned off in the settings.",
     F: "J08f · An attack outside your view: the alert shows 4 seconds, with a sound and a short vibration. Tap it and the camera goes there. At most one alert every 10 seconds per building. The same alert serves every building ('Your Badger is under attack').",
     G: "J08g · More power used than made: the building that was finished last stops first. The plate top right turns red, over that building stands NO POWER, it builds nothing and a turret does not fire. Selected, its line says how much is missing ('No power: 3 needed, 2 made'). The hint names the way out: build a Plant. A Plant that falls does the same. There are no cables (#294).",
-    AA: "J08aa · What the battle says in words, besides the screens: bottom right who is selected and what it can do, the hints of the Host, and the lines under the clock. Pictures of the game of 22 December 2026. It replaces the page HUD states, which showed the rules of the island.",
+    AA: "J08aa · What the battle says in words, besides the screens: bottom right who is selected and what it can do, the hints of the Host, and the lines under the clock. Pictures of the game of 22 December 2026, with the new explosions (#359). It replaces the page HUD states, which showed the rules of the island.",
 }
 for i, s in NOTES.items(): note(i, s)
 for k in kids(page):  # the minutes, wherever a screen or its note still says 15
