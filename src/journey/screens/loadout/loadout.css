@@ -23,7 +23,8 @@
 .is-narrow :is(.tile-name, .tile-line) { letter-spacing: 0; }
 .is-narrow .lo-places .tile-name { letter-spacing: -0.02em; } /* 'Scorpion' in a narrow place, clear of its cut corners */
 .is-tight .lo-range { font-size: 12px; }
-.is-narrow .lo-side { padding-top: 6px; } /* J04c's sentence takes two lines there: air above the buttons */
+.is-narrow .lo-side { padding: 4px 0 4px 8px; } /* at 667 px J04c's sentence takes two lines: air above the buttons */
+.is-narrow .lo-places .place .tile-body { --cut: 5px; } /* smaller cut corners, so they do not take the ends off 'Scorpion' */
 .lo-scroll { position: absolute; left: 0; right: 0; top: 22px; bottom: 1px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; align-content: start; mask-image: linear-gradient(transparent 4px, black 4px); } /* the heads stay clean: rows are cut at the tiles' start, the (i)'s touch area still reaches 4 px higher */
 .lo-scroll::-webkit-scrollbar { display: none; }
 .lo-list { display: grid; grid-template-columns: repeat(3, max-content); gap: 5px calc(6px * var(--lo-tile, 1)); justify-content: start; align-content: start; padding: 4px 0 8px 6px; }
