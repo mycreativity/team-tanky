@@ -1,4 +1,5 @@
 import './helpers/old_opening.js';
+import { AFTERMATH, stepAftermath } from '../src/sim/aftermath.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -19,14 +20,16 @@ function runWhileBusy(match, still, seconds) {
   return match.time;
 }
 
-test('a duel steps with nobody driving, all the way to its result, and then stops', () => {
+test('a duel steps with nobody driving, all the way to its result and the seconds the battle plays on, and then stops', () => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const still = stillAt(m);
   // Nobody moves for far longer than the sandbox's safety net: the clock still runs.
   assert.equal(runWhileBusy(m, still, STILL_SLEEP * 3) >= STILL_SLEEP * 3 - SIM_DT, true, 'the duel clock runs');
   assert.equal(keepStepping(m, still), true);
-  m.result = { winner: 0, reason: 'eliminated' }; // the deciding step
-  assert.equal(keepStepping(m, still), false, 'no stepping after the result');
+  m.result = { winner: 0, reason: 'damage' }; // the deciding step
+  let after = 0;
+  while (keepStepping(m, still) && after < 60) { stepAftermath(m); after += SIM_DT; } // #355
+  assert.ok(Math.abs(after - AFTERMATH.seconds) < 2 * SIM_DT, `it stops ${AFTERMATH.seconds} s after the result: ${after}`);
 });
 
 test('a sandbox match steps while a tank drives, and sleeps when everything is still', () => {

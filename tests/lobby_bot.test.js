@@ -456,8 +456,8 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   env.lobby.message(a, { type: 'playBot', level: 'fixture' });
   env.lobby.match.stats[0].boughtBy.light = 2;
   env.lobby.match.stats[0].spent = 200;
+  killHq(env.lobby.match, 1); // before the result: after it no HQ takes damage any more (#355)
   env.lobby.match.result = { winner: 0, reason: 'base' };
-  killHq(env.lobby.match, 1);
   env.lobby.step();
   assert.equal(env.games.length, 1);
   const g = env.games[0];

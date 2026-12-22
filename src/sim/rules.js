@@ -151,6 +151,16 @@ export const RULES = {
   // Medium armour: against AP's 0.4 on light armour it would beat Jackals at equal money. Not used by a beam: shellSpeed, crater, the splash, accuracy, moveFire and salvo numbers.
   // It burns down an enemy drone within `droneReach` m by itself, after `droneTime` s of beam (laser.js droneInReach): 1.1 s, so one Gecko stops single drones and a volley of four gets through, and two stop the volley (tools/balance.mjs DRONE_CASES).
   laser: { hp: 60, speedFactor: 1.1, range: 30, droneReach: 30, droneTime: 1.1, damage: 16, beamStart: 4, rampTime: 4, tick: 0.25, heatTime: 8, reload: 4, shellSpeed: 100, bodyRadius: 2.1, turretRate: 3, muzzleForward: 0.93, muzzleHeight: 1.36, crater: 0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 1, accuracyFalloff: 0, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 1, stealth: 1 },
+  // The Condor (issue #375; src/sim/bomber.js; wiki Spec-2026-12-22-condor-design): a truck with one large winged drone, unarmed itself (range, damage, reload 0).
+  // Standing, its rail comes up by itself in `openTime` s; an order to drive lowers it first in `foldTime` s. The drone flies once, to a place `reachMin` to
+  // `reachMax` m away, over a route of at most `routeMax` m (straight, or with one bend), at `flySpeed` m/s over the ground and `flyHeight` m up; it dives over the last
+  // `diveRun` m. It explodes with `bombDamage` at the centre (x the damage table's `bomb` row), falling in a straight line to nothing `blastRadius` m from a unit's edge,
+  // on friend (`splashFriendly`) and foe; the HQ takes `hqDamage` however near. Single pines within `treeRadius` m fall. It takes `hits` hits to bring it down (a Hare's burst and `laser.droneTime` s of
+  // beam count 1, a Mantis rocket `mantisHits`); then it falls on for `fallTime` s and explodes there. The enemy is shown it where it sees the ground under it and in its last `warnTime` s, but
+  // never by that warning in its first `hideRun` m. A new drone costs `droneCost`, loaded in `loadTime` s while the truck stands within `loadReach` m of its own HQ.
+  bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 4.4, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 5.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
+    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 10, loadReach: 20, reachMin: 40, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 3.5, diveRun: 24,
+    hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -179,6 +189,7 @@ export const RULES = {
     // armour take less, so at equal money it wins at most half of its fights against any kind (its spec) and no longer beats Beetles 93-100 %.
     howitzer: { light: 0.5, medium: 1, heavy: 1.0, building: 1.5 },
     laser: { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
+    bomb: { light: 1, medium: 1, heavy: 1, building: 1.5 }, // the Condor's drone (#375); the HQ takes RULES.bomber.hqDamage instead
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },
@@ -243,16 +254,18 @@ export const RULES = {
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 300000, // money per side at the start (issue #297: 300K)
   // #170: the Bison 220K (was 250K), a little over two Jackals.
-  cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 250000, dragonfly: 300000,
+  cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 150000, dragonfly: 300000, // the Mantis: 150K since #379 (was 250K): less than the drone or the rocket truck it stops
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
     laser: 60000, // the Gecko (#349)
+    bomber: 200000, // the Condor (#375), one drone aboard; a new drone: bomber.droneCost
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 15, // live tanks plus queued units a side may have at most
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 5, heavy: 9, buggy: 3, mortar: 4, lynx: 5, artillery: 12, howitzer: 8, breaker: 13, airdefence: 9, dragonfly: 9, atgm: 5, // issue #297: 0.6 times the old times, whole seconds
     uav: 8, // the Kestrel (#263)
     laser: 3, // the Gecko (#349)
+    bomber: 8, // the Condor (#375)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   doorTime: 1, // seconds the garage door takes to open, and to close
@@ -262,6 +275,7 @@ export const RULES = {
     atgm: 50, // the Viper (#262)
     uav: 40, // the Kestrel (#263)
     laser: 50, // the Gecko (#349)
+    bomber: 40, // the Condor (#375); its drone sees nothing
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,

@@ -42,7 +42,7 @@
 //     above WET_MUD; nothing lowers it in this step.
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
 //     TURN_STAMP rad. The log has no maximum and never expires. A stamp is STAMP_FLOATS
-//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (kinds.js code, bits 0-3)
+//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (kinds.js code, bits 0-3, its fifth bit in 64: stampFlags, stampCode)
 //     plus STAMP_PIVOT (16) when it was made turning on the spot, plus STAMP_SIDE1 (32) when a side-1 tank made it (issue #167:
 //     the fog memory tests an enemy stamp at its kind's stealth; protocol.js strips the bit, it never goes on the wire). The view
 //     draws the tracks from it alone (src/render/wear_stamp.js), so it needs the kind (track gauge) and the pivot.
@@ -134,7 +134,11 @@ const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
 const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
 export const STAMP_FLOATS = 5; // x, z, heading, wet, flags (see the header)
-export const KIND_CODE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.code])); // a stamp's flags & 15
+export const KIND_CODE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.code])); // stampCode of a stamp's flags
+/** The bits of a stamp's flags that hold kind code `code` (0..31): bits 0-3, and the fifth bit in 64 (#375: 16 and 32 were taken). */
+export const stampFlags = (code) => (code & 15) | ((code & 16) << 2);
+/** The kind code in a stamp's `flags`, whatever else they hold (stampFlags' inverse; the same as before for a code up to 15). */
+export const stampCode = (flags) => (flags & 15) | ((flags & 64) >> 2);
 export const STAMP_PIVOT = 16; // a stamp's flags bit: made turning on the spot
 export const STAMP_SIDE1 = 32; // a stamp's flags bit: made by a side-1 tank (#167; the fog memory only, stripped from the wire)
 
@@ -829,13 +833,13 @@ function leaveTracks(nav, tank, tracks, moved, turn) {
       // The stamp lies where the tank passed the spacing mark, `back` metres behind it.
       const back = tank.reverse ? -tank.odometer : tank.odometer;
       const x = tank.x - Math.cos(tank.heading) * back, z = tank.z - Math.sin(tank.heading) * back;
-      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + (tank.side === 1 ? STAMP_SIDE1 : 0));
+      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, stampFlags(KIND_CODE[tank.kind] ?? 0) + (tank.side === 1 ? STAMP_SIDE1 : 0));
     }
   } else if (turn !== 0) {
     tank.turnOdometer += Math.abs(turn);
     while (tank.turnOdometer >= TURN_STAMP) {
       tank.turnOdometer -= TURN_STAMP;
-      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + STAMP_PIVOT + (tank.side === 1 ? STAMP_SIDE1 : 0));
+      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0, stampFlags(KIND_CODE[tank.kind] ?? 0) + STAMP_PIVOT + (tank.side === 1 ? STAMP_SIDE1 : 0));
     }
   }
 }

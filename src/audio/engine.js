@@ -9,7 +9,10 @@
 //   audio.load()                    fetch the manifest and the files in the background (call once the
 //                                   level is on screen; again is a no-op). Decoded once the context exists.
 //   audio.play(name, {x, z}, scale?) a sound in the world, placed for the camera (setListener);
-//                                   scale {gain, rate} (optional) multiplies its level and playback rate
+//                                   scale {gain, rate} (optional) multiplies its level and playback rate,
+//                                   scale.variant >= 0 takes that file (modulo their number) instead of a random one;
+//                                   a number as scale is the gain alone.
+//                                   A sound with priority in the manifest (hq_blast) is never refused or evicted.
 //   audio.play(name)                an interface sound, unplaced (src/audio/cues.js is the usual caller)
 //                                   -> true when it started; a sound not loaded yet, a context not
 //                                   running (no tap yet, page hidden), the repeat guard or a full
@@ -24,13 +27,15 @@
 //                                   exist; stop() before that cancels it. Loops are outside the voice budget:
 //                                   reserveVoices(n) holds n of the one-shot slots for the engines instead.
 //   audio.fadePhrases(seconds)      the interface sounds longer than 1 s (the end phrases) fade out; shorter ones
-//                                   (clicks) play on. A quick [Rematch] uses it, so a phrase is never cut.
+//                                   (clicks) play on. A quick [Rematch] uses it, so a phrase is never cut. It also opens
+//                                   the effects bus again after a result: a new match or a move is coming.
 //   audio.graph()                   {ctx, bus(name)} while the context runs, else null: the hangar's own sounds (#272)
 //   audio.reserveVoices(n)          the engines in use: one-shots then get the budget less n
-//   audio.fadeEffects(on, seconds)  the effects bus (combat, engines) fades out or back; the ambience bus is
-//                                   not touched. onEvents does it itself: an 'ended' event fades the effects
-//                                   over 3 s (the end screen: ambience goes on, combat fades), and unlock()
-//                                   (the tap on [Rematch]) or the first shot after 5 s brings them back.
+//   audio.fadeEffects(on, seconds, after?) the effects bus (combat, engines) fades out or back, `after` seconds from
+//                                   now; the ambience bus is not touched. onEvents does it itself: after an 'ended'
+//                                   event the bus stays open END_HOLD_S (the HQ goes up, #355) and then fades over
+//                                   END_FADE_S. fadePhrases() ([Rematch], a move) brings it back at once; unlock()
+//                                   or a shot does once the battle is over (a tap on the map during it does not).
 //   audio.setListener(x, z, width, yaw?)  the camera's focus, view width and yaw (camera_rig.js), every frame
 //   audio.onEvents(events, kindOf)  the match events, the same lists the combat view gets; kindOf(id)
 //                                   is a shooter's kind ('light' / 'heavy'). mix.js eventSound maps
@@ -61,6 +66,9 @@ const MANIFEST_URL = 'assets/audio/manifest.json';
 const BACK_QUIET_MS = 600; // after the page shows again, match events are not heard this long (online_view.js hands out the last 0.5 s)
 const LIGHT = () => 'light'; // onEvents without a kind lookup
 const RAMP = 0.03; // seconds: level changes, a loop's start and stop, a voice that gives way
+export const END_HOLD_S = 6; // after the result the effects bus stays open this long: the HQ goes up (#355)
+export const END_FADE_S = 3; // and then fades out in this long
+const END_REOPEN_MS = (END_HOLD_S + END_FADE_S + 1) * 1000; // the battle plays on until here: a shot or a tap after it is a new match's
 
 /**
  * @param {{phone?: boolean, settings: {getSetting(key): any, onSettingChange(f): () => void},
@@ -105,7 +113,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   function shadowValue(param, t) {
     const s = shadows.get(param);
     if (!s) return param.value; // never automated: its value is what was set
-    if (s.tau !== undefined) return s.v1 + (s.v0 - s.v1) * Math.exp(-(t - s.t0) / s.tau);
+    if (s.tau !== undefined) return s.v1 + (s.v0 - s.v1) * Math.exp(-Math.max(0, t - s.t0) / s.tau); // a glide may start later than now
     return t >= s.t1 ? s.v1 : s.v0 + (s.v1 - s.v0) * (t - s.t0) / (s.t1 - s.t0);
   }
   /**
@@ -122,12 +130,12 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     param.setValueAtTime(v, t);
     return v;
   }
-  /** Glides `param` to v with time constant tau seconds (no click, no steps), or ramps in RAMP seconds. */
-  function glide(param, v, tau) {
+  /** Glides `param` to v with time constant tau seconds (no click, no steps), starting `after` seconds from now, or ramps in RAMP seconds. */
+  function glide(param, v, tau, after = 0) {
     if (!(tau > 0)) { setLevel(param, v); return; }
     const t = ctx.currentTime;
-    shadows.set(param, { t0: t, v0: hold(param, t), v1: v, tau });
-    param.setTargetAtTime(v, t, tau);
+    shadows.set(param, { t0: t + after, v0: hold(param, t), v1: v, tau });
+    param.setTargetAtTime(v, t + after, tau);
   }
   /** Ramps `param` to v in `seconds` (RAMP) from where it is now. */
   function setLevel(param, v, seconds = RAMP) {
@@ -234,7 +242,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
   const audio = {
     unlock() {
-      if (ctx) { resume(); if (endedAt > -Infinity) audio.fadeEffects(true, 0.3); return; }
+      if (ctx) { resume(); if (performance.now() - endedAt >= END_REOPEN_MS && endedAt > -Infinity) audio.fadeEffects(true, 0.3); return; }
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AC) return;
       try { ctx = new AC(); } catch (err) { console.warn(`audio: no AudioContext: ${err?.message || err}`); return; }
@@ -290,7 +298,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       const sound = sounds.get(name), list = buffers.get(name);
       if (!list) return false;
       let gain = sound.gain, rate = 1;
-      if (scale) { gain *= scale.gain; rate *= scale.rate; }
+      if (typeof scale === 'number') gain *= scale; // a level only (the HQ's beats, #355)
+      else if (scale) { gain *= scale.gain; rate *= scale.rate; }
       if (pos) {
         place(pos.x, pos.z, lx, lz, lw, spot, lyaw);
         if (spot.gain <= 0) return false;
@@ -304,6 +313,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
         rate *= variation.rate;
       }
       let pick = variation.index;
+      if (!ui && scale?.variant >= 0) pick = scale.variant % list.length;
       if (ui) { // an interface sound with several variants (the commander's takes) rotates them; a cue has one
         pick = ((turn.get(name) ?? -1) + 1) % list.length;
         turn.set(name, pick);
@@ -314,7 +324,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       // handle the budget holds (and evicts or releases), so its nodes are filled in after.
       const voice = { source: null, gain: null };
       if (!ui) {
-        if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) { info.dropped++; return false; }
+        if (!voices.start(name, gain, now, now + buffer.duration / rate, voice, sound.priority)) { info.dropped++; return false; }
         if (voices.evicted) { info.dropped++; stopVoice(voices.evicted); }
       }
       const source = voice.source = ctx.createBufferSource();
@@ -378,14 +388,15 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       const now = performance.now();
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
-        if (e.type === 'ended') { endedAt = now; audio.fadeEffects(false, 3); continue; }
-        if (e.type === 'shot' && endedAt > -Infinity && now - endedAt > 5000) audio.fadeEffects(true, 0.3); // a new match
+        if (e.type === 'ended') { endedAt = now; audio.fadeEffects(false, END_FADE_S, END_HOLD_S); continue; }
+        if (e.type === 'shot' && endedAt > -Infinity && now - endedAt > END_REOPEN_MS) audio.fadeEffects(true, 0.3); // a new match
         if (eventSound(events, i, kindOf, heard)) audio.play(heard.name, e, heard);
       }
     },
 
     fadePhrases(seconds = 0.4) {
       if (!ctx) return;
+      if (endedAt > -Infinity) audio.fadeEffects(true, 0.3); // [Rematch] or a move: the next battle is heard
       const t = ctx.currentTime;
       for (const v of phrases) {
         setLevel(v.gain.gain, 0, seconds);
@@ -399,9 +410,9 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
     reserveVoices(n) { voices.reserve(n); },
 
-    fadeEffects(on, seconds = 1) {
+    fadeEffects(on, seconds = 1, after = 0) {
       if (!on) { endedAt = Math.max(endedAt, performance.now()); } else endedAt = -Infinity;
-      if (ctx) glide(buses.effects.gain, on ? 1 : 0, seconds / 3);
+      if (ctx) glide(buses.effects.gain, on ? 1 : 0, seconds / 3, after);
     },
 
     has(name) { return buffers.has(name); },

@@ -1,6 +1,7 @@
 // What moves on the HQ (#241): the gantry, the radar and the flag (the Mule on the stocks is gone, #294) (src/render/hq_look.js) and how base_view.js draws the real
 // model: the doors from its near level, where doors.js says; the repair door's two nodes can be left out; the launcher where the sim fires from.
 import test from 'node:test';
+import { BEATS } from '../src/render/hq_climax.js';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -132,59 +133,83 @@ async function falling() {
   const box = (node) => { const g = new THREE.BoxGeometry(1, 1, 1); g.userData.node = node; return g; }, parts = (...names) => names.map((name) => ({ name, geometry: box(name), matrix: new THREE.Matrix4() }));
   const models = new Map([...matchModelNames(BUILDINGS, 'base_hq').map((n) => [n, { name: n, parts: parts('base', 'flag', 'lights', 'gantry', 'new_mule', 'launcher', 'launcher_head') }]),
     ...[1, 3].map((l) => [ruinName('base_hq', l), { parts: [{ name: 'base', geometry: box('ruin'), matrix: new THREE.Matrix4() }] }])]);
-  const movers = new Set(), casters = new Set(), bursts = [];
+  const movers = new Set(), casters = new Set(), blasts = [];
   const view = createBaseView({ shadows: 'high', staticCaster: (m) => casters.add(m), dropCaster: (m) => casters.delete(m), invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } }, level, models);
   const shown = (node) => { let n = 0; view.group.traverseVisible((o) => { if (o.isMesh && o.geometry.userData.node === node) n++; }); return n; };
-  const frame = (s, dt = 1 / 60) => { view.update([s], dt); view.dress({ collapse: (c) => bursts.push(c) }); };
-  return { hq, view, models, movers, casters, bursts, shown, frame, HQ_FALL, ruinName };
+  const frame = (s, dt = 1 / 60) => { view.update([s], dt); view.dress({ blast: (b) => blasts.push(b) }); };
+  return { hq, view, models, movers, casters, blasts, shown, frame, HQ_FALL, ruinName };
 }
 
-test('base view: an HQ that falls in sight comes down into its ruin in steps, with bursts up to the one where the tower lands; then only the ruin is left, still', async () => {
+test('base view: an HQ that falls (#355): small blasts while it stands dark, then the big one, in which it comes down into its ruin in steps; then only the ruin is left, still', async () => {
   const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 };
   v.frame(v.hq);
   const standing = v.view.group.children[0].children[0];
   v.view.onEvents([{ type: 'destroyed', id: v.hq.id }]);
   v.frame(dead);
-  assert.equal(v.bursts.length, 2);
-  assert.ok(v.bursts[0].height > 10 && v.bursts[0].length === 12, 'dust up the whole tower, not the 3.6 m the rules count');
+  assert.equal(v.blasts.length, 1, 'the first at once');
   let y = standing.position.y, steps = 0;
-  for (let t = 0; t < v.HQ_FALL.drop + 0.1; t += 1 / 60) {
+  for (let t = 1 / 60; t < v.HQ_FALL.hold + v.HQ_FALL.drop + 0.1; t += 1 / 60) {
     v.frame(dead);
+    const big = v.blasts.some((b) => b.big);
     assert.ok(v.shown('base') > 0 || v.shown('ruin') > 0);
     assert.equal(v.shown('lights') + v.shown('new_mule'), 0); // new_mule: never drawn (#294)
-    assert.ok(standing.position.y <= y && y - standing.position.y < 0.5, 'never vanishes in one frame');
-    if (standing.position.y < y) { steps++; assert.ok(v.view.animating, 'the page keeps drawing'); }
+    if (!big) { assert.equal(standing.position.y, y, 'it stands until the big one'); assert.equal(v.shown('ruin'), 0); assert.ok(v.view.animating, 'the page keeps drawing'); }
+    assert.ok(standing.position.y <= y && y - standing.position.y < 0.6, 'never vanishes in one frame');
+    if (standing.position.y < y) { steps++; assert.ok(big && v.view.animating); }
     y = standing.position.y;
   }
-  assert.ok(steps > 60);
-  assert.equal(v.bursts.length, 5, 'each once');
-  assert.ok(v.bursts.every((b) => Math.hypot(b.x - v.hq.x, b.z - v.hq.z) < 8));
+  assert.ok(steps > 45);
+  assert.deepEqual(v.blasts.map((b) => b.t), BEATS.map((b) => b.t), 'each once');
+  assert.ok(v.blasts.every((b) => Math.hypot(b.x - v.hq.x, b.z - v.hq.z) < 9));
   assert.equal(v.shown('base') + v.shown('flag') + v.shown('gantry'), 0);
   assert.equal(v.shown('ruin'), 2);
   assert.equal(v.movers.size, 0);
   assert.equal(v.casters.size, 2, 'only the ruin casts');
   assert.equal(v.view.animating, false);
+  v.frame(dead);
+  assert.equal(v.view.beats.length, 0);
   v.view.update([]);
   assert.equal(v.casters.size, 0);
 });
 
-test('base view: a half-built HQ that falls bursts no higher than it stood', async () => {
-  const v = await falling(), half = { ...v.hq, built: 0.3 };
-  v.frame(half);
+test('base view: an HQ that falls while the page draws nothing for a while still gives every blast; a half-built one gives less, and no higher than it stood', async () => {
+  const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 };
+  v.frame(v.hq);
   v.view.onEvents([{ type: 'destroyed', id: v.hq.id }]);
-  for (let t = 0; t < v.HQ_FALL.drop + 0.1; t += 1 / 60) v.frame({ ...half, ruin: true, hp: 0 });
-  assert.equal(v.bursts.length, 5);
-  assert.ok(v.bursts.every((b) => b.height <= 14.5 * 0.3 + 1e-9 && (b.lift ?? 0) <= 14.5 * 0.3 * 0.6 + 1e-9));
+  v.frame(dead);
+  v.frame(dead, 9);
+  assert.deepEqual(v.blasts.map((b) => b.t), BEATS.map((b) => b.t));
+  assert.deepEqual([v.shown('base'), v.shown('ruin'), v.view.animating], [0, 2, false]);
+  const w = await falling(), half = { ...w.hq, built: 0.3 };
+  w.frame(half);
+  w.view.onEvents([{ type: 'destroyed', id: w.hq.id }]);
+  for (let t = 0; t < w.HQ_FALL.hold + w.HQ_FALL.drop + 0.1; t += 1 / 60) w.frame({ ...half, ruin: true, hp: 0 });
+  assert.equal(w.blasts.length, BEATS.length);
+  assert.ok(w.blasts.every((b, i) => b.size < v.blasts[i].size && b.up <= v.blasts[i].up * 0.3 + 1e-9));
 });
 
-test('base view: an HQ that is a ruin at first sight, or whose event was dropped, is the ruin at once without a burst; without the ruin model it is the burnt HQ', async () => {
+test('base view: the HQ of a player who never saw it falls in sight all the same: the result shows it to him as a ruin, and its event comes with it or a moment later', async () => {
+  for (const wait of [0, 0.15]) {
+    const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 }; // never drawn before
+    if (!wait) v.view.onEvents([{ type: 'destroyed', id: v.hq.id }]);
+    v.frame(dead);
+    assert.ok(v.shown('base') > 0 && v.shown('ruin') === 0, 'it stands');
+    for (let t = 0; t < wait; t += 1 / 60) v.frame(dead);
+    if (wait) v.view.onEvents([{ type: 'destroyed', id: v.hq.id }]);
+    for (let t = 0; t < v.HQ_FALL.hold + v.HQ_FALL.drop + 0.1; t += 1 / 60) v.frame(dead);
+    assert.equal(v.blasts.length, BEATS.length, `the event ${wait} s after the list`);
+    assert.deepEqual([v.shown('base'), v.shown('ruin')], [0, 2]);
+  }
+});
+
+test('base view: an HQ whose event was dropped (a reconnect) is the ruin after FALL.wait, without a blast; without the ruin model it is the burnt HQ', async () => {
   const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 };
-  v.frame(dead);
-  assert.deepEqual([v.shown('base'), v.shown('ruin'), v.bursts.length], [0, 2, 0]);
+  for (let t = 0; t < v.HQ_FALL.wait + 0.05; t += 1 / 60) v.frame(dead);
+  assert.deepEqual([v.shown('base'), v.shown('ruin'), v.blasts.length, v.view.animating], [0, 2, 0, false], 'a ruin at first sight');
   const late = await falling();
   late.frame(late.hq);
   for (let t = 0; t < 0.5; t += 1 / 60) late.frame({ ...dead, memory: true });
-  assert.deepEqual([late.shown('base'), late.shown('ruin'), late.bursts.length], [0, 2, 0]);
+  assert.deepEqual([late.shown('base'), late.shown('ruin'), late.blasts.length], [0, 2, 0]);
   v.models.delete(v.ruinName('base_hq', 3));
   const old = createBaseView({ shadows: 'high', staticCaster() {}, dropCaster() {}, invalidateShadow() {}, addMover: () => () => {} }, fixtureLevel(), v.models);
   old.update([dead]);

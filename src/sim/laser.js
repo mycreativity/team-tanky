@@ -12,6 +12,10 @@
 // Drones (owner, 22 December 2026): a Gecko that is not on an ordered target in reach turns by itself on the nearest enemy drone within droneReach metres that its
 // side sees (droneInReach), and burns it down after droneTime s of beam. It heats up as on any target. The Mantis and the Hare are the other answers (airdefence.js, uav.js).
 //
+// In the way (owner, 22 December 2026, #373): the beam stops at the first enemy unit on the line to its target, of those the Gecko and its side see and it can hit (inTheWay).
+// That unit takes the damage, and the beam starts on it at power 0. A Gecko without an order stays on it, as on any target; one with an order goes back to the
+// ordered target as soon as the line is free. Own units do not stop it (Geckos in a group would be in each other's way), and a beam on a drone passes over everything.
+//
 // The damage lands every `tick` s, after every unit has aimed (landBeams), so two units that kill each other in one step both do so whatever their
 // order in the list. Each time is a 'hit' event with `beam: true`, so the page draws no shell's flash for it. The statistics count one shot and one hit
 // a beam (not a tick), here, because the page is not told of a beam by an event: the beam is state (protocol.js `beams`), so a player who
@@ -31,6 +35,7 @@ import { visibleTo } from './vision.js';
 const EPS = 1e-6;
 const HIT_HEIGHT = 1.3; // metres above the ground where the beam strikes a hull (combat.js HIT_HEIGHT)
 const TAKEN = 1e4; // metres a drone another own beam is on counts further away
+const LINE = 0.7, LINE_KEPT = 1; // shares of its body radius within which a unit is in the beam's way; the wider one for the unit the beam is on, so that it does not jump to and fro at the edge
 export const BEAM_SLACK = 0.35; // rad; a beam that is on stays on while the turret points this close (a fast target up close runs ahead of the turret)
 
 /** Damage a second of a beam at `power` 0..1. */
@@ -55,6 +60,19 @@ export function droneInReach(match, t) {
     if (d2 < bestD) { best = d; bestD = d2; }
   }
   return best;
+}
+
+/** What the beam of `t` strikes on its way to `target`: the first unit of `near` (enemy units in reach that it and its side see) that stands in the line, else `target` itself. */
+export function inTheWay(t, target, near) {
+  const end = isBuildingId(target.id) ? baseAimPoint(target, t.x, t.z) : target;
+  const dx = end.x - t.x, dz = end.z - t.z, length = Math.hypot(dx, dz);
+  let first = target, at = length;
+  for (let i = 0; i < near.length; i++) {
+    const o = near[i], ox = o.x - t.x, oz = o.z - t.z, along = (ox * dx + oz * dz) / length;
+    if (o === target || !(along > 0 && along < at)) continue;
+    if (Math.abs(ox * dz - oz * dx) / length < RULES[o.kind].bodyRadius * (t.beam?.target === o.id ? LINE_KEPT : LINE)) { first = o; at = along; }
+  }
+  return first;
 }
 
 /** One step of `t`'s laser on `target` (null: nothing to fire at, or the turret does not point there yet). The damage due now goes on `due`; a `drone` has no health: it falls after droneTime s. */

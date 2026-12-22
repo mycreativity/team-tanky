@@ -110,8 +110,8 @@
 //   - against them: an enemy Heron in sight (a shot reveals it for its revealTime) is hunted by HERON_HUNT of the nearest fast units (Hare,
 //     Jackal) with nothing in range; an enemy Rhino in range comes first for focus fire.
 // The Mantis (issue #246, airdefence.js) is not in the macro mix: these rules buy and drive it (aaStep, each think). Arcing enemy shells and rockets
-// the side sees landing within AA_NEAR m of its HQ or its units count as pressure (one per shell); with AA_PRESSURE of them in the last AA_WINDOW s it
-// buys one (a second at twice that pressure; not with `artillery: false`,
+// the side sees landing within AA_NEAR m of its HQ or its units count as pressure, each for its damage; with AA_PRESSURE damage in the last AA_WINDOW s it
+// buys one (a second at twice that pressure; #379: before the Mantis was cheaper every shell counted as one, and four of a Beetle were enough; not with `artillery: false`,
 // nor with `airDefence: false`, the createBot option the duels with and without the Mantis use),
 // when the money pays it beyond what it keeps back. A
 // Mantis drives to where those shells came down lately (else over its HQ), no further than AA_REACH m from home, deploys within AA_AT m of that spot and
@@ -217,7 +217,7 @@ const RHINO_AT = 480, RHINO_SAVE = 200000, RHINO_ESCORT = 4; // from minute 8, w
 const LYNX_HOLD = [46, 47]; // metres from a seen enemy Badger's footprint a Lynx holds (issue #140: its range 48, the Badger's 45)
 const LYNX_ENGAGE = 60; // metres from a seen Badger's footprint within which a fighting Lynx holds against it (about its vision)
 const LYNX_RESEND = 3; // seconds between two hold moves to the same Lynx
-const AA_NEAR = 60, AA_PRESSURE = 4, AA_WINDOW = 120; // the Mantis (issue #246): metres from the HQ or an own unit a seen arcing shell counts within, how many make it worth one, and in how many seconds
+const AA_NEAR = 60, AA_PRESSURE = 240, AA_WINDOW = 120; // the Mantis (issue #246): metres from the HQ or an own unit a seen arcing shell counts within, how much damage in the air makes it worth one (four rockets of a Scorpion, twenty shells of a Beetle), and in how many seconds
 const AA_RECENT = 40, AA_REACH = 90, AA_AT = 10, AA_MOVE = 40, AA_QUIET = 20, AA_SETTLE = 20, AA_RESEND = 4, AA_HUNT = 2; // seconds of landings its spot follows, metres from home at most, deploy distance, metres before a new spot is worth folding for, seconds without shells before it moves, seconds it stays deployed at least, seconds between moves, units sent after an enemy Mantis
 const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half its footprint and a little) a sieging Beetle keeps
 
@@ -271,7 +271,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
   const kestrel = createKestrelBrain(); // the Kestrel's hand-written rules (issue #263, bot_kestrel.js) until #251
-  const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at}: where it comes down near the side's things, and when it was seen
+  const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at, hurt}: where it comes down near the side's things, when it was seen, and its damage
   const aa = new Map(); // own Mantis id -> {sentAt, deployedAt}
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
@@ -585,11 +585,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const own = match.tanks.filter((t) => t.side === side && t.hp > 0);
     for (const s of match.shells) {
       if (s.side !== foe || !(s.arc > 0) || s.aa || incoming.has(s.id) || !shellVisibleTo(match, side, s)) continue;
-      if (distTo(s.to, home) <= AA_NEAR || own.some((t) => distTo(s.to, t) <= AA_NEAR)) incoming.set(s.id, { x: s.to.x, z: s.to.z, at: now });
+      if (distTo(s.to, home) <= AA_NEAR || own.some((t) => distTo(s.to, t) <= AA_NEAR)) incoming.set(s.id, { x: s.to.x, z: s.to.z, at: now, hurt: s.damage ?? 0 });
     }
     for (const [id, p] of incoming) if (now - p.at > AA_WINDOW) incoming.delete(id);
-    let cost = 0;
-    const pressure = incoming.size, want = pressure >= 2 * AA_PRESSURE ? 2 : pressure >= AA_PRESSURE ? 1 : 0;
+    let cost = 0, pressure = 0;
+    for (const p of incoming.values()) pressure += p.hurt;
+    const want = pressure >= 2 * AA_PRESSURE ? 2 : pressure >= AA_PRESSURE ? 1 : 0;
     const have = ownedCount(match, side, 'airdefence'), free = match.money[side] - Math.max(spent, reserve);
     if (artillery && airDefence && allows(match.loadouts?.[side] ?? null, 'airdefence') && want > have && orders.length < MAX_ORDERS && ws && ws.built >= 1) { // `artillery: false` leaves the Mantis out (see the header)
       if (free >= RULES.cost.airdefence && have < KINDS.airdefence.max && liveCount(match, side) + pendingCount(match, side) < RULES.unitCap) { orders.unshift({ type: 'buy', kind: 'airdefence', why: 'aa' }); cost = RULES.cost.airdefence; }

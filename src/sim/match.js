@@ -464,13 +464,25 @@ function endAttack(t) {
 const bodyGrid = createBodyGrid(); // stepMatch's body grid, filled again every step
 
 /**
- * One step of SIM_DT: attack orders chase or stop, every live tank drives (drive.js) in the
- * order of match.tanks, then combat (combat.js; not with `combat: false`), the clock, and in
- * mode 'duel' the money and the result (result.js). Nothing once match.result is set.
+ * One step of SIM_DT: the field (stepField), then in mode 'duel' the money and the result (result.js), then the statistics.
+ * Nothing once match.result is set: from then on the battle plays on without counting (aftermath.js).
  */
 export function stepMatch(match) {
   if (match.result) return;
   const from = match.events.length; // this step's events, for the statistics
+  stepField(match);
+  if (match.mode === 'duel') {
+    stepMoney(match);
+    stepResult(match);
+  }
+  tallyStep(match, from);
+}
+
+/**
+ * What happens on the field in one step of SIM_DT, and the clock: buildings rise and build, attack orders chase or stop, every live tank drives (drive.js) in
+ * the order of match.tanks, then combat (combat.js; not with `combat: false`). stepMatch calls it, and aftermath.js once the match is decided.
+ */
+export function stepField(match) {
   updatePower(match); // what was built, cut or lost since the last step (power.js; cheap when nothing was)
   stepBuild(match, spawnSpot, makeRoom);
   if (match.trial) stepAirbases(match); // issue #265: an Airbase builds its Dragonfly (air.js)
@@ -510,11 +522,6 @@ export function stepMatch(match) {
   endPlans(match);
   updatePower(match); // so the page and the snapshots see what this step changed
   match.time += SIM_DT;
-  if (match.mode === 'duel') {
-    stepMoney(match);
-    stepResult(match);
-  }
-  tallyStep(match, from);
 }
 
 /**

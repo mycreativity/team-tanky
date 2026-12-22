@@ -3,7 +3,7 @@
 // gun:   'cannon' | 'mg' | 'rockets' | 'mortar' (the Beetle) | 'howitzer' (the Heron) | 'laser' (the Gecko) | null
 // buyAt: the kind of building that queues and builds it (a key of doors.js DOORS_OF): 'extWheeled' wheels, 'extTracked' tracks (the HQ extensions,
 //        issue #295; no building levels: every kind is for sale once its extension stands). The Dragonfly's is its 'airbase' (trial).
-// code:  track stamp code (1..15), never reused (3 was the Mule's, removed in #294)
+// code:  track stamp code (1..31, drive.js stampFlags), never reused (3 was the Mule's, removed in #294)
 // engine / shot: which engine loop pair / shot sound the kind uses
 // manual: true = the Scorpion: no gun in combat.js's sense; deployed it fires by itself (artillery.js, issue #231)
 // deploys: true = it stands still and unfolds before it works, and folds before it drives (deploy.js): the Scorpion and the Mantis
@@ -16,7 +16,7 @@
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
 //        'he' (explosive) | 'demo' (the Rhino's demolition gun, #180) | 'missile' (the Viper, #262) | 'drone' (the Kestrel, #263) |
-//        'howitzer' (the Heron's shell, #345) | 'laser' (the Gecko, #349) | 'turret' (the Badger's gun, #345, STRUCTURE_WEAPON) | null. A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
+//        'bomb' (the Condor, #375) | 'howitzer' (the Heron's shell, #345) | 'laser' (the Gecko, #349) | 'turret' (the Badger's gun, #345, STRUCTURE_WEAPON) | null. A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
 export const KINDS = {
   light:   { class: 'vehicle', armour: 'medium', weapon: 'ap', gun: 'cannon', buyAt: 'extWheeled', code: 1, engine: 'light', shot: 'light' },
   heavy:   { class: 'vehicle', armour: 'heavy', weapon: 'ap', gun: 'cannon', buyAt: 'extTracked', code: 2, engine: 'heavy', shot: 'heavy', fells: true },
@@ -37,7 +37,7 @@ export const KINDS = {
   breaker: { class: 'vehicle', armour: 'heavy', weapon: 'demo', gun: 'cannon', buyAt: 'extTracked', code: 10, engine: 'heavy', shot: 'breaker', fells: true, noAir: true, max: 2 },
   // The Mantis (issue #246; src/sim/airdefence.js): an air defence truck with a trailer. No gun for the ground (gun null, range 0: it takes no attack
   // order and fires at nothing on the ground); deployed (`deploys`, deploy.js) it shoots down the rockets and shells that would land in its circle
-  // (`antiAir`). A heavy unit (250K), from the wheeled extension; at most two a side.
+  // (`antiAir`). A medium unit (150K since #379), from the wheeled extension; at most two a side.
   airdefence: { class: 'vehicle', armour: 'light', weapon: null, gun: null, buyAt: 'extWheeled', code: 9, engine: 'heavy', shot: 'rocket', deploys: true, antiAir: true, max: 2 },
   // The Viper (issue #262; src/sim/atgm.js): a small tracked carrier (#326) with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
   // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
@@ -48,8 +48,11 @@ export const KINDS = {
   uav: { class: 'vehicle', armour: 'light', weapon: 'drone', gun: null, buyAt: 'extWheeled', code: 13, engine: 'light', shot: null, drones: true, max: 2 },
   // The Gecko (issue #349; src/sim/laser.js; wiki Spec-2026-12-22-gecko-design): a small tracked laser vehicle, the cheap unit of the tracked extension.
   // `beam`: no shells; combat.js aims it as any gun, its beam grows stronger while it stays on one target and the vehicle overheats (laser.js).
-  // `noAir`: it cannot hit a flying unit (the Kestrel's drones it can: laser.js droneInReach). Code 15 is the last of four bits: the next kind needs a wider stamp (render/wear_stamp.js); 14 is the Bat's (#264).
+  // `noAir`: it cannot hit a flying unit (the Kestrel's drones it can: laser.js droneInReach). Code 14 is the Bat's (#264); from 16 on a code uses the stamp's fifth bit (drive.js stampFlags).
   laser: { class: 'vehicle', armour: 'medium', weapon: 'laser', gun: 'laser', buyAt: 'extTracked', code: 15, engine: 'light', shot: null, beam: true, noAir: true },
+  // The Condor (issue #375; src/sim/bomber.js; wiki Spec-2026-12-22-condor-design): a truck with one large winged drone on a launch rail. No gun; `bomber`: the
+  // rail comes up when it stands, the drone flies once to a place and explodes (weapon 'bomb'), a new one is bought at the own HQ. At most two a side.
+  bomber: { class: 'vehicle', armour: 'light', weapon: 'bomb', gun: null, buyAt: 'extWheeled', code: 16, engine: 'heavy', shot: null, bomber: true, max: 2, model: false }, // model: until its files are in
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
@@ -67,6 +70,7 @@ export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo',
   'howitzer', // the Heron's shell (issue #345): HE, but weaker against light and heavy armour
   'turret', // the Badger's gun (issue #345): AP, but stronger against light armour
   'laser', // the Gecko's beam (issue #349)
+  'bomb', // the Condor's drone (issue #375)
 ]; // its rows
 /** The weapon type of a unit or structure kind (null: none, e.g. an extension). */
 export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
@@ -95,6 +99,8 @@ export const isBeam = (kind) => KINDS[kind]?.beam === true;
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 /** True for the Heron (issue #365): it stays where the player put it, an idle one never drives after an enemy (combat.js). */
 export const holdsPlace = (kind) => KINDS[kind]?.holds === true;
+/** True for the Condor (issue #375): it carries one large drone (bomber.js). */
+export const isBomber = (kind) => KINDS[kind]?.bomber === true;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
@@ -102,10 +108,11 @@ export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // armour and is heavy here. A new kind gets a row
 // in LEVEL_OF (tests/loadout.test.js checks every kind has one). Set on the rows below the table, as KINDS[kind].level.
 export const LEVELS = ['light', 'medium', 'heavy'];
-const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'heavy', // the Mantis (#246): 250K
+const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'medium', // the Mantis (#246): 150K (#379)
   atgm: 'medium', // the Viper (#262): 120K
   uav: 'medium', // the Kestrel (#263): 200K
   laser: 'light', // the Gecko (#349): 60K
+  bomber: 'medium', // the Condor (#375): 200K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
 /** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for any other kind. */

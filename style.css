@@ -140,7 +140,7 @@
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
-  --money-w: 196px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
+  --money-w: 226px;               /* the money slot of the top dock: coin, amount, rate, groove, units up to "15/15" (#381) and 22 px to the edge, so that an iPhone's round corner leaves the last digit whole (fixed: the dock never changes width) */
   /* No room is kept free for a phone's rounded corners, notch or home bar (#323, the owner): the interface uses the whole screen and a corner may
      cut a little off. The one place that decides it; &insets=T,R,B,L in the address sets them for a try. */
   --safe-t: 0px;
@@ -215,6 +215,9 @@ body {
   color: var(--on-glass);
   font-family: var(--font-body);
   font-weight: var(--weight-body);
+  /* An iPhone lying down draws text in a wide block up to 40 % bigger by itself, and lines break off (#383). */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -510,7 +513,7 @@ button, input { font-family: inherit; }
 /* ---- The top dock (issue #106; ui/match_hud.js): one translucent panel (--glass, 1 px --panel-border) flush with the top right corner, --hud-h
    high, its one rounded corner at the bottom left; the corners at the screen edge are square and carry no border. The safe area is
    padding inside it. Two modules share it and keep their own elements: #match-hud is the panel (the match: sides, bars, clock) and
-   runs on under #money (ui/buy_panel.js, pinned over its reserved end, --money-w, 10 px from the right edge). The menu button (the
+   runs on under #money (ui/buy_panel.js, pinned over its reserved end, --money-w, 22 px from the right edge). The menu button (the
    settings sheet's, ui/settings_sheet.js) is its own small dock at the top left corner, bottom right corner rounded (#136).
    So #match-hud's box (an edge-marker keep-out) never changes width. ---- */
 #menu-button {
@@ -733,7 +736,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--safe-t) 10px 0 var(--space-4);
+  padding: var(--safe-t) 22px 0 var(--space-4);
   pointer-events: auto; /* part of the solid top plate */
   color: var(--on-glass);
   font-size: calc(var(--text-l) * 8 / 9);
@@ -745,7 +748,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 #money .money-amount { min-width: 5ch; }
 #money .money-rate { min-width: 7ch; font-size: calc(var(--text-xs) * 8 / 9); color: var(--income); }
 #money .money-count { position: relative; display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); }
-#money .money-count-n { min-width: 4ch; }
+#money .money-count-n { min-width: 5ch; } /* "15/15" (#381): the tenth unit moves nothing */
 #money .money-count .icon { color: var(--on-glass-dim); }
 #money .money-count.at-cap, #money .money-count.at-cap .icon { color: var(--alert); }
 
@@ -938,6 +941,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
   right: var(--safe-r);
   z-index: 17;
   box-sizing: content-box;
+  max-width: calc(100vw - var(--safe-r) - var(--menu-w) - var(--money-w) - 2 * var(--space-3)); /* never under the menu button: on a narrow phone the names give way first (#381) */
   height: var(--hud-h);
   display: flex;
   align-items: center;
@@ -954,7 +958,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
 /* An ended online match hides the money (above): the panel's reserved end shrinks to a small padding. */
 html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
 /* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count beside it, one line. */
-#match-hud .match-player { flex: none; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
+#match-hud .match-player { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
 #match-hud .match-player > :not(.player-face) { min-width: 0; }
 /* Issue #109: the avatar beside the name and the force count; a name too long for the slot ends in an ellipsis. */
 #match-hud .player-face { flex: none; display: block; width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; }

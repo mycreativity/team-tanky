@@ -383,6 +383,38 @@ export function makeAtlasTexture(atlas) {
   return t;
 }
 
+/** Where the film of the explosions is (tools/textures/blast_film.py). */
+export const EFFECTS_BASE = 'assets/effects/';
+
+/**
+ * The film of the explosions (blast_film.js): {meta: explosion.json, and `compressed` (ASTC) or, on a GPU without it, `bitmap`}. `astc`: the
+ * renderer has WEBGL_compressed_texture_astc.
+ */
+export async function loadBlastFilm(astc, base = EFFECTS_BASE) {
+  const [meta, sheet] = await Promise.all([
+    fetchBlob(base + 'explosion.json').then((b) => b.text()).then((t) => JSON.parse(t)),
+    astc
+      ? fetchBlob(base + 'explosion.tktx').then((b) => b.arrayBuffer()).then((b) => ({ compressed: parseTktx(b) }))
+      : fetchBlob(base + 'explosion.png').then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then((bitmap) => ({ bitmap })),
+  ]);
+  return { meta, ...sheet };
+}
+
+/** The GPU texture of loadBlastFilm's result: amounts, not colours (linear), top row first, mipmapped. */
+export function makeBlastFilmTexture(film) {
+  const c = film.compressed;
+  const t = c ? new THREE.CompressedTexture(c.mipmaps, c.width, c.height, astcFormat(c)) : new THREE.Texture(film.bitmap);
+  t.colorSpace = THREE.NoColorSpace;
+  t.flipY = false;
+  t.premultiplyAlpha = false;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = !c;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** The GPU texture of a far bake (ground_far.js loadGroundFar's result): sRGB ASTC, every mip level from the file, clamped at the level's edge
  * or `mirrored` there (a level with a `field`: terrain_view.js mirrorOutside). */
 export function makeGroundFarTexture(far, mirrored = false) {
