@@ -189,14 +189,19 @@ test('after the result a player gets everything live: no ghosts, live buildings 
   m.result = { winner: 0, reason: 'base' };
   const f = decodeFull(wire(encodeFull(m, 0, 'ended', null, mem)));
   assert.equal(f.ghosts.length, 0);
-  assert.deepEqual(f.tanks.map((t) => t.id), [own.id], 'units: what the side sees now, as before');
+  assert.deepEqual(f.tanks.map((t) => t.id), [own.id, foe.id], 'every unit where it is (#355)');
   const live = (id) => f.structures.find((k) => k.id === id);
   assert.equal(live(s.id).hp, 1);
   assert.equal(live(s.id).memory, undefined);
   assert.equal(live(hqOf(m, 1).id).hp, 3, 'the HQ never seen before too');
   assert.equal(f.stamps.data.length, m.tracks.count * STAMP_FLOATS, 'the match\'s own log');
-  const snap = decodeSnap(wire(encodeSnap(m, [], mem.tracks.count, 0, mem)));
+  m.shells.push({ id: 90, shooter: foe.id, from: { x: 600, y: 2, z: 100 }, to: { x: 640, y: 1, z: 100 }, t0: m.time, flight: 1 });
+  const far = { x: 600, z: 100 }, by = { type: 'destroyed', id: 77, side: 1, kind: 'light', by: foe.id, ...far };
+  const news = [{ type: 'shot', id: foe.id, ...far, to: { x: 640, z: 100 } }, { type: 'crater', ...far, r: 1 }, by, { type: 'queued', side: 1, kind: 'light' }];
+  const snap = decodeSnap(wire(encodeSnap(m, news, mem.tracks.count, 0, mem)));
   assert.equal(snap.ghosts.length, 0);
+  assert.deepEqual([snap.tanks.map((t) => t.id), snap.shells.map((k) => k.id)], [[own.id, foe.id], [90]]);
+  assert.deepEqual(snap.events, news.slice(0, 3), 'whole, but the other\'s orders are still not told');
   assert.equal(snap.stamps.from, mem.tracks.count, 'its stamps still follow on from the side\'s own log');
 });
 

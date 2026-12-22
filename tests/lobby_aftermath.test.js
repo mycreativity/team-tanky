@@ -8,7 +8,7 @@ import { SIM_DT, STAMP_FLOATS } from '../src/sim/drive.js';
 import { AFTERMATH } from '../src/sim/aftermath.js';
 import { createMatch, orderMove } from '../src/sim/match.js';
 import { unitAt } from '../src/sim/air_trial.js';
-import { damageStructure, hqOf } from '../src/sim/structures.js';
+import { damageStructure, footprintSeen, hqOf } from '../src/sim/structures.js';
 import { createLobby, SNAP_EVERY } from '../server/lobby.js';
 import { createOnlineView } from '../src/net/online_view.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -106,6 +106,29 @@ for (const [how, winner, reason] of [['base', 0, 'base'], ['clock', 0, 'damage']
     for (const c of [a, b]) assert.deepEqual([told(c, 'ended').length, of(c, 'welcome').at(-1).state], [1, 'ended']);
   });
 }
+
+for (const how of ['clock', 'draw']) {
+  test(`decided on the clock (${how}): both are shown every unit, and the HQ of a loser going up, also a winner who never saw it`, () => {
+    const env = setup({ fight: false }), { a, b, m } = env.play();
+    assert.deepEqual([a, b].map((c) => of(c, 'snap').at(-1).tanks.length), [1, 1], 'each its own: the other is in the fog');
+    decide[how](env);
+    assert.equal(footprintSeen(m, 0, hqOf(m, 1)), false);
+    const from = [a, b].map((c) => c.got.length);
+    env.run(ALL);
+    for (const [i, c] of [a, b].entries()) {
+      const snaps = of(c, 'snap', from[i]), falls = snaps.filter((s) => s.events.some((e) => e.type === 'destroyed' && e.kind === 'hq'));
+      assert.ok(snaps.every((s) => s.tanks.length === 2), 'the page has no fog any more');
+      assert.equal(falls.length, how === 'draw' ? 0 : 1);
+      for (const s of falls) { // the page draws the fall when it has both (render/ruin_fall.js)
+        assert.deepEqual(s.events.filter((e) => e.type === 'destroyed').map((e) => [e.kind, e.side]), [['hq', 1]]);
+        assert.deepEqual(s.structures.filter((k) => k[2] === 'hq').map((k) => [k[1], k[8]]), [[0, 0], [1, 1]], 'its ruin in the same snapshot');
+        assert.ok(s.events.some((e) => e.type === 'soot'));
+      }
+      assert.deepEqual([s0(c).money[1 - i], Object.keys(s0(c).routes ?? s0(c).routesChanged ?? {}).length <= 1], [null, true], 'the other\'s money and orders stay its own');
+    }
+  });
+}
+const s0 = (c) => of(c, 'snap').at(-1);
 
 test('a side that left: who stayed gets those seconds and sees the HQ of the other go up, who left gets nothing', () => {
   const env = setup(), { a, b, m } = env.play();
