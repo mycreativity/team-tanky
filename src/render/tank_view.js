@@ -1434,7 +1434,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
   let aims = []; // showAims
-  const placeRing = Array.from({ length: 24 }, () => ({ x: 0, z: 0 })); // of drawAim, reused
+  const placeRing = Array.from({ length: 48 }, () => ({ x: 0, z: 0 })); // of drawAim, reused
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   // ---- Pools (issue #131): the tanks are drawn instanced

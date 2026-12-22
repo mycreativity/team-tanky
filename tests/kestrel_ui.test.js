@@ -185,6 +185,9 @@ test('in a real match, sandbox and online alike: the button and the marks, also 
   assert.deepEqual([both().seconds, both().loads], [23, 1]);
   join(); step(0.1);
   assert.equal(both().seconds, 23, 'after a reconnect');
+  for (let i = 0; i < 23.5 / SIM_DT; i++) { step(SIM_DT); const f = view.frame(at + 0.05); online.frame(f.units, 0, f.orders, f.aimed, f.ghosts); const b = online.button(1e6); assert.ok(b.price === undefined && !b.reason, 'no price and no other grey as they come aboard'); }
+  assert.equal(both().count, 3);
+  t.aboard = 0; t.load = 5; t.coming = 3; step(0.1);
   const told = [encodeFull(match, 1), encodeSnap(match, [], 0, 1)].map((m) => JSON.stringify(m));
   for (const s of told) {
     const m = JSON.parse(s);
