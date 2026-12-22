@@ -1217,8 +1217,8 @@ async function main() {
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
   }
-  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled now behind the loading
-  // screen (nothing is drawn): the hidden effects, the terrain's placement variants, and the lit programs with
+  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled and checked now behind the loading
+  // screen (nothing is seen of it): the hidden effects, the terrain's placement variants, and the lit programs with
   // the movers' shadow on as in a match (the online page has no tanks before its match, so it is off until the first).
   rig.update();
   const mover = stage.mover;
@@ -1230,6 +1230,7 @@ async function main() {
         variants: terrain.prewarmVariants,
         roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
         textures: [...bases.prewarmTextures(), ...(play?.combat?.prewarmTextures ?? [])],
+        once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
         lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
       });
     } catch (err) {

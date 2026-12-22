@@ -285,7 +285,7 @@ test('a shooter nobody saw (vision.js maskEvent: its shot comes without an id): 
   late.view.onEvents([{ type: 'hit', id: 50, shell: 900, x: 100, y: 7.5, z: 100, damage: 6, hp: 80 }]); late.step();
   assert.equal(late.films().length, 1);
   for (const page of ['main.js', 'net/online_game.js']) { // the 'light' gun a page hears in place of one it does not know is no kind for the shell
-    assert.match(readFileSync(new URL(`../src/${page}`, import.meta.url), 'utf8'), /createCombatView\(stage, level, \{[^}]*kindOf: knownKind,/, page);
+    assert.ok(/createCombatView\(stage, level, \{[^}]*kindOf: knownKind,/.test(readFileSync(new URL(`../src/${page}`, import.meta.url), 'utf8')), page);
   }
 });
 

@@ -145,7 +145,7 @@ export function createBlastFilmView(sunDir) {
   const aMore = new THREE.InstancedBufferAttribute(more, 4).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aMore', aMore); attrs.push(aMore);
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-  geometry.instanceCount = 0;
+  geometry.instanceCount = 1; // until the first explosion one picture without size, hidden: prewarm.js draws it, so that the card has all this before a battle
   const material = applyHaze(new THREE.ShaderMaterial({
     uniforms: {
       uFilm: { value: null }, uGrain: { value: grain() }, uFine: { value: new THREE.Vector3(0.016, 0.5, 1) }, uFront: { value: 0 },
