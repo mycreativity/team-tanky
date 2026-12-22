@@ -3,18 +3,19 @@
 // ruin, combat_view.js blast() draws each beat, main.js moves the camera with it and plays the sounds.
 //
 // A beat: when (`t` seconds from the start), where (`u` ahead, `v` to the right in the footprint's frame, `up` metres above the ground), `size` metres across the
-// film's whole picture (blast_film.js; the fire is about half of it), `turn` and `flip` so that no two look alike.
+// film's whole picture (blast_film.js; the fire is about half of it), `turn` and `flip` so that no two look alike. `fire` false: sparks and pieces only. (Until #359 a
+// mirrored picture was not drawn at all, so these two never showed their fire, and that is how the end of the HQ was judged and approved.)
 
 export const BIG_AT = 1.8; // seconds from the start to the big one
 
 const SMALL = [
   { t: 0, u: 3, v: -7, up: 1, size: 13, turn: 0.2 },
-  { t: 0.42, u: -2, v: 5, up: 8, size: 11.5, turn: -0.3, flip: true },
+  { t: 0.42, u: -2, v: 5, up: 8, size: 11.5, turn: -0.3, flip: true, fire: false },
   { t: 0.8, u: 4, v: 3, up: 2, size: 12.5, turn: 0.5 },
-  { t: 1.12, u: -3, v: -4, up: 5, size: 14, turn: -0.15, flip: true },
+  { t: 1.12, u: -3, v: -4, up: 5, size: 14, turn: -0.15, flip: true, fire: false },
   { t: 1.42, u: 3, v: 7, up: 2, size: 15, turn: 0.1 },
 ];
-export const BEATS = Object.freeze([...SMALL, { t: BIG_AT, u: 0, v: 0, up: 0, size: 52, turn: 0, big: true }].map((b) => Object.freeze({ flip: false, big: false, ...b })));
+export const BEATS = Object.freeze([...SMALL, { t: BIG_AT, u: 0, v: 0, up: 0, size: 52, turn: 0, big: true }].map((b) => Object.freeze({ flip: false, big: false, fire: true, ...b })));
 
 // Where the ruin burns from the big blast on, in the same frame: on top of its pile (`up`: the ruin's height there), two fires of different size, so that the ruin
 // is still on fire when the smoke has gone.
@@ -27,14 +28,14 @@ export function firesOf(s) {
 }
 
 /**
- * The beats of HQ `s` ({x, z, heading}) due after `from` seconds up to and with `to`, each at its place in the world: {t, x, z, up, size, turn, flip, big, hq: {x, z}, fires: firesOf(s) on the big one}.
+ * The beats of HQ `s` ({x, z, heading}) due after `from` seconds up to and with `to`, each at its place in the world: {t, x, z, up, size, turn, flip, big, fire, hq: {x, z}, fires: firesOf(s) on the big one}.
  * `built` (0..1): an HQ that was still rising goes with less, and no higher than it stood.
  */
 export function beatsDue(s, from, to, built = 1, out = []) {
   const c = Math.cos(s.heading), n = Math.sin(s.heading), k = Math.min(1, Math.max(0, built));
   for (const b of BEATS) {
     if (b.t <= from || b.t > to) continue;
-    out.push({ t: b.t, x: s.x + b.u * c - b.v * n, z: s.z + b.u * n + b.v * c, up: b.up * k, size: b.size * (0.5 + 0.5 * k), turn: b.turn, flip: b.flip, big: b.big, hq: { x: s.x, z: s.z }, fires: b.big ? firesOf(s) : null });
+    out.push({ t: b.t, x: s.x + b.u * c - b.v * n, z: s.z + b.u * n + b.v * c, up: b.up * k, size: b.size * (0.5 + 0.5 * k), turn: b.turn, flip: b.flip, big: b.big, fire: b.fire, hq: { x: s.x, z: s.z }, fires: b.big ? firesOf(s) : null });
   }
   return out;
 }

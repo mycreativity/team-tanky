@@ -115,6 +115,7 @@ const COLORS = {
 };
 const BUILDING_BLAST = 2.5; // without the film, a destroyed building's explosion: the tank's, this much bigger
 const HEART = 0.085; // how high the heart of an explosion stands above its foot, for each metre across its film
+const SPOT_UP = 1.1; // metres above the ground a burning spot's flames start, for a fire of size 1: the ground and the pieces that lie there do not cut them
 const BURN_OUT = 1.5; // seconds a fire that has to make room still burns
 const AGAIN = { reach: 1.6, seconds: 0.35 }; // a shell that strikes this near a burst this young strikes sparks only: a gun that fires fast does not pile up clouds
 const HQ = BLAST_SIZES.hq;
@@ -290,12 +291,12 @@ export function createCombatView(stage, level, opts = {}) {
   });
   group.add(debris.mesh);
   const fires = []; // what burns: on the ruin of an HQ (hq_climax.js firesOf) and where a unit or a building stood (`spot`): {x, y, z, size, spot, age, owed: [flames, smoke]}
-  /** Sets the ground (or a ruin) at (x, y, z) on fire. Of the spots at most FIRE_MAX burn at once: the oldest goes to smoulder early. */
-  function setFire(x, y, z, size, spot = false) {
+  /** Sets a ruin at (x, y, z) on fire, or the ground where something stood (`spot`), there `wait` seconds from now. Of the spots at most FIRE_MAX burn at once: the oldest goes to smoulder early. */
+  function setFire(x, y, z, size, spot = false, wait = 0) {
     if (!films.ready) { startPlume(fx, x, y, z, 0, size); return; }
     const old = spot ? fires.filter((f) => f.spot) : [];
     if (old.length >= FIRE_MAX) old[0].age = Math.max(old[0].age, PLUME.burn - BURN_OUT);
-    fires.push({ x, y, z, size, spot, age: spot ? -0.4 : 0, owed: [1, 0.5] }); // a spot: from when the fire of the explosion has lifted off it
+    fires.push({ x, y, z, size, spot, age: 0 - wait, owed: [1, 0.5] });
   }
   const PUFFS = [BURN.flame, BURN.smoke];
   function burn(dt) {
@@ -622,7 +623,7 @@ export function createCombatView(stage, level, opts = {}) {
           const y = groundAt(e.x, e.z), size = BLAST_SIZES[sizeOf(e.kind)];
           if (films.ready) explode(size, e.x, y, e.z, y);
           else emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
-          setFire(e.x, y, e.z, size.smoulder, true);
+          setFire(e.x, y + SPOT_UP * size.smoulder, e.z, size.smoulder, true, size.seconds - 0.7 * size.thin); // its flames show when the smoke of the explosion thins
           break;
         }
         default:
@@ -765,7 +766,7 @@ export function createCombatView(stage, level, opts = {}) {
       markLanes();
       if (films.ready) {
         if (b.big) { hushFilms(films.pool, CLIMAX.hush, b.x, b.z, b.size * 0.6); playWave(films.pool, b.x, ground, b.z, b.size * CLIMAX.wave, CLIMAX.waveLife); }
-        playFilm(films.pool, b.x, y, b.z, b.size, { ...CLIMAX[b.big ? 'big' : 'small'], turn: b.turn, flip: b.flip });
+        if (b.fire) playFilm(films.pool, b.x, y, b.z, b.size, { ...CLIMAX[b.big ? 'big' : 'small'], turn: b.turn, flip: b.flip });
         emitBlast(fx, b.big ? 'havoc' : 'breakup', b.x, y + b.size * 0.08, b.z, ground, Math.random, b.size / (b.big ? 26 : 13));
         debris.burst(b.x, y, b.z, b.big ? DEBRIS.big : DEBRIS.small, b.size / (b.big ? 52 : 13));
       } else emitBlast(fx, 'destroyed', b.x, y + 1.6, b.z, ground, Math.random, b.size / CLIMAX.oldSize);

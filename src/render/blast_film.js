@@ -8,7 +8,7 @@
 //   G  the light of the fire itself (its square root, so the dark reds keep their steps),  A  opacity.  R and B are already times the opacity.
 // explosion.json: {width, height: texels of the sheet, films: {name: film}}. A film: {x, y: texels of its first cell, cell: texels across a cell, cols: cells in a row,
 // view: metres of the simulation across a whole picture, aim: metres above the ground at its middle, fire: how much of a picture its fire is across at its
-// largest, earth: how much its smoke is earth (0..1), at: [seconds each picture was taken], box: [[left, top, right, bottom] of the picture its cell holds, 0..1]}:
+// largest, earth: how much its smoke is earth (0..1), grain: how strong the fine noise over it is (1), at: [seconds each picture was taken], box: [[left, top, right, bottom] of the picture its cell holds, 0..1]}:
 // every picture is cut to what it holds, so only that part is drawn.
 //
 // A pool holds every picture on screen, in slots (POOL_MAX; when it is full the least of them makes room, `rank`): a film, or a wave (the light an explosion throws
@@ -84,10 +84,10 @@ export const playWave = (pool, x, y, z, size, life, { alpha = 1, late = 0 } = {}
 const TURN = 0.3, WAVE_LIFE = 0.075; // radians an explosion is turned at most; seconds its ring of dust takes for each metre of fire
 /**
  * An explosion of `size` (blast_sizes.js) at (x, z), its foot at height `y`, from the films of `sheet` (explosion.json): each turned, mirrored and run a little differently,
- * and next to another one the film that one does not show, or the same the other way round, a moment later. `scale` times as large; `soft`, `brief`: how much of
- * its smoke and of its time are left (a phone's preset); `wave` false: no ring of dust. Returns its slot, or -1 when the pool is full of bigger ones.
+ * and next to another one the film that one does not show, or the same the other way round, a moment later. `scale` times as large. Returns its slot, or -1 when
+ * the pool is full of bigger ones.
  */
-export function playBlast(pool, sheet, size, x, y, z, { scale = 1, brief = 1, wave = true, rand = Math.random } = {}) {
+export function playBlast(pool, sheet, size, x, y, z, { scale = 1, rand = Math.random } = {}) {
   const near = size.fire * scale * 2.5;
   let film = null, flip = false, least = Infinity, late = 0;
   for (const name of size.films) {
@@ -103,9 +103,9 @@ export function playBlast(pool, sheet, size, x, y, z, { scale = 1, brief = 1, wa
     }
   }
   film ??= 'hq';
-  const f = sheet.films[film], life = size.seconds * brief, across = (size.fire * scale) / f.fire, rate = size.rate * (0.92 + 0.16 * rand());
-  const i = playFilm(pool, x, y, z, across, { film, flip, rate, life, fade: size.thin * brief, turn: (rand() * 2 - 1) * TURN * (f.earth ? 0.3 : 1), alpha: size.smoke, rise: 0.05 * size.fire, rank: size.rank, late });
-  if (i >= 0 && wave && size.wave) playWave(pool, x, y, z, size.wave * scale, WAVE_LIFE * size.fire, { alpha: 0.9, late });
+  const f = sheet.films[film], across = (size.fire * scale) / f.fire, rate = size.rate * (0.92 + 0.16 * rand());
+  const i = playFilm(pool, x, y, z, across, { film, flip, rate, life: size.seconds, fade: size.thin, turn: (rand() * 2 - 1) * TURN * (f.earth ? 0.3 : 1), alpha: size.smoke, rise: 0.05 * size.fire, rank: size.rank, late });
+  if (i >= 0 && size.wave) playWave(pool, x, y, z, size.wave * scale, WAVE_LIFE * size.fire, { alpha: 0.9, late });
   return i;
 }
 
@@ -120,8 +120,8 @@ export function justBlown(pool, x, z, reach, seconds) {
  * smoke that climbs away. `every`: seconds from one to the next; `size` metres across; `turn` radians either way; `up` metres above the fire.
  */
 export const BURN = Object.freeze({
-  flame: Object.freeze({ every: 0.13, size: 3.1, turn: 0.3, up: 0, foot: 0.8, film: Object.freeze({ rate: 0.8, life: 1, fade: 0.6, enter: 0.16, skip: 0.12, rise: 4.2, tall: 1.7, light: 0.12, heat: 1.15, calm: true }) }),
-  smoke: Object.freeze({ every: 0.62, size: 4.6, turn: 3, up: 3, foot: 0.5, film: Object.freeze({ rate: 0.32, life: 3, fade: 2.3, enter: 0.6, skip: 1.35, rise: 3.8, grow: 1.5, light: 0.3, heat: 0, alpha: 0.8, calm: true }) }),
+  flame: Object.freeze({ every: 0.26, size: 3.1, turn: 0.3, up: 0, foot: 0.8, film: Object.freeze({ rate: 0.8, life: 1, fade: 0.6, enter: 0.16, skip: 0.12, rise: 4.2, tall: 1.7, light: 0.12, heat: 1.15, calm: true }) }),
+  smoke: Object.freeze({ every: 1.24, size: 4.6, turn: 3, up: 3, foot: 0.5, film: Object.freeze({ rate: 0.32, life: 3, fade: 2.3, enter: 0.6, skip: 1.35, rise: 3.8, grow: 1.5, light: 0.3, heat: 0, alpha: 0.8, calm: true }) }),
 });
 
 /** One puff of a fire at (x, y, z): `what` one of BURN, for a fire of `size` that burns with `strength` 0..1. */

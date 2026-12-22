@@ -16,7 +16,7 @@ import { FILMS, FILM_KIND, createFilms, stepFilms, filmsActive, clearFilms, film
 const VERTEX = /* glsl */ `
 attribute vec4 aAt;     // the point (world), the age in seconds (a wave: -1)
 attribute vec4 aLook;   // size (m), turn (radians), mirrored (-1 / 1), opacity
-attribute vec3 aMore;   // how much sun the smoke shows, height for each metre of width, how much of the smoke is earth
+attribute vec4 aMore;   // how much sun the smoke shows, height for each metre of width, how much of the smoke is earth, how strong the noise is
 attribute vec4 aCells;  // the corner of the first picture's cell in the sheet, and of the second's
 attribute vec4 aFrame;  // a cell's size in the sheet (across, down), how much of the second picture, heat
 attribute vec4 aBox;    // the part of the whole picture to draw: left, top, right, bottom
@@ -26,11 +26,13 @@ varying vec4 vUv;       // where in either cell, 0..1
 varying vec4 vCell;     // the corner of either cell in the sheet
 varying vec4 vLook;     // how much sun the smoke shows (a wave: -1), opacity, mix, heat
 varying vec4 vQ;        // where in the whole picture, -1..1, and a cell's size in the sheet
-varying vec3 vGrain;    // where in the noise, and how much of the smoke is earth
+varying vec4 vGrain;    // where in the noise, how much of the smoke is earth, how strong the noise is
 varying vec4 vBend;     // from the whole picture to either cell
 void main() {
   bool wave = aAt.w < -0.5;
-  vec2 p = mix(aBox.xy, aBox.zw, position.xy * 0.5 + 0.5); // in the whole picture, from its top left
+  vec2 u = position.xy * 0.5 + 0.5;
+  if (aLook.z < 0.0) u.x = 1.0 - u.x; // mirrored: the other side of the picture on this corner, so that the quad still faces the camera (turned away it is not drawn)
+  vec2 p = mix(aBox.xy, aBox.zw, u); // in the whole picture, from its top left
   vec2 q = vec2(p.x - 0.5, 0.5 - p.y);
   vec3 transformed = aAt.xyz;
   if (wave) transformed += vec3(q.x, 0.0, -q.y) * aLook.x;
@@ -45,7 +47,7 @@ void main() {
   vCell = aCells;
   vLook = vec4(wave ? -1.0 : aMore.x, aLook.w, aFrame.z, aFrame.w);
   vQ = vec4(q * 2.0, aFrame.xy);
-  vGrain = vec3(q * 3.0 + vec2(aLook.y, -0.09 * aAt.w), aMore.z);
+  vGrain = vec4(q * 3.0 + vec2(aLook.y, -0.09 * aAt.w), aMore.zw);
   vBend = vec4(1.0 / (aBoxA.zw - aBoxA.xy), 1.0 / (aBoxB.zw - aBoxB.xy));
 }
 `;
@@ -60,12 +62,12 @@ varying vec4 vUv;
 varying vec4 vCell;
 varying vec4 vLook;
 varying vec4 vQ;
-varying vec3 vGrain;
+varying vec4 vGrain;
 varying vec4 vBend;
 void main() {
   vec3 own = vec3(0.0); // light of its own: not hazed
   if (vLook.x >= 0.0) {
-    vec3 fine = texture2D(uGrain, vGrain.xy).rgb - 0.5;
+    vec3 fine = (texture2D(uGrain, vGrain.xy).rgb - 0.5) * vGrain.w;
     vec4 at = clamp(vUv + (fine.rg * uFine.x).xyxy * vBend, 0.0, 1.0);
     vec4 t = mix(texture2D(uFilm, vCell.xy + at.xy * vQ.zw), texture2D(uFilm, vCell.zw + at.zw * vQ.zw), vLook.z);
     float heat = t.g * t.g * vLook.w * (1.0 + fine.b * uFine.z), lit = mix(t.r, t.b, uFront) / max(t.a, 0.02) * (1.0 + fine.b * uFine.y);
@@ -136,8 +138,8 @@ export function createBlastFilmView(sunDir) {
     geometry.setAttribute(name, a);
     return a;
   });
-  const [at, look, cells, frame, box, boxA, boxB] = attrs.map((a) => a.array), more = new Float32Array(n * 3);
-  const aMore = new THREE.InstancedBufferAttribute(more, 3).setUsage(THREE.DynamicDrawUsage);
+  const [at, look, cells, frame, box, boxA, boxB] = attrs.map((a) => a.array), more = new Float32Array(n * 4);
+  const aMore = new THREE.InstancedBufferAttribute(more, 4).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aMore', aMore); attrs.push(aMore);
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   geometry.instanceCount = 0;
@@ -199,7 +201,7 @@ export function createBlastFilmView(sunDir) {
         cells[j] = f.x / sheet.width + (cell.a % f.cols) * w; cells[j + 1] = f.y / sheet.height + Math.floor(cell.a / f.cols) * h;
         cells[j + 2] = f.x / sheet.width + (cell.b % f.cols) * w; cells[j + 3] = f.y / sheet.height + Math.floor(cell.b / f.cols) * h;
         frame[j] = w; frame[j + 1] = h; frame[j + 2] = cell.mix; frame[j + 3] = pool.heat[i];
-        more[k * 3] = pool.light[i] * (f.earth ? 1 : 0.4 + 0.6 * Math.min(1, time / 1.8)); more[k * 3 + 1] = pool.tall[i]; more[k * 3 + 2] = f.earth ?? 0; // sooty while it burns, paler as it thins; earth is lit from the start
+        more[j] = pool.light[i] * (f.earth ? 1 : 0.4 + 0.6 * Math.min(1, time / 1.8)); more[j + 1] = pool.tall[i]; more[j + 2] = f.earth ?? 0; more[j + 3] = f.grain ?? 1; // sooty while it burns, paler as it thins; earth is lit from the start
         for (let c = 0; c < 4; c++) { box[j + c] = whole[c]; boxA[j + c] = a[c]; boxB[j + c] = b[c]; }
       }
       mesh.visible = order.length > 0;

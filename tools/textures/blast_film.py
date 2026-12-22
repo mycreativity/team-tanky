@@ -20,12 +20,13 @@ from PIL import Image
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 OUT = os.path.join(ROOT, 'assets', 'effects')
 # The sheet, and where each film lies in it: its first cell (x, y), texels across a cell, cells in a row, cells in all. The HQ's explosion is seen large: large cells.
+# `earth`, `grain`: how much of its smoke is earth, and how strong the game's fine noise over it is (1; the smaller a picture is drawn, the more it holds itself).
 WIDTH, HEIGHT = 2048, 1632
 FILMS = {
     'hq': dict(x=0, y=0, cell=256, cols=8, count=32),
-    'fuel': dict(x=0, y=1024, cell=160, cols=6, count=18),
-    'cook': dict(x=960, y=1024, cell=160, cols=6, count=18),
-    'earth': dict(x=0, y=1504, cell=128, cols=16, count=16, earth=1),
+    'fuel': dict(x=0, y=1024, cell=160, cols=6, count=18, grain=0.6),
+    'cook': dict(x=960, y=1024, cell=160, cols=6, count=18, grain=0.6),
+    'earth': dict(x=0, y=1504, cell=128, cols=16, count=16, earth=1, grain=0.6),
 }
 PAD = 4  # texels left empty round the picture in its cell: neighbours do not bleed in, down to the third mip level
 BLOCK = (5, 5)
@@ -98,7 +99,7 @@ def pack(folder, spot):
         boxes.append([round((box[0] - w * grow) / n, 4), round((box[1] - h * grow) / n, 4), round((box[2] + w * grow) / n, 4), round((box[3] + h * grow) / n, 4)])
     meta = {k: spot[k] for k in ('x', 'y', 'cell', 'cols')}
     meta.update(view=about['view'], aim=about['aim'], fire=round(float(across), 3), at=at, box=boxes)
-    if spot.get('earth'): meta['earth'] = spot['earth']
+    meta.update({k: spot[k] for k in ('earth', 'grain') if k in spot})
     drawn = np.mean([(b[2] - b[0]) * (b[3] - b[1]) for b in boxes])
     print(f"{os.path.basename(os.path.normpath(folder))}: {len(at)} pictures of {size}, {at[-1]:.2f} s, fire {across:.2f} of a picture across, brightest fire {fire:.3f} light {light:.3f}, {drawn:.2f} of a picture drawn")
     return cells, meta
