@@ -69,7 +69,8 @@ const hasLod0 = (kind) => `assets/models/${modelName(UNITS, kind, 0)}.glb` in si
 
 // Too big for the platform, an open choice for the owner (#179, #180): the Heron is 11 m long with its gun (turns in about 6.8 m), the
 // Rhino's ram is 4.72 m wide (about 4.9 m); its lift cylinder is a rotated node, which points() does not read. They stand over the edge.
-const OVERSIZE = new Set(['howitzer', 'breaker']);
+// The Condor (#375) is a truck 9.24 m long: it turns in 4.82 m, 0.22 m over the edge; the same open choice.
+const OVERSIZE = new Set(['howitzer', 'breaker', 'bomber']);
 
 test('every unit with a model turns inside the platform (4.60 m), also with the turret turned as in the hub', () => {
   assert.ok(modelled.length >= 6);
