@@ -1,7 +1,7 @@
 // When a page that runs a match itself (?sandbox) keeps stepping it, so it can stop drawing
 // when nothing changes (battery on the phones) without ever freezing a running duel.
 //   - A duel steps for as long as matchBusy says: its clock runs from the first frame until
-//     the result, whether anyone drives or not, and stops on the result.
+//     the result, whether anyone drives or not, and then for the seconds the battle plays on (aftermath.js).
 //   - A match in mode 'sandbox' steps while matchBusy says and a tank moves, with a safety
 //     net: when no live tank's pose has changed for STILL_SLEEP seconds of match time it
 //     sleeps even if routes remain, so a liveness bug in the rules cannot keep a phone drawing
@@ -12,6 +12,7 @@
 
 import { matchBusy } from './match.js';
 import { buildBusy } from './build.js';
+import { aftermathBusy } from './aftermath.js';
 
 export const STILL_SLEEP = 10; // seconds of match time without any tank's pose changing
 
@@ -25,6 +26,7 @@ const changed = (t) => t.x !== t.prevX || t.z !== t.prevZ || t.heading !== t.pre
 
 /** Whether `match` is to be stepped on (see the header); updates `still.since`. */
 export function keepStepping(match, still) {
+  if (match.result) return aftermathBusy(match);
   if (!matchBusy(match)) return false;
   if (match.mode === 'duel' || buildBusy(match)) return true;
   const tanks = match.tanks;

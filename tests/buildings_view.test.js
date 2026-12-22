@@ -9,7 +9,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { BUILDINGS, RETIRED, modelName, maskName, ruinName } = await import('../src/render/model_files.js');
+const { BUILDINGS, RETIRED, modelName, maskName, ruinMaskName, ruinName } = await import('../src/render/model_files.js');
 const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/render/base_view.js');
 
@@ -145,6 +145,28 @@ test('base view: an HQ model with an lod3 has near, medium and far in its LOD; t
   // without it (as today): two levels
   const two = createBaseView(stage, level, new Map(baseModelNames(none).map((n) => [n, model(n)])), { lod3: none });
   assert.deepEqual(lodOf(two).levels.map((l) => l.distance), [0, 300]);
+});
+
+test('an HQ\'s ruin has a stand-in outside the scene for the shader prewarm (#355), made as the real one: its shader is not first compiled in the frame of the big blast', () => {
+  const level = fixtureLevel(), hq = { id: 200000, side: 1, kind: 'hq', x: 100, z: 140, dir: 0, heading: 0, length: 12, width: 16, height: 3.6, hp: 1500, built: 1, ruin: false };
+  const model = (name) => ({ name, parts: [{ name: 'base', geometry: box(10), matrix: new THREE.Matrix4() }] }), mask = new THREE.Texture();
+  const models = new Map([...baseModelNames().map((n) => [n, model(n)]), [ruinMaskName('base_hq'), mask]]);
+  const stage = { shadows: 'high', staticCaster() {}, invalidateShadow() {}, dropCaster() {}, addMover: () => () => {} };
+  const view = createBaseView(stage, level, models), meshesOf = (root) => { const list = []; root.traverse((o) => { if (o.isMesh) list.push(o); }); return list; };
+  const warm = view.prewarmRoot();
+  assert.equal(view.prewarmRoot(), warm, 'one');
+  assert.equal(warm.parent, null, 'never drawn');
+  assert.deepEqual(view.prewarmTextures(), [mask], 'its paint mask goes up with it');
+  view.update([hq], 0.05);
+  view.update([{ ...hq, hp: 0, ruin: true }], 0.05); // known as a ruin at once, or after its blasts
+  for (let t = 0; t < 4; t += 0.05) view.update([{ ...hq, hp: 0, ruin: true }], 0.05);
+  const real = view.group.getObjectByName('ruin 1');
+  assert.ok(real, 'the ruin stands');
+  const look = (m) => [m.geometry, m.castShadow, m.receiveShadow, m.material.type, m.material.vertexColors, m.material.side, (m.material.clippingPlanes ?? []).length, m.material.customProgramCacheKey(), m.material.userData.own.uMask.value];
+  assert.deepEqual(meshesOf(warm).map(look), meshesOf(real).map(look));
+  view.dispose();
+  const bare = createBaseView(stage, level, new Map(baseModelNames().slice(0, 3).map((n) => [n, model(n)])));
+  assert.deepEqual([bare.prewarmRoot(), bare.prewarmTextures()], [null, []], 'no model of the ruin: nothing to make ready');
 });
 
 // Issue #234: the power buildings (the Plant; the HQ extensions since #295) with their own models, what shows that they work, and their ruin.

@@ -84,7 +84,7 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
-import { pickDroneTap } from '../ui/drone_button.js';
+import { createDroneTally } from '../ui/strike_buttons.js';
 import { droneRefusal } from '../ui/help.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
@@ -96,7 +96,9 @@ import { createOptionsBar } from '../ui/options_bar.js';
 import { buildingTag, comes, createOpening, createPowerSampler } from '../ui/mule_ui.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { RULES } from '../sim/rules.js';
-import { KINDS } from '../sim/kinds.js';
+import { told } from '../sim/aftermath.js';
+import { fallAfter } from '../ui/battle_end.js';
+import { KINDS, hasDrones } from '../sim/kinds.js';
 import { createRulesSync, RULES_DEFAULTS } from './rules_sync.js';
 import { connectGame, defaultStorage } from './client.js';
 import { gameSocketUrl, isApp } from '../platform/app.js';
@@ -216,6 +218,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let result = null;
   let units = [];
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
+  const droneTally = createDroneTally(); // the [Drone] button's state (#378), reused every frame
   let tracks = view.log;
   let hud = null; // the match HUD (main.js sets play.hud)
   let settleUntil = 0;
@@ -384,7 +387,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       joining = false;
       if (!inMatch() && view.hasMatch) { // the match is gone (the lobby reset, no seat, or Leave match): nothing of it stays on the start screen
         view.clear(); result = null;
-        leavePlacement(); structView.reset(); bases?.reset(); selStructure = null; gridKey = null;
+        leavePlacement(); structView.reset(); bases?.reset(); combat.reset(); selStructure = null; gridKey = null; // the fires of a fallen HQ go with it (#355)
         selection.clear(); tanks.setSelection([]);
       }
       if (seated() && side !== focusedSide) focusOwn(null);
@@ -421,7 +424,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
-      if (msg.drone) { cues?.fire('refused'); flash(droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
+      if (msg.drone) { cues?.fire('refused'); play.strikes?.say('drone', droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -445,7 +448,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
-  let events = [], newMatch = false, matchT = 0; // the last frame's, for the edge markers
+  let events = [], newMatch = false, matchT = 0, rest = false; // the last frame's, for the edge markers and the sounds
   const shotAt = new Map(); // unit id -> match time of its last shot event (issue #262: the "Hidden" sign waits out a Viper's reveal)
   let money = [0, 0];
   let build = null; // the own side's build queues by building (online_view.js)
@@ -512,6 +515,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   /** The health bars over damaged tanks (main.js gives play.bars), as the sandbox's. */
   function drawBars(camera, size) {
     if (!play.bars || !camera || !size) return;
+    if (result) { play.bars.update(barItems, 0); return; } // decided: the picture is the explosion's
     let n = 0;
     for (const s of structures) { // placed buildings: damaged or building up
       const max = structureMaxHp(s) || s.hp;
@@ -542,7 +546,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       n++;
     }
     play.bars.update(barItems, n);
-    if (play.symbols?.live && !result) { _symCamera = camera; _symSize = size; play.symbols.draw(units, null, symbolPlace); } // #260: `units` is only what the side sees (no ghosts, no hidden enemy)
+    if (play.symbols?.live) { _symCamera = camera; _symSize = size; play.symbols.draw(units, null, symbolPlace); } // #260: `units` is only what the side sees (no ghosts, no hidden enemy)
   }
   let _symCamera = null, _symSize = null;
   /** The bar's screen point of unit `u` for the unit symbols (the same point the bar uses). */
@@ -591,8 +595,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       return clean;
     },
     get state() { return state; },
-    /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
-    get engineUnits() { return state === 'playing' && !result && seated() ? units : null; },
+    /** The live tanks for the engine sounds (main.js soundscape): null outside a match, and once nothing moves any more after it (#355). */
+    get engineUnits() { return inMatch() && view.hasMatch && !rest ? units : null; },
     /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks and events, and the side
      *  to mark for (null unless this player plays a running match). */
     get units() { return units; },
@@ -636,8 +640,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The screen for placing (ui/placing.js env), set by main.js. */
     set env(e) { penv = e; },
     /** The outline is grabbed / dragged / let go (input/gestures.js claim). */
-    placeDown(x, y, type, t = nowS()) { return !!penv && spot.down(x, y, type, penv, t); },
-    placeMove(x, y, t = nowS()) { if (penv) { spot.move(x, y, penv, t); requestRender(); } },
+    placeDown(x, y) { return !!penv && spot.down(x, y, penv); },
+    placeMove(x, y) { if (penv) { spot.move(x, y, penv); requestRender(); } },
     placeUp() { spot.up(); },
     /** [✗]: placement mode ends, no cost. */
     buildCancel() { leavePlacement(); requestRender(); },
@@ -670,7 +674,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || drones.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
+    busy() { return state === 'playing' || combat.filming || nowS() < settleUntil || tanks.animating || drones.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
@@ -680,9 +684,15 @@ export function createOnline(level, stage, terrain, models, wear, {
       const dt = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0; lastFrame = time;
       sync.apply(f); // wear map, effects, craters, scorch (online_view.js createSceneSync)
       stage.setTreeFalls?.(f.felled, f.t); // the felled pines fall at the view's time (issue #33); a new match stands them up again
-      if (f.result !== result) { result = f.result; showLobby(); if (result) host?.onResult?.(result, side); }
+      rest = f.rest;
+      if (f.result !== result) {
+        result = f.result;
+        if (result && selection.count()) { selection.clear(); showSelection(); } // no orders any more
+        showLobby();
+        if (result) host?.onResult?.(result, side);
+      }
       units = f.units;
-      events = f.events; newMatch = f.newMatch; matchT = f.t;
+      events = f.events; newMatch = f.newMatch; matchT = f.clock;
       if (f.newMatch) shotAt.clear();
       for (const e of events) if (e.type === 'shot' && e.id !== undefined) shotAt.set(e.id, f.t);
       if (f.newMatch) kinds.clear(); // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
@@ -723,11 +733,16 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
       drones.update(f.drones ?? [], nowS());
-      if (play.droneButton) { let ready = 0; if (!f.result && seated()) for (const u of units) if (u.side === side && u.drones) ready += u.drones; play.droneButton.update(ready); }
-      combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units), f.result ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones)); // units: only what the side sees, so no smoke from the fog
+      if (play.strikes) { // [Drone] (#378): what the server says of each own Kestrel (its route's `drones` and `make`)
+        if (!f.result && seated()) for (const u of units) if (u.side === side && u.hp > 0 && hasDrones(u.kind)) droneTally.add(u.drones ?? u.aboard, u.make ?? RULES.uav.makeTime);
+        if (play.strikes.update('drone', droneTally.done())) play.barChanged = true;
+      }
+      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
-        hudArgs.attacks = ownAttacks(events, side, structures, inView); // #280: only what is out of view
+        const news = told(events); // without what happened after the result (#355)
+        hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = f.result ? null : units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);
+        if (!(fallAfter(f.result) > 0)) workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures); // an HQ that only falls after the result keeps its meter
+        hudArgs.attacks = ownAttacks(news, side, structures, inView); // #280: only what is out of view
         hud.update(hudArgs);
         if (hud.moments.fired) cues?.fire('hq_hit'); // J08f: sound and a buzz for the alert, per building at most every 10 s
       }
@@ -749,7 +764,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       if (play.powerHud && seated()) play.powerHud.update(result || state !== 'playing' ? null : powerNow.read(known, side, nowS()));
       if (hints) hintFrame(time, viewRect, f.t);
-      if (cues && inMatch() && view.hasMatch) cues.clock(f.t, f.result, side); // the last minute, and the end phrase with the end card
+      if (cues && inMatch() && view.hasMatch) cues.clock(f.clock, f.result, side); // the last minute, and the end phrase
       drawBars(camera, size);
     },
     /** After a lost WebGL context: the wear map draws the whole track log again. */
@@ -772,6 +787,8 @@ export function createOnline(level, stage, terrain, models, wear, {
         const p = tanks.centreOf(u.id);
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
+      // An armed strike button takes the tap (#378), as in the sandbox: before an own building is selected.
+      if (!result && this.strikes?.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), ground })) return;
       // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
       const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin
@@ -783,12 +800,6 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       selStructure = null;
-      if (this.droneButton?.armed && !result) { // [Drone], then a tap: a strike on an enemy, else a watch at the ground (issue #263)
-        const pick = pickDroneTap(x, y, all, side, (u) => screen.get(u.id), ground);
-        this.droneButton.disarm();
-        if (pick) this.drone(pick);
-        return;
-      }
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
       if (!r) return;

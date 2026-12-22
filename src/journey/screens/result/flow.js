@@ -8,30 +8,31 @@
 // rewards). Until the server has that, every welcome brings it again, so the ids that are done are also kept on the device: one that comes
 // back is not shown again, only `result.seen` is sent again.
 //
-// When: right after the battle's own end (`ended()`: the battle stays in sight behind the card), or whenever the hangar is up with nothing
-// on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
+// When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battle stays in sight behind the card), or whenever the
+// hangar is up with nothing on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
 //
-//   const after = createResultFlow({store, router, actions, storage, inBattle, current, toHangar})
-//   after.ended()        the battle's own end (host.onResult). The result of the battle on screen (`current()`, its id) counts as its end
+//   const after = createResultFlow({store, router, actions, storage, inBattle, current, toHangar, beside})
+//   after.ended(result)  the battle's own end (host.onResult). The result of the battle on screen (`current()`, its id) counts as its end
 //                        too: the server ended it without a last state (it is going down: a draw, J09c, #283)
 //   after.check()        look again; it follows the store's results and connection and the router by itself
 //   after.busy           a result or its rewards are on screen
 
 import { stepsOf } from './model.js';
+import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
 export const SEEN_KEY = 'tanky.results.done';
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
 export const FAST_MS = 50; // a dialog that answers within this did not open
-export const SETTLE_MS = 300; // after the end the battle takes its guard out of the history (ui/battle_back.js): J09's entry comes after that
 
 export function createResultFlow({
-  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
+  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, beside = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
 }) {
   const done = new Set(read());
   const memo = new Map(); // id -> {step: 'result' | index into stepsOf, pictured, counted}
   let open = null; // the id on screen
-  let endedAt = -Infinity;
+  let endedAt = -Infinity, endedId = null; // the last battle's own end: when, and its id
+  let times = PLAIN, holding = 0; // what follows it when (endTimes); above 0 while the HQ still goes up
   let showing = null; // a Promise while a screen of ours is being opened
 
   function read() { try { const v = JSON.parse(storage?.getItem(SEEN_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
@@ -55,9 +56,8 @@ export function createResultFlow({
     if (showing || (open && ours())) return;
     const r = results().find((x) => x.id === open) ?? results().find((x) => x.id === current()) ?? results()[0]; // the battle on screen first
     if (!r) { open = null; return; }
-    const since = now() - endedAt;
-    if (inBattle() && since < SETTLE_MS) return; // ended() looks again then
-    const fresh = inBattle() && since < ENDED_MS;
+    if (inBattle() && holding) return; // ended() looks again then
+    const fresh = inBattle() && now() - endedAt < ENDED_MS;
     if (!(fresh || (!inBattle() && idle()))) return;
     show(r, fresh);
   }
@@ -68,7 +68,7 @@ export function createResultFlow({
     memo.set(r.id, m);
     if (m.step === 'result') {
       showing = Promise.resolve();
-      const answer = await router.dialog('result', { id: r.id, wait: fresh && !m.pictured, flow: api });
+      const answer = await router.dialog('result', { id: r.id, wait: fresh && !m.pictured ? times.picture - times.card : 0, flow: api });
       showing = null;
       if (open !== r.id || done.has(r.id)) return;
       if (answer !== 'continue') { m.pictured = true; queueMicrotask(check); return; } // taken away (back, the trip going home): put back
@@ -105,8 +105,8 @@ export function createResultFlow({
   function arrived(list) {
     const fresh = (list ?? []).filter((r) => !known.has(r.id));
     known = new Set((list ?? []).map((r) => r.id));
-    if (inBattle() && current() !== null && fresh.some((r) => r.id === current())) api.ended(); // no last state came: the push is the end
-    else check();
+    const end = inBattle() && current() !== null && current() !== endedId ? fresh.find((r) => r.id === current()) : null;
+    if (end) api.ended(end); else check(); // no last state came (yet): the push is the end
   }
 
   const offs = [
@@ -116,12 +116,19 @@ export function createResultFlow({
   ].filter(Boolean);
 
   const api = {
-    ended() { endedAt = now(); later(check, SETTLE_MS); },
+    /** `result`: the match's, or the record of the server (battle_end.js reads both). Said again, the last one counts: the battle draws its end a moment after the push. */
+    ended(result = null) {
+      endedAt = now(); endedId = current(); times = endTimes(result);
+      holding++;
+      later(() => { if (--holding === 0) check(); }, times.card);
+    },
     stop() { for (const off of offs.splice(0)) off(); },
     check,
     get busy() { return !!open; },
     /** What the screens keep about a result, so one that is put back starts where it was. */
     memo: (id) => memo.get(id) ?? null,
+    /** J09 came over the battle and covers the screen from `from` to `to` (shares of its width): the battle shows the ruin beside it (#355). */
+    beside(from, to) { if (inBattle()) beside(from, to); },
     /** J09's Continue: the battle leaves the screen first (the 3 s of app.js are cut short). */
     leaveBattle() { if (inBattle()) toHangar(); },
     finish,

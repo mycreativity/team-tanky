@@ -205,3 +205,81 @@ test('online: a page is told of a beam on a drone and draws it to that drone, an
   assert.equal(m.drones.length, 0);
   assert.equal(beams(now + 1).length, 0);
 });
+
+// Issue #373: what drives into the beam catches it.
+
+/** The Gecko ordered onto a Jackal at (125, 100), with `others` [{kind, x, z, side?, ...fields}] put on the field after 2 s of beam. */
+function onLine(others, { order = true, target = 'light' } = {}) {
+  const { m, g, foes: [prey] } = field([{ kind: target, x: 125, z: 100, hp: 5000 }]);
+  if (order) orderAttack(m, 0, [g.id], prey.id);
+  run(m, 2);
+  assert.equal(g.beam.target, prey.id); near(g.beam.power, 0.5, 0.04, 'half way');
+  const put = others.map(({ side = 1, kind, x, z, ...rest }, i) => Object.assign(createTank({ id: 600 + i, side, kind, x, z, heading: Math.PI / 2 }), { reload: 1e9, hp: 5000 }, rest));
+  m.tanks.push(...put);
+  return { m, g, prey, put };
+}
+
+test('an enemy that drives into the beam catches it: it takes the damage, what is behind it takes none, and the beam starts again at its weakest', () => {
+  const { m, g, prey, put: [bison] } = onLine([{ kind: 'heavy', x: 112, z: 90 }]);
+  run(m, 0.5); assert.equal(g.beam.target, prey.id, 'still beside the line');
+  const hp = prey.hp, heat = g.heat;
+  bison.z = bison.prevZ = 100; run(m, 1);
+  assert.equal(g.beam.target, bison.id); near(g.beam.power, 0.25, 0.02, 'from the weakest'); assert.ok(g.heat > heat, 'it stays as hot as it was');
+  assert.ok(prey.hp > hp - 0.8, `nothing after the damage that was due (${hp - prey.hp})`); near(5000 - bison.hp, (4 + 7) / 2 * 0.25, 0.4, 'a second of a cold beam on heavy armour');
+  bison.z = bison.prevZ = 110; run(m, 0.5);
+  assert.equal(g.beam.target, prey.id, 'the ordered target again as soon as the line is free'); near(g.beam.power, 0.125, 0.02, 'from the weakest again');
+});
+
+test('without an order the beam stays on what drove into it', () => {
+  const { m, g, put: [bison] } = onLine([{ kind: 'heavy', x: 112, z: 100 }], { order: false });
+  run(m, 1); assert.equal(g.beam.target, bison.id);
+  bison.x = bison.prevX = 110; bison.z = bison.prevZ = 118; run(m, 1);
+  assert.equal(g.beam.target, bison.id);
+});
+
+test('an own unit in the line changes nothing: Geckos in a group are not in each other\'s way', () => {
+  const { m, g, prey, put: [own] } = onLine([{ kind: 'heavy', side: 0, x: 112, z: 100 }]);
+  run(m, 1); assert.equal(g.beam.target, prey.id); near(g.beam.power, 0.75, 0.04, 'it goes on growing'); assert.equal(own.hp, 5000);
+});
+
+test('only what stands between the two stops the beam, and only what the Gecko sees and can hit', () => {
+  const free = (o, what) => { const { m, g, prey } = onLine([o]); run(m, 0.5); assert.equal(g.beam.target, prey.id, what); near(g.beam.power, 0.625, 0.04, what); };
+  free({ kind: 'heavy', x: 134, z: 100 }, 'behind the target');
+  free({ kind: 'heavy', x: 92, z: 100 }, 'behind the Gecko');
+  free({ kind: 'heavy', x: 112, z: 100 + RULES.heavy.bodyRadius }, 'beside the line');
+  free({ kind: 'light', x: 112, z: 100, exit: { arrived: false, x: 112, z: 100 } }, 'still in the door');
+  const seen = RULES.vision.laser;
+  RULES.vision.laser = 30; // a set-up Viper is seen within 10.5 m of it, the target within 30
+  try { free({ kind: 'atgm', x: 113, z: 100, deploy: 2, unfold: 1 }, 'a hidden Viper: the beam would give it away'); } finally { RULES.vision.laser = seen; }
+});
+
+test('of two in the line the nearest catches it', () => {
+  const { m, g, put } = onLine([{ kind: 'light', x: 118, z: 100 }, { kind: 'buggy', x: 110, z: 100 }]);
+  run(m, 0.3); assert.equal(g.beam.target, put[1].id);
+});
+
+test('a unit at the edge of the line does not make the beam jump to and fro', () => {
+  const { m, g, put: [bison] } = onLine([{ kind: 'heavy', x: 112, z: 100 }]);
+  run(m, 0.2); assert.equal(g.beam.target, bison.id);
+  const shots = m.stats[0].shots;
+  for (let i = 0; i < 40; i++) { bison.z = bison.prevZ = 100 + RULES.heavy.bodyRadius * (0.6 + 0.3 * (i % 2)); stepMatch(m); }
+  assert.equal(m.stats[0].shots, shots); assert.ok(g.beam.power > 0.3);
+});
+
+test('a unit in front of a building the Gecko was ordered onto catches the beam', () => {
+  const { m, g, foes: [hare] } = field([{ kind: 'buggy', x: 100, z: 160, hp: 5000 }]);
+  const hq = hqOf(m, 1); hq.x = 122; hq.z = 100; hq.seen[0] = true;
+  orderAttack(m, 0, [g.id], hq.id);
+  run(m, 1); assert.equal(g.beam.target, hq.id);
+  hare.x = hare.prevX = 107; hare.z = hare.prevZ = 100; run(m, 0.5);
+  assert.equal(g.beam.target, hare.id);
+});
+
+test('a beam on a drone passes over what stands below it, and both pages are told of the unit that caught a beam', () => {
+  { const { m, g } = field([{ kind: 'heavy', x: 108, z: 100, hp: 5000 }]);
+    m.drones = [{ id: 900, side: 1, truck: 1, mode: 'watch', target: null, phase: 'hover', t0: 0, flight: 1e9, until: 1e9, centre: { x: 116, z: 100 }, r: 0, x: 116, y: 18, z: 100, heading: 0, downed: false }];
+    const due = []; stepBeam(m, g, droneInReach(m, g), due, true); assert.equal(g.beam.target, 900); }
+  const { m, g, put: [bison] } = onLine([{ kind: 'heavy', x: 112, z: 100 }]);
+  run(m, 0.5);
+  for (const side of [0, 1]) assert.equal(decodeSnap(JSON.parse(JSON.stringify(encodeSnap(m, [], 0, side)))).tanks.find((t) => t.id === g.id).beam.target, bison.id);
+});

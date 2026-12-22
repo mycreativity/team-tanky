@@ -4,6 +4,8 @@
     "shot": -19,
     "impact": -20,
     "explosion": -18,
+    "collapse": -16,
+    "blast_big": -15,
     "sea": -30,
     "wind": -36,
     "bed": -38,
@@ -177,6 +179,70 @@
       "licence": "CC0 1.0",
       "url": "https://cdn.freesound.org/previews/739/739197_13230621-hq.mp3",
       "sha256": "9f7991310460dd0b270597df6a7d790a7443c4da9c1ea02be6ed4b9374da3d2d"
+    },
+    "fs165808": {
+      "page": "https://freesound.org/s/165808/",
+      "title": "Explosion with debris - authentic. 4kg TNT",
+      "author": "sidohzen",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/165/165808_2872744-hq.mp3",
+      "sha256": "295b980f938e6c1140b82fa60eb05c35f8551331d1b1fb58c9b9e87bed3908ac"
+    },
+    "fs177556": {
+      "page": "https://freesound.org/s/177556/",
+      "title": "massive explosion",
+      "author": "Hugofski",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/177/177556_1423336-hq.mp3",
+      "sha256": "90596484e93d09ab355415d21f45191275badb47a750ebafaf5e4b00a64eb4f3"
+    },
+    "fs182432": {
+      "page": "https://freesound.org/s/182432/",
+      "title": "Explosive 1 v1 [DOD 130303].flac",
+      "author": "qubodup",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/182/182432_71257-hq.mp3",
+      "sha256": "7c83a65699aed5cc9d5c97e889a1295596ced2446c51143aac7f5d848279ea6e"
+    },
+    "fs231765": {
+      "page": "https://freesound.org/s/231765/",
+      "title": "Tank Explosion",
+      "author": "unfa",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/231/231765_1038806-hq.mp3",
+      "sha256": "1f6968cf8d28cacac70d2016f6b6eedbcba0a375649988d695f8d7226e17e6f9"
+    },
+    "fs483292": {
+      "page": "https://freesound.org/s/483292/",
+      "title": "R30-01-Large Explosions with Debris.wav",
+      "author": "craigsmith",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/483/483292_2524442-hq.mp3",
+      "sha256": "3e9b1d046021b305401592103ca4c6e096c9e7cae1afd9323d24e8544fcb6616"
+    },
+    "fs674899": {
+      "page": "https://freesound.org/s/674899/",
+      "title": "S17-28 Large explosion with debris.wav",
+      "author": "craigsmith",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/674/674899_2524442-hq.mp3",
+      "sha256": "7066a8a761034e15d5ef31ddbf60cf8d0e7eb71fca3429390d77847c9864865c"
+    },
+    "fs721600": {
+      "page": "https://freesound.org/s/721600/",
+      "title": "Bakers house collapse",
+      "author": "DasWaff",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/721/721600_2617407-hq.mp3",
+      "sha256": "c3c152a290b78f0d51b4970aa459a5df55f3d05973d4d1d753f553bf47a24d3c"
+    },
+    "fs845932": {
+      "page": "https://freesound.org/s/845932/",
+      "title": "Building Collapse",
+      "author": "craigsmith",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/845/845932_2524442-hq.mp3",
+      "sha256": "ba634c4f17fcf0ea73dcb665bf4bc2c8be7e965e3193ed3e98de608984d91494"
     }
   },
   "voice": {
@@ -1191,7 +1257,7 @@
       "pick": "a",
       "candidates": {
         "a": {
-          "label": "Dynamite blast, mountain echo (felix.blume)",
+          "label": "Unit blasts: dynamite with mountain echo, a tank explosion, a charge with debris (felix.blume, unfa, qubodup)",
           "max": 4.0,
           "fade": 1.0,
           "variants": [
@@ -1203,8 +1269,187 @@
                   "len": 4.6
                 }
               ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs231765",
+                  "at": 0.0,
+                  "len": 3.4,
+                  "af": "volume=0dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs251401",
+                  "at": 0.0,
+                  "len": 3.6,
+                  "gain": -11,
+                  "delay": 0.03,
+                  "af": "lowpass=f=1500,volume=0dB,asoftclip=type=atan"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs182432",
+                  "at": 1.08,
+                  "len": 2.2,
+                  "af": "bass=g=-10:f=220,equalizer=f=900:t=o:w=2:g=6,volume=5dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs251401",
+                  "at": 0.3,
+                  "len": 3.4,
+                  "gain": -13,
+                  "delay": 0.08,
+                  "af": "asetrate=40000,aresample=44100,bass=g=-8:f=220,volume=0dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs703247",
+                  "at": 0.0,
+                  "len": 2.0,
+                  "gain": -12,
+                  "delay": 0.3
+                }
+              ]
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "destroyed_building",
+      "when": "a building destroyed, and the first small blasts of a falling HQ",
+      "category": "collapse",
+      "bus": "effects",
+      "gain": 1.0,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Blast and falling masonry (craigsmith, qubodup, xkeril and others)",
+          "max": 2.8,
+          "fade": 0.9,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs674899",
+                  "at": 0.0,
+                  "len": 3.0,
+                  "af": "volume=0dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs845932",
+                  "at": 0.3,
+                  "len": 3.0,
+                  "gain": -3,
+                  "delay": 0.25
+                },
+                {
+                  "src": "fs703247",
+                  "at": 0.0,
+                  "len": 2.0,
+                  "gain": -10,
+                  "delay": 0.5
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs182432",
+                  "at": 0.48,
+                  "len": 1.6,
+                  "gain": -1,
+                  "af": "volume=0dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs721600",
+                  "at": 0.0,
+                  "len": 3.0,
+                  "gain": -2,
+                  "delay": 0.2
+                },
+                {
+                  "src": "fs703247",
+                  "at": 0.0,
+                  "len": 2.0,
+                  "gain": -9,
+                  "delay": 0.7,
+                  "af": "asetrate=38000,aresample=44100"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "hq_blast",
+      "priority": true,
+      "when": "the HQ's big explosion",
+      "category": "blast_big",
+      "bus": "effects",
+      "gain": 1.0,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "HQ: crack, deep body, rolling tail with debris (craigsmith and others)",
+          "max": 5.6,
+          "fade": 2.0,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs231765",
+                  "at": 0.0,
+                  "len": 1.4,
+                  "gain": -1,
+                  "af": "volume=2dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs165808",
+                  "at": 2.14,
+                  "len": 5.6,
+                  "gain": 0,
+                  "delay": 0.0,
+                  "af": "asetrate=39000,aresample=44100,volume=2dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs483292",
+                  "at": 1.85,
+                  "len": 5.4,
+                  "gain": -2,
+                  "delay": 0.14,
+                  "af": "asetrate=38000,aresample=44100,volume=2dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs177556",
+                  "at": 7.5,
+                  "len": 4.5,
+                  "gain": -9,
+                  "delay": 0.02,
+                  "af": "lowpass=f=500,volume=2dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs845932",
+                  "at": 0.8,
+                  "len": 4.0,
+                  "gain": -7,
+                  "delay": 0.9,
+                  "af": "afade=t=in:d=0.4"
+                },
+                {
+                  "src": "fs703247",
+                  "at": 0.0,
+                  "len": 2.0,
+                  "gain": -10,
+                  "delay": 1.6
+                }
+              ]
+            }
+          ],
+          "af": "asoftclip=type=atan,lowpass=f=7000"
         }
       }
     },

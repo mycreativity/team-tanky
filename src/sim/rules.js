@@ -161,7 +161,7 @@ export const RULES = {
   reloadJitter: 0.08, // each reload is reload x (1 +- up to this share), drawn from match.rng, so guns do not fire in unison
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
-  chaseLeash: 30, // metres an idle gun unit drives from its stand spot after a target it sees outside its range (then back)
+  chaseLeash: 30, // metres an idle gun unit drives from its stand spot after a target it sees outside its range (then back); not the Viper and the Heron (#365)
   heightBonusMax: 0.3, // the range bonus at most
   splashFriendly: 0, // share of splash damage own units take (0: no friendly fire). The default: each kind's own splashFriendly wins (#164)
   // The damage table (issue #164, part of #159): a hit or a splash of weapon type w (kinds.js weapon, STRUCTURE_WEAPON) on armour class a
@@ -243,7 +243,7 @@ export const RULES = {
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 300000, // money per side at the start (issue #297: 300K)
   // #170: the Bison 220K (was 250K), a little over two Jackals.
-  cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 250000, dragonfly: 300000,
+  cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 150000, dragonfly: 300000, // the Mantis: 150K since #379 (was 250K): less than the drone or the rocket truck it stops
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
     laser: 60000, // the Gecko (#349)

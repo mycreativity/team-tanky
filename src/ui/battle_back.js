@@ -12,11 +12,11 @@ export function backAction({ running, asking, blocked = false, modal = false }) 
 }
 
 /**
- * @param {{history: History, win: EventTarget, doc: EventTarget, running: () => boolean, asking: () => boolean, ask: () => void, stay: () => void,
- *   blocked: () => boolean, modal: () => boolean}} env blocked: a sheet or How to play is open (Escape leaves them be); modal: the lost-connection question is open (back and Escape do nothing)
+ * @param {{history: object, doc: EventTarget, running: () => boolean, asking: () => boolean, ask: () => void, stay: () => void,
+ *   blocked: () => boolean, modal: () => boolean}} env history: platform/page_history.js, shared with the journey's router; blocked: a sheet or How to play is open (Escape leaves them be); modal: the lost-connection question is open (back and Escape do nothing)
  * @returns {{sync(): void}} sync: call after every lobby change (the guard is made while a battle runs)
  */
-export function createBattleBack({ history, win, doc, running, asking, ask, stay, blocked, modal = () => false }) {
+export function createBattleBack({ history, doc, running, asking, ask, stay, blocked, modal = () => false }) {
   let armed = false;
   function sync() {
     if (!running() && armed) { armed = false; try { history.back(); } catch { /* nothing to go back to */ } return; } // no battle on screen: the guard goes, or the next back would be lost; armed is false first, so its own pop does nothing
@@ -30,7 +30,7 @@ export function createBattleBack({ history, win, doc, running, asking, ask, stay
     else if (what === 'stay') stay();
     return what;
   }
-  win.addEventListener('popstate', () => {
+  history.onPop(() => {
     if (!armed) return;
     armed = false; // the guard was popped
     if (!running()) { history.back(); return; } // no battle on screen (parked in the hangar, or over): the guard is only a spacer, so the press goes on to the step before it

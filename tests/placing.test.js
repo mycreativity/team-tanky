@@ -1,6 +1,6 @@
 // Placing a building (#235, src/ui/placing.js): the model (an outline that exists from the pick, the cheap check on
-// every move and the full one when it rests, turning, a reason for every refusal), the drag (the outline is carried
-// above a thumb, kept on screen, never moves the map) and where [turn] [cancel] [OK] go.
+// every move and the full one when it rests, turning, a reason for every refusal), the drag (the outline stays under the
+// finger, on the screen, and never moves the map) and where [turn] [cancel] [OK] go.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -140,48 +140,48 @@ test('drag: only a grab on the outline is used; beside it the map moves', () => 
   const { placing, base } = setup();
   placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z);
-  assert.equal(placing.down(W / 2, H / 2, 'mouse', env, 0), true, 'in the middle of the outline');
+  assert.equal(placing.down(W / 2, H / 2, env), true, 'in the middle of the outline');
   placing.up();
-  assert.equal(placing.down(W / 2 + 300, H / 2, 'mouse', env, 0), false, 'far beside it');
-  assert.equal(placing.down(W / 2 + 14 * 8 / 2 + 60, H / 2, 'touch', env, 0), false);
+  assert.equal(placing.down(W / 2 + 300, H / 2, env), false, 'far beside it');
+  assert.equal(placing.down(W / 2 + 14 * 8 / 2 + 60, H / 2, env), false);
   const idle = createPlacing({ level: placing.level, check: () => ({ ok: true, cells: [] }) });
-  assert.equal(idle.down(W / 2, H / 2, 'mouse', env, 0), false, 'not placing: never');
+  assert.equal(idle.down(W / 2, H / 2, env), false, 'not placing: never');
 });
 
 test('drag: the outline follows the mouse by the grab offset, snapped to squares', () => {
   const { placing, base } = setup();
   placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z), x0 = placing.fp.x;
-  placing.down(W / 2 + 10, H / 2, 'mouse', env, 0);
-  placing.move(W / 2 + 10 + 80, H / 2, env, 0.1);
+  placing.down(W / 2 + 10, H / 2, env);
+  placing.move(W / 2 + 10 + 80, H / 2, env);
   assert.ok(Math.abs(placing.fp.x - (x0 + 10)) <= 1.01, `10 m east: ${placing.fp.x - x0}`);
   placing.up();
 });
 
-test('drag with a thumb: a small outline is carried above the finger, a big one stays where it is held', () => {
-  const small = setup();
-  small.placing.start('gunTurret', small.base.x + 20, small.base.z, 0, 0);
-  const env = envAt(small.placing.fp.x, small.placing.fp.z, 4); // a turret 16 px
-  small.placing.down(W / 2, H / 2, 'touch', env, 0);
-  const z0 = small.placing.fp.z;
-  for (let t = 0.02; t <= 0.4; t += 0.02) small.placing.move(W / 2, H / 2, env, t); // the finger does not move
-  assert.ok(small.placing.fp.z < z0 - 4, `lifted by more than a thumb's radius (${((z0 - small.placing.fp.z) * 4).toFixed(0)} px)`);
-  small.placing.up();
-  const big = setup();
-  big.placing.start('hq', big.base.x + 20, big.base.z, 0, 0);
-  const env2 = envAt(big.placing.fp.x, big.placing.fp.z, 8);
-  big.placing.down(W / 2, H / 2, 'touch', env2, 0);
-  const z1 = big.placing.fp.z;
-  for (let t = 0.02; t <= 0.4; t += 0.02) big.placing.move(W / 2, H / 2, env2, t);
-  assert.ok(Math.abs(big.placing.fp.z - z1) <= 1.01, 'not lifted');
+test('drag with a finger: small or big, the outline stays under it by the point it was grabbed at (#363)', () => {
+  for (const [kind, px] of [['gunTurret', 4], ['gunTurret', 12], ['hq', 8]]) { // a turret of 16 px on the screen, one of 48 px, an HQ of 100 px
+    const { placing, base } = setup();
+    placing.start(kind, base.x + 20, base.z, 0, 0);
+    const env = envAt(placing.fp.x, placing.fp.z, px), at = () => { const p = { x: 0, y: 0 }; env.project(placing.fp.x, 0, placing.fp.z, p); return p; };
+    const c = at(), grab = { x: c.x + 5, y: c.y + 6 }, from = placing.fp, rev = placing.revision;
+    assert.equal(placing.down(grab.x, grab.y, env), true, kind);
+    for (let i = 0; i < 20; i++) placing.move(grab.x, grab.y, env); // the finger rests
+    assert.deepEqual([placing.fp, placing.revision], [from, rev], `${kind}: a finger that holds it does not move it`);
+    for (const [dx, dy] of [[24, 0], [24, -40], [-30, 32]]) {
+      placing.move(grab.x + dx, grab.y + dy, env);
+      const p = at(), slack = 2 * px * 0.5 + 0.1; // half a square of 2 m, as it snaps
+      assert.ok(Math.abs(p.x - (c.x + dx)) <= slack && Math.abs(p.y - (c.y + dy)) <= slack, `${kind}: ${(p.x - c.x).toFixed(0)}, ${(p.y - c.y).toFixed(0)} px for a finger that went ${dx}, ${dy}`);
+    }
+    placing.up();
+  }
 });
 
 test('drag to the screen edge: the outline stops inside the safe area and nothing else moves', () => {
   const { placing, base } = setup();
   placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z);
-  placing.down(W / 2, H / 2, 'mouse', env, 0);
-  placing.move(W + 200, -300, env, 0.1); // the finger left the screen at the top right
+  placing.down(W / 2, H / 2, env);
+  placing.move(W + 200, -300, env); // the finger left the screen at the top right
   const p = { x: 0, y: 0 };
   env.project(placing.fp.x, 0, placing.fp.z, p);
   assert.ok(p.x <= env.safe.x1 + 8 && p.y >= env.safe.y0 - 8, `centre at ${p.x.toFixed(0)}, ${p.y.toFixed(0)}`);
@@ -235,7 +235,7 @@ test('the hint line is for the first drag or tap of a placing only', () => {
   placing.start('plant', base.x + 20, base.z, 0, 1);
   assert.equal(placing.touched, false, 'a new placing shows it again');
   const env = envAt(placing.fp.x, placing.fp.z);
-  placing.down(W / 2, H / 2, 'mouse', env, 0);
+  placing.down(W / 2, H / 2, env);
   assert.equal(placing.touched, true);
 });
 
@@ -270,8 +270,8 @@ test('the outline cannot be pushed under a button that is really on the screen: 
   env.avoid = [{ x0: 4, y0: 36, x1: 72, y1: 100 }, { x0: 4, y0: 320, x1: 190, y1: 389 }]; // [Box] under the menu button, the West / East switch
   const spot = { x: 0, y: 0 };
   for (const [fx, fy] of [[30, 60], [10, 350], [100, 360], [40, 200]]) {
-    placing.down(W / 2, H / 2, 'mouse', env, 0);
-    placing.move(fx, fy, env, 0.1);
+    placing.down(W / 2, H / 2, env);
+    placing.move(fx, fy, env);
     placing.up();
     env.project(placing.fp.x, 0, placing.fp.z, spot);
     for (const r of env.avoid) assert.ok(!(spot.x > r.x0 + 6 && spot.x < r.x1 - 6 && spot.y > r.y0 + 6 && spot.y < r.y1 - 6), `finger at (${fx}, ${fy}): outline centre (${spot.x.toFixed(0)}, ${spot.y.toFixed(0)}) is under a button`);

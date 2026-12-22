@@ -133,6 +133,23 @@ test('a ruin found later, remembered under the fog or after a reconnect: no burs
   assert.equal(falls.step({ id: A, ruin: false }, 5).ruin, false, 'a new match uses the ids again');
 });
 
+test('an HQ burns for `hold` seconds before it comes down, and falls in sight for a player who sees it for the first time', () => {
+  const times = { ...FALL, hold: 1.8, patient: true };
+  for (const known of [true, false]) {
+    const falls = createFalls(times), s = { id: A, ruin: false }, ages = [];
+    if (known) falls.step(s, 0);
+    s.ruin = true;
+    const [bursts, shown, last] = play({ step: (x, t) => { const r = falls.step(x, t); ages.push(r.age); return r; } }, s, 1, 6, [[1, (t) => falls.onEvents(gone(A), t)]]);
+    assert.deepEqual(bursts, [1], known ? 'seen standing' : 'a ruin at first sight');
+    assert.ok(Math.abs(shown - 1 - times.hold - times.show) < 0.03 && Math.abs(last - 1 - times.hold - times.drop) < 0.03);
+    assert.ok(ages[0] === 0 && Math.abs(ages[60] - 1) < 1e-6 && ages.at(-1) === -1, 'its age while it falls');
+  }
+  const dropped = createFalls(times); // no event: the ruin, only a moment later
+  const [bursts, shown] = play(dropped, { id: A, ruin: true }, 0, 1);
+  assert.deepEqual(bursts, []);
+  assert.ok(shown > 0 && shown < FALL.wait + 0.03);
+});
+
 test('a building without a ruin model, or whose model is not here yet, keeps the burnt one', () => {
   assert.deepEqual(['plant', 'ext_wheeled', 'ext_tracked', 'base_hq', 'turret_gun', 'house', 'workshop'].map((id) => ownRuin(id)), [true, true, true, true, true, false, false]);
   assert.equal(ownRuin('plant', false), false);

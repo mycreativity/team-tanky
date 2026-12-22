@@ -1,6 +1,6 @@
 // The computer opponent (src/sim/bot.js): seeded duels bot against bot on the open fixture and island_01 (the old opening of this
 // file: two lights a side, no money), the orders it gives, its behaviours (the base strike, defence, focus fire, pulling back, dead
-// ends, the base rules) and its cost. The duels of the game played (valley_02, the real start, fairness, difficulty): bot_valley.test.js.
+// ends, the base rules) and its cost. The duels of the game played (the level played, the real start, fairness, difficulty): bot_valley.test.js.
 
 import './helpers/old_opening.js';
 import { test, before } from 'node:test';
@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
@@ -148,7 +149,7 @@ test('evenChance: the old lean (36 / 12) fails the per-side check, 16 / 32 witho
 });
 
 test('turrets (story 05, #298): only after a raid (its HQ hit with an enemy seen near it, not a far volley), a Plant first when the power is used up, one gun turret a raid, two at most, by its HQ', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_02');
+  const level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4 });
   const bot = createBot(0, { seed: 5 });
   m.tanks = [];

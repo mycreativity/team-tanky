@@ -161,7 +161,8 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
     bool sky = texture2D(tDepth, vUv).x >= 1.0;
     float rel = sky ? 2.0 : -viewZAt(vUv) / uFocus; // about 0.8 at the bottom, 1.4 at the top
     float sigma = m.r * uSigmaPx * mix(0.85, 1.15, smoothstep(0.8, 1.6, rel)) * uMix.x;
-    vec3 c = texture2D(tColor, vUv).rgb;
+    vec4 scene = texture2D(tColor, vUv);
+    vec3 c = scene.rgb;
     if (sigma > 0.1) {
       // Gaussian from a 12-tap golden-angle spiral out to 2.2 sigma, plus the centre.
       vec3 sum = c;
@@ -176,7 +177,7 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
       c = sum / wsum;
     }
     float shade = sky || aboveSea(viewPosAt(vUv)) < ${SEA_SHADE_MARGIN.toFixed(2)} ? 1.0 : texture2D(tAO, vUv).r; // never on the sea
-    c *= mix(1.0, shade, uMix.y);
+    c *= mix(1.0, shade, uMix.y * scene.a); // alpha is 1 but where an explosion hides the ground (blast_film_view.js): no contact shadow shows through it
     float veil = m.g * mix(0.6, 1.0, smoothstep(0.8, 1.5, rel)) * uMix.z;
     c = mix(c, mix(uVeilNeutral, uVeilWarm, m.a), veil);
     c = 1.0 - (1.0 - c) * (1.0 - uGlow * (m.b * uMix.w));

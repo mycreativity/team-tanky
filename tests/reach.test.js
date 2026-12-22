@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
@@ -13,7 +14,7 @@ import { DOORS_OF, doorPlane } from '../src/sim/doors.js';
 import { hqGap } from '../src/sim/hq.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const level = await loadLevelFromDisk(ROOT, 'valley_02');
+const level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
 const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 7 });
 const BONUS = 1 + RULES.heightBonusMax;
 

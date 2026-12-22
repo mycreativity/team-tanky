@@ -4,7 +4,7 @@
 // before their file is decoded start by themselves.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAudio } from '../src/audio/engine.js';
+import { createAudio, END_HOLD_S, END_FADE_S } from '../src/audio/engine.js';
 import { VOICE_BUDGET } from '../src/audio/mix.js';
 
 /** An AudioParam with a timeline: value is what it holds at the context's currentTime. */
@@ -129,9 +129,11 @@ const MANIFEST = {
     { name: 'broken', files: ['broken.m4a'], bus: 'effects', gain: 1 },
     { name: 'tick', files: ['tick.m4a'], bus: 'effects', gain: 1 },
     { name: 'phrase', files: ['phrase.m4a'], bus: 'interface', gain: 1 },
+    { name: 'hq', files: ['hq.m4a'], bus: 'effects', gain: 1, priority: true },
+    { name: 'three', files: ['t1.m4a', 't2.m4a', 't3.m4a'], bus: 'effects', gain: 1 },
   ],
 };
-const DURATION = { 'boom1.m4a': 10, 'boom2.m4a': 10, 'click.m4a': 0.2, 'sea.m4a': 4, 'engine.m4a': 2, 'tick.m4a': 0.05, 'phrase.m4a': 1.2 };
+const DURATION = { 'boom1.m4a': 10, 'boom2.m4a': 10, 'click.m4a': 0.2, 'sea.m4a': 4, 'engine.m4a': 2, 'tick.m4a': 0.05, 'phrase.m4a': 1.2, 'hq.m4a': 5, 't1.m4a': 1, 't2.m4a': 2, 't3.m4a': 3 };
 
 /** fetch for the manifest and its files; each file's bytes are {duration} (or {bad} for broken.m4a). */
 function fakeFetch(manifest = MANIFEST) {
@@ -599,4 +601,75 @@ test('an interface sound plays with the budget full of effects; dropped effects 
   assert.equal(audio.play('click'), true, 'an interface cue never waits for a free slot');
   assert.equal(audio.play('phrase'), true);
   assert.equal(audio.status().dropped, 1);
+});
+
+// #355: the seconds after the result
+/** The effects bus's gain node: source -> gain -> bus. */
+function effectsBus(audio, ctx) { audio.play('tick'); return ctx.all.at(-1).outs[0].outs[0]; }
+async function ended() {
+  const real = performance.now.bind(performance);
+  let skew = 0;
+  performance.now = () => real() + skew;
+  const audio = await ready();
+  const ctx = last;
+  const bus = effectsBus(audio, ctx);
+  ctx.currentTime += 1;
+  audio.onEvents([{ type: 'ended', winner: 0 }]);
+  return { audio, ctx, bus, pass(s) { skew += s * 1000; ctx.currentTime += s; }, done() { performance.now = real; } };
+}
+
+test('end (#355): the effects bus stays open while the HQ goes up and only then fades; aftermath shots and taps do not stop that', async (t) => {
+  assert.equal(END_HOLD_S, 6);
+  assert.equal(END_FADE_S, 3);
+  const r = await ended();
+  t.after(r.done);
+  r.pass(5.9);
+  assert.ok(Math.abs(r.bus.gain.actual - 1) < 1e-9, `still open: ${r.bus.gain.actual}`);
+  r.audio.unlock(); // a tap on the map
+  r.pass(1.1);
+  r.audio.onEvents([{ type: 'shot', id: 1 }]); // the battle plays on
+  r.pass(END_HOLD_S + END_FADE_S - 7);
+  assert.ok(r.bus.gain.actual < 0.1, `faded: ${r.bus.gain.actual}`);
+});
+
+test('end (#355): a new match that starts earlier opens the bus again, by [Rematch] during the hold or the fade, or a tap later', async (t) => {
+  for (const [at, how] of [[2, 'rematch'], [7, 'rematch'], [12, 'tap'], [12, 'shot']]) {
+    const r = await ended();
+    t.after(r.done);
+    r.pass(at);
+    if (how === 'rematch') { r.audio.unlock(); r.audio.fadePhrases(0.4); }
+    else if (how === 'tap') r.audio.unlock();
+    else r.audio.onEvents([{ type: 'shot', id: 1 }]);
+    r.pass(10);
+    assert.ok(r.bus.gain.actual > 0.99 && r.bus.gain.actual < 1.001, `${how} at ${at} s: ${r.bus.gain.actual}`);
+    r.done();
+  }
+});
+
+test('hq_blast (#355): played however full the budget is, and nothing pushes it out', async () => {
+  const audio = await ready();
+  const ctx = last;
+  for (let i = 0; i < 16; i++) { audio.play('boom'); ctx.currentTime += 0.05; }
+  assert.equal(audio.play('hq', null, { gain: 0.05, rate: 1 }), true);
+  const hq = ctx.all.at(-1);
+  for (let i = 0; i < 30; i++) { ctx.currentTime += 0.05; audio.play('boom', null, { gain: 2, rate: 1 }); }
+  assert.equal(hq.stopped, null);
+});
+
+test('variants (#355): a given variant is taken, modulo the number of files', async () => {
+  const audio = await ready();
+  const ctx = last;
+  for (const [variant, want] of [[0, 1], [1, 2], [5, 3], [1234567, 2]]) {
+    assert.equal(audio.play('three', null, { gain: 1, rate: 1, variant }), true);
+    assert.equal(ctx.all.at(-1).buffer.duration, want, `variant ${variant}`);
+    ctx.currentTime += 0.1;
+  }
+});
+
+test('play (#355): a number as scale is the level alone', async () => {
+  const audio = await ready();
+  const ctx = last;
+  assert.equal(audio.play('hq', { x: 0, z: 0 }, 0.6), true);
+  const out = ctx.all.at(-1).outs[0].outs[0].outs[0]; // source -> filter -> panner -> gain
+  assert.ok(Number.isFinite(out.gain.value) && out.gain.value > 0.5 && out.gain.value < 0.7, `gain ${out.gain.value}`);
 });

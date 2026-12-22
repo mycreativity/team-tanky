@@ -104,7 +104,7 @@ import { nextSerial } from './unit_numbers.js';
 import { RULES, damageSlowOf, hurtShare } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
+import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, standOf, stepDrive } from './drive.js';
 import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
@@ -238,7 +238,7 @@ export function orderMove(match, side, ids, x, z) {
   const tanks = [];
   for (const id of ids) {
     const t = match.tanks.find((k) => k.id === id);
-    if (t && t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived) && !tanks.includes(t)) tanks.push(t);
+    if (t && t.side === side && t.hp > 0 && !tanks.includes(t)) tanks.push(t); // also one that still drives out of its building: it goes on from the end of its lane (#362)
   }
   if (!tanks.length) return { ok: false, reason: 'no tanks' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
@@ -264,7 +264,7 @@ export function orderMove(match, side, ids, x, z) {
     if (from && (region = regionAt(nav, from.x, from.z))) break;
   }
   let cx = 0, cz = 0;
-  for (const t of tanks) { cx += t.x / tanks.length; cz += t.z / tanks.length; }
+  for (const t of tanks) { const at = standOf(t); cx += at.x / tanks.length; cz += at.z / tanks.length; }
   const facing = Math.atan2(z - cz, x - cx);
   const slots = groupSlots(nav, region, x, z, tanks.length, facing);
   if (!slots.ok) return { ok: false, reason: slots.reason };
@@ -278,7 +278,7 @@ export function orderMove(match, side, ids, x, z) {
     let best = null, bestD = Infinity;
     for (const t of tanks) {
       if (slotOf.has(t)) continue;
-      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      const at = standOf(t), d = Math.hypot(at.x - p.x, at.z - p.z);
       if (d < bestD) { best = t; bestD = d; }
     }
     if (best) slotOf.set(best, p);
@@ -286,8 +286,9 @@ export function orderMove(match, side, ids, x, z) {
   for (const t of tanks) {
     if (slotOf.has(t)) continue;
     let best = slots.points[0], bestD = Infinity;
+    const at = standOf(t);
     for (const p of slots.points) {
-      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      const d = Math.hypot(at.x - p.x, at.z - p.z);
       if (d < bestD) { best = p; bestD = d; }
     }
     slotOf.set(t, best);
@@ -463,13 +464,25 @@ function endAttack(t) {
 const bodyGrid = createBodyGrid(); // stepMatch's body grid, filled again every step
 
 /**
- * One step of SIM_DT: attack orders chase or stop, every live tank drives (drive.js) in the
- * order of match.tanks, then combat (combat.js; not with `combat: false`), the clock, and in
- * mode 'duel' the money and the result (result.js). Nothing once match.result is set.
+ * One step of SIM_DT: the field (stepField), then in mode 'duel' the money and the result (result.js), then the statistics.
+ * Nothing once match.result is set: from then on the battle plays on without counting (aftermath.js).
  */
 export function stepMatch(match) {
   if (match.result) return;
   const from = match.events.length; // this step's events, for the statistics
+  stepField(match);
+  if (match.mode === 'duel') {
+    stepMoney(match);
+    stepResult(match);
+  }
+  tallyStep(match, from);
+}
+
+/**
+ * What happens on the field in one step of SIM_DT, and the clock: buildings rise and build, attack orders chase or stop, every live tank drives (drive.js) in
+ * the order of match.tanks, then combat (combat.js; not with `combat: false`). stepMatch calls it, and aftermath.js once the match is decided.
+ */
+export function stepField(match) {
   updatePower(match); // what was built, cut or lost since the last step (power.js; cheap when nothing was)
   stepBuild(match, spawnSpot, makeRoom);
   if (match.trial) stepAirbases(match); // issue #265: an Airbase builds its Dragonfly (air.js)
@@ -509,11 +522,6 @@ export function stepMatch(match) {
   endPlans(match);
   updatePower(match); // so the page and the snapshots see what this step changed
   match.time += SIM_DT;
-  if (match.mode === 'duel') {
-    stepMoney(match);
-    stepResult(match);
-  }
-  tallyStep(match, from);
 }
 
 /**

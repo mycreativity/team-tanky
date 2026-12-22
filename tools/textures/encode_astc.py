@@ -182,12 +182,12 @@ def mip_chain(rgba):
     return levels
 
 
-def encode(exe, rgba, block, work, name):
-    """One image through astcenc (sRGB profile): the block data without astcenc's 16-byte header."""
+def encode(exe, rgba, block, work, name, srgb=True):
+    """One image through astcenc (sRGB profile, or linear with srgb=False): the block data without astcenc's 16-byte header."""
     src = os.path.join(work, name + '.png')
     dst = os.path.join(work, name + '.astc')
     Image.fromarray(rgba, 'RGBA').save(src)
-    subprocess.run([exe, '-cs', src, dst, f'{block[0]}x{block[1]}', QUALITY, '-silent'], check=True)
+    subprocess.run([exe, '-cs' if srgb else '-cl', src, dst, f'{block[0]}x{block[1]}', QUALITY, '-silent'], check=True)
     data = open(dst, 'rb').read()
     assert data[:4] == b'\x13\xab\xa1\x5c', 'not an astcenc .astc file'
     bx, by = data[4], data[5]

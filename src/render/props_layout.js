@@ -45,6 +45,18 @@ export function screenDistanceFor(geometry, heightPx) {
   if (!(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
 }
+// The near-to-mid switch by kind (#357, phones: fast wins from more detail): the houses and huts, the pines and the big rocks
+// take their mid model at this share of the screen distance already (on an iPhone in landscape about 58 m from the camera at
+// medium, a view 68 m wide, and 44 m at low, the closest zoom). Compared there side by side: the pines and rocks are the same,
+// the houses lose the planks of a door, two stripes of an awning and two steps of a stair. The palms keep the screen distance:
+// their mid crown has fewer, wider leaves, and that shows.
+export const MID_EARLY = 0.45;
+const MID_AT_SCREEN = ['palm_'];
+
+/** The share of the screen distance at which a kind with a mid model leaves its near one (see above). */
+export function midShareOf(kind) {
+  return MID_AT_SCREEN.some((p) => kind.startsWith(p)) ? 1 : MID_EARLY;
+}
 // farProps:screen (#210, phones): the props' near-to-far switch by size on screen, where a prop has the
 // pixels it has on the laptop (a drawing buffer LOD_REFERENCE_HEIGHT high) at FAR_REFERENCE_DISTANCE:
 // about 200 m on an iPhone in landscape at medium. Further out than the mid switch (screenDistanceFor,
@@ -103,8 +115,8 @@ export function lod3DistancesFor(geometry, heightPx, aspect) {
 
 /**
  * The level of detail at camera distance `d` (m), for the frame-rate readout (#211): {trees: 'near'|'mid'|'far'|'imp',
- * rocks: 'near'|'mid'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; since #217
- * the big rocks and the buildings in MID_KINDS switch there with the trees; what has no mid model, such as the small stones,
+ * rocks: 'near'|'mid'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (MID_EARLY of screenDistanceFor,
+ * #357: the pines, the big rocks and the buildings in MID_KINDS; the palms go on to the screen distance itself; what has no mid model, such as the small stones,
  * stays near), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank` (tankLodDistanceFor).
  * It says what a prop or unit at that distance shows; further ones can already be one level on. `units` is what a unit
  * with two levels shows. With `lod3` ({mid, far}, lod3DistancesFor; only while some model has an lod3) the result also has
@@ -130,9 +142,10 @@ const FAMILIES = [
   ['ruin_', 'rock'], ['bridge_', 'rock'],
   // island_04's props (#217): adobe, whitewash, rust and weathered planks take the planks' light
   ['palm_', 'foliage'], ['house_', 'wood'], ['lighthouse', 'wood'], ['watchtower_', 'wood'], ['shipwreck', 'wood'], ['pier_', 'wood'],
+  ['scrap_', 'wood'], // the old salvage game's wrecks, now loose props (#357)
 ];
-// Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles and rubble.
-const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];
+// Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles, rubble and wrecks.
+const NO_FAR = ['tuft_', 'pebbles_', 'rubble_', 'scrap_'];
 
 /** 'foliage', 'grass', 'rock' or 'wood' for a kit kind; 'rock' for an unknown kind. */
 export function propFamily(kind) {

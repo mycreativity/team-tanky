@@ -11,7 +11,8 @@
 // - the movers' shadow map (stage.js): while no tank is in the scene (the online start screen) its light casts no
 //   shadow, and the first tank turns it on, which changes every lit program's key. Both states are compiled;
 // - what is made later (a page that starts without tanks: the sandbox, the online start screen): stand-ins of every
-//   tank kind, both sides and the outline (tank_view.js prewarmRoot), kept out of the scene;
+//   tank kind, both sides and the outline (tank_view.js prewarmRoot), a felled pine (props_view.js) and the ruin of an
+//   HQ (base_view.js), kept out of the scene;
 // - the shadow pass's own depth programs for casters without a depth material of their own (three's shared depth
 //   material, one program per side setting): compiled from materials of the same settings, kept alive here so the
 //   programs are not released, under a plain render target as the shadow map is.
@@ -27,10 +28,10 @@ const keep = []; // depth materials whose programs the shadow pass shares; never
  * Compiles the programs (header). `target`: the render target the scene is drawn into (null: the canvas);
  * `variants`: [{root, on(), off()}], each compiled with `on` applied; `roots`: objects outside the scene (stand-ins
  * for what is made later, tank_view.js prewarmRoot) compiled with the scene's lights; `lightStates`: [{apply(), restore()}],
- * further light states the whole scene is compiled under. Returns {ms, programs} (the time it took and the
- * renderer's program count after).
+ * further light states the whole scene is compiled under; `textures`: those that go to the graphics card now instead of at
+ * first use. Returns {ms, programs} (the time it took and the renderer's program count after).
  */
-export function prewarmPrograms(renderer, scene, camera, { target = null, variants = [], roots = [], lightStates = [] } = {}) {
+export function prewarmPrograms(renderer, scene, camera, { target = null, variants = [], roots = [], lightStates = [], textures = [] } = {}) {
   const t0 = performance.now();
   const previous = renderer.getRenderTarget();
   const depthTarget = new THREE.WebGLRenderTarget(1, 1);
@@ -58,6 +59,7 @@ export function prewarmPrograms(renderer, scene, camera, { target = null, varian
     renderer.setRenderTarget(previous);
     depthTarget.dispose();
   }
+  for (const t of textures) renderer.initTexture(t);
   return { ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
 }
 

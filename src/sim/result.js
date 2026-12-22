@@ -14,13 +14,11 @@
 //      apart by the reason).
 // A side with no tanks and no money is not out: its buildings are the life.
 // When the result is set, the event {type: 'ended', winner, reason} is added once, and
-// stepMatch does nothing more (match.js): the clock, the tanks, the shells in flight stay as
-// they were, matchBusy (combat.js) is false, and orderMove and orderAttack refuse with the
-// reason 'ended'.
+// stepMatch does nothing more (match.js); matchBusy (combat.js) is false, and orderMove and orderAttack refuse with the
+// reason 'ended'. The battle itself plays on for some seconds, for the eye only (issue #355, aftermath.js): tanks drive, shells land,
+// and nothing of it counts. What is stored of a match is read at the decision, before the first of those steps.
 // The result comes after combat in the same step, so the deciding step can still fire: its
-// events may read 'shot', 'destroyed', 'ended', and a shell fired in it (or earlier and not
-// yet landed) stays in match.shells, frozen half way, for good. The contract for the view and
-// the snapshot: once match.result is set, match.shells is ignored (no shell is drawn or sent).
+// events may read 'shot', 'destroyed', 'ended'.
 
 import { RULES } from './rules.js';
 import { standing } from './structures.js';

@@ -155,10 +155,30 @@
     {
       "name": "destroyed",
       "files": [
-        "destroyed_a1.m4a"
+        "destroyed_a1.m4a",
+        "destroyed_a2.m4a",
+        "destroyed_a3.m4a"
       ],
       "bus": "effects",
       "gain": 1
+    },
+    {
+      "name": "destroyed_building",
+      "files": [
+        "destroyed_building_a1.m4a",
+        "destroyed_building_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 1
+    },
+    {
+      "name": "hq_blast",
+      "files": [
+        "hq_blast_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 1,
+      "priority": true
     },
     {
       "name": "sea",

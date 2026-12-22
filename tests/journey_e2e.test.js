@@ -92,7 +92,7 @@ function page(port, storage = memory(), session = memory()) {
   };
   const p = { link, store, actions, router, room, host, storage, get scene() { return scene; }, get net() { return net; } };
   p.go = () => { // the hangar is up (app.js makes trip and flow then)
-    p.trip = createTrip({ store, link, host, ui, session, afterResultMs: 50, hornMs: 10 });
+    p.trip = createTrip({ store, link, host, ui, session, afterResultMs: () => 50, hornMs: 10 });
     p.flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', current: () => p.trip.battle?.id ?? null, toHangar: () => p.trip.done() });
   };
   p.close = () => { p.trip?.off(); p.flow?.stop(); link.close(); };
@@ -121,7 +121,7 @@ async function firstStart(p, name) {
   return sticker;
 }
 
-/** J04: place 1 chosen, the unit of place 4 tapped (the two swap), then place 2 emptied. The row the server keeps. */
+/** J04: place 1 chosen, then place 4 tapped (the two swap), then place 2 emptied. The row the server keeps. */
 async function changeLoadout(p) {
   assert.deepEqual(hangarTap(p.store.get(), 'loadout'), { open: 'loadout' });
   const before = rowOf(p.store.get().player);
@@ -133,7 +133,7 @@ async function changeLoadout(p) {
     if (r.loadout) assert.equal((await p.actions.setLoadout(r.loadout)).ok, true);
   };
   await step({ place: 1 });
-  await step({ unit: before[3] });
+  await step({ place: 4 });
   await step({ place: 2 });
   await step({ button: 'remove' });
   const row = rowOf(p.store.get().player);

@@ -162,7 +162,7 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, dodgeOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
-import { KINDS, armourOf, isAmbush, hasArcRamp, hasDrones, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
+import { KINDS, armourOf, holdsPlace, isAmbush, hasArcRamp, hasDrones, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
@@ -170,7 +170,7 @@ import { hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
-import { BEAM_SLACK, beamBusy, droneInReach, landBeams, stepBeam } from './laser.js';
+import { BEAM_SLACK, beamBusy, droneInReach, inTheWay, landBeams, stepBeam } from './laser.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
@@ -223,7 +223,7 @@ export function orderAttack(match, side, ids, targetId) {
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
-    if (t && t.side === side && hasGun(t.kind) && !(t.exit && !t.exit.arrived) && !tanks.includes(t) && mayAim(t.kind, target)) tanks.push(t); // issue #265: a mortar or a Scorpion takes no order on a flying one // a unit driving out takes no order
+    if (t && t.side === side && hasGun(t.kind) && !tanks.includes(t) && mayAim(t.kind, target)) tanks.push(t); // issue #265: a mortar or a Scorpion takes no order on a flying one; one that drives out of its building goes for it once out (#362)
   }
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
@@ -448,6 +448,7 @@ function seesNow(match, t, o) {
 
 const combatGrid = createBodyGrid(); // stepCombat's grid of the live tanks, filled again every step
 const GRID_SLACK = 1; // metres added to a grid query's radius (rounding)
+const beamNear = []; // stepCombat: the enemy units in reach that the Gecko at hand and its side see, for laser.js inTheWay (#373)
 
 /** After the tanks drove: shells land, tanks aim and fire, the destroyed explode. */
 export function stepCombat(match) {
@@ -496,6 +497,8 @@ export function stepCombat(match) {
     t.reload = Math.max(0, t.reload - SIM_DT);
     if (isAir(t.kind) && (!airborne(t) || t.homing || t.dry)) { turnTurret(t, t.heading, rule.turretRate); continue; } // issue #265: it fires only in the air, never on its way home
     let aim = null, ordered = null, best = Infinity;
+    const beam = isBeam(t.kind);
+    beamNear.length = 0;
     const to = t.target === null ? undefined : index.get(t.target);
     if (to !== undefined && live[to].side !== t.side && !(live[to].exit && !live[to].exit.arrived)) ordered = live[to]; // at any distance
     const n = grid.query(t.x, t.z, rule.range * (1 + RULES.heightBonusMax) + GRID_SLACK);
@@ -507,6 +510,7 @@ export function stepCombat(match) {
       if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
       if (d > rangeOver(rule.range, ground[i] - ground[j]) || d < minRange) continue;
       if (!(indirect ? seesLive(t.side, j) : sees(match, t, o))) continue;
+      if (beam && seesLive(t.side, j)) beamNear.push(o); // not a hidden Viper: the beam's target is told to the page
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (ambush) { const w = AUTO_ARMOUR[armourOf(o.kind)]; if (w && w * 1e4 + d < best) { aim = o; best = w * 1e4 + d; } } // the Viper: heavy, then medium armour only
       else if (d < best) { aim = o; best = d; }
@@ -529,7 +533,7 @@ export function stepCombat(match) {
       }
     } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
     // Idle and nothing in range: pick the nearest enemy the side sees within the leash (units before buildings, not one given up lately); steerAttacks drives, and brings it back.
-    if (!aim && t.target === null && !t.pick && !t.path && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind) && !ambush) { // a flying unit chases nothing by itself, a Viper keeps its ambush
+    if (!aim && t.target === null && !t.pick && !t.path && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind) && !ambush && !holdsPlace(t.kind)) { // a flying unit chases nothing by itself, a Viper keeps its ambush, a Heron its place
       const reach = rule.range + RULES.chaseLeash;
       let pick = null, pd = Infinity;
       const n = grid.query(t.x, t.z, reach + GRID_SLACK); // the live tanks that may be within the leash
@@ -559,11 +563,16 @@ export function stepCombat(match) {
       const d = b ? gap(b, t) : Infinity;
       if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
     }
-    const drone = isBeam(t.kind) && !(aim && aim.id === t.target) ? droneInReach(match, t) : null; // a Gecko burns drones down by itself (#349), but not off an ordered target
+    const drone = beam && !(aim && aim.id === t.target) ? droneInReach(match, t) : null; // a Gecko burns drones down by itself (#349), but not off an ordered target
     if (drone) aim = drone;
     const at = ambush && t.deploy !== 2 ? null : aim ?? ordered; // a Viper's launcher turns only set up; folded it points ahead
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
-    if (isBeam(t.kind)) { stepBeam(match, t, aim && left <= (t.beam?.target === aim.id ? BEAM_SLACK : AIM_TOLERANCE) ? aim : null, beams, drone !== null); continue; }
+    if (beam) {
+      const struck = aim && !drone ? inTheWay(t, aim, beamNear) : aim; // an enemy that drove into the beam catches it (#373)
+      const on = aim !== null && t.beam !== null && (t.beam.target === aim.id || t.beam.target === struck.id);
+      stepBeam(match, t, aim && left <= (on ? BEAM_SLACK : AIM_TOLERANCE) ? struck : null, beams, drone !== null);
+      continue;
+    }
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t))) {
       const shell = fireShell(match, t, aim);

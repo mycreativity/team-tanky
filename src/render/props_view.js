@@ -29,7 +29,8 @@
 // screenDistanceFor). With geometry:screen (the phone presets) the trees have a third model in
 // between, `<kind>_mid` (props_layout.js MID_KINDS; a pine's is the near tree without its clumps'
 // undersides, about 70 % of the triangles): near up to the screen distance (where a tree is as
-// small on the phone as on the laptop at 300 m), mid from there to 300 m, far beyond, with a
+// small on the phone as on the laptop at 300 m) or, for the pines, the big rocks and the
+// buildings, up to 0.45 of it (midShareOf, #357), mid from there to 300 m, far beyond, with a
 // short dithered band into the mid model (MID_BAND) and the usual one out of it. The mid model
 // draws no shadow: the near casters stand in for it until the sector casts far (geometry:full).
 // With geometry:screen the shadows come from shadow-only copies instead (fix round 2): per batch
@@ -80,7 +81,7 @@ import { CROWN_AT, fallAngle, fallSettled, restAngle } from './tree_fall.js';
 import { RULES } from '../sim/rules.js';
 import { radialProfile } from './camera_ground.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, isSmallFarKind, isSmallVanishKind, kitModelNames, LOD_BAND, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, isSmallFarKind, isSmallVanishKind, kitModelNames, LOD_BAND, LOD_DISTANCE, MID_EARLY, midShareOf, PART_MASK_ALL, propFamily,
   SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
 export { kitModelNames }; // moved to props_layout.js (Node can read it); kept here for callers
@@ -125,7 +126,8 @@ const CASTERS = {
 };
 
 // Contact blobs (L5) per kind prefix: radius at scale 1 in metres and darkness 0..1. Rock
-// piles use their collider circles times `circle`.
+// piles use their collider circles times `circle`. `flat`: the kind stands on levelled ground,
+// so a blob of any size may be drawn with the coarse grid (BLOB_COARSE_MAX_RADIUS).
 const BLOBS = [
   ['pine_dense_', { radius: 2.8, strength: 0.45 }],
   ['pine_tall_', { radius: 2.0, strength: 0.4 }],
@@ -136,15 +138,15 @@ const BLOBS = [
   ['massif_', { circle: 1.1, strength: 0.5 }],
   ['hut_', { circle: 1.15, strength: 0.45 }],
   ['palm_', { radius: 1.6, strength: 0.35 }],
-  ['house_', { circle: 1.15, strength: 0.45 }],
+  ['house_', { circle: 1.15, strength: 0.45, flat: true }],
   ['lighthouse', { circle: 1.25, strength: 0.5 }],
   ['watchtower_', { circle: 1.2, strength: 0.5 }],
   ['shipwreck', { circle: 1.15, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
-const BLOB_GRID_FAR = 4; // ... beyond the screen distance with geometry:screen (createBlobs opts.split)
-// Only blobs up to this radius (m) get the coarse grid: the big ones under rock piles and cliffs
-// lie on steep ground, where 4 x 4 quads showed (a few pixels at the gorge's rocks, w350 crops).
+const BLOB_GRID_FAR = 4; // ... beyond MID_EARLY of the screen distance with geometry:screen (createBlobs opts.split)
+// Only blobs up to this radius (m) get the coarse grid, and those of a `flat` kind: the big ones under rock piles and
+// cliffs lie on steep ground, where 4 x 4 quads showed (a few pixels at the gorge's rocks, w350 crops).
 const BLOB_COARSE_MAX_RADIUS = 3.5;
 const BLOB_FADE_START = 300; // metres from the camera
 
@@ -855,8 +857,8 @@ function blobsFor(level, p, d) {
  * quads per side (default BLOB_GRID); `opts.fade` [start, end] metres from the camera, or
  * null for the haze's distance; `opts.split` () => metres: blobs further from the camera (up
  * to BLOB_COARSE_MAX_RADIUS) are drawn by a second mesh with BLOB_GRID_FAR quads per side
- * (geometry:screen: beyond the screen distance, where a blob has no more pixels on the phone
- * than on the laptop beyond 300 m, and the drape's quads are a few pixels), or null for one mesh.
+ * (geometry:screen: from where the buildings take their mid models, MID_EARLY of the screen
+ * distance; no pixel moved by more than a few grey levels there, #357), or null for one mesh.
  *
  * Culling (F1 of the memory plan): update(camera) draws only the blobs in the view frustum
  * (and within the fade end, when `opts.fade` gives one), refilled whenever the camera has moved
@@ -866,12 +868,14 @@ function blobsFor(level, p, d) {
  * {mesh, meshes, hide(id, hidden), update(camera), count}.
  */
 export function createBlobs(level, props, terrain, propData = null, opts = {}) {
-  const list = [], owner = [];
+  const list = [], owner = [], flat = [];
   for (const p of props) {
+    const levelled = BLOBS.find(([prefix]) => p.kind.startsWith(prefix))?.[1].flat === true;
     for (const b of blobsFor(level, p, propData?.get(p.id))) {
       if (b[3] <= 0) continue;
       list.push(b);
       owner.push(p.id);
+      flat.push(levelled);
     }
   }
   if (!terrain || list.length === 0) return { mesh: null, meshes: [], hide() {}, update() {} };
@@ -881,7 +885,7 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   // Culling spheres: the blob drapes over the ground within its radius, so the sphere is wide
   // enough for a 45 degree slope across it, plus the drawn surface's offset from the height grid.
   const spheres = new Float32Array(n * 4);
-  const fineOnly = Uint8Array.from(list, (b) => (b[2] > BLOB_COARSE_MAX_RADIUS ? 1 : 0));
+  const fineOnly = Uint8Array.from(list, (b, i) => (b[2] > BLOB_COARSE_MAX_RADIUS && !flat[i] ? 1 : 0));
   let minY = Infinity;
   list.forEach((b, i) => {
     const y = sampleHeight(level, b[0], b[1]);
@@ -1012,8 +1016,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const smallKinds = quality.farProps === 'screen'; // #228: the bushes by size on screen, as the trees' mid switch
   const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
   const depthMaterial = createPropDepthMaterial();
-  // trees:impostors (issue #87): the far trees hand over to impostors, one atlas per family the level has
-  // (the pines, the palms); without its atlas a tree stays a model
+  // trees:impostors (issue #87): the far trees hand over to impostors, one atlas per family the level has enough
+  // trees of (the pines, the palms; atlasNamesFor); without its atlas a tree stays a model
   const atlases = quality.trees === 'impostors'
     ? (await Promise.all(atlasNamesFor(level.props.map((p) => p.kind)).map((name) => loadImpostorAtlas(name)))).filter(Boolean) : [];
   const impostorKind = (kind) => atlases.some((a) => a.meta.kinds.some((k) => k.kind === kind));
@@ -1022,8 +1026,10 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   // impostor, always (a kind without a far model).
   const ROLE_SIDE = { near: 1, nearS: 1, mid: 2, far: -1, farT: 2, impostor: -1, always: 0, nearK: 1, farK: -1 }; // K: a small kind's own switch (isSmallFarKind)
   const materials = {};
-  const material = (family, role) => {
-    const key = `${family}|${role}`;
+  // `share` (nearS and mid only): the near-to-mid switch as a share of the screen distance (props_layout.js midShareOf)
+  const keyOf = (family, role, share) => (share === 1 ? `${family}|${role}` : `${family}|${role}|${share}`);
+  const material = (family, role, share = 1) => {
+    const key = keyOf(family, role, share);
     const side = ROLE_SIDE[role];
     if (!materials[key]) {
       const band = role === 'nearS' || role === 'mid' ? MID_BAND : side ? LOD_BAND : 0;
@@ -1031,6 +1037,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
         ? createPropMaterial(shared, family, [LOD_DISTANCE, side, LOD_BAND], [1e9, IMPOSTOR_BAND], { impostorOut: true })
         : createPropMaterial(shared, family, [LOD_DISTANCE, side, band]);
       materials[key].userData.role = role;
+      materials[key].userData.share = share;
     }
     return materials[key];
   };
@@ -1040,10 +1047,10 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   // margin round it). `always`: one mesh with the dithering material, as before.
   const split = quality.propDiscard === 'band';
   const solidMaterials = {};
-  const solidMaterial = (family, role) => {
-    const key = `${family}|${role}`;
+  const solidMaterial = (family, role, share = 1) => {
+    const key = keyOf(family, role, share);
     if (!solidMaterials[key]) {
-      const twin = material(family, role);
+      const twin = material(family, role, share);
       const [d, side, z] = twin.userData.lod.toArray();
       solidMaterials[key] = createPropMaterial(shared, family, [d, side, z], role === 'farT' ? [1e9, IMPOSTOR_BAND] : undefined,
         { impostorOut: role === 'farT', solid: true, twin });
@@ -1106,14 +1113,14 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       const vanish = smallKinds && !mid && isSmallVanishKind(kind); // farProps:screen: a loose stone is gone where it is that small (isSmallVanishKind)
       const lods = vanish ? [[near, 'nearK']] : mid ? [[near, 'nearS'], [mid, 'mid'], [far, farRole]] : far ? [[near, small ? 'nearK' : 'near'], [far, farRole]] : [[near, 'always']];
       for (const [model, role] of lods) {
-        const side = ROLE_SIDE[role];
-        const lod = { role, side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
+        const side = ROLE_SIDE[role], share = role === 'nearS' || role === 'mid' ? midShareOf(kind) : 1;
+        const lod = { role, side, share, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
         for (const part of model.parts) {
           const foam = part.name === 'foam';
           if (foam && !modelFoam) continue;
           const mat = foam ? 'foam' : family;
           const dithers = split && side !== 0; // 'always' (a kind without a far model) has no cross-fade
-          const mesh = buildInstances(part, list, data, dithers ? solidMaterial(mat, role) : material(mat, role), { foam });
+          const mesh = buildInstances(part, list, data, dithers ? solidMaterial(mat, role, share) : material(mat, role, share), { foam });
           const isFar = role === 'far' || role === 'farT' || role === 'farK';
           mesh.name = `${kind}${isFar ? '_far' : role === 'mid' ? '_mid' : ''}/${part.name} ${s.key}`;
           // the near casters stand in for the mid model; geometry:screen casts from shadow-only copies (below)
@@ -1130,7 +1137,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           stats.meshes++;
           stats.instances += n;
           if (dithers) {
-            const dm = buildDitherMesh(mesh, material(mat, role));
+            const dm = buildDitherMesh(mesh, material(mat, role, share));
             dm.name = `${mesh.name} dithered`;
             lod.dither ??= { meshes: [], idx: new Int32Array(n), slotOf: new Int32Array(n).fill(-1), count: 0 };
             lod.dither.meshes.push(dm);
@@ -1226,9 +1233,9 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     }
   }
 
-  // geometry:screen: the blobs beyond the screen distance get the coarse grid (createBlobs).
+  // geometry:screen: the small blobs get the coarse grid from where the buildings take their mid models (createBlobs).
   let screenDistance = Infinity; // props_layout.js screenDistanceFor; main.js sets it
-  const blobs = createBlobs(level, props, opts.terrain, data, screen ? { split: () => screenDistance } : {});
+  const blobs = createBlobs(level, props, opts.terrain, data, screen ? { split: () => screenDistance * MID_EARLY } : {});
   for (const m of blobs.meshes) group.add(m);
   const rockFoam = modelFoam ? { mesh: null, hide() {} } : createRockFoam(props);
   if (rockFoam.mesh) group.add(rockFoam.mesh);
@@ -1236,14 +1243,14 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   let lodDistance = LOD_DISTANCE;
   let impostorDistance = Infinity; // impostor_layout.js impostorDistanceFor; main.js sets it
   let listsDirty = true;
-  const midSwitch = () => Math.min(screenDistance, lodDistance); // near to mid (geometry:screen)
+  const midSwitch = (share) => Math.min(screenDistance * share, lodDistance); // near to mid (geometry:screen), by kind (midShareOf)
   const smallSwitch = () => Math.min(screenDistance, lodDistance); // a small kind's near to far (farProps:screen, #228)
   const impSwitch = () => Math.max(impostorDistance, lodDistance + LOD_BAND); // far to impostor, never before the far models are in
   /** [from, to, band beyond to] metres of a level of detail (props_cull.js lodKeepRange). */
-  const lodRange = (role) => {
+  const lodRange = (role, share) => {
     if (role === 'near') return [-Infinity, lodDistance, LOD_BAND];
-    if (role === 'nearS') return [-Infinity, midSwitch(), MID_BAND];
-    if (role === 'mid') return [midSwitch(), lodDistance, LOD_BAND];
+    if (role === 'nearS') return [-Infinity, midSwitch(share), MID_BAND];
+    if (role === 'mid') return [midSwitch(share), lodDistance, LOD_BAND];
     if (role === 'far') return [lodDistance, Infinity, LOD_BAND];
     if (role === 'nearK') return [-Infinity, smallSwitch(), LOD_BAND];
     if (role === 'farK') return [smallSwitch(), Infinity, LOD_BAND];
@@ -1257,7 +1264,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       const role = m.userData.role;
       if (role === 'always') continue;
       const imp = Math.min(1e9, impSwitch()); // a uniform, not Infinity
-      m.userData.lod.x = role === 'nearS' || role === 'mid' ? midSwitch() : role === 'impostor' ? imp : role === 'nearK' || role === 'farK' ? Math.min(1e9, smallSwitch()) : Math.min(1e9, lodDistance);
+      m.userData.lod.x = role === 'nearS' || role === 'mid' ? midSwitch(m.userData.share) : role === 'impostor' ? imp : role === 'nearK' || role === 'farK' ? Math.min(1e9, smallSwitch()) : Math.min(1e9, lodDistance);
       if (m.userData.lodOut) m.userData.lodOut.x = role === 'farT' ? imp : lodDistance;
     }
     listsDirty = true;
@@ -1535,7 +1542,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           }
         }
         for (const lod of b.lods) {
-          const [from, to, band] = lodRange(lod.role);
+          const [from, to, band] = lodRange(lod.role, lod.share);
           // a broken pine (pinned) stays its far model beyond the impostor switch
           const pins = lod.role === 'farT' && b.pinnedCount > 0;
           const out = !seen || (lodRangeOut(from, to, band, margin, s.nearest, s.furthest) && !(pins && s.furthest >= from - margin));
@@ -1672,7 +1679,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     /** Debug: the LOD switch distance (Infinity: near models only, 0: far models only). */
     setLodDistance: setLod,
     get lodDistance() { return lodDistance; },
-    /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor). */
+    /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor; midShareOf: the kinds that take their mid model sooner). */
     setScreenDistance(d) { screenDistance = d; applyLod(); },
     /** Whether the bushes have their own near-to-far switch (farProps:screen), for the tests. */
     get smallKinds() { return smallKinds; },

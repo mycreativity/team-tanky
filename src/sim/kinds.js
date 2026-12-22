@@ -11,6 +11,7 @@
 // max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
 // fells: true = it knocks over fellable pines on its route (issue #33, src/sim/trees.js); the Bison and the Rhino. Missed shells: trees.js shellFells (gun 'cannon' or 'mortar', #175)
 // indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139; the Heron, #179)
+// holds: true = it never drives after an enemy by itself, only on an order; from its place it fires by itself (the Heron, #365; combat.js)
 // noAir: true = its gun cannot hit a flying unit (air.js canHitAir; the Rhino, #180)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
@@ -29,14 +30,14 @@ export const KINDS = {
   artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'extWheeled', code: 5, engine: 'heavy', shot: 'rocket', manual: true, deploys: true, max: 1 }, // owner, 9 December 2026: one per side
   // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked self-propelled howitzer from the tracked extension. `indirect` as the Beetle:
   // one heavy shell on a low arc at what its side sees, 30 to 95 m (RULES.howitzer), also while driving (RULES moveFire: half as often). At most two a side.
-  howitzer: { class: 'vehicle', armour: 'medium', weapon: 'howitzer', gun: 'howitzer', buyAt: 'extTracked', code: 11, engine: 'heavy', shot: 'howitzer', indirect: true, max: 2 },
+  howitzer: { class: 'vehicle', armour: 'medium', weapon: 'howitzer', gun: 'howitzer', buyAt: 'extTracked', code: 11, engine: 'heavy', shot: 'howitzer', indirect: true, holds: true, max: 2 },
   // The Rhino (issue #180): a heavy breaker from the tracked extension, for sale at once (issue #295: no level 2). Its `demo`
   // gun does RULES.damageTable.demo: much to buildings, little to light units; `noAir`: it cannot hit a flying unit (air.js canHitAir). It fells pines
   // as the Bison and pushes every wreck aside (RULES push). At most two a side.
   breaker: { class: 'vehicle', armour: 'heavy', weapon: 'demo', gun: 'cannon', buyAt: 'extTracked', code: 10, engine: 'heavy', shot: 'breaker', fells: true, noAir: true, max: 2 },
   // The Mantis (issue #246; src/sim/airdefence.js): an air defence truck with a trailer. No gun for the ground (gun null, range 0: it takes no attack
   // order and fires at nothing on the ground); deployed (`deploys`, deploy.js) it shoots down the rockets and shells that would land in its circle
-  // (`antiAir`). A heavy unit (250K), from the wheeled extension; at most two a side.
+  // (`antiAir`). A medium unit (150K since #379), from the wheeled extension; at most two a side.
   airdefence: { class: 'vehicle', armour: 'light', weapon: null, gun: null, buyAt: 'extWheeled', code: 9, engine: 'heavy', shot: 'rocket', deploys: true, antiAir: true, max: 2 },
   // The Viper (issue #262; src/sim/atgm.js): a small tracked carrier (#326) with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
   // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
@@ -92,6 +93,8 @@ export const hasArcRamp = (kind) => KINDS[kind]?.arcRamp === true;
 export const isBeam = (kind) => KINDS[kind]?.beam === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
+/** True for the Heron (issue #365): it stays where the player put it, an idle one never drives after an enemy (combat.js). */
+export const holdsPlace = (kind) => KINDS[kind]?.holds === true;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
@@ -99,7 +102,7 @@ export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // armour and is heavy here. A new kind gets a row
 // in LEVEL_OF (tests/loadout.test.js checks every kind has one). Set on the rows below the table, as KINDS[kind].level.
 export const LEVELS = ['light', 'medium', 'heavy'];
-const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'heavy', // the Mantis (#246): 250K
+const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'medium', // the Mantis (#246): 150K (#379)
   atgm: 'medium', // the Viper (#262): 120K
   uav: 'medium', // the Kestrel (#263): 200K
   laser: 'light', // the Gecko (#349): 60K
