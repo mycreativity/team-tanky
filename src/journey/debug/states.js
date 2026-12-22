@@ -112,9 +112,9 @@ const RESULT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => ({ .
 const FOE = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert' };
 const numbers = (damage, destroyed, lost, buildingsLost = []) => ({ damage, destroyed, lost, shots: destroyed * 9, hits: destroyed * 5, buildingsLost });
 const fight = (id, outcome, reason, seconds, me, foe, rewards) => freeze({ id, outcome, reason, seconds, me, foe: { ...FOE, ...foe }, ...(rewards && { rewards }) });
-const WIN = fight('b-win', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq', 'extWheeled', 'extTracked']),
+const WIN = fight('b-win', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq', 'plant', 'gunTurret']),
   { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2240, rank: 5, parts: 1364 }, ranks: [], units: [], stickers: [], camos: [] });
-const LOSS = fight('b-loss', 'loss', 'buildings', 548, numbers(6100, 5, 9, ['hq', 'extWheeled']), numbers(8300, 9, 5),
+const LOSS = fight('b-loss', 'loss', 'buildings', 548, numbers(6100, 5, 9, ['hq', 'plant']), numbers(8300, 9, 5),
   { rp: { result: 0, score: 2 }, parts: 61, damage: 6100, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2217, rank: 5, parts: 1301 }, ranks: [], units: [], stickers: [], camos: [] });
 const DRAW = fight('b-draw', 'draw', 'buildings', 800, numbers(9600, 10, 10, ['hq']), numbers(9200, 10, 10, ['hq']),
   { rp: { result: 10, score: 3 }, parts: 96, damage: 9600, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2228, rank: 5, parts: 1336 }, ranks: [], units: [], stickers: [], camos: [] });

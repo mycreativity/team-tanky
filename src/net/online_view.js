@@ -64,6 +64,8 @@ export const REST_AFTER = 0.5; // seconds render time runs past the newest snaps
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
 export const MAX_PENDING = 120; // snapshots (about 4 s) waiting for a frame at most
 const STRUCTURE_EASE = 0.15; // seconds: a building's drawn build progress and hit points follow the snapshots'
+/** `from` moved a share `k` of the way to `to`, and there once a thousandth is left: easing alone never arrives, and a whole building would keep its bar. */
+const easeTo = (from, to, k) => (Math.abs(to - from) <= 1e-3 * Math.abs(to) ? to : from + (to - from) * k);
 const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed', 'exploded']);
 
 /**
@@ -217,7 +219,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       let e = eased.get(s.id);
       if (!e) { e = { built: s.built, hp: s.hp, src: null, o: null }; eased.set(s.id, e); }
       else if (s.ruin) { e.built = s.built; e.hp = s.hp; }
-      else { e.built += (s.built - e.built) * k; e.hp += (s.hp - e.hp) * k; }
+      else { e.built = easeTo(e.built, s.built, k); e.hp = easeTo(e.hp, s.hp, k); }
       const built = s.built >= 1 ? 1 : Math.min(e.built, s.built);
       // One drawn object per building while the message it came from stays the newest: only `built` and `hp` move (issue #118).
       if (e.src !== s) { e.src = s; e.o = { ...s, built, hp: e.hp }; }
@@ -273,6 +275,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       felled = f.felled;
       ghosts = f.ghosts;
       structures = f.structures;
+      if (fresh) eased.clear(); // the ids repeat: not from the last battle's health
       routes = { ...f.routes };
       money = f.money ?? money;
       rate = f.rate ?? rate;

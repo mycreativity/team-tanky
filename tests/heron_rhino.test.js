@@ -126,7 +126,7 @@ test('a Heron shell at a building always hits, with the damage of the table', ()
   assert.ok(hp0 - badger.hp >= RULES.howitzer.damage * damageFactor('howitzer', 'building') - 1e-9, `${hp0 - badger.hp}`);
 });
 
-test('the Rhino breaks a Badger in three shells and an HQ in ten; it does a quarter to a light unit (#345)', () => {
+test('the Rhino breaks a Badger in three shells and a base in fourteen (ten until the HQ had 2000 health, #385); it does a quarter to a light unit (#345)', () => {
   const shellsToKill = (b) => {
     const m = setup({ tanks: [{ id: 1, side: 0, kind: 'breaker', x: 100, z: 140 }] });
     const s = b(m);
@@ -135,7 +135,7 @@ test('the Rhino breaks a Badger in three shells and an HQ in ten; it does a quar
     return n;
   };
   assert.equal(shellsToKill((m) => giveBuilding(m, 1, 'gunTurret', 115, 140)), 3);
-  assert.equal(shellsToKill((m) => { const hq = hqOf(m, 1); hq.x = 125; hq.z = 140; return hq; }), 10);
+  assert.equal(shellsToKill((m) => { const hq = hqOf(m, 1); hq.x = 125; hq.z = 140; return hq; }), 14);
   const m = setup({ tanks: [{ id: 1, side: 0, kind: 'breaker', x: 100, z: 140 }, { id: 2, side: 1, kind: 'buggy', x: 112, z: 140 }] });
   m.rng = () => 0; // a hit
   const t = m.tanks[1], hp0 = t.hp;

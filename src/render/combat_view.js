@@ -69,6 +69,7 @@ import { sampleHeight } from '../world/level.js';
 import {
   KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, PLUME, flameStrength, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
+  emitDebrisTrail,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
 import { isAmbush, shotOf } from '../sim/kinds.js';
@@ -277,7 +278,7 @@ export function createCombatView(stage, level, opts = {}) {
   const debris = createDebris({ // and the big pieces they throw, on a trail of dark smoke, with dust where they come down
     groundAt: (x, z) => sampleHeight(level, x, z),
     emit: {
-      trail: (x, y, z, size) => { if (Math.random() < fx.scale) spawn(fx, 'smoke', x, y, z, 0, 0.4, 0, y - 20, Math.random, 0.16 * size * fx.thinSize, 0.75); },
+      trail: (x, y, z, size) => emitDebrisTrail(fx, x, y, z, size, Math.random),
       land: (x, y, z, size) => {
         if (size >= 2.4 && wear) wear.stampCrater(x, z, 0.45 * size); // it lies in the earth it threw up
         for (let k = size < 2 ? 1 : 3; k > 0; k--) spawn(fx, 'dust', x, y + 0.4, z, (Math.random() - 0.5) * 5, 0.6, (Math.random() - 0.5) * 5, y, Math.random, 0.45 * size * fx.thinSize);

@@ -111,11 +111,13 @@ test('#294: no Mule rule: a side with no unit at all and its HQ standing stays i
 
 test('#294: at matchTime the side whose HQ lost more hp (absolute) loses; damage to other buildings does not count; equal is a draw', () => {
   const m = startDuel();
-  const ws = giveBuilding(m, 0, 'extWheeled', hqOf(m, 0).x + 30, hqOf(m, 0).z + 30);
-  damageStructure(m, ws, 500, null);
+  const plant = giveBuilding(m, 0, 'plant', hqOf(m, 0).x + 30, hqOf(m, 0).z + 30), hall = giveBuilding(m, 0, 'extWheeled', hqOf(m, 0).x + 30, hqOf(m, 0).z - 30);
+  damageStructure(m, plant, 400, null);
   m.time = RULES.matchTime;
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'extension damage is no HQ damage');
-  damageStructure(m, hqOf(m, 0), 100, null);
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'damage to a Plant is no HQ damage');
+  damageStructure(m, hall, 60, null);
+  assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' }, 'on an extension it is: the base is one whole (#385)');
+  damageStructure(m, hqOf(m, 0), 40, null);
   damageStructure(m, hqOf(m, 1), 99, null);
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' }, 'side 0 lost 1 hp more');
   damageStructure(m, hqOf(m, 1), 1, null);

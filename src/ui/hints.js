@@ -60,7 +60,7 @@ const HILL_SPEED = 0.5; // m/s; a tank this fast or faster is driving
  * The line for an attack order the units cannot carry out because the target stands inside their minimum range (#346), or null:
  * "Too close: Viper cannot fire inside 15 m" (several kinds: "...; Beetle cannot fire inside 12 m"). Client-side only, what the page
  * knows: `ids` the ordered units, `target` {x, z} a unit's centre (the sim measures a unit by its centre) or, with `building`, a
- * structure (the sim measures the gap to its footprint, hqGap), `units` the page's units ({id, kind, x, z}). Gun kinds only: the
+ * structure (the sim measures the gap to its footprint, hqGap; a base's to the nearest of its `parts`, issue #385), `units` the page's units ({id, kind, x, z}). Gun kinds only: the
  * Scorpion fires by itself and takes no attack order. Changes nothing in the sim; the sim still holds the fire on its own.
  */
 export function tooCloseText(ids, target, units) {
@@ -70,7 +70,7 @@ export function tooCloseText(ids, target, units) {
     const u = units.find((k) => k.id === id);
     const min = u ? (RULES[u.kind]?.minRange ?? 0) : 0;
     if (!(min > 0) || !hasGun(u.kind) || done.includes(u.kind)) continue;
-    const d = target.building ? hqGap(target, u.x, u.z) : Math.hypot(target.x - u.x, target.z - u.z);
+    const d = target.building ? Math.min(...(target.parts ?? [target]).map((p) => hqGap(p, u.x, u.z))) : Math.hypot(target.x - u.x, target.z - u.z);
     if (!(d < min)) continue;
     done.push(u.kind);
     const part = `${U[u.kind] ?? u.kind} cannot fire inside ${min} m`;

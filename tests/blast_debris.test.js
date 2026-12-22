@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
 register('./helpers/three_loader.mjs', import.meta.url);
-const { DEBRIS, PIECES_MAX, TRAIL_FROM, createDebris } = await import('../src/render/blast_debris.js');
+const { DEBRIS, PIECES_MAX, TRAIL_FROM, TRAIL_STEP, createDebris } = await import('../src/render/blast_debris.js');
+const { FX_PRESET, SPEC, TRAIL_LIFE, createFx, emitDebrisTrail, poolAlive, stepFx } = await import('../src/render/combat_fx.js');
 const THREE = await import('three');
 
 const dice = (seed = 11) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -52,6 +53,26 @@ test('few big ones and many small; only the big ones trail smoke', () => {
   small.debris.burst(0, 2, 0, DEBRIS.small);
   small.run(4);
   assert.equal(small.trails.length, 0);
+});
+
+test('on a phone the smoke behind a piece is gone sooner, before it is at its widest; the laptop keeps the whole trail', () => {
+  const trail = (preset) => { // 60 puffs of one flight: how many are born, when the last one goes and how wide one gets
+    const fx = createFx(FX_PRESET[preset]), { kind, size } = fx.matte;
+    for (let k = 0, rand = dice(); k < 60; k++) emitDebrisTrail(fx, k * TRAIL_STEP, 8, 0, 4, rand);
+    const born = poolAlive(fx.matte);
+    let seconds = 0, widest = 0;
+    for (; poolAlive(fx.matte) > 0 && seconds < 10; seconds += 1 / 30) { stepFx(fx, 1 / 30, dice()); size.forEach((s, i) => { if (kind[i] >= 0) widest = Math.max(widest, s); }); }
+    return { born, seconds, widest };
+  };
+  const full = SPEC.smoke.life[1], high = trail('high');
+  assert.equal(high.born, 60);
+  assert.ok(high.seconds > 0.9 * full && high.seconds < full + 0.1, `high: ${high.seconds.toFixed(1)} s`);
+  for (const preset of ['medium', 'low']) {
+    const phone = trail(preset);
+    assert.ok(Math.abs(phone.born / 60 - FX_PRESET[preset].scale) < 0.15, `${preset}: ${phone.born} puffs`);
+    assert.ok(phone.seconds > 0.85 * TRAIL_LIFE * full && phone.seconds < TRAIL_LIFE * full + 0.1, `${preset}: ${phone.seconds.toFixed(1)} s`);
+    assert.ok(phone.widest < 0.75 * high.widest, `${preset}: ${phone.widest.toFixed(1)} m wide against ${high.widest.toFixed(1)}`);
+  }
 });
 
 test('one instanced mesh for all of them: the oldest is thrown again, and a new match starts clean', () => {
