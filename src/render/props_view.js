@@ -1016,8 +1016,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const smallKinds = quality.farProps === 'screen'; // #228: the bushes by size on screen, as the trees' mid switch
   const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
   const depthMaterial = createPropDepthMaterial();
-  // trees:impostors (issue #87): the far trees hand over to impostors, one atlas per family the level has
-  // (the pines, the palms); without its atlas a tree stays a model
+  // trees:impostors (issue #87): the far trees hand over to impostors, one atlas per family the level has enough
+  // trees of (the pines, the palms; atlasNamesFor); without its atlas a tree stays a model
   const atlases = quality.trees === 'impostors'
     ? (await Promise.all(atlasNamesFor(level.props.map((p) => p.kind)).map((name) => loadImpostorAtlas(name)))).filter(Boolean) : [];
   const impostorKind = (kind) => atlases.some((a) => a.meta.kinds.some((k) => k.kind === kind));

@@ -12,6 +12,7 @@ import { checkLevel } from '../src/world/level_check.js';
 import { baseOf, createMatch } from '../src/sim/match.js';
 import { canPlace, footprint, frontDir } from '../src/sim/structures.js';
 import { findNavPath } from '../src/sim/navpath.js';
+import { atlasFilesFor } from '../src/render/impostor_layout.js';
 import { forEachCell, variant, weight } from './helpers/island.js';
 
 const NAME = 'valley_03', ROOT = new URL('..', import.meta.url).pathname;
@@ -230,11 +231,12 @@ test('valley_03: clear: few trees in groups, a few loose things in the village o
   }
 });
 
-test('valley_03: light on a phone: few kinds of props, each one that blocks with a middle and a far model', () => {
+test('valley_03: light on a phone: few kinds of props, each one that blocks with a middle and a far model, no atlas of tree pictures to load', () => {
   const kinds = new Set(level.props.map((p) => p.kind)), big = new Set(blocking.map((p) => p.kind));
   console.log(`# ${kinds.size} kinds: ${[...kinds].join(', ')}`);
   assert.ok(kinds.size <= 9 && big.size <= 6, `${big.size} kinds that block, ${kinds.size} in all`);
   for (const kind of big) for (const lod of ['', '_mid', '_far']) assert.ok(fs.existsSync(`${ROOT}assets/models/${kind}${lod}.glb`), `${kind}${lod}.glb`);
+  assert.deepEqual(atlasFilesFor(level), [], 'six pines and six palms are cheaper as far models (impostor_layout.js IMPOSTOR_MIN_TREES)');
 });
 
 test('valley_03: the HQ stands on its base point, facing the enemy, its snapped footprint a half-turned twin of the other one, and may be placed there', () => {
