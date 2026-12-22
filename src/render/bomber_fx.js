@@ -20,15 +20,19 @@ import { emitBlast, spawn } from './combat_fx.js';
 export const BOMB = Object.freeze({
   hush: 0.15,
   flash: Object.freeze({ size: 40, life: 0.24, up: 5 }),
-  fire: Object.freeze({ size: 45, rate: 0.72, life: 4, fade: 2.2, grow: 1.4, rise: 1.6, over: true }),
-  columns: Object.freeze([ // where (share of the radius, up), how large, and the film's part they play
-    Object.freeze({ up: 5, size: 21, film: Object.freeze({ rate: 0.24, life: 8, fade: 3.6, enter: 1, skip: 1.25, rise: 2.5, grow: 1.6, tall: 1.5, light: 0.3, heat: 0, alpha: 0.95 }) }),
-  ]),
-  waves: Object.freeze([{ life: 0.8, alpha: 1.35 }, { life: 2.1, alpha: 1.3 }].map(Object.freeze)), // the first is out from under the fire at once, the second hangs on
+  fire: Object.freeze({ size: 45, rate: 0.72, life: 2.8, fade: 1.5, grow: 1, rise: 1.6, over: true }),
+  // The smoke that climbs out of the fire: it starts `at` seconds after it (before that the fire hides it, and a phone would paint it for nothing).
+  column: Object.freeze({ at: 0.9, up: 7.2, size: 22.5, film: Object.freeze({ rate: 0.24, life: 7, fade: 3.4, enter: 0.5, skip: 1.45, rise: 2.5, grow: 1.6, tall: 1.5, light: 0.3, heat: 0, alpha: 0.95 }) }),
+  waves: Object.freeze([{ life: 0.8, alpha: 1.35 }, { life: 1.6, alpha: 1.35 }].map(Object.freeze)), // the first is out from under the fire at once, the second hangs on
   ring: Object.freeze({ count: 30, size: 1.7, from: 0.45, reach: [0.88, 1], drag: 2.4, alpha: 1.4 }), // drag: combat_fx.js SPEC.dust's, so that a puff comes to rest at the edge
   throws: 1.15,
   pieces: Object.freeze({ count: 8, size: [0.8, 1.9], out: [9, 19], up: [9, 16], from: 2, high: [0, 1.5] }),
-  takesIn: 0.75, within: 0.3, // a unit that goes with it, this share of the radius near and this many seconds after it, has no fireball of its own: it stands in this one
+  // A unit that goes with it, this share of the radius near (on the phone presets: `takesInPhone`) and this many seconds after it, has no fireball of its own but
+  // only bits: it stands in this one, and soft smoke over soft smoke is what a phone pays for.
+  takesIn: 0.75, takesInPhone: 0.95, within: 0.3,
+  // On the phone presets a blast near one of moments ago (metres, seconds) has a smaller, shorter fire, one wave and no column: the first one's stands for them all.
+  // The flash stays. Four at once would otherwise paint more than a falling HQ.
+  crowd: Object.freeze({ near: 60, within: 3, life: 1.9, fade: 1.1, size: 0.75 }),
   old: 3, // without the film: a tank's blast this many times as large
 });
 
@@ -39,7 +43,8 @@ export const FLIGHT = Object.freeze({
   light: Object.freeze({ kind: 'wisp', rate: 14, size: 1.1, alpha: 1.6 }), // hit once
   thick: Object.freeze({ kind: 'dsmoke', rate: 20, size: 1.15, alpha: 1 }), // one more brings it down
   fall: Object.freeze({ kind: 'dsmoke', rate: 34, size: 1.5, alpha: 1.1 }),
-  flame: Object.freeze({ kind: 'flame', rate: 75, size: 1.15, alpha: 1 }), // and it burns
+  flame: Object.freeze({ kind: 'flame', rate: 75, size: 1.15, alpha: 1 }), // and it burns: until the film has loaded; after that
+  fire: Object.freeze({ every: 0.045, size: 6, film: Object.freeze({ rate: 1.1, life: 0.42, fade: 0.3, skip: 0.1, light: 0, heat: 1.1 }) }), // a small film of fire this often, seconds
 });
 const LAUNCH = { puffs: 7, dust: 10, behind: 5.2 };
 
@@ -71,7 +76,7 @@ export function createTruckWatch() {
 export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random }) {
   const watch = createTruckWatch();
   const drones = new Map(); // id -> {left: hits it can still take, falls, x, y, z: where it was, owed, burning, seen}
-  const blasts = []; // the last explosions: {x, z, r, age}
+  const blasts = []; // the last explosions: {x, y, z, r, age, turn, column: its smoke still has to start}
   const stateOf = (id) => { let s = drones.get(id); if (!s) drones.set(id, s = { left: RULES.bomber.hits, falls: false, x: NaN, y: 0, z: 0, owed: 0, burning: 0, gone: 0, seen: true }); return s; };
 
   function launch(u) {
@@ -101,15 +106,16 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
     /** A `bombBlast` event: {x, y, z, r}. */
     blast(e) {
       const { x, z } = e, r = e.r ?? RULES.bomber.blastRadius, ground = groundAt(x, z), wet = ground < WATER_LEVEL, y = Math.max(ground, WATER_LEVEL), k = r / 14;
-      blasts.push({ x, z, r, age: 0 });
+      const turn = (rand() * 2 - 1) * 0.25;
+      const crowd = fx.scale < 1 && blasts.some((b) => b.age < BOMB.crowd.within && Math.hypot(b.x - x, b.z - z) < BOMB.crowd.near);
+      blasts.push({ x, y, z, r, age: 0, turn, column: films.ready && !crowd });
       if (blasts.length > 8) blasts.shift();
       if (wet) emitBlast(fx, 'water', x, y, z, y, rand, 2.6);
       if (!films.ready) { emitBlast(fx, 'destroyed', x, y + 1.6, z, y, rand, BOMB.old * k); return; }
-      const { pool } = films, { flash, fire } = BOMB, turn = (rand() * 2 - 1) * 0.25;
+      const { pool } = films, { flash, fire } = BOMB;
       hushFilms(pool, BOMB.hush, x, z, r * 0.6);
-      for (const w of BOMB.waves) playWave(pool, x, y, z, 2 * r, w.life, w); // its edge is the edge of the blast
-      for (const c of BOMB.columns) playFilm(pool, x, y + c.up * k, z, c.size * k, { ...c.film, turn: -turn });
-      playFilm(pool, x, y, z, fire.size * k, { ...fire, turn });
+      for (const w of crowd ? BOMB.waves.slice(0, 1) : BOMB.waves) playWave(pool, x, y, z, 2 * r, w.life, w); // its edge is the edge of the blast
+      playFilm(pool, x, y, z, fire.size * k * (crowd ? BOMB.crowd.size : 1), { ...fire, ...(crowd ? { life: BOMB.crowd.life, fade: BOMB.crowd.fade } : null), turn });
       playFlash(pool, x, y + flash.up * k, z, flash.size * k, flash.life);
       if (!wet) {
         emitBlast(fx, 'bomb', x, y + 1, z, y, rand, BOMB.throws * k);
@@ -122,7 +128,7 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
       }
     },
     /** True when the unit of `destroyed` event `e` went in the middle of a blast just now: its own fireball would stand in this one. */
-    takesIn: (e) => films.ready && blasts.some((b) => b.age <= BOMB.within && Math.hypot(b.x - e.x, b.z - e.z) <= b.r * BOMB.takesIn),
+    takesIn: (e) => films.ready && blasts.some((b) => b.age <= BOMB.within && Math.hypot(b.x - e.x, b.z - e.z) <= b.r * (fx.scale < 1 ? BOMB.takesInPhone : BOMB.takesIn)),
     /** A `droneHit` event: sparks and a bit of black smoke at the drone, more at the second. */
     hit(e) {
       const s = stateOf(e.id), y = groundAt(e.x, e.z);
@@ -139,7 +145,12 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
     /** One frame: `units` and `list` (drones) as the side sees them, `inView(x, y, z)` whether a place is on the screen (off it nothing is made). */
     update(units, list, dt, inView = () => true) {
       if (!(dt > 0)) return;
-      for (let i = blasts.length - 1; i >= 0; i--) if ((blasts[i].age += dt) > BOMB.within) blasts.splice(i, 1);
+      for (let i = blasts.length - 1; i >= 0; i--) {
+        const b = blasts[i], c = BOMB.column, k = b.r / 14;
+        b.age += dt;
+        if (b.column && b.age >= c.at) { b.column = false; playFilm(films.pool, b.x, b.y + c.up * k, b.z, c.size * k, { ...c.film, turn: -b.turn }); }
+        if (b.age > BOMB.crowd.within) blasts.splice(i, 1);
+      }
       if (units) watch.update(units, on); else watch.reset();
       if (list) for (const d of list) {
         if (d.kind !== 'bomber') continue;
@@ -148,7 +159,9 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
         if (s.x === s.x && inView(d.x, d.y, d.z)) {
           const what = s.falls ? FLIGHT.fall : s.left <= 1 ? FLIGHT.thick : s.left < RULES.bomber.hits ? FLIGHT.light : FLIGHT.haze, n = dt * fx.scale * fx.thin, floor = groundAt(d.x, d.z);
           s.owed = shed(what, s.owed + what.rate * n, s, x, y, z, floor);
-          if (s.falls) s.burning = shed(FLIGHT.flame, s.burning + FLIGHT.flame.rate * n, s, d.x, y + 0.3, d.z, floor);
+          if (s.falls && films.ready) {
+            for (s.burning += dt; s.burning >= FLIGHT.fire.every; s.burning -= FLIGHT.fire.every) playFilm(films.pool, d.x, y - 1.5, d.z, FLIGHT.fire.size * (0.8 + 0.4 * rand()), { ...FLIGHT.fire.film, turn: (rand() * 2 - 1) * 3, flip: rand() < 0.5 });
+          } else if (s.falls) s.burning = shed(FLIGHT.flame, s.burning + FLIGHT.flame.rate * n, s, d.x, y + 0.3, d.z, floor);
         }
         s.x = x; s.y = y; s.z = z;
       }

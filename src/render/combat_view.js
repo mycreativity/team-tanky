@@ -586,7 +586,7 @@ export function createCombatView(stage, level, opts = {}) {
         case 'destroyed': {
           if (e.kind === 'hq') break; // its blasts come one by one from base_view.js (blast below)
           const y = groundAt(e.x, e.z);
-          if (e.id < STRUCTURE_ID && bombers.takesIn(e)) break; // in the middle of a Condor's explosion: no fireball and no fire of its own
+          if (e.id < STRUCTURE_ID && bombers.takesIn(e)) { emitBlast(fx, 'breakup', e.x, y + 1.6, e.z, y, Math.random, 0.8); break; } // in the middle of a Condor's explosion: no fireball and no fire of its own
           emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
           startPlume(fx, e.x, y, e.z, e.heading ?? 0);
           break;

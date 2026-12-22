@@ -55,7 +55,13 @@ test('four at once fit the pools of every preset', () => {
     const m = made({ scale: p.scale });
     for (let i = 0; i < 4; i++) boom(m, i * 25);
     for (const kind of ['spark', 'dust']) assert.ok(kinds(kind === 'spark' ? m.fx.glow : m.fx.matte, kind) > 0);
-    assert.ok(films(m.pool, FILM_KIND.film).length === 8 && films(m.pool, FILM_KIND.flash).length === 4);
+    assert.ok(films(m.pool, FILM_KIND.film).length === 4 && films(m.pool, FILM_KIND.flash).length === 4);
+    for (let t = 0; t < 1; t += 0.05) m.bomber.update([], [], 0.05);
+    assert.equal(films(m.pool, FILM_KIND.film).length, p.scale < 1 ? 5 : 8, 'the column of smoke comes when the fire no longer hides it; on a phone one for all four');
+    if (p.scale < 1) for (let t = 0; t < BOMB.crowd.within; t += 0.05) m.bomber.update([], [], 0.05);
+    boom(m, 25);
+    for (let t = 0; t < 1; t += 0.05) m.bomber.update([], [], 0.05);
+    assert.equal(films(m.pool, FILM_KIND.film).length, p.scale < 1 ? 7 : 10, 'a later one has its own again');
   }
   assert.ok(BLASTS.bomb && !COLUMN.bomb, 'no column of soft discs: the film has it');
   assert.ok(LANES.matte.length === 14, 'no lane of its own');
@@ -127,7 +133,7 @@ test('the drone in the air: hardly a haze, smoke by its hits, and it burns as it
   assert.ok(alive(whole) <= FLIGHT.haze.rate + 1);
   assert.ok(kinds(once.fx.matte, 'wisp') > kinds(whole.fx.matte, 'wisp') * 2 && kinds(once.fx.glow, 'spark') > 0);
   assert.ok(kinds(twice.fx.matte, 'dsmoke') > 15 && kinds(twice.fx.matte, 'flame') === 0);
-  assert.ok(kinds(falls.fx.matte, 'dsmoke') > kinds(twice.fx.matte, 'dsmoke') && kinds(falls.fx.matte, 'flame') > 30);
+  assert.ok(kinds(falls.fx.matte, 'dsmoke') > kinds(twice.fx.matte, 'dsmoke') && films(falls.pool, FILM_KIND.film).length > 8);
   const off = made();
   for (let k = 0; k <= 30; k++) off.bomber.update([], [drone({ x: k / 3 })], 1 / 30, () => false);
   assert.equal(alive(off), 0, 'off the screen nothing is made');
