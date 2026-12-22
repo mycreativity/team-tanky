@@ -97,7 +97,7 @@ for (const [how, winner, reason] of [['base', 0, 'base'], ['clock', 0, 'damage']
       const stats = structuredClone(m.stats);
       env.run(after);
       assert.deepEqual(m.stats, stats);
-      const { ended, ...game } = env.games[0]; // eslint-disable-line no-unused-vars
+      const { ended, ...game } = env.games[0]; // `ended` is the time of day
       return { env, a, b, all: JSON.stringify([env.games.length, game, env.ends.map((e) => [e.result, e.left, e.stats, e.time]), [a, b].map((c) => [of(c, 'welcome'), told(c, 'ended')])]) };
     };
     const { env, a, b, all } = play(ALL + 30);
@@ -124,11 +124,11 @@ for (const how of ['clock', 'draw']) {
         assert.deepEqual(s.structures.filter((k) => k[2] === 'hq').map((k) => [k[1], k[8]]), [[0, 0], [1, 1]], 'its ruin in the same snapshot');
         assert.ok(s.events.some((e) => e.type === 'soot'));
       }
-      assert.deepEqual([s0(c).money[1 - i], Object.keys(s0(c).routes ?? s0(c).routesChanged ?? {}).length <= 1], [null, true], 'the other\'s money and orders stay its own');
+      const orders = new Set(snaps.flatMap((s) => Object.keys(s.routesChanged ?? {})));
+      assert.deepEqual([[...orders], snaps.every((s) => s.money[1 - i] === null)], [[String(mover(m, i).id)], true], 'the orders and the money of the other stay its own');
     }
   });
 }
-const s0 = (c) => of(c, 'snap').at(-1);
 
 test('a side that left: who stayed gets those seconds and sees the HQ of the other go up, who left gets nothing', () => {
   const env = setup(), { a, b, m } = env.play();
@@ -185,7 +185,9 @@ test('backed up in those seconds: one full in place of what it missed, and no ev
   decide.base(env);
   env.run(20);
   env.refuse = (c, msg) => c === a && (msg.type === 'snap' || msg.type === 'full');
-  env.run(41); // an odd number: the tick comes between two snapshots
+  env.run(39);
+  m.craters.push({ x: 1, z: 2, r: 1 }); m.events.push({ type: 'crater', x: 1, z: 2, r: 1 });
+  env.run(1); // the tick comes between two snapshots, and no snapshot has told of this crater
   env.refuse = () => false;
   const from = a.got.length;
   env.lobby.tick();
@@ -193,6 +195,7 @@ test('backed up in those seconds: one full in place of what it missed, and no ev
   const { craters } = a.got.at(-1);
   env.run(ALL);
   assert.equal(of(a, 'full', from).length, 1);
+  assert.ok(Math.abs(of(a, 'snap', from)[0].t - a.got[from].t - SIM_DT) < 2e-3, 'a step later the next snapshot');
   const later = told(a, 'crater', from).map((e) => `${e.x},${e.z}`);
   assert.deepEqual(later.filter((k) => craters.some((c) => `${c[0]},${c[1]}` === k)), [], 'what the full held does not come again');
   assert.equal(craters.length + later.length, m.craters.length);
