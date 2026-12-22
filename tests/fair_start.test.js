@@ -148,6 +148,8 @@ test('both standing from 0:00: only those that make something of the loadout; on
     assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
     fell(m, mine(m, 0, 'extTracked')[0]);
     assert.equal(placeTerms(m, 0, 'extTracked').cost, 100000);
+    fell(m, mine(m, 0, 'extWheeled')[0]);
+    assert.deepEqual(EXTENSIONS.map((k) => placeTerms(m, 0, k).cost), [100000, 100000], 'also with none left');
   });
 });
 

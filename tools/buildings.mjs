@@ -185,7 +185,7 @@ function onlyOne(rows, has) {
 export function figuresOf(rows, { cost = RULES.structure.plant.cost } = {}) {
   const n = rows.length, sides = rows.flatMap((r) => r.sides), plants = sides.flatMap((s) => s.plants), turrets = sides.flatMap((s) => s.turrets);
   const built = (s) => s.plants.some((p) => p[2] !== null), armed = (s) => s.turrets.some((t) => t[2] !== null);
-  const [pw, pn] = onlyOne(rows, built), [tw, tn] = onlyOne(rows, armed);
+  const [pw, pn] = onlyOne(rows, built), [tw, tn] = onlyOne(rows, armed), [lw, ln] = onlyOne(rows, (s) => s.plants.some((p) => p[3] !== null));
   const south = rows.filter((r) => r.win !== null && r.sides[r.win].bay).length, north = rows.filter((r) => r.win !== null && !r.sides[r.win].bay).length;
   const paying = sides.filter((s) => s.paid > 0), back = paying.filter((s) => s.paid >= cost);
   const lead = (i) => { let w = 0, k = 0; for (const r of rows) { const [a, b] = r.sides.map((s) => s.army[i]); if (a === undefined || a === b || r.win === null) continue; k++; if ((a > b ? 0 : 1) === r.win) w++; } return share(w, k); };
@@ -206,8 +206,8 @@ export function figuresOf(rows, { cost = RULES.structure.plant.cost } = {}) {
     ['second extension at', `${clock(at(sides.map((s) => s.ext[1]?.[1]), 0.5))} (${share(sides.filter((s) => s.ext[1]).length, sides.length)} of the sides)`],
     ['sides that finish a Plant', share(sides.filter(built).length, sides.length)], ['first Plant at', clock(at(sides.map((s) => s.plants[0]?.[1]), 0.5))],
     ['only one side a Plant: it wins', `${share(pw, pn)} (${pn} duels)`],
-    ['Plants lost', share(plants.filter((p) => p[3] !== null).length, plants.length)],
-    ['a Plant has paid itself back', `${share(back.length, paying.length)} of the sides with a paying one; a side earned ${Math.round(mean(paying.map((s) => s.paid)) / 1000)}K with them on average`],
+    ['Plants lost', share(plants.filter((p) => p[3] !== null).length, plants.length)], ['only one side lost a Plant: it wins', `${share(lw, ln)} (${ln} duels)`],
+    ['a Plant has paid itself back', paying.length ? `${share(back.length, paying.length)} of the sides with a paying one; a side earned ${Math.round(mean(paying.map((s) => s.paid)) / 1000)}K with them on average` : '-'],
     ['sides that finish a turret', share(sides.filter(armed).length, sides.length)], ['only one side a turret: it wins', `${share(tw, tn)} (${tn} duels)`],
     ['kills per turret', (sum(sides.map((s) => s.turretKills)) / Math.max(1, turrets.filter((t) => t[2] !== null).length)).toFixed(2)],
     ['spent on buildings, units (K a side)', `${Math.round(mean(sides.map((s) => s.built)) / 1000)}, ${Math.round(mean(sides.map((s) => s.spent)) / 1000)}`],
