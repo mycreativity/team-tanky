@@ -19,7 +19,7 @@ p5_axles = cyl(0.09, 1.6, segs=8, axis=y, at=[(1.42, 0, 0.48), (0, 0, 0.48), (-1
 # ---- the hull: a tub between the wheels, a flat deck, a long sloped nose; no cab ----
 p0_tub = slab_y([(-2.1, 0.5), (1.75, 0.5), (2.3, 0.82), (2.3, 1.0), (-2.2, 1.0)], -0.72, 0.72) | mat("p0_army2", color=(0.22, 0.26, 0.29))
 p0_hull = loft([(1.0, [(-2.2, -0.98), (2.4, -0.98), (2.4, 0.98), (-2.2, 0.98)]), (1.34, [(-2.12, -0.8), (1.0, -0.8), (1.0, 0.8), (-2.12, 0.8)])]) | mat("p0_army", color=(0.27, 0.33, 0.23))
-p0_guards = [slab_y([(-2.3, 0.86), (-2.12, 1.0), (2.1, 1.0), (2.36, 0.84), (2.42, 0.88), (2.14, 1.07), (-2.14, 1.07), (-2.36, 0.9)], s * 0.95 - 0.21, s * 0.95 + 0.21) for s in [1, -1]] | mat("p0_army2", color=(0.22, 0.26, 0.29))
+p0_guards = [slab_y([(-2.3, 0.86), (-2.12, 1.0), (2.1, 1.0), (2.36, 0.84), (2.42, 0.88), (2.14, 1.07), (-2.14, 1.07), (-2.36, 0.9)], s * 1.065 - 0.095, s * 1.065 + 0.095) for s in [1, -1]] | mat("p0_army2", color=(0.22, 0.26, 0.29))
 p5_eye = box(0.3, 0.42, 0.18, at=(1.24, 0, 1.36)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_eye_glass = box(0.04, 0.32, 0.1, at=(1.4, 0, 1.38)) | mat("p5_glass", color=(0.10, 0.14, 0.16))
 p7_lamps = box(0.06, 0.24, 0.1, at=[(2.32, 0.55, 0.92), (2.32, -0.55, 0.92)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
@@ -33,7 +33,7 @@ p5_foot = [box(0.62, 0.86, 0.1, at=(HX, 0, 1.37)), box(0.4, 0.1, 0.5, at=[(HX, 0
 # ---- mast, turntable, panel ----
 p5_mast = [cyl(0.17, 0.52, segs=14, axis=y, at=(HX, 0, HZ)), cyl(0.2, 0.6, segs=14, at=(HX, 0, HZ + 0.3))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("mast", pivot=(HX, 0, HZ))
 p5_turn = [cyl(0.27, 0.14, segs=16, at=(HX, 0, HZ + 0.65)), box(0.2, 0.08, 0.19, at=[(HX, 0.27, PZ - 0.025), (HX, -0.27, PZ - 0.025)])] | mat("p5_dark", color=(0.10, 0.11, 0.11)) | group("mast/turn", pivot=(HX, 0, HZ + 0.58))
-p5_panel = box(0.36, 2.84, 1.5, at=(HX, 0, PZ + 0.9)) | bevel("all", 0.06) | mat("p5_panel", color=(0.62, 0.55, 0.40)) | group("mast/turn/panel", pivot=(HX, 0, PZ))
-p5_face = box(0.03, 2.56, 1.22, at=(HX + 0.19, 0, PZ + 0.9)) | mat("p5_face", color=(0.45, 0.40, 0.29)) | group("mast/turn/panel")
+p5_panel = box(0.36, 2.84, 1.5, at=(HX, 0, PZ + 0.9)) | bevel("all", 0.06) | mat("p5_panel", color=(0.76, 0.67, 0.45)) | group("mast/turn/panel", pivot=(HX, 0, PZ))
+p5_face = box(0.03, 2.56, 1.22, at=(HX + 0.19, 0, PZ + 0.9)) | mat("p5_face", color=(0.65, 0.57, 0.39)) | group("mast/turn/panel")
 p5_back = box(0.12, 1.0, 0.8, at=(HX - 0.22, 0, PZ + 0.82)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("mast/turn/panel")
 p5_pin = [cyl(0.06, 0.44, segs=10, axis=y, at=(HX, 0, PZ)), box(0.12, 0.3, 0.17, at=(HX, 0, PZ + 0.08))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("mast/turn/panel")
