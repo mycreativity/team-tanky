@@ -8,8 +8,10 @@
 // land (height above WATER_LEVEL) plus WEAR_MARGIN metres, rounded up to whole tiles of
 // WEAR_TILE x WEAR_TILE texels. Texel (i, j) has its centre at (minX + (i + 0.5) cell,
 // minZ + (j + 0.5) cell). Channels:
-//   R  track: how much of the texel a track band covers (255 all of it); the shader cuts
-//      the band's edge at 128 (half covered), so the edge is sharper than a texel
+//   R  track: how much of the texel a track band covers up to half covered (128), where the
+//      shader cuts the band's edge, so the edge is sharper than a texel; above it the kind's
+//      depth too (trackByte): fully covered is 128 + 127 PRESS[kind], so the maximum keeps a
+//      heavy unit's rut deep when a light one crosses it (#352)
 //   G  crater (stampCrater): falls linearly with the distance from the nearest crater's
 //      centre, 255 inside CRATER_PROFILE.core radii and 0 from CRATER_PROFILE.outer (the end
 //      of the thrown earth), so the shader reads back the distance d (in radii) and draws
@@ -29,7 +31,7 @@
 // Stamps write R and A by the maximum, so tracks over tracks saturate instead of getting
 // darker without end, and nothing ever lowers them except a crater (the destruction design:
 // tracks inside a crater are wiped out). B is written where a stamp covers at least half
-// a texel: the newest track lies on top where two cross.
+// a texel, unless a deeper track lies there: of equal ones the newest lies on top.
 //
 // The CPU copy is kept in tiles that are allocated when first written (a match drives over a
 // part of the island only), each with its own dirty rectangle, so a frame uploads only the
@@ -85,12 +87,16 @@ export const PIVOT_END_SOFT = 0.8; // metres over which a turning band's ends fa
 const MESSY_CELL = 3; // texels between the lattice points of a turning stamp's noise
 
 // Per tank kind (tools/blender/kit/tanks.py running_gear: the band centre is the track's
-// middle, the width about 1.45 times its track_w since #337, the earth it presses aside; a wheeled kind its tyres); 'unknown' (a stamp without a kind) between the two.
+// middle, a wheeled kind's its tyres' centre line); 'unknown' (a stamp without a kind) between the two.
 export const KIND_NAMES = []; // by the stamp's flags & 15 (drive.js KIND_CODE): names[code] = kind, 0 stays unknown
 KIND_NAMES[0] = 'unknown';
 for (const [k, v] of Object.entries(KINDS)) KIND_NAMES[v.code] = k;
 export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, buggy: 0.75, mortar: 1.02, lynx: 1.07, artillery: 1.25, howitzer: 1.38, breaker: 1.52, airdefence: 1.22, atgm: 1.07, uav: 1.04, laser: 0.88 }; // metres, stamp to band centre (the Beetle: its tyres' centre line, tanks.py MORT_WHEEL_Y; the Lynx: LYNX_TRACK_Y; the Heron and the Rhino: measured on their lod1 tracks, #179/#180)
-export const BAND = { unknown: 0.64, light: 0.82, heavy: 1.02, buggy: 0.25, mortar: 0.45, lynx: 0.66, artillery: 0.45, howitzer: 0.82, breaker: 1.1, airdefence: 0.48, atgm: 0.66, uav: 0.42, laser: 0.54 }; // metres, band width (the Scorpion: six tyres a side, story 01; the Beetle: its 0.46 m tyres; the Lynx: its 0.42 m tracks)
+export const BAND = { unknown: 0.64, light: 0.5, heavy: 1.02, buggy: 0.34, mortar: 0.45, lynx: 0.62, artillery: 0.5, howitzer: 1.06, breaker: 1.16, airdefence: 0.5, atgm: 0.56, uav: 0.44, laser: 0.5 }; // metres, band width (#352: about 1.45 times a tracked kind's belt, the Heron's twice; a wheeled kind its tyres, the Jackal's eight included)
+// How deep a kind presses into the ground (#352: its weight, and tyres less than tracks), 0.3 the faintest that still draws to 1.
+// PRESS_HALF: the band's half width at press 0.3 and at 1, near enough for every kind: the shader reads the width back from the depth.
+export const PRESS = { unknown: 0.6, light: 0.45, heavy: 0.9, buggy: 0.3, mortar: 0.4, lynx: 0.6, artillery: 0.5, howitzer: 0.95, breaker: 1, airdefence: 0.5, atgm: 0.55, uav: 0.42, laser: 0.42 };
+export const PRESS_HALF = [0.17, 0.57];
 export const WEAR_AMOUNT = { buggy: 0.6, artillery: 0.8, airdefence: 0.8, uav: 0.8 }; // a light car presses mud less: its wet share (default 1)
 export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, buggy: 3.0, mortar: 4.6, lynx: 4.7, artillery: 5.6, howitzer: 7.3, breaker: 7.2, airdefence: 6.2, atgm: 4.7, uav: 6.2, laser: 3.9 }; // metres, a track's length on the ground (the wheeled kinds: wheelbase plus a tyre's diameter; the Lynx: its belt, sprocket to idler)
 
@@ -311,14 +317,21 @@ export function bandRect(layout, cx, cz, fx, fz, hl, hw) {
   return RECT;
 }
 
+/** R of a texel covered `cov` (0 to 1) by a track of depth `press`: see the header. */
+export function trackByte(cov, press) {
+  const c = Math.min(1, cov);
+  return Math.round(255 * (c <= 0.5 ? c : 0.5 + (c - 0.5) * press));
+}
+
 /**
  * Writes one band (see the header): centre (cx, cz), unit forward (fx, fz), half length `hl`
  * and half width `hw`; `bin` its heading bin, or -1 for churn; `messy` > 0 seeds the turning
  * noise and softens the ends.
  */
-function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy, amount = 1) {
+function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy, amount = 1, press = 1) {
   const endSoft = messy ? PIVOT_END_SOFT : 0;
-  const L = grid.layout, c = L.cell;
+  const L = grid.layout, c = L.cell, core = trackByte(1, press);
+  hw = Math.max(hw, 0.6 * c); // a tyre narrower than a texel still draws an unbroken line
   // The texel's true offset across the band (v), signed along the bin's own cross direction,
   // so it means the same for either driving direction and has no sawtooth between bins.
   const ab = (Math.max(bin, 0) * Math.PI) / HEADING_BINS;
@@ -339,13 +352,14 @@ function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy, amount = 1) {
       const cu = Math.min(1, (hl - u) / (c + endSoft) + 0.5);
       let cov = cu > 0 ? cu * cv : 0;
       if (cov > 0 && messy) cov *= 0.55 + 0.6 * smoothNoise(i, j, messy);
-      const val = Math.min(255, Math.round(cov * 255));
+      const val = trackByte(cov, press);
       const wetVal = wet ? Math.round(Math.min(1, (reach - u) / WET_REACH) * cv * 255 * amount) : 0;
       if (val === 0 && wetVal <= 0) continue;
       const tile = tileOf(grid, tz * L.tilesX + Math.floor(i / WEAR_TILE));
       const o = (oz + (i % WEAR_TILE)) * 4;
+      const deeper = tile[o] > core;
       if (val > tile[o]) tile[o] = val;
-      if (val >= 128) tile[o + 2] = bin < 0 ? CHURN_CODE : trackCode(bin, (side * v) / hw);
+      if (val >= 128 && !deeper) tile[o + 2] = bin < 0 ? CHURN_CODE : trackCode(bin, (side * v) / hw);
       if (wetVal > tile[o + 3]) tile[o + 3] = Math.min(255, wetVal);
       touched = true;
     }
@@ -359,18 +373,18 @@ export function drawStamp(grid, data, k) {
   const x = data[o], z = data[o + 1], heading = data[o + 2], wet = data[o + 3] > 0.5, flags = data[o + 4] | 0;
   const kind = KIND_NAMES[flags & 15] ?? 'unknown';
   const fx = Math.cos(heading), fz = Math.sin(heading);
-  const g = GAUGE[kind], amt = WEAR_AMOUNT[kind] ?? 1;
+  const g = GAUGE[kind], amt = WEAR_AMOUNT[kind] ?? 1, press = PRESS[kind];
   if ((flags & STAMP_PIVOT) === 0) {
     const hl = TRACK_SPACING / 2 + STAMP_OVERLAP, hw = BAND[kind] / 2, bin = headingBin(heading);
-    stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, bin, 0, amt);
-    stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, bin, 0, amt);
+    stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, bin, 0, amt, press);
+    stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, bin, 0, amt, press);
     return;
   }
   const hl = LENGTH[kind] / 2, hw = (BAND[kind] / 2) * PIVOT_WIDEN;
-  stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 1, amt);
-  stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 2, amt);
+  stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 1, amt, press);
+  stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 2, amt, press);
   // The smear between the tracks, so the patch has no clean hole in its middle.
-  stampBand(grid, x, z, fx, fz, hl * 0.45, g - BAND[kind] / 2, wet, -1, 3 * k + 3, amt);
+  stampBand(grid, x, z, fx, fz, hl * 0.45, g - BAND[kind] / 2, wet, -1, 3 * k + 3, amt, press);
 }
 
 const RAY_MAX = 7; // CRATER_RAYS.count[1]

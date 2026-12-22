@@ -643,9 +643,8 @@ test('island_01: a group of 8 crosses the Old Bridge single file, without overla
 
 test('island_01: a group of 8 drives up the gully ramp of the Tableland, without overlap or a long wait', async () => {
   const cut = RAMP_CUTS[2], foot = RAMP_FEET[2];
-  const { m } = await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
-  // The last heavy up the ramp finds a heavy of the group parked in front of its slot: they swap.
-  assert.ok(m.tanks.some((t) => t.kind === 'heavy' && t.groupSlot.swaps === 1), 'two heavies swapped slots');
+  await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
+  // Whether two of them swap slots depends on who is up first (#351: each its own line); match.test.js tests the swap itself.
 });
 
 test('island_01: the gully group run, slot swaps included, is the same twice (issue #56)', async () => {

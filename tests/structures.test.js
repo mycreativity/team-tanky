@@ -148,7 +148,7 @@ test('a tank routed through the spot plans round the building once it stands', (
   assert.ok(orderMove(m, 0, [t.id], c.x + 25, c.z).ok);
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
   const s = placedIn(m);
-  for (let i = 0; i < 300 && (t.path || t.speed); i++) {
+  for (let i = 0; i < 450 && (t.path || t.speed); i++) { // wheels back up once to get round it (#350)
     stepMatch(m);
     assert.ok(baseDistance(s, t.x, t.z) > 1, `never inside the building (${t.x}, ${t.z})`);
   }

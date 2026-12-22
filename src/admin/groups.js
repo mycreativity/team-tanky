@@ -36,6 +36,7 @@ const TANK = {
   uphillK: 'How strongly an uphill slope slows this tank: speed is multiplied by 1 minus this number times the steepness. Higher: crawls uphill; lower: climbs easily.',
   accel: 'How fast the tank speeds up and brakes, in m/s per second. Higher: it gets going and stops quickly (and brakes later in front of others); lower: slow to start and a long way to stop.',
   turnRate: 'How fast the hull turns towards where it drives, in radians per second (about 6.3 is one full turn). Higher: it swings round quickly; lower: wide, slow turns, and a long pivot before it sets off.',
+  turnRadius: 'The turning circle of a wheeled unit, its radius in metres: it turns only while it rolls. Higher: wide bends and more backing up; lower: it wriggles through anywhere. Tracked units turn on the spot and have none.',
   damageSlow: 'Share of its speed this tank loses at 0 hp, in step with the hp lost (0.2: 20 % slower near death). Each kind has its own value; the global "Damage" number is only the default for a kind without one. 0: damage never slows it.',
   damageReload: 'Extra reload time of this tank at 0 hp as a share of its reload, in step with the hp lost (0.25: a quarter slower near death). Each kind has its own value; the global "Damage" number is only the default for a kind without one. 0: no effect.',
   splash: 'Radius in metres round where its shell lands, hit or miss, within which enemy units and buildings take damage (falling to 0 at the edge). 0: no splash, a miss hurts nothing. Higher: a near miss still hurts.',

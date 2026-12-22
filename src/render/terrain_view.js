@@ -55,7 +55,7 @@ import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, makeGroundFarTexture, balance } from './textures.js';
 import { FAR_SWITCH, createFarSwitch } from './ground_far.js';
 import { RIB_PERIOD, TREAD_Q } from './wear_map.js';
-import { ACROSS_LEVELS, ACROSS_RANGE, CRATER_PROFILE, CRATER_COVER, CRATER_COVER_JITTER } from './wear_stamp.js';
+import { ACROSS_LEVELS, ACROSS_RANGE, CRATER_PROFILE, CRATER_COVER, CRATER_COVER_JITTER, PRESS_HALF } from './wear_stamp.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const SKY_SHADE = 0.8; // share of the sky light the ground gets (contrast of shade against sun)
@@ -762,12 +762,13 @@ export const TERRAIN_GLSL = {
 //    although a texel is 0.25 m.
 //  - The four texels around the pixel give the heading bins and, per texel, the offset across
 //    the band (B, wear_stamp.js trackCode), which is carried to the pixel by its own offset
-//    from the texel centre (in BAND_HALF metres) and averaged per bin. So the pixel knows
+//    from the texel centre (in band half-widths, PRESS_HALF) and averaged per bin. So the pixel knows
 //    where across the band it lies: the tread's row (wear_map.js TREAD_Q) and the rut's
 //    profile come from it, and the full painting shows (rims, lit rib tops, lug holes).
 //  - The cross-bars are the tread painting laid along the bin's direction (the rib phase is
 //    the distance along it from the world's origin), dry or wet by A / R, sampled sharper than
 //    its footprint (RIB_SHARPEN) when a rib has the pixels for it (RIB_PX).
+//  - Press (#352): R above half cover is how heavy the unit was (wear_stamp.js trackByte), scaling the three below.
 //  - Depth (0 a faint print, 1 a deep rut) is the ground's softness under the pixel
 //    (TRACK_SOFTNESS per paint channel: mud, wet sand deepest; earth medium; grass, paths
 //    barely a dent), at least 0.9 where the stamp was wet, varied along the track by an 8 m
@@ -812,7 +813,10 @@ const CRATER_VARY = 12; // metres: the noise that makes one crater more scorched
 const CHURN_EARTH = '#8a6a48'; // turned-over earth, lighter than a rut
 const TREAD_GAIN = 0.8;
 const RUT_DEPTH = 0.24; // metres, the deepest rut (softness 1, mud)
-const BAND_HALF = 0.42; // metres, a band's half width in the shader (between Lynx 0.33 and Bison 0.51)
+// What a kind's depth does (#352; wear_stamp.js PRESS, 0.3 the Hare to 1 the Rhino): from the lightest to the heaviest, the
+// ground's softness, the rut's depth and how strongly the print shows are times this.
+const PRESS_SOFT = [0.35, 1.35], PRESS_RELIEF = [0.4, 1.7], PRESS_SHOW = [0.6, 1.0];
+const glMix = (p) => `mix(${p[0].toFixed(2)}, ${p[1].toFixed(2)}, press)`;
 const RIB_TOP_GAIN = 1.5; // a rut's rib tops lifted this much above the tread's mean (in brightness only)
 const RIB_TOP_TINT = [1.0, 0.94, 0.85]; // the lift's colour: warm light grey, not the painting's orange
 const RIB_GAP = [0.5, 0.85]; // the gap between two ribs, as a part of the rib period (where rut water stands)
@@ -954,12 +958,19 @@ function wearAlbedo(painted) {
     }
     if (w.r > 0.02) {
       const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
-      float wet = clamp(w.a / max(w.r, 1e-3), 0.0, 1.0) * (1.0 - soot);
       // The four texels around the pixel: heading bin, offset across the band carried to this
       // pixel, churn, and their bilinear weights times cover.
       vec2 b = wt - 0.5;
       vec2 f = fract(b);
       ivec2 i0 = ivec2(floor(b)), mx = ivec2(uWearSize) - 1;
+      // The deepest texel's R is the band's core: the unit's press, so the walls keep their depth to the edge.
+      vec4 r4 = vec4(texelFetch(uWear, clamp(i0, ivec2(0), mx), 0).r, texelFetch(uWear, clamp(i0 + ivec2(1, 0), ivec2(0), mx), 0).r,
+                     texelFetch(uWear, clamp(i0 + ivec2(0, 1), ivec2(0), mx), 0).r, texelFetch(uWear, clamp(i0 + 1, ivec2(0), mx), 0).r);
+      float core = clamp(2.0 * max(max(r4.x, r4.y), max(r4.z, r4.w)) - 1.0, 0.0, 1.0);
+      float press = clamp((core - 0.3) / 0.7, 0.0, 1.0);
+      float bandHalf = mix(${PRESS_HALF[0].toFixed(2)}, ${PRESS_HALF[1].toFixed(2)}, press);
+      float cover = w.r <= 0.5 ? w.r : 0.5 + (w.r - 0.5) / max(core, 0.3);
+      float wet = clamp(w.a / max(cover, 1e-3), 0.0, 1.0) * (1.0 - soot);
       vec2 offs[4] = vec2[4](vec2(0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(1.0));
       float bins[4], qs[4], ws[4];
       float churn = 0.0, wAll = 0.0;
@@ -976,7 +987,7 @@ function wearAlbedo(painted) {
           float ang = bins[k] * (PI / 16.0);
           vec2 centre = uWearGrid.xy + (floor(b) + offs[k] + 0.5) * uWearGrid.z;
           qs[k] = (a - 1.0) / ${(ACROSS_LEVELS - 1).toFixed(1)} * ${(2 * ACROSS_RANGE).toFixed(2)} - ${ACROSS_RANGE.toFixed(2)}
-                + dot(wp - centre, vec2(-sin(ang), cos(ang))) / ${BAND_HALF.toFixed(3)};
+                + dot(wp - centre, vec2(-sin(ang), cos(ang))) / bandHalf;
         } else if (code > 0.5) {
           churn += ws[k];
         }
@@ -1018,16 +1029,16 @@ function wearAlbedo(painted) {
       const vec4 SOFT_A = vec4(${TRACK_SOFTNESS.slice(0, 4).map((x) => x.toFixed(2)).join(', ')});
       const vec4 SOFT_B = vec4(${TRACK_SOFTNESS.slice(4).map((x) => x.toFixed(2)).join(', ')});
       float wsumG = max(dot(ga, vec4(1.0)) + dot(gb, vec4(1.0)), 1e-3);
-      float soft = (dot(ga, SOFT_A) + dot(gb, SOFT_B)) / wsumG;
+      float soft = min(1.0, (dot(ga, SOFT_A) + dot(gb, SOFT_B)) / wsumG * ${glMix(PRESS_SOFT)});
       float grassShare = (ga.r + ga.g) / wsumG;
-      float depth = clamp(max(soft * (0.7 + 0.6 * tNoise(wp / 8.0 + 31.0)), 0.9 * wet), 0.0, 1.0);
+      float depth = clamp(max(soft * (0.7 + 0.6 * tNoise(wp / 8.0 + 31.0)), 0.9 * wet * ${glMix(PRESS_SHOW)}), 0.0, 1.0);
       float firm = 1.0 - max(smoothstep(0.25, 0.55, soft), wet);
       firm *= 1.0 - smoothstep(0.2, 0.7, churnShare); // churn is never faded to a whisper
       float light = mix(1.0, mix(${TRACK_LIGHTEST.toFixed(2)}, 1.0, smoothstep(0.2, 0.8, tNoise(wp / ${TRACK_LIGHT_NOISE.toFixed(1)} + 53.0))), firm);
       float softEdge = clamp(0.5 * mpp / uWearGrid.z, 0.04, 0.45);
       float cut = 0.5 + (tNoise(wp * 2.3) - 0.5) * 0.16 + (tNoise(wp * 1.1 + 13.0) - 0.5) * 0.5 * churnShare;
       float band = smoothstep(cut - softEdge, cut + softEdge, w.r);
-      float strength = band * light * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
+      float strength = ${glMix(PRESS_SHOW)} * band * light * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
       // Colour: a print in the ground's own colour, or the rut's painting.
       vec3 ground = diffuseColor.rgb;
       float ratio = dot(tread, LW) / max(dot(mean, LW), 1e-4);
@@ -1054,12 +1065,12 @@ function wearAlbedo(painted) {
       diffuseColor.rgb = mix(ground * (1.0 + rim), track, strength);
       // Depth in light: the rut's profile across the band bends the normal along the bin's
       // cross direction (walls lit or shaded by the real sun, rims catching it); churn is lumpy.
-      float relief = mix(0.03, 1.0, depth * depth * depth) * ${RUT_DEPTH.toFixed(3)} * light * max(band, smoothstep(0.06, 0.3, w.r));
+      float relief = mix(0.03, 1.0, depth * depth * depth) * ${RUT_DEPTH.toFixed(3)} * ${glMix(PRESS_RELIEF)} * light * max(band, smoothstep(0.06, 0.3, w.r));
       if (wMain > 0.0) {
         float ang = binMain * (PI / 16.0);
         vec2 perp = vec2(-sin(ang), cos(ang));
         float dhdq = (rutProfile(qMain + 0.05) - rutProfile(qMain - 0.05)) / 0.1;
-        vec2 grad = dhdq * perp / ${BAND_HALF.toFixed(3)} * relief * (1.0 - churnMix) * mix(0.35, 1.0, own);
+        vec2 grad = dhdq * perp / bandHalf * relief * (1.0 - churnMix) * mix(0.35, 1.0, own);
         terrainN = normalize(terrainN - vec3(grad.x, 0.0, grad.y));
       }
       if (churnMix > 0.0) {
@@ -1118,16 +1129,17 @@ const WEAR_ALBEDO_LIGHT = /* glsl */ `
       diffuseColor.rgb = mix(ground, col, cover) * mix(1.0, 0.82, (1.0 - smoothstep(0.3, 1.0, cd)) * cover); // the bowl a little darker
     }
     if (w.r > 0.02) {
-      float wet = clamp(w.a / max(w.r, 1e-3), 0.0, 1.0) * (1.0 - soot);
+      float press = clamp((2.0 * w.r - 1.3) / 0.7, 0.0, 1.0); // the unit's weight (#352)
+      float wet = clamp(w.a / clamp(2.0 * w.r, 1e-3, 1.0), 0.0, 1.0) * (1.0 - soot);
       const vec4 SOFT_A = vec4(${TRACK_SOFTNESS.slice(0, 4).map((x) => x.toFixed(2)).join(', ')});
       const vec4 SOFT_B = vec4(${TRACK_SOFTNESS.slice(4).map((x) => x.toFixed(2)).join(', ')});
       float soft = (dot(ga, SOFT_A) + dot(gb, SOFT_B)) / max(dot(ga, vec4(1.0)) + dot(gb, vec4(1.0)), 1e-3);
-      float depth = clamp(max(soft, 0.9 * wet), 0.0, 1.0);
+      float depth = clamp(max(soft * ${glMix(PRESS_SOFT)}, 0.9 * wet), 0.0, 1.0);
       float softEdge = clamp(0.5 * mpp / uWearGrid.z, 0.04, 0.45);
       float band = smoothstep(0.5 - softEdge, 0.5 + softEdge, w.r);
-      float strength = band * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
+      float strength = ${glMix(PRESS_SHOW)} * band * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
       vec3 ground = diffuseColor.rgb;
-      vec3 track = ground * mix(0.76, 0.5, depth) * mix(1.0, 0.8, wet);
+      vec3 track = ground * mix(0.85, 0.25, depth) * mix(1.0, 0.8, wet) * mix(1.0, 0.65, press); // no relief here: weight shows as a darker track, on hard ground too
       float rim = smoothstep(0.06, 0.3, w.r) * (1.0 - band) * mix(${RIM_LIFT[0].toFixed(2)}, ${RIM_LIFT[1].toFixed(2)}, wet) * (0.3 + depth);
       diffuseColor.rgb = mix(ground * (1.0 + rim), track, strength);
     }
@@ -1167,7 +1179,7 @@ export const WEAR_GLSL = {
   // A decal goes where a deep or wet track lies, and keeps about half under a faint print
   // (A / R stands in for the depth the decal shader does not know).
   decalFade: /* glsl */ `
-  { vec4 wd = wearAt(vTerrain.xz); float wdWet = clamp(wd.a / max(wd.r, 1e-3), 0.0, 1.0);
+  { vec4 wd = wearAt(vTerrain.xz); float wdWet = clamp(wd.a / clamp(2.0 * wd.r, 1e-3, 1.0), 0.0, 1.0);
     decal.a *= (1.0 - smoothstep(0.35, 0.65, wd.r) * mix(0.55, 1.0, wdWet)) * (1.0 - smoothstep(0.02, 0.3, wd.g)); }
 `,
 };

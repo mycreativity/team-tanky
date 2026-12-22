@@ -83,7 +83,7 @@ test('[Deploy] unfolds in 4 s, it never fires packed or inside minRange, [Fold] 
   assert.ok(!shotsOf(events).length, 'nothing while it unfolds');
   assert.ok(events.some((e) => e.type === 'deploy' && e.on === true));
   assert.equal(orderAttack(m, 0, [1], 2).ok && t.target === 2, false, 'no attack order takes it');
-  assert.ok(until(m, () => m.stats[0].volleys === 1, 10) < 10, 'deployed: it fires at the Jackal 80 m away');
+  assert.ok(until(m, () => m.stats[0].volleys === 1, 20) < 20, 'deployed: it fires at the Jackal 80 m away, back from its chase (wheels take a bend, #350)');
   assert.ok(orderMove(m, 0, [1], 150, 120).ok);
   const before = { x: t.x, z: t.z };
   const down = until(m, () => t.deploy === 0, 10, events);

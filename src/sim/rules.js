@@ -30,6 +30,9 @@
 //               #170: the Hare 8, the Bison and the Scorpion 2.5, the Beetle 3.
 //   turnRate    rad/s the hull turns towards its next point (drive.js stepDrive; the turret turns with it). 1.6 by default;
 //               #170: the Hare 3, the Bison and the Scorpion 1.0, the Beetle 1.4.
+//   turnRadius  (#350) metres, the turning circle of a wheeled kind (drive.js): it turns only while it rolls, at most metres driven / turnRadius.
+//               This is the tightest bend, at low speed; at full speed turnRate makes it wider (the Jackal: 9 m/s / 1.6 rad/s = 5.7 m).
+//               A tracked kind has none and turns on the spot.
 //   damageSlow, damageReload  this kind's own values of the global RULES.damageSlow and RULES.damageReload
 //               (below); a kind without the field uses the global value (damageSlowOf, damageReloadOf).
 //               Every kind carries its own (#170: the Bison 0.1 / 0.2, the Hare 0.4 / 0.1, the Beetle 0.3 / 0.3, the Lynx 0.2 / 0.3, others
@@ -60,7 +63,7 @@
 import { GROUND_SPEED } from '../world/level.js';
 
 // The light tank, "Jackal", named here so RULES.dodgeSpeed can be derived from its speed below.
-const light = { hp: 130, speedFactor: 1.3, range: 35, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0.5, splashShare: 0.2, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.8, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 };
+const light = { hp: 130, speedFactor: 1.3, range: 35, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0.5, splashShare: 0.2, splashFriendly: 0, accel: 4, turnRate: 1.6, turnRadius: 3.5, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.8, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 };
 
 export const RULES = {
   light,
@@ -70,10 +73,10 @@ export const RULES = {
   // ready to fire; each burst downs the drone with droneChance (one match.rng draw) and costs it droneReload seconds (#170: its ground burst of
   // `salvo` shots reloads `reload` 2.5 s; a burst at a drone has its own droneReload timer (uav.js t.droneAt), also during the ground reload,
   // so two Hares still answer four drones in a fight, #338).
-  buggy: { droneReach: 25, droneChance: 0.4, droneReload: 0.6, hp: 50, speedFactor: 1.7, range: 25, damage: 6, reload: 2.5, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 8, turnRate: 3, damageSlow: 0.4, damageReload: 0.1, accuracy: 0.8, accuracyFalloff: 0.6, moveFire: 0.9, size: 0.75, salvo: 5, salvoGap: 0.1, revealTime: 0, stealth: 0.8},
+  buggy: { droneReach: 25, droneChance: 0.4, droneReload: 0.6, hp: 50, speedFactor: 1.7, range: 25, damage: 6, reload: 2.5, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 8, turnRate: 3, turnRadius: 2.5, damageSlow: 0.4, damageReload: 0.1, accuracy: 0.8, accuracyFalloff: 0.6, moveFire: 0.9, size: 0.75, salvo: 5, salvoGap: 0.1, revealTime: 0, stealth: 0.8},
   // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. Measured on tank_mortar (tools/blender/kit/tanks.py): the
   // turntable stands on the unit's centre, so muzzleForward and muzzleHeight are the tube's mouth at any turret heading; bodyRadius covers the bumper.
-  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, splashFriendly: 0, accel: 3, turnRate: 1.4, damageSlow: 0.3, damageReload: 0.3, accuracy: 0.7, accuracyFalloff: 0.3, moveFire: 0, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, splashFriendly: 0, accel: 3, turnRate: 1.4, turnRadius: 3, damageSlow: 0.3, damageReload: 0.3, accuracy: 0.7, accuracyFalloff: 0.3, moveFire: 0, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
   // #170: range 48 (it still outranges a Badger, 45) with 10 damage and 90 health, so the Jackal and the Bison beat it at equal money.
@@ -88,7 +91,7 @@ export const RULES = {
   // `salvoGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 90, minRange: 25, damage: 60, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 270000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0.5, accel: 2.5, turnRate: 1.0, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1.2, salvo: 2, salvoGap: 0.4, stealth: 1 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 90, minRange: 25, damage: 60, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 270000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0.5, accel: 2.5, turnRate: 1.0, turnRadius: 4.5, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1.2, salvo: 2, salvoGap: 0.4, stealth: 1 },
   // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked howitzer, the Beetle's big brother (kinds.js `indirect`). One heavy
   // shell every `reload` s on a low arc (`arc` 0.25: about 24 m high at 95 m, `shellSpeed` 60 along it) at what its side sees from `minRange` to `range`,
   // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
@@ -110,7 +113,7 @@ export const RULES = {
   // holds `rockets`, one comes back every `rearm` s while deployed; one rocket a target, `hitChance` to destroy it (one match.rng draw a launch),
   // a second only when the first missed and the shell still has `retryTime` s to fly; at most one launch every `launchGap` s. Its rockets fly at `shellSpeed` m/s from
   // `muzzleHeight` metres up. The enemy sees it for `revealTime` s after each launch (vision.js seesTank).
-  airdefence: { hp: 100, speedFactor: 1.1, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.6, turretRate: 2.0, muzzleForward: -3.4, muzzleHeight: 3.6, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, size: 1, stealth: 1, revealTime: 6,
+  airdefence: { hp: 100, speedFactor: 1.1, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.6, turretRate: 2.0, muzzleForward: -3.4, muzzleHeight: 3.6, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 5, damageSlow: 0.2, damageReload: 0.25, size: 1, stealth: 1, revealTime: 6,
     deployTime: 5, foldTime: 4, radius: 60, rockets: 4, rearm: 6, hitChance: 0.75, aaSpeed: 150, launchGap: 0.5, retryTime: 2 },
   // The Kestrel (issue #263; src/sim/uav.js; wiki Spec-2026-12-17-viper-and-kestrel-design): a drone truck, unarmed (range, damage, reload 0).
   // Standing, its rack opens by itself in `openTime` s; a route folds it first in `foldTime` s. It holds at most `drones` (it comes with `startDrones`)
@@ -123,7 +126,7 @@ export const RULES = {
   // plus `hitSlack` m of the point it dived at: `strikeDamage` x the damage table's `drone` row. A drone that dives is spent.
   // Guard (#339): standing with its rack open it strikes by itself at enemy units its side sees within `guardRange` m of it; `guardKeep` drones stay
   // aboard for the player's orders. A watch drone attacks the first enemy unit it meets within `droneSight`. `guardRange` 0: neither, only orders.
-  uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, revealTime: 0,
+  uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 4.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, revealTime: 0,
     openTime: 2, foldTime: 1.5, drones: 4, startDrones: 4, makeTime: 25, inAir: 4, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
     watchRange: 150, watchSpeed: 20, hoverTime: 60, strikeRange: 120, strikeSpeed: 18, diveTime: 1, diveReach: 20, loiterTime: 6, hitSlack: 1, strikeDamage: 40, droneCrater: 0.6,
     climbTime: 1.2, diveLead: 14, guardRange: 60, guardKeep: 1 },
