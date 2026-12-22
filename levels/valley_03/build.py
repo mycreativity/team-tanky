@@ -3,19 +3,21 @@ valley_02's (its script was the start): 210 x 252 m from (0, 0), the same rock r
 riverbed, the adobe village and the desert are valley_01's ideas, written anew for this size.
 
 North is -z. The south half is grassland, the north half desert; the riverbed between them runs from the west rim to the
-east rim, about 1.4 m deep, and can be driven through everywhere. Three ways cross it: the main road through the village,
+east rim, about 1.3 m deep, and can be driven through everywhere. Three ways cross it: the main road through the village,
 which bends round the houses, and a wide worn ford on either side.
 
 How it stays fair (half-turn symmetry about the centre (105, 126)), and still has two different halves:
 
-    Heights     averaged with their half-turned copy (symmetric()); the riverbed's own formulas are odd about the centre
+    Heights     averaged with their half-turned copy, the last time after the kit's wear pass (wear()); the riverbed's own
+                formulas are odd about the centre
     Blocking    every house, rock and tree stands with its half-turned twin of the same size: a house or a rock has the same
                 kind, a pine has a palm of the same scale (to the sim both are trees by one rule: the radius, cover, felling
                 and what is left standing hang on the scale alone; src/world/level.js isTreeKind)
     Speed       roads 9 m/s, the bed's loose silt 6, all other ground 7, whatever it looks like. The whole field is painted as
                 grassland; dress(), the last step of the export, gives every texel of the north the bytes of its twin in the
                 south and then repaints it without changing the sum of the speeds (navgrid.js: path 9, earth 8, grass 7,
-                sand 5 m/s). So a route and its twin take exactly as long
+                sand 5 m/s). So a route and its twin take as long (within 1 %: the path finder counts a point on the border
+                of two cells always to the same one)
 
 What it draws is kept within valley_02's budget (the owner's rule of 22 December 2026: fast on phones first): few kinds of
 props, each with a middle and a far model, and no texture or shader step of its own; the halves differ by the ground's
@@ -431,7 +433,8 @@ class World:
         stones lie, silt and sand are equal and hide each other, so that the stones show whole."""
         streak = lf.fbm(self.X / 24.0, self.across / 3.2, lf.Rand(3571, "bed streaks").seed(), 1.0, 3)
         pale = np.clip(0.88 + 0.9 * streak, 0.0, 1.0) * (1.0 - self.channel)
-        return np.full_like(pale, 0.5) - 0.12 * self.channel, pale + (0.5 - pale) * self.stones
+        stones = np.where(self.south, self.stones, turned(self.stones))  # the north's lie where the south's do, turned
+        return 0.5 - 0.12 * self.channel, pale + (0.5 - pale) * stones
 
     def bare_top(self, gb):
         """The rim's top is rock all over: over half rock stops every unit (navgrid.js)."""
