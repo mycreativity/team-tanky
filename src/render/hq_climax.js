@@ -2,20 +2,21 @@
 // (the journey's shell reads BIG_AT, ui/battle_end.js). base_view.js gives the moment (ruin_fall.js) and the beats (beatsDue) and brings the model down into its
 // ruin, combat_view.js blast() draws each beat, main.js moves the camera with it and plays the sounds.
 //
-// A beat: when (`t` seconds from the start), where (`u` ahead, `v` to the right in the footprint's frame, `up` metres above the ground), `size` metres across the
-// film's whole picture (blast_film.js; the fire is about half of it), `turn` and `flip` so that no two look alike. `fire` false: sparks and pieces only. (Until #359 a
-// mirrored picture was not drawn at all, so these two never showed their fire, and that is how the end of the HQ was judged and approved.)
+// A beat: when (`t` seconds from the start), where (`u` ahead, `v` to the right in the footprint's frame, `up` metres above the ground), how large (`size`: beside the
+// big one, which is 1; how many metres that is, how slowly it burns and how far its dust runs stands with all other explosions in blast_sizes.js, BLAST_SIZES.hq),
+// `turn` and `flip` so that no two look alike. `fire` false: sparks and pieces only. (Until #359 a mirrored picture was not drawn at all, so these two never showed
+// their fire, and that is how the end of the HQ was judged and approved.)
 
 export const BIG_AT = 1.8; // seconds from the start to the big one
 
 const SMALL = [
-  { t: 0, u: 3, v: -7, up: 1, size: 13, turn: 0.2 },
-  { t: 0.42, u: -2, v: 5, up: 8, size: 11.5, turn: -0.3, flip: true, fire: false },
-  { t: 0.8, u: 4, v: 3, up: 2, size: 12.5, turn: 0.5 },
-  { t: 1.12, u: -3, v: -4, up: 5, size: 14, turn: -0.15, flip: true, fire: false },
-  { t: 1.42, u: 3, v: 7, up: 2, size: 15, turn: 0.1 },
+  { t: 0, u: 3, v: -7, up: 1, size: 0.25, turn: 0.2 },
+  { t: 0.42, u: -2, v: 5, up: 8, size: 0.22, turn: -0.3, flip: true, fire: false },
+  { t: 0.8, u: 4, v: 3, up: 2, size: 0.24, turn: 0.5 },
+  { t: 1.12, u: -3, v: -4, up: 5, size: 0.27, turn: -0.15, flip: true, fire: false },
+  { t: 1.42, u: 3, v: 7, up: 2, size: 0.29, turn: 0.1 },
 ];
-export const BEATS = Object.freeze([...SMALL, { t: BIG_AT, u: 0, v: 0, up: 0, size: 52, turn: 0, big: true }].map((b) => Object.freeze({ flip: false, big: false, fire: true, ...b })));
+export const BEATS = Object.freeze([...SMALL, { t: BIG_AT, u: 0, v: 0, up: 0, size: 1, turn: 0, big: true }].map((b) => Object.freeze({ flip: false, big: false, fire: true, ...b })));
 
 // Where the ruin burns from the big blast on, in the same frame: on top of its pile (`up`: the ruin's height there), two fires of different size, so that the ruin
 // is still on fire when the smoke has gone.

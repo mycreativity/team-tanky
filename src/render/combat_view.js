@@ -120,8 +120,8 @@ const CLIMAX = {
   small: { rate: 1.05, life: 2.1, rise: 0.6 },
   big: { rate: HQ.rate, life: HQ.seconds, fade: HQ.thin, grow: 1.2, rise: 0.9, over: true }, // gone in time for the burning ruin to be seen before the picture of the result
   hush: 0.25, // seconds in which the big one takes in the small ones that still burn there (not the other HQ's, when both fall)
-  wave: 1.85, waveLife: 1.5, // how far across its ring of dust runs, times the film's size, and for how long
-  oldSize: 14, // without the film: the tank's blast of old, 1 for this size
+  waveLife: 1.5, // seconds its ring of dust runs
+  old: 3.7, // without the film: how much larger than a tank's blast of old
 };
 /** The scorch mark's radius of a destroyed unit of `kind` (#294): as the sim's (combat.js explode: RULES.soot.factor x the kind's body radius). */
 export const scorchRadius = (kind) => RULES.soot.factor * (RULES[kind]?.bodyRadius ?? 3);
@@ -748,11 +748,12 @@ export function createCombatView(stage, level, opts = {}) {
       const ground = groundAt(b.x, b.z), y = ground + b.up;
       markLanes();
       if (films.ready) {
-        if (b.big) { hushFilms(films.pool, CLIMAX.hush, b.x, b.z, b.size * 0.6); playWave(films.pool, b.x, ground, b.z, b.size * CLIMAX.wave, CLIMAX.waveLife); }
-        if (b.fire) playFilm(films.pool, b.x, y, b.z, b.size, { ...CLIMAX[b.big ? 'big' : 'small'], turn: b.turn, flip: b.flip });
-        emitBlast(fx, b.big ? 'havoc' : 'breakup', b.x, y + b.size * 0.08, b.z, ground, Math.random, b.size / (b.big ? 26 : 13));
-        debris.burst(b.x, y, b.z, b.big ? DEBRIS.big : DEBRIS.small, b.size / (b.big ? 52 : 13));
-      } else emitBlast(fx, 'destroyed', b.x, y + 1.6, b.z, ground, Math.random, b.size / CLIMAX.oldSize);
+        const across = b.size * HQ.fire / films.sheet.films.hq.fire; // metres, of its whole picture
+        if (b.big) { hushFilms(films.pool, CLIMAX.hush, b.x, b.z, across * 0.6); playWave(films.pool, b.x, ground, b.z, b.size * HQ.wave, CLIMAX.waveLife); }
+        if (b.fire) playFilm(films.pool, b.x, y, b.z, across, { ...CLIMAX[b.big ? 'big' : 'small'], turn: b.turn, flip: b.flip });
+        emitBlast(fx, b.big ? 'havoc' : 'breakup', b.x, y + across * 0.08, b.z, ground, Math.random, b.size * (b.big ? 2 : 4));
+        debris.burst(b.x, y, b.z, b.big ? DEBRIS.big : DEBRIS.small, b.size * (b.big ? 1 : 4));
+      } else emitBlast(fx, 'destroyed', b.x, y + 1.6, b.z, ground, Math.random, b.size * CLIMAX.old);
       for (const f of b.fires ?? []) setFire(f.x, groundAt(f.x, f.z) + f.up, f.z, f.size); // on top of its ruin
       lightNew();
     },

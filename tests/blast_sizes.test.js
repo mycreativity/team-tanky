@@ -169,6 +169,7 @@ test('the end of an HQ looks as it was judged (#355): how large, how slow and ho
   s.view.blast(beats.at(-1)); s.step();
   assert.deepEqual(s.films().map((f) => f.film), ['hq']);
   assert.ok(near(s.films()[0].fire / hq.fire, 52, 0.003), `${(s.films()[0].fire / hq.fire).toFixed(1)} m across the whole picture`);
+  assert.ok(near(s.films()[0].fire, BLAST_SIZES.hq.fire, 0.003), 'as the table says');
   let ring = 0, slow = -1, thin = 0, gone = 0;
   s.run(5, (t) => {
     const f = s.films().find((p) => p.film === 'hq'), now = t + 1 / 30;
@@ -177,7 +178,7 @@ test('the end of an HQ looks as it was judged (#355): how large, how slow and ho
     if (!thin && now >= 3.4) thin = f.shows;
     if (!f && !gone) gone = now;
   });
-  assert.ok(near(ring, 96.2, 0.005), `dust out to ${ring.toFixed(1)} m`);
+  assert.ok(near(ring, 96.2, 0.005) && near(ring, BLAST_SIZES.hq.wave, 0.003), `dust out to ${ring.toFixed(1)} m`);
   assert.equal(slow, filmCell(hq, 2 * 0.62).a, 'after 2 s it is at 1.24 s of the simulation');
   assert.ok(near(thin, 0.5, 0.03), `1.2 s before the end half of it is left: ${thin.toFixed(2)}`);
   assert.ok(near(gone, 4.6, 0.015), `gone after ${gone.toFixed(2)} s`);

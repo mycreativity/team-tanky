@@ -13,6 +13,7 @@
 //   throws   the small bits that fly out of it: [combat_fx.js BLASTS, how large], and `pieces`: how large the big ones are (blast_debris.js; 0: none)
 //   smoulder how large the fire is that goes on where it stood (combat_view.js setFire; 0: none)
 
+import { RANK } from './blast_film.js';
 import { armourOf, weaponOf } from '../sim/kinds.js';
 import { STRUCTURES } from '../sim/structures.js';
 
@@ -28,7 +29,7 @@ export const BLAST_SIZES = Object.freeze({
   heavy: size({ fire: 11, seconds: 2.4, thin: 1.5, rate: 1.04, films: BIG, beside: VEHICLE, wave: 22, rank: 6, throws: ['wreck', 1.25], pieces: 0.8, smoulder: 1.2 }),
   turret: size({ fire: 13, seconds: 2.7, thin: 1.6, rate: 0.95, films: BIG, wave: 26, rank: 7, throws: ['wreck', 1.4], pieces: 1.1, smoulder: 1.2 }),
   building: size({ fire: 18, seconds: 3.4, thin: 1.9, rate: 0.8, films: BIG, wave: 34, rank: 8, throws: ['wreck', 1.8], pieces: 1.6, smoulder: 1.6 }), // an extension, a Plant
-  hq: size({ fire: 24, seconds: 4.6, thin: 2.4, rate: 0.62, films: BIG, wave: 96, rank: 9 }), // hq_climax.js has its places and moments, combat_view.js what it throws
+  hq: size({ fire: 23.8, seconds: 4.6, thin: 2.4, rate: 0.62, films: BIG, wave: 96, rank: RANK.top }), // its big blast: hq_climax.js has where and when, and how large the small ones are beside it; combat_view.js blast() what they throw
 });
 
 /** A shell in the ground: earth and dust, hardly any fire. `fire` stands for the metres across what it throws up, for a crater of CRATER_REF. */
