@@ -103,6 +103,31 @@
       "gain": 0.45
     },
     {
+      "name": "beam_hum",
+      "files": [
+        "beam_hum_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.5,
+      "loop": true
+    },
+    {
+      "name": "beam_stop",
+      "files": [
+        "beam_stop_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.25
+    },
+    {
+      "name": "beam_hiss",
+      "files": [
+        "beam_hiss_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.35
+    },
+    {
       "name": "wreck_scrape",
       "files": [
         "wreck_scrape_a1.m4a",

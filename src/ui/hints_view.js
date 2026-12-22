@@ -4,7 +4,7 @@
 // so it never covers a tank the player has selected. Motion is a CSS fade only; the DOM is written
 // when the hint changes. The seen list lives in localStorage['tanky.hints.seen'].
 
-import { createHints, HINTS } from './hints.js';
+import { createHints } from './hints.js';
 
 export const SEEN_KEY = 'tanky.hints.seen';
 export const HINTS_RESET_EVENT = 'tanky:hints-reset'; // the hangar's "Show hints again" (#274) while this page already has a battle
@@ -36,7 +36,7 @@ export function createHintsView({ getSetting, onSettingChange, storage = typeof 
     enabled: () => getSetting('hints'),
     onSeen: (list) => { try { storage?.setItem(SEEN_KEY, JSON.stringify(list)); } catch { /* private mode: seen for this visit only */ } },
     onChange(id) {
-      if (id) text.textContent = HINTS[id].text; // the old text stays while it fades out
+      if (id) text.textContent = model.textOf(id); // the old text stays while it fades out
       element.classList.toggle('hint-on', !!id);
       element.dataset.hint = id ?? '';
       rect = null;

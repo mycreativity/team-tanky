@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { sampleHeight } from '../src/world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, buildNavGrid, cellIndex, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, damageFactor } from '../src/sim/rules.js';
+import { armourOf, weaponOf } from '../src/sim/kinds.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
@@ -186,7 +187,7 @@ test('tree cover lowers the hit rate by 40%', () => {
   // Pines 5 m around the target, a heavy 20 m away. Four pines, two pines (not among trees),
   // and four bushes (not trees).
   const ring = (kind, n) => Array.from({ length: n }, (_, k) => ({ kind, x: 240 + 5 * Math.cos((k * Math.PI) / 2), z: 141 + 5 * Math.sin((k * Math.PI) / 2) }));
-  const base = 0.95 - (0.5 * 20) / RULES.heavy.range;
+  const base = (RULES.heavy.accuracy - (RULES.heavy.accuracyFalloff * 20) / RULES.heavy.range) * RULES.light.size; // #165, #170: the Bison's own accuracy
   const cases = [
     { props: ring('pine_dense_a', 4), cover: true },
     { props: ring('pine_tall_a', 2), cover: false },
@@ -228,8 +229,8 @@ test('among trees: exactly 3 pines within 8 m', () => {
 
 test('hit chance falls off with distance between 0.95 and 0.1', () => {
   const m = matchWith(flatLevel, [{ side: 0, kind: 'light', x: 100, z: 141 }, { side: 1, kind: 'light', x: 100, z: 141 }]);
-  const [a, b] = m.tanks;
-  for (const [d, p] of [[0, 0.95], [15, 0.95 - 0.25], [30, 0.95 - 0.5], [200, 0.1]]) {
+  const [a, b] = m.tanks, R = RULES.light.range; // the Jackal: accuracy 0.95, falloff 0.5 (#165)
+  for (const [d, p] of [[0, 0.95], [R / 2, 0.95 - 0.25], [R, 0.95 - 0.5], [200, 0.1]]) {
     b.x = 100 + d;
     assert.ok(Math.abs(hitChance(m, a, b) - p) < 1e-12, `${d} m`);
   }
@@ -242,7 +243,7 @@ test('a moving target is harder to hit: the hit chance falls with its speed, the
     const m = matchWith(flatLevel, [{ side: 0, kind: 'heavy', x: 220, z: 141 }, { side: 1, kind: 'light', x: 240, z: 141 }], 3);
     const [shooter, target] = m.tanks;
     target.speed = speed;
-    const base = 0.95 - (0.5 * 20) / RULES.heavy.range;
+    const base = (RULES.heavy.accuracy - (RULES.heavy.accuracyFalloff * 20) / RULES.heavy.range) * RULES.light.size;
     assert.ok(Math.abs(hitChance(m, shooter, target) - base * dodge(speed)) < 1e-12, `${speed} m/s`);
     let n = 0;
     for (let k = 0; k < 2000; k++) if (fireShell(m, shooter, target).hit) n++;
@@ -255,11 +256,15 @@ test('a moving target is harder to hit: the hit chance falls with its speed, the
   assert.equal(hits(RULES.dodgeSpeed), full, 'the same seed gives the same hits');
   assert.equal(hits(-RULES.dodgeSpeed), full, 'reversing counts as moving');
   assert.ok(Math.abs(dodge(2 * RULES.dodgeSpeed) - (1 - RULES.movingDodge)) < 1e-12, 'no more than movingDodge above dodgeSpeed');
-  // The shooter's own speed does not count.
+  // The shooter's own speed counts only through its kind's moveFire (#165; tests/accuracy.test.js): at moveFire 1 not at all.
   const m = matchWith(flatLevel, [{ side: 0, kind: 'heavy', x: 220, z: 141 }, { side: 1, kind: 'light', x: 240, z: 141 }]);
-  const before = hitChance(m, m.tanks[0], m.tanks[1]);
-  m.tanks[0].speed = 5;
-  assert.equal(hitChance(m, m.tanks[0], m.tanks[1]), before);
+  const keepMoveFire = RULES.heavy.moveFire;
+  RULES.heavy.moveFire = 1;
+  try {
+    const before = hitChance(m, m.tanks[0], m.tanks[1]);
+    m.tanks[0].speed = 5;
+    assert.equal(hitChance(m, m.tanks[0], m.tanks[1]), before);
+  } finally { RULES.heavy.moveFire = keepMoveFire; }
   // Far, among trees and at full speed: 0.1 * 0.6 * 0.65 would be 0.039; the floor holds it at 0.1.
   const ring = Array.from({ length: 4 }, (_, k) => ({ kind: 'pine_dense_a', x: 240 + 5 * Math.cos((k * Math.PI) / 2), z: 141 + 5 * Math.sin((k * Math.PI) / 2) }));
   const far = matchWith(fixtureLevel({ props: ring }), [{ side: 0, kind: 'light', x: 140, z: 141 }, { side: 1, kind: 'light', x: 240, z: 141 }]);
@@ -268,7 +273,10 @@ test('a moving target is harder to hit: the hit chance falls with its speed, the
 });
 
 test('damage per hit as RULES', () => {
-  for (const [kind, other] of [['light', 'heavy'], ['heavy', 'light']]) {
+  const keep = ['light', 'heavy'].map((k) => RULES[k].splash);
+  RULES.light.splash = 0; RULES.heavy.splash = 0; // hits only: a near miss's splash (#164, #170) is tests/damage_table.test.js
+  try { for (const [kind, other] of [['light', 'heavy'], ['heavy', 'light']]) {
+    const per = (k, o) => RULES[k].damage * damageFactor(weaponOf(k), armourOf(o)); // #170: the damage table
     const m = matchWith(flatLevel, [
       { side: 0, kind, x: 200, z: 141, hp: 1e6 },
       { side: 1, kind: other, x: 220, z: 141, heading: Math.PI, hp: 1e6 },
@@ -277,9 +285,9 @@ test('damage per hit as RULES', () => {
     const events = run(m, 10);
     const hitsOn = (t) => events.filter((e) => e.type === 'hit' && e.id === t.id);
     assert.ok(hitsOn(b).length >= 3 && hitsOn(a).length >= 3);
-    assert.equal(b.hp, 1e6 - hitsOn(b).length * RULES[kind].damage);
-    assert.equal(a.hp, 1e6 - hitsOn(a).length * RULES[other].damage);
-    for (const e of hitsOn(b)) assert.equal(e.damage, RULES[kind].damage);
+    assert.equal(b.hp, 1e6 - hitsOn(b).length * per(kind, other));
+    assert.equal(a.hp, 1e6 - hitsOn(a).length * per(other, kind));
+    for (const e of hitsOn(b)) assert.equal(e.damage, per(kind, other));
     // Every shot that has landed is a hit or a miss, and every miss on land leaves a crater of
     // the shooter's gun (RULES[kind].crater: the heavy gun's is bigger).
     const landed = events.filter((e) => e.type === 'hit' || e.type === 'miss').length;
@@ -294,7 +302,7 @@ test('damage per hit as RULES', () => {
       assert.deepEqual([c.x, c.z], [misses[k].x, misses[k].z]);
     }
     assert.ok(misses.length > 0, 'some shots missed');
-  }
+  } } finally { RULES.light.splash = keep[0]; RULES.heavy.splash = keep[1]; }
   assert.ok(RULES.heavy.crater > RULES.light.crater, 'the heavy gun digs the bigger crater');
 });
 

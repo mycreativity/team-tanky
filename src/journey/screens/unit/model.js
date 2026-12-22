@@ -10,7 +10,7 @@
 // and the build time in the battle. Whether a unit is owned, in the loadout, for sale or locked is the loadout's own rule (tileOf), so the
 // tile and the page never disagree.
 
-import { KINDS } from '../../../sim/kinds.js';
+import { KINDS, isBeam } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
 import { GROUND_SPEED } from '../../../world/level.js';
 import { structureName } from '../../../ui/names.js';
@@ -37,7 +37,7 @@ const has = (rules, k) => !!rules[k] && Number.isFinite(rules[k].hp);
 
 /** The kinds the bars are measured against: every unit with a level and rules. */
 const pool = (rules, kinds) => Object.keys(kinds).filter((k) => kinds[k].level && has(rules, k));
-const dps = (rules, k) => (rules[k].reload > 0 ? (rules[k].damage * (rules[k].salvo ?? 1)) / rules[k].reload : 0);
+const dps = (rules, k) => (isBeam(k) ? rules[k].damage : rules[k].reload > 0 ? (rules[k].damage * (rules[k].salvo ?? 1)) / rules[k].reload : 0);
 const kmh = (rules, k) => GROUND_SPEED.grass * rules[k].speedFactor * KMH; // rules.js topSpeedOf, for the rules given
 
 /** The five numbers of `kind`: [{id, name, value, bar 0..1}], null for a unit the rules do not have yet (a draft). */
@@ -93,11 +93,30 @@ function buttonOf(state, tile, count) {
   return short > 0 ? { mode: 'short', label, tone: 'steel', off: true, short } : { mode: 'buy', label, tone: 'yellow', off: offline || busy, busy };
 }
 
+/** "360 short" and "about 4 battles" apart: the unit page joins them with a colon, the hub's pill after the unit's name (#342). */
+const shortParts = (missing, lastParts) => { const n = battlesFor(missing, lastParts); return { parts: `${grouped(missing)} short`, battles: n ? `about ${n} ${n === 1 ? 'battle' : 'battles'}` : null }; };
+
 /** "360 short: about 4 battles." from the parts of the last five battles; without battles only what is missing. */
 export function shortLine(missing, lastParts) {
-  const n = battlesFor(missing, lastParts);
-  const parts = `${grouped(missing)} short`;
-  return n ? `${parts}: about ${n} ${n === 1 ? 'battle' : 'battles'}.` : `${parts}.`;
+  const s = shortParts(missing, lastParts);
+  return s.battles ? `${s.parts}: ${s.battles}.` : `${s.parts}.`;
+}
+
+/**
+ * The hub's and the rewards' pill (#342): "Heron: 600 short, about 7 battles" for the cheapest unit that is for sale (not owned, not locked
+ * by rank) and out of reach; null when there is none or the player can pay it.
+ */
+export function shortOffer(state, table = unitTable()) {
+  const { player } = state;
+  if (!player) return null;
+  const cat = catalogOf(state.catalog), row = rowOf(player);
+  const sale = table.map((u) => tileOf(u, player, cat, row)).filter((t) => t?.status === 'buy');
+  if (!sale.length) return null;
+  const cheapest = sale.reduce((a, b) => (b.price < a.price ? b : a));
+  const missing = cheapest.price - player.parts;
+  if (missing <= 0) return null;
+  const s = shortParts(missing, player.lastParts);
+  return { kind: cheapest.kind, name: cheapest.name, missing, text: `${cheapest.name}: ${s.parts}${s.battles ? `, ${s.battles}` : ''}` };
 }
 
 /** Everything the page draws. */

@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
+import { createRulesStore } from '../server/rules_store.js';
+import { testDb } from './helpers/db.js';
 import { startServer } from '../server/main.js';
 import { createLink } from '../src/journey/link.js';
 import { createStore, followLink } from '../src/journey/store.js';
@@ -141,9 +143,11 @@ async function changeLoadout(p) {
 
 test('two players: first start, name, look, loadout, search, battle, result, rewards, hangar, and the game opened again', { timeout: 60000 }, async (t) => {
   const started = Date.now();
-  const matchTime = RULES.matchTime;
-  RULES.matchTime = MATCH_S;
-  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const matchTime = RULES.matchTime, db = await testDb(t);
+  const rules = createRulesStore({ db });
+  await rules.load();
+  assert.ok((await rules.publish({ matchTime: MATCH_S })).version, 'a short battle');
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, db });
   const pages = [page(server.port), page(server.port)];
   t.after(async () => { RULES.matchTime = matchTime; for (const p of pages) p.close(); await server.close(); });
 
@@ -219,7 +223,7 @@ test('two players: first start, name, look, loadout, search, battle, result, rew
 test('a page or an app of before (protocol 18, the old start screen) is told to reload, and the app downloads the bundle that opens the journey', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-e2e-app-'));
   for (const rel of ['index.html', 'style.css', 'src/net/protocol.js']) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.copyFileSync(path.join(ROOT, rel), path.join(root, rel)); }
-  const server = await startServer({ port: 0, host: '127.0.0.1', root, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, db: await testDb(t) });
   t.after(async () => { await server.close(); fs.rmSync(root, { recursive: true, force: true }); });
   const OLD = 18;
   assert.ok(PROTOCOL_VERSION > OLD);
@@ -250,7 +254,7 @@ test('a page or an app of before (protocol 18, the old start screen) is told to 
 test('the server goes down in a battle: the battle ends as a draw (reason server), J09 shows, and the strip says the game is being worked on (#283)', { timeout: 60000 }, async (t) => {
   const matchTime = RULES.matchTime;
   RULES.matchTime = 120; // it must not end by itself
-  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, db: await testDb(t) });
   const p = page(server.port);
   let closed = false;
   t.after(async () => { RULES.matchTime = matchTime; p.close(); if (!closed) await server.close(); });

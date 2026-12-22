@@ -8,18 +8,19 @@
 // (`make` counts down), driving or not.
 //
 // Drones (match.drones) are not units: each is a record that flies set legs, like a slow shell (no route search, no collision). A leg is
-// {from, to, t0, flight}: the drone is at from + (to - from) x (time - t0) / flight. Fields: id (from match.nextId), side, truck (the id of
-// the truck that sent it), mode 'watch' | 'strike', target (a strike's id), phase, the leg, `until` (end of a hover or a wait), `centre` (of the
-// circle it flies while it hovers or waits), x, y, z and heading (where it is after this step), engaged / missed (a Mantis rocket on its way,
+// {from, to, t0, flight}: the drone goes from `from` to `to` from t0 on, in `flight` s (legAt): back in a straight line; out from the rack climbing almost straight
+// up in the first climbTime s while it gathers speed; the dive in an arc, level at first and ever steeper (#338). Fields: id (from match.nextId), side, truck (the id of
+// the truck that sent it), mode 'watch' | 'strike', target (a strike's id), phase, the leg, `until` (end of a hover or a wait), `centre` and `r` (of the
+// circle it flies while it hovers or waits; the way out ends on its rim), x, y, z and heading (where it is after this step), engaged / missed (a Mantis rocket on its way,
 // airdefence.js), downed (shot down this step).
-//   watch:  'out' to the ordered point at watchSpeed, flyHeight over the ground there; 'hover' hoverTime s on a circle of HOVER_R m round it;
-//           'back' to the truck; landed in the rack again ('droneHome').
-//   strike: 'out' to the point over the target as it stood at the launch, at strikeSpeed; there 'wait': as soon as the target stands within
-//           diveReach m (over the ground) it 'dive's in diveTime s on the point where the target stands at that moment; after loiterTime s
+//   watch:  'out' to the ordered point at watchSpeed, flyHeight over the ground there; 'hover' hoverTime s on a circle of HOVER_R m round it; it
+//           hunts (below) from the end of its climb on; 'back' to the truck; landed in the rack again ('droneHome').
+//   strike: 'out' to diveLead m short of the target as it stood at the launch, at strikeSpeed; there 'wait': as soon as the target stands within
+//           diveReach m of that place (over the ground) it 'dive's in diveTime s on the point where the target will be if it drives on as it does (lead); after loiterTime s
 //           without that (or with the target gone) it flies 'back'. The dive ends on its point: it hits when the target (alive, on the ground,
 //           not in a door) is still within its body radius plus hitSlack m of it, a building or a piece of cable always; strikeDamage x the
 //           damage table's `drone` row, through combat.js's landing of a shell (the hit, the kill, the stats, the rank of the truck). A miss
-//           digs a droneCrater. Either way the drone is spent. So a target that keeps driving slips away.
+//           digs a droneCrater. Either way the drone is spent. So a target that turns or brakes in time slips away.
 //   back:   to where its truck stands at the start of the leg; at the end of the leg it lands when the truck is within CATCH m, else a new leg
 //           to the truck. A truck destroyed meanwhile: the drone is lost ('droneLost').
 // At most `inAir` drones of one truck fly at once. While it flies a drone sees droneSight m round it for its side (vision.js). An enemy is
@@ -31,15 +32,25 @@
 // A strike whose target is gone or no longer seen before any truck could send it is dropped ('droneDropped'). Drones in the air cannot be
 // called back.
 //
+// By themselves (#339; all of it off at guardRange 0), never at a building and never more drones at a target than its health needs (those of the
+// whole side on their way count):
+//   guard (stepGuard): a Kestrel that stands with its rack open strikes at the nearest enemy unit its side sees within guardRange m of it; it
+//         keeps guardKeep drones aboard.
+//   hunt (`hunts`): a watch drone turns into a strike on the nearest enemy unit its side sees within droneSight m of it. A drone that hunts (a
+//         guard's strike too) goes after a target that drove off; with nothing left to hunt it flies to its `post` and hovers there until `fuel`
+//         (hoverTime s after it would have arrived), then back. A strike the player ordered never picks another target.
+//
 // Shot down (downDrone): by a Mantis rocket (airdefence.js) or a Hare's machine gun (stepDroneGuns): a Hare whose gun is ready, with an enemy
-// drone within its droneReach m over the ground that its side sees (vision.js visibleTo at the point under it), fires a burst at the nearest one (it costs its reload): one match.rng draw, droneChance to
-// down it ('droneShot'). A downed drone falls ('droneDown') and is lost.
+// drone within its droneReach m over the ground that its side sees (vision.js visibleTo at the point under it), fires a burst at the nearest one: one match.rng draw, droneChance to
+// down it ('droneShot'). #170: the drone burst has its own timer, `t.droneAt` (match.time + RULES.buggy.droneReload): it may come during the ground
+// reload (not in the middle of a ground burst), and it keeps the gun busy droneReload without shortening a longer ground reload.
+// A downed drone falls ('droneDown') and is lost.
 // Events: {type: 'droneLaunch', id, truck, side, mode}, {type: 'droneHome' | 'droneLost', id, truck, side, x, y, z}, {type: 'droneDropped', side},
 //         {type: 'droneShot', id (the Hare), side, drone, x, y, z, to, hit}, {type: 'droneDown', id (the drone), side, by, x, y, z}.
 // No randomness of its own but the Hare's draw; nothing here depends on the order of anything but match.tanks and match.drones.
 
-import { RULES } from './rules.js';
-import { hasDrones } from './kinds.js';
+import { RULES, damageFactor } from './rules.js';
+import { armourOf, hasDrones } from './kinds.js';
 import { SIM_DT, bodyRadius, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
 import { targetOf } from './hq.js';
@@ -48,7 +59,7 @@ import { seesTank, visibleTo } from './vision.js';
 import { landShell } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
-export const HOVER_R = 6; // metres: the circle a hovering or waiting drone flies round its point
+export const HOVER_R = 6; // metres: the circle a watching drone flies round its point (a waiting strike drone: RULES.uav.diveLead)
 const HOVER_W = 0.6; // rad/s along that circle
 export const CATCH = 8; // metres: a returning drone lands when its truck stands this close to the end of its leg
 const HIT_H = 1.3; // metres above the ground where a dive strikes a unit (combat.js HIT_HEIGHT)
@@ -156,9 +167,15 @@ export function orderDrone(match, side, { x, z, target = null, ids = null } = {}
 
 /** The point of leg {from, to, t0, flight} at match time `at` into `out` {x, y, z}. */
 function legAt(d, at, out) {
-  const k = d.flight > 0 ? Math.min(1, Math.max(0, (at - d.t0) / d.flight)) : 1;
+  let k = d.flight > 0 ? Math.min(1, Math.max(0, (at - d.t0) / d.flight)) : 1, up = k;
+  if (d.phase === 'dive') up = k * k;
+  else if (d.phase === 'out' && d.climb > 0 && d.flight > 0) {
+    const c = Math.min(1, d.climb / d.flight), u = Math.min(1, k / c);
+    up = u * (2 - u); // fast off the rack, easing into the flying height
+    k = (k < c ? (k * u) / 2 : k - c / 2) / (1 - c / 2); // from standstill to full speed over the climb
+  }
   out.x = d.from.x + (d.to.x - d.from.x) * k;
-  out.y = d.from.y + (d.to.y - d.from.y) * k;
+  out.y = d.from.y + (d.to.y - d.from.y) * up;
   out.z = d.from.z + (d.to.z - d.from.z) * k;
   return out;
 }
@@ -170,7 +187,7 @@ function legAt(d, at, out) {
 export function droneAt(d, at, out = {}) {
   if (d.phase === 'hover' || d.phase === 'wait') {
     const a = d.phase0 + HOVER_W * (at - d.since);
-    out.x = d.centre.x + Math.cos(a) * HOVER_R; out.z = d.centre.z + Math.sin(a) * HOVER_R; out.y = d.centre.y;
+    out.x = d.centre.x + Math.cos(a) * d.r; out.z = d.centre.z + Math.sin(a) * d.r; out.y = d.centre.y;
     return out;
   }
   return legAt(d, at, out);
@@ -184,14 +201,21 @@ function setLeg(d, from, to, t0, speed) {
   d.flight = Math.max(SIM_DT, Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / speed);
 }
 
+/** How far drone `d` is in its dive, 0..1 (0: it does not dive): the view pitches the nose with it. */
+export const diveOf = (d, at) => (d.phase === 'dive' ? Math.min(1, Math.max(0.01, (at - d.t0) / d.flight)) : 0);
+
 /** Truck `t` sends a drone on order `o` (it stands, open, with one ready). */
-function launch(match, t, o, now) {
+function launch(match, t, o, now, hunts = false) {
   const rule = RULES[t.kind];
   const from = { x: t.x, y: ground(match, t.x, t.z) + rule.launchHeight, z: t.z };
-  const to = { x: o.x, y: ground(match, o.x, o.z) + rule.flyHeight, z: o.z };
+  const centre = { x: o.x, y: ground(match, o.x, o.z) + rule.flyHeight, z: o.z };
+  const dist = Math.hypot(o.x - t.x, o.z - t.z), r = Math.min(o.mode === 'strike' ? rule.diveLead : HOVER_R, dist / 2);
+  const to = { x: o.x - ((o.x - t.x) / (dist || 1)) * r, y: centre.y, z: o.z - ((o.z - t.z) / (dist || 1)) * r }; // the rim of its circle, on the truck's side
   const d = { id: match.nextId++, side: t.side, truck: t.id, mode: o.mode, target: o.target, phase: 'out', from: null, to: null, t0: 0, flight: 0,
-    until: 0, centre: null, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, prevX: from.x, prevY: from.y, prevZ: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false };
+    until: 0, centre, r, hunts, post: centre, fuel: 0, climb: rule.climbTime, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, prevX: from.x, prevY: from.y, prevZ: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false };
   setLeg(d, from, to, now, o.mode === 'strike' ? rule.strikeSpeed : rule.watchSpeed);
+  d.flight += rule.climbTime / 2; // it gathers speed while it climbs
+  d.fuel = now + d.flight + rule.hoverTime;
   t.aboard--;
   match.drones.push(d);
   match.events.push({ type: 'droneLaunch', id: d.id, truck: t.id, side: t.side, mode: d.mode });
@@ -220,9 +244,62 @@ function sendOrders(match, now) {
       continue;
     }
     match.droneOrders[side] = null;
-    launch(match, best, o, now);
+    launch(match, best, o, now, o.mode === 'watch' && RULES.uav.guardRange > 0);
   }
 }
+
+/** Drones it takes to destroy unit `e` now, less the strike drones of `side` on their way to it. */
+function dronesFor(match, side, e) {
+  const each = RULES.uav.strikeDamage * damageFactor('drone', armourOf(e.kind));
+  if (!(each > 0)) return 0; // the rules let a drone do nothing to it: send none
+  let n = Math.ceil(e.hp / each - EPS);
+  for (const d of match.drones) if (d.side === side && d.mode === 'strike' && d.target === e.id && d.phase !== 'back') n--;
+  return n;
+}
+
+/** Every Kestrel that stands open guards (see the header): one drone a step at most, at the nearest enemy unit that still needs one. */
+function stepGuard(match, now) {
+  const rule = RULES.uav;
+  const reach = Math.min(rule.guardRange, rule.strikeRange);
+  if (reach <= 0) return;
+  for (const t of match.tanks) {
+    if (!hasDrones(t.kind) || t.hp <= 0 || t.deploy !== 2 || t.aboard <= rule.guardKeep || readyOf(match, t) <= 0) continue;
+    let best = null, bestD = Infinity;
+    for (const e of match.tanks) {
+      if (e.side === t.side || e.hp <= 0 || (e.exit && !e.exit.arrived)) continue;
+      const dist = Math.hypot(e.x - t.x, e.z - t.z);
+      if (dist > reach || dist >= bestD) continue;
+      if (!strikable(match, t.side, e) || dronesFor(match, t.side, e) <= 0) continue;
+      best = e; bestD = dist;
+    }
+    if (best) launch(match, t, { mode: 'strike', x: best.x, z: best.z, target: best.id }, now, true);
+  }
+}
+
+/** Drone `d` turns to the rim of a circle of `r` m round `centre`, in a straight line from where it is. */
+function turnTo(d, centre, r, now, speed) {
+  const dist = Math.hypot(centre.x - d.x, centre.z - d.z) || 1, k = Math.max(0, 1 - r / dist);
+  d.phase = 'out'; d.climb = 0; d.centre = centre; d.r = Math.min(r, dist);
+  setLeg(d, d, { x: d.x + (centre.x - d.x) * k, y: centre.y, z: d.z + (centre.z - d.z) * k }, now, speed);
+}
+
+/** Hunting drone `d` goes for the nearest enemy unit it may strike within droneSight: true, or false when there is none. */
+function hunt(match, d, now) {
+  const rule = RULES.uav;
+  let best = null, bestD = rule.droneSight;
+  for (const e of match.tanks) {
+    if (e.side === d.side || e.hp <= 0 || (e.exit && !e.exit.arrived)) continue;
+    const dist = Math.hypot(e.x - d.x, e.z - d.z);
+    if (dist > bestD || !strikable(match, d.side, e) || (e.id !== d.target && dronesFor(match, d.side, e) <= 0)) continue;
+    best = e; bestD = dist;
+  }
+  if (!best) return false;
+  d.mode = 'strike'; d.target = best.id;
+  if (bestD <= rule.diveLead) startDive(match, d, best, now);
+  else turnTo(d, { x: best.x, y: ground(match, best.x, best.z) + rule.flyHeight, z: best.z }, rule.diveLead, now, rule.strikeSpeed);
+  return true;
+}
+
 
 function startBack(match, d, now) {
   const truck = match.tanks.find((t) => t.id === d.truck && t.hp > 0);
@@ -240,14 +317,14 @@ function lose(match, d) {
 
 function startCircle(d, phase, now, until) {
   d.phase = phase; d.since = now; d.until = until;
-  d.centre = { x: d.to.x, y: d.to.y, z: d.to.z };
-  d.phase0 = Math.atan2(d.to.z - d.from.z, d.to.x - d.from.x) + Math.PI; // it reaches the circle on the side it came from
+  d.phase0 = Math.atan2(d.to.z - d.centre.z, d.to.x - d.centre.x); // the way out ended there, on the rim
 }
 
-/** A strike drone `d` dives on `tgt`: the leg to the point where it stands now. */
+/** A strike drone `d` dives on `tgt`: the leg to the point where it will be at the end of the dive if it drives on as now. */
 function startDive(match, d, tgt, now) {
   const fixed = isBuildingId(tgt.id);
-  const to = { x: tgt.x, y: ground(match, tgt.x, tgt.z) + (fixed ? BUILDING_H : HIT_H), z: tgt.z };
+  const lead = fixed ? 0 : (tgt.reverse ? -1 : 1) * (tgt.speed ?? 0) * RULES.uav.diveTime, x = tgt.x + Math.cos(tgt.heading ?? 0) * lead, z = tgt.z + Math.sin(tgt.heading ?? 0) * lead;
+  const to = { x, y: ground(match, x, z) + (fixed ? BUILDING_H : HIT_H), z };
   d.phase = 'dive';
   d.from = { x: d.x, y: d.y, z: d.z }; d.to = to; d.t0 = now; d.flight = Math.max(SIM_DT, RULES.uav.diveTime);
 }
@@ -283,6 +360,7 @@ export function stepDrones(match, dead) {
   if (!match.drones) return;
   const now = match.time + SIM_DT, rule = RULES.uav;
   sendOrders(match, now);
+  stepGuard(match, now);
   if (!match.drones.length) return;
   let keep = 0;
   for (const d of match.drones) {
@@ -292,7 +370,7 @@ export function stepDrones(match, dead) {
     if (now >= phaseEnd(d) - EPS) {
       if (d.phase === 'out') {
         legAt(d, d.t0 + d.flight, d);
-        if (d.mode === 'watch') startCircle(d, 'hover', now, now + rule.hoverTime);
+        if (d.mode === 'watch') startCircle(d, 'hover', now, d.fuel);
         else startCircle(d, 'wait', now, now + rule.loiterTime);
       } else if (d.phase === 'hover' || d.phase === 'wait') {
         droneAt(d, now, d);
@@ -312,10 +390,20 @@ export function stepDrones(match, dead) {
         } else alive = startBack(match, d, now);
       }
     }
+    if (alive && d.hunts && now < d.fuel) {
+      if (d.mode === 'watch' && (d.phase === 'hover' || (d.phase === 'out' && now - d.t0 >= d.climb))) hunt(match, d, now);
+      else if (d.phase === 'wait') {
+        const tgt = targetOf(match, d.target);
+        if (!(tgt && Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) && !hunt(match, d, now)) {
+          d.mode = 'watch'; d.target = null;
+          turnTo(d, d.post, HOVER_R, now, rule.watchSpeed);
+        }
+      }
+    }
     if (alive && d.phase === 'wait') { // it dives as soon as its target stands within diveReach
       const tgt = targetOf(match, d.target);
       if (!tgt || tgt.side === d.side || tgt.mode === 'air') alive = startBack(match, d, now);
-      else if (Math.hypot(tgt.x - d.x, tgt.z - d.z) <= rule.diveReach) startDive(match, d, tgt, now);
+      else if (Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) startDive(match, d, tgt, now);
     }
     if (!alive) continue;
     const px = d.x, pz = d.z;
@@ -327,12 +415,13 @@ export function stepDrones(match, dead) {
   stepDroneGuns(match);
 }
 
-/** The Hares fire at enemy drones within their droneReach that their side sees (see the header): before the guns' own step, so a burst here costs the reload. */
+/** The Hares fire at enemy drones within their droneReach that their side sees (see the header): before the guns' own step; a burst here is ready again after droneReload (t.droneAt). */
 function stepDroneGuns(match) {
   if (!match.drones.length) return;
   const reach = RULES.buggy.droneReach;
   for (const t of match.tanks) {
-    if (t.kind !== 'buggy' || t.hp <= 0 || t.reload > SIM_DT + EPS || t.burst || (t.exit && !t.exit.arrived)) continue;
+    // Its own drone timer (t.droneAt, #170): the ground reload does not gate it, only a running burst does (no new rng draw).
+    if (t.kind !== 'buggy' || t.hp <= 0 || match.time + EPS < (t.droneAt ?? 0) || t.burst || (t.exit && !t.exit.arrived)) continue;
     let best = null, bestD = Infinity;
     for (const d of match.drones) {
       if (d.side === t.side || d.downed) continue;
@@ -342,7 +431,8 @@ function stepDroneGuns(match) {
     if (!best) continue;
     turnTurret(t, Math.atan2(best.z - t.z, best.x - t.x), RULES.buggy.turretRate * 4);
     const hit = match.rng() < RULES.buggy.droneChance;
-    t.reload = RULES.buggy.reload + SIM_DT; // the gun's own step takes one step off
+    t.droneAt = match.time + RULES.buggy.droneReload;
+    t.reload = Math.max(t.reload, RULES.buggy.droneReload + SIM_DT); // the gun is busy droneReload (the gun's own step takes one step off); a longer ground reload stays
     const y0 = ground(match, t.x, t.z) + BUGGY_MUZZLE;
     match.events.push({ type: 'droneShot', id: t.id, side: t.side, drone: best.id, x: t.x, y: y0, z: t.z, to: { x: best.x, y: best.y, z: best.z }, hit });
     if (hit) downDrone(match, best, t.id);
@@ -360,9 +450,10 @@ export function dronesShown(match, side, alpha, out, pool, visible) {
   out.length = 0;
   for (const d of match.drones ?? []) {
     if (side === 0 || side === 1) { if (d.side !== side && !visible(match, side, d.x, d.z)) continue; }
-    const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5 };
+    const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0 };
+    o.id = d.id; // a Gecko's beam finds its drone by it (#349)
     o.x = d.prevX + (d.x - d.prevX) * alpha; o.y = d.prevY + (d.y - d.prevY) * alpha; o.z = d.prevZ + (d.z - d.prevZ) * alpha;
-    o.heading = d.heading; o.side = d.side; o.dive = d.phase === 'dive' ? 1 : 0;
+    o.heading = d.heading; o.side = d.side; o.dive = diveOf(d, match.time);
     out.push(o);
   }
   return out;

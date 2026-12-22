@@ -8,7 +8,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, damageFactor } from '../src/sim/rules.js';
 import { KINDS, isManual } from '../src/sim/kinds.js';
 import { drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
 import * as artillery from '../src/sim/artillery.js';
@@ -62,7 +62,7 @@ test('the kind: manual, bought at the wheeled extension (#295), one per side, na
   assert.equal(KINDS.artillery.buyAt, 'extWheeled');
   assert.equal(KINDS.artillery.needLevel, undefined);
   assert.deepEqual([R.salvo, R.rackVolley, R.range, R.minRange, R.reload, R.damage, R.splash, R.deployTime, R.foldTime, R.revealTime, R.buildingShare, R.hqValue],
-    [2, undefined, 90, 25, 20, 60, 5, 4, 3, 6, 0.5, 400000]);
+    [2, undefined, 90, 25, 20, 60, 5, 4, 3, 6, 0.5, 270000]); // hqValue 400K -> 270K with #170: HE does x 1.5 to buildings, so the HQ's weight in a pick stays about 200K
   assert.equal(KINDS.artillery.max, 1);
   assert.equal(RULES.vision.artillery, 30);
   const f = flightTime(90);
@@ -73,6 +73,7 @@ test('the kind: manual, bought at the wheeled extension (#295), one per side, na
 
 test('[Deploy] unfolds in 4 s, it never fires packed or inside minRange, [Fold] folds in 3 s; a move order folds it first; no attack order takes it', () => {
   const m = setup({ extra: [{ id: 2, side: 1, kind: 'uav', x: 220, z: 150 }, jackal(3, 280, 140)] }); // a gunless Kestrel 22 m away (inside minRange), a Jackal 80 m away
+  Object.assign(m.tanks.find((k) => k.id === 2), { aboard: 0, make: 1e9 }); // no drones: its guard (#339) would strike the Scorpion
   const t = scorpion(m), events = [];
   run(m, 3, events);
   assert.ok(!shotsOf(events).length && t.deploy === 0, 'packed: never fires, never unfolds by itself');
@@ -82,16 +83,17 @@ test('[Deploy] unfolds in 4 s, it never fires packed or inside minRange, [Fold] 
   assert.ok(!shotsOf(events).length, 'nothing while it unfolds');
   assert.ok(events.some((e) => e.type === 'deploy' && e.on === true));
   assert.equal(orderAttack(m, 0, [1], 2).ok && t.target === 2, false, 'no attack order takes it');
-  assert.ok(until(m, () => m.stats[0].volleys === 1, 10) < 10, 'deployed: it fires at the Jackal 80 m away');
+  assert.ok(until(m, () => m.stats[0].volleys === 1, 20) < 20, 'deployed: it fires at the Jackal 80 m away, back from its chase (wheels take a bend, #350)');
   assert.ok(orderMove(m, 0, [1], 150, 120).ok);
   const before = { x: t.x, z: t.z };
   const down = until(m, () => t.deploy === 0, 10, events);
   assert.ok(Math.abs(down - R.foldTime) <= 2 * SIM_DT, `folded in ${down} s`);
   assert.deepEqual({ x: t.x, z: t.z }, before, 'it did not drive while folding');
   assert.ok(events.some((e) => e.type === 'deploy' && e.on === false));
-  run(m, 3);
+  run(m, 4); // #170: it speeds up at 2.5 m/s^2 and turns at 1 rad/s
   assert.ok(Math.hypot(t.x - before.x, t.z - before.z) > 2, 'it drives once packed');
   const m2 = deployedScene([{ id: 2, side: 1, kind: 'uav', x: 220, z: 150 }]).m; // only the near one
+  Object.assign(m2.tanks.find((k) => k.id === 2), { aboard: 0, make: 1e9 });
   assert.equal(shotsOf(run(m2, 25)).length, 0, 'inside minRange: nothing');
   orderDeploy(m2, 0, [1], false);
   assert.equal(scorpion(m2).deploy, 3);
@@ -154,7 +156,7 @@ test('splash: units round the landing point take damage falling to 0 at 5 m; bui
   const foe = m.tanks.find((t) => t.id === 2);
   run(m, 9);
   const lost = RULES.heavy.hp - foe.hp;
-  assert.ok(lost > 0 && lost <= 2 * R.damage, `the Bison took ${lost}`);
+  assert.ok(lost > 0 && lost <= 2 * R.damage * damageFactor('he', 'heavy'), `the Bison took ${lost}`);
   // a building: the same rockets on an HQ extension do half
   const m2 = setup();
   const ws = giveBuilding(m2, 1, 'extWheeled', 300, 150); // away from its HQ, which the pick would value more
@@ -163,7 +165,7 @@ test('splash: units round the landing point take damage falling to 0 at 5 m; bui
   const hp0 = ws.hp;
   run(m2, 10);
   const took = hp0 - ws.hp;
-  assert.ok(took > 0 && took <= R.salvo * R.damage * R.buildingShare + 1e-9, `the extension took ${took}`);
+  assert.ok(took > 0 && took <= R.salvo * R.damage * R.buildingShare * damageFactor('he', 'building') + 1e-9, `the extension took ${took}`);
   assert.ok(m2.stats[0].artyDamage >= took);
 });
 
@@ -268,7 +270,7 @@ test('buildings are targets, at their cost times buildingShare, the HQ at hqValu
   t.x = 215; t.z = 150;
   const aim = autoAim(m, t);
   assert.equal(aim?.id, turret.id, 'a lone turret is fired at');
-  assert.ok(Math.abs(aim.score - RULES.structure.gunTurret.cost * R.buildingShare) < 1, `worth its cost x buildingShare (${aim.score})`);
+  assert.ok(Math.abs(aim.score - RULES.structure.gunTurret.cost * R.buildingShare * damageFactor('he', 'building')) < 1, `worth its cost x buildingShare x HE on buildings (${aim.score})`);
   for (const [id, dz] of [[2, 0], [3, 2], [4, -2]]) { m.tanks.push(createTank({ id, side: 1, kind: 'light', x: 285, z: 190 + dz })); }
   const group = autoAim(m, t);
   assert.ok([2, 3, 4].includes(group.id), 'three standing Jackals beat the turret');
@@ -278,7 +280,7 @@ test('buildings are targets, at their cost times buildingShare, the HQ at hqValu
   hq.t.x = hqOf(hq.m, 1).x - 80; hq.t.z = hqOf(hq.m, 1).z;
   const hqAim = autoAim(hq.m, hq.t);
   assert.equal(hqAim?.id, hqOf(hq.m, 1).id, 'the HQ is fired at');
-  assert.ok(Math.abs(hqAim.score - R.hqValue * R.buildingShare) < 1);
+  assert.ok(Math.abs(hqAim.score - R.hqValue * R.buildingShare * damageFactor('he', 'building')) < 1);
   assert.ok(hqAim.score < 3 * RULES.cost.light, 'the HQ does not outweigh a group of units');
 });
 

@@ -4,8 +4,8 @@
 import { STICKERS, CAMOS, lookProgress } from '../../data/looks.js';
 import { rankInfo } from '../../data/ranks.js';
 
-export const TABS = [{ id: 'sticker', label: 'Sticker' }, { id: 'camo', label: 'Camo' }];
-export const SUBTITLE = { sticker: 'Your sticker is on every tank and on your flag.', camo: 'Your camo is on every tank.' };
+export const TABS = [{ id: 'sticker', label: 'Insignia' }, { id: 'camo', label: 'Camo' }];
+export const SUBTITLE = { sticker: 'Your insignia is on every tank and on your flag.', camo: 'Your camo is on every tank.' };
 const LIST = { sticker: STICKERS, camo: CAMOS };
 const OWN = { sticker: 'stickers', camo: 'camos' };
 const CHOSEN = { sticker: 'sticker', camo: 'camo' };

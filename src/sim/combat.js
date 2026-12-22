@@ -41,10 +41,11 @@
 // A shot (fireShell): the outcome is decided at launch with match.rng: one draw, a hit when
 // below the hit chance
 //     clamp(accuracy - accuracyFalloff * d / range, 0.1, accuracy), times the target kind's size,
-//     times (1 - treeCover) among trees, times 1 - movingDodge * min(1, |target.speed| / dodgeSpeed)
+//     times (1 - treeCover) among trees, times 1 - movingDodge * min(1, |target.speed| / dodgeSpeed)  (movingDodge the shooter kind's own `dodge`
+//     where it has one: the Viper's missile, issue #341; the Viper's missile also flies straight at minRange and peaks at `arc` x distance at range)
 //     (a moving target; polish task 19), times 1 - (1 - moveFire) * min(1, |shooter.speed| / topSpeed)
 //     (the shooter driving; issue #165), and never below 0.1 or above 1 in the end,
-// accuracy, accuracyFalloff and moveFire the shooter kind's (0.95, 0.5, 1 today), topSpeed its grass speed (topSpeedOf: grass x speedFactor, like dodgeSpeed for
+// accuracy, accuracyFalloff and moveFire the shooter kind's (0.95, 0.5, 1 by default; #170 sets kinds apart), topSpeed its grass speed (topSpeedOf: grass x speedFactor, like dodgeSpeed for
 // a target; on mud, damaged or uphill the penalty is smaller, on a road the share clamps at 1);
 // a turret or the HQ launcher has no kind rule and keeps 0.95, 0.5 and 1,
 // d the distance and `range` the effective range (with the height bonus). The shell leaves
@@ -160,15 +161,16 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, planRoute, planStart, snapOr
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
-import { KINDS, armourOf, isAmbush, hasDrones, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, dodgeOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
+import { KINDS, armourOf, isAmbush, hasArcRamp, hasDrones, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
-import { baseAimPoint, canSee, canSeeBase } from './sight.js';
+import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
 import { hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
+import { BEAM_SLACK, beamBusy, droneInReach, landBeams, stepBeam } from './laser.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
@@ -301,7 +303,7 @@ function softSteer(match, t) {
   const home = t.home ?? (t.home = { x: t.x, z: t.z });
   if (t.pick) {
     const o = targetOf(match, t.pick.id);
-    const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed, t.kind) >= RULES.chaseLeash;
+    const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed, t.kind) + (RULES[t.kind].turnRadius ?? 0) >= RULES.chaseLeash; // wheels need a bend to turn back (#350)
     const d = o ? gap(o, t) : Infinity, range = o ? effectiveRange(match, t, o) : 0;
     if (o && d <= range && looks(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
     if (!o || out || !(isIndirect(t.kind) ? sideSees(match, t, o) : isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }
@@ -451,7 +453,7 @@ const GRID_SLACK = 1; // metres added to a grid query's radius (rounding)
 export function stepCombat(match) {
   const { level, events } = match;
   const now = match.time + SIM_DT;
-  const dead = [];
+  const dead = [], beams = []; // beams: the damage of the Geckos' beams due in this step (issue #349, laser.js)
 
   // The Mantises fire at the rockets and shells over their circles (issue #246, airdefence.js), before any shell lands.
   stepAirDefences(match);
@@ -551,13 +553,17 @@ export function stepCombat(match) {
       }
       if (pick) { t.pick = { id: pick.id, time: -Infinity }; t.home ??= { x: t.x, z: t.z }; }
     }
-    if (t.burst && aim?.id !== t.burst.target) { // a burst keeps its own target while that stays valid (alive, in range and sight); a nearer pick does not cut it
-      const j = index.get(t.burst.target), b = j !== undefined ? live[j] : isFixed(t.burst.target) ? targetOf(match, t.burst.target) : null;
+    const held = t.burst ?? (t.beam && !(aim && aim.id === t.target) ? t.beam : null); // a beam too (issue #349), but an order in reach takes it over
+    if (held && aim?.id !== held.target) { // a burst keeps its own target while that stays valid (alive, in range and sight); a nearer pick does not cut it
+      const j = index.get(held.target), b = j !== undefined ? live[j] : isFixed(held.target) ? targetOf(match, held.target) : null;
       const d = b ? gap(b, t) : Infinity;
-      if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && looks(match, t, b)) aim = b;
+      if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
     }
+    const drone = isBeam(t.kind) && !(aim && aim.id === t.target) ? droneInReach(match, t) : null; // a Gecko burns drones down by itself (#349), but not off an ordered target
+    if (drone) aim = drone;
     const at = ambush && t.deploy !== 2 ? null : aim ?? ordered; // a Viper's launcher turns only set up; folded it points ahead
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
+    if (isBeam(t.kind)) { stepBeam(match, t, aim && left <= (t.beam?.target === aim.id ? BEAM_SLACK : AIM_TOLERANCE) ? aim : null, beams, drone !== null); continue; }
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t))) {
       const shell = fireShell(match, t, aim);
@@ -565,6 +571,7 @@ export function stepCombat(match) {
     }
   }
 
+  landBeams(match, beams, dead);
   stepDefences(match);
 
   // The destroyed explode (see the header): no wreck, a scorch mark. Each event carries the unit's own stealth at its death, not enumerable (never sent, as a
@@ -718,9 +725,8 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building hits, no draw
   // `rule` and `from` are the HQ launcher's (hq_defence.js): its own numbers and muzzle point.
   from ??= {
-    x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,
+    ...muzzleSpot(shooter, shooter.turret, rule),
     y: (isAir(shooter.kind) && shooter.y != null ? shooter.y : sampleHeight(level, shooter.x, shooter.z)) + rule.muzzleHeight, // a helicopter fires from its height (issue #265)
-    z: shooter.z + Math.sin(shooter.turret) * rule.muzzleForward,
   };
   // Where the target will be when the shell gets there, at its speed over the last step (an HQ stands still: its aim point).
   const lead = atHq ? 0 : Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;
@@ -734,7 +740,9 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
     const g = sampleHeight(level, x, z);
     to = { x, y: g < WATER_LEVEL ? 0 : g, z }; // in the water (as land() counts it): on its surface
   }
-  const arc = (rule.arc ?? 0) * Math.hypot(to.x - from.x, to.z - from.z); // metres the flight peaks above the straight line (Hornet rockets)
+  const flat = Math.hypot(to.x - from.x, to.z - from.z), ramp = rule === RULES[shooter.kind] && hasArcRamp(shooter.kind) && rule.range > (rule.minRange ?? 0) // a Viper's own missile (issue #341)
+    ? Math.min(1, Math.max(0, (Math.hypot(target.x - shooter.x, target.z - shooter.z) - (rule.minRange ?? 0)) / (rule.range - (rule.minRange ?? 0)))) : 1; // 0 at minRange, 1 at range: the shooter's centre to the target, as the range check measures
+  const arc = (rule.arc ?? 0) * flat * ramp; // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
   const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
   const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, weapon: weaponOf(shooter.kind), friendly: splashFriendlyOf(shooter.kind), side: shooter.side, fells: rule === RULES[shooter.kind] && shellFells(shooter.kind) }; // fells: its miss may fell a pine (trees.js; decided at the shot: the shooter may be gone when it lands)
@@ -794,7 +802,7 @@ export function hitChance(match, shooter, target, range = effectiveRange(match, 
   const acc = accuracyOf(shooter.kind);
   let p = Math.min(acc, Math.max(0.1, acc - accuracyFalloffOf(shooter.kind) * d / range)) * sizeOf(target.kind);
   if (amongTrees(match.level, target.x, target.z, match.fallen, match.nav?.felled)) p *= 1 - RULES.treeCover;
-  p *= 1 - RULES.movingDodge * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
+  p *= 1 - dodgeOf(shooter.kind) * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
   const mf = moveFireOf(shooter.kind);
   if (mf !== 1) p *= 1 - (1 - mf) * Math.min(1, Math.abs(shooter.speed ?? 0) / topSpeedOf(shooter.kind));
   p *= rankHit(shooter); // issue #169: RULES.rank.hit per rank (1 for a turret or the HQ launcher)
@@ -873,7 +881,7 @@ export function matchBusy(match) {
   if (match.shells.length || dronesBusy(match) || buildBusy(match) || treesFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's
@@ -889,7 +897,8 @@ export function matchBusy(match) {
 /** matchBusy: whether `a` would fire at `b`, `d` metres off, where both stand (an indirect shooter: beyond minRange, the side's vision now). */
 function reaches(match, a, b, d) {
   if (d > effectiveRange(match, a, b)) return false;
-  return isIndirect(a.kind) ? d >= (RULES[a.kind].minRange ?? 0) && sideSees(match, a, b) : seesNow(match, a, b);
+  if (d < (RULES[a.kind].minRange ?? 0)) return false; // inside its minRange it holds its fire (every kind that has one, issue #341)
+  return isIndirect(a.kind) ? sideSees(match, a, b) : seesNow(match, a, b);
 }
 
 /**

@@ -1,18 +1,15 @@
 // Published balance rules (t39): the ?admin page publishes a diff of RULES (src/sim/rules_diff.js);
-// every publish is a version {id, time, note, diff} kept in <dir>/history.json (an append-only list;
-// a revert is a new version holding an old diff). The lobby applies the latest to every NEW match.
-// Writes go to a temp file and are renamed over the old one, so a crash never leaves half a file.
-// The oldest versions beyond MAX_VERSIONS are dropped so the file and GET /admin/api/rules stay small.
-// A corrupt file is renamed to history.json.corrupt-<time> (logged) and the history starts empty; ids continue
-// after the highest one found in it. On load, paths a stored version no longer allows are stripped (logged), not the version.
+// every publish is a version {id, time, note, diff} in the table `published` (server/db.js, #333), an append-only list;
+// a revert is a new version holding an old diff. The lobby applies the latest to every NEW match.
+// The versions are kept in memory too, so the game never waits for the database: load() reads them, and is tried again until it worked.
+// The oldest versions beyond MAX_VERSIONS are dropped so GET /admin/api/rules stays small.
+// On load, paths a stored version no longer allows are stripped (logged), not the version.
 // Money scale (issue #32): every version is stored with `moneyScale` (RULES' MONEY_SCALE). A version without it was published before the
 // money went x1000: on load its money amounts are multiplied by 1000 (rules_diff.js migrateDiff, logged) and it gets the marker, so an
 // old published Jackal price of 150 plays as 150K, never as 150 (everything 1000 times cheaper). An old income override is dropped
-// instead (owner, D2): the new default applies. The file is rewritten at the next publish, so a rollback after that needs the backup
-// (README, Deploy). A POST must say `moneyScale` (an admin tab opened before the deploy would publish old prices): else 409.
+// instead (owner, D2): the new default applies. A POST must say `moneyScale` (an admin tab opened before the deploy would publish old
+// prices): else 409.
 
-import fs from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { checkDiff, isObj, migrateDiff } from '../src/sim/rules_diff.js';
@@ -25,82 +22,79 @@ export const MAX_BODY_BYTES = 16 * 1024;
 export const MIN_TOKEN_LENGTH = 32;
 export const DEFAULTS = structuredClone(RULES); // the file is loaded before any match changes RULES
 
+const RETRY_MS = 5000; // between two tries to load
+
 /**
- * The store in `dir` (null: kept in memory only). The same store keeps the journey's progress numbers (#270, server/journey/progress.js):
- * `name` its file, `defaults` what a diff changes, `check(diff, defaults)` -> {diff, problems} its own limits, `migrate` false (no money scale).
+ * The store of `kind` in `db` (null: kept in memory only). The same store keeps the journey's progress numbers (#270,
+ * server/journey/progress.js): `kind` 'progress', `defaults` what a diff changes, `check(diff, defaults)` -> {diff, problems} its own
+ * limits, `migrate` false (no money scale). `onLoad()` is called when the versions came in later than the first try.
  */
-export function createRulesStore({ dir = null, log = () => {}, name = 'history.json', defaults = DEFAULTS, check = checkDiff, migrate = true } = {}) {
-  const file = dir ? path.join(dir, name) : null;
+export function createRulesStore({ db = null, log = () => {}, kind = 'rules', defaults = DEFAULTS, check = checkDiff, migrate = true, onLoad = () => {} } = {}) {
   const validate = (diff) => {
     if (!isObj(diff)) return { error: 'the diff must be an object' };
     const out = check(diff, defaults);
     return out.problems.length ? { error: out.problems[0] } : { diff: out.diff };
   };
-  let versions = [];
-  let lastId = 0; // the highest id ever seen: ids are never reused, not even after a version was dropped or the file renamed
-  if (file) {
+  let versions = [], loaded = !db, lastId = 0, timer = null, closed = false;
+
+  /** A stored row as a version, or null. */
+  function toVersion(row) {
+    if (!isObj(row.diff)) { log(`${kind} history: version ${row.id} dropped (its diff is not an object)`); return null; }
+    const scale = row.money_scale;
+    const raw = migrate ? migrateDiff(row.diff, scale) : row.diff; // also renames old leaves (rules_diff.js)
+    if (migrate && scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(row.diff)) log(`${kind} history: version ${row.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in row.diff ? ' (its income override dropped: the default applies)' : ''}`);
+    const { diff, problems } = check(raw, defaults);
+    if (problems.length) log(`${kind} history: version ${row.id}: stripped ${problems.join('; ')}`);
+    return { id: row.id, time: row.at.toISOString(), note: row.note, diff, moneyScale: MONEY_SCALE };
+  }
+
+  /** Reads the versions; when that fails it is logged and tried again by itself. Resolves whether it worked. */
+  async function load() {
+    if (loaded) return true;
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      if (fs.existsSync(file)) {
-        const text = fs.readFileSync(file, 'utf8');
-        try {
-          const data = JSON.parse(text);
-          if (!Array.isArray(data)) throw new Error('not a list');
-          for (const v of data) {
-            if (!v || !Number.isInteger(v.id)) continue;
-            lastId = Math.max(lastId, v.id);
-            if (!isObj(v.diff)) { log(`rules history: version ${v.id} dropped (its diff is not an object)`); continue; }
-            const scale = v.moneyScale ?? 1;
-            const raw = migrate ? migrateDiff(v.diff, scale) : v.diff; // also renames old leaves (rules_diff.js)
-            if (migrate && scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in v.diff ? ' (its income override dropped: the default applies)' : ''}`);
-            const { diff, problems } = check(raw, defaults);
-            if (problems.length) log(`rules history: version ${v.id}: stripped ${problems.join('; ')}`);
-            versions.push({ ...v, moneyScale: MONEY_SCALE, diff });
-          }
-        } catch (err) {
-          for (const m of text.matchAll(/"id"\s*:\s*(\d+)/g)) lastId = Math.max(lastId, Number(m[1]));
-          const backup = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-          fs.renameSync(file, backup);
-          versions = [];
-          log(`rules history ${file} is corrupt (${err.message}): moved to ${backup}, starting empty`);
-        }
-      }
+      const rows = await db.query('SELECT id, at, note, money_scale, diff FROM published WHERE kind = $1 ORDER BY id', [kind]);
+      versions = rows.map(toVersion).filter(Boolean);
+      loaded = true;
+      return true;
     } catch (err) {
-      log(`rules history not loaded from ${file}: ${err.message}`);
+      if (closed) return false;
+      log(`${kind} history not loaded: ${err.message}`);
+      timer = setTimeout(async () => { if (await load()) onLoad(); }, RETRY_MS);
+      timer.unref();
+      return false;
     }
   }
+
   return {
+    load,
+    /** Whether current() is what was published, not only the defaults because the database was not there yet. */
+    loaded: () => loaded,
     versions: () => versions,
     /** The latest version, or null (the defaults). */
     current: () => versions.at(-1) ?? null,
-    /** Validates and stores a new version. Returns {version} or {error}. */
-    publish(diff, note = '') {
+    /** Validates and stores a new version. Resolves {version} or {error}. */
+    async publish(diff, note = '') {
       const checked = validate(diff);
       if (checked.error) return { error: checked.error };
-      const v = {
-        id: lastId + 1,
-        time: new Date().toISOString(),
-        note: typeof note === 'string' ? note.trim().slice(0, MAX_NOTE) : '',
-        diff: checked.diff,
-        moneyScale: MONEY_SCALE,
-      };
-      const next = [...versions, v].slice(-MAX_VERSIONS);
-      if (file) {
+      const v = { id: ++lastId, time: new Date().toISOString(), note: typeof note === 'string' ? note.trim().slice(0, MAX_NOTE) : '', diff: checked.diff, moneyScale: MONEY_SCALE };
+      if (db) {
         try {
-          const tmp = `${file}.${process.pid}.tmp`;
-          fs.mkdirSync(dir, { recursive: true });
-          const fd = fs.openSync(tmp, 'w');
-          try { fs.writeFileSync(fd, JSON.stringify(next)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-          fs.renameSync(tmp, file);
+          if (!loaded) throw new Error('the history is not loaded yet');
+          v.id = await db.transaction(async () => {
+            const [{ id }] = await db.query('SELECT coalesce(max(id), 0) + 1 AS id FROM published WHERE kind = $1', [kind]);
+            await db.query('INSERT INTO published (kind, id, at, note, money_scale, diff) VALUES ($1, $2, $3, $4, $5, $6)', [kind, id, v.time, v.note, MONEY_SCALE, JSON.stringify(v.diff)]);
+            await db.query('DELETE FROM published WHERE kind = $1 AND id <= $2', [kind, id - MAX_VERSIONS]);
+            return id;
+          });
         } catch (err) {
-          log(`rules history not saved: ${err.message}`);
+          log(`${kind} history not saved: ${err.message}`);
           return { error: 'the server could not save the version' };
         }
       }
-      versions = next;
-      lastId = v.id;
+      versions = [...versions, v].sort((x, y) => x.id - y.id).slice(-MAX_VERSIONS); // two publishes at once may come back in any order
       return { version: v };
     },
+    close() { closed = true; clearTimeout(timer); },
   };
 }
 
@@ -143,14 +137,14 @@ export function handleRulesRequest(req, res, { store, token, onPublish = () => {
     if (size > MAX_BODY_BYTES) { over = true; refuse(413, { error: `the request is over ${MAX_BODY_BYTES} bytes` }); } else chunks.push(c);
   });
   req.on('error', () => {});
-  req.on('end', () => {
+  req.on('end', async () => {
     if (over) return;
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reply(400, { error: 'not JSON' }); }
     if (!body || typeof body !== 'object') return reply(400, { error: 'expected {diff, note, moneyScale}' });
     // Issue #32: an admin tab opened before the money went x1000 sends no scale (or another one): its prices are 1000 times too low.
     if (scaled && body.moneyScale !== MONEY_SCALE) return reply(409, { error: STALE_ADMIN });
-    const out = store.publish(body.diff, body.note);
+    const out = await store.publish(body.diff, body.note);
     if (out.error) return reply(out.error.startsWith('the server') ? 500 : 400, { error: out.error });
     onPublish(out.version, req);
     reply(200, { ok: true, version: out.version });

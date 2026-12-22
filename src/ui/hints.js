@@ -19,19 +19,24 @@
 //            (event 'uphill', from groundEvent)
 //   base     "Destroy the enemy HQ to win", once BASE_AFTER_S seconds of the match have passed
 //   tips     after the third single selection of the match
+//   tooClose "Too close: Viper cannot fire inside 15 m" (#346): not in the list and never saved as seen: an attack order on a target
+//            inside the minimum range of an ordered unit (tooCloseText; event 'tooClose' with the line) shows it for 4 s over every other hint
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
 // Events: 'select' (one tank selected), 'selectMany' ([Box], a double tap), 'move', 'attack', 'refused',
-// 'noSight', 'uphill'.
+// 'noSight', 'uphill', 'tooClose' (event(name, text): the line to show).
 // frame(now ms, selected count, enemy in view, match time s, game (mule_ui.js createOpening; the opening steps)) once per drawn frame
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
 
 import { gradeAt } from '../sim/drive.js';
 import { UNIT_NAMES as U } from './names.js';
 import { RULES } from '../sim/rules.js';
+import { hasGun } from '../sim/combat.js';
+import { hqGap } from '../sim/hq.js';
 export const HINT_ORDER = ['noRoute', 'workshop', 'buy', 'plant', 'scorpion', 'viper', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'tips'];
 export const HINTS = {
   noRoute: { text: 'No route there', ms: 4000 },
+  tooClose: { text: 'Too close', ms: 4000 }, // #346: the line itself comes with the event (tooCloseText); not in HINT_ORDER, never saved as seen
   workshop: { text: 'Tap your HQ, then an extension', ms: 60000 },
   buy: { text: 'Tap your extension to buy a unit', ms: 60000 },
   plant: { text: 'Power is used up: build a Plant', ms: 60000 },
@@ -50,6 +55,29 @@ export const BASE_AFTER_S = 120; // seconds of match time before the base hint
 const MAX_GAP_MS = 250; // a longer gap between frames (hidden tab, idle page) counts as this much shown time
 export const HILL_GRADE = 0.15; // a grade (rise per metre along the heading) this steep or more counts as a hill
 const HILL_SPEED = 0.5; // m/s; a tank this fast or faster is driving
+
+/**
+ * The line for an attack order the units cannot carry out because the target stands inside their minimum range (#346), or null:
+ * "Too close: Viper cannot fire inside 15 m" (several kinds: "...; Beetle cannot fire inside 12 m"). Client-side only, what the page
+ * knows: `ids` the ordered units, `target` {x, z} a unit's centre (the sim measures a unit by its centre) or, with `building`, a
+ * structure (the sim measures the gap to its footprint, hqGap), `units` the page's units ({id, kind, x, z}). Gun kinds only: the
+ * Scorpion fires by itself and takes no attack order. Changes nothing in the sim; the sim still holds the fire on its own.
+ */
+export function tooCloseText(ids, target, units) {
+  const done = [];
+  let text = null;
+  for (const id of ids) {
+    const u = units.find((k) => k.id === id);
+    const min = u ? (RULES[u.kind]?.minRange ?? 0) : 0;
+    if (!(min > 0) || !hasGun(u.kind) || done.includes(u.kind)) continue;
+    const d = target.building ? hqGap(target, u.x, u.z) : Math.hypot(target.x - u.x, target.z - u.z);
+    if (!(d < min)) continue;
+    done.push(u.kind);
+    const part = `${U[u.kind] ?? u.kind} cannot fire inside ${min} m`;
+    text = text === null ? `Too close: ${part}` : `${text}; ${part}`;
+  }
+  return text;
+}
 
 /**
  * The ground event a frame of `units` gives for the player of `side`, or null (nothing
@@ -80,7 +108,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
   const shown = {}; // id -> ms shown this match
   let running = false, current = null, last = null;
   let selected = 0, enemy = false, matchTime = 0, game = null;
-  let singles = 0, refused = false, noSight = false, uphill = false;
+  let singles = 0, refused = false, noSight = false, uphill = false, closeText = ''; // closeText: the 'tooClose' line while it shows
 
   const eligible = (id) => {
     const selFighters = game ? game.selectedFighters : selected;
@@ -108,7 +136,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
   function evaluate() {
     let next = null;
     if (running && enabled()) {
-      for (const id of HINT_ORDER) if (!done.has(id) && eligible(id)) { next = id; break; }
+      if (closeText) next = 'tooClose';
+      else for (const id of HINT_ORDER) if (!done.has(id) && eligible(id)) { next = id; break; }
     }
     if (next === current) return current;
     current = next;
@@ -120,13 +149,23 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     get current() { return current; },
     /** A match this player plays begins: counters afresh, the seen list kept. */
     start() {
-      running = true; last = null; selected = 0; enemy = false; matchTime = 0; game = null; singles = 0; refused = false; noSight = false; uphill = false;
+      running = true; last = null; selected = 0; enemy = false; matchTime = 0; game = null; singles = 0; refused = false; noSight = false; uphill = false; closeText = '';
       for (const id of HINT_ORDER) shown[id] = 0;
       evaluate();
     },
-    stop() { running = false; last = null; evaluate(); },
-    event(name) {
+    stop() { running = false; last = null; closeText = ''; evaluate(); },
+    /** The line on screen for `id` (the 'tooClose' line is the one given with its event). */
+    textOf(id) { return id === 'tooClose' && closeText ? closeText : HINTS[id].text; },
+    event(name, text = '') {
       if (!running) return;
+      if (name === 'tooClose') { // a refusal in words, not a first-match hint: while hints are off it is dropped, and it is never saved as seen
+        if (!text || !enabled()) return;
+        const again = current === 'tooClose' && closeText !== text;
+        closeText = text; shown.tooClose = 0;
+        if (again) onChange(current); // the line changed under a showing one: the view writes the new text
+        evaluate();
+        return;
+      }
       if (name === 'select') { singles++; selected = Math.max(selected, 1); if (!game) markSeen('select'); }
       else if (name === 'selectMany') { selected = Math.max(selected, 2); if (!game) markSeen('select'); }
       else if (name === 'move') { if (!game || game.selectedFighters > 0) markSeen('move'); }
@@ -150,7 +189,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       if (enemyVisible) enemy = true; // once seen, kept for the match
       if (game ? game.selectedFighters > 0 : selected > 0) markSeen('select');
       if (current && enabled() && (shown[current] += dt) >= HINTS[current].ms) {
-        markSeen(current);
+        if (current === 'tooClose') closeText = '';
+        else markSeen(current);
         if (current === 'noRoute') refused = false;
       }
       return evaluate();
@@ -168,5 +208,6 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     seenIds() { return [...done]; },
   };
   for (const id of HINT_ORDER) shown[id] = 0;
+  shown.tooClose = 0;
   return api;
 }

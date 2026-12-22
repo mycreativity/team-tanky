@@ -436,7 +436,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
 // boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -477,7 +477,10 @@ const ATGM = { wear: 0.6, accent: true, // kit/atgm.py paint_mask.WEAR (0.055, 0
 // the Kestrel (#263; tools/blender/kit/uav.py): its own kit; numbers on both cab sides and the backs of the banks, the logo on the cab roof; nodes and poses in tests/uav_pose.test.js
 const UAV = { wear: 0.6, accent: true, // kit/uav.py paint_mask.WEAR (0.055, 0.6)
   plates: { 'hull left': 0.26, 'hull right': 0.26, 'bank_l right': 0.42, 'bank_r left': 0.42 }, logos: { 'hull top': 0.4 } };
-for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV]]) {
+// the Gecko (#349; tools/blender/kit/laser.py): its own kit
+const LASER = { wear: 0.6, accent: true,
+  plates: { 'hull left': 0.2, 'hull right': 0.2 }, logos: { 'hull top': 0.4 } };
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
@@ -617,13 +620,14 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   });
 
   // #111: two-digit tactical numbers (TEXCOORD_1 u 0..2: tens, ones) on painted parts, on the roof (read from the
-  // rear) and the sides; the side's logo (u 4..5, square) on painted parts, a decal over the camo of its place
+  // rear; the Jackal's and the Bison's glacis from the front on lod0 to lod2, #198) and the sides; the side's logo
+  // (u 4..5, square) on painted parts, a decal over the camo of its place
   const where = Object.entries(spec.plates).map(([key, h]) => `${key} ${h} m`).join(', ');
   const logos = Object.entries(spec.logos).map(([key, a]) => `${key} ${a} m`).join(', ');
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
     const shared = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     // #196: the hub model (HUB) carries the same plates on its own mask
-    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
+    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' || kind === 'atgm' || kind === 'laser' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
     for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
@@ -726,11 +730,11 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   });
 }
 
-// #196: the Bison's hub model (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
+// #196, #198: the Bison's and the Jackal's hub models (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
 // match, `<id>_lod0.glb` with its own 1024 x 1024 mask `<id>_lod0_mask.png`. The same nodes, pivots and
 // muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
 // position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
-const HUB = { heavy: { tris: 16000 } }; // the owner raised it from 12 000 (14 December 2026)
+const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026)
 for (const [kind, spec] of Object.entries(HUB)) {
   const base = modelName(UNITS, kind, 1), name = modelName(UNITS, kind, 0);
 

@@ -59,7 +59,7 @@ export default {
 
     function tileOf(t) {
       const el = unitTile({
-        name: t.name, src: t.src, status: t.status, line: t.line, selected: t.selected,
+        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, state: t.status === 'buy' && !t.canPay ? 'is-short' : '', // a price out of reach is grey (#342)
         onTap: () => { if (held === t.kind) { held = null; return; } go({ unit: t.kind }); },
         onInfo: () => go({ info: t.kind }),
       });
@@ -81,9 +81,10 @@ export default {
       if (v.empty) return;
       parts.set(v.parts);
       needs.textContent = v.needs;
+      needs.hidden = !v.needs; // no line before the first battle (#342)
       first.textContent = v.first;
       first.classList.toggle('is-slow', v.marked);
-      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected])]), v.places, v.side, v.offline]);
+      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected, t.canPay])]), v.places, v.side, v.offline]);
       if (next === key) return;
       key = next;
       stop(); // a tile that is about to be replaced must not open a page afterwards
@@ -93,7 +94,7 @@ export default {
       lists.scrollTop = top;
       rackEl.querySelector('.lo-places')?.remove();
       const slots = h('div', { class: 'lo-places' },
-        ...v.places.map((p) => place({ n: p.n, name: p.kind ? p.name : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : '', onTap: () => go({ place: p.n }) })),
+        ...v.places.map((p) => place({ n: p.n, name: p.kind ? p.name : null, kind: isKind(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : '', onTap: () => go({ place: p.n }) })),
         side);
       rackEl.append(slots);
       sideTitle.textContent = v.side.title;
@@ -105,13 +106,16 @@ export default {
 
     /** The columns and the places shrink on a narrow screen (a phone with a notch, S2): never below what a finger needs. */
     function fit() {
-      const w = board.clientWidth;
+      const w = body.clientWidth;
       if (!w) return;
-      const tiles = ((w - 20) / 3 - 23) / 3 / 82; // three tiles in a column
+      const tilesIn = (px) => ((px - 20) / 3 - 23) / 3 / 82; // three tiles in a column
+      const tiles = tilesIn(w);
       const rack = (w - 16 - 176 - 14 - 6 * 6) / (7 * 82); // seven places and a text of 176 px
       const fits = Math.min(tiles, rack);
       const zoom = fits >= 1 ? 1 : Math.max(44 / 82, Math.min(0.84, fits)); // S2: 84 %, narrower only if even that does not fit; a place is never under 44 px
       el.style.setProperty('--lo-zoom', String(Math.round(zoom * 1000) / 1000));
+      const tile = Math.max(44 / 82, Math.min(zoom, tilesIn(board.clientWidth))); // beside the camera island only the list is narrower (#324)
+      el.style.setProperty('--lo-tile', String(Math.floor(tile * 1000) / 1000));
       el.classList.toggle('is-tight', zoom < 0.7);
     }
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;

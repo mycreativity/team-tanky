@@ -15,8 +15,10 @@
   --j-lit: #bab8b2;                             /* behind a unit you have */
   --j-lit-dim: #8b8d8a;                         /* ... that you can buy */
   --j-lit-off: #4b5056;                         /* ... that is in the loadout, or locked */
-  --j-bay-top: #d9a857;                         /* a lit bay of the rack */
-  --j-bay-foot: #4b4233;
+  --j-bay-top: #7c8388;                         /* a bay of the rack */
+  --j-bay-foot: #565d63;
+  --j-bay-lit: #d2d0c9;                         /* ... the chosen one, and a new unit's card */
+  --j-bay-lit-foot: #a5a49e;
   --j-bay-line: #8d939b;
   --j-bay-tag: #2b271f;
   --j-bay-shade: rgba(10, 11, 12, 0.24);        /* over the hazard stripes under [Into battle] */
@@ -27,10 +29,15 @@
   --j-watch: #f08a6e;                          /* the heading Watch out on the unit page (J04f) */
   --j-faint: #6c6b6f;                           /* the least words of the opening */
   --j-ink: #101112;                             /* words on yellow and on bone */
+  --j-bar-line: #c9c6bf;                        /* the outline of the rank bar on the profile plate (#342) */
+  --j-pill: rgba(28, 31, 34, 0.95);             /* the short-of-parts pill */
+  --side-w: calc(288px + max(0px, var(--island-r) - 21px)); /* the side panel of Your look and the unit page, wider by the camera island (#347) */
+  --side-island: max(0px, var(--island-r) - 21px);
   --j-dim: #a3a29e;                             /* second-rank words on a panel */
   --j-scrim: rgba(13, 16, 19, 0.66);
   --j-screen-shade: linear-gradient(rgba(13, 16, 19, 0.62), rgba(13, 16, 19, 0.62));
   --j-plate-shadow: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+  --j-seat-shadow: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.85)); /* lies flat on another plate */
   --j-words-steel: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 5px rgba(0, 0, 0, 0.5);
   --j-words-yellow: 0 1px 0 rgba(255, 255, 255, 0.25);
   --j-unit-shadow: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5)) brightness(1.12);
@@ -74,6 +81,8 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 
 /* A sheet over the hangar: the scrim covers everything of the hangar's own, the buttons and the figure too (J03e). */
 .has-sheet .hangar { visibility: hidden; }
+/* J10c and J10d over the hangar (#308): the rewards dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
+.j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"])) .hangar { visibility: hidden; }
 
 /* J06 into J07 (#279): the screen goes dark for a moment, then J07 is there. Under the strip and the toast. */
 .j-fade { position: absolute; inset: 0; z-index: 1; background: var(--glass-solid); opacity: 0; transition: opacity 300ms ease-in-out; }

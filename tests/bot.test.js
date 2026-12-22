@@ -535,7 +535,7 @@ test('strike: an enemy HQ its side has not found yet (#232): the strike drives t
 test('defence: when its HQ loses hp the combat tanks go for the nearest enemy tank within HQ_DEFEND_R, then back to the base attack after DEFEND_FOR', () => {
   const m = strikeMatch(STRIKE_MIN + 1);
   const raider = m.tanks.at(-1);
-  raider.x = hqOf(m, 0).x + HQ_DEFEND_R - 15; raider.z = 141; // inside the radius, out of the lights' range
+  raider.x = hqOf(m, 0).x + HQ_DEFEND_R - 5; raider.z = 141; // inside the radius, out of the lights' range (#170: 35 m; at HQ_DEFEND_R - 15 two stood 32 m off)
   const bot = createBot(0, { seed: STRAIGHT });
   let o = null;
   for (let i = 0; i < 5 && !o; i++) { const r = nextThink(m, bot).find((k) => k.type === 'attack' && k.target === hqOf(m, 1).id); if (r) { o = r; carryOut(m, [r]); } }

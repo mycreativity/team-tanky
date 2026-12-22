@@ -87,9 +87,10 @@ export function emitSpray(pool, tanks, dt, ground, trackOf, rand = Math.random) 
   for (const t of tanks) {
     const speed = Math.abs(t.speed ?? 0);
     if (!(t.hp > 0) || speed < MIN_SPEED) { pool.carry.delete(t.id); continue; }
+    const dir = t.reverse ? -1 : Math.sign(t.speed); // backing up: the sim's `reverse` (#350), online a negative speed
     const fx = Math.cos(t.heading), fz = Math.sin(t.heading);
     const { back, gauge } = trackOf(t);
-    const rx = t.x - fx * back * Math.sign(t.speed), rz = t.z - fz * back * Math.sign(t.speed);
+    const rx = t.x - fx * back * dir, rz = t.z - fz * back * dir;
     const g = ground(rx, rz);
     if (!g.kind) { pool.carry.delete(t.id); continue; }
     const kinds = KIND_LISTS[g.kind];
@@ -102,7 +103,7 @@ export function emitSpray(pool, tanks, dt, ground, trackOf, rand = Math.random) 
       const side = rand() < 0.5 ? -1 : 1;
       const along = (rand() - 0.5) * 0.6;
       const x = rx + fx * along - fz * gauge * side, z = rz + fz * along + fx * gauge * side;
-      spawn(pool, kind, x, g.y + 0.25, z, fx * Math.sign(t.speed), fz * Math.sign(t.speed), speed, rand);
+      spawn(pool, kind, x, g.y + 0.25, z, fx * dir, fz * dir, speed, rand);
     }
   }
 }

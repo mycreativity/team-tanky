@@ -9,8 +9,8 @@ import { isKind } from '../src/sim/kinds.js';
 
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
-test('30 stickers and 12 camos, each with its own id, name and picture and exactly one rule', () => {
-  for (const [list, n, kind] of [[STICKERS, 30, 'sticker'], [CAMOS, 12, 'camo']]) {
+test('100 insignia (#330) and 45 camos (#331), each with its own id, name and picture and exactly one rule', () => {
+  for (const [list, n, kind] of [[STICKERS, 100, 'sticker'], [CAMOS, 45, 'camo']]) {
     assert.equal(list.length, n);
     for (const key of ['id', 'name']) assert.equal(new Set(list.map((l) => l[key])).size, n, key);
     assert.deepEqual(list.map((l) => l.file).sort(), Array.from({ length: n }, (_, i) => `${kind}-${i + 1}.webp`).sort());
@@ -50,7 +50,7 @@ test('the catalog names only kinds the game has, never the Mule; the start units
   const kinds = [...c.ranks.flatMap((r) => r.units), ...Object.keys(c.prices)];
   for (const k of kinds) assert.ok(isKind(k) && k !== 'salvage', k);
   assert.equal(new Set(kinds).size, kinds.length, 'given or sold, not both');
-  assert.deepEqual(c.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light']);
+  assert.deepEqual(c.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light', 'laser']);
   assert.ok(c.ranks[4].units.includes('artillery'));
   assert.equal(c.prices.heavy, 1000);
   assert.deepEqual([c.ranks[0].stickers.length, c.ranks[0].camos.length], [6, 1]);
@@ -118,4 +118,23 @@ test('search.start (#302): an optional difficulty; an unknown one is not an erro
   assert.deepEqual(p({ vs: 'computer' }).args, { vs: 'computer' });
   assert.equal(p({ vs: 'computer', difficulty: 'brutal' }).error, undefined);
   assert.equal(p({ difficulty: 'hard' }).error, 'bad', 'vs is still needed');
+});
+
+test('camo shapes (#313): each named shape is one the shader draws; none, or an unknown id, is the mask', async () => {
+  const { CAMO_SHAPES, camoShape } = await import('../src/journey/data/looks.js');
+  for (const c of CAMOS) if (c.shape) assert.ok(CAMO_SHAPES.indexOf(c.shape) > 0, c.id);
+  assert.deepEqual(CAMO_SHAPES.slice(1).map((s) => CAMOS.some((c) => c.shape === s)), CAMO_SHAPES.slice(1).map(() => true), 'every shape is used');
+  assert.equal(camoShape('woodland'), 0);
+  assert.equal(camoShape('tiger'), CAMO_SHAPES.indexOf('tiger'));
+  assert.equal(camoShape('no such camo'), 0);
+});
+
+test('the 20 camos of #331: each has a shape of its own and is at least CLASH from every other camo', async () => {
+  const { CLASH, camoDistance, fileNumber } = await import('../src/journey/data/looks.js');
+  const added = CAMOS.filter((c) => fileNumber(c) > 25);
+  assert.equal(added.length, 20);
+  for (const a of added) {
+    assert.ok(a.shape, a.id);
+    for (const b of CAMOS) if (b !== a) assert.ok(camoDistance(a.id, b.id) >= CLASH, `${a.id} and ${b.id} too alike`);
+  }
 });

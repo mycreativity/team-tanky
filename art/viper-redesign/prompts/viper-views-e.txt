@@ -1,0 +1,23 @@
+A 16:9 reference sheet for a 3D artist: six consistent views of one small tracked military tank hunter for a stylised real-time tank strategy game, three while driving and three deployed, laid out as 3 columns and 2 rows of equal cells. The views must agree with each other exactly, as in a technical model sheet.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+Image 2 is the vehicle while driving, the launcher folded flush. Image 3 is the same vehicle deployed, the launcher raised. Take the hull, the side skirts, the launcher box and the paint exactly from images 2 and 3.
+
+The vehicle: a low, smooth, wedge-shaped tracked carrier with long armoured side skirts that hide the tracks almost to the ground, a sloped front, a small flush round hatch on the front deck, and flush lights. Paint: dark olive green and earth brown woodland camouflage with black-green shadows, matte, dusty tracks, plain blank unmarked armour plates.
+
+The launcher box is one and the same object in all six views: a long, straight, rectangular box for four missiles, about 60 percent of the hull's length and about half of the hull's width, with flat, closed, blank covers on its missile end. Its arm is hinged at the rear edge of the deck.
+- Driving: the box lies flat in a long rectangular recess along the middle of the rear deck, its missile end toward the front of the vehicle, its top exactly level with the deck, so the vehicle is one smooth low wedge and only a thin seam outlines the box. Nothing stands up from the deck.
+- Deployed: the box has swung up on a hydraulic arm from the hinge at the rear edge, raised at about 35 degrees, its missile end higher and pointing toward the front of the vehicle, over the hull. The recess under it is empty.
+
+The cells, in reading order:
+1. Driving: three-quarter view from the front left, looking down at about 35 degrees.
+2. Driving: pure side view from the left, front to the left; the deck line is one straight line, the box hidden in it.
+3. Driving: straight from above, front to the left; the long rectangular outline of the box in the rear deck.
+4. Deployed: three-quarter view from the front left, looking down at about 35 degrees.
+5. Deployed: pure side view from the left, front to the left; the hinge at the rear edge, the box rising toward the front.
+6. Deployed: three-quarter view from the rear right, looking down at about 35 degrees; the box's closed end is nearest the camera and its missile end points away from the camera, toward the front.
+Every cell shows the same vehicle at the same scale, whole and centred, with its soft shadow on the ground.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

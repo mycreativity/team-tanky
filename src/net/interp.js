@@ -192,7 +192,7 @@ export function createSnapshotBuffer({
 /** A unit with every field in place, the numbers as fractions so V8 gives them double slots it rewrites in place (a Smi slot would box a new number at the first fraction). */
 function blankUnit() {
   return {
-    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, aboard: 0, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
+    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, aboard: 0, beam: null, heat: 0.5, hot: false, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
     exit: null, prevX: 0.5, prevZ: 0.5, prevHeading: 0.5, prevTurret: 0.5,
   };
 }
@@ -200,6 +200,7 @@ function blankUnit() {
 /** The fields that come from the newer snapshot, not interpolated. */
 function setStatic(u, t) {
   u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.rank = t.rank ?? 0; u.deploy = t.deploy ?? 0; u.aboard = t.aboard ?? 0; // a Kestrel's drones in its rack (#263)
+  u.beam = t.beam ?? null; u.heat = t.heat ?? 0; u.hot = t.hot === true; // a Gecko's beam and heat (#349)
   u.exit = t.exit ?? null;
 }
 

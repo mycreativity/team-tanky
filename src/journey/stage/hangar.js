@@ -4,9 +4,11 @@
 //
 //   show(kind, {by: 'stand' | 'drive' | 'lift', lod0})   Promise 'done' | 'replaced' | 'missing'; never throws
 //   skip()                          ends a drive-in or a lift now
+//   unitAt(clientX, clientY)        {kind, where: 'turntable' | 'parked'} of the unit under that point (#343), or null
 //   turnable(el, {onAngle(deg)})    drag on `el` turns the unit, with a run-out; returns off()
 //   setAngle(deg), setLook({sticker, camo}), setParked([kind | null]), setFlag(on)
 //   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
+//   cards([kind], {sticker, camo}, fn(kind, src))   the units' card pictures in that look (cards.js), one a frame; returns stop()
 //   frame('hub' | 'unit' | 'look' | 'first' | 'dim', {now})   glides 250 ms (now: no glide); the parked units only in hub and dim
 //   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
 //
@@ -19,7 +21,8 @@
 
 import * as THREE from 'three';
 import { UNIT_KINDS, KINDS, isKind } from '../../sim/kinds.js';
-import { stickerOf, stickerCells, camoOf, CAMOS } from '../data/looks.js';
+import { stickerOf, stickerCells, camoOf, camoShape, CAMOS } from '../data/looks.js';
+import { lidTone } from '../../render/camo_tones.js';
 import { STICKERS_FILE } from '../../ui/logos.js';
 import { PLATE, FOCAL, EYE, YAW, PITCH, TABLE, BAYS, frameRect, standing } from './frames.js';
 import { driveAt, liftDown, liftUp, runOut, swayAt, ease, DRIVE, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
@@ -29,6 +32,7 @@ import { createFlag } from './flag.js';
 import { createFloorShadow } from './shadow.js';
 import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
 import { createHallSound } from './hall_sound.js';
+import { createCards } from './cards.js';
 import { h } from '../ui/dom.js';
 
 const HANGAR = 'assets/ui/journey/hangar.webp';
@@ -39,6 +43,43 @@ const TABLE_HALL = { x: TABLE.x + 3, y: 11.5, z: TABLE.z - 6, w: 6, d: 10 };
 const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;
+
+/** A unit's meshes from a loaded model: {group, turret, material, model, dispose}. Shares geometry with the model cache. */
+function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() } }) {
+  const material = unitMaterial({ kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow });
+  material.userData.own.uNumber.value = numberOf(model.kind);
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  body.position.y = -model.foot;
+  group.add(body);
+  const mesh = (g, m4) => { const x = new THREE.Mesh(g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; return x; };
+  body.add(mesh(model.hull, model.hullMatrix));
+  let turret = null;
+  if (model.turret) {
+    turret = new THREE.Group();
+    turret.add(mesh(model.turret));
+    if (model.gun) { const g = mesh(model.gun); g.position.copy(model.gunAt); turret.add(g); }
+    const mount = new THREE.Group(); // its place, and the way a raised one is turned before the stage turns `turret` itself
+    mount.position.copy(model.turretAt);
+    if (model.stand) { mount.rotation.y = model.stand.yaw; turret.rotation.z = model.stand.tilt; }
+    mount.add(turret);
+    body.add(mount);
+  }
+  for (const l of model.legs) body.add(mesh(l.geometry, l.matrix));
+  return { group, turret, material, model, dispose() { material.dispose(); } };
+}
+
+/** The camo's tones and shape (#313) and the sticker's cells into the look's uniforms; what is not given stays. */
+function wear(look, { sticker, camo }) {
+  if (camo !== undefined && camo !== null) {
+    const t = (camoOf(camo) ?? CAMOS[0]).tones;
+    look.uPaint.value.set(t[0]); look.uCamo1.value.set(t[1]); look.uCamo2.value.set(t[2]);
+    look.uLid.value.set(lidTone(t));
+    look.uLookShape.value = camoShape(camo);
+  }
+  const cells = sticker != null ? stickerCells(sticker) : null;
+  if (cells) { look.uEmblem.value = cells.mono; look.uSticker.value = cells.colour; }
+}
 
 /** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). */
 export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf }) {
@@ -133,28 +174,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   scene.add(unitRoot);
   const parkedRoot = new THREE.Group();
   scene.add(parkedRoot);
-
-  /** A unit's meshes from a loaded model: {group, turret, materials, dispose}. Shares geometry with the model cache. */
-  function makeUnit(model, fade) {
-    const material = unitMaterial({ kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow });
-    material.userData.own.uNumber.value = numberOf(model.kind);
-    const group = new THREE.Group();
-    const body = new THREE.Group();
-    body.position.y = -model.foot;
-    group.add(body);
-    const mesh = (g, m4) => { const x = new THREE.Mesh(g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; return x; };
-    body.add(mesh(model.hull, model.hullMatrix));
-    let turret = null;
-    if (model.turret) {
-      turret = new THREE.Group();
-      turret.position.copy(model.turretAt);
-      turret.add(mesh(model.turret));
-      if (model.gun) { const g = mesh(model.gun); g.position.copy(model.gunAt); turret.add(g); }
-      body.add(turret);
-    }
-    for (const l of model.legs) body.add(mesh(l.geometry, l.matrix));
-    return { group, turret, material, model, dispose() { material.dispose(); } };
-  }
 
   // ---- state
   let width = 1, height = 1, ratio = 1;
@@ -304,7 +323,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- showing units
   function place(kind, model, fade = 1) {
-    const unit = makeUnit(model, { value: fade });
+    const unit = makeUnit(model, { look, light, glow, fade: { value: fade } });
     const back = model.back;
     unit.group.position.x = -back;
     unit.group.rotation.y = 0;
@@ -560,7 +579,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     parkedUnits = [];
     models.forEach((m, i) => {
       if (!m) return;
-      const u = makeUnit(m, parkedFade);
+      const u = makeUnit(m, { look, light, glow, fade: parkedFade });
       u.group.traverse((o) => { o.castShadow = o.receiveShadow = false; });
       // the middle of its footprint on the bay's point, the nose to the lane (render_unit-park.patch park(): heading 180)
       const b = new THREE.Box3().setFromBufferAttribute(m.hull.getAttribute('position')).applyMatrix4(m.hullMatrix);
@@ -568,6 +587,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       u.group.rotation.y = Math.PI;
       u.group.position.set(BAYS[i][0] + cx, 0, BAYS[i][1] - cz);
       if (u.turret) u.turret.rotation.y = 0;
+      u.kind = want[i]; // #343: unitAt answers with it
       parkedRoot.add(u.group);
       parkedUnits.push(u);
       if (shapes[i]) parkedShadow.add(u.group, shapes[i], HALL_OVER(BAYS[i][0], BAYS[i][1]), { x: BAYS[i][0], z: BAYS[i][1], r: 14 });
@@ -581,10 +601,11 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // the sticker's own picture on the flag. Both change in the same frame: a tap only sets uniforms and draws the flag's canvas once the
   // picture is there; preload() fetches them before (the look screens, for every sticker the player has).
   let stickerId = null, lookAsk = 0;
-  loader.loadAsync(STICKERS_FILE).then((t) => {
+  const atlas = loader.loadAsync(STICKERS_FILE).then((t) => {
     t.flipY = true; t.premultiplyAlpha = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
     look.uEmblems.value = t; look.uLogoOn.value = 1; wake();
-  }).catch(() => {});
+    return t;
+  }).catch(() => null);
   const pictures = new Map(); // sticker id -> Promise of its picture (null: none)
   /** The pictures of the stickers `ids`, fetched and decoded now, so that a tap later changes the flag at once. */
   function preloadStickers(ids) {
@@ -594,6 +615,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       pictures.set(id, loadImage(STICKER_PICTURES + s.file).then(async (img) => { await img.decode?.().catch(() => {}); return img; }).catch(() => null));
     }
   }
+  /** The flag's cloth for a camo's tones (sRGB hex): the darkest of them, by luminance (the owner's choice, #313). */
+  const flagCloth = (tones) => tones.reduce((a, b) => (lum(b) < lum(a) ? b : a));
+  const lum = (hex) => [1, 3, 5].reduce((sum, i, k) => sum + parseInt(hex.slice(i, i + 2), 16) * [0.2126, 0.7152, 0.0722][k], 0);
   async function setLook({ sticker, camo } = {}) {
     const ask = ++lookAsk;
     const cells = sticker != null ? stickerCells(sticker) : null;
@@ -601,19 +625,81 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const img = cells ? await pictures.get(sticker) : null; // at once when preloaded (a resolved promise: the same task)
     if (ask !== lookAsk && sticker != null) return; // a newer tap
     if (camo !== undefined && camo !== null) {
-      const t = (camoOf(camo) ?? CAMOS[0]).tones;
-      look.uPaint.value.set(t[0]); look.uCamo1.value.set(t[1]); look.uCamo2.value.set(t[2]);
+      wear(look, { camo });
+      flag.setCloth(flagCloth((camoOf(camo) ?? CAMOS[0]).tones)); // the camo sets the flag's colour too (#313)
     }
     if (cells && sticker !== stickerId) {
       stickerId = sticker;
       flag.setSticker(img);
-      look.uEmblem.value = cells.mono; look.uSticker.value = cells.colour;
+      wear(look, { sticker });
       swayFrom = performance.now();
     }
     wake();
   }
   const loadImage = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
   flag.setSticker(null);
+
+  // ---- the cards (#322)
+  const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended });
+  const resumed = []; // who waits for the renderer while the battle has it
+  const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
+  function cards(kinds, wanted, fn) {
+    let stopped = false;
+    (async () => {
+      for (const kind of kinds.filter(isKind)) {
+        let src = cardsOf.has(kind, wanted);
+        if (!src) {
+          await load(kind, 1); // before the frame it is drawn in
+          do {
+            do await nextFrame(); while (move?.by === 'drive' && !stopped); // the drive-in keeps its frames for itself
+            while (suspended && !stopped) await new Promise((done) => resumed.push(done));
+            if (stopped) return;
+            src = await cardsOf.draw(kind, wanted);
+          } while (!src && suspended); // the battle took the renderer just before it: again when it is back
+        }
+        if (stopped) return;
+        if (src) fn(kind, src);
+      }
+    })();
+    return () => { stopped = true; };
+  }
+
+  // ---- which unit is under a finger (#343): each unit's box through the full plate's projection, cut like the picture is (setCut), padded for a
+  // thumb; the one nearest the camera wins where boxes overlap. Null while the stage hides (battle) or is not shown.
+  const PAD = 14, corner = new THREE.Vector3(), box = new THREE.Box3();
+  function unitAt(x, y) {
+    const r = el.getBoundingClientRect();
+    if (suspended || !r.width || !r.height) return null;
+    const px = rect[0] + (x - r.left) / r.width * rect[2], py = rect[1] + (y - r.top) / r.height * rect[3]; // the point on the plate
+    const k = r.width / rect[2]; // client px per plate px
+    let best = null;
+    const test = (group, kind, where) => {
+      if (!group || !kind || (where === 'parked' && !parkedRoot.visible)) return;
+      group.updateWorldMatrix(true, true);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      box.makeEmpty();
+      group.traverse((m) => { // each mesh's own box, turned with it: much tighter than the group's axis-aligned one on a unit that is turned
+        if (!m.isMesh || !m.visible || !m.geometry) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const g = m.geometry.boundingBox;
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? g.max.x : g.min.x, i & 2 ? g.max.y : g.min.y, i & 4 ? g.max.z : g.min.z).applyMatrix4(m.matrixWorld);
+          box.expandByPoint(corner);
+          corner.applyMatrix4(plateMatrix);
+          const cx = (corner.x + 1) / 2 * PLATE.w, cy = (1 - corner.y) / 2 * PLATE.h;
+          x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+        }
+      });
+      if (box.isEmpty()) return;
+      const pad = PAD / k;
+      if (px < x0 - pad || px > x1 + pad || py < y0 - pad || py > y1 + pad) return;
+      const d = box.getCenter(corner).distanceTo(camera.position);
+      if (!best || d < best.d) best = { kind, where, d };
+    };
+    test(current?.unit?.group, current?.kind, 'turntable');
+    for (const u of parkedUnits) test(u.group, u.kind, 'parked');
+    return best && { kind: best.kind, where: best.where };
+  }
 
   // ---- turning by hand
   function turnable(target_, { onAngle } = {}) {
@@ -667,7 +753,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   claim();
 
   const stage = {
-    show, skip, turnable, setParked, setLook, preloadStickers, on,
+    show, skip, turnable, unitAt, setParked, setLook, preloadStickers, cards, on,
     setAngle(deg) { angleTo = null; speed = 0; angle = deg; dirtyShadow = true; emit('angle', angle); wake(); },
     setFlag(v) { flagOn = !!v; flag.group.visible = flagOn; wake(); },
     frame(name, { now = false } = {}) {
@@ -712,6 +798,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       suspended = false;
       el.hidden = false;
       claim();
+      for (const go of resumed.splice(0)) go();
       if (current && current.lod !== 0) upgrade(current.kind, current.unit);
       dirtyShadow = parkedDirty = true;
       wake();
@@ -733,7 +820,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       motionQuery?.removeEventListener?.('change', onMotion);
       stage.suspend();
       clearTable();
-      table.dispose(); flag.dispose(); tableShadow.dispose(); parkedShadow.dispose();
+      table.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose();
       el.remove();
     },
   };

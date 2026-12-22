@@ -6,7 +6,8 @@ import { hqMatch } from './helpers/hq.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createJourney } from '../server/journey/index.js';
-import { openPlayers } from '../server/journey/players.js';
+import { createPlayers } from '../server/journey/players.js';
+import { testDb } from './helpers/db.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createResultFlow } from '../src/journey/screens/result/flow.js';
@@ -22,8 +23,7 @@ const nav = buildNavGrid(level);
 const TOKEN = 'secret_token_of_marten_x';
 
 async function server(t) {
-  const env = { t: 0, players: await openPlayers(':memory:') };
-  t.after(() => env.players.close());
+  const env = { t: 0, players: createPlayers(await testDb(t)) };
   // no `reward` (#270): a Result without rewards, so J09 is all the flow shows
   env.journey = createJourney({
     players: env.players, log: () => {}, now: () => env.t, random: mulberry32(1),
@@ -37,12 +37,12 @@ async function server(t) {
     const c = { got: [], on: new Map() };
     c.link = {
       on(type, fn) { if (!c.on.has(type)) c.on.set(type, new Set()); c.on.get(type).add(fn); return () => c.on.get(type).delete(fn); },
-      ask(what, args = {}) { const n = ++id; env.journey.take(c, JSON.stringify({ type: 'ask', id: n, do: what, ...args }), '1.2.3.4'); return Promise.resolve(c.got.find((m) => m.type === 'answer' && m.id === n)); },
+      async ask(what, args = {}) { const n = ++id; env.journey.take(c, JSON.stringify({ type: 'ask', id: n, do: what, ...args }), '1.2.3.4'); await env.journey.settled(); return c.got.find((m) => m.type === 'answer' && m.id === n); },
     };
-    c.hello = () => env.journey.take(c, JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: TOKEN }), '1.2.3.4');
+    c.hello = async () => { env.journey.take(c, JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: TOKEN }), '1.2.3.4'); await env.journey.settled(); };
     return c;
   };
-  env.pass = (seconds) => { const end = env.t + seconds; while (env.t < end - 1e-9) { const fast = env.m.state === 'playing'; env.t += fast ? SIM_DT : Math.min(0.25, end - env.t); if (fast) env.m.step(); env.m.tick(); } };
+  env.pass = async (seconds) => { const end = env.t + seconds; while (env.t < end - 1e-9) { const fast = env.m.state === 'playing'; env.t += fast ? SIM_DT : Math.min(0.25, end - env.t); if (fast) env.m.step(); env.m.tick(); if (env.m.busy) await env.journey.settled(); } };
   return env;
 }
 
@@ -65,22 +65,23 @@ test('the app was closed at the end of the battle: the next start shows its resu
   const env = await server(t);
   // a battle against the computer, and the app closes before its end
   const a = env.page();
-  a.hello();
+  await a.hello();
   await a.link.ask('player.create', { name: 'Marten' });
   await a.link.ask('search.start', { vs: 'computer' });
   const found = a.got.findLast((m) => m.type === 'found');
   await a.link.ask('battle.ready', { battle: found.battle });
-  env.pass(13);
+  await env.pass(13);
   const side = a.got.findLast((m) => m.type === 'full').side;
   env.journey.close(a);
   env.m.battles.find((b) => b.id === found.battle).lobby.match.result = { winner: side, reason: 'base' };
   env.m.step();
+  await env.journey.settled();
 
   // the next start: the welcome brings the result; the flow, made after the first screen, shows J09 by itself
   const b = env.page();
   const store = createStore({});
   followLink(store, b.link);
-  b.hello();
+  await b.hello();
   assert.deepEqual(store.get().results.map((r) => [r.id, r.outcome]), [[found.battle, 'win']]);
   const r = router();
   const actions = createActions({ store, link: b.link });
@@ -93,6 +94,6 @@ test('the app was closed at the end of the battle: the next start shows its resu
 
   // and the start after that: nothing
   const c = env.page();
-  c.hello();
+  await c.hello();
   assert.deepEqual(c.got.find((m) => m.type === 'welcome').results, []);
 });

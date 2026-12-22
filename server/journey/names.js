@@ -42,28 +42,28 @@ export function judge(text) {
   return out.name && refused(out.name) ? { error: 'refused' } : out;
 }
 
-/** Three names like `name` that `isFree` says are free, at most NAME_MAX long: "Marten_77", "MartenTanks", "Iron_Marten". */
-export function suggest(name, isFree, random = Math.random) {
+/** Three names like `name` that `isFree` (may be async) says are free, at most NAME_MAX long: "Marten_77", "MartenTanks", "Iron_Marten". */
+export async function suggest(name, isFree, random = Math.random) {
   const out = [];
   const number = (digits) => String(Math.floor((1 + 9 * random()) * 10 ** (digits - 1)));
-  const tryName = (before, after) => {
+  const tryName = async (before, after) => {
     const n = before + name.slice(0, NAME_MAX - before.length - after.length).replace(/_+$/, '') + after;
-    if (out.some((o) => o.toLowerCase() === n.toLowerCase()) || judge(n).name !== n || !isFree(n)) return false;
+    if (out.some((o) => o.toLowerCase() === n.toLowerCase()) || judge(n).name !== n || !await isFree(n)) return false;
     out.push(n);
     return true;
   };
   const shapes = [() => tryName('', `_${number(2)}`), () => tryName('', 'Tanks'), () => tryName('Iron_', '')];
-  for (const shape of shapes) shape();
-  for (let digits = 2, i = 0; out.length < 3 && i < 60; i++) tryName('', `_${number(digits + Math.floor(i / 12))}`);
-  while (out.length < 3) { const n = callSign(isFree, random); if (!out.includes(n)) out.push(n); }
+  for (const shape of shapes) await shape();
+  for (let digits = 2, i = 0; out.length < 3 && i < 60; i++) await tryName('', `_${number(digits + Math.floor(i / 12))}`);
+  while (out.length < 3) { const n = await callSign(isFree, random); if (!out.includes(n)) out.push(n); }
   return out;
 }
 
 /** A free call sign such as "Kestrel_77", for a player who has not chosen a name yet. */
-export function callSign(isFree, random = Math.random) {
+export async function callSign(isFree, random = Math.random) {
   for (let i = 0; ; i++) {
     const name = randomProfile(random).name + (i < 20 ? '' : Math.floor(random() * 10 ** Math.min(5, 1 + Math.floor(i / 20))));
-    if (name.length <= NAME_MAX && isFree(name)) return name;
+    if (name.length <= NAME_MAX && await isFree(name)) return name;
     if (i > 500) throw new Error('no free call sign found');
   }
 }
@@ -97,5 +97,5 @@ export function personaName(random = Math.random) {
     const name = any(forms)().slice(0, NAME_MAX).replace(/_+$/, '');
     if (judge(name).name === name) return name;
   }
-  return callSign(() => true, random);
+  return cap(any(WORDS)); // hardly ever
 }

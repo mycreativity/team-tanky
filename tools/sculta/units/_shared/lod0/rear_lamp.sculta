@@ -1,0 +1,9 @@
+# One of the Bison's rear lamps for the hub model (#196), after tanks.py heavy_hull (a red box 0.05 x 0.18 x 0.1 on each
+# side of the rear plate). One part at its own origin: the rear plate under its middle, Z up, the lamp facing +X
+# (tanks.py turns it to face back). A housing with two lenses (a red tail lamp, an amber one) under a hood.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p5_steel housing and hood, p5_rearlamp and p5_lamp the lenses.
+# Shared by the Bison and the Jackal (#198).
+p5_housing = box(0.06, 0.2, 0.11, at=(0.03, 0, 0)) | bevel(all, 0.01) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_red = box(0.012, 0.08, 0.07, at=(0.062, -0.045, 0)) | mat("p5_rearlamp", color=(0.55, 0.15, 0.12), roughness=0.2)
+p5_amber = box(0.012, 0.06, 0.07, at=(0.062, 0.055, 0)) | mat("p5_lamp", color=(0.9, 0.88, 0.78), roughness=0.2)
+p5_hood = box(0.06, 0.22, 0.012, at=(0.07, 0, 0.06)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

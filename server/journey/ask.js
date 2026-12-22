@@ -37,7 +37,7 @@ export function createLimiter(now, max = 20000) {
 export function toPlayer({ stickerColour, settings, ...player }) { return player; }
 
 /**
- * answer(c, msg): carries out a parsed ask of connection `c` {id: the player's id or null, token, address} and returns the answer without
+ * answer(c, msg): carries out (async) a parsed ask of connection `c` {id: the player's id or null, token, address} and returns the answer without
  * type and id. `c.id` is set by player.create. `changed` in it (taken off by server/journey/index.js) says that the player is new to its
  * other connections. `more`: {do: (c, args, tools) => answer} for the parts after #268.
  */
@@ -48,39 +48,39 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
     c.allow ??= createLimiter(now, 100);
     return c.allow.take(what, conn) && (!address || limiter.take(`${what} ${c.address}`, address));
   };
-  const isFree = (name) => players.idByName(name) === null;
-  const taken = (name) => ({ error: 'taken', names: suggest(name, isFree, random) });
+  const isFree = async (name) => await players.idByName(name) === null;
+  const taken = async (name) => ({ error: 'taken', names: await suggest(name, isFree, random) });
   /** players.change as an answer. */
-  const change = (c, fn) => {
+  const change = async (c, fn) => {
     if (!allowed(c, 'write')) return { error: 'rate' };
-    const out = players.change(c.id, fn);
+    const out = await players.change(c.id, fn);
     return out.error ? out : { player: toPlayer(out.player), changed: out.changed };
   };
   const tools = { players, change, allowed, toPlayer };
 
   const answers = {
-    'player.get': (c) => ({ player: toPlayer(players.read(c.id)) }),
+    'player.get': async (c) => ({ player: toPlayer(await players.read(c.id)) }),
 
-    'player.create': (c, { name }) => {
-      if (c.id !== null) return { error: 'exists', player: toPlayer(players.read(c.id)) };
+    'player.create': async (c, { name }) => {
+      if (c.id !== null) return { error: 'exists', player: toPlayer(await players.read(c.id)) };
       let good = null;
       if (name !== undefined) {
         good = judge(name);
         if (good.error) return good;
-        if (!isFree(good.name)) return allowed(c, 'name') ? taken(good.name) : { error: 'rate' };
+        if (!await isFree(good.name)) return allowed(c, 'name') ? taken(good.name) : { error: 'rate' };
       }
       if (!allowed(c, 'create')) return { error: 'rate' };
-      const out = players.create({ token: c.token, name: good?.name ?? callSign(isFree, random), setup: good ? 'look' : 'name' });
+      const out = await players.create({ token: c.token, name: good?.name ?? await callSign(isFree, random), setup: good ? 'look' : 'name' });
       if (out.error === 'taken') return good ? taken(good.name) : { error: 'server' };
-      c.id = out.player?.id ?? players.idOf(c.token); // 'exists': another connection with this token was first
-      return { ...(out.error && { error: out.error }), player: toPlayer(players.read(c.id)), changed: !out.error };
+      c.id = out.player?.id ?? await players.idOf(c.token); // 'exists': another connection with this token was first
+      return { ...(out.error && { error: out.error }), player: toPlayer(await players.read(c.id)), changed: !out.error };
     },
 
-    'name.check': (c, { name }) => {
+    'name.check': async (c, { name }) => {
       if (!allowed(c, 'name')) return { error: 'rate' };
       const good = judge(name);
       if (good.error) return good;
-      const owner = players.idByName(good.name);
+      const owner = await players.idByName(good.name);
       return owner === null || owner === c.id ? { free: true } : taken(good.name);
     },
 
@@ -88,8 +88,8 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
       if (!allowed(c, 'name')) return { error: 'rate' };
       const good = judge(name);
       if (good.error) return good;
-      return change(c, (p) => {
-        const owner = players.idByName(good.name);
+      return change(c, async (p) => {
+        const owner = await players.idByName(good.name);
         if (owner !== null && owner !== p.id) return taken(good.name);
         p.name = good.name;
         if (p.setup === 'name') p.setup = 'look';
@@ -125,10 +125,10 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
   };
   const WITHOUT_PLAYER = new Set(['player.create', 'name.check']);
 
-  return (c, msg) => {
+  return async (c, msg) => {
     if (msg.error) return { error: msg.error };
     if (!Object.hasOwn(answers, msg.do)) return { error: 'unknown-ask' };
-    if (c.id === null) c.id = players.idOf(c.token); // made on another connection since this one's hello
+    if (c.id === null) c.id = await players.idOf(c.token); // made on another connection since this one's hello
     if (c.id === null && !WITHOUT_PLAYER.has(msg.do)) return { error: 'no-player' };
     return answers[msg.do](c, msg.args, tools);
   };

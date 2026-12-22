@@ -1,0 +1,20 @@
+A 16:9 reference sheet for a 3D artist: six views of one small tracked military tank hunter for a stylised real-time tank strategy game, three while driving and three deployed, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+Image 2 is the vehicle while driving: a low, smooth, wedge-shaped tracked carrier with long armoured side skirts that hide the tracks almost to the ground, lights and hatches set flush, and a long box launcher for four missiles lying flat and flush in a recess of the rear deck. Take its exact shape and paint.
+Image 3 is the same vehicle deployed: the box launcher has unfolded and swung up from the rear deck on a hydraulic arm, raised at about 35 degrees and pointing forward over the hull. Take only the unfolded launcher and arm from image 3; the hull stays exactly as in image 2.
+
+Paint: dark olive green and earth brown woodland camouflage with black-green shadows, matte, dusty tracks, plain blank unmarked armour plates. The front of the launcher box has flat, closed, blank covers over the missiles.
+
+The cells, in reading order:
+1. Driving, launcher folded flush: three-quarter view from the front left, looking down at about 35 degrees.
+2. Driving, launcher folded flush: pure side view from the left.
+3. Driving, launcher folded flush: straight from above, front to the left, showing the outline of the recess in the rear deck.
+4. Deployed, launcher raised: three-quarter view from the front left, looking down at about 35 degrees.
+5. Deployed, launcher raised: pure side view from the left, showing the hinge of the arm at the rear of the deck.
+6. Deployed, launcher raised: three-quarter view from the rear right, looking down at about 35 degrees, showing the arm and the empty recess.
+Every cell shows the same vehicle at the same scale, whole and centred, with its soft shadow on the ground.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

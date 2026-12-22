@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { loadKitModel, dropKitModel } from '../../render/props_view.js';
 import { loadTankMasks, loadTankDigits } from '../../render/tank_view.js';
 import { UNITS, modelName, maskName, DIGITS_HUB_NAME } from '../../render/model_files.js';
+import { atgmPose, HANGAR_STAND } from '../../render/atgm_pose.js';
 import { backFor } from './frames.js';
 
 export const LOD0_KEEP = 3;
@@ -38,7 +39,7 @@ function digitsOf(lod) {
 }
 
 /**
- * {kind, lod, parts: {hull, turret, gun, legs: [{geometry, at}]}, turretAt, gunAt, foot, mask, digits, back} or null.
+ * {kind, lod, parts: {hull, turret, gun, legs: [{geometry, at}]}, turretAt, gunAt, stand, foot, mask, digits, back} or null.
  * Geometry in the model's frame: x forward, y up; `foot` its lowest point.
  */
 async function build(kind, lod) {
@@ -51,6 +52,13 @@ async function build(kind, lod) {
   const turretAt = turret ? at(turret) : new THREE.Vector3();
   const gunAt = gun ? at(gun).sub(turretAt) : new THREE.Vector3();
   const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, matrix: p.matrix }));
+  let stand = null; // {yaw, tilt} of a turret that stands raised: the Viper's launcher box (#326), with its arm and radar as it holds them
+  if (kind === 'atgm' && turret) {
+    const p = atgmPose({ unfold: HANGAR_STAND.unfold });
+    turretAt.x += p.turret.dx; turretAt.y += p.turret.dy;
+    stand = { yaw: HANGAR_STAND.yaw, tilt: p.turret.z };
+    for (const name of ['arm', 'radar']) { const part = find(name); if (part) legs.push({ geometry: part.geometry, matrix: part.matrix.clone().multiply(new THREE.Matrix4().makeRotationZ(p[name].z)) }); }
+  }
   const [mask, dig] = await Promise.all([maskOf(kind, lod), digitsOf(lod)]);
   // the turning circle, gun straight ahead, and the foot
   const xz = [];
@@ -65,7 +73,7 @@ async function build(kind, lod) {
       foot = Math.min(foot, v.y);
     }
   }
-  return { kind, lod, name: model.name, hull: hull.geometry, hullMatrix: hull.matrix, turret: turret?.geometry ?? null, gun: gun?.geometry ?? null, turretAt, gunAt, legs, foot, mask, digits: dig, back: backFor(xz), xz };
+  return { kind, lod, name: model.name, hull: hull.geometry, hullMatrix: hull.matrix, turret: turret?.geometry ?? null, gun: gun?.geometry ?? null, turretAt, gunAt, stand, legs, foot, mask, digits: dig, back: backFor(xz), xz };
 }
 
 const kept = new Map(); // `${kind}/${lod}` -> Promise<model|null>

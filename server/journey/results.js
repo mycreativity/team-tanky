@@ -1,4 +1,4 @@
-// Results of battles and the people the computer plays as (#269), in the player store's file (players.js MIGRATIONS).
+// Results of battles and the people the computer plays as (#269), in the database of the player store (server/db.js).
 //
 // A result is stored with each player at the end of the battle and goes out with every welcome until the page says it was seen
 // ('result.seen'), so a closed app or a restart loses none. It is made exactly once: save() first looks whether this player has this
@@ -27,35 +27,26 @@ export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker,
  */
 export function createResults(players, { now = Date.now, reward = null, finish = null } = {}) {
   const { db } = players;
-  const sql = {
-    get: db.prepare('SELECT result, rewards FROM results WHERE player = ? AND battle = ?'),
-    add: db.prepare('INSERT INTO results (battle, player, at, vs, foe, result, rewards) VALUES (?, ?, ?, ?, ?, ?, ?)'),
-    open: db.prepare('SELECT result, rewards FROM results WHERE player = ? AND seen IS NULL ORDER BY at, battle'),
-    seen: db.prepare('UPDATE results SET seen = ? WHERE player = ? AND battle = ? AND seen IS NULL'),
-    prune: db.prepare(`DELETE FROM results WHERE player = ?1 AND seen IS NOT NULL AND battle NOT IN
-      (SELECT battle FROM results WHERE player = ?1 AND seen IS NOT NULL ORDER BY at DESC, battle LIMIT ${KEEP_SEEN})`),
-  };
-  const toResult = (row) => ({ ...JSON.parse(row.result), ...(row.rewards && { rewards: JSON.parse(row.rewards) }) });
+  const toResult = (row) => ({ ...row.result, ...(row.rewards && { rewards: row.rewards }) });
 
   return {
-    /** Stores `result` (a Result without rewards) with `player`: {result, changed: the player changed}; null when there is no such player. */
-    save({ player, side, vs, result, rates = null }) {
-      return players.transaction(() => {
-        const was = sql.get.get(player, result.id);
-        if (was) return { result: toResult(was), changed: false };
-        let rewards = null;
-        const out = players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates }) ?? null; });
-        if (out.error) return null;
-        if (rewards && finish) rewards = finish(rewards, out.was, out.player);
-        const row = { result: JSON.stringify(result), rewards: rewards && JSON.stringify(rewards) };
-        sql.add.run(result.id, player, new Date(now()).toISOString(), vs, result.foe.name, row.result, row.rewards);
-        sql.prune.run(player);
-        return { result: toResult(row), changed: out.changed };
-      });
-    },
+    /** Stores `result` (a Result without rewards) with `player`: {result, changed: the player changed, player: as it is then}; null when there is no such player. */
+    save: ({ player, side, vs, result, rates = null }) => db.transaction(async () => {
+      const [had] = await db.query('SELECT result, rewards FROM results WHERE player = $1 AND battle = $2', [player, result.id]);
+      if (had) return { result: toResult(had), changed: false };
+      let rewards = null;
+      const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates }) ?? null; });
+      if (out.error) return null;
+      if (rewards && finish) rewards = finish(rewards, out.was, out.player);
+      await db.query('INSERT INTO results (battle, player, at, vs, foe, result, rewards) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        [result.id, player, new Date(now()), vs, result.foe.name, JSON.stringify(result), rewards && JSON.stringify(rewards)]);
+      await db.query(`DELETE FROM results WHERE player = $1 AND seen IS NOT NULL AND battle NOT IN
+        (SELECT battle FROM results WHERE player = $1 AND seen IS NOT NULL ORDER BY at DESC, battle LIMIT ${KEEP_SEEN})`, [player]);
+      return { result: toResult({ result, rewards }), changed: out.changed, player: out.player };
+    }),
     /** The results this player has not seen yet, the oldest first. */
-    unseen: (player) => sql.open.all(player).map(toResult),
-    seen(player, battle) { sql.seen.run(new Date(now()).toISOString(), player, battle); },
+    unseen: async (player) => (await db.query('SELECT result, rewards FROM results WHERE player = $1 AND seen IS NULL ORDER BY at, battle', [player])).map(toResult),
+    async seen(player, battle) { await db.query('UPDATE results SET seen = $1 WHERE player = $2 AND battle = $3 AND seen IS NULL', [new Date(now()), player, battle]); },
   };
 }
 
@@ -65,19 +56,16 @@ export function createResults(players, { now = Date.now, reward = null, finish =
  */
 export const RANK_SPREAD = [[0, 40], [1, 20], [-1, 20], [2, 7], [-2, 7], [3, 3], [-3, 3]];
 
-/** pick({rank, not}): a Person for the computer, about this rank (RANK_SPREAD, always 1 to 10), with a name outside `not` (the busy ones). */
+/** pick({rank, not}) resolves to a Person for the computer, about this rank (RANK_SPREAD, always 1 to 10), with a name outside `not` (the busy ones). */
 export function createComputers(players, { random = Math.random } = {}) {
   const { db } = players;
-  const ofRank = db.prepare('SELECT name, rank, sticker, camo FROM computers WHERE rank = ?');
-  const add = db.prepare('INSERT INTO computers (name_key, name, rank, sticker, camo) VALUES (?, ?, ?, ?, ?)');
-  const update = db.prepare('UPDATE computers SET rank = ?, sticker = ?, camo = ? WHERE name_key = ?');
   const any = (list) => list[Math.floor(random() * list.length)];
   return {
-    pick({ rank, not = [] }) {
+    pick: ({ rank, not = [] }) => db.transaction(async () => {
       const top = PROGRESS.ranks.length, spread = RANK_SPREAD.filter(([d]) => rank + d >= 1 && rank + d <= top);
       let roll = random() * spread.reduce((n, [, w]) => n + w, 0), near = rank;
       for (const [d, w] of spread) if ((roll -= w) < 0) { near = rank + d; break; }
-      const known = ofRank.all(near);
+      const known = await db.query('SELECT name, rank, sticker, camo FROM computers WHERE rank = $1 ORDER BY name_key', [near]);
       const free = known.filter((p) => !not.includes(p.name));
       const open = (looks, at = near) => any(PROGRESS.ranks.filter((r) => r.id <= at).flatMap((r) => looksAtRank(looks, r.id)));
       if (free.length && known.length >= PER_RANK) {
@@ -85,14 +73,14 @@ export function createComputers(players, { random = Math.random } = {}) {
         const grows = p.rank < top && p.rank < rank + 3 && random() < GROW, looks = random() < RELOOK;
         if (grows) p.rank++;
         if (looks) { if (random() < 0.5) p.sticker = open(STICKERS, p.rank); else p.camo = open(CAMOS, p.rank); }
-        if (grows || looks) update.run(p.rank, p.sticker, p.camo, p.name.toLowerCase());
+        if (grows || looks) await db.query('UPDATE computers SET rank = $1, sticker = $2, camo = $3 WHERE name_key = $4', [p.rank, p.sticker, p.camo, p.name.toLowerCase()]);
         return p;
       }
       let name = personaName(random);
-      for (let i = 0; players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
+      for (let i = 0; await players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
       const made = { name, rank: near, sticker: open(STICKERS), camo: open(CAMOS) };
-      add.run(made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo);
+      await db.query('INSERT INTO computers (name_key, name, rank, sticker, camo) VALUES ($1, $2, $3, $4, $5)', [made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo]);
       return made;
-    },
+    }),
   };
 }

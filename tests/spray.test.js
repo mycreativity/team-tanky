@@ -46,6 +46,16 @@ test('spray starts behind the tank, at both tracks, and flies backwards', () => 
   assert.ok(left > 0 && right > 0);
 });
 
+test('a unit that backs up throws it from its nose: the sim marks `reverse` (#350), online the speed is negative', () => {
+  for (const back of [{ speed: 4, reverse: true }, { speed: -4 }]) {
+    const pool = createSprayPool();
+    emitSpray(pool, [{ id: 1, hp: 100, x: 10, z: 5, heading: 0, ...back }], 0.5, mud, track, seeded(3));
+    let n = 0;
+    for (let i = 0; i < pool.max; i++) if (pool.kind[i] >= 0) { n++; assert.ok(pool.x[i] > 11, `${pool.x[i]}`); assert.ok(pool.vx[i] > 0); }
+    assert.ok(n > 0);
+  }
+});
+
 test(`never more than ${SPRAY_MAX} particles, and they die`, () => {
   const pool = createSprayPool();
   const tanks = Array.from({ length: 10 }, (_, i) => ({ id: i, hp: 100, x: i * 10, z: 0, heading: 0, speed: 9 }));

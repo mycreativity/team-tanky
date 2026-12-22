@@ -29,14 +29,14 @@ export const RANK_COUNT = 10;
 /** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
 export const FUTURE_KINDS = []; // none now: the Mantis is the kind airdefence since #246, the Heron and the Rhino howitzer and breaker since #179/#180
 
-const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'heavy', 'howitzer', 'airdefence']; // a new player's loadout: the first four, in this order; the Rhino
+const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'laser', 'artillery', 'heavy', 'howitzer', 'airdefence']; // a new player's loadout: the first five, in this order (the Gecko since #349); the Rhino
 // (`breaker`, given at rank 5) is not in it until #249 makes it buildable (kinds.js comingSoon); it comes in after these through UNIT_KINDS
 const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])];
 
 export const TUNING = Object.freeze({
   rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
   points: { 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000 },
-  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, airdefence: 1, atgm: 1, uav: 1 }[k] ?? 0])), // the Viper (#262): for sale from rank 1 // the Kestrel (#263): for sale from rank 1
+  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, airdefence: 1, atgm: 1, uav: 1, laser: 1 }[k] ?? 0])), // the Viper (#262): for sale from rank 1 // the Kestrel (#263): for sale from rank 1
   prices: Object.fromEntries(KINDS.map((k) => [k, { howitzer: 600, heavy: 1000, airdefence: 1000, atgm: 600, uav: 600 }[k] ?? 0])), // the Viper: the Heron's price // the Kestrel: the Heron's price (both 200K)
 });
 

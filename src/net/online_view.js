@@ -122,7 +122,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   // diving in `mud`), and handed out as {x, y, z, heading, side, dive} in `drones`, reused every frame.
   const droneBuffer = createSnapshotBuffer({ pooled: false });
   const dronesOut = [], dronePool = [];
-  const asTank = (d) => ({ id: d.id, side: d.side, kind: 'drone', x: d.x, z: d.z, heading: d.heading, turret: d.heading, hp: d.y, mud: d.dive ? 1 : 0 });
+  const asTank = (d) => ({ id: d.id, side: d.side, kind: 'drone', x: d.x, z: d.z, heading: d.heading, turret: d.heading, hp: d.y, mud: d.dive });
   const pushDrones = (s, arrival) => droneBuffer.push({ t: s.t, tanks: (s.drones ?? []).map(asTank) }, arrival);
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
@@ -334,8 +334,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       }
       dronesOut.length = 0;
       if (droneBuffer.newest?.list.length || droneBuffer.size > 1) for (const d of droneBuffer.sample(now)) {
-        const o = dronePool[dronesOut.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5 };
-        o.x = d.x; o.y = d.hp; o.z = d.z; o.heading = d.heading; o.side = d.side; o.dive = d.mud;
+        const o = dronePool[dronesOut.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0 };
+        o.id = d.id; o.x = d.x; o.y = d.hp; o.z = d.z; o.heading = d.heading; o.side = d.side; o.dive = d.mud;
         dronesOut.push(o);
       }
       const view = viewOut; // one object, rewritten (every field every frame)

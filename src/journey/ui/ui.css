@@ -46,8 +46,9 @@
 @container (aspect-ratio >= 2.87) { .plate-art i { --l: 295; --r: 295; --file: url("../../../assets/ui/journey/plate-steel-l.webp"); } }
 .plate-yellow .plate-art i { --plate-fallback: var(--accent); --l: 193; --r: 194; --file: url("../../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../../assets/ui/journey/plate-yellow-face.webp"); }
 @container (aspect-ratio >= 2.6) { .plate-yellow .plate-art i { --l: 266; --r: 266; --file: url("../../../assets/ui/journey/plate-yellow-l.webp"); } }
-.plate-gunmetal { width: 88px; height: 72px; min-width: 0; }
-.plate-gunmetal .plate-art { background: url("../../../assets/ui/journey/plate-gunmetal.webp") center / 100% 100%; }
+.plate-gunmetal { width: 140px; height: 72px; min-width: 0; }
+/* nine parts (#310): the chamfered corners and their bolts keep their size at any width or height, only the plain middle stretches */
+.plate-gunmetal .plate-art { border: 26px solid transparent; border-image: url("../../../assets/ui/journey/plate-gunmetal.webp") 72 fill / 26px stretch; filter: var(--j-seat-shadow); }
 .plate-gunmetal .plate-art i { display: none; }
 .profile-plate .plate-art { transform: scaleX(-1); } /* the patch and the big dent on the side of the arrow */
 
@@ -60,11 +61,11 @@
 .plate-l .plate-face { gap: 18px; padding-top: 4px; } /* measured against J03a: the words sit 2 px lower than the plate's middle */
 .plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
 .plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
-.plate-gunmetal .plate-face { flex-direction: column; gap: 7px; padding: 3px 0 0; }
-.plate-gunmetal .j-icon { height: 16px; align-items: center; } /* the tank fills the middle of its 34 px square */
-.plate-gunmetal .j-icon svg { margin: -9px 0; }
+.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 3px; padding: 0; }
+.plate-gunmetal .plate-label { font-size: 14px; } /* the tank and the word stay inside the dark panel, clear of its rim and bolts (#319) */
+.loadout-tank { display: block; width: 85px; height: 26px; filter: var(--j-unit-shadow); }
 
-:is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon) { filter: brightness(0.78); }
+:is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon, .loadout-tank) { filter: brightness(0.78); }
 :is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled, .is-off) .plate-face { translate: 0 1.5px; }
 .plate.is-selected .plate-art { filter: drop-shadow(1.5px 0 0 var(--accent)) drop-shadow(-1.5px 0 0 var(--accent)) drop-shadow(0 1.5px 0 var(--accent)) drop-shadow(0 -1.5px 0 var(--accent)); }
 :is(.plate, .profile-plate, .icon-button):is(:disabled, .is-off) .plate-art { filter: grayscale(0.85) brightness(0.62); }
@@ -80,16 +81,25 @@
 
 /* ---- Parts and the player: one block, two plates, two straps over the gap */
 .parts-plate { height: 50px; min-width: 130px; }
+.parts-plate.is-button { width: 156px; text-align: left; } /* J03b: 156 x 52, the chevron 132 px from its left edge (#342) */
+.parts-go { position: absolute; left: 125px; top: 50%; translate: 0 -50%; display: grid; pointer-events: none; }
+.parts-plate.is-off .plate-art { filter: grayscale(0.85) brightness(0.62); }
+.parts-plate.is-off .plate-face { color: var(--j-dim); opacity: 0.85; }
+.parts-plate.is-button:is(:active):not(.is-off) .plate-art { filter: brightness(0.78); }
 .parts-plate .plate-face { justify-content: flex-start; gap: 8px; padding: 0 44px 0 12px; }
 .j-icon-nut { color: var(--accent); }
 .parts-number { font-weight: var(--weight-label); font-size: 20px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.profile-plate { width: 284px; height: 75px; text-align: left; }
-.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 0 10px 0 12px; }
+.profile-plate { width: 349px; height: 92px; text-align: left; } /* J03b (#342) */
+.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 6px 14px 18px 12px; }
+.profile-words { gap: 1px; align-self: flex-start; margin-top: 3px; } /* name, rank line, then the bar and its line (absolute below) */
+.profile-bar { position: absolute; left: 76px; bottom: 36px; width: 238px; height: 6px; box-sizing: border-box; border: 1px solid var(--j-bar-line); background: var(--j-tile-edge); border-radius: 3px; overflow: hidden; }
+.profile-bar i { display: block; height: 100%; background: var(--accent); }
+.profile-next { position: absolute; left: 76px; bottom: 20px; font-weight: 400; font-size: 12px; line-height: 1; color: var(--j-dim); white-space: nowrap; }
 .profile-face { width: 52px; height: 50px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
 .profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
 .profile-words { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 25px); line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-rank { margin-left: -2px; display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 20px); line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-rank { margin-left: -2px; display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .player-block { display: inline-flex; align-items: center; filter: none; }
 .player-block .parts-plate { height: 52px; }
 .straps { position: relative; z-index: 1; align-self: center; width: 8px; height: 40px; }
@@ -102,8 +112,14 @@
 .bay-lamp { position: absolute; right: 12px; bottom: 100%; filter: var(--j-lamp); }
 .battle-bay .plate { width: 280px; }
 
+/* ---- Loadout's steel plate (#319): as high as the hazard bay, its right edge on the bay's left one, the weld over both. */
+.loadout-bay { position: relative; isolation: isolate; display: inline-block; padding: 10px 12px 2px 14px; }
+.loadout-floor, .loadout-weld { position: absolute; top: 0; bottom: calc(var(--safe-b) * -1); pointer-events: none; }
+.loadout-floor { left: 0; right: 0; z-index: -1; background: url("../../../assets/ui/journey/part-backplate.webp") 0 0 / 166px auto no-repeat; filter: var(--j-plate-shadow); }
+.loadout-weld { right: -12px; width: 30px; background: url("../../../assets/ui/journey/part-weld.webp") 0 0 / 36px auto no-repeat; } /* 36 px with the seam in its middle, cut off where Into battle starts */
+
 /* ---- NEW */
-.j-badge { --cut: 4px; --line: 0px; position: absolute; top: -9px; right: 0; z-index: 2; padding: 4px 9px; clip-path: polygon(var(--o)); background: var(--accent); color: var(--j-ink); font-family: var(--font-body); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: none; pointer-events: none; }
+.j-badge { --cut: 4px; --line: 0px; position: absolute; top: -9px; right: 0; z-index: 2; padding: 4px 9px; clip-path: polygon(var(--o)); background: var(--accent); color: var(--j-ink); font-family: var(--font-body); font-weight: var(--weight-label); font-size: 12px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: none; pointer-events: none; }
 
 /* ---- Panels, dialog, sheet */
 .j-panel { --cut: 10px; --line: 1px; position: relative; isolation: isolate; }
@@ -127,13 +143,18 @@
 .dialog-actions .plate-yellow { min-width: 226px; }
 
 .sheet { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); }
-.sheet-box { position: absolute; inset: 0 0 0 auto; width: calc(380px + var(--safe-r)); max-width: 100%; display: flex; flex-direction: column; padding: max(3px, var(--safe-t)) calc(var(--safe-r) + 16px) var(--safe-b) 16px; border-left: 1px solid var(--j-panel-line); background: linear-gradient(var(--j-dialog-foot), var(--j-tile-foot)); animation: j-from-right var(--j-move); }
+.sheet-box { position: absolute; inset: 0 0 0 auto; width: calc(380px + var(--safe-r) + max(0px, var(--island-r) - 16px)); max-width: 100%; display: flex; flex-direction: column; padding: max(3px, var(--safe-t)) calc(var(--safe-r) + 16px) var(--safe-b) 16px; border-left: 1px solid var(--j-panel-line); background: linear-gradient(var(--j-dialog-foot), var(--j-tile-foot)); animation: j-from-right var(--j-move); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 54px; }
 .sheet-head .dialog-title { font-size: 28px; }
-.sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.sheet-body { flex: 1; min-height: 0; padding-right: max(0px, var(--island-r) - 16px); overflow: auto; overscroll-behavior: contain; }
 
 /* ---- Tabs */
 .tabs { display: flex; gap: 2px; }
+/* #347: the side panel of Your look (J05a) and the unit page (J04e, S3): the full height, 288 wide at 844 x 390 and as much wider as the camera island takes;
+   the screens add their padding and their words. --side-w is also what the buttons beside it measure from. */
+.j-safe > .j-side { position: absolute; top: 8px; right: 8px; bottom: 8px; width: var(--side-w); height: auto; display: flex; flex-direction: column; --cut: 10px; }
+.j-side .tabs { gap: 2px; }
+.j-side .tab { height: 44px; }
 .tab { --cut: 7px; --line: 1px; flex: 1; min-width: 88px; height: 44px; clip-path: polygon(var(--o)); background: var(--j-tile); font-weight: var(--weight-label); font-size: var(--text-s); letter-spacing: 0.06em; text-transform: uppercase; }
 .tab[aria-selected="true"] { background: var(--on-glass); color: var(--j-ink); }
 .tab:is(:active, .is-pressed):not(:disabled, .is-off) { filter: brightness(0.8); }
@@ -148,29 +169,32 @@
 .tile-body { --cut: 8px; --line: 1px; --line-colour: var(--j-tile-edge); position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; clip-path: polygon(var(--o)); background: var(--j-tile-foot); }
 .tile-body::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); pointer-events: none; }
 .tile-picture { display: grid; place-content: center; justify-items: center; overflow: hidden; flex: 1; min-height: 0; background: var(--j-lit); }
-.tile-picture img { width: 87px; height: 54px; object-fit: contain; filter: var(--j-unit-shadow); }
+[data-journey-ui] .tile-picture:has(img) { align-content: end; }
+[data-journey-ui] .tile-picture img { display: block; width: 80px; height: 50px; max-width: 100%; object-fit: contain; object-position: 50% 100%; filter: var(--j-unit-shadow); }
 .tile-blank { color: var(--j-tile-line); opacity: 0.6; }
 .place .tile-blank { color: var(--j-tank-off); opacity: 1; }
 .tile-words { display: grid; align-content: center; justify-items: center; height: 30px; gap: 1px; text-align: center; }
-.tile-name { font-weight: var(--weight-label); font-size: 11px; line-height: 1.05; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
-.tile-line { display: flex; align-items: center; gap: 3px; font-size: 10px; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; color: var(--j-dim); }
-.unit-tile.is-placed .tile-picture, .unit-tile.is-locked .tile-picture { background: var(--j-lit-off); }
-.unit-tile:is(.is-placed, .is-locked) .tile-picture > * { opacity: 0.45; }
-.unit-tile.is-placed .tile-name { color: var(--j-dim); }
+.tile-name { font-weight: var(--weight-label); font-size: 12px; line-height: 1.05; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.tile-line { display: flex; align-items: center; gap: 3px; font-size: 12px; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; color: var(--j-dim); }
+.unit-tile.is-locked .tile-picture { background: var(--j-lit-off); } /* a unit in a place is in full colour (#342); only a rank lock is dim */
+.unit-tile.is-locked .tile-picture > * { opacity: 0.45; }
 .unit-tile.is-placed .tile-line { color: var(--j-good); font-weight: var(--weight-label); }
 .unit-tile.is-buy .tile-picture { background: var(--j-lit-dim); }
 .unit-tile.is-buy .tile-line { color: var(--on-glass); font-weight: var(--weight-label); }
+.unit-tile.is-buy.is-short .tile-line { color: var(--j-dim); } /* a price out of reach is grey (#342) */
+.j-short { display: grid; place-items: center; width: 236px; height: 26px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--j-pill); font-weight: 700; font-size: 12px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .unit-tile.is-selected .tile-body, .place.is-selected .tile-body { --line: 3px; --line-colour: var(--accent); }
 :is(.unit-tile, .place).is-disabled { opacity: 0.5; }
 :is(.tile-main, .place, .look-tile):active:not(:disabled) .tile-body, .is-pressed .tile-body { filter: brightness(0.78); }
 .unit-tile.is-focus .tile-main { outline: 2px solid var(--on-glass); outline-offset: 2px; }
 .tile-info { position: absolute; top: -4px; left: -4px; width: 44px; height: 44px; }
-.tile-info i { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--on-glass); border-radius: var(--radius-round); corner-shape: round; background: var(--j-tile-foot); font-style: normal; font-weight: var(--weight-label); font-size: 11px; line-height: 1; }
+.tile-info i { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--on-glass); border-radius: var(--radius-round); corner-shape: round; background: var(--j-tile-foot); font-style: normal; font-weight: var(--weight-label); font-size: 12px; line-height: 1; }
 
 .place { width: 82px; height: 82px; }
 .place .tile-body { --cut: 9px; --line: 2px; --line-colour: var(--j-bay-line); }
 .place .tile-picture { background: linear-gradient(var(--j-bay-top), var(--j-bay-foot)); }
-.place .tile-picture img { width: 96px; height: 60px; margin-top: 8px; }
+.place.is-selected .tile-picture { background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
+[data-journey-ui] .place .tile-picture img { height: 56px; margin-bottom: 1px; }
 .place .tile-words { height: 17px; background: var(--j-free); }
 .place-number, .place-level { position: absolute; top: 0; display: grid; place-items: center; height: 17px; background: var(--j-bay-tag); }
 .place-number { left: 0; width: 19px; padding-left: 3px; font-weight: var(--weight-label); font-size: 12px; }
@@ -194,7 +218,7 @@
 .look-tile.is-locked img { opacity: 0.45; }
 .look-lock { position: absolute; right: 2px; bottom: 2px; filter: var(--icon-shadow-hud); }
 .look-tile:disabled { opacity: 0.5; }
-.look-tile .j-badge { top: -6px; right: -4px; padding: 3px 5px; font-size: 9px; }
+.look-tile .j-badge { top: -6px; right: -4px; padding: 3px 5px; font-size: 12px; }
 
 /* ---- Progress */
 .j-progress { height: 10px; padding: 1px; border: 1px solid var(--j-steel-line); border-radius: var(--radius-xs); background: var(--j-tile-edge); overflow: hidden; }

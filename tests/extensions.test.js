@@ -79,8 +79,8 @@ test('an extension is bought from the HQ: one of each a side, it rises by itself
 
 test('the kinds are sold at their extension, the Dragonfly at the Airbase; no building levels', () => {
   const at = (kind) => KINDS[kind].buyAt;
-  for (const k of ['light', 'buggy', 'mortar', 'artillery', 'atgm']) assert.equal(at(k), 'extWheeled', k);
-  for (const k of ['heavy', 'lynx', 'howitzer', 'breaker']) assert.equal(at(k), 'extTracked', k);
+  for (const k of ['light', 'buggy', 'mortar', 'artillery']) assert.equal(at(k), 'extWheeled', k);
+  for (const k of ['heavy', 'lynx', 'howitzer', 'breaker', 'atgm']) assert.equal(at(k), 'extTracked', k);
   assert.equal(at('dragonfly'), 'airbase');
   for (const k of Object.keys(KINDS)) assert.equal(KINDS[k].needLevel, undefined, `${k}: no needLevel`);
   assert.equal(RULES.artillery.rackVolley, undefined, 'no Rocket rack');
@@ -90,7 +90,9 @@ test('the kinds are sold at their extension, the Dragonfly at the Airbase; no bu
 test('units are built at their own extension, each with its own queue, and drive out of its door', () => {
   const m = fresh();
   assert.equal(orderBuy(m, 0, 'light').reason, 'locked', 'nothing without the extension');
-  const w = buy(m, 0, 'extWheeled'), t = buy(m, 0, 'extTracked');
+  const w = buy(m, 0, 'extWheeled');
+  assert.equal(orderBuy(m, 0, 'atgm').reason, 'locked', 'the wheeled extension makes no Viper (#327)');
+  const t = buy(m, 0, 'extTracked');
   assert.ok(orderBuy(m, 0, 'light').ok);
   assert.ok(orderBuy(m, 0, 'heavy').ok);
   assert.deepEqual(w.build.queue, ['light']);
@@ -186,20 +188,16 @@ test('the Plant and the turrets stand by the HQ: not beyond hqRadius, not ahead 
   const wing = extensionSpot(hq, 'extWheeled');
   assert.equal(canPlace(m, 0, 'gunTurret', wing.x, wing.z, hq.dir).ok, false, 'the extension\'s place is kept free');
   const r = orderBuild(m, 0, 'gunTurret', at(-30, 0).x, at(-30, 0).z, hq.dir);
-  assert.equal(r.reason === 'far' || r.reason === 'forward', false, 'behind the HQ within reach is not refused for reach');
+  assert.equal(r.reason === 'far', false, 'behind the HQ within reach is not refused for reach');
 });
 
-test('no turret forward of the HQ', () => {
+test('a turret or Plant may stand in front of the HQ, within reach (issue #309)', () => {
   const m = fresh();
   for (const side of [0, 1]) {
     const hq = hqOf(m, side), c = Math.cos(hq.heading), n = Math.sin(hq.heading);
     for (const kind of ['gunTurret', 'rocketTurret', 'plant']) {
-      for (const [u, v] of [[16, 0], [12, 20], [10, -24]]) {
-        const x = hq.x + c * u - n * v, z = hq.z + n * u + c * v;
-        assert.equal(canPlace(m, side, kind, x, z, hq.dir).reason, 'forward', `side ${side} ${kind} at u ${u} v ${v}`);
-        const r = orderBuild(m, side, kind, x, z, hq.dir);
-        assert.equal(r.ok, false, 'the server refuses it too');
-      }
+      const x = hq.x + c * 22, z = hq.z + n * 22;
+      assert.equal(canPlace(m, side, kind, x, z, hq.dir).reason === 'far', false, `side ${side} ${kind} ahead within reach`);
     }
   }
 });

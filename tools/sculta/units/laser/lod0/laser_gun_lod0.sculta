@@ -1,0 +1,12 @@
+# The Gecko's lens barrel (#349), hub: the node gun, as lod1/laser_gun.sculta: the hood with its rings and bolts, the glass in steps down to a dark core.
+_steel = (0.28, 0.29, 0.30)
+p3_barrel = cyl(0.25, 0.42, segs=28, axis="x", at=(0.62, 0, 1.36)) | mat("p3_army2", color=(0.33, 0.36, 0.27))
+p5_collar = [cyl(0.29, 0.035, segs=28, axis="x", at=(x, 0, 1.36)) for x in [0.495, 0.545]] + [cyl(0.27, 0.08, segs=28, axis="x", at=(0.52, 0, 1.36))] | mat("p5_steel", color=_steel)
+p5_rib = [cyl(0.262, 0.022, segs=28, axis="x", at=(x, 0, 1.36)) for x in [0.62, 0.67, 0.72]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p3_hood = cyl(0.285, 0.14, segs=28, axis="x", at=(0.86, 0, 1.36)) | cut(cyl(0.225, 0.2, segs=28, axis="x", at=(0.94, 0, 1.36))) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p5_lip = cyl(0.287, 0.02, segs=28, axis="x", at=(0.925, 0, 1.36)) | cut(cyl(0.245, 0.1, segs=28, axis="x", at=(0.93, 0, 1.36))) | mat("p5_steel", color=_steel)
+p5_bolts = [cyl(0.016, 0.025, segs=6, axis="x") | move(0.93, 0.2660 * cos(k * 45 + 22.5), 1.36 + 0.2660 * sin(k * 45 + 22.5)) for k in range(8)] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_seat = cyl(0.225, 0.02, segs=28, axis="x", at=(0.85, 0, 1.36)) | cut(cyl(0.19, 0.1, segs=28, axis="x", at=(0.85, 0, 1.36))) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_lens = sphere(0.2, segs=28) | scale(0.24, 1, 1) | move(0.845, 0, 1.36) | smooth(40) | mat("p5_lens", color=(0.10, 0.03, 0.03), roughness=0.1)
+# two coolant lines along the barrel to the head
+p5_lines = [tube([(0.4, s * 0.2, 1.52), (0.56, s * 0.215, 1.56), (0.74, s * 0.2, 1.55), (0.8, s * 0.185, 1.53)], r=0.018) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))

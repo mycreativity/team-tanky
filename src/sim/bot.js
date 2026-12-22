@@ -132,6 +132,7 @@ import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderDe
 import { KINDS } from './kinds.js';
 import { allows } from './loadout.js';
 import { createViperBrain, viperBuy, viperSaw, viperStep } from './bot_viper.js';
+import { createLaserBrain, laserBuy, laserCover, laserStep } from './bot_laser.js';
 import { DEFEND_FOR, THREAT_FOR, canMake, lastHit, levelOf, macroDecide } from './bot_macro.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { pickSite } from './bot_build.js';
@@ -164,7 +165,7 @@ const SLOT_R = 5.5; // metres from the muster centre to a holder's slot
 const MUSTER_AHEAD = 40; // metres from the own base towards the island centre to the muster point
 const RETREAT_AHEAD = 45; // metres from the own base towards the muster point to the retreat point
 const RETREAT_REST = 12; // seconds a pulled-back unit rests at the retreat point before it fights again, never to pull back a second time (issue #298: nothing repairs it)
-export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25 }; // health share below which a tank pulls back
+export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25, laser: 0.35 }; // health share below which a tank pulls back
 const HOLD_LEASH = 18; // metres beyond the muster radius a holder may be pulled by a fight
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
@@ -253,6 +254,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   const viper = createViperBrain(); // the Viper's hand-written rules (issue #262, bot_viper.js) until #251
+  const laser = createLaserBrain(); // the Gecko's hand-written rules (issue #349, bot_laser.js)
   let hqHurtAt = -Infinity; // match time of the last hit on its HQ
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let threatAt = -Infinity; // the last match time an enemy was seen within THREAT_R of its HQ
@@ -383,11 +385,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     wsId = ws?.id ?? null; lastWsHp = ws?.hp ?? null;
     if (now < defendUntil && Math.max(hqHurtAt, wsHurtAt) === now) defendUntil = now + DEFEND_FOR; // a defence goes on while the base is being hit
 
-    for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (toured.has(t.id)) scoutStep(match, t, seenNow, now); }
-    beetleStep(match, mine, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
-    beetleStep(match, mine, seenNow, now, true, HERON); // issue #179: the Heron the same way, with its own numbers
+    const ducking = laserCover(laser, match, { side, mine, seenNow, usable, orders, max: MAX_ORDERS, notice: level.notice, rng }); // issue #349: out of a hot beam, before anything else
+    const free = ducking.size ? mine.filter((t) => !ducking.has(t.id)) : mine;
+    for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (!ducking.has(t.id) && toured.has(t.id)) scoutStep(match, t, seenNow, now); }
+    beetleStep(match, free, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
+    beetleStep(match, free, seenNow, now, true, HERON); // issue #179: the Heron the same way, with its own numbers
 
-    const used = new Set(); // tanks with an order this think
+    const used = new Set(ducking); // tanks with an order this think
     const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
 
     // 1. Retreat: a badly damaged tank pulls back (while others still fight).
@@ -411,7 +415,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
     }
 
-    const built = baseStep(match, known, now) ?? viperBuy(viper, match, side, match.money[side] - reserve) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
+    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
     kestrelStep(kestrel, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max: MAX_ORDERS }); // issue #263: the Kestrel's place and drones
@@ -434,6 +438,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     }
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); }
     heronHunt(match, { mine, seenNow, used }); // issue #179: fast units go for an enemy Heron that showed itself // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
+
+    laserStep(match, { geo, fighting, seenNow, used, usable, orders, max: MAX_ORDERS }); // issue #349: the Geckos after light units, away from Bisons
 
     // 2. Focus fire on the weakest enemy in range.
     const inRange = (t, e) => Math.hypot(e.x - t.x, e.z - t.z) <= effectiveRange(match, t, e);
@@ -566,8 +572,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
         if (sendHome(match, t, m, goalOk ? 'again' : 'goal')) used.add(t.id);
       }
     }
-    beetleStep(match, mine, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
-    beetleStep(match, mine, seenNow, now, false, HERON); // issue #179
+    beetleStep(match, free, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
+    beetleStep(match, free, seenNow, now, false, HERON); // issue #179
     return orders.splice(0, MAX_ORDERS);
   }
 

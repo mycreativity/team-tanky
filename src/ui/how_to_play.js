@@ -10,7 +10,7 @@
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U, structureName } from './names.js';
 import { icon } from './icons.js';
-import { UNITS, buyPicture } from '../render/model_files.js';
+import { unitPicture } from './unit_pictures.js';
 import { ROLE, counterText } from './help.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { createTabs } from './sheet_tabs.js';
@@ -25,7 +25,7 @@ const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="$
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from the wheeled extension; park it behind your front and deploy it: it fires by itself at what you see from ${RULES.artillery.minRange} to ${RULES.artillery.range} m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${U.atgm}: a missile tank hunter; stop it where Bisons come and it sets up and hides by itself, then fires at Bisons first; Hares and Jackals beat it. ${U.airdefence}: air defence from the wheeled extension; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${U.uav}: a drone truck from the wheeled extension; let it stand behind your front and its rack opens; tap Drone, then the ground to watch it or an enemy you see to strike it. A Mantis or a Hare shoots drones down. ${U.howitzer}: a howitzer from the tracked extension that lobs shells ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m over cover at what your units see; keep a Hare in front and keep enemies away from it. ${U.breaker}: a slow heavy breaker from the tracked extension that wrecks buildings and turrets, shoves other units aside and cannot hit aircraft.`;
+export const ROLES = `${U.heavy}: long range, holds ground, beats Lynxes and Hares; Jackals up close beat it. ${U.light}: fast, cracks armour up close; a pack of Hares beats it. ${U.artillery}: rocket artillery from the wheeled extension; park it behind your front and deploy it: it fires by itself at what you see from ${RULES.artillery.minRange} to ${RULES.artillery.range} m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range that shreds Hares and Beetles and out-ranges a Badger turret; it loses to Bisons and Jackals. ${U.laser}: a small laser vehicle whose beam burns harder the longer it stays on one light unit, then has to cool; Jackals and Bisons beat it. ${U.atgm}: a missile tank hunter; stop it where Bisons come and it sets up and hides by itself, then fires at Bisons first, but not at anything nearer than ${RULES.atgm.minRange} m, and a fast Hare dodges its missile; Hares and Jackals beat it. ${U.airdefence}: air defence from the wheeled extension; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${U.uav}: a drone truck from the wheeled extension; let it stand behind your front and its rack opens; tap Drone, then the ground to watch it or an enemy you see to strike it. A Mantis or a Hare shoots drones down. ${U.howitzer}: a howitzer from the tracked extension that lobs shells ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m over cover at what your units see; keep a Hare in front and keep enemies away from it. ${U.breaker}: a slow heavy breaker from the tracked extension that wrecks buildings and turrets, shoves other units aside and cannot hit aircraft.`;
 
 /** The goal line under the title. */
 export const GOAL = 'Your HQ stands from the start. Destroy the enemy HQ to win; lose yours and you lose: it is never rebuilt. If 10 minutes run out first, the side whose HQ took more damage loses.';
@@ -84,7 +84,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Who makes what',
-    text: `Buy the wheeled extension from the HQ menu for wheeled units: Hare, Jackal, Beetle, Viper and the Scorpion; the tracked extension for tracked ones: Lynx, Bison, Heron and Rhino. Turrets and Plants are placed near the HQ from the same menu. Tap an extension to buy units.`,
+    text: `Buy the wheeled extension from the HQ menu for wheeled units: Hare, Jackal, Beetle and the Scorpion; the tracked extension for tracked ones: Lynx, Viper, Bison, Heron and Rhino. Turrets and Plants are placed near the HQ from the same menu. Tap an extension to buy units.`,
     art: svg(`${BASE_ART(24, 40, 'htp-you')}${BASE_ART(60, 40, 'htp-you')}${BASE_ART(96, 40, 'htp-you')}`),
   },
   {
@@ -100,12 +100,12 @@ export const HOW_TO_PLAY = [
   // Outside the battle: the player journey (#266, #283). No numbers here: ranks, prices and rewards are tuned on the server (/admin, Progress).
   {
     title: 'Your hangar',
-    text: 'Between battles you stand in your hangar. Loadout picks up to six kinds of units for the battle, in any mix of light, medium and heavy. Change look puts your sticker and camo on every unit. Into battle finds you an opponent.',
+    text: 'Between battles you stand in your hangar. Loadout picks up to six kinds of units for the battle, in any mix of light, medium and heavy. Change look puts your insignia and camo on every unit. Into battle finds you an opponent.',
     art: svg(`${TANK('htp-you', 30, 44)}${TANK('htp-you', 60, 44)}${TANK('htp-you', 90, 44)}<path class="htp-route" d="M14 22H106"/>`),
   },
   {
     title: 'Ranks and parts',
-    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. A new rank gives units, stickers or camos; parts buy units in the hangar, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
+    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. A new rank gives units, insignia or camos; parts buy units in the hangar, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
     art: svg(`<path class="htp-hp" d="M14 48H106"/><path class="htp-hp htp-hp-left" d="M14 48H72"/>${TANK('htp-you', 60, 26)}`),
   },
 ];
@@ -167,7 +167,8 @@ export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) {
     const pic = document.createElement('div');
     pic.className = 'htp-picture';
     const img = document.createElement('img');
-    img.src = `./${buyPicture(UNITS, t.kind)}`;
+    img.src = unitPicture(t.kind);
+    img.dataset.unit = t.kind;
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';

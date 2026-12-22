@@ -31,7 +31,6 @@ export const REASONS = {
   edge: 'Too close to the map edge',
   start: 'Too close to the enemy start',
   far: 'Too far from your HQ', // issue #295: RULES.build.hqRadius
-  forward: 'Not ahead of your HQ', // issue #295: no part ahead of the HQ's front edge
   water: 'Too wet to build on',
   steep: 'Too steep',
   blocked: 'Rocks or trees in the way',

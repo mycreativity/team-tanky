@@ -44,7 +44,7 @@ test('the buggy drives in standing water at min(dry, cap x waterFactor) x speedF
     let slowest = Infinity;
     for (let i = 0; i < 30 * 100 && tank.path; i++) {
       stepDrive(nav, tank, RULES[kind].speedFactor, [], tracks);
-      if (Math.abs(tank.x - POND.x) < 9) slowest = Math.min(slowest, tank.speed); // braked down to the water's speed by then
+      if (Math.abs(tank.x - POND.x) < 8) slowest = Math.min(slowest, tank.speed); // braked down to the water's speed by then, not yet climbing the far bank
     }
     return slowest;
   };

@@ -1,6 +1,6 @@
 // Issue #169 (part of #159): experience ranks. A unit counts the value it destroyed (last hit; splash and Scorpion rockets too),
 // reaches rank 1 / 2 / 3 at RULES.rank.at x its own price, and per rank hits RULES.rank.hit times as often and reloads RULES.rank.reload
-// times as long. Defaults 1 and 1: ranks change no fight yet (#170 sets the values).
+// times as long. #170 set hit 1.1 and reload 0.92, and the HQ counts rank.hqValue 300K (it was 1M: an HQ kill gave rank 3 at once).
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,8 +38,8 @@ function withRank(fields, f) {
   try { f(); } finally { Object.assign(RULES.rank, old); }
 }
 
-test('defaults: ranks at 1x, 2x and 4x the own price; hit and reload factors 1 (no balance change until #170)', () => {
-  assert.deepEqual(RULES.rank, { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 1000000, hit: 1, reload: 1 });
+test('the values of #170: ranks at 1x, 2x and 4x the own price; hit x 1.1 and reload x 0.92 per rank; the HQ counts 300K', () => {
+  assert.deepEqual(RULES.rank, { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 300000, hit: 1.1, reload: 0.92 });
   const p = RULES.cost.light;
   assert.deepEqual([0, p - 1, p, 2 * p - 1, 2 * p, 4 * p - 1, 4 * p, 100 * p].map((v) => rankFor('light', v)), [0, 0, 1, 1, 2, 2, 3, 3]);
   assert.equal(rankFor('heavy', RULES.cost.light * 2), 0, 'thresholds are times the unit\'s own price');
@@ -124,9 +124,10 @@ test('no credit for a turret, the HQ launcher, a dead shooter or a friendly kill
   assert.equal(own.killValue, RULES.structure.gunTurret.cost, 'a shooter dead before this step (gone from the list) gets nothing');
   m.tanks.push(own);
   creditKill(m, foe.id, { id: STRUCTURE_ID, side: 0, kind: 'hq' });
-  assert.equal(foe.rank, 3, 'the HQ at rank.hqValue');
+  assert.equal(foe.killValue, RULES.rank.hqValue, 'the HQ at rank.hqValue');
+  assert.equal(foe.rank, 1, 'a Bison that downs an HQ (300K, #170) reaches rank 1, not rank 3 at once');
   const ev = drainEvents(m).filter((e) => e.type === 'rank');
-  assert.deepEqual(ev.map((e) => [e.id, e.rank]), [[own.id, 1], [foe.id, 3]]);
+  assert.deepEqual(ev.map((e) => [e.id, e.rank]), [[own.id, 1], [foe.id, 1]]);
   assert.ok(eventVisibleTo(m, 0, ev[0]) && !eventVisibleTo(m, 1, ev[0]), 'a rank-up is news for its own side only');
 });
 
@@ -134,6 +135,7 @@ test('bonuses: hit chance x hit^rank and reload x reload^rank; rank 0 and turret
   const { m, add } = setup();
   const t = add(0, 'light', 200), o = add(1, 'light', 220);
   const base = hitChance(m, t, o), turret = { id: STRUCTURE_ID, side: 1, kind: 'gunTurret', x: o.x, z: o.z, speed: 0 }, tBase = hitChance(m, turret, t, 45);
+  t.rank = 0;
   withRank({ hit: 1.1, reload: 0.92 }, () => {
     assert.equal(hitChance(m, t, o), base, 'rank 0');
     t.rank = 2;
@@ -148,23 +150,23 @@ test('bonuses: hit chance x hit^rank and reload x reload^rank; rank 0 and turret
     return a.reload;
   };
   const r0 = reloadAt(0);
-  assert.equal(reloadAt(3), r0, 'default factor 1: a rank changes nothing');
+  withRank({ reload: 1 }, () => assert.equal(reloadAt(3), reloadAt(0), 'factor 1: a rank changes nothing'));
   withRank({ reload: 0.92 }, () => assert.ok(Math.abs(reloadAt(3) - r0 * 0.92 ** 3) < 1e-12));
 });
 
 test('rank leaves work in a published rules diff, within their limits', () => {
   const defaults = JSON.parse(JSON.stringify(RULES)), rules = JSON.parse(JSON.stringify(RULES));
-  const diff = { rank: { at: { 1: 1.5, 3: 6 }, hit: 1.1, reload: 0.92 } };
+  const diff = { rank: { at: { 1: 1.5, 3: 6 }, hit: 1.2, reload: 0.9 } };
   assert.deepEqual(validateDiff(diff, defaults), { diff });
   assert.equal(applyDiff(rules, defaults, diff), 4);
-  assert.deepEqual(rules.rank, { at: { 1: 1.5, 2: 2, 3: 6 }, hqValue: 1000000, hit: 1.1, reload: 0.92 });
+  assert.deepEqual(rules.rank, { at: { 1: 1.5, 2: 2, 3: 6 }, hqValue: 300000, hit: 1.2, reload: 0.9 });
   for (const bad of [{ hit: 0 }, { hit: 5 }, { reload: 0 }, { at: { 2: 0 } }]) assert.ok(validateDiff({ rank: bad }, defaults).error, JSON.stringify(bad));
   // Applied to the live RULES, the hit chance follows it.
   const { m, add } = setup();
   const t = add(0, 'light', 200), o = add(1, 'light', 220);
   t.rank = 1;
   const before = hitChance(m, t, o);
-  withRank({}, () => { applyDiff(RULES, defaults, { rank: { hit: 1.1 } }); assert.ok(hitChance(m, t, o) > before); });
+  withRank({}, () => { applyDiff(RULES, defaults, { rank: { hit: 1.2 } }); assert.ok(hitChance(m, t, o) > before); });
 });
 
 test('the rank goes on the wire for own and seen enemy units only', () => {

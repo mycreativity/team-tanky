@@ -5,11 +5,13 @@
 // In the address, for tests: &screen=J03a a made-up state (debug/states.js), without a server; &insets=T,R,B,L the unsafe edges in px;
 // &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.tankyJourney.
 
+import { screen as trackScreen, trackBattles } from '../platform/analytics.js';
 import { createStore, followLink } from './store.js';
 import { followRules } from './rules.js';
 import { createLink } from './link.js';
 import { createTrip } from './trip.js';
 import { playHorn } from './horn.js';
+import { setUnitPicture } from '../ui/unit_pictures.js';
 import { createLostConnection } from '../ui/lost_connection.js';
 import { warmSteel, JOURNEY_IMAGES } from '../ui/steel.js';
 import { rankInfo } from './data/ranks.js';
@@ -33,7 +35,7 @@ import { pageQuality } from '../render/preset_choice.js';
 import { getSetting, onSettingChange } from '../ui/settings.js';
 import { createAndroidGuide } from '../ui/android_guide.js';
 import { progress } from '../level/loading.js';
-import { isKind } from '../sim/kinds.js';
+import { isKind, UNIT_KINDS } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
 import { gameSocketUrl, isApp } from '../platform/app.js';
@@ -183,6 +185,7 @@ async function boot() {
     store.on((s) => s.conn, (conn) => { if (conn === 'online') opening.step('server'); });
     if (store.get().conn === 'online') opening.step('server');
   }
+  let lastRoute; // #332: the last screen sent
   const router = createRouter({
     history, onPop: (fn) => addEventListener('popstate', (e) => fn(e.state)), view: createView({ root, store, stage }),
     async load(route) {
@@ -194,7 +197,8 @@ async function boot() {
     context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
 
@@ -208,6 +212,14 @@ async function boot() {
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
+  let stopCards = () => {};
+  const drawCards = () => { // every unit's picture in the look the player wears (#322), the loadout's first: a battle may start soon
+    const { player } = store.get();
+    stopCards();
+    if (player) stopCards = stage.cards([...new Set([...player.loadout.filter(Boolean), ...UNIT_KINDS])], { sticker: player.sticker, camo: player.camo }, setUnitPicture);
+  };
+  store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
+  drawCards();
   if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done() }); // J09's Continue: the battle goes now, not after the trip's 3 s
   if (window.tankyJourney) window.tankyJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)

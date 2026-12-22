@@ -129,6 +129,17 @@ export function camoTones(env, sides = SIDES, lean = CAMO_LEAN, floor = CONTRAST
   });
 }
 
+/** How much lighter the Viper's launcher box is than its camo (OKLab lightness); darker instead on a camo lighter than `turn`. */
+export const LID_LIFT = { light: 0.14, turn: 0.75 };
+
+/** The Viper's launcher box (#326), '#rrggbb': one plain colour out of the camo `tones`, their area-weighted mix, lighter or darker, so it stands out at 200 m. */
+export function lidTone(tones) {
+  const mix = [0, 0, 0];
+  tones.forEach((hex, k) => linearOf(hex).forEach((v, c) => { mix[c] += AREA[k] * v; }));
+  const [L, a, b] = oklab(mix);
+  return hexOf(linearFromOklab([L + (L > LID_LIFT.turn ? -LID_LIFT.light : LID_LIFT.light), a, b]));
+}
+
 /** camoTones of the level's own ground (groundTones with `colours`); the schemes as they are without a level or ground. */
 export function levelCamoTones(level, colours, sides = SIDES) {
   return camoTones(groundTones(level, colours), sides);

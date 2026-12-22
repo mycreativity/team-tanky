@@ -1,0 +1,45 @@
+# The Gecko's hull (id laser, #349), hub: the node hull, in the vehicle's frame as lod1/laser_hull.sculta, whose body and outline it keeps. With what the
+# turntable shows on it: skirt panels, the engine lid, the sensor's cameras, lamps in clusters, the grille, the tow rings, the rear door. The running gear: laser.py.
+_army = (0.27, 0.33, 0.23)
+_army2 = (0.33, 0.36, 0.27)
+_steel = (0.28, 0.29, 0.30)
+_steel2 = (0.20, 0.21, 0.22)
+_dark = (0.10, 0.11, 0.11)
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def on_nose(m, x, y) = m | rot(0, 20.7, 0) | move(x, y, 0.94 - (x - 0.95) * 0.3778)
+_full = [(-1.74, 0.42), (-1.84, 0.86), (-1.74, 0.94), (0.95, 0.94), (1.85, 0.6), (1.62, 0.36), (-1.6, 0.34)]
+p0_body = slab_y(_full, -0.7, 0.7) | mat("p0_army", color=_army)
+p0_guards = [slab_y([(-1.86, 0.84), (-1.8, 0.9), (1.3, 0.9), (1.84, 0.7), (1.82, 0.66), (1.28, 0.84)], s * 0.89 - 0.21, s * 0.89 + 0.21) for s in [1, -1]] | mat("p0_deck", color=(0.30, 0.35, 0.25))
+# ---- the skirts: four plates a side with a gap between them, a rubber lip under them ----
+_panels = [[(-1.72, 0.56), (-1.07, 0.56), (-1.07, 0.88), (-1.8, 0.88)], [(-1.04, 0.56), (0.34, 0.56), (0.34, 0.88), (-1.04, 0.88)], [(0.37, 0.56), (0.94, 0.56), (0.94, 0.88), (0.37, 0.88)], [(0.97, 0.56), (1.42, 0.56), (1.6, 0.74), (1.26, 0.88), (0.97, 0.88)]]
+p0_skirt_l = [slab_y(p, 1.065, 1.105) for p in _panels] | mat("p0_army", color=_army)
+p0_skirt_r = [slab_y(p, -1.105, -1.065) for p in _panels] | mat("p0_army", color=_army)
+p5_lips = [box(3.0, 0.02, 0.07, at=(-0.18, s * 1.082, 0.545)) for s in [1, -1]] | mat("p5_dark", color=_dark)
+p5_hinges = [cyl(0.016, 0.12, segs=8, axis="x", at=(x, s * 1.1, 0.893)) for (x, s) in [(-1.4, 1), (-0.7, 1), (0.05, 1), (0.65, 1), (1.12, 1), (-1.4, -1), (-0.7, -1), (0.05, -1), (0.65, -1), (1.12, -1)]] | mat("p5_steel", color=_steel)
+# ---- the front deck: the engine lid with hinges and grips, the sensor block with two cameras, lamps, tow rings ----
+p0_lid = on_nose(box(0.52, 0.78, 0.022) | bevel(top_rim, 0.008), 1.33, 0.2) | mat("p0_army", color=_army)
+p5_lid_hinges = [on_nose(cyl(0.018, 0.12, segs=8, axis="y") | move(-0.27, 0, 0.012), 1.33, y) for y in [-0.05, 0.45]] | mat("p5_steel", color=_steel)
+p5_lid_grips = [on_nose(box(0.025, 0.11, 0.03) | move(0.235, 0, 0.02), 1.33, y) for y in [-0.06, 0.46]] | mat("p5_steel", color=_steel)
+p0_sensor = on_nose(box(0.3, 0.26, 0.14) | bevel(top_rim, 0.025), 1.32, -0.42) | mat("p0_army2", color=_army2)
+p5_bezel = on_nose(box(0.03, 0.21, 0.1) | bevel(all, 0.008), 1.475, -0.42) | mat("p5_steel2", color=_steel2)
+p5_eyes = [on_nose(cyl(r, 0.03, segs=14, axis="x") | move(0.012, dy, 0), 1.48, -0.42) for (r, dy) in [(0.036, -0.045), (0.022, 0.055)]] | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p0_eyelid = on_nose(box(0.08, 0.24, 0.012) | move(0.03, 0, 0.066), 1.47, -0.42) | mat("p0_army2", color=_army2)
+p5_lamp_beds = [on_nose(box(0.16, 0.25, 0.05) | bevel(top_rim, 0.012), 1.68, y) for y in [0.52, -0.52]] | mat("p5_steel2", color=_steel2)
+p5_lamps = [on_nose(cyl(0.042, 0.07, segs=12) | move(0, dy, 0), 1.68, y) for (y, dy) in [(0.52, -0.06), (0.52, 0.055), (-0.52, -0.06), (-0.52, 0.055)]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+p5_lugs = [box(0.13, 0.022, 0.12, at=(x, y + d, z)) for (x, y, z, d) in [(1.76, 0.34, 0.5, -0.035), (1.76, 0.34, 0.5, 0.035), (1.76, -0.34, 0.5, -0.035), (1.76, -0.34, 0.5, 0.035), (-1.8, 0.5, 0.52, -0.035), (-1.8, 0.5, 0.52, 0.035), (-1.8, -0.5, 0.52, -0.035), (-1.8, -0.5, 0.52, 0.035)]] | mat("p5_steel", color=_steel)
+p5_rings = [torus(0.04, 0.012, segs=12, rings=5) | rot(90, 0, 0) | move(x, y, z) for (x, y, z) in [(1.83, 0.34, 0.48), (1.83, -0.34, 0.48), (-1.87, 0.5, 0.5), (-1.87, -0.5, 0.5)]] | smooth(40) | mat("p5_steel", color=_steel)
+# ---- the rear deck: the generator's grille in its frame, louvres; two exhausts with a hollow end; tail lamps; a service door ----
+p5_grille = box(0.62, 1.0, 0.03, at=(-1.34, 0, 0.945)) | mat("p5_dark", color=_dark)
+p5_grille_frame = [box(0.03, 1.04, 0.055, at=(x, 0, 0.955)) for x in [-1.655, -1.025]] + [box(0.6, 0.03, 0.055, at=(-1.34, y, 0.955)) for y in [0.505, -0.505, 0]] | mat("p5_steel", color=_steel)
+p5_slats = [box(0.045, 0.48, 0.01) | rot(0, 32, 0) | move(-1.6 + 0.058 * i, s * 0.25, 0.97) for (i, s) in [(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1), (0, -1), (1, -1), (2, -1), (3, -1), (4, -1), (5, -1), (6, -1), (7, -1), (8, -1), (9, -1)]] | mat("p5_steel2", color=_steel2)
+p5_exhaust = [cyl(0.07, 0.26, segs=14, axis="x", at=(-1.86, y, 0.78)) | cut(cyl(0.052, 0.16, segs=14, axis="x", at=(-1.97, y, 0.78))) for y in [0.3, -0.3]] | mat("p5_dark", color=_dark)
+p5_exhaust_rings = [cyl(0.085, 0.03, segs=14, axis="x", at=(-1.87, y, 0.78)) for y in [0.3, -0.3]] | mat("p5_steel", color=_steel)
+def rear(p, y, z) = p | rot(0, 12.8, 0) | move(-1.74 - (z - 0.42) * 0.2273, y, z)
+p0_door = rear(box(0.03, 0.34, 0.32) | bevel(all, 0.008), 0, 0.64) | mat("p0_army", color=_army)
+p5_door_fit = [rear(cyl(0.016, 0.07, segs=8), 0.18, z) for z in [0.54, 0.74]] + [rear(box(0.03, 0.025, 0.1) | move(-0.02, 0, 0), -0.12, 0.64)] | mat("p5_steel", color=_steel)
+p5_tail_beds = box(0.05, 0.2, 0.1, at=[(-1.84, 0.6, 0.8), (-1.84, -0.6, 0.8)]) | mat("p5_steel2", color=_steel2)
+p5_tail = box(0.05, 0.07, 0.065, at=[(-1.856, 0.645, 0.8), (-1.856, 0.555, 0.8), (-1.856, -0.645, 0.8), (-1.856, -0.555, 0.8)]) | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+# ---- stowage on the shelves, a strap and a latch on each box; two whip aerials' feet ----
+p4_boxes = [box(0.5, 0.26, 0.16, at=(0.92, s * 0.88, 0.96)) | bevel(top_rim, 0.03) for s in [1, -1]] | mat("p4_fit", color=(0.35, 0.33, 0.24))
+p5_straps = [box(0.035, 0.27, 0.166, at=(x, s * 0.88, 0.962)) for (x, s) in [(0.77, 1), (1.07, 1), (0.77, -1), (1.07, -1)]] | mat("p5_dark", color=_dark)
+p5_latches = [box(0.05, 0.02, 0.05, at=(0.92, s * 1.015, 0.98)) for s in [1, -1]] | mat("p5_steel", color=_steel)

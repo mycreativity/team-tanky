@@ -59,7 +59,7 @@ function fromEvents(events, sideOf) {
   const s = createStats();
   for (const e of events) {
     if (e.type === 'shot') s[sideOf.get(e.id)].shots++;
-    else if (e.type === 'hit') s[1 - sideOf.get(e.id)].hits++;
+    else if (e.type === 'hit' && !e.splash) s[1 - sideOf.get(e.id)].hits++; // a splash hit is no shell's own target (stats.js; the cannons splash since #170)
     else if (e.type === 'destroyed') { s[e.side].lost++; s[1 - e.side].destroyed++; }
   }
   return s;
@@ -67,7 +67,7 @@ function fromEvents(events, sideOf) {
 
 test('a new match starts with zero statistics for both sides', () => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel' });
-  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, spent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 }, lostBy: { light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, extensionAt: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 };
+  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, spent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0 }, lostBy: { light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, extensionAt: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 };
   assert.deepEqual(m.stats, [zero, zero]);
   assert.deepEqual(createStats(), [zero, zero]);
 });

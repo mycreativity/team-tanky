@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createJourney } from '../server/journey/index.js';
-import { openPlayers } from '../server/journey/players.js';
+import { createPlayers } from '../server/journey/players.js';
+import { testDb } from './helpers/db.js';
 import { COUNTDOWN_MS } from '../server/journey/manager.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { createBot } from '../src/sim/bot.js';
@@ -28,7 +29,7 @@ const nav = buildNavGrid(level);
 const tokenOf = (name) => `secret_token_of_${name.toLowerCase()}_`.padEnd(24, 'x');
 const last = (c, type) => c.got.findLast((m) => m.type === type);
 
-test('the look data: three tones per camo, two cells per sticker in an atlas that holds them all', () => {
+test('the look data: three tones per camo, two cells per sticker in an atlas that holds them all', async () => {
   for (const c of CAMOS) {
     assert.equal(c.tones.length, 3, c.id);
     for (const t of c.tones) assert.match(t, /^#[0-9a-f]{6}$/, c.id);
@@ -37,15 +38,15 @@ test('the look data: three tones per camo, two cells per sticker in an atlas tha
   const all = cells.flatMap((c) => [c.colour, c.mono]);
   assert.equal(new Set(all).size, 2 * STICKERS.length, 'every cell is one sticker\'s');
   assert.ok(Math.max(...all) < STICKER_GRID[0] * STICKER_GRID[1]);
-  for (const s of STICKERS) assert.ok(fs.existsSync(new URL(`../art/brand-v2/img/sticker-cut-${fileNumber(s)}.png`, import.meta.url)) || !fs.existsSync(new URL('../art/brand-v2/img', import.meta.url)), s.id);
+  for (const s of STICKERS) for (const kind of ['patch', 'stencil']) assert.ok(fs.existsSync(new URL(`../art/insignia/img/${kind}-${fileNumber(s)}.png`, import.meta.url)) || !fs.existsSync(new URL('../art/insignia/img', import.meta.url)), s.id); // #330
   assert.equal(stickerCells('no such sticker'), null);
   assert.deepEqual(knownLook({ sticker: 'no such', camo: 'plaid' }), { sticker: STICKERS[0].id, camo: CAMOS[0].id });
 });
 
-test('the clash rule: only the same camo or a near twin clashes; the camo shown instead is clearly different, the player\'s own first', () => {
+test('the clash rule: only the same camo or a near twin clashes; the camo shown instead is clearly different, the player\'s own first', async () => {
   const pairs = [];
   for (let i = 0; i < CAMOS.length; i++) for (let j = i + 1; j < CAMOS.length; j++) if (camoDistance(CAMOS[i].id, CAMOS[j].id) < CLASH) pairs.push(`${CAMOS[i].id}/${CAMOS[j].id}`);
-  assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the 66 pairs clash, not half: ${pairs}`);
+  assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the ${CAMOS.length * (CAMOS.length - 1) / 2} pairs clash, not half: ${pairs}`);
   for (const a of CAMOS) for (const b of CAMOS) {
     const [one, two] = battleLooks([{ sticker: 'wolf', camo: a.id }, { sticker: 'wolf', camo: b.id }]);
     assert.deepEqual(one, { sticker: 'wolf', camo: a.id }, 'side 0 keeps its own');
@@ -64,7 +65,7 @@ test('the clash rule: only the same camo or a near twin clashes; the camo shown 
   assert.notEqual(x.camo, y.camo);
 });
 
-test('the second cue: a changed side\'s side plates show the side\'s own one-colour emblem; the colour sticker stays', () => {
+test('the second cue: a changed side\'s side plates show the side\'s own one-colour emblem; the colour sticker stays', async () => {
   const plain = lookFor({ sticker: 'wolf', camo: 'desert' }, 1), marked = lookFor({ sticker: 'wolf', camo: 'desert', mark: true }, 1);
   assert.equal(marked.colour, plain.colour);
   assert.equal(plain.mono, stickerCells('wolf').mono);
@@ -84,30 +85,29 @@ test('looks are reset between battles: a battle without looks after one with the
 });
 
 async function setup(t) {
-  const env = { t: 0, players: await openPlayers(':memory:') };
-  t.after(() => env.players.close());
+  const env = { t: 0, players: createPlayers(await testDb(t)) };
   env.journey = createJourney({
     players: env.players, now: () => env.t, random: mulberry32(5),
     send: (c, m) => { c.got.push(JSON.parse(JSON.stringify(m))); return true; },
     battles: { createMatch: (lvl, opts = {}) => hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1, ...opts }), createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', cap: 20 },
   });
   env.m = env.journey.battles;
-  env.say = (c, m) => env.journey.take(c, JSON.stringify(m), '1.2.3.4');
+  env.say = async (c, m) => { env.journey.take(c, JSON.stringify(m), '1.2.3.4'); await env.journey.settled(); };
   let id = 0;
-  env.ask = (c, what, args = {}) => { env.say(c, { type: 'ask', id: ++id, do: what, ...args }); return c.got.find((m) => m.type === 'answer' && m.id === id); };
-  env.join = (name, resume) => {
+  env.ask = async (c, what, args = {}) => { await env.say(c, { type: 'ask', id: ++id, do: what, ...args }); return c.got.find((m) => m.type === 'answer' && m.id === id); };
+  env.join = async (name, resume) => {
     const c = { got: [], name };
-    env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name), ...(resume && { resume }) });
-    if (!c.got[0].player) env.ask(c, 'player.create', { name });
-    c.id = env.players.idOf(tokenOf(name));
+    await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name), ...(resume && { resume }) });
+    if (!c.got[0].player) await env.ask(c, 'player.create', { name });
+    c.id = await env.players.idOf(tokenOf(name));
     return c;
   };
-  env.pass = (seconds) => { const end = env.t + seconds; while (env.t < end - 1e-9) { const fast = env.m.state === 'playing'; env.t += fast ? SIM_DT : Math.min(0.25, end - env.t); if (fast) env.m.step(); env.m.tick(); } };
-  env.fight = (a, b) => {
-    for (const c of [a, b]) env.ask(c, 'search.start', { vs: 'any' });
+  env.pass = async (seconds) => { const end = env.t + seconds; while (env.t < end - 1e-9) { const fast = env.m.state === 'playing'; env.t += fast ? SIM_DT : Math.min(0.25, end - env.t); if (fast) env.m.step(); env.m.tick(); if (env.m.busy) await env.journey.settled(); } };
+  env.fight = async (a, b) => {
+    for (const c of [a, b]) await env.ask(c, 'search.start', { vs: 'any' });
     const { battle } = last(a, 'found');
-    for (const c of [a, b]) env.ask(c, 'battle.ready', { battle });
-    env.pass(COUNTDOWN_MS / 1000 + 0.1);
+    for (const c of [a, b]) await env.ask(c, 'battle.ready', { battle });
+    await env.pass(COUNTDOWN_MS / 1000 + 0.1);
     return battle;
   };
   return env;
@@ -115,9 +115,9 @@ async function setup(t) {
 
 test('a journey battle: both seats get both looks, the same on both screens, after the clash rule; again after a reconnect', async (t) => {
   const env = await setup(t);
-  const a = env.join('Marten'), b = env.join('Raven');
-  for (const c of [a, b]) env.players.change(c.id, (p) => { p.stickers = [...p.stickers, 'wolf']; p.sticker = 'wolf'; }); // the same sticker, the same (start) camo
-  const id = env.fight(a, b);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  for (const c of [a, b]) await env.players.change(c.id, (p) => { p.stickers = [...p.stickers, 'wolf']; p.sticker = 'wolf'; }); // the same sticker, the same (start) camo
+  const id = await env.fight(a, b);
   const fa = last(a, 'full'), fb = last(b, 'full');
   assert.ok(fa.looks && fb.looks, 'both fulls carry the looks');
   assert.deepEqual(fa.looks, fb.looks, 'the same on both screens');
@@ -127,69 +127,69 @@ test('a journey battle: both seats get both looks, the same on both screens, aft
   assert.notEqual(fa.looks[1].camo, 'woodland', 'side 1 shows another camo: the two can be told apart');
   assert.ok(camoDistance(fa.looks[0].camo, fa.looks[1].camo) >= CLEAR);
   assert.equal(fa.looks[1].mark, true);
-  assert.equal(env.players.read(side[1].id).camo, 'woodland', 'what a player has does not change');
+  assert.equal((await env.players.read(side[1].id)).camo, 'woodland', 'what a player has does not change');
   // a look changed during the battle does not change the battle's
-  env.ask(a, 'look.set', { sticker: 'anchor' });
-  env.pass(1);
+  await env.ask(a, 'look.set', { sticker: 'anchor' });
+  await env.pass(1);
   env.journey.close(a);
-  const back = env.join('Marten');
-  assert.equal(env.ask(back, 'battle.back', { battle: id }).ok, true);
-  env.pass(0.5);
+  const back = await env.join('Marten');
+  assert.equal((await env.ask(back, 'battle.back', { battle: id })).ok, true);
+  await env.pass(0.5);
   assert.deepEqual(last(back, 'full').looks, fa.looks, 'a reconnect brings the same looks');
 });
 
 test('J07 (#279): `found` brings the looks the battle shows, after the clash rule, and a welcome while it runs brings them again', async (t) => {
   const env = await setup(t);
-  const a = env.join('Marten'), b = env.join('Raven'); // the same start camo: the clash rule changes side 1's
-  const id = env.fight(a, b);
+  const a = await env.join('Marten'), b = await env.join('Raven'); // the same start camo: the clash rule changes side 1's
+  const id = await env.fight(a, b);
   const full = last(a, 'full').looks;
   assert.deepEqual(last(a, 'found').looks, full, 'the found of one seat');
   assert.deepEqual(last(b, 'found').looks, full, 'and of the other');
   assert.equal(full[1].mark, true, 'the rule changed a camo, and J07 has the changed one');
   env.journey.close(a);
-  const back = env.join('Marten');
+  const back = await env.join('Marten');
   assert.deepEqual(last(back, 'welcome').battle.looks, full, 'Running carries them (J03f, then J07 on the way back)');
   assert.equal(last(back, 'welcome').battle.id, id);
 });
 
 test('against the computer: its person\'s look goes into the battle too, with the same fields', async (t) => {
   const env = await setup(t);
-  const a = env.join('Marten');
-  env.ask(a, 'search.start', { vs: 'computer' });
+  const a = await env.join('Marten');
+  await env.ask(a, 'search.start', { vs: 'computer' });
   const { battle, foe } = last(a, 'found');
-  env.ask(a, 'battle.ready', { battle });
-  env.pass(COUNTDOWN_MS / 1000 + 0.1);
+  await env.ask(a, 'battle.ready', { battle });
+  await env.pass(COUNTDOWN_MS / 1000 + 0.1);
   const { looks } = last(a, 'full'), mine = last(a, 'found').side;
-  assert.equal(looks[mine].sticker, env.players.read(a.id).sticker);
+  assert.equal(looks[mine].sticker, (await env.players.read(a.id)).sticker);
   assert.equal(looks[1 - mine].sticker, knownLook(foe).sticker);
 });
 
 test('the stand-in\'s look comes from what is open at its rank, never a locked one', async (t) => {
   const env = await setup(t);
-  const a = env.join('Marten');
+  const a = await env.join('Marten');
   for (let i = 0; i < 40; i++) {
-    env.ask(a, 'search.start', { vs: 'computer' });
+    await env.ask(a, 'search.start', { vs: 'computer' });
     const { battle, foe } = last(a, 'found');
     assert.ok(foe.rank >= 1 && foe.rank <= PROGRESS.ranks.length);
     const sticker = STICKERS.find((l) => l.id === foe.sticker), camo = CAMOS.find((l) => l.id === foe.camo);
     assert.ok(sticker && lookMet(sticker, { rank: foe.rank }) && !('won' in sticker.get || 'battles' in sticker.get || 'destroyed' in sticker.get), `${foe.name} rank ${foe.rank}: ${foe.sticker}`);
     assert.ok(camo && lookMet(camo, { rank: foe.rank }) && (camo.get.start || camo.get.rank), `${foe.name} rank ${foe.rank}: ${foe.camo}`);
-    env.ask(a, 'battle.giveUp', { battle });
-    for (const r of a.got.filter((m) => m.type === 'result')) env.ask(a, 'result.seen', { battle: r.id });
+    await env.ask(a, 'battle.giveUp', { battle });
+    for (const r of a.got.filter((m) => m.type === 'result')) await env.ask(a, 'result.seen', { battle: r.id });
     a.got.length = 0;
-    env.players.change(a.id, (p) => { p.rp += 400; }); // higher ranks too
+    await env.players.change(a.id, (p) => { p.rp += 400; }); // higher ranks too
   }
 });
 
 test('two battles after each other: the second carries its own looks, not the first one\'s', async (t) => {
   const env = await setup(t);
-  const a = env.join('Marten'), b = env.join('Raven');
-  let id = env.fight(a, b);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  let id = await env.fight(a, b);
   const first = last(a, 'full').looks;
-  env.ask(a, 'battle.giveUp', { battle: id });
-  for (const c of [a, b]) { for (const r of c.got.filter((m) => m.type === 'result')) env.ask(c, 'result.seen', { battle: r.id }); c.got.length = 0; }
-  for (const c of [a, b]) env.players.change(c.id, (p) => { p.stickers = [...p.stickers, 'skull']; p.sticker = 'skull'; p.camos = [...p.camos, 'snow']; p.camo = 'snow'; });
-  id = env.fight(a, b);
+  await env.ask(a, 'battle.giveUp', { battle: id });
+  for (const c of [a, b]) { for (const r of c.got.filter((m) => m.type === 'result')) await env.ask(c, 'result.seen', { battle: r.id }); c.got.length = 0; }
+  for (const c of [a, b]) await env.players.change(c.id, (p) => { p.stickers = [...p.stickers, 'skull']; p.sticker = 'skull'; p.camos = [...p.camos, 'snow']; p.camo = 'snow'; });
+  id = await env.fight(a, b);
   const second = last(a, 'full').looks;
   assert.notDeepEqual(second, first);
   assert.deepEqual(second.map((l) => l.sticker), ['skull', 'skull']);
@@ -197,7 +197,7 @@ test('two battles after each other: the second carries its own looks, not the fi
   assert.notEqual(second[1].camo, 'snow', 'the clash rule again, for this battle');
 });
 
-test('protocol: `looks` goes to both seats and onlookers alike; a match without looks (the old game) sends none', () => {
+test('protocol: `looks` goes to both seats and onlookers alike; a match without looks (the old game) sends none', async () => {
   const match = hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1 });
   for (const side of [0, 1, null]) assert.equal('looks' in encodeFull(match, side), false);
   match.looks = [{ sticker: 'wolf', camo: 'desert' }, { sticker: 'eagle', camo: 'snow', mark: true }];

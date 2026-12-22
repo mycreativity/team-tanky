@@ -2,6 +2,8 @@
 
 import { isKind } from '../../../sim/kinds.js';
 import { rankInfo } from '../../data/ranks.js';
+import { view as profileView } from '../profile/model.js';
+import { shortOffer } from '../unit/model.js';
 
 export const TURNTABLE_KEY = 'tanky.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
 export const PARKED_MAX = 4; // the bays that show (J03a)
@@ -15,6 +17,7 @@ export function view(state) {
   return {
     empty: null, offline,
     name: player.name, rank: player.rank, rankName: rankInfo(player.rank).name, figure: rankInfo(player.rank).figure, rp: player.rp, parts: player.parts,
+    bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, short: shortOffer(state)?.text ?? null, // the profile plate's bar and line, the pill of the cheapest unit out of reach (#342)
     newLoadout: !!player.news?.loadout, newLook: !!player.news?.look,
     battle: { disabled: offline, busy: busy === 'search' }, loadout: { disabled: offline }, look: { disabled: offline },
   };
@@ -24,7 +27,7 @@ export function view(state) {
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
 
 /** The buttons whose screens change things on the server: without it they are grey, and a tap says why. */
-export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look']);
+export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look', 'parts']); // the parts plate opens the loadout (#342)
 
 /**
  * What a tap does: {open: route, seen?: 'loadout' | 'look'}, {battle: true} or {say: 'offline' | 'maintenance'} (grey: the screen tells
@@ -35,11 +38,25 @@ export function tap(state, what) {
   if (v.empty) return what === 'menu' ? { open: 'settings' } : null;
   if (NEEDS_SERVER.includes(what) && v.offline) return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
   if (what === 'battle') return v.battle?.busy ? null : { battle: true };
-  const route = { menu: 'settings', profile: 'profile', loadout: 'loadout', look: 'look' }[what];
+  const route = { menu: 'settings', profile: 'profile', loadout: 'loadout', parts: 'loadout', look: 'look' }[what];
   if (!route) return null;
-  const seen = (what === 'loadout' && v.newLoadout) || (what === 'look' && v.newLook) ? what : null;
+  const seen = ((what === 'loadout' || what === 'parts') && v.newLoadout) || (what === 'look' && v.newLook) ? (what === 'parts' ? 'loadout' : what) : null;
   return seen ? { open: route, seen } : { open: route };
 }
+
+/**
+ * What a tap on a unit in the picture does (#343): the one on the turntable opens its page (offline too: the page reads the catalogue, it
+ * asks the server nothing), a parked one goes onto the turntable ({turntable: kind}, the one there parks). `hit` is the stage's unitAt().
+ */
+export function tapUnit(state, hit) {
+  if (!hit || !hit.kind || !state.player) return null;
+  if (hit.where === 'turntable') return { open: 'unit', params: { kind: hit.kind } };
+  return hit.where === 'parked' && isKind(hit.kind) ? { turntable: hit.kind } : null;
+}
+
+export const TAP_MOVE = 8, TAP_MS = 300; // px and ms: a press that moved or lasted more is a drag or a hold, not a tap (#343)
+/** Whether a press `down` {x, y, t} and its release `up` {x, y, t} make a tap. */
+export const isTap = (down, up) => up.t - down.t <= TAP_MS && Math.hypot(up.x - down.x, up.y - down.y) <= TAP_MOVE;
 
 /** The unit on the turntable: the last one if it is still in the loadout, else the Jackal, else the first place. */
 export function turntableUnit(player, last = null) {

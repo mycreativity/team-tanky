@@ -1,7 +1,7 @@
 // The hangar's and the settings sheet's models (#274): what is shown, what a tap does, what the stage is told. No DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { view, tap, turntableUnit, stageOf, createArrival, NEEDS_SERVER, PARKED_MAX } from '../src/journey/screens/hangar/model.js';
+import { view, tap, tapUnit, turntableUnit, stageOf, createArrival, NEEDS_SERVER, PARKED_MAX } from '../src/journey/screens/hangar/model.js';
 import { rowsOf, TABS, versionLine, oldGameUrl, presetUrl } from '../src/journey/screens/settings/model.js';
 import { STATES, ROOKIE, COMMANDER } from '../src/journey/debug/states.js';
 import { nameSize } from '../src/journey/ui/steel.js';
@@ -156,4 +156,40 @@ test('settings: the AI difficulty row (#302) is a choice of three, Normal by def
   assert.deepEqual(row().choices.map((c) => c.label), ['Easy', 'Normal', 'Hard']);
   assert.deepEqual(row().choices.filter((c) => c.pressed).map((c) => c.id), ['normal']);
   assert.deepEqual(row({ aiDifficulty: 'hard' }).choices.filter((c) => c.pressed).map((c) => c.id), ['hard']);
+});
+
+test('the parts plate opens the loadout like the Loadout button; offline it says why (#342)', async () => {
+  const { tap } = await import('../src/journey/screens/hangar/model.js');
+  const base = { player: { name: 'a', rank: 2, rp: 0, parts: 5, units: [], loadout: [], news: {} }, catalog: null };
+  assert.deepEqual(tap({ ...base, conn: 'online' }, 'parts'), { open: 'loadout' });
+  assert.deepEqual(tap({ ...base, conn: 'offline' }, 'parts'), { say: 'offline' });
+});
+
+test('a tap on a unit (#343): the turntable one opens its page, a parked one takes the turntable, nothing else does anything', () => {
+  const s = online(COMMANDER);
+  assert.deepEqual(tapUnit(s, { kind: 'light', where: 'turntable' }), { open: 'unit', params: { kind: 'light' } });
+  assert.deepEqual(tapUnit(s, { kind: 'heavy', where: 'parked' }), { turntable: 'heavy' });
+  assert.equal(tapUnit(s, null), null);
+  assert.equal(tapUnit(s, { kind: 'nope', where: 'parked' }), null);
+  assert.equal(tapUnit({ conn: 'online', player: null }, { kind: 'light', where: 'turntable' }), null);
+  assert.deepEqual(tapUnit(online(COMMANDER, { conn: 'offline' }), { kind: 'light', where: 'turntable' }), { open: 'unit', params: { kind: 'light' } }); // offline: the page still opens
+});
+
+test('isTap: under 8 px and 300 ms (#343)', async () => {
+  const { isTap, TAP_MOVE, TAP_MS } = await import('../src/journey/screens/hangar/model.js');
+  const d = { x: 10, y: 10, t: 0 };
+  assert.equal(isTap(d, { x: 10 + TAP_MOVE, y: 10, t: TAP_MS }), true);
+  assert.equal(isTap(d, { x: 10 + TAP_MOVE + 1, y: 10, t: 50 }), false, 'moved: a drag');
+  assert.equal(isTap(d, { x: 10, y: 10, t: TAP_MS + 1 }), false, 'held: not a tap');
+});
+
+test('view().short: the cheapest unit for sale, not owned, not locked by rank, out of reach (#342)', () => {
+  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, heavy: 1000, mortar: 300 }, opens: { heavy: 9 } };
+  const p = (over) => ({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [], ...over });
+  const short = (player, cat = catalog) => view(online(player, { catalog: cat })).short;
+  assert.match(short(p()), /: 200 short$/, 'mortar at 300 is the cheapest; heavy is locked by rank');
+  assert.equal(short(p({ parts: 5000 })), null, 'payable');
+  assert.equal(short(p(), null), null, 'no catalog');
+  assert.equal(short(p(), { ranks: [], prices: {}, opens: {} }), null, 'no price');
+  assert.equal(short(p({ units: ['buggy', 'mortar', 'light', 'heavy'] })), null, 'all owned');
 });

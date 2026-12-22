@@ -1,0 +1,172 @@
+// The server's one database (#333): PostgreSQL, reached with DATABASE_URL. Players, results, the game log and what /admin publishes.
+//
+//   - Every change is a transaction() that takes ONE lock for the whole schema first. So all writes come after each other, also those of
+//     the old and the new server during a deploy, and "look first, then write" (a free name, a result only once) is safe.
+//   - A transaction inside another one is part of it: the connection travels along in AsyncLocalStorage.
+//   - The first use brings the schema up to date (MIGRATIONS, under the same lock). When the database cannot be reached that use fails and
+//     the next one tries again: the server starts and runs without it, and recovers by itself.
+//   - The match loop never waits for any of this.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import pg from 'pg';
+
+const LOCK = 333; // pg_advisory_xact_lock(LOCK, the schema)
+const POOL = 5; // the database server is shared by every app on jarvis (100 connections)
+const CONNECT_MS = 3000;
+const STATEMENT_MS = 5000;
+const AGAIN_MS = 1000; // after a first use that failed: until then every use fails at once
+
+/** Schema version n is the first n of these. Never change one that has been live; add one. */
+export const MIGRATIONS = [
+  `CREATE TABLE players (
+     id text PRIMARY KEY,
+     rev integer NOT NULL DEFAULT 1,
+     name text NOT NULL,
+     name_key text NOT NULL UNIQUE,
+     setup text NOT NULL CHECK (setup IN ('name', 'look', 'done')),
+     rp integer NOT NULL DEFAULT 0 CHECK (rp >= 0),
+     parts integer NOT NULL DEFAULT 0 CHECK (parts >= 0),
+     loadout jsonb NOT NULL,
+     sticker text NOT NULL,
+     camo text NOT NULL,
+     sticker_colour text,
+     settings jsonb NOT NULL DEFAULT '{}',
+     battles integer NOT NULL DEFAULT 0,
+     won integer NOT NULL DEFAULT 0,
+     destroyed integer NOT NULL DEFAULT 0,
+     parts_earned integer NOT NULL DEFAULT 0,
+     last_parts jsonb NOT NULL DEFAULT '[]',
+     news_loadout boolean NOT NULL DEFAULT false,
+     news_look boolean NOT NULL DEFAULT false,
+     account text,
+     created timestamptz NOT NULL,
+     changed timestamptz NOT NULL
+   );
+   CREATE TABLE tokens (
+     hash text PRIMARY KEY,
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     created timestamptz NOT NULL,
+     seen timestamptz NOT NULL
+   );
+   CREATE INDEX tokens_player ON tokens (player);
+   CREATE TABLE owned (
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     what text NOT NULL CHECK (what IN ('unit', 'sticker', 'camo')),
+     id text NOT NULL,
+     since timestamptz NOT NULL,
+     PRIMARY KEY (player, what, id)
+   );
+   CREATE TABLE results (
+     battle text NOT NULL,
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     at timestamptz NOT NULL,
+     vs text NOT NULL CHECK (vs IN ('person', 'stand-in', 'computer')),
+     foe text NOT NULL,
+     result jsonb NOT NULL,
+     rewards jsonb,
+     seen timestamptz,
+     PRIMARY KEY (player, battle)
+   );
+   CREATE TABLE computers (
+     name_key text PRIMARY KEY,
+     name text NOT NULL,
+     rank integer NOT NULL,
+     sticker text NOT NULL,
+     camo text NOT NULL
+   );
+   CREATE TABLE games (
+     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     ended timestamptz,
+     record jsonb NOT NULL
+   );
+   CREATE TABLE published (
+     kind text NOT NULL CHECK (kind IN ('rules', 'progress')),
+     id integer NOT NULL,
+     at timestamptz NOT NULL,
+     note text NOT NULL,
+     money_scale integer NOT NULL,
+     diff jsonb NOT NULL,
+     PRIMARY KEY (kind, id)
+   );
+   CREATE TABLE imports (
+     source text PRIMARY KEY,
+     at timestamptz NOT NULL DEFAULT now(),
+     counts jsonb NOT NULL
+   );`,
+];
+
+/** Whether `err` is a unique value that exists already. */
+export const isTaken = (err) => err?.code === '23505';
+
+/**
+ * The database at `url`; nothing is connected yet.
+ * {query(text, values) -> rows, transaction(fn), ready(), settled(), close()}.
+ */
+export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
+  const pool = new pg.Pool({
+    connectionString: url, max: POOL, connectionTimeoutMillis: CONNECT_MS, idleTimeoutMillis: 30000, keepAlive: true, application_name: 'team-tanky',
+    statement_timeout: STATEMENT_MS, query_timeout: STATEMENT_MS + 1000, idle_in_transaction_session_timeout: 10000,
+  });
+  pool.on('error', (err) => log(`database: a connection was lost: ${err.message}`));
+  pool.on('connect', (client) => client.on('error', () => {})); // lost while in use: its query fails, the process must not
+  const inside = new AsyncLocalStorage();
+  const work = new Set();
+  let opening = null, closed = false;
+
+  function track(promise) {
+    work.add(promise);
+    const done = () => work.delete(promise);
+    promise.then(done, done);
+    return promise;
+  }
+
+  async function run(fn) {
+    const client = await pool.connect();
+    let broken = false;
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1, hashtext(current_schema()))', [LOCK]);
+      const out = await inside.run(client, fn);
+      await client.query('COMMIT');
+      return out;
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch { broken = true; }
+      throw err;
+    } finally { client.release(broken); }
+  }
+
+  async function migrate() {
+    await run(async () => {
+      const client = inside.getStore();
+      await client.query('CREATE TABLE IF NOT EXISTS schema_version (version integer NOT NULL)');
+      const from = (await client.query('SELECT version FROM schema_version')).rows[0]?.version ?? 0, to = migrations.length;
+      if (from > to) throw new Error(`the database has schema ${from}, this server knows ${to}: a newer server made it`);
+      if (from < to) {
+        for (let v = from; v < to; v++) await client.query(migrations[v]);
+        await client.query('DELETE FROM schema_version');
+        await client.query('INSERT INTO schema_version VALUES ($1)', [to]);
+        log(`database: schema ${from} -> ${to}`);
+      }
+    });
+  }
+
+  /** Resolves when the schema is up to date; a failure is tried again by the first caller after AGAIN_MS. */
+  function ready() {
+    if (closed) return Promise.reject(new Error('the database is closed'));
+    opening ??= migrate().catch((err) => { setTimeout(() => { opening = null; }, AGAIN_MS).unref(); throw err; });
+    return opening;
+  }
+
+  return {
+    ready,
+    async query(text, values) {
+      const client = inside.getStore();
+      if (client) return (await client.query(text, values)).rows;
+      return track((async () => { await ready(); return (await pool.query(text, values)).rows; })());
+    },
+    /** `fn` in one transaction, alone with its writes; a throw undoes all of it. */
+    transaction: (fn) => (inside.getStore() ? fn() : track((async () => { await ready(); return run(fn); })())),
+    /** When everything asked so far is done, well or not. */
+    async settled() { while (work.size) await Promise.allSettled([...work]); },
+    async close() { if (closed) return; closed = true; await pool.end(); },
+  };
+}

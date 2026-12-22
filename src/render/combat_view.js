@@ -58,14 +58,15 @@
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
+import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
-import { shotOf } from '../sim/kinds.js';
+import { isAmbush, shotOf } from '../sim/kinds.js';
 
 export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
@@ -237,7 +238,7 @@ void main() {
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
- * @returns {{group, update(shells, now, dt?, camera?, units?), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
+ * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
  *   reset(), readonly active: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
@@ -383,7 +384,7 @@ export function createCombatView(stage, level, opts = {}) {
   const bigShells = new Map(); // shell id -> 'howitzer' | 'breaker' | false (#179, #180): from shells in flight and shot events; their hits and misses carry no kind
   const markBig = (id, shooter) => {
     const shot = shotOf(kindOf(shooter));
-    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : false); // false: an ordinary shell, asked once
+    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kindOf(shooter)) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
     if (bigShells.size > 256) bigShells.delete(bigShells.keys().next().value);
   };
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
@@ -397,7 +398,7 @@ export function createCombatView(stage, level, opts = {}) {
     return t;
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
-  function drawShells(shells, now, camera) {
+  function drawShells(shells, now, camera, beams) {
     for (const sh of shells ?? []) { if (sh.splash > 0) splashOf.set(sh.id, sh.splash); if (sh.lob && !lobbed.has(sh.id)) markLob(sh.id); if (sh.shooter !== undefined && !bigShells.has(sh.id)) markBig(sh.id, sh.shooter); }
     if (splashOf.size > 256) splashOf.delete(splashOf.keys().next().value);
     let n = 0;
@@ -428,10 +429,36 @@ export function createCombatView(stage, level, opts = {}) {
       n++;
       }
     }
+    for (let k = 0; beams && k < beams.length && n < TRACER_MAX; k++) { // the Geckos' beams (#349): a soft line and a bright one in it
+      const b = beams[k];
+      if (b.power < 0) continue;
+      beamLook(b.power, _beam);
+      beamRgb.setRGB(_beam.r, _beam.g, _beam.b, THREE.SRGBColorSpace);
+      segment(n * 2, b.x, b.y, b.z, b.tx, b.ty, b.tz, _beam.halfPx * HALO.px, beamRgb, _beam.alpha * HALO.alpha, _beam.alpha * HALO.alpha);
+      segment(n * 2 + 1, b.x, b.y, b.z, b.tx, b.ty, b.tz, _beam.halfPx, beamRgb, _beam.alpha, _beam.alpha);
+      n++;
+    }
     tracers.visible = n > 0;
     if (!n) return;
     for (let k = 0; k < tAttrs.length; k++) tAttrs[k].needsUpdate = true; // small buffers: sent whole (no update-range objects)
     tGeometry.setDrawRange(0, n * 12);
+  }
+
+  const _beam = {}, beamRgb = new THREE.Color();
+  const GLOW = 25, SPARKS = 9, STEAM = 5; // a second: glows per beam, sparks per beam at full strength, steam per overheated Gecko
+  /** The beams' glow at the lens and the target, their sparks, and the steam of the overheated (#349), for `dt` seconds. */
+  function beamFx(beams, dt) {
+    for (let k = 0; k < beams.length; k++) {
+      const b = beams[k];
+      if (b.power >= 0 && Math.random() < dt * GLOW) {
+        spawn(fx, 'flash', b.x, b.y, b.z, 0, 0, 0, b.y - 1, Math.random, 0.25 + 0.35 * b.power, 0.3 + 0.4 * b.power); // the lens
+        spawn(fx, 'core', b.tx, b.ty, b.tz, 0, 0, 0, b.ty - 1, Math.random, 0.2 + 0.4 * b.power, 0.25 + 0.6 * b.power); // the spot it burns
+      }
+      if (b.power >= 0) {
+        if (Math.random() < dt * SPARKS * (0.3 + 0.7 * b.power)) emitBlast(fx, 'sparks', b.tx, b.ty, b.tz, groundAt(b.tx, b.tz), Math.random, 0.2 + 0.25 * b.power);
+      }
+      if (b.hot && Math.random() < dt * STEAM) spawn(fx, 'steam', b.wx, b.y + 0.5, b.wz, 0, 1.2, 0, b.y - 1, Math.random, 0.45, 0.6);
+    }
   }
 
   // Rockets (a shell with an arc: the base's Hornet) shed a smoke trail and a small exhaust flame at their head (combat_fx.js
@@ -447,10 +474,11 @@ export function createCombatView(stage, level, opts = {}) {
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let k = 0; k < shells.length; k++) {
       const sh = shells[k];
-      if (!(sh.arc > 0) || sh.lob || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
+      const missile = bigShells.get(sh.id) === 'missile'; // a Viper's missile near minRange flies straight (arc 0) and still has its trail (#341)
+      if (!(sh.arc > 0 || missile) || sh.lob || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
       if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(seg.hx, seg.hy, seg.hz), 6))) continue; // off screen: no smoke
       tracerAt(sh, now - dt, 1, prev, tipOf(sh)); // where the head was last frame: the puffs fill the path between
-      emitRocketTrail(fx, sh, seg, prev, n, groundAt(seg.hx, seg.hz), Math.random);
+      emitRocketTrail(fx, sh, seg, prev, n, groundAt(seg.hx, seg.hz), Math.random, missile);
     }
   }
 
@@ -478,6 +506,7 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         }
         case 'hit': {
+          if (e.beam) break; // a Gecko's beam (#349): beamFx draws its spot and sparks
           const big = e.splash ? null : bigShells.get(e.shell);
           if (big === 'howitzer') { emitBlast(fx, 'howitzer', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, blastScale(e.blast ?? splashOf.get(e.shell))); break; } // its column of earth, on a unit too (as the Beetle's)
           if (big === 'breaker' && isBuildingId(e.id)) { emitBlast(fx, 'breach', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, BREACH_SCALE); break; } // dust and chunks out of the wall
@@ -560,7 +589,7 @@ export function createCombatView(stage, level, opts = {}) {
    * `dt` seconds (default: the wall time since the last call). Pass no shells once the match
    * has a result (its frozen shells are never drawn).
    */
-  function update(shells, now, dt, camera = null, units = null) {
+  function update(shells, now, dt, camera = null, units = null, beams = null) {
     if (dt === undefined) {
       const t = performance.now() / 1000;
       dt = wallLast ? t - wallLast : 0;
@@ -579,12 +608,13 @@ export function createCombatView(stage, level, opts = {}) {
     tMaterial.uniforms.uPxRatio.value = pxRatio;
     lastNow = now;
     wreckage.update(dt);
-    drawShells(shells, now, camera);
+    drawShells(shells, now, camera, beams);
     rocketTrail(shells, now, dt, camera);
 
     if (dt > 0) {
       markLanes();
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
+      if (beams) beamFx(beams, dt);
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();

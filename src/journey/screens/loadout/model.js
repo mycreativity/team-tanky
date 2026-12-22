@@ -17,9 +17,9 @@ export const PLACES = LOADOUT_MAX;
 export const LEVELS = ['light', 'medium', 'heavy'];
 export const LEVEL_NAMES = { light: 'Light', medium: 'Medium', heavy: 'Heavy' };
 export const LEVEL_BARS = { light: 1, medium: 2, heavy: 3 };
-export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', howitzer: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', breaker: 'Breaker', artillery: 'Rockets', atgm: 'Tank hunter', uav: 'Drones' });
+export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', howitzer: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', breaker: 'Breaker', artillery: 'Rockets', atgm: 'Tank hunter', uav: 'Drones', laser: 'Laser' });
 /** The order of the design (the table of Spec-2026-12-17-unit-field-advice); a kind it does not name comes after, in the order it is given. */
-export const ORDER = Object.freeze(['buggy', 'mortar', 'lynx', 'light', 'howitzer', 'heavy', 'airdefence', 'breaker', 'artillery', 'atgm', 'uav']); // the Viper (#262): after the design's table // the Kestrel (#263): after the design's table
+export const ORDER = Object.freeze(['buggy', 'mortar', 'laser', 'lynx', 'light', 'howitzer', 'heavy', 'airdefence', 'breaker', 'artillery', 'atgm', 'uav']); // the Viper (#262): after the design's table // the Kestrel (#263): after the design's table
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
 export const SUMMARY_SLOW = ': a slow start';
 
@@ -61,7 +61,7 @@ export function tileOf(unit, player, cat, row) {
   if (given && given > player.rank) return { ...base, status: 'locked', rank: given, line: `Rank ${given}` };
   if (price === null) return null; // neither given nor sold: not shown
   if (opens > player.rank) return { ...base, status: 'locked', rank: opens, line: `Rank ${opens}` };
-  return { ...base, status: 'buy', price, line: `Buy ${grouped(price)}` };
+  return { ...base, status: 'buy', price, canPay: player.parts >= price, line: `Buy ${grouped(price)}` };
 }
 
 const kilo = (n) => `${Math.round(n / 1000)}K`;
@@ -111,7 +111,7 @@ export function view(state, local = {}, table = unitTable()) {
   });
   return {
     empty: false, offline: state.conn !== 'online', parts: player.parts,
-    needs: sum.needs.length ? `Needs in battle: ${needsLine(sum.needs, structureName)}` : 'Needs in battle: nothing', first, marked: sum.marked,
+    needs: !(player.stats?.battles > 0) ? '' : sum.needs.length ? `Needs in battle: ${needsLine(sum.needs, structureName)}` : 'Needs in battle: nothing', first, marked: sum.marked,
     columns, places, side: sideOf(state, local, row, tiles), chosen,
   };
 }

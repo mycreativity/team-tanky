@@ -99,3 +99,19 @@ test('soundscape: updates no more often than ENGINE_MS, and stop() stops everyth
   s.stop();
   assert.ok(a.loops.every((l) => l.stopped));
 });
+
+test('the Gecko beam (#349): a hum that rises with its strength, a click when it breaks, a hiss when it overheats, silent after the match', async () => {
+  const { createBeamSounds, HUMS_MAX } = await import('../src/audio/beam_sound.js');
+  const loops = [], played = [];
+  const audio = { play: (name) => played.push(name), loop: () => { const l = { setGain(v) { l.gain = v; }, setRate(r) { l.rate = r; }, setSpot() {}, stop() { l.stopped = true; } }; loops.push(l); return l; } };
+  const b = createBeamSounds({ audio }), at = (x, z, out) => Object.assign(out, { gain: 1, pan: 0, cutoff: 18000, rate: 1 });
+  const u = { id: 1, hp: 60, x: 0, z: 0, heat: 0, hot: false, beam: { target: 2, power: 0 } };
+  b.update([u], at, true); const low = { ...loops[0] };
+  u.beam.power = 1; b.update([u], at, true);
+  assert.equal(loops.length, 1); assert.ok(loops[0].rate > low.rate && loops[0].gain > low.gain);
+  u.beam = null; b.update([u], at, true); assert.deepEqual(played, ['beam_stop']); assert.ok(loops[0].stopped);
+  u.beam = { target: 2, power: 1 }; b.update([u], at, true); u.beam = null; u.hot = true; b.update([u], at, true);
+  assert.deepEqual(played, ['beam_stop', 'beam_hiss']);
+  b.update(Array.from({ length: 6 }, (_, i) => ({ ...u, id: 10 + i, hot: false, beam: { target: 2, power: 1 } })), at, true); assert.equal(b.count, HUMS_MAX);
+  b.update([], at, false); assert.equal(b.count, 0); assert.equal(played.length, 2);
+});

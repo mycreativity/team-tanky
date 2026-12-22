@@ -17,7 +17,7 @@ art/sources/polyhaven/
 art/sources/freesound/
 logs/
 
-# Published balance rules (t39): RULES_DIR on the server, a persistent volume on Coolify
+# What a server kept here before PostgreSQL (#333)
 /data/
 
 # Python venv for the bot policy training (tools/ai, story 12) and its recorded data

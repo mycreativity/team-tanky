@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
-import { BUY_KINDS, BUY_IMAGE, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf, lockNote } from '../src/ui/buy_panel.js';
+import { BUY_KINDS, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf, lockNote } from '../src/ui/buy_panel.js';
+import { unitPicture } from '../src/ui/unit_pictures.js';
 import { incomeAt } from '../src/sim/money.js';
 import { formatRate } from '../src/ui/money_format.js';
 
@@ -27,7 +28,7 @@ test('issue #90: the shown rate rises with the clock, +4K/s at 0:00, +5K/s at 5:
 test('a buy button: ready, short with a fill of how close the money is, full at the cap', () => {
   const out = {};
   assert.deepEqual(buyStateInto(300000, 3, 'heavy', out), { state: 'ready', fill: 1 });
-  assert.deepEqual(buyStateInto(125000, 3, 'heavy', out), { state: 'short', fill: 0.5 });
+  assert.deepEqual(buyStateInto(RULES.cost.heavy / 2, 3, 'heavy', out), { state: 'short', fill: 0.5 });
   assert.deepEqual(buyStateInto(125000, 3, 'light', out), { state: 'ready', fill: 1 });
   assert.deepEqual(buyStateInto(0, 3, 'light', out), { state: 'short', fill: 0 });
   assert.deepEqual(buyStateInto(5e6, RULES.unitCap, 'light', out), { state: 'full', fill: 1 });
@@ -45,12 +46,12 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
 });
 
 test('BUY_KINDS is cheap to expensive (story 15): buggy, mortar, lynx, light, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'mortar', 'lynx', 'light', 'atgm', 'howitzer', 'uav', 'heavy', 'airdefence', 'breaker', 'artillery']); // the Viper 120K (#262); the Heron 200K (#179), the Kestrel 200K (#263); the Rhino buyable at once (#295)
+  assert.deepEqual(BUY_KINDS, ['buggy', 'laser', 'mortar', 'lynx', 'light', 'atgm', 'howitzer', 'uav', 'heavy', 'airdefence', 'breaker', 'artillery']); // the Viper 120K (#262); the Heron 200K (#179), the Kestrel 200K (#263); the Rhino buyable at once (#295)
   assert.equal(lockNote('breaker', { extTracked: 0 }), 'Needs Tracked extension', '#295: no levels, only the building');
   assert.ok(!lockNote('breaker', { extTracked: 1 }), 'the Rhino is buyable once the tracked extension stands');
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
-    assert.ok(BUY_IMAGE[k] && (KINDS[k].model === false || existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url))), `${k} image ${BUY_IMAGE[k]} exists`);
+    assert.ok(KINDS[k].model === false || existsSync(new URL(`../${unitPicture(k)}`, import.meta.url)), `${k} image ${unitPicture(k)} exists`);
   }
 });
 
@@ -71,7 +72,8 @@ test('#271: a building menu shows only the loadout kinds it makes; without a loa
       assert.equal(tileShown(kind, open, loadout), KINDS[kind].buyAt === open && (loadout.includes(kind) || !KINDS[kind].level), `${kind} in ${open} with J04b`);
     }
   }
-  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extWheeled', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'extWheeled' && k !== 'mortar' && k !== 'airdefence' && k !== 'atgm' && k !== 'uav'), 'J08d: no Beetle (and no Mantis, #246, nor Viper, #262, nor Kestrel, #263: not in J04b)');
-  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extTracked', loadout)), ['heavy'], 'no Lynx');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extWheeled', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'extWheeled' && k !== 'mortar' && k !== 'airdefence' && k !== 'uav'), 'J08d: no Beetle (and no Mantis, #246, nor Kestrel, #263: not in J04b)');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extTracked', loadout)), ['heavy'], 'no Lynx (nor Viper, #327: not in J04b)');
+  assert.ok(tileShown('atgm', 'extTracked') && !tileShown('atgm', 'extWheeled'), 'the Viper is sold at the tracked extension (#327)');
   assert.equal(tileShown('light', 'hq', loadout), false, 'the HQ makes no unit (#294)');
 });

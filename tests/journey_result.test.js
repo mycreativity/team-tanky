@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { resultView, lineOf, rewardsView, stepsOf, rankView, unitsView, looksView, short, clock } from '../src/journey/screens/result/model.js';
 import { createResultFlow, SEEN_KEY } from '../src/journey/screens/result/flow.js';
 import { createStore } from '../src/journey/store.js';
+import { STICKERS } from '../src/journey/data/looks.js';
 import { STATES } from '../src/journey/debug/states.js';
 
 const POINTS = [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000];
@@ -79,14 +80,20 @@ test('a deed\'s look (the Flame after five battles, no new rank) gets its own J1
   const deed = R('win', 'left', { rewards: REWARDS({ stickers: ['flame'] }) });
   assert.deepEqual(stepsOf(deed), ['count', 'looks', 'done']);
   const k = looksView(deed);
-  assert.deepEqual([k.code, k.kicker, k.title, k.looks.map((x) => x.id)], ['J10d', '5 battles played', 'A new sticker', ['flame']]);
+  assert.deepEqual([k.code, k.kicker, k.title, k.looks.map((x) => x.id)], ['J10d', '5 battles played', 'A new insignia', ['flame']]);
   const both = R('win', 'buildings', { rewards: REWARDS({ ranks: [4], stickers: ['wolf', 'flame'], camos: ['swamp', 'city'] }) });
   assert.deepEqual(stepsOf(both), ['count', 'rank:4', 'looks', 'done']);
-  assert.equal(rankView(both, 4, CATALOG).looksLine, 'The Wolf sticker and the Swamp camo');
-  assert.equal(rankView(both, 4).looksLine, 'The Wolf sticker and the Swamp camo', 'without the catalog too');
+  assert.equal(rankView(both, 4, CATALOG).looksLine, 'The Wolf insignia and the Swamp camo');
+  assert.equal(rankView(both, 4).looksLine, 'The Wolf insignia and the Swamp camo', 'without the catalog too');
   assert.deepEqual(looksView(both).looks.map((x) => x.id), ['flame', 'city']);
   assert.equal(looksView(both).title, 'New looks');
   assert.equal(looksView(both).kicker, '5 battles played \u00b7 25 victories');
+  const veteran = R('win', 'left', { rewards: REWARDS({ stickers: STICKERS.filter((s) => !s.get.start && !s.get.rank).slice(0, 40).map((s) => s.id) }) });
+  const v = looksView(veteran); // a veteran's first battle after the 100 insignia (#330): dozens at once
+  assert.deepEqual([v.looks.length, v.more], [8, 32]);
+  assert.ok(v.kicker.split(' \u00b7 ').length <= 3, 'at most three deeds named');
+  const both40 = looksView(R('win', 'left', { rewards: REWARDS({ stickers: STICKERS.filter((s) => !s.get.start && !s.get.rank).map((s) => s.id), camos: ['ocean', 'jungle', 'city'] }) }));
+  assert.deepEqual([both40.looks.length, both40.looks.slice(-3).map((x) => x.id), both40.looks[4].id], [8, ['ocean', 'jungle', 'city'], 'goldtank'], 'the last earned of both kinds');
 });
 
 test('J10a/b: the lines, the bar and the plate are the server\'s numbers', () => {
@@ -124,7 +131,7 @@ test('the steps: two ranks give two J10c in order, then J10d, then the buttons',
   assert.equal(k.name, 'Marine');
   assert.equal(k.line, 'You have left the sergeants behind. Others see it on the loading screen and in the battle.');
   assert.deepEqual(k.looks.map((x) => x.name), ['Wolf', 'Swamp'], 'the deed sticker (Paw) is not the rank\'s');
-  assert.equal(k.looksLine, 'The Wolf sticker and the Swamp camo');
+  assert.equal(k.looksLine, 'The Wolf insignia and the Swamp camo');
   assert.equal(rankView({ ...R('win', 'time'), rewards: REWARDS({ ranks: [9] }) }, 9, CATALOG).line.startsWith('You have left the spies behind.'), true);
   const u = unitsView({ ...R('win', 'time'), rewards: REWARDS({ ranks: [5], units: ['artillery', 'dragonfly'], after: { rp: 2000, rank: 5, parts: 0 } }) });
   assert.deepEqual(u.units.map((x) => x.name), ['Scorpion'], 'only kinds of UNIT_KINDS: the trial Dragonfly is not one');
@@ -238,6 +245,17 @@ test('the flow: not while another screen is up, not over the battle without its 
   assert.deepEqual(a.opened.map(([route]) => route), ['loadout', 'result']);
 });
 
+test('the flow: a rewards dialog that answers null at once (it could not be built) is not opened again in a loop', async () => {
+  const r = { ...R('win', 'time'), rewards: REWARDS() };
+  const a = rig();
+  let n = 0;
+  a.router.dialog = (route) => { if (route === 'result') return Promise.resolve('continue'); n++; return Promise.resolve(null); };
+  a.store.set({ results: [r] });
+  for (let i = 0; i < 50; i++) await tick();
+  assert.equal(n, 1, 'one try');
+  assert.deepEqual(a.seen, [], 'not seen: it was never shown');
+});
+
 // ---- the rewards screen, on a small stand-in DOM
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.style = {}; this.dataset = {}; this.hidden = false; this.cls = new Set(); this.text = ''; }
@@ -271,7 +289,7 @@ function screen(code, { reduced = false, params = {} } = {}) {
   const store = createStore({ initial: s.state });
   const calls = [];
   const stage = { frame: (f) => calls.push(['frame', f]), show: (k) => calls.push(['show', k]) };
-  const sc = rewards.create({ store, router: { open: async () => true, home: async () => calls.push(['home']) }, stage, actions: {}, battle: () => calls.push(['battle']), params: { ...s.params, ...params } });
+  const sc = rewards.create({ store, router: { open: async () => true }, stage, actions: {}, battle: () => calls.push(['battle']), close: () => calls.push(['close']), params: { ...s.over.params, ...params } });
   sc.mount();
   return { sc, store, calls, plate: () => sc.el.all('parts-number')[0].textContent, done: () => { sc.unmount(); globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; } };
 }
@@ -305,13 +323,28 @@ test('the rewards: a tap skips the count to the end; two ranks show J10c twice i
   u.done();
 });
 
+test('the rewards: the X during the count with a rank-up queued skips and shows J10c; it closes only on the last step', () => {
+  const t = screen('J10c', { params: { step: 'count' } });
+  const x = t.sc.el.all('rw-close')[0];
+  x.listeners.click[0]();
+  assert.equal(t.sc.step, 'count');
+  x.listeners.click[0]();
+  assert.equal(t.sc.step, 'rank:4');
+  assert.equal(t.calls.some(([k]) => k === 'close'), false);
+  x.listeners.click[0]();
+  assert.equal(t.sc.step, 'done');
+  x.listeners.click[0]();
+  assert.deepEqual(t.calls.filter(([k]) => k === 'close'), [['close']]);
+  t.done();
+});
+
 test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look opens the look; nothing earned shows its line', () => {
   const t = screen('J10d-looks', { params: { step: 'count' } });
   t.sc.el.listeners.pointerdown[0]({ target: { closest: () => null } });
   t.sc.back();
   assert.equal(t.sc.step, 'looks');
   assert.equal(t.sc.el.dataset.code, 'J10d');
-  assert.equal(t.sc.el.all('rw-big')[0].textContent, 'A new sticker');
+  assert.equal(t.sc.el.all('rw-big')[0].textContent, 'A new insignia');
   t.sc.back();
   assert.equal(t.sc.step, 'done');
   t.done();
@@ -321,18 +354,29 @@ test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look op
   n.done();
 });
 
-test('the rewards: Into battle goes home and searches; To the hangar goes home', () => {
-  const t = screen('J10a');
+test('the rewards: Into battle closes the dialog and searches; the X, the backdrop and Back close it alone; the result is seen each time', () => {
+  const seenBy = [];
+  const make = (code) => { const t = screen(code, { params: { flow: { memo: () => null, finish: (id, then) => seenBy.push([id, then]) } } }); return t; };
+  const t = make('J10a');
   assert.equal(t.sc.step, 'done');
-  const [hangar, battle] = t.sc.el.all('plate').filter((p) => p.tag === 'button').slice(-2);
-  battle.listeners.click[0]();
-  assert.deepEqual(t.calls.filter(([k]) => k === 'home' || k === 'battle').map(([k]) => k), ['home', 'battle']);
+  assert.equal(t.sc.el.all('plate').filter((p) => p.tag === 'button').length, 1, 'To the hangar is gone');
+  t.sc.el.all('plate').filter((p) => p.tag === 'button')[0].listeners.click[0]();
+  assert.deepEqual(t.calls.filter(([k]) => k === 'close' || k === 'battle').map(([k]) => k), ['close', 'battle']);
+  assert.deepEqual(seenBy, [['b-win', null]]);
   t.done();
-  const h = screen('J10b');
-  h.sc.el.all('plate').filter((p) => p.tag === 'button').slice(-2)[0].listeners.click[0]();
-  assert.deepEqual(h.calls.map(([k]) => k), ['home']);
-  h.done();
-  void hangar;
+  const x = make('J10b');
+  x.sc.el.all('rw-close')[0].listeners.click[0]();
+  assert.deepEqual(x.calls.map(([k]) => k), ['close']);
+  x.done();
+  const b = make('J10b');
+  b.sc.el.all('rw-backdrop')[0].listeners.click[0]();
+  assert.deepEqual(b.calls.map(([k]) => k), ['close']);
+  b.done();
+  const k = make('J10b');
+  assert.equal(k.sc.keepsBack, true);
+  assert.equal(k.sc.back(), false, 'Back on the buttons: the router closes the dialog');
+  assert.equal(seenBy.length, 4);
+  k.done();
 });
 
 test('opened and closed 20 times, the count running and J09 waiting for its picture: no timer, frame or subscription is left', async () => {
@@ -359,4 +403,14 @@ test('opened and closed 20 times, the count running and J09 waiting for its pict
   assert.equal(pending.size, 0, 'every frame cancelled');
   assert.equal(timers.size, 0, 'every timer cleared');
   globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
+});
+
+test('the rewards pill (#342): worked out from the parts after the battle; nothing without a catalog', async () => {
+  const { shortOffer } = await import('../src/journey/screens/unit/model.js');
+  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { mortar: 300 }, opens: {} };
+  const player = { rank: 1, parts: 5000, units: ['buggy'], loadout: ['buggy'], lastParts: [] };
+  const state = { conn: 'online', catalog, player };
+  assert.equal(shortOffer(state), null, 'the store holds the total after the battle: payable');
+  assert.match(shortOffer({ ...state, player: { ...player, parts: 100 } }).text, /: 200 short$/);
+  assert.equal(shortOffer({ ...state, catalog: null, player: { ...player, parts: 100 } }), null, 'no catalog: no pill');
 });

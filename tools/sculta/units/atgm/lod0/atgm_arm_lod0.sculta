@@ -1,0 +1,11 @@
+# The renewed Viper's arm (#326), hub: the node arm, lying back under the launcher box from its hinge at (-1.2, 0, 0.8) to its tip at (-2.1, 0, 0.8),
+# as lod1/atgm_arm.sculta: a beam with side flanges and ribs, the hinge's shaft with its caps, the ram that lifts it and its rod.
+_plan = [(-1.12, -0.4), (-1.12, 0.4), (-1.5, 0.36), (-2.1, 0.17), (-2.1, -0.17), (-1.5, -0.36)]
+p5_beam = loft([(0.745, _plan), (0.845, _plan)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_hinge = cyl(0.09, 1.0, segs=18, axis="y", at=(-1.2, 0, 0.8)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_caps = [cyl(0.06, 0.03, segs=6, axis="y", at=(-1.2, y, 0.8)) for y in [-0.51, 0.51]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_collars = [cyl(0.105, 0.05, segs=18, axis="y", at=(-1.2, y, 0.8)) for y in [-0.39, 0.39]] | smooth(40) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_tip = cyl(0.09, 0.34, segs=16, axis="y", at=(-2.1, 0, 0.8)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_ribs = [box(0.72, 0.03, 0.05, at=(-1.62, 0, 0.865)) | rot(0, 0, a) | move(dx, y, 0) for (y, a, dx) in [(-0.62, -14, -0.4), (0.62, 14, -0.4)]] | move(0.4, 0, 0) | mat("p0_army2", color=(0.33, 0.36, 0.27))
+p5_ram = cyl(0.05, 0.45, segs=12, axis="x", at=(-1.5, 0, 0.7)) | smooth(40) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_rod = cyl(0.026, 0.3, segs=10, axis="x", at=(-1.86, 0, 0.7)) | smooth(40) | mat("p5_radar", color=(0.55, 0.57, 0.52))

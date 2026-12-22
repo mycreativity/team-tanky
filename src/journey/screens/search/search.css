@@ -8,7 +8,7 @@
 .search-hazard { position: absolute; top: 8px; left: 7px; right: 7px; height: 11px; background: url("../../../../assets/ui/journey/part-hazard.webp") -150px -120px / 420px; filter: brightness(0.95); }
 .search-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 2px; }
 .search-title { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 31px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
-.search-clock { color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 31px; line-height: 1; font-variant-numeric: tabular-nums; }
+.search-clock { margin-right: max(0px, var(--island-r) - 33px); color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 31px; line-height: 1; font-variant-numeric: tabular-nums; }
 /* The bar runs while it searches: a glint goes to and fro on the track. Still with reduced motion, and in a made-up picture. */
 .search-bar { position: relative; height: 5px; margin-top: 9px; overflow: hidden; background: var(--j-track); }
 .search-bar i { position: absolute; top: 0; bottom: 0; left: 36%; width: 28%; background: var(--j-glint); animation: search-glint 1.6s ease-in-out infinite alternate; }
@@ -19,3 +19,5 @@
 .search-busy { margin: 6px 0 0; color: var(--j-dim); font-size: var(--text-s); line-height: 1.2; }
 .search-actions { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 12px; }
 .search-actions .plate { width: 148px; }
+.search-tip { margin: 8px 0 0; color: var(--j-dim); font-weight: 400; font-size: 12px; line-height: 1.25; } /* J06: under the level line (#342) */
+.search-tip:empty { display: none; }

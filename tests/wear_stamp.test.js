@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  WEAR_TILE, WEAR_MARGIN, HEADING_BINS, ACROSS_RANGE, GAUGE, BAND, LENGTH, CHURN_CODE, WET_REACH,
+  WEAR_TILE, WEAR_MARGIN, HEADING_BINS, ACROSS_RANGE, GAUGE, BAND, LENGTH, PRESS, trackByte, CHURN_CODE, WET_REACH,
   landBounds, wearLayout, createWearGrid, texelAt, markDirty, takeDirty, bandRect, headingBin,
   trackCode, decodeTrack, stampNewTracks, stampCraterNow, restampAllTracks, wearBytes, clearWear, CRATER_PROFILE,
   CRATER_COVER, CRATER_COVER_JITTER, CRATER_WIPE, CRATER_SIZE_JITTER, CRATER_STRETCH, CRATER_WOBBLE, CRATER_RAYS, CRATER_FLOOR,
@@ -55,6 +55,8 @@ function bytes(g) {
   return out;
 }
 
+const CORE = trackByte(1, PRESS.unknown); // R in the middle of a band without a kind
+
 test('the layout covers the land plus the margin in whole tiles', () => {
   const L = wearLayout({ minX: 10, minZ: 20, maxX: 110, maxZ: 70 }, CELL);
   assert.equal(L.minX, 10 - WEAR_MARGIN);
@@ -92,7 +94,7 @@ test('a straight drive leaves two separate bands with untouched ground between t
   for (const x of [25, 30.1, 37.3]) {
     for (const side of [-1, 1]) {
       const band = at(g, x, 30 + side * gauge);
-      assert.equal(band[0], 255, `band core at x ${x}`);
+      assert.equal(band[0], CORE, `band core at x ${x}`);
       assert.equal(band[3], 0, 'dry');
       assert.equal(decodeTrack(band[2]).bin, headingBin(0));
       assert.equal(at(g, x, 30 + side * (gauge + half + 0.3))[0], 0, 'outside the band');
@@ -130,7 +132,7 @@ test('off a heading bin the offset is still the true one across the band (no saw
   let n = 0;
   for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
     const t = texelAt(g, i, j);
-    if (t[0] < 250) continue;
+    if (t[0] < CORE - 2) continue;
     const wx = L.minX + (i + 0.5) * L.cell - 20, wz = L.minZ + (j + 0.5) * L.cell - 30;
     const v = -wx * fz + wz * fx; // across the true heading, from the stamp line
     const side = v > 0 ? 1 : -1;
@@ -166,7 +168,7 @@ test('in mud the band is wet, and the wetness fades over a metre past the mud', 
   assert.ok(a1 > a2 && a2 > a3, `${a1} > ${a2} > ${a3}`);
   assert.ok(a2 > 40 && a2 < 220);
   assert.equal(a3, 0);
-  for (const x of [31, 32, 34]) assert.equal(at(g, x, z)[0], 255, 'the dry track goes on');
+  for (const x of [31, 32, 34]) assert.equal(at(g, x, z)[0], CORE, 'the dry track goes on');
   // Texel centres every 0.25 m across the band: coverage falls from 255 to 0 over one texel at the edge.
   const L = g.layout, i = Math.floor((25 - L.minX) / L.cell);
   for (let j = 0; j < L.nz; j++) {
@@ -202,7 +204,7 @@ test('stamps beyond the map edge are clipped, not wrapped', () => {
   const g = grid();
   const L = g.layout;
   stampNewTracks(g, log(straight(L.minX - 5, 30, 10)));
-  assert.equal(at(g, L.minX + 2, 30 + GAUGE.unknown)[0], 255);
+  assert.equal(at(g, L.minX + 2, 30 + GAUGE.unknown)[0], CORE);
   for (let j = 0; j < L.nz; j++) assert.equal(texelAt(g, L.nx - 1, j)[0], 0);
 });
 
@@ -290,8 +292,8 @@ test('the track log decides the gauge: light, heavy, or the middle one without a
   for (const [kind, flags] of [['light', KIND_CODE.light], ['heavy', KIND_CODE.heavy], ['unknown', 0]]) {
     const g = grid();
     stampNewTracks(g, log(straight(20, 30, 10, 0, 0, flags)));
-    assert.equal(at(g, 25, 30 + GAUGE[kind])[0], 255, kind);
-    assert.equal(at(g, 25, 30 + GAUGE[kind] + BAND[kind] / 2 + 0.2)[0], 0, kind);
+    assert.equal(at(g, 25, 30 + GAUGE[kind])[0], trackByte(1, PRESS[kind]), kind);
+    assert.equal(at(g, 25, 30 + GAUGE[kind] + BAND[kind] / 2 + 0.3)[0], 0, kind);
   }
 });
 
@@ -315,10 +317,10 @@ test('a crater scorches, wipes the tracks inside it, and later tracks cross it a
   assert.equal(centre[3], 0, 'wet wiped');
   const far = craterReach(r) + 0.5;
   assert.equal(at(g, 30, cz + far)[1], 0, 'no scorch beyond the crater');
-  assert.equal(at(g, 30 - far, cz)[0], 255, 'track kept outside');
+  assert.equal(at(g, 30 - far, cz)[0], CORE, 'track kept outside');
   tracks.count = 162; // the second drive, after the crater
   stampNewTracks(g, tracks);
-  assert.equal(at(g, 30, cz)[0], 255, 'new track over the crater');
+  assert.equal(at(g, 30, cz)[0], CORE, 'new track over the crater');
   assert.equal(at(g, 30, cz)[3], 0, 'the new track is dry');
   const before = bytes(g);
   restampAllTracks(g, tracks);
@@ -447,7 +449,7 @@ test('clearWear empties the map for a new match and marks only the written tiles
   // A new match's log starts at 0 and is drawn again from its first stamp.
   const fresh = log(straight(20, 30, 4));
   assert.ok(stampNewTracks(g, fresh) > 0);
-  assert.equal(at(g, 22, 30 + GAUGE.unknown)[0], 255);
+  assert.equal(at(g, 22, 30 + GAUGE.unknown)[0], CORE);
 });
 
 test('tiles are allocated only where something was written', () => {
@@ -462,7 +464,7 @@ test('KIND_NAMES covers drive.js KIND_CODE', () => {
   for (const [kind, code] of Object.entries(KIND_CODE)) {
     assert.equal(KIND_NAMES[code], kind);
     if (KINDS[kind]?.air) continue; // a helicopter (issue #265) is stepped by sim/air.js and leaves no track stamps
-    for (const t of [GAUGE, BAND, LENGTH]) assert.ok(t[kind] > 0, `${kind} has a gauge, band and length`);
+    for (const t of [GAUGE, BAND, LENGTH, PRESS]) assert.ok(t[kind] > 0, `${kind} has a gauge, band, length and press`);
   }
 });
 
@@ -539,4 +541,24 @@ test('a buggy stamp decodes to two narrow tyre lines, lighter in mud', () => {
   assert.equal(at(g, 25, zm)[0], 0, 'untouched between the tyres');
   assert.equal(at(g, 25, zl + BAND.buggy)[0], 0, 'a narrow line');
   assert.ok(at(g, 25, zl)[3] < 160 && at(g, 25, zl)[3] > 0, 'less wet than a tank band (255)');
+});
+
+test('width and depth follow the unit (#352): the heavy tracked kinds most, the tyres less, the Hare least', () => {
+  const wheeled = Object.keys(KINDS).filter((k) => KINDS[k].buyAt === 'extWheeled'), tracked = Object.keys(KINDS).filter((k) => KINDS[k].buyAt === 'extTracked');
+  for (const t of [PRESS, BAND]) {
+    const least = Math.min(...['howitzer', 'breaker', 'heavy'].map((k) => t[k]));
+    for (const k of [...wheeled, 'lynx', 'atgm']) assert.ok(t[k] <= 0.7 * least, `${k} well below the heavy kinds`);
+    for (const w of wheeled) for (const k of tracked) assert.ok(t[w] < t[k], `${w} below ${k}`);
+    for (const k of [...wheeled, ...tracked]) assert.ok(k === 'buggy' || t.buggy < t[k], `the Hare below ${k}`);
+  }
+});
+
+test('a light unit crossing a heavy rut leaves it as deep, and its tread as it was', () => {
+  const g = grid(), x = 25, z = 30 + GAUGE.howitzer;
+  stampNewTracks(g, log(straight(20, 30, 10, 0, 0, KIND_CODE.howitzer)));
+  const before = at(g, x, z);
+  assert.equal(before[0], trackByte(1, PRESS.howitzer));
+  g.stamped = 0; // a second log on the same map
+  stampNewTracks(g, log(straight(20, z - GAUGE.buggy, 10, 0, 0, KIND_CODE.buggy)));
+  assert.deepEqual(at(g, x, z), before);
 });

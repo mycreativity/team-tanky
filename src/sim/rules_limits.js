@@ -28,6 +28,7 @@ const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buil
 const NO_GUN = { min: 0, max: 0 }; // a unit without a gun (the Mantis, the Kestrel): its gun numbers stay exactly 0
 
 export const LIMITS = {
+  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
   ...Object.fromEntries(Object.entries({ minRange: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
@@ -71,10 +72,13 @@ export const LIMITS = {
     uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, splash: NO_GUN, splashShare: NO_GUN, splashFriendly: NO_GUN, size: SIZE, stealth: STEALTH,
     revealTime: NONNEG, openTime: NONNEG, foldTime: NONNEG, drones: { min: 1, max: 8, integer: true }, startDrones: { min: 0, max: 8, integer: true }, makeTime: POS, inAir: { min: 1, max: 4, integer: true },
     launchHeight: NONNEG, flyHeight: { min: 2, max: 60 }, droneSight: NONNEG, watchRange: POS, watchSpeed: POS, hoverTime: NONNEG, strikeRange: POS, strikeSpeed: POS, diveTime: { min: 0.1, max: 10 },
-    diveReach: NONNEG, loiterTime: NONNEG, hitSlack: NONNEG, strikeDamage: NONNEG, droneCrater: NONNEG }).map(([f, l]) => [`uav.${f}`, l])),
-  'cost.uav': POS, 'buildTime.uav': { min: 0.5 }, 'vision.uav': NONNEG, 'buggy.droneReach': NONNEG, 'buggy.droneChance': SHARE,
+    diveReach: NONNEG, loiterTime: NONNEG, hitSlack: NONNEG, strikeDamage: NONNEG, droneCrater: NONNEG,
+    climbTime: NONNEG, diveLead: NONNEG, guardRange: NONNEG, guardKeep: { min: 0, max: 8, integer: true } }).map(([f, l]) => [`uav.${f}`, l])),
+  'cost.uav': POS, 'buildTime.uav': { min: 0.5 }, 'vision.uav': NONNEG, 'buggy.droneReach': NONNEG, 'buggy.droneChance': SHARE, 'buggy.droneReload': { min: 0.1 },
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
-  'atgm.arc': { min: 0, max: 1 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
+  'atgm.arc': { min: 0, max: 1 }, 'atgm.minRange': NONNEG, 'atgm.dodge': SHARE, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
+  // The Gecko (issue #349, laser.js): its beam and its heat.
+  'laser.droneReach': NONNEG, 'laser.droneTime': NONNEG, 'laser.beamStart': NONNEG, 'laser.rampTime': NONNEG, 'laser.tick': { min: 0.05, max: 1 }, 'laser.heatTime': { min: 0.5 }, 'cost.laser': POS, 'buildTime.laser': { min: 0.5 }, 'vision.laser': NONNEG,
   ...Object.fromEntries(['easy', 'normal', 'hard'].flatMap((d) => Object.entries({ firstStrike: { min: 0, max: 600 }, think: { min: 0.2, max: 10 }, macro: { min: 0.5, max: 20 }, groupFirst: { min: 2, max: 15, integer: true },
     groupLast: { min: 2, max: 15, integer: true }, sloppy: SHARE, notice: SHARE, skip: { min: 0, max: 0.9 }, guard: { min: 0, max: 1, integer: true } }).map(([f, l]) => [`bot.${d}.${f}`, l]))), // issue #298
 };

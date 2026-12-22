@@ -1,4 +1,6 @@
-# The Viper's four missile tubes (#262), far: the node gun, two pairs as six-sided tubes, the player's plates.
-_tube = cyl(0.27, 1.8, segs=6, axis=x) | mat("p7_tube", color=(0.54, 0.55, 0.42))
-tubes = inst(_tube, at=[(-2.45, 0.78, 1.48), (-2.45, 1.36, 1.48), (-2.45, -0.78, 1.48), (-2.45, -1.36, 1.48)])
-p6_tube_plates = box(0.4, 0.2, 0.05, at=[(-2.45, 1.36, 1.73), (-2.45, -1.36, 1.73)]) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# The renewed Viper's launcher box (#326), far: the node gun, fixed on the foot, pivot (-2.1, 0, 0.8), drawn folded: 3.1 m long, 1.3 m wide, its
+# top flush with the deck, the missile end forward. Two halves with a seam, two bands, closed covers.
+p2_box = box(3.1, 1.3, 0.46, at=(-0.8, 0, 1.135)) | mat("p7_lid", color=(0.27, 0.33, 0.23))
+p2_bands = box(0.12, 1.34, 0.5, at=[(0.12, 0, 1.135), (-1.6, 0, 1.135)]) | mat("p7_lid2", color=(0.33, 0.36, 0.27))
+p5_covers = box(0.03, 1.2, 0.38, at=(0.76, 0, 1.135)) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p6_box_plates = box(0.34, 0.34, 0.04, at=[(-2.0, 0.4, 1.37), (-2.0, -0.4, 1.37)]) | mat("p6_accent", color=(0.31, 0.72, 0.96))

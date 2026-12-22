@@ -77,3 +77,14 @@ test('J07: with the battle\'s looks (#275, after the clash rule) the stickers an
   assert.equal(own.me.camo, 'woodland');
   assert.equal(own.foe.sticker, file('anchor'));
 });
+
+test('tipAt (#342): a new tip every 6 s, the first one when still', async () => {
+  const { tipAt, TIP_S } = await import('../src/journey/screens/search/model.js');
+  const tips = ['a', 'b', 'c'];
+  assert.equal(tipAt(tips, 0), 'a');
+  assert.equal(tipAt(tips, TIP_S - 0.1), 'a');
+  assert.equal(tipAt(tips, TIP_S), 'b');
+  assert.equal(tipAt(tips, TIP_S * 3), 'a', 'wraps round');
+  assert.equal(tipAt(tips, 99, true), 'a', 'still: the first');
+  assert.equal(tipAt([], 5), null);
+});

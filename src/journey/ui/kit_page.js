@@ -8,6 +8,7 @@ import { UNIT_KINDS } from '../../sim/kinds.js';
 import { createStage } from '../stage/placeholder.js';
 import hangar from '../screens/hangar/hangar.js';
 import { STATES } from '../debug/states.js';
+import { STICKERS, CAMOS } from '../data/looks.js';
 
 const { h } = ui;
 const HERE = import.meta.url;
@@ -78,8 +79,8 @@ export async function addJourneyKit(root) {
     row('sticker tile, locked', (s) => ui.lookTile({ name: 'Flame', src: asset('sticker-9'), locked: true, ...s })),
     row('camo tile', (s) => ui.lookTile({ what: 'camo', name: 'Desert', src: asset('camo-2'), ...s })),
     row('camo tile, new and locked', (s) => ui.lookTile({ what: 'camo', name: 'Swamp', src: asset('camo-4'), ...(s.selected || s.disabled ? { locked: true } : { isNew: true }), ...s })),
-    box('all stickers and camos', h('div', { class: 'jk-looks' }, ...Array.from({ length: 30 }, (_, i) => ui.lookTile({ name: `Sticker ${i + 1}`, src: asset(`sticker-${i + 1}`) })), ...Array.from({ length: 12 }, (_, i) => ui.lookTile({ what: 'camo', name: `Camo ${i + 1}`, src: asset(`camo-${i + 1}`) })))),
-    box('tabs', h('div', { class: 'jk-tabs' }, ui.tabs({ label: 'Look', items: [{ id: 'sticker', label: 'Sticker' }, { id: 'camo', label: 'Camo' }] })),
+    box('all insignia and camos', h('div', { class: 'jk-looks' }, ...Array.from({ length: STICKERS.length }, (_, i) => ui.lookTile({ name: `Insignia ${i + 1}`, src: asset(`sticker-${i + 1}`) })), ...Array.from({ length: CAMOS.length }, (_, i) => ui.lookTile({ what: 'camo', name: `Camo ${i + 1}`, src: asset(`camo-${i + 1}`) })))),
+    box('tabs', h('div', { class: 'jk-tabs' }, ui.tabs({ label: 'Look', items: [{ id: 'sticker', label: 'Insignia' }, { id: 'camo', label: 'Camo' }] })),
       h('div', { class: 'jk-tabs' }, ui.tabs({ label: 'States', items: [{ id: 'a', label: 'Selected' }, { id: 'b', label: 'Pressed' }, { id: 'c', label: 'Focus' }, { id: 'd', label: 'Disabled', disabled: true }], states: { b: 'is-pressed', c: 'is-focus' } }))),
     box('panel', ui.panel({ class: 'jk-panel' }, 'Glass: a list over the hangar.'), ui.panel({ tone: 'steel', class: 'jk-panel' }, 'Steel: the rack, a dialog.')),
     box('progress', h('div', { class: 'jk-bar' }, ...[0, 0.14, 0.6, 1].map((value) => ui.progressBar({ value, label: 'Rank points' })))),

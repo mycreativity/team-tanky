@@ -5,7 +5,7 @@
 .result.is-calm .rs-picture { transition: none; }
 .rs-card { position: absolute; top: max(4px, calc(16px - var(--safe-t))); left: max(4px, calc(29px - var(--safe-l))); width: 418px; max-height: 100%; padding: 18px 23px 0; display: flex; flex-direction: column; animation: j-fade var(--j-move); }
 .rs-card::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); }
-.rs-after { margin: 0; color: var(--j-dim); font-weight: var(--weight-label); font-size: 11px; line-height: 14px; letter-spacing: 0.07em; text-transform: uppercase; }
+.rs-after { margin: 0; color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; line-height: 14px; letter-spacing: 0.07em; text-transform: uppercase; }
 .rs-title { margin: 9px 0 0 -1px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 54px; line-height: 46px; letter-spacing: 0.01em; text-transform: uppercase; }
 .rs-title.rs-win { color: var(--accent); }
 .rs-line { margin: 7px 0 0; font-weight: 400; font-size: 13px; line-height: 16px; }
@@ -18,7 +18,7 @@
 .rs-portrait { display: block; width: 32px; height: 32px; border: 1.5px solid var(--enemy); border-radius: var(--radius-xs); overflow: hidden; background: var(--j-tile); }
 .rs-me .rs-portrait { border-color: var(--you); }
 .rs-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.rs-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-label); font-size: 10px; line-height: 12px; }
+.rs-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-label); font-size: 12px; line-height: 12px; }
 .rs-me .rs-name { color: var(--you); }
 .rs-label { font-weight: 400; font-size: 14px; }
 .rs-row :is(.rs-me, .rs-foe) { text-align: right; font-weight: var(--weight-number); font-size: 15px; font-variant-numeric: tabular-nums; }

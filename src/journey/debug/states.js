@@ -94,7 +94,9 @@ const lookCode = (params, over = {}) => { const state = online(player({ ...MARIN
 // `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
 const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
-const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: LOADOUT_CATALOG, conn });
+// the unit page walks every kind that is for sale: the Viper and the Kestrel (#262, #263) too, so journey_check measures their pages
+const UNIT_CATALOG = freeze({ ...LOADOUT_CATALOG, prices: { ...LOADOUT_CATALOG.prices, atgm: 1000, uav: 1000 } });
+const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: UNIT_CATALOG, conn });
 const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
 const buys = (state) => {
   let p = state.player; // one player for both asks, as the server keeps it
@@ -124,7 +126,7 @@ const COMMANDER_UP = fight('b-commander', 'win', 'buildings', 702, numbers(12400
   { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'rhino'], stickers: [], camos: [] });
 const as = (r, over) => freeze({ ...r, ...over });
 const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r] }), over: { route: 'result', params: { id: r.id } } });
-const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'rewards', params: { id: r.id, step, ...params }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
+const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
 
 export const STATES = {
@@ -218,6 +220,7 @@ export const STATES = {
   J05a: lookCode({ what: 'sticker' }),
   J05b: lookCode({ what: 'camo' }, { sticker: 'anchor', camo: 'desert' }),
   J05c: lookCode({ what: 'sticker', inspect: 'eagle' }),
+  J05e: { ...lookCode({ what: 'camo', inspect: 'rust' }, { camo: 'desert' }), stage: { show: 'light' } }, // a locked camo on another unit (#322)
   'J05c-won': lookCode({ what: 'sticker', inspect: 'paw' }), // a deed: 'Win 10 battles · 6 of 10'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };

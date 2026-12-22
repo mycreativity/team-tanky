@@ -1,22 +1,28 @@
-// The Viper's pose (#262, unit id atgm), pure (no Three.js) so the tests, the game and the model script agree on it: from driving (unfold 0,
-// the launcher folded flat on the rear deck, tubes forward) to ready (unfold 1, the arm up, the launcher level on top and free to aim).
+// The Viper's pose (#262, #326; unit id atgm), pure (no Three.js) so the tests, the game and the model script agree on it: from driving (unfold 0,
+// the launcher box flush in the deck, its missile end forward) to ready (unfold 1, the arm up, the box tilted on its tip and free to aim all round).
 // Every moving part is a node of the model (tools/blender/kit/atgm.py NODES, whose numbers are the twins of these):
-//   hull                the car
-//     arm               about z (across the car) at HINGE; 0 lying back along the deck, -ARM_UP standing up (+ about z lifts the front)
-//     turret            the launcher head: the knuckle at the arm's tip, the post, the crosswise bar, the sight and the four tubes. A child of
-//                       the hull, not of the arm: the head turns back on its knuckle by exactly the arm's angle, so the launcher never tilts; it
-//                       only rides on the arm's tip (dx, dy from its place in the model) and turns about the vertical (y) to aim.
-//       gun             the four tubes, fixed in the launcher (merged with it in the game); muzzle: the middle of their mouths
+//   hull                the unmanned carrier
+//     arm               about z (across the hull) at HINGE; 0 lying back under the box, -ARM_UP standing up (+ about z lifts the front)
+//     turret            the launcher's foot and box. A child of the hull, not of the arm: it rides on the arm's tip (dx, dy from its place in the
+//                       model), tilts its missile end up by TILT as the arm rises, and turns about the vertical (y), the full circle, to aim.
+//       gun             the box, fixed on the foot (merged with it in the game); muzzle: the middle of its missile end
+//     radar             a small panel, flat in its bed on the front deck: it stands up by RADAR_UP (about z), then turns about the vertical (y)
+//                       for as long as the Viper is set up
 // Axes as in the GLB: x forward, y up, z to the right; + about y turns the front to the left.
 //
-// The order, in shares of `unfold` (STEPS): the arm rises (the launcher rides up with it), and only then does the launcher turn to aim. Folding runs
+// The order, in shares of `unfold` (STEPS): the arm rises (the box rides up and tilts with it, so it clears the recess), and only then does the launcher turn to aim. Folding runs
 // it backwards: the launcher turns back to the front first.
 
 const RAD = Math.PI / 180;
-export const ARM_UP = 84 * RAD; // the twin of atgm.py ARM_UP
-export const HINGE = Object.freeze([-0.85, 1.4]); // x, y of the arm's hinge in the car's frame (m)
-export const KNUCKLE = Object.freeze([-2.75, 1.4]); // x, y of the arm's tip, folded: the launcher's pivot
-export const STEPS = Object.freeze({ arm: [0, 0.85], aim: [0.85, 1] });
+export const ARM_UP = 65 * RAD; // the twin of atgm.py ARM_UP
+export const TILT = 35 * RAD; // the raised box: its missile end up; the twin of atgm.py TILT
+export const HINGE = Object.freeze([-1.2, 0.8]); // x, y of the arm's hinge in the hull's frame (m)
+export const KNUCKLE = Object.freeze([-2.1, 0.8]); // x, y of the arm's tip, folded: the launcher's pivot
+export const RADAR_UP = 72 * RAD; // from lying on the sloping deck to standing; the twin of atgm.py RADAR_UP
+export const RADAR_TURN = 3; // s a turn of the radar takes
+export const STEPS = Object.freeze({ arm: [0, 0.85], aim: [0.85, 1], radar: [0.1, 0.7] });
+/** How it stands in the hangar (owner, #326): the box part of the way up and turned a little to the right, clear of the deck (tests/atgm_pose.test.js). */
+export const HANGAR_STAND = Object.freeze({ unfold: 0.55, yaw: -20 * RAD });
 /** A launch: the launcher nods back on its knuckle and returns. */
 export const KICK = Object.freeze({ nod: 3 * RAD, rise: 0.06, time: 0.5 });
 
@@ -30,26 +36,28 @@ export function kickOf(t) {
   return t < KICK.rise ? t / KICK.rise : 1 - smooth((t - KICK.rise) / (KICK.time - KICK.rise));
 }
 
-/** An empty pose, to fill with atgmPose: arm {z}; turret {y, z: rad; dx, dy: m from its place in the model}. */
-export const emptyPose = () => ({ arm: { z: 0 }, turret: { y: 0, z: 0, dx: 0, dy: 0 } });
+/** An empty pose, to fill with atgmPose: arm {z}; turret {y, z: rad; dx, dy: m from its place in the model}; radar {y, z: rad}. */
+export const emptyPose = () => ({ arm: { z: 0 }, turret: { y: 0, z: 0, dx: 0, dy: 0 }, radar: { y: 0, z: 0 } });
 
 /**
  * The pose of a Viper. `unfold` 0..1; `launcher` the launcher's aim against the hull (rad about y, + to the left); `sinceLaunch` s since its last
- * missile (none: undefined). Fills and returns `out`. The launcher turns only as far as the set-up lets it, so `unfold` 0 is always the folded car.
+ * missile (none: undefined); `radar` the radar's turn (rad about y). Fills and returns `out`. The launcher turns only as far as the set-up lets it, so `unfold` 0 is always the folded car.
  */
-export function atgmPose({ unfold = 0, launcher = 0, sinceLaunch = undefined } = {}, out = emptyPose()) {
-  const k = clamp01(unfold), arm = -ARM_UP * step(k, STEPS.arm), aim = step(k, STEPS.aim);
+export function atgmPose({ unfold = 0, launcher = 0, sinceLaunch = undefined, radar = 0 } = {}, out = emptyPose()) {
+  const k = clamp01(unfold), up = step(k, STEPS.arm), arm = -ARM_UP * up, aim = step(k, STEPS.aim);
   const near = (a) => Math.atan2(Math.sin(a), Math.cos(a)); // the short way round
   out.arm.z = arm;
   const rx = KNUCKLE[0] - HINGE[0], ry = KNUCKLE[1] - HINGE[1], c = Math.cos(arm), s = Math.sin(arm);
   out.turret.dx = HINGE[0] + rx * c - ry * s - KNUCKLE[0];
   out.turret.dy = HINGE[1] + rx * s + ry * c - KNUCKLE[1];
   out.turret.y = aim * near(launcher || 0);
-  out.turret.z = k === 1 ? KICK.nod * kickOf(sinceLaunch) : 0;
+  out.turret.z = TILT * up + (k === 1 ? KICK.nod * kickOf(sinceLaunch) : 0);
+  out.radar.z = -RADAR_UP * step(k, STEPS.radar);
+  out.radar.y = aim * near(radar || 0);
   return out;
 }
 
-/** The launcher's pivot (the knuckle) in the car's frame at `unfold`: {x, y}. Ready, it stands about 3.3 m up, 1 m behind the middle. */
+/** The launcher's pivot (the knuckle) in the hull's frame at `unfold`: {x, y}. Ready, it stands about 1.6 m up, 1.6 m behind the middle. */
 export function knuckleAt(unfold) {
   const p = atgmPose({ unfold });
   return { x: KNUCKLE[0] + p.turret.dx, y: KNUCKLE[1] + p.turret.dy };

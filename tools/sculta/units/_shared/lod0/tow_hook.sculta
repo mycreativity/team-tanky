@@ -1,0 +1,8 @@
+# One of the Bison's tow hooks for the hub model (#196). One part at its own origin: the plate it is bolted to under its
+# middle, Z up, the hook pointing +X (tanks.py turns it to the nose or the rear). A bolted base plate, two lugs and the
+# hook between them, open upward.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p5_steel throughout.
+# Shared by the Bison and the Jackal (#198).
+p5_base = box(0.03, 0.24, 0.2, at=(0.015, 0, 0)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_lugs = box(0.12, 0.03, 0.12, at=[(0.07, 0.06, 0), (0.07, -0.06, 0)]) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_hook = [box(0.05, 0.04, 0.05, at=(0.1, 0, -0.02)), box(0.1, 0.04, 0.04, at=(0.15, 0, -0.05)), box(0.04, 0.04, 0.1, at=(0.2, 0, -0.01))] | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

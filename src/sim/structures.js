@@ -27,8 +27,7 @@
 // finished HQ. It rises by itself, has its own health and queue (build.js), and can be destroyed and bought again: the new one stands on the
 // ruin's place, and the ruin is `replaced` (no longer sent or drawn; it still steps a unit that was driving out of it). No building levels.
 // Both places and their door aprons are kept free for them while they are not bought (canPlace 'building' / 'door').
-// A Plant and the turrets (`nearHq`) stand with their centre within RULES.build.hqRadius of the own HQ's centre ('far') and with no part ahead
-// of the HQ's front edge along its heading ('forward').
+// A Plant and the turrets (`nearHq`) stand with their centre within RULES.build.hqRadius of the own HQ's centre ('far'), also in front of it.
 //
 // match.structures = [{id, side, kind, x, z, dir, heading, length, width, height, hp, built, buildTime,
 // ruin, replaced, seen, hitAt, powered, done, feeds (a Plant), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
@@ -141,13 +140,10 @@ function extensionReserves(match, side, structures) {
 
 /**
  * Why a `nearHq` kind (the Plant, the turrets) may not stand on footprint `fp` of `side` (issue #295): 'far' (its centre more than
- * RULES.build.hqRadius from the own HQ's centre), 'forward' (a part of it ahead of the HQ's front edge along the HQ's heading), or null.
+ * RULES.build.hqRadius from the own HQ's centre) or null. Ahead of the HQ is allowed: the door aprons keep the way out free.
  */
 export function hqReach(hq, fp) {
-  if (Math.hypot(fp.x - hq.x, fp.z - hq.z) > RULES.build.hqRadius + 1e-9) return 'far';
-  const c = Math.cos(hq.heading), n = Math.sin(hq.heading), hx = (fp.dir % 2 ? fp.width : fp.length) / 2, hz = (fp.dir % 2 ? fp.length : fp.width) / 2;
-  const ahead = (fp.x - hq.x) * c + (fp.z - hq.z) * n + hx * Math.abs(c) + hz * Math.abs(n);
-  return ahead > hq.length / 2 + 1e-6 ? 'forward' : null;
+  return Math.hypot(fp.x - hq.x, fp.z - hq.z) > RULES.build.hqRadius + 1e-9 ? 'far' : null;
 }
 
 /** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, else the kind's own `cap`. */
@@ -390,7 +386,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   const round = Math.hypot(fp.length, fp.width) / 2 + gap, maxX = nav.minX + (nav.nx - 1) * nav.cell, maxZ = nav.minZ + (nav.nz - 1) * nav.cell;
   // Off the grid there are no cells to say no.
   if (fp.x - round < nav.minX || fp.z - round < nav.minZ || fp.x + round > maxX || fp.z + round > maxZ) return no('edge', (c) => c.x < nav.minX + gap || c.z < nav.minZ + gap || c.x > maxX - gap || c.z > maxZ - gap);
-  if (shape.nearHq) { // issue #295: the Plant and the turrets stay by the own HQ and not ahead of it
+  if (shape.nearHq) { // issue #295: the Plant and the turrets stay by the own HQ
     const hq = structures.find((k) => k.side === side && k.kind === 'hq' && !k.ruin);
     const why = hq && hqReach(hq, fp);
     if (why) return no(why);

@@ -72,7 +72,7 @@ export function tallyStep(match, from) {
       if (e.aa) continue; // a Mantis rocket (issue #246) is no shot at a target: `stopped` counts what it destroyed
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[s].shots++;
-    } else if (e.type === 'hit' && !e.splash) { // a splash hit is no shell's own target
+    } else if (e.type === 'hit' && !e.splash && !e.beam) { // a splash hit is no shell's own target; a beam counts itself (laser.js)
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[1 - s].hits++;
     } else if (e.type === 'finished' && STRUCTURES[e.kind]?.extension && isSide(e.side)) {

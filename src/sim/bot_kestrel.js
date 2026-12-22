@@ -9,6 +9,7 @@
 //     last (a seen enemy within FIGHT_R m of an own unit), else WATCH_AHEAD m ahead of the truck towards the enemy's base.
 //   - Strike: a lone Beetle (no other seen enemy within LONE m), that one of its drones in the air sees (within
 //     droneSight), within strikeRange of a truck with a drone ready. Not twice at one target within RESTRIKE s.
+//   - Its drones also attack by themselves (#339, uav.js): the truck guards, and a watch drone goes for the first enemy unit it meets.
 // (The Mule, its strike and its guard Hares went with #294.)
 
 import { RULES } from './rules.js';

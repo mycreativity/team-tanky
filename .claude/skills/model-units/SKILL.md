@@ -46,13 +46,13 @@ What must be there for a whole unit or building, how it is named and how good it
 ## Workflow
 
 1. **Issue first** (AGENTS.md rule 1), own worktree `.worktrees/tNN`. Read the wiki pages `Art-Model-Files` and `Art-Bison-Hub-Model` (the worked example, #196): clone the wiki (URL in AGENTS.md) into your scratchpad. The owner's reference sheets are in `art/references/tanks/` (the Bison, the Jackal, the Beetle and a mini Bison; the other units have none).
-2. **Learn the language:** `npx -y sculta-3d@0.4.7 spec` (topics: `--topic deform`, `curves`, `uv`, `remesh`, `scene`). Copy the style of an existing part, e.g. `tools/sculta/units/heavy/lod0/tow_hook.sculta`: a header comment with the issue, the origin, the axis it points along, and the materials.
+2. **Learn the language:** `npx -y sculta-3d@0.4.7 spec` (topics: `--topic deform`, `curves`, `uv`, `remesh`, `scene`). Copy the style of an existing part, e.g. `tools/sculta/units/_shared/lod0/tow_hook.sculta`: a header comment with the issue, the origin, the axis it points along, and the materials.
 3. **Model each part in Sculta.** Z up, metres, the part at its own origin. Look at it every time:
    `npx -y sculta-3d@0.4.7 eval --strict --scene --render <scratch>/part.png --view quad <part>.sculta` and Read the PNG.
    Then `sh tools/sculta/build.sh <part>` writes the GLB next to it (it refuses a part that fails `--strict`). Commit the `.sculta` and its `.glb` together.
    A variant gets its own descriptive file name (`tow_eye` next to `tow_hook`); never change a part that other copies still use unless all of them should change.
-4. **Place the parts with the kit.** In `tanks.py`, `hub_part(g, "<part>", at, rot, scale, hide=...)` adds a copy; `HUB_TONES` maps the tone in the material name to the kit's shader. Today `sculta_part(name)` reads only `SCULTA_DIR` = `tools/sculta/units/heavy/lod0/`. The first other unit with Sculta parts adds a unit argument to `sculta_part` and `hub_part` (one folder per unit); never copy parts into the Bison's folder.
-   The Bison's hub is the pattern: its builders take `hub=True` and the extra detail is in the `heavy_hub_*` functions; give the unit's builders the same flag.
+4. **Place the parts with the kit.** In `tanks.py`, `hub_part(g, "<part>", at, rot, scale, hide=...)` adds a copy; `HUB_TONES` maps the tone in the material name to the kit's shader. `hub_part(..., unit="<id>")` reads `tools/sculta/units/<id>/lod0/` (default `heavy`); parts more than one unit uses (headlamp, tow hook, tow eye, rear lamp, antenna) are in `tools/sculta/units/_shared/lod0/`, `unit=SHARED` (#198). Never copy a part into another unit's folder.
+   The Bison's and the Jackal's hubs are the pattern: their builders take `hub=True` and the extra detail is in the `heavy_hub_*` functions; give the unit's builders the same flag.
    A new lod0 for a unit also needs: the kind in `HUB_KINDS`, its limit in `HUB_LIMITS`, `HUB_MARKS` in `paint_mask.py` if it has hub mask marks, and the hub tests in `tests/tanks_kit.test.js`.
 5. **Build and check:**
    `/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/tanks.py -- --only tank_<id> --no-render --hub-checks --save-blend shots/blend/<id>/NN-<step>.blend`

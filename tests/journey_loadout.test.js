@@ -14,8 +14,8 @@ const T = (state, local, what) => tap(state, local, what, TABLE);
 
 test('the table: every kind with a level, never the Mule; made-up ones after', () => {
   const kinds = unitTable().map((u) => u.kind);
-  assert.deepEqual(kinds.sort(), ['airdefence', 'artillery', 'atgm', 'breaker', 'buggy', 'heavy', 'howitzer', 'light', 'lynx', 'mortar', 'uav']);
-  assert.equal(TABLE.length, 15); // with the Viper (#262) and the Kestrel (#263)
+  assert.deepEqual(kinds.sort(), ['airdefence', 'artillery', 'atgm', 'breaker', 'buggy', 'heavy', 'howitzer', 'laser', 'light', 'lynx', 'mortar', 'uav']);
+  assert.equal(TABLE.length, 16); // with the Gecko (#349), the Viper (#262) and the Kestrel (#263)
 });
 
 test('on opening the first free place is chosen; full: none', () => {
@@ -174,8 +174,9 @@ test('the right side of the rack', () => {
 });
 
 test('the top line comes from the shared function, yellow from the mark', () => {
-  const v = view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable());
+  const v = view(st(row('buggy', 'mortar', 'lynx', 'light'), { stats: { battles: 3 } }), {}, unitTable());
   assert.equal(v.needs, 'Needs in battle: Wheeled extension and Tracked extension');
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable()).needs, '', 'no battle yet: no line (#342)');
   assert.equal(v.first, 'First unit for 140K, building included'); // the Hare 60K and the wheeled extension 80K (#295)
   assert.equal(v.marked, false);
   // The mark is twice the start money; no first unit costs 600K since #297 (300K start), so look at it with the old 150K start.
@@ -190,7 +191,7 @@ test('the top line comes from the shared function, yellow from the mark', () => 
 
 test('the heads: the price range of each level', () => {
   const v = view(st(row('buggy')), {}, unitTable());
-  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 200K', '250K \u2013 450K']);
+  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 200K', '220K \u2013 450K']);
 });
 
 test('the places: number, name, level; no Mule place (#294)', () => {
@@ -257,4 +258,11 @@ test('#295: an owned Rhino is an ordinary unit: no coming soon, it can be put in
   const page = unitPage.view(s, { kind: 'breaker' }, TABLE);
   assert.notEqual(page.button.mode, 'locked');
   assert.doesNotMatch(page.building, /Coming soon/);
+});
+
+test('a unit for sale knows whether the player can pay it (#342)', () => {
+  const heavy = (parts) => view(st(row('buggy'), { parts }), {}, unitTable()).columns.flatMap((c) => c.tiles).find((t) => t.status === 'buy');
+  const t = heavy(10);
+  assert.equal(t.canPay, false);
+  assert.equal(heavy(10 ** 7).canPay, true);
 });

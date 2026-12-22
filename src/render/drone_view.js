@@ -7,8 +7,8 @@
 //   drones.update(list, wallTime);                    // list: [{x, y, z, heading, side, dive}], every frame; wallTime in seconds
 //   drones.dispose();
 //
-// `heading` is the sim's (0 along +x, turning towards +z, as a tank's); `dive` 0..1 pitches the nose down to DIVE (a drone on its way
-// down onto a target). A gentle bob and roll keep a hovering drone alive; it is a look only (the sim's y stays where the sim put it).
+// `heading` is the sim's (0 along +x, turning towards +z, as a tank's); `dive` 0..1 is how far a drone is in its dive: the nose follows
+// the arc (uav.js legAt), down to DIVE at the end. A gentle bob and roll keep a hovering drone alive; it is a look only (the sim's y stays where the sim put it).
 // The mesh grows (doubling) when more drones fly than it holds; a missing model draws nothing and warns once.
 
 import * as THREE from 'three';
@@ -24,7 +24,7 @@ const SHADOW = false; // measured (#263, phone, preset medium): 8 drones add 1 d
 /** The pose of drone `d` at `time` into `m` (a THREE.Matrix4): position, heading, dive and the hover's bob and roll. Pure but for `m`. */
 export function droneMatrix(d, time, m, i = 0) {
   const phase = i * 1.7, dive = Math.min(1, Math.max(0, d.dive ?? 0)), still = 1 - dive;
-  _e.set(ROLL * still * Math.sin(time * ROLL_RATE + phase), -(d.heading ?? 0), -DIVE * dive, 'YXZ');
+  _e.set(ROLL * still * Math.sin(time * ROLL_RATE + phase), -(d.heading ?? 0), -Math.atan(Math.tan(DIVE) * dive), 'YXZ');
   _q.setFromEuler(_e);
   _p.set(d.x, d.y + BOB * still * Math.sin(time * BOB_RATE + phase), d.z);
   return m.compose(_p, _q, _one);

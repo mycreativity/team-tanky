@@ -3,14 +3,14 @@
 .start-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; }
 .start-shade { position: absolute; inset: 0; background: linear-gradient(90deg, var(--glass-solid) 0%, var(--j-start-fade) 38%, transparent 70%); }
 .start .j-safe > * { position: absolute; }
-.start-mark { top: 30px; left: 32px; }
-.start-title { top: 92px; left: 32px; margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 66px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--on-glass); white-space: nowrap; }
+.start-mark { top: 30px; left: max(32px, var(--island-l)); }
+.start-title { top: 92px; left: max(32px, var(--island-l)); margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 66px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--on-glass); white-space: nowrap; }
 .start-title span { color: var(--accent); }
-.start-line, .start-hint { left: 36px; margin: 0; font-weight: var(--weight-label); font-size: 11px; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.start-line, .start-hint { left: max(36px, var(--island-l) + 4px); margin: 0; font-weight: var(--weight-label); font-size: 12px; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
 .start-line { top: 164px; font-weight: var(--weight-label); color: var(--on-glass-dim); }
 .start-hint { top: 184px; color: var(--accent); }
-.start-go { top: 213px; left: 32px; }
+.start-go { top: 213px; left: max(32px, var(--island-l)); }
 .start-go .plate { --plate-h: 59px; width: 255px; }
 .start-go .plate-label { font-size: 26px; }
-.start-sign { top: 284px; left: 32px; }
+.start-sign { top: 284px; left: max(32px, var(--island-l)); }
 .start-sign .plate { --plate-h: 50px; width: 255px; }

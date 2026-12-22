@@ -1,0 +1,9 @@
+# The sight on the Jackal's weapon station roof for the hub model (#198), after tanks.py light_turret (a 0.3 x 0.26 x 0.22 m
+# box, its glass to the front). One part at its own origin: the roof under its middle, Z up, looking +X. A low foot, the
+# housing with bevelled edges, two windows (day and thermal) in a frame, a hood over them.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p2_paint the housing (the turret's paint), p5_steel foot, frame and hood, p5_glass.
+p5_foot = box(0.22, 0.18, 0.03, at=(0, 0, 0.015)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p2_housing = box(0.3, 0.26, 0.2, at=(0, 0, 0.13)) | bevel(all, 0.025) | mat("p2_paint", color=(0.4, 0.42, 0.38), roughness=0.7)
+p5_frame = box(0.02, 0.22, 0.12, at=(0.155, 0, 0.13)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_glass = box(0.012, 0.08, 0.08, at=[(0.168, 0.05, 0.13), (0.168, -0.05, 0.13)]) | mat("p5_glass", color=(0.2, 0.3, 0.35), roughness=0.1)
+p5_hood = box(0.09, 0.28, 0.016, at=(0.18, 0, 0.215)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

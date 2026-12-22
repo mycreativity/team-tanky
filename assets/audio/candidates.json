@@ -112,6 +112,31 @@
       "gain": 0.45
     },
     {
+      "name": "beam_hum/a",
+      "files": [
+        "beam_hum_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.5,
+      "loop": true
+    },
+    {
+      "name": "beam_stop/a",
+      "files": [
+        "beam_stop_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.25
+    },
+    {
+      "name": "beam_hiss/a",
+      "files": [
+        "beam_hiss_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.35
+    },
+    {
       "name": "wreck_scrape/a",
       "files": [
         "wreck_scrape_a1.m4a",
@@ -935,19 +960,19 @@
           "measured": [
             {
               "lufs": -19.1,
-              "tp": -3.9,
+              "tp": -3.4,
               "limited": 0.3,
               "len": 1.76,
-              "centroid": 1816,
-              "kb": 18.9
+              "centroid": 1793,
+              "kb": 19
             },
             {
               "lufs": -19.1,
               "tp": -4.7,
               "limited": 0,
               "len": 1.77,
-              "centroid": 1951,
-              "kb": 19.1
+              "centroid": 1968,
+              "kb": 19.5
             }
           ]
         }
@@ -1130,11 +1155,11 @@
               "tp": -3.3,
               "limited": 5.1,
               "len": 3.28,
-              "centroid": 664,
-              "kb": 36.5
+              "centroid": 666,
+              "kb": 36.4
             },
             {
-              "lufs": -19.2,
+              "lufs": -19.1,
               "tp": -3.3,
               "limited": 4.5,
               "len": 3.31,
@@ -1260,6 +1285,96 @@
       ]
     },
     {
+      "sound": "beam_hum",
+      "when": "a Gecko's beam (#349); its pitch rises with the beam's strength",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Electric hum, synthesised",
+          "line": {
+            "name": "beam_hum",
+            "files": [
+              "beam_hum_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.5,
+            "loop": true
+          },
+          "measured": [
+            {
+              "lufs": -32,
+              "tp": -21,
+              "limited": 0,
+              "len": 4.02,
+              "centroid": 918,
+              "kb": 21.5,
+              "seam": 1.04,
+              "dip": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "beam_stop",
+      "when": "a Gecko's beam breaks (#349)",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Short electric click, synthesised",
+          "line": {
+            "name": "beam_stop",
+            "files": [
+              "beam_stop_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.25
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -12.2,
+              "limited": 0,
+              "len": 0.06,
+              "centroid": 4334,
+              "kb": 1.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "beam_hiss",
+      "when": "a Gecko overheats (#349): steam",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Steam hiss, synthesised",
+          "line": {
+            "name": "beam_hiss",
+            "files": [
+              "beam_hiss_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.35
+          },
+          "measured": [
+            {
+              "lufs": -20.2,
+              "tp": -3.9,
+              "limited": 0,
+              "len": 1.24,
+              "centroid": 6696,
+              "kb": 17
+            }
+          ]
+        }
+      ]
+    },
+    {
       "sound": "wreck_scrape",
       "when": "a unit pushes a wreck aside: steel dragged over the ground",
       "pick": "a",
@@ -1282,7 +1397,7 @@
               "tp": -3.6,
               "limited": 0,
               "len": 1.04,
-              "centroid": 1332,
+              "centroid": 1330,
               "kb": 12.5
             },
             {
@@ -1290,8 +1405,8 @@
               "tp": -3.5,
               "limited": 0.3,
               "len": 1.07,
-              "centroid": 1350,
-              "kb": 12.5
+              "centroid": 1351,
+              "kb": 12.4
             }
           ]
         }

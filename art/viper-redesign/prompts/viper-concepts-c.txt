@@ -1,0 +1,20 @@
+A 16:9 concept sheet for a game artist: six stealthier versions of one chosen design for a small military tank hunter in a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+Image 2 is the chosen design: a small, low tracked carrier with no turret and a long box launcher for four missiles swung up from the rear deck on a hydraulic arm, like a scorpion's tail. Every cell keeps its layout: tracked hull, arm at the rear, long box launcher. Take only the vehicle from image 2, and change it as described per cell.
+
+The owner wants it to look more stealthy: lower, sleeker, with fewer things sticking out, a vehicle you would not notice until it fires. The front of the launcher box has flat, closed, blank covers over the missiles. Paint: dark olive green and earth brown woodland camouflage with black-green shadows, matte, dusty tracks, plain blank unmarked armour plates.
+
+Every cell shows one whole vehicle from the same camera: a three-quarter view from the front left, looking down at about 35 degrees, centred, at the same scale, with its soft shadow on the ground.
+
+The cells, in reading order:
+1. Faceted stealth armour: the hull and the launcher box built from large flat angled plates with sharp edges, like a stealth aircraft; launcher raised.
+2. A lower, flatter hull with long armoured side skirts that hide the tracks almost to the ground, lights and hatches set flush; launcher raised.
+3. The same vehicle as cell 2 while driving: the arm folded down and the launcher box lying flat and flush in a recess of the rear deck, so the whole vehicle is a low, smooth wedge.
+4. Camouflage netting and a few leafy branches draped over the hull and the sides of the launcher box, breaking up its outline; launcher raised.
+5. Smooth, rounded, blended armour without visible bolts or edges, the arm hidden under a fairing; launcher raised.
+6. The stealthiest: the faceted armour of cell 1, the side skirts of cell 2 and a little netting along the edges, very low and dark; launcher raised.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

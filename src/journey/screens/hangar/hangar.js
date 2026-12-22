@@ -3,8 +3,8 @@
 // only and never waits for it, so every button works from the first frame and the drive-in never holds anything up.
 // The DOM is made once and then updated where something changed, so a focus or a drag in a sheet over it is never lost.
 
-import { h, plate, iconButton, loadoutPlate, playerBlock, battleBay, badge, glyph } from '../../ui/index.js';
-import { view, tap, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
+import { h, plate, iconButton, loadoutBay, playerBlock, battleBay, badge, glyph } from '../../ui/index.js';
+import { view, tap, tapUnit, isTap, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
 
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -49,7 +49,22 @@ export default {
       if (!was || was.kind !== next.kind) stage.show(next.kind, { by: was ? 'stand' : arrival.first(calm()) }); // not awaited: nothing waits for the drive-in
     }
 
-    el.addEventListener('pointerdown', () => stage?.skip()); // a tap on the hangar ends the drive-in at once
+    // a tap on the hangar ends the drive-in at once; a tap (#343: under 8 px, 300 ms) on a unit opens its page or swaps it onto the turntable
+    let press = null;
+    el.addEventListener('pointerdown', (e) => {
+      const control = e.target?.closest?.('button, a, input, [role="button"], .j-short, .player-block'); // the pill and the gaps of the plates take no tap (#342)
+      press = control && control !== el ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, drive: !!stage?.busy };
+      stage?.skip();
+    });
+    el.addEventListener('pointerup', (e) => {
+      const p = press;
+      press = null;
+      if (!p || p.id !== e.pointerId || p.drive || !isTap(p, { x: e.clientX, y: e.clientY, t: e.timeStamp })) return;
+      const to = tapUnit(store.get(), stage?.unitAt?.(e.clientX, e.clientY));
+      if (to?.open) router.open(to.open, to.params);
+      else if (to?.turntable) { try { localStorage.setItem(TURNTABLE_KEY, to.turntable); } catch { /* no storage: it stays */ } stageNow(); }
+    });
+    el.addEventListener('pointercancel', () => { press = null; });
 
     function none(v) {
       mode = v.empty;
@@ -65,16 +80,20 @@ export default {
     function make(v, state) {
       mode = 'player';
       parts.figure = h('img', { class: 'hangar-figure', alt: '' });
-      parts.look = plate({ label: 'Change look', icon: glyph('brush', 20), onTap: () => go('look') });
-      parts.loadout = loadoutPlate({ onTap: () => go('loadout') });
+      parts.figureTap = h('button', { type: 'button', class: 'hangar-figure-tap', 'aria-label': 'Profile', onclick: () => go('profile') }); // a real button: the stage's turnable() leaves it alone, a drag over it still turns the unit (#342)
+      parts.pill = h('p', { class: 'j-short', role: 'status', hidden: true });
+      parts.look = plate({ label: 'Change look', size: 's', icon: glyph('brush', 20), onTap: () => go('look') });
+      const loadout = loadoutBay({ onTap: () => go('loadout') });
+      parts.loadout = loadout.querySelector('.plate');
       parts.bay = battleBay({ onTap: () => go('battle') });
       parts.battle = parts.bay.querySelector('.plate');
       parts.player = h('div', { class: 'hangar-player' });
       el.replaceChildren(parts.figure, h('div', { class: 'j-safe' },
+        parts.figureTap, // inside j-safe and first, so every plate is over it and the check finds nothing over it (#342)
         h('div', { class: 'hangar-menu' }, iconButton({ name: 'menu', label: 'Settings', onTap: () => go('menu') })),
         parts.player,
         h('div', { class: 'hangar-look' }, parts.look),
-        h('div', { class: 'hangar-loadout' }, parts.loadout),
+        h('div', { class: 'hangar-loadout' }, loadout),
         h('div', { class: 'hangar-battle' }, parts.bay)));
       parts.block = null;
       who = '';
@@ -95,12 +114,15 @@ export default {
         if (v.empty) { if (mode !== v.empty) none(v); return; }
         if (mode !== 'player') make(v, state);
         if (parts.figure.getAttribute('src') !== v.figure) parts.figure.src = v.figure;
-        const key = `${v.name}|${v.rank}|${v.rp}`;
+        const key = `${v.name}|${v.rank}|${v.rp}|${v.bar}|${v.toNextLine}`;
         if (key !== who) { // the name, the rank or the points: the block is made again (rare); the parts alone are set in place
           who = key;
-          parts.block = playerBlock(state.player, { onTap: () => go('profile') });
-          parts.player.replaceChildren(parts.block);
+          parts.block = playerBlock({ ...state.player, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('profile'), onParts: () => go('parts') });
+          parts.player.replaceChildren(parts.block, parts.pill);
         } else parts.block.setParts(v.parts);
+        grey(parts.block.parts, v.loadout.disabled); // the parts plate is the Loadout button's twin (#342)
+        parts.pill.hidden = !v.short;
+        parts.pill.textContent = v.short ?? '';
         flag(parts.look, v.newLook);
         flag(parts.loadout, v.newLoadout);
         grey(parts.look, v.look.disabled);

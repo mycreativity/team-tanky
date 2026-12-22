@@ -11,7 +11,7 @@ FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc12928
 WORKDIR /app
 ENV NODE_ENV=production PORT=80
 
-# The one dependency (ws), exactly as locked. Its own layer, so a code change does not reinstall.
+# The dependencies (ws and pg), exactly as locked. Its own layer, so a code change does not reinstall.
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
@@ -25,7 +25,7 @@ COPY assets/ assets/
 COPY levels/ levels/
 # The Android app (#119): downloads/team-tanky.apk and app.json, served at /downloads/
 COPY downloads/ downloads/
-# The bot's macro model (story 12): the server's bot reads ai/rts_bot.onnx at start, the sandbox fetches it.
+# The bot's retired macro model (story 12): nothing reads it at run time since #298 (the bot plays by hand-written rules); the server still serves the file.
 COPY ai/ ai/
 # (.dockerignore lets only ai/rts_bot.onnx and ai/ai_schema.json into the context)
 
@@ -35,12 +35,7 @@ COPY ai/ ai/
 ARG SOURCE_COMMIT=unknown
 RUN echo "$SOURCE_COMMIT" > version.txt
 
-# /data is the Coolify volume `team-tanky-data` (published rules history: RULES_DIR=/data/rules;
-# game log: GAME_LOG=/data/games.jsonl; the players of the journey and the daily copies of their file:
-# PLAYERS_DB below, /data/backups). Made here and owned by node, so a new named volume
-# takes this ownership on its first mount and the server (not root) can write to it.
-RUN mkdir -p /data && chown node:node /data
-ENV PLAYERS_DB=/data/players.db
+# Everything the server keeps is in PostgreSQL: DATABASE_URL, set in Coolify (server/db.js, #333).
 
 # Not root. Port 80 still works: Docker lets a container's processes bind ports below 1024
 # (net.ipv4.ip_unprivileged_port_start=0 in its network namespace, Docker 20.10 and later).

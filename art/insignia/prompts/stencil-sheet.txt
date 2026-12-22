@@ -1,0 +1,7 @@
+A 21:9 wide concept sheet of three military vehicle insignia for a stylised tank game, painted onto armour with a spray stencil. The sheet has 3 columns and 1 row; each cell is a square of flat pure green (#00FF00) with one insignia centred in it, filling about 70 percent of the cell. The cells are separated by flat pure magenta (#FF00FF) gutters and a magenta margin around the sheet. Nothing crosses a gutter.
+
+Cell 1 is a snarling wolf head, cell 2 a skull, cell 3 a roaring dragon head. Take only the subject and its pose from images 1, 2 and 3 (wolf, skull, dragon, in that order); do not copy their glossy shading, gradients or white sticker border.
+
+The style: a painted stencil insignia as on a real armoured vehicle. Flat solid colour shapes with crisp stencil edges and the small bridges a cut stencil leaves, two to three colours only: a dark charcoal, an off-white bone, and one bold accent colour (signal red for the dragon, signal yellow for the wolf eyes, off-white and charcoal only for the skull). No gradients, no gloss, no outline border around the shape. The paint is lightly weathered: tiny chips and worn specks at the edges, as if painted months ago. Each insignia is a clean single silhouette on the flat green, with no shadow, no ground and no background texture.
+
+No text, no lettering, no numbers, no logos, no flags, no watermark, no interface, no border.

@@ -24,7 +24,8 @@ export const TIPS = Object.freeze({
   artillery: 'A {name} hits groups from far behind the front. Park it 60 m behind the front and let it deploy.',
   airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
   atgm: 'A {name} fires only after standing still {atgm.setupTime} s, then hides. Park it where Bisons will come and leave it.', // issue #262
-  uav: 'A {name} sends drones that watch and dive up to {uav.strikeRange} m away. Park it behind the front and strike what a drone sees.', // issue #263
+  uav: 'A {name} sends drones up to {uav.strikeRange} m away, and they attack what they meet. Park the truck behind the front.', // issue #263
+  laser: 'A {name} burns harder the longer it stays on one target, for {laser.heatTime} s at a time. Pick a Hare or a Beetle and stay on it.', // issue #349
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
   breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
 });
@@ -34,6 +35,9 @@ const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].repl
 
 /** A whole number from `text`: the same battle gives the same tip on every look at it. */
 const seedOf = (text) => [...String(text)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+
+/** Every tip of the loadout's units, for J06 to show one after the other (#342). */
+export const tipsOf = (loadout, { rules = RULES, kinds = KINDS } = {}) => [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
 
 /** The tip for this battle: one unit of the loadout, picked by the battle's id. */
 export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {}) {

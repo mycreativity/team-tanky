@@ -146,7 +146,7 @@ export function rankView(r, id, catalog = null) {
   const mine = (x) => (of ? of[x.list]?.includes(x.look.id) : x.look.get.rank === id); // a deed's look is not this rank's: it has its own step
   const stickers = (w.stickers ?? []).map((s) => lookOf(STICKERS, s)).filter((x) => x && mine({ list: 'stickers', look: x }));
   const camos = (w.camos ?? []).map((c) => lookOf(CAMOS, c)).filter((x) => x && mine({ list: 'camos', look: x }));
-  const parts = [...stickers.map((s) => `the ${s.name} sticker`), ...camos.map((c) => `the ${c.name} camo`)];
+  const parts = [...stickers.map((s) => `the ${s.name} insignia`), ...camos.map((c) => `the ${c.name} camo`)];
   const words = list(parts);
   return {
     code: 'J10c',
@@ -179,16 +179,22 @@ export function unitsView(r, extra = []) {
 }
 
 const DEED = { battles: (n) => `${grouped(n)} battles played`, won: (n) => `${grouped(n)} ${n === 1 ? 'victory' : 'victories'}`, destroyed: (n) => `${grouped(n)} units destroyed` };
-/** J10d for looks a deed gave (no new rank): what earned them, the looks, and Show my look. */
+/** At most this many looks show on J10d: a veteran's first battle after the 100 insignia (#330) opens dozens at once; the rest is "and N more". */
+export const LOOKS_SHOWN = 8;
+/** J10d for looks a deed gave (no new rank): what earned them, the looks (at most LOOKS_SHOWN, `more` the rest), and Show my look. */
 export function looksView(r) {
   const found = deedLooks(r?.rewards);
-  const deeds = [...new Set(found.map(({ look }) => { const [k] = Object.keys(look.get); return DEED[k]?.(look.get[k]) ?? ''; }).filter(Boolean))];
+  const deeds = [...new Set(found.map(({ look }) => { const [k] = Object.keys(look.get); return DEED[k]?.(look.get[k]) ?? ''; }).filter(Boolean))].slice(-3);
   const one = found.length === 1 ? found[0] : null;
+  const own = found.filter((x) => x.what === 'sticker'), camos = found.filter((x) => x.what === 'camo');
+  const c = Math.max(Math.min(camos.length, LOOKS_SHOWN / 2), LOOKS_SHOWN - own.length); // too many: the last earned of both kinds, not the first insignia only
+  const shown = found.length <= LOOKS_SHOWN ? found : [...own.slice(-(LOOKS_SHOWN - c) || own.length), ...camos.slice(-c || camos.length)];
   return {
     code: 'J10d',
-    kicker: deeds.join(' \u00b7 '),
-    title: one ? `A new ${one.what}` : 'New looks',
+    kicker: deeds.join(' \u00b7 ') || 'New in the hangar',
+    title: one ? `A new ${one.what === 'sticker' ? 'insignia' : one.what}` : 'New looks',
     text: `${one ? 'It is' : 'They are'} yours now. Others see ${one ? 'it' : 'them'} on the loading screen and in the battle.`,
-    looks: found.map(({ what, look }) => ({ what, id: look.id, name: look.name, src: lookFile(look) })),
+    looks: shown.map(({ what, look }) => ({ what, id: look.id, name: look.name, src: lookFile(look) })),
+    more: Math.max(0, found.length - LOOKS_SHOWN),
   };
 }

@@ -1,20 +1,20 @@
-/* J05a to c: your look (#275). The first look's layout (J02b), without its subtitle and its plate: under the panel the line that it is saved,
-   or for a locked look the plate that says how to get it (J05c). */
+/* J05: your look (#275, #322). The first look's panel (J02b) over the full height; under the unit the status line and the loadout's cards. */
 @import url('../first_look/first_look.css');
 
+.look-screen { --look-foot: 82px; --look-panel: var(--side-w); }
 .look-screen .look-title { top: 11px; }
-.look-screen .look-foot { right: 8px; bottom: 10px; width: 288px; height: 52px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.look-saved { margin: 0; font-weight: 600; font-size: 12px; line-height: 1.2; text-shadow: var(--j-words-steel); }
-.look-saved[hidden], .look-opens[hidden] { display: none; }
-.look-opens.plate { --plate-h: 52px; width: 288px; pointer-events: auto; }
-.look-opens.plate:disabled { opacity: 1; filter: none; } /* it says how to get it: a lit plate as in J05c, not a grey button; nothing to buy */
-.look-opens.plate:disabled .plate-art { filter: var(--j-plate-shadow); }
-.look-opens.plate:disabled .plate-face { color: var(--on-glass); opacity: 1; }
-.look-opens .plate-label { font-size: 23px; }
+.look-screen .look-panel { padding: 6px 11px 6px; } /* five whole rows at 390 high; the size is the shared .j-side (#347) */
+.look-screen .look-panel .look-head { margin-top: 9px; }
 .look-screen .look-line.is-locked { color: var(--accent); }
+.look-screen .look-tile.is-locked img { opacity: 0.8; } /* to be looked at; the lock says the rest */
 .look-tile.is-inspected .tile-body { --line: 3px; --line-colour: var(--on-glass); }
 .look-check { position: absolute; top: -3px; right: -3px; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
   border-radius: var(--radius-xs); background: var(--j-good); color: var(--j-ink); pointer-events: none; }
 .look-screen .look-turn { inset: 0 40% 0 0; }
 
-@media (max-height: 330px) { .look-screen .look-panel { height: auto; bottom: 66px; } }
+.look-status { left: 8px; bottom: calc(var(--look-foot) + 14px); display: flex; align-items: stretch; margin: 0; overflow: hidden; border-radius: var(--radius-xs); background: var(--j-panel); font-weight: 600; font-size: 12px; line-height: 20px; }
+.look-status > span { padding: 0 8px; }
+.look-preview { background: var(--accent); color: var(--j-ink); font-weight: var(--weight-label); letter-spacing: 0.04em; text-transform: uppercase; }
+.look-preview[hidden] { display: none; }
+.look-units { left: 8px; right: calc(var(--look-panel) + 12px); bottom: 8px; height: var(--look-foot); display: grid; grid-template-columns: repeat(6, minmax(44px, 88px)); gap: 3px; pointer-events: auto; }
+.unit-card.place { width: 100%; height: 100%; }

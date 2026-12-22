@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { RULES, hurtShare } from '../src/sim/rules.js';
+import { RULES, damageReloadOf, damageSlowOf, hurtShare } from '../src/sim/rules.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
 import { fireShell } from '../src/sim/combat.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -35,7 +35,7 @@ test('a damaged tank drives slower by damageSlow x its lost share, every kind', 
     };
     const full = dist(1), half = dist(0.5);
     assert.ok(full > 0);
-    assert.ok(Math.abs(half / full - (1 - RULES.damageSlow * 0.5)) < 0.02, `${kind}: ${half / full}`);
+    assert.ok(Math.abs(half / full - (1 - damageSlowOf(kind) * 0.5)) < 0.02, `${kind}: ${half / full}`); // the kind's own value (#163; #170 sets them per kind)
   }
 });
 
@@ -49,6 +49,6 @@ test('a damaged gun reloads slower by damageReload x the lost share', () => {
       return m.tanks[0].reload;
     };
     assert.ok(Math.abs(reload(1) - RULES[kind].reload) < 1e-9);
-    assert.ok(Math.abs(reload(0.25) / reload(1) - (1 + RULES.damageReload * 0.75)) < 1e-9);
+    assert.ok(Math.abs(reload(0.25) / reload(1) - (1 + damageReloadOf(kind) * 0.75)) < 1e-9, kind);
   }
 });

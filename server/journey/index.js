@@ -4,8 +4,9 @@
 // The first message of a connection decides: a hello with `journey: 1` makes it one of ours (take() is true from then on), every other
 // connection stays with today's lobby, which never hears of the journey.
 //
-// Without a store (`players` null: node:sqlite is missing, or the file could not be opened; openStore logs why) a journey page is
-// welcomed with state 'maintenance' and every ask ends with 'server'. The old game does not notice.
+// The store is async (PostgreSQL, #333). What one connection says to it (its hello, its asks) is done one after the other, in order; orders
+// in a battle do not wait for that. Without a store (`players` null), or when it cannot be reached at a hello, a journey page is welcomed
+// with state 'maintenance' and every ask ends with 'server'; the page says hello again by itself. The old game does not notice.
 //
 // The token is the player's secret: it goes only to the connection that sent it (or got it as a new one), in its own welcome, and into
 // no log line. Other players get a Person {name, rank, sticker, camo} (person()), never a Player.
@@ -16,10 +17,8 @@ import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js'
 import { catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
 import { createManager } from './manager.js';
-import { openPlayers } from './players.js';
 import { createComputers, createResults } from './results.js';
 
-export const BACKUP_CHECK_MS = 3600e3; // how often the server looks whether today's copy is there
 const MIN_TOKEN = 18; // what today's lobby makes (108 random bits); a shorter one could be guessed, so it never gets a player
 
 export { person } from './results.js';
@@ -40,72 +39,80 @@ export function addressOf(req) {
  * `send(conn, message)` as for the lobby, `now()` seconds, `rules()` the published rules {version, diff} or null, `catalog()` the ranks,
  * prices and rewards that count now. `more`: the answers of later parts (ask.js). `battles`: what the battles need of the server
  * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward` for a test. `progress` (#270, progress.js createProgress):
+ * (`ready()`: false while what was published is not read yet; nobody is let in on the default ladder, as nothing it opens is taken back)
  * the catalog, the rewards of a battle, unit.buy, and the push 'catalog' after a change in /admin; without it the defaults and no rewards.
  */
 export function createJourney({
   progress = null, players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
-  limits, more, battles = null, reward = progress?.reward ?? null,
+  limits, more, ready = () => true, battles = null, reward = progress?.reward ?? null,
 }) {
-  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page}
+  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome}
+  const work = new Set(); // promises not done yet
+  const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
     send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
-    push, changed: (id) => pushPlayer(toPlayer(players.read(id))),
+    push, changed: (player) => pushPlayer(toPlayer(player)),
   });
   const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...progress?.asks, ...more } });
   // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
   progress?.onChange((c) => {
     for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });
     for (const id of new Set([...conns.values()].filter((x) => !x.off && x.id !== null).map((x) => x.id))) {
-      safely('a new catalog', () => { const out = players.change(id); if (out.changed) pushPlayer(toPlayer(out.player)); });
+      track(players.change(id).then((out) => { if (out.changed) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${err.message}`)));
     }
   });
 
   /** The same message to every connection of player `id`, but `except`. */
   function push(id, message, except = null) {
     if (id === null) return;
-    for (const [conn, c] of conns) if (c.id === id && conn !== except) send(conn, message);
+    for (const [conn, c] of conns) if (c.id === id && conn !== except) { if (c.held) c.held.push(message); else send(conn, message); }
   }
-  const pushPlayer = (player, except) => push(player.id, { type: 'player', player }, except);
+  const pushPlayer = (player, except) => { manager?.refresh(player); push(player.id, { type: 'player', player }, except); };
 
   /** What comes after an answer or a welcome has gone out: a failure must not reach take(), or the lobby would get the message. */
   function safely(what, fn) { try { fn(); } catch (err) { log(`journey: after ${what}: ${err.message}`); } }
 
-  function welcome(conn, c, resume = null) {
+  async function welcome(conn, c, resume = null) {
     let player = null, battle = null, results = [];
-    c.off = !players || c.old;
+    c.held = []; // what is pushed while the store is read comes after the welcome
+    c.off = !players || c.old || !ready();
     if (!c.off) {
       try {
-        c.id = players.idOf(c.token);
+        c.id = await players.idOf(c.token);
         if (c.id === null && c.token.length < MIN_TOKEN) c.token = newToken();
         if (c.id !== null) {
-          const out = players.change(c.id); // a rank that gives more than when the player was last here
+          const out = await players.change(c.id); // a rank that gives more than when the player was last here
           player = toPlayer(out.player);
           if (out.changed) pushPlayer(player, conn);
-          if (manager) { battle = manager.battleOf(c.id); results = manager.resultsOf(c.id); }
+          if (manager) { results = await manager.resultsOf(c.id); battle = manager.battleOf(c.id); }
         }
       } catch (err) {
         c.off = true;
-        player = battle = null;
+        c.id = player = battle = null;
         results = [];
         log(`journey: a hello failed: ${err.message}`);
       }
     }
+    const held = c.held;
+    c.held = null;
+    if (!conns.has(conn)) return; // gone meanwhile
     const info = rules();
     send(conn, {
       type: 'welcome', token: c.token, protocol: PROTOCOL_VERSION, side: null, state: c.off ? MAINTENANCE : HUB, level: null, ...(info && { rules: info }),
       player, catalog: catalog(), battle, results,
     });
-    if (!c.off) safely('a hello', () => manager?.hello(conn, c.id, resume));
+    for (const message of held) if (message.type !== 'player' || message.player.rev > (player?.rev ?? 0)) send(conn, message);
+    if (!c.off) safely('a hello', () => manager?.hello(conn, c.id, resume, results));
   }
 
   const newToken = () => crypto.randomBytes(24).toString('base64url');
 
-  function ask(conn, c, msg) {
+  async function ask(conn, c, msg) {
     let out;
     if (c.off) out = { error: 'server' };
     else {
-      try { out = answer(c, msg); } catch (err) {
+      try { out = await answer(c, msg); } catch (err) {
         log(`journey: ${msg.do} failed: ${err.message}`);
         out = { error: 'server' };
       }
@@ -116,6 +123,9 @@ export function createJourney({
     if (after) safely(msg.do, after);
   }
 
+  /** Does `fn` after everything `c` said before. */
+  function inLine(c, fn) { c.line = track(c.line.then(fn).catch((err) => log(`journey: ${err.stack ?? err}`))); }
+
   return {
     /** The text of a message: true when it was for the journey. Only a connection that the lobby has had no message of comes here. */
     take(conn, text, address = '') {
@@ -123,11 +133,11 @@ export function createJourney({
       let c = conns.get(conn);
       if (!c) {
         if (msg?.type !== 'hello') return false;
-        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION };
+        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, line: Promise.resolve(), held: null };
         conns.set(conn, c);
-        welcome(conn, c, msg.resume ?? null);
-      } else if (msg?.type === 'hello') welcome(conn, c); // known already: its standing again, as in the lobby
-      else if (msg) ask(conn, c, msg);
+        inLine(c, () => welcome(conn, c, msg.resume ?? null));
+      } else if (msg?.type === 'hello') inLine(c, () => welcome(conn, c)); // known already: its standing again, as in the lobby
+      else if (msg) inLine(c, () => ask(conn, c, msg));
       else manager?.message(conn, parseClientMessage(text)); // an order in a battle
       return true;
     },
@@ -137,25 +147,10 @@ export function createJourney({
     /** The battles (manager.js), or null. */
     battles: manager,
     push,
-    /** The player `id` was changed outside an ask (a battle's rewards): all its connections get it. */
-    changed(id) { pushPlayer(toPlayer(players.read(id))); },
+    /** When everything said so far is answered, and every result stored or given up for now. */
+    async settled() { while (work.size || manager?.busy) { await Promise.all([...work]); await manager?.settled(); } },
     /** Whether player `id` has a connection. */
     online: (id) => [...conns.values()].some((c) => c.id === id),
     players,
   };
-}
-
-/** The store in `file` with its daily copy, or null (logged) when there is none: {players, close()}. `file` null: no store. */
-export async function openStore(file, { log = () => {}, ...opts } = {}) {
-  if (!file) return { players: null, close() {} };
-  let players;
-  try { players = await openPlayers(file, { log, ...opts }); } catch (err) {
-    log(`THE PLAYER JOURNEY IS OFF, the rest of the game runs: ${err.message}`);
-    return { players: null, close() {} };
-  }
-  const copy = () => { try { const made = players.backup(); if (made) log(`player store: copy made: ${made}`); } catch (err) { log(`player store: NO COPY MADE: ${err.message}`); } };
-  copy();
-  const timer = setInterval(copy, BACKUP_CHECK_MS);
-  timer.unref();
-  return { players, close() { clearInterval(timer); players.close(); } };
 }

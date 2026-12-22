@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
+import { testDb } from './helpers/db.js';
 import { startServer } from '../server/main.js';
 import { connectGame } from '../src/net/client.js';
 import { createLink } from '../src/journey/link.js';
@@ -36,7 +37,7 @@ const online = (link) => (link.conn === 'online' ? null : when(link, 'conn', (c)
 const quiet = { document: null, navigator: null, window: null };
 
 test('with the real server: hello, making a player, asks, a push to the other phone, offline and back', async (t) => {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, db: await testDb(t) });
   const url = `ws://127.0.0.1:${server.port}/ws`;
   const storage = memory(), links = [];
   const link = (s) => { const l = createLink({ url, connect, WebSocket, storage: s, ...quiet }); links.push(l); return l; };

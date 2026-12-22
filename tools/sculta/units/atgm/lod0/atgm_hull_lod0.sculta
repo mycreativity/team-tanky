@@ -1,0 +1,58 @@
+# The renewed Viper's hull (id atgm, #326), hub: the node hull, in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X, +Y left).
+# The near model's body (lod1/atgm_hull.sculta), with what the turntable shows on it: skirt panels, the recess with its frame, ribs and lines,
+# the sensor head's cameras, the radar's bed, the grille, lamps in clusters, the rear door and exhaust. The running gear is added by atgm.py (lynx_hub_gear).
+_army = (0.27, 0.33, 0.23)
+_army2 = (0.33, 0.36, 0.27)
+_steel = (0.28, 0.29, 0.30)
+_dark = (0.10, 0.11, 0.11)
+_full = [(-2.52, 0.5), (-2.58, 1.15), (-2.47, 1.36), (0.86, 1.4), (3.05, 0.67), (2.9, 0.55), (2.3, 0.48), (-2.4, 0.48)]
+_out = [(-2.47, 0.56), (-2.5, 1.08), (-2.38, 1.2), (0.8, 1.24), (2.85, 0.61), (2.75, 0.55), (2.2, 0.48), (-2.35, 0.48)]
+p0_body = loft([(-1.35, _out), (-0.98, _full), (0.98, _full), (1.35, _out)]) | rot(90, 0, 0) | cut(box(3.23, 1.4, 0.9, at=(-0.815, 0, 1.14))) | cut(box(0.78, 0.56, 0.14) | rot(0, 18.43, 0) | move(1.215, 0.5, 1.2817)) | cut(extrude2d([(2.15, 1.42), (3.1, 0.3), (3.5, 0.3), (3.5, 1.7), (2.15, 1.7)], 0.1, 2)) | cut(extrude2d([(2.15, -1.42), (2.15, -1.7), (3.5, -1.7), (3.5, -0.3), (3.1, -0.3)], 0.1, 2)) | flat() | mat("p0_army", color=_army)
+# ---- the skirts: five armour panels a side, 1.5 cm proud, a rubber lip along the bottom ----
+_panels = [[(-2.4, 0.6), (-1.64, 0.6), (-1.64, 1.16), (-2.34, 1.16), (-2.43, 1.07)], [(-1.6, 0.6), (-0.58, 0.6), (-0.58, 1.165), (-1.6, 1.165)], [(-0.54, 0.6), (0.12, 0.6), (0.12, 1.175), (-0.54, 1.175)], [(0.16, 0.6), (1.1, 0.6), (1.1, 1.08), (0.77, 1.185), (0.16, 1.18)], [(1.14, 0.6), (2.12, 0.6), (2.12, 0.77), (1.14, 1.07)]]
+p0_skirt_l = [extrude2d(p, -1.365, -1.33) | rot(90, 0, 0) for p in _panels] | mat("p0_army", color=_army)
+p0_skirt_r = [extrude2d(p, 1.33, 1.365) | rot(90, 0, 0) for p in _panels] | mat("p0_army", color=_army)
+p5_lips = [box(4.45, 0.03, 0.12, at=(-0.13, s * 1.345, 0.525)) for s in [1, -1]] | mat("p5_dark", color=_dark)
+# ---- the front deck: everything that lies on its slope is drawn flat and turned onto it (18.43 degrees; at x = 1.93 it is 1.043 high) ----
+def deck(p, x, y, z) = p | rot(0, 18.43, 0) | move(x, y, z)
+p0_lid = deck(box(0.56, 0.62, 0.025) | bevel(top_rim, 0.01), 2.02, -0.02, 1.018) | mat("p0_army", color=_army)
+p5_lid_hinges = [deck(cyl(0.022, 0.13, segs=8, axis="y"), 1.727, y, 1.125) for y in [-0.22, 0.18]] | mat("p5_steel", color=_steel)
+p5_lid_grips = [deck(box(0.03, 0.12, 0.03), 2.24, y, 0.965) for y in [-0.2, 0.16]] | mat("p5_steel", color=_steel)
+p0_sensor = loft([(1.28, [(0.72, -0.2), (1.26, -0.2), (1.36, -0.1), (1.36, 0.1), (1.26, 0.2), (0.72, 0.2)]), (1.53, [(0.86, -0.14), (1.16, -0.14), (1.24, -0.07), (1.24, 0.07), (1.16, 0.14), (0.86, 0.14)])]) | move(0.04, -0.32, 0) | mat("p0_army2", color=_army2)
+p5_sensor_ring = loft([(1.16, [(0.68, -0.24), (1.28, -0.24), (1.42, -0.12), (1.42, 0.12), (1.28, 0.24), (0.68, 0.24)]), (1.3, [(0.7, -0.22), (1.27, -0.22), (1.38, -0.11), (1.38, 0.11), (1.27, 0.22), (0.7, 0.22)])]) | move(0.04, -0.32, 0) | mat("p5_dark", color=_dark)
+p5_bezel = box(0.04, 0.2, 0.15) | bevel(all, 0.012) | rot(0, -25.6, 0) | move(1.337, -0.32, 1.435) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_eyes = [cyl(r, 0.03, segs=14, axis="x") | rot(0, -25.6, 0) | move(1.355, y, 1.442) for (r, y) in [(0.05, -0.36), (0.028, -0.268)]] | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p0_hood = box(0.09, 0.22, 0.014) | rot(0, 8, 0) | move(1.33, -0.32, 1.528) | mat("p0_army2", color=_army2)
+p5_side_eyes = [box(0.17, 0.03, 0.08) | rot(sx, 0, 0) | move(1.03, y, 1.45) for (y, sx) in [(-0.155, 13.5), (-0.485, -13.5)]] | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p5_slit_frame = deck(box(0.09, 0.78, 0.02), 2.4, 0, 0.888) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_slit = deck(box(0.045, 0.7, 0.03), 2.4, 0, 0.89) | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p5_aerials = [revolve([(0, 0), (0.1, 0), (0.1, 0.02), (0.075, 0.03), (0.07, 0.045), (0, 0.055)], segs=14) | move(-2.2, y, 1.355) for y in [0.84, -0.84]] | smooth(30) | mat("p5_dark", color=_dark)
+p5_gps = cyl(0.045, 0.04, segs=12, at=(-1.75, -0.86, 1.385)) | mat("p5_radar", color=(0.55, 0.57, 0.52))
+p5_grille = deck(box(0.38, 0.46, 0.02), 1.93, 0.56, 1.043) | mat("p5_dark", color=_dark)
+p5_grille_frame = [deck(box(0.03, 0.46, 0.045) | move(x, 0, 0), 1.93, 0.56, 1.046) for x in [-0.185, 0.185]] + [deck(box(0.34, 0.03, 0.045) | move(0, y, 0), 1.93, 0.56, 1.046) for y in [-0.215, 0.215]] | mat("p5_steel", color=_steel)
+p5_slats = [deck(box(0.028, 0.4, 0.012) | rot(0, 35, 0) | move(-0.14 + 0.04 * i, 0, 0.018), 1.93, 0.56, 1.043) for i in range(8)] | mat("p5_steel", color=_steel)
+# the lamps: a dark housing let into the nose, two round lenses and a slot
+p5_lamp_beds = [deck(box(0.17, 0.32, 0.02), 2.4, y, 0.888) for y in [0.72, -0.72]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_lamps = [deck(cyl(0.048, 0.025, segs=12) | move(0, dy, 0), 2.4, y, 0.892) for (y, dy) in [(0.72, -0.09), (0.72, 0.03), (-0.72, -0.09), (-0.72, 0.03)]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+p5_lamp_slots = [deck(box(0.1, 0.035, 0.025) | move(0, 0.115, 0), 2.4, y, 0.89) for y in [0.72, -0.72]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+p6_plates = [deck(box(0.34, 0.42, 0.02), 1.98, -0.68, 1.03), box(0.4, 0.02, 0.24, at=(1.46, 1.367, 0.76)), box(0.4, 0.02, 0.24, at=(1.46, -1.367, 0.76))] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# ---- the towing points: two lugs, a pin and a ring; at the nose and the rear ----
+p5_lugs = [box(0.13, 0.025, 0.12, at=(x, y + d, z)) for (x, y, z, d) in [(2.97, 0.2, 0.58, -0.04), (2.97, 0.2, 0.58, 0.04), (2.97, -0.2, 0.58, -0.04), (2.97, -0.2, 0.58, 0.04), (-2.55, 0.6, 0.6, -0.04), (-2.55, 0.6, 0.6, 0.04), (-2.55, -0.6, 0.6, -0.04), (-2.55, -0.6, 0.6, 0.04)]] | mat("p5_steel", color=_steel)
+p5_rings = [torus(0.045, 0.014, segs=12, rings=5) | rot(90, 0, 0) | move(x, y, z) for (x, y, z) in [(3.03, 0.2, 0.55), (3.03, -0.2, 0.55), (-2.62, 0.6, 0.57), (-2.62, -0.6, 0.57)]] | smooth(40) | mat("p5_steel", color=_steel)
+p5_pins = [cyl(0.014, 0.13, segs=6, axis="y", at=(x, y, z)) for (x, y, z) in [(3.0, 0.2, 0.59), (3.0, -0.2, 0.59), (-2.59, 0.6, 0.61), (-2.59, -0.6, 0.61)]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+# ---- the rear, which leans 5.3 degrees: a service door with hinges and a handle, lamp clusters, the exhaust's louvres ----
+def rear(p, y, z) = p | rot(0, 5.27, 0) | move(-2.52 - (z - 0.5) * 0.0923, y, z)
+p0_door = rear(box(0.04, 0.8, 0.44) | bevel(all, 0.01), 0, 0.85) | mat("p0_army", color=_army)
+p5_door_fit = [rear(cyl(0.02, 0.1, segs=8), 0.41, z) for z in [0.72, 0.98]] + [rear(box(0.03, 0.03, 0.13) | move(-0.025, 0, 0), -0.32, 0.85)] | mat("p5_steel", color=_steel)
+p5_tail_beds = [rear(box(0.04, 0.26, 0.13), s * 0.76, 1.0) for s in [1, -1]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_tail = [rear(box(0.05, 0.09, 0.08) | move(-0.004, dy, 0), s * 0.76, 1.0) for (s, dy) in [(1, -0.06), (1, 0.05), (-1, -0.06), (-1, 0.05)]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+p5_exhaust = [rear(box(0.03, 0.34, 0.02) | rot(0, 30, 0) | move(-0.005, 0, 0), s * 0.72, z) for (s, z) in [(1, 0.8), (1, 0.84), (1, 0.88), (-1, 0.8), (-1, 0.84), (-1, 0.88)]] | mat("p5_dark", color=_dark)
+# ---- the recess: a dark floor with ribs, ribs up the walls, the frame round its rim, a hydraulic line each side, the hinge's lugs ----
+p5_floor = box(3.22, 1.39, 0.03, at=(-0.815, 0, 0.695)) | mat("p5_dark", color=_dark)
+p5_floor_ribs = [box(0.05, 1.38, 0.03, at=(x, 0, 0.72)) for x in [-0.7, -0.35, 0.0, 0.35]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_wall_ribs = [box(0.05, 0.02, 0.6, at=(x, s * 0.693, 1.02)) for (s, x) in [(1, -2.0), (1, -1.55), (1, -0.7), (1, -0.25), (1, 0.2), (1, 0.6), (-1, -2.0), (-1, -1.55), (-1, -0.7), (-1, -0.25), (-1, 0.2), (-1, 0.6)]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_lines = [cyl(0.018, 2.0, segs=6, axis="x", at=(-0.35, s * 0.62, 0.735)) for s in [1, -1]] | mat("p5_steel", color=_steel)
+p5_pump = box(0.34, 0.3, 0.1, at=(0.55, 0.3, 0.76)) | bevel(top_rim, 0.02) | mat("p5_steel", color=_steel)
+p5_lugs_arm = [box(0.4, 0.07, 0.26, at=(-1.2, y, 0.79)) | bevel(top_rim, 0.03) for y in [-0.46, 0.46]] | mat("p5_steel", color=_steel)
+p0_frame = [box(3.27, 0.035, 0.016, at=(-0.815, s * 0.725, 1.392)) | rot(0, -0.69, 0) for s in [1, -1]] | mat("p0_army2", color=_army2)
+p0_belly = box(4.1, 1.5, 0.2, at=(-0.2, 0, 0.44)) | mat("p5_dark", color=_dark)

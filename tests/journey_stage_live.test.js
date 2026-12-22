@@ -43,7 +43,7 @@ const { UNIT_KINDS } = await import('../src/sim/kinds.js');
 const [A, B, C, D] = UNIT_KINDS; // any four units of the game
 const { createStage } = await import('../src/journey/stage/hangar.js');
 
-const renderer = new Proxy({ domElement: new El('canvas'), shadowMap: {}, getClearColor: (c) => c, getClearAlpha: () => 1 }, { get: (o, k) => (k in o ? o[k] : noop) });
+const renderer = new Proxy({ domElement: new El('canvas'), shadowMap: {}, readRenderTargetPixels: (t, x, y, w, h, bytes) => bytes.fill(255), getClearColor: (c) => c, getClearAlpha: () => 1 }, { get: (o, k) => (k in o ? o[k] : noop) });
 function boxModel(kind) {
   return { kind, lod: 1, name: `${kind}_lod1`, hull: new THREE.BoxGeometry(4, 2, 2), hullMatrix: new THREE.Matrix4(), turret: null, gun: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), legs: [], foot: -1, mask: null, digits: null, back: 0, xz: [] };
 }
@@ -167,4 +167,53 @@ test('a model that did not load is tried again by a later show', async () => {
   assert.equal(await shapeOf(A), null);
   assert.equal(fetched, f2 + 2, 'the shape too');
   console.warn = warn;
+});
+
+// ---- the unit cards (#322)
+const { cardCut, toPicture, CARD_W, CARD_H } = await import('../src/journey/stage/cards.js');
+
+test('a card: the unit fills it, stands at its foot and keeps its shape', () => {
+  for (const box of [[100, 100, 500, 200], [100, 100, 200, 500]]) { // a wide one, a high one
+    const [x, y, w, h] = cardCut(box);
+    assert.ok(Math.abs(w / h - CARD_W / CARD_H) < 1e-9);
+    assert.ok(x < box[0] && y < box[1] && x + w > box[2] && y + h > box[3], 'all of it is in the cut');
+    assert.ok(Math.abs((y + h - box[3]) / h - 0.02) < 1e-9, 'at the foot');
+    assert.ok(Math.abs((x + w / 2) - (box[0] + box[2]) / 2) < 1e-9, 'in the middle');
+  }
+});
+
+test('a card: the bytes turned over, and an edge keeps its colour', () => {
+  const out = toPicture(new Uint8Array([100, 50, 25, 128, 0, 0, 0, 0, /* top */ 200, 100, 50, 255, 0, 0, 0, 0]), 2, 2);
+  assert.deepEqual([...out.slice(0, 4)], [200, 100, 50, 255]);
+  assert.deepEqual([...out.slice(8, 12)], [199, 100, 50, 128], 'half covered: the colour is not darker');
+  assert.deepEqual([...out.slice(4, 8)], [0, 0, 0, 0]);
+});
+
+test('cards: one a frame, kept for the same look, none while the battle has the renderer, none after stop', async () => {
+  globalThis.ImageData = class {};
+  El.prototype.toDataURL = () => 'data:card';
+  THREE.TextureLoader.prototype.loadAsync = async () => new THREE.Texture(); // the stickers' atlas
+  const { stage } = stageWith();
+  const look = { sticker: 'wolf', camo: 'desert' };
+  const got = [];
+  stage.cards([A, B, 'nope'], look, (kind, src) => got.push([kind, src]));
+  await run(200);
+  assert.deepEqual(got, [[A, 'data:card'], [B, 'data:card']]);
+  got.length = 0;
+  stage.cards([A, B], look, (kind) => got.push(kind));
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(got, [A, B], 'drawn before: at once, without a frame');
+  got.length = 0;
+  stage.suspend();
+  stage.cards([A], { ...look, camo: 'woodland' }, (kind) => got.push(kind));
+  await run(300);
+  assert.deepEqual(got, [], 'the battle draws');
+  stage.resume();
+  await run(100);
+  assert.deepEqual(got, [A]);
+  got.length = 0;
+  stage.cards([C], look, (kind) => got.push(kind))();
+  await run(100);
+  assert.deepEqual(got, [], 'stopped');
+  stage.dispose();
 });

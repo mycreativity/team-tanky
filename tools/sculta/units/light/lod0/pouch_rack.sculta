@@ -1,0 +1,9 @@
+# The rack of pouches high on each side of the Jackal's rear half, for the hub model (#198), after tanks.py light_hull (a
+# rack 2.0 x 0.12 x 0.2 m). One part at its own origin: the hull side under the middle of the rack's back, Z up, X along
+# the hull, the pouches standing out along +Y (tanks.py turns the copy of the other side round). A back board, seven
+# pouches side by side, each with a flap over its top, the board's top edge a rail.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p4_canvas board and pouches (the fittings' colour), p5_steel the rail.
+p4_board = box(2.0, 0.03, 0.22, at=(0, 0.015, 0)) | mat("p4_canvas", color=(0.42, 0.42, 0.3), roughness=0.9)
+p4_pouches = box(0.25, 0.08, 0.17, at=[(-0.855 + 0.285 * i, 0.07, -0.015) for i in range(7)]) | mat("p4_canvas", color=(0.42, 0.42, 0.3), roughness=0.9)
+p4_flaps = box(0.265, 0.095, 0.045, at=[(-0.855 + 0.285 * i, 0.0775, 0.075) for i in range(7)]) | mat("p4_canvas", color=(0.42, 0.42, 0.3), roughness=0.9)
+p5_rail = box(2.04, 0.05, 0.03, at=(0, 0.025, 0.125)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

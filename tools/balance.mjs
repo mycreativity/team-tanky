@@ -63,7 +63,7 @@ import { fixtureLevel } from './level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9 }; // metres between neighbours in a line
+export const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9, laser: 8 }; // metres between neighbours in a line
 
 /**
  * side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders,
@@ -91,18 +91,18 @@ export const CASES = [
   { name: '1 Scorpion + Hare v 1H, 100 m', sides: [['artillery', 'buggy'], heavies(1)], d: 100, still: ['buggy'] },
   // The Heron (#179; wiki Spec-2026-12-17-heron-and-rhino-design: at equal money on open ground it wins at most half of its fights against any
   // other unit). Alone it sees 35 m, just past its minRange 30 m, so with a Hare spotter (`still`) as the Scorpion; the money includes the Hare.
-  // The Rhino (#180: at equal money on open ground it loses to Hares, Jackals, Lynxes and Bisons): 400K against about 400K.
+  // The Rhino (#180; 300K since #336): against about 300K; one Bison (250K) is the nearest there is.
   { name: '1 Heron v 2L, 100 m', sides: [['howitzer'], lights(2)], d: 100 },
   { name: '1 Heron + Hare v 2L + Hare, 100 m', sides: [['howitzer', 'buggy'], [...lights(2), 'buggy']], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 1H, 100 m', sides: [['howitzer', 'buggy'], heavies(1)], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 3 Lynx, 100 m', sides: [['howitzer', 'buggy'], ['lynx', 'lynx', 'lynx']], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 4B, 100 m', sides: [['howitzer', 'buggy'], ['buggy', 'buggy', 'buggy', 'buggy']], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 3 Beetle, 100 m', sides: [['howitzer', 'buggy'], ['mortar', 'mortar', 'mortar']], d: 100, still: ['buggy'] },
-  { name: '1 Rhino v 4L, 50 m', sides: [['breaker'], lights(4)], d: 50 },
-  { name: '1 Rhino v 7B, 50 m', sides: [['breaker'], Array(7).fill('buggy')], d: 50 },
-  { name: '1 Rhino v 4 Lynx, 50 m', sides: [['breaker'], Array(4).fill('lynx')], d: 50 },
-  { name: '1 Rhino v 5 Beetle, 50 m', sides: [['breaker'], Array(5).fill('mortar')], d: 50 },
-  { name: '1 Rhino v 2H, 50 m', sides: [['breaker'], heavies(2)], d: 50 },
+  { name: '1 Rhino v 3L, 50 m', sides: [['breaker'], lights(3)], d: 50 },
+  { name: '1 Rhino v 5B, 50 m', sides: [['breaker'], Array(5).fill('buggy')], d: 50 },
+  { name: '1 Rhino v 3 Lynx, 50 m', sides: [['breaker'], Array(3).fill('lynx')], d: 50 },
+  { name: '1 Rhino v 4 Beetle, 50 m', sides: [['breaker'], Array(4).fill('mortar')], d: 50 },
+  { name: '1 Rhino v 1H, 50 m', sides: [['breaker'], heavies(1)], d: 50 },
   { name: '1 Rhino v 2 Heron, 50 m', sides: [['breaker'], ['howitzer', 'howitzer']], d: 50 },
   // The Viper (issue #262; wiki Spec-2026-12-17-viper-and-kestrel-design, "Trial fights"): four (480K) against about the same money. "Ambush":
   // set up and hidden, the enemy drives at them from 90 m; "open": both sides get their orders at 60 m, the Vipers set up once they stand.
@@ -111,6 +111,7 @@ export const CASES = [
   { name: '4 Vipers v 5L, ambush 90 m', sides: [vipers(4), lights(5)], d: 90, ambush: true },
   { name: '4 Vipers v 5 Lynx, ambush 90 m', sides: [vipers(4), Array(5).fill('lynx')], d: 90, ambush: true },
   { name: '4 Vipers v 8B, ambush 90 m', sides: [vipers(4), Array(8).fill('buggy')], d: 90, ambush: true },
+  { name: '4 Geckos v 4 Hares, 60 m', sides: [Array(4).fill('laser'), Array(4).fill('buggy')], d: 60 },
   { name: '4 Vipers v 6 Beetles, 60 m', sides: [vipers(4), Array(6).fill('mortar')], d: 60 },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
 ];
@@ -132,6 +133,8 @@ export const DRONE_CASES = [
   { name: 'Kestrel v Bison, 110 m', target: 'heavy', d: 110, spotter: true, time: 400 },
   { name: 'Kestrel v Kestrel with 1 Hare, 110 m', target: 'uav', d: 110, spotter: true, guards: [['buggy', 5, 0]] },
   { name: 'Kestrel v Kestrel with 2 Hares, 110 m', target: 'uav', d: 110, spotter: true, guards: [['buggy', 5, 0], ['buggy', -5, 0]] },
+  { name: 'Kestrel v Kestrel with 1 Gecko, 110 m', target: 'uav', d: 110, spotter: true, guards: [['laser', 5, 0]] },
+  { name: 'Kestrel v Kestrel with 2 Geckos, 110 m', target: 'uav', d: 110, spotter: true, guards: [['laser', 5, 0], ['laser', -5, 0]] },
   { name: 'Kestrel v Kestrel under a Mantis, 110 m', target: 'uav', d: 110, spotter: true, guards: [['airdefence', 0, -12]] },
   { name: 'Kestrel v Kestrel, 110 m, its own watch drone', target: 'uav', d: 110 },
   { name: 'Kestrel v Kestrel with 1 Hare, 110 m, its own watch drone', target: 'uav', d: 110, guards: [['buggy', 5, 0]] },
@@ -149,6 +152,7 @@ export function droneFight(arena, c, seed) {
     const g = add(1, kind, target.x - along, target.z + across);
     if (kind === 'airdefence') { g.deploy = 2; g.unfold = 1; }
   }
+  if (target.kind === 'uav') { target.aboard = 0; target.make = Infinity; } // its own guard (#339) would strike the spotter: this trial is about the raid
   if (isManual(target.kind)) { target.deploy = 2; target.unfold = 1; }
   if (c.spotter) add(0, 'buggy', target.x - SPOT, target.z);
   let strikes = 0, down = 0, end = null;
@@ -269,7 +273,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -298,7 +302,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav} / ${x.laser}`;
   return [
     '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Kestrel, side 0 | side 1 | Scorpion volleys 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|',

@@ -1,0 +1,8 @@
+# The renewed Viper's radar (#326), hub: the node radar, drawn folded: flat in its bed on the sloping front deck, pivot its foot at (1.5, 0.5, 1.17),
+# as lod1/atgm_radar.sculta: a framed panel, its face of twenty cells (the side that lies up), ribs on its back, a jointed stem.
+def deck(p, x, z) = p | rot(0, 18.43, 0) | move(x, 0.5, z)
+p5_panel = deck(box(0.48, 0.5, 0.036) | bevel(all, 0.008), 1.12, 1.2965) | mat("p5_radar", color=(0.55, 0.57, 0.52))
+p5_cells = [deck(box(0.078, 0.1, 0.012) | move(-0.176 + 0.088 * (k % 5), -0.165 + 0.11 * floor(k / 5), 0.022), 1.12, 1.2965) for k in range(20)] | mat("p5_radar", color=(0.55, 0.57, 0.52))
+p5_ribs = [deck(box(0.42, 0.025, 0.03) | move(0, y, -0.03), 1.12, 1.2965) for y in [-0.18, -0.06, 0.06, 0.18]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_stem = deck(box(0.24, 0.1, 0.045) | bevel(all, 0.01), 1.41, 1.2) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_joint = cyl(0.036, 0.18, segs=12, axis="y", at=(1.5, 0.5, 1.17)) | smooth(40) | mat("p5_steel2", color=(0.20, 0.21, 0.22))

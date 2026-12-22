@@ -40,6 +40,10 @@ the player's look, with `--samples 160`:
 | `hub-parked-new-b.jpg` | J03a | `--unit light --lod 0 --spin 28 --turret -10 --number 12 --park salvage:1:17.2,15.8,180:0:14 --park mortar:1:15.4,9.8,180:0:64 --park lynx:1:13.9,4.3,180:0:31`, 128 samples |
 | `hub-arrival-b.jpg` | J03d | `--unit light --lod 0 --no-unit --park light:0:5.3,22,-90:-8:12` and the same parked units, 128 samples |
 
+Since #320 the look screens J05a to c, e and f show the live hangar instead: screenshots of the game's stage (`stageOnly({ frame: 'look', show, look })` in `src/journey/debug/states.js`, `tools/screenshot.sh --phone`), because the Cycles script does not know the large stickers and the camo shapes. `look-wolf.jpg` and `look-desert.jpg` are no longer used there.
+
+The unit cards (J04, J05, J08d, J10d) are cutouts from the same stage code: the lod1 model without the hall, lit from the front left instead of by the hangar, on a transparent background. The card draws the grey or light background itself. The game is to draw them live.
+
 The loadout pictures are cut from x 611, y 194, 1905 x 880 (1.22 x closer than the hub); the Hare 1.3 x closer again.
 
 The platform's radius is 4.60 m instead of the model's 4.22 (#208): the Bison's gun reaches 4.80 m from the hull's middle.
@@ -49,4 +53,4 @@ Standing 0.42 m back, the whole tank turns within 4.40 m and can go down through
 
 `match-*.jpg` (J06 to J09) are screenshots of the real game, 1688 x 780, without the HUD, from branch `feat/t235-placing-screen`
 with the building models of `feat/t246-mantis-model`. They show the valley and base building before both are live.
-`match-hq-tile.jpg` is cut from `match-mule.jpg`. `camo-1..12.jpg` are `camo-woodland.png` in other tones.
+`match-hq-tile.jpg` is cut from `match-mule.jpg`. `camo-1..15.jpg` are `camo-woodland.png` in other tones (13 to 15: #311).

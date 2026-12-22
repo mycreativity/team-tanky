@@ -1,14 +1,17 @@
-// The rewards (J10a after a victory, J10b after a defeat or a draw, J10c a new rank, J10d new units; #281), back in the hangar.
+// The rewards (J10a after a victory, J10b after a defeat or a draw, J10c a new rank, J10d new units; #281, #305): a dialog over the hangar, which
+// stays in sight (its turntable too) behind a dimmed backdrop. Closing it (the X, a tap on the backdrop, Back) is the result seen (flow.finish).
 // J10a/b: the lines come in one by one (200 ms each), the parts count up in the plate top right, then the bar fills; a tap skips to the end.
-// Then each new rank (J10c, in order) and the new units (J10d) come by themselves, and after them the two buttons of J10a/b work:
-// To the hangar, Into battle (the same search as the hangar's). With reduced motion everything is there at once.
-// Every number is the server's (result/model.js); the flow (result/flow.js) keeps the step, so a screen that is put back starts there.
+// Then each new rank (J10c, in order) and the new units (J10d) come by themselves, and after them Into battle works (the same search as the
+// hangar's). With reduced motion everything is there at once.
+// Every number is the server's (result/model.js); the flow (result/flow.js) keeps the step, so a dialog that is put back starts there.
 
-import { h, plate, panel, partsPlate, glyph, lookTile } from '../../ui/index.js';
+import { h, plate, panel, partsPlate, glyph, lookTile, iconButton } from '../../ui/index.js';
 import { rewardsView, rankView, unitsView, looksView, stepsOf } from '../result/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { icon } from '../../../ui/icons.js';
+import { unitPicture } from '../../../ui/unit_pictures.js';
 import { createRewardSounds } from './sounds.js';
+import { shortOffer } from '../unit/model.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
 
@@ -19,8 +22,8 @@ const ease = (t) => 1 - (1 - t) ** 3;
 const grey = (el, off) => { el.classList.toggle('is-off', !!off); if (off) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); };
 
 export default {
-  route: 'rewards', kind: 'screen', css: new URL('./rewards.css', import.meta.url).href, stage: { frame: 'hub', quiet: false },
-  create({ store, router, stage, actions, battle, sound = null, params = {} }) {
+  route: 'rewards', kind: 'dialog', css: new URL('./rewards.css', import.meta.url).href,
+  create({ store, router, stage, actions, battle, close = () => {}, sound = null, params = {} }) {
     const state0 = store.get();
     const r = (state0.results ?? []).find((x) => x.id === params.id) ?? null;
     const flow = params.flow ?? null;
@@ -28,33 +31,40 @@ export default {
     const steps = stepsOf(r);
     let at = typeof memo.step === 'number' ? memo.step : Math.max(0, steps.indexOf(params.step ?? 'count'));
     let counted = memo.counted || at > 0;
-    let frame = 0, timer = 0, framing = 0, gone = false, unitShown = false;
+    let frame = 0, timer = 0, gone = false, unitShown = false, away = false;
     const sounds = createRewardSounds(sound);
 
-    const el = h('section', { class: 'rewards', 'aria-label': 'Rewards' });
-    if (!r || !steps.length) return { el, mount() { finish('hangar'); } };
+    const el = h('section', { class: 'rewards', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rewards' });
+    if (!r || !steps.length) return { el, mount() { queueMicrotask(() => finish()); } };
 
     const final = rewardsView(r, state0.catalog), during = rewardsView(r, state0.catalog, { counting: true }); // a new rank shows from J10c on
     let v = during;
     // ---- J10a/b
-    const figure = h('img', { class: 'rw-figure', alt: '', src: v.figure });
+    // the store's player already holds the parts after the battle (the server sends it with the result; the hangar behind shows the total), while
+    // the plate counts up from v.parts.from: the pill is worked out from v.parts.to and appears when the count is done (#342)
+    const shortLine = state0.player ? shortOffer({ ...state0, player: { ...state0.player, parts: final.parts.to } })?.text ?? null : null;
+    const pill = shortLine ? h('p', { class: 'j-short', hidden: !counted }, shortLine) : null;
     const parts = partsPlate({ parts: counted ? v.parts.to : v.parts.from });
     const lines = v.lines.map((l) => h('div', { class: `rw-line rw-${l.id}` }, h('span', { class: 'rw-label' }, l.label), h('span', { class: 'rw-note' }, l.note), h('span', { class: 'rw-value' }, l.value)));
     const old = h('i', { class: 'rw-old' }), fresh = h('i', { class: 'rw-new' });
     const rankName = h('span', { class: 'rw-rank-name' }), nextLine = h('span', { class: 'rw-next' });
     const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Rank points to the next rank', 'aria-valuemin': 0, 'aria-valuemax': 100 }, old, fresh);
-    const toHangar = plate({ label: 'To the hangar', size: 'l', onTap: () => tapButton('hangar') });
-    const intoBattle = plate({ label: 'Into battle', tone: 'yellow', size: 'l', icon: glyph('play', 26), onTap: () => tapButton('battle') });
+    const intoBattle = plate({ label: 'Into battle', tone: 'yellow', size: 'l', icon: glyph('play', 26), onTap: tapBattle });
+    const x = iconButton({ name: 'close', label: 'Close', onTap: () => { if (!advance()) finish(); } });
+    x.classList.add('rw-close');
     const earned = h('div', { class: 'rw-earned' },
       panel({ tone: 'steel', class: 'rw-panel' },
+        x,
         h('h1', { class: 'rw-title' }, v.title),
         h('div', { class: 'rw-lines' }, ...lines, v.nothing ? h('p', { class: 'rw-nothing' }, v.nothing) : null),
         h('div', { class: 'rw-rank' }, rankName, nextLine),
         bar),
-      h('div', { class: 'rw-buttons' }, toHangar, intoBattle));
+      h('div', { class: 'rw-buttons' }, intoBattle));
     // ---- J10c and J10d: made when their step comes
     const pane = h('div', { class: 'rw-pane' });
-    el.append(figure, h('div', { class: 'j-safe' }, h('div', { class: 'rw-parts' }, parts), earned, pane));
+    // a tap beside the panel: skips the count, then closes (on J10a/b only; J10c and J10d have their buttons)
+    const backdrop = h('div', { class: 'rw-backdrop', onclick: () => { if (step() === 'count' && !counted) done(); else if (step() === 'count') next(); else if (step() === 'done') finish(); } });
+    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-count' }, parts, pill), earned, pane));
 
     const setBar = (to) => { old.style.transform = `scaleX(${v.bar.from})`; fresh.style.left = `${v.bar.from * 100}%`; fresh.style.transform = `scaleX(${Math.max(0, to - v.bar.from) / Math.max(1e-6, 1 - v.bar.from)})`; };
     const step = () => steps[at];
@@ -64,11 +74,10 @@ export default {
       el.dataset.step = s.split(':')[0];
       const onEarned = s === 'count' || s === 'done';
       earned.hidden = !onEarned;
-      figure.hidden = !onEarned;
+      backdrop.hidden = !onEarned;
       pane.hidden = onEarned;
       el.dataset.code = onEarned ? v.code : s === 'units' || s === 'looks' ? 'J10d' : 'J10c';
       const ready = s === 'done';
-      grey(toHangar, !ready);
       grey(intoBattle, !ready);
       if (onEarned) drawEarned(); else if (s === 'units') drawUnits(); else if (s === 'looks') drawLooks(); else drawRank(Number(s.slice(5)));
       if (s !== 'units') unitBack();
@@ -76,11 +85,10 @@ export default {
 
     function drawEarned() {
       v = step() === 'done' ? final : during;
-      if (figure.getAttribute('src') !== v.figure) figure.src = v.figure;
       rankName.textContent = v.rankLine;
       nextLine.textContent = v.toNext;
       bar.setAttribute('aria-valuenow', String(Math.round(v.bar.to * 100)));
-      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.bar.to); return; }
+      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.bar.to); if (pill) pill.hidden = false; return; }
       count();
     }
 
@@ -114,6 +122,7 @@ export default {
       for (const l of lines) l.classList.add('is-in');
       parts.set(v.parts.to);
       setBar(v.bar.to);
+      if (pill) pill.hidden = false;
       if (step() === 'count') timer = setTimeout(() => { timer = 0; next(); }, NEXT_MS); // J10c, J10d or the buttons come by themselves
     }
 
@@ -149,7 +158,8 @@ export default {
         h('div', { class: 'rw-text rw-units-text rw-deed-text' },
           h('p', { class: 'rw-kicker' }, k.kicker), h('h1', { class: 'rw-big rw-big-units' }, k.title), h('p', { class: 'rw-say' }, k.text),
           h('div', { class: 'rw-looks rw-deed-looks' }, ...k.looks.map((x) => h('span', { class: 'rw-deed-look' },
-            lookTile({ what: x.what, name: x.name, src: x.src, disabled: true }), h('span', { class: 'rw-looks-line' }, x.name))))),
+            lookTile({ what: x.what, name: x.name, src: x.src, disabled: true }), h('span', { class: 'rw-looks-line' }, x.name))),
+            k.more ? h('span', { class: 'rw-looks-line' }, `and ${k.more} more`) : null)),
         h('div', { class: 'rw-buttons rw-buttons-wide' },
           plate({ label: 'Later', size: 'l', onTap: next }),
           plate({ label: 'Show my look', tone: 'yellow', size: 'l', onTap: () => { next(); openOver('look', 'look'); } })));
@@ -162,7 +172,7 @@ export default {
         h('div', { class: 'rw-text rw-units-text' },
           h('p', { class: 'rw-kicker' }, u.rank), h('h1', { class: 'rw-big rw-big-units' }, u.title), h('p', { class: 'rw-say' }, u.text),
           h('div', { class: 'rw-units' }, ...u.units.map((x) => h('div', { class: 'rw-unit' },
-            h('span', { class: 'rw-unit-picture' }, x.src ? h('img', { src: x.src, alt: '' }) : h('span', { class: 'rw-unit-blank j-icon', 'aria-hidden': 'true', html: icon('unit', 34) })),
+            h('span', { class: 'rw-unit-picture' }, x.src ? h('img', { src: unitPicture(x.kind), 'data-unit': x.kind, alt: '' }) : h('span', { class: 'rw-unit-blank j-icon', 'aria-hidden': 'true', html: icon('unit', 34) })),
             h('span', { class: 'rw-unit-words' }, h('span', { class: 'rw-unit-name' }, x.name), h('span', { class: 'rw-unit-role' }, x.role)))))),
         h('div', { class: 'rw-buttons rw-buttons-wide' },
           plate({ label: 'Later', size: 'l', onTap: next }),
@@ -170,7 +180,6 @@ export default {
       if (u.show && stage && !unitShown) {
         unitShown = true;
         stage.frame('unit');
-        framing = setTimeout(() => { framing = 0; if (!gone && step() === 'units') stage.frame('unit'); }); // opened on J10d: the router sets the screen's own frame (hub) after mount
         stage.show(u.show, { by: calm() ? 'stand' : 'lift' });
       }
     }
@@ -186,37 +195,50 @@ export default {
 
     /** The look or the loadout over this screen; back comes here, to the buttons. NEW goes when it is open, as from the hangar. */
     function openOver(route, news) {
+      away = true;
       router.open(route).then((ok) => { if (ok && store.get().player?.news?.[news]) actions?.seen?.(news); });
     }
 
+    /** The result is seen (here and on the server) and the dialog goes; the router puts the hangar back on its own. */
     function finish(then) {
-      if (flow) flow.finish(params.id, then === 'battle' ? 'hangar' : then);
-      else router.home?.();
+      flow?.finish(params.id, null);
+      close(null);
       if (then === 'battle') battle?.();
     }
 
-    function tapButton(what) {
+    /** Back and the X: skip the count, then step on through J10c and J10d; false on the last step (the caller closes). */
+    function advance() {
+      const s = step();
+      if (s === 'count') { if (!counted) done(); else next(); return true; }
+      if (s !== 'done') { next(); return true; }
+      return false;
+    }
+
+    function tapBattle() {
       const s = step();
       if (s === 'count') { if (!counted) done(); else next(); return; } // grey: a tap skips the count, or goes on
-      if (s !== 'done') return;
-      finish(what);
+      if (s === 'done') finish('battle');
     }
 
     // a tap anywhere during the count skips to its end (the buttons handle their own tap)
-    el.addEventListener('pointerdown', (e) => { if (step() === 'count' && !counted && !e.target.closest?.('.rw-buttons')) done(); });
+    el.addEventListener('pointerdown', (e) => { if (step() === 'count' && !counted && !e.target.closest?.('.rw-buttons, .rw-close, .rw-backdrop')) done(); });
 
     return {
       el,
+      keepsBack: true, // Back goes through the steps first (the router closes the dialog itself when back() answers false)
       mount() { draw(); },
-      refresh() {},
+      refresh() { // back from the look or the loadout: the hangar's frame again
+        if (!away) return;
+        away = false;
+        stage?.frame(step() === 'units' ? 'unit' : 'hub');
+        stage?.quiet(false);
+      },
       back() {
-        const s = step();
-        if (s === 'count') { if (!counted) done(); else next(); return true; }
-        if (s !== 'done') { next(); return true; }
-        flow?.finish(params.id, null); // seen; the router takes this screen away itself (false), so no second step in the history
+        if (advance()) return true;
+        flow?.finish(params.id, null); // seen; the router takes this dialog away itself (false), so no second step in the history
         return false;
       },
-      unmount() { gone = true; cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; clearTimeout(framing); framing = 0; unitBack(); },
+      unmount() { gone = true; cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; unitBack(); },
       get step() { return step(); },
       get plate() { return parts; },
     };

@@ -29,3 +29,7 @@ export function view(state, seconds, now = 0) {
     found: !!found,
   };
 }
+
+export const TIP_S = 6; // seconds a tip stays on J06 (#342)
+/** The tip shown after `seconds` of searching: a new one every TIP_S; still (reduced motion) the first. */
+export const tipAt = (tips, seconds, still = false) => (tips.length ? tips[still ? 0 : Math.floor(Math.max(0, seconds) / TIP_S) % tips.length] : null);

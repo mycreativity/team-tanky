@@ -1,6 +1,6 @@
 # CI/CD for Team Tanky on Forgejo (git.home.mycreativity.nl), run by the forgejo-runner on jarvis.
 #
-# test:   `npm ci` (the server's one dependency, ws) and `npm test` on every push to main, and on demand
+# test:   `npm ci` (ws and pg) and `npm test` on every push to main, and on demand
 #         (workflow_dispatch) for any branch. Feature branches start no run when pushed (#185): with several
 #         agents pushing at once, every branch push ran the ~15 minute suite on the one runner (capacity 1)
 #         and the queue grew for hours. Branches are tested locally: the tests the change touches while
@@ -39,10 +39,26 @@ jobs:
     # Pinned by digest; look up a new one with: docker buildx imagetools inspect node:26-bookworm
     container:
       image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+    # A database for the tests alone. Never name it `postgres`: on the network of the job that is the live server.
+    services:
+      pgtest:
+        image: postgres:17@sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: tanky_test
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@pgtest:5432/tanky_test
     steps:
       - uses: actions/checkout@v4
       - run: node --version
       - run: npm ci
+      - name: Wait for the test database
+        run: |
+          for i in $(seq 60); do
+            node -e 'const pg = require("pg"); const c = new pg.Client(process.env.TEST_DATABASE_URL); c.connect().then(() => process.exit(0), () => process.exit(1))' && exit 0
+            sleep 1
+          done
+          exit 1
       - run: npm test
 
   deploy:

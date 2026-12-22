@@ -67,12 +67,13 @@ export function createFlag({ light }) {
   for (const k of [-0.42, 0.42]) { const h = rod(0.55, 0.012); h.position.set(k * FLAG.w, 0.27, 0); group.add(h); }
   for (let k = 0; k < 7; k++) { const t = rod(0.18, 0.018); t.position.set((k / 6 - 0.5) * FLAG.w * 0.985, -0.05, 0); group.add(t); }
   group.position.set(FLAG.x, FLAG.y, FLAG.z);
-  let asked = 0;
+  let asked = 0, colour = CLOTH, shown = null;
   return {
     group,
     /** The sticker's picture (an <img> or ImageBitmap) on the cloth, in full colour; null: the cloth alone. */
     setSticker(img) {
-      ctx.fillStyle = CLOTH;
+      shown = img;
+      ctx.fillStyle = colour;
       ctx.fillRect(0, 0, TEX[0], TEX[1]);
       if (img) {
         const h = TEX[1] * 0.85, w = h * (img.width / img.height);
@@ -80,6 +81,13 @@ export function createFlag({ light }) {
       }
       map.needsUpdate = true;
       asked++;
+    },
+    /** The cloth's colour (sRGB hex): the darkest tone of the player's camo (#313), so the camo sets the army's colour; null: the navy. */
+    setCloth(hex) {
+      const next = hex ?? CLOTH;
+      if (next === colour) return;
+      colour = next;
+      this.setSticker(shown);
     },
     get version() { return asked; },
     sway(amount, timeS) { uniforms.uSway.value = amount; uniforms.uTime.value = timeS; },
