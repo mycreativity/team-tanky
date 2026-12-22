@@ -2,8 +2,8 @@
 //   node tools/film/film.mjs explosions.js <folder> --query 'preset=medium&boom=heavy&from=north' --view 0,0,50 --before 1 --seconds 2.6 --keep 0.1,0.3,0.6,1,1.6,2.5
 // (of --view only the width counts: the scene looks for its own place, open ground out of reach of the other HQ)
 // ?boom=   a kind of unit or building that is destroyed (heavy, buggy, gunTurret, plant, …), a kind of unit with `hit-` before it: its shell on a Bison
-//          (hit-light, hit-mortar, hit-buggy: a whole burst), `wall-` its shell on a building, `miss-` its shell in the ground, `pair`: two units side by side in the
-//          same moment, `rows`: every kind of unit, one after the other
+//          (hit-light, hit-mortar, hit-buggy: a whole burst), `wall-` its shell on a building, `miss-` its shell in the ground, `pair-` two of them side by side in
+//          the same moment, `rows`: every kind of unit, one after the other
 // ?from=   north: from the other side, with the sun behind the camera (default south, looking into the sun)
 // Nobody shoots: everything in the scene is on the side that looks.
 const ask = new URLSearchParams(location.search), boom = ask.get('boom') ?? 'heavy', north = ask.get('from') === 'north', back = north ? -1 : 1, side = north ? 1 : 0;
@@ -37,10 +37,10 @@ export async function setup() {
   if (kind === 'rows') victim = S.UNIT_KINDS.map((k, i) => stand(k, -21 + (i % 4) * 14, -12 + Math.floor(i / 4) * 12));
   else {
     stand('heavy', -13, 1); stand('light', 12, 5); stand('lynx', 2, -14); // for the size of it, and one that stands behind it
-    victim = kind === 'pair' ? [stand('light', -4, 0), stand('light', 4, 1)] : [what === 'wall' ? build('plant') : what ? stand('heavy', 0, 0) : S.STRUCTURES[kind] ? build(kind) : stand(kind, 0, 0)];
-    if (what) victim[0].hp = 1e6;
+    victim = what === 'pair' ? [stand(kind, -4, 0), stand(kind, 4, 1)] : [what === 'wall' ? build('plant') : what ? stand('heavy', 0, 0) : S.STRUCTURES[kind] ? build(kind) : stand(kind, 0, 0)];
+    if (what && what !== 'pair') victim[0].hp = 1e6;
   }
-  gun = stand(what ? kind : 'heavy', 0, 70);
+  gun = stand(what && what !== 'pair' ? kind : 'heavy', 0, 70);
   return `${boom} from the ${north ? 'north' : 'south'}, ${width} m wide`;
 }
 

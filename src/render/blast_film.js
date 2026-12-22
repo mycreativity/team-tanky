@@ -88,14 +88,14 @@ const TURN = 0.3, WAVE_LIFE = 0.075; // radians an explosion is turned at most; 
  * the pool is full of bigger ones.
  */
 export function playBlast(pool, sheet, size, x, y, z, { scale = 1, rand = Math.random } = {}) {
-  const near = size.fire * scale * 2.5;
+  const fire = size.fire * scale;
   let film = null, flip = false, least = Infinity, late = 0;
-  for (const name of size.films) {
+  for (const name of [...size.films, ...size.beside]) {
     if (!sheet.films[name]) continue;
     for (const f of rand() < 0.5 ? [1, -1] : [-1, 1]) {
-      let same = 0.5 * rand();
+      let same = 0.5 * rand() + (size.films.includes(name) ? 0 : 0.6); // one of `beside`: not before the first film, but before that one mirrored
       for (let i = 0; i < pool.max; i++) {
-        if (!pool.live[i] || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || Math.hypot(pool.x[i] - x, pool.z[i] - z) > near + pool.size[i] * 0.5) continue;
+        if (!pool.live[i] || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || pool.size[i] < fire || Math.hypot(pool.x[i] - x, pool.z[i] - z) > 2.5 * fire + 0.5 * pool.size[i]) continue; // far off, or much smaller: the shell that struck it
         if (FILMS[pool.film[i]] === name) same += pool.flip[i] === f ? 10 : 1;
         if (pool.age[i] < 0.1) late = 0.05 + 0.08 * rand();
       }
@@ -103,7 +103,7 @@ export function playBlast(pool, sheet, size, x, y, z, { scale = 1, rand = Math.r
     }
   }
   film ??= 'hq';
-  const f = sheet.films[film], across = (size.fire * scale) / f.fire, rate = size.rate * (0.92 + 0.16 * rand());
+  const f = sheet.films[film], across = fire / f.fire, rate = size.rate * (0.92 + 0.16 * rand());
   const i = playFilm(pool, x, y, z, across, { film, flip, rate, life: size.seconds, fade: size.thin, turn: (rand() * 2 - 1) * TURN * (f.earth ? 0.3 : 1), alpha: size.smoke, rise: 0.05 * size.fire, rank: size.rank, late });
   if (i >= 0 && size.wave) playWave(pool, x, y, z, size.wave * scale, WAVE_LIFE * size.fire, { alpha: 0.9, late });
   return i;

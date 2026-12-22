@@ -25,7 +25,7 @@ test('small to big: a shell, an explosive shell, a light, a medium and a heavy u
     assert.ok(b.seconds > a.seconds && b.rate < a.rate && b.rank > a.rank && b.wave >= a.wave, ORDER[k]);
   }
   for (const [name, s] of Object.entries({ ...BLAST_SIZES, ground: GROUND_SIZE })) {
-    assert.ok(s.thin < s.seconds && s.films.length && s.films.every((f) => FILMS.includes(f)), name);
+    assert.ok(s.thin < s.seconds && s.films.length && [...s.films, ...s.beside].every((f) => FILMS.includes(f)), name);
     if (s.throws) assert.ok(BLASTS[s.throws[0]].every(([kind]) => !['smoke', 'haze', 'fire', 'core', 'glare'].includes(kind)), `${name}: the film has the fire and the smoke`);
   }
   assert.ok(BLAST_SIZES.hit.seconds <= 0.6, 'a shell that strikes is a short burst, not a cloud');
@@ -58,11 +58,27 @@ test('the sound goes the same way as the picture: the heavier the armour, the lo
 });
 
 test('two that go up side by side never show the same picture: another film, or the same the other way round', () => {
-  const rand = dice(11), size = BLAST_SIZES.medium;
-  for (let k = 0; k < 200; k++) {
-    const pool = createFilms(), a = playBlast(pool, SHEET, size, 50, 0, 50, { rand }), b = playBlast(pool, SHEET, size, 57, 0, 52, { rand });
-    assert.ok(pool.film[a] !== pool.film[b] || pool.flip[a] !== pool.flip[b]);
-    assert.ok(pool.age[b] < pool.age[a] - 0.04, 'and it starts a moment later');
+  const rand = dice(11);
+  for (const [name, size] of Object.entries(BLAST_SIZES)) for (let k = 0; k < 100; k++) {
+    const pool = createFilms(), a = playBlast(pool, SHEET, size, 50, 0, 50, { rand }), b = playBlast(pool, SHEET, size, 50 + 0.8 * size.fire, 0, 52, { rand });
+    assert.ok(pool.film[a] !== pool.film[b] || pool.flip[a] !== pool.flip[b], name);
+    assert.ok(pool.age[b] < pool.age[a] - 0.04, `${name}: and it starts a moment later`);
+  }
+});
+
+test('from a heavy unit up it is the HQ\'s film, the sharpest there is; a second heavy unit beside the first gets another one', () => {
+  const rand = dice(5), hq = FILMS.indexOf('hq');
+  for (const name of ['heavy', 'turret', 'building']) for (let k = 0; k < 50; k++) {
+    const pool = createFilms();
+    for (const x of [50, 58]) playBlast(pool, SHEET, BLAST_SIZES.hit, x, 0, 50, { rand }); // the shells that killed them: too small to count
+    const a = playBlast(pool, SHEET, BLAST_SIZES[name], 50, 0, 50, { rand });
+    assert.equal(pool.film[a], hq, name);
+    assert.ok(pool.age[a] === 0, 'at once: the unit itself is gone from the first frame');
+    if (name === 'heavy') assert.notEqual(pool.film[playBlast(pool, SHEET, BLAST_SIZES[name], 58, 0, 52, { rand })], hq);
+  }
+  for (const [name, size] of Object.entries(BLAST_SIZES)) { // metres of the world for each texel of its pictures: never coarser than the HQ's own explosion
+    const texel = (s, film) => s.fire / SHEET.films[film].fire / SHEET.films[film].cell;
+    for (const film of size.films) assert.ok(texel(size, film) <= texel(BLAST_SIZES.hq, 'hq') + 1e-9, `${name} from ${film}`);
   }
 });
 
@@ -80,9 +96,9 @@ test('forty explosions in one second: every unit and the HQ play to the end, how
   assert.equal(ranks, 40, 'and has it still: a shell took nobody\'s place');
   assert.ok(hits.length === 200);
   const small = createFilms(4);
-  for (let k = 0; k < 4; k++) playBlast(small, SHEET, BLAST_SIZES.heavy, 0, 0, 0, { rand, wave: false });
+  for (let k = 0; k < 4; k++) playBlast(small, SHEET, BLAST_SIZES.heavy, 0, 0, 0, { rand });
   assert.equal(playBlast(small, SHEET, BLAST_SIZES.hit, 0, 0, 0, { rand }), -1, 'a pool full of tanks has no room for a shell');
-  assert.ok(playBlast(small, SHEET, BLAST_SIZES.building, 0, 0, 0, { rand, wave: false }) >= 0, 'but for a building it has');
+  assert.ok(playBlast(small, SHEET, BLAST_SIZES.building, 0, 0, 0, { rand }) >= 0, 'but for a building it has');
 });
 
 // ---- The combat view: from the events of a battle to what is drawn.
