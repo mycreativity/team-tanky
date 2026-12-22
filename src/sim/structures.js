@@ -586,10 +586,17 @@ export function startFreeExtensions(match) {
   }
 }
 
-/** What stands on the HQ of `side` from 0:00 (issue #366, RULES.build.firstExtension): with 2 the extension most of its loadout needs, with 3 every one that makes something of it; finished and whole. */
-export function placeStartExtensions(match, side) {
-  for (const kind of extensionsOf(match.loadouts?.[side]).slice(0, RULES.build.firstExtension === 3 ? undefined : 1)) {
-    const at = extensionSpot(hqOf(match, side), kind);
+const PLANT_U = -24; // metres behind the HQ (its frame) where a Plant of the start stands: where the computer puts its own (bot_build.js)
+
+/**
+ * What stands beside the HQ of `side` from 0:00 (issue #366, RULES.build), finished and whole: with firstExtension 2 the extension most of its loadout
+ * needs, with 3 every one that makes something of it; with startPlant a Plant right behind the HQ. With the defaults nothing.
+ */
+export function placeStartBuildings(match, side) {
+  const { firstExtension, startPlant } = RULES.build, hq = hqOf(match, side), c = Math.round(Math.cos(hq.heading)), n = Math.round(Math.sin(hq.heading));
+  const sites = extensionsOf(match.loadouts?.[side]).slice(0, Math.max(0, firstExtension - 1)).map((kind) => [kind, extensionSpot(hq, kind)]); // two at most: 2 the first, 3 both
+  if (startPlant > 0) sites.push(['plant', { x: hq.x + c * PLANT_U, z: hq.z + n * PLANT_U, dir: hq.dir }]);
+  for (const [kind, at] of sites) {
     const s = addStructure(match, side, kind, footprint(match.level, kind, at.x, at.z, at.dir), { cost: 0, buildTime: 1 });
     s.built = 1; s.hp = structureMaxHp(s);
     delete match.stats[side].builtBy[kind]; // not bought, as the HQ (match.js placeStartHq)

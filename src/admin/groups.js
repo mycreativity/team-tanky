@@ -207,6 +207,7 @@ const E = {
   'build.firstAfter': 'Match second at which a free first extension starts by itself for a side that took none (the one most of its loadout needs). 0: never. Only when build.firstExtension is 1.',
   'build.otherAfter': 'Match second at which a side\'s other HQ extension comes by itself, free, when its loadout has units for it. 0: never, the player buys it.',
   'build.nextExtensionCost': 'Price of an HQ extension next to one that stands, whichever kind. Higher: a side plays longer with one kind of units. 0: the extension\'s own price.',
+  'build.startPlant': '1: a finished Plant stands right behind each HQ from 0:00, free; one that falls is bought again at its price. 0: every Plant is bought.',
   'plantCap': 'How many Plants a side may have at a time. 1: a second one only when the first fell. 0: as many as it likes.',
   'structure.plant.income': 'Money a second a finished Plant makes for its side, on top of the income both get. Higher: it has paid for itself sooner and is a better target. 0: it only makes power.',
   'build.hqRadius': 'Metres from the own HQ\'s centre within which a Plant or a turret may stand (its centre), also in front of it. Higher: a wider base.',

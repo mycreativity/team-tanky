@@ -3,6 +3,7 @@
 //   build.firstAfter      with a free first extension: the match second at which it starts by itself when the side chose none (0: never)
 //   build.otherAfter      the match second at which the other extension comes by itself, free (0: never)
 //   build.nextExtensionCost  the price of an extension next to a standing one, whichever kind (0: its own price)
+//   build.startPlant      1: a Plant stands right behind each HQ from 0:00
 //   structure.plant.income   money a second a finished Plant makes
 //   plantCap              Plants a side may have standing (0: as many as it likes)
 // With the defaults everything is as it was: the first test here, and tests/kinds_determinism.test.js (the recorded match).
@@ -14,7 +15,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
-import { EXTENSIONS, capOf, damageStructure, extensionSpot, hqOf, isExtension, orderBuild, placeTerms } from '../src/sim/structures.js';
+import { EXTENSIONS, canPlace, capOf, damageStructure, extensionSpot, hqOf, isExtension, orderBuild, placeTerms } from '../src/sim/structures.js';
 import { STEPS_PER_SECOND, incomeAt } from '../src/sim/money.js';
 import { mainExtension } from '../src/sim/loadout.js';
 import { pickSite } from '../src/sim/bot_build.js';
@@ -37,7 +38,7 @@ const mine = (m, side, kind = null) => m.structures.filter((s) => s.side === sid
 const fell = (m, s) => damageStructure(m, s, s.hp, null);
 
 test('with the defaults nothing is free, starts by itself or pays: the rules as they were', () => {
-  assert.deepEqual([RULES.build.firstExtension, RULES.build.firstAfter, RULES.build.otherAfter, RULES.build.nextExtensionCost, RULES.structure.plant.income, RULES.plantCap], [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual([RULES.build.firstExtension, RULES.build.firstAfter, RULES.build.otherAfter, RULES.build.nextExtensionCost, RULES.build.startPlant, RULES.structure.plant.income, RULES.plantCap], [0, 0, 0, 0, 0, 0, 0]);
   const m = duel();
   for (const kind of EXTENSIONS) assert.deepEqual(placeTerms(m, 0, kind), { cost: RULES.structure[kind].cost, buildTime: RULES.structure[kind].buildTime });
   assert.equal(place(m, 0, 'extWheeled').ok, true);
@@ -170,6 +171,27 @@ test('a Plant that pays: from the step it is finished until it falls, for its ow
     steps(m, RULES.structure.plant.buildTime + 0.5);
     assert.equal(m.rate[0], incomeAt(m.time) + 2000, 'two pay twice');
   });
+});
+
+test('a Plant that stands from 0:00: right behind the HQ on ground a player may build on, the same for both sides; it earns at once, and a new one has its price', () => {
+  const off = (m, side, s) => { const hq = hqOf(m, side), c = Math.cos(hq.heading), n = Math.sin(hq.heading); return Math.max(Math.abs(s.x - hq.x + 24 * c), Math.abs(s.z - hq.z + 24 * n)); };
+  withRules({ 'build.startPlant': 1, 'structure.plant.income': 1000, plantCap: 1 }, () => {
+    const m = duel();
+    const plants = [0, 1].map((side) => mine(m, side, 'plant'));
+    assert.deepEqual(plants.map((l) => l.map((s) => [s.built, s.hp])), [[[1, RULES.structure.plant.hp]], [[1, RULES.structure.plant.hp]]]);
+    for (const side of [0, 1]) assert.ok(off(m, side, plants[side][0]) <= 1 + 1e-9, `side ${side}: 24 m behind its HQ, on whole squares`);
+    assert.deepEqual([m.money[0], m.stats[0].buildSpent, m.stats[0].builtBy], [RULES.startMoney, 0, {}], 'nothing bought');
+    assert.equal(mine(m, 0).length, 0, 'the extensions are a rule of their own');
+    steps(m, 1);
+    assert.deepEqual(m.rate, [incomeAt(m.time) + 1000, incomeAt(m.time) + 1000]);
+    assert.equal(place(m, 0, 'plant').reason, 'cap');
+    fell(m, plants[0][0]);
+    const before = m.money[0];
+    assert.equal(place(m, 0, 'plant').ok, true);
+    assert.equal(m.money[0], before - RULES.structure.plant.cost);
+  });
+  const m = duel();
+  for (const side of [0, 1]) { const hq = hqOf(m, side); assert.equal(canPlace(m, side, 'plant', hq.x - 24 * Math.cos(hq.heading), hq.z - 24 * Math.sin(hq.heading), hq.dir).ok, true, `side ${side}`); }
 });
 
 test('plantCap: so many Plants standing or rising at a time; a fallen one makes room', () => {

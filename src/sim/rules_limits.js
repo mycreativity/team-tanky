@@ -43,7 +43,7 @@ export const LIMITS = {
   'structure.extWheeled.hp': POS, 'structure.extWheeled.cost': POS, 'structure.extWheeled.buildTime': { min: 0.5 }, 'structure.extWheeled.ruinHeight': NONNEG, 'vision.extWheeled': NONNEG,
   'structure.extTracked.hp': POS, 'structure.extTracked.cost': POS, 'structure.extTracked.buildTime': { min: 0.5 }, 'structure.extTracked.ruinHeight': NONNEG, 'vision.extTracked': NONNEG,
   'build.hqRadius': { min: 10 }, // issue #295
-  'build.firstExtension': { min: 0, max: 3, integer: true }, 'build.firstAfter': NONNEG, 'build.otherAfter': NONNEG, 'build.nextExtensionCost': NONNEG, 'structure.plant.income': NONNEG, plantCap: { min: 0, integer: true }, // issue #366
+  'build.firstExtension': { min: 0, max: 3, integer: true }, 'build.firstAfter': NONNEG, 'build.otherAfter': NONNEG, 'build.nextExtensionCost': NONNEG, 'build.startPlant': { min: 0, max: 1, integer: true }, 'structure.plant.income': NONNEG, plantCap: { min: 0, integer: true }, // issue #366
   'structure.plant.hp': POS, 'structure.plant.cost': POS, 'structure.plant.buildTime': { min: 0.5 }, 'structure.plant.ruinHeight': NONNEG, 'vision.plant': NONNEG,
   'power.hq': { min: 0, integer: true }, 'power.plant': { min: 0, integer: true }, 'power.use': { min: 0, integer: true }, // issue #234 (a sum per side since #294)
   ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG, ruinHeight: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),

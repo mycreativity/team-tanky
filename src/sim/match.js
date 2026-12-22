@@ -112,7 +112,7 @@ import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
-import { addStructure, finishedOf, footprint, frontDir, hqOf, placeStartExtensions, startFreeExtensions, stepStructures, structureMaxHp } from './structures.js';
+import { addStructure, finishedOf, footprint, frontDir, hqOf, placeStartBuildings, startFreeExtensions, stepStructures, structureMaxHp } from './structures.js';
 import { deploys, hasDrones } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
@@ -192,7 +192,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   relabelRegions(nav); // and the felling kinds' regions
   match.loadouts = Object.freeze([0, 1].map((side) => normalLoadout(loadouts?.[side]))); // issue #271: per side the units it may buy, fixed at the start; null: every unit (loadout.js)
   const hqs = startHq ? [0, 1].map((side) => placeStartHq(match, side)) : null;
-  if (hqs && mode === 'duel' && RULES.build.firstExtension >= 2) for (const side of [0, 1]) placeStartExtensions(match, side); // issue #366, tried and off
+  if (hqs && mode === 'duel') for (const side of [0, 1]) placeStartBuildings(match, side); // issue #366, tried and off
   updatePower(match);
   const centre = islandCentre(level);
   for (const side of [0, 1]) {

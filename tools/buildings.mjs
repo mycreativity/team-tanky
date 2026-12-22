@@ -110,7 +110,8 @@ function duel(level, { seed, bots, loadouts, lose, then }) {
     steps++;
     for (const e of drainEvents(m)) {
       if (e.type === 'placed') {
-        const line = [e.kind, r1(m.time), null, null], s = sides[e.side];
+        const stands = m.structures.find((b) => b.id === e.id).built >= 1; // from 0:00 on (issue #366)
+        const line = [e.kind, r1(m.time), stands ? r1(m.time) : null, null], s = sides[e.side];
         of.set(e.id, line);
         if (isExtension(e.kind)) s.ext.push(line); else if (e.kind === 'plant') s.plants.push(line); else if (STRUCTURES[e.kind].group === 'turret') s.turrets.push(line);
       } else if (e.type === 'finished') of.get(e.id)[2] = r1(m.time);
