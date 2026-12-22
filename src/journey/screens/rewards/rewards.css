@@ -1,21 +1,23 @@
 /* The rewards (J10a to d; #281), a dialog over the hangar (#305). Sizes are those of art/brand-v2/screens/J10a.jpg, J10c.jpg and J10d.jpg at 844 x 390 (the pictures are 2 x). */
 .rewards .j-safe > * { position: absolute; }
-/* exactly on the hangar's own parts plate (the player block: top right, the plate left of the 284 px profile plate and its strap), so it reads as one plate counting up */
-.rw-count { top: 0; right: 0; height: 75px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; margin: 0; padding-right: 292px; }
-.rw-count .j-short { margin: 0; }
-.rw-count .parts-plate { height: 52px; min-width: 128px; }
+/* On the hangar's own parts plate (top right, left of the 349 px profile plate and its strap), so it reads as one plate counting up (#382).
+   rewards.js measures that plate and puts this one on it; these numbers are the same place, for when it cannot. */
+.rw-count { top: 20px; right: 357px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin: 0; }
+.rw-count .j-short { margin: 0; height: 22px; } /* under the plate and above the panel */
+.rw-count .parts-plate { width: 156px; height: 52px; }
 
 .rewards { position: absolute; inset: 0; }
 .rw-backdrop { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); } /* as the sheets' */
-.rw-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; background-size: contain; }
+.rw-close { position: absolute; top: 4px; right: 6px; width: 44px; height: 44px; background-size: contain; }
 .rw-close .j-icon svg { width: 20px; height: 20px; }
 /* J10a and J10b */
 .rewards .rw-earned { inset: 0; }
 .rw-earned > * { position: absolute; }
-.rw-panel { top: max(56px, calc(66px - var(--safe-t))); right: max(8px, calc(29px - var(--safe-r))); width: 444px; padding: 14px max(19px, var(--island-r) - 29px) 17px 19px; }
+.rw-panel { top: 98px; left: 50%; translate: -50% 0; width: 444px; padding: 14px 19px 17px; }
+/* 98 px: clear of the hangar's profile plate, which is 92 px high (#382) */
 .rw-panel::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); opacity: 0.94; }
 .rw-title { margin: -2px 44px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 30px; letter-spacing: 0.03em; text-transform: uppercase; }
-.rw-lines { margin-top: 5px; padding-bottom: 10px; border-bottom: 1px solid var(--j-steel-line); }
+.rw-lines { margin-top: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--j-steel-line); }
 .rw-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 136px; align-items: baseline; height: 25px; opacity: 0; transition: opacity 160ms ease-out; }
 .rw-line.is-in { opacity: 1; }
 .rw-label { font-weight: 400; font-size: 13px; }
@@ -41,22 +43,32 @@
 .rewards .rw-pane { inset: 0; }
 .rw-pane > * { position: absolute; }
 .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"]) .rw-pane::before { content: ""; position: absolute; inset: calc(0px - var(--safe-t)) calc(0px - var(--safe-r)) calc(0px - var(--safe-b)) calc(0px - var(--safe-l)); background: var(--j-screen-shade); opacity: 0.8; }
-.rw-was, .rw-now { bottom: calc(0px - var(--safe-b)); width: auto; pointer-events: none; }
-.rw-was { left: max(8px, var(--safe-l)); height: 77%; filter: brightness(0.42) saturate(0.8); animation: rw-back 700ms ease-out both; }
-.rw-now { left: max(110px, calc(var(--safe-l) + 100px)); height: 96%; filter: var(--j-plate-shadow); animation: rw-forward 700ms 150ms ease-out both; }
+/* The words and buttons stand in one centred column (#308; the owner's choice, #382, 22 December 2026). On J10c the figures give way: they
+   stand left of the column, never under it, and get smaller on a narrow screen. --col-w: the column; --fig-h: the new figure's height, at most
+   96 % of the pane and so that 0.583 x that height (its width, 0.533, the widest rank figure, and a margin at the edge) fits beside the
+   column; --fig-x: its arm ends 8 px left of the column. cqw and cqh: of the pane. */
+.rewards .rw-pane { container-type: size; }
+.rw-pane > * { --col-w: clamp(300px, calc(100cqw - 111.9cqh - 16px), 390px);
+  --fig-h: min(96cqh, calc((50cqw - var(--col-w) / 2 - 8px) / 0.583));
+  --fig-x: calc(50cqw - var(--col-w) / 2 - 8px - var(--fig-h) * 0.533); }
+.rw-was, .rw-now { bottom: calc(0px - var(--safe-b)); object-fit: contain; object-position: 50% 100%; pointer-events: none; }
+/* the old figure keeps his face in view beside the new one's head: tall enough for that, never further left than 0.14 of the new height */
+.rw-was { left: max(var(--fig-h) * -0.14, var(--fig-x) - var(--fig-h) * 0.333); width: calc(var(--fig-h) * 0.455); height: calc(var(--fig-h) * 0.9); filter: brightness(0.42) saturate(0.8); animation: rw-back 700ms ease-out both; }
+.rw-now { left: var(--fig-x); width: calc(var(--fig-h) * 0.533); height: var(--fig-h); filter: var(--j-plate-shadow); animation: rw-forward 700ms 150ms ease-out both; }
 @keyframes rw-back { from { filter: none; translate: 40px 0; scale: 1.15; } }
 @keyframes rw-forward { from { opacity: 0; filter: brightness(0.4); } }
 .rw-pane.is-calm > * { animation: none; }
-.rw-text { left: 50%; translate: -50% 0; width: min(560px, 100% - 32px); top: max(30px, calc(42px - var(--safe-t))); text-align: center; } /* centred over the hangar (#308) */
+.rw-text { container-type: inline-size; left: 50%; translate: -50% 0; width: min(560px, 100% - 32px); top: max(30px, calc(42px - var(--safe-t))); text-align: center; }
+.rw-rank-text { width: var(--col-w); }
 .rw-kicker { margin: 0; color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 23px; line-height: 24px; letter-spacing: 0.03em; text-transform: uppercase; }
-.rw-big { margin: 4px 0 0 -2px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 74px; line-height: 64px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.rw-big { margin: 4px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: min(74px, 18cqi); line-height: 64px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .rw-big-units { font-size: 50px; line-height: 44px; margin-top: 6px; }
 .rw-say { margin: 13px auto 0; max-width: 420px; font-weight: 400; font-size: 13px; line-height: 17px; text-shadow: var(--j-words-steel); }
 .rw-units-text .rw-say { margin-top: 13px; }
 .rw-also { margin-top: 27px; }
 .rw-also-head { margin: 0 0 6px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
 .rw-looks { display: flex; justify-content: center; align-items: center; gap: 8px; }
-.rw-looks .look-tile { width: 52px; height: 52px; }
+.rw-looks .look-tile { flex: none; width: 52px; height: 52px; }
 .rw-looks .look-tile:disabled { opacity: 1; }
 .rw-looks .look-sticker img { width: 44px; height: 44px; }
 .rw-deed-looks { flex-wrap: wrap; gap: 10px 16px; margin-top: 22px; }
@@ -68,7 +80,7 @@
   --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
   --k: calc(var(--cut) + var(--line) * 0.414); --n: calc(100% - var(--line));
   --ring: polygon(evenodd, var(--o), var(--k) var(--line), calc(100% - var(--k)) var(--line), var(--n) var(--k), var(--n) calc(100% - var(--k)), calc(100% - var(--k)) var(--n), var(--k) var(--n), var(--line) calc(100% - var(--k)), var(--line) var(--k), var(--k) var(--line));
-  position: relative; display: flex; flex-direction: column; width: 185px; height: 95px; clip-path: polygon(var(--o)); background: var(--j-tile-foot); }
+  position: relative; display: flex; flex: 0 1 185px; min-width: 0; flex-direction: column; height: 95px; clip-path: polygon(var(--o)); background: var(--j-tile-foot); }
 .rw-unit::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--j-bay-line); pointer-events: none; }
 .rw-unit-picture { display: grid; place-items: center; height: 61px; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
 .rw-unit-picture img { width: 96px; height: 58px; object-fit: contain; filter: var(--j-unit-shadow); }
@@ -79,3 +91,26 @@
 .rw-pane .rw-buttons { left: 50%; right: auto; translate: -50% 0; bottom: max(4px, calc(15px - var(--safe-b))); }
 .rw-pane .rw-buttons .plate-steel { width: 149px; }
 .rw-pane .rw-buttons .plate-yellow { width: 225px; }
+/* J10c: the buttons fit the column beside the figures */
+.rewards[data-step="rank"] .rw-pane .rw-buttons { width: var(--col-w); justify-content: center; gap: 14px; }
+.rewards[data-step="rank"] .rw-pane .rw-buttons .plate { flex: 0 1 auto; min-width: 0; }
+.rewards[data-step="rank"] .rw-pane .rw-buttons .plate-label { font-size: min(21px, var(--col-w) * 0.056); }
+/* narrow phones: the sentence takes three lines, so less air above the looks */
+@media (max-width: 700px) { .rw-rank-text .rw-also { margin-top: 12px; } }
+/* the lowest screens (568 x 320): the words stay above the buttons */
+@media (max-height: 340px) {
+  .rw-panel { top: 96px; padding-top: 8px; padding-bottom: 8px; }
+  .rw-lines { margin-top: 12px; padding-bottom: 6px; }
+  .rw-line { height: 20px; }
+  .rw-rank { margin-top: 7px; }
+  .rw-bar { margin-top: 5px; }
+  .rw-buttons .plate { --plate-h: 44px; }
+  .rw-units { margin-top: 6px; }
+  .rw-unit { height: 80px; }
+  .rw-unit-picture { height: 50px; }
+  .rw-unit-picture img { height: 48px; }
+  .rw-also { margin-top: 8px; }
+  .rw-say { margin-top: 6px; }
+  .rw-text .rw-looks .look-tile { width: 40px; height: 40px; }
+  .rw-text .look-sticker img { width: 34px; height: 34px; }
+}
