@@ -34,8 +34,9 @@ test('createPropsView: band draws the solid material from the main mesh and the 
   const view = between('export async function createPropsView', 'return {\n    group, models');
   assert.match(view, /const split = quality\.propDiscard === 'band'/);
   assert.match(view, /const dithers = split && side !== 0/);
-  assert.match(view, /dithers \? solidMaterial\(mat, role\) : material\(mat, role\)/);
-  assert.match(view, /buildDitherMesh\(mesh, material\(mat, role\)\)/);
+  // the same share of the switch distance in both (midShareOf, #357), or a prop shows twice or not at all in the band
+  assert.match(view, /dithers \? solidMaterial\(mat, role, share\) : material\(mat, role, share\)/);
+  assert.match(view, /buildDitherMesh\(mesh, material\(mat, role, share\)\)/);
   // the impostors keep their one material: its fragment shader discards for the quad's alpha anyway
   assert.doesNotMatch(between('const impMaterial', 'const pines'), /solid/);
   // the refill: the solid list is the main mesh's, the rest of the kept instances the twin's

@@ -1,17 +1,18 @@
-// The computer opponent on the game played (issue #298): whole bot-against-bot duels on valley_02 from the game's own start (the HQ,
+// The computer opponent on the game played (issue #298): whole bot-against-bot duels on the level played (src/net/levels.js) from the game's own start (the HQ,
 // 300K, no units), both ways round (the bases as they are and swapped, tools/balance.mjs swapBases), so a lean of the level and a lean of
 // the side index both show. The hand-written macro rules (src/sim/bot_macro.js) and the difficulties (RULES.bot).
 //
-// Measured offline (issue #298, seeds 1-500 and 1001-1500 each way round, 2000 duels, normal against normal): south base 48.8 % / north
+// Measured offline on valley_02 (issue #298, seeds 1-500 and 1001-1500 each way round, 2000 duels, normal against normal): south base 48.8 % / north
 // 51.2 % of the 1981 decided duels, side index 49.3 / 50.7 %, 84 % ended by an HQ kill, the rest at 10:00; first shot at a median of 1:55.
 // Hard against easy (400 duels, hard on either side and either base): hard wins 74 %; normal against easy 67 %, hard against normal 58 %.
-// The tables are on Forgejo #298.
+// The tables are on Forgejo #298. On valley_03 (#357, 3200 duels): south base 48.2 % / north 51.8 %, side index 49.1 / 50.9 %, 7.3 % ended on the clock, half of them within 5.0 minutes.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
@@ -26,7 +27,7 @@ RULES.power.hq = REAL_HQ_POWER; // helpers/hq.js raises it for its staged tests:
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level, swapped, nav, navSwapped;
 before(async () => {
-  level = await loadLevelFromDisk(ROOT, 'valley_02');
+  level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
   swapped = swapBases(level);
   nav = buildNavGrid(level); navSwapped = buildNavGrid(swapped);
 });
@@ -64,7 +65,7 @@ function evenChance(a, b) {
 const N = 48; // seeds each way round: 96 duels (about 35 s); the 45 to 55 % band is checked offline on 2000 (see the header): 48 duels a way
 // swing by 7 points (seeds 1-24 alone gave the south base 30 of 44)
 
-test(`bot against bot on valley_02, ${N} seeds each way round: every duel ends by an HQ kill or at 10:00, valid orders, no base or side favoured`, () => {
+test(`bot against bot on the level played, ${N} seeds each way round: every duel ends by an HQ kill or at 10:00, valid orders, no base or side favoured`, () => {
   const byBase = { S: 0, N: 0 }, bySide = [0, 0], reasons = {}, shots = [];
   for (const [lvl, grid] of [[level, nav], [swapped, navSwapped]]) {
     for (let seed = 1; seed <= N; seed++) {
@@ -86,11 +87,12 @@ test(`bot against bot on valley_02, ${N} seeds each way round: every duel ends b
   }
   shots.sort((a, b) => a - b);
   const median = shots[Math.floor(shots.length / 2)];
-  console.log(`# valley_02 bot duels: base S / N ${byBase.S} / ${byBase.N}, side index 0 / 1 ${bySide[0]} / ${bySide[1]}, ${JSON.stringify(reasons)}, first shot median ${median.toFixed(1)} s`);
+  console.log(`# ${DEFAULT_LEVEL} bot duels: base S / N ${byBase.S} / ${byBase.N}, side index 0 / 1 ${bySide[0]} / ${bySide[1]}, ${JSON.stringify(reasons)}, first shot median ${median.toFixed(1)} s`);
   assert.ok(evenChance(byBase.S, byBase.N) >= 0.01, `neither base wins much more: ${byBase.S} / ${byBase.N}`);
   assert.ok(evenChance(bySide[0], bySide[1]) >= 0.01, `neither side index wins much more: ${bySide[0]} / ${bySide[1]}`);
   assert.ok((reasons.base ?? 0) >= N, `most duels end by an HQ kill: ${reasons.base ?? 0} of ${2 * N}`);
-  assert.ok(median >= 90 && median <= 150, `first contact at about 2:00 (median first shot ${median.toFixed(1)} s)`);
+  // valley_02 had 116 s; on valley_03 the road runs straight through the village: 86 s (#357)
+  assert.ok(median >= 75 && median <= 150, `first contact between 1:15 and 2:30 (median first shot ${median.toFixed(1)} s)`);
 });
 
 test('hard beats easy clearly (hard on either side and either base, 48 duels)', () => {
@@ -103,11 +105,11 @@ test('hard beats easy clearly (hard on either side and either base, 48 duels)', 
       }
     }
   }
-  console.log(`# valley_02 hard against easy: ${wins.hard} / ${wins.easy}`);
+  console.log(`# ${DEFAULT_LEVEL} hard against easy: ${wins.hard} / ${wins.easy}`);
   assert.ok(wins.hard >= 1.5 * wins.easy, `hard wins at least three in five: ${wins.hard} / ${wins.easy} (74 % over 400 offline)`);
 });
 
-test('deterministic on valley_02: the same seeds give the same match (300 s)', () => {
+test('deterministic on the level played: the same seeds give the same match (300 s)', () => {
   const run = () => {
     const match = createMatch(level, nav, { mode: 'duel', seed: 5 });
     const bots = [0, 1].map((s) => createBot(s, { seed: 5 * 31 + s })), drivers = bots.map((b) => createBotDriver(b)), acts = [];

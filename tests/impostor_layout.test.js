@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import {
   ATLASES, atlasFilesFor, atlasNamesFor, atlasSize, CELL_H, CELL_W, cellOrigin, frameBlend, frameDirection, frameFor, hasImpostor, IMPOSTOR_AZIMUTHS,
-  IMPOSTOR_ELEVATIONS, IMPOSTOR_MIN_DISTANCE, IMPOSTOR_REFERENCE_DISTANCE, impostorDistanceFor, linearToSrgbByte,
+  IMPOSTOR_ELEVATIONS, IMPOSTOR_MIN_DISTANCE, IMPOSTOR_MIN_TREES, IMPOSTOR_REFERENCE_DISTANCE, impostorDistanceFor, linearToSrgbByte,
   octDecode, octEncode, pixelsPerMetre,
 } from '../src/render/impostor_layout.js';
 import { LOD_BAND, LOD_DISTANCE, LOD_REFERENCE_HEIGHT } from '../src/render/props_layout.js';
@@ -69,10 +69,22 @@ for (const { name, kinds, files, meta } of metas) {
 
 test('a level loads only the atlases of the trees it has; island_03 only the pines', () => {
   assert.ok(hasImpostor('pine_tall_a') && hasImpostor('palm_b') && !hasImpostor('bush_a') && !hasImpostor('rock_tor_a'));
-  assert.deepEqual(atlasNamesFor(['rock_tor_a', 'palm_c']), ['palms']);
+  assert.deepEqual(atlasNamesFor(['rock_tor_a', ...Array(IMPOSTOR_MIN_TREES).fill('palm_c')]), ['palms']);
   assert.deepEqual(atlasNamesFor(['bush_a']), []);
   const props = JSON.parse(fs.readFileSync(new URL('../levels/island_03/props.json', import.meta.url), 'utf8'));
   assert.deepEqual(atlasFilesFor({ props: props.props ?? props }), ['pines_impostor_color.png', 'pines_impostor_normal.png', 'pines_impostor.json']);
+});
+
+test('a handful of trees loads no atlas (#357): it is megabytes to download, their far models a few thousand triangles', () => {
+  const few = (kind, n = IMPOSTOR_MIN_TREES - 1) => Array(n).fill(kind);
+  assert.deepEqual(atlasNamesFor(few('palm_a')), []);
+  assert.deepEqual(atlasNamesFor([...few('pine_tall_b'), 'palm_a']), [], 'each atlas counts its own trees');
+  assert.deepEqual(atlasNamesFor([...few('pine_tall_b'), 'pine_dense_c']), ['pines'], 'over all its kinds');
+  assert.deepEqual(atlasFilesFor({ props: few('palm_a').map((kind) => ({ kind })) }), [], 'and nothing of it is in the loading list');
+  // what the rule gives up at most: the far models of the trees it leaves without
+  const far = (kind) => { const b = fs.readFileSync(new URL(`${kind}_far.glb`, MODELS)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+    return j.meshes.flatMap((m) => m.primitives).reduce((n, q) => n + j.accessors[q.indices ?? q.attributes.POSITION].count / 3, 0); };
+  for (const [name, { kinds }] of Object.entries(ATLASES)) assert.ok(Math.max(...kinds.map(far)) * (IMPOSTOR_MIN_TREES - 1) < 7000, name);
 });
 
 test('cellOrigin: a kind has a row per elevation', () => {

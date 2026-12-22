@@ -247,11 +247,13 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * structure tuple loses `level` and `upgrade` (power moves to index 9), the 'upgrade' order and its refusal are gone. A page of 24 reads the tuples wrongly.
  * 26 (#349): the Gecko, a new kind `laser` (track code 15, the damage row `laser`), and the field `beams`: its beam and its heat. A page of 25 has no
  * KINDS or RULES for it and breaks on its units.
- * 27 (#375): the Condor, a new kind `bomber` (track code 16: a fifth bit in the stamp's flags, the damage row `bomb`), its `aboard` on the tank tuple, `load` and
- * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. A page of 26 has no KINDS or RULES for it and breaks on its units.
+ * 27 (#357): the game is played on valley_03; nothing on the wire changed, but an app with an older bundle has no files of that level, so every page of
+ * before reloads (platform/live_update.js).
+ * 28 (#375): the Condor, a new kind `bomber` (track code 16: a fifth bit in the stamp's flags, the damage row `bomb`), its `aboard` on the tank tuple, `load` and
+ * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. A page of 27 has no KINDS or RULES for it and breaks on its units.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 28;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

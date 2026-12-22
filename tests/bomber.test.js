@@ -332,7 +332,7 @@ test('a Hare hits it once a burst, a Gecko once a beam and two may share it, a M
 });
 
 test('a beam that goes up at the drone passes over a unit that stands in the line below it (#373)', () => {
-  const { m, foes, add } = setup({ enemy: [['laser', 45, 20]] });
+  const { m, foes, add } = setup({ enemy: [['laser', 45, -15]] });
   eye(add, 90, 30);
   orderLaunch(m, 0, { x: X + 90, z: Z });
   until(m, () => m.drones[0] && foes[0].beam);
