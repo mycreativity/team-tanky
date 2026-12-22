@@ -1,3 +1,4 @@
+import { endTimes } from '../src/ui/battle_end.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatClock, hqLeftInto, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
@@ -139,6 +140,12 @@ test('the end card waits for the last blast only right after live frames (#45)',
   assert.equal(endCardDelay(live, 1010), END_DELAY_MS);
   live = 90000; // frames of the new match
   assert.equal(endCardDelay(live, 90016), END_DELAY_MS);
+  // #355: an HQ goes up first, also when the clock decided or a side left; a draw on the clock has none
+  for (const r of [{ winner: 0, reason: 'base' }, { winner: 1, reason: 'damage' }, { winner: 1, reason: 'left' }, { winner: null, reason: 'draw' }]) {
+    assert.equal(endCardDelay(live, 90016, r), endTimes(r).card, r.reason);
+    assert.equal(endCardDelay(live, 95000, r), 0, 'a result there on arrival: at once');
+  }
+  assert.equal(endCardDelay(live, 90016, { winner: null, reason: 'damage' }), END_DELAY_MS);
 });
 
 test('playerLabels (issue #109): the welcome\'s names and avatars from this side\'s view; "You" / "Enemy" without them', async () => {

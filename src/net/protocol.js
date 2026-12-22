@@ -75,8 +75,8 @@
 //       `resume`, or the stamps this connection was sent before it backed up): the page then keeps
 //       its log and adds them. Everything else is always whole. `level` as in the welcome.
 //   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, scorch?, build?, time, events, stamps}
-//       Every second step (about 15 a second) while the match runs: what moved, the events of
-//       the steps since the last snap, and only the track stamps the client has not had yet.
+//       Every second step (about 15 a second) while the match runs, and for the seconds after its result (issue #355,
+//       src/sim/aftermath.js): what moved, the events of the steps since the last snap, and only the track stamps the client has not had yet.
 //       Since protocol 5 (issue #114) routes, `structures`, `scorch` (protocol 24) and `build` are sent only when
 //       they changed for that connection since its last full or snap: `routesChanged` holds the routes
 //       (as in `routes`) of only the tanks whose route changed (the page keeps the others, and drops a
@@ -171,6 +171,10 @@
 // or null, index 11 = 1), `craters` and `soot` are as last seen, `stamps` come
 // from the side's own track log (stamps made in the fog are appended once seen), `ghosts` (full and snap) are
 // tank tuples of the remembered enemy units, and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
+// Once the match has a result there is no fog any more, for anyone (issue #355: both are to see the loser's HQ go up, also a winner on the clock who never
+// found it): from the snap with the 'ended' event on, `tanks`, `beams`, `drones`, `shells`, `structures`, `scorch` and the events hold everything, live, as for a
+// spectator; `routes`, `racks`, `money`, `rate`, `build` and the 'queued' events stay the receiver's own. Craters, soot and felled pines that it had not seen
+// until then come only with a full.
 // decodeSnap and decodeFull turn the tuples back into objects for the page.
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
@@ -313,6 +317,9 @@ function validIds(ids) {
 function coord(v) {
   return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= LIMIT;
 }
+
+/** Whose sight a message to `side` goes by: its own while the match runs, nobody's (all is sent) once it has a result. */
+const eyesOf = (match, side) => (match.result ? null : side);
 
 /**
  * The Kestrels' drones in the air the `side` may see (issue #263, uav.js): its own, and the enemy's while it sees the point under them, as
@@ -524,7 +531,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     ...seenTanks(match, side),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
     routes,
-    shells: shellsFor(match, side).map(shellTuple),
+    shells: shellsFor(match, eyesOf(match, side)).map(shellTuple),
     craters: (mem ? mem.craters : match.craters).map(markTuple),
     soot: (mem ? mem.soot : match.soot).map(markTuple),
     scorch,
@@ -548,9 +555,9 @@ export function encodeFull(match, side = null, state = null, level = null, memor
  */
 export function encodeSnap(match, events, fromStamp, side = null, memory = null, known = null) {
   const seat = (side === 0 || side === 1) && memory ? memory : null; // its stamp log numbers this connection's stamps, also in the snap that ends the match
-  const mem = seat && !match.result ? seat : null;
+  const mem = seat && !match.result ? seat : null, eyes = eyesOf(match, side);
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
-    (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
+    (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, eyes, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, eyes, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
   const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
   const scorch = !known || known.scorch !== (mem ? mem.scorch : match.scorch ?? []).length ? scorchOf(match, mem) : null; // the whole list, when it grew
@@ -562,7 +569,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     ...seenTanks(match, side),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
     ...(known ? routesChanged && { routesChanged } : { routes: all }),
-    shells: shellsFor(match, side).map(shellTuple),
+    shells: shellsFor(match, eyes).map(shellTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
     ...((!known || changed(known, 'build', build)) && { build }),
@@ -576,7 +583,8 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
 /** The tanks the `side` sees as tuples, and (issue #263) the Kestrels' drones in the air it sees and the racks of its own Kestrels (an enemy's
  * rack count is never sent: the page shows it full): {tanks, drones?, racks?}. */
 function seenTanks(match, side) {
-  const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)), racks = racksOf(side === 0 || side === 1 ? seen.filter((t) => t.side === side) : seen), drones = dronesFor(match, side);
+  const eyes = eyesOf(match, side);
+  const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, eyes, t)), racks = racksOf(side === 0 || side === 1 ? seen.filter((t) => t.side === side) : seen), drones = dronesFor(match, eyes);
   const beams = beamsOf(seen);
   return { tanks: seen.map(tankTuple), ...(beams.length && { beams }), ...(drones.length && { drones }), ...(racks.length && { racks }) };
 }

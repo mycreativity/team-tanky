@@ -311,6 +311,42 @@ test('the clock stops with the last snapshot: after the end it does not run on w
   assert.ok(late.t > 5.1, `t ${late.t} runs on past the newest snapshot while playing`);
 });
 
+test('#355: the battle plays on after the result: time, shells and drones go on with the snapshots, the clock stands still, and it comes to rest after the last one', () => {
+  const v = createOnlineView(), drone = [50, 0, 100, 10, 100, 0.5, 0], shell = [9, 10, 2, 10, 50, 1, 50, 5.3, 3];
+  v.applyFull(full(), 100);
+  for (const t of [5.1, 5.2, 5.3, 5.4, 5.5, 5.6]) v.applySnap(snap(t, { shells: t >= 5.3 ? [shell] : [], drones: [drone], events: t === 5.2 ? [{ type: 'ended', winner: 0, reason: 'base' }] : [] }), 95 + t);
+  const before = v.frame(100.25);
+  assert.deepEqual([before.result, before.rest, before.clock === before.t], [null, false, true]);
+  const f = v.frame(100.55); // 5.45 is drawn
+  assert.deepEqual(f.result, { winner: 0, reason: 'base' });
+  assert.ok(Math.abs(f.t - 5.45) < 1e-6 && f.clock === 5.2, `t ${f.t}, clock ${f.clock}`);
+  assert.deepEqual([f.shells.length, f.drones.length, f.rest], [1, 1, false]);
+  const late = v.frame(100.95); // a snapshot that comes late does not blink the shells
+  assert.deepEqual([late.t, late.shells.length, late.drones.length, late.rest], [5.6, 1, 1, false]);
+  const still = v.frame(101.3);
+  assert.deepEqual([still.t, still.clock, still.drones.length, still.rest], [5.6, 5.2, 0, true]);
+  // a reconnect in those seconds: the same match, so the clock it knows
+  v.applyFull(full({ t: 6, result: { winner: 0, reason: 'base' }, state: 'ended' }), 101.4);
+  assert.deepEqual([v.frame(101.5).clock, v.frame(101.5).rest], [5.2, false]);
+  const w = createOnlineView(); // a page that opens in them: the moment it is told
+  w.applyFull(full({ t: 6, result: { winner: 0, reason: 'base' }, state: 'ended' }), 50);
+  w.applySnap(snap(6.5), 50.5);
+  assert.equal(w.frame(50.6).clock, 6);
+  w.applyFull(full({ t: 1 }), 60); // the next match
+  assert.deepEqual([w.frame(60.1).clock > 0.9 && w.frame(60.1).clock < 1.2, w.frame(60.1).rest], [true, false]);
+});
+
+test('#355: what happens after the result is drawn and heard, and no news to the interface cues', () => {
+  const v = createOnlineView(), { wear, combat, tanks } = fakeViews(), heard = [], cued = [];
+  const sync = createSceneSync({ wear, combat, tanks, audio: { onEvents: (e) => heard.push(...e) }, onEvents: (e) => cued.push(...e) });
+  const lost = { type: 'destroyed', id: 6, x: 50, y: 0, z: 50 }, after = { type: 'destroyed', id: 7, x: 60, y: 0, z: 50, after: true };
+  v.applyFull(full(), 100);
+  v.applySnap(snap(5.1, { events: [lost, { type: 'ended', winner: 0, reason: 'base' }, after] }), 100.1);
+  sync.apply(v.frame(100.21));
+  assert.deepEqual(heard.map((e) => e.id), [6, undefined, 7]);
+  assert.deepEqual(cued.map((e) => e.id), [6, undefined]);
+});
+
 test('scene sync: onEvents (the interface cues) gets the same event list, only when there are events', () => {
   const v = createOnlineView();
   const { wear, combat, tanks } = fakeViews();

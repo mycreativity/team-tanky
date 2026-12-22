@@ -18,71 +18,114 @@ test('the table: every kind with a level, never the Mule; made-up ones after', (
   assert.equal(TABLE.length, 16); // with the Gecko (#349), the Viper (#262) and the Kestrel (#263)
 });
 
-test('on opening the first free place is chosen; full: none', () => {
-  assert.equal(chosenOf(row('buggy', 'mortar', 'lynx', 'light')), 5);
-  assert.equal(chosenOf(row('buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery')), null);
-  assert.equal(chosenOf(row('buggy'), { chosen: null }), null);
+test('nothing is chosen on opening, with room and full (#380)', () => {
+  assert.equal(chosenOf(row('buggy', 'mortar')), null);
+  assert.equal(chosenOf(row('buggy'), { chosen: 3 }), 3);
+  for (const loadout of [row('buggy', 'mortar'), row('buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery')]) {
+    const v = view(st(loadout), {}, TABLE);
+    assert.equal(v.chosen, null);
+    assert.equal(v.places.some((p) => p.selected || p.offer || p.pulse), false);
+    assert.equal(v.side.body, 'Tap a unit, then a place.');
+    assert.deepEqual(v.side.buttons, []);
+  }
 });
 
-test('free place: a unit at home goes into the chosen place, saved at once, and the choice jumps on', () => {
+test('with free places a tap on a unit puts nothing in the rack; the next tap on a free place does (#380)', () => {
   const s = st(row('buggy', 'mortar'), {}, [...OWN4, 'heavy']);
-  assert.equal(chosenOf(rowOf(s.player), {}), 3);
-  const r = T(s, {}, { unit: 'lynx' });
-  assert.deepEqual(r.loadout, row('buggy', 'mortar', 'lynx'));
-  assert.equal(r.local.chosen, 4);
-  const r2 = T(s, { chosen: 5 }, { unit: 'lynx' }); // a free place further on; the choice jumps to the next free one after it, wrapping
-  assert.deepEqual(r2.loadout, ['buggy', 'mortar', null, null, 'lynx', null]);
-  assert.equal(r2.local.chosen, 6);
+  const a = T(s, {}, { unit: 'lynx' });
+  assert.equal(a.loadout, undefined);
+  assert.deepEqual(a.local, { chosen: null, pending: 'lynx' });
+  const v = view(s, a.local, TABLE);
+  assert.equal(v.side.title, 'Place the Lynx');
+  assert.equal(v.side.body, 'Tap a place.');
+  assert.deepEqual(v.side.buttons.map((b) => b.id), ['cancel']);
+  assert.equal(v.places.every((p) => p.offer), true);
+  assert.equal(v.places.some((p) => p.pulse || p.selected), false, 'with room nothing pulses');
+  assert.equal(v.columns[1].tiles.find((t) => t.kind === 'lynx').selected, true);
+  const b = T(s, a.local, { place: 5 });
+  assert.deepEqual(b.loadout, ['buggy', 'mortar', null, null, 'lynx', null]);
+  assert.deepEqual(b.local, { chosen: null, pending: null }, 'nothing is chosen after placing');
+  assert.equal(b.placed, 'lynx');
 });
 
-test('the last free place: afterwards nothing is chosen', () => {
-  const s = st(row('buggy', 'mortar', 'lynx', 'light', 'heavy'), {}, [...OWN4, 'heavy', 'artillery']);
-  const r = T(s, {}, { unit: 'artillery' });
-  assert.deepEqual(r.loadout, row('buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery'));
-  assert.equal(r.local.chosen, null);
-});
-
-test('a unit at home takes a filled place; the old one goes back to the list', () => {
+test('a picked unit and a filled place: the two change, the old one is back in its list (#380)', () => {
   const s = st(row('buggy', 'light', 'lynx'), {}, [...OWN4, 'heavy']);
-  const r = T(s, { chosen: 2 }, { unit: 'mortar' });
+  const r = T(s, { pending: 'mortar' }, { place: 2 });
   assert.deepEqual(r.loadout, row('buggy', 'mortar', 'lynx'));
-  assert.equal(r.local.chosen, 4);
-  const v = view({ ...s, player: { ...s.player, loadout: r.loadout } }, r.local, TABLE);
-  assert.equal(v.columns[1].tiles.find((t) => t.kind === 'light').status, 'own');
+  assert.deepEqual(r.local, { chosen: null, pending: null });
 });
 
-test('swap: a placed unit tapped while a filled place is chosen swaps the two places', () => {
-  const s = st(row('buggy', 'light', 'lynx'));
-  const r = T(s, { chosen: 2 }, { unit: 'lynx' });
-  assert.deepEqual(r.loadout, row('buggy', 'lynx', 'light'));
+test('a second tap on the picked unit, Cancel or a tap beside lets go; another unit is picked instead (#380)', () => {
+  const s = st(row('buggy'));
+  const local = T(s, {}, { unit: 'lynx' }).local;
+  assert.deepEqual(T(s, local, { unit: 'lynx' }).local, { chosen: null, pending: null });
+  assert.equal(T(s, local, { unit: 'mortar' }).local.pending, 'mortar');
+  assert.equal(T(s, local, { button: 'cancel' }).local.pending, null);
+  assert.equal(T(s, local, { outside: true }).local.pending, null);
+  assert.equal(T(s, {}, { outside: true }), null);
 });
 
-test('a placed unit tapped with a free place chosen, or none, chooses its place; again lets go', () => {
-  const s = st(row('buggy', 'light', 'lynx'));
-  assert.deepEqual(T(s, {}, { unit: 'light' }).local, { chosen: 2, pending: null });
-  assert.deepEqual(T(s, { chosen: null }, { unit: 'light' }).local, { chosen: 2, pending: null });
-  assert.deepEqual(T(s, { chosen: 2 }, { unit: 'light' }).local, { chosen: null, pending: null });
+test('a unit in the rack is in no list; removed or swapped out it is back in its own list, at its place in the order (#380)', () => {
+  const units = [...OWN4, 'heavy'];
+  const lists = (loadout) => view(st(loadout, {}, units), {}, unitTable()).columns.map((c) => c.tiles.filter((t) => t.status === 'own').map((t) => t.kind));
+  assert.deepEqual(lists(row('buggy', 'mortar', 'lynx', 'light', 'heavy')), [[], [], []]);
+  assert.equal(view(st(row('buggy', 'mortar'), {}, units), {}, unitTable()).columns.flatMap((c) => c.tiles).some((t) => t.place || t.status === 'placed'), false);
+  const s = st(row('buggy', 'mortar', 'lynx', 'light'), {}, units);
+  const removed = T(s, { chosen: 1 }, { button: 'remove' });
+  assert.deepEqual(lists(removed.loadout)[0], ['buggy']);
+  const swapped = T(s, { chosen: 2 }, { unit: 'heavy' });
+  assert.deepEqual(lists(swapped.loadout)[0], ['mortar'], 'the mortar back in Light');
+  assert.deepEqual(lists(row('light'))[0], ['buggy', 'mortar'], 'in the order of the design, not the order of removal');
 });
 
-test('a second tap on the chosen place lets go; a tap on another chooses it', () => {
+test('a level with nothing left in its list says so (#380)', () => {
+  const v = view(st(row('buggy', 'mortar')), {}, unitTable());
+  assert.equal(v.columns[0].empty, 'All in your loadout');
+  assert.equal(v.columns[1].empty, null);
+});
+
+test('place first and then a unit: it goes into that place, and nothing is chosen afterwards', () => {
+  const s = st(row('buggy', 'light', 'lynx'), {}, [...OWN4, 'heavy']);
+  const chosen = T(s, {}, { place: 2 }).local;
+  assert.deepEqual(chosen, { chosen: 2, pending: null });
+  const r = T(s, chosen, { unit: 'mortar' });
+  assert.deepEqual(r.loadout, row('buggy', 'mortar', 'lynx'));
+  assert.deepEqual(r.local, { chosen: null, pending: null });
+  const free = T(s, { chosen: 5 }, { unit: 'mortar' });
+  assert.deepEqual(free.loadout, ['buggy', 'light', 'lynx', null, 'mortar', null]);
+});
+
+test('a unit in the rack chosen and another in the rack tapped: the two swap, saved at once (#380)', () => {
   const s = st(row('buggy', 'light', 'lynx'));
-  assert.deepEqual(T(s, { chosen: 2 }, { place: 2 }).local, { chosen: null, pending: null });
-  assert.deepEqual(T(s, {}, { place: 2 }).local, { chosen: 2, pending: null }); // 4 was the free one; now 2
-  assert.deepEqual(T(s, { chosen: 2 }, { place: 5 }).local, { chosen: 5, pending: null });
+  const r = T(s, { chosen: 1 }, { place: 3 });
+  assert.deepEqual(r.loadout, row('lynx', 'light', 'buggy'));
+  assert.deepEqual(r.local, { chosen: null, pending: null });
+  assert.equal(r.placed, undefined);
+  assert.equal(view(s, { chosen: 1 }, TABLE).side.body, 'Tap another unit to swap, here or above, or:');
+});
+
+test('a chosen unit moves to a tapped free place; a free place chosen takes the unit tapped next (#380)', () => {
+  const s = st(row('buggy', 'light', 'lynx'));
+  const r = T(s, { chosen: 2 }, { place: 5 });
+  assert.deepEqual(r.loadout, ['buggy', null, 'lynx', null, 'light', null]);
+  assert.deepEqual(r.local, { chosen: null, pending: null });
+  const other = T(s, { chosen: 5 }, { place: 2 });
+  assert.deepEqual(other.loadout, ['buggy', null, 'lynx', null, 'light', null]);
+  assert.deepEqual(T(s, { chosen: 4 }, { place: 6 }).local, { chosen: 6, pending: null }, 'two free places: nothing to move');
+});
+
+test('a second tap on the chosen place lets go; nothing changes', () => {
+  const s = st(row('buggy', 'light', 'lynx'));
+  assert.deepEqual(T(s, { chosen: 2 }, { place: 2 }), { local: { chosen: null, pending: null } });
+  assert.deepEqual(T(s, { chosen: 5 }, { place: 5 }), { local: { chosen: null, pending: null } });
   assert.equal(T(s, {}, { place: 7 }), null);
 });
 
-test('with nothing chosen and room, a unit goes into the first free place', () => {
-  const s = st(row('buggy', 'light'));
-  const r = T(s, { chosen: null }, { unit: 'mortar' });
-  assert.deepEqual(r.loadout, row('buggy', 'light', 'mortar'));
-});
-
-test('remove: the place is free and stays chosen; the unit goes back to the list', () => {
+test('remove: the place is free, nothing is chosen; the unit goes back to the list', () => {
   const s = st(row('buggy', 'light', 'lynx'));
   const r = T(s, { chosen: 2 }, { button: 'remove' });
   assert.deepEqual(r.loadout, row('buggy', null, 'lynx'));
-  assert.equal(r.local.chosen, 2);
+  assert.deepEqual(r.local, { chosen: null, pending: null });
   assert.equal(T(s, { chosen: 4 }, { button: 'remove' }), null); // a free place: nothing to remove
 });
 
@@ -117,7 +160,7 @@ test('a seventh unit with a full rack: the places pulse, one tap swaps, cancel a
   assert.equal(a.loadout, undefined);
   assert.deepEqual(a.local, { chosen: null, pending: 'own7' });
   const v = view(s, a.local, TABLE);
-  assert.equal(v.places.every((p) => p.pulse), true);
+  assert.equal(v.places.every((p) => p.pulse && p.offer), true);
   assert.equal(v.columns[0].tiles.find((t) => t.kind === 'own7').selected, true);
   assert.equal(v.side.title, 'Place the Seventh');
   const swapped = T(s, a.local, { place: 2 });
@@ -153,31 +196,27 @@ test('a kind with neither a price nor a rank is hidden', () => {
   assert.equal(v.columns.flatMap((c) => c.tiles).some((t) => t.kind === 'own7'), false);
 });
 
-test('placed tiles say their place; at home they say the role', () => {
-  const v = view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable());
-  const t = (k) => v.columns.flatMap((c) => c.tiles).find((x) => x.kind === k);
-  assert.deepEqual([t('buggy').status, t('buggy').line], ['placed', 'Place 1']);
+test('a tile at home says its role', () => {
   const w = view(st(row('buggy')), {}, unitTable());
-  assert.deepEqual([w.columns[0].tiles[1].status, w.columns[0].tiles[1].line], ['own', 'Mortar']);
+  assert.deepEqual([w.columns[0].tiles[0].status, w.columns[0].tiles[0].line], ['own', 'Mortar']);
 });
 
 test('the right side of the rack', () => {
-  const full = (n) => view(st(row('buggy', 'mortar', 'lynx', 'light')), { chosen: n }, unitTable()).side;
-  assert.equal(full(5).title, 'Room for 2 more'); // every unit the player owns is in (J04a)
-  assert.match(full(5).body, /All your units are in/);
-  const home = view(st(row('buggy', 'mortar', 'lynx'), {}, OWN4), {}, unitTable()).side;
-  assert.equal(home.title, 'Place 4 is free');
-  assert.equal(home.body, 'Tap a unit above. It goes into this place.');
-  const own = full(2);
+  const side = (loadout, local = {}) => view(st(loadout), local, unitTable()).side;
+  const four = row('buggy', 'mortar', 'lynx', 'light');
+  assert.deepEqual([side(four).mode, side(four).title], ['room', 'Room for 2 more']);
+  assert.equal(side(four, { chosen: 5 }).title, 'Place 5 is free');
+  assert.equal(side(four, { chosen: 5 }).body, 'Tap a unit. It goes into this place.');
+  const own = side(four, { chosen: 2 });
   assert.equal(own.title, '2 \u00b7 Beetle');
   assert.deepEqual(own.buttons.map((b) => b.id), ['remove', 'details']);
 });
 
 test('the top line comes from the shared function, yellow from the mark', () => {
   const v = view(st(row('buggy', 'mortar', 'lynx', 'light'), { stats: { battles: 3 } }), {}, unitTable());
-  assert.equal(v.needs, 'Needs in battle: Wheeled extension and Tracked extension');
+  assert.equal(v.needs, 'Needs: wheeled and tracked extension');
   assert.equal(view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable()).needs, '', 'no battle yet: no line (#342)');
-  assert.equal(v.first, 'First unit for 140K, building included'); // the Hare 60K and the wheeled extension 80K (#295)
+  assert.equal(v.first, 'First unit: 140K with building'); // the Hare 60K and the wheeled extension 80K (#295)
   assert.equal(v.marked, false);
   // The mark is twice the start money; no first unit costs 600K since #297 (300K start), so look at it with the old 150K start.
   const money = RULES.startMoney;
@@ -185,8 +224,14 @@ test('the top line comes from the shared function, yellow from the mark', () => 
   try {
     const heavy = view(st(row('artillery'), { rank: 5 }), {}, unitTable());
     assert.equal(heavy.marked, true);
-    assert.match(heavy.first, /: a slow start$/);
+    assert.match(heavy.first, /^First unit: \d+K with building, a slow start$/);
   } finally { RULES.startMoney = money; }
+});
+
+test('the line with the buildings: one, or none (#380)', () => {
+  const played = (...k) => view(st(row(...k), { stats: { battles: 1 }, rank: 5 }), {}, unitTable()).needs;
+  assert.equal(played('buggy', 'mortar'), 'Needs: wheeled extension');
+  assert.equal(played(), 'Needs: nothing');
 });
 
 test('the heads: the price range of each level', () => {
@@ -196,14 +241,15 @@ test('the heads: the price range of each level', () => {
 
 test('the places: number, name, level; no Mule place (#294)', () => {
   const v = view(st(row('buggy', 'heavy')), {}, unitTable());
-  assert.deepEqual(v.places[1], { n: 2, kind: 'heavy', name: 'Bison', src: null, level: 3, selected: false, pulse: false });
-  assert.equal(v.places[2].selected, true); // the first free place
+  assert.deepEqual(v.places[1], { n: 2, kind: 'heavy', name: 'Bison', src: null, level: 3, selected: false, offer: false, pulse: false });
   assert.equal(v.mule, undefined);
 });
 
 test('without a connection a change says why and saves nothing; a look does not need it', () => {
   const s = { ...st(row('buggy', 'light')), conn: 'offline' };
-  assert.deepEqual(T(s, {}, { unit: 'mortar' }), { say: 'offline' });
+  assert.deepEqual(T(s, { chosen: 3 }, { unit: 'mortar' }), { say: 'offline' });
+  assert.deepEqual(T(s, { pending: 'mortar' }, { place: 3 }), { say: 'offline' });
+  assert.ok(T(s, {}, { unit: 'mortar' }).local, 'picking is local');
   assert.deepEqual(T({ ...s, conn: 'maintenance' }, { chosen: 1 }, { button: 'remove' }), { say: 'maintenance' });
   assert.ok(T(s, {}, { place: 1 }).local); // choosing is local
   assert.ok(T(s, {}, { info: 'heavy' }).open);
@@ -243,8 +289,8 @@ test('overlapping saves: A fails slowly while B succeeds, and screen and server 
 });
 
 test('the all-in text is its own mode (cream), a free place is another (yellow)', () => {
-  assert.equal(view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable()).side.mode, 'room');
-  assert.equal(view(st(row('buggy', 'mortar', 'lynx')), {}, unitTable()).side.mode, 'free');
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx')), {}, unitTable()).side.mode, 'room');
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx')), { chosen: 4 }, unitTable()).side.mode, 'free');
 });
 
 test('#295: an owned Rhino is an ordinary unit: no coming soon, it can be put in a place', async () => {

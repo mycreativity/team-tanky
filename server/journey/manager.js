@@ -2,7 +2,8 @@
 // sockets and no timers; server/main.js steps it (startLoop) and server/journey/index.js gives it the asks and the connections.
 //
 // A battle goes 'found' -> 'countdown' -> 'running' -> over. The first two live here only; when the countdown ends a room is made, a
-// createLobby of its own with its own match, rules version and seat tokens. Over: the results are stored, sent, and nothing is left of it.
+// createLobby of its own with its own match, rules version and seat tokens. Over: the results are stored, sent, and nothing is left of it
+// but the picture: decided, it plays on for its last seconds (below).
 //
 // Searching (search.start). One search per player; the connection that asked last has it ('stopped' to the one before).
 //   - Two who search get a battle when their ranks are close: REACH ranks apart at first, one more every REACH_EVERY seconds, any after
@@ -24,6 +25,10 @@
 //   its welcome. Two devices of one player may both be seated. Giving up or leaving: a defeat, reason 'left'.
 // Over. `result` goes to every connection of the player that is online, and in every welcome until result.seen (the newest MAX_RESULTS;
 //   older ones count as seen). A store that fails is tried again every second; meanwhile nothing is sent.
+// The seconds after it (#355, `lingering`). A battle with a winner or a draw plays on in its room (lobby.js, src/sim/aftermath.js) and sends
+//   its snapshots to the connections that were in it, and to nobody else. To the rest of this file it is over: it is in no other list, takes
+//   no message and no place, and end() cannot come to it again. A player who searches gets nothing more of it, on any device; when nobody
+//   watches it any more, when it fails and when its seconds are up it is let go.
 // The store is async (#333) and no step or tick waits for it. A search keeps its player as read when it began (`me`; refresh() for what
 //   changes after that), the computer's person is picked before the battle is made (prepare), and results are stored on the side (save).
 // stop() (the server goes down): every running battle ends as a draw with reason 'server', stored before the sockets close.
@@ -105,6 +110,7 @@ export function createManager({
   const battles = new Map(); // id -> {id, stage, vs, seats: [2], foundAt, zeroAt, lobby, rules, over, inStep}
   const battleOf = new Map(); // player -> battle
   const rooms = new Map(); // conn -> {battle, seat, welcome: the room's last one to it}
+  const lingering = new Map(); // battle -> its lobby: over, and still to be seen (see the header)
   let unsaved = []; // [{entries, at}]: results the store did not take
   const saving = new Set(); // results on their way to the store
   const work = new Set(); // promises not done yet
@@ -232,8 +238,9 @@ export function createManager({
     if (b.over) end([b]);
   }
 
-  function roomSend(conn, msg) {
+  function roomSend(b, conn, msg) {
     const r = rooms.get(conn);
+    if (lingering.has(b)) return r || msg.type === 'welcome' ? true : send(conn, msg); // over: nobody is in this room any more, and who is in another one hears only that
     if (!r) return true; // the stand-in for a player who is away
     if (msg.type !== 'welcome') return send(conn, msg);
     if (msg.state !== 'playing' && msg.state !== 'ended') return true;
@@ -254,7 +261,7 @@ export function createManager({
     const enter = (lobby, seat, conn) => { lobby.open(conn); lobby.message(conn, { type: 'hello', token: seat.token, level, profile: profileOf(seat) }); };
     inRoom(b, () => {
       const lobby = b.lobby = createLobby({
-        createMatch: (lvl) => Object.assign(createMatch(lvl, { loadouts }), { looks }), createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
+        createMatch: (lvl) => Object.assign(createMatch(lvl, { loadouts }), { looks }), createBot, now, log, send: (conn, msg) => roomSend(b, conn, msg), defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
         newMatchId: () => b.id, botWait: null, botProfile: bot && profileOf(bot), abandonTime: null, onEnd: (e) => { b.over ??= e; },
         gameLog: ({ difficulty, ...record }) => gameLog({ ...record, ...(b.vs === 'computer' && difficulty && { difficulty }), mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
       });
@@ -340,9 +347,28 @@ export function createManager({
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });
       }
+      if (r && b.lobby?.lingering) lingering.set(b, b.lobby); // read, and only to be seen from here on
       b.lobby = null;
     }
     save(entries);
+  }
+
+  /** One step of each battle that is over and still to be seen; returns how many. */
+  function playOn() {
+    const n = lingering.size;
+    for (const [b, lobby] of lingering) {
+      try { rules.use(b.rules); lobby.step(); } catch (err) { lingering.delete(b); log(`the seconds after battle ${b.id} failed: ${err?.stack ?? err}`); }
+      if (!lobby.lingering) lingering.delete(b);
+    }
+    return n;
+  }
+
+  /** The connections that `goes(seat, conn)` names watch no battle that is over any more. */
+  function goOn(goes) {
+    for (const [b, lobby] of lingering) {
+      for (const s of humans(b)) for (const conn of s.conns) if (goes(s, conn)) lobby.close(conn);
+      if (!lobby.lingering) lingering.delete(b);
+    }
   }
 
   /** Stores results on the side, all of them in one transaction, and then sends them. */
@@ -403,6 +429,7 @@ export function createManager({
         s.conns = new Set([c.conn]);
         return { after: () => showFound(b, s) };
       }
+      goOn((x) => x.player === c.id);
       const t = now();
       const s = searches.get(c.id) ?? { player: c.id, since: t, botAt: t + between(botAfter), place: 0 };
       if (s.conn && s.conn !== c.conn) stopped(s.conn);
@@ -476,6 +503,7 @@ export function createManager({
         r.seat.conns.delete(conn);
         inRoom(r.battle, (lobby) => lobby.close(conn));
       }
+      goOn((x, k) => k === conn);
       for (const s of searches.values()) if (s.conn === conn) { s.conn = null; s.goneAt = now(); s.place = 0; }
       for (const b of battles.values()) { for (const s of humans(b)) s.conns.delete(conn); looked(b); }
     },
@@ -487,15 +515,15 @@ export function createManager({
       else inRoom(r.battle, (lobby) => lobby.message(conn, msg));
     },
 
-    // For startLoop (server/main.js): a countdown also needs the fast clock, so both start on time.
-    get state() { for (const b of battles.values()) if (b.stage !== 'found') return 'playing'; return 'idle'; },
+    // For startLoop (server/main.js): a countdown also needs the fast clock, so both start on time, and so do the seconds after the end.
+    get state() { for (const b of battles.values()) if (b.stage !== 'found') return 'playing'; return lingering.size ? 'playing' : 'idle'; },
     step() {
       const t0 = clock();
-      let n = 0;
+      let n = playOn(); // first: one that ends in this step plays on from the next
       for (const b of [...battles.values()]) if (b.stage === 'running') { n++; inRoom(b, (lobby) => lobby.step()); }
       if (n) load.add(n, clock() - t0, now());
     },
-    /** The step times by the number of battles that ran in them (/load.json); `cap` null: none. */
+    /** The step times by the number of battles stepped in them, also in the seconds after their end (/load.json); `rooms`: the running ones; `cap` null: none. */
     load: () => ({ cap: cap === Infinity ? null : cap, rooms: [...battles.values()].filter((b) => b.stage === 'running').length, windowSeconds: LOAD_WINDOW, byBattles: load.report(now()) }),
     tick,
 
@@ -507,6 +535,7 @@ export function createManager({
     stop() {
       if (stopping) return;
       stopping = true;
+      lingering.clear();
       for (const s of searches.values()) stopped(s.conn);
       searches.clear();
       const list = [];
@@ -524,6 +553,8 @@ export function createManager({
     /** For tests and the log. */
     get size() { return { searches: searches.size, battles: battles.size, players: battleOf.size, rooms: rooms.size, conns: live.size, unsaved: unsaved.length }; },
     get battles() { return [...battles.values()]; },
+    /** How many battles are over and still to be seen. */
+    get lingering() { return lingering.size; },
   };
 }
 

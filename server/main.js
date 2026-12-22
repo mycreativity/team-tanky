@@ -24,7 +24,8 @@
 // a navigation grid of its own on its level (wrecks change it) and a random seed. The loop steps it
 // at SIM_DT on a monotonic clock with the fixed-step clock of src/sim/drive.js (createClock:
 // at most MAX_CATCHUP_STEPS steps per wake-up, the rest of a backlog dropped, so it never
-// races to catch up and never drifts), and the lobby sends a snapshot every 2nd step.
+// races to catch up and never drifts), and the lobby sends a snapshot every 2nd step. The seconds
+// a match plays on after its result (src/sim/aftermath.js, issue #355) run in the same loop.
 //
 // Never crashing on a client: every socket, the WebSocket server and the HTTP server have
 // error listeners; text messages go through parseClientMessage (anything malformed is
@@ -92,8 +93,8 @@ const KEEP_ALIVE_MS = 95000; // HTTP keep-alive: longer than Traefik keeps idle 
 const defaultMonotonic = () => performance.now() / 1000;
 
 /**
- * GET /load.json (#269): how long a step of the battles takes, by the number of battles running in it, over the last minutes
- * (manager.load()), with the cap, SIM_DT and the budget of the battles in ms: half a step, the rest is for today's lobby, the sockets
+ * GET /load.json (#269): how long a step of the battles takes, by the number of battles in it (running, or in the seconds after their
+ * end, #355), over the last minutes (manager.load()), with the cap, SIM_DT and the budget of the battles in ms: half a step, the rest is for today's lobby, the sockets
  * and the garbage collector. Figures only: no names, ids or secrets. Without the journey `battles` is
  * null and so are the figures.
  */
@@ -336,7 +337,7 @@ export async function startServer({
 
   // Two loops: today's lobby, and all the rooms of the journey together. Each puts its own rules into RULES first.
   const stopLoop = startLoop({
-    get state() { return lobby.state; },
+    get state() { return lobby.lingering ? 'playing' : lobby.state; }, // the seconds after a result run at the pace of the match (#355)
     step() { useRules(applied); lobby.step(); },
     tick() { useRules(applied); lobby.tick(); },
   }, { monotonic, guard });

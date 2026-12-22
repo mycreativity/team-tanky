@@ -9,8 +9,11 @@
 //             the newest snapshot's routes
 //   t         render time in match seconds (what the match HUD's clock and the shells read);
 //             once there is a result, never past the newest snapshot's time: the server stops
-//             sending at the end, and the clock must stop with it instead of running on while
-//             the smoke is drawn (during play a late snapshot must not hold the shells)
+//             sending a few seconds after it (sim/aftermath.js; during play a late snapshot must
+//             not hold the shells)
+//   clock     the match time to show: t, but it stands still at the result
+//   rest      true once nothing moves any more: the match is decided and no snapshot has come for
+//             REST_AFTER seconds, so no shells, drones, beams or smoke of what stands in the picture
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
 //   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
 //   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
@@ -55,7 +58,9 @@
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
 import { decodeFull, decodeSnap } from './protocol.js';
 import { STAMP_FLOATS } from '../sim/drive.js';
+import { told } from '../sim/aftermath.js';
 
+export const REST_AFTER = 0.5; // seconds render time runs past the newest snapshot of a decided match before the picture is at rest (a late one must not blink the shells)
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
 export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at most
 const STRUCTURE_EASE = 0.15; // seconds: a building's drawn build progress and hit points follow the snapshots'
@@ -116,7 +121,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   // The Kestrels' drones in the air (issue #263): a buffer of their own, interpolated as the tanks are (a drone as a tank: its height in `hp`,
   // diving in `mud`), and handed out as {x, y, z, heading, side, dive} in `drones`, reused every frame.
@@ -135,6 +140,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
+  let resultT = null; // match time of the result, as far as this page knows it
   let stats = null;
   let side = null;
   let rebuild = false;
@@ -164,7 +170,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     build = null;
     time = null;
     lastT = null;
-    result = null;
+    result = resultT = null;
     stats = null;
     hasMatch = false;
     matchId = null; logId = null;
@@ -179,6 +185,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       applyEvent(e);
       if (out && (effects || !EFFECTS.has(e.type))) out.push(e);
     }
+    if (result) resultT ??= p.t;
     if (p.scorch) scorch = p.scorch; // the whole list (protocol.js): sent when it grew
     if (p.ghosts) ghosts = p.ghosts;
     due.count = Math.max(due.count, p.stampEnd);
@@ -273,6 +280,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
+      resultT = result ? (fresh ? f.t : resultT ?? f.t) : null;
       stats = f.stats ?? null;
       side = f.side ?? side;
       hasMatch = true;
@@ -339,9 +347,10 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         dronesOut.push(o);
       }
       const view = viewOut; // one object, rewritten (every field every frame)
-      view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
+      view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.clock = result ? Math.min(view.t, resultT ?? view.t) : view.t; view.time = time;
+      view.rest = !!result && (lastT === null || rt > lastT + REST_AFTER); view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.scorch = scorch; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events; view.drones = result ? NO_DRONES : dronesOut;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events; view.drones = view.rest ? NO_DRONES : dronesOut;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;
@@ -360,7 +369,7 @@ const NO_EVENTS = Object.freeze([]);
  * reset, syncScorch; createCombatView), the tank view (`tanks`: onHits) and,
  * when given, the sound (`audio`: onEvents, src/audio/engine.js; the same event lists, with
  * `kindOf(id)`, a shooter's kind, for the light or the heavy gun's sound) and `onEvents(events)`
- * (the interface cues, src/audio/cues.js: the same lists).
+ * (the interface cues, src/audio/cues.js: the same lists, without what happened after the result).
  * - A new match clears the wear map (tracks and craters), resets the combat view (smoke,
  *   shells and its crater ledger) before the new state is drawn.
  * - A reconnect into the same match keeps the wear map's craters: restampAll replays the full
@@ -391,7 +400,7 @@ export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = ()
       } else {
         wear.stampNew(f.tracks);
       }
-      if (f.events.length) { combat.onEvents(f.events); tanks.onHits?.(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(f.events); }
+      if (f.events.length) { combat.onEvents(f.events); tanks.onHits?.(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(told(f.events)); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (f.rebuild || f.scorch.length !== scorchCount) { scorchCount = f.scorch.length; combat.syncScorch(f.scorch); }

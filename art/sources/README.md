@@ -42,7 +42,7 @@ third-party geometry, texture or scan goes into them.
 Every sound file in `assets/audio/` is built by `tools/audio/sounds.mjs` from the recipes in
 `tools/audio/sounds.json`, which cut, layer and process the freesound.org sounds below. All are
 **CC0 1.0** (public domain, no attribution required; each sound page shows the CC0 licence, checked
-4 December 2026). Authors are listed as a courtesy. The files used are freesound's high-quality
+4 December 2026; the unit, building and HQ blasts of #355 on 22 December 2026). Authors are listed as a courtesy. The files used are freesound's high-quality
 previews (128 kbps MP3, `url` and `sha256` per source in `sounds.json`), because the original
 uploads need a login; the script downloads them into `art/sources/freesound/` (git-ignored) and
 checks each hash. Several of qubodup's sounds are extracted from US Government (US Army) videos,
@@ -73,13 +73,21 @@ The interface cues (`cue_*`, task 05) are synthesised by `tools/audio/synth.mjs`
 | Metal Impact | https://freesound.org/s/530486/ | CC0 1.0 | Rickplayer | hit_armour/a |
 | Explosion_Debris_Short_Stereo.wav | https://freesound.org/s/560510/ | CC0 1.0 | Nox_Sound | hit_armour/a |
 | S20-48 A squad firing 37mm anti tank guns.wav | https://freesound.org/s/675587/ | CC0 1.0 | craigsmith | shot_light/b, shot_rocket/a |
-| Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | miss_land/a, shot_breaker/a |
+| Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | miss_land/a, shot_breaker/a, destroyed/a, destroyed_building/a, hq_blast/a |
 | Gentle Ocean Waves Loop | https://freesound.org/s/852826/ | CC0 1.0 | kkenny101 | sea/b |
 | WindThroughPinesApril62013.wav | https://freesound.org/s/184277/ | CC0 1.0 | kvgarlic | wind/b |
 | Strong Wind Through Spruce With Birds | https://freesound.org/s/679753/ | CC0 1.0 | Sotiris_Laskaris | bed/b |
 | AMX-13 Engine.wav | https://freesound.org/s/702456/ | CC0 1.0 | AdamHarvester | engine_drive_heavy/b, engine_drive_light/b, engine_idle_heavy/b, engine_idle_light/b |
 | Battle Mech walks (fast & slow sequence) | https://freesound.org/s/557594/ | CC0 1.0 | Breviceps | deploy_servo/a |
 | Sci-Fi Mechanical Door | https://freesound.org/s/739197/ | CC0 1.0 | CheatinSloth | deploy_servo/b |
+| Tank Explosion | https://freesound.org/s/231765/ | CC0 1.0 | unfa | destroyed/a, hq_blast/a |
+| Explosive 1 v1 [DOD 130303].flac | https://freesound.org/s/182432/ | CC0 1.0 | qubodup | destroyed/a, destroyed_building/a |
+| S17-28 Large explosion with debris.wav | https://freesound.org/s/674899/ | CC0 1.0 | craigsmith | destroyed_building/a |
+| Building Collapse | https://freesound.org/s/845932/ | CC0 1.0 | craigsmith | destroyed_building/a, hq_blast/a |
+| Bakers house collapse | https://freesound.org/s/721600/ | CC0 1.0 | DasWaff | destroyed_building/a |
+| Explosion with debris - authentic. 4kg TNT | https://freesound.org/s/165808/ | CC0 1.0 | sidohzen | hq_blast/a |
+| R30-01-Large Explosions with Debris.wav | https://freesound.org/s/483292/ | CC0 1.0 | craigsmith | hq_blast/a |
+| massive explosion | https://freesound.org/s/177556/ | CC0 1.0 | Hugofski | hq_blast/a |
 
 ## Typefaces for the brand directions (`art/brand/fonts/`)
 

@@ -56,6 +56,7 @@
   --target: #ff7a2e;
   --place-pale: #efe9dc;           /* the squares under and round a building being placed, and its outline */
   --place-rust: #b4573b;           /* a square in the way: muted, not a warning red */
+  --strike-off: #8a857c;           /* a strike button that is not ready yet (#378): its icon and name */
   /* shadows and glows: a glow appears once and settles, it never pulses */
   --accent-glow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 2px 0 rgba(0, 0, 0, 0.55);  /* a yellow plate: lit top, heavy foot */
     --outline: inset 0 0 0 1.5px rgba(241, 236, 226, 0.4);  /* a secondary button's edge */
@@ -140,7 +141,7 @@
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
-  --money-w: 196px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
+  --money-w: 226px;               /* the money slot of the top dock: coin, amount, rate, groove, units up to "15/15" (#381) and 22 px to the edge, so that an iPhone's round corner leaves the last digit whole (fixed: the dock never changes width) */
   /* No room is kept free for a phone's rounded corners, notch or home bar (#323, the owner): the interface uses the whole screen and a corner may
      cut a little off. The one place that decides it; &insets=T,R,B,L in the address sets them for a try. */
   --safe-t: 0px;
@@ -215,6 +216,9 @@ body {
   color: var(--on-glass);
   font-family: var(--font-body);
   font-weight: var(--weight-body);
+  /* An iPhone lying down draws text in a wide block up to 40 % bigger by itself, and lines break off (#383). */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -510,7 +514,7 @@ button, input { font-family: inherit; }
 /* ---- The top dock (issue #106; ui/match_hud.js): one translucent panel (--glass, 1 px --panel-border) flush with the top right corner, --hud-h
    high, its one rounded corner at the bottom left; the corners at the screen edge are square and carry no border. The safe area is
    padding inside it. Two modules share it and keep their own elements: #match-hud is the panel (the match: sides, bars, clock) and
-   runs on under #money (ui/buy_panel.js, pinned over its reserved end, --money-w, 10 px from the right edge). The menu button (the
+   runs on under #money (ui/buy_panel.js, pinned over its reserved end, --money-w, 22 px from the right edge). The menu button (the
    settings sheet's, ui/settings_sheet.js) is its own small dock at the top left corner, bottom right corner rounded (#136).
    So #match-hud's box (an edge-marker keep-out) never changes width. ---- */
 #menu-button {
@@ -733,7 +737,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--safe-t) 10px 0 var(--space-4);
+  padding: var(--safe-t) 22px 0 var(--space-4);
   pointer-events: auto; /* part of the solid top plate */
   color: var(--on-glass);
   font-size: calc(var(--text-l) * 8 / 9);
@@ -745,7 +749,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 #money .money-amount { min-width: 5ch; }
 #money .money-rate { min-width: 7ch; font-size: calc(var(--text-xs) * 8 / 9); color: var(--income); }
 #money .money-count { position: relative; display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); }
-#money .money-count-n { min-width: 4ch; }
+#money .money-count-n { min-width: 5ch; } /* "15/15" (#381): the tenth unit moves nothing */
 #money .money-count .icon { color: var(--on-glass-dim); }
 #money .money-count.at-cap, #money .money-count.at-cap .icon { color: var(--alert); }
 
@@ -938,6 +942,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
   right: var(--safe-r);
   z-index: 17;
   box-sizing: content-box;
+  max-width: calc(100vw - var(--safe-r) - var(--menu-w) - var(--money-w) - 2 * var(--space-3)); /* never under the menu button: on a narrow phone the names give way first (#381) */
   height: var(--hud-h);
   display: flex;
   align-items: center;
@@ -954,7 +959,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
 /* An ended online match hides the money (above): the panel's reserved end shrinks to a small padding. */
 html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
 /* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count beside it, one line. */
-#match-hud .match-player { flex: none; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
+#match-hud .match-player { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
 #match-hud .match-player > :not(.player-face) { min-width: 0; }
 /* Issue #109: the avatar beside the name and the force count; a name too long for the slot ends in an ellipsis. */
 #match-hud .player-face { flex: none; display: block; width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; }
@@ -1782,29 +1787,41 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 #health-bars .health-tag[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { #build-sheet[data-start="true"] .build-card:not([hidden]) { animation: none; } }
 
-/* ---- The [Drone] button (issue #263, ui/drone_button.js): at the right edge, halfway up, while an own Kestrel has a drone ready. Armed (after
-   a tap) it glows: the next tap on the ground sends a watch drone, on an enemy a strike drone. ---- */
-#controls .drone-button {
+/* ---- The strike buttons at the right edge (issue #378, ui/strike_buttons.js; design screens J08l to J08q): 64 x 64 px each, at fixed places
+   (0 is [Drone], 1 below it [Condor]), so one that comes or goes never moves the other. Armed: a 3 px yellow ring inside. Grey: not yet, with
+   the seconds. They stand at half height, so they keep clear of a camera island on the right (#324). ---- */
+#controls .strike-button {
   position: absolute;
-  right: calc(var(--edge) + var(--safe-r));
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  right: max(var(--edge) + var(--safe-r), var(--island-r));
+  top: calc(var(--safe-t) + 92px);
+  box-sizing: border-box;
+  width: 64px;
   min-width: 64px;
-  min-height: 64px;
-  padding: var(--space-1) var(--space-2);
+  height: 64px;
+  padding: 0;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-tile);
-  background: var(--glass);
+  background: rgba(var(--glass-rgb), 0.9);
   color: var(--on-glass);
-  font: var(--weight-strong) var(--text-xs)/1.1 var(--font-body);
   pointer-events: auto;
   cursor: pointer;
+  touch-action: manipulation;
 }
-#controls .drone-button[hidden] { display: none; }
-#controls .drone-button .drone-count { font-size: var(--text-m); color: var(--accent); }
-#controls .drone-button .drone-icon { width: 22px; height: 22px; border-radius: var(--radius-round); box-shadow: inset 0 0 0 2px currentColor, 7px 7px 0 -5px currentColor, -7px 7px 0 -5px currentColor, 7px -7px 0 -5px currentColor, -7px -7px 0 -5px currentColor; }
-#controls .drone-button.armed { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+#controls .strike-button[data-place="1"] { top: calc(var(--safe-t) + 168px); }
+#controls .strike-button[hidden] { display: none; }
+#controls .strike-button.armed { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); } /* with the border: 3 px */
+#controls .strike-button.grey { color: var(--strike-off); }
+/* The places inside are the design's, from the button's edge (its 1 px border taken off). */
+#controls .strike-button > span { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; pointer-events: none; }
+#controls .strike-button .strike-icon { top: 6px; height: 22px; }
+#controls .strike-button .strike-icon svg { width: 22px; height: 22px; overflow: visible; }
+#controls .strike-button .strike-name { top: 30px; font: var(--weight-label) var(--text-xs)/15px var(--font-body); text-transform: uppercase; }
+#controls .strike-button .strike-count { top: 45px; font: var(--weight-label) var(--text-m)/17px var(--font-body); color: var(--accent); }
+#controls .strike-button.grey .strike-count { color: var(--on-glass); }
+#controls .strike-button[data-number="none"] .strike-icon { top: 10px; }
+#controls .strike-button[data-number="none"] .strike-name { top: 37px; }
+/* Why a button did nothing, in one line 10 px left of it, level with it. */
+#controls .strike-reason { position: absolute; right: calc(max(var(--edge) + var(--safe-r), var(--island-r)) + 74px); top: calc(var(--safe-t) + 124px); transform: translateY(-50%); color: var(--on-glass); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); text-shadow: var(--text-shadow-hud); white-space: nowrap; pointer-events: none; }
+#controls .strike-reason[data-place="1"] { top: calc(var(--safe-t) + 200px); }
+#controls .strike-reason[hidden] { display: none; }
+html[data-lobby]:not([data-lobby="playing"]) #controls :is(.strike-button, .strike-reason) { display: none; }

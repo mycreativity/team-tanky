@@ -11,7 +11,8 @@
 //         'battle'                 store.battle is 'running'. A connection that stays away LOST_MS, or the button of J08j (away()),
 //                                  goes to the hangar; the battle runs on and J03f takes it up again. Lost while J07 shows: J08j too
 //                                  (ui.lost), with the same rules: back by itself, or the hangar after LIMIT_MS or its button (away()).
-//         'over'                   the result: AFTER_RESULT_MS on the battle's own end, then the hangar; J09's Continue (#281) goes at once (done()).
+//         'over'                   the result: the battle's own end stays until J09's picture covers it (ui/battle_end.js endTimes), then the hangar; J09's Continue
+//                                  (#281) goes at once (done()).
 //                                  ui.home() leaves the result and the rewards on screen: only the battle goes from under them.
 //
 // A reload that stays (a new version, another preset: mark() just before it) during found, rejoin or a battle goes straight back to the
@@ -28,8 +29,8 @@
 //        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away)}
 
 import { AI_DIFFICULTIES } from '../ui/settings.js';
+import { endTimes } from '../ui/battle_end.js';
 
-export const AFTER_RESULT_MS = 3000; // provisional until #281: the battle's end stays this long before the hangar
 export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this long in a battle leads to the hangar; the battle goes on
 export const BACK_KEY = 'tanky.back'; // sessionStorage: {id, at} of the battle a reload left
 export const BACK_MS = 120000; // older than this, the mark counts for nothing: J03f asks
@@ -42,7 +43,7 @@ export const personOf = (p) => (p ? { name: p.name, rank: p.rank, sticker: p.sti
 export function createTrip({
   store, link, host, ui, now = () => performance.now(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
-  afterResultMs = AFTER_RESULT_MS, lostMs = LOST_MS, hornMs = HORN_MS, queueMs = QUEUE_MS,
+  afterResultMs = (result) => endTimes(result).leave, lostMs = LOST_MS, hornMs = HORN_MS, queueMs = QUEUE_MS,
   session = null, wall = () => Date.now(), // sessionStorage (null: none, private mode) and a clock that goes on over a reload
 }) {
   let phase = 'hangar';
@@ -52,6 +53,7 @@ export function createTrip({
   let stopping = 0; // search.stop asks on their way: a `found` meanwhile is the server's to undo
   let lastFound = null;
   let lostTimer = null, overTimer = null;
+  let overAt = 0; // when the battle was over
   let sid = 0; // one more for every J06 that opens
   let asking = null; // the id J03f is open for
   let quietFor = null; // J03f was put away for this battle: not again until the next welcome or a tap on Into battle
@@ -168,13 +170,14 @@ export function createTrip({
 
   // --- the end, and away ---
 
-  /** `quick`: nothing of the end is on screen (it ended while the page was away). */
-  function over(quick = false) {
-    if (phase === 'over') return;
-    const wait = phase === 'battle' && !quick ? afterResultMs : 0;
-    phase = 'over';
-    lostTimer = clear(lostTimer);
-    overTimer = later(() => { overTimer = null; home(); }, wait);
+  /**
+   * `result`: the server's record of the battle, null while only its room has said that it ended: until then an HQ may be going up. `quick`: nothing of the
+   * end is on screen (it ended while the page was away).
+   */
+  function over(result, quick = false) {
+    if (phase !== 'over') { overAt = phase === 'battle' && !quick ? now() : -Infinity; phase = 'over'; lostTimer = clear(lostTimer); } else if (!result) return;
+    overTimer = clear(overTimer);
+    overTimer = later(() => { overTimer = null; home(); }, Math.max(0, overAt + afterResultMs(result ?? { reason: 'buildings' }) - now()));
   }
 
   function home() {
@@ -189,7 +192,7 @@ export function createTrip({
     check();
   }
 
-  /** The result's Continue (#281): the end of the battle has been seen, so the hangar now, not after AFTER_RESULT_MS. Only in 'over'. */
+  /** The result's Continue (#281): the end of the battle has been seen, so the hangar now. Only in 'over'. */
   function done() {
     if (phase !== 'over') return;
     overTimer = clear(overTimer);
@@ -292,15 +295,15 @@ export function createTrip({
   }));
   offs.push(link.on('room', (m) => {
     if (m.state === 'playing' && (phase === 'found' || phase === 'rejoin')) { playing = true; enterIfReady(); }
-    else if (m.state === 'ended' && phase === 'battle') over();
+    else if (m.state === 'ended' && phase === 'battle') over(null);
   }));
   offs.push(link.on('result', (m) => {
-    const id = (m.result ?? m).id;
-    if (b?.id === id && (phase === 'battle' || phase === 'found' || phase === 'rejoin')) over();
+    const r = m.result ?? m;
+    if (b?.id === r.id && (phase === 'battle' || phase === 'found' || phase === 'rejoin' || phase === 'over')) over(r);
   }));
   offs.push(link.on('welcome', (m) => {
     quietFor = null;
-    if ((phase === 'battle' || phase === 'rejoin') && m.battle?.id !== b?.id) { link.leaveBattle(); over(true); } // it ended while the page was away
+    if ((phase === 'battle' || phase === 'rejoin') && m.battle?.id !== b?.id) { link.leaveBattle(); over(null, true); } // it ended while the page was away
     check();
   }));
   offs.push(store.on((s) => s.conn, (conn) => {

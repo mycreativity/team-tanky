@@ -177,6 +177,13 @@ export function createCameraRig(aspect, bounds, opts = {}) {
       }
     },
 
+    /** Moves the camera off its place, `x` to the right and `y` up the screen in shares of the view's width, until the next update() (ground that shakes, hq_climax.js). */
+    nudge(x, y) {
+      const e = camera.matrixWorld.elements, r = x * rig.viewWidth, u = y * rig.viewWidth;
+      camera.position.set(camera.position.x + e[0] * r + e[4] * u, camera.position.y + e[1] * r + e[5] * u, camera.position.z + e[2] * r + e[6] * u);
+      camera.updateMatrixWorld();
+    },
+
     /** World ray through a pixel of a viewport of w x h pixels. */
     screenRay(xPx, yPx, w, h) {
       camera.updateMatrixWorld();

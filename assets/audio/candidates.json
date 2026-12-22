@@ -164,10 +164,30 @@
     {
       "name": "destroyed/a",
       "files": [
-        "destroyed_a1.m4a"
+        "destroyed_a1.m4a",
+        "destroyed_a2.m4a",
+        "destroyed_a3.m4a"
       ],
       "bus": "effects",
       "gain": 1
+    },
+    {
+      "name": "destroyed_building/a",
+      "files": [
+        "destroyed_building_a1.m4a",
+        "destroyed_building_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 1
+    },
+    {
+      "name": "hq_blast/a",
+      "files": [
+        "hq_blast_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 1,
+      "priority": true
     },
     {
       "name": "sea/b",
@@ -1477,11 +1497,13 @@
       "candidates": [
         {
           "key": "a",
-          "label": "Dynamite blast, mountain echo (felix.blume)",
+          "label": "Unit blasts: dynamite with mountain echo, a tank explosion, a charge with debris (felix.blume, unfa, qubodup)",
           "line": {
             "name": "destroyed",
             "files": [
-              "destroyed_a1.m4a"
+              "destroyed_a1.m4a",
+              "destroyed_a2.m4a",
+              "destroyed_a3.m4a"
             ],
             "bus": "effects",
             "gain": 1
@@ -1494,6 +1516,90 @@
               "len": 3.84,
               "centroid": 908,
               "kb": 40.7
+            },
+            {
+              "lufs": -18.2,
+              "tp": -2.8,
+              "limited": 8.9,
+              "len": 3.41,
+              "centroid": 1069,
+              "kb": 36.9
+            },
+            {
+              "lufs": -17.7,
+              "tp": -1.2,
+              "limited": 11.1,
+              "len": 3.44,
+              "centroid": 1701,
+              "kb": 38.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "destroyed_building",
+      "when": "a building destroyed, and the first small blasts of a falling HQ",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Blast and falling masonry (craigsmith, qubodup, xkeril and others)",
+          "line": {
+            "name": "destroyed_building",
+            "files": [
+              "destroyed_building_a1.m4a",
+              "destroyed_building_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 1
+          },
+          "measured": [
+            {
+              "lufs": -16.1,
+              "tp": -3.4,
+              "limited": 1,
+              "len": 2.71,
+              "centroid": 1162,
+              "kb": 28.9
+            },
+            {
+              "lufs": -16,
+              "tp": -3.3,
+              "limited": 0.9,
+              "len": 2.73,
+              "centroid": 2469,
+              "kb": 29.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "hq_blast",
+      "when": "the HQ's big explosion",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "HQ: crack, deep body, rolling tail with debris (craigsmith and others)",
+          "line": {
+            "name": "hq_blast",
+            "files": [
+              "hq_blast_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 1,
+            "priority": true
+          },
+          "measured": [
+            {
+              "lufs": -15.2,
+              "tp": -1.7,
+              "limited": 3.2,
+              "len": 5.13,
+              "centroid": 2240,
+              "kb": 56.8
             }
           ]
         }

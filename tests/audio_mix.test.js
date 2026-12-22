@@ -4,6 +4,7 @@ import {
   place, createVoices, vary, parseManifest, eventSound, VOICE_BUDGET, REPEAT_MS, AUDIBLE_WIDTHS, PAN_MAX, PITCH_SPREAD, LEVEL_SPREAD, BUSES,
   DISTANT_PITCH,
 } from '../src/audio/mix.js';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
 
 const out = () => ({ gain: 0, pan: 0, cutoff: 0, rate: 0 });
 
@@ -144,8 +145,8 @@ test('manifest: valid entries kept with defaults, bad ones skipped with a reason
   });
   assert.deepEqual([...sounds.keys()], ['shot', 'wind', 'voice']);
   assert.equal(sounds.get('voice').late, true);
-  assert.deepEqual(sounds.get('shot'), { name: 'shot', files: ['a.m4a', 'b.m4a'], bus: 'effects', gain: 0.7, loop: false, late: false });
-  assert.deepEqual(sounds.get('wind'), { name: 'wind', files: ['w.m4a'], bus: 'ambience', gain: 1, loop: true, late: false });
+  assert.deepEqual(sounds.get('shot'), { name: 'shot', files: ['a.m4a', 'b.m4a'], bus: 'effects', gain: 0.7, loop: false, late: false, priority: false });
+  assert.deepEqual(sounds.get('wind'), { name: 'wind', files: ['w.m4a'], bus: 'ambience', gain: 1, loop: true, late: false, priority: false });
   assert.equal(problems.length, 3);
   assert.deepEqual(BUSES, ['effects', 'ambience', 'interface', 'music']);
   assert.equal(parseManifest(null).sounds.size, 0);
@@ -174,7 +175,7 @@ test('events: each match event maps to its sound (shooter kind, armour or no dam
   assert.equal(map([{ type: 'hit', damage: 15, hp: 40 }]).name, 'hit_armour');
   assert.equal(map([{ type: 'hit', damage: 0, hp: 0 }]).name, 'hit_wreck');
   assert.equal(map([{ type: 'miss', water: true, x: 1, z: 1 }]).name, 'miss_water');
-  assert.equal(map([{ type: 'destroyed', kind: 'heavy' }]).name, 'destroyed');
+  assert.equal(map([{ type: 'destroyed', id: 4, kind: 'heavy' }]).name, 'destroyed');
   for (const type of ['crater', 'ended', 'capture']) assert.equal(map([{ type }]), null, type);
   // a killing hit is followed by 'destroyed' in the same list: both sound (the clang, then the blast)
   const kill = [{ type: 'hit', damage: 50, hp: 0 }, { type: 'destroyed', kind: 'light' }];
@@ -182,6 +183,52 @@ test('events: each match event maps to its sound (shooter kind, armour or no dam
   assert.equal(map(kill, 1).name, 'destroyed');
   // unscaled sounds: gain and rate 1
   assert.deepEqual([map([{ type: 'shot', id: 2 }]).gain, map([{ type: 'shot', id: 2 }]).rate], [1, 1]);
+});
+
+test('destroyed (#355): a unit gets a variant by its id and a level and pitch by its armour; a building the falling one; the HQ none', () => {
+  const s = { name: '', gain: 0, rate: 0 };
+  const map = (e) => (eventSound([e], 0, () => 'light', s) ? { ...s } : null);
+  const unit = (kind, id = 5) => map({ type: 'destroyed', id, kind });
+  assert.equal(unit('light', 5).name, 'destroyed');
+  assert.equal(unit('light', 5).variant, 5, 'the variant follows the id (the engine takes it modulo the number of files)');
+  assert.deepEqual(unit('light', 5), unit('light', 5), 'the same for both players');
+  const light = unit('buggy'), medium = unit('light'), heavy = unit('heavy'); // armour: buggy light, Jackal medium, Bison heavy
+  assert.ok(light.rate > medium.rate && medium.rate > heavy.rate, 'heavier is lower');
+  assert.ok(light.gain < medium.gain && medium.gain < heavy.gain, 'heavier is louder');
+  assert.equal(unit('nobody').gain, medium.gain, 'an unknown kind sounds medium');
+  for (const kind of ['extWheeled', 'gunTurret']) {
+    const b = map({ type: 'destroyed', id: STRUCTURE_ID + 3, kind });
+    assert.equal(b.name, 'destroyed_building', kind);
+    assert.deepEqual([b.gain, b.rate, b.variant], [1, 1, -1], kind);
+  }
+  assert.equal(map({ type: 'destroyed', id: STRUCTURE_ID, kind: 'hq' }), null, 'the picture plays the HQ itself');
+  map({ type: 'destroyed', id: 7, kind: 'light' });
+  assert.equal(map({ type: 'shot', id: 1 }).variant, -1, 'the reused object is reset');
+});
+
+test('voices (#355): a priority sound is never refused and never evicted', () => {
+  const v = createVoices(3);
+  for (let i = 0; i < 3; i++) v.start(`loud${i}`, 1, i, 10, i);
+  assert.equal(v.start('hq', 0.1, 4, 10, 'HQ', true), true, 'quieter than all, still played');
+  assert.notEqual(v.evicted, null);
+  for (let i = 0; i < 20; i++) v.start(`more${i}`, 1, 5 + i / 10, 10, `m${i}`);
+  assert.notEqual(v.evicted, 'HQ');
+  for (let i = 0; i < 3; i++) v.release(`m${i}`);
+  assert.equal(v.count(7) >= 1, true);
+});
+
+test('the manifest (#355): three unit blasts, a falling building and the HQ blast, the HQ one priority', async () => {
+  const fs = await import('node:fs');
+  const json = JSON.parse(fs.readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8'));
+  const sounds = parseManifest(json).sounds;
+  assert.equal(sounds.get('destroyed').files.length, 3);
+  assert.ok(sounds.get('destroyed_building').files.length >= 1);
+  assert.equal(sounds.get('hq_blast').priority, true);
+  assert.equal(sounds.get('destroyed').priority, false);
+  for (const n of ['destroyed', 'destroyed_building', 'hq_blast']) {
+    assert.equal(sounds.get(n).late, false, `${n} is loaded with the first sounds`);
+    for (const f of sounds.get(n).files) assert.ok(fs.existsSync(new URL(`../assets/audio/${f}`, import.meta.url)), f);
+  }
 });
 
 test('events (story 01): a Scorpion\'s rockets play shot_rocket; its deploy event plays deploy_servo, folding a little lower', () => {

@@ -54,7 +54,7 @@ test('the kind: Mantis, a light vehicle bought at the wheeled extension (#295), 
   assert.ok(KINDS.airdefence.deploys && KINDS.airdefence.antiAir);
   const r = RULES.airdefence;
   assert.deepEqual([r.hp, r.radius, r.rockets, r.rearm, r.hitChance, r.aaSpeed, r.launchGap, r.retryTime, r.deployTime, r.foldTime, RULES.cost.airdefence],
-    [100, 60, 4, 6, 0.75, 150, 0.5, 2, 5, 4, 250000]);
+    [100, 60, 4, 6, 0.75, 150, 0.5, 2, 5, 4, 150000]); // 150K since #379
 });
 
 test('it has no gun for the ground: an attack order is refused, it never fires at a unit', () => {
