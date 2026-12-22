@@ -98,7 +98,7 @@ export const RULES = {
   // spec's 160) and its own row damageTable.howitzer (light x 0.5, heavy x 1.0: it must hurt a holding Bison line; it still loses the open duels to everything but the Rhino, a siege unit), so it loses in the open as its spec says; on buildings as before.
   howitzer: { hp: 160, speedFactor: 0.75, range: 95, minRange: 30, damage: 45, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Rhino (issue #180): a heavy breaker. A short, fat demolition gun (kinds.js weapon 'demo': damageTable.demo, x 2.5 on buildings), `splash` 2 m at
-  // 0.3 of the damage; slow (0.75: 5.3 m/s on grass), 600 health. Measured on tracked_units.py UNITS.breaker: the muzzle with
+  // 0.3 of the damage; slow (0.75: 5.3 m/s on grass), 450 health (#345; 600 before). Measured on tracked_units.py UNITS.breaker: the muzzle with
   // the turret ahead; the body radius reaches the ram's edge (4.6 m ahead) and the rear (4.64 m), a little less so it still fits the Tank Works' lane.
   // #345 (its spec: it loses to Hares, Jackals, Lynxes and Bisons without escort): hp 450 (was 600), size 1.3 (a big hull is easy to hit), its
   // hit chance falls to 0.95 - 0.8 = 0.15 at the end of its range (accuracyFalloff 0.8, was 0.5; a shot at a building never misses), and
