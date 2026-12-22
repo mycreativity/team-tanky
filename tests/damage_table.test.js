@@ -64,7 +64,7 @@ test('every unit kind has an armour class; every gun kind, turret and the HQ lau
 });
 
 test('a direct hit takes damage x damageTable[weapon][armour], for every weapon and armour pair (units and an HQ)', () => withTable(TABLE, () => {
-  for (const w of WEAPONS.filter((x) => x !== 'drone' && x !== 'turret')) { // the drone's dive: tests/uav.test.js (it lands through the same code); the Badger's gun: the turret test below
+  for (const w of WEAPONS.filter((x) => x !== 'drone' && x !== 'turret' && x !== 'laser')) { // the drone's dive: tests/uav.test.js (it lands through the same code); the Badger's gun: the turret test below; the Gecko's beam: tests/laser.test.js
     const kind = SHOOTER[w];
     for (const a of ['light', 'medium', 'heavy']) {
       const m = matchWith([{ side: 0, kind, x: 100, z: 141 }, { side: 1, kind: TARGET[a], x: 125, z: 141 }]);
@@ -266,19 +266,19 @@ test('strong / weak against comes from the table: a flat row says nothing; the t
   for (const k of UNIT_KINDS) assert.doesNotMatch(helpText(`unit:${k}`, ONES), /(Strong|Weak) against|every armour/);
   // #170's table: every gun now has a line.
   assert.equal(counterText('buggy'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel). Weak against heavy armour (Bison, Rhino), buildings.', 'the Hare');
-  assert.equal(counterText('light'), 'Strong against medium armour (Jackal, Lynx, Heron), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Jackal');
+  assert.equal(counterText('light'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Jackal');
   assert.equal(counterText('lynx'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), buildings. Weak against heavy armour (Bison, Rhino).', 'the Lynx');
   assert.equal(counterText('mortar'), 'Strong against heavy armour (Bison, Rhino), buildings.', 'the Beetle');
-  assert.equal(counterText('breaker'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron).', 'the Rhino (#180)');
-  assert.equal(counterText('atgm'), 'Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron), buildings.', 'the Viper (#262)');
+  assert.equal(counterText('breaker'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron, Gecko).', 'the Rhino (#180)');
+  assert.equal(counterText('atgm'), 'Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron, Gecko), buildings.', 'the Viper (#262)');
   assert.equal(counterText('uav'), 'Strong against buildings. Weak against heavy armour (Bison, Rhino).', 'the Kestrel (#263)');
   assert.match(helpText('unit:breaker'), /Strong against buildings\./);
   assert.equal(counterText('howitzer'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Heron (#345)');
-  assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Badger (#345)');
+  assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Badger (#345)');
   assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
   const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };
   assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
-  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Lynx, Heron), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), buildings.');
+  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), buildings.');
   assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');
   assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis, Viper, Kestrel\)\. Weak against/);
   assert.match(helpText('structure:gunTurret', { ...sample, turret: sample.ap }), /Strong against medium armour/); // #345: the Badger fires its own row

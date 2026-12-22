@@ -114,6 +114,24 @@ const ATGM = {
   crater: 'Radius in metres of the crater a missed missile digs. Looks only.',
 };
 
+// The Gecko (issue #349, src/sim/laser.js): a beam instead of shells, and a vehicle that overheats.
+const NO_SHELL = `Not used: the ${U.laser} fires a beam, no shells.`;
+const LASER = {
+  hp: `Health of the ${U.laser}. Two Bison shells destroy it.`,
+  range: `How far the ${U.laser}'s beam reaches, in metres. A little past a ${U.buggy} (25), short of a ${U.light} (35).`,
+  damage: 'Damage a second of the beam at full strength, before the laser row of the damage table. Higher: a deadlier beam once it has grown.',
+  beamStart: 'Damage a second of the beam at the first moment on a target. Higher: breaking the beam helps less.',
+  rampTime: 'Seconds on the same target until the beam is at full strength. Higher: it must stay on longer; 0: full strength at once.',
+  tick: 'Seconds between two moments the beam\'s damage lands. The damage a second stays the same.',
+  heatTime: `Seconds of fire until the ${U.laser} is overheated and stops. Higher: longer bursts.`,
+  reload: `Seconds an overheated ${U.laser} needs to cool before it fires again (a warm one cools as fast). Longer when damaged (damageReload), shorter with rank.`,
+  revealTime: `Seconds the enemy still sees the ${U.laser} after its beam stops; it always sees it while it fires. Higher: easier to answer.`,
+  muzzleForward: 'Metres from the hull centre to the lens, along the turret. It moves where the beam starts.',
+  muzzleHeight: 'Metres above the ground where the beam leaves the lens.',
+  shellSpeed: NO_SHELL, crater: NO_SHELL, splash: NO_SHELL, splashShare: NO_SHELL, splashFriendly: NO_SHELL, salvo: NO_SHELL, salvoGap: NO_SHELL,
+  accuracy: 'Not used: a beam never misses.', accuracyFalloff: 'Not used: a beam never misses.', moveFire: 'Not used: the beam loses nothing while it drives.',
+};
+
 const E = {
   damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows. Only the default: each kind has its own damageSlow, which wins.',
   damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.25: a quarter slower near death). Higher: hurt tanks fire much less; 0: no effect. Only the default: each kind has its own damageReload, which wins.',
@@ -178,7 +196,7 @@ const E = {
   'structure.extWheeled.ruinHeight': 'Metres the ruin of the wheeled extension stands high: lower shots are stopped by it, higher ones pass over. Matches the model.',
   'vision.extWheeled': 'Metres round a finished wheeled extension that its side sees.',
   'structure.extTracked.hp': 'Health of the tracked extension on the HQ. The HQ has 1500. Higher: harder to raid.',
-  'structure.extTracked.cost': `Price of the tracked extension, bought from the HQ menu; it makes the tracked units (${U.lynx}, ${U.heavy}, ${U.atgm}, ${U.howitzer}, ${U.breaker}). Higher: later tracked units.`,
+  'structure.extTracked.cost': `Price of the tracked extension, bought from the HQ menu; it makes the tracked units (${U.laser}, ${U.lynx}, ${U.heavy}, ${U.atgm}, ${U.howitzer}, ${U.breaker}). Higher: later tracked units.`,
   'structure.extTracked.buildTime': 'Seconds the tracked extension takes to rise once bought. Higher: later tracked units.',
   'structure.extTracked.ruinHeight': 'Metres the ruin of the tracked extension stands high: lower shots are stopped by it, higher ones pass over. Matches the model.',
   'vision.extTracked': 'Metres round a finished tracked extension that its side sees.',
@@ -299,6 +317,7 @@ const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercin
   drone: 'diving drone', // issue #263
   howitzer: 'howitzer shell', // issue #345
   turret: 'turret gun', // issue #345
+  laser: 'laser beam', // the Gecko (#349)
 };
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
@@ -366,7 +385,7 @@ const UAV = {
   strikeDamage: 'Damage of one diving drone before the damage table\'s drone row (light 1, heavy 0.4, buildings 2). The spec\'s 40: two do not kill a Scorpion, three do.',
   droneCrater: 'Radius in metres of the crater a drone that misses digs. Looks only.',
 };
-const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV }; // per-kind overrides of the tank lines
+const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -396,6 +415,9 @@ Object.assign(EXPLAIN, {
   'cost.atgm': `Price of a ${U.atgm}. Higher: fewer ambushes; lower: a cheap answer to every Bison.`,
   'buildTime.atgm': `Seconds the tracked extension needs to build one ${U.atgm}. Higher: slower; lower: faster.`,
   'vision.atgm': `Metres round a ${U.atgm} that its side can see. Its range (70) is longer: it needs a scout or the target's own approach to fire at full range.`,
+  'cost.laser': `Price of a ${U.laser} (tracked extension). It is the cheap unit of a tracked start. Higher: fewer of them early.`,
+  'buildTime.laser': `Seconds the tracked extension needs to build one ${U.laser}. Higher: the first ones arrive later.`,
+  'vision.laser': `Metres round a ${U.laser} that its side sees.`,
   'cost.uav': `Price of a ${U.uav} (wheeled extension, at most two a side). Higher: fewer drone raids.`,
   'buildTime.uav': `Seconds the wheeled extension needs to build one ${U.uav}. Higher: it arrives later.`,
   'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,

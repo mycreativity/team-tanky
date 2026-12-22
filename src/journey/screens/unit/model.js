@@ -10,7 +10,7 @@
 // and the build time in the battle. Whether a unit is owned, in the loadout, for sale or locked is the loadout's own rule (tileOf), so the
 // tile and the page never disagree.
 
-import { KINDS } from '../../../sim/kinds.js';
+import { KINDS, isBeam } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
 import { GROUND_SPEED } from '../../../world/level.js';
 import { structureName } from '../../../ui/names.js';
@@ -37,7 +37,7 @@ const has = (rules, k) => !!rules[k] && Number.isFinite(rules[k].hp);
 
 /** The kinds the bars are measured against: every unit with a level and rules. */
 const pool = (rules, kinds) => Object.keys(kinds).filter((k) => kinds[k].level && has(rules, k));
-const dps = (rules, k) => (rules[k].reload > 0 ? (rules[k].damage * (rules[k].salvo ?? 1)) / rules[k].reload : 0);
+const dps = (rules, k) => (isBeam(k) ? rules[k].damage : rules[k].reload > 0 ? (rules[k].damage * (rules[k].salvo ?? 1)) / rules[k].reload : 0);
 const kmh = (rules, k) => GROUND_SPEED.grass * rules[k].speedFactor * KMH; // rules.js topSpeedOf, for the rules given
 
 /** The five numbers of `kind`: [{id, name, value, bar 0..1}], null for a unit the rules do not have yet (a draft). */

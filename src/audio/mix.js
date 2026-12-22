@@ -163,7 +163,7 @@ export function eventSound(events, k, kindOf, out) {
   const big = e.blast > 0 ? 1 + e.blast / 10 : 1; // a splash shell lands louder and deeper
   switch (e.type) {
     case 'shot': { if (e.x === undefined && e.id === undefined) return false; /* a hidden shooter's shot has no muzzle to place it (#167) */ const kind = kindOf(e.id); out.name = `shot_${shotOf(kind) ?? 'light'}`; out.rate = STRUCTURE_SHOTS[kind]?.rate ?? 1; return true; } // a turret's gun a little higher (story 05)
-    case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
+    case 'hit': if (e.beam) return false; /* a Gecko's beam hums by itself (#349, soundscape.js) */ out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
     case 'droneShot': if (e.x === undefined) return false; out.name = 'shot_mg'; return true; // issue #263: a Hare's burst at a drone
     case 'droneDown': out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
     case 'deploy': out.name = 'deploy_servo'; out.rate = e.on === false ? DEPLOY_FOLD_RATE : 1; return true; // story 01: the Scorpion's legs and pod

@@ -101,6 +101,20 @@ export const ADVICE = Object.freeze({
       ['strikes by itself', (R) => R.uav.guardRange > 0],
     ],
   },
+  laser: { // the Gecko (#349; wiki Spec-2026-12-22-gecko-design), written for it in the same voice
+    plus: 'Never misses, and burns harder the longer it stays on one target.',
+    minus: 'Overheats after {laser.heatTime} s of fire.',
+    how: 'Stay on one light unit: its beam is at its strongest after {laser.rampTime} s. It also fires while it drives.',
+    good: 'A second Gecko: one fires while the other cools.',
+    watch: 'Bright wings: nearly too hot, then it cools {laser.reload} s. The beam shows its place. Jackals and Bisons beat it.',
+    holds: [
+      ['never misses: also while it drives', (R, K) => K.laser.beam === true],
+      ['burns harder on one target', (R) => R.laser.damage > R.laser.beamStart && R.laser.rampTime > 0],
+      ['kills a light unit before it overheats', (R) => (R.laser.beamStart + R.laser.damage) / 2 * R.laser.rampTime + R.laser.damage * (R.laser.heatTime - R.laser.rampTime) > R.mortar.hp],
+      ['the beam shows its place', (R) => R.laser.revealTime > 0],
+      ['hardly warms a Jackal or a Bison', (R) => R.damageTable.laser.medium <= 0.5 && R.damageTable.laser.heavy <= 0.25],
+    ],
+  },
   howitzer: {
     plus: 'Breaks turrets from {howitzer.range} m, over cover.',
     minus: 'Hits nothing closer than {howitzer.minRange} m.',

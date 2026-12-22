@@ -82,6 +82,7 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
+import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
 import { pickDroneTap } from '../ui/drone_button.js';
 import { droneRefusal } from '../ui/help.js';
@@ -167,6 +168,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset, partsOf: tanks.wreckParts });
+  const beamList = []; // the Geckos' beams drawn this frame (#349)
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
@@ -722,7 +724,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(drawn, 1, viewRect);
       drones.update(f.drones ?? [], nowS());
       if (play.droneButton) { let ready = 0; if (!f.result && seated()) for (const u of units) if (u.side === side && u.drones) ready += u.drones; play.droneButton.update(ready); }
-      combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
+      combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units), f.result ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
         hudArgs.attacks = ownAttacks(events, side, structures, inView); // #280: only what is out of view

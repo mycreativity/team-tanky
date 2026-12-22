@@ -58,6 +58,7 @@
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
+import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
 import { sampleHeight } from '../world/level.js';
 import {
@@ -237,7 +238,7 @@ void main() {
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
- * @returns {{group, update(shells, now, dt?, camera?, units?), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
+ * @returns {{group, update(shells, now, dt?, camera?, units?, beams?: beam_look.js beamsInto), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
  *   reset(), readonly active: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
@@ -397,7 +398,7 @@ export function createCombatView(stage, level, opts = {}) {
     return t;
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
-  function drawShells(shells, now, camera) {
+  function drawShells(shells, now, camera, beams) {
     for (const sh of shells ?? []) { if (sh.splash > 0) splashOf.set(sh.id, sh.splash); if (sh.lob && !lobbed.has(sh.id)) markLob(sh.id); if (sh.shooter !== undefined && !bigShells.has(sh.id)) markBig(sh.id, sh.shooter); }
     if (splashOf.size > 256) splashOf.delete(splashOf.keys().next().value);
     let n = 0;
@@ -428,10 +429,34 @@ export function createCombatView(stage, level, opts = {}) {
       n++;
       }
     }
+    for (let k = 0; beams && k < beams.length && n < TRACER_MAX; k++) { // the Geckos' beams (#349): a soft line and a bright one in it
+      const b = beams[k];
+      if (b.power < 0) continue;
+      beamLook(b.power, _beam);
+      beamRgb.setRGB(_beam.r, _beam.g, _beam.b, THREE.SRGBColorSpace);
+      segment(n * 2, b.x, b.y, b.z, b.tx, b.ty, b.tz, _beam.halfPx * HALO.px, beamRgb, _beam.alpha * HALO.alpha, _beam.alpha * HALO.alpha);
+      segment(n * 2 + 1, b.x, b.y, b.z, b.tx, b.ty, b.tz, _beam.halfPx, beamRgb, _beam.alpha, _beam.alpha);
+      n++;
+    }
     tracers.visible = n > 0;
     if (!n) return;
     for (let k = 0; k < tAttrs.length; k++) tAttrs[k].needsUpdate = true; // small buffers: sent whole (no update-range objects)
     tGeometry.setDrawRange(0, n * 12);
+  }
+
+  const _beam = {}, beamRgb = new THREE.Color();
+  const SPARKS = 9, STEAM = 5; // a second, per beam at full strength and per overheated Gecko
+  /** The beams' glow at the lens and the target, their sparks, and the steam of the overheated (#349), for `dt` seconds. */
+  function beamFx(beams, dt) {
+    for (let k = 0; k < beams.length; k++) {
+      const b = beams[k];
+      if (b.power >= 0) {
+        spawn(fx, K.flash, b.x, b.y, b.z, 0, 0, 0, b.y - 1, Math.random, 0.25 + 0.35 * b.power, 0.3 + 0.4 * b.power); // the lens
+        spawn(fx, K.core, b.tx, b.ty, b.tz, 0, 0, 0, b.ty - 1, Math.random, 0.2 + 0.4 * b.power, 0.25 + 0.6 * b.power); // the spot it burns
+        if (Math.random() < dt * SPARKS * (0.3 + 0.7 * b.power)) emitBlast(fx, 'sparks', b.tx, b.ty, b.tz, groundAt(b.tx, b.tz), Math.random, 0.2 + 0.25 * b.power);
+      }
+      if (b.hot && Math.random() < dt * STEAM) spawn(fx, K.steam, b.x, b.y + 0.5, b.z, 0, 1.2, 0, b.y - 1, Math.random, 0.45, 0.6);
+    }
   }
 
   // Rockets (a shell with an arc: the base's Hornet) shed a smoke trail and a small exhaust flame at their head (combat_fx.js
@@ -479,6 +504,7 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         }
         case 'hit': {
+          if (e.beam) break; // a Gecko's beam (#349): beamFx draws its spot and sparks
           const big = e.splash ? null : bigShells.get(e.shell);
           if (big === 'howitzer') { emitBlast(fx, 'howitzer', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, blastScale(e.blast ?? splashOf.get(e.shell))); break; } // its column of earth, on a unit too (as the Beetle's)
           if (big === 'breaker' && isBuildingId(e.id)) { emitBlast(fx, 'breach', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, BREACH_SCALE); break; } // dust and chunks out of the wall
@@ -561,7 +587,7 @@ export function createCombatView(stage, level, opts = {}) {
    * `dt` seconds (default: the wall time since the last call). Pass no shells once the match
    * has a result (its frozen shells are never drawn).
    */
-  function update(shells, now, dt, camera = null, units = null) {
+  function update(shells, now, dt, camera = null, units = null, beams = null) {
     if (dt === undefined) {
       const t = performance.now() / 1000;
       dt = wallLast ? t - wallLast : 0;
@@ -580,12 +606,13 @@ export function createCombatView(stage, level, opts = {}) {
     tMaterial.uniforms.uPxRatio.value = pxRatio;
     lastNow = now;
     wreckage.update(dt);
-    drawShells(shells, now, camera);
+    drawShells(shells, now, camera, beams);
     rocketTrail(shells, now, dt, camera);
 
     if (dt > 0) {
       markLanes();
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
+      if (beams) beamFx(beams, dt);
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();

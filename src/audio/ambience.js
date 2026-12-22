@@ -71,9 +71,10 @@ export function ambienceLevels(share, groundY, viewWidth, out) {
 export const ENGINE_SLOTS = 4;
 export const ENGINE_TOP = { light: 9, heavy: 6, buggy: 12, mortar: 7, lynx: 8, artillery: 6.5, howitzer: 5.2, breaker: 4.5, airdefence: 7.5, atgm: 8,
   uav: 7.5, // the Kestrel (#263), a truck as the Mantis
+  laser: 8, // the Gecko (#349)
 }; // m/s: the engine at its highest pitch (tests/kinds.test.js: one entry per kind; about 7 x the kind's speedFactor)
 const IDLE_TO_DRIVE = 1.5; // m/s over which the idle loop gives way to the driving loop
-const ENGINE_PITCH = { buggy: 1.25, breaker: 0.85 }; // the Hare reuses the light engine loops, a higher version of them; the Rhino the heavy ones, lower (#180: a low engine)
+const ENGINE_PITCH = { buggy: 1.25, breaker: 0.85, laser: 1.15 }; // the Hare reuses the light engine loops, a higher version of them; the Rhino the heavy ones, lower (#180: a low engine)
 const IDLE_RATE = [0.95, 1.05], DRIVE_RATE = [0.8, 1.3]; // playback rate at standstill and at ENGINE_TOP
 const REV = 0.06; // playback rate added while accelerating at the kind's RULES[kind].accel (and taken off while braking): the engine revs and settles
 const CUTOFF = [9000, 2200]; // Hz at dry and at full mud ("tracks on mud sound duller")

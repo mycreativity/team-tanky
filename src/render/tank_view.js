@@ -157,6 +157,7 @@ export const STICKERS_AT = {
   airdefence: [['hull', [3.82, 1.62, 1.40], [0, 0, 1], 0.84], ['hull', [5.41, 2.11, -0.48], slope(20), 0.87]],
   atgm: [['hull', [-0.90, 0.82, 1.35], [0, 0, 1], 0.6], ['hull', [-2.54, 0.85, 0], [-1, 0, 0], 0.54]],
   uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
+  laser: [['hull', [-0.30, 0.73, 1.105], [0, 0, 1], 0.3], ['hull', [1.35, 0.789, -0.10], slope(69.3), 0.55]],
 };
 const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)
 /** The box uniforms of `kind` (#316): centre and side, normal and node (1 the turret), STICKER_BOXES each; an empty box has side 0. */
@@ -195,7 +196,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
@@ -205,6 +206,7 @@ export function tankModelNames(lod3 = LOD3) {
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `units/<id>/<id>_lod1_mask` for the kinds with one. */
 const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
+  'laser', // the Gecko (#349)
 ];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
@@ -415,7 +417,7 @@ uniform vec2 uMud;  // band height (m), darkness at the ground (a single mesh; a
 #ifdef USE_INSTANCING
 attribute vec4 aTankBake;  // ground y under the tank, sun-clear height (m), bake sun, bake sky
 attribute vec4 aTankLook;  // mud darkness, char, fade, memory
-attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), unused
+attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), heat of the wings (0..1, a Gecko's: _part 8)
 #else
 uniform vec4 uBake; // ground y under the tank, sun-clear height (m), bake sun, bake sky
 uniform float uChar, uFade, uMemory, uNumber;
@@ -428,7 +430,7 @@ varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
 varying vec3 vTankPaint; // painted, fittings, flag (0 or 1 each; tanks.py _PART)
-varying float vTankMarked; // 1 on marked metal (_part 7, the buildings): the mask's G and B on its own colour
+varying float vTankMarked; // 1 on marked metal (_part 7, the buildings): the mask's G and B on its own colour; below 0 minus the heat of the Gecko's wings (_part 8)
 varying vec2 vTankUv; // into the mask (TEXCOORD_0; (0, 0) on a model without one, unused there)
 varying vec2 vTankPlate; // the plates (TEXCOORD_1, three's uv1: u 0..2 a number's two digit slots, u 4..5 a logo plate, v 0..1 up; (-1, -1) elsewhere and without one)
 `;
@@ -459,6 +461,9 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankTop = part == 2.0 ? 1.0 : part == 3.0 ? 2.0 : 0.0; // 2 the gun: a turret box of the large sticker is the turret's own (#316)
     vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
     vTankMarked = part == 7.0 ? 1.0 : 0.0;
+    #ifdef USE_INSTANCING
+      if (part == 8.0) vTankMarked = -aTankPlate.w; // the Gecko's cooling wings (#349): minus their heat
+    #endif
     vTankUv = uv;
     #ifdef USE_UV1
       vTankPlate = uv1;
@@ -761,6 +766,10 @@ const TANK_LIGHT = /* glsl */ `
   skyTerm = mix(vec3(dot(skyTerm, vec3(0.2126, 0.7152, 0.0722))), skyTerm, uFamily.y) * uFamily.z;
   reflectedLight.directDiffuse = diffuseColor.rgb * sunTerm;
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
+  if (vTankMarked < 0.0) { // the Gecko's hot wings (#349): dark, dull red, bright orange
+    float heat = -vTankMarked * (1.0 - tankChar) * (1.0 - tankMemory);
+    totalEmissiveRadiance += mix(vec3(0.30, 0.012, 0.004), vec3(1.0, 0.26, 0.03), smoothstep(0.35, 1.0, heat)) * smoothstep(0.03, 0.55, heat);
+  }
 `;
 
 // The side's logo (uEmblem, uLogo, uKeyline, and uFlag: the pennant and the base's flag in the logo colour): one uniform
@@ -1580,7 +1589,7 @@ export function createTankView(stage, level, models, opts = {}) {
       a.aTankBake.array.set(t.bakeV, i * 4);
       const look = a.aTankLook.array, plate = a.aTankPlate.array, o = i * 4;
       look[o] = t.mud; look[o + 1] = t.char; look[o + 2] = t.fade; look[o + 3] = t.memory;
-      plate[o] = t.number; plate[o + 1] = t.logoOn; plate[o + 2] = t.sootN ? t.sootRow : -1; plate[o + 3] = 0; // no soot yet: the shader skips the lookups
+      plate[o] = t.number; plate[o + 1] = t.logoOn; plate[o + 2] = t.sootN ? t.sootRow : -1; plate[o + 3] = t.heat; // no soot yet: the shader skips the lookups
       if (occ && pool.outline) {
         const op = pool.outline, j = pack.put(op, op.cap);
         if (j < 0) continue;
@@ -1685,7 +1694,7 @@ export function createTankView(stage, level, models, opts = {}) {
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
-      bakeV: [0, 0, 1, 1], mud: 0, char: 0, fade: 1, memory: 0,
+      bakeV: [0, 0, 1, 1], mud: 0, char: 0, fade: 1, memory: 0, heat: 0,
       number: kit.mask && digits ? plateNumber(unit) : -1,
       logoOn: 1,
       sootRow: sootRow(),
@@ -1761,6 +1770,8 @@ export function createTankView(stage, level, models, opts = {}) {
       t.mud = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.fade = fadeOf ? fadeOf(u.id) : 1;
       t.memory = u.memory ? 1 : 0;
+      t.heat = u.heat ?? 0; // a Gecko's (#349)
+      if (t.heat > 0) working = true;
       t.sky = b.sky;
     }
     if (tanks.size !== seen.size) for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
@@ -1841,7 +1852,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const now = performance.now() / 1000;
     for (let k = 0; k < events.length; k++) {
       const e = events[k];
-      if (e.type === 'hit' && e.damage > 0 && e.id > 0) scorch(e.id, e.x, e.y, e.z, e.dx, e.dz);
+      if (e.type === 'hit' && !e.beam && e.damage > 0 && e.id > 0) scorch(e.id, e.x, e.y, e.z, e.dx, e.dz);
       else if (e.type === 'shot') {
         const t = tanks.get(e.id);
         if (e.aa) { if (t) { t.aaShotAt = now; recoilUntil = Math.max(recoilUntil, t.aaShotAt + AA_KICK_TIME); } } // a Mantis launch (#246): the launcher kicks (airdefence_pose.js KICK)

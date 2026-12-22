@@ -33,7 +33,7 @@ const ADMIN = 'a'.repeat(40);
 
 test('the defaults: the ladder of the wiki, the Bison for parts, the Scorpion at Commander, rates from the measurement', async () => {
   assert.deepEqual(PROGRESS.ranks.map((r) => r.points), [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000]);
-  assert.deepEqual(PROGRESS.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light']);
+  assert.deepEqual(PROGRESS.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light', 'laser']);
   assert.deepEqual(PROGRESS.ranks[4].units, ['artillery', 'breaker']);
   assert.deepEqual(PROGRESS.prices, { heavy: 1000, howitzer: 600, airdefence: 1000, atgm: 600, uav: 600 }); // the Viper (#262): the Heron's price // the Kestrel (#263)
   assert.deepEqual(PROGRESS.rewards, { win: 20, draw: 10, rpPer: 900, partsPer: 30 });

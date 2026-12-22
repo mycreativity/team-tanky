@@ -162,7 +162,7 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, dodgeOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
-import { KINDS, armourOf, isAmbush, hasArcRamp, hasDrones, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
+import { KINDS, armourOf, isAmbush, hasArcRamp, hasDrones, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
@@ -170,6 +170,7 @@ import { hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
+import { BEAM_SLACK, beamBusy, landBeams, stepBeam } from './laser.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
@@ -452,7 +453,7 @@ const GRID_SLACK = 1; // metres added to a grid query's radius (rounding)
 export function stepCombat(match) {
   const { level, events } = match;
   const now = match.time + SIM_DT;
-  const dead = [];
+  const dead = [], beams = []; // beams: the damage of the Geckos' beams due in this step (issue #349, laser.js)
 
   // The Mantises fire at the rockets and shells over their circles (issue #246, airdefence.js), before any shell lands.
   stepAirDefences(match);
@@ -552,13 +553,15 @@ export function stepCombat(match) {
       }
       if (pick) { t.pick = { id: pick.id, time: -Infinity }; t.home ??= { x: t.x, z: t.z }; }
     }
-    if (t.burst && aim?.id !== t.burst.target) { // a burst keeps its own target while that stays valid (alive, in range and sight); a nearer pick does not cut it
-      const j = index.get(t.burst.target), b = j !== undefined ? live[j] : isFixed(t.burst.target) ? targetOf(match, t.burst.target) : null;
+    const held = t.burst ?? (t.beam && !(aim && aim.id === t.target) ? t.beam : null); // a beam too (issue #349), but an order in reach takes it over
+    if (held && aim?.id !== held.target) { // a burst keeps its own target while that stays valid (alive, in range and sight); a nearer pick does not cut it
+      const j = index.get(held.target), b = j !== undefined ? live[j] : isFixed(held.target) ? targetOf(match, held.target) : null;
       const d = b ? gap(b, t) : Infinity;
-      if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && looks(match, t, b)) aim = b;
+      if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
     }
     const at = ambush && t.deploy !== 2 ? null : aim ?? ordered; // a Viper's launcher turns only set up; folded it points ahead
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
+    if (isBeam(t.kind)) { stepBeam(match, t, aim && left <= (t.beam?.target === aim.id ? BEAM_SLACK : AIM_TOLERANCE) ? aim : null, beams); continue; }
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t))) {
       const shell = fireShell(match, t, aim);
@@ -566,6 +569,7 @@ export function stepCombat(match) {
     }
   }
 
+  landBeams(match, beams, dead);
   stepDefences(match);
 
   // The destroyed explode (see the header): no wreck, a scorch mark. Each event carries the unit's own stealth at its death, not enumerable (never sent, as a
@@ -875,7 +879,7 @@ export function matchBusy(match) {
   if (match.shells.length || dronesBusy(match) || buildBusy(match) || treesFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's

@@ -18,7 +18,7 @@
 //              ARTY_AFTER fighting units and its price to spare (it never saves for it). No scout (Hare) unless the loadout has nothing else:
 //              on valley_02 a scout bought at about 1:00 tipped bot duels to the north base (57 to 61 % over 500 to 1000 duels; 49 to 51 % without).
 //   5. scout   a scout waits at home: it goes on its tour.
-// The Heron, the Rhino, the Viper, the Kestrel and the Mantis keep their own buy rules in bot.js and its helpers (they answer what the enemy
+// The Heron, the Rhino, the Viper, the Gecko, the Kestrel and the Mantis keep their own buy rules in bot.js and its helpers (they answer what the enemy
 // shows); a loadout with nothing else to fight with buys them by the mix as well (FALLBACK_WEIGHT).
 // Difficulty (RULES.bot[difficulty]): `think` and `macro` seconds between two thinks and two macro ticks (its reaction), `groupFirst`, `groupLast` the attack
 // group size, `firstStrike` the match second of its first attack at the earliest, `sloppy` the share of focus fire on another enemy in range than the weakest, `notice` the chance per think of pulling a badly
@@ -34,7 +34,7 @@ export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at mos
 export const GROUP_AT = [120, 330]; // seconds into the match over which the attack group grows from groupFirst to groupLast
 export const ARTY_AFTER = 5; // fighting units before the Scorpion
 /** The weight of each unit kind in the buying mix: the share of the army it should be (0: only its own rule buys it). */
-export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, buggy: 0, artillery: 0 };
+export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, laser: 0, buggy: 0, artillery: 0 };
 const FALLBACK_WEIGHT = 1; // the weight of a kind with weight 0 when the loadout has no kind with a weight above 0
 /** The match time of the last hit on its HQ or wheeled extension. */
 export const lastHit = (f) => Math.max(f.hqHurtAt, f.wsHurtAt);

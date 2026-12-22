@@ -1,0 +1,16 @@
+# The Gecko's hull (id laser, #349; wiki Spec-2026-12-22-gecko-design), far: the node hull, in the vehicle's frame (Z up, metres, the ground at
+# z = 0, the turret ring on the origin, the front +X, +Y left), 3.9 m long, 2.2 m wide, its deck 0.94 m high. Unmanned: a sensor block, no hatch. The
+# tracks, wheels and suspension are the Lynx's at 82 % (added by tools/blender/kit/laser.py).
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def on_nose(m, x, y) = m | rot(0, 20.7, 0) | move(x, y, 0.94 - (x - 0.95) * 0.3778)
+_full = [(-1.74, 0.42), (-1.84, 0.86), (-1.74, 0.94), (0.95, 0.94), (1.85, 0.6), (1.62, 0.36), (-1.6, 0.34)]
+p0_body = slab_y(_full, -0.7, 0.7) | mat("p0_army", color=(0.27, 0.33, 0.23))
+# the shelves over the tracks and the short skirts
+p0_guards = [slab_y([(-1.86, 0.84), (-1.8, 0.9), (1.3, 0.9), (1.84, 0.7), (1.82, 0.66), (1.28, 0.84)], s * 0.89 - 0.21, s * 0.89 + 0.21) for s in [1, -1]] | mat("p0_deck", color=(0.30, 0.35, 0.25))
+p0_skirts = [slab_y([(-1.72, 0.56), (-1.8, 0.88), (1.26, 0.88), (1.6, 0.74), (1.42, 0.56)], s * 1.085 - 0.02, s * 1.085 + 0.02) for s in [1, -1]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+# the front deck: an engine lid, the sensor block, lamps, tow eyes
+p0_sensor = on_nose(box(0.3, 0.26, 0.14), 1.32, -0.42) | mat("p0_army2", color=(0.33, 0.36, 0.27))
+# the rear deck: the generator's grille with slats, two exhausts, tail lamps
+p5_grille = box(0.62, 1.0, 0.04, at=(-1.34, 0, 0.95)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# stowage on the shelves, behind the wings' reach
+p4_boxes = [box(0.5, 0.26, 0.16, at=(0.92, s * 0.88, 0.96)) for s in [1, -1]] | mat("p4_fit", color=(0.35, 0.33, 0.24))

@@ -142,6 +142,11 @@ export const RULES = {
   // after each shot. By itself it fires only at heavy, then medium armour; light units and buildings only on an order. Its missile flies a low
   // `arc` (a Mantis can stop it). muzzleForward 2.2 and muzzleHeight 3.5: the missile end of the raised box (atgm_pose.js, #326).
   atgm: { hp: 60, speedFactor: 1.1, range: 70, minRange: 15, damage: 100, reload: 10, shellSpeed: 45, arc: 0.08, dodge: 0.7, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.35, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 2.2, muzzlePivot: -1.6, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  // The Gecko (issue #349; src/sim/laser.js; wiki Spec-2026-12-22-gecko-design): a small tracked laser vehicle. No shells: its beam does `beamStart` damage a second
+  // at first and `damage` a second after `rampTime` s on the same target, landing every `tick` s (`laser` row of the damage table); it never misses, trees and speed
+  // do not count, and it fires while it drives. After `heatTime` s of fire it is overheated and cools for `reload` s before it fires again.
+  // Medium armour: against AP's 0.4 on light armour it would beat Jackals at equal money. Not used by a beam: shellSpeed, crater, the splash, accuracy, moveFire and salvo numbers.
+  laser: { hp: 60, speedFactor: 1.1, range: 30, damage: 16, beamStart: 4, rampTime: 4, tick: 0.25, heatTime: 8, reload: 4, shellSpeed: 100, bodyRadius: 2.1, turretRate: 3, muzzleForward: 0.93, muzzleHeight: 1.36, crater: 0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 1, accuracyFalloff: 0, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 1, stealth: 1 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -169,6 +174,7 @@ export const RULES = {
     // #345 (wiki Research-2026-12-12-unit-balance, "Round 2 (#345)"): the Heron's shell (was `he`): HE on buildings, but a light unit and heavy
     // armour take less, so at equal money it wins at most half of its fights against any kind (its spec) and no longer beats Beetles 93-100 %.
     howitzer: { light: 0.5, medium: 1, heavy: 1.0, building: 1.5 },
+    laser: { light: 1, medium: 0.5, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },
@@ -236,11 +242,13 @@ export const RULES = {
   cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 250000, dragonfly: 300000,
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
+    laser: 60000, // the Gecko (#349)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 15, // live tanks plus queued units a side may have at most
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 5, heavy: 9, buggy: 3, mortar: 4, lynx: 5, artillery: 12, howitzer: 8, breaker: 13, airdefence: 9, dragonfly: 9, atgm: 5, // issue #297: 0.6 times the old times, whole seconds
     uav: 8, // the Kestrel (#263)
+    laser: 3, // the Gecko (#349)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   doorTime: 1, // seconds the garage door takes to open, and to close
@@ -249,6 +257,7 @@ export const RULES = {
   vision: { light: 70, heavy: 55, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 45, breaker: 45, airdefence: 40, hq: 80, extWheeled: 40, extTracked: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40,
     atgm: 50, // the Viper (#262)
     uav: 40, // the Kestrel (#263)
+    laser: 50, // the Gecko (#349)
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
