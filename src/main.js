@@ -164,11 +164,11 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
-import { installHelp } from './ui/help.js';
+import { installHelp, droneRefusal } from './ui/help.js';
 import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
-import { createDroneButton, pickDroneTap } from './ui/drone_button.js';
+import { createStrikeButtons, createDroneTally, droneStrike } from './ui/strike_buttons.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createPowerHud } from './ui/mule_hud.js';
 import { createOpening, createPowerSampler } from './ui/mule_ui.js';
@@ -993,8 +993,12 @@ async function main() {
       play.powerHud = createPowerHud(controls.element); // the power readout (issue #294: power is a sum per side)
       play.env = placeEnv;
     }
-    // The [Drone] button (issue #263, ui/drone_button.js): while an own Kestrel has a drone ready; the play's tap asks it first.
-    if (play.drone) play.droneButton = createDroneButton(controls.element, { onArm() { audio.unlock(); cues.fire('button'); requestRender(); } });
+    // The strike buttons at the right edge (ui/strike_buttons.js, issue #378): [Drone] while the side has a Kestrel; the play's tap asks them first.
+    if (play.drone) play.strikes = createStrikeButtons(controls.element, {
+      buttons: [droneStrike((o) => play.drone(o))],
+      onArm() { audio.unlock(); cues.fire('button'); requestRender(); },
+      onRefused() { audio.unlock(); cues.fire('refused'); requestRender(); },
+    });
     // The options bar (ui/options_bar.js): the selected units' and building's options, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {
@@ -1387,6 +1391,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
+  const droneTally = createDroneTally(); // the [Drone] button's state (#378), reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
@@ -1562,7 +1567,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
-      if (play.droneButton) { let ready = 0; if (!match.result) for (const t of match.tanks) if (t.side === side && t.kind === 'uav') ready += readyOf(match, t); play.droneButton.update(ready); }
+      if (play.strikes) {
+        if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
+        if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
+      }
       drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
@@ -1659,12 +1667,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, lengthOf(u.id) / 2) : null);
       }
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      if (this.droneButton?.armed && !match.result) { // [Drone], then a tap: a strike on an enemy, else a watch at the ground (issue #263)
-        const pick = pickDroneTap(x, y, units, side, (u) => screen.get(u.id), ground);
-        this.droneButton.disarm();
-        if (pick) this.drone(pick);
-        return;
-      }
+      if (!match.result && this.strikes?.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), ground })) return; // an armed strike button's tap (#378)
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
@@ -1710,6 +1713,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (o.target == null && Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: result.ok });
       else if (o.target != null) { if (result.ok) tanks.showTarget(o.target); }
       if (result.ok) wake();
+      else this.strikes?.say('drone', droneRefusal(result.reason)); // beside the button (#378)
       return result;
     },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
