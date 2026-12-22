@@ -3,6 +3,7 @@
 import { formatMoney } from '../ui/money_format.js';
 import { insights } from './insights.js';
 import { structureName } from '../ui/names.js';
+import { renderSpeeds, SPEED_CSS } from './speed_table.js';
 
 export const DASH_CSS = `
 .adm .dash{max-width:1100px}
@@ -20,7 +21,7 @@ export const DASH_CSS = `
 .adm .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 32px}
 .adm.dash-view .rules-only,.adm.dash-view #status,.adm.dash-view .side,.adm.dash-view .hist,.adm.dash-view #fields,.adm.dash-view .snd-only,.adm.dash-view #sounds{display:none}
 .adm.dash-view{grid-template-columns:0 minmax(0,1fr) 0}
-`;
+${SPEED_CSS}`;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pct = (n, of) => (of ? `${Math.round((100 * n) / of)}%` : '-');
@@ -53,7 +54,7 @@ export function renderInsights(r) {
 export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...a) => fetch(...a), ask = (t) => window.prompt(t) }) {
   pane.innerHTML = `<div class="dash"><div class="dash-bar"><select id="dmode" aria-label="Mode"><option value="">All modes</option><option>online</option><option>computer</option><option>auto-bot</option></select>
     <select id="dlvl" aria-label="Level"><option value="">All levels</option></select>
-    <button id="dref">Refresh</button></div><div id="dbody" role="status"></div></div>`;
+    <button id="dref">Refresh</button></div><div id="dbody" role="status"></div><section id="dspeed"></section></div>`;
   const $ = (id) => pane.querySelector(`#${id}`);
   let games = null, seq = 0; // seq: only the newest refresh may draw
   const draw = () => {
@@ -63,6 +64,7 @@ export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...
   const say = (n, t, withToken = false) => {
     if (n !== seq) return;
     games = null;
+    $('dspeed').innerHTML = '';
     $('dbody').innerHTML = `<p class="dash-msg">${esc(t)}</p>${withToken ? '<p><button id="dtok">Enter admin token</button></p>' : ''}`;
     if (withToken) $('dtok').onclick = () => { const v = (ask('Admin token (kept in this browser)') ?? '').trim(); if (v) { try { storage.setItem(tokenKey, v); } catch { /* ignore */ } refresh(); } };
   };
@@ -82,7 +84,17 @@ export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...
       $('dlvl').innerHTML = '<option value="">All levels</option>' + [...new Set(games.map((g) => g.level).filter(Boolean))].sort().map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
       $('dlvl').value = games.some((g) => g.level === keep) ? keep : '';
       draw();
+      await speeds(n, token);
     } catch { say(n, 'The server did not answer.'); }
+  }
+  // #384: its own request, after the games: when it fails the rest of the Dashboard stands. The mode and level filters are not for it.
+  async function speeds(n, token) {
+    let html = '<p class="dash-msg">The speed records could not be read.</p>';
+    try {
+      const r = await fetchFn('/admin/api/speeds', { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) html = renderSpeeds((await r.json()).speeds ?? []);
+    } catch { /* said above */ }
+    if (n === seq) $('dspeed').innerHTML = `<h2>Speed (the latest battles)</h2>${html}`;
   }
   $('dref').onclick = refresh;
   $('dmode').onchange = $('dlvl').onchange = draw;
