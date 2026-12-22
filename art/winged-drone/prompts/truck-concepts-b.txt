@@ -1,0 +1,19 @@
+A 16:9 concept sheet for a game artist: six clearly different design proposals for one military truck that carries and launches a single large winged drone, in a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+
+The vehicle's role, the same in all six proposals: a wheeled truck that drives up behind the front, stops, and launches its one big drone, which flies at a target and is used only once. The truck has no gun and no other missiles. The drone is an unmanned aircraft with fixed wings, a thick heavy nose, no cockpit and no windows, about two thirds as long as the truck. Every proposal shows exactly one drone, on the truck and ready for launch, so the wings give the truck a bold silhouette that is readable from far above. Paint: dark olive green and earth brown woodland camouflage with black-green shadows on the truck, a slightly paler grey-green drone, bare worn steel on the launch gear, dusty tyres, and plain blank unmarked panels.
+
+Every cell shows one whole truck from the same camera: a three-quarter view from the front left, looking down at about 35 degrees, centred, at the same scale, with its soft shadow on the ground. The truck stands with all its wheels on the ground. Both wing tips of the drone fit inside the cell.
+
+The cells, in reading order:
+1. A six-wheeled truck with a long steel launch rail tilted up steeply over the cab, and a broad delta-wing drone sitting on the rail, its nose pointing up and forward.
+2. A low, flat eight-wheeled carrier with a small cab at the front, and a wide delta-wing drone lying level on the deck, its wings sticking out far past both sides of the truck.
+3. A six-wheeled truck with a large armoured box on its back whose roof has opened in two halves, the drone rising out of it on a scissor lift.
+4. A compact four-wheeled truck with a short catapult frame, and a stubby barrel-shaped drone with short wings and one jet pipe on top of its tail.
+5. A six-wheeled truck with a drone whose long straight wings are folded back along its body, held upright at the rear of the truck in a steel cradle, its nose pointing at the sky.
+6. A small armoured tractor truck pulling a two-wheeled trailer, with the launch rail and a twin-tailed drone on the trailer.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no people, no watermark, no interface, no border.
