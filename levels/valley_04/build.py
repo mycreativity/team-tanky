@@ -9,19 +9,20 @@ the crossings, the sheltered ground, the places for a Kestrel and a Viper, the l
 
     South, green     one strong point: in the west a spur of the valley's wall runs out into the field and breaks up into boulders, with a hollow
                      in its lee. The east is open grass with one clump of pines: nothing to hide behind, but a short, straight road to the ford
-    North, desert    spread out, from place to place: a long low dune in the west that vehicles can drive over, a rock by the river, and a ruined
-                     farm in the east. The west track lies half under the dune's sand, the east road goes the long way round the farm
+    North, desert    spread out, from place to place: a crescent dune in the west that vehicles can drive over, a rock by the river, and in the
+                     east a ruined farm behind what is left of its earth wall. The west road runs under the dune's sand and comes out on its
+                     other side, the east road goes the long way round the farm
     Speed            goes by the kind of ground, the same on both banks: roads 9 m/s, the bed's loose silt 6, all other ground 7, whatever it looks
                      like (dress(); navgrid.js: path 9, earth 8, grass 7, sand 5 m/s)
 
 What it draws is kept within valley_03's budget (fast on phones first): few kinds of props, the ones that block each with a middle and a far model,
 a handful of loose ones in the village, no texture or shader step of its own, and no edge of rock that needs a finer ground mesh on a phone
-(src/render/rim_strips.js featurePatches): the spur's edges lie on the coarse mesh's lines, about every 4 m.
+(src/render/rim_strips.js featurePatches): its sides fall less than a metre for each metre.
 
 Build: python3 tools/blender/build_level.py -- valley_04 (or through Blender, see build_level.py).
 base_sites.json is set by hand (the HQ spots, the same as level.json's bases); there is no scrap.json.
 
-Where things are (x, z): the HQs at (105, 201) and (105, 51); the crossings at (63, 119), (118, 129) and (150, 118); everything else in the tables.
+Where things are (x, z): the HQs at (105, 201) and (105, 51); the crossings at (66, 118), (119, 129) and (147, 118); everything else in the tables.
 """
 
 import math
@@ -30,7 +31,7 @@ import numpy as np
 
 from kit import landforms as lf
 from level_lib import HEIGHT_CELL, smoothstep
-from island_lib import land_mask, signed_distance, wander
+from island_lib import land_mask, wander
 
 SIZE = (210, 252)  # even, and x 105 odd: see valley_02
 ORIGIN = (0, 0)
@@ -42,13 +43,13 @@ OPENING_VIEW = (105.0, 126.0, 200.0)
 PLAIN = 3.1  # metres above the water level
 HQ_SOUTH, HQ_NORTH = (105.0, 201.0), (105.0, 51.0)  # side 0 (bay), side 1 (massif)
 PAD = (30.0, 22.0, 12.0)  # half width (x), half depth (z) of the flat pad round each HQ, metres over which it blends out
-YARD = (22.0, 15.0)  # half axes of the packed ground round an HQ
+YARDS = {HQ_SOUTH: (-4.0, 2.0, 20.0, 15.0), HQ_NORTH: (6.0, -3.0, 22.0, 13.0)}  # the packed ground round each HQ: its middle beside the HQ's (x, z), its half axes
 
 # -- the rim: the valley's wall ---------------------------------------------------------------------------------
 WALL = [  # its foot, the field on the left: down the west side, along the south, up the east side, back along the north
     (5.0, 28.0), (7.5, 48.0), (12.0, 66.0), (10.5, 82.0), (5.5, 96.0), (4.8, 112.0), (8.0, 124.0), (11.0, 138.0), (12.0, 152.0), (8.0, 166.0), (5.0, 184.0), (4.8, 206.0), (7.0, 226.0), (15.0, 240.0),
     (30.0, 246.5), (55.0, 247.3), (85.0, 247.2), (120.0, 247.3), (150.0, 244.0), (172.0, 240.5), (190.0, 236.0), (200.0, 224.0),
-    (204.5, 206.0), (203.0, 186.0), (197.5, 168.0), (198.5, 152.0), (204.0, 138.0), (205.2, 122.0), (205.2, 104.0), (202.0, 88.0), (198.0, 72.0), (201.0, 54.0), (204.5, 38.0), (200.0, 20.0),
+    (204.0, 208.0), (200.0, 195.0), (194.0, 183.0), (193.0, 172.0), (198.0, 160.5), (203.5, 148.0), (205.2, 132.0), (205.2, 118.0), (205.2, 104.0), (202.0, 88.0), (198.0, 72.0), (201.0, 54.0), (204.5, 38.0), (200.0, 20.0),
     (186.0, 8.0), (164.0, 5.5), (142.0, 9.5), (120.0, 6.0), (92.0, 4.7), (66.0, 8.0), (44.0, 12.5), (26.0, 10.0), (11.0, 16.0),
 ]
 RIM_WIDTH = 4.2  # metres from the foot to the level's edge, nowhere less
@@ -57,7 +58,6 @@ RIM_LEAST = 5.8  # metres of rise, nowhere less but at the river's ends
 RIM_FLAT = (12, 10)  # metres along the edge over which the top takes the highest foot, and over which that is smoothed
 RIM_FOOT = 5.5  # metres: the highest foot that counts, so that the spur does not lift the wall it comes out of
 RIM_APRON = 1.2  # metres the field rises to the foot, over its last 13 m
-RIM_SECOND = (0.0, 4.0, 6.5)  # a second step in the wall where it stands far enough in: metres it rises, between these distances from the foot
 NOTCH = (2.0, 8.0)  # the wall over the river's two ends: metres it is lower, half the width of that
 
 # -- the riverbed ----------------------------------------------------------------------------------------------
@@ -78,18 +78,19 @@ BAR_FACE = 0.14  # metres it falls per metre: what lies steeper to the south-wes
 
 # -- the south bank's strong point: a spur of the wall, a hollow in its lee, boulders before its tip ---------------
 SPUR = [  # blocks of rock from the wall to the tip: the corners of the top, its height, metres it falls per metre to the east and to the south
-    ([(2.0, 124.0), (13.0, 126.0), (18.0, 131.0), (19.0, 137.0), (13.0, 143.0), (2.0, 147.0)], 8.4, 0.06, 0.10),
-    ([(17.0, 131.0), (28.0, 132.0), (29.5, 135.5), (27.5, 139.5), (17.0, 140.0)], 6.8, 0.02, 0.12),
-    ([(27.5, 131.5), (36.0, 132.0), (39.5, 135.5), (36.5, 139.5), (27.5, 140.0)], 7.4, 0.08, 0.15),
-    ([(38.0, 134.5), (44.0, 136.0), (46.0, 138.5), (43.0, 140.5), (37.5, 140.0)], 6.0, 0.08, 0.08),
+    ([(2.0, 124.0), (13.0, 126.0), (18.0, 131.0), (19.0, 137.0), (13.0, 143.0), (2.0, 147.0)], 8.6, 0.06, 0.10),
+    ([(17.0, 131.0), (28.0, 132.4), (29.5, 135.5), (27.5, 139.5), (17.0, 140.0)], 6.0, 0.02, 0.10),
+    ([(27.5, 132.3), (37.0, 132.6), (40.5, 135.5), (37.5, 139.5), (27.5, 140.0)], 7.8, 0.08, 0.15),
+    ([(38.0, 134.5), (44.0, 136.0), (46.0, 138.5), (43.0, 140.5), (37.5, 140.0)], 5.9, 0.08, 0.08),
     ([(45.0, 137.5), (48.0, 139.5), (47.0, 141.5), (44.5, 141.5)], 4.6, 0.10, 0.05),
 ]
 SPUR_FACE = (0.92, 0.5)  # metres its sides fall per metre: rock stops every unit anyway, and steeper sides need a finer ground mesh on a phone; to the south, away from the sun, less
 SPUR_RAGGED = (1.2, 7.0)  # metres its edges wander, and over how many metres
+SPUR_LAYER = (1.0, 0.09, 0.05)  # the rock lies in layers: metres thick, metres they fall per metre to the south and to the east
 CRAG_ROCK = 134  # of 255: the least rock in the spur, under grass and in the cracks (over 127 stops every unit)
 HOLLOW = [(19.0, 150.5, 2.0), (28.0, 151.5, 4.6), (38.0, 151.5, 6.0), (48.0, 152.5, 5.0)]  # its middle line with half its width
 HOLLOW_FLOOR, HOLLOW_BANK = 2.1, 0.22  # metres above the water level; metres its sides rise per metre
-SCREE = 1.5  # metres: how wide the strip of pale stones lies at the spur's foot, on the hollow's side
+SCREE = 2.2  # metres: how wide the strip of fallen stones lies at the spur's foot, on the hollow's side
 TRACKS = [  # where vehicles come in: from the cart track, and through the gap between the tip and the boulders
     [(50.0, 154.0), (42.0, 152.0), (32.0, 151.0)], [(58.5, 130.0), (54.5, 137.0), (53.5, 144.0), (49.0, 150.0)],
 ]
@@ -100,44 +101,49 @@ DUNE_FACE = (0.17, 0.5)  # metres it falls per metre: to the river, long and low
 FARM_BANKS = [[(151.0, 102.6, 2.0), (148.5, 99.6, 2.2), (146.8, 95.0, 2.3), (146.6, 90.5, 1.5), (147.5, 87.0, 0.1)], [(159.0, 103.1, 2.0), (164.0, 102.6, 2.0)],
               [(171.5, 101.0, 2.0), (175.0, 98.0, 1.7), (176.6, 94.0, 0.8), (176.8, 91.0, 0.1)]]  # what is left of the farm's earth wall, as DUNE
 FARM_BANK_FACE = 0.48
+FARM_WALL = 1.3  # metres: what stands higher of it is still wall, stone that stops every unit; below that sand has blown against it
 
 # -- roads --------------------------------------------------------------------------------------------------------
 ROADS = [  # width and points
-    (4.2, [(105.0, 214.0), (105.0, 198.0), (105.0, 186.0), (102.0, 175.0), (97.5, 167.0), (99.5, 159.0), (108.5, 154.5), (118.5, 149.0), (122.5, 139.5), (119.5, 128.0), (115.0, 114.0), (106.0, 101.0), (100.5, 88.0), (100.5, 75.0), (104.5, 60.0), (105.0, 40.0)]),  # the main road
-    (3.4, [(103.0, 178.0), (94.5, 170.0), (85.0, 164.0), (77.0, 154.5), (72.0, 143.0), (68.5, 130.0), (65.5, 118.0), (62.0, 107.0), (61.0, 99.0)]),  # from the village to the west ford, and on till the dune
+    (4.2, [(109.0, 217.0), (106.5, 207.0), (105.0, 197.0), (104.6, 186.0), (102.0, 175.0), (97.5, 167.0), (99.5, 159.0), (108.5, 154.5), (118.5, 149.0), (122.5, 139.5), (119.5, 128.0), (115.0, 114.0), (106.0, 101.0), (100.5, 88.0), (100.5, 75.0), (103.5, 62.0), (105.0, 51.0), (102.0, 41.0), (94.5, 34.0)]),  # the main road
+    (3.4, [(103.0, 178.0), (94.5, 170.0), (85.0, 164.0), (77.0, 154.5), (72.0, 143.0), (68.5, 130.0), (65.5, 118.0), (62.5, 107.0), (62.0, 100.0), (62.6, 94.0)]),  # from the village to the west ford, and on till the dune
     (2.8, [(84.0, 163.3), (73.0, 160.0), (61.0, 157.5), (50.0, 154.0)]),  # a cart track to the spur, where the village got its stone
     (3.4, [(77.0, 72.5), (81.5, 67.5), (88.0, 62.0), (97.0, 57.5)]),  # what shows of the west road on the dune's other side
     (3.4, [(108.0, 194.0), (120.0, 183.0), (130.0, 167.0), (138.0, 147.0), (143.0, 129.5), (147.5, 117.5), (159.0, 111.5), (174.0, 107.5), (183.0, 97.0), (182.0, 81.0), (166.0, 68.5), (138.0, 62.0), (113.0, 57.0)]),  # the east road
 ]
-BURIED = [(61.0, 99.0), (77.0, 72.5)]  # ends of a road that sand has blown over
-FRAY = (1.0, 10.0)  # metres from such an end over which the road comes out of it
+BURIED = [(62.6, 94.0), (77.0, 72.5)]  # ends of a road that sand has blown over
+FRAY = (2.0, 10.0)  # metres from such an end over which the road comes out of it
 
 # -- the village: five houses on the south bank round a square off the main road, three on the north bank -------------
 HOUSES = [  # kind, x, z, degrees (0: the door to the south)
-    ("house_adobe_b", 88.0, 155.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 109.0, 144.6, 8.0), ("house_adobe_ruin", 129.0, 150.0, -60.0), ("house_adobe_b", 121.0, 166.0, 35.0),
-    ("house_adobe_a", 95.0, 112.0, 195.0), ("house_adobe_ruin", 77.0, 108.5, 160.0), ("house_adobe_b", 112.0, 82.0, 250.0),
+    ("house_adobe_b", 88.0, 155.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 109.0, 144.6, 8.0), ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 121.0, 166.0, 35.0),
+    ("house_adobe_a", 91.0, 106.0, 165.0), ("house_adobe_ruin", 76.5, 109.0, 202.0), ("house_adobe_b", 112.0, 82.0, 250.0),
     ("house_adobe_ruin", 155.5, 102.6, 8.0), ("house_adobe_ruin", 167.5, 101.4, -76.0),  # the farm
 ]
 SQUARE = (99.0, 153.5, 6.5, 4.0, 40.0)  # swept ground: x, z, half length, half depth, degrees
 YARD_AT, YARD_HALF = (0.8, 6.6), (4.8, 2.4)  # the swept ground before each door, from the house's middle, turned with it
-FOOTPATHS = [[(107.5, 152.0), (113.5, 157.0), (118.0, 159.5)], [(93.0, 104.5), (86.0, 102.0), (80.0, 102.0)]]
-BORDERS = [[(76.0, 143.5), (78.5, 151.5)], [(103.5, 168.0), (115.5, 172.5)], [(126.0, 142.5), (133.5, 140.5)]]  # of the plots: low footings of stone, straight
+FOOTPATHS = [[(107.5, 152.0), (113.5, 157.0), (118.0, 159.5)], [(91.0, 99.0), (84.0, 100.0), (78.0, 102.0)]]
+BORDERS = [[(76.0, 143.5), (78.5, 151.5)], [(103.5, 168.0), (115.5, 172.5)]]  # of the plots: low footings of stone, straight
 FIELDS = [(109.0, 174.0, 5.5, 3.6, -20.0), (59.5, 172.0, 4.0, 6.5, 50.0)]  # dry grass with straight sides, as SQUARE
 
-# -- rocks, trees and loose things: kind, x, z, rot (radians), scale -------------------------------------------------
-ROCKS = [("rock_tor_c", 63.0, 143.5, 2.05, 0.85), ("rock_tor_c", 66.0, 150.5, 0.7, 0.5), ("rock_tor_c", 34.0, 95.0, 2.2, 1.0)]
-TREES = [(175.0, 148.0, 1.0), (179.0, 144.0, 0.9), (182.0, 151.0, 1.05), (189.0, 147.0, 0.86), (184.0, 160.0, 0.95), (43.0, 181.0, 0.95),  # x, z, scale: pines on the south bank,
-         (189.0, 88.0, 1.0), (193.0, 92.0, 0.9), (191.5, 83.5, 1.02), (32.0, 46.0, 1.0), (141.5, 92.0, 0.88)]  # palms on the north bank
+# -- rocks, trees and loose things -------------------------------------------------------------------------------------
+ROCKS = [  # kind, x, z, rot (radians), scale, metres it stands in the ground
+    ("rock_tor_c", 63.0, 143.5, 2.05, 0.85, 0.2), ("rock_tor_c", 66.0, 150.5, 0.7, 0.5, 0.2),  # the boulders before the spur
+    ("rock_tor_c", 43.5, 138.4, -0.75, 0.85, 1.5),  # its bare head
+    ("rock_tor_c", 34.0, 95.0, 2.2, 1.0, 0.7),  # by the river
+]
+TREES = [(174.5, 146.5, 1.0), (179.0, 143.0, 0.9), (183.5, 150.0, 1.05), (189.5, 146.0, 0.86), (186.0, 161.0, 0.95), (31.0, 168.0, 0.95),  # x, z, scale: pines on the south bank,
+         (189.0, 88.0, 1.0), (193.0, 92.0, 0.9), (191.5, 83.5, 1.02), (32.0, 46.0, 1.0), (141.5, 92.0, 0.88)]  # palms on the north bank  # palms on the north bank
 PINE, PALM = "pine_tall_b", "palm_a"  # one kind of each: every kind more is two or more draw calls
-LOOSE = [("rubble_a", 128.0, 145.0, 0.7, 1.0), ("rubble_a", 161.2, 106.2, 2.1, 1.0), ("scrap_car", 112.5, 160.5, 1.75, 1.0),  # they block nothing, give no cover and hide nobody
+LOOSE = [("rubble_a", 126.4, 144.8, 0.7, 1.0), ("rubble_a", 161.2, 106.2, 2.1, 1.0), ("scrap_car", 112.5, 160.5, 1.75, 1.0),  # they block nothing, give no cover and hide nobody
          ("bush_b", 103.5, 143.0, 0.0, 1.05), ("bush_b", 82.5, 152.0, 2.3, 0.85)]
 ADOBE = (1.7, 1.25, 0.8)  # the rubble's stone, tinted to the walls it fell from
-STONE, OCHRE = (0.78, 0.70, 0.58), (1.15, 0.78, 0.45)  # the rocks of the south and of the desert
+STONE, OCHRE = (0.95, 0.85, 0.70), (1.15, 0.78, 0.45)  # the rocks of the south and of the desert
 
 # -- the look -----------------------------------------------------------------------------------------------------
-GROUND_COLORS = {"sand": "#dcb06a", "sand_wet": "#e6ca94", "rock": "#a8997f"}
+GROUND_COLORS = {"sand": "#dcb06a", "sand_wet": "#e6ca94", "rock": "#b09a7a"}
 GROUND_CONTRAST = {"sand_wet": 0.16, "rock": 0.7}  # sand_wet's texture is long straight strokes: only a hint of them on the silt
-RIM_SAND = 150  # of 255: the rock left in the rim on the desert's side (over 127 stops every unit)
+RIM_ROCK = (155, 130)  # of 255: the rock in the wall on the desert's side, the rest is sand; it wanders between these (over 127 stops every unit)
 SAND = 0.571  # mix(): the light at which ground of 7 m/s looks like pure sand
 DUNES = 17.0  # metres from crest to crest of the painted dunes
 WIND = (-0.62, 0.78)  # the way the wind blows over the desert: the ripples lie across it
@@ -196,7 +202,8 @@ class World:
         self.level = level
         self.X, self.Z = level.grid_xz()
         self.loop = self.outline()
-        self.s = signed_distance(level, land_mask(level, self.loop))  # metres inside the field's edge, negative on the slopes
+        self.wall = lf._LineField(self.patch(), np.vstack([self.loop, self.loop[:1]]), 60.0, blur=False)
+        self.s = np.minimum(self.wall.d, 60.0) * np.where(land_mask(level, self.loop), 1.0, -1.0)  # metres inside the field's edge, negative on the slopes
         self.across = -self.line_field([row[:2] for row in RIVER], 260.0).s  # metres south of the river's middle line, negative north of it
         self.south = self.across > 0.0
 
@@ -208,7 +215,10 @@ class World:
 
     def line_field(self, points, reach):
         """Distances to the smooth line through the points: .s metres from it, positive on the left of the walk, .t metres along it."""
-        return lf._LineField(lf._Patch(self.level, *ORIGIN, ORIGIN[0] + SIZE[0], ORIGIN[1] + SIZE[1]), lf.smooth_line(points, 1.0), reach, blur=False)
+        return lf._LineField(self.patch(), lf.smooth_line(points, 1.0), reach, blur=False)
+
+    def patch(self):
+        return lf._Patch(self.level, *ORIGIN, ORIGIN[0] + SIZE[0], ORIGIN[1] + SIZE[1])
 
     def by_river(self, column):
         """A column of RIVER over the whole grid, by x."""
@@ -287,25 +297,32 @@ class World:
         level = self.level
         hollow = self.to_band(HOLLOW) + 0.8 * self.noise("dip edge", 9.0, 2)  # metres beyond its floor
         h = -upper(-level.height, -(HOLLOW_FLOOR + HOLLOW_BANK * (np.sqrt(np.maximum(hollow, 0.0) ** 2 + 1.0) - 1.0)))
-        dune = self.crest(DUNE, DUNE_FACE[1], DUNE_FACE[0], 0.9)
+        dune = self.crest(DUNE, DUNE_FACE[1], DUNE_FACE[0], 0.4)
         self.dune = smoothstep(0.15, 0.9, dune)
         banks = np.max([self.crest(bank, FARM_BANK_FACE, FARM_BANK_FACE, 0.4) for bank in FARM_BANKS], axis=0)
         h = upper(h, level.height + np.maximum(dune, banks), 0.5)
 
-        order = np.sort(np.stack([self.block(*b) for b in SPUR]), axis=0)
-        rock = order[-1] + 0.25 * self.noise("ridge", 2.6, 2)
+        tops, inside = (np.stack(a) for a in zip(*[self.block(*b) for b in SPUR]))
+        order = np.sort(tops, axis=0)
+        rock = order[-1] + 0.2 * self.noise("ridge", 2.6, 2)
+        thick, south, east = SPUR_LAYER
+        layer = (rock + south * self.Z + east * self.X + 0.5 * self.noise("layers", 10.0, 2)) / thick
+        layer -= np.floor(layer)
+        on_top = smoothstep(0.0, 2.5, np.max(np.where(tops == order[-1], inside, -9.0), axis=0))
+        rock += thick * on_top * (smoothstep(0.0, 0.5, layer) - layer)  # a step and a ledge in each: relief for the light, too small for a phone's coarse mesh
         self.cracks = smoothstep(0.45, 0.1, order[-1] - order[-2])  # where one block meets the next
-        stands = rock - h  # metres the spur stands out of the bank
+        self.under, stands = h, rock - h  # the ground without the spur; metres the spur stands out of it
         level.raise_grid(upper(h, rock, 0.3), "set")
         ragged = stands + 0.25 * self.noise("crag edge", 2.2, 2)
-        self.crag = smoothstep(0.35, 0.7, ragged)
+        self.crag = np.maximum(smoothstep(0.35, 0.7, ragged), smoothstep(-0.12, 0.12, banks - FARM_WALL + 0.2 * self.noise("wall edge", 2.0, 2)))
         n, rag = self.noise("tracks", 6.0, 3), self.noise("tracks edge", 2.2, 2)
         self.scree = smoothstep(-SCREE - 0.3, 0.2 - SCREE, ragged + 0.8 * n) * smoothstep(3.0, 1.0, hollow) * (1.0 - self.crag)
         self.tracks = np.max([smoothstep(2.7, 1.2, self.to_line(t) + 2.6 * n + 0.8 * rag) for t in TRACKS], axis=0) * (1.0 - self.crag) * (1.0 - self.scree)
         self.edge = self.edge + (np.maximum(self.edge, 0.6 * self.bank) - self.edge) * self.crag
 
     def block(self, corners, high, east, south):
-        """The height of one block of the spur on the whole grid: a tilted top with ragged edges and steep sides; the lowest plane counts."""
+        """One block of the spur on the whole grid, a tilted top with ragged edges and steep sides (the lowest plane counts): its height, and how
+        many metres inside the top's edge."""
         far, size = SPUR_RAGGED
         X, Z = self.X + 2.0 * far * self.noise("ragged x", size, 2), self.Z + 2.0 * far * self.noise("ragged z", size, 2)
         P = np.array(corners)
@@ -315,18 +332,19 @@ class World:
             side = 1.0 if (mid[0] - a[0]) * nx + (mid[1] - a[1]) * nz < 0.0 else -1.0
             fall = SPUR_FACE[0] + (SPUR_FACE[1] - SPUR_FACE[0]) * max(side * nz, 0.0)
             out = np.maximum(out, fall * side * ((X - a[0]) * nx + (Z - a[1]) * nz))
-        return high - east * (X - mid[0]) - south * (Z - mid[1]) - np.maximum(out, 0.0)
+        return high - east * (X - mid[0]) - south * (Z - mid[1]) - np.maximum(out, 0.0), -out / SPUR_FACE[0]
 
     def crags(self):
-        """The spur's rock, all over: over half rock stops every unit. Grass grows on its flat tops, and earth lies in the cracks between the
-        blocks."""
+        """The spur's rock and the farm's wall, all over: over half rock stops every unit. Grass grows on the spur's flat tops, and earth lies in
+        the cracks between its blocks."""
         level = self.level
         g = level.ground = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
         gz, gx = np.gradient(soft(level.height, 1), HEIGHT_CELL)
-        grown = smoothstep(0.75, 0.35, np.hypot(gx, gz)) * smoothstep(-0.05, 0.15, self.noise("moss", 4.0, 2))
+        grown = smoothstep(0.8, 0.45, np.hypot(gx, gz)) * smoothstep(-0.3, -0.1, self.noise("moss", 4.0, 2))
         cracked = self.cracks * (1.0 - grown)
         stone = np.zeros_like(g)
-        stone[..., 7] = 0.86 - (0.86 - CRAG_ROCK / 255.0) * np.maximum(grown, cracked)
+        bare = np.where(self.south, 0.86, 0.56)  # sand between the stones makes sandstone of it
+        stone[..., 7] = bare - (bare - CRAG_ROCK / 255.0) * np.maximum(grown, cracked)
         stone[..., 0], stone[..., 2] = (1.0 - stone[..., 7]) * grown, (1.0 - stone[..., 7]) * (1.0 - grown)
         g[...] = g + (stone - g) * self.crag[..., None]
 
@@ -344,8 +362,8 @@ class World:
 
     def yard(self, hq):
         """Below about 1 on the packed ground round `hq`, more beyond it."""
-        a, b = YARD
-        return np.hypot((self.X - hq[0]) / a, (self.Z - hq[1]) / b) + 0.35 * self.noise("yard", 7.0, 3) + 0.12 * self.noise("yard fine", 2.6, 2)
+        x, z, a, b = YARDS[hq]
+        return np.hypot((self.X - hq[0] - x) / a, (self.Z - hq[1] - z) / b) + 0.35 * self.noise("yard", 7.0, 3) + 0.12 * self.noise("yard fine", 2.6, 2)
 
     def bed_paint(self):
         """The bed: loose silt at 6 m/s with beds of stones in it. Bare earth on the banks, tongues of grass reaching down between the rills."""
@@ -362,7 +380,7 @@ class World:
         self.silt *= 1.0 - 0.38 * self.stones[..., None]
         self.silt[..., 7] = 0.38 * self.stones  # under half rock: free to drive, and no part of the speed (navgrid.js)
         g[...] = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-9)
-        g[...] = g + (self.silt - g) * np.maximum(self.in_bed, self.scree)[..., None]
+        g[...] = g + (self.silt - g) * self.in_bed[..., None]
 
     def village_ground(self):
         """Where the village walked: `trod` along the street, round the yards and on the foot paths, `swept` the pale part of it. Everywhere else
@@ -385,7 +403,7 @@ class World:
 
         field = np.max([smoothstep(0.4, -0.3, self.to_rect(*f) + 0.4 * n) for f in FIELDS], axis=0)
         self.level.paint_grid("grass_dry", 2.5 * field)
-        broken = np.zeros_like(n)
+        broken = self.scree * smoothstep(-0.25, 0.0, self.noise("scree", 2.4, 2))
         for kind, x, z, _ in HOUSES:
             d = self.near((x, z)) + 3.0 * self.noise("rubble reach", 6.0, 2)
             broken = np.maximum(broken, smoothstep(9.0 if kind.endswith("ruin") else 7.4, 5.0, d) * smoothstep(0.06, 0.2, self.noise("rubble", 2.8, 2)))
@@ -396,13 +414,14 @@ class World:
         g[..., 7] += 0.42 * broken
 
     def roads(self):
-        level = self.level
+        level, before = self.level, self.level.height.copy()
         for i, (width, points) in enumerate(ROADS):
             lf.path(level, points, width, seed=3580 + i)
         g = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
         # Sand has blown over the ends of the west track: the road goes over into the ground beside it.
-        end = np.min([self.near(p) for p in BURIED], axis=0) + 3.0 * self.noise("blown", 5.0, 3)
-        under = g[..., 3] * smoothstep(FRAY[1], FRAY[0], end)
+        blown = smoothstep(FRAY[1], FRAY[0], np.min([self.near(p) for p in BURIED], axis=0) + 3.0 * self.noise("blown", 5.0, 3))
+        level.height[...] += (before - level.height) * soft(blown)
+        under = g[..., 3] * blown
         g[..., 3] -= under
         g[..., 0] += under
         # In the bed a road runs through silt, without the dark fringe it has elsewhere.
@@ -419,26 +438,24 @@ class World:
     # -- the rim ------------------------------------------------------------------------------------------------
 
     def rim(self):
-        """The valley's wall: a steep face from the outline up to a flat top at the level's edge, with a second step where it stands far enough
-        in. The riverbed rises and narrows between its banks over its last metres and ends at the face, which is lower there."""
+        """The valley's wall: a steep face from the outline up to a flat top at the level's edge. The riverbed rises and narrows between its
+        banks over its last metres and ends at the face, which is lower there."""
         level = self.level
-        line = np.vstack([self.loop, self.loop[:1]])
-        F = lf._LineField(lf._Patch(level, *ORIGIN, ORIGIN[0] + SIZE[0], ORIGIN[1] + SIZE[1]), line, 60.0, blur=False)
-        e = self.rim_e = -self.s
+        F, e = self.wall, -self.s
+        self.rim_e = e
         long, lift, half = MOUTH
         end, across = smoothstep(long, 0.0, self.s), np.abs(self.across)
         wide = half + (self.by_river(2) - half) * (1.0 - end)
         bank = smoothstep(wide, wide + 4.0, across + 1.2 * self.noise("mouth", 5.0, 2)) * smoothstep(24.0, 13.0, across)
-        ground = level.height + RIM_APRON * smoothstep(13.0, 0.0, self.s) + end * smoothstep(24.0, 15.0, across) * (lift + 0.8 * bank) * (1.0 - self.crag)
+        rise = RIM_APRON * smoothstep(13.0, 0.0, self.s) + end * smoothstep(24.0, 15.0, across) * (lift + 0.8 * bank)
+        ground = level.height + rise * (1.0 - self.crag) + np.maximum(self.under + rise - level.height, 0.0) * self.crag  # up to the spur's rock, not a trench beside it
         foot = np.array([min(ground[node(x, z)], RIM_FOOT) for x, z in self.loop])
         most = np.max([np.roll(foot, k) for k in range(-RIM_FLAT[0], RIM_FLAT[0] + 1)], axis=0)
         top = np.mean([np.roll(most, k) for k in range(-RIM_FLAT[1], RIM_FLAT[1] + 1)], axis=0) + RIM_LEAST
         top -= NOTCH[0] * np.array([smoothstep(NOTCH[1], 0.4 * NOTCH[1], abs(self.across[node(x, z)])) for x, z in self.loop])
         top = np.interp(F.t, F.cum, np.append(top, top[0]))
         run = RIM_RUN[0] + (RIM_RUN[1] - RIM_RUN[0]) * (0.5 + 0.5 * np.sin(F.t / 5.0 + 2.5 * np.sin(F.t / 13.0)))
-        step, near, far = RIM_SECOND
-        second = step * smoothstep(near, far, e + 1.5 * self.noise("second step", 9.0, 2))
-        level.raise_grid(ground + (np.maximum(top, ground) - ground) * np.clip(e / run, 0.0, 1.0) + second, "set")
+        level.raise_grid(ground + (np.maximum(top, ground) - ground) * np.clip(e / run, 0.0, 1.0), "set")
         self.rim_paint(e - run)
 
     def rim_paint(self, up):
@@ -447,8 +464,8 @@ class World:
         n, fine = self.noise("rim paint", 13.0, 3), self.noise("rim fine", 3.5, 3)
         level.paint_grid("earth", 0.8 * smoothstep(-2.6, -0.2, self.rim_e + 2.2 * n + 1.5 * fine))
         on = self.rim_e > 0.4
-        rock = 0.68 + 0.24 * (1.0 - smoothstep(-0.3, 0.7, up + 2.0 * fine))  # over half of it: a rock floor stops every unit
-        dry = (1.0 - rock) * np.clip(0.5 + 1.2 * n, 0.15, 0.85)
+        rock = 0.55 + 0.37 * (1.0 - smoothstep(-0.3, 0.9, up + 2.0 * fine))  # over half of it: a rock floor stops every unit
+        dry = (1.0 - rock) * smoothstep(-0.12, 0.12, n)
         paint = np.zeros_like(level.ground)
         paint[..., 7], paint[..., 1], paint[..., 2] = rock, dry, 1.0 - rock - dry
         level.ground[...] = np.where(on[..., None], paint, level.ground)
@@ -461,20 +478,19 @@ class World:
         level.base("massif", *HQ_NORTH, 12)
         for kind, x, z, deg in HOUSES:
             self.stand(kind, x, z, math.radians(deg), 1.0, seat=(6.2, 5.2))
-        for kind, x, z, rot, scale in ROCKS:
-            hl, hw = lf.TORS[kind][:2]
-            self.stand(kind, x, z, rot, scale, seat=(hl * scale, hw * scale), tint=STONE if self.south[node(x, z)] else OCHRE)
+        for kind, x, z, rot, scale, sunk in ROCKS:
+            self.stand(kind, x, z, rot, scale, tint=STONE if self.south[node(x, z)] else OCHRE, lift=-sunk)
         for i, (x, z, scale) in enumerate(TREES):
             r = lf.Rand(3575 + i, "trees")
             self.stand(PINE if self.south[node(x, z)] else PALM, x, z, r.angle(), scale, tint=lf._tint(r, 0.05))
         for kind, x, z, rot, scale in LOOSE:
             self.stand(kind, x, z, rot, scale, tint=ADOBE if kind.startswith("rubble_") else None)
 
-    def stand(self, kind, x, z, rot, scale, seat=None, tint=None):
+    def stand(self, kind, x, z, rot, scale, seat=None, tint=None, lift=0.0):
         """A prop on its place; `seat` levels the ground under it (half axes)."""
         if seat:
             lf._seat(self.level, x, z, rot, *seat)
-        assert self.level.place(kind, x, z, rot % (2.0 * math.pi), scale, tint) is not None, f"{kind} at ({x:.1f}, {z:.1f}) stands on a road"
+        assert self.level.place(kind, x, z, rot % (2.0 * math.pi), scale, tint, lift=lift) is not None, f"{kind} at ({x:.1f}, {z:.1f}) stands on a road"
 
     def wear(self):
         """The kit's wear pass (Level.erode), here instead of after build(). The dry grass it leaves on the banks' tops goes back to earth: there it
@@ -497,14 +513,11 @@ class World:
         gb[..., 5] += k - k // 2  # half of it as sand_wet, so that neither shows
         gb[..., 6] += k // 2
         north = ~self.south
-        k = np.where(north & (self.rim_e > 1.0), np.maximum(gb[..., 7] - RIM_SAND, 0), 0)  # sandstone: rock, but not over all of it
-        gb[..., 7] -= k
-        gb[..., 0] += k
         speed, total = (gb * SPEED).sum(axis=2), 255 - gb[..., 4] - gb[..., 7]
         speed = np.where((self.edge < -1.0) & (self.rim_e < 0.4) & (gb[..., 3] < 3), 6 * total, speed)  # the wear pass leaves earth in the silt
         self.one_speed(speed, total, gb[..., 3])
 
-        bed = np.maximum(smoothstep(0.9, -0.3, self.edge + 0.9 * self.noise("bed fray", 3.0, 3)), self.scree)
+        bed = smoothstep(0.9, -0.3, self.edge + 0.9 * self.noise("bed fray", 3.0, 3))
         light, pale = self.desert_look()
         bed_light, bed_pale = self.bed_look()
         light, pale = light + (bed_light - light) * bed, pale + (bed_pale - pale) * bed
@@ -514,12 +527,17 @@ class World:
             gb[..., channel] = np.where(ok, weight, gb[..., channel])
         self.tread(gb, total, speed)
         assert np.array_equal((gb * SPEED).sum(axis=2), speed), "the repaint changed a speed"
+        # The desert's wall in sandstone: where nobody drives there is no speed to keep, so what is not rock may be plain sand.
+        most, least = RIM_ROCK
+        rock = (most - (most - least) * np.clip(0.55 + 1.6 * self.noise("drift", 5.0, 2), 0.0, 1.0)).astype(np.int64)
+        for channel, weight in ((0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 255 - rock), (6, 0), (7, rock)):
+            gb[..., channel] = np.where(north & (self.rim_e > 0.4), weight, gb[..., channel])
         return gb.astype(np.uint8)
 
     def one_speed(self, speed, total, path):
         """The same kind of ground drives alike on both banks: 7 m/s in the field, 6 in the bed, but where a road's paint lies."""
         mean = speed / np.maximum(total, 1)
-        plain = (path < 3) & (self.rim_e < 0.4) & (self.crag < 0.01) & (self.scree < 0.01)
+        plain = (path < 3) & (self.rim_e < 0.4) & (self.crag < 0.01)
         for bank in (self.south, ~self.south):
             for name, where, want in (("the field", self.edge > 1.0, 7.0), ("the bed", self.edge < -1.0, 6.0)):
                 got = mean[plain & bank & where]
@@ -574,7 +592,7 @@ class World:
 
     def bare_top(self, gb):
         """The rim's top and the spur are rock all over: over half rock stops every unit (navgrid.js), and the export wears earth into a slope."""
-        least = np.where(self.rim_e > 0.4, 160, np.where(self.crag > 0.5, CRAG_ROCK, 0))
+        least = np.where((self.rim_e > 0.4) | (self.crag > 0.5), CRAG_ROCK, 0)
         weak = gb[..., 7] < least
         out = gb.astype(np.int64)
         rest = np.maximum(255 - out[..., 7], 1)
