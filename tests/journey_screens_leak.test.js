@@ -117,13 +117,13 @@ test('the search shuts the roller door, opens it when the opponent is there and 
   for (const found of [false, true]) {
     const r = rig('J06');
     const said = [];
-    r.ctx.stage = { door: (open, o) => said.push(['door', open, o.hold]), doorBack: (o) => said.push(['back', o.now]) };
+    r.ctx.stage = { door: (open, o) => said.push(['door', open, o.hold]), doorBack: (o) => said.push(['back', !!o?.now]) };
     const screen = search.create({ ...r.ctx, close() {} });
     screen.mount();
     screen.refresh(r.store.get());
     if (found) { r.store.set({ search: null, battle: STATES['J06-found'].state.battle }); screen.refresh(r.store.get()); }
     screen.unmount();
-    assert.deepEqual(said, [['door', false, true], ...(found ? [['door', true, true]] : []), ['back', found]]);
+    assert.deepEqual(said, [['door', false, true], ...(found ? [['door', true, true]] : []), ['back', false]]);
   }
 });
 

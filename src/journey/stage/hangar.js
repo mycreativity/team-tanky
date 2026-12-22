@@ -269,7 +269,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       console.warn('hangar: a frame failed', err);
       return;
     }
-    if (moving && !quietOn) raf = requestAnimationFrame(tick);
+    if (moving && !quietOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
   }
 
   /** Advances everything to `now`; true while something still moves. */
@@ -530,7 +530,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     place(w.kind, model);
     turretDeg = -8;
     if (current.unit.turret) current.unit.turret.rotation.y = rad(turretDeg);
-    if (doorHeld && !doorWant) { turretDeg = standing(frameName).turret; finish(w, 'done'); wanted = null; emit('ready', w.kind); wake(); return; } // a search shut the door meanwhile (#407): it stands there
+    if (doorHeld && !doorWant) { turretDeg = standing(frameName).turret; finish(w, 'done'); wanted = null; emit('ready', w.kind); if (w.lod0 && model.lod !== 0) upgrade(w.kind, current.unit); wake(); return; } // a search shut the door meanwhile (#407): it stands there
     const shut = doorOpen < 0.5; // it waits outside until the roller door is high enough
     if (shut) doorTo(true);
     move = { by: 'drive', at: performance.now() + (shut ? DOOR_FIRST : 0), shut, w, kind: w.kind };
@@ -728,7 +728,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     doorWant = !!open;
     const to = doorWant ? 1 : 0;
     emit('door', doorWant);
-    if (now || reduced || suspended) { doorMove = null; doorOpen = to; setDoor(light, to); dirtyShadow = true; } else if (doorOpen !== to || doorMove) { doorMove = { at: performance.now(), from: doorOpen, to }; sound.door?.(doorWant ? 'up' : 'down'); }
+    if (now || reduced || suspended || quietOn) { doorMove = null; doorOpen = to; setDoor(light, to); dirtyShadow = true; } else if (doorOpen !== to || doorMove) { doorMove = { at: performance.now(), from: doorOpen, to }; sound.door?.(doorWant ? 'up' : 'down'); }
     wake();
   }
 
@@ -747,7 +747,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       wake();
     };
     const down = (e) => {
-      if (e.isPrimary) fingers.clear(); // the first finger of a new touch: one whose end was never told (a dialog came over it) is gone
+      if (e.isPrimary && fingers.size) { fingers.clear(); dragging = false; } // the first finger of a new touch: one whose end was never told (a dialog came over it) is gone
       if (fingers.size > 1) return;
       const control = e.target?.closest?.('button, a, input, [role="button"]');
       if (control && control !== target_ && target_.contains(control)) return; // the buttons over the hangar stay buttons
@@ -806,6 +806,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     door(open, o) {
       if (open === undefined) { open = !doorWant; try { globalThis.localStorage?.setItem(DOOR_KEY, open ? '1' : '0'); } catch { /* only this visit then */ } } // the player's own choice is kept
       if (o?.hold !== undefined) doorHeld = !!o.hold;
+      if (!open && move?.by === 'drive') skip(); // it stands inside: nothing drives through a door on its way down
       doorTo(open, o);
     },
     /** The door as the player left it: after a search that shut it. */

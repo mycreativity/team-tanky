@@ -50,7 +50,7 @@ export default {
       el,
       mount() { draw(); if (!params.still) timer = setInterval(() => draw(), TICK_MS); },
       refresh: draw,
-      unmount() { clearInterval(timer); stage?.doorBack?.({ now: !!door }); }, // the door as the player left it; under J07 without a sound
+      unmount() { clearInterval(timer); stage?.doorBack?.(); }, // the door as the player left it (under J07 app.js did it already, at once and without a sound)
     };
   },
 };

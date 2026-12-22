@@ -364,3 +364,54 @@ test('a finger whose end was never told does not make the next drag a pinch', as
   off();
   stage.dispose();
 });
+
+test('a drive-in of a player who keeps the door shut: one drawing a frame while it rolls down again, none at rest (#407)', async () => {
+  const { stage } = stageWith();
+  stage.door(false, { now: true });
+  const before = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => '0', setItem() {} }, configurable: true });
+  try {
+    const drive = stage.show(A, { by: 'drive' });
+    for (let i = 0; i < 400 && stage.debug.move?.by !== 'drive'; i++) await run(16);
+    for (let i = 0; i < 400 && stage.debug.move; i++) await run(16);
+    assert.equal(await drive, 'done');
+    assert.equal(stage.doorOpen, false);
+    assert.ok(stage.debug.door > 0, 'on its way down');
+    const n = stage.debug.frames;
+    await run(300);
+    assert.ok(stage.debug.frames - n <= 19, `${stage.debug.frames - n} drawings in 18 frames`);
+    await run(6000);
+    const rest = stage.debug.frames;
+    await run(500);
+    assert.equal(stage.debug.frames, rest);
+  } finally { Object.defineProperty(globalThis, 'localStorage', { value: before, configurable: true, writable: true }); }
+  stage.dispose();
+});
+
+test('a door that goes down during the drive-in: the unit stands inside at once (#407)', async () => {
+  const { stage } = stageWith();
+  stage.door(true, { now: true });
+  const drive = stage.show(A, { by: 'drive' });
+  for (let i = 0; i < 400 && stage.debug.move?.by !== 'drive'; i++) await run(16);
+  await run(200);
+  stage.door(false, { hold: true });
+  assert.equal(stage.debug.move, null);
+  assert.equal(await drive, 'done');
+  assert.ok(atRest(stage));
+  await run(2500);
+  assert.equal(stage.debug.door, 0);
+  stage.dispose();
+});
+
+test('a search that shuts the door on a loading drive-in: the finer model still comes (#407)', async () => {
+  let go; const late = new Promise((ok) => { go = ok; });
+  const { stage } = stageWith({ load: async (kind, lod) => { if (lod === 0) { await late; return { ...boxModel(kind), lod: 0 }; } return boxModel(kind); } });
+  const drive = stage.show(A, { by: 'drive' });
+  stage.door(false, { now: true, hold: true });
+  await run(600);
+  assert.equal(await drive, 'done');
+  go();
+  await run(500);
+  assert.equal(stage.debug.current?.lod, 0);
+  stage.dispose();
+});
