@@ -777,6 +777,172 @@
       }
     },
     {
+      "name": "beam_hum",
+      "when": "a Gecko's beam (#349); its pitch rises with the beam's strength",
+      "category": "engine",
+      "bus": "effects",
+      "gain": 0.5,
+      "bitrate": "40k",
+      "loop": true,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Electric hum, synthesised",
+          "loop": {
+            "len": 4.0,
+            "xfade": 0.8
+          },
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 5.3,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 210.0625,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 211.5625,
+                        "amp": 0.6,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 420.0625,
+                        "amp": 0.45,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 633.0625,
+                        "amp": 0.25,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1050.0625,
+                        "amp": 0.1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": 0
+                },
+                {
+                  "synth": {
+                    "len": 5.3,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 21,
+                        "amp": 0.5,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -14,
+                  "af": "bandpass=f=2600:width_type=q:w=1.5"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "beam_stop",
+      "when": "a Gecko's beam breaks (#349)",
+      "category": "ui_quiet",
+      "bus": "effects",
+      "gain": 0.25,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Short electric click, synthesised",
+          "max": 0.15,
+          "fade": 0.04,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 0.15,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 22,
+                        "amp": 0.7,
+                        "attack": 0.001,
+                        "decay": 0.03
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 900,
+                        "freq2": 240,
+                        "glide": 0.05,
+                        "amp": 0.6,
+                        "attack": 0.001,
+                        "decay": 0.09
+                      }
+                    ]
+                  },
+                  "gain": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "beam_hiss",
+      "when": "a Gecko overheats (#349): steam",
+      "category": "impact",
+      "bus": "effects",
+      "gain": 0.35,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Steam hiss, synthesised",
+          "max": 1.6,
+          "fade": 0.5,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 1.6,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 23,
+                        "amp": 1,
+                        "attack": 0.03,
+                        "decay": 1.9
+                      }
+                    ]
+                  },
+                  "gain": 0,
+                  "af": "highpass=f=1800,lowpass=f=8500"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "wreck_scrape",
       "when": "a unit pushes a wreck aside: steel dragged over the ground",
       "category": "impact",

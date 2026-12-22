@@ -17,6 +17,7 @@
 
 import { place } from './mix.js';
 import { seaShare, ambienceLevels, createEngineSlots } from './ambience.js';
+import { createBeamSounds } from './beam_sound.js';
 import { hash2 } from '../sim/rng.js';
 import { KINDS } from '../sim/kinds.js';
 
@@ -43,6 +44,7 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
   const levels = { sea: 0, wind: 0, bed: 0 };
   const slots = createEngineSlots();
   const bound = slots.slots.map(() => ({ serial: 0, idle: null, drive: null }));
+  const beams = createBeamSounds({ audio }); // the Geckos' (#349)
   let fx = NaN, fz = NaN, fw = NaN;
   let lastEngines = -Infinity, reserved = -1;
   let lx = 0, lz = 0, lw = 1, lyaw = 0;
@@ -83,7 +85,9 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
       b.idle.setSpot(s.pan, s.cutoff, ENGINE_TAU);
       b.drive.setSpot(s.pan, s.cutoff, ENGINE_TAU);
     }
-    if (slots.count !== reserved) { reserved = slots.count; audio.reserveVoices(reserved); }
+    beams.update(units, placeAt, on);
+    const used = slots.count + beams.count;
+    if (used !== reserved) { reserved = used; audio.reserveVoices(reserved); }
   }
 
   return {
@@ -102,10 +106,12 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
       fx = NaN;
       for (const b of Object.values(beds)) b.setGain(0, AMBIENCE_TAU);
       for (const b of bound) { b.idle?.setGain(0, AMBIENCE_TAU); b.drive?.setGain(0, AMBIENCE_TAU); }
+      beams.stop();
     },
     stop() {
       for (const b of Object.values(beds)) b.stop();
       for (const b of bound) { b.idle?.stop(); b.drive?.stop(); b.idle = b.drive = null; }
+      beams.stop();
       audio.reserveVoices(0);
     },
   };

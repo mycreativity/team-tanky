@@ -700,6 +700,57 @@
       ]
     },
     {
+      "id": "beam.hum.a1",
+      "name": "Beam, Gecko (loop): Electric hum, synthesised",
+      "group": "Combat",
+      "category": "engine",
+      "sound": "beam_hum",
+      "candidate": "a",
+      "file": "beam_hum_a1.m4a",
+      "duration": 4.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Gecko's beam (#349); its pitch rises with the beam's strength"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "beam.stop.a1",
+      "name": "Beam breaks, Gecko: Short electric click, synthesised",
+      "group": "Combat",
+      "category": "ui_quiet",
+      "sound": "beam_stop",
+      "candidate": "a",
+      "file": "beam_stop_a1.m4a",
+      "duration": 0.06,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a Gecko's beam breaks (#349)"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "beam.hiss.a1",
+      "name": "Overheats, Gecko: Steam hiss, synthesised",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "beam_hiss",
+      "candidate": "a",
+      "file": "beam_hiss_a1.m4a",
+      "duration": 1.24,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a Gecko overheats (#349): steam"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
       "id": "wreck.scrape.a1",
       "name": "Wreck pushed aside: Steel scraping over earth, synthesised (variant 1)",
       "group": "Combat",
