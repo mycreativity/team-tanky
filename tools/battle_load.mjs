@@ -8,7 +8,8 @@
 // fighting and both sides get their snapshots; everything the server does in a step counts: orders, the bots, the rules, the snapshots and
 // their JSON. Not in it: compressing and sending (another thread) and garbage collection between steps. A real battle has one bot or none,
 // so this is on the safe side. A battle that ends is followed by a new one. Per N: the mean step of one battle, and of all N together the
-// mean, the 99th percentile and the longest. The cap (BATTLE_CAP) is the largest N whose 99th percentile stays under the budget.
+// mean, the 99th percentile and the longest. The largest N whose 99th percentile stays under the budget is what the machine can carry
+// (there is no cap unless BATTLE_CAP sets one, #367).
 //
 // The number is only true for the machine it ran on: run it on the server itself, inside the container when there is one, while the game is
 // in use. tools/ is not in the image, so copy this file to /app/server/ in it first (README).

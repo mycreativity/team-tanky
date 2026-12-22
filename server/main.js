@@ -12,7 +12,7 @@
 //
 // The players of the journey (#268): server/journey/. Their ranks, prices, unlocks and reward rates (#270, server/journey/progress.js) are
 // published from /admin (POST /admin/api/progress, the same token) and sent to the pages as `catalog`.
-// Their battles (#269, server/journey/manager.js) run next to the lobby's match, each in a room of its own: at most BATTLE_CAP at once.
+// Their battles (#269, server/journey/manager.js) run next to the lobby's match, each in a room of its own: as many as there are, or at most BATTLE_CAP at once when that is set.
 //
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
@@ -407,7 +407,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       process.exit(1);
     }
     const cap = process.env.BATTLE_CAP ? Number(process.env.BATTLE_CAP) : CAP;
-    if (!Number.isInteger(cap) || cap < 1) {
+    if (cap !== CAP && (!Number.isInteger(cap) || cap < 1)) {
       console.error(`BATTLE_CAP must be a whole number from 1, not ${process.env.BATTLE_CAP}`);
       process.exit(1);
     }
