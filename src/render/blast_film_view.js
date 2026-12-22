@@ -13,7 +13,7 @@ import { applyHaze } from './stage.js';
 import { FILM_KIND, createFilms, stepFilms, filmsActive, clearFilms, filmCell, filmAlpha, filmSize } from './blast_film.js';
 
 const VERTEX = /* glsl */ `
-attribute vec4 aAt;     // the point (world), the age in seconds (a wave: -1)
+attribute vec4 aAt;     // the point (world), the age in seconds (a wave: -1, a flash: -2)
 attribute vec4 aLook;   // size (m), turn (radians), mirrored (-1 / 1), opacity
 attribute vec2 aMore;   // how much sun the smoke shows, height for each metre of width
 attribute vec4 aFrame;  // first picture, second picture, how much of the second, heat
@@ -29,7 +29,7 @@ varying vec2 vGrain;    // where in the noise
 varying vec4 vBend;     // from the whole picture to either cell
 vec2 cellAt(float i) { return vec2(mod(i, uGrid.x), floor(i / uGrid.x)); }
 void main() {
-  bool wave = aAt.w < -0.5;
+  bool wave = aAt.w < -0.5 && aAt.w > -1.5, flash = aAt.w < -1.5;
   vec2 p = mix(aBox.xy, aBox.zw, position.xy * 0.5 + 0.5); // in the whole picture, from its top left
   vec2 q = vec2(p.x - 0.5, 0.5 - p.y);
   vec3 transformed = aAt.xyz;
@@ -43,7 +43,7 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   vUv = vec4((p - aBoxA.xy) / (aBoxA.zw - aBoxA.xy), (p - aBoxB.xy) / (aBoxB.zw - aBoxB.xy));
   vCell = vec4(cellAt(aFrame.x), cellAt(aFrame.y));
-  vLook = vec4(wave ? -1.0 : aMore.x, aLook.w, aFrame.z, aFrame.w);
+  vLook = vec4(flash ? -2.0 : wave ? -1.0 : aMore.x, aLook.w, aFrame.z, aFrame.w);
   vQ = q * 2.0;
   vGrain = q * 3.0 + vec2(aLook.y, -0.09 * aAt.w);
   vBend = vec4(1.0 / (aBoxA.zw - aBoxA.xy), 1.0 / (aBoxB.zw - aBoxB.xy));
@@ -76,6 +76,11 @@ void main() {
     // The game has no tone mapping, so the colours of the fire are set step by step: deep red, orange, yellow, and pale only in the first flash.
     vec3 fire = mix(uRed * smoothstep(0.0, 0.14, heat), uOrange, smoothstep(0.06, 0.32, heat));
     own = mix(mix(fire, uYellow, smoothstep(0.24, 0.58, heat)), uPale, smoothstep(0.5, 0.95, heat)) * a;
+  } else if (vLook.x < -1.5) { // a flash (#375): white, soft at its edge, over everything
+    float g = max(0.0, 1.0 - dot(vQ, vQ)), a = min(1.0, 1.6 * g * g) * vLook.y;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vec3(0.0), a);
+    own = mix(uPale, vec3(1.0), smoothstep(0.1, 0.6, g)) * a;
   } else {
     // The dust a pressure wave drives out, a ring broken up a little, and inside it the light of the fire on the ground, which goes faster than the dust.
     float r = length(vQ), ang = atan(vQ.y, vQ.x), g = max(0.0, 1.0 - r * r);
@@ -187,8 +192,8 @@ export function createBlastFilmView(sunDir) {
       for (let k = 0; k < order.length; k++) {
         const i = order[k], j = k * 4, size = filmSize(pool, i), film = pool.kind[i] === FILM_KIND.film;
         filmCell(sheet, pool.skip[i] + pool.age[i] * pool.rate[i], cell);
-        const up = film ? (sheet.aim / sheet.view) * size + pool.rise[i] * pool.age[i] : 0.4, a = film ? sheet.box[cell.a] : WHOLE, b = film ? sheet.box[cell.b] : WHOLE, whole = film ? cell.box : WHOLE;
-        at[j] = pool.x[i]; at[j + 1] = pool.y[i] + up; at[j + 2] = pool.z[i]; at[j + 3] = film ? pool.age[i] : -1;
+        const up = film ? (sheet.aim / sheet.view) * size + pool.rise[i] * pool.age[i] : pool.kind[i] === FILM_KIND.flash ? 0 : 0.4, a = film ? sheet.box[cell.a] : WHOLE, b = film ? sheet.box[cell.b] : WHOLE, whole = film ? cell.box : WHOLE;
+        at[j] = pool.x[i]; at[j + 1] = pool.y[i] + up; at[j + 2] = pool.z[i]; at[j + 3] = film ? pool.age[i] : -pool.kind[i];
         look[j] = size; look[j + 1] = pool.turn[i]; look[j + 2] = pool.flip[i]; look[j + 3] = filmAlpha(pool, i);
         frame[j] = cell.a; frame[j + 1] = cell.b; frame[j + 2] = cell.mix; frame[j + 3] = pool.heat[i];
         more[k * 2] = pool.light[i] * (0.4 + 0.6 * Math.min(1, (pool.skip[i] + pool.age[i] * pool.rate[i]) / 1.8)); more[k * 2 + 1] = pool.tall[i]; // sooty while it burns, paler as it thins

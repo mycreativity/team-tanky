@@ -85,7 +85,7 @@ import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
 import { createDroneTally } from '../ui/strike_buttons.js';
-import { droneRefusal, launchRefusal, loadRefusal } from '../ui/help.js';
+import { droneRefusal, loadRefusal } from '../ui/help.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
@@ -125,6 +125,10 @@ import { structureMaxHp } from '../sim/structures.js';
 import { hqStatus, optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
+import { barTruck, createCondor, truckBarInto } from '../ui/condor.js';
+import { createCondorMarks } from '../render/condor_marks.js';
+import { visibleTo } from '../sim/vision.js';
+import { hqGap } from '../sim/hq.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
@@ -168,9 +172,12 @@ export function createOnline(level, stage, terrain, models, wear, {
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => structures, preset });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
+  const sides = new Map(); // unit id -> side, kept as `kinds`: a Condor's truck may be gone when its drone lands (the battle log)
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset, partsOf: tanks.wreckParts });
   const beamList = []; // the Geckos' beams drawn this frame (#349)
+  const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
+  stage.scene.add(condorMarks.group);
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
@@ -209,6 +216,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   let side = null;
+  let matchId = null; // the match of the last full state
   let state = null; // the lobby state of the last welcome
   let playHeld = held; // the app's live update holds Play (a broken server bundle, or "Updating…"): a seat is refused
   let connected = false;
@@ -396,6 +404,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onFull(msg) {
       syncRules(msg);
+      matchId = msg.match ?? null;
       const { newMatch, lost } = view.applyFull(msg, nowS());
       if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
       buyArgs.loadout = msg.loadout ?? null; // #271: the units this seat may buy (journey battles); none: every unit
@@ -425,7 +434,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
       if (msg.drone) { cues?.fire('refused'); play.strikes?.say('drone', droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
-      if (msg.launch || msg.load) { cues?.fire('refused'); flash(msg.launch ? launchRefusal(msg.reason) : loadRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
+      if (msg.launch || msg.load) { cues?.fire('refused'); if (msg.launch) condor.refused(msg.reason); else flash(loadRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -560,7 +569,31 @@ export function createOnline(level, stage, terrain, models, wear, {
     return o.x >= 0 && o.x <= _symSize.width && o.y >= 0 && o.y <= _symSize.height;
   };
 
+  // The Condor's button, plan and bar (#375, ui/condor.js), as the sandbox's.
+  const sightOf = { level, tanks: null, structures: null, drones: null }; // what vision.js reads of a match
+  const condor = createCondor({
+    level, launch: (o) => play.launch(o), cue: (name) => cues?.fire(name), notice: (text) => flash(text), refusedAt: tanks.showOrder,
+    visible(x, z) { // as bomber.js maySeePlace, on what the page knows; the server decides
+      sightOf.tanks = units; sightOf.structures = structures; sightOf.drones = flying;
+      return visibleTo(sightOf, side, x, z) || structures.some((s) => s.side !== side && hqGap(s, x, z) <= 1e-6);
+    },
+  });
+  let flying = []; // the drones of the last frame
+  const truckBar = { state: 'away', part: 0, seconds: 0 };
+
   const play = {
+    condor,
+    launchDock: null, // the cross and the tick, and the selected truck's bar (main.js sets them: ui/condor_bar.js)
+    condorBar: null,
+    /** [Drone] on the selected Condor's bar: buys one when its tile can. */
+    loadSelected() {
+      const u = barTruck(units.filter((t) => selection.has(t.id)));
+      if (!u) return;
+      const now = truckBarInto(truckBar, known, u, money[side] ?? 0).state;
+      if (now === 'hq') { this.load(u.id); return; }
+      cues?.fire('refused'); // the tile says why
+      if (now === 'money') cues?.voice?.say('funds_low');
+    },
     tanks, structView, selection, view, client, combat,
     /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
     get hud() { return hud; },
@@ -573,11 +606,13 @@ export function createOnline(level, stage, terrain, models, wear, {
     buyPanel: null,
     /** A Condor's drone (issue #375): {target} or {x, z}, with a `bend` {x, z}; `ids` the Condors that may send it. The server answers a refusal. */
     launch(o) {
-      if (!seated() || state !== 'playing' || result) return;
+      if (!seated() || state !== 'playing' || result) return { ok: false, reason: 'offline' };
       const msg = o.target != null ? { type: 'launch', target: o.target } : { type: 'launch', x: o.x, z: o.z };
       if (o.bend) msg.bend = { x: o.bend.x, z: o.bend.z };
       if (o.ids?.length) msg.ids = o.ids.slice(0, MAX_IDS);
-      cues?.fire(client.send(msg) ? 'attack' : 'refused');
+      const ok = client.send(msg);
+      cues?.fire(ok ? 'attack' : 'refused');
+      return { ok, reason: ok ? null : 'offline' };
     },
     /** A new drone for the empty Condor `id` at the own HQ (issue #375). */
     load(id) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'load', id }) ? 'buy' : 'refused'); },
@@ -608,6 +643,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a match, and once nothing moves any more after it (#355). */
     get engineUnits() { return inMatch() && view.hasMatch && !rest ? units : null; },
+    inSight: { units: [], drones: [] }, // for the Condors' sounds (#375): what the server shows this side
     /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks and events, and the side
      *  to mark for (null unless this player plays a running match). */
     get units() { return units; },
@@ -659,6 +695,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
     placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
     get events() { return events; },
+    /** #384, for the speed record: the battle on screen for this seat (also after its result), and its result; else null. */
+    get battleId() { return seated() && view.hasMatch && (state === 'playing' || state === 'ended') ? matchId : null; },
+    get battleResult() { return result; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
     /** Whether this page holds a seat (the settings sheet shows [Leave match] only then). */
@@ -680,6 +719,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
     get matchTime() { return matchT; },
     unitKind(id) { return kinds.get(id); },
+    unitSide(id) { return sides.get(id); },
     /** For the battle log: the side while in a match, also after its result; null outside one. */
     get logSide() { return state === 'playing' && seated() && view.hasMatch ? side : null; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
@@ -706,8 +746,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       events = f.events; newMatch = f.newMatch; matchT = f.clock;
       if (f.newMatch) shotAt.clear();
       for (const e of events) if (e.type === 'shot' && e.id !== undefined) shotAt.set(e.id, f.t);
-      if (f.newMatch) kinds.clear(); // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
-      for (const u of units) kinds.set(u.id, u.kind);
+      if (f.newMatch) { kinds.clear(); sides.clear(); } // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
+      for (const u of units) { kinds.set(u.id, u.kind); sides.set(u.id, u.side); }
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
       tanks.showRoutes(routeUnits);
@@ -743,12 +783,20 @@ export function createOnline(level, stage, terrain, models, wear, {
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
-      drones.update(f.drones ?? [], nowS());
+      play.inSight.units = units; play.inSight.drones = f.drones ?? [];
+      drones.update(play.inSight.drones, nowS());
       if (play.strikes) { // [Drone] (#378): what the server says of each own Kestrel (its route's `drones` and `make`)
         if (!f.result && seated()) for (const u of units) if (u.side === side && u.hp > 0 && hasDrones(u.kind)) droneTally.add(u.drones ?? u.aboard, u.make ?? RULES.uav.makeTime);
+        flying = f.drones ?? [];
+        if (f.newMatch) play.strikes.disarm(); // ids repeat
+        condor.frame(units, canBuild ? side : null, flying);
+        if (play.strikes.update('condor', condor.button)) play.barChanged = true;
+        if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
+        condorMarks.update(condor.look);
+        for (const e of events) if (e.type === 'launchDropped' && e.side === side) condor.dropped();
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true;
       }
-      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones)); // units: only what the side sees, so no smoke from the fog
+      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), rest ? null : f.drones); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         const news = told(events); // without what happened after the result (#355)
         hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = f.result ? null : units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);
@@ -764,6 +812,8 @@ export function createOnline(level, stage, terrain, models, wear, {
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         const line = sel && !isProducer(sel.kind);
         if (line) selUnits.push({ ...sel, building: true }); // a selected own turret: its line (a building that makes units has its menu, story 15)
+        const truck = barTruck(selUnits); // J08p
+        if (play.condorBar.update(truck && truckBarInto(truckBar, known, truck, money[side] ?? 0))) play.barChanged = true;
         if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel, null, networkOf(known, sel)) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {

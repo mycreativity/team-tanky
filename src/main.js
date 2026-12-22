@@ -120,7 +120,7 @@ import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from './sim/vision.js';
 import { dronesShown, orderDrone, readyOf } from './sim/uav.js';
-import { orderLaunch, orderLoad } from './sim/bomber.js';
+import { maySeePlace, orderLaunch, orderLoad } from './sim/bomber.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { networkOf } from './sim/power.js';
 import { createDecalsView } from './render/decals_view.js';
@@ -138,6 +138,8 @@ import { pageQuality, storePreset, storeAutoTextures, AUTO_TEXTURES_KEY } from '
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
 import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
+import { createSpeedSession } from './perf/battle_speed.js';
+import { readDevice, refineDevice } from './perf/device.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
@@ -170,6 +172,9 @@ import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js'
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createStrikeButtons, createDroneTally, droneStrike } from './ui/strike_buttons.js';
+import { barTruck, createCondor, truckBarInto } from './ui/condor.js';
+import { createCondorBar, createLaunchDock } from './ui/condor_bar.js';
+import { createCondorMarks } from './render/condor_marks.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createPowerHud } from './ui/mule_hud.js';
 import { createOpening, createPowerSampler } from './ui/mule_ui.js';
@@ -189,7 +194,7 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, createShake, felt, glidePoint, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
+import { SHAKE, bombShake, createShake, felt, glidePoint, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -533,7 +538,7 @@ async function main() {
   // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
   const NO_STRUCTURES = Object.freeze([]);
   const battleLog = createBattleLog({ isOn: () => getSetting('battleLog') });
-  const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
+  const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id), sideOf: (id) => play.unitSide(id) };
   const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
   function logFrame() {
     if (play.newMatch) { battleLog.reset(); voice.reset(); }
@@ -548,7 +553,7 @@ async function main() {
   function soundFrame(time) {
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth; soundFocus.yaw = rig.yaw;
     const units = play?.engineUnits;
-    soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units);
+    soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units, play?.inSight);
     if (soundscape.settling && !soundTimer) soundTimer = setInterval(() => soundFrame(performance.now()), 50);
     else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
   }
@@ -664,6 +669,7 @@ async function main() {
   const meter = createFpsMeter();
   const frameCap = createFrameCap({ force: parseFramesParam(params.get('frames')) }); // #117: render/frame_cap.js
   const hud = createFpsReadout();
+  const speed = host?.onSpeed ? speedRecorder() : null; // #384: how fast each battle ran, for the server
   // The readout is for phone performance reports: on with the "Show frame rate" setting or ?debug.
   const readoutOn = () => debug || getSetting('showFps');
   hud.element.hidden = !readoutOn();
@@ -793,7 +799,8 @@ async function main() {
     chainAt = 0; // set again below when this frame asks for the next at once
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
-    if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
+    const frameMs = drawnContinuously && lastFrameAt ? time - lastFrameAt : 0;
+    if (frameMs) frameTime(frameMs, time);
     lastFrameAt = drawnContinuously ? time : 0;
     if (glide.on) {
       const t = performance.now() / 1000;
@@ -816,6 +823,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     play?.symbols?.setViewWidth(rig.viewWidth); // #260: the symbols' fade (a no-op while the setting is off)
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (play?.events) for (const e of play.events) if (e.type === 'bombBlast' && !calm()) shake.kick(time / 1000, bombShake(e, rig.focus, rig.viewWidth)); // the Condor (#375): only those this side is told of
     if (bases.beats.length) { climax(bases.beats, time / 1000); bases.beats.length = 0; }
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
@@ -827,6 +835,7 @@ async function main() {
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     play?.symbols?.render(); // over the finished frame
+    speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing'); // #384
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
@@ -852,6 +861,35 @@ async function main() {
       // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
     }
+  }
+
+  /** #384: the speed records of this page's battles (perf/battle_speed.js), sent through the journey. */
+  function speedRecorder() {
+    let version;
+    fetch('version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { version = /^[0-9a-f]{7,40}\s*$/.test(t) ? t.slice(0, 7) : 'dev'; }).catch(() => {});
+    const safe = () => {
+      const probe = document.body.appendChild(document.createElement('div'));
+      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+      const s = getComputedStyle(probe), edges = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map((v) => parseFloat(v) || 0);
+      probe.remove();
+      return edges;
+    };
+    let device = null;
+    const setup = () => {
+      if (!device) {
+        device = readDevice({
+          app: isApp(), platform: isApp() ? globalThis.Capacitor?.getPlatform?.() ?? null : null, nav: navigator, screen: window.screen,
+          width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1, gl: stage.renderer.getContext(), safe,
+        });
+        refineDevice(device, navigator); // the Android model comes a moment later, long before the record is sent
+      }
+      return { device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
+    };
+    const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.hz), divisor: frameCap.divisor, reduced: calm() });
+    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
+    // Put away: what there is goes now, and the time until the next frame is no frame time.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
+    return session;
   }
 
   function onResize() {
@@ -887,7 +925,7 @@ async function main() {
   // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
   // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#condor-bar', '#controls .context-status'], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
@@ -910,10 +948,23 @@ async function main() {
     project(x, y, z, out) { _pe.x = x; _pe.y = y; _pe.z = z; if (!projectInto(rig.camera, _pe, size, _ps)) return false; out.x = _ps.x; out.y = _ps.y; return true; },
     ground: (x, y) => groundPoint(x, y, false),
   };
+  function tapAt(x, y) {
+    if (!play) return;
+    // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
+    // the match's level (net/levels.js) starts without a tap on [Play].
+    audio.unlock();
+    if (play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel], or on a launch's tick
+    play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
+    requestRender();
+  }
   const gestures = createGestures({
-    claim: (x, y) => !!play?.placeDown && play.placeDown(x, y),
-    onClaim(phase, x, y) {
-      if (phase === 'move') { play.placeMove(x, y); requestRender(); } else { play.placeUp(); requestRender(); }
+    claim: (x, y, type, t) => !!play?.placeDown && (play.placeDown(x, y) || play.condor.down(x, y, t)), // the outline of a building, or a Condor's route (#375)
+    onClaim(phase, x, y, t) {
+      if (play.condor.holding) {
+        if (phase === 'move') play.condor.move(x, y);
+        else if (play.condor.up(t, phase === 'cancel')) tapAt(x, y); // a tap on the line moves the target there
+      } else if (phase === 'move') play.placeMove(x, y); else play.placeUp();
+      requestRender();
     },
     onPan(dx, dy) {
       glide.on = false; fallen = null;
@@ -925,15 +976,7 @@ async function main() {
       rig.zoomAt(factor, groundPoint(x, y));
       requestRender();
     },
-    onTap(x, y) {
-      if (!play) return;
-      // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
-      // the match's level (net/levels.js) starts without a tap on [Play].
-      audio.unlock();
-      if (play.placeSwallow?.(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel]
-      play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
-      requestRender();
-    },
+    onTap: tapAt,
     onHover() {},
     onBox(r, done) {
       if (!play) return;
@@ -980,14 +1023,14 @@ async function main() {
       const k = e.key.toLowerCase();
       if (Object.hasOwn(MENU_KEY, k)) { audio.unlock(); play.openMenu(MENU_KEY[k]); }
       else if (k === 'r') play.buildTurn?.(); // #235: a quarter turn while placing
-      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
+      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); play.strikes?.disarm(); }
       else return;
       requestRender();
     });
     // The build sheet (the HQ menu's buildings row) and placement (ui/build_mode.js, story 09): online and in the sandbox.
     if (play.buildPick) {
       play.buildMode = createBuildMode(play.buyPanel.menu, controls.element, {
-        onPick(kind) { play.buildPick(kind); requestRender(); },
+        onPick(kind) { play.strikes?.disarm(); play.buildPick(kind); requestRender(); },
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
         onTurn() { play.buildTurn(); requestRender(); },
@@ -997,10 +1040,18 @@ async function main() {
     }
     // The strike buttons at the right edge (ui/strike_buttons.js, issue #378): [Drone] while the side has a Kestrel; the play's tap asks them first.
     if (play.drone) play.strikes = createStrikeButtons(controls.element, {
-      buttons: [droneStrike((o) => play.drone(o))],
-      onArm() { audio.unlock(); cues.fire('button'); requestRender(); },
+      buttons: [droneStrike((o) => play.drone(o)), play.condor.strike],
+      onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused() { audio.unlock(); cues.fire('refused'); requestRender(); },
     });
+    // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch, and the selected truck's own bar.
+    play.condor.strikes = play.strikes;
+    play.condor.env = placeEnv;
+    play.launchDock = createLaunchDock(controls.element, {
+      onCancel() { play.condor.cancel(); requestRender(); },
+      onConfirm() { audio.unlock(); play.condor.confirm(); requestRender(); },
+    });
+    play.condorBar = createCondorBar(controls.element, { onLoad() { audio.unlock(); play.loadSelected(); requestRender(); } });
     // The options bar (ui/options_bar.js): the selected units' and building's options, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {
@@ -1221,6 +1272,7 @@ async function main() {
     beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
+      speed?.flush(); // #384: a battle that was left, or looked at after its end
       bound = fallen = null;
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
@@ -1352,6 +1404,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName, partsOf: tanks.wreckParts });
   stage.scene.add(combat.group);
   const beamList = []; // the Geckos' beams drawn this frame (#349)
+  const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
+  stage.scene.add(condorMarks.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the HQ extensions of #295): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
@@ -1466,7 +1520,24 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     return true;
   };
 
+  // The Condor's button, plan and bar (#375, ui/condor.js), as online.
+  const condor = createCondor({
+    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+  });
+  const truckBar = { state: 'away', part: 0, seconds: 0 };
   const play = {
+    condor,
+    launchDock: null, // the cross and the tick, and the selected truck's bar (main.js sets them: ui/condor_bar.js)
+    condorBar: null,
+    /** [Drone] on the selected Condor's bar: buys one when its tile can. */
+    loadSelected() {
+      const u = barTruck(match.tanks.filter((t) => selection.has(t.id)));
+      if (!u) return;
+      const { state } = truckBarInto(truckBar, match, u, match.money[side]);
+      if (state === 'hq') { this.load(u.id); return; }
+      cues.fire('refused'); // the tile says why
+      if (state === 'money') cues.voice?.say('funds_low');
+    },
     get match() { return match; },
     get nav() { return nav; },
     tanks, structView, selection, wear, spray, combat,
@@ -1498,6 +1569,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once nothing moves any more. */
     get engineUnits() { return atRest() ? null : shown; },
+    /** What this side is shown, for the Condors' sounds (#375): the units (none that only fades away) and the drones in the air. */
+    inSight: { units: tanksSeen, drones: NO_DRONES },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
@@ -1505,6 +1578,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined once it is gone). */
     get matchTime() { return shownTime(match); },
     unitKind(id) { return match.tanks.find((t) => t.id === id)?.kind; },
+    unitSide(id) { return match.tanks.find((t) => t.id === id)?.side; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
       const ts = live(s);
@@ -1572,9 +1646,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.strikes) {
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
+        condor.frame(match.tanks, match.result ? null : side, match.drones);
+        if (play.strikes.update('condor', condor.button)) play.barChanged = true;
+        if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
+        condorMarks.update(condor.look);
+        for (const e of news) if (e.type === 'launchDropped' && e.side === side) condor.dropped();
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
-      drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
+      play.inSight.drones = match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES;
+      drones.update(play.inSight.drones, time / 1000); // the fog as online (issue #263)
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
@@ -1590,7 +1670,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanksSeen.length = 0;
       for (const t of match.tanks) if (seesTank(match, viewer, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
-      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
+      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList), rest ? null : play.inSight.drones);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);
@@ -1606,6 +1686,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         let note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
         const b = selUnits[selUnits.length - 1];
         if (b?.building) note = withPower(note, b, networkOf(match, b)); // issue #234
+        const truck = barTruck(selUnits); // J08p
+        if (play.condorBar.update(truck && truckBarInto(truckBar, match, truck, match.money[side]))) play.barChanged = true;
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
@@ -1632,6 +1714,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     rematch() {
       cues.voice?.reset();
+      this.strikes?.disarm();
       nav = buildNavGrid(level);
       match = newMatch();
       air.reset();
@@ -1769,6 +1852,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     },
     setSide(s) {
       build.openMenu(null); // the menu belongs to the side left
+      play.strikes?.disarm();
       side = s;
       memory = createFogMemory(s); memory.update(match); // the other side's memory starts from what it sees now
       wear.clear(); wear.restampAll(memory.tracks);

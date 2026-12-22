@@ -104,8 +104,8 @@ test('camo schemes (#174): realistic tones, west cool and dark (green, blue-grey
   }
 });
 
-test('paint per kind: the camo kinds wear the side scheme, the Hare bare steel, tinted per side; buildings neutral', () => {
-  assert.deepEqual(CAMO_KINDS, ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser', 'bomber']); // the Condor (#375); the Gecko (#349); the Viper (#262); the Kestrel (#263); the Heron and the Rhino (#179, #180): tanks.py CAMO_KINDS tank_howitzer, tank_breaker; the Mantis (#246) and the Kestrel (#263) too
+test('paint per kind: the camo kinds wear the side scheme (the Hare too since #376); buildings neutral', () => {
+  assert.deepEqual(CAMO_KINDS, ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber']); // the Gecko (#349); the Viper (#262); the Kestrel (#263); the Heron and the Rhino (#179, #180): tanks.py CAMO_KINDS tank_howitzer, tank_breaker; the Mantis (#246) and the Kestrel (#263) too
   for (const kind of CAMO_KINDS) for (const side of [0, 1]) {
     const p = paintOf(kind, side);
     assert.equal(p.camo, true);
@@ -113,25 +113,7 @@ test('paint per kind: the camo kinds wear the side scheme, the Hare bare steel, 
     assert.equal(p.fittings, FITTINGS, 'stowage is not team coloured');
   }
   assert.equal(KIND_PAINT.salvage, undefined, 'the Mule is gone (#294)');
-  for (const kind of ['buggy']) {
-    assert.equal(KIND_PAINT[kind].length, 2, `${kind}: a paint per side`);
-    for (const side of [0, 1]) {
-      const p = paintOf(kind, side);
-      assert.equal(p.camo, false);
-      assert.deepEqual([p.paint, ...p.tones], KIND_PAINT[kind][side], `${kind}: side ${side}'s paint`);
-    }
-    // #174: the west's paint cooler (more blue against red), the east's warmer; the third tone (the crane, the number boards) the same
-    const [w, e] = KIND_PAINT[kind];
-    const warmth = (hex) => rgb(hex)[0] - rgb(hex)[2];
-    assert.ok(warmth(e[0]) - warmth(w[0]) >= 20, `${kind}: east's paint ${e[0]} warmer than west's ${w[0]}`);
-    assert.ok(luminance(e[0]) > luminance(w[0]), `${kind}: east's paint the lighter`);
-    assert.equal(w[2], e[2], `${kind}: the third tone the same for both sides`);
-  }
-  for (const side of [0, 1]) {
-    const hare = KIND_PAINT.buggy[side];
-    assert.ok(hare.slice(0, 2).every((c) => hsv(c).s <= 0.2 && luminance(c) >= 0.25), `the Hare is bare galvanised steel (side ${side})`);
-    assert.ok(ratio(hare[2], STENCIL) >= 7, 'its number boards are dark under the off-white stencil');
-  }
+  assert.deepEqual(KIND_PAINT, {}, 'no kind has a paint of its own now');
   for (const side of [0, 1]) assert.equal(paintOf(null, side).paint, BUILDING_PAINT);
   assert.ok(hsv(BUILDING_PAINT).s <= 0.2, 'the buildings a neutral olive concrete');
   // the fittings are a canvas khaki, the numbers an off-white stencil (not a team colour)

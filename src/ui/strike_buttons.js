@@ -8,7 +8,7 @@
 //   strikes.update(id, state);   // every frame: null (hidden) or {count, seconds, reason}: a reason makes it grey. True when it came or went.
 //   strikes.tap(at);             // a tap on the map: true when a button was armed and took it (`at` goes to its tap(), which returns
 //                                // true to stay armed)
-//   strikes.armed; strikes.disarm(); strikes.say(id, text);
+//   strikes.armed; strikes.disarm(); strikes.say(id, text); // say: false when that button is not on the screen
 
 import { RULES } from '../sim/rules.js';
 
@@ -96,13 +96,15 @@ export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefus
   }
   function say(id, text) {
     const s = slots.get(id);
-    if (!s || !s.shown || !text) return;
+    if (!text && said === id) hush(); // an empty text takes its line away
+    if (!s || !s.shown || !text) return false;
     hush();
     said = id;
     line.textContent = text;
     line.dataset.place = String(s.def.place);
     line.hidden = false;
     timer = setTimer(hush, REASON_MS);
+    return true;
   }
   function show(s, on) {
     s.el.classList.toggle('armed', on);

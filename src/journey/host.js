@@ -4,6 +4,7 @@
 //
 //   const host = createHost({canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload})
 //                                beforeReload: main.js calls it before a reload of its own (another preset), so trip.js can mark the battle
+//                                onSpeed(battle, record): how fast a battle ran (#384), for the server
 //   host.renderer, host.page     the page's renderer and its quality (render/preset_choice.js); the hangar draws with both
 //   host.preload()               J06 (#279): the battle's code, and the level's files into the HTTP cache; nothing is built
 //   await host.start()           imports and builds the battle behind the loading bar; a second call changes nothing
@@ -24,14 +25,14 @@ import { getSetting, onSettingChange } from '../ui/settings.js';
 export const noOverlay = () => ({ set() {}, model: null, pictures: () => Promise.resolve() });
 
 export function createHost({
-  canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload,
+  canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed,
   load = () => import('../main.js'), // a test passes its own
   level = DEFAULT_LEVEL, fetchFn = (url) => globalThis.fetch(url, { priority: 'low' }),
   page = pageQuality(params),
   renderer = createRenderer(canvas, { antialias: page.quality.effects !== 'on' }), // fixed for the renderer's life, as in createStage
   audio = createAudio({ phone: page.phone, settings: { getSetting, onSettingChange } }),
 }) {
-  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, beforeReload, parked: true };
+  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed, parked: true };
   globalThis.tankyHost = lent;
   let starting = null, battle = null, asks = null, loaded = null, fetched = false;
   return {

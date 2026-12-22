@@ -18,6 +18,7 @@ import { catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
 import { createManager } from './manager.js';
 import { createComputers, createResults } from './results.js';
+import { speedAsks } from '../speed_log.js';
 
 const MIN_TOKEN = 18; // what today's lobby makes (108 random bits); a shorter one could be guessed, so it never gets a player
 
@@ -54,7 +55,7 @@ export function createJourney({
     results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
     push, changed: (player) => pushPlayer(toPlayer(player)),
   });
-  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...progress?.asks, ...more } });
+  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...(manager && speedAsks({ db: players.db, played: manager.played, log })), ...progress?.asks, ...more } });
   // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
   progress?.onChange((c) => {
     for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });

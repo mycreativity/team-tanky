@@ -23,6 +23,13 @@ test('a unit destroyed: by whom, for either side', () => {
   assert.equal(text({ type: 'destroyed', id: 5, side: 1, kind: 'artillery', by: HQ[0] }), 'Your Hornet destroyed a Scorpion');
 });
 
+test('a Condor\'s blast takes its own side too (#375): the line names whose it was', () => {
+  const say = (side, by) => { const l = lineOf({ type: 'destroyed', id: 7, side, kind: 'light', by: 50 }, 0, structures, () => 'bomber', () => by); return `${l.actor} ${l.text}`; };
+  assert.equal(say(0, 0), 'Your Condor destroyed your Jackal');
+  assert.equal(say(0, 1), 'Enemy Condor destroyed your Jackal');
+  assert.equal(say(1, 0), 'Your Condor destroyed a Jackal');
+});
+
 test('a building destroyed, finished; a unit built; no upgrades since #295', () => {
   assert.equal(text({ type: 'destroyed', id: W + 1, side: 1, kind: 'gunTurret', by: 7 }), 'Your Bison destroyed a Badger');
   assert.equal(text({ type: 'destroyed', id: W, side: 0, kind: 'extWheeled' }), 'Your Wheeled extension was destroyed');

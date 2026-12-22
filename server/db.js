@@ -92,6 +92,20 @@ export const MIGRATIONS = [
      at timestamptz NOT NULL DEFAULT now(),
      counts jsonb NOT NULL
    );`,
+  // #384: how fast each battle ran on each phone (server/speed_log.js).
+  `CREATE TABLE speeds (
+     battle text NOT NULL,
+     side smallint NOT NULL CHECK (side IN (0, 1)),
+     at timestamptz NOT NULL,
+     level text NOT NULL,
+     fps real NOT NULL,
+     low_fps real,
+     under30 integer,
+     boom_fps real,
+     record jsonb NOT NULL,
+     PRIMARY KEY (battle, side)
+   );
+   CREATE INDEX speeds_at ON speeds (at);`,
 ];
 
 /** Whether `err` is a unique value that exists already. */
