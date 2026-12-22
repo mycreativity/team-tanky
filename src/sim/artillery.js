@@ -4,8 +4,9 @@
 //
 // It takes no attack order and no aim: combat.js hasGun is false for a kinds.js `manual` kind, so every gun's auto-aim, soft pick,
 // attack and the bot's combat lists skip it. It fires only deployed, by itself (autoAim, at most every AUTO_EVERY s: autoPoint), at
-// the positions of the enemy units and buildings (HQ, extensions, turrets) its side sees now (vision.js seesTank / visibleTo: no fog
-// memory), on the island and between minRange and range from it.
+// the positions of the enemy units and buildings (the base, turrets, Plants) its side sees now (vision.js seesTank / visibleTo: no fog
+// memory), on the island and between minRange and range from it. The base is one of them (issue #385): worth one HQ, wherever a blast touches it, and each part of it
+// (the HQ, a hall) that its side sees now is a place to aim at (foeBase); the pick is the HQ's id, with the hall it goes for in `part`.
 // The rockets are slow (flightTime: about 3.5 s at 150 m) and land where the target was at launch (no lead), so a target counts for
 // where it can be when they land. The value of a point is the sum, over the seen enemies, of their value times the blast falloff
 // (1 - r / splash) times the damage table's factor of its weapon on their armour (issue #164), where r is the enemy's distance to
@@ -53,7 +54,7 @@ import { WATER_LEVEL } from '../world/navgrid.js';
 import { arcLength } from './combat.js';
 import { nearSight, seesTank, visibleTo } from './vision.js';
 import { targetOf } from './hq.js';
-import { isBuildingId } from './structures.js';
+import { isBuildingId, isExtension, partsOf } from './structures.js';
 import { rankReload, valueOf } from './rank.js';
 
 export const AIM_TOLERANCE = 0.05; // rad; the pod points this close to the fire point to launch (as combat.js)
@@ -103,7 +104,26 @@ function hurtAt(o, d, rule, weapon, flight) {
 }
 
 /**
- * The value of aiming at a point p, for a launcher of `kind` at `from`: the sum over `enemies` (seen units and buildings) of hurtAt,
+ * Building `b` in the lists below: itself, or, of an HQ with halls (issue #385), {id, kind, side, x, z, parts}: one target with the `parts` for which `seen(part)` holds as its places. null when
+ * none does.
+ */
+export function foeBuilding(match, b, seen) {
+  const all = partsOf(match, b);
+  if (all.length === 1) return seen(b) ? b : null;
+  const parts = all.filter(seen);
+  return parts.length ? { id: b.id, kind: b.kind, side: b.side, x: parts[0].x, z: parts[0].z, parts } : null;
+}
+
+/** Metres from point `p` to enemy `o` of the lists: to its place, of a base the nearest of its places. */
+function distanceTo(o, p) {
+  if (!o.parts) return Math.hypot(o.x - p.x, o.z - p.z);
+  let d = Infinity;
+  for (const k of o.parts) d = Math.min(d, Math.hypot(k.x - p.x, k.z - p.z));
+  return d;
+}
+
+/**
+ * The value of aiming at a point p, for a launcher of `kind` at `from`: the sum over `enemies` (seen units and buildings, foeBuilding) of hurtAt,
  * minus `friendly` x the same for the `own` units (only with its friendly share above 0, see the header). No rng.
  */
 export function aimScorer(kind, from, enemies, own = []) {
@@ -112,7 +132,7 @@ export function aimScorer(kind, from, enemies, own = []) {
     const flight = flightTime(Math.hypot(p.x - from.x, p.z - from.z), rule);
     let sum = 0;
     for (const o of enemies) {
-      const d = Math.hypot(o.x - p.x, o.z - p.z);
+      const d = distanceTo(o, p);
       if (d < splash) sum += hurtAt(o, d, rule, weapon, flight);
     }
     for (const o of own) {
@@ -124,24 +144,24 @@ export function aimScorer(kind, from, enemies, own = []) {
 }
 
 /**
- * The best aim point of a launcher of `kind` (side `side`) at `from` among the seen enemy units and buildings `enemies`: {x, z, id,
- * score} of the one whose position scores highest (above 0), or null. `band` is {n, scored}: the count of those inside minRange..range,
+ * The best aim point of a launcher of `kind` (side `side`) at `from` among the seen enemy units and buildings `enemies`: {x, z, id, part,
+ * score} of the one whose position scores highest (above 0; `part`: the hall of the base `id` it is on, else null), or null. `band` is {n, scored}: the count of those inside minRange..range,
  * and how many of them scored above 0 (the options line says why it is quiet). Pure and deterministic. The bot reuses it for the spot
  * it drives its Scorpion to.
  */
 export function bestAim(match, kind, from, enemies, own = [], band = null) {
   const rule = RULES[kind], scoreAt = aimScorer(kind, from, enemies, own);
-  let best = null, bestScore = 0, bestD = 0;
-  for (const p of enemies) {
+  let best = null, place = null, bestScore = 0, bestD = 0;
+  for (const o of enemies) for (const p of o.parts ?? [o]) {
     if (!inBandFrom(rule, from, p.x, p.z) || !onIsland(match.level, p.x, p.z)) continue;
     if (band) band.n++;
     const score = scoreAt(p);
     if (score <= 0) continue; // nothing to gain there (a driver too fast, a table factor of 0, or more own value than enemy value in the blast)
     if (band) band.scored++;
     const d = Math.hypot(p.x - from.x, p.z - from.z);
-    if (!best || score > bestScore || (score === bestScore && (d < bestD || (d === bestD && p.id < best.id)))) { best = p; bestScore = score; bestD = d; }
+    if (!best || score > bestScore || (score === bestScore && (d < bestD || (d === bestD && o.id < best.id)))) { best = o; place = p; bestScore = score; bestD = d; }
   }
-  return best ? { x: best.x, z: best.z, id: best.id, score: bestScore } : null;
+  return best ? { x: place.x, z: place.z, id: best.id, part: isExtension(place.kind) ? place.id : null, score: bestScore } : null;
 }
 
 /**
@@ -156,14 +176,18 @@ function aimScene(match, t) {
   const near = (o, scale = 1) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0, scale)); };
   const enemies = [];
   for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && !(o.mode === 'air') && near(o, stealthOfUnit(o)) && seesTank(match, side, o)) enemies.push(o); // a unit at its stealth (#167); never a flying one (issue #265)
-  for (const b of match.structures ?? []) if (b.side === foe && b.hp > 0 && !b.ruin && near(b) && visibleTo(match, side, b.x, b.z)) enemies.push(b);
+  for (const b of match.structures ?? []) {
+    if (b.side !== foe || b.hp <= 0 || b.ruin || isExtension(b.kind)) continue; // a hall comes with its HQ
+    const o = foeBuilding(match, b, (p) => near(p) && visibleTo(match, side, p.x, p.z));
+    if (o) enemies.push(o);
+  }
   const own = [];
   if (splashFriendlyOf(t.kind) > 0) for (const o of match.tanks) if (o.side === side && o.hp > 0 && !(o.exit && !o.exit.arrived)) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d >= lo && d <= hi) own.push(o); }
   return { enemies, own, score: aimScorer(t.kind, t, enemies, own) };
 }
 
 /**
- * Auto-fire's aim point for Scorpion `t` now (see the header): {x, z, id, score} of the seen enemy unit or building whose position
+ * Auto-fire's aim point for Scorpion `t` now (see the header): {x, z, id, part, score} of the seen enemy unit or building whose position
  * scores highest (above 0), or null with none worth a volley. Pure and deterministic (no rng): the server and the sandbox pick the same.
  */
 export function autoAim(match, t, scene = aimScene(match, t), band = null) {
@@ -183,21 +207,22 @@ export const waitOf = (t) => (t.deploy === 2 && !t.volley && t.autoPick?.id === 
  * Auto-fire's point for `t` now (see the header), or null. The pick (autoAim, line-of-sight tests) runs at most every AUTO_EVERY s;
  * between picks the chosen target's live position is used while it stands in the band. While it reloads the pod pre-aims at the
  * current best; once loaded the pick is kept until the volley starts unless it is no longer valid (dead, out of the band, unseen, or
- * worth 0 at a look), so the pod does not swing between near-tied targets. `t.autoPick` {id (null: nothing worth a volley),
- * next (match time of the next pick), loaded, wait (with id null: 'none' nothing in range, 'fast' only fast drivers in range)}:
+ * worth 0 at a look), so the pod does not swing between near-tied targets. `t.autoPick` {id (null: nothing worth a volley), part (the hall of the base `id` it
+ * aims at, else null), next (match time of the next pick), loaded, wait (with id null: 'none' nothing in range, 'fast' only fast drivers in range)}:
  * undefined when none was made yet (combat.js manualBusy reads it). No rng: pure and deterministic.
  */
 function autoPoint(match, t) {
   const c = t.autoPick, loaded = t.reload <= EPS;
-  let o = c && c.id !== null ? targetOf(match, c.id) : null;
+  const placeOf = ({ id, part }) => { const o = targetOf(match, id); return o && part !== null ? partsOf(match, o).find((p) => p.id === part) ?? null : o; }; // what stands where it aims
+  let o = c && c.id !== null ? placeOf(c) : null;
   if (o && !inBand(t, o.x, o.z)) o = null;
   if (o && !stillWorth(match, t, o)) o = null; // friendly splash: own units came into the blast since the pick, so pick again (issue #164)
   if (c && match.time < c.next && (o || c.id === null)) return o; // between picks
   const scene = aimScene(match, t);
   if (o && c.loaded && seen(match, t.side, o) && scene.score(o) > 0) { c.next = match.time + AUTO_EVERY; return o; } // loaded: keep a valid pick
   const band = { n: 0, scored: 0 }, p = autoAim(match, t, scene, band);
-  t.autoPick = { id: p?.id ?? null, next: match.time + AUTO_EVERY, loaded, wait: p ? null : band.n > 0 ? 'fast' : 'none' };
-  return p ? targetOf(match, p.id) : null;
+  t.autoPick = { id: p?.id ?? null, part: p?.part ?? null, next: match.time + AUTO_EVERY, loaded, wait: p ? null : band.n > 0 ? 'fast' : 'none' };
+  return p ? placeOf(p) : null;
 }
 
 /** The reload after a volley (one rng draw), as a gun's (combat.js fireShell). */
