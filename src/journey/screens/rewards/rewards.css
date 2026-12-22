@@ -63,7 +63,7 @@
 .rw-kicker { margin: 0; color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 23px; line-height: 24px; letter-spacing: 0.03em; text-transform: uppercase; }
 .rw-big { margin: 4px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: min(74px, 18cqi); line-height: 64px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .rw-big-units { font-size: 50px; line-height: 44px; margin-top: 6px; }
-.rw-say { margin: 13px auto 0; max-width: 420px; font-weight: 400; font-size: 13px; line-height: 17px; text-shadow: var(--j-words-steel); }
+.rw-say { margin: 13px auto 0; max-width: 420px; font-weight: 400; font-size: 13px; line-height: 17px; text-shadow: var(--j-words-steel); text-wrap: balance; } /* no single word on a line of its own */
 .rw-units-text .rw-say { margin-top: 13px; }
 .rw-also { margin-top: 27px; }
 .rw-also-head { margin: 0 0 6px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
