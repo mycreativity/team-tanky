@@ -93,7 +93,7 @@ SPUR = [  # beds of rock that broke out of the wall and slid apart, each a tilte
     ([(18.0, 134.0), (22.0, 131.5), (27.0, 134.0), (26.5, 138.5), (18.0, 138.5)], 5.6, 0.10, 0.28),  # a saddle: the light falls through it into the first bay
     ([(26.5, 135.0), (30.0, 131.0), (33.5, 134.0), (33.0, 138.5), (27.5, 138.5)], 8.0, -0.14, 0.10),  # the crest, broken in two
     ([(33.0, 134.0), (36.5, 131.0), (40.5, 135.5), (38.5, 138.0), (33.0, 138.5)], 7.6, 0.20, 0.14),
-    ([(28.0, 138.0), (35.5, 138.0), (37.5, 140.5), (34.0, 144.6), (29.5, 143.8)], 5.0, 0.10, 0.12),  # its lower shelf
+    ([(28.0, 138.0), (35.5, 138.0), (38.6, 140.5), (38.0, 143.0), (34.0, 144.8), (29.5, 143.8)], 5.0, 0.10, 0.12),  # its lower shelf
     ([(39.5, 136.5), (43.0, 134.0), (46.0, 137.5), (43.0, 139.8), (39.0, 139.5)], 5.8, -0.08, 0.08),
     ([(44.5, 137.0), (47.0, 138.5), (46.8, 141.6), (42.5, 143.0), (40.0, 141.0), (40.5, 139.5)], 4.5, 0.14, 0.05),  # the tip
     ([(18.0, 131.0), (21.0, 127.5), (24.5, 130.5), (24.5, 132.5), (18.5, 132.5)], 4.8, 0.14, -0.06),  # shelves on the river's side
@@ -103,7 +103,7 @@ SPUR_FACE = (0.92, 0.85)  # metres its sides fall per metre: rock stops every un
 SPUR_RAGGED = (1.2, 7.0)  # metres its edges wander, and over how many metres
 ROCK_LAYER = (2.2, 0.10, 0.06)  # the rock, the wall's too, lies in layers, each a steep step and a ledge: metres thick, metres they fall per metre to the south and to the east
 CLEFTS = [  # the breaks between its beds: they run with the light, from the north-east to the south-west
-    [(28.5, 126.5), (27.2, 131.5), (24.5, 136.5), (22.5, 141.5)], [(41.0, 134.5), (39.0, 138.0), (38.3, 142.5)], [(19.5, 125.5), (18.0, 130.5), (15.5, 135.5), (12.5, 140.0)],
+    [(28.5, 126.5), (27.2, 131.5), (24.5, 136.5), (22.5, 141.5)], [(41.0, 134.5), (39.0, 138.0), (38.6, 140.0)], [(19.5, 125.5), (18.0, 130.5), (15.5, 135.5), (12.5, 140.0)],
 ]
 CLEFT = (0.8, 1.3)  # metres deep, half their width
 SCREE_FANS = [(25.0, 139.5, 6.5), (38.5, 143.0, 5.0), (15.5, 146.0, 5.0), (30.5, 125.0, 4.5)]  # stones fallen out of the clefts: x, z of the top, metres they reach
@@ -365,7 +365,7 @@ class World:
         g = level.ground = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
         gz, gx = np.gradient(soft(level.height, 1), HEIGHT_CELL)
         grown = smoothstep(0.8, 0.45, np.hypot(gx, gz)) * smoothstep(-0.3, -0.1, self.noise("moss", 4.0, 2))
-        cracked = self.cracks * (1.0 - grown)
+        cracked = 0.55 * self.cracks * (1.0 - grown)
         stone = np.zeros_like(g)
         bare = np.where(self.south, 0.86, 0.56)  # sand between the stones makes sandstone of it
         stone[..., 7] = bare - (bare - CRAG_ROCK / 255.0) * np.maximum(grown, cracked)
@@ -420,7 +420,7 @@ class World:
         yards = np.min([self.to_rect(*y) for y in yards], axis=0)
         foot = np.min([self.to_line(p) for p in FOOTPATHS], axis=0)
         homes = np.min([self.near((x, z)) for _, x, z, _ in HOUSES], axis=0)
-        ways = np.min([self.to_line(points) for _, points in ROADS], axis=0)
+        self.ways = ways = np.min([self.to_line(points) for _, points in ROADS], axis=0)
         street = smoothstep(5.2, 3.0, ways + 3.0 * n + 0.8 * rag) * smoothstep(20.0, 11.0, homes + 6.0 * n)
         self.swept = np.maximum(smoothstep(0.6, -0.4, yards + 0.6 * n + 1.3 * rag), 0.9 * smoothstep(1.0, 0.35, foot + 0.5 * n + 0.4 * rag))
         self.trod = np.max([street, smoothstep(2.6, 1.0, yards + 2.0 * n + 0.8 * rag), self.swept, 0.8 * self.tracks], axis=0) * smoothstep(0.0, 3.0, self.edge) * (1.0 - self.scree)
@@ -595,6 +595,7 @@ class World:
         light, pale = self.desert_look()
         bed_light, bed_pale = self.bed_look()
         light, pale = light + (bed_light - light) * bed, pale + (bed_pale - pale) * bed
+        light = np.where((self.edge < -0.5) & (100 * speed > 612 * total), 1.0, light)  # a road's edge in the bed: road and sand, no dark earth between them
         earth, path, sand, wet = mix(total, speed, light, pale)
         ok = (north | (bed > 0.5)) & (earth >= 0) & (path >= 0) & (gb[..., 3] < 90)
         for channel, weight in ((0, 0), (1, 0), (2, earth), (3, path), (5, sand), (6, wet)):
@@ -675,7 +676,11 @@ class World:
         streak = lf.fbm(self.X / 24.0, self.across / 3.2, lf.Rand(3571, "bed streaks").seed(), 1.0, 3)
         channel = self.channel * (1.0 - self.sandbank)
         pale = np.clip(0.88 + 0.9 * streak, 0.0, 1.0) * (1.0 - channel)
-        return 0.5 - 0.12 * channel, pale + (0.5 - pale) * self.stones
+        # Beside a road the silt is driven to brown sand, which runs out into the pale of the bed: the road has no hard edge there.
+        n = self.noise("driven", 7.0, 3)
+        driven = smoothstep(5.6, 1.6, self.ways + 5.0 * n + 1.2 * self.noise("driven fine", 1.6, 2)) * (1.0 - self.stones)
+        light, pale = (0.5 - 0.12 * channel) * (1.0 - driven), pale * (1.0 - driven)
+        return light, pale + (0.5 - pale) * self.stones
 
     def bare_top(self, gb):
         """The rim's top and the spur are rock all over: over half rock stops every unit (navgrid.js), and the export wears earth into a slope."""
