@@ -239,9 +239,12 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * KINDS or RULES for it and breaks on its units.
  * 27 (#357): the game is played on valley_03; nothing on the wire changed, but an app with an older bundle has no files of that level, so every page of
  * before reloads (platform/live_update.js).
+ * 28: kept for the Condor (#375), on its own branch when 29 was written.
+ * 29 (#385): the HQ and its halls are one base with one health. A hall's `hp` in the structure tuple is now the share of it that stands (0..1). A page of 27
+ * reads it as hit points and draws an empty bar and smoke on every hall.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 29;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
