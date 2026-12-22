@@ -1541,7 +1541,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         const open = buyArgs.menu && finishedOf(match, side, buyArgs.menu);
-        if (open) buyArgs.status = withPower(buyArgs.status, open, networkOf(match, open));
+        if (open && open.kind !== 'hq') buyArgs.status = withPower(buyArgs.status, open, networkOf(match, open)); // the HQ's line is the power sum already
         play.buyPanel.update(buyArgs);
       }
       if (play.powerHud) play.powerHud.update(match.result ? null : powerNow.read(match, side, match.time));
