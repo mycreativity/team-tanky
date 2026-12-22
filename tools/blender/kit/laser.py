@@ -75,7 +75,7 @@ def plates(geos, lod):
     for s in (1, -1):
         tanks.number_plate(geos["hull"], (-0.25, s * 1.108, 0.72), (0, s, 0), 0.2, 0, sh)
     tanks.logo_plate(geos["hull"], (1.36, 0.14, 0.7885) if lod else (1.3642, 0.14, 0.7997),  # the hub's lid lies 1.1 cm proud
-                      (0.3535, 0, 0.9354), 0.4, 0, sh, right=(0, -1, 0))
+                      (0.3535, 0, 0.9354), 0.4, 0, sh)  # reads from the front (owner)
 
 
 base.plates = plates
