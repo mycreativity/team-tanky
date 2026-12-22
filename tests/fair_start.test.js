@@ -19,6 +19,7 @@ import { STEPS_PER_SECOND, incomeAt } from '../src/sim/money.js';
 import { mainExtension } from '../src/sim/loadout.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { decodeStructure, encodeFull } from '../src/net/protocol.js';
+import { validateDiff } from '../src/sim/rules_diff.js';
 
 const level = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, 'valley_02');
 const W = RULES.structure.extWheeled, T = RULES.structure.extTracked;
@@ -203,5 +204,25 @@ test('plantCap: so many Plants standing or rising at a time; a fallen one makes 
     assert.equal(place(m, 1, 'plant').ok, true);
     fell(m, mine(m, 0, 'plant')[0]);
     assert.equal(place(m, 0, 'plant').ok, true);
+  });
+});
+
+test('the whole plan the way /admin publishes it: the values pass, both sides have both extensions at 0:00 and only their own player is told, a turret works without a Plant', () => {
+  const diff = { build: { firstExtension: 3, nextExtensionCost: 100000 }, power: { use: 0 }, structure: { plant: { income: 1000 } }, plantCap: 1 };
+  assert.deepEqual(validateDiff(diff, structuredClone(RULES)), { diff });
+  withRules({ 'build.firstExtension': 3, 'build.nextExtensionCost': 100000, 'power.use': 0, 'structure.plant.income': 1000, plantCap: 1 }, () => {
+    const m = duel();
+    for (const side of [0, 1]) assert.deepEqual(mine(m, side).map((s) => [s.kind, s.built]), EXTENSIONS.map((k) => [k, 1]));
+    assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
+    const sent = encodeFull(m, 0).structures.map(decodeStructure).filter((s) => isExtension(s.kind));
+    assert.deepEqual(sent.map((s) => [s.side, s.kind]), EXTENSIONS.map((k) => [0, k]), 'nothing of the enemy\'s from the fog');
+    assert.equal(orderBuy(m, 0, 'light').ok, true);
+    assert.equal(orderBuy(m, 0, 'lynx').ok, true, 'from both at once');
+    m.money[0] = RULES.structure.gunTurret.cost;
+    assert.equal(place(m, 0, 'gunTurret').ok, true);
+    steps(m, RULES.structure.gunTurret.buildTime + 1);
+    const [turret] = mine(m, 0, 'gunTurret');
+    assert.deepEqual([turret.built, turret.powered], [1, true]);
+    assert.ok(mine(m, 0).every((s) => s.powered), 'and nothing stopped for it');
   });
 });
