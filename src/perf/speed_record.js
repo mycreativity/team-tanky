@@ -26,6 +26,7 @@ const stretch = object({ frames: COUNT, secs: num(0, 86400), fps: FPS, p50: MS, 
 
 export const RECORD = {
   v: text, // the version of the game
+  start: object({ secs: num(0, 60), fps: FPS, stalls: COUNT, stallMax: MS }), // the battle's first seconds, not in `speed`
   speed: stretch,
   boom: stretch, // the seconds in which an HQ blows up
   slow: list(5, object({ t: num(0, 86400), fps: FPS, view: num(0, 100000), units: int(0, 10000) })),

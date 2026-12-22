@@ -18,8 +18,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const IPHONES = {
   '375x667@2': 'iPhone 8 or SE (2nd or 3rd)', '375x812@3': 'iPhone X, XS, 11 Pro, 12 mini or 13 mini', '414x896@2': 'iPhone XR or 11',
   '414x896@3': 'iPhone XS Max or 11 Pro Max', '390x844@3': 'iPhone 12, 13, 14 or 16e', '428x926@3': 'iPhone 12 or 13 Pro Max, or 14 Plus',
-  '393x852@3': 'iPhone 14 Pro, 15 or 16', '430x932@3': 'iPhone 14 Pro Max, 15 Plus or 16 Plus', '402x874@3': 'iPhone 16 Pro or 17',
-  '440x956@3': 'iPhone 16 Pro Max or 17 Pro Max',
+  '393x852@3': 'iPhone 14 Pro, 15 or 16', '430x932@3': 'iPhone 14 Pro Max, 15 Plus, 15 Pro Max or 16 Plus', '402x874@3': 'iPhone 16 Pro, 17 or 17 Pro',
+  '440x956@3': 'iPhone 16 Pro Max or 17 Pro Max', '420x912@3': 'iPhone Air',
 };
 
 /** What the record says of the device: the model, or for an iPhone the likely ones by its screen. */
@@ -40,7 +40,7 @@ const rate = (s, title) => figure(s?.fps, s?.fps < UNDER_FPS, title);
 
 function row(r) {
   const s = r.speed ?? {}, d = r.display ?? {}, dev = r.device ?? {};
-  const times = s.p50 === undefined ? '' : `frame time p50 ${s.p50}, p95 ${s.p95}, p99 ${s.p99} ms; ${s.stalls} stalls, longest ${s.stallMax} ms; ${s.secs} s drawn`;
+  const times = s.p50 === undefined ? '' : `frame time p50 ${s.p50}, p95 ${s.p95}, p99 ${s.p99} ms; ${s.stalls} stalls, longest ${s.stallMax} ms; ${s.secs} s drawn${r.start ? `; before that the start: ${r.start.secs} s at ${r.start.fps} fps, longest stall ${r.start.stallMax} ms` : ''}`;
   const slow = (r.slow ?? []).map((x) => `${x.fps} fps at ${x.t} s: view ${x.view} m, ${x.units} units`).join('\n');
   return `<tr>${cell(String(r.time ?? '').slice(5, 16).replace('T', ' '), `battle ${r.battle}, side ${r.side + 1}, ${r.level}, version ${r.v ?? '?'}`)}
     ${cell(deviceName(dev), [dev.gpu, dev.cores && `${dev.cores} cores`, dev.memory && `${dev.memory} GB`].filter(Boolean).join(', '), 'wrap')}

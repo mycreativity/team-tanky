@@ -1,7 +1,7 @@
 // #384: the numbers of a battle's speed, the session that follows the battles of a page, and what is read of the device.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
+import { START_MS, createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
 import { gpuOf, readDevice, refineDevice } from '../src/perf/device.js';
 import { cleanRecord, MAX_BYTES } from '../src/perf/speed_record.js';
 
@@ -43,6 +43,8 @@ const fakePage = () => {
   let time = 1000;
   return {
     sent, timers, session,
+    /** A battle comes on the page and its first seconds pass, without a frame that counts. */
+    begin(id = 'b1') { session.tick(time, id, null, 0, 0, 130, 0, 2, true); time += START_MS; },
     /** `n` drawn frames of `ms`; `drawn` false: frames on demand, which say nothing. */
     run(n, ms, { id = 'b1', result = null, drawn = true, ratio = 2, running = true } = {}) {
       for (let i = 0; i < n; i++) { time += ms; session.tick(time, id, result, drawn ? ms : 0, 12, 130, 7, ratio, running); }
@@ -53,6 +55,7 @@ const fakePage = () => {
 test('only the running battle and the seconds in which an HQ blows up count; it is sent once', () => {
   const p = fakePage();
   p.run(60, 16, { id: null }); // the hangar, or no battle yet
+  p.begin();
   p.run(100, 20);
   p.run(30, 500, { drawn: false }); // nothing moves
   p.run(50, 20, { ratio: 1.5 });
@@ -71,8 +74,24 @@ test('only the running battle and the seconds in which an HQ blows up count; it 
   assert.deepEqual(cleanRecord(record), record, 'the server keeps every field the page sends');
 });
 
+test('the first seconds of a battle are kept apart: what stalls while it starts says nothing about the fight', () => {
+  const p = fakePage();
+  p.run(1, 700); // the battle's first frame
+  p.run(40, 60);
+  p.session.flush();
+  assert.equal(p.sent.length, 0, 'left before the fight: no record');
+  p.run(200, 20);
+  p.session.flush();
+  const { start, speed } = p.sent[0][1];
+  assert.deepEqual([start.stalls, start.stallMax], [1, 700]);
+  assert.ok(start.secs >= 3 && start.secs < 4 && start.fps < 30, JSON.stringify(start));
+  assert.deepEqual([speed.fps, speed.lowFps, speed.under30, speed.stalls], [50, 50, 0, 0]);
+  assert.deepEqual(cleanRecord(p.sent[0][1]), p.sent[0][1], 'the server keeps it');
+});
+
 test('put away, left and come back: the later record holds the whole battle; no explosion, no boom', () => {
   const p = fakePage();
+  p.begin();
   p.run(100, 20);
   p.session.flush(); // put away
   p.session.flush(); // nothing new
@@ -81,6 +100,7 @@ test('put away, left and come back: the later record holds the whole battle; no 
   p.run(100, 20); // and back to the same battle
   p.run(5, 20, { result: { reason: 'server', winner: null } });
   assert.deepEqual(p.sent.map(([, r]) => [r.speed.frames, r.boom]), [[100, undefined], [200, undefined], [300, undefined]]);
+  p.begin('b2');
   p.run(10, 20, { id: 'b2' });
   p.session.flush();
   assert.equal(p.sent.at(-1)[1].speed.frames, 10, 'another battle starts from nothing');
@@ -91,11 +111,13 @@ test('put away, left and come back: the later record holds the whole battle; no 
 
 test('a page that left gets no result: its frames after that do not count; the frames before a late result start no explosion', () => {
   const left = fakePage();
+  left.begin();
   left.run(100, 20);
   left.run(100, 20, { running: false });
   left.session.flush();
   assert.equal(left.sent[0][1].speed.frames, 100);
   const hq = fakePage();
+  hq.begin();
   hq.run(100, 20);
   hq.run(5, 20, { running: false }); // 'ended' is said a moment before the result shows
   hq.run(50, 20, { running: false, result: { reason: 'base', winner: 0 } });

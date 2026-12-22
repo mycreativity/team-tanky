@@ -4,7 +4,7 @@
 // (of drawn time) for the lowest second, the seconds under 30 and what was going on in the five slowest. frame() allocates nothing.
 //
 // createSpeedSession() follows the battles of one page (main.js calls tick() after every frame it draws) and sends one record a
-// battle: the running battle and, apart, the seconds after its result in which an HQ blows up.
+// battle: the running battle and, apart, its first seconds and the seconds after its result in which an HQ blows up.
 import { fallAfter } from '../ui/battle_end.js';
 import { AFTERMATH } from '../sim/aftermath.js';
 
@@ -14,6 +14,7 @@ export const GAP_MS = 2000; // a longer gap is no frame: a tab that comes back
 export const STALL_MS = 100;
 export const UNDER_FPS = 29.5; // a second "under 30": a phone held at 30 by its vsync measures 29.9 to 30.1
 export const SLOWEST = 5;
+export const START_MS = 3000; // the first seconds of a battle on the page: kept apart, they stall while the last things load
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -78,16 +79,16 @@ export function createBattleSpeed() {
  *   version() the version of the game, or undefined while it is not known
  */
 export function createSpeedSession({ setup, finish, send, version = () => undefined, later = (fn, ms) => globalThis.setTimeout(fn, ms) }) {
-  let now = null; // the battle it follows: {id, main, boom, at, until, dirty, low, last, first}
+  let now = null; // the battle it follows: {id, since, start, main, boom, at, until, dirty, low, last, first}
 
   function flush() {
     if (!now?.dirty) return;
     const speed = now.main.summary();
     if (!speed) return;
     now.dirty = false;
-    const boom = now.boom.summary();
+    const start = now.start.summary(), boom = now.boom.summary();
     send(now.id, {
-      v: version(), speed, ...(boom && { boom }), slow: now.main.slowest(),
+      v: version(), ...(start && { start: { secs: start.secs, fps: start.fps, stalls: start.stalls, stallMax: start.stallMax } }), speed, ...(boom && { boom }), slow: now.main.slowest(),
       display: { ...now.at.display, ...finish(now.last), ratioStart: now.first, ratioLow: now.low, ratioEnd: now.last },
       device: now.at.device,
     });
@@ -105,12 +106,12 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
       if (now === null || now.id !== id) {
         flush();
         if (result) { now = null; return; } // a battle that was over before this page saw it
-        now = { id, main: createBattleSpeed(), boom: createBattleSpeed(), at: setup(), until: null, dirty: false, first: ratio, low: ratio, last: ratio };
+        now = { id, since: time, start: createBattleSpeed(), main: createBattleSpeed(), boom: createBattleSpeed(), at: setup(), until: null, dirty: false, first: ratio, low: ratio, last: ratio };
       }
       if (!result) {
         now.until = null;
         if (!(ms > 0) || !running) return; // over for this page without a result here: it left the battle
-        now.main.frame(ms, matchT, view, units);
+        (time - now.since < START_MS ? now.start : now.main).frame(ms, matchT, view, units);
       } else {
         if (now.until === null) {
           now.until = fallAfter(result) === null ? time : time + AFTERMATH.seconds * 1000;
