@@ -15,13 +15,13 @@ How it stays fair (half-turn symmetry about the centre (105, 126)), and still ha
                 and what is left standing hang on the scale alone; src/world/level.js isTreeKind)
     Speed       roads 9 m/s, the bed's loose silt 6, all other ground 7, whatever it looks like. The whole field is painted as
                 grassland; dress(), the last step of the export, gives every texel of the north the bytes of its twin in the
-                south and then repaints it without changing the sum of the speeds (navgrid.js: path 9, earth 8, grass 7,
-                sand 5 m/s). So a route and its twin take as long (within 1 %: the path finder counts a point on the border
-                of two cells always to the same one)
+                south and then repaints the desert, the bed and the village's worn ground without changing the sum of the
+                speeds (navgrid.js: path 9, earth 8, grass 7, sand 5 m/s). So a route and its twin take as long (within 1 %:
+                the path finder counts a point on the border of two cells always to the same one)
 
 What it draws is kept within valley_02's budget (the owner's rule of 22 December 2026: fast on phones first): few kinds of
-props, each with a middle and a far model, and no texture or shader step of its own; the halves differ by the ground's
-own layers and this level's flat colours for them (GROUND_COLORS).
+props, the ones that block each with a middle and a far model, a handful of loose ones in the village, and no texture or
+shader step of its own; the halves differ by the ground's own layers and this level's flat colours for them (GROUND_COLORS).
 
 Build: python3 tools/blender/build_level.py -- valley_03 (or through Blender, see build_level.py).
 base_sites.json is set by hand (the HQ spots, the same as level.json's bases); there is no scrap.json.
@@ -31,9 +31,9 @@ Where things are (x, z); each has its twin at (210 - x, 252 - z):
     HQ south, north     (105, 201) and (105, 51)
     The riverbed        z = 126 + 9 sin(2 pi (x - 105) / 140), its bed about 16 m wide in the village and 22 m at the fords
     Fords               (55, 119) and (155, 133)
-    Houses, south bank  adobe_a (79, 138) and (81, 160.5), adobe_b (99.5, 148), ruin (119.5, 156): the main road runs through between them
+    Houses, south bank  adobe_a (79, 138) and (80.5, 159.5), adobe_b (99.5, 148), ruin (120, 154.5): the main road runs between them
     Rocks               (29, 145) and (184, 151), grey; their twins ochre: one behind either bank, out by the rim
-    Trees               pines at (33, 171), (177, 171) and in pairs by the rim, (14, 171) and (195, 171); palms half-turned
+    Trees               pines at (46, 176.5), (164.5, 176) and in pairs by the rim, (14, 171) and (195, 171); their twins palms
     Kept open           both fords and the bed beside them out to the rim: room for targets later
 """
 
@@ -87,24 +87,23 @@ EDGES = 5  # grass lips along the roads: each is some 170 triangles, in view or 
 # -- the village: the south bank's half, its half-turned twin on the north bank. Four houses round an open square that the main
 # -- road runs through, 12 to 14 m from wall to wall: room for a fight of three or four tanks between them --
 HOUSES = [  # kind, x, z, degrees (0: the door to the south)
-    ("house_adobe_a", 79.0, 138.0, 10.0), ("house_adobe_a", 81.0, 160.5, -57.0), ("house_adobe_b", 99.5, 148.0, -20.0), ("house_adobe_ruin", 119.5, 156.0, 24.0),
+    ("house_adobe_a", 79.0, 138.0, 10.0), ("house_adobe_a", 80.5, 159.5, -57.0), ("house_adobe_b", 99.5, 148.0, -20.0), ("house_adobe_ruin", 120.0, 154.5, 24.0),
 ]
-YARDS = [(80.2, 144.4, 5.0, 2.6, 10.0), (76.6, 163.3, 4.2, 1.8, -57.0), (97.2, 154.3, 4.6, 2.6, -20.0), (122.2, 162.1, 5.0, 2.6, 24.0)]  # swept ground at the doors: x, z, half length, half depth, degrees
-FOOTPATHS = [[(80.5, 146.5), (78.0, 152.5), (75.0, 160.0)], [(100.5, 156.0), (109.0, 160.0), (118.0, 161.5)]]  # from door to door
-BORDERS = [[(70.0, 139.5), (72.2, 152.0)], [(72.2, 152.0), (85.0, 149.7)], [(109.4, 144.4), (113.4, 153.4)], [(113.5, 169.5), (129.5, 162.4)]]  # of the plots: low footings of stone, straight
+YARDS = [(80.2, 144.4, 5.0, 2.6, 10.0), (76.1, 162.3, 4.2, 1.8, -57.0), (97.2, 154.3, 4.6, 2.6, -20.0), (122.7, 160.6, 5.0, 2.6, 24.0)]  # swept ground at the doors: x, z, half length, half depth, degrees
+FOOTPATHS = [[(80.5, 146.5), (78.0, 152.0), (74.7, 159.0)], [(100.5, 156.0), (109.0, 159.2), (118.5, 160.0)]]  # from door to door
+BORDERS = [[(70.0, 139.5), (72.2, 152.0)], [(72.2, 152.0), (85.0, 149.7)], [(109.7, 143.2), (113.8, 152.2)], [(114.0, 168.0), (130.0, 160.9)]]  # of the plots: low footings of stone, straight
 FIELDS = [(66.5, 146.5, 3.6, 6.5, 10.0), (108.0, 168.0, 6.0, 4.0, 24.0)]  # dry grass with straight sides, as YARDS
 
 # -- loose things, at the foot of walls: they block nothing, give no cover and hide nobody, so the bushes need no twin --
-RUBBLE = [("rubble_a", 126.0, 158.6, 40.0, 1.0), ("scrap_car", 113.0, 158.0, 100.0, 1.0)]  # kind, x, z, degrees, scale
+RUBBLE = [("rubble_a", 126.5, 157.1, 40.0, 1.0), ("scrap_car", 113.5, 156.5, 100.0, 1.0)]  # kind, x, z, degrees, scale
 BUSHES = [("bush_b", 104.7, 145.0, 0.0, 1.05), ("bush_b", 74.0, 151.0, 130.0, 0.85)]
 ADOBE = (1.7, 1.25, 0.8)  # the rubble's stone, tinted to the walls it fell from
 
 # -- rocks and trees: the south half's; each has its half-turned twin. The trees stand where a phone draws them only when it shows them: out
-# -- of the lists of a view of the village (90 or 110 m wide); of each three one in the opening view and a pair by the rim, out of it; and none
-# -- so near the HQ that the widest view draws its middle and its far model at once (props_layout.js farDistanceFor and the 24 m beyond) --
+# -- of the lists of a view of the village (90 or 110 m wide), and of each three one whole in the opening view and a pair by the rim, out of it --
 ROCKS = [(29.0, 145.0, 0.5, 0.85), (184.0, 151.0, 2.4, 0.8)]  # rock_tor_c: x, z, rot, scale
 TREES = [  # pines, their twins palms: x, z, scale of both
-    (33.0, 171.0, 0.88), (16.5, 175.0, 1.0), (12.0, 168.0, 0.9), (177.0, 171.0, 0.86), (193.5, 174.0, 1.02), (197.5, 167.5, 0.92),
+    (46.0, 176.5, 0.88), (16.5, 175.0, 1.0), (12.0, 168.0, 0.9), (164.5, 176.0, 0.86), (193.5, 174.0, 1.02), (197.5, 167.5, 0.92),
 ]
 PINE, PALM = "pine_tall_b", "palm_a"  # one kind of each: every kind more is two or more draw calls
 
@@ -289,11 +288,11 @@ class World:
         level.paint_grid("path", 0.6 * (1.0 - smoothstep(0.6, 1.1, front)))
 
     def bed_paint(self):
-        """The bed: loose silt at 6 m/s with beds of stones in it. Bare earth on the banks, washed out in rills that run down them."""
+        """The bed: loose silt at 6 m/s with beds of stones in it. Bare earth on the banks, tongues of grass reaching down between the rills."""
         level, g = self.level, self.level.ground
         self.in_bed = 1.0 - smoothstep(-0.8, 0.8, self.edge)
         self.rills = lf.fbm(self.X / 5.5, self.across / 16.0, lf.Rand(3571, "rills").seed(), 1.0, 3)
-        bank = smoothstep(-1.0, 0.6, self.edge) * (1.0 - smoothstep(0.35, 0.7, self.edge / self.bank + 0.4 * self.rills))
+        bank = smoothstep(-1.0, 0.6, self.edge) * (1.0 - smoothstep(0.16, 0.46, self.edge / self.bank + 0.7 * self.rills))
         level.paint_grid("earth", 2.2 * bank)
         self.silt = np.zeros_like(g)
         self.silt[..., 2], self.silt[..., 5] = 1.0 / 3.0, 2.0 / 3.0
