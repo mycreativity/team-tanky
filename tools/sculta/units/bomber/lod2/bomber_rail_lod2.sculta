@@ -1,0 +1,9 @@
+# The Condor's launch rail (#375), medium: the node rail. The near one's beams as plain bars of the same size, four ties, the two saddles, the cross beam.
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+p7_beams = box(6.42, 0.22, 0.29, at=[(-0.81, 0.34, 1.605), (-0.81, -0.34, 1.605)]) | mat("p7_rail", color=(0.66, 0.65, 0.61))
+p7_ties = box(0.16, 0.62, 0.12, at=[(-3.5, 0, 1.58), (-2.2, 0, 1.58), (-0.9, 0, 1.58), (0.5, 0, 1.58), (2.1, 0, 1.58)]) | mat("p7_rail", color=(0.66, 0.65, 0.61))
+p5_stops = box(0.1, 0.26, 0.34, at=[(2.42, 0.34, 1.62), (2.42, -0.34, 1.62)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_eyes = box(0.26, 0.96, 0.26, at=(-4.1, 0, 1.5)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+def saddle(z) = [(-0.44, 1.75), (0.44, 1.75), (0.36, z + 0.13), (0, z), (-0.36, z + 0.13)]
+p5_saddles = [slab_x(saddle(1.99), -2.02, -1.8), slab_x(saddle(1.9), 0.8, 1.02)] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_beam = box(0.26, 1.72, 0.2, at=(-0.2, 0, 1.5)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

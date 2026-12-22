@@ -48,6 +48,7 @@ export const SIDE_COLOR = SIDES.map((s) => s.mark);
 export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
   'laser', // the Gecko (#349)
+  'bomber', // the Condor (#375)
 ];
 
 /** The other kinds' paint per side [west, east]: [paint (R 0), second tone (R 128), third tone (R 255)]. */

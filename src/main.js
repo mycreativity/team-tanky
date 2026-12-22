@@ -185,7 +185,7 @@ import { finishedOf } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createAirView } from './render/air_view.js';
-import { DRONE_MODEL, createDroneView } from './render/drone_view.js';
+import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
@@ -432,7 +432,7 @@ async function main() {
   // The tank models load alongside the props (a missing one is drawn as boxes).
   // Their masks (camo, markings, wear) load with them, into the same map (maskName(UNITS, kind, 1); a missing one is null: plain paint),
   // and the unit numbers' digit atlas (model_files.js DIGITS_NAME; null: no numbers) and the emblem atlas (EMBLEMS_NAME, #111; null: no emblems).
-  const tankModels = Promise.all([loadModels([...tankModelNames(), DRONE_MODEL]), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
+  const tankModels = Promise.all([loadModels([...tankModelNames(), ...DRONE_MODELS]), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
   const baseModels = Promise.all([loadModels(baseModelNames()), loadTankMasks(baseMaskNames()), tankModels]).then(([m, masks, units]) => new Map([...m, ...masks, [EMBLEMS_NAME, units.get(EMBLEMS_NAME)]])); // the HQs' model and paint mask, and the emblems for their flags
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
