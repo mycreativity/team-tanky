@@ -96,7 +96,8 @@ export function createKestrel({ send, load, ready = (t) => t.drones ?? 0, empty 
     aims,
     /** One frame: the units the page knows, the side it plays (null: none, or the match is over), its waiting drone orders, the drones in the air (with their `aim`), the ghosts, and known(id). */
     frame(list, mine, orders = NONE, drones = NONE, ghostList = NONE, known = () => undefined) {
-      if (mine !== side) { side = mine; gone.clear(); }
+      const fresh = mine !== side; // the ghosts of a first look are old ones
+      if (fresh) { side = mine; gone.clear(); }
       units = list; waiting = orders.length; ghosts = ghostList;
       aims.length = 0;
       if (side === null || side === undefined) { waiting = 0; ghosts = NONE; if (gone.size) gone.clear(); return; }
@@ -104,7 +105,7 @@ export function createKestrel({ send, load, ready = (t) => t.drones ?? 0, empty 
       for (let i = 0; i < orders.length; i++) mark(orders[i], known);
       if (!ghosts.length && !gone.size) return;
       const at = now();
-      for (let i = 0; i < ghosts.length; i++) if (!gone.has(ghosts[i].id)) gone.set(ghosts[i].id, at);
+      for (let i = 0; i < ghosts.length; i++) if (!gone.has(ghosts[i].id)) gone.set(ghosts[i].id, fresh ? -Infinity : at);
       if (gone.size > ghosts.length) for (const id of gone.keys()) { let there = false; for (let i = 0; i < ghosts.length && !there; i++) there = ghosts[i].id === id; if (!there) gone.delete(id); }
     },
     /** The enemies that went into the fog less than LOST_S ago, for a tap (`lost` of the strike's tap and of input/selection.js). The same list each time. */

@@ -108,6 +108,8 @@ test('an enemy gone into the fog a moment ago under the tap: nothing is sent, a 
   assert.deepEqual(p.log.sent[1], { x: 105, z: 100 });
   p.ghosts = []; p.frame(); p.ghosts = [ghost]; p.frame();
   assert.equal(p.tap(420, 400), true, 'seen again and lost again');
+  p.k.frame(p.units, null); p.frame();
+  assert.equal(p.k.lost().length, 0, 'what was a ghost at the first look is an old one');
 });
 
 test('selected Kestrels: the same reach and the same answer for one gone; a mixed selection keeps the usual reach, and own units are still picked', () => {
