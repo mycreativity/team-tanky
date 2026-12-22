@@ -149,6 +149,7 @@ function scene({ film = true, kindOf = () => 'light' } = {}) {
   const step = (dt = 1 / 30) => view.update([], 0, dt, camera), run = (seconds, each = () => {}) => { for (let f = 0; f < Math.round(seconds * 30); f++) { step(); each((f + 1) / 30); } };
   return { view, camera, drawn, films, waves, burning, soft, step, run };
 }
+const rule = (kind) => (kind === 'hq' ? RULES.hq.defence : RULES[kind] ?? RULES.structure[kind]); // what a kind's gun does (rules.js)
 const near = (a, b, by) => Math.abs(a - b) <= by * b;
 
 test('what is destroyed goes up in the size of the table, whatever it is; an HQ only by its own beats', () => {
@@ -231,6 +232,34 @@ test('shells: each strikes by who fired it, on the hull and not in the ground; b
   assert.deepEqual(s.films().map((f) => f.film), [SHEET.films.earth ? 'earth' : 'hq'], 'in the ground: earth');
   s.view.onEvents([{ type: 'miss', shell: 6, x: 120, y: 0, z: 90, water: true }]); s.step();
   assert.equal(s.films().length, 1, 'in the water: the splash of old');
+});
+
+test('an explosive shell that lands beside its target bursts there, in the middle of the earth it throws up; a plain one throws up earth and no more', () => {
+  const FIRES = Object.keys(KINDS).concat('gunTurret', 'rocketTurret', 'hq').filter((kind) => rule(kind).shellSpeed > 0 && !KINDS[kind]?.beam);
+  const land = (kind, more = {}) => { // as combat.js landOne tells it: a Scorpion's rocket always comes this way, it is never aimed at a unit
+    const s = scene({ kindOf: () => (kind === 'nobody' ? undefined : kind) }), { splash, crater } = rule(kind) ?? {};
+    s.view.onEvents([shot(1, 900)]); s.step();
+    s.view.onEvents([{ type: 'miss', shell: 900, x: 90, y: 5, z: 90, water: false, ...(splash > 0 && { blast: splash }), ...more }, { type: 'crater', x: 90, z: 90, r: crater || 1.5 }]); s.step();
+    return s;
+  };
+  const explosive = [], plain = [], bits = [];
+  for (const kind of FIRES) {
+    const s = land(kind), pictures = s.drawn().filter((p) => p.film);
+    if (pictures.length === 2) {
+      explosive.push(kind);
+      const [earth, fire] = pictures; // drawn in this order, both in the first frame
+      assert.ok(earth.film === 'earth' && fire.film !== 'earth', `${kind}: the fire over the earth`);
+      assert.ok(near(fire.fire, BLAST_SIZES.burst.fire, 0.27), `${kind}: ${fire.fire.toFixed(1)} m of fire`);
+      assert.ok(earth.fire > 1.1 * fire.fire, `${kind}: earth round it, ${earth.fire.toFixed(1)} m`);
+      assert.ok(Math.hypot(fire.x - 90, fire.z - 90) < 1e-3 && fire.y > 5, kind);
+    } else if (pictures.length === 1) { plain.push(kind); assert.equal(pictures[0].film, 'earth', kind); } else { bits.push(kind); assert.ok(s.soft()[K.dirt] > 0, kind); }
+  }
+  assert.deepEqual(explosive, ['mortar', 'artillery', 'howitzer', 'atgm', 'dragonfly', 'rocketTurret', 'hq']);
+  assert.deepEqual(plain, ['light', 'heavy', 'lynx', 'breaker', 'gunTurret']);
+  assert.deepEqual(bits, ['buggy'], 'a bullet: only bits of earth');
+  assert.equal(land('nobody', { blast: 5 }).films().length, 2, 'a Scorpion out of sight');
+  assert.equal(land('nobody', { blast: 1.5 }).films().length, 1);
+  assert.equal(land('artillery', { water: true, y: 0 }).films().length, 0, 'in the water: the splash of old');
 });
 
 test('a shooter nobody saw (vision.js maskEvent: its shot comes without an id): its bullet strikes sparks, only a shell that says it reaches far bursts', () => {

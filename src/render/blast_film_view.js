@@ -95,6 +95,8 @@ void main() {
 }
 `;
 
+const EARTH_BACK = 4; // metres: what a shell throws up is drawn as though it stood this much further off, so under the fire of that shell in the middle of it
+
 const GRAIN = 128; // texels across the noise
 /** Noise that tiles, for uGrain: r and g which way a spot is bent, b the folds (round lumps with dark creases between them). Made here: nothing to download. */
 function grain() {
@@ -188,7 +190,7 @@ export function createBlastFilmView(sunDir) {
         for (let i = 0; i < n; i++) {
           if (!pool.live[i] || pool.age[i] < 0) continue; // not there, or it starts a moment later
           order.push(i); // the waves under every film, then the far ones first, then those that go over all
-          depth[i] = pool.x[i] * ahead.x + pool.z[i] * ahead.z + (pool.kind[i] === FILM_KIND.wave ? 1e6 : pool.over[i] ? -1e6 : 0);
+          depth[i] = pool.x[i] * ahead.x + pool.z[i] * ahead.z + (pool.kind[i] === FILM_KIND.wave ? 1e6 : pool.over[i] ? -1e6 : reel[pool.film[i]].earth ? EARTH_BACK : 0);
         }
         order.sort(farFirst);
       }

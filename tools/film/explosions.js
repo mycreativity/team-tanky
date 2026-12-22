@@ -2,8 +2,8 @@
 //   node tools/film/film.mjs explosions.js <folder> --query 'preset=medium&boom=heavy&from=north' --view 0,0,50 --before 1 --seconds 2.6 --keep 0.1,0.3,0.6,1,1.6,2.5
 // (of --view only the width counts: the scene has a place of its own, open ground out of reach of the other HQ)
 // ?boom=   a kind of unit or building that is destroyed (heavy, buggy, gunTurret, plant, …), a kind of unit with `hit-` before it: its shell on a Bison
-//          (hit-light, hit-mortar, hit-buggy: a whole burst), `wall-` its shell on a building, `miss-` its shell in the ground, `pair-` two of them side by side in
-//          the same moment, `rows`: every kind of unit, one after the other
+//          (hit-light, hit-mortar, hit-buggy: a whole burst), `wall-` its shell on a building, `miss-` its shell in the ground, `salvo-artillery` a Scorpion's
+//          rockets round the Bison, `pair-` two of them side by side in the same moment, `rows`: every kind of unit, one after the other
 // ?from=   north: from the other side, with the sun behind the camera (default south, looking into the sun)
 // Nobody shoots: everything in the scene is on the side that looks.
 const ask = new URLSearchParams(location.search), boom = ask.get('boom') ?? 'heavy', north = ask.get('from') === 'north', back = north ? -1 : 1, side = north ? 1 : 0;
@@ -22,10 +22,18 @@ function land(target, hit = true) {
   m.rng = rng; Object.assign(gun, far);
   shell.flight = 0.02; shell.t0 = m.time;
 }
+/** Rocket `k` of a Scorpion's salvo comes down, always at the same place: they are aimed at a point, never at a unit (artillery.js fireRocket). */
+function rocket(k) {
+  const rng = m.rng, dice = [[0.05, 0.3], [0.55, 0.5]][k % 2]; // which way from that point, and how far
+  m.rng = () => dice.shift() ?? 0.5;
+  const shell = S.fireRocket(m, gun, { x, z });
+  m.rng = rng;
+  shell.flight = 0.02; shell.t0 = m.time;
+}
 const { rig, sandbox } = globalThis.tanky;
 
 export async function setup() {
-  S = { ...await import('/src/sim/air_trial.js'), ...await import('/src/sim/structures.js'), ...await import('/src/sim/combat.js'), ...await import('/src/sim/kinds.js'), ...await import('/src/sim/rules.js') };
+  S = { ...await import('/src/sim/air_trial.js'), ...await import('/src/sim/structures.js'), ...await import('/src/sim/combat.js'), ...await import('/src/sim/artillery.js'), ...await import('/src/sim/kinds.js'), ...await import('/src/sim/rules.js') };
   const width = rig.viewWidth, style = document.head.appendChild(document.createElement('style'));
   style.textContent = HIDE;
   if (north) sandbox.setSide(1);
@@ -55,6 +63,7 @@ const kill = (v) => { if (v.built !== undefined) S.damageStructure(m, v, 1e9, nu
 export async function go() {
   const [what] = boom.split('-');
   if (what === 'miss') land(victim[0], false);
+  else if (what === 'salvo') every(S.salvoOf(gun.kind), S.salvoGapOf(gun.kind), rocket);
   else if (what === 'hit' || what === 'wall') every(S.salvoOf(gun.kind), S.salvoGapOf(gun.kind), () => land(victim[0]));
   else every(victim.length, boom === 'rows' ? 0.35 : 0, (k) => kill(victim[k]));
 }

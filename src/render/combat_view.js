@@ -59,7 +59,7 @@ import * as THREE from 'three';
 import { applyHaze, SUN_DIR } from './stage.js';
 import { hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
 import { createFires } from './blast_fires.js';
-import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, hitSize, sizeOf } from './blast_sizes.js';
+import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, groundScale, hitSize, sizeOf } from './blast_sizes.js';
 import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
@@ -523,27 +523,30 @@ export function createCombatView(stage, level, opts = {}) {
   let droneBurst = 0; // ids of the bursts at drones (negative: never a shell's)
 
   // ---- Explosions from the film (#359), in proportion to what blows up (blast_sizes.js)
-  /** An explosion of `size` with its foot at (x, y, z), over the ground at height `ground`, and what flies out of it. */
-  function explode(size, x, y, z, ground, scale = 1) {
-    if (playBlast(films.pool, films.sheet, size, x, y, z, { scale }) < 0) return;
+  /** An explosion of `size` with its foot at (x, y, z), over the ground at height `ground`, and what flies out of it. `part`, and what it returns: a slot (playBlast). */
+  function explode(size, x, y, z, ground, scale = 1, part = -1) {
+    const slot = playBlast(films.pool, films.sheet, size, x, y, z, { scale, part });
+    if (slot < 0) return slot;
     const [bits, big] = size.throws;
     emitBlast(fx, bits, x, y + HEART * size.fire * scale, z, ground, Math.random, big * scale);
     if (size.pieces) debris.burst(x, y, z, DEBRIS.small, size.pieces * scale);
+    return slot;
   }
   /** The same with its heart at (x, y, z): a shell on a hull, a rocket in the air. */
   const explodeAt = (size, x, y, z, ground, scale = 1) => explode(size, x, Math.max(ground, y - 2 * HEART * size.fire * scale), z, ground, scale);
+  const reachOf = (e) => e.blast ?? splashOf.get(e.shell) ?? 0; // metres the splash of a shell goes that lands (event `e`)
   /** A shell (event `e`) strikes armour or a wall: a short burst as large as the shell is heavy; only sparks for a bullet, for the edge of a blast that burst elsewhere and for a spot that burns already. */
   function strike(e, ground) {
-    const blast = e.blast ?? splashOf.get(e.shell) ?? 0, name = e.splash ? null : hitSize(firedBy.get(e.shell) ?? '', blast, isBuildingId(e.id));
+    const name = e.splash ? null : hitSize(firedBy.get(e.shell), reachOf(e), isBuildingId(e.id));
     if (!name || justBlown(films.pool, e.x, e.z, AGAIN.reach, AGAIN.seconds)) emitBlast(fx, 'sparks', e.x, e.y, e.z, ground, Math.random, e.splash || name ? 1 : 0.6);
-    else explodeAt(BLAST_SIZES[name], e.x, e.y, e.z, ground, name === 'burst' ? 0.75 + 0.08 * blast : 1);
+    else explodeAt(BLAST_SIZES[name], e.x, e.y, e.z, ground, name === 'burst' ? burstScale(reachOf(e)) : 1);
     if (name === 'burst' && bigShells.get(e.shell) === 'breaker') emitBlast(fx, 'rubble', e.x, e.y, e.z, ground, Math.random, BREACH_SCALE); // it breaks chunks and dust out of a wall
   }
-  /** A shell in the ground throws up earth, by its crater of `r` metres. */
+  /** A shell in the ground throws up earth, by its crater of `r` metres; one that bursts on armour bursts here too, in the middle of it (a Scorpion's rocket always lands so: it is never aimed at a unit). */
   function plough(e, r) {
-    const scale = (r / CRATER_REF) ** 0.6;
-    if (scale < 0.5) emitBlast(fx, 'soil', e.x, e.y, e.z, e.y, Math.random, scale); // a bullet
-    else explode(GROUND_SIZE, e.x, e.y, e.z, e.y, scale);
+    const burst = hitSize(firedBy.get(e.shell), reachOf(e)) === 'burst' ? burstScale(reachOf(e)) : 0, scale = groundScale(r, burst);
+    if (scale < 0.5) { emitBlast(fx, 'soil', e.x, e.y, e.z, e.y, Math.random, scale); return; } // a bullet
+    explode(GROUND_SIZE, e.x, e.y, e.z, e.y, scale, burst ? explode(BLAST_SIZES.burst, e.x, e.y, e.z, e.y, burst) : -1);
   }
 
   function onEvents(events) {

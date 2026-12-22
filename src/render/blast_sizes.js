@@ -35,6 +35,12 @@ export const BLAST_SIZES = Object.freeze({
 /** A shell in the ground: earth and dust, hardly any fire. `fire` stands for the metres across what it throws up, for a crater of CRATER_REF. */
 export const GROUND_SIZE = size({ fire: 5, seconds: 1.5, thin: 0.8, rate: 1.5, films: ['earth'], rank: 2, throws: ['soil', 1] });
 export const CRATER_REF = 1.6; // metres: the crater of a miss drawn at that size (between a Jackal's and a Bison's)
+const EARTH_ROUND = 1.35; // the earth an explosive shell throws up reaches this many times as wide as its fire, or it would not be seen behind it
+
+/** How much larger than `burst` an explosive shell bursts whose splash reaches `blast` metres: a Scorpion's (5 m) half as large again as a Viper's (none). */
+export const burstScale = (blast = 0) => 0.75 + 0.08 * blast;
+/** How much larger than GROUND_SIZE a shell in the ground throws up earth: by its crater of `crater` metres, and round its fire when it bursts there `burst` times as large (0: a plain shell). */
+export const groundScale = (crater, burst = 0) => Math.max((crater / CRATER_REF) ** 0.6, (EARTH_ROUND * BLAST_SIZES.burst.fire * burst) / GROUND_SIZE.fire);
 
 /** The size of the explosion of a unit or a building of `kind`: its name in BLAST_SIZES. */
 export function sizeOf(kind) {

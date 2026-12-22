@@ -84,10 +84,11 @@ export const playWave = (pool, x, y, z, size, life, { alpha = 1, late = 0 } = {}
 const TURN = 0.3, WAVE_LIFE = 0.075; // radians an explosion is turned at most; seconds its ring of dust takes for each metre of fire
 /**
  * An explosion of `size` (blast_sizes.js) at (x, z), its foot at height `y`, from the films of `sheet` (explosion.json): each turned, mirrored and run a little differently,
- * and next to another one the film that one does not show, or the same the other way round, a moment later. `scale` times as large. Returns its slot, or -1 when
- * the pool is full of bigger ones.
+ * and next to another one the film that one does not show, or the same the other way round, a moment later. `scale` times as large. `part`: the slot of another
+ * film of the same explosion (the fire of a shell in the earth it throws up): that one is no neighbour, the two start together. Returns its slot, or -1 when the
+ * pool is full of bigger ones.
  */
-export function playBlast(pool, sheet, size, x, y, z, { scale = 1, rand = Math.random } = {}) {
+export function playBlast(pool, sheet, size, x, y, z, { scale = 1, part = -1, rand = Math.random } = {}) {
   const fire = size.fire * scale;
   let film = null, flip = false, least = Infinity, late = 0;
   for (const name of [...size.films, ...size.beside]) {
@@ -95,7 +96,7 @@ export function playBlast(pool, sheet, size, x, y, z, { scale = 1, rand = Math.r
     for (const f of rand() < 0.5 ? [1, -1] : [-1, 1]) {
       let same = 0.5 * rand() + (size.films.includes(name) ? 0 : 0.6); // one of `beside`: not before the first film, but before that one mirrored
       for (let i = 0; i < pool.max; i++) {
-        if (!pool.live[i] || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || (pool.rank[i] < RANK.unit && size.rank >= RANK.unit) || Math.hypot(pool.x[i] - x, pool.z[i] - z) > 2.5 * fire + 0.5 * pool.size[i]) continue; // far off, or the shell that destroyed it
+        if (!pool.live[i] || i === part || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || (pool.rank[i] < RANK.unit && size.rank >= RANK.unit) || Math.hypot(pool.x[i] - x, pool.z[i] - z) > 2.5 * fire + 0.5 * pool.size[i]) continue; // far off, or the shell that destroyed it
         if (FILMS[pool.film[i]] === name) same += pool.flip[i] === f ? 10 : 1;
         if (pool.age[i] < 0.1) late = 0.05 + 0.08 * rand();
       }
@@ -103,6 +104,7 @@ export function playBlast(pool, sheet, size, x, y, z, { scale = 1, rand = Math.r
     }
   }
   film ??= 'hq';
+  if (part >= 0) late = 0 - pool.age[part];
   const f = sheet.films[film], across = fire / f.fire, rate = size.rate * (0.92 + 0.16 * rand());
   const i = playFilm(pool, x, y, z, across, { film, flip, rate, life: size.seconds, fade: size.thin, turn: (rand() * 2 - 1) * TURN * (f.earth ? 0.3 : 1), alpha: size.smoke, rise: 0.05 * size.fire, rank: size.rank, late });
   if (i >= 0 && size.wave) playWave(pool, x, y, z, size.wave * scale, WAVE_LIFE * size.fire, { alpha: 0.9, late });
