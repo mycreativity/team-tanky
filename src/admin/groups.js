@@ -13,7 +13,7 @@ export const BY_KEY = {
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover', chaseLeash: 'Dodge and cover',
   damageSlow: 'Damage', splashFriendly: 'Damage', damageTable: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
-  trees: 'Trees', build: 'Buildings', structure: 'Buildings', turretCap: 'Turrets', power: 'Power',
+  trees: 'Trees', build: 'Buildings', structure: 'Buildings', plantCap: 'Buildings', turretCap: 'Turrets', power: 'Power',
   soot: 'Wear', wreckage: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player', rank: 'Ranks',
 };
 /** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
@@ -203,6 +203,11 @@ const E = {
   'structure.extTracked.buildTime': 'Seconds the tracked extension takes to rise once bought. Higher: later tracked units.',
   'structure.extTracked.ruinHeight': 'Metres the ruin of the tracked extension stands high: lower shots are stopped by it, higher ones pass over. Matches the model.',
   'vision.extTracked': 'Metres round a finished tracked extension that its side sees.',
+  'build.firstExtension': 'How a side gets its first HQ extension. 0: it buys it; 1: an HQ without one gets the next one free, wheeled or tracked as the player takes it; 2: the one most of the loadout needs stands from 0:00.',
+  'build.firstAfter': 'Match second at which a free first extension starts by itself for a side that took none (the one most of its loadout needs). 0: never. Only when build.firstExtension is 1.',
+  'build.nextExtensionCost': 'Price of an HQ extension next to one that stands, whichever kind it is. Higher: a side plays longer with one kind of units. 0: the extension\'s own price.',
+  'plantCap': 'How many Plants a side may have at a time. 1: a second one only when the first fell. 0: as many as it likes.',
+  'structure.plant.income': 'Money a second a finished Plant makes for its side, on top of the income both get. Higher: it has paid for itself sooner and is a better target. 0: it only makes power.',
   'build.hqRadius': 'Metres from the own HQ\'s centre within which a Plant or a turret may stand (its centre), also in front of it. Higher: a wider base.',
   'structure.plant.hp': 'Health of a Plant. The HQ has 1500. Higher: the power is harder to cut.',
   'structure.plant.cost': 'Price of a Plant. Higher: power, and so every further building, comes later.',

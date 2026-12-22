@@ -78,6 +78,7 @@ import { refreshFellable } from './trees.js';
 import { clearTree } from './destruction.js'; // destruction.js imports circlesNear from here: safe, both are only used inside functions
 import { DOORS_OF, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
+import { mainExtension } from './loadout.js';
 import { seesTank, visibleTo } from './vision.js';
 import { baseDistance, baseGroundRange, isTreeKind, propColliders } from '../world/level.js';
 import { NAV_CELL, TANK_RADIUS, blockBases, blockCircle, cellIndex, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
@@ -146,8 +147,8 @@ export function hqReach(hq, fp) {
   return Math.hypot(fp.x - hq.x, fp.z - hq.z) > RULES.build.hqRadius + 1e-9 ? 'far' : null;
 }
 
-/** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, else the kind's own `cap`. */
-export const capOf = (kind) => (STRUCTURES[kind]?.group === 'turret' ? RULES.turretCap : STRUCTURES[kind]?.cap ?? 0);
+/** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, RULES.plantCap for the Plants (0: no limit), else the kind's own `cap`. */
+export const capOf = (kind) => (STRUCTURES[kind]?.group === 'turret' ? RULES.turretCap : kind === 'plant' && RULES.plantCap > 0 ? RULES.plantCap : STRUCTURES[kind]?.cap ?? 0);
 
 /** How many live (not ruined) structures of `list` of `side` count against the cap of `kind` (the whole group, or the kind itself). */
 export function capCount(list, side, kind) {
@@ -197,10 +198,20 @@ export function missingUnlock(match, side, kind) {
 /** True for the id of a building (a placed structure). */
 export const isBuildingId = (id) => id >= STRUCTURE_ID && id < STRUCTURE_END;
 
-/** What building `kind` costs `side` now and how long it rises, {cost, buildTime} (RULES.structure[kind]). */
+/**
+ * What building `kind` costs `side` now and how long it rises, {cost, buildTime}: RULES.structure[kind], an HQ extension by extensionCost. Only from the
+ * side's own buildings, so the page works out the same price from the list it is sent.
+ */
 export function placeTerms(match, side, kind) {
   const rule = RULES.structure[kind];
-  return { cost: rule.cost, buildTime: rule.buildTime };
+  return { cost: isExtension(kind) ? extensionCost(match, side, kind) : rule.cost, buildTime: rule.buildTime };
+}
+
+/** The price of an HQ extension of `kind` for `side` (issue #366, RULES.build): free for an HQ without one when `firstExtension` says so, `nextExtensionCost` next to another one, else its own. */
+function extensionCost(match, side, kind) {
+  const { firstExtension, nextExtensionCost } = RULES.build, { cost } = RULES.structure[kind];
+  if (!match.structures.some((s) => s.side === side && isExtension(s.kind) && !s.ruin)) return firstExtension > 0 ? 0 : cost;
+  return nextExtensionCost > 0 ? nextExtensionCost : cost;
 }
 
 /** The quarter turn (0..3, see footprint) that looks from the start point of `side` towards the enemy's: a building's first direction. */
@@ -554,6 +565,25 @@ function buildExtension(match, side, kind, terms) {
   const s = addStructure(match, side, kind, fp, terms); // blockStructure: every tank on it leaves (leaveBlocked)
   match.money[side] -= terms.cost;
   return { ok: true, id: s.id };
+}
+
+/**
+ * The free first extension of a side that chose none (issue #366, RULES.build.firstExtension 1): from `firstAfter` seconds on the one most of its loadout
+ * needs (loadout.js mainExtension) starts by itself. A side that ever had one, a ruin too, gets none.
+ */
+export function startFirstExtensions(match) {
+  const { firstExtension, firstAfter } = RULES.build;
+  if (firstExtension !== 1 || !(firstAfter > 0) || match.time + 1e-9 < firstAfter) return;
+  for (const side of [0, 1]) if (!match.structures.some((s) => s.side === side && isExtension(s.kind))) orderBuild(match, side, mainExtension(match.loadouts?.[side]), 0, 0);
+}
+
+/** The extension of `side` that stands from 0:00 (issue #366, RULES.build.firstExtension 2): the one most of its loadout needs, finished and whole on its HQ; returns it. */
+export function placeStartExtension(match, side) {
+  const kind = mainExtension(match.loadouts?.[side]), at = extensionSpot(hqOf(match, side), kind);
+  const s = addStructure(match, side, kind, footprint(match.level, kind, at.x, at.z, at.dir), { cost: 0, buildTime: 1 });
+  s.built = 1; s.hp = structureMaxHp(s);
+  delete match.stats[side].builtBy[kind]; // not bought, as the HQ (match.js placeStartHq)
+  return s;
 }
 
 /**

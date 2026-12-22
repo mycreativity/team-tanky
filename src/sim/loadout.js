@@ -59,6 +59,15 @@ export function needsOf(loadout, { kinds = KINDS } = {}) {
   return [...need].map(([building, level]) => ({ building, level })).sort((a, b) => rank(a.building) - rank(b.building));
 }
 
+/**
+ * The HQ extension that makes most kinds of `loadout`; as many of both: the one its first unit needs; without a loadout the wheeled one (issue #366:
+ * the one a side gets when it does not choose).
+ */
+export function mainExtension(loadout, { kinds = KINDS } = {}) {
+  const at = (loadout ?? []).map((k) => kinds[k]?.buyAt).filter((b) => BUILDING_ORDER.includes(b)), n = (b) => at.filter((x) => x === b).length;
+  return [...BUILDING_ORDER].sort((a, b) => n(b) - n(a) || (b === at[0]) - (a === at[0]))[0];
+}
+
 /** 'Wheeled extension and Tracked extension': the needs as the screen says them after 'Needs in battle: '; `nameOf(building)` gives the names. '' for none. */
 export function needsLine(needs, nameOf) {
   const parts = needs.map((n) => (n.level >= 2 ? `${nameOf(n.building)} level ${n.level}` : nameOf(n.building)));

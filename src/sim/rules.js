@@ -197,7 +197,12 @@ export const RULES = {
   // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
   // A Plant and a turret stand with their centre within `hqRadius` metres of the own HQ's centre and no part nearer the enemy than the HQ's front edge (issue #295).
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
-  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, hqRadius: 40 },
+  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, hqRadius: 40,
+    // Issue #366, tried and off (structures.js extensionCost, startFirstExtensions; match.js createMatch). `firstExtension` 0: a side buys its first HQ
+    // extension; 1: an HQ without one gets the next one free, whichever kind the side takes; 2: the one most of its loadout needs stands from 0:00 (and 1).
+    // `firstAfter`: with 1, the match second at which that one starts by itself on a side that chose none (0: never). `nextExtensionCost`: the price of
+    // an extension next to another one, whichever kind (0: its own price).
+    firstExtension: 0, firstAfter: 0, nextExtensionCost: 0 },
   // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
   // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
@@ -219,7 +224,7 @@ export const RULES = {
     hq: { hp: 1500, ruinHeight: 3.6 },
     extWheeled: { hp: 800, cost: 80000, buildTime: 6, ruinHeight: 3.1 }, // issue #295; the spec's 80K and 6 s
     extTracked: { hp: 900, cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
-    plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3 },
+    plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3, income: 0 }, // `income`: money a second a finished one makes (issue #366, tried and off; money.js)
     airbase: { hp: 600, cost: 150000, buildTime: 9 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
     // #170: the Badger's damage 10 (was 14): its AP does x 1.25 on medium armour, so a Lynx that starts inside its reach can still get out.
   // #345: it fires its own row, damageTable.turret (AP, but x 0.55 on light armour: four Badgers beat the same money of Hares).
@@ -230,6 +235,7 @@ export const RULES = {
   // (the HQ's own launcher none). Short of power the building finished most recently stops first.
   power: { hq: 2, plant: 4, use: 1 },
   turretCap: 4, // turrets per side in all (issue #295: 4 on the small valley; 10 before)
+  plantCap: 0, // Plants a side may have standing or rising; 0: as many as it likes (issue #366, tried and off)
   hq: {
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
     // enemy tank within `range` and beyond `minRange` metres of the footprint (issue #171) and in sight from the launcher, `muzzleHeight` metres

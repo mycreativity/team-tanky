@@ -10,11 +10,11 @@ export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money i
 
 /**
  * Whether dotted `path` is a money amount (issue #32): income, incomeEnd, startMoney, a price (cost.<kind>), and a building's
- * or another rule's `cost` and `...Cost` (structure.plant.cost or mine.cost). Shares
+ * or another rule's `cost` and `...Cost` (structure.plant.cost or mine.cost), and what a building makes a second (structure.plant.income). Shares
  * and seconds (trees.fellCost) are not. Money amounts are whole numbers; a diff stored on the old scale is scaled by migrateDiff.
  */
 export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' || path === 'startMoney' || path === 'artillery.hqValue' || path === 'rank.hqValue' || /^cost\.\w+$/.test(path)
-  || /^structure\.\w+\.\w*(cost|Cost)$/.test(path) || /^\w+\.cost$/.test(path);
+  || path === 'build.nextExtensionCost' || /^structure\.\w+\.(\w*[cC]ost|income)$/.test(path) || /^\w+\.cost$/.test(path);
 
 const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
 const NONNEG = { min: 0 };
@@ -43,6 +43,7 @@ export const LIMITS = {
   'structure.extWheeled.hp': POS, 'structure.extWheeled.cost': POS, 'structure.extWheeled.buildTime': { min: 0.5 }, 'structure.extWheeled.ruinHeight': NONNEG, 'vision.extWheeled': NONNEG,
   'structure.extTracked.hp': POS, 'structure.extTracked.cost': POS, 'structure.extTracked.buildTime': { min: 0.5 }, 'structure.extTracked.ruinHeight': NONNEG, 'vision.extTracked': NONNEG,
   'build.hqRadius': { min: 10 }, // issue #295
+  'build.firstExtension': { min: 0, max: 2, integer: true }, 'build.firstAfter': NONNEG, 'build.nextExtensionCost': NONNEG, 'structure.plant.income': NONNEG, plantCap: { min: 0, integer: true }, // issue #366
   'structure.plant.hp': POS, 'structure.plant.cost': POS, 'structure.plant.buildTime': { min: 0.5 }, 'structure.plant.ruinHeight': NONNEG, 'vision.plant': NONNEG,
   'power.hq': { min: 0, integer: true }, 'power.plant': { min: 0, integer: true }, 'power.use': { min: 0, integer: true }, // issue #234 (a sum per side since #294)
   ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG, ruinHeight: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),

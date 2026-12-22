@@ -12,6 +12,7 @@
 // in 1/STEPS_PER_SECOND units of money): each step adds the rate to the carry and pays the whole units in
 // it, so money stays an integer and a second pays exactly the rate (2500 a second: 83 or 84 a step).
 // It starts at RULES.startMoney.
+// Issue #366 (tried and off, RULES.structure.plant.income 0): each finished Plant of a side adds that much a second to its rate.
 
 import { SIM_DT } from './drive.js';
 import { RULES } from './rules.js';
@@ -37,10 +38,20 @@ export function canAfford(money, kind) {
   return Number.isFinite(cost) && Number.isFinite(money) && money >= cost;
 }
 
+/** Money a second the finished Plants of `side` make (issue #366): RULES.structure.plant.income each, nothing while one rises or once it fell. */
+export function plantIncome(match, side) {
+  const each = RULES.structure.plant?.income ?? 0;
+  if (each <= 0) return 0;
+  let n = 0;
+  for (const s of match.structures) if (s.side === side && s.kind === 'plant' && s.built >= 1 && !s.ruin) n++;
+  return n * each;
+}
+
 /** One step of income for both sides at the match's clock; match.rate is the rate credited. */
 export function stepMoney(match) {
-  const carry = match.moneyCarry, rate = incomeAt(match.time);
+  const carry = match.moneyCarry, all = incomeAt(match.time);
   for (let side = 0; side < 2; side++) {
+    const rate = all + plantIncome(match, side);
     match.rate[side] = rate;
     carry[side] += rate;
     const paid = Math.floor(carry[side] / STEPS_PER_SECOND);
