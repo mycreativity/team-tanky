@@ -68,6 +68,12 @@ export function mainExtension(loadout, { kinds = KINDS } = {}) {
   return [...BUILDING_ORDER].sort((a, b) => n(b) - n(a) || (b === at[0]) - (a === at[0]))[0];
 }
 
+/** The HQ extensions that make something of `loadout`, the main one first (mainExtension); without a loadout both. */
+export function extensionsOf(loadout, { kinds = KINDS } = {}) {
+  const main = mainExtension(loadout, { kinds });
+  return [main, ...BUILDING_ORDER.filter((b) => b !== main && makesAt(loadout ?? null, b, 1, kinds))];
+}
+
 /** 'Wheeled extension and Tracked extension': the needs as the screen says them after 'Needs in battle: '; `nameOf(building)` gives the names. '' for none. */
 export function needsLine(needs, nameOf) {
   const parts = needs.map((n) => (n.level >= 2 ? `${nameOf(n.building)} level ${n.level}` : nameOf(n.building)));

@@ -78,7 +78,7 @@ import { refreshFellable } from './trees.js';
 import { clearTree } from './destruction.js'; // destruction.js imports circlesNear from here: safe, both are only used inside functions
 import { DOORS_OF, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
-import { mainExtension } from './loadout.js';
+import { extensionsOf } from './loadout.js';
 import { seesTank, visibleTo } from './vision.js';
 import { baseDistance, baseGroundRange, isTreeKind, propColliders } from '../world/level.js';
 import { NAV_CELL, TANK_RADIUS, blockBases, blockCircle, cellIndex, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
@@ -568,22 +568,29 @@ function buildExtension(match, side, kind, terms) {
 }
 
 /**
- * The free first extension of a side that chose none (issue #366, RULES.build.firstExtension 1): from `firstAfter` seconds on the one most of its loadout
- * needs (loadout.js mainExtension) starts by itself. A side that ever had one, a ruin too, gets none.
+ * The extensions that start by themselves, free (issue #366, RULES.build): from `firstAfter` seconds on the main one of a side that chose none (with
+ * firstExtension 1), from `otherAfter` seconds on every other one that makes something of its loadout (loadout.js extensionsOf). Each kind once: a side
+ * that ever had it, a ruin too, gets none.
  */
-export function startFirstExtensions(match) {
-  const { firstExtension, firstAfter } = RULES.build;
-  if (firstExtension !== 1 || !(firstAfter > 0) || match.time + 1e-9 < firstAfter) return;
-  for (const side of [0, 1]) if (!match.structures.some((s) => s.side === side && isExtension(s.kind))) orderBuild(match, side, mainExtension(match.loadouts?.[side]), 0, 0);
+export function startFreeExtensions(match) {
+  const { firstExtension, firstAfter, otherAfter } = RULES.build, due = (at) => at > 0 && match.time + 1e-9 >= at;
+  const first = firstExtension === 1 && due(firstAfter), other = due(otherAfter);
+  if (!first && !other) return;
+  for (const side of [0, 1]) {
+    const had = (kind) => match.structures.some((s) => s.side === side && (kind ? s.kind === kind : isExtension(s.kind)));
+    if (!finishedOf(match, side, 'hq')) continue;
+    for (const [i, kind] of extensionsOf(match.loadouts?.[side]).entries()) if (other ? !had(kind) : i === 0 && !had()) buildExtension(match, side, kind, { ...placeTerms(match, side, kind), cost: 0 });
+  }
 }
 
-/** The extension of `side` that stands from 0:00 (issue #366, RULES.build.firstExtension 2): the one most of its loadout needs, finished and whole on its HQ; returns it. */
-export function placeStartExtension(match, side) {
-  const kind = mainExtension(match.loadouts?.[side]), at = extensionSpot(hqOf(match, side), kind);
-  const s = addStructure(match, side, kind, footprint(match.level, kind, at.x, at.z, at.dir), { cost: 0, buildTime: 1 });
-  s.built = 1; s.hp = structureMaxHp(s);
-  delete match.stats[side].builtBy[kind]; // not bought, as the HQ (match.js placeStartHq)
-  return s;
+/** What stands on the HQ of `side` from 0:00 (issue #366, RULES.build.firstExtension): with 2 the extension most of its loadout needs, with 3 every one that makes something of it; finished and whole. */
+export function placeStartExtensions(match, side) {
+  for (const kind of extensionsOf(match.loadouts?.[side]).slice(0, RULES.build.firstExtension === 3 ? undefined : 1)) {
+    const at = extensionSpot(hqOf(match, side), kind);
+    const s = addStructure(match, side, kind, footprint(match.level, kind, at.x, at.z, at.dir), { cost: 0, buildTime: 1 });
+    s.built = 1; s.hp = structureMaxHp(s);
+    delete match.stats[side].builtBy[kind]; // not bought, as the HQ (match.js placeStartHq)
+  }
 }
 
 /**

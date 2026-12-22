@@ -77,7 +77,7 @@ function wanted(match, side, now, state) {
   const power = powerOf(match.structures.filter((s) => s.side === side), { promised: true }).nets[0], short = !power || power.made - power.used < RULES.power.use; // a rising Plant counts
   const need = (kind) => (!short ? kind : plan.plant === 'never' ? null : 'plant'); // issue #298: a Plant only when the next building needs power the side has not got
   const mix = mixExtensions(loadout, plan.first), first = firstOf(match, side, mix), rest = mix.filter((b) => b !== first);
-  const later = plan.second === undefined ? state.armed || now >= TANK_WORKS_AT : now >= plan.second;
+  const later = plan.second !== undefined ? now >= plan.second : RULES.build.otherAfter > 0 ? now > RULES.build.otherAfter : state.armed || now >= TANK_WORKS_AT; // issue #366: one that comes by itself is not bought
   if (first && !has(first)) return need(first);
   if (now >= plan.plant && !has('plant')) return 'plant';
   for (const b of rest) if (!has(b)) return later && finishedOf(match, side, first) ? need(b) : null;

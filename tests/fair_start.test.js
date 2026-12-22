@@ -1,6 +1,7 @@
 // Issue #366, "buildings that pay for themselves, and a fair start": the rules behind values of RULES, off by default.
-//   build.firstExtension  0 a side buys its first HQ extension; 1 the first one is free; 2 it stands at 0:00
+//   build.firstExtension  0 a side buys its first HQ extension; 1 the first one is free; 2 it stands at 0:00; 3 both stand at 0:00
 //   build.firstAfter      with a free first extension: the match second at which it starts by itself when the side chose none (0: never)
+//   build.otherAfter      the match second at which the other extension comes by itself, free (0: never)
 //   build.nextExtensionCost  the price of an extension next to a standing one, whichever kind (0: its own price)
 //   structure.plant.income   money a second a finished Plant makes
 //   plantCap              Plants a side may have standing (0: as many as it likes)
@@ -35,7 +36,7 @@ const mine = (m, side, kind = null) => m.structures.filter((s) => s.side === sid
 const fell = (m, s) => damageStructure(m, s, s.hp, null);
 
 test('with the defaults nothing is free, starts by itself or pays: the rules as they were', () => {
-  assert.deepEqual([RULES.build.firstExtension, RULES.build.firstAfter, RULES.build.nextExtensionCost, RULES.structure.plant.income, RULES.plantCap], [0, 0, 0, 0, 0]);
+  assert.deepEqual([RULES.build.firstExtension, RULES.build.firstAfter, RULES.build.otherAfter, RULES.build.nextExtensionCost, RULES.structure.plant.income, RULES.plantCap], [0, 0, 0, 0, 0, 0]);
   const m = duel();
   for (const kind of EXTENSIONS) assert.deepEqual(placeTerms(m, 0, kind), { cost: RULES.structure[kind].cost, buildTime: RULES.structure[kind].buildTime });
   assert.equal(place(m, 0, 'extWheeled').ok, true);
@@ -137,6 +138,33 @@ test('standing from 0:00: finished, whole, with power, and it sells at once', ()
   withRules({ 'build.firstExtension': 2 }, () => {
     const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 7 });
     assert.equal(m.structures.length, 0, 'the sandbox places its own');
+  });
+});
+
+test('both standing from 0:00: only those that make something of the loadout; one that falls costs the price of a second', () => {
+  withRules({ 'build.firstExtension': 3, 'build.nextExtensionCost': 100000 }, () => {
+    const m = duel([null, ['buggy', 'light']]);
+    assert.deepEqual([0, 1].map((side) => mine(m, side).map((s) => [s.kind, s.built, s.powered])), [[['extWheeled', 1, true], ['extTracked', 1, true]], [['extWheeled', 1, true]]]);
+    assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
+    fell(m, mine(m, 0, 'extTracked')[0]);
+    assert.equal(placeTerms(m, 0, 'extTracked').cost, 100000);
+  });
+});
+
+test('the other extension by itself, free, after build.otherAfter seconds: once, and not one that makes nothing of the loadout', () => {
+  withRules({ 'build.firstExtension': 2, 'build.otherAfter': 10, 'build.nextExtensionCost': 200000 }, () => {
+    const m = duel([['lynx', 'laser', 'buggy'], ['buggy', 'light']]);
+    m.money = [0, 0];
+    steps(m, 9.5);
+    assert.deepEqual([0, 1].map((side) => mine(m, side).map((s) => s.kind)), [['extTracked'], ['extWheeled']]);
+    const money = m.money[0];
+    steps(m, 1);
+    assert.deepEqual([0, 1].map((side) => mine(m, side).map((s) => s.kind)), [['extTracked', 'extWheeled'], ['extWheeled']]);
+    assert.ok(m.money[0] > money, 'free');
+    steps(m, W.buildTime + 1);
+    fell(m, mine(m, 0, 'extWheeled')[0]);
+    steps(m, 10);
+    assert.deepEqual(mine(m, 0).map((s) => s.kind), ['extTracked'], 'once: what fell is the player\'s to build again');
   });
 });
 

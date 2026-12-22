@@ -198,11 +198,11 @@ export const RULES = {
   // A Plant and a turret stand with their centre within `hqRadius` metres of the own HQ's centre and no part nearer the enemy than the HQ's front edge (issue #295).
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
   build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, hqRadius: 40,
-    // Issue #366, tried and off (structures.js extensionCost, startFirstExtensions; match.js createMatch). `firstExtension` 0: a side buys its first HQ
-    // extension; 1: an HQ without one gets the next one free, whichever kind the side takes; 2: the one most of its loadout needs stands from 0:00 (and 1).
-    // `firstAfter`: with 1, the match second at which that one starts by itself on a side that chose none (0: never). `nextExtensionCost`: the price of
-    // an extension next to another one, whichever kind (0: its own price).
-    firstExtension: 0, firstAfter: 0, nextExtensionCost: 0 },
+    // Issue #366, tried and off (structures.js extensionCost, startFreeExtensions, placeStartExtensions). `firstExtension` 0: a side buys its first HQ
+    // extension; 1: an HQ without one gets the next one free, whichever kind the side takes; 2: the one most of its loadout needs stands from 0:00 (and 1);
+    // 3: both do. `firstAfter`: with 1, the match second at which the first starts by itself on a side that chose none; `otherAfter`: the match second at
+    // which the other one comes by itself, free (0: never, both). `nextExtensionCost`: the price of an extension next to another one, whichever kind (0: its own).
+    firstExtension: 0, firstAfter: 0, otherAfter: 0, nextExtensionCost: 0 },
   // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
   // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
