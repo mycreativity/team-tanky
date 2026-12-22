@@ -1,12 +1,13 @@
 // Scene for tools/film/film.mjs: the HQ falls in a full fight (#355). Ten units of side 0 shoot at the HQ of side 1, which has both its extensions, a Plant, a Hornet
-// and six defenders; at moment 0 the HQ loses its last point.
+// and six defenders; at moment 0 the HQ loses its last point. The match has dice of its own with a fixed start: two versions of the game play the same fight.
 export const view = [105, 51, 75];
 
 export async function setup() {
   const { unitAt, placeNear } = await import('/src/sim/air_trial.js');
   const { extensionSpot, addStructure, footprint, structureMaxHp, hqOf } = await import('/src/sim/structures.js');
-  const { updatePower } = await import('/src/sim/power.js');
+  const { updatePower } = await import('/src/sim/power.js'), { mulberry32 } = await import('/src/sim/rng.js');
   const m = globalThis.tanky.sandbox.match, hq = hqOf(m, 1), built = [];
+  m.rng = mulberry32(355);
   m.tanks.length = 0;
   for (const kind of ['extWheeled', 'extTracked']) {
     const p = extensionSpot(hq, kind);

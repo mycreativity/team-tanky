@@ -22,7 +22,7 @@ const size = (o) => Object.freeze({ beside: [], smoke: 1, wave: 0, throws: null,
 /** Small to big, in this order (tests/blast_sizes.test.js). */
 export const BLAST_SIZES = Object.freeze({
   hit: size({ fire: 2.4, seconds: 0.5, thin: 0.3, rate: 2.5, films: VEHICLE, smoke: 0.8, rank: 2, throws: ['hit', 1] }), // a plain shell on armour or on a wall
-  burst: size({ fire: 4.4, seconds: 0.95, thin: 0.6, rate: 1.75, films: VEHICLE, smoke: 0.9, wave: 7, rank: 3, throws: ['burst', 1] }), // an explosive one
+  burst: size({ fire: 4.2, seconds: 0.85, thin: 0.55, rate: 1.75, films: VEHICLE, smoke: 0.9, wave: 7, rank: 3, throws: ['burst', 1] }), // an explosive one
   light: size({ fire: 6.5, seconds: 1.5, thin: 0.95, rate: 1.4, films: VEHICLE, wave: 13, rank: 4, throws: ['wreck', 0.8], smoulder: 0.8 }),
   medium: size({ fire: 8.5, seconds: 1.9, thin: 1.2, rate: 1.2, films: VEHICLE, wave: 17, rank: 5, throws: ['wreck', 1], smoulder: 1 }),
   heavy: size({ fire: 11, seconds: 2.4, thin: 1.5, rate: 1.04, films: BIG, beside: VEHICLE, wave: 22, rank: 6, throws: ['wreck', 1.25], pieces: 0.8, smoulder: 1.2 }),

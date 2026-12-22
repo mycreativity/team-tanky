@@ -110,8 +110,8 @@ try {
   const at = view ? view.split(',').map(Number) : await run(`import('/__film/scene.js').then((s) => s.view)`);
   await run(`(() => { tanky.setPanel?.(false); for (const e of document.querySelectorAll('#hud, .side-switch, #sides')) e.hidden = true; Object.assign(tanky.rig.focus, { x: ${at[0]}, z: ${at[1]} }); tanky.rig.viewWidth = ${at[2]}; tanky.rig.update(); tanky.render(); })()`);
   await sleep(800);
+  await run('__film.on()'); // the clock stands still while the scene is made
   console.log(await run(`import('/__film/scene.js').then((s) => s.setup())`) ?? '');
-  await run('__film.on()');
   const counts = [];
   let n = 0;
   const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 })).data, 'base64'));
