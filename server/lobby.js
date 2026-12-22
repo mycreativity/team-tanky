@@ -13,6 +13,9 @@
 //   - The match ends with its result (match.result set by the rules): 'ended'. Rematch on the
 //     end screen: when both players have asked, a new match starts (createMatch gives it a
 //     navigation grid of its own).
+//   - The battle does not freeze then (issue #355): for the seconds of src/sim/aftermath.js step() plays it on for the
+//     eye (`lingering`), and who has a seat and is connected keeps getting snapshots. Everything that counts (the log,
+//     onEnd, the welcomes) was done at the decision. A rematch, a cleared lobby or nobody left ends them at once.
 //   - Leave match ({type: 'leave'}, polish task 13; `leave` below): a seated player gives up its
 //     seat at once. Against a person, while playing, that is a loss (owner, #176): the match ends
 //     with the other side as winner, reason 'left', and that player gets the end screen. Then
@@ -62,7 +65,7 @@
 // An HQ extension (issue #295) is a placement too: orderBuild puts it at its fixed place on the HQ whatever x and z say.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
-// Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
+// Snapshots: every SNAP_EVERY steps while playing and in the seconds after the result, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
 // connection keeps its stamp cursor (which match, which stamp log, protocol.js stampLog, and
 // how many stamps of it), set to all of them by a 'full'. A snap carries routes, structures and
@@ -71,7 +74,7 @@
 // that connection is marked stale and what it knows is forgotten: the events it missed are
 // gone, so instead of its next snap it gets a 'full' again (scorch, craters, routes, buildings:
 // everything a missed snap can lose), as soon as send() takes one. Once the match has ended
-// there are no snaps, so tick() keeps retrying the full (it carries the result) instead.
+// tick() keeps retrying the full (it carries the result) too: the snaps stop after those seconds.
 // The stamps of a full (issue #114): from the connection's cursor on when that cursor is of the
 // running match and of the log the full sends now, else all of them. So a backed-up connection
 // gets only the stamps after the last snap it was sent (what send() took is delivered in order),
@@ -79,6 +82,7 @@
 // count, checked against the match's id, the log and its length; anything else counts as
 // nothing) gets only the later ones. After the result the full sends the match's own log
 // ('all'), numbered differently from a side's: a cursor in a side's log then gets every stamp.
+// The snaps after the result go on in the log of the connection's last full.
 // A new match, a seat given up and a cleared lobby forget the cursor.
 // A full sent between two snaps (a reconnect) already holds the effects of the events so
 // far: that connection's next snap carries only the events after it (an event cursor per
@@ -126,6 +130,7 @@
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderBuild, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
 import { orderDrone } from '../src/sim/uav.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION, DIFFICULTIES } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
@@ -184,6 +189,7 @@ export function createLobby({
   const profiles = new Map(); // token -> {name, avatar} (issue #109: its hello or a later 'profile' message)
   const PROFILES_MAX = 4096; // a bound on the map: past it, it is cleared (a seated player's next hello or profile sets its own again)
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
+  let playsOn = false; // 'ended': the match still plays on for who watches it (playOn below)
   let level = null; // the match's level folder, from the first Play until the seats are cleared
   let nextLevel = null; // on the end screen: the rematch's level, named by the first to ask
   let holdUntil = null; // now() until which a new match waits for pages to move to its level (null: not held)
@@ -285,9 +291,13 @@ export function createLobby({
     for (const c of conns.values()) c.eventsFrom = 0;
   }
 
-  /** A full again to every seated connection still stale (sendFull clears it when it went). */
+  /** A full again to every seated connection still stale (sendFull clears it when it went): it holds the events so far. */
   function retryStale() {
-    for (const [conn, c] of conns) if (c.stale && c.side !== null) sendFull(conn);
+    for (const [conn, c] of conns) {
+      if (!c.stale || c.side === null) continue;
+      sendFull(conn);
+      if (!c.stale) c.eventsFrom = events.length;
+    }
   }
 
   function startMatch() {
@@ -363,13 +373,28 @@ export function createLobby({
       if (c.side === null) continue;
       if (c.stale) { sendFull(conn); continue; }
       const mine = c.eventsFrom ? events.slice(c.eventsFrom) : events;
-      const mem = memories[c.side];
+      const mem = c.log === 'all' ? null : memories[c.side]; // its full came after the result: it counts the stamps of the match's own log
       c.known ??= createKnown();
-      if (send(conn, encodeSnap(match, mine, c.stamps, c.side, mem, c.known)) !== false) c.stamps = mem.tracks.count;
+      if (send(conn, encodeSnap(match, mine, c.stamps, c.side, mem, c.known)) !== false) c.stamps = (mem ?? match).tracks.count;
       else { c.stale = true; c.known = null; } // the full that follows tells it everything again
     }
     for (const m of memories) m.settle();
     clearEvents();
+  }
+
+  /**
+   * One step of the seconds after the result (issue #355, aftermath.js), for the eye: snapshots only; the log and onEnd had the match when it was
+   * decided. Over for good when they are up, when nobody with a seat is connected any more, and when a step fails.
+   */
+  function playOn() {
+    playsOn = false;
+    if (!present(0) && !present(1)) return;
+    stepAftermath(match);
+    events.push(...drainEvents(match));
+    steps++;
+    const more = aftermathBusy(match);
+    if (steps % SNAP_EVERY === 0 || !more) snaps();
+    playsOn = more;
   }
 
   function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION, profile = null, resume = null) {
@@ -516,10 +541,16 @@ export function createLobby({
     if (running) { // owner decision (#176): leaving a running match against a person is a loss
       match.result = { winner: 1 - side, reason: 'left' };
       match.events.push({ type: 'ended', winner: 1 - side, reason: 'left' });
-      events.push(...drainEvents(match));
+      const decision = drainEvents(match);
+      events.push(...decision);
       snaps(); // the opponent gets the 'ended' event (the leaver's connections are seatless already)
+      if (steps % SNAP_EVERY === 0) { // its page drops a second snapshot of one moment (src/net/interp.js push), so the next one tells all of it again
+        events.push(...decision);
+        for (const k of conns.values()) k.known = null;
+      }
       logMatch();
       state = 'ended';
+      playsOn = true;
       holdUntil = null; // a leave in the level-change hold ends the hold too
       for (const k of conns.values()) k.queue.length = 0;
     }
@@ -583,8 +614,9 @@ export function createLobby({
       if (c.side !== null && seats[c.side] && !present(c.side)) seats[c.side].goneSince = now();
     },
 
-    /** One step of the match (SIM_DT) while playing: orders, the rules, snapshots, the result. */
+    /** One step of the match (SIM_DT) while playing: orders, the rules, snapshots, the result; then of the seconds after it (`lingering`). */
     step() {
+      if (state === 'ended' && playsOn) return playOn();
       if (state !== 'playing' || !match) return;
       if (holdUntil !== null) { // the level-change hold (see the header)
         if (now() < holdUntil && !onLevel()) {
@@ -620,6 +652,7 @@ export function createLobby({
         snaps(); // the last steps' events, the 'ended' among them
         logMatch();
         state = 'ended';
+        playsOn = true;
         left.clear(); // the match is over: its leavers get the normal start screen (a visitor's takeover rule again)
         for (const c of conns.values()) c.queue.length = 0;
         broadcast();
@@ -647,6 +680,8 @@ export function createLobby({
     },
 
     get state() { return state; },
+    /** Whether the decided match still plays on: step() is to be called at the pace of a running one (issue #355). */
+    get lingering() { return state === 'ended' && playsOn; },
     /** The match's level folder (null while nobody has tapped Play). */
     get level() { return level; },
     /** On the end screen: the rematch's level once somebody asked, else null. */
