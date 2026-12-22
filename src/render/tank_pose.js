@@ -43,8 +43,8 @@ export function tankPose(unit, alpha, heightAt, { length, width }, out = null) {
   let l = Math.hypot(nx, ny, nz) || 1;
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   if (unit.kind === 'buggy' && unit.speed) {
-    // The Hare bounces: a small tilt that grows with speed, a function of where it is (so the same every frame for the same state). View only.
-    const k = Math.min(1, Math.abs(unit.speed) / 12) * 0.05 * l, ph = (x * 0.9 + z * 0.7) * 1.3 + (unit.id ?? 0);
+    // The Hare sways: a small, slow tilt that grows with speed (an armoured truck since #376, half the buggy's bounce), a function of where it is (so the same every frame for the same state). View only.
+    const k = Math.min(1, Math.abs(unit.speed) / 12) * 0.025 * l, ph = (x * 0.9 + z * 0.7) * 0.8 + (unit.id ?? 0);
     nx += Math.sin(ph * 2.1) * k; nz += Math.cos(ph * 1.7) * k;
     l = Math.hypot(nx, ny, nz) || 1;
   }
