@@ -33,6 +33,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   const since = new Map(); // player -> when its last connection in front went; gone after AWAY
   const shown = new Map(); // player -> the state its friends know
   const yeses = new Map(); // `player|friend` -> {player, friend, at, c}
+  const missed = new Map(); // player -> {news, at}: that its battle fell through while it had no connection
   let line = Promise.resolve(); // the pushes, in order
 
   const later = (what, fn) => { line = track(line.then(fn).catch((err) => log(`friends: ${what}: ${err.message}`))); };
@@ -74,6 +75,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   function takeBack(player, friend = null) {
     for (const [k, y] of yeses) if (y.player === player && (friend === null || y.friend === friend)) { yeses.delete(k); showPair(y.player, y.friend); }
   }
+  const noYes = (a, b) => { yeses.delete(key(a, b)); yeses.delete(key(b, a)); };
   /** After a change in the connections of `player`. */
   function count(player, was) {
     if (frontOf(player).length) since.delete(player); else if (was) since.set(player, now());
@@ -82,11 +84,14 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   function front(c, on) {
     if (!connected(c.conn)) return; // it went while its ask waited: nobody would take it out again
     const was = frontOf(c.id).length > 0;
+    c.frontAs = c.id; // for close(): a later hello that failed takes the id away
     if (since.has(c.id) && !here(c.id)) gone(c.id); // away long enough, and no tick saw it yet
     if (!pages.has(c.id)) pages.set(c.id, new Map());
     if (on && !here(c.id)) saw(c.id); // also now: a server that goes down says no goodbye for anybody
     pages.get(c.id).set(c, on);
     count(c.id, was);
+    const m = on && missed.get(c.id);
+    if (m) { missed.delete(c.id); if (now() - m.at < YES) send(c.conn, m.news); }
     if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${err.message}`)));
   }
   function gone(player) {
@@ -115,28 +120,34 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     return go;
   }
 
-  /** The player of `c` says yes to `friend`; `open`: only when there is a challenge. */
-  async function sayYes(c, friend, open = false) {
-    const me = c.id;
-    if (manager().inBattle(me)) return { error: 'in-battle' };
-    const out = await db.transaction(async () => {
-      const [f] = await db.query('SELECT p.id, p.name, p.rp FROM friends f JOIN players p ON p.id = f.friend WHERE f.player = $1 AND f.friend = $2', [me, friend]);
-      if (!f) return { error: open ? 'over' : 'no-friend' };
-      if (open && !(await db.query('SELECT 1 FROM challenges WHERE a = least($1::text, $2::text) AND b = greatest($1::text, $2::text) AND yes_at > $3', [me, friend, dayAgo()])).length) return { error: 'over' };
-      await db.query(`INSERT INTO challenges (a, b, by, yes_by, yes_at) VALUES (least($1::text, $2::text), greatest($1::text, $2::text), $1, $1, $3)
-        ON CONFLICT (a, b) DO UPDATE SET by = CASE WHEN challenges.yes_at > $4 THEN challenges.by ELSE excluded.by END, yes_by = excluded.yes_by, yes_at = excluded.yes_at`, [me, friend, new Date(wall()), dayAgo()]);
-      return { friend: { id: f.id, name: f.name, rank: rankOf(f.rp, catalog().ranks) } };
-    });
+  /** The yes of `me` to `friend` in the database: {friend} or {error}; `open`: only when there is a challenge. */
+  const keepYes = (me, friend, open = false) => db.transaction(async () => {
+    const [f] = await db.query('SELECT p.id, p.name, p.rp FROM friends f JOIN players p ON p.id = f.friend WHERE f.player = $1 AND f.friend = $2', [me, friend]);
+    if (!f) return { error: open ? 'over' : 'no-friend' };
+    if (open && !(await db.query('SELECT 1 FROM challenges WHERE a = least($1::text, $2::text) AND b = greatest($1::text, $2::text) AND yes_at > $3', [me, friend, dayAgo()])).length) return { error: 'over' };
+    await db.query(`INSERT INTO challenges (a, b, by, yes_by, yes_at) VALUES (least($1::text, $2::text), greatest($1::text, $2::text), $1, $1, $3)
+      ON CONFLICT (a, b) DO UPDATE SET by = CASE WHEN challenges.yes_at > $4 THEN challenges.by ELSE excluded.by END, yes_by = excluded.yes_by, yes_at = excluded.yes_at`, [me, friend, new Date(wall()), dayAgo()]);
+    return { friend: { id: f.id, name: f.name, rank: rankOf(f.rp, catalog().ranks) } };
+  });
+  /** The player of `c` said yes (`out`: keepYes's): a battle when the other one's yes lives, and how it stands. */
+  async function sayYes(c, out) {
     if (out.error) return out;
+    const me = c.id, friend = out.friend.id;
     if (here(me) && !manager().inBattle(me)) yeses.set(key(me, friend), { player: me, friend, at: now(), c });
-    const state = await meet(me, friend) || manager().together(me, friend) ? 'battle' : manager().inBattle(friend) ? 'busy' : here(friend) ? 'asked' : 'told';
+    let go = null;
+    try { go = await meet(me, friend); } catch (err) { log(`friends: ${err.message}`); } // the yes is kept: it stands as said, without a battle now
+    const state = go || manager().together(me, friend) ? 'battle' : manager().inBattle(friend) ? 'busy' : here(friend) ? 'asked' : 'told';
     return { ...out, state, after: () => showPair(me, friend) };
   }
 
   const asks = {
     'app.front'(c, { front: on }) { front(c, on); return {}; },
 
-    async 'friends.get'(c) { return { friends: (await db.query(`${ROWS} WHERE f.player = $2 ORDER BY p.name_key`, [dayAgo(), c.id])).map(view) }; },
+    async 'friends.get'(c) { // in line with the pushes: none that is newer comes before it
+      const list = line.then(async () => (await db.query(`${ROWS} WHERE f.player = $2 ORDER BY p.name_key`, [dayAgo(), c.id])).map(view));
+      line = list.catch(() => {});
+      return { friends: await list };
+    },
 
     async 'invite.link'(c) {
       await db.query('INSERT INTO invites (player, code, created) VALUES ($1, $2, $3) ON CONFLICT (player) DO NOTHING', [c.id, newCode(), new Date(wall())]);
@@ -157,19 +168,19 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
         const other = from.player;
         if (other === c.id) return { error: 'own' };
         if ((await players.read(c.id))?.setup !== 'done') return { error: 'setup' };
-        await db.query('DELETE FROM unfriended WHERE player = $1 AND other = $2', [c.id, other]);
-        if ((await db.query('SELECT 1 FROM friends WHERE player = $1 AND friend = $2', [c.id, other])).length) return { other, fresh: false };
+        if ((await db.query('SELECT 1 FROM friends WHERE player = $1 AND friend = $2', [c.id, other])).length) return { ...await keepYes(c.id, other), fresh: false };
         const [{ most }] = await db.query('SELECT coalesce(max(n), 0)::int AS most FROM (SELECT count(*) AS n FROM friends WHERE player IN ($1, $2) GROUP BY player) x', [c.id, other]);
         if (most >= MAX_FRIENDS) return { error: 'full' };
+        await db.query('DELETE FROM unfriended WHERE player = $1 AND other = $2', [c.id, other]);
         await db.query('INSERT INTO friends (player, friend, since) VALUES ($1, $2, $3), ($2, $1, $3)', [c.id, other, new Date(wall())]);
-        return { other, fresh: true };
+        return { ...await keepYes(c.id, other), fresh: true };
       });
-      if (out.error) return out;
-      const yes = await sayYes(c, out.other);
-      return yes.error ? yes : { ...yes, fresh: out.fresh };
+      return sayYes(c, out);
     },
 
-    async 'friend.remove'(c, { friend }) {
+    async 'friend.remove'(c, { friend }, { allowed }) {
+      if (!allowed(c, 'write')) return { error: 'rate' };
+      noYes(c.id, friend);
       const were = await db.transaction(async () => {
         const gone = await db.query('DELETE FROM friends WHERE (player = $1 AND friend = $2) OR (player = $2 AND friend = $1) RETURNING player', [c.id, friend]);
         if (!gone.length) return false;
@@ -178,21 +189,24 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
         return true;
       });
       if (!were) return {}; // asked twice
-      yeses.delete(key(c.id, friend));
-      yeses.delete(key(friend, c.id));
+      noYes(c.id, friend);
       later('a push', () => { tell(c.id, { type: 'friend', gone: friend }); tell(friend, { type: 'friend', gone: c.id }); });
       return {};
     },
 
-    'challenge.send': (c, { friend }, { allowed }) => (allowed(c, 'challenge') ? sayYes(c, friend) : { error: 'rate' }),
+    async 'challenge.send'(c, { friend }, { allowed }) {
+      if (!allowed(c, 'challenge')) return { error: 'rate' };
+      return manager().inBattle(c.id) ? { error: 'in-battle' } : sayYes(c, await keepYes(c.id, friend));
+    },
 
     async 'challenge.answer'(c, { friend, yes }, { allowed }) {
       if (!allowed(c, 'challenge')) return { error: 'rate' };
-      if (yes) return sayYes(c, friend, true);
+      if (yes) return manager().inBattle(c.id) ? { error: 'in-battle' } : sayYes(c, await keepYes(c.id, friend, true));
       if (manager().together(c.id, friend)) return { error: 'in-battle' };
-      const [was] = await db.query('DELETE FROM challenges WHERE a = least($1::text, $2::text) AND b = greatest($1::text, $2::text) RETURNING yes_by, yes_at', [c.id, friend]);
-      takeBack(c.id, friend);
-      takeBack(friend, c.id);
+      // Before the wait and after it: a Play now of the other one meanwhile finds no yes here, and its own goes with the challenge.
+      noYes(c.id, friend);
+      const [was] = await db.transaction(() => db.query('DELETE FROM challenges WHERE a = least($1::text, $2::text) AND b = greatest($1::text, $2::text) RETURNING yes_by, yes_at', [c.id, friend]));
+      noYes(c.id, friend);
       if (!was || was.yes_at <= dayAgo()) return { error: 'over' };
       if (was.yes_by !== c.id) { const me = await players.read(c.id); tell(friend, { type: 'friend.news', what: 'no', name: me.name }); }
       return { after: () => showPair(c.id, friend) };
@@ -202,25 +216,32 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   return {
     asks,
     here,
+    /** Whether one of `conns` (a Set) shows the app of `player` now. */
+    front: (player, conns) => frontOf(player).some((c) => conns.has(c.conn)),
     /** A connection is gone. */
     close(c) {
-      const mine = pages.get(c.id);
+      const player = c.frontAs, mine = pages.get(player);
       if (!mine?.has(c)) return;
-      const was = frontOf(c.id).length > 0;
+      const was = frontOf(player).length > 0;
       mine.delete(c);
-      if (!mine.size) pages.delete(c.id);
-      count(c.id, was);
+      if (!mine.size) pages.delete(player);
+      count(player, was);
     },
     /** With the manager's tick. */
     tick() {
       for (const [player, at] of [...since]) if (now() - at >= AWAY) gone(player);
+      for (const [player, m] of [...missed]) if (now() - m.at >= YES) missed.delete(player);
       for (const y of [...yeses.values()]) if (now() - y.at >= YES) takeBack(y.player, y.friend);
     },
     // From the manager: `player` went into a battle or out of one; a battle of two friends began; it did not begin (`leaver` or null left it).
     moved(player) { if (manager().inBattle(player)) takeBack(player); showState(player); },
     began([a, b]) { later('a challenge that is over', async () => { await db.query('DELETE FROM challenges WHERE a = least($1::text, $2::text) AND b = greatest($1::text, $2::text)', [a.player, b.player]); showPair(a.player, b.player); }); },
     fell(seats, leaver) {
-      seats.forEach((s, i) => { if (s.player !== leaver) tell(s.player, { type: 'friend.news', what: 'fell', name: seats[1 - i].me.name }); });
+      seats.forEach((s, i) => {
+        if (s.player === leaver) return;
+        const news = { type: 'friend.news', what: 'fell', name: seats[1 - i].me.name };
+        if (pages.has(s.player)) tell(s.player, news); else missed.set(s.player, { news, at: now() });
+      });
       showPair(seats[0].player, seats[1].player);
     },
   };

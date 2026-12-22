@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createJourney } from '../server/journey/index.js';
 import { createPlayers } from '../server/journey/players.js';
 import { AWAY, CHALLENGE_HOURS, MAX_FRIENDS, YES } from '../server/journey/friends.js';
-import { COUNTDOWN_MS, GRACE } from '../server/journey/manager.js';
+import { COUNTDOWN_MS, DIRECT_GRACE, GRACE } from '../server/journey/manager.js';
 import { testDb, testSchema } from './helpers/db.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { createBot } from '../src/sim/bot.js';
@@ -124,6 +124,13 @@ test('trying codes and challenging have a limit', async (t) => {
   let n = 0;
   while (n < 100 && error(await env.ask(a, 'invite.open', { code: `wrong${n}` })) !== 'rate') n++;
   assert.ok(n >= 5 && n < 40, `${n} tries`);
+  const b = await env.join('Raven'), c = await env.join('Heron');
+  await env.pair(b, c);
+  // Counted per player: another connection brings no new ones.
+  const phones = [b, await env.join('Raven'), await env.join('Raven')];
+  n = 0;
+  while (n < 100 && error(await env.ask(phones[n % 3], 'challenge.send', { friend: c.id })) !== 'rate') n++;
+  assert.ok(n >= 5 && n < 20, `${n} challenges`);
 });
 
 // --- 2. who is there ---
@@ -411,4 +418,143 @@ test('no secret leaves the server, and nobody but friends gets an id', async (t)
   for (const [k, m] of env.all) for (const n of ['Marten', 'Raven']) if (n !== k.name) assert.ok(!JSON.stringify(m).includes(tokenOf(n)));
   assert.ok(!JSON.stringify(last(a, 'found')).includes(b.id));
   assert.deepEqual(env.logs, []);
+});
+
+// --- 5. from the review ---
+
+/** Two friends whose battle is found; `before`: the name of one who has another device open already. */
+async function foundBattle(t, before = null) {
+  const env = await setup(t);
+  const tablet = before && await env.join(before);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  await env.pair(a, b);
+  await env.ask(a, 'challenge.send', { friend: b.id });
+  assert.equal((await env.ask(b, 'challenge.answer', { friend: a.id, yes: true })).state, 'battle');
+  return { env, a, b, tablet, battle: last(a, 'found').battle };
+}
+
+test('a phone that locks after it loaded holds the countdown, and gets no battle while it is locked', async (t) => {
+  const { env, a, b, battle } = await foundBattle(t);
+  await env.ask(a, 'battle.ready', { battle });
+  await env.ask(a, 'app.front', { front: false });
+  await env.ask(b, 'battle.ready', { battle });
+  await env.pass(AWAY - 2);
+  assert.equal(count(a, 'countdown'), 0);
+  await env.ask(a, 'app.front', { front: true });
+  await env.pass(COUNTDOWN_MS / 1000 + 0.5);
+  assert.deepEqual([count(a, 'countdown'), count(a, 'full'), count(b, 'full')], [1, 1, 1], 'back in time: it starts');
+});
+
+test('a tablet in front does not stand in for the locked phone that has the battle', async (t) => {
+  const { env, a, b, tablet, battle } = await foundBattle(t, 'Marten');
+  await env.ask(a, 'battle.ready', { battle });
+  await env.ask(a, 'app.front', { front: false });
+  await env.ask(b, 'battle.ready', { battle });
+  await env.pass(DIRECT_GRACE + 1);
+  assert.deepEqual([count(a, 'countdown'), count(a, 'full'), count(tablet, 'full'), count(b, 'full')], [0, 0, 0, 0]);
+  assert.deepEqual(env.size(), { searches: 0, battles: 0 });
+  assert.equal(last(b, 'friend.news').what, 'fell');
+});
+
+test('a phone that does not load ends it: no battle, the challenge open', async (t) => {
+  const { env, a, b, battle } = await foundBattle(t);
+  await env.ask(b, 'battle.ready', { battle });
+  await env.pass(DIRECT_GRACE - 1);
+  assert.equal(env.size().battles, 1, 'a slow phone has some time');
+  await env.pass(2);
+  assert.deepEqual([env.size().battles, count(a, 'full'), count(b, 'full')], [0, 0, 0]);
+  assert.ok((await env.friends(a))[0].challenge);
+});
+
+test('a player whose connection dropped hears that the battle did not start when it is back', async (t) => {
+  const { env, a } = await foundBattle(t);
+  await env.drop(a);
+  await env.pass(AWAY + 1);
+  const c = { got: [], name: 'Marten', address: a.address };
+  await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf('Marten') });
+  for (const front of [true, false, true]) await env.ask(c, 'app.front', { front });
+  assert.deepEqual(c.got.filter((m) => m.type === 'friend.news'), [{ type: 'friend.news', what: 'fell', name: 'Raven' }], 'once');
+});
+
+test('a reading that fails after the yes was kept: it stands as said, and the other one is asked', async (t) => {
+  const env = await setup(t);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  await env.pair(a, b);
+  const { read } = env.players;
+  env.players.read = () => Promise.reject(new Error('gone'));
+  const out = await env.ask(a, 'challenge.send', { friend: b.id });
+  env.players.read = read;
+  assert.deepEqual([out.ok, out.state], [true, 'asked']);
+  assert.equal(last(b, 'friend').friend.challenge.state, 'ask');
+});
+
+test('a link whose challenge cannot be written makes no friends either', async (t) => {
+  const env = await setup(t);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  const code = await env.code(a), { query } = env.db;
+  env.db.query = (text, values) => (text.includes('INSERT INTO challenges') ? Promise.reject(new Error('gone')) : query(text, values));
+  assert.equal(error(await env.ask(b, 'invite.open', { code })), 'server');
+  env.db.query = query;
+  assert.deepEqual([await env.friends(a), await env.friends(b)], [[], []]);
+});
+
+for (const [held, first] of [['DELETE FROM challenges', 'no'], ['INSERT INTO challenges', 'yes']]) {
+  test(`Not now and Play now at the same time (the ${first} waits on the database): never both`, async (t) => {
+    const env = await setup(t);
+    const a = await env.join('Marten'), b = await env.join('Raven');
+    await env.pair(a, b);
+    await env.ask(a, 'challenge.send', { friend: b.id });
+    const { query } = env.db;
+    let reached, go;
+    const there = new Promise((r) => { reached = r; }), gate = new Promise((r) => { go = r; });
+    env.db.query = async (text, values) => { if (text.includes(held)) { reached(); await gate; } return query(text, values); };
+    const no = () => env.journey.take(a, JSON.stringify({ type: 'ask', id: 901, do: 'challenge.answer', friend: b.id, yes: false }), a.address);
+    const yes = () => env.journey.take(b, JSON.stringify({ type: 'ask', id: 902, do: 'challenge.answer', friend: a.id, yes: true }), b.address);
+    if (first === 'no') no(); else yes();
+    await there;
+    if (first === 'no') yes(); else no();
+    await new Promise((r) => { setTimeout(r, 50); });
+    go();
+    await env.journey.settled();
+    env.db.query = query;
+    assert.equal(a.got.find((m) => m.id === 901).ok, true);
+    assert.deepEqual([count(a, 'found'), count(b, 'found')], [0, 0]);
+    assert.equal((await env.friends(a))[0].challenge, null);
+    assert.equal((await env.friends(b))[0].challenge, null);
+    const told = b.got.find((m) => m.id === 902);
+    if (first === 'no') assert.equal(told.error, 'over'); else assert.equal(last(b, 'friend.news').what, 'no');
+    await env.ask(a, 'challenge.send', { friend: b.id });
+    assert.equal(count(a, 'found'), 0, 'no yes was left behind');
+  });
+}
+
+test('asked during a running battle: the question is there when it is over, and nothing starts by itself', async (t) => {
+  const env = await setup(t);
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  await env.pair(a, b);
+  await env.ask(a, 'search.start', { vs: 'computer' });
+  await env.ask(a, 'battle.ready', { battle: last(a, 'found').battle });
+  await env.pass(COUNTDOWN_MS / 1000 + 3);
+  assert.equal(count(a, 'full'), 1);
+  assert.equal((await env.ask(b, 'challenge.send', { friend: a.id })).state, 'busy');
+  await env.say(a, { type: 'leave' });
+  await env.pass(2);
+  assert.equal(count(b, 'found'), 0);
+  const [f] = await env.friends(a);
+  assert.deepEqual([f.challenge.state, f.challenge.now], ['ask', true]);
+  assert.equal((await env.ask(a, 'challenge.answer', { friend: b.id, yes: true })).state, 'battle');
+});
+
+test('a restart with a found battle of two friends: no battle, the challenge open', async (t) => {
+  const schema = await testSchema(t);
+  const env = await setup(t, { db: schema.open() });
+  const a = await env.join('Marten'), b = await env.join('Raven');
+  await env.pair(a, b);
+  await env.ask(a, 'challenge.send', { friend: b.id });
+  await env.ask(b, 'challenge.answer', { friend: a.id, yes: true });
+  assert.equal(env.size().battles, 1);
+  const next = await setup(t, { db: schema.open(), t0: env.t + 5 });
+  const a2 = await next.join('Marten'), b2 = await next.join('Raven');
+  assert.equal((await next.friends(a2))[0].challenge.state, 'ask');
+  assert.equal((await next.ask(a2, 'challenge.answer', { friend: b2.id, yes: true })).state, 'asked');
 });

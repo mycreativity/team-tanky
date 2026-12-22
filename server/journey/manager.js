@@ -41,7 +41,8 @@
 // clash rule of #124 (looks.js battleLooks: two camos too alike, side 1 shows another) is applied once, so every full state of the battle
 // (both seats, onlookers, a reconnect) carries the same `looks`.
 // Two friends (#393, friends.js): direct() makes a battle of theirs without a search. From `found` on it is any other one, but until the countdown
-//   both must be there with the app in front (`friends.here`), and when it falls through nobody searches on: both hear 'stopped'.
+//   both must be there (`friends.here`), and the countdown only comes when both have loaded and both phones in it show the app at that moment
+//   (`friends.front`): a locked one never gets into a battle. Not within DIRECT_GRACE: it falls through. Nobody searches on then: both hear 'stopped'.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -61,6 +62,7 @@ export const REACH = 1, REACH_EVERY = 3;
 export const AWAY = 10; // seconds a search is kept without a connection
 export const COUNTDOWN_MS = 3000;
 export const GRACE = LEVEL_GRACE; // seconds after found that a slow player can hold up the other
+export const DIRECT_GRACE = 30; // the same for two friends (#393), where a phone that does not load ends it: longer, for a slow phone
 export const ABANDONED = 120; // seconds without any connection of its players after which a battle gives up its place to somebody in line
 export const MAX_RESULTS = 10; // unseen results in a welcome at most
 const PLAYED = 4000; // seats remembered after their battle, for its speed record (#384)
@@ -107,7 +109,7 @@ export function numbersOf(match, side) {
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, gameLog = () => {},
-  friends = { here: () => true, moved() {}, began() {}, fell() {}, tick() {} },
+  friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
   rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0, me: the player, standIn: the computer's person once picked, picking, pickAt}
@@ -417,8 +419,8 @@ export function createManager({
     for (const b of [...battles.values()]) {
       if (b.stage === 'found' && b.direct && !humans(b).every((s) => friends.here(s.player))) undo(b);
       else if (b.stage === 'found') {
-        const here = humans(b).every((s) => s.conns.size), late = t - b.foundAt >= GRACE;
-        if (here && (late || b.seats.every((s) => (s.player === null ? t >= s.readyAt : s.ready)))) {
+        const here = humans(b).every((s) => s.conns.size && (!b.direct || friends.front(s.player, s.conns))), late = t - b.foundAt >= (b.direct ? DIRECT_GRACE : GRACE);
+        if (here && ((late && !b.direct) || b.seats.every((s) => (s.player === null ? t >= s.readyAt : s.ready)))) {
           b.stage = 'countdown';
           b.zeroAt = t + COUNTDOWN_MS / 1000;
           for (const s of humans(b)) for (const conn of s.conns) send(conn, { type: 'countdown', battle: b.id, ms: COUNTDOWN_MS });

@@ -55,7 +55,7 @@ export function createJourney({
     send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
     push, changed: (player) => pushPlayer(toPlayer(player)),
-    friends: { here: (p) => friends.here(p), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (seats, leaver) => friends.fell(seats, leaver), tick: () => friends.tick() },
+    friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (seats, leaver) => friends.fell(seats, leaver), tick: () => friends.tick() },
   });
   const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, open: (conn) => conns.has(conn), log }); // #393
   const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...friends?.asks, ...(manager && speedAsks({ db: players.db, played: manager.played, log })), ...progress?.asks, ...more } });
