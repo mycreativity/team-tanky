@@ -44,7 +44,7 @@ export const FLIGHT = Object.freeze({
   thick: Object.freeze({ kind: 'dsmoke', rate: 20, size: 1.15, alpha: 1 }), // one more brings it down
   fall: Object.freeze({ kind: 'dsmoke', rate: 34, size: 1.5, alpha: 1.1 }),
   flame: Object.freeze({ kind: 'flame', rate: 75, size: 1.15, alpha: 1 }), // and it burns: until the film has loaded; after that
-  fire: Object.freeze({ every: 0.045, size: 6, film: Object.freeze({ rate: 1.1, life: 0.42, fade: 0.3, skip: 0.1, light: 0, heat: 1.1 }) }), // a small film of fire this often, seconds
+  fire: Object.freeze({ every: 0.045, size: 6, film: Object.freeze({ rate: 1.1, life: 0.42, fade: 0.3, skip: 0.1, light: 0, heat: 1.1, calm: true }) }), // a small film of fire this often, seconds
 });
 const LAUNCH = { puffs: 7, dust: 10, behind: 5.2 };
 
