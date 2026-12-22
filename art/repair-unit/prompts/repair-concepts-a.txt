@@ -1,0 +1,19 @@
+A 16:9 concept sheet for a game artist: six clearly different design proposals for one military repair vehicle in a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+
+The vehicle's role, the same in all six proposals: an unarmed support vehicle that follows the tanks and repairs them in the middle of a battle. It carries no gun and no missiles at all. Each proposal shows its repair tool unfolded and at work height, so the shape is bold and readable from far away. Paint: dark olive green and earth brown woodland camouflage with black-green shadows, bare worn steel on the tools, dusty tyres and tracks, and plain blank unmarked armour plates. The vehicles must look sturdy, clever and dependable, like a field mechanic, with a strong silhouette.
+
+Every cell shows one whole vehicle from the same camera: a three-quarter view from the front left, looking down at about 35 degrees, centred, at the same scale, with its soft shadow on the ground. The whole tool fits inside the cell.
+
+The cells, in reading order:
+1. A heavy, low tracked recovery vehicle with a bulldozer blade at the front and one thick folding crane arm that reaches up and forward over the hull, ending in a steel hook.
+2. A boxy six-wheeled armoured workshop truck whose two side walls have swung up like wings, showing racks of tools, spare wheels and a workbench inside.
+3. A small, flat tracked carrier with four slender jointed robot arms rising from its deck, each ending in a different tool, a welding torch, a gripper, a grinder and a wrench, like a crab.
+4. A tall straddle carrier: an open steel portal frame standing high on four separate small track units, with welding arms hanging from the top beam, so that it can drive over a damaged tank and work on it from above.
+5. A half-track with front wheels and rear tracks, carrying two big rounded pressure tanks lying side by side on the back, and a long jointed boom with a hose and a wide spray nozzle reaching forward.
+6. A low eight-wheeled armoured vehicle with a smooth rounded hull and one large, flat, upright steel ring standing on its rear deck, with copper coils set round the ring that glow a soft warm amber.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no crosses, no flags, no people, no watermark, no interface, no border.

@@ -1,0 +1,5 @@
+# Prompt review (issue #371)
+
+## repair-concepts-a (16:9, 1K, ref 1: art/references/tanks/light_wheeled_sheet.jpg)
+Prediction: a 3x2 sheet of six unarmed repair vehicles in woodland camo, one camera: (1) tracked recovery vehicle with a crane, (2) 6x6 workshop truck with its sides open, (3) small tracked carrier with four robot arms, (4) straddle carrier that drives over a tank, (5) half-track with pressure tanks and a spray boom, (6) 8x8 with a glowing ring. Risks guarded: guns (said "no gun and no missiles at all"), a medical cross (excluded), markings (blank plates), the reference's grey gutters (magenta asked), tools cut off by the cell (whole tool fits inside). Possible miss: the spray boom in 5 may read as a gun; 2 may look too detailed to read from far away; the straddle carrier in 4 may be drawn as a plain crane; 6 copies the 8-wheeled reference.
+Result: as predicted, six distinct silhouettes, gutters clean, no guns, no text. Off: the spray boom in 5 reads a little like a gun barrel, as feared; the hull in 6 is angular instead of rounded and close to the reference; the arms in 3 are thin and will be hard to see from far away.
