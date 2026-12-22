@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { createJourney } from '../server/journey/index.js';
 import { createPlayers } from '../server/journey/players.js';
 import { testDb } from './helpers/db.js';
+import { SNAP_EVERY } from '../server/lobby.js';
 import { ABANDONED, ANY_RANK, AWAY, COUNTDOWN_MS, GRACE, MAX_RESULTS, avatarOf, botReady, createLoad } from '../server/journey/manager.js';
 import { DEFAULTS } from '../server/rules_store.js';
 import { RULES } from '../src/sim/rules.js';
@@ -20,6 +21,8 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { AFTERMATH } from '../src/sim/aftermath.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+
+const SNAPS = 30 / SNAP_EVERY; // a second
 
 const level = fixtureLevel();
 const nav = buildNavGrid(level);
@@ -571,7 +574,7 @@ test('after the end who is in the battle keeps getting it for 8 seconds, against
     here.forEach((c, i) => {
       const snaps = snapsOf(c, from[i]);
       assert.deepEqual([...new Set(c.got.slice(from[i]).map((m) => m.type))], ['snap'], vs);
-      assert.ok(Math.abs(snaps.length - AFTER * 15) <= 1, `${snaps.length} snapshots`);
+      assert.ok(Math.abs(snaps.length - AFTER * SNAPS) <= 1, `${snaps.length} snapshots`);
       assert.ok(Math.abs(snaps.at(-1).t - end - AFTER) < 0.04, `until ${snaps.at(-1).t - end} s after it`);
       assert.equal(fallsOf(c, 1 - side, from[i]), 1, 'the HQ of who lost goes up');
       assert.deepEqual([last(c, 'result').id, last(c, 'result').me.buildingsLost, last(c, 'result').foe.buildingsLost], [battle, [], []], 'and that is in no figure');
@@ -639,7 +642,7 @@ test('a page that closes or comes back in those seconds: the hub and the result 
   assert.equal((await env.ask(a2, 'battle.back', { battle })).error, 'over');
   const from = b.got.length;
   await env.pass(1);
-  assert.deepEqual([count(a2, 'snap'), snapsOf(b, from).length, env.m.lingering], [0, 15, 1]);
+  assert.deepEqual([count(a2, 'snap'), snapsOf(b, from).length, env.m.lingering], [0, SNAPS, 1]);
   env.drop(b);
   assert.deepEqual([env.m.lingering, env.m.state], [0, 'idle']);
   const next = await env.solo(a2);
@@ -661,7 +664,7 @@ test('a battle that breaks in those seconds is let go, told once: its result sta
   for (const [k, outcome] of [[a, 'win'], [b, 'loss']]) assert.deepEqual([count(k, 'result'), last(k, 'result').outcome], [1, outcome]);
   const got = count(c, 'snap');
   await env.pass(1);
-  assert.equal(count(c, 'snap'), got + 15);
+  assert.equal(count(c, 'snap'), got + SNAPS);
 
   battle = await env.fight(a, b);
   a.got.push = (m) => { if (m.type !== 'welcome') return Array.prototype.push.call(a.got, m); delete a.got.push; throw new Error('this one'); }; // its 'ended'
