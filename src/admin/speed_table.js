@@ -6,7 +6,8 @@ export const SPEED_CSS = `
 .adm .speeds{overflow-x:auto}
 .adm .speeds table{border-collapse:collapse;font-size:var(--text-s);white-space:nowrap}
 .adm .speeds th,.adm .speeds td{padding:3px 10px 3px 0;text-align:left;border-bottom:1px solid rgba(var(--ink-rgb),.15)}
-.adm .speeds th{color:rgba(var(--ink-rgb),.65);font-weight:normal}
+.adm .speeds th{color:rgba(var(--ink-rgb),.65);font-weight:normal;white-space:normal;vertical-align:bottom}
+.adm .speeds td.wrap{white-space:normal;min-width:180px}
 .adm .speeds td.num,.adm .speeds th.num{text-align:right}
 .adm .speeds td.slow{color:var(--warn);font-weight:bold}
 `;
@@ -41,8 +42,8 @@ function row(r) {
   const s = r.speed ?? {}, d = r.display ?? {}, dev = r.device ?? {};
   const times = s.p50 === undefined ? '' : `frame time p50 ${s.p50}, p95 ${s.p95}, p99 ${s.p99} ms; ${s.stalls} stalls, longest ${s.stallMax} ms; ${s.secs} s drawn`;
   const slow = (r.slow ?? []).map((x) => `${x.fps} fps at ${x.t} s: view ${x.view} m, ${x.units} units`).join('\n');
-  return `<tr>${cell(String(r.time ?? '').slice(0, 16).replace('T', ' '), `battle ${r.battle}, side ${r.side + 1}, ${r.level}, version ${r.v ?? '?'}`)}
-    ${cell(deviceName(dev), [dev.gpu, dev.cores && `${dev.cores} cores`, dev.memory && `${dev.memory} GB`].filter(Boolean).join(', '))}
+  return `<tr>${cell(String(r.time ?? '').slice(5, 16).replace('T', ' '), `battle ${r.battle}, side ${r.side + 1}, ${r.level}, version ${r.v ?? '?'}`)}
+    ${cell(deviceName(dev), [dev.gpu, dev.cores && `${dev.cores} cores`, dev.memory && `${dev.memory} GB`].filter(Boolean).join(', '), 'wrap')}
     ${cell(`${size(dev.screenW, dev.screenH)} at ${dev.dpr ?? '?'}x`, `window ${size(dev.winW, dev.winH)}, safe edges ${dev.safe?.join(' ') ?? '-'}`)}
     ${cell(`${size(d.drawW, d.drawH)} (${d.ratioEnd ?? '?'}x)`, `ratio ${d.ratioStart} at the start, lowest ${d.ratioLow}`)}
     ${cell(`${d.preset ?? '?'} (${d.chosen ?? '?'})`, `${Object.entries(d.layers ?? {}).map(([k, v]) => `${k}:${v}`).join(' ')}; ${d.hz ?? '?'} Hz, 1 of ${d.divisor ?? '?'}${d.reduced ? '; reduced motion' : ''}`)}
