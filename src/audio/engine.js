@@ -10,7 +10,8 @@
 //                                   level is on screen; again is a no-op). Decoded once the context exists.
 //   audio.play(name, {x, z}, scale?) a sound in the world, placed for the camera (setListener);
 //                                   scale {gain, rate} (optional) multiplies its level and playback rate,
-//                                   scale.variant >= 0 takes that file (modulo their number) instead of a random one.
+//                                   scale.variant >= 0 takes that file (modulo their number) instead of a random one;
+//                                   a number as scale is the gain alone.
 //                                   A sound with priority in the manifest (hq_blast) is never refused or evicted.
 //   audio.play(name)                an interface sound, unplaced (src/audio/cues.js is the usual caller)
 //                                   -> true when it started; a sound not loaded yet, a context not
@@ -297,7 +298,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       const sound = sounds.get(name), list = buffers.get(name);
       if (!list) return false;
       let gain = sound.gain, rate = 1;
-      if (scale) { gain *= scale.gain; rate *= scale.rate; }
+      if (typeof scale === 'number') gain *= scale; // a level only (the HQ's beats, #355)
+      else if (scale) { gain *= scale.gain; rate *= scale.rate; }
       if (pos) {
         place(pos.x, pos.z, lx, lz, lw, spot, lyaw);
         if (spot.gain <= 0) return false;

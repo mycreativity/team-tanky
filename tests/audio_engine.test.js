@@ -665,3 +665,11 @@ test('variants (#355): a given variant is taken, modulo the number of files', as
     ctx.currentTime += 0.1;
   }
 });
+
+test('play (#355): a number as scale is the level alone', async () => {
+  const audio = await ready();
+  const ctx = last;
+  assert.equal(audio.play('hq', { x: 0, z: 0 }, 0.6), true);
+  const out = ctx.all.at(-1).outs[0].outs[0].outs[0]; // source -> filter -> panner -> gain
+  assert.ok(Number.isFinite(out.gain.value) && out.gain.value > 0.5 && out.gain.value < 0.7, `gain ${out.gain.value}`);
+});
