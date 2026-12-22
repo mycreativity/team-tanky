@@ -208,12 +208,12 @@ export function placeTerms(match, side, kind) {
 }
 
 /**
- * The price of an HQ extension of `kind` for `side` (issue #366, RULES.build): its own, or `nextExtensionCost` next to another one. An HQ without one gets it
- * free with `firstExtension` 1 or 2; with 3 (both stood from 0:00) one that fell always costs the same.
+ * The price of an HQ extension of `kind` for `side` (issue #366, RULES.build): its own, or `nextExtensionCost` next to another one; an HQ without one gets it
+ * free where `firstExtension` is on.
  */
 function extensionCost(match, side, kind) {
   const { firstExtension, nextExtensionCost } = RULES.build, { cost } = RULES.structure[kind];
-  if (firstExtension < 3 && !match.structures.some((s) => s.side === side && isExtension(s.kind) && !s.ruin)) return firstExtension > 0 ? 0 : cost;
+  if (!match.structures.some((s) => s.side === side && isExtension(s.kind) && !s.ruin)) return firstExtension > 0 ? 0 : cost;
   return nextExtensionCost > 0 ? nextExtensionCost : cost;
 }
 

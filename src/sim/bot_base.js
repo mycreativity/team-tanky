@@ -15,7 +15,7 @@
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
 // all of that goes to units, and while there is no place for the building nothing is kept.
 // Where a Plant makes money (issue #366, RULES.structure.plant.income) it builds one for that at once, before a second extension: then it has paid for itself
-// before the first fight. (Measured on valley_02 at 1K a second: at once wins 58 % against one at 0:45, which wins 48 % against none at all.) When it fell, a new one
+// before the first fight. (Measured on valley_02 at 1K a second: at once wins 53 % against none at all and 58 % against one at 0:45.) When it fell, a new one
 // from what it saves beside its units, and never with an enemy near its base.
 // A `plan` (issue #366, createBot) changes these rules on purpose, to measure what they are worth (tools/buildings.mjs); the game gives none:
 //   late     seconds its first extension is held back, its price kept

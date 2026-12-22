@@ -201,7 +201,7 @@ export const RULES = {
     // Issue #366, tried and off (structures.js extensionCost, startFreeExtensions, placeStartExtensions). `firstExtension` 0: a side buys its first HQ
     // extension; 1: an HQ without one gets the next one free, whichever kind the side takes; 2: the one most of its loadout needs stands from 0:00 (and 1);
     // 3: both do. `firstAfter`: with 1, the match second at which the first starts by itself on a side that chose none; `otherAfter`: the match second at
-    // which the other one comes by itself, free (0: never, both). `nextExtensionCost`: the price of an extension next to another one (with 3: of any), whichever kind (0: its own).
+    // which the other one comes by itself, free (0: never, both). `nextExtensionCost`: the price of an extension next to another one, whichever kind (0: its own).
     firstExtension: 0, firstAfter: 0, otherAfter: 0, nextExtensionCost: 0 },
   // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
