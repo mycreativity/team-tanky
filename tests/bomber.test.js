@@ -1,5 +1,5 @@
 // The Condor (issue #375; src/sim/bomber.js): the rail, launching at a place within its limits with or without a bend, the flight, the blast on friend and foe,
-// the way home, loading a new drone, a loaded truck that blows up with its chain, shooting the drone down, and what the enemy may know of any of it.
+// loading a new drone where it stands or while it drives, a loaded truck that blows up with its chain, shooting the drone down, and what the enemy may know of any of it.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -272,7 +272,6 @@ test('an HQ always takes hqDamage, wherever in the blast it stands', () => {
     m.tanks.push(spot);
     const hp = hq.hp;
     assert.equal(orderLaunch(m, 0, at).ok, true);
-    c.goHome = false;
     until(m, () => c.aboard === 0 && !m.drones.length, 12);
     near(hp - hq.hp, B.hqDamage, 0.01, `gap ${gap}`);
   }
@@ -303,51 +302,96 @@ test('single pines within treeRadius of the explosion fall, those further off an
   assert.ok(down.includes(pine.id));
 });
 
-test('after the launch it lowers its rail and drives to a free spot at its own HQ; an order of the player replaces that', () => {
+/** Side 0's truck without its drone, its rail down, with money for `n` drones and 5 more. */
+function empty(m, c, n = 1) { c.aboard = 0; c.deploy = 0; c.unfold = 0; m.money[0] = n * B.droneCost + 5; }
+
+test('after the launch it lowers its rail and stays where it is, and takes orders', () => {
   const { m, c, add } = setup({ hq: true });
-  const hq = hqOf(m, 0);
   eye(add, 60);
   orderLaunch(m, 0, { x: X + 60, z: Z });
   until(m, () => c.aboard === 0);
-  until(m, () => !c.goHome && !c.path && c.speed === 0 && c.deploy === 0 && hqGap(hq, c.x, c.z) <= B.loadReach, 90);
-  const two = setup({ hq: true });
-  eye(two.add, 60);
-  orderLaunch(two.m, 0, { x: X + 60, z: Z });
-  until(two.m, () => two.c.aboard === 0);
-  orderMove(two.m, 0, [two.c.id], X + 10, Z + 10);
-  run(two.m, 15);
-  near(Math.hypot(two.c.x - X - 10, two.c.z - Z - 10), 0, 3, 'it stays where it was sent');
+  const at = [c.x, c.z];
+  run(m, 20);
+  assert.deepEqual([c.x, c.z, c.path, c.deploy], [...at, null, 0]);
+  orderMove(m, 0, [c.id], X + 10, Z + 10);
+  run(m, 10);
+  near(Math.hypot(c.x - X - 10, c.z - Z - 10), 0, 3, 'it drives where it is sent');
 });
 
-test('loading: only at the own HQ, empty and with money; paid at once, 10 s of standing still, paused while it drives', () => {
-  const { m, c } = setup({ hq: true });
-  const hq = hqOf(m, 0);
-  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'loaded' });
-  c.aboard = 0; c.deploy = 0; c.unfold = 0;
-  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'base' });
-  assert.deepEqual(orderLoad(m, 1, c.id), { ok: false, reason: 'invalid' });
-  c.goHome = true;
-  until(m, () => !c.goHome && !c.path && c.speed === 0, 90);
-  m.money[0] = B.droneCost - 1;
-  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'money' });
-  m.money[0] = B.droneCost + 5;
+test('a new drone: bought anywhere, paid at once, aboard after loadTime s; then the rail comes up', () => {
+  const { m, c } = setup();
+  empty(m, c);
   assert.deepEqual(orderLoad(m, 0, c.id), { ok: true });
   near(m.money[0], 5, 1e-6);
-  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'loaded' }, 'one at a time');
-  run(m, 5);
-  near(c.load, 5, 0.05);
-  const home = { x: c.x, z: c.z };
-  assert.equal(orderMove(m, 0, [c.id], X, Z).ok, true);
-  run(m, 6);
-  const left = c.load;
-  assert.ok(left > 4.8, 'waits');
-  orderMove(m, 0, [c.id], home.x, home.z);
+  assert.equal(matchBusy(m), true, 'the match does not sleep while it loads');
   const ev = [];
-  until(m, () => c.aboard === 1, 90, ev);
-  assert.ok(ev.some((e) => e.type === 'bombLoaded'));
-  assert.ok(hqGap(hq, c.x, c.z) <= B.loadReach);
-  run(m, B.openTime + 0.2);
-  assert.equal(c.deploy, 2);
+  near(until(m, () => c.aboard === 1, 40, ev), B.loadTime, 0.1);
+  assert.deepEqual(ev.filter((e) => e.type === 'bombLoaded').map((e) => e.id), [c.id]);
+  near(until(m, () => c.deploy === 2), B.openTime, 0.1);
+});
+
+test('it loads on while it drives, bought standing or driving; the rail waits until it stands', () => {
+  const { m, c } = setup();
+  empty(m, c);
+  orderMove(m, 0, [c.id], X + 60, Z);
+  run(m, 2);
+  assert.ok(c.speed > 0);
+  assert.equal(orderLoad(m, 0, c.id).ok, true);
+  let s = 0;
+  for (let i = 0; c.aboard === 0 && i < 40 / SIM_DT; i++) { if (i % 90 === 0) orderMove(m, 0, [c.id], X + (i % 180 ? 60 : 0), Z); stepMatch(m); m.events.length = 0; s += SIM_DT; }
+  near(s, B.loadTime, 0.1);
+  assert.ok(c.path && c.speed > 0 && c.deploy === 0, 'it still drives');
+  until(m, () => c.deploy === 2, 40);
+  assert.equal(c.path, null);
+});
+
+test('refused: no money, one aboard, a launch still waiting, one loading, a foreign, dead or other unit, after the match', () => {
+  const { m, c, mine, add } = setup({ own: [['light', 0, 20]] }), no = (reason) => ({ ok: false, reason });
+  eye(add, 60);
+  m.money[0] = 1e6;
+  assert.deepEqual(orderLoad(m, 0, c.id), no('loaded'));
+  orderLaunch(m, 0, { x: X + 60, z: Z });
+  assert.deepEqual(orderLoad(m, 0, c.id), no('loaded'), 'its own launch still waits');
+  c.launch = null;
+  empty(m, c, 3);
+  for (const id of [mine[0].id, 99999]) assert.deepEqual(orderLoad(m, 0, id), no('invalid'));
+  assert.deepEqual(orderLoad(m, 1, c.id), no('invalid'));
+  m.money[0] = B.droneCost - 1;
+  assert.deepEqual(orderLoad(m, 0, c.id), no('money'));
+  m.money[0] = 2 * B.droneCost;
+  assert.equal(orderLoad(m, 0, c.id).ok, true);
+  assert.deepEqual(orderLoad(m, 0, c.id), no('loaded'), 'one at a time');
+  near(m.money[0], B.droneCost, 1e-6, 'a refusal costs nothing');
+  c.load = 0; c.hp = 0;
+  assert.deepEqual(orderLoad(m, 0, c.id), no('invalid'));
+  c.hp = 100; m.result = { winner: 0 };
+  assert.deepEqual(orderLoad(m, 0, c.id), no('ended'));
+});
+
+test('a truck that is destroyed while it loads: the money is gone, and no big explosion', () => {
+  const { m, c } = setup();
+  empty(m, c);
+  orderLoad(m, 0, c.id);
+  run(m, 5);
+  assert.equal(kill(m, c).some((e) => e.type === 'bombBlast'), false);
+  near(m.money[0], 5, 1e-6);
+});
+
+test('the wire: an enemy beside a truck that buys and loads gets the same bytes as beside one that does not, until the drone is aboard', () => {
+  const bytes = (buys) => {
+    const { m, c, add } = setup();
+    empty(m, c, 2);
+    add(1)(['airdefence', -20, 0]);
+    const memory = createFogMemory(1), out = [];
+    orderMove(m, 0, [c.id], X + 12, Z);
+    if (buys) assert.equal(orderLoad(m, 0, c.id).ok, true);
+    for (let i = 0; i < (B.loadTime - 0.5) / SIM_DT; i++) { stepMatch(m); memory.update(m); const ev = m.events.splice(0); if (i % 30 === 0) out.push(JSON.stringify(encodeSnap(m, ev, 0, 1, memory)), JSON.stringify(encodeFull(m, 1, null, null, memory))); }
+    return { out, m, c };
+  };
+  const a = bytes(true), b = bytes(false);
+  assert.deepEqual(a.out, b.out);
+  run(a.m, 1);
+  assert.equal(decodeFull(wire(encodeFull(a.m, 1))).tanks.find((t) => t.id === a.c.id).aboard, 1, 'then its look shows it');
 });
 
 test('a loaded truck that is destroyed explodes, on its own side too; a chain goes one a step, the lowest id first; an empty one does not', () => {
@@ -631,7 +675,7 @@ test('the match sleeps with a Condor whose rail is up, and is awake while anythi
   run(m, 1);
   assert.equal(matchBusy(m), true, 'a drone in the air');
   run(m, 9);
-  assert.equal(matchBusy(m), false, 'no HQ: it stays');
+  assert.equal(matchBusy(m), false);
   assert.equal(c.deploy, 0);
 });
 

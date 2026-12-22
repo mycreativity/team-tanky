@@ -4,8 +4,8 @@
 //     hard two; with its wheeled extension and a loadout that allows it. With ESCORT fighting units and ahead it saves for it, and for the next drone (bomberSaves).
 //   - Launch (bomberStep): at the largest group (GROUP or more within GROUP_R m) that has stood still STILL s in sight, else at a turret or the Plant it has seen; never where an own unit is
 //     within SAFE m of the place, never at the HQ. On normal and hard the route bends round the Hares, Geckos and Mantises it has seen (routeFor: the least metres in their reach).
-//   - The loaded truck stands BACK m behind its line and APART m from own units; for a turret it knows it comes up to where it reaches it, but never past LINE m behind the line.
-//   - An empty truck drives home (by itself, bomber.js) and buys its next drone there while it still has a reason to launch.
+//   - The truck stands BACK m behind its line and APART m from own units; a loaded one comes up to where it reaches a turret it knows, but never past LINE m behind the line.
+//   - An empty truck buys its next drone where it is while it still has a reason to launch, and keeps its place BACK m behind the line, without coming up to a turret, until it is loaded.
 //   - Against one (bomberDodge): own units near the way ahead of a drone it is shown drive out sideways, sooner on a higher difficulty (REACT); Hares and Geckos near its way go for it.
 //     The page tells a player no more than that: how long the drone still flies it knows only from the dive, or from the moment the warning began.
 
@@ -15,7 +15,7 @@ import { liveCount, ownedCount } from './match.js';
 import { pendingCount } from './build.js';
 import { finishedOf } from './structures.js';
 import { allows } from './loadout.js';
-import { atBase, checkLaunch, maySeePlace, routeLength, routePoints, shownTo } from './bomber.js';
+import { checkLaunch, maySeePlace, routeLength, routePoints, shownTo } from './bomber.js';
 import { diveOf } from './uav.js';
 import { visibleTo } from './vision.js';
 import { hqGap } from './hq.js';
@@ -132,12 +132,10 @@ export function bomberStep(s, match, { side, geo, mine, fighting, known, used, u
   for (const t of trucks) {
     if (orders.length >= max || used.has(t.id) || t.launch) continue;
     if (!t.aboard) {
-      if (t.load > 0 || t.goHome || t.path) continue;
-      if (atBase(match, t)) { if (spare >= rule.droneCost && t.deploy === 0 && reason(s, match, side)) { orders.push({ type: 'load', id: t.id, why: 'condor-load' }); spare -= rule.droneCost; } } // else it waits there
-      else move(t, { x: geo.own.x + geo.ux * 16, z: geo.own.z + geo.uz * 16 }, 'condor-home');
-      continue;
+      if (!(t.load > 0) && spare >= rule.droneCost && reason(s, match, side)) { orders.push({ type: 'load', id: t.id, why: 'condor-load' }); spare -= rule.droneCost; }
+      if (orders.length >= max) continue;
     }
-    const at = good.find((p) => ![...s.sent.keys()].some((k) => Math.hypot(k.x - p.x, k.z - p.z) < rule.blastRadius) && checkLaunch([t], side, p, maySeePlace(match, side, p.x, p.z)).ok);
+    const at = t.aboard && good.find((p) => ![...s.sent.keys()].some((k) => Math.hypot(k.x - p.x, k.z - p.z) < rule.blastRadius) && checkLaunch([t], side, p, maySeePlace(match, side, p.x, p.z)).ok);
     if (at) {
       const bend = routeFor(t, at, guards);
       s.sent.set({ x: at.x, z: at.z }, now);
@@ -145,12 +143,12 @@ export function bomberStep(s, match, { side, geo, mine, fighting, known, used, u
       orders.push({ type: 'launch', x: round(at.x), z: round(at.z), ...(bend && { bend }), ids: [t.id], why: 'condor-launch' });
       continue;
     }
-    // Its place: BACK m behind the line, or up to where it reaches the first building it knows.
+    // Its place: BACK m behind the line, or, loaded, up to where it reaches the first building it knows.
     const along = (p) => (p.x - geo.own.x) * geo.ux + (p.z - geo.own.z) * geo.uz, across = (p) => (p.x - geo.own.x) * geo.nx + (p.z - geo.own.z) * geo.nz;
     let front = along(geo.site);
     for (const u of fighting) front = Math.max(front, along(u));
     let k = Math.max(16, front - BACK), side0 = 0;
-    const goal = good.find((p) => !('n' in p));
+    const goal = t.aboard && good.find((p) => !('n' in p));
     if (goal) {
       const v = Math.max(-40, Math.min(40, across(goal))), need = along(goal) - Math.sqrt(Math.max(0, (rule.reachMax - REACH_IN) ** 2 - (across(goal) - v) ** 2));
       if (need <= front - LINE) { k = Math.max(16, Math.min(need, front - LINE)); side0 = v; }

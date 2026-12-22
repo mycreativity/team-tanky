@@ -3,13 +3,14 @@
 //
 // The truck. Fields: `aboard` 1 | 0 (its drone), `deploy` (0 rail down, 1 coming up, 2 up, 3 going down) and `unfold` 0..1 (the Scorpion's fields, so they
 // ride on the tank tuple as they are), `load` (seconds of a paid loading left, 0: none), `launch` ({x, z, bend: {x, z} | null}: a launch ordered and not
-// gone yet, or null), `goHome` (it is to drive home by itself). stepRail (match.js, before the tanks drive): a loaded truck that stands raises its rail in
+// gone yet, or null). stepRail (match.js, before the tanks drive): a loaded truck that stands raises its rail in
 // openTime s, a route lowers it first in foldTime s; an empty one keeps it down.
 // orderLaunch: a place the side sees now (or an enemy building it has seen), reachMin to reachMax m from the truck, never a unit: a target id means the place
 // where it stands at that moment. The nearest loaded truck that can reach it goes (one without a launch waiting before one with); it stops, raises its rail and launches. A
 // move order cancels it (match.js endOrders). The reach is measured from where it will come to rest; should it stand elsewhere by then (it was pushed), out of reach, the launch is dropped
-// ('launchDropped'). Then the truck drives to a free spot at its own HQ (homeSpot) unless it has another order.
-// orderLoad: an empty truck within loadReach m of its own HQ's footprint: droneCost is paid at once; loading takes loadTime s of standing there, and waits meanwhile.
+// ('launchDropped'). Then the truck stays where it is and takes orders.
+// orderLoad: an empty truck buys its next drone wherever it is, also while it drives: droneCost is paid at once, the drone is aboard after loadTime s, whatever the truck does meanwhile.
+// One that is destroyed before that has nothing to explode; the money is gone. The enemy only ever sees `aboard`.
 //
 // The route: from the drone's place on the raised rail SLIDE m straight on along it (the truck's heading, 30 degrees up), a turn of TURN_R m if the way lies elsewhere, then
 // straight, or one smooth curve (a quadratic Bezier) through the point `bend`; with all of that at most routeMax m long (routeLength, clampBend). It is worked out once,
@@ -33,15 +34,13 @@
 
 import { RULES } from './rules.js';
 import { isBomber } from './kinds.js';
-import { SIM_DT, bodyRadius, brakeDistance, planRoute, planStart, standOf, stopSoon } from './drive.js';
+import { SIM_DT, brakeDistance, standOf, stopSoon } from './drive.js';
 import { sampleHeight } from '../world/level.js';
-import { WATER_LEVEL, regionAt, speedAt } from '../world/navgrid.js';
+import { WATER_LEVEL } from '../world/navgrid.js';
 import { addSoot, hqGap } from './hq.js';
-import { hqOf, isBuildingId } from './structures.js';
-import { DOORS_OF, doorPlane } from './doors.js';
+import { isBuildingId } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
 import { sightBlockers } from './sight.js';
-import { askPlan } from './plans.js';
 import { fellNear } from './trees.js';
 import { blast } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
@@ -58,9 +57,6 @@ const WING = 3, CLEAR = 1.5, STEEP = 2.5; // metres beside a house it keeps over
 const SOOT_SHARE = 0.6; // the soot mark's radius, of the blast's
 const LONG_SLACK = 1.05; // a bend asked this much too long is pulled in, not refused: the page measured from where it drew the truck
 const DRIFT = 1; // metres out of reach that a truck pushed aside may launch from
-const HOME_EVERY = 1; // seconds between two tries to drive home
-const LANE = 8; // metres a parking spot keeps from the way out of a hall
-const OWN_ROOM = 1; // metres between a parked truck's body and any other
 
 const ground = (match, x, z) => (match.level ? sampleHeight(match.level, x, z) : 0);
 
@@ -206,25 +202,17 @@ export function orderLaunch(match, side, { x, z, target = null, bend = null, ids
   if (!r.ok) return r;
   const t = r.truck;
   t.launch = { x, z, bend: r.bend && { x: r.bend.x, z: r.bend.z } };
-  t.goHome = false;
   if (t.path && !(t.exit && !t.exit.arrived)) stopSoon(match.nav, t);
   else if (t.exit && !t.exit.arrived) { t.path = null; t.dest = null; } // out of its hall it stops at the end of its lane
   return { ok: true, truck: t.id };
 }
 
-/** Whether truck `t` stands near enough to its own HQ to load. */
-export function atBase(match, t) {
-  const hq = hqOf(match, t.side);
-  return !!hq && hq.built >= 1 && hqGap(hq, t.x, t.z) <= RULES[t.kind].loadReach;
-}
-
-/** Buys a new drone for the empty truck `id`: {ok: true} or {ok: false, reason}: 'ended', 'invalid' (no such truck), 'loaded' (a drone aboard, or one paid), 'base', 'money'. */
+/** Buys a new drone for the empty truck `id`: {ok: true} or {ok: false, reason}: 'ended', 'invalid' (no such truck), 'loaded' (a drone aboard, also one whose launch still waits, or one paid), 'money'. */
 export function orderLoad(match, side, id) {
   if (match.result) return { ok: false, reason: 'ended' };
   const t = match.tanks.find((k) => k.id === id), cost = RULES.bomber.droneCost;
   if (!t || t.side !== side || t.hp <= 0 || !isBomber(t.kind)) return { ok: false, reason: 'invalid' };
   if (t.aboard > 0 || t.load > 0) return { ok: false, reason: 'loaded' };
-  if ((t.exit && !t.exit.arrived) || !atBase(match, t)) return { ok: false, reason: 'base' };
   if (match.money[side] < cost) return { ok: false, reason: 'money' };
   match.money[side] -= cost;
   if (match.stats) { const s = match.stats[side]; s.spent += cost; s.bombs = (s.bombs ?? 0) + 1; }
@@ -235,18 +223,16 @@ export function orderLoad(match, side, id) {
 // ---- The truck
 
 const stands = (t) => !t.path && t.speed === 0 && !(t.exit && !t.exit.arrived);
-const loadsNow = (match, t) => t.load > 0 && t.deploy === 0 && stands(t) && atBase(match, t);
 
 function keepStill(t) {
   t.prevX = t.x; t.prevZ = t.z; t.prevHeading = t.heading; t.prevTurret = t.turret; t.speed = 0;
   return true;
 }
 
-/** One step of a Condor's rail, its loading and its way home, before the tanks drive (match.js). True when it must not drive this step (as uav.js stepRack). */
+/** One step of a Condor's rail, and its loading, before the tanks drive (match.js). True when it must not drive this step (as uav.js stepRack). */
 export function stepRail(match, t) {
   const rule = RULES[t.kind];
-  if (t.goHome) startHome(match, t);
-  if (loadsNow(match, t)) {
+  if (t.load > 0) {
     t.load -= SIM_DT;
     if (t.load <= EPS) { t.load = 0; t.aboard = 1; match.events.push({ type: 'bombLoaded', id: t.id, side: t.side }); }
   }
@@ -264,40 +250,7 @@ export function stepRail(match, t) {
 
 /** Whether a Condor still changes by itself (combat.js matchBusy). */
 export function railBusy(match, t) {
-  return t.deploy === 1 || t.deploy === 3 || (t.deploy === 0 && t.aboard > 0 && stands(t)) || (t.deploy === 2 && !t.aboard) || t.launch !== null || t.goHome || loadsNow(match, t);
-}
-
-/** An empty truck starts for its own HQ; without one, or already there, it stays where it is. */
-function startHome(match, t) {
-  const hq = hqOf(match, t.side);
-  if (!hq || t.path) { t.goHome = false; return; }
-  if (match.time < (t.homeTry ?? -Infinity) || !askPlan(match, t)) return;
-  const p = homeSpot(match, t, hq);
-  if (p === t || (p && planRoute(match.nav, t, p.x, p.z).ok)) t.goHome = false;
-  else t.homeTry = match.time + HOME_EVERY;
-}
-
-/** The free spot nearest to `t` where it can load at `hq`, clear of bodies, other trucks' spots and the ways out of the halls; `t` itself when it stands on one; null: none now. */
-export function homeSpot(match, t, hq) {
-  const { nav } = match, start = planStart(nav, t), region = start ? regionAt(nav, start.x, start.z) : 0, r = bodyRadius(t), reach = RULES[t.kind].loadReach;
-  const lanes = match.structures.filter((s) => s.side === t.side && !s.ruin && DOORS_OF[s.kind] && s.kind !== 'hq').map((s) => doorPlane(s, 0));
-  const others = match.tanks.filter((o) => o !== t && o.hp > 0 && o.side === t.side); // an enemy there is no reason to stay away, and would tell of one unseen
-  const free = (x, z) => {
-    if (!(speedAt(nav, x, z) > 0) || regionAt(nav, x, z) !== region) return false;
-    const gap = hqGap(hq, x, z);
-    if (gap < r + 1 || gap > reach - 2) return false;
-    if (match.structures.some((s) => !s.ruin && s !== hq && hqGap(s, x, z) < r + 1)) return false;
-    for (const d of lanes) { const u = (x - d.x) * d.nx + (z - d.z) * d.nz, v = (x - d.x) * d.tx + (z - d.z) * d.tz; if (u > -2 && u < 30 && Math.abs(v) < LANE) return false; }
-    return others.every((o) => { const at = o.dest && o.path ? o.dest : o; return Math.hypot(at.x - x, at.z - z) >= r + bodyRadius(o) + OWN_ROOM; });
-  };
-  if (free(t.x, t.z)) return t;
-  let best = null, bestD = Infinity;
-  const R = Math.hypot(hq.length, hq.width) / 2 + reach;
-  for (let i = -Math.ceil(R / 3); i <= Math.ceil(R / 3); i++) for (let j = -Math.ceil(R / 3); j <= Math.ceil(R / 3); j++) {
-    const x = hq.x + i * 3, z = hq.z + j * 3, d = Math.hypot(x - t.x, z - t.z);
-    if (d < bestD && free(x, z)) { best = { x, z }; bestD = d; }
-  }
-  return best;
+  return t.deploy === 1 || t.deploy === 3 || (t.deploy === 0 && t.aboard > 0 && stands(t)) || (t.deploy === 2 && !t.aboard) || t.launch !== null || t.load > 0;
 }
 
 // ---- The drone
@@ -390,7 +343,7 @@ function launch(match, t, o, now) {
   const d = { id: match.nextId++, kind: 'bomber', side: t.side, truck: t.id, mode: 'bomb', target: null, phase: 'fly', path, from: null, to: { x: o.x, y: path[ROUTE_KNOTS].y, z: o.z },
     speed: rule.flySpeed, t0: now, flight: Math.max(SIM_DT, path[ROUTE_KNOTS].s / rule.flySpeed), flown: 0, x: p.x, y: p.y, z: p.z, prevX: p.x, prevY: p.y, prevZ: p.z,
     heading: Math.atan2(q.z - p.z, q.x - p.x), hits: rule.hits, inbound: 0, downed: false, by: null };
-  t.aboard = 0; t.launch = null; t.goHome = true; t.homeTry = -Infinity;
+  t.aboard = 0; t.launch = null;
   if (rule.revealTime > 0) t.revealUntil = now + rule.revealTime;
   match.drones.push(d);
   if (match.stats) match.stats[t.side].bombsSent = (match.stats[t.side].bombsSent ?? 0) + 1;

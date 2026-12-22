@@ -416,7 +416,7 @@ function makeRoom(match, building) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && !t.launch && !(t.load > 0) && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && !t.launch && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -455,7 +455,7 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
 /** A move order ends an attack order. */
 function endOrders(match, t) {
   endAttack(t);
-  if (isBomber(t.kind)) { t.launch = null; t.goHome = false; } // a Condor: an order cancels its waiting launch and its way home (#375)
+  if (isBomber(t.kind)) t.launch = null; // a Condor: an order cancels its waiting launch (#375)
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }
 
@@ -536,7 +536,7 @@ export function stepField(match) {
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
-  if (idle.launch || idle.load > 0) return; // a Condor about to launch or loading stays where it is (#375)
+  if (idle.launch) return; // a Condor about to launch stays where it is (#375)
   if ((idle.deploy && !hasDrones(idle.kind) && !isBomber(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }

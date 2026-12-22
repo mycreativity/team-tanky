@@ -9,7 +9,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, orderMove, placeStartHq, stepMatch } from '../src/sim/match.js';
 import { orderLaunch, routeLength } from '../src/sim/bomber.js';
-import { STILL, bomberBuy, bomberDodge, bomberSaw, bomberStep, createBomberBrain, routeFor } from '../src/sim/bot_bomber.js';
+import { BACK, STILL, bomberBuy, bomberDodge, bomberSaw, bomberStep, createBomberBrain, routeFor } from '../src/sim/bot_bomber.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -101,12 +101,30 @@ test('units in the way of a drone it is shown drive out of the circle, sooner on
   assert.ok(at.hard > at.easy + 1, JSON.stringify(at));
 });
 
-test('an empty truck at home buys its next drone while there is a reason, with the money for it', () => {
-  const { m, geo, add } = field(), s = createBomberBrain();
-  const hq = m.structures.find((b) => b.kind === 'hq' && b.side === 0), c = add(0, 'bomber', hq.x + 20, hq.z);
+test('an empty truck buys its next drone where it stands, also on its way, while there is a reason and the money for it', () => {
+  const { m, geo, add } = field(), s = createBomberBrain(), loads = (more) => ask(s, m, geo, more).filter((o) => o.type === 'load');
+  const c = add(0, 'bomber', X, Z);
   c.aboard = 0;
-  assert.equal(ask(s, m, geo).some((o) => o.type === 'load'), false);
+  assert.deepEqual(loads(), []);
   s.group = true;
-  assert.equal(ask(s, m, geo, { spare: 50000 }).some((o) => o.type === 'load'), false);
-  assert.deepEqual(ask(s, m, geo).filter((o) => o.type === 'load'), [{ type: 'load', id: c.id, why: 'condor-load' }]);
+  assert.deepEqual(loads({ spare: RULES.bomber.droneCost - 1 }), []);
+  assert.deepEqual(loads(), [{ type: 'load', id: c.id, why: 'condor-load' }]);
+  c.path = [{ x: X + 9, z: Z }];
+  assert.equal(loads().length, 1);
+  add(0, 'bomber', X, Z + 40).aboard = 0;
+  assert.equal(loads({ spare: 1.5 * RULES.bomber.droneCost }).length, 1, 'money for one');
+  c.load = 5;
+  assert.equal(loads({ spare: 1.5 * RULES.bomber.droneCost })[0].id, c.id + 1, 'not one that loads');
+});
+
+test('an empty truck, loading or not, keeps its place behind the line; it does not come up to a turret', () => {
+  for (const load of [0, 9]) {
+    const { m, geo, add } = field(), s = createBomberBrain(), along = (p) => (p.x - geo.own.x) * geo.ux + (p.z - geo.own.z) * geo.uz;
+    const at = (k) => ({ x: geo.own.x + geo.ux * k, z: geo.own.z + geo.uz * k });
+    const front = add(0, 'light', at(110).x, at(110).z), c = add(0, 'bomber', at(105).x, at(105).z), t = at(180);
+    m.structures.push({ id: 200901, side: 1, kind: 'gunTurret', x: t.x, z: t.z, hp: 700, built: 1, ruin: false, seen: [true, true] });
+    c.aboard = 0; c.load = load;
+    const [o] = ask(s, m, geo, { fighting: [front], spare: 0 }).filter((k) => k.type === 'move');
+    assert.ok(o && along(o) <= 110 - BACK + 0.1, JSON.stringify(o && along(o)));
+  }
 });

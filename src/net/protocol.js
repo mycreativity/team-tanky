@@ -36,7 +36,7 @@
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
 //   {type: 'launch', target?, x?, z?, bend?, ids?}  issue #375: a Condor's drone flies to the place (x, z), or to where the enemy `target` stands now; `bend` {x, z} the
 //                                  point its route curves through (absent: straight); `ids` the sender's Condors that may send it (absent: any; bomber.js orderLaunch)
-//   {type: 'load', id}             issue #375: the sender's empty Condor `id`, at its own HQ, buys and loads a new drone (bomber.js orderLoad)
+//   {type: 'load', id}             issue #375: the sender's empty Condor `id` buys a new drone, wherever it is (bomber.js orderLoad)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -98,7 +98,7 @@
 //   {type: 'refused', reason, launch: true, x?, z?}
 //       A launch refused (bomber.js orderLaunch, issue #375): 'invalid' | 'drones' (no loaded Condor) | 'near' | 'range' | 'seen' | 'long' (the bend); x and z when it named a place.
 //   {type: 'refused', reason, load: id}
-//       A loading refused (bomber.js orderLoad, issue #375): 'invalid' | 'loaded' | 'base' (not at the own HQ) | 'money'.
+//       A loading refused (bomber.js orderLoad, issue #375): 'invalid' | 'loaded' (one aboard or loading) | 'money'.
 //   {type: 'refused', reason, place, x, z, dir}
 //       A building order the match refused (orderBuild): `place` the kind, `reason` one of orderBuild's or canPlace's
 //       (src/sim/structures.js), x, z and dir as ordered, so the page shows it at the spot.

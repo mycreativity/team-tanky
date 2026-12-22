@@ -78,7 +78,7 @@ export const LIMITS = {
   // The Condor (issue #375, bomber.js): no gun; its rail and its one large drone.
   ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: NO_GUN, muzzleHeight: NO_GUN, crater: NO_GUN,
     uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, splash: NO_GUN, splashShare: NO_GUN, splashFriendly: SHARE, size: SIZE, stealth: STEALTH, revealTime: NONNEG,
-    openTime: NONNEG, foldTime: NONNEG, droneCost: NONNEG, loadTime: NONNEG, loadReach: POS, reachMin: NONNEG, reachMax: POS, routeMax: POS, flySpeed: POS, flyHeight: { min: 2, max: 60 }, launchHeight: NONNEG, diveRun: POS,
+    openTime: NONNEG, foldTime: NONNEG, droneCost: NONNEG, loadTime: NONNEG, reachMin: NONNEG, reachMax: POS, routeMax: POS, flySpeed: POS, flyHeight: { min: 2, max: 60 }, launchHeight: NONNEG, diveRun: POS,
     hits: { min: 1, max: 20, integer: true }, mantisHits: { min: 1, max: 20, integer: true }, fallTime: NONNEG, bombDamage: NONNEG, blastRadius: POS, hqDamage: NONNEG, bombCrater: NONNEG, treeRadius: NONNEG, hideRun: NONNEG, warnTime: NONNEG }).map(([f, l]) => [`bomber.${f}`, l])),
   'cost.bomber': POS, 'buildTime.bomber': { min: 0.5 }, 'vision.bomber': NONNEG,
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
