@@ -38,7 +38,7 @@ import { progress } from '../level/loading.js';
 import { isKind, UNIT_KINDS } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
-import { gameSocketUrl, isApp } from '../platform/app.js';
+import { gameSocketUrl, isApp, isIOSApp } from '../platform/app.js';
 import { appReload, needsRestart, startLiveUpdates } from '../platform/live_update.js';
 import { showUpdateNotice } from '../platform/update_notice.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
@@ -85,7 +85,8 @@ let decided; // the check for a new version has an answer (app only; the opening
 const checked = new Promise((done) => { decided = done; });
 let updateFailed = 0, began = false, restart = false; // restart: this download applies only at the next start (iOS, #304)
 const update = { // J00b (#273): platform/live_update.js tells, screens/loading/loading.js shows
-  askAbove: ASK_MB * 1e6, decided: () => decided(), confirm: (bytes) => opening.ask(bytes),
+  askAbove: ASK_MB * 1e6, decided: () => decided(),
+  confirm: (bytes) => isIOSApp() || opening.ask(bytes), // iOS downloads without asking (#304)
   begin: ({ total, bundleId }) => { began = true; restart = needsRestart(bundleId); opening.update({ done: 0, total, restart }); }, progress: (p) => opening.update({ ...p, restart }),
   end(how) {
     if (how === 'declined') { opening.hide(); return; }

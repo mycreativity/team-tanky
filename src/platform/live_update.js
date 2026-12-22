@@ -18,7 +18,8 @@
 //              Research-iOS-live-update-reload). And a switch that rolls back anyway gets one more
 //              chance at the next start (afterReady): the bundle is unblocked, downloaded again, set
 //              as the next and RESTART_TEXT asks the player to close and reopen the app. A bundle that
-//              also fails at a start stays blocked.
+//              also fails at a start stays blocked. And it checks only when the app starts: a redeploy during
+//              play reloads the same files without a check (SKIP_CHECK_KEY); another protocol still checks.
 //   update     an optional `update` in the options is the page's J00b (#273): {askAbove, decided(), confirm(bytes), begin({total, bundleId}),
 //              progress({done, total}), end('done' | 'declined' | 'failed')}. The size is what the new manifest has that the running one has not.
 //   appReload  a redeploy (onRestart) or a server on another protocol (onOutdated): a check, then
@@ -42,6 +43,7 @@ export const BROKEN_TEXT = 'The server has a broken update; try again later';
 export const UPDATING_TEXT = 'Updating…';
 export const RESTART_TEXT = 'Update ready: close and reopen the app';
 export const IOS_SWITCH_KEY = 'tanky.update.ios'; // 'try:<id>' while an in-process switch runs, 'restart:<id>' once it rolled back (#304)
+export const SKIP_CHECK_KEY = 'tanky.update.skip'; // sessionStorage, iOS: this page start is a redeploy's reload, not an app start
 const SETTLE_MS = 300; // iOS: the old page's wait between letting go of its WebGL contexts and reload()
 
 /**
@@ -260,6 +262,15 @@ async function releasePage(g) {
   await new Promise((done) => setTimeout(done, SETTLE_MS));
 }
 
+/** iOS: whether this page start is the reload after a redeploy (appReload); true once. */
+function takeSkip(g) {
+  try {
+    const skip = g.sessionStorage?.getItem(SKIP_CHECK_KEY) === '1';
+    if (skip) g.sessionStorage.removeItem(SKIP_CHECK_KEY);
+    return skip;
+  } catch { return false; }
+}
+
 async function switchTo(LiveUpdate, closeSocket, g, bundleId) {
   try { closeSocket(); } catch { /* already closed */ }
   if (isIOSApp(g)) {
@@ -279,6 +290,7 @@ export async function startLiveUpdates({ g = globalThis, getLobbyState = () => n
   if (!isApp(g)) return;
   const LiveUpdate = plugin('LiveUpdate', g);
   if (!LiveUpdate) return;
+  if (isIOSApp(g) && takeSkip(g)) { await ensureReady(LiveUpdate, g); opts.update?.decided?.(); return; }
   const r = await check(LiveUpdate, g, opts);
   if (!r) return;
   if (r.action === 'download') {
@@ -299,13 +311,15 @@ export async function startLiveUpdates({ g = globalThis, getLobbyState = () => n
  * (now or earlier), else location.reload(). `outdated` (a server on another protocol) with no new
  * bundle does not reload the same files: the store or broken text, else "Updating…", and Play held.
  * The lobby state is not consulted: after a redeploy or a protocol change the match is gone.
- * Outside the app: location.reload(), as before.
+ * iOS checks only when the app starts: a redeploy waits for a start-up check that still runs, but starts none,
+ * and the page it reloads skips its own. Outside the app: location.reload(), as before.
  */
 export async function appReload({ g = globalThis, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, outdated = false, reload = () => g.location.reload(), ...opts } = {}) {
   const LiveUpdate = isApp(g) ? plugin('LiveUpdate', g) : null;
   if (!LiveUpdate) { reload(); return; }
   delete opts.getLobbyState;
-  const r = await check(LiveUpdate, g, opts);
+  const noCheck = isIOSApp(g) && !outdated;
+  const r = await (noCheck ? checking.get(LiveUpdate) : check(LiveUpdate, g, opts));
   if (r?.action === 'download' || nextSet.has(LiveUpdate)) {
     const bundleId = r?.action === 'download' ? r.bundleId : nextSet.get(LiveUpdate);
     if (needsRestart(bundleId, g)) { // iOS, its in-process switch rolled back (see the header); Play waits for the restart only when this bundle cannot talk to the server
@@ -320,7 +334,11 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
       console.warn('live update: reload() failed:', err);
     }
   }
-  if (!outdated) { reload(); return; }
+  if (!outdated) {
+    if (noCheck) try { g.sessionStorage?.setItem(SKIP_CHECK_KEY, '1'); } catch { /* no storage: the reloaded page checks */ }
+    reload();
+    return;
+  }
   notice(r?.action === 'store' ? (isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT) : r?.action === 'broken' ? BROKEN_TEXT : UPDATING_TEXT);
   holdPlay();
 }

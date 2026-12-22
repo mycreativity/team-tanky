@@ -144,6 +144,9 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
   in-process switch (wiki `Research-iOS-live-update-reload`). A switch that still rolls back gets
   one more chance: the bundle is unblocked, downloaded again and applied at the next start, with
   "Update ready: close and reopen the app". If it also fails at that start it stays blocked.
+- iOS checks for an update only when the app starts and downloads it without asking, whatever the
+  size. A redeploy during play does not check; a server on another protocol does, because the old
+  version cannot play there.
 - An iPhone cannot vibrate from a web page; the settings sheet hides the Haptics switch there.
 
 ### Test on the iPhone
