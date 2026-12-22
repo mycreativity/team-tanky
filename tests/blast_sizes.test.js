@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { BLAST_SIZES, GROUND_SIZE, hitSize, sizeOf } from '../src/render/blast_sizes.js';
 import { FILMS, RANK, createFilms, justBlown, playBlast, playFilm, stepFilms } from '../src/render/blast_film.js';
-import { BLASTS } from '../src/render/combat_fx.js';
+import { BLASTS, FIRE_MAX, K, PLUME } from '../src/render/combat_fx.js';
 import { eventSound } from '../src/audio/mix.js';
 import { KINDS, armourOf } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
@@ -125,23 +125,25 @@ function scene({ film = true, kindOf = () => 'light' } = {}) {
   const camera = new THREE.PerspectiveCamera(30, 844 / 390, 1, 1000);
   camera.position.set(100, 80, 160); camera.lookAt(100, 5, 100); camera.updateMatrixWorld(true);
   if (film) view.setFilm({ texture: new THREE.Texture(), meta: SHEET });
-  const films = () => { // what is drawn now: [{film, fire: metres across, flip, x, y, z}], without the waves
+  const drawn = () => { // every picture on screen now, the ones drawn first in front: {wave: metres across} or {film, fire: metres across, flip, burns: of a fire that goes on, x, y, z}
     const g = mesh.geometry, get = (n, k) => g.attributes[n].array.subarray(k * g.attributes[n].itemSize, (k + 1) * g.attributes[n].itemSize), out = [];
     for (let k = 0; mesh.visible && k < g.instanceCount; k++) {
-      const at = get('aAt', k), look = get('aLook', k), cell = get('aCells', k);
-      if (at[3] < 0) continue;
+      const at = get('aAt', k), look = get('aLook', k), cell = get('aCells', k), place = { x: at[0], y: at[1], z: at[2] };
+      if (at[3] < 0) { out.push({ wave: look[0], ...place }); continue; }
       const u = cell[0] * SHEET.width + 1, v = cell[1] * SHEET.height + 1;
       const [film, f] = Object.entries(SHEET.films).find(([, f]) => u > f.x && u < f.x + f.cols * f.cell && v > f.y && v < f.y + Math.ceil(f.at.length / f.cols) * f.cell);
-      out.push({ film, fire: look[0] * f.fire, flip: look[2], x: at[0], y: at[1], z: at[2] });
+      out.push({ film, fire: look[0] * f.fire, flip: look[2], burns: get('aMore', k)[1] !== 1 || get('aFrame', k)[3] === 0, ...place }); // tongues of flame are drawn taller, their smoke without fire
     }
     return out;
   };
+  const films = () => drawn().filter((p) => p.film && !p.burns), waves = () => drawn().filter((p) => p.wave), burning = () => drawn().filter((p) => p.burns);
   const soft = () => { // soft discs alive, by kind (combat_fx.js KINDS)
     const p = view.group.getObjectByName('combat smoke').geometry.attributes.aParams.array, out = {};
     for (let i = 0; i < p.length; i += 4) if (p[i] > 0 && p[i + 1] > 0) out[p[i + 2]] = (out[p[i + 2]] ?? 0) + 1;
     return out;
   };
-  return { view, films, soft, step: (dt = 1 / 30) => view.update([], 0, dt, camera) };
+  const step = (dt = 1 / 30) => view.update([], 0, dt, camera), run = (seconds, each = () => {}) => { for (let f = 0; f < Math.round(seconds * 30); f++) { step(); each((f + 1) / 30); } };
+  return { view, drawn, films, waves, burning, soft, step, run };
 }
 const near = (a, b, by) => Math.abs(a - b) <= by * b;
 
@@ -155,6 +157,32 @@ test('what is destroyed goes up in the size of the table, whatever it is; an HQ 
     assert.equal(big.length, 1, kind);
     assert.ok(near(big[0].fire, BLAST_SIZES[sizeOf(kind)].fire, 0.02), `${kind}: ${big[0].fire.toFixed(1)} m`);
     assert.ok(s.view.filming, 'the page draws every frame for it');
+  }
+});
+
+const die = (id, kind, x = 100, z = 100) => ({ type: 'destroyed', id, kind, x, z, heading: 0 });
+test('where a unit stood it goes on burning, when the smoke of its explosion thins, and then only smoulders', () => {
+  const s = scene(), { seconds, thin } = BLAST_SIZES.medium;
+  let first = 0, last = 0, most = 0;
+  s.view.onEvents([die(1, 'light')]);
+  s.run(25, (t) => { const n = s.burning().length; if (n && !first) first = t; if (n) last = t; most = Math.max(most, n); });
+  assert.ok(first > seconds - thin && first < seconds, `flames from ${first.toFixed(1)} s on`);
+  assert.ok(last > PLUME.burn && last < PLUME.burn + 5, `until ${last.toFixed(1)} s`);
+  assert.ok(most >= 6 && most <= ONE_SPOT, `${most} pictures of one fire`);
+  assert.ok(s.soft()[K.plume] > 0 && s.view.active, 'it smoulders on');
+});
+
+const ONE_SPOT = 12; // pictures a burning spot has on screen at most
+test('at most FIRE_MAX spots burn, however many die: the pool is not filled with their flames', () => {
+  for (const gap of [1, 0.5, 0.2]) { // seconds from death to death
+    const s = scene();
+    let n = 0, most = 0;
+    s.run(20, (t) => {
+      if (t >= n * gap) s.view.onEvents([die(n, 'light', 20 + 11 * (n % 15), 60 + 15 * (n++ % 4))]);
+      most = Math.max(most, s.burning().length);
+    });
+    assert.ok(most > 2 * ONE_SPOT, 'several burn');
+    assert.ok(most <= (FIRE_MAX + 1) * ONE_SPOT, `${most} pictures of flames and smoke with a death every ${gap} s: ${FIRE_MAX} fires, and what is left of the last one that had to make room`);
   }
 });
 

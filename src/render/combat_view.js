@@ -25,7 +25,7 @@
 //     arc back down and are gone where they land. A miss on land throws up earth and hardly any fire, sized by its crater (the 'crater' event that
 //     follows it: a heavy gun's miss throws more); a miss in the water a white column of spray. A shell that strikes where one just burst strikes sparks
 //     only, so that a gun that fires fast does not pile up clouds. Where a unit or a building stood, small flames and dark smoke go on
-//     (blast_film.js SPOT), and then it only smokes (PLUME; #294: no wreck is left).
+//     (blast_fires.js), and then it only smokes (PLUME; #294: no wreck is left).
 //   - Until the film has loaded (setFilm, soon after the first frame) all of these are particles: a fireball of soft discs with a hot core, a glare on the
 //     ground and a column of dark smoke or dust (BLASTS tank, glance, ground, lob, howitzer, breach, destroyed; COLUMN).
 //   - A crater event stamps the crater into the wear map (wear_map.js stampCrater; the
@@ -57,7 +57,8 @@
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze, SUN_DIR } from './stage.js';
-import { BURN, SPOT, burnFilm, hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
+import { hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
+import { createFires } from './blast_fires.js';
 import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, hitSize, sizeOf } from './blast_sizes.js';
 import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
@@ -65,7 +66,7 @@ import { createWreckageView } from './wreckage_view.js';
 import { DEBRIS, createDebris } from './blast_debris.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, FIRE_MAX, PLUME, flameStrength, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, PLUME, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -112,7 +113,6 @@ const COLORS = {
 };
 const BUILDING_BLAST = 2.5; // without the film, a destroyed building's explosion: the tank's, this much bigger
 const HEART = 0.085; // how high the heart of an explosion stands above its foot, for each metre across its film
-const BURN_OUT = 1.5; // seconds a fire that has to make room still burns
 const AGAIN = { reach: 1.6, seconds: 0.35 }; // a shell that strikes this near a burst this young strikes sparks only: a gun that fires fast does not pile up clouds
 const HQ = BLAST_SIZES.hq;
 // An HQ that goes up (hq_climax.js), from the film (blast_film.js). `small`, `big`: how each blast is played; the big one runs slowly, that is what makes it big.
@@ -286,24 +286,9 @@ export function createCombatView(stage, level, opts = {}) {
     },
   });
   group.add(debris.mesh);
-  const fires = []; // what burns: on the ruin of an HQ (hq_climax.js firesOf) and where a unit or a building stood (`spot`): {x, y, z, size, spot, age, owed: [flames, smoke]}
-  /** Sets a ruin at (x, y, z) on fire, or the ground where something stood (`spot`), there `wait` seconds from now. Of the spots at most FIRE_MAX burn at once: the oldest goes to smoulder early. */
-  function setFire(x, y, z, size, spot = false, wait = 0) {
-    if (!films.ready) { startPlume(fx, x, y, z, 0, size); return; }
-    const old = spot ? fires.filter((f) => f.spot) : [];
-    if (old.length >= FIRE_MAX) old[0].age = Math.max(old[0].age, PLUME.burn - BURN_OUT);
-    fires.push({ x, y, z, size, spot, age: 0 - wait, owed: [1, 0.5] });
-  }
-  const RUIN_PUFFS = [BURN.flame, BURN.smoke], SPOT_PUFFS = [SPOT.flame, SPOT.smoke];
-  function burn(dt) {
-    for (let k = fires.length - 1; k >= 0; k--) {
-      const f = fires[k], puffs = f.spot ? SPOT_PUFFS : RUIN_PUFFS;
-      if ((f.age += dt) < 0) continue;
-      const strength = flameStrength(f.age);
-      if (strength <= 0) { fx.plumes.age[startPlume(fx, f.x, f.y, f.z, 0, f.size)] = PLUME.burn + (f.spot ? PLUME.fade * 0.6 : 0); fires.splice(k, 1); continue; } // burnt out: it smoulders, a spot with less smoke than a ruin
-      for (let j = 0; j < puffs.length; j++) for (f.owed[j] += dt / puffs[j].every; f.owed[j] >= 1; f.owed[j]--) burnFilm(films.pool, puffs[j], f.x, f.y, f.z, f.size, strength, Math.random);
-    }
-  }
+  const fires = createFires(films.pool, (f) => { fx.plumes.age[startPlume(fx, f.x, f.y, f.z, 0, f.size)] = PLUME.burn + (f.spot ? PLUME.fade * 0.6 : 0); }); // burnt out: it smoulders, a spot with less smoke than a ruin
+  /** Sets a ruin on fire, or the ground where something stood (blast_fires.js light); until the film is here with the flames of a plume. */
+  const setFire = (x, y, z, size, how) => { if (films.ready) fires.light(x, y, z, size, how); else startPlume(fx, x, y, z, 0, size); };
 
   // ---- Particles
   const colorsA = KINDS.map((k) => new THREE.Color(COLORS[k][0]));
@@ -620,7 +605,7 @@ export function createCombatView(stage, level, opts = {}) {
           const y = groundAt(e.x, e.z), size = BLAST_SIZES[sizeOf(e.kind)];
           if (films.ready) explode(size, e.x, y, e.z, y);
           else emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
-          setFire(e.x, y, e.z, size.smoulder, true, size.seconds - 0.7 * size.thin); // its flames show when the smoke of the explosion thins
+          setFire(e.x, y, e.z, size.smoulder, { spot: true, wait: size.seconds - 0.7 * size.thin }); // its flames show when the smoke of the explosion thins
           break;
         }
         default:
@@ -689,7 +674,7 @@ export function createCombatView(stage, level, opts = {}) {
     drawShells(shells, now, camera, beams);
     rocketTrail(shells, now, dt, camera);
 
-    if (dt > 0 && fires.length) burn(dt);
+    fires.step(dt);
     films.update(dt, camera);
     if (dt > 0) {
       markLanes();
@@ -783,7 +768,7 @@ export function createCombatView(stage, level, opts = {}) {
       clearFx(fx);
       films.reset();
       debris.reset();
-      fires.length = 0;
+      fires.clear();
       wreckage.reset();
       chimneys = [];
       smoking = 0;
