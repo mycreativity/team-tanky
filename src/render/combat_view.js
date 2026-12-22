@@ -117,7 +117,7 @@ const BUILDING_BLAST = 2.5; // a destroyed building's explosion: the tank's, thi
 const CLIMAX = {
   small: { rate: 1.05, life: 2.1, rise: 0.6 },
   big: { rate: 0.62, life: 4.6, fade: 2.4, grow: 1.2, rise: 0.9, over: true }, // gone in time for the burning ruin to be seen before the picture of the result
-  hush: 0.25, // seconds in which the big one takes in the small ones that still burn
+  hush: 0.25, // seconds in which the big one takes in the small ones that still burn there (not the other HQ's, when both fall)
   wave: 1.85, waveLife: 1.5, // how far across its ring of dust runs, times the film's size, and for how long
   oldSize: 14, // without the film: the tank's blast of old, 1 for this size
 };
@@ -723,7 +723,7 @@ export function createCombatView(stage, level, opts = {}) {
       const ground = groundAt(b.x, b.z), y = ground + b.up;
       markLanes();
       if (films.ready) {
-        if (b.big) { hushFilms(films.pool, CLIMAX.hush); playWave(films.pool, b.x, ground, b.z, b.size * CLIMAX.wave, CLIMAX.waveLife); }
+        if (b.big) { hushFilms(films.pool, CLIMAX.hush, b.x, b.z, b.size * 0.6); playWave(films.pool, b.x, ground, b.z, b.size * CLIMAX.wave, CLIMAX.waveLife); }
         playFilm(films.pool, b.x, y, b.z, b.size, { ...CLIMAX[b.big ? 'big' : 'small'], turn: b.turn, flip: b.flip });
         emitBlast(fx, b.big ? 'havoc' : 'breakup', b.x, y + b.size * 0.08, b.z, ground, Math.random, b.size / (b.big ? 26 : 13));
         debris.burst(b.x, y, b.z, b.big ? DEBRIS.big : DEBRIS.small, b.size / (b.big ? 52 : 13));

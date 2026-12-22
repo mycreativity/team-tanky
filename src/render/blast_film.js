@@ -84,9 +84,9 @@ export function burnFilm(pool, what, x, y, z, size, strength, rand) {
   return playFilm(pool, x + Math.cos(a) * r, y + (what.up - 0.6) * size, z + Math.sin(a) * r, across, { ...f, turn: (rand() * 2 - 1) * what.turn, flip: rand() < 0.5, rise: f.rise * Math.sqrt(size), alpha: (f.alpha ?? 1) * (0.5 + 0.5 * strength) });
 }
 
-/** Every film on screen fades within `seconds`: a bigger one takes them in. */
-export function hushFilms(pool, seconds) {
-  for (let i = 0; i < pool.max; i++) if (pool.live[i] && pool.life[i] - pool.age[i] > seconds) { pool.life[i] = pool.age[i] + seconds; pool.fade[i] = seconds; }
+/** Every picture within `reach` metres of (x, z) fades within `seconds`: a bigger explosion takes them in. */
+export function hushFilms(pool, seconds, x, z, reach) {
+  for (let i = 0; i < pool.max; i++) if (pool.live[i] && pool.life[i] - pool.age[i] > seconds && Math.hypot(pool.x[i] - x, pool.z[i] - z) <= reach) { pool.life[i] = pool.age[i] + seconds; pool.fade[i] = seconds; }
 }
 
 /** Moves every picture on by `dt` seconds. */

@@ -1,6 +1,6 @@
 // What the page does when after the end of a battle (issue #355). The battle plays on for a few seconds (sim/aftermath.js) while the loser's HQ goes up
 // (render/hq_climax.js); the card comes after the big blast, the picture over the battle after that, and then the battle leaves the screen. A draw on the clock,
-// or a battle the server stopped, has no blast: the card at once. Pure: the battle's own end card (match_hud.js) and the journey's shell (screens/result/flow.js,
+// a battle the server stopped, or one this player left, has no blast: the card at once. Pure: the battle's own end card (match_hud.js) and the journey's shell (screens/result/flow.js,
 // trip.js) both read it.
 
 import { BIG_AT } from '../render/hq_climax.js';
@@ -16,6 +16,7 @@ export const PLAIN = Object.freeze({ card: 300, picture: 2300, leave: 3000 }); /
  */
 export function fallAfter(result) {
   if (!result) return null;
+  if (result.outcome === 'loss' && result.reason === 'left') return null; // this player left: the server tells this page no more of the battle
   if (result.reason === 'base' || result.reason === 'buildings' || result.reason === 'draw') return 0; // shot down, one or both
   const decided = result.winner === 0 || result.winner === 1 || result.outcome === 'win' || result.outcome === 'loss';
   return decided && result.reason !== 'server' ? LATE_FALL : null; // on the clock, or the other one left

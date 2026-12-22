@@ -11,13 +11,14 @@ test('an HQ goes up in every decided battle, at once when it was shot down, a mo
     [{ winner: 0, reason: 'base' }, { outcome: 'win', reason: 'buildings' }, { outcome: 'loss', reason: 'buildings' }, 0],
     [{ winner: null, reason: 'draw' }, { outcome: 'draw', reason: 'buildings' }, { outcome: 'draw', reason: 'buildings' }, 0], // both fell
     [{ winner: 1, reason: 'damage' }, { outcome: 'win', reason: 'time' }, { outcome: 'loss', reason: 'time' }, AFTERMATH.fall],
-    [{ winner: 1, reason: 'left' }, { outcome: 'win', reason: 'left' }, { outcome: 'loss', reason: 'left' }, AFTERMATH.fall],
+    [{ winner: 1, reason: 'left' }, { outcome: 'win', reason: 'left' }, { winner: 1, reason: 'left' }, AFTERMATH.fall], // (the loser: below)
     [{ winner: null, reason: 'damage' }, { outcome: 'draw', reason: 'time' }, { outcome: 'draw', reason: 'time' }, null], // equal damage on the clock
   ];
   for (const [match, won, lost, at] of pairs) for (const r of [match, won, lost]) assert.equal(fallAfter(r), at, JSON.stringify(r));
   assert.equal(fallAfter({ outcome: 'draw', reason: 'server' }), null);
   assert.equal(fallAfter({ outcome: 'win', reason: 'server' }), null, 'a battle the server stopped');
   assert.equal(fallAfter(null), null);
+  assert.deepEqual([fallAfter({ outcome: 'loss', reason: 'left' }), endTimes({ outcome: 'loss', reason: 'left' })], [null, PLAIN], 'who left is told no more of the battle: the card at once');
 });
 
 test('the card comes when the big blast has had its moment, then the picture, and the battle leaves the screen while it still moves', () => {

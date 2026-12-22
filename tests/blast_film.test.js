@@ -51,7 +51,10 @@ test('the pool: films and waves play and end by themselves; a bigger one takes t
   assert.equal(pool.live[i], 0, 'gone by itself');
   assert.ok(filmSize(pool, wave) > 50 && filmAlpha(pool, wave) === 0.5, 'a wave runs out fast and thins');
   const old = playFilm(pool, 0, 0, 0, 10, { life: 4, fade: 1 }), short = playFilm(pool, 0, 0, 0, 10, { life: 0.1, fade: 0.1 });
-  hushFilms(pool, 0.25);
+  const there = playFilm(pool, 0, 0, 130, 50, { life: 4, fade: 1 }); // the other HQ's, when both fall in the same moment
+  hushFilms(pool, 0.25, 3, 0, 40);
+  assert.equal(pool.life[there], 4, 'a fire elsewhere burns on');
+  pool.live[there] = 0;
   assert.ok(Math.abs(pool.life[old] - 0.25) < 1e-6 && Math.abs(pool.life[short] - 0.1) < 1e-6);
   playFilm(pool, 0, 0, 0, 50, { life: 5 }); // the big one, after the hush
   stepFilms(pool, 0.3);
