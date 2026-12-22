@@ -1,7 +1,7 @@
 """The Condor (unit id bomber, #375): the truck with one large winged drone on a launch rail, from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/bomber.py -- \\
-        [--no-render] [--save-blend shots/blend/bomber/NN-<step>.blend]
+        [--no-render] [--hub] [--save-blend shots/blend/bomber/NN-<step>.blend]
 
 A module of its own beside tanks.py, in the way of uav.py (whose helpers it shares). Sculta makes the shapes, per level in
 tools/sculta/units/bomber/lod<N>/ (lod2 and lod3: <part>_lod<N>): bomber_hull (the truck), bomber_rail (the launch rail with its saddles and
@@ -10,7 +10,9 @@ adds _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the
 their UVs, the node tree and the export: assets/models/units/bomber/bomber_lod1.glb (near), _lod2.glb (medium) and _lod3.glb (far) with one
 512 px mask, assets/ui/units/bomber.png, and the flying drone bomber_drone.glb: the near drone without its propeller's blades, on the same
 place of the same mask, so it keeps its colours when it leaves the rail (src/render/drone_view.js draws it, with a disc for the propeller).
-The hub model (lod0) is a follow-up of its own.
+The hub model bomber_lod0.glb (the hangar's, with a 1024 px mask of its own) has the same nodes, pivots and outer box, from the parts in lod0/:
+there the eight wheels are a part of their own (bomber_wheel) and the lamps and hooks come from units/_shared/lod0. `--hub` builds it alone and
+leaves the match files as they are.
 
 Nodes (NODES: name -> parent, pivot). How they move: src/render/bomber_pose.js, whose numbers are the twins of those here.
     hull                the truck; its eight wheels stand still in it, as on every other truck in the game
@@ -39,8 +41,9 @@ paint, metal, glow = tanks.paint, tanks.metal, tanks.glow
 ID, KIND = "bomber", "tank_bomber"
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "units", ID)
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
+HUB_LIMITS = {"bomber": 16000}  # the hub model, truck and drone together
 LIMITS = {"bomber": (4800, 1950)}  # triangles: lod1, lod2, truck and drone together (#375); lod3: model_files.py LOD3
-TRUCK_LIMITS, DRONE_LIMITS = (4000, 1600, 700), (800, 350, 150)  # the design page's: the truck with its rail and rams, and the drone
+TRUCK_LIMITS, DRONE_LIMITS = (13000, 4000, 1600, 700), (3000, 800, 350, 150)  # per lod 0 to 3, the design page's: the truck with its rail and rams, and the drone
 
 # ---- the nodes and the pose (twins of src/render/bomber_pose.js; tests/bomber_pose.test.js keeps them equal) ----
 OPEN = math.radians(30)
@@ -64,6 +67,14 @@ def wheel_shader(c):
     return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
 
 
+WHEEL_Y = 1.18
+
+
+def wheel_tone(tone, dust, lo=0.5):
+    """A tone of the hub model's wheels: `tone` with `dust` on the lower half, dark where the occlusion is deep."""
+    return lambda c: mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust * (1.0 - kit.smooth(0.1, 0.9, c.p.z))), kit.lerp(lo, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+
+
 TONES = {
     # the truck a shade darker than the drone on it; the deck's floor and the rail in colours of their own (_PART 7: the mask's markings and
     # wear, no camouflage), pale on both sides, so an empty truck shows a light rail on a pale floor between dark sides
@@ -73,6 +84,10 @@ TONES = {
     "fit": paint(tone=tanks.NEUTRAL, grime=0.15), "wheel": wheel_shader, "steel2": metal(tanks.METAL), "chrome": metal(hexc("#c9cac6"), 0.8),
     "dark": metal(hexc("#232627"), 0.7), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP), "rearlamp": glow(tanks.REAR_LAMP),
     "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6), "drone": paint(grime=0.0, ao_lo=0.6), "drone2": paint(tone=mul3(tanks.NEUTRAL, 0.97), grime=0.0, ao_lo=0.6),
+    # the hub model's own: its wheels, rubber pads, bolts, hoses, the rusty exhausts, the beacon
+    "tyre": wheel_tone(hexc("#34322f"), 0.45), "tread": wheel_tone(hexc("#3b3935"), 0.55, 0.7), "rim": wheel_tone(hexc("#7b7f66"), 0.3, 0.6), "nut": wheel_tone(hexc("#a3a495"), 0.2, 0.75),
+    "hole": wheel_tone(hexc("#1a1a18"), 0.0), "pad": metal(hexc("#2a2927"), 0.8), "galv": metal(hexc("#7f827f"), 0.8), "hose": metal(hexc("#1c1c1b"), 0.8),
+    "rust": metal(hexc("#453a32"), 0.75), "side": paint(tone=mul3(tanks.NEUTRAL, 0.84), grime=0.18, ao_lo=0.88), "amber": glow(hexc("#b46a1e")),
     "blade": metal(hexc("#1f2122"), 0.9),
 }
 
@@ -98,6 +113,38 @@ def place(geo, part, lod, at=(0.0, 0.0, 0.0)):
     return geo
 
 
+def wheels(geo):
+    """The hub model's eight wheels, without the faces inside them: the blocks' and nuts' undersides, the rim's back in the tyre."""
+    for mat, pos, tris in tanks.sculta_part("%s_wheel_lod0" % ID, os.path.join(PARTS, "lod0")):
+        tone = mat.partition("_")[2]
+        keep = []
+        for a, b, c in tris:
+            n = (pos[b] - pos[a]).cross(pos[c] - pos[a])
+            if n.length < 1e-9:
+                continue
+            n.normalize()
+            m = (pos[a] + pos[b] + pos[c]) / 3.0
+            r = math.hypot(m.x, m.z)
+            out = (n.x * m.x + n.z * m.z) / max(r, 1e-6)  # 1: away from the axle
+            inside = {"tread": out < -0.7, "nut": n.y < -0.7, "hole": n.y < 0.7, "rim": n.y < -0.7 or out > 0.7 and r > 0.36,
+                      "tyre": out < -0.7 and r < 0.4 or n.y > 0.7 and r < 0.37}[tone]
+            if not inside:
+                keep.append((a, b, c))
+        for x, z, _r in WHEELS:
+            for s in (1, -1):
+                ids = [geo.vert(Vector((x + s * q.x, s * (WHEEL_Y + q.y), z + q.z)), 1) for q in pos]
+                for a, b, c in keep:
+                    geo.tri(ids[a], ids[b], ids[c], TONES[tone], "smooth")
+
+
+def shared_parts(geo):
+    """The hub model's fittings from units/_shared/lod0: tow hooks in front and behind, the rear lamps."""
+    for s in (1, -1):
+        tanks.hub_part(geo, "tow_hook", (4.6, s * 0.72, 0.68), hide=(-1.0, 0.0, 0.0), unit=tanks.SHARED)
+        tanks.hub_part(geo, "tow_hook", (-4.4, s * 0.55, 0.94), tanks._FACE_BACK, hide=(1.0, 0.0, 0.0), unit=tanks.SHARED)
+        tanks.hub_part(geo, "rear_lamp", (-4.44, s * 1.2, 1.2), tanks._FACE_BACK, hide=(1.0, 0.0, 0.0), unit=tanks.SHARED)
+
+
 def plates(geos, lod):
     """The two-digit number on both cab doors, the side's logo on the cab's roof."""
     for s in (1, -1):
@@ -114,19 +161,28 @@ PALE_G = 205  # worn white stencil marks
 _rect, _row, _stencil, _tread = uav._rect, uav._row, uav._stencil, uav._tread
 
 
-def _drone_marks(x, y, z, top, w, b):
+def _drone_marks(x, y, z, top, w, b, hub=False):
     """The drone's skin, in its own frame: seams, the elevons' hinge lines, hatches; no letters, no signs."""
     ay = abs(y)
     if ay < 0.55:  # the body: rings where its sections join, a hatch on the back
         if any(abs(x - s) < w / 2 for s in (1.95, 0.75, -0.9)):
             return LINE_G
+        if hub:  # screws beside the joints; the hatch on the back is a part of its own
+            if top and any(_row(y, x, -0.42, 0.42, 9, s, b) for s in (1.89, 0.69, -0.96)):
+                return BOLT_G
+            return NONE_G
         if top and _rect(x, y, 0.95, 1.65, -0.16, 0.16, w):
             return LINE_G
         return NONE_G
     if ay > 3.19:  # a fin: its rudder
         return LINE_G if abs((x + 2.72) - 0.1 * z) < w / 2 and z > 0 else NONE_G
     te = -2.2 - 0.7 * (ay - 0.4) / 2.85  # the trailing edge there
-    if abs(x - te - 0.42) < w / 2 and 0.8 < ay < 3.0 or 0 < x - te < 0.42 and min(abs(ay - 0.8), abs(ay - 1.95), abs(ay - 3.0)) < w / 2:
+    if hub:  # the elevons are parts of their own: screws along their hinge line, a walkway line, an access plate
+        if 0.8 < ay < 3.0 and _row(ay, x - te, 0.9, 2.9, 15, 0.5, b):
+            return BOLT_G
+        if top and _rect(x, ay, -0.95, -0.55, 0.72, 1.05, w):
+            return LINE_G
+    elif abs(x - te - 0.42) < w / 2 and 0.8 < ay < 3.0 or 0 < x - te < 0.42 and min(abs(ay - 0.8), abs(ay - 1.95), abs(ay - 3.0)) < w / 2:
         return LINE_G  # the two elevons
     if abs(ay - 1.25) < w / 2 or abs(ay - 2.3) < w / 2 and x - te > 0.42:
         return LINE_G
@@ -140,6 +196,9 @@ def _marks(p, n, part, texel):
     x, y, z = p.x, p.y, p.z
     w = max(0.02, 1.05 * texel)
     b = max(0.02, 0.8 * texel)
+    hub = texel < 0.022  # the hub model: thinner lines (2 texels), and no paint for what it has as geometry
+    if hub:
+        w, b = max(0.016, 2.0 * texel), max(0.014, 1.5 * texel)
     side, top, front = abs(n.y) > 0.6, n.z > 0.7, n.x > 0.6
     ay = abs(y)
     if part == 7:
@@ -148,6 +207,8 @@ def _marks(p, n, part, texel):
                 return LINE_G
             return _tread(x, y, texel)
         if side and 1.5 < z < 1.7:  # the rail's web: stiffeners
+            if hub:
+                return BOLT_G if _row(x, z, -3.7, 2.2, 28, 1.6, b) else NONE_G
             return LINE_G if abs((x + 4.02) / 0.8 - round((x + 4.02) / 0.8)) * 0.8 < 0.03 + w / 2 else NONE_G
         if top and _row(x, ay, -3.8, 2.2, 21, 0.4, b):
             return BOLT_G
@@ -155,11 +216,13 @@ def _marks(p, n, part, texel):
     if part != 0:
         return NONE_G
     if x < 2.3 and z > 1.88:
-        return _drone_marks(x - DRONE_AT[0], y, z - DRONE_AT[2], n.z > 0.2, w, b)
+        return _drone_marks(x - DRONE_AT[0], y, z - DRONE_AT[2], n.z > 0.2, w, b, hub)
     if x > 2.945:  # the cab
         if side:
             if _rect(x, z, 3.04, 3.84, 0.84, 1.99, w):  # the door
                 return LINE_G
+            if hub:
+                return BOLT_G if _row(x, z, 3.1, 3.78, 7, 0.88, b) else NONE_G
             if _rect(x, z, 3.07, 3.73, 1.45, 1.95, w):  # the window's frame
                 return EDGE_G
             if abs(x - 3.74) < 0.08 and abs(z - 1.38) < 0.025:  # the handle
@@ -167,14 +230,16 @@ def _marks(p, n, part, texel):
             if _row(x, z, 3.1, 3.78, 5, 0.88, b):
                 return BOLT_G
         elif top:
+            if hub:
+                return BOLT_G if _row(y, x, -1.2, 1.2, 13, 3.655, b) else NONE_G
             if _rect(x, y, 3.14, 3.68, -1.24, -0.5, w) or _rect(x, y, 3.14, 3.68, 0.5, 1.24, w):  # two roof hatches
                 return LINE_G
-        elif front and z < 1.3:
+        elif front and z < 1.3 and not hub:
             if ay < 0.74 and 0.94 < z < 1.25:  # the grille, painted
                 if _rect(y, z, -0.74, 0.74, 0.94, 1.25, w):
                     return LINE_G
                 return SLAT_G if ((z - 0.94) / 0.075) % 1.0 < 0.5 else NONE_G
-        elif n.x > 0.3 and z > 1.36:  # round the windscreen
+        elif n.x > 0.3 and z > 1.36 and not hub:  # round the windscreen
             if _rect(y, z, -1.21, 1.21, 1.42, 1.98, w):
                 return EDGE_G
         return NONE_G
@@ -190,7 +255,15 @@ def _marks(p, n, part, texel):
     return NONE_G
 
 
-paint_mask.MARKS[KIND] = _marks
+HUB_G = {LINE_G: 66, BOLT_G: 74}  # the hub model's thin seams and screws a step deeper: on dark camouflage the match's tones hardly show
+
+
+def _any_marks(p, n, part, texel):
+    g = _marks(p, n, part, texel)
+    return HUB_G.get(g, g) if texel < 0.022 else g
+
+
+paint_mask.MARKS[KIND] = _any_marks
 paint_mask.WEAR[KIND] = (0.055, 0.6)
 
 
@@ -207,6 +280,10 @@ def levels():
 _BUILT = {}
 
 
+def has_hub():
+    return os.path.isdir(os.path.join(PARTS, "lod0"))
+
+
 def build(lod):
     """{node: geo} at level `lod`: in the vehicle's frame, the rail flat. The occlusion per mover, each baked alone: the rail lies in the deck
     and the drone on the rail, and both would bake black there and stay black once raised or gone."""
@@ -216,6 +293,9 @@ def build(lod):
     for node, g in out.items():
         if node != "drone":  # its underside shows when it is raised, and export_drone needs its faces in the part's own order
             uav.cull(g, node)
+    if lod == 0:
+        wheels(out["hull"])
+        shared_parts(out["hull"])
     plates(out, lod)
     kit.finalize([out["hull"]], 0.0, 1.2)
     for node in ("rail", "drone", "ram_cylinder", "ram_rod"):
@@ -259,14 +339,17 @@ def _plain(a, b, c):
 
 
 def built(lod):
-    """build(), once; lod1, lod2 and lod3 unwrapped into their regions of one 512 px mask."""
+    """build(), once; lod1, lod2 and lod3 unwrapped into their regions of one 512 px mask, the hub model (lod0) alone in its own 1024 px one."""
     if lod not in _BUILT:
-        jobs = {n: r for n, r in enumerate(paint_mask.level_regions(lod3=True), 1) if n in levels()}
-        for n, region in jobs.items():
+        if lod == 0:
+            jobs = {0: (paint_mask.HUB_REGION, tanks.HUB_MASK_SIZE)}
+        else:
+            jobs = {n: (r, paint_mask.SIZE) for n, r in enumerate(paint_mask.level_regions(lod3=True), 1) if n in levels()}
+        for n, (region, size) in jobs.items():
             b = _BUILT[n] = build(n)
             for g in b.values():
                 unseen(g, n)
-            paint_mask.unwrap(list(b.values()), region, paint_mask.SIZE, pack=paint_mask.pack_skyline)
+            paint_mask.unwrap(list(b.values()), region, size, pack=paint_mask.pack_skyline)
     return _BUILT[lod]
 
 
@@ -338,7 +421,7 @@ def drone_glb():
 
 
 def limit(lod):
-    return mf.lod3_limit(mf.UNITS, ID) if lod == 3 else LIMITS[ID][lod - 1]
+    return HUB_LIMITS[ID] if lod == 0 else mf.lod3_limit(mf.UNITS, ID) if lod == 3 else LIMITS[ID][lod - 1]
 
 
 def export_drone():
@@ -401,8 +484,8 @@ def verify(lods):
         if set(info["meshes"]) != set(NODES):
             problems.append("meshes %s" % sorted(info["meshes"]))
         drone = info["meshes"]["drone"]["tris"]
-        if info["tris"] > limit(n) or info["tris"] - drone > TRUCK_LIMITS[n - 1] or drone > DRONE_LIMITS[n - 1]:
-            problems.append("over the limit: truck %d of %d, drone %d of %d" % (info["tris"] - drone, TRUCK_LIMITS[n - 1], drone, DRONE_LIMITS[n - 1]))
+        if info["tris"] > limit(n) or info["tris"] - drone > TRUCK_LIMITS[n] or drone > DRONE_LIMITS[n]:
+            problems.append("over the limit: truck %d of %d, drone %d of %d" % (info["tris"] - drone, TRUCK_LIMITS[n], drone, DRONE_LIMITS[n]))
         if info["materials"] != 1 or info["textures"]:
             problems.append("materials %d, textures %d" % (info["materials"], info["textures"]))
         for name, m in info["meshes"].items():
@@ -414,10 +497,10 @@ def verify(lods):
                                        ("  !! " + "; ".join(problems)) if problems else ""))
         ok = ok and not problems
     info = kit.inspect_glb(drone_glb())
-    problems = [] if info["tris"] <= DRONE_LIMITS[0] and set(info["meshes"]) == {"drone"} else ["tris %d, meshes %s" % (info["tris"], sorted(info["meshes"]))]
+    problems = [] if info["tris"] <= DRONE_LIMITS[1] and set(info["meshes"]) == {"drone"} else ["tris %d, meshes %s" % (info["tris"], sorted(info["meshes"]))]
     if any(max(abs(c) for c in Vector(m.get("translation", (0.0, 0.0, 0.0)))) > 1e-6 for m in info["meshes"].values()):
         problems.append("not at its own origin")
-    print("%-18s %6d %6d  %s" % ("bomber_drone", info["tris"], DRONE_LIMITS[0], ("  !! " + "; ".join(problems)) if problems else ""))
+    print("%-18s %6d %6d  %s" % ("bomber_drone", info["tris"], DRONE_LIMITS[1], ("  !! " + "; ".join(problems)) if problems else ""))
     ok = ok and not problems
     print("ALL OK" if ok else "PROBLEMS FOUND")
     return ok
@@ -461,15 +544,22 @@ def save_blend(path, lods):
 
 def main():
     cam = kit.setup_scene()
-    lods = levels()
-    bake(lods, mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
+    lods = levels() + ([0] if has_hub() else [])
+    if "--hub" in kit.ARGS:  # only the hub model: the match models, the drone's file and the picture stay as they are
+        lods = [0]
+    else:
+        bake(levels(), mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
+    if 0 in lods:
+        paint_mask.WEAR[KIND] = (0.022, 0.6)  # seen close by: thin worn edges, not patches
+        bake([0], mf.mask_png(mf.UNITS, ID, 0), tanks.HUB_MASK_SIZE)
     for n in lods:
         objs = objects(n)
         kit.export(list(objs.values()), glb(n), texcoords=True)
         remove(objs)
-    export_drone()
+    if 1 in lods:
+        export_drone()
     ok = verify(lods)
-    if kit.RENDER:
+    if kit.RENDER and 1 in lods:
         buy_picture(cam)
     if "--save-blend" in kit.ARGS:
         save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], lods)

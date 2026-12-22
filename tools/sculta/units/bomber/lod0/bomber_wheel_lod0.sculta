@@ -1,0 +1,11 @@
+# One wheel of the Condor's truck (id bomber, #375) for the hub model. Its own origin: the axle along Y, the outer face towards +Y; the kit
+# (tools/blender/kit/bomber.py, wheels) places eight of them, those of the right side turned round, without the faces that lie inside. Radius 0.6 m,
+# 0.44 m wide, as the match models' wheels. A tyre with round shoulders and 20 tread blocks in two staggered rows that reach over them; in it a
+# steel rim: a lip, a deep dished disc with six hand holes, six nuts, a hub drum with its cap.
+p1_tyre = revolve([(0, -0.2), (0.53, -0.22), (0.578, -0.17), (0.578, 0.165), (0.505, 0.222), (0.385, 0.212), (0.36, 0.0), (0, 0)], segs=28) | rot(-90, 0, 0) | smooth(50) | mat("p1_tyre", color=(0.17, 0.17, 0.16))
+p1_blocks_out = [box(0.2, 0.2, 0.05, at=(0, 0.112, 0.572), rot=(0, 0, 12)) | rot(0, 36 * k, 0) for k in range(10)] | mat("p1_tread", color=(0.17, 0.17, 0.16))
+p1_blocks_in = [box(0.2, 0.2, 0.05, at=(0, -0.112, 0.572), rot=(0, 0, -12)) | rot(0, 36 * k + 18, 0) for k in range(10)] | mat("p1_tread", color=(0.17, 0.17, 0.16))
+p1_rim = revolve([(0, 0.02), (0.38, 0.02), (0.392, 0.225), (0.352, 0.225), (0.33, 0.1), (0.2, 0.062), (0.142, 0.165), (0.1, 0.195), (0, 0.195)], segs=24) | rot(-90, 0, 0) | smooth(35) | mat("p1_rim", color=(0.43, 0.44, 0.35))
+p1_cap = cyl(0.06, 0.04, segs=8, axis=y, at=(0, 0.205, 0)) | smooth(50) | mat("p1_nut", color=(0.30, 0.31, 0.27))
+p1_nuts = [cyl(0.021, 0.035, segs=5, axis=y, at=(0.182 * cos(k * pi / 3), 0.09, 0.182 * sin(k * pi / 3))) for k in range(6)] | mat("p1_nut", color=(0.30, 0.31, 0.27))
+p1_holes = [box(0.085, 0.012, 0.05, at=(0, 0.0835, 0.268), rot=(16, 0, 0)) | rot(0, 60 * k + 30, 0) for k in range(6)] | mat("p1_hole", color=(0.06, 0.06, 0.06))
