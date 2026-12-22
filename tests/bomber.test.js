@@ -5,7 +5,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { buildNavGrid } from '../src/world/navgrid.js';
+import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
+import { sampleHeight } from '../src/world/level.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
+import { mulberry32 } from '../src/sim/rng.js';
+import { sightBlockers } from '../src/sim/sight.js';
 import { SIM_DT, bodyRadius, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderMove, placeStartHq, stepMatch } from '../src/sim/match.js';
@@ -18,7 +22,7 @@ import { createFogMemory } from '../src/sim/fog_memory.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { isMoneyPath } from '../src/sim/rules_limits.js';
 import { hitDrone } from '../src/sim/uav.js';
-import { ROUTE_KNOTS, checkLaunch, clampBend, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
+import { ROUTE_KNOTS, checkLaunch, clampBend, flightPath, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const B = RULES.bomber;
@@ -98,6 +102,21 @@ test('a launch: the drone flies to the place at flySpeed, high over the ground, 
   near(e.x, X + 60, 0.01); near(e.z, Z, 0.01);
   assert.equal(e.r, B.blastRadius);
   assert.ok(m.craters.some((k) => k.x === e.x && k.r === B.bombCrater) && m.soot.length === 1);
+});
+
+test('on the level played its way goes over the ground, the houses and the rocks, also on the climb and in the dive', async () => {
+  const l = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL), nav = buildNavGrid(l), shapes = sightBlockers(l).shapes, rnd = mulberry32(5);
+  const pick = () => { for (;;) { const x = l.minX + rnd() * l.width, z = l.minZ + rnd() * l.depth; if (speedAt(nav, x, z) > 0) return { x, z }; } };
+  let n = 0, low = 0;
+  while (n < 1500) {
+    const a = pick(), b = pick(), d = Math.hypot(a.x - b.x, a.z - b.z);
+    if (d < B.reachMin || d > B.reachMax) continue;
+    n++;
+    const off = (rnd() - 0.5) * 80, pts = flightPath({ level: l }, a, b, clampBend(a, b, { x: (a.x + b.x) / 2 - (b.z - a.z) / d * off, z: (a.z + b.z) / 2 + (b.x - a.x) / d * off }));
+    const end = pts[ROUTE_KNOTS].s;
+    for (const p of pts) if (p.s > 4 && p.s < end - 4 && (p.y < sampleHeight(l, p.x, p.z) + 1 || shapes.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.r + 2 && p.y < s.top && Math.hypot(s.x - a.x, s.z - a.z) > s.r && Math.hypot(s.x - b.x, s.z - b.z) > s.r))) { low++; break; }
+  }
+  assert.equal(low, 0, `${low} of ${n} routes touch something`);
 });
 
 test('limits: 40 to 90 m from the truck, only a place the side sees, no drone aboard, outside the map', () => {

@@ -12,7 +12,8 @@
 // orderLoad: an empty truck within loadReach m of its own HQ's footprint: droneCost is paid at once; loading takes loadTime s of standing there, and waits meanwhile.
 //
 // The route: straight, or one smooth curve (a quadratic Bezier) through the point `bend`, at most routeMax m long (routeLength, clampBend). It is worked out once,
-// at the launch, as ROUTE_KNOTS knots {x, y, z, s} (s metres along it): climbing from the rail to flyHeight over the ground, diving over the last diveRun m.
+// at the launch, as ROUTE_KNOTS knots {x, y, z, s} (s metres along it): climbing from the rail to flyHeight over the ground, diving over the last diveRun m,
+// and lifted over any house, rock or known building under it on the way up or down (clearWay).
 //
 // The drone is a record in match.drones beside the Kestrel's (uav.js), with `kind: 'bomber'`: id, side, truck, phase 'fly' | 'fall', path, t0, flight, flown (metres),
 // x, y, z, prevX.., heading, hits (it can still take), inbound (Mantis rockets on their way to it), by (who shot it down). It sees nothing and never turns back. uav.js,
@@ -38,13 +39,15 @@ import { addSoot, hqGap } from './hq.js';
 import { hqOf, isBuildingId } from './structures.js';
 import { DOORS_OF, doorPlane } from './doors.js';
 import { seesTank, visibleTo } from './vision.js';
+import { sightBlockers } from './sight.js';
 import { askPlan } from './plans.js';
 import { fellNear } from './trees.js';
 import { blast } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
 export const ROUTE_KNOTS = 48; // pieces of a route
-const CLIMB_RUN = 25; // metres over which it climbs from the rail to its flying height
+const CLIMB_RUN = 18; // metres over which it climbs from the rail to its flying height
+const WING = 3, CLEAR = 1.5, STEEP = 2.5; // metres beside a house it keeps over it, metres it keeps above, and the steepest it climbs or dives for that
 const SOOT_SHARE = 0.6; // the soot mark's radius, of the blast's
 const LONG_SLACK = 1.05; // a bend asked this much too long is pulled in, not refused: the page measured from where it drew the truck
 const DRIFT = 1; // metres out of reach that a truck pushed aside may launch from
@@ -247,7 +250,7 @@ export function homeSpot(match, t, hq) {
 // ---- The drone
 
 /** The knots {x, y, z, s} of a flight: the route with its heights over the ground of `match`. */
-function flightPath(match, from, to, bend) {
+export function flightPath(match, from, to, bend, side = null) {
   const rule = RULES.bomber, pts = routePoints(from, to, bend), n = ROUTE_KNOTS, length = pts[n].s;
   const g = pts.map((p) => ground(match, p.x, p.z)), y0 = g[0] + rule.launchHeight;
   for (let i = 0; i <= n; i++) {
@@ -261,7 +264,23 @@ function flightPath(match, from, to, bend) {
   let top = y0;
   for (const p of pts) if (p.s <= start) top = p.y;
   for (const p of pts) if (p.s > start) { const k = (p.s - start) / (length - start); p.y = top + (g[n] - top) * k * k; }
+  clearWay(match, side, pts, g);
   return pts;
+}
+
+/** Lifts the knots `pts` over what stands under them: the ground (`g`, at the knots), the level's houses and rocks, and the buildings `side` knows of; what it starts beside or flies at does not count. */
+function clearWay(match, side, pts, g) {
+  const n = ROUTE_KNOTS, length = pts[n].s, need = new Float64Array(n + 1).fill(-Infinity), a = pts[0], b = pts[n];
+  if (!match.level) return;
+  const over = (gap, top) => { // gap(p): metres from a point to the thing
+    if (gap(a) <= 0 || gap(b) <= 0) return;
+    for (let i = 1; i < n; i++) if (gap(pts[i]) <= WING) need[i] = Math.max(need[i], top + CLEAR);
+  };
+  for (let i = 1; i < n; i++) if (pts[i].s > CLEAR && pts[i].s < length - CLEAR) need[i] = g[i] + CLEAR;
+  const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, far = length / 2 + 20;
+  for (const s of sightBlockers(match.level).shapes) if (Math.abs(s.x - mx) < far && Math.abs(s.z - mz) < far) over((p) => Math.hypot(p.x - s.x, p.z - s.z) - (s.r ?? Math.hypot(s.hw, s.hd)), s.top);
+  for (const s of match.structures ?? []) if (!s.ruin && (s.side === side || s.seen?.[side])) over((p) => hqGap(s, p.x, p.z), ground(match, s.x, s.z) + (s.height ?? 6));
+  for (let j = 1; j < n; j++) if (need[j] > pts[j].y) for (let i = 1; i < n; i++) pts[i].y = Math.max(pts[i].y, need[j] - STEEP * Math.abs(pts[i].s - pts[j].s));
 }
 
 /** The point `s` metres along knots `pts` into `out`. */
@@ -298,7 +317,7 @@ export function shownTo(match, side, d) {
 
 /** Truck `t` launches at `o` = {x, z, bend}. */
 function launch(match, t, o, now) {
-  const rule = RULES[t.kind], path = flightPath(match, t, o, clampBend(t, o, o.bend)), p = path[0], q = path[1];
+  const rule = RULES[t.kind], path = flightPath(match, t, o, clampBend(t, o, o.bend), t.side), p = path[0], q = path[1];
   const d = { id: match.nextId++, kind: 'bomber', side: t.side, truck: t.id, mode: 'bomb', target: null, phase: 'fly', path, from: null, to: { x: o.x, y: path[ROUTE_KNOTS].y, z: o.z },
     speed: rule.flySpeed, t0: now, flight: Math.max(SIM_DT, path[ROUTE_KNOTS].s / rule.flySpeed), flown: 0, x: p.x, y: p.y, z: p.z, prevX: p.x, prevY: p.y, prevZ: p.z,
     heading: Math.atan2(q.z - p.z, q.x - p.x), hits: rule.hits, inbound: 0, downed: false, by: null };
