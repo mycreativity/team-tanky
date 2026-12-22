@@ -413,6 +413,8 @@ Umami (cookieless, so no consent banner) counts screen views (`/screen/<route>`)
 
 `app/` is a Capacitor shell that carries a copy of the game and takes live updates from this server (`/app/*`, `server/app_bundle.js`). It has its own `package.json`. The root `npm test` and the Docker image leave it out. To build a debug APK, run `npm --prefix app ci && npm --prefix app run apk` (needs JDK 21 and the Android SDK). For the iPhone (development only, needs Xcode and an Apple ID): `npm --prefix app run ios:build`, then `ios:run`. Prerequisites, scripts and how to test on a phone are in `app/README.md`.
 
+A player's invite link is `/i/<code>` on this server (#412, `server/invite_page.js`). It opens the app; a device without the app gets a page with Install (`downloads/team-tanky.apk`) and Open Team Tanky. After a new shell, copy its APK there and write the version and the size into `downloads/app.json`.
+
 ## Where things are
 
 | Path | What |
