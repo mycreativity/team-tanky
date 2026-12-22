@@ -2,7 +2,7 @@
 // sandbox and the online game use it alike:
 //   - story 15: the buy tiles live in a context dock (#build-menu, flush with the bottom right corner, issue #106) that is open only
 //     while an own building that makes units ('hq', 'extWheeled', 'extTracked'; isProducer) is selected: the units row (#buy: only the kinds bought at that
-//     building, cheap to expensive), for the HQ the buildings row (ui/build_mode.js #build-sheet: the two extensions, the Plant, the turrets; issue #295)
+//     building, in the order of the loadout (#386), without one cheap to expensive), for the HQ the buildings row (ui/build_mode.js #build-sheet: the two extensions, the Plant, the turrets; issue #295)
 //     and its line: the power sum and what stopped for want of it (options_bar.js hqStatus). An extension's line (its queue) and the dock's note sit left of the dock with no panel (.context-status). A tap on the map or Escape closes it
 //     (onClose stays for the caller). Focus moves to the first tile when it opens.
 //   - in the top dock (match_hud.js), pinned over its reserved end: the coin, your money and what it earns, "340K +2.5K/s" (whole
@@ -45,6 +45,16 @@ import { fillOptionTile } from './options_bar.js';
 
 export const BUY_KINDS = [...UNIT_KINDS].sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive (the Rhino too since #295)
 const FILL_STEPS = 50; // the bar moves in 2 % steps
+
+/** The kinds in the order of their buttons (#386): the loadout's in its own order, then the others; no loadout: all cheap to expensive. */
+export const buyOrder = (loadout = null) => (loadout ? [...loadout.filter((k) => BUY_KINDS.includes(k)), ...BUY_KINDS.filter((k) => !loadout.includes(k))] : BUY_KINDS);
+
+/** Puts the `buttons` ({kind, b}) of `group` in the order of `loadout` when `key`, the order they have, is another one; gives the new key. */
+export function orderButtons(group, buttons, loadout, key) {
+  const order = buyOrder(loadout), next = order.join();
+  if (next !== key) group.append(...order.map((kind) => buttons.find((k) => k.kind === kind).b)); // moves them in the page itself: the keyboard and a screen reader go the same way
+  return next;
+}
 
 /** Money as a whole number, at least 0 (the sim's money is an integer; issue #32). */
 export function wholeMoney(money) {
@@ -197,7 +207,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
   parent.appendChild(money);
   row.append(statusBox, menu);
 
-  const shown = { money: -1, rate: -1, live: -1, menu: null, loadout: null, status: '', options: '' };
+  const shown = { money: -1, rate: -1, live: -1, menu: null, loadout: null, order: BUY_KINDS.join(), status: '', options: '' };
   const _s = { state: 'short', fill: 0 };
   const _q = { head: null, progress: 0 };
   let noteText = '';
@@ -219,6 +229,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); countBox.classList.toggle('at-cap', live >= RULES.unitCap); }
       if (open !== shown.menu || loadout !== shown.loadout) { // #271: the loadout is one list for a match (a new full state may bring another)
         const moved = open !== shown.menu;
+        if (loadout !== shown.loadout) shown.order = orderButtons(group, buttons, loadout, shown.order);
         shown.menu = open; shown.loadout = loadout;
         menu.hidden = !open;
         hideHelp(); // no tooltip left over a closed or changed menu
