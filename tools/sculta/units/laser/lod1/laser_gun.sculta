@@ -1,0 +1,5 @@
+# The Gecko's lens barrel (#349), near: the node gun, pivot (0.3, 0, 1.36), in the vehicle's frame, along +X; the lens 0.92 m ahead of the ring.
+p3_barrel = cyl(0.25, 0.42, segs=16, axis=x, at=(0.62, 0, 1.36)) | mat("p3_army2", color=(0.33, 0.36, 0.27))
+p5_collar = cyl(0.29, 0.08, segs=16, axis=x, at=(0.52, 0, 1.36)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p3_hood = cyl(0.285, 0.14, segs=16, axis=x, at=(0.86, 0, 1.36)) | cut(cyl(0.225, 0.2, segs=16, axis=x, at=(0.94, 0, 1.36))) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p5_lens = sphere(0.22, segs=16) | scale(0.22, 1, 1) | move(0.845, 0, 1.36) | mat("p5_lens", color=(0.10, 0.03, 0.03), roughness=0.1)
