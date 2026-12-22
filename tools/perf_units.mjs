@@ -122,7 +122,7 @@ async function run(name, n) {
     stepMatch(m);
     ms.push(performance.now() - t0);
     events.push(...drainEvents(m));
-    if (i % SNAP_EVERY === 1) {
+    if ((i + 1) % SNAP_EVERY === 0) {
       mem.update(m);
       const json = JSON.stringify(encodeSnap(m, events, stamps, 0, mem, known));
       stamps = mem.tracks.count;
@@ -149,7 +149,7 @@ for (const name of Object.keys(SCENARIOS)) {
   for (const n of counts) {
     await run(name, Math.min(n, 10)); // warm the JIT
     const r = await run(name, n);
-    console.log(`${name.padEnd(8)} ${String(r.tanks).padStart(5)} ${String(r.alive).padStart(5)} ${f2(r.meanMs).padStart(8)} ${f2(r.p95Ms).padStart(7)} ${f2(r.maxMs).padStart(8)} ${(f1(r.budget * 100) + ' %').padStart(9)} ${String(Math.round(r.snapRaw)).padStart(8)} ${String(Math.round(r.snapDeflated)).padStart(7)} ${String(Math.round(r.snapWire)).padStart(7)} ${f1(r.snapRaw * 15 / 1024).padStart(10)} ${f1(r.snapWire * 15 / 1024).padStart(10)}`);
+    console.log(`${name.padEnd(8)} ${String(r.tanks).padStart(5)} ${String(r.alive).padStart(5)} ${f2(r.meanMs).padStart(8)} ${f2(r.p95Ms).padStart(7)} ${f2(r.maxMs).padStart(8)} ${(f1(r.budget * 100) + ' %').padStart(9)} ${String(Math.round(r.snapRaw)).padStart(8)} ${String(Math.round(r.snapDeflated)).padStart(7)} ${String(Math.round(r.snapWire)).padStart(7)} ${f1(r.snapRaw * 30 / SNAP_EVERY / 1024).padStart(10)} ${f1(r.snapWire * 30 / SNAP_EVERY / 1024).padStart(10)}`);
   }
 }
 

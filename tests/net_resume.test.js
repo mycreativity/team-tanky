@@ -298,7 +298,7 @@ test('a backed-up connection is sent the stamps after its last snap, and ends up
   for (const k of ['scorch', 'craters', 'soot', 'felled', 'money', 'rate', 'build', 'result', 'ghosts']) assert.deepEqual(wire(f[k]), wire(g[k]), k);
   assert.deepEqual(wire(f.units), wire(g.units));
   // After it: snaps again, from the full's stamps on, with only what changes.
-  env.run(2);
+  env.run(SNAP_EVERY);
   const next = env.sent.get(a).at(-1);
   assert.equal(next.type, 'snap');
   assert.equal(next.stamps.from, count);
