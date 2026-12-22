@@ -159,6 +159,7 @@ const WHEEL_CREEP = 0.6, WHEEL_BACK = 0.4; // shares of the ground's speed: kept
 const WHEEL_ERROR = 1.6; // rad of heading error at which that share is reached
 export const WHEEL_ARRIVE = 3 * ARRIVE; // metres; the same slack as combat.js softSteer's way home
 const WHEEL_STALL = 20; // seconds without coming nearer
+const WHEEL_DETOUR = 25; // metres a new route must be longer than the nearest it came, to count as a detour and not as circling
 const WHEEL_HELD = 0.2; // a held wheeled tank that rolls counts this share of the time: backing up to get round others takes it longer
 const WHEEL_WAIT = 0.7; // seconds held by a unit on its way before a wheeled one backs up to get round it
 const TAIL_FIRST = 2.2; // rad off the nose: a destination this far behind it, within 2.5 turning radii, is driven to tail first
@@ -189,7 +190,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     haltedAt: null, // match time of the last order given up (set by the match)
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
-    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, // wheels (#350): backing up, metres since the last gear change, metres to back up at least, the last step was refused; seconds without progress
+    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to back up at least, the last step was refused; seconds without progress
     dodging: false, // it steered past others in its last step: it lets go of the bends of its route near it (#351)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
@@ -424,8 +425,11 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   // the destination. Once held, every step counts until the tank has made HELD_PROGRESS.
   if (radius) {
     const go = stranded ? Math.hypot(tank.x - d.x, tank.z - d.z) : left;
-    if (tank.path !== tank.stallPath || go <= tank.stallLeft - HELD_PROGRESS) { tank.stallPath = tank.path; tank.stallLeft = go; tank.stall = 0; }
+    // A new route to the same place does not start the count again (a unit that circles plans often), unless it is a real detour.
+    const s = tank.stallDest, same = s && s.x === d.x && s.z === d.z && !(tank.path !== tank.stallPath && go > tank.stallLeft + WHEEL_DETOUR);
+    if (!same || go <= tank.stallLeft - HELD_PROGRESS) { tank.stallDest = { x: d.x, z: d.z }; tank.stallLeft = go; tank.stall = 0; }
     else if ((tank.stall += SIM_DT) >= WHEEL_STALL) return halt(tank);
+    tank.stallPath = tank.path;
   }
   const togo = stranded ? Math.hypot(tank.x - d.x, tank.z - d.z) : left;
   if (tank.held > 0) {
@@ -562,7 +566,7 @@ export function brakeDistance(speed, kind) {
 /** Arrived, or the order is over: no path, standing still. */
 function stop(tank) {
   tank.path = null; tank.speed = 0; tank.held = 0; tank.blocker = null; tank.stranded = null;
-  tank.reverse = false; tank.gearRun = 1; tank.jammed = false; tank.stallPath = null;
+  tank.reverse = false; tank.gearRun = 1; tank.jammed = false; tank.stallPath = null; tank.stallDest = null;
 }
 
 /** Gives up the order: stops and forgets the destination. Returns true (stepDrive's "halted"). */

@@ -73,6 +73,18 @@ test('with a parked unit against its nose it backs up and drives round it', () =
   }
 });
 
+test('a unit that cannot come nearer gives up, also when it plans its route again and again', () => {
+  const nav = fresh(), t = createTank({ id: 1, side: 0, kind: 'light', x: X, z: Z });
+  planRoute(nav, t, X + 40, Z);
+  let n = 0;
+  for (; t.path && n < 1500; n++) {
+    if (n % 100 === 0) t.path = t.path.slice(); // what a new plan gives: the same way in a new array
+    if (t.x > X + 20) { t.x -= 8; t.speed = 0; } // never past here: it stands in for a circling unit
+    stepDrive(nav, t, 1, [], createTrackLog());
+  }
+  assert.ok(!t.path, `still driving after ${n / 30} s`);
+});
+
 test('a tracked unit still turns on the spot', () => {
   const nav = fresh(), t = createTank({ id: 1, side: 0, kind: 'heavy', x: X, z: Z });
   planRoute(nav, t, X - 20, Z);

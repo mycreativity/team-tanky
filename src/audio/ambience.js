@@ -161,8 +161,8 @@ export function createEngineSlots(max = ENGINE_SLOTS) {
         if (!free) continue; // the leaving voices free up within a fraction of a second
         const u = find(units, id);
         free.id = id; free.kind = ENGINE_TOP[u.kind] ? u.kind : 'light'; free.serial = ++serial;
-        free.level = 0; free.cutoffSpot = 18000; free.pan = 0; free.prevSpeed = u.speed || 0; free.accel = 0; free.leaving = false;
-        engineLevels(u.speed || 0, free.kind, u.mud || 0, free.mix);
+        free.level = 0; free.cutoffSpot = 18000; free.pan = 0; free.prevSpeed = Math.abs(u.speed || 0); free.accel = 0; free.leaving = false;
+        engineLevels(Math.abs(u.speed || 0), free.kind, u.mud || 0, free.mix);
         free.idle = free.mix.idle; free.drive = free.mix.drive; free.rateIdle = free.mix.rateIdle; free.rateDrive = free.mix.rateDrive; free.cutoff = free.mix.cutoff;
       }
       // 3. smooth every voice towards its tank
@@ -170,7 +170,7 @@ export function createEngineSlots(max = ENGINE_SLOTS) {
       for (const s of slots) {
         if (s.id === null) continue;
         const u = find(units, s.id);
-        const speed = u && u.hp > 0 ? u.speed || 0 : 0;
+        const speed = u && u.hp > 0 ? Math.abs(u.speed || 0) : 0; // negative online while it backs up (#350)
         let target = 0;
         if (!s.leaving && u) {
           place(u.x, u.z, spot);
