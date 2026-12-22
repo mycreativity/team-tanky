@@ -84,7 +84,7 @@ export const HELP_KEYS = [...UNIT_KINDS.map((k) => `unit:${k}`), ...Object.keys(
 export function helpText(key, table = RULES.damageTable) {
   const [type, id] = String(key).split(':');
   if (type === 'unit' && KINDS[id]) {
-    const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : '';
+    const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : r.bombDamage > 0 ? `, blast damage ${r.bombDamage}` : ''; // the Condor (#375): one blast a drone
     return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.${tail(counterText(id, table))}`;
   }
   if (type === 'structure' && STRUCTURES[id]) {

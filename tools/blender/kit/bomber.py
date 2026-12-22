@@ -115,7 +115,7 @@ def place(geo, part, lod, at=(0.0, 0.0, 0.0)):
 
 
 def wheels(geo):
-    """The hub model's eight wheels, without the faces inside them: the blocks' and nuts' undersides, the rim's back in the tyre."""
+    """The hub model's eight wheels, without the faces inside them: the blocks' and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre."""
     for mat, pos, tris in tanks.sculta_part("%s_wheel_lod0" % ID, os.path.join(PARTS, "lod0")):
         tone = mat.partition("_")[2]
         keep = []
@@ -127,7 +127,7 @@ def wheels(geo):
             m = (pos[a] + pos[b] + pos[c]) / 3.0
             r = math.hypot(m.x, m.z)
             out = (n.x * m.x + n.z * m.z) / max(r, 1e-6)  # 1: away from the axle
-            inside = {"tread": out < -0.7, "nut": n.y < -0.7, "hole": n.y < 0.7, "rim": n.y < -0.7 or out > 0.7 and r > 0.36,
+            inside = {"tread": out < -0.7 or n.y < -0.7 or n.y > 0.7 and m.y < 0.1, "nut": n.y < -0.7, "hole": n.y < 0.7, "rim": n.y < -0.7 or out > 0.7 and r > 0.36,
                       "tyre": out < -0.7 and r < 0.4 or n.y > 0.7 and r < 0.37}[tone]
             if not inside:
                 keep.append((a, b, c))
