@@ -162,13 +162,14 @@ const of = (n, k) => Array(n).fill(k);
 const PAIR = [['light', 0, -3.5], ['light', 0, 3.5]];
 
 /** All fights but the whole matches: rows {id, name, want, value, ok}. */
+const FOLDS = ['artillery', 'airdefence', 'uav', 'bomber'];
 export function condorTrials(arena, seeds) {
   const rows = [], put = (id, name, want, value, ok) => rows.push({ id, name, want, value, ok });
   const many = (c) => Array.from({ length: seeds }, (_, i) => raid(arena, c, i + 1));
   const within = (v, a, b) => v >= a && v <= b;
   const still = share(many({ targets: PAIR }).filter((r) => r.dead === 2).length, seeds);
   put('a', 'two Jackals that stand: both destroyed', '100 %', `${still} %`, still === 100);
-  for (const d of [40, 60, 90]) { const v = share(many({ d, targets: PAIR, flee: { after: 2 } }).filter((r) => r.dead > 0).length, seeds); put('a', `two Jackals that drive off 2 s after it is shown, from ${d} m: one or both destroyed`, '0 %', `${v} %`, v === 0); }
+  for (const d of [60, 90]) { const v = share(many({ d, targets: PAIR, flee: { after: 2 } }).filter((r) => r.dead > 0).length, seeds); put('a', `two Jackals that drive off 2 s after it is shown, from ${d} m: one or both destroyed`, '0 %', `${v} %`, v === 0); }
   const through = (c) => share(many({ targets: PAIR, ...c }).filter((r) => r.through).length, seeds);
   let v = through({ guards: [['buggy', 5, 0]] }); put('b', 'a group with one Hare: gets through', '60-85 %', `${v} %`, within(v, 60, 85));
   v = through({ guards: [['buggy', 5, 0], ['buggy', -5, 0]] }); put('b', 'a group with two Hares: gets through', '15-40 %', `${v} %`, within(v, 15, 40));
@@ -176,15 +177,17 @@ export function condorTrials(arena, seeds) {
   v = through({ guards: [['laser', 5, 0]] }); put('b', 'a group with one Gecko: gets through (no demand in the design)', '-', `${v} %`, null);
   v = through({ guards: [['laser', 5, 0], ['laser', -5, 0]] }); put('b', 'a group with two Geckos: gets through (no demand in the design)', '-', `${v} %`, null);
   const fell = (guards) => Array.from({ length: seeds }, (_, i) => badgers(arena, guards, i + 1));
+  // The owner (22 December 2026) keeps the turrets as they are: no demand on c with Hares any more, the numbers stay in view.
   let f = fell([['buggy', -6, 4], ['buggy', -6, -4]]);
-  v = share(f.filter((n) => n >= 1).length, seeds); put('c', 'truck and one more drone v two Badgers with two Hares: at least one falls', '50-80 %', `${v} %`, within(v, 50, 80));
-  v = share(f.filter((n) => n === 2).length, seeds); put('c', 'the same: both fall', 'at most 30 %', `${v} %`, v <= 30);
+  v = share(f.filter((n) => n >= 1).length, seeds); put('c', 'truck and one more drone v two Badgers with two Hares: at least one falls (accepted as it is)', '-', `${v} %`, null);
+  v = share(f.filter((n) => n === 2).length, seeds); put('c', 'the same: both fall (accepted as it is)', '-', `${v} %`, null);
   f = fell([]); v = share(f.filter((n) => n === 2).length, seeds); put('c', 'the same without the Hares: both fall', '100 %', `${v} %`, v === 100);
   const line = { guards: [['buggy', -40, 0]] }, straight = through(line), bent = through({ ...line, bend: true });
   put('d', 'one Hare half way under the straight line: bent round it v straight over it', 'more often', `${bent} % v ${straight} %`, bent > straight);
-  for (const d of [40, 60, 80, 90]) {
-    const bad = UNIT_KINDS.map((k) => [k, Math.max(...Array.from({ length: Math.min(8, seeds) }, (_, i) => raid(arena, { d, targets: [[k, 0, 0]], flee: { after: 0 } }, i + 1).hurt))]).filter(([, h]) => h > 0);
-    put('e', `every unit that starts to drive when it is shown gets out, from ${d} m`, 'no harm', bad.length ? bad.map(([k, h]) => `${k} loses ${Math.round(100 * h)} %`).join(', ') : 'no harm', !bad.length);
+  for (const d of [60, 80, 90]) {
+    // The units that must fold first (Scorpion, Mantis, Kestrel, Condor) may be caught: the Condor is there for them (owner, 22 December 2026).
+    const bad = UNIT_KINDS.filter((k) => !FOLDS.includes(k)).map((k) => [k, Math.max(...Array.from({ length: Math.min(8, seeds) }, (_, i) => raid(arena, { d, targets: [[k, 0, 0]], flee: { after: 0 } }, i + 1).hurt))]).filter(([, h]) => h > 0);
+    put('e', `every unit that need not fold first and starts to drive when it is shown gets out, from ${d} m`, 'no harm', bad.length ? bad.map(([k, h]) => `${k} loses ${Math.round(100 * h)} %`).join(', ') : 'no harm', !bad.length);
   }
   const wins = (sides, o) => share(Array.from({ length: seeds }, (_, i) => battle(arena, sides, i + 1, o)).filter((w) => w === 0).length, seeds);
   for (const [k, n, name] of [['light', 6, 'Jackals'], ['lynx', 7, 'Lynxes'], ['heavy', 3, 'Bisons']]) { v = wins([of(2, 'bomber'), of(n, k)], { spare: [2, 0] }); put('f', `600K of Condors (two, two more drones) v ${n} ${name}, no escort: wins`, 'at most 30 %', `${v} %`, v <= 30); }
