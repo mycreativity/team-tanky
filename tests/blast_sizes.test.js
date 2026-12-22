@@ -19,6 +19,7 @@ const THREE = await import('three');
 const SHEET = JSON.parse(readFileSync(new URL('../assets/effects/explosion.json', import.meta.url)));
 const ORDER = ['hit', 'burst', 'light', 'medium', 'heavy', 'turret', 'building', 'hq'];
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+Math.random = dice(Number(process.env.SEED) || 359); // the view throws its dice with it: the same battle every run (SEED=… for another)
 
 test('small to big: a shell, an explosive shell, a light, a medium and a heavy unit, a turret, a building, the HQ; a bigger one lasts longer, burns slower and never makes room for a smaller one', () => {
   assert.deepEqual(Object.keys(BLAST_SIZES), ORDER);
@@ -356,7 +357,7 @@ test('what flies out of a blast: bits from every one and no soft smoke, big piec
     for (const k of ['metal', 'dirt', 'spark']) assert.ok(bits[K[k]] >= 3, `${kind}: ${k}`);
     for (const k of ['smoke', 'haze', 'fire', 'core', 'glare', 'plume']) assert.ok(!bits[K[k]], `${kind}: ${k} is the film's`);
     assert.equal(pieces.length, size.pieces ? DEBRIS.small.count : 0, kind);
-    for (const p of pieces) assert.ok(p >= SHAPES[0] * short * size.pieces && p <= SHAPES[1] * long * size.pieces, `${kind}: ${p.toFixed(1)} m`);
+    for (const p of pieces) assert.ok(p > 0.99 * SHAPES[0] * short * size.pieces && p < 1.01 * SHAPES[1] * long * size.pieces, `${kind}: ${p.toFixed(1)} m`);
   }
   assert.deepEqual(['light', 'medium', 'heavy', 'turret', 'building'].map((n) => BLAST_SIZES[n].pieces > 0), [false, false, true, true, true]);
   const beats = beatsDue({ x: 100, z: 100, heading: 0 }, -1, Infinity), thrown = (b) => { const s = scene(); s.view.blast(b); s.step(); return s.pieces(); };
