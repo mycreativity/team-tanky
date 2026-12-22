@@ -1,5 +1,5 @@
 // Scene for tools/film/film.mjs: the HQ falls in a full fight (#355). Ten units of side 0 shoot at the HQ of side 1, which has both its extensions, a Plant, a Hornet
-// and six defenders; at moment 0 the HQ loses its last point.
+// and six defenders; at moment 0 the HQ loses its last point, and its extensions go up after it (#385). `?halls=1` or `0` in the page's address: only the wheeled one, or none.
 export const view = [105, 51, 75];
 
 export async function setup() {
@@ -8,7 +8,7 @@ export async function setup() {
   const { updatePower } = await import('/src/sim/power.js');
   const m = globalThis.tanky.sandbox.match, hq = hqOf(m, 1), built = [];
   m.tanks.length = 0;
-  for (const kind of ['extWheeled', 'extTracked']) {
+  for (const kind of ['extWheeled', 'extTracked'].slice(0, Number(new URLSearchParams(location.search).get('halls') ?? 2))) {
     const p = extensionSpot(hq, kind);
     if (!p) continue;
     const s = addStructure(m, 1, kind, p.squares ? p : footprint(m.level, kind, p.x, p.z, p.dir ?? hq.dir ?? 0), { cost: 0, buildTime: 1 });

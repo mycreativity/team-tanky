@@ -217,7 +217,7 @@ export const RULES = {
   // `ruinHeight` (issue #255): metres a kind's ruin stands high, for the line of sight; a kind without one keeps its full height (sightBoxes).
   // The Plant (issue #234) makes power; see `power` below. Issue #298 (owner's tempo): the Plant, Airbase and Badger build in 9 s (were 15), the Hornet in 11 s (was 18).
   structure: {
-    hq: { hp: 1500, ruinHeight: 3.6 },
+    hq: { hp: 2000, ruinHeight: 3.6 }, // was 1500 with halls of 800 and 900 beside it; now every hit on the base counts, and 500 duels of the computer last as long as before (#385)
     extWheeled: { cost: 80000, buildTime: 6, ruinHeight: 3.1 }, // issue #295; the spec's 80K and 6 s
     extTracked: { cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
     plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3 },
