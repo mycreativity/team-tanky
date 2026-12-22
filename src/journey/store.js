@@ -8,6 +8,7 @@
 //   search    null | {state: 'searching' | 'busy', elapsed, at}: `at` is this page's clock when it came
 //   battle    null | {phase: 'found' | 'countdown' | 'running', id, ...}: 'countdown' has `endsAt`
 //   results   the results not seen yet, oldest first
+//   friends   null (not known yet) | the player's friends (friends.js, #399)
 //   busy      null | the name of the action that waits for the server ('name', 'buy:heavy', 'search')
 //
 // An open change (change) shows at once and lies on top of the server's player until its answer (settle): an error drops it
@@ -40,7 +41,7 @@ export function createStore({ storage = null, initial = {} } = {}) {
   let lastId = 0;
   const listeners = new Set();
   const shown = () => (base ? Object.freeze(changes.reduce((p, c) => ({ ...p, ...c.apply(p) }), base)) : null);
-  let state = Object.freeze({ conn: 'connecting', catalog: null, search: null, battle: null, results: [], busy: null, ...initial, player: shown() });
+  let state = Object.freeze({ conn: 'connecting', catalog: null, search: null, battle: null, results: [], friends: null, busy: null, ...initial, player: shown() });
 
   function set(patch) {
     state = Object.freeze({ ...state, ...patch });
@@ -58,7 +59,7 @@ export function createStore({ storage = null, initial = {} } = {}) {
   /** The server's player; false when it is older than the one here. */
   function take(player) {
     if (player && base && player.id === base.id && player.rev < base.rev) return false;
-    if (player?.id !== base?.id) changes = []; // another player: nothing open belongs to it
+    if (player?.id !== base?.id) { changes = []; if (state.friends) state = Object.freeze({ ...state, friends: null }); } // another player: nothing open belongs to it
     base = player;
     keep();
     return true;

@@ -10,6 +10,7 @@ import { createStore, followLink } from './store.js';
 import { followRules } from './rules.js';
 import { createLink } from './link.js';
 import { createTrip } from './trip.js';
+import { createFriendsFlow } from './friends.js';
 import { playHorn } from './horn.js';
 import { setUnitPicture } from '../ui/unit_pictures.js';
 import { createLostConnection } from '../ui/lost_connection.js';
@@ -76,6 +77,7 @@ function unlockOnFirstTap() {
 }
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
+let friends = null; // friends.js (#399)
 let after = null; // #281: the result and the rewards (screens/result/flow.js)
 
 // The app (platform/live_update.js). A bundle that never says it works is rolled back by the plugin, so that is said only once the first
@@ -196,10 +198,10 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
+    context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
   trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
@@ -227,6 +229,21 @@ async function boot() {
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
+  if (!made) { // #399: before the trip, so a `found` that comes with the first answers finds the page told
+    const busy = ['versus', 'search', 'result', 'rewards', 'running', 'start', 'name', 'first_look'];
+    friends = createFriendsFlow({
+      store, link, router, toast, storage, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.'),
+      free: {
+        battle: () => html.dataset.scene === 'hangar' && (!trip || trip.phase === 'hangar') && !after?.busy && !router.stack.some((r) => busy.includes(r)),
+        dialog: () => !root.classList.contains('has-over'),
+      },
+    });
+    friends.front(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', () => friends.front(document.visibilityState !== 'hidden'));
+    const invite = params.get('invite'); // the way in for a link, until the app opens it itself (#389)
+    if (invite) { friends.open(invite); const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(history.state, '', url); }
+    if (window.tankyJourney) window.tankyJourney.friends = friends;
+  }
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
   if (!made) setTimeout(() => { // J10c's figure: this rank's and the next one's, again when the rank changes
     warmScreens();
