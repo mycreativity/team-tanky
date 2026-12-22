@@ -20,7 +20,7 @@
     "cell": 0.5,
     "nx": 421,
     "nz": 505,
-    "min": 1.2,
+    "min": 1.25,
     "step": 0.01
   },
   "ground": {
@@ -84,8 +84,8 @@
     200
   ],
   "groundColors": {
-    "sand": "#d6ab68",
-    "sand_wet": "#e9d9b6",
+    "sand": "#dcb06a",
+    "sand_wet": "#ead2a4",
     "rock": "#a39382"
   },
   "camera": "behind",
