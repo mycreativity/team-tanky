@@ -11,6 +11,7 @@
 //
 // Drones (owner, 22 December 2026): a Gecko that is not on an ordered target in reach turns by itself on the nearest enemy drone within droneReach metres that its
 // side sees (droneInReach), and burns it down after droneTime s of beam. It heats up as on any target. The Mantis and the Hare are the other answers (airdefence.js, uav.js).
+// A Condor's drone (#375) takes RULES.bomber.hits of those, and two Geckos may burn the same one.
 //
 // In the way (owner, 22 December 2026, #373): the beam stops at the first enemy unit on the line to its target, of those the Gecko and its side see and it can hit (inTheWay).
 // That unit takes the damage, and the beam starts on it at power 0. A Gecko without an order stays on it, as on any target; one with an order goes back to the
@@ -29,8 +30,7 @@ import { baseAimPoint } from './sight.js';
 import { damageStructure, isBuildingId } from './structures.js';
 import { rankReload } from './rank.js';
 import { countDamage } from './stats.js';
-import { downDrone } from './uav.js'; // it imports combat.js, which imports here: safe, used inside a function only
-import { visibleTo } from './vision.js';
+import { hitDrone, isTarget, seesDrone } from './uav.js'; // it imports combat.js, which imports here: safe, used inside a function only
 
 const EPS = 1e-6;
 const HIT_HEIGHT = 1.3; // metres above the ground where the beam strikes a hull (combat.js HIT_HEIGHT)
@@ -52,11 +52,11 @@ export function droneInReach(match, t) {
   if (t.hot || !match.drones?.length) return null;
   let best = null, bestD = Infinity;
   for (const d of match.drones) {
-    if (d.side === t.side || d.downed) continue;
+    if (d.side === t.side || !isTarget(d)) continue;
     const dist = Math.hypot(d.x - t.x, d.z - t.z);
-    if (dist > RULES[t.kind].droneReach || !visibleTo(match, t.side, d.x, d.z)) continue;
+    if (dist > RULES[t.kind].droneReach || !seesDrone(match, t.side, d)) continue;
     if (d.id === t.beam?.target) return d;
-    const d2 = dist + (match.tanks.some((o) => o !== t && o.side === t.side && o.beam?.target === d.id) ? TAKEN : 0);
+    const d2 = dist + (d.kind !== 'bomber' && match.tanks.some((o) => o !== t && o.side === t.side && o.beam?.target === d.id) ? TAKEN : 0);
     if (d2 < bestD) { best = d; bestD = d2; }
   }
   return best;
@@ -99,9 +99,9 @@ export function stepBeam(match, t, target, due, drone = false) {
   if (drone) {
     b.power = rule.droneTime > 0 ? Math.min(1, b.tick / rule.droneTime) : 1; // it goes from red to white as the drone burns
     if (b.tick >= rule.droneTime - EPS) {
-      downDrone(match, target, t.id);
+      hitDrone(match, target, t.id);
       match.drones = match.drones.filter((d) => !d.downed);
-      t.beam = null;
+      if (isTarget(target)) b.tick = 0; else t.beam = null; // a Condor's drone (#375) takes more than one: the beam stays on it
     }
     if (full) { t.heat = 1; t.hot = true; t.beam = null; }
     return;

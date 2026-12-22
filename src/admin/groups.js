@@ -408,7 +408,7 @@ const BOMBER = {
   foldTime: 'Seconds the rail takes to go down before the truck can drive. Higher: harder to run when found.',
   droneCost: 'Price of a new drone, paid at the start of the loading. Higher: fewer blasts in a match.',
   loadTime: 'Seconds a new drone takes to load while the truck stands at its own HQ. Higher: a longer pause between two launches.',
-  loadReach: 'Metres from the middle of the own HQ within which a drone can be loaded. Higher: more room to load, a shorter way home.',
+  loadReach: 'Metres from the walls of the own HQ within which a drone can be loaded. Higher: more room to load, a shorter way home.',
   reachMin: 'Metres from the truck to the target at least. Higher: no use close by.',
   reachMax: 'Metres from the truck to the target at most. Higher: the truck can stay further from the front.',
   routeMax: 'Length in metres of the drone\'s route at most, bend included. Higher: a wider way round the enemy\'s air defence.',

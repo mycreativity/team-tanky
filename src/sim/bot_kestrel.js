@@ -93,7 +93,7 @@ export function kestrelStep(s, match, { side, geo, mine, fighting, seenNow, used
   const open = trucks.filter((t) => t.deploy === 2 && readyOf(match, t) > 0);
   if (!open.length) return;
   for (const [id, at] of s.struck) if (now - at > RESTRIKE) s.struck.delete(id);
-  const own = (match.drones ?? []).filter((d) => d.side === side);
+  const own = (match.drones ?? []).filter((d) => d.side === side && d.kind !== 'bomber');
   const sight = RULES.uav.droneSight, reach = RULES.uav.strikeRange;
   for (const e of seenNow) {
     if (!(e.kind === 'mortar' && !seenNow.some((o) => o !== e && dist(o, e) <= LONE))) continue;

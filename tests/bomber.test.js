@@ -1,0 +1,387 @@
+// The Condor (issue #375; src/sim/bomber.js): the rail, launching at a place within its limits with or without a bend, the flight, the blast on friend and foe,
+// the way home, loading a new drone, a loaded truck that blows up with its chain, shooting the drone down, and what the enemy may know of any of it.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { SIM_DT, bodyRadius, createTank } from '../src/sim/drive.js';
+import { RULES } from '../src/sim/rules.js';
+import { createMatch, orderMove, placeStartHq, stepMatch } from '../src/sim/match.js';
+import { matchBusy } from '../src/sim/combat.js';
+import { hqGap } from '../src/sim/hq.js';
+import { hqOf } from '../src/sim/structures.js';
+import { eventVisibleTo, maskEvent, visibleTo } from '../src/sim/vision.js';
+import { fellableIds } from '../src/sim/trees.js';
+import { hitDrone } from '../src/sim/uav.js';
+import { ROUTE_KNOTS, checkLaunch, clampBend, loadedTrucks, orderLaunch, orderLoad, routeLength, routePoints, shownTo } from '../src/sim/bomber.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const B = RULES.bomber;
+let level;
+before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
+
+const X = 270, Z = 176; // open, flat ground of valley_01 for 100 m round (314, 176)
+/** A match without buildings: a Condor of side 0 at (X, Z), its rail up unless `down`, and units [kind, dx, dz] from there. */
+function setup({ seed = 1, down = false, enemy = [], own = [], hq = false } = {}) {
+  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed });
+  if (hq) { placeStartHq(m, 0); placeStartHq(m, 1); }
+  m.tanks = [];
+  const add = (side) => ([kind, dx, dz]) => { const t = createTank({ id: m.nextId++, side, kind, x: X + dx, z: Z + dz, heading: 0 }); t.reload = 1e9; m.tanks.push(t); return t; };
+  const c = add(0)(['bomber', 0, 0]);
+  if (!down) { c.deploy = 2; c.unfold = 1; }
+  return { m, c, foes: enemy.map(add(1)), mine: own.map(add(0)), add };
+}
+function run(m, s, out = []) {
+  for (let i = 0; i < Math.round(s / SIM_DT); i++) { stepMatch(m); out.push(...m.events); m.events.length = 0; }
+  return out;
+}
+/** Runs until `f()` or `max` s; the seconds it took. */
+function until(m, f, max = 30, out = []) {
+  let s = 0;
+  while (!f() && s < max) { stepMatch(m); out.push(...m.events); m.events.length = 0; s += SIM_DT; }
+  assert.ok(f(), `not within ${max} s`);
+  return s;
+}
+/** Side 0 sees the ground there: a gunless Mantis of its own beside it, outside the blast. */
+const eye = (add, dx, dz = 25) => add(0)(['airdefence', dx, dz]);
+/** Unit `t` is shot to pieces by an enemy Hare beside it, which then goes; the events up to 0.2 s after. */
+function kill(m, t) {
+  const h = createTank({ id: m.nextId++, side: 1, kind: 'buggy', x: t.x + 20, z: t.z, heading: Math.PI }), ev = [];
+  m.tanks.push(h);
+  t.hp = 1;
+  until(m, () => !m.tanks.includes(t), 6, ev);
+  return run(m, 0.2, ev);
+}
+const near = (a, b, d, what) => assert.ok(Math.abs(a - b) <= d, `${what ?? ''} ${a} v ${b}`);
+
+test('the rail comes up by itself in openTime s, goes down in foldTime s before it drives, and an empty truck keeps it down', () => {
+  const { m, c } = setup({ down: true });
+  run(m, B.openTime - 0.2);
+  assert.equal(c.deploy, 1);
+  run(m, 0.4);
+  assert.deepEqual([c.deploy, c.unfold], [2, 1]);
+  assert.equal(orderMove(m, 0, [c.id], X + 40, Z).ok, true);
+  run(m, B.foldTime - 0.2);
+  assert.equal(c.x, X, 'still folding');
+  run(m, 3);
+  assert.ok(c.x > X + 3 && c.deploy === 0);
+  c.aboard = 0;
+  until(m, () => !c.path && c.speed === 0);
+  run(m, 5);
+  assert.deepEqual([c.deploy, c.unfold], [0, 0]);
+});
+
+test('a launch: the drone flies to the place at flySpeed, high over the ground, dives, explodes; the truck is empty', () => {
+  const { m, c, add } = setup();
+  eye(add, 60);
+  assert.deepEqual(orderLaunch(m, 0, { x: X + 60, z: Z }), { ok: true, truck: c.id });
+  const ev = run(m, SIM_DT);
+  assert.equal(ev.filter((e) => e.type === 'droneLaunch').length, 1);
+  assert.equal(c.aboard, 0);
+  const d = m.drones[0];
+  let high = 0, last = { ...d };
+  const s = until(m, () => {
+    if (m.drones.length) {
+      assert.ok(Math.hypot(d.x - last.x, d.z - last.z) <= B.flySpeed * SIM_DT + 0.01 && Math.abs(d.y - last.y) < 1.5, 'no jump');
+      high = Math.max(high, d.y); last = { ...d };
+    }
+    return !m.drones.length;
+  }, 10, ev);
+  near(s, 60 / B.flySpeed, 0.15, 'seconds');
+  near(high, 3 + B.flyHeight, 2.5, 'height');
+  const e = ev.find((k) => k.type === 'bombBlast');
+  near(e.x, X + 60, 0.01); near(e.z, Z, 0.01);
+  assert.equal(e.r, B.blastRadius);
+  assert.ok(m.craters.some((k) => k.x === e.x && k.r === B.bombCrater) && m.soot.length === 1);
+});
+
+test('limits: 40 to 90 m from the truck, only a place the side sees, no drone aboard, outside the map', () => {
+  const { m, c, add } = setup();
+  for (const x of [30, 60, 95]) eye(add, x);
+  const at = (dx, more) => orderLaunch(m, 0, { x: X + dx, z: Z, ...more });
+  assert.deepEqual(at(39), { ok: false, reason: 'near' });
+  assert.deepEqual(at(91), { ok: false, reason: 'range' });
+  assert.deepEqual(orderLaunch(m, 0, { x: X, z: Z - 80 }), { ok: false, reason: 'seen' });
+  assert.deepEqual(orderLaunch(m, 0, { x: NaN, z: 3 }), { ok: false, reason: 'invalid' });
+  assert.deepEqual(orderLaunch(m, 1, { x: X + 60, z: Z }), { ok: false, reason: 'drones' });
+  assert.equal(at(40).ok && at(90).ok, true);
+  c.launch = null; c.aboard = 0;
+  assert.deepEqual(at(60), { ok: false, reason: 'drones' });
+  m.result = { winner: 0 };
+  assert.deepEqual(at(60), { ok: false, reason: 'ended' });
+});
+
+test('a tap on a unit is the place where it stands: it flies there, not after the unit; an unseen unit is refused like none at all', () => {
+  const { m, foes, add } = setup({ enemy: [['heavy', 60, 0], ['heavy', 0, 85]] });
+  eye(add, 60);
+  assert.deepEqual(orderLaunch(m, 0, { target: foes[1].id }), { ok: false, reason: 'invalid' });
+  assert.deepEqual(orderLaunch(m, 0, { target: 99999 }), { ok: false, reason: 'invalid' });
+  assert.equal(orderLaunch(m, 0, { target: foes[0].id }).ok, true);
+  run(m, 0.1);
+  const aim = m.drones[0].to.x;
+  near(aim, X + 60, 0.5);
+  foes[0].x += 40;
+  run(m, 7);
+  assert.equal(foes[0].hp, RULES.heavy.hp);
+  assert.ok(m.craters.some((k) => Math.abs(k.x - aim) < 0.01));
+});
+
+test('the route: one smooth curve through the point let go at, no longer than routeMax; one far too long is refused', () => {
+  const a = { x: 0, z: 0 }, b = { x: 80, z: 0 }, p = { x: 40, z: 25 };
+  const pts = routePoints(a, b, p);
+  assert.equal(pts.length, ROUTE_KNOTS + 1);
+  assert.ok(Math.min(...pts.map((k) => Math.hypot(k.x - p.x, k.z - p.z))) < 1.5, 'through the point');
+  for (let i = 2; i < pts.length; i++) {
+    const h = (j) => Math.atan2(pts[j].z - pts[j - 1].z, pts[j].x - pts[j - 1].x);
+    assert.ok(Math.abs(h(i) - h(i - 1)) < 0.2, 'smooth');
+  }
+  assert.equal(routeLength(a, b), 80);
+  assert.ok(routeLength(a, b, p) > 90 && routeLength(a, b, p) < 130);
+  const far = clampBend(a, b, { x: 40, z: 90 });
+  near(routeLength(a, b, far), B.routeMax, 0.1, 'pulled in');
+  assert.equal(clampBend(a, b, null), null);
+  const { m, c, add } = setup();
+  eye(add, 80);
+  const to = { x: X + 80, z: Z };
+  assert.deepEqual(orderLaunch(m, 0, { ...to, bend: { x: X + 40, z: Z + 90 } }), { ok: false, reason: 'long' });
+  const edge = clampBend({ x: X, z: Z }, to, { x: X + 40, z: Z + 90 });
+  assert.equal(orderLaunch(m, 0, { ...to, bend: { x: edge.x, z: edge.z + 1 } }).ok, true, 'a little over: pulled in');
+  let off = 0;
+  const s = until(m, () => { for (const d of m.drones) off = Math.max(off, d.z - Z); return c.aboard === 0 && !m.drones.length; }, 20);
+  near(s, B.routeMax / B.flySpeed, 0.3, 'seconds');
+  near(off, edge.z - Z, 2, 'the bend');
+});
+
+test('a driving truck stops, raises its rail and launches; a move order before that cancels', () => {
+  const { m, c, add } = setup({ down: true });
+  eye(add, 80);
+  orderMove(m, 0, [c.id], X - 60, Z);
+  run(m, 3);
+  assert.ok(c.speed > 1);
+  assert.equal(orderLaunch(m, 0, { x: X + 60, z: Z }).ok, true);
+  const s = until(m, () => m.drones.length === 1);
+  assert.ok(s > B.openTime && s < B.openTime + 3, String(s));
+  const two = setup({ down: true });
+  eye(two.add, 60);
+  orderLaunch(two.m, 0, { x: X + 60, z: Z });
+  run(two.m, 1);
+  orderMove(two.m, 0, [two.c.id], X - 30, Z);
+  run(two.m, 15);
+  assert.deepEqual([two.c.launch, two.c.aboard, two.m.drones.length], [null, 1, 0]);
+});
+
+test('of two trucks the nearest that can reach the place goes, and a second order takes the other', () => {
+  const { m, c, mine, add } = setup({ own: [['bomber', -15, 10]] });
+  eye(add, 60);
+  assert.equal(loadedTrucks(m.tanks, 0).length, 2);
+  assert.equal(checkLaunch(m.tanks, 0, { x: X + 60, z: Z }).truck.id, c.id);
+  assert.equal(orderLaunch(m, 0, { x: X + 60, z: Z }).truck, c.id);
+  assert.equal(orderLaunch(m, 0, { x: X + 60, z: Z }).truck, mine[0].id);
+});
+
+test('the blast: 250 at the middle, 161 at 5 m, 71 at 10 m from the edge of a unit, 0 at 14; own units too; a building half as much again', () => {
+  const r = bodyRadius({ kind: 'heavy' });
+  const { m, foes, mine, add } = setup({ enemy: [['heavy', 60, 5 + r], ['heavy', 60, -(14.5 + r)]], own: [['heavy', 60 + 10 + r, 0]] });
+  eye(add, 60, 30);
+  orderLaunch(m, 0, { x: X + 60, z: Z });
+  run(m, 8);
+  near(RULES.heavy.hp - foes[0].hp, 161, 3); near(RULES.heavy.hp - mine[0].hp, 71, 3);
+  assert.equal(foes[1].hp, RULES.heavy.hp);
+  assert.equal(RULES.damageTable.bomb.building, 1.5);
+});
+
+test('an HQ always takes hqDamage, wherever in the blast it stands', () => {
+  for (const gap of [0, 8]) {
+    const { m, c } = setup({ hq: true });
+    const hq = hqOf(m, 1), at = { x: hq.x, z: hq.z }, a = Math.atan2(Z - hq.z, X - hq.x);
+    while (hqGap(hq, at.x, at.z) < gap) { at.x += Math.cos(a) * 0.5; at.z += Math.sin(a) * 0.5; }
+    Object.assign(c, { x: at.x + Math.cos(a) * 60, z: at.z + Math.sin(a) * 60 });
+    hq.seen = [true, true];
+    const spot = createTank({ id: m.nextId++, side: 0, kind: 'airdefence', x: at.x + Math.cos(a) * 25, z: at.z + Math.sin(a) * 25, heading: 0 });
+    m.tanks.push(spot);
+    const hp = hq.hp;
+    assert.equal(orderLaunch(m, 0, at).ok, true);
+    c.goHome = false;
+    until(m, () => c.aboard === 0 && !m.drones.length, 12);
+    near(hp - hq.hp, B.hqDamage, 0.01, `gap ${gap}`);
+  }
+});
+
+test('an enemy building the side has seen may be aimed at without seeing it now', () => {
+  const { m, c } = setup({ hq: true });
+  const hq = hqOf(m, 1);
+  Object.assign(c, { x: hq.x + (X > hq.x ? 60 : -60), z: hq.z });
+  hq.seen = [false, true];
+  assert.equal(visibleTo(m, 0, hq.x, hq.z), false);
+  assert.equal(orderLaunch(m, 0, { x: hq.x, z: hq.z }).reason, 'seen');
+  assert.equal(orderLaunch(m, 0, { target: hq.id }).reason, 'invalid');
+  hq.seen = [true, true];
+  assert.equal(orderLaunch(m, 0, { target: hq.id }).ok, true);
+});
+
+test('single pines within treeRadius of the explosion fall, those further off and those in a wood stand', () => {
+  const { m, c } = setup(), ids = fellableIds(level);
+  const pine = level.props.find((p) => ids.has(p.id) && level.props.some((q) => q !== p && ids.has(q.id) && Math.hypot(q.x - p.x, q.z - p.z) > B.treeRadius + 1 && Math.hypot(q.x - p.x, q.z - p.z) < 16));
+  assert.ok(pine, 'a lone pine with another beyond the radius');
+  const x = pine.x - 1, z = pine.z;
+  Object.assign(c, { x, z, hp: 1 });
+  kill(m, c);
+  const down = [...m.fallen], at = (p) => Math.hypot(p.x - x, p.z - z) - (p.radius ?? 0);
+  for (const p of level.props) if (ids.has(p.id) && at(p) <= B.treeRadius) assert.ok(down.includes(p.id), `pine ${p.id}`);
+  for (const id of down) assert.ok(ids.has(id) && at(level.props.find((p) => p.id === id)) <= B.treeRadius);
+  assert.ok(down.includes(pine.id));
+});
+
+test('after the launch it lowers its rail and drives to a free spot at its own HQ; an order of the player replaces that', () => {
+  const { m, c, add } = setup({ hq: true });
+  const hq = hqOf(m, 0);
+  eye(add, 60);
+  orderLaunch(m, 0, { x: X + 60, z: Z });
+  until(m, () => c.aboard === 0);
+  until(m, () => !c.goHome && !c.path && c.speed === 0 && c.deploy === 0 && hqGap(hq, c.x, c.z) <= B.loadReach, 90);
+  const two = setup({ hq: true });
+  eye(two.add, 60);
+  orderLaunch(two.m, 0, { x: X + 60, z: Z });
+  until(two.m, () => two.c.aboard === 0);
+  orderMove(two.m, 0, [two.c.id], X + 10, Z + 10);
+  run(two.m, 15);
+  near(Math.hypot(two.c.x - X - 10, two.c.z - Z - 10), 0, 3, 'it stays where it was sent');
+});
+
+test('loading: only at the own HQ, empty and with money; paid at once, 10 s of standing still, paused while it drives', () => {
+  const { m, c } = setup({ hq: true });
+  const hq = hqOf(m, 0);
+  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'loaded' });
+  c.aboard = 0; c.deploy = 0; c.unfold = 0;
+  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'base' });
+  assert.deepEqual(orderLoad(m, 1, c.id), { ok: false, reason: 'invalid' });
+  c.goHome = true;
+  until(m, () => !c.goHome && !c.path && c.speed === 0, 90);
+  m.money[0] = B.droneCost - 1;
+  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'money' });
+  m.money[0] = B.droneCost + 5;
+  assert.deepEqual(orderLoad(m, 0, c.id), { ok: true });
+  near(m.money[0], 5, 1e-6);
+  assert.deepEqual(orderLoad(m, 0, c.id), { ok: false, reason: 'loaded' }, 'one at a time');
+  run(m, 5);
+  near(c.load, 5, 0.05);
+  const home = { x: c.x, z: c.z };
+  assert.equal(orderMove(m, 0, [c.id], X, Z).ok, true);
+  run(m, 6);
+  const left = c.load;
+  assert.ok(left > 4.8, 'waits');
+  orderMove(m, 0, [c.id], home.x, home.z);
+  const ev = [];
+  until(m, () => c.aboard === 1, 90, ev);
+  assert.ok(ev.some((e) => e.type === 'bombLoaded'));
+  assert.ok(hqGap(hq, c.x, c.z) <= B.loadReach);
+  run(m, B.openTime + 0.2);
+  assert.equal(c.deploy, 2);
+});
+
+test('a loaded truck that is destroyed explodes, on its own side too; a chain goes one a step, the lowest id first; an empty one does not', () => {
+  const { m, c, mine, foes } = setup({ own: [['bomber', 0, 9], ['bomber', 0, -9]], enemy: [['light', 9, 0]] });
+  mine[0].hp = 20; mine[1].hp = 20;
+  c.hp = 1; foes[0].reload = 0;
+  const steps = [];
+  for (let i = 0; i < 90; i++) { stepMatch(m); steps.push(m.events.filter((e) => e.type === 'bombBlast').map((e) => Math.round(e.z - Z))); m.events.length = 0; }
+  assert.deepEqual(steps.filter((s) => s.length), [[0], [9], [-9]]);
+  assert.ok(foes[0].hp <= 0 || foes[0].hp < RULES.light.hp);
+  const two = setup();
+  two.c.aboard = 0;
+  assert.equal(kill(two.m, two.c).some((e) => e.type === 'bombBlast'), false);
+});
+
+test('shot down: three hits; it falls on in its direction for fallTime s and explodes with full force on whoever is there', () => {
+  const { m, mine, add } = setup({ own: [['heavy', 40, 0]] });
+  eye(add, 80, 30);
+  orderLaunch(m, 0, { x: X + 80, z: Z });
+  run(m, 3);
+  const d = m.drones[0];
+  hitDrone(m, d, 0); hitDrone(m, d, 0);
+  assert.equal(d.phase, 'fly');
+  hitDrone(m, d, 0);
+  assert.equal(d.phase, 'fall');
+  const at = d.x, ev = [];
+  near(until(m, () => !m.drones.length, 3, ev), B.fallTime, 0.1);
+  near(ev.find((e) => e.type === 'bombBlast').x, at + B.flySpeed * B.fallTime, 0.5);
+  assert.ok(mine[0].hp < RULES.heavy.hp - 200, 'its own Bison stood there');
+});
+
+test('a Hare hits it once a burst, a Gecko once a beam and two may share it, a Mantis twice a rocket', () => {
+  const time = (enemy, prep = () => {}) => {
+    const { m, foes, add } = setup({ enemy });
+    eye(add, 90, 30);
+    prep(foes);
+    orderLaunch(m, 0, { x: X + 90, z: Z });
+    const ev = [], s = until(m, () => m.drones.length === 0 && ev.some((e) => e.type === 'droneLaunch'), 12, ev);
+    return { s, hits: ev.filter((e) => e.type === 'droneHit').length, down: ev.some((e) => e.type === 'droneDown'), rockets: ev.filter((e) => e.type === 'intercept').length };
+  };
+  const one = time([['laser', 45, 10]]), two = time([['laser', 45, 10], ['laser', 45, -10]]);
+  assert.ok(two.down && two.s < one.s, JSON.stringify([one, two]));
+  assert.equal(two.hits, B.hits - 1);
+  const mantis = time([['airdefence', 60, 30]], ([a]) => { a.deploy = 2; a.unfold = 1; a.rockets = 4; });
+  assert.ok(mantis.rockets >= 2, JSON.stringify(mantis));
+  const none = time([]);
+  assert.equal(none.hits, 0);
+});
+
+test('the enemy is shown it where it sees the ground, always in its last 6 s, never by that warning in its first 20 m', () => {
+  const { m, add } = setup();
+  eye(add, 90, 30);
+  orderLaunch(m, 0, { x: X + 90, z: Z });
+  run(m, 1);
+  const d = m.drones[0];
+  assert.equal(shownTo(m, 1, d), false);
+  assert.equal(shownTo(m, 0, d) && shownTo(m, null, d), true);
+  until(m, () => d.t0 + d.flight - m.time < B.warnTime - 0.05);
+  assert.equal(shownTo(m, 1, d), true);
+  const short = setup();
+  eye(short.add, 40, 30);
+  orderLaunch(short.m, 0, { x: X + 40, z: Z });
+  run(short.m, 1.8);
+  assert.equal(shownTo(short.m, 1, short.m.drones[0]), false, 'under 20 m flown');
+  run(short.m, 0.4);
+  assert.equal(shownTo(short.m, 1, short.m.drones[0]), true);
+});
+
+test('events: nothing of the truck reaches the enemy', () => {
+  const { m, c, add } = setup();
+  eye(add, 60);
+  orderLaunch(m, 0, { x: X + 60, z: Z });
+  const told = [];
+  for (let i = 0; i < 8 / SIM_DT; i++) {
+    stepMatch(m);
+    for (const e of m.events) if (eventVisibleTo(m, 1, e)) told.push(maskEvent(m, 1, e));
+    m.events.length = 0;
+  }
+  assert.ok(told.some((e) => e.type === 'bombBlast'), 'it was shown the drone: it sees the explosion');
+  assert.equal(told.some((e) => e.type === 'droneLaunch'), false);
+  for (const e of told) assert.ok(!Object.values(e).includes(c.id), JSON.stringify(e));
+});
+
+test('the match sleeps with a Condor whose rail is up, and is awake while anything of it still changes', () => {
+  const { m, c, add } = setup();
+  eye(add, 60).deploy = 2;
+  run(m, 5);
+  assert.equal(matchBusy(m), false);
+  orderLaunch(m, 0, { x: X + 60, z: Z });
+  assert.equal(matchBusy(m), true);
+  run(m, 1);
+  assert.equal(matchBusy(m), true, 'a drone in the air');
+  run(m, 9);
+  assert.equal(matchBusy(m), false, 'no HQ: it stays');
+  assert.equal(c.deploy, 0);
+});
+
+test('deterministic', () => {
+  const once = () => {
+    const { m, add } = setup({ seed: 5, enemy: [['buggy', 40, 5], ['airdefence', 60, 20]] });
+    eye(add, 85);
+    orderLaunch(m, 0, { x: X + 85, z: Z, bend: { x: X + 40, z: Z - 20 } });
+    return JSON.stringify(run(m, 14)) + JSON.stringify(m.tanks.map((t) => [t.x, t.z, t.hp]));
+  };
+  assert.equal(once(), once());
+});

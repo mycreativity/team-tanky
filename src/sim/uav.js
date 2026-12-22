@@ -56,6 +56,7 @@ import { sampleHeight } from '../world/level.js';
 import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
+import { bomberAt, bomberDive, hitBomber, shownTo } from './bomber.js'; // the Condor's drone is a record in match.drones too (issue #375)
 import { landShell } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
@@ -185,6 +186,7 @@ function legAt(d, at, out) {
  * that ends before `at` holds its end point (out, back and the dive) or keeps circling (hover, wait).
  */
 export function droneAt(d, at, out = {}) {
+  if (d.kind === 'bomber') return bomberAt(d, at, out);
   if (d.phase === 'hover' || d.phase === 'wait') {
     const a = d.phase0 + HOVER_W * (at - d.since);
     out.x = d.centre.x + Math.cos(a) * d.r; out.z = d.centre.z + Math.sin(a) * d.r; out.y = d.centre.y;
@@ -202,7 +204,7 @@ function setLeg(d, from, to, t0, speed) {
 }
 
 /** How far drone `d` is in its dive, 0..1 (0: it does not dive): the view pitches the nose with it. */
-export const diveOf = (d, at) => (d.phase === 'dive' ? Math.min(1, Math.max(0.01, (at - d.t0) / d.flight)) : 0);
+export const diveOf = (d, at) => (d.kind === 'bomber' ? bomberDive(d, at) : d.phase === 'dive' ? Math.min(1, Math.max(0.01, (at - d.t0) / d.flight)) : 0);
 
 /** Truck `t` sends a drone on order `o` (it stands, open, with one ready). */
 function launch(match, t, o, now, hunts = false) {
@@ -343,6 +345,13 @@ function strike(match, d, dead) {
     arc: 0, splash: 0, splashShare: 0, buildingShare: 1, weapon: 'drone', friendly: 0, side: d.side, fells: false, drone: true }, dead);
 }
 
+/** Whether drone `d` can still be shot at: not down, and not a Condor's that is falling (issue #375). */
+export const isTarget = (d) => !d.downed && d.phase !== 'fall';
+/** Whether `side` sees drone `d`: the point under it; a Condor's by its own rule (bomber.js shownTo). */
+export const seesDrone = (match, side, d) => (d.kind === 'bomber' ? shownTo(match, side, d) : visibleTo(match, side, d.x, d.z));
+/** Unit `by` hits drone `d`: a Kestrel's is down at once, a Condor's takes `n` of its hits (bomber.js). */
+export const hitDrone = (match, d, by, n = 1) => (d.kind === 'bomber' ? hitBomber(match, d, by, n) : downDrone(match, d, by));
+
 /** Drone `d` is shot down (by: the id of the Mantis or the Hare): it falls and is lost. */
 export function downDrone(match, d, by) {
   if (d.downed) return;
@@ -365,6 +374,7 @@ export function stepDrones(match, dead) {
   let keep = 0;
   for (const d of match.drones) {
     if (d.downed) continue;
+    if (d.kind === 'bomber') { match.drones[keep++] = d; continue; } // a Condor's: bomber.js flew it already
     d.prevX = d.x; d.prevY = d.y; d.prevZ = d.z; // where it was a step ago (the sandbox draws between the two)
     let alive = true;
     if (now >= phaseEnd(d) - EPS) {
@@ -424,9 +434,9 @@ function stepDroneGuns(match) {
     if (t.kind !== 'buggy' || t.hp <= 0 || match.time + EPS < (t.droneAt ?? 0) || t.burst || (t.exit && !t.exit.arrived)) continue;
     let best = null, bestD = Infinity;
     for (const d of match.drones) {
-      if (d.side === t.side || d.downed) continue;
+      if (d.side === t.side || !isTarget(d)) continue;
       const dist = Math.hypot(d.x - t.x, d.z - t.z);
-      if (dist <= reach && dist < bestD && visibleTo(match, t.side, d.x, d.z)) { best = d; bestD = dist; } // only a drone its side sees
+      if (dist <= reach && dist < bestD && seesDrone(match, t.side, d)) { best = d; bestD = dist; } // only a drone its side sees
     }
     if (!best) continue;
     turnTurret(t, Math.atan2(best.z - t.z, best.x - t.x), RULES.buggy.turretRate * 4);
@@ -435,7 +445,7 @@ function stepDroneGuns(match) {
     t.reload = Math.max(t.reload, RULES.buggy.droneReload + SIM_DT); // the gun is busy droneReload (the gun's own step takes one step off); a longer ground reload stays
     const y0 = ground(match, t.x, t.z) + BUGGY_MUZZLE;
     match.events.push({ type: 'droneShot', id: t.id, side: t.side, drone: best.id, x: t.x, y: y0, z: t.z, to: { x: best.x, y: best.y, z: best.z }, hit });
-    if (hit) downDrone(match, best, t.id);
+    if (hit) hitDrone(match, best, t.id);
   }
   let keep = 0;
   for (const d of match.drones) if (!d.downed) match.drones[keep++] = d;
@@ -449,11 +459,12 @@ function stepDroneGuns(match) {
 export function dronesShown(match, side, alpha, out, pool, visible) {
   out.length = 0;
   for (const d of match.drones ?? []) {
-    if (side === 0 || side === 1) { if (d.side !== side && !visible(match, side, d.x, d.z)) continue; }
+    if (side === 0 || side === 1) { if (d.side !== side && !(d.kind === 'bomber' ? shownTo(match, side, d) : visible(match, side, d.x, d.z))) continue; }
     const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0 };
     o.id = d.id; // a Gecko's beam finds its drone by it (#349)
     o.x = d.prevX + (d.x - d.prevX) * alpha; o.y = d.prevY + (d.y - d.prevY) * alpha; o.z = d.prevZ + (d.z - d.prevZ) * alpha;
     o.heading = d.heading; o.side = d.side; o.dive = diveOf(d, match.time);
+    o.kind = d.kind ?? 'uav'; o.aim = d.kind === 'bomber' && (side === d.side || (side !== 0 && side !== 1)) ? d.to : null; // a Condor's (issue #375): its own side's mark on the target
     out.push(o);
   }
   return out;
