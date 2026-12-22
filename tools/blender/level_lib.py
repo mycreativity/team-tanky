@@ -128,6 +128,7 @@ change; levels built before the change keep the old circles in props.json until 
     tuft_         0.3 m               no
     pebbles_      0.2 m               no
     rubble_       0.5 m               no
+    scrap_        2.2 m               no       a wreck (scrap_car, scrap_heap): a loose prop, tanks drive over it
     hut_          3.5 m               yes      the fisherman's hut (but see COLLIDERS)
     ruin_         3.2 m               yes      the signal tower ruin (COLLIDERS)
     bridge_       11 m (half length)  no       the old bridge: its deck is a raised strip of ground;
@@ -224,6 +225,7 @@ PROP_FAMILIES = {
     "tuft_": (0.3, False),
     "pebbles_": (0.2, False),
     "rubble_": (0.5, False),
+    "scrap_": (2.2, False),
     "hut_": (3.5, True),
     "ruin_": (3.2, True),
     "bridge_": (11.0, False),  # half its length: only the footprint keep_props_off and erode see

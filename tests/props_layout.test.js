@@ -219,7 +219,7 @@ test('midShareOf (#357): on a phone the houses, pines and big rocks leave their 
   assert.equal(screenDistanceFor('full', 1800) * MID_EARLY, Infinity);
 });
 
-test('props view (#357): the shader and the draw lists switch a kind at the same distance; the bushes, stones and blobs keep the screen distance', () => {
+test('props view (#357): the shader and the draw lists switch a kind at the same distance; the blobs go with the buildings, the bushes and stones keep the screen distance', () => {
   const src = fs.readFileSync(new URL('../src/render/props_view.js', import.meta.url), 'utf8');
   assert.match(src, /const midSwitch = \(share\) => Math\.min\(screenDistance \* share, lodDistance\)/);
   assert.match(src, /if \(role === 'nearS'\) return \[-Infinity, midSwitch\(share\), MID_BAND\]/); // the lists (refill)
@@ -227,7 +227,7 @@ test('props view (#357): the shader and the draw lists switch a kind at the same
   assert.match(src, /lodRange\(lod\.role, lod\.share\)/);
   assert.match(src, /role === 'nearS' \|\| role === 'mid' \? midSwitch\(m\.userData\.share\)/); // the uniform (applyLod)
   assert.match(src, /const smallSwitch = \(\) => Math\.min\(screenDistance, lodDistance\)/);
-  assert.match(src, /split: \(\) => screenDistance/);
+  assert.match(src, /split: \(\) => screenDistance \* MID_EARLY/);
 });
 
 test('sector size per geometry level: 128 m full (high unchanged), larger with screen', () => {
@@ -261,6 +261,9 @@ test('families and far models of the kit kinds', () => {
   assert.equal(propFamily('massif_small'), 'rock');
   assert.ok(hasFarModel('pine_tall_a') && hasFarModel('stone_b') && hasFarModel('rock_coast_a') && hasFarModel('cliff_top_a'));
   assert.ok(!hasFarModel('tuft_a') && !hasFarModel('rubble_b') && !hasFarModel('pebbles_a'));
+  // the wrecks of the old salvage game, now loose props (#357): rust takes the planks' light, and there is no far file
+  assert.equal(propFamily('scrap_car'), 'wood');
+  assert.ok(!hasFarModel('scrap_car'));
 });
 
 test('nextShadowWindow: redrawn only after a quarter of the window, a 20 % zoom or a change', () => {

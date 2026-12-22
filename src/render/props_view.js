@@ -81,7 +81,7 @@ import { CROWN_AT, fallAngle, fallSettled, restAngle } from './tree_fall.js';
 import { RULES } from '../sim/rules.js';
 import { radialProfile } from './camera_ground.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, isSmallFarKind, isSmallVanishKind, kitModelNames, LOD_BAND, LOD_DISTANCE, midShareOf, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, isSmallFarKind, isSmallVanishKind, kitModelNames, LOD_BAND, LOD_DISTANCE, MID_EARLY, midShareOf, PART_MASK_ALL, propFamily,
   SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
 export { kitModelNames }; // moved to props_layout.js (Node can read it); kept here for callers
@@ -143,7 +143,7 @@ const BLOBS = [
   ['shipwreck', { circle: 1.15, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
-const BLOB_GRID_FAR = 4; // ... beyond the screen distance with geometry:screen (createBlobs opts.split)
+const BLOB_GRID_FAR = 4; // ... beyond MID_EARLY of the screen distance with geometry:screen (createBlobs opts.split)
 // Only blobs up to this radius (m) get the coarse grid: the big ones under rock piles and cliffs
 // lie on steep ground, where 4 x 4 quads showed (a few pixels at the gorge's rocks, w350 crops).
 const BLOB_COARSE_MAX_RADIUS = 3.5;
@@ -856,8 +856,8 @@ function blobsFor(level, p, d) {
  * quads per side (default BLOB_GRID); `opts.fade` [start, end] metres from the camera, or
  * null for the haze's distance; `opts.split` () => metres: blobs further from the camera (up
  * to BLOB_COARSE_MAX_RADIUS) are drawn by a second mesh with BLOB_GRID_FAR quads per side
- * (geometry:screen: beyond the screen distance, where a blob has no more pixels on the phone
- * than on the laptop beyond 300 m, and the drape's quads are a few pixels), or null for one mesh.
+ * (geometry:screen: from where the buildings take their mid models, MID_EARLY of the screen
+ * distance; no pixel moved by more than a few grey levels there, #357), or null for one mesh.
  *
  * Culling (F1 of the memory plan): update(camera) draws only the blobs in the view frustum
  * (and within the fade end, when `opts.fade` gives one), refilled whenever the camera has moved
@@ -1230,9 +1230,9 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     }
   }
 
-  // geometry:screen: the blobs beyond the screen distance get the coarse grid (createBlobs).
+  // geometry:screen: the small blobs get the coarse grid from where the buildings take their mid models (createBlobs).
   let screenDistance = Infinity; // props_layout.js screenDistanceFor; main.js sets it
-  const blobs = createBlobs(level, props, opts.terrain, data, screen ? { split: () => screenDistance } : {});
+  const blobs = createBlobs(level, props, opts.terrain, data, screen ? { split: () => screenDistance * MID_EARLY } : {});
   for (const m of blobs.meshes) group.add(m);
   const rockFoam = modelFoam ? { mesh: null, hide() {} } : createRockFoam(props);
   if (rockFoam.mesh) group.add(rockFoam.mesh);
