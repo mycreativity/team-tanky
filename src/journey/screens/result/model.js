@@ -5,6 +5,7 @@
 import { UNIT_KINDS } from '../../../sim/kinds.js';
 import { unitName, structureName } from '../../../ui/names.js';
 import { rankInfo, RANKS } from '../../data/ranks.js';
+import { stopOfLook } from '../../data/road.js';
 import { STICKERS, CAMOS } from '../../data/looks.js';
 import { ROLES } from '../loadout/model.js';
 
@@ -123,10 +124,9 @@ export function stepsOf(r) {
     ...(deedLooks(w).length ? ['looks'] : []), 'done'];
 }
 
-/** The looks of the rewards that no new rank gave: a deed's (battles played, won, units destroyed), shown on their own J10d. */
+/** The looks of the rewards that no new rank gave, shown on their own J10d: a deed's (battles played, won, units destroyed), and those of the small stops of the rank road until J10e shows them (#453). */
 function deedLooks(w) {
-  const ranks = new Set(w?.ranks ?? []);
-  const of = (all, ids, what) => (ids ?? []).map((id) => lookOf(all, id)).filter((x) => x && !ranks.has(x.get.rank)).map((x) => ({ what, look: x }));
+  const of = (all, ids, what) => (ids ?? []).map((id) => lookOf(all, id)).filter((x) => x && !stopOfLook(what === 'sticker' ? 'stickers' : 'camos', x.id)?.rank).map((x) => ({ what, look: x }));
   return [...of(STICKERS, w?.stickers, 'sticker'), ...of(CAMOS, w?.camos, 'camo')];
 }
 const newUnits = (w) => (w?.units ?? []).filter((k) => typeof k === 'string');
@@ -143,7 +143,7 @@ export function rewardsView(r, catalog = null, { counting = false } = {}) {
   const rp = w.rp ?? { result: 0, score: 0 };
   const damage = short(w.damage ?? r.me?.damage ?? 0);
   const lines = [];
-  if (rp.result > 0) lines.push({ id: 'result', label: r.outcome === 'draw' ? 'Draw' : 'Victory', note: '', value: `+${grouped(rp.result)} RP` });
+  if (rp.result > 0) lines.push({ id: 'result', label: { draw: 'Draw', loss: 'Defeat' }[r.outcome] ?? 'Victory', note: '', value: `+${grouped(rp.result)} RP` });
   if (rp.result > 0 || rp.score > 0) lines.push({ id: 'score', label: 'Score', note: `${damage} damage`, value: `+${grouped(rp.score)} RP` });
   const nothing = !(rp.result > 0 || rp.score > 0 || w.parts > 0) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
   if (!nothing) lines.push({ id: 'parts', label: 'Parts', note: `${damage} damage`, value: `+${grouped(w.parts ?? 0)}` });
@@ -173,7 +173,7 @@ export function rankView(r, id, catalog = null) {
   const w = r.rewards ?? {};
   const now = rankInfo(id), was = rankInfo(Math.max(1, id - 1));
   const of = catalog?.ranks?.find((x) => x.id === id);
-  const mine = (x) => (of ? of[x.list]?.includes(x.look.id) : x.look.get.rank === id); // a deed's look is not this rank's: it has its own step
+  const mine = (x) => (of ? of[x.list]?.includes(x.look.id) : stopOfLook(x.list, x.look.id)?.id === now.stop); // a deed's look is not this rank's: it has its own step
   const stickers = (w.stickers ?? []).map((s) => lookOf(STICKERS, s)).filter((x) => x && mine({ list: 'stickers', look: x }));
   const camos = (w.camos ?? []).map((c) => lookOf(CAMOS, c)).filter((x) => x && mine({ list: 'camos', look: x }));
   const parts = [...stickers.map((s) => `the ${s.name} insignia`), ...camos.map((c) => `the ${c.name} camo`)];

@@ -4,8 +4,7 @@
 // (player.stickers, player.camos).
 
 import { STICKERS, CAMOS } from '../../data/looks.js';
-import { rankInfo } from '../../data/ranks.js';
-import { TABS, howWords, progressWords } from '../first_look/model.js';
+import { TABS, howWords, progressWords, roadStop } from '../first_look/model.js';
 import { isKind } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
 
@@ -16,25 +15,25 @@ const OWN = { sticker: 'stickers', camo: 'camos' };
 const plural = (n, one, many) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 const src = (look) => `assets/ui/journey/${look.file}`;
 
-/** Where an own look came from: 'Yours from the start', 'Earned at rank 4, Marine', 'Earned for winning 10 battles'. */
-export function earnedWords(look) {
+/** Where an own look came from: 'Yours from the start', 'Earned at the rank of Marine', 'Earned for winning 10 battles'. */
+export function earnedWords(look, stops) {
   const [what] = Object.keys(look.get);
   const n = look.get[what];
   return {
     start: 'Yours from the start',
-    rank: `Earned at rank ${n}, ${rankInfo(n).name}`,
+    road: what === 'road' && (roadStop(look, stops).rank ? `Earned at the rank of ${roadStop(look, stops).rank}` : `Earned at ${roadStop(look, stops).points} rank points`),
     battles: `Earned for playing ${plural(n, 'battle', 'battles')}`,
     won: `Earned for winning ${plural(n, 'battle', 'battles')}`,
     destroyed: `Earned for destroying ${plural(n, 'enemy unit', 'enemy units')}`,
   }[what];
 }
 
-/** How a locked look opens, in the header: 'Opens at rank 8, Spy', 'Win 10 battles · 6 of 10'. */
-export function lockedWords(look, player) {
+/** How a locked look opens, in the header: 'Opens at the rank of Spy', 'Win 10 battles · 6 of 10'. */
+export function lockedWords(look, player, stops) {
   const [what] = Object.keys(look.get);
-  if (what === 'rank') return `Opens at rank ${look.get.rank}, ${rankInfo(look.get.rank).name}`;
-  const progress = player ? progressWords(look, player) : null;
-  return progress ? `${howWords(look)} · ${progress}` : howWords(look);
+  if (what === 'road' && roadStop(look, stops).rank) return `Opens at the rank of ${roadStop(look, stops).rank}`;
+  const progress = player ? progressWords(look, player, stops) : null;
+  return progress ? `${howWords(look, stops)} · ${progress}` : howWords(look, stops);
 }
 
 /**
@@ -55,7 +54,7 @@ export function view(state, local = {}) {
   return {
     what, tabs: TABS,
     count: { have: list.filter((l) => owned.has(l.id)).length, total: list.length },
-    head: { name: shown.name, line: locked ? lockedWords(shown, player) : earnedWords(shown), locked },
+    head: { name: shown.name, line: locked ? lockedWords(shown, player, state.catalog?.stops) : earnedWords(shown, state.catalog?.stops), locked },
     preview: !!inspect,
     status: inspect ? `You keep wearing ${list.find((l) => l.id === chosen)?.name ?? 'your own'}.` : SAVED,
     look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null, ...(inspect && { [what]: inspect }) },
