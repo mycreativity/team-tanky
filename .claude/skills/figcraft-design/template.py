@@ -107,6 +107,14 @@ note(f, 'J99a · What the player sees, what a tap does, and what comes next.')
 shown = {'J99a': f}                           # code -> frame: the pictures to write, also of changed screens of others
 # ======================================================================================================================
 
+# A screen on top of another one is invisible in `info`: stop before the file is saved.
+boxes = {k['id']: (k['name'], get(k['id'])['absoluteBounds']) for k in kids(page)}
+for i in shown.values():
+    name, a = boxes[i]
+    for j, (other, b) in boxes.items():
+        if j != i and a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width'] and a['y'] < b['y'] + b['height'] and b['y'] < a['y'] + a['height']:
+            sys.exit(f'"{name}" lies on "{other}": move it; nothing was saved')
+
 tool('save_file', path=FILE)
 
 def jpeg(png, quality):
