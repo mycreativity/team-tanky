@@ -18,6 +18,10 @@ Nodes (NODES: name -> parent, pivot). How they move: src/render/radar_pose.js, w
       mast_1 .. mast_4        a telescope, each tube in the one before: 0 up, STEP down each when folded
         turn                  the turntable, about Z: the panel's direction
           panel               about Y at the pin: tilted back 15 degrees at work, 90 folded (face up in the tray, its long side along the hull)
+
+Every mesh is a draw call and one more for its shadow, however many Owls there are, so the medium and the far model carry their tubes in pairs and the
+far one its turntable on the last tube (CARRIED). All nodes stay; those without a mesh are empty. Up and folded they look the same: folded, a carried
+tube reaches 0.5 m lower, under the belly, where the hull hides it.
 """
 
 import math
@@ -52,6 +56,8 @@ NODES = {"hull": (None, (0.0, 0.0, 0.0))}
 for _k in range(1, 5):
     NODES["mast_%d" % _k] = ("mast_%d" % (_k - 1) if _k > 1 else "hull", (MAST_X, 0.0, TOP + _k * STEP))
 NODES["turn"], NODES["panel"] = ("mast_4", PIN), ("turn", PIN)
+
+CARRIED = {1: {}, 2: {"mast_1": "mast_2", "mast_3": "mast_4"}, 3: {"mast_1": "mast_2", "mast_3": "mast_4", "turn": "mast_4"}}  # lod: {node: whose mesh its shape is in}
 
 WHEELS = [(x, 0.48, 0.48) for x in (1.42, 0.0, -1.42)]  # x, height, radius
 ORANGE = hexc("#ab6238")  # the owner's choice, 23 December 2026: the same for both sides
@@ -99,7 +105,8 @@ def place(out, part, lod):
     """Add Sculta part `part` (hull, mast, turn, panel) at level `lod` to its node's geo in `out`; a mast's tone ends in its tube's number."""
     for mat, pos, tris in tanks.sculta_part("%s_%s%s" % (ID, part, suffix(lod)), os.path.join(PARTS, "lod%d" % lod)):
         p, _, tone = mat.partition("_")
-        geo = out["mast_" + tone[-1]] if part == "mast" else out[part]
+        node = "mast_" + tone[-1] if part == "mast" else part
+        geo = out[CARRIED[lod].get(node, node)]
         ids = [geo.vert(q, int(p[1:])) for q in pos]
         for a, b, c in tris:
             if (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]]).length > 1e-7:
@@ -315,12 +322,19 @@ def levels():
 _BUILT = {}
 
 
+def shapes(geos):
+    """The nodes that have a mesh."""
+    return {n: g for n, g in geos.items() if g.f}
+
+
 def build(lod):
     """{node: geo} at level `lod`: in the vehicle's frame, the mast up."""
     out = {n: Geo() for n in NODES}
     for part in ("hull", "mast", "turn", "panel"):
         place(out, part, lod)
     for node, g in out.items():
+        if not g.f:
+            continue
         cull(g, node)
         if lod > 1 and node.startswith("mast_"):  # from 80 m on no one looks into the 15 mm between two tubes
             paint_mask.keep_faces(g, [i for i, f in enumerate(g.f) if _outside(paint_mask._face_normal(g, i), (g.v[f[0]] + g.v[f[1]] + g.v[f[2]]) / 3.0)])
@@ -328,9 +342,10 @@ def build(lod):
     # occlusion per mover: the hull alone, so its recess is lit as it is with the mast up (folded, the panel covers it); each tube alone
     kit.finalize([out["hull"]], 0.0, 0.9)
     for k in range(1, 5):
-        kit.finalize([out["mast_%d" % k]], None, 0.4)
-    kit.finalize([out["turn"], out["panel"]], None, 0.4)
-    for g in out.values():
+        if out["mast_%d" % k].f:
+            kit.finalize([out["mast_%d" % k]], None, 0.4)
+    kit.finalize([out[n] for n in ("turn", "panel") if out[n].f], None, 0.4)
+    for g in shapes(out).values():
         tanks.unjitter(g, every=True)
     return out
 
@@ -368,9 +383,9 @@ def built(lod):
         jobs = {n: r for n, r in enumerate(paint_mask.level_regions(lod3=True), 1) if n in levels()}
         for n, region in jobs.items():
             b = _BUILT[n] = build(n)
-            for g in b.values():
+            for g in shapes(b).values():
                 unseen(g, n)
-            paint_mask.unwrap(list(b.values()), region, paint_mask.SIZE, pack=paint_mask.pack_skyline)
+            paint_mask.unwrap(list(shapes(b).values()), region, paint_mask.SIZE, pack=paint_mask.pack_skyline)
     return _BUILT[lod]
 
 
@@ -378,7 +393,7 @@ def bake(lods, path, size, kind=KIND):
     """One mask PNG of `size` px for the levels `lods`, each already unwrapped into its own region (atgm.py's bake)."""
     img, owner = [paint_mask.EMPTY] * (size * size), [None] * (size * size)
     for n in lods:
-        geos = list(built(n).values())
+        geos = list(shapes(built(n)).values())
         for geo in geos:
             dead = next((i for i in range(len(geo.f)) if paint_mask._dead(geo, i)), None)
             if dead is not None:
@@ -419,7 +434,11 @@ def objects(lod, colours=None, prefix=""):
     """{node: Blender object} of a level with the node tree, every node at 0: the mast up, the panel upright (what is exported)."""
     out = {}
     for node, g in built(lod).items():
-        out[node] = tanks.make_object_painted(prefix + node, g, Vector(NODES[node][1]), colours)
+        if g.f:
+            out[node] = tanks.make_object_painted(prefix + node, g, Vector(NODES[node][1]), colours)
+        else:
+            out[node] = bpy.data.objects.new(prefix + node, None)
+            bpy.context.scene.collection.objects.link(out[node])
     for node, o in out.items():
         parent, at = NODES[node]
         if parent:
@@ -430,7 +449,9 @@ def objects(lod, colours=None, prefix=""):
 
 
 def remove(objs):
-    tanks.remove_tank(list(objs.values()))
+    tanks.remove_tank([o for o in objs.values() if o.type == "MESH"])
+    for o in [o for o in bpy.data.objects if o.type == "EMPTY" and o.name.split("_", 1)[-1] in NODES or o.name in NODES]:
+        bpy.data.objects.remove(o)
 
 
 def glb(lod):
@@ -447,7 +468,7 @@ def verify(lods):
     for n in lods:
         info = kit.inspect_glb(glb(n))
         problems = []
-        if set(info["meshes"]) != set(NODES):
+        if set(info["meshes"]) != set(NODES) - set(CARRIED[n]):
             problems.append("meshes %s" % sorted(info["meshes"]))
         if info["tris"] > limit(n):
             problems.append("over the limit")

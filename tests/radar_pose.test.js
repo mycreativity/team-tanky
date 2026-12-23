@@ -141,10 +141,13 @@ for (const lod of matchLevels(UNITS, 'radar')) {
     });
     for (let k = 1; k <= 4; k++) { near(at[`mast_${k}`][0], MAST_X, 'mast x', 1e-4); near(at[`mast_${k}`][1], TOP + k * STEP, `mast_${k}`, 1e-4); }
     for (const n of ['turn', 'panel']) { near(at[n][0], MAST_X, `${n} x`, 1e-4); near(at[n][1], PIN_Z, `${n} y`, 1e-4); near(at[n][2], 0, `${n} z`, 1e-4); }
-    const local = Object.fromEntries(CHAIN.map((n) => [n, nodeTriangles(name, n).map((t) => t.p)])); // in the node's own frame
+    const CARRIED = [[], ['mast_1', 'mast_3'], ['mast_1', 'mast_3', 'turn']][lod - 1]; // empty nodes: their shape is on the next tube, to save draw calls
+    assert.deepEqual(CHAIN.filter((n) => by[n].mesh === undefined), CARRIED, 'the empty nodes');
+    const drawn = CHAIN.filter((n) => !CARRIED.includes(n));
+    const local = Object.fromEntries(drawn.map((n) => [n, nodeTriangles(name, n).map((t) => t.p)])); // in the node's own frame
     const posed = (sink, tilt, yaw) => {
       const [ct, st, cy, sy] = [Math.cos(tilt), Math.sin(tilt), Math.cos(-yaw), Math.sin(-yaw)];
-      return CHAIN.map((n) => {
+      return drawn.map((n) => {
         const low = n === 'hull' ? 0 : STEP * sink * (n.startsWith('mast_') ? Number(n[5]) : 4), o = at[n];
         return withBoxes(local[n].map((t) => t.map(([x, y, z]) => {
           if (n === 'panel') [x, y] = [x * ct - y * st, x * st + y * ct];
@@ -155,14 +158,14 @@ for (const lod of matchLevels(UNITS, 'radar')) {
     };
     const check = (sink, tilt, yaw, what) => {
       const g = posed(sink, tilt, yaw);
-      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) assert.ok(!hit(g[i], g[j]), `${what}: ${CHAIN[i]} and ${CHAIN[j]}`);
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) assert.ok(!hit(g[i], g[j]), `${what}: ${drawn[i]} and ${drawn[j]}`);
       return g;
     };
     for (let i = 0; i <= 50; i++) for (const yaw of [90, -90]) { const p = mastPose((TURNED * i) / 50); check(p.sink, p.tilt, yaw * DEG, `unfold ${((TURNED * i) / 50).toFixed(3)}, yaw ${yaw}`); }
     for (let yaw = 0; yaw < 360; yaw += 15) check(0, TILT_UP, yaw * DEG, `up, yaw ${yaw}`);
     const across = posed(1, TILT_FOLDED, 0);
-    assert.ok(hit(across[0], across[6]), 'the check sees a hit: folded across the hull the panel goes through it');
-    const folded = check(1, TILT_FOLDED, 90 * DEG, 'folded'), hull = folded[0].box, panel = folded[6].box;
+    assert.ok(hit(across[0], across.at(-1)), 'the check sees a hit: folded across the hull the panel goes through it');
+    const folded = check(1, TILT_FOLDED, 90 * DEG, 'folded'), hull = folded[0].box, panel = folded.at(-1).box;
     assert.ok(panel[0][0] >= hull[0][0] && panel[0][1] <= hull[0][1] && panel[2][0] >= hull[2][0] && panel[2][1] <= hull[2][1], 'folded, the panel lies within the hull\'s outline');
     near(Math.max(...folded.map((g) => g.box[1][1])), 1.78, 'folded height', 0.03);
   });
