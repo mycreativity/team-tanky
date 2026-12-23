@@ -1,5 +1,5 @@
 // The table "Speed" of the Dashboard (#384): the latest battles from GET /admin/api/speeds, one row per player and battle.
-// Every text in it comes from a player's page: each cell is escaped.
+// Under it the latest visits to the hangar (#445). Every text in them comes from a player's page: each cell is escaped.
 import { UNDER_FPS } from '../perf/battle_speed.js';
 
 export const SPEED_CSS = `
@@ -52,6 +52,28 @@ function row(r) {
     ${cell(`${size(d.drawW, d.drawH)} (${d.ratioEnd ?? '?'}x)`, `ratio ${d.ratioStart} at the start, lowest ${d.ratioLow}`)}
     ${cell(`${d.preset ?? '?'} (${d.chosen ?? '?'})`, `${Object.entries(d.layers ?? {}).map(([k, v]) => `${k}:${v}`).join(' ')}; ${d.hz ?? '?'} Hz, 1 of ${d.divisor ?? '?'}${d.reduced ? '; reduced motion' : ''}`)}
     ${rate(s, times)}${figure(s.lowFps, false, slow)}${figure(s.under30)}${rate(r.boom, r.boom?.p50 === undefined ? '' : `frame time p50 ${r.boom.p50}, p95 ${r.boom.p95} ms${ofIt(r.boom)}; lowest second ${r.boom.lowFps ?? '-'} fps`)}</tr>`;
+}
+
+const STRETCHES = [['open', 'the first seconds'], ['arrive', 'a unit arriving, or the door'], ['turn', 'turned by hand'], ['rest', 'the rest']];
+const frameTimes = (s) => (s?.p50 === undefined ? '' : `frame time p50 ${s.p50}, p95 ${s.p95}, p99 ${s.p99} ms${ofIt(s)}; lowest second ${s.lowFps ?? '-'} fps, ${s.under30} seconds under 30; ${s.stalls} stalls, longest ${s.stallMax} ms; ${s.secs} s drawn`);
+
+function hangarRow(r) {
+  const s = r.speed ?? {}, d = r.display ?? {}, dev = r.device ?? {};
+  const slow = (r.slow ?? []).map((x) => `${x.fps} fps at ${x.t} s: ${x.stretch}, screen ${x.screen}, ${x.kind ?? 'no unit'}, ${x.parked} parked${ofIt(x)}`).join('\n');
+  return `<tr>${cell(String(r.time ?? '').slice(5, 16).replace('T', ' '), `version ${r.v ?? '?'}`)}
+    ${cell(deviceName(dev), [dev.gpu, dev.cores && `${dev.cores} cores`, dev.memory && `${dev.memory} GB`].filter(Boolean).join(', '), 'wrap')}
+    ${cell(`${size(dev.screenW, dev.screenH)} at ${dev.dpr ?? '?'}x`, `window ${size(dev.winW, dev.winH)}, safe edges ${dev.safe?.join(' ') ?? '-'}`)}
+    ${cell(`${size(d.drawW, d.drawH)} (${d.ratio ?? '?'}x)`, d.ratioStart === undefined ? '' : `ratio ${d.ratioStart} at the start of the visit`)}
+    ${cell(`${d.preset ?? '?'} (${d.chosen ?? '?'})`, `${Object.entries(d.layers ?? {}).map(([k, v]) => `${k}:${v}`).join(' ')}${d.reduced ? '; reduced motion' : ''}`)}
+    ${rate(r.speed, frameTimes(s))}${figure(s.lowFps, false, slow)}${figure(s.under30)}${STRETCHES.map(([k]) => rate(r[k], frameTimes(r[k]))).join('')}${figure(r.openMs === undefined ? undefined : Math.round(r.openMs / 100) / 10)}</tr>`;
+}
+
+/** The HTML of the hangar's rows from /admin/api/speeds. */
+export function renderHangarSpeeds(rows) {
+  if (!rows.length) return '<p class="dash-msg">No visit to the hangar measured yet.</p>';
+  return `<div class="speeds"><table><thead><tr><th>Time (UTC)</th><th>Device</th><th>Screen</th><th>Drawn</th><th>Setting</th>
+    <th class="num">Mean fps</th><th class="num">Lowest second</th><th class="num">Seconds under 30</th>${STRETCHES.map(([, label]) => `<th class="num">fps, ${label}</th>`).join('')}<th class="num">Opened after s</th></tr></thead>
+    <tbody>${rows.map(hangarRow).join('')}</tbody></table></div>`;
 }
 
 /** The HTML of the rows from /admin/api/speeds. */

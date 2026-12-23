@@ -36,6 +36,7 @@ python3 art/brand-v2/<name>_<issue>.py                # the real file, all pictu
 - **Find layers by name, never by id.** Two branches give the same id to different layers.
 - **A second run changes nothing more.** New frames: list them in `OWN`, they are removed first. A change inside an existing screen: set a value instead of adding to it, or remove your own layer by its name first.
 - **Touch only what the issue is about.** Something that is on many screens (top bar, tile, button) you change in its master on the Components page.
+- **No screen on top of another.** The template stops when one of `shown` overlaps; keep that check in your script.
 - **Write the picture of every screen that looks different now,** also other people's: put them in `shown`.
 
 Examples to read: new screens `condor_375.py`, masters `battle_410.py`, one part on many screens `plates_436.py`, another background `halls_400.py`.
@@ -56,7 +57,7 @@ Do this when `main` has another version of the design, also when git reports no 
 ```
 git merge origin/main                                 # conflict on the .figcraft, often on prototype.html and screens/
 git checkout --theirs -- <each conflicted file under art/brand-v2/figcraft and art/brand-v2/screens>
-python3 art/brand-v2/<name>_<issue>.py                # your change again, on main's file
+python3 art/brand-v2/<name>_<issue>.py                # your change again, on main's file; run it twice, the number of layers stays the same
 python3 art/brand-v2/shrink_figcraft.py               # the PNGs your change brought, smaller
 $F info $D | grep -E 'nodes,|FRAME'                   # main's new screens and yours are both there
 git add art/brand-v2 && git commit
