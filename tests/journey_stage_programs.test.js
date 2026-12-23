@@ -63,20 +63,23 @@ test('rehearse: whichever has its programs first is drawn first, nothing before 
   assert.equal(r.target, null);
 });
 
-test('rehearse: one drawing a turn, when the graphics card is through with the one before; it stops when it is told to, and with a lost context', async () => {
-  const r = fakeRenderer(), drawn = [], gl = { SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3, busy: true, lost: false, fences: 0, fenceSync() { gl.fences++; return {}; }, deleteSync() { gl.fences--; }, flush() {}, isContextLost: () => gl.lost, getSyncParameter: () => (gl.busy ? 0 : 3) };
+test('rehearse: the graphics card is three steps behind at most; it stops when it is told to; a lost context has nothing to wait for', async () => {
+  const r = fakeRenderer(), drawn = [], gl = { SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3, done: 0, lost: false, fences: [], fenceSync() { gl.fences.push(gl.fences.length); return gl.lost ? null : gl.fences.at(-1); }, deleteSync(f) { delete gl.fences[f]; }, flush() {}, isContextLost: () => gl.lost, getSyncParameter: (f) => (f < gl.done ? 3 : 0) };
   r.getContext = () => gl;
-  const step = (name) => ({ programs: [], draw: () => drawn.push(name) });
-  const done = rehearse(r, ['a', 'b', 'c', 'd'].map(step), () => drawn.length < 3);
+  const step = (name) => ({ programs: [], draw: () => drawn.push(name) }), names = [...'abcdefgh'];
+  const done = rehearse(r, names.map(step), () => drawn.length < 7);
   await turns(3);
-  assert.deepEqual(drawn, ['a'], 'the card is still at it');
-  gl.busy = false;
+  assert.deepEqual(drawn, [...'abcd'], 'the card has done none of them');
+  gl.done = 2;
+  await turns(3);
+  assert.deepEqual(drawn, [...'abcdef']);
+  gl.done = 99;
   await done;
-  assert.deepEqual(drawn, ['a', 'b', 'c'], 'told to stop after three');
-  assert.equal(gl.fences, 0);
-  gl.busy = gl.lost = true;
-  await rehearse(r, [step('e'), step('f')]);
-  assert.deepEqual(drawn.slice(-2), ['e', 'f'], 'nothing to wait for');
+  assert.deepEqual(drawn, [...'abcdefg'], 'told to stop after seven');
+  assert.equal(Object.keys(gl.fences).length, 0, 'no fence stays');
+  drawn.length = 0; gl.lost = true; gl.done = 0;
+  await rehearse(r, names.map(step));
+  assert.deepEqual(drawn, names);
 });
 
 test('only: one thing with what it is part of and the lights; then all is as it was', () => {

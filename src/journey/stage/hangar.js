@@ -200,6 +200,13 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // ---- drawing
   let raf = 0, dirtyShadow = true, parkedDirty = true;
   function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
+  function smoothTarget(w, hgt) {
+    const t = new THREE.WebGLRenderTarget(w, hgt, { samples: 4, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    t.texture.colorSpace = THREE.SRGBColorSpace;
+    t.texture.internalFormat = 'RGBA8';
+    t.isXRRenderTarget = true; // as render/effects.js: compiled as for the canvas, the bytes are the canvas's
+    return t;
+  }
   function resize() {
     width = Math.max(1, root.clientWidth || innerWidth);
     height = Math.max(1, root.clientHeight || innerHeight);
@@ -209,10 +216,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const w = Math.round(width * ratio), hgt = Math.round(height * ratio);
     if (!target || target.width !== w || target.height !== hgt) {
       target?.dispose();
-      target = new THREE.WebGLRenderTarget(w, hgt, { samples: 4, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-      target.texture.colorSpace = THREE.SRGBColorSpace;
-      target.texture.internalFormat = 'RGBA8';
-      target.isXRRenderTarget = true; // as render/effects.js: compiled as for the canvas, the bytes are the canvas's
+      target = smoothTarget(w, hgt);
     }
     aim({ now: true, stay: true }); // a turned phone keeps the player's view
     parkedFade.value = PARKED_IN.has(frameName) ? 1 : 0; parkedAt = -1;
@@ -835,14 +839,14 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   let isOpen = false, lookSet = null, parkedSet = null, standsNow = null;
   const anyUnit = standInUnit({ look, light, glow }); // kept: with it the units' programs stay, whatever unit goes
   const anyShade = new THREE.Mesh(anyUnit.geometry, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: anyUnit.material.side })); // a unit as WebGLShadowMap draws it
-  const shadeTarget = new THREE.WebGLRenderTarget(1, 1); // as the lights' shadow maps are
+  const small = smoothTarget(1, 1), smallShade = new THREE.WebGLRenderTarget(1, 1); // of the same kind as what the scene and the lights' shadow maps are drawn into: only that counts
   const inScene = (root, into = target) => ({ root, camera, target: into, lights: scene });
   const onCanvas = { root: copyScene, camera: copyCamera };
-  askPrograms(renderer, [inScene(anyUnit), inScene(anyShade, shadeTarget), ...[hall.standIns, scene].map((o) => inScene(o)), ...tableShadow.jobs(), onCanvas]);
+  askPrograms(renderer, [inScene(anyUnit), inScene(anyShade, smallShade), inScene(hall.standIns), inScene(scene), ...tableShadow.jobs(), onCanvas]);
   /** Steps for rehearse(): a unit's stand-in and its shadows, each part of the hall (the shaft under the lift and the view through the door too), the flag and the units that stand there. */
   function firstDrawings() {
     const shade = () => { const drop = tableShadow.add(anyUnit, anyUnit.geometry, TABLE_HALL, { x: TABLE.x, z: TABLE.z, r: 14 }); try { tableShadow.draw(renderer); } finally { drop(); } };
-    const alone = (thing, into) => ({
+    const alone = (thing, into = small) => ({
       programs: askPrograms(renderer, [inScene(thing, into)]),
       draw() {
         const guest = thing === anyUnit || thing === anyShade;
@@ -854,7 +858,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     });
     setCamera(cam);
     return [
-      alone(anyUnit), alone(anyShade, shadeTarget),
+      alone(anyUnit), alone(anyShade, smallShade),
       ...[...Object.values(hall.parts), flag.group, current?.unit.group, ...parkedUnits.map((u) => u.group)].filter(Boolean).map((thing) => alone(thing)),
       { programs: askPrograms(renderer, tableShadow.jobs()), draw: shade },
       { programs: askPrograms(renderer, [onCanvas]), draw: toCanvas },
@@ -865,7 +869,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
     await standsNow;
     if (!suspended) await rehearse(renderer, firstDrawings(), () => !suspended);
-  })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; shadeTarget.dispose(); wake(); });
+  })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose(); wake(); });
   opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
 
   const stage = {

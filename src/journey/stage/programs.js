@@ -12,7 +12,10 @@
 
 const TURN = 4; // ms between two looks
 const PATIENCE = 8000; // ms, at the most: then whoever draws waits, as without all this
+const BEHIND = 3; // steps the graphics card may be behind: its answer comes 4 ms late, and a page that is not held up by it (Chrome) should not give it all of them at once
 const turn = () => new Promise((done) => setTimeout(done, TURN));
+/** The page's turn, without that wait. */
+const blink = () => new Promise((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); done(); }; port2.postMessage(0); });
 
 /**
  * Asks for the programs of every object under each `root`, as it is drawn into `target` (null: the canvas) under the lights of `lights`
@@ -33,14 +36,18 @@ export function askPrograms(renderer, jobs) {
 
 /** Every step's `draw` once, each in a turn of its own and as soon as its `programs` are there, until none is left or `going()` says no. */
 export async function rehearse(renderer, steps, going = () => true) {
-  const left = [...steps], until = performance.now() + PATIENCE;
-  while (left.length && going() && performance.now() < until) {
+  const gl = renderer.getContext?.(), left = [...steps], until = performance.now() + PATIENCE, behind = []; // a fence after each step
+  const on = () => going() && performance.now() < until;
+  while (left.length && on()) {
     const next = left.findIndex((s) => s.programs.every((p) => p.isReady()));
     if (next < 0) { await turn(); continue; }
     const was = renderer.getRenderTarget();
     try { left.splice(next, 1)[0].draw(); } finally { renderer.setRenderTarget(was); } // a program is made for what is drawn into: a target that stayed would ask for all of them again
-    await finished(renderer);
+    if (gl?.fenceSync) { behind.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush(); } // WebKit answers when the graphics process has done the step: that is the wait
+    await blink();
+    while (behind.length > BEHIND && on()) if (gl.isContextLost() || gl.getSyncParameter(behind[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(behind.shift()); else await turn();
   }
+  for (const fence of behind) gl.deleteSync(fence);
 }
 
 /** Shows `thing` alone: all of it, also what is hidden or out of sight, with what it is part of and the lights of `scene`. Returns what puts everything back. */
@@ -52,15 +59,4 @@ export function only(scene, thing) {
   }
   thing.traverse((o) => { set(o, 'visible', true); set(o, 'frustumCulled', false); });
   return () => { for (const [o, key, value] of was) o[key] = value; };
-}
-
-/** Resolves when the graphics card has done everything it was asked so far. A lost context has nothing to do. */
-async function finished(renderer) {
-  const gl = renderer.getContext?.();
-  if (!gl?.fenceSync || gl.isContextLost()) return;
-  const until = performance.now() + PATIENCE, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); // WebKit answers when the graphics process is through: that is the wait
-  if (!fence) return;
-  gl.flush();
-  do await turn(); while (!gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until);
-  gl.deleteSync(fence);
 }
