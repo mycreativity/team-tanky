@@ -8,7 +8,7 @@ export async function setup() {
   const { unitAt, placeNear } = await import('/src/sim/air_trial.js');
   const { extensionSpot, addStructure, footprint, structureMaxHp, hqOf } = await import('/src/sim/structures.js');
   const { updatePower } = await import('/src/sim/power.js'), { mulberry32 } = await import('/src/sim/rng.js');
-  const m = globalThis.tanky.sandbox.match, hq = hqOf(m, 1), built = [];
+  const m = globalThis.wolfram.sandbox.match, hq = hqOf(m, 1), built = [];
   m.rng = mulberry32(355);
   m.tanks.length = 0;
   const query = new URLSearchParams(location.search), away = { extWheeled: [8, 22, 1], extTracked: [-22, 4, 2] }; // side 1's HQ looks along +z (dir 1)
@@ -34,6 +34,6 @@ export async function setup() {
 
 export async function go() {
   const { damageStructure, hqOf } = await import('/src/sim/structures.js');
-  const m = globalThis.tanky.sandbox.match;
+  const m = globalThis.wolfram.sandbox.match;
   damageStructure(m, hqOf(m, 1), 1e9, null);
 }

@@ -1,4 +1,4 @@
-// The Team Tanky server: one Node process that serves the game's files (server/static.js)
+// The Wolfram Valley server: one Node process that serves the game's files (server/static.js)
 // and runs the online match (server/lobby.js) for two players over a WebSocket at /ws, on
 // one HTTP port: PORT, default 80 (the container port Coolify maps to host port 3005).
 //
@@ -67,6 +67,7 @@ import { createPlayers } from './journey/players.js';
 import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
+import { createAdminApi } from './admin_api.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
 import { createTally } from './tally.js';
 import { handleSpeedsRequest, pruneSpeeds } from './speed_log.js';
@@ -258,7 +259,8 @@ export async function startServer({
   };
 
   const send = createSend(log);
-  const gameLog = createGameLog(db, log, { release: releaseOf(root) });
+  const release = releaseOf(root);
+  const gameLog = createGameLog(db, log, { release });
   const tally = createTally(db, { log }); // #460
   const lobby = createLobby({
     createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog, random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
@@ -288,8 +290,10 @@ export async function startServer({
   const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v, req) => { published('progress')(v, req); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log, opened: () => tally.count('link.opened') }); // the page behind a link (#412)
+  const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null }) }); // #461
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
+    if (adminApi(req, res)) return;
     if (handleGamesRequest(req, res, { db, token: store ? token : null })) return;
     if (handleSpeedsRequest(req, res, { db, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
@@ -359,7 +363,7 @@ export async function startServer({
   });
   server.on('error', (err) => log(`http server error: ${err.message}`));
   const actual = server.address().port;
-  log(`team-tanky listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
+  log(`wolfram-valley listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
 
   return {
     port: actual,

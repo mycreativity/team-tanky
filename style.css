@@ -1,4 +1,4 @@
-/* Team Tanky: one full-screen canvas with a few fixed layers on top, styled as one kit.
+/* Wolfram Valley: one full-screen canvas with a few fixed layers on top, styled as one kit.
    The brand is wiki Art-Brand, direction B "Forged" (issue #105): gunmetal plates with chamfered corners, tall condensed
    capitals, hazard yellow as the only loud colour. ?kit shows
    every component of this file in every state (src/ui/kit.js). */
@@ -1258,7 +1258,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 
 /* The match HUD is display: flex; online it is hidden outside a seated player's match. */
 #match-hud[hidden] { display: none; }
-.wordmark-accent { color: var(--accent); } /* the loading screen's "Tanky" (index.html) */
+.wordmark-accent { color: var(--accent); } /* the loading screen's "Valley" (index.html) */
 /* The arena choice under [Fight again] on the end screen (src/ui/play_overlay.js syncEndChoice): a label and thumb-sized pills,
    the chosen one filled and circled with a marker. Only with two levels or more. */
 #match-end .level-choice {

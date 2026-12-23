@@ -7,7 +7,7 @@
 // ?from=   north: from the other side, with the sun behind the camera (default south, looking into the sun)
 // In a checkout from before the Condor's effects `do=blast` and `do=four` show nothing but the craters and the units that go.
 const ask = new URLSearchParams(location.search), what = ask.get('do') ?? 'blast', north = ask.get('from') === 'north', back = north ? -1 : 1, side = north ? 1 : 0;
-const x = north ? 105 : 104, z = north ? 97 : 168, m = globalThis.tanky.sandbox.match, { rig, sandbox } = globalThis.tanky;
+const x = north ? 105 : 104, z = north ? 97 : 168, m = globalThis.wolfram.sandbox.match, { rig, sandbox } = globalThis.wolfram;
 export const view = [x, z, 130];
 let S = null, truck = null;
 

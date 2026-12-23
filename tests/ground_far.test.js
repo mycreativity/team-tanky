@@ -64,7 +64,7 @@ for (const name of baked) for (const [side, stem] of bakesOf(name)) {
 
 test('the freshness check notices a changed paint mask', async () => {
   const { groundFarInputs } = await import('../tools/textures/ground_far_inputs.mjs');
-  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? '/tmp'), 'tanky-far-'));
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? '/tmp'), 'wolfram-far-'));
   try {
     const copy = (rel) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.copyFileSync(path.join(ROOT, rel), path.join(tmp, rel)); };
     for (const f of ['level.json', 'height.u16', 'ground_a.png', 'ground_b.png', 'path_dir.png', 'decals.json']) copy(`levels/island_03/${f}`);

@@ -1,4 +1,4 @@
-package nl.mycreativity.teamtanky;
+package nl.mycreativity.wolframvalley;
 
 import android.content.Intent;
 import android.os.Bundle;

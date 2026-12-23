@@ -6,7 +6,7 @@
 // Per count (half per side, two light to one heavy) two scenarios in the real sim (createMatch,
 // stepMatch), no bot:
 //   fight  the sides in blocks on the open ground west and east of the centre (FIGHT), every tank
-//          ordered onto the nearest enemy (as tanky.sandbox.fight);
+//          ordered onto the nearest enemy (as wolfram.sandbox.fight);
 //   march  the sides in blocks in front of their bases, each ordered to the other base: route
 //          search, steering through each other and a running fight on the way.
 // Prints per scenario: ms per stepMatch (mean, p95, max) and the share of the 33.3 ms of one

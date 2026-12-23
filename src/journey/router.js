@@ -10,7 +10,7 @@
 //   router.home()                   the hangar, with nothing on top
 //   router.current, router.stack, router.onChange(fn)
 //
-// Every screen above the first, and every dialog, is one entry of the browser's history ({tanky: depth}), made inside the tap
+// Every screen above the first, and every dialog, is one entry of the browser's history ({ wolfram: depth}), made inside the tap
 // that opens it: Chrome passes over entries that no tap made. So the back button on the screen, the browser's and Android's
 // (MainActivity.java: webView.goBack()) all arrive at the same place, `popstate`. `history` is platform/page_history.js, which takes the
 // steps we ask for one at a time (Safari loses one of two).
@@ -94,7 +94,7 @@ export function createRouter({ history, load, view, context = {}, homeRoute = 'h
 
   function push(entry) {
     stack.push(entry);
-    history.pushState({ tanky: depth() }, '');
+    history.pushState({ wolfram: depth() }, '');
     entry.opened = build(entry).then((ok) => {
       if (entry.gone) return false;
       if (!ok) { closeEntry(entry, null); return false; }
@@ -124,16 +124,16 @@ export function createRouter({ history, load, view, context = {}, homeRoute = 'h
    * back, so we go to the first one; what is ahead of it goes with the next pushState. A history that does not move is numbered anew.
    */
   function rewind() {
-    const left = Number.isInteger(history.state?.tanky) ? history.state.tanky : 0;
-    if (left <= 0) history.replaceState({ tanky: 0 }, ''); else history.go(-left);
+    const left = Number.isInteger(history.state?.wolfram) ? history.state.wolfram : 0;
+    if (left <= 0) history.replaceState({ wolfram: 0 }, ''); else history.go(-left);
   }
 
   history.onPop((state, { last = true, stuck = false } = {}) => {
     if (!last) return; // more steps of our own follow: the last one says where we are
-    const to = Number.isInteger(state?.tanky) ? state.tanky : 0;
+    const to = Number.isInteger(state?.wolfram) ? state.wolfram : 0;
     const force = forced;
     tapped = forced = false;
-    if (stuck) { history.replaceState({ ...state, tanky: depth() }, ''); return; } // the history does not move: this entry gets the number we count with
+    if (stuck) { history.replaceState({ ...state, wolfram: depth() }, ''); return; } // the history does not move: this entry gets the number we count with
     if (to === depth()) return;
     if (to > depth()) { history.go(depth() - to); return; } // the browser's forward button: there is nothing there any more
     const e = top();

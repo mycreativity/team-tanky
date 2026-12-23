@@ -97,7 +97,7 @@ const welcome = (state, o = {}) => ({ type: 'welcome', token: 'tok_abcdefgh12', 
 
 test('backoff is 0.5 s doubling to 5 s; the socket URL follows the page', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(backoffDelay), [0.5, 1, 2, 4, 5, 5, 5]);
-  assert.equal(socketUrl({ protocol: 'https:', host: 'team-tanky.example' }), 'wss://team-tanky.example/ws');
+  assert.equal(socketUrl({ protocol: 'https:', host: 'wolfram-valley.example' }), 'wss://wolfram-valley.example/ws');
   assert.equal(socketUrl({ protocol: 'http:', host: 'localhost:8123' }), 'ws://localhost:8123/ws');
 });
 
