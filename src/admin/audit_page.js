@@ -63,7 +63,7 @@ export async function auditPage({ draw, route, read, call, set, wrap, toast }) {
   if (!draw(head, `${tabs(TABS.map(([t, name]) => [hrefOf('audit', { days: days === '30' ? '' : days, tab: t }), name, t === tab]), 'Kind of change')}
     <div class="grid split2${id ? ' picked' : ''}"><div class="s7 stackcol"><section class="card lined">${d.lines.length ? `<ul class="audit">${d.lines.map(row).join('')}</ul>${page || d.more ? `<div class="pager">${page ? `<a class="btn" href="${esc(set({ page: page - 1 || '', id: '' }))}">Newer</a>` : ''}${d.more ? `<a class="btn" href="${esc(set({ page: page + 1, id: '' }))}">Older</a>` : ''}</div>` : ''}` : nothing('Nothing was changed in this period', 'Choose a longer period.')}</section></div>
       <div class="s5 stackcol"><section class="card">${one?.ok ? detail(one.data, set) : nothing(chosen ? 'This line could not be read' : 'Choose a line', '')}</section></div></div>
-    <p class="soft locked">${icon('lock', 18)}Lines cannot be changed or removed. They stay as long as the game exists.</p>`)) return;
+    <p class="soft locked">${icon('lock', 18)}Lines cannot be changed or removed. They stay as long as the game exists; only the name of a deleted player is taken out.</p>`)) return;
   wrap.querySelector('#down').onclick = async () => {
     const r = await call(`/admin/api/changes/all?${search}&all`);
     if (!r.ok) { toast('The change log could not be read'); return; }
