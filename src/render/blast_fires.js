@@ -5,6 +5,7 @@
 //   const fires = createFires(pool, (f) => …);              // f, one of `list`: it went out; what smokes there from then on is the caller's
 //   fires.light(x, y, z, size, { spot: true, wait: 1.2 });  // `spot`: not a ruin; `wait`: seconds until its flames show
 //   fires.step(dt);                                         // every frame
+//   fires.keep = true;                                      // behind the result (#454): what burns does not burn down; false: it does, as always
 //
 // A spot that burns has about ten pictures on screen all the time. So that a long fight does not fill the pool with them, at most FIRE_MAX spots burn at once: when
 // the flames of one more show, the one that has burnt longest goes out, for good and at once. What it had on screen fades by itself, its flames in less than a
@@ -12,6 +13,8 @@
 
 import { FIRE_MAX, flameStrength } from './combat_fx.js';
 import { BURN, SPOT, burnFilm } from './blast_film.js';
+
+export const KEEP_AT = 6; // seconds: a fire that is kept stays as strong as it is then
 
 const RUIN_PUFFS = [BURN.flame, BURN.smoke], SPOT_PUFFS = [SPOT.flame, SPOT.smoke];
 
@@ -25,12 +28,12 @@ export function createFires(pool, gone, rand = Math.random) {
     return n > FIRE_MAX ? oldest : -1;
   }
   return {
-    list,
+    list, keep: false,
     /** Sets fire to the ruin or the ground at (x, y, z); a fire of size 1 is a unit's. */
     light(x, y, z, size, { spot = false, wait = 0 } = {}) { list.push({ x, y, z, size, spot, age: 0 - wait, owed: [1, 0.5] }); },
     step(dt) {
       if (!(dt > 0)) return;
-      for (let k = 0; k < list.length; k++) list[k].age += dt;
+      for (let k = 0; k < list.length; k++) list[k].age = this.keep ? Math.max(list[k].age, Math.min(KEEP_AT, list[k].age + dt)) : list[k].age + dt;
       for (let k = tooMany(); k >= 0; k = tooMany()) putOut(k);
       for (let k = list.length - 1; k >= 0; k--) {
         const f = list[k], puffs = f.spot ? SPOT_PUFFS : RUIN_PUFFS, strength = flameStrength(f.age);

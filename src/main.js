@@ -198,6 +198,7 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
+import { BUSY, EMBERS, DRIFT, driftAt, emberSpots, frameWait, worstPlace } from './render/result_view.js';
 import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE, bombShake } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
@@ -557,6 +558,7 @@ async function main() {
     battleLog.update(events, logCtx, size);
   }
   function soundFrame(time) {
+    if (ended && !ended.burning) return; // the last fire behind the result is out: silence
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth; soundFocus.yaw = rig.yaw;
     const units = play?.engineUnits;
     soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units, play?.inSight);
@@ -717,14 +719,43 @@ async function main() {
     glideTo(at.x, at.z, glideWidth(rig.viewWidth, reach), quiet ? 0 : glideSeconds(beats.at(-1).t));
     fallen = { x, z, reach }; bound = null;
   }
-  /** The card of the result lies from `from` to `to` over the screen (shares of its width): the ruin burns on beside it. Only while the view is still where climax() took it. */
+  // The result stands over the battlefield until the player goes on (render/result_view.js, #454): the view goes to what was destroyed, beside the card, moves on
+  // very slowly, and less and less is drawn. The view is not the player's any more: the card covers it.
+  let ended = null; // {t0 (s), x, z, reach, width, share, moved: how far the slow movement is, burning}
+  /** The result's card lies from `from` to `to` over the screen (shares of its width): said when it comes, and again when the screen has turned. */
   function beside(from, to) {
-    if (!fallen || pointersDown.size) return;
-    const width = glideWidth(rig.viewWidth, fallen.reach), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width, fallen.reach);
-    glideTo(at.x, at.z, width, calm() ? 0 : GLIDE.seconds);
+    const first = !ended, share = besideCard(from, to);
+    if (first) {
+      const marks = play.marks, ruins = marks.structures.filter((s) => s.ruin);
+      const hq = fallen ?? ruins.filter((s) => s.kind === 'hq').map((s) => ({ x: s.x, z: s.z, reach: 0 })).sort((a, b) => Math.hypot(a.x - rig.focus.x, a.z - rig.focus.z) - Math.hypot(b.x - rig.focus.x, b.z - rig.focus.z))[0];
+      const worst = hq ? null : worstPlace({ ruins, scorch: marks.scorch, craters: marks.craters }, rig.focus);
+      const at = hq ?? { ...(worst ?? { x: rig.focus.x, z: rig.focus.z }), reach: 1 }; // reach 1: in the middle of the height, there is no tall fire to leave room for
+      ended = { t0: performance.now() / 1000, x: at.x, z: at.z, reach: at.reach, width: glideWidth(rig.viewWidth, hq ? at.reach : 0), share, moved: 0, burning: true };
+      play.combat.embers(true, worst ? emberSpots({ ruins, scorch: marks.scorch }, worst) : []);
+      document.documentElement.dataset.battle = 'over'; // journey.css: the battle's own interface goes
+    }
+    ended.share = share;
+    bound = null;
+    const { x, z, width } = resultView();
+    glideTo(x, z, width, calm() || !first ? 0 : GLIDE.seconds);
+  }
+  /** Where the view stands behind the result: {x, z, width}. */
+  function resultView() {
+    const axes = viewAxes(rig.yaw), k = ended.moved, width = ended.width * (1 - DRIFT.closer * k), at = glidePoint(ended, axes, ended.share * width, ended.reach);
+    return { x: at.x + (axes.rx * DRIFT.right + axes.fx * DRIFT.ahead) * k, z: at.z + (axes.rz * DRIFT.right + axes.fz * DRIFT.ahead) * k, width };
+  }
+  /** One frame behind the result: the slow movement once the glide is there, and the fires burn out in time. */
+  function resultFrame() {
+    const t = performance.now() / 1000 - ended.t0;
+    if (ended.burning && t >= EMBERS) { ended.burning = false; play.combat.embers(false); soundscape.quiet(); }
+    if (glide.on || calm()) return;
+    ended.moved = driftAt(t - GLIDE.seconds);
+    const at = resultView();
+    rig.focus.x = at.x; rig.focus.z = at.z; rig.viewWidth = at.width;
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
+  const continuous = () => (ended && performance.now() / 1000 - ended.t0 > BUSY ? panelOpen || glide.on : inMotion());
+  const inMotion = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
@@ -820,6 +851,7 @@ async function main() {
         rig.viewWidth = glide.w0 + (glide.w1 - glide.w0) * (1 - (1 - k) ** 3);
       }
     }
+    if (ended) resultFrame();
     rig.update();
     shaking = shake.at(time / 1000, shakeBy);
     if (shaking) rig.nudge(shakeBy.x, shakeBy.y);
@@ -836,7 +868,7 @@ async function main() {
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
     draw();
-    play?.symbols?.render(); // over the finished frame
+    if (!ended) play?.symbols?.render(); // over the finished frame
     speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing', performance.now() - began); // #384
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
@@ -858,6 +890,9 @@ async function main() {
     if (drawnContinuously) {
       chainAt = time;
       requestRender(); // keep drawing every frame while rendering continuously (the frame cap above may skip some)
+    } else if (ended) {
+      const wait = frameWait(performance.now() / 1000 - ended.t0); // null: the canvas keeps this picture
+      if (wait !== null && !seaTimer) seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, Math.max(0, wait - (performance.now() - began) - 6)); // 6 ms early: just before the screen's own moment, or it is one refresh late
     } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
       // (not continuous(): these frames feed no adaptive-resolution samples).
@@ -983,11 +1018,13 @@ async function main() {
       requestRender();
     },
     onPan(dx, dy) {
+      if (ended) return; // a finger that was down when the card came
       glide.on = false; fallen = null;
       rig.panByPixels(dx, dy, size.width, size.height);
       requestRender();
     },
     onZoom(factor, x, y) {
+      if (ended) return;
       glide.on = false; fallen = null;
       rig.zoomAt(factor, groundPoint(x, y));
       requestRender();
@@ -1307,7 +1344,9 @@ async function main() {
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
       speed?.flush(); // #384: a battle that was left, or looked at after its end
-      bound = fallen = null;
+      bound = fallen = ended = null;
+      delete document.documentElement.dataset.battle;
+      play.combat.embers(false);
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
       sheet.close();

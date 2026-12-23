@@ -224,7 +224,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let result = null;
   let units = [];
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
-  let tracks = view.log;
+  let tracks = view.log, scorch = [], craters = [];
   let hud = null; // the match HUD (main.js sets play.hud)
   let settleUntil = 0;
   let focusedSide = null;
@@ -661,6 +661,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     get units() { return units; },
     /** The placed buildings this side knows of, for the edge markers. */
     get structures() { return structures; },
+    /** What the battle left (#454, behind the result): the buildings (`ruin`: a destroyed one), the burnt-out spots of units, the craters. */
+    get marks() { return { structures, scorch, craters }; },
     /** The build sheet and placement controls (main.js sets them: ui/build_mode.js). */
     buildMode: null,
     /** Opens the building menu `which` (a building that makes units, when this side has it) or closes it (null), story 15. */
@@ -737,7 +739,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
-      tracks = f.tracks;
+      tracks = f.tracks; scorch = f.scorch; craters = f.craters;
       const dt = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0; lastFrame = time;
       sync.apply(f); // wear map, effects, craters, scorch (online_view.js createSceneSync)
       stage.setTreeFalls?.(f.felled, f.t); // the felled pines fall at the view's time (issue #33); a new match stands them up again
