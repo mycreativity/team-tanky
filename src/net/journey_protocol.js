@@ -32,6 +32,8 @@
 // The ask of #384 (server/speed_log.js):
 //   battle.speed   battle, speed       -> {}: how fast the battle ran on this page; again for the same battle: it takes the place. 'over'
 //                                         (not in that battle, or from before the server started), 'bad', 'rate'. The page reads no answer
+// The ask of #445 (server/speed_log.js):
+//   hangar.speed   speed               -> {}: how fast the hangar ran in one visit of this page; 'bad', 'rate'. The page reads no answer
 // The pushes of #269:
 //   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
 //                                         a search.stop: another device took it over, or the server goes down
@@ -138,6 +140,7 @@ export const ASKS = {
   'challenge.send': { need: { friend: isText } },
   'challenge.answer': { need: { friend: isText, yes: isYesNo } },
   'battle.speed': { need: { battle: isText, speed: isObject } }, // #384: what of it is kept: src/perf/speed_record.js
+  'hangar.speed': { need: { speed: isObject } }, // #445: the same, of a visit to the hangar
 };
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */
