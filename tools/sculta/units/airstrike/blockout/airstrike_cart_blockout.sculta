@@ -1,0 +1,26 @@
+# Block-out of what stands on the hangar's lift for the Vulture (#437): a cart with its eight bombs and a sign that shows what it does. Hub only (lod0). 8.0 x 3.4 m on a lift of 10.34 x 4.94 m.
+# Frame: Z up, metres, the ground at z = 0, the towbar and the front of the sign to +X. The sign is the same on both sides.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+WHEELS = [(2.1, 1.05, 0.38), (2.1, -1.05, 0.38), (-1.1, 1.05, 0.38), (-1.1, -1.05, 0.38)]
+p0_bed = box(4.8, 1.7, 0.22, at=(0.5, 0, 0.62)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p6_edge = box(4.8, 0.06, 0.12, at=[(0.5, 0.88, 0.62), (0.5, -0.88, 0.62)]) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p1_tyres = cyl(0.38, 0.3, segs=16, axis=y, at=WHEELS) | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p4_rims = cyl(0.2, 0.34, segs=10, axis=y, at=WHEELS) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+p5_axles = box(0.2, 1.9, 0.2, at=[(2.1, 0, 0.42), (-1.1, 0, 0.42)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_towbar = [tube([(2.9, 0.6, 0.55), (4.1, 0, 0.45)], r=0.06), tube([(2.9, -0.6, 0.55), (4.1, 0, 0.45)], r=0.06), torus(0.13, 0.045, segs=14, at=(4.22, 0, 0.45))] | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p5_cradles = [box(0.2, 2.3, 0.18, at=[(x, 0, 0.82) for x in [-1.0, 0.0, 1.1, 2.1]]), box(0.2, 1.1, 0.5, at=[(x, 0, 1.12) for x in [-1.0, 0.0, 1.1, 2.1]])] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+SPOTS = [(-0.55, 0.88, 1.18), (-0.55, -0.88, 1.18), (-0.55, 0.32, 1.66), (-0.55, -0.32, 1.66), (1.65, 0.88, 1.18), (1.65, -0.88, 1.18), (1.65, 0.32, 1.66), (1.65, -0.32, 1.66)]
+p0_bombs = [revolve([(0, -0.7), (0.14, -0.7), (0.29, -0.25), (0.29, 0.5), (0.16, 0.92), (0, 1.02)], segs=12) | rot(0, 90, 0) | move(a, b, c) for (a, b, c) in SPOTS] | mat("p0_bomb", color=(0.35, 0.39, 0.29))
+p7_bands = [cyl(0.3, 0.1, segs=12, axis="x", at=(a + 0.4, b, c)) for (a, b, c) in SPOTS] | mat("p7_yellow", color=(0.90, 0.72, 0.05))
+p5_bomb_fins = [box(0.42, 0.56, 0.04, at=(a - 0.78, b, c)) for (a, b, c) in SPOTS] + [box(0.42, 0.04, 0.56, at=(a - 0.78, b, c)) for (a, b, c) in SPOTS] | mat("p5_steel", color=(0.42, 0.42, 0.40))
+
+# ---- the sign: the aircraft, its row of blasts and the way it flies ----
+SX = -3.5
+UP = 0.9
+def onto(m) = m | rot(90, 0, 90) | move(SX, 0, UP)
+p5_posts = [box(0.12, 0.12, 4.1, at=(SX, 1.45, 2.05)), box(0.12, 0.12, 4.1, at=(SX, -1.45, 2.05)), box(1.1, 0.14, 0.12, at=[(SX, 1.45, 0.06), (SX, -1.45, 0.06)])] | mat("p5_steel", color=(0.42, 0.42, 0.40))
+p5_frame = box(0.12, 3.4, 2.3, at=(SX, 0, 2.15 + UP)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p7_board = box(0.16, 3.24, 2.14, at=(SX, 0, 2.15 + UP)) | mat("p7_yellow", color=(0.93, 0.74, 0.03))
+p5_plane = onto(extrude2d([(0.578, 2.420), (0.535, 2.462), (0.252, 2.496), (0.199, 2.496), (0.137, 3.208), (-0.052, 3.208), (-0.090, 2.611), (-0.373, 2.611), (-0.373, 2.483), (-0.430, 2.478), (-0.430, 2.693), (-0.567, 2.693), (-0.567, 2.451), (-0.567, 2.389), (-0.567, 2.147), (-0.430, 2.147), (-0.430, 2.362), (-0.373, 2.357), (-0.373, 2.229), (-0.090, 2.229), (-0.052, 1.632), (0.137, 1.632), (0.199, 2.344), (0.252, 2.344), (0.535, 2.378)], -0.1, 0.1)) | mat("p5_ink", color=(0.08, 0.08, 0.08))
+p5_blasts = onto([cyl(0.15, 0.2, segs=8, at=(-1.35 + 0.31 * i, 1.45, 0)) for i in range(8)]) | mat("p5_red", color=(0.72, 0.12, 0.06))
+p5_arrow = onto(extrude2d([(1.12, 1.63), (1.45, 1.45), (1.12, 1.27)], -0.1, 0.1)) | mat("p5_ink", color=(0.08, 0.08, 0.08))

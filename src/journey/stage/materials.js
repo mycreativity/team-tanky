@@ -39,7 +39,14 @@ export function setDoor(light, open) {
 export const HAZE = { colour: [0.62, 0.66, 0.70], k: 0.02 };
 /** The running gear sits in the hull's shade (#207, the owner): darker and not metallic. */
 const TRACK_K = 0.38;
-const UNIT_GAIN = 1.25; // the units a little brighter than the lights alone give
+/** The units against the lights alone: how much brighter, and their share of the daylight (all of it made what faces the door pale, #439). */
+const UNIT_GAIN = 1.7, UNIT_DAY = 0.4;
+/**
+ * The units' gloss and picture curve (#439): `sheen` the share of the lamps' highlight, `env` of the hall's reflection (both shaded by the baked
+ * occlusion: the same grey everywhere made the paint pale), `knee` where bright sides start to roll off (they clipped to white by the
+ * door), `rich` how much further a colour goes from its grey.
+ */
+const UNIT_LOOK = { sheen: 0.55, env: 1.0, knee: 0.35, rich: 1.2 };
 
 /** The light uniforms every hangar material shares (one set for the stage). */
 export function createLightUniforms() {
@@ -51,6 +58,7 @@ export function createLightUniforms() {
   u.uBounce = { value: BOUNCE };
   u.uEnv = { value: new THREE.Vector3(...ENV) };
   u.uHaze = { value: new THREE.Vector4(...HAZE.colour, HAZE.k) };
+  u.uUnit = { value: new THREE.Vector2(UNIT_GAIN, UNIT_DAY) };
   u.uGlow = { value: 0 }; // the amber of a missing model, 0..1
   return u;
 }
@@ -114,7 +122,7 @@ vec3 hangarSheen(vec3 P, vec3 N, vec3 V, vec3 q[4], vec3 L, float a, vec3 F0) {
   float omega = area * max(abs(dot(n, l)), 0.05) / (dist * dist);
   return D * vis * F * L * nl * omega;
 }
-vec3 hangarLight(vec3 P, vec3 N, vec3 V, vec3 albedo, float rough, float metal, float doorVis, float hallVis) {
+vec3 hangarDiffuse(vec3 P, vec3 N, vec3 albedo, float metal, float doorVis, float hallVis) {
   vec3 E = 3.14159265 * (uL_door * hangarClip(hangarQuad(P, uQ_door), N) * doorVis
     + uL_hall * hangarClip(hangarQuad(P, uQ_hall), N) * hallVis
     + uL_fill * hangarClip(hangarQuad(P, uQ_fill), N)
@@ -122,7 +130,10 @@ vec3 hangarLight(vec3 P, vec3 N, vec3 V, vec3 albedo, float rough, float metal, 
   float below = 0.5 - 0.5 * N.y;
   float lift = smoothstep(0.0, 1.6, P.y + 0.1); // under a hull the floor is in its shade and gives back little
   E += 3.14159265 * (uBounce * below * mix(0.35, 1.0, lift) + uEnv * (1.0 - below) * hallVis);
-  vec3 diffuse = albedo * (1.0 - metal) / 3.14159265 * E;
+  return albedo * (1.0 - metal) / 3.14159265 * E;
+}
+vec3 hangarLight(vec3 P, vec3 N, vec3 V, vec3 albedo, float rough, float metal, float doorVis, float hallVis) {
+  vec3 diffuse = hangarDiffuse(P, N, albedo, metal, doorVis, hallVis);
   float a = rough * rough;
   vec3 F0 = mix(vec3(0.028), albedo, metal);
   vec3 sheen = hangarSheen(P, N, V, uQ_door, uL_door, a, F0) * doorVis + hangarSheen(P, N, V, uQ_hall, uL_hall, a, F0) * hallVis
@@ -137,6 +148,25 @@ vec3 hangarAir(vec3 c) { return hangarLinear(mix(hangarSrgb(c), uHaze.rgb, uHaze
 
 // The tank shader's light block, from the sun term to the sky term (render/tank_view.js TANK_LIGHT), replaced by the hangar's.
 const TANK_TAIL = /float sunAmount = [\s\S]*?reflectedLight\.indirectDiffuse = diffuseColor\.rgb \* skyTerm;/;
+const UNIT_PARS = /* glsl */ `
+uniform vec2 uUnit; // brighter by, the share of the daylight
+// The gloss of a unit: the lamps' highlights and the hall mirrored in the paint, light from above and dark from the floor; open 0..1: how free the point lies.
+vec3 hangarGloss(vec3 P, vec3 N, vec3 V, vec3 albedo, float rough, float metal, float doorVis, float hallVis, float open) {
+  float a = rough * rough;
+  vec3 F0 = mix(vec3(0.028), albedo, metal);
+  vec3 sheen = hangarSheen(P, N, V, uQ_door, uL_door, a, F0) * doorVis + hangarSheen(P, N, V, uQ_hall, uL_hall, a, F0) * hallVis
+    + hangarSheen(P, N, V, uQ_fill, uL_fill, a, F0) * 0.7;
+  float up = smoothstep(-0.5, 0.7, reflect(-V, N).y);
+  vec3 F = F0 + max(vec3(1.0 - rough) - F0, vec3(0.0)) * pow(1.0 - max(dot(N, V), 0.0), 5.0); // rough paint mirrors little at a flat angle
+  return (sheen * ${UNIT_LOOK.sheen.toFixed(2)} + F * uEnv * (${(1.3 * UNIT_LOOK.env).toFixed(2)} * mix(0.15, 1.0, up) * mix(0.4, 1.0, hallVis))) * open;
+}
+// Bright sides roll off by their strongest channel, so they keep their colour; then a little further from grey.
+vec3 hangarCurve(vec3 c) {
+  c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${UNIT_LOOK.rich.toFixed(2)}), vec3(0.0));
+  float m = max(c.r, max(c.g, c.b)), k = ${UNIT_LOOK.knee.toFixed(2)};
+  return m > k ? c * (k + (1.0 - k) * (1.0 - exp((k - m) / (1.0 - k)))) / m : c;
+}
+`;
 const UNIT_LIGHT = /* glsl */ `
   float hangarDoor = 1.0, hangarHall = 1.0;
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
@@ -157,7 +187,12 @@ const UNIT_LIGHT = /* glsl */ `
   diffuseColor.rgb *= mix(vec3(1.0), pow(max(vColor.rgb, vec3(0.04)), vec3(-0.25)), vTankPaint.x);
   vec3 hangarV = normalize(cameraPosition - vTankP);
   vec3 hangarN = faceforward(tankN, -hangarV, tankN);
-  reflectedLight.directDiffuse = hangarLight(vTankP, hangarN, hangarV, diffuseColor.rgb, hangarRough, hangarMetal, hangarDoor, hangarHall) * ${UNIT_GAIN.toFixed(2)} + uHangarGlow;
+  // how free the point lies: the paint's baked occlusion, the running gear in the hull's shade, and under the hull
+  float hangarOpen = (hangarPart == 1.0 ? 0.35 : mix(0.8, dot(vColor.rgb, vec3(0.3333)), vTankPaint.x)) * mix(0.35, 1.0, smoothstep(0.0, 1.6, vTankP.y + 0.1));
+  hangarDoor *= uUnit.y;
+  vec3 hangarLit = hangarDiffuse(vTankP, hangarN, diffuseColor.rgb, hangarMetal, hangarDoor, hangarHall)
+    + hangarGloss(vTankP, hangarN, hangarV, diffuseColor.rgb, hangarRough, hangarMetal, hangarDoor, hangarHall, hangarOpen);
+  reflectedLight.directDiffuse = hangarCurve(hangarLit * uUnit.x) + uHangarGlow;
   reflectedLight.indirectDiffuse = vec3(0.0);
 `;
 
@@ -197,7 +232,7 @@ export function unitMaterial({ kind, mask, digits, look, light, fade, glow }) {
     });
     shader.vertexShader = 'varying float vHangarPart;\n' + shader.vertexShader.replace('vTankUv = uv;', 'vTankUv = uv;\n    vHangarPart = _part;');
     if (!TANK_TAIL.test(shader.fragmentShader)) throw new Error('hangar: the tank shader has no light block to replace');
-    shader.fragmentShader = `varying float vHangarPart;\nuniform vec3 uHangarGlow;\n${LIGHT_PARS}` + shader.fragmentShader
+    shader.fragmentShader = `varying float vHangarPart;\nuniform vec3 uHangarGlow;\n${LIGHT_PARS}${UNIT_PARS}` + shader.fragmentShader
       .replace(TANK_TAIL, UNIT_LIGHT)
       .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = hangarAir(gl_FragColor.rgb);\n#include <colorspace_fragment>');
   };
