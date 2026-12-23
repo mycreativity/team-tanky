@@ -10,6 +10,7 @@ import { loadKitModel, dropKitModel } from '../../render/props_view.js';
 import { loadTankMasks, loadTankDigits } from '../../render/tank_view.js';
 import { UNITS, modelName, maskName, DIGITS_HUB_NAME } from '../../render/model_files.js';
 import { atgmPose, HANGAR_STAND } from '../../render/atgm_pose.js';
+import { uavPose } from '../../render/uav_pose.js';
 import { backFor } from './frames.js';
 
 export const LOD0_KEEP = 3;
@@ -38,28 +39,57 @@ function digitsOf(lod) {
   return (digits ??= loadTankDigits(plainLoad));
 }
 
+// Kinds whose turret never turns as they stand, so the stage does not turn one: the folded Mantis's launcher rides on its trailer (#394), and the
+// Heron's gun lies in its travel lock (howitzer_pose.js: `aim` is 0 below ready 0.6).
+const HELD = new Set(['airdefence', 'howitzer']);
+
 /**
- * {kind, lod, parts: {hull, turret, gun, legs: [{geometry, at}]}, turretAt, gunAt, stand, foot, mask, digits, back, height} or null.
+ * Where the parts stand that the battle moves before a standing unit is ready: part -> matrix in the model's frame; the rest stand as the file holds
+ * them. The Kestrel opens its rack by itself where it stands (sim/uav.js): both banks out, the four drones in them (uav_pose.js: unfold 1).
+ */
+function readyPose(kind, parts) {
+  const posed = new Map();
+  if (kind !== 'uav') return posed;
+  const open = uavPose({ unfold: 1 });
+  for (const bank of parts.filter((p) => p.name === 'bank_l' || p.name === 'bank_r')) {
+    const to = bank.matrix.clone().multiply(new THREE.Matrix4().makeRotationX(open[bank.name]));
+    const move = to.clone().multiply(bank.matrix.clone().invert());
+    posed.set(bank, to);
+    for (const p of parts) if (p.above.includes(bank.name)) posed.set(p, move.clone().multiply(p.matrix));
+  }
+  return posed;
+}
+
+/**
+ * {kind, lod, name, hull, hullMatrix, turret, gun, turretAt, gunAt, stand, legs: [{geometry, matrix}], riders: likewise, foot, mask, digits, back, xz, height}
+ * or null. Every part of the file is drawn (#440): the hull, the turret with its gun, `riders` on the turret (in its frame) and `legs` on the hull.
  * Geometry in the model's frame: x forward, y up; `foot` its lowest point.
  */
 async function build(kind, lod) {
   const model = await loadKitModel(modelName(UNITS, kind, lod));
   if (!model) return null;
   const find = (n) => model.parts.find((p) => p.name === n);
-  const hull = find('hull'), turret = find('turret'), gun = find('gun');
+  const held = HELD.has(kind);
+  const hull = find('hull'), turret = held ? undefined : find('turret'), gun = held ? undefined : find('gun');
   if (!hull) return null;
   const at = (p) => new THREE.Vector3().setFromMatrixPosition(p.matrix);
   const turretAt = turret ? at(turret) : new THREE.Vector3();
   const gunAt = gun ? at(gun).sub(turretAt) : new THREE.Vector3();
-  const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, matrix: p.matrix }));
-  // the Condor (#375) stands complete: its rail lies flat, the drone on it, the rams under it, as the file holds them (bomber_pose.js: unfold 0, aboard 1)
-  if (kind === 'bomber') for (const name of ['rail', 'drone', 'ram_cylinder', 'ram_rod']) { const p = find(name); if (p) legs.push({ geometry: p.geometry, matrix: p.matrix }); }
+  const posed = readyPose(kind, model.parts), matrixOf = (p) => posed.get(p) ?? p.matrix;
+  const legs = [], riders = [];
+  const offTurret = new THREE.Matrix4().makeTranslation(-turretAt.x, -turretAt.y, -turretAt.z);
+  const viper = kind === 'atgm' ? ['arm', 'radar'] : []; // posed below
+  for (const p of model.parts) {
+    if (p === hull || p === turret || p === gun || viper.includes(p.name)) continue;
+    if (turret && p.above.includes('turret')) riders.push({ geometry: p.geometry, matrix: offTurret.clone().multiply(matrixOf(p)) });
+    else legs.push({ geometry: p.geometry, matrix: matrixOf(p) });
+  }
   let stand = null; // {yaw, tilt} of a turret that stands raised: the Viper's launcher box (#326), with its arm and radar as it holds them
   if (kind === 'atgm' && turret) {
     const p = atgmPose({ unfold: HANGAR_STAND.unfold });
     turretAt.x += p.turret.dx; turretAt.y += p.turret.dy;
     stand = { yaw: HANGAR_STAND.yaw, tilt: p.turret.z };
-    for (const name of ['arm', 'radar']) { const part = find(name); if (part) legs.push({ geometry: part.geometry, matrix: part.matrix.clone().multiply(new THREE.Matrix4().makeRotationZ(p[name].z)) }); }
+    for (const name of viper) { const part = find(name); if (part) legs.push({ geometry: part.geometry, matrix: part.matrix.clone().multiply(new THREE.Matrix4().makeRotationZ(p[name].z)) }); }
   }
   const [mask, dig] = await Promise.all([maskOf(kind, lod), digitsOf(lod)]);
   // the turning circle, gun straight ahead, and the foot
@@ -70,12 +100,12 @@ async function build(kind, lod) {
     if (p.name === 'muzzle') continue;
     const pos = p.geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(p.matrix);
+      v.fromBufferAttribute(pos, i).applyMatrix4(matrixOf(p));
       xz.push(v.x, v.z);
       foot = Math.min(foot, v.y); top = Math.max(top, v.y);
     }
   }
-  return { kind, lod, name: model.name, hull: hull.geometry, hullMatrix: hull.matrix, turret: turret?.geometry ?? null, gun: gun?.geometry ?? null, turretAt, gunAt, stand, legs, foot, mask, digits: dig, back: backFor(xz), xz, height: top - foot };
+  return { kind, lod, name: model.name, hull: hull.geometry, hullMatrix: hull.matrix, turret: turret?.geometry ?? null, gun: gun?.geometry ?? null, turretAt, gunAt, stand, legs, riders, foot, mask, digits: dig, back: backFor(xz), xz, height: top - foot };
 }
 
 const kept = new Map(); // `${kind}/${lod}` -> Promise<model|null>
@@ -137,11 +167,11 @@ export function shapeOf(kind) {
     const p = loadKitModel(modelName(UNITS, kind, 2)).then((m) => {
       if (!m) { if (shapes.get(kind) === p) shapes.delete(kind); return null; } // not kept: a later ask tries again
       const all = [];
-      const v = new THREE.Vector3();
+      const v = new THREE.Vector3(), posed = readyPose(kind, m.parts);
       for (const p of m.parts) {
         const pos = p.geometry.getAttribute('position'), index = p.geometry.getIndex();
         const n = index ? index.count : pos.count;
-        for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(p.matrix); all.push(v.x, v.y, v.z); }
+        for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(posed.get(p) ?? p.matrix); all.push(v.x, v.y, v.z); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(all, 3));
