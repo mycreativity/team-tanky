@@ -142,7 +142,7 @@ def cull(geo, node, reach=0.4):
 NONE_G, LINE_G, SLAT_G, BOLT_G, EDGE_G = paint_mask.NONE_G, paint_mask.LINE_G, paint_mask.SLAT_G, paint_mask.BOLT_G, paint_mask.EDGE_G
 PALE_G = 205  # worn white stencil marks
 DEEP_G, SEAM_G = 30, 36  # gaps between plates: about 0.45 and 0.7 of the paint (tank_view.js HAZARD_G starts there), so they read at 50 m on a phone
-DIRT_G = 56  # soot and dust in the paint
+DIRT_G, FIELD_G = 56, 40  # dirt in the paint; the sunk fields of the antenna's modules (0.83 of the paint)
 
 
 def _rect(u, v, u0, u1, v0, v1, w):
@@ -250,16 +250,17 @@ def _dirt(y, z):
 def _panel_marks(u, y, z, n, w, b):
     """The antenna, upright: `u` forward, `y` left and `z` up from its pin. The face is a field of modules in a bolted frame."""
     ay, az = abs(y), abs(z)
+    if w > 0.04:
+        b = 0.0  # a bolt would be a whole texel of 6 cm: they chew the edges
     if n.x > 0.6:
         if ay < 1.28 and az < 0.61:
-            du, dv = abs(y / 0.32 - round(y / 0.32)) * 0.32, abs((z + 0.61) / 0.305 - round((z + 0.61) / 0.305)) * 0.305
-            if min(1.28 - ay, 0.61 - az) < w:
-                return DEEP_G
-            if du < w / 2 or dv < w / 2:
-                return DEEP_G if round(y / 0.32) % 4 == 0 and du < w / 2 else SEAM_G  # every fourth seam is deeper
-            if _dirt(y, z):
-                return DIRT_G
-            return NONE_G if (3 * math.floor(y / 0.32) + 5 * math.floor((z + 0.61) / 0.305)) % 7 else 84  # a few modules of another batch
+            coarse = w > 0.04  # lod2 and lod3: one texel, fainter, comes to the same tone
+            w *= 1.0 if coarse else 1.8  # near two texels: one is lost in the mipmaps at 50 m, and then a field with only its long seams looks like planks
+            du, dv = abs(y / 0.64 - round(y / 0.64)) * 0.64, abs(z)  # 4 by 2 modules
+            if min(1.28 - ay, 0.61 - az) < w or du < w / 2 or dv < w / 2:
+                return SEAM_G if coarse else DEEP_G
+            inset = min(du, 0.64 / 2 - abs(du - 0.32), 0.61 - az, az)
+            return FIELD_G if inset > 0.1 else NONE_G  # each with a sunk field in its middle
         if _row(y, az, -1.3, 1.3, 14, 0.675, b) or _row(z, ay, -0.55, 0.55, 6, 1.35, b):
             return BOLT_G
         return NONE_G
