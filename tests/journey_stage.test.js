@@ -7,6 +7,7 @@ import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
 import { PLATE, TABLE, BAYS, toPlate, standing, backFor } from '../src/journey/stage/frames.js';
 import { FRAMES, REACH, ROOM, PANEL, firstView, keep, eyeOf, edgeOf, between } from '../src/journey/stage/camera.js';
+import { uavPose } from '../src/render/uav_pose.js';
 import { DRIVE, LIFT, DOOR, driveAt, liftDown, liftUp, doorAt, runOut, swayAt, ease } from '../src/journey/stage/motion.js';
 
 const root = new URL('../', import.meta.url);
@@ -14,7 +15,7 @@ const file = (p) => new URL(p, root);
 const sizes = JSON.parse(fs.readFileSync(file('assets/sizes.json'), 'utf8')).files; // what models.js reads to find a lod0
 
 // ---- a small glTF reader: every mesh's points in the model's frame, with the turret turned by `turretDeg`
-function points(path, turretDeg = 0, only = null) {
+function points(path, turretDeg = 0, only = null, open = null) {
   const buf = fs.readFileSync(path);
   const jsonLen = buf.readUInt32LE(12);
   const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
@@ -37,7 +38,9 @@ function points(path, turretDeg = 0, only = null) {
   };
   const walk = (n, toParent, inTurret) => {
     const node = gltf.nodes[n];
-    const t = node.translation ?? [0, 0, 0], q = node.rotation ?? [0, 0, 0, 1], s = node.scale ?? [1, 1, 1];
+    const t = node.translation ?? [0, 0, 0], s = node.scale ?? [1, 1, 1];
+    const a = open?.[node.name]; // rad about x
+    const q = a === undefined ? node.rotation ?? [0, 0, 0, 1] : [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
     const toWorld = (p) => { const r = rot(q, [p[0] * s[0], p[1] * s[1], p[2] * s[2]]); return toParent([r[0] + t[0], r[1] + t[1], r[2] + t[2]]); };
     const here = toWorld([0, 0, 0]);
     const turret = inTurret ?? (node.name === 'turret' ? here : null);
@@ -66,20 +69,19 @@ const glb = (kind, lod) => file(`assets/models/${modelName(UNITS, kind, lod)}.gl
 const hasLod0 = (kind) => `assets/models/${modelName(UNITS, kind, 0)}.glb` in sizes;
 /** Half the length and half the width of a unit round the place it stands on, as hangar.js measures it. */
 function sizeOf(kind) {
-  const xz = points(glb(kind, hasLod0(kind) ? 0 : 1)), back = backFor(xz);
+  const xz = points(glb(kind, hasLod0(kind) ? 0 : 1), 0, null, kind === 'uav' ? uavPose({ unfold: 1 }) : null), back = backFor(xz);
   let l = 0, w = 0;
   for (let i = 0; i < xz.length; i += 2) { l = Math.max(l, Math.abs(xz[i] - back)); w = Math.max(w, Math.abs(xz[i + 1])); }
   return { l, w, h: 2.6 };
 }
 const sizesOf = new Map(modelled.map((k) => [k, sizeOf(k)]));
 const LONG = new Set(['howitzer', 'airdefence']); // 11 m: the Heron's barrel, the Mantis's bumper and trailer's end (#394) reach over the lift's edge, the wheels stand on it
-const WINGED = new Set(['bomber']); // the Condor's drone (#375) reaches over the edge, high above the floor: its truck stands on it
+const WINGED = new Set(['bomber', 'uav']); // the Condor's drone (#375) and the Kestrel's open rack (#440) reach over the edge, high above the floor: the truck stands on it
 
-// (the sizes here are the file's: the Kestrel's open wings reach 2.62 m to the side, 0.15 m over the lift's edge, high above the floor, #440)
 test('every unit with a model stands on the lift, its gun included', () => {
   assert.ok(modelled.length >= 6);
   for (const [kind, size] of sizesOf) {
-    const w = WINGED.has(kind) ? Math.max(...points(glb(kind, 0), 0, 'hull').filter((_, i) => i % 2).map(Math.abs)) : size.w;
+    const w = WINGED.has(kind) ? Math.max(...points(glb(kind, hasLod0(kind) ? 0 : 1), 0, 'hull').filter((_, i) => i % 2).map(Math.abs)) : size.w;
     assert.ok(w > 1 && w <= TABLE.w, `${kind}: ${w.toFixed(2)} m to its side, the lift has ${TABLE.w}`);
     if (!LONG.has(kind)) assert.ok(size.l <= TABLE.l, `${kind}: ${size.l.toFixed(2)} m to its end, the lift has ${TABLE.l}`);
   }
