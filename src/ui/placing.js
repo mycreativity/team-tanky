@@ -253,9 +253,12 @@ export function createPlacing({ level, check }) {
     refused(reason, state = 0) { if (kind) { asked ??= result; askedState = state; result = { ok: false, reason, cells: result.cells }; bump(); } },
     /**
      * Once per frame with a number that stands for what an order's refusal depends on (orderState: money enough, room under the cap,
-     * unlocked): when it differs from the state the refusal came in, the refusal goes and the squares' own answer is back.
+     * unlocked): when one of those is solved, the refusal goes and the squares' own answer is back. One that only now is missing is what the server knew before the page did.
      */
-    syncRefusal(state) { if (asked && state !== askedState) { result = asked; asked = null; bump(); } },
+    syncRefusal(state) {
+      if (!asked) return;
+      if (state & ~askedState) { result = asked; asked = null; bump(); } else askedState = state;
+    },
     /** The squares or the units under the outline may have changed (the page's grid is new): the check again. */
     recheck() { if (kind && fp) { ask(false); settled = false; changedAt = now; bump(); } },
 

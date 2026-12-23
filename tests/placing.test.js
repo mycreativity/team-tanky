@@ -356,6 +356,19 @@ test('a refusal from the order goes when what it depended on changes: the reason
   assert.notEqual(placing.text, REASONS.cap, 'a move gives the squares\' own answer back');
 });
 
+test('the server refused for money the page still thought it had: the reason stays when the page learns so too, and goes when the money is there', () => {
+  const { placing, base } = setup(), short = orderState(false, true, true), enough = orderState(true, true, true);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
+  placing.refused('money', enough); // the answer came before the snapshot with the money in it
+  placing.syncRefusal(enough);
+  assert.equal(placing.text, REASONS.money);
+  const rev = placing.revision;
+  for (let i = 0; i < 3; i++) placing.syncRefusal(short);
+  assert.deepEqual([placing.text, placing.result.ok, placing.revision], [REASONS.money, false, rev], 'the snapshot says the same as the server: [Build] stays grey');
+  placing.syncRefusal(enough);
+  assert.deepEqual([placing.text, placing.result.ok], ['', true]);
+});
+
 /** What the page is told, as ui/build_mode.js would show it. */
 function fakeMode(size = { w: 120, h: 26 }) {
   const seen = { kind: null, ok: null, reason: null, at: null, tone: null, order: [] };
