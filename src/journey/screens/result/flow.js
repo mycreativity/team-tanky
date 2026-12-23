@@ -89,7 +89,7 @@ export function createResultFlow({
       if (answer !== 'continue') { // taken away (back, the trip going home): put back
         m.pictured = true;
         // the J07 of a battle that is over, kept under the card (#279): without the card it would stand there, and back does nothing on it
-        if (!inBattle() && !store.get().battle && router.stack.includes('versus')) { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
+        if (!inBattle() && !store.get().battle && router.stack.at(-1) === 'versus') { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
         queueMicrotask(check);
         return;
       }

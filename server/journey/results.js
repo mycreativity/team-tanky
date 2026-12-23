@@ -2,7 +2,8 @@
 //
 // The score between a player and an opponent (#354, table `scores`) is counted in the transaction that stores the result, so exactly once,
 // also when a store is tried again. It is the player's own row: won, lost and drawn against a person's id or the name of one of the
-// computer's people. The computer is counted like a person: a score that is missing would give the stand-in away.
+// computer's people ('computer:' before it for the computer the player chose, which J07 names as such: a stand-in of that name must not
+// carry its score). The computer is counted like a person: a score that is missing would give the stand-in away.
 //
 // A result is stored with each player at the end of the battle and goes out with every welcome until the page says it was seen
 // ('result.seen'), so a closed app or a restart loses none. It is made exactly once: save() first looks whether this player has this
