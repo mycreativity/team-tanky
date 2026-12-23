@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # The unit page is only about its unit (#427): Back, the panel with a handle, and Buy or the lock's plate where they apply (J04e to J04l,
-# the unit page's edge sheet), and the panel slid out of the picture in place of the full screen (J04o).
+# the unit page's edge sheet), and the panel slid out of the picture in place of the full screen (J04o). Your look has the same handle
+# (J05a to J05f) and the same view with the panel out (J05g).
 #
 #   python3 art/brand-v2/hall_406.py && python3 art/brand-v2/unit_427.py
 #
@@ -153,6 +154,30 @@ h = handle(full, 817, 157, 36, 'left')
 goto(h, find('J04e '))
 changed[full] = 'J04o'
 
+# ---- your look: the same handle, and J05g with the panel out
+for k in kids(screens_page):
+    if k['name'].startswith('J05g '): drop(k['id'])
+TOP = kids(screens_page)
+LOOKS = ['J05a ', 'J05b ', 'J05c ', 'J05e ', 'J05f ']
+b = [get(find(s))['absoluteBounds'] for s in LOOKS]
+last = max(b, key=lambda q: (q['y'], q['x']))
+low = max(q['y'] + q['height'] for q in (get(k['id'])['absoluteBounds'] for k in TOP) if q['x'] < b[0]['x'] + b[0]['width'] and q['x'] + q['width'] > b[0]['x'])
+g = frame_from('J05a ', 'J05g · Look · the panel slid out', b[0]['x'], low + 70)
+drop(*[k['id'] for k in kids(g) if not k['name'].startswith(('Hangar', 'Button/Back'))])
+layer = like(g, 'Hangar')
+one('image.replace', ids=[layer], data=base64.b64encode(open(os.path.join(HALL, 'look-slid-out.jpg'), 'rb').read()).decode())
+put(layer, name='Hangar (the live hall) · look-slid-out')
+put(g, clip=True)
+goto(handle(g, 817, 157, 36, 'left'), find('J05a '))
+changed[g] = 'J05g'
+for s in LOOKS:
+    f = find(s)
+    old = [k['id'] for k in kids(f) if k['name'].startswith('Handle')]
+    if old: drop(*old)
+    p = get(like(f, 'Panel'))
+    goto(handle(f, p['x'] - 27, p['y'] + p['height'] / 2 - 38, 28, 'right'), g)
+    changed[f] = s.strip()
+
 # ---- the notes
 def renote(start, *swaps):
     f = find(start)
@@ -174,6 +199,10 @@ renote('J04m ', (" (also 'Put in loadout' on a unit's page, with room or without
 renote('Edge · Unit page', ("; the parts plate, the walk and the main button are inside that too)", "; its handle and the Buy plate are inside that too)"))
 note(full, "J04o · The panel slid out (#427, in place of the full screen of #408): a tap on the handle or a swipe to the right over the panel. The panel goes out to the right in 240 ms, the Buy plate or the lock's plate with it; the handle comes to rest on the edge of the screen (inside the safe edge), its arrow turned. A tap on it, or a swipe to the left from it, brings the panel back as it was. Back stays in sight and leaves the page, as always. The unit glides to the middle of the screen, seen from where the player stood. The same drag, pinch and double tap. Without a finger for 2.6 s the camera strolls round the unit, 7 degrees a second (not with reduced motion: there the panel goes and comes at once).")
 
+f = find('J05a ')
+old = get(f)['annotations'][0]['label']
+if '(#427)' not in old: note(f, old + ' The panel has the handle of the unit page (J04e, #427): a tap on it, or a swipe to the right over the panel, slides the panel out (J05g).')
+note(g, 'J05g · Your look with the panel slid out (#427), as on the unit page (J04o): the panel goes out to the right in 240 ms, the title, the line and the cards of the units go too; the handle comes to rest on the edge of the screen. Only the unit in its look, the flag and Back are left. A tap on the handle, or a swipe to the left from it, brings everything back as it was, a preview of a locked look too. Back leaves the screen, as always. The unit glides to the middle; drag, pinch and the slow stroll as in J04o.')
 tool('save_file', path=FILE)
 
 def jpeg(png, quality):
