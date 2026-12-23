@@ -805,6 +805,8 @@ export function createManager({
 
     /** For tests and the log. */
     get size() { return { searches: searches.size, battles: battles.size, players: battleOf.size, rooms: rooms.size, conns: live.size, unsaved: unsaved.length }; },
+    /** Seconds that the one who waits longest searches now (0: nobody), for the control room (#461). */
+    get longest() { let t = now(); for (const s of searches.values()) t = Math.min(t, s.since); return now() - t; },
     get battles() { return [...battles.values()]; },
     /** How many battles are over and still to be seen. */
     get lingering() { return lingering.size; },
