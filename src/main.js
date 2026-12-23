@@ -811,12 +811,7 @@ async function main() {
     rig.update();
     shaking = shake.at(time / 1000, shakeBy);
     if (shaking) rig.nudge(shakeBy.x, shakeBy.y);
-    terrain.update(rig.camera, rig.focus);
-    props.update(rig.camera);
-    detail.update(rig.camera);
-    stage.setHazeDistance(rig.distance());
-    const viewRadius = shadowRadius(rig, size);
-    stage.setShadowFocus(rig.focus, viewRadius);
+    const viewRadius = lookAround();
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     play?.symbols?.setViewWidth(rig.viewWidth); // #260: the symbols' fade (a no-op while the setting is off)
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
@@ -827,9 +822,7 @@ async function main() {
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
-    stage.updateMovers(); // after the tanks have moved
-    water.update(performance.now() / 1000);
-    if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
+    draw();
     play?.symbols?.render(); // over the finished frame
     speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing', performance.now() - began); // #384
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
@@ -857,6 +850,24 @@ async function main() {
       // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
     }
+  }
+
+  /** The ground, the props, the haze and the sun's shadow window for the camera as it is (render and warm); returns the view radius. */
+  function lookAround() {
+    terrain.update(rig.camera, rig.focus);
+    props.update(rig.camera);
+    detail.update(rig.camera);
+    stage.setHazeDistance(rig.distance());
+    const radius = shadowRadius(rig, size);
+    stage.setShadowFocus(rig.focus, radius);
+    return radius;
+  }
+
+  /** The frame itself, shadow maps included, after everything has moved. */
+  function draw() {
+    stage.updateMovers(); // after the tanks have moved
+    water.update(performance.now() / 1000);
+    if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
   }
 
   /** #384: the speed records of this page's battles (perf/battle_speed.js), sent through the journey. */
@@ -1229,24 +1240,31 @@ async function main() {
   rig.update();
   const mover = stage.mover;
   let prewarm = null; // the last one: {ms, programs}
+  let stickers = null; // the atlas of the players' stickers (below)
   const prepare = () => {
     unready = false;
     if (params.get('prewarm') !== 'off') {
       try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
+        const battle = play?.prewarm();
         prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
           target: effects ? effects.sceneTarget : null,
           variants: terrain.prewarmVariants,
           roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
-          textures: [...bases.prewarmTextures(), ...(play?.structView?.prewarmTextures() ?? []), ...(play?.combat?.prewarmTextures ?? [])],
-          once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
+          textures: [...bases.prewarmTextures(), ...(battle?.textures ?? []), ...(play?.combat?.prewarmTextures ?? []), stickers].filter(Boolean),
+          once: [...(battle?.once ?? []), ...bases.prewarmOnce()], // shells, explosions, smoke, wreckage, drones, every building as it rises, the HQ and its ruin
           lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
         });
+        stage.invalidateShadow(); // the cached sun map holds only the stand-ins now (prewarm.js drawOnce)
       } catch (err) {
         console.warn(`shader prewarm failed: ${err?.message ?? err}`);
       }
     }
     if (debug) window.tanky.prewarm = prewarm;
   };
+  // #415: the stand-ins are made from the buildings' models; a journey battle wears the players' stickers, whose atlas
+  // would else go to the graphics card in its first frame. No frame is drawn while this waits (firstFrameOk).
+  await play?.structView?.ready;
+  if (host) stickers = await import('./render/battle_looks.js').then((m) => m.loadStickers()).catch(() => null);
   prepare();
   firstFrameOk = true;
   requestRender();
@@ -1261,8 +1279,8 @@ async function main() {
       if (unready) prepare(); // the context was lost behind the hangar
       back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
-    /** One frame while parked, under the journey's J07 (#279): textures go up and programs link before the countdown, not in the first frame. */
-    warm() { this.enter(); if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera); },
+    /** One frame while parked, under the journey's J07 (#279): the battle's view with its shadow maps, so that the first frame of the battle is not late. */
+    warm() { this.enter(); rig.update(); lookAround(); draw(); },
     beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
@@ -1517,6 +1535,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get match() { return match; },
     get nav() { return nav; },
     tanks, structView, selection, wear, spray, combat,
+    /** As online_game.js prewarm (#415). */
+    prewarm() {
+      return {
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), drones.prewarm(), ...structView.prewarm()].filter(Boolean),
+        textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
+      };
+    },
     hud: null,
     bars: null,
     symbols: null, // the unit symbols when zoomed out (main.js sets them, #260)

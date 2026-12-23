@@ -2030,6 +2030,10 @@ export function createTankView(stage, level, models, opts = {}) {
       warmRoot ??= new THREE.Group();
       return warmRoot;
     },
+    /** Every kind of unit there is: what a battle prepares for all, whatever the opponent has (#415). */
+    kinds: KINDS,
+    /** For prewarm.js (#415): the mask of every kind, the digits and the emblems, to go to the graphics card while the page loads. */
+    prewarmTextures() { return [...[...kits.values()].map((k) => k.mask), digits, emblems].filter(Boolean); },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);

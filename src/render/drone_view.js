@@ -75,6 +75,11 @@ export function createDroneView(stage, models, opts = {}) {
   }
 
   return {
+    /** For prewarm.js (#415): the mesh of the drones, made now with none in it, so that the first drone finds its program. null without the model. */
+    prewarm() {
+      if (geometry && !mesh) grow(1);
+      return mesh;
+    },
     get mesh() { return mesh; },
     /** True while a drone flies: its hover moves every frame. */
     get animating() { return !!mesh && mesh.count > 0; },

@@ -21,7 +21,10 @@
 // laptop, #359). So when all are asked for, each is checked here, also those that no frame has used yet.
 // Even then something is left for the first drawing of an object: its buffers go up, and the driver makes the pipeline
 // of its program. What a shot, an explosion or the end of an HQ shows (`once`) is therefore drawn one time, by a camera
-// that has all of it behind its back: no pixel changes, so nothing flashes.
+// that has all of it behind its back: no pixel changes, so nothing flashes. The shadow maps are drawn in that pass too,
+// with only those objects in them: they are made then (4096 x 4096), and the pass's programs for materials with a
+// clipping plane (a building that rises) come only that way. The caller has the sun's cached map drawn again (#415).
+// compile() knows no clipping planes, so an object whose material has one belongs in `once`, not in `roots`.
 // A lost WebGL context takes all of this from the graphics card, so main.js does it once more when the context is back, also in the middle of a battle (#359).
 
 import * as THREE from 'three';
@@ -35,13 +38,13 @@ const keep = []; // depth materials whose programs the shadow pass shares; never
  * for what is made later, tank_view.js prewarmRoot) compiled with the scene's lights; `lightStates`: [{apply(), restore()}],
  * further light states the whole scene is compiled under, the last one that of a battle; `textures`: those that go to the
  * graphics card now instead of at first use; `once`: objects in the scene or outside it that are drawn one time, hidden
- * parts too. Returns {ms, programs} (the time it took and the renderer's program count after).
+ * parts too, shadows included. Returns {ms, programs} (the time it took and the renderer's program count after).
  */
 export function prewarmPrograms(renderer, scene, camera, { target = null, variants = [], roots = [], lightStates = [], textures = [], once = [] } = {}) {
   const t0 = performance.now();
   const previous = renderer.getRenderTarget();
   const depthTarget = new THREE.WebGLRenderTarget(1, 1);
-  const depthRoot = depthProxies([scene, ...roots]);
+  const depthRoot = depthProxies([scene, ...once], roots);
   try {
     for (const state of [null, ...lightStates]) {
       state?.apply();
@@ -85,12 +88,16 @@ function drawOnce(renderer, scene, camera, target, roots) {
   eye.position.set(0, 1e5, 0);
   eye.rotation.set(Math.PI / 2, 0, 0); // it looks up
   set(renderer, 'autoClear', false);
-  set(renderer.shadowMap, 'autoUpdate', false); // the cached shadow maps (stage.js) are drawn by the first frame, as always
-  set(renderer.shadowMap, 'needsUpdate', false);
+  set(renderer.shadowMap, 'autoUpdate', true); // the shadow pass too: its maps are made now, and what `roots` cast makes the pass's programs (#415)
+  set(renderer.shadowMap, 'needsUpdate', true);
   set(scene, 'onBeforeRender', () => {}); // no frame of the page
   const previous = renderer.getRenderTarget();
   try {
-    scene.traverse((o) => { if (o.isLight) set(o.layers, 'mask', o.layers.mask | 1 << ALONE); }); // without its lights the scene has other programs
+    scene.traverse((o) => {
+      if (!o.isLight) return;
+      set(o.layers, 'mask', o.layers.mask | 1 << ALONE); // without its lights the scene has other programs
+      if (o.castShadow && o.shadow) set(o.shadow, 'needsUpdate', true); // the cached map too (stage.js): it holds only `roots` afterwards, so the caller has it drawn again
+    });
     for (const root of roots) {
       if (!root.parent) { scene.add(root); undo.push(() => scene.remove(root)); }
       root.traverse((o) => {
@@ -110,14 +117,14 @@ function drawOnce(renderer, scene, camera, target, roots) {
   }
 }
 
-/** A group of stand-ins for the shadow pass: per (mesh type, depth side) of the casters without a customDepthMaterial. */
-function depthProxies(roots) {
+/** A group of stand-ins for the shadow pass: per (mesh type, instance colours, depth side, attributes) of the casters without a customDepthMaterial. */
+function depthProxies(casting, standIns) {
   const seen = new Map();
-  roots.forEach((root, i) => root.traverse((o) => { // the stand-ins (i > 0) as casters: tanks cast once they move
-    if (!o.isMesh || (!o.castShadow && i === 0) || o.customDepthMaterial || Array.isArray(o.material) || !o.material) return;
+  [...casting, ...standIns].forEach((root, i) => root.traverse((o) => { // every mesh of `standIns` as a caster: tanks cast once they move
+    if (!o.isMesh || (!o.castShadow && i < casting.length) || o.customDepthMaterial || Array.isArray(o.material) || !o.material) return;
     const side = o.material.shadowSide ?? SHADOW_SIDE[o.material.side];
     const g = o.geometry.attributes;
-    const key = `${o.isInstancedMesh ? 'i' : 'm'}${side}${g.uv ? 'u' : ''}${g.uv1 ? 'v' : ''}${g.color ? 'c' : ''}`;
+    const key = `${o.isInstancedMesh ? 'i' : 'm'}${o.instanceColor ? 't' : ''}${side}${g.uv ? 'u' : ''}${g.uv1 ? 'v' : ''}${g.color ? 'c' : ''}`;
     if (!seen.has(key)) seen.set(key, { o, side });
   }));
   if (!seen.size) return null;
@@ -126,6 +133,7 @@ function depthProxies(roots) {
     let mat = keep.find((m) => m.side === side);
     if (!mat) { mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side }); keep.push(mat); }
     const proxy = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, mat, 1) : new THREE.Mesh(o.geometry, mat);
+    if (o.instanceColor) proxy.instanceColor = o.instanceColor; // instance colours are another program
     root.add(proxy);
   }
   return root;

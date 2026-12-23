@@ -3,10 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { prewarmPrograms } = await import('../src/render/prewarm.js');
+const { createStructureView } = await import('../src/render/structure_view.js');
+const { createBaseView, baseModelNames } = await import('../src/render/base_view.js');
+const { createTankView, tankModelNames, tankMaskNames, KINDS } = await import('../src/render/tank_view.js');
+const { createWreckageView } = await import('../src/render/wreckage_view.js');
+const { STRUCTURES } = await import('../src/sim/structures.js');
 
 /** A renderer that writes down what it is asked: `log` [what, ...], `programs` one for each root it compiled. It draws what three.js would draw. */
 function fakeRenderer({ fails = false } = {}) {
@@ -44,6 +50,7 @@ const box = (name) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2),
 function battle() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 2, 1, 1000), sun = new THREE.DirectionalLight();
   camera.position.set(0, 80, 60); camera.lookAt(0, 0, 0);
+  sun.castShadow = true; // its map is cached (stage.js): drawn when asked for
   const effects = new THREE.Group(), fire = box('fire'), smoke = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)), new THREE.PointsMaterial());
   smoke.name = 'smoke'; fire.visible = smoke.visible = false; fire.frustumCulled = false;
   effects.add(fire, smoke);
@@ -69,14 +76,16 @@ test('what a battle shows later is drawn once behind the loading screen, hidden 
   const b = battle(), { scene, camera, sun, effects, ruin } = b, renderer = fakeRenderer(), target = { name: 'the scene target' };
   let light = 'before';
   const state = { apply() { light = 'battle'; }, restore() { light = 'before'; } };
-  const draw = renderer.render; let drawnIn = '';
-  renderer.render = function (...a) { drawnIn = light; draw.apply(this, a); };
+  const draw = renderer.render; let drawnIn = '', sunDrawn = false;
+  renderer.render = function (...a) { drawnIn = light; sunDrawn = sun.shadow.needsUpdate; draw.apply(this, a); };
+  sun.shadow.needsUpdate = false;
   prewarmPrograms(renderer, scene, camera, { target, lightStates: [state], once: [effects, ruin] });
   const draws = renderer.log.filter(([w]) => w === 'draw');
   assert.equal(draws.length, 1);
   const [, drawn, how] = draws[0];
   assert.deepEqual(drawn.map((o) => o.name).sort(), ['far', 'fire', 'near', 'smoke'], 'either model of the ruin, whatever the distance; not the ground');
-  assert.deepEqual([how.target, how.lights, how.clears, how.shadows, drawnIn], [target, [sun], false, false, 'battle'], 'the lights are in it, or another program would be made; the shadow maps are left alone');
+  assert.deepEqual([how.target, how.lights, how.clears, drawnIn], [target, [sun], false, 'battle'], 'the lights are in it, or another program would be made');
+  assert.deepEqual([how.shadows, sunDrawn, sun.shadow.needsUpdate], [true, true, false], 'the shadow maps are drawn with them, the cached one too (#415): the pass has its own programs');
   const at = new THREE.Vector3(), ahead = how.camera.getWorldDirection(new THREE.Vector3());
   for (const o of drawn) assert.ok(o.getWorldPosition(at).sub(how.camera.position).dot(ahead) < -100, `${o.name} is behind the camera: no pixel of the picture changes`);
   assert.equal(b.asked, 0, 'no frame of the page: what the stage does before one is not done');
@@ -114,8 +123,78 @@ test('after a lost WebGL context the page makes everything ready once more, when
   assert.ok(/\n  prepare\(\);\n  firstFrameOk = true;/.test(page), 'and behind the loading screen, before the first frame');
 });
 
-test('the page has the explosions, the flying pieces, the smoke, the shells and the ruin of an HQ drawn that way', () => {
-  const page = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.ok(/once: \[play\?\.combat\?\.group, bases\.prewarmRoot\(\)\]\.filter\(Boolean\)/.test(page), 'main.js hands them to prewarmPrograms');
-  assert.ok(['bases.prewarmTextures()', 'play?.combat?.prewarmTextures', 'play?.structView?.prewarmTextures()'].every((t) => page.includes(`...(${t}`) || page.includes(`...${t}`)), 'with the textures they need');
+test('a caster with instance colours has a stand-in with them in the shadow pass: they are another program (#415)', () => {
+  const { scene, camera } = battle(), renderer = fakeRenderer();
+  const trees = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 2), rocks = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 2);
+  rocks.setColorAt(0, new THREE.Color(1, 0, 0));
+  trees.castShadow = rocks.castShadow = true;
+  scene.add(trees, rocks);
+  prewarmPrograms(renderer, scene, camera);
+  const proxies = renderer.log.filter(([w, root]) => w === 'compile' && root !== scene).flatMap(([, root]) => root.children).filter((o) => o.isInstancedMesh);
+  assert.deepEqual(proxies.map((o) => !!o.instanceColor).sort(), [false, true]);
+});
+
+test('the page draws once what a battle shows later: every building as it rises, the HQ and its ruin, the pieces of every kind, the drones (#415)', () => {
+  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), page = read('main.js');
+  assert.ok(page.includes('once: [...(battle?.once ?? []), ...bases.prewarmOnce()]'), 'main.js hands them to prewarmPrograms');
+  assert.ok(['bases.prewarmTextures()', 'battle?.textures', 'play?.combat?.prewarmTextures'].every((t) => page.includes(`...(${t}`) || page.includes(`...${t}`)), 'with the textures they need');
+  assert.ok(/await play\?\.structView\?\.ready;[\s\S]{0,200}\n  prepare\(\);/.test(page), "once the buildings' models are there");
+  assert.ok(/prewarm = prewarmPrograms\([\s\S]{0,1600}stage\.invalidateShadow\(\);/.test(page), 'and the cached sun map is drawn again after it');
+  for (const f of ['main.js', 'net/online_game.js']) {
+    const text = read(f), at = text.indexOf('\n    prewarm() {'), body = text.slice(at, text.indexOf('\n    },', at));
+    assert.ok(at > 0, f);
+    for (const part of ['combat.group', 'combat.prewarmPieces(tanks.kinds)', 'drones.prewarm()', 'structView.prewarm()', 'tanks.prewarmTextures()', 'structView.prewarmTextures()']) assert.ok(body.includes(part), `${f}: ${part}`);
+  }
+});
+
+const level = fixtureLevel();
+const world = () => { const seen = { movers: 0, casters: 0, hidden: 0 }; return { seen, stage: { shadows: 'high', addMover: () => { seen.movers++; return () => {}; }, staticCaster() { seen.casters++; }, dropCaster() {}, invalidateShadow() {}, setPropHidden() { seen.hidden++; } } }; };
+const part = (name) => ({ name, geometry: new THREE.BoxGeometry(), matrix: new THREE.Matrix4() });
+
+test('every kind of building has a stand-in made as a rising one is, and nothing of it is in the world (#415)', async () => {
+  const { seen, stage } = world(), drawn = new Map(); // model name -> its geometry
+  const loadModel = async (name) => { const p = part('base'); drawn.set(name, p.geometry); return { parts: [p] }; };
+  const view = createStructureView(level, stage, null, { loadModel, loadMasks: async (names) => new Map(names.map((n) => [n, new THREE.Texture()])) });
+  await view.ready;
+  const own = view.group.children.length, [root] = view.prewarm(), lods = root.children.filter((o) => o.isLOD);
+  assert.deepEqual(lods.map((o) => o.name), Object.keys(STRUCTURES), 'every kind there is');
+  for (const lod of lods) {
+    const meshes = []; lod.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    assert.ok(meshes.length, `${lod.name}: its scaffold at least`);
+    if (lod.name !== 'hq') assert.ok(meshes.some((m) => m.material.clippingPlanes?.length), `${lod.name}: the material that is cut off while it rises`);
+  }
+  assert.equal(root.children.filter((o) => o.isPoints).length, lods.length, 'the dust');
+  for (const [name, g] of drawn) if (!name.includes('_ruin')) assert.ok(root.getObjectsByProperty('geometry', g).length, `${name} is drawn`);
+  assert.deepEqual([root.parent, view.group.children.length, seen], [null, own, { movers: 0, casters: 0, hidden: 0 }], 'not in the scene, no mover, no caster, no prop hidden');
+  assert.equal(view.prewarm()[0], root, 'kept: three.js releases a program with its last material');
+});
+
+test('the HQ as it stands is drawn once beside its ruin, outside the scene and the world (#415)', () => {
+  const { seen, stage } = world(), models = new Map();
+  for (const name of baseModelNames()) models.set(name, { parts: [part('base')] });
+  const view = createBaseView(stage, level, models), once = view.prewarmOnce();
+  assert.equal(once.length, 2, 'the ruin and the standing HQ');
+  for (const [name, model] of models) assert.ok(once.some((o) => o.getObjectsByProperty('geometry', model.parts[0].geometry).length), `${name} is drawn`);
+  assert.deepEqual([once.map((o) => o.parent), view.group.children.length, seen], [[null, null], 0, { movers: 0, casters: 0, hidden: 0 }]);
+});
+
+test("the mask of every unit that has one goes to the graphics card while the page loads (#415)", () => {
+  const models = new Map(tankModelNames().map((n) => [n, { parts: ['hull', 'turret', 'gun'].map(part) }]));
+  for (const n of tankMaskNames()) models.set(n, new THREE.Texture());
+  const view = createTankView({ shadows: 'off' }, level, models), textures = view.prewarmTextures();
+  for (const n of tankMaskNames()) assert.ok(textures.includes(models.get(n)), n);
+  assert.deepEqual(view.kinds, KINDS);
+});
+
+test('the pieces of every kind are cut while the page loads, and those are the ones that fly (#415)', () => {
+  let cut = 0;
+  const partsOf = () => { cut++; return { hull: new THREE.BoxGeometry(4, 1, 2), top: new THREE.BoxGeometry(), turretAt: new THREE.Vector3() }; };
+  const view = createWreckageView({ partsOf, groundAt: () => 0 }), root = view.prewarm(KINDS), ready = new Set(root.children.map((m) => m.geometry));
+  assert.equal(cut, KINDS.length, 'every kind there is');
+  assert.ok(root.children.length >= 2 * KINDS.length && !root.parent);
+  for (const kind of KINDS) view.spawn({ kind, x: 0, z: 0 });
+  assert.equal(cut, KINDS.length, 'none is cut in the battle');
+  const flying = view.group.children.slice(1);
+  assert.ok(flying.length && flying.every((m) => ready.has(m.geometry) && m.material === root.children[0].material));
+  assert.equal(view.prewarm(KINDS), root);
 });

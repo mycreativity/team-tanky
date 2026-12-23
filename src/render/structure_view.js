@@ -129,15 +129,16 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // near to medium and medium to far of a model with an lod3 (setLod3Distances); a model with two levels switches at LOD_DISTANCE
   const loadMasks = opts.loadMasks ?? loadTankMasks;
   const models = {}; // kind -> {levels: [near, far] or [near, medium, far], mask} once all its models have loaded (a mask that cannot be loaded is null: the plain paint)
+  const loads = []; // settle when every model has loaded or failed (ready)
   for (const [k, file] of MODEL_FILES) {
-    Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadMasks([maskName(BUILDINGS, file, 1)])])
-      .then((all) => { const masks = all.pop(); if (all.every(Boolean)) models[k] = { levels: all, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
+    loads.push(Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadMasks([maskName(BUILDINGS, file, 1)])])
+      .then((all) => { const masks = all.pop(); if (all.every(Boolean)) models[k] = { levels: all, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {}));
   }
   const ruins = {}; // kind -> {near, far, mask}: the ruin that is a model of its own, once it has loaded
   for (const [k, file] of MODEL_FILES) {
     if (!hasRuin(file)) continue;
-    Promise.all([...[1, 3].map((lod) => (opts.loadModel ?? loadKitModel)(ruinName(file, lod))), loadMasks([ruinMaskName(file)])])
-      .then(([near, far, masks]) => { if (near && far) ruins[k] = { near, far, mask: masks.get(ruinMaskName(file)) ?? null }; }).catch(() => {});
+    loads.push(Promise.all([...[1, 3].map((lod) => (opts.loadModel ?? loadKitModel)(ruinName(file, lod))), loadMasks([ruinMaskName(file)])])
+      .then(([near, far, masks]) => { if (near && far) ruins[k] = { near, far, mask: masks.get(ruinMaskName(file)) ?? null }; }).catch(() => {}));
   }
   let emblems = null; // the logos' atlas, for the flags
   loadTankEmblems().then((t) => {
@@ -176,6 +177,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     return { group, byName };
   }
 
+  /** The parts of structure `s`, nothing of it in the scene or the world yet (place). */
   function make(s) {
     const floor = baseGroundRange(level, s)[1];
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor + s.height); // keeps what lies below the rising cut
@@ -225,22 +227,49 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     for (const m of mids) lod.addLevel(m, lod3Mid, LOD_HYSTERESIS); // an lod3: near, medium, far, each switch with a band
     lod.addLevel(farNode, mids.length ? lod3Far : LOD_DISTANCE, mids.length ? LOD_HYSTERESIS : 0);
     frame(lod, s, floor);
-    group.add(lod, dust);
+    return { pad: null, cleared: [], lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, burst: FALL_BURSTS[s.kind]?.more.length ?? 0, falling: false, fell: false } : null, movers: [] };
+  }
+
+  /** A pad of packed earth under `s`, from `lo` up to the floor. */
+  function padOf(s, lo, floor) {
+    const pad = new THREE.Mesh(unit, padMat);
+    pad.scale.set(s.length + 0.8, floor - lo + 0.45, s.width + 0.8);
+    frame(pad, s, lo - 0.5);
+    pad.receiveShadow = true;
+    return pad;
+  }
+
+  /** `it` (make) stands: in the scene and in the movers' shadow, on its pad, with the ground under it cleared. */
+  function place(it, s) {
+    group.add(it.lod, it.dust);
     // The ground it clears (t69): the felled trees and small props under it are hidden, a pad of earth fills the slope below its floor.
     const gone = propsUnder(level, s), cleared = [...gone.trees, ...gone.small].map((p) => p.id);
     for (const id of cleared) hidden.hide(id);
     const lo = baseGroundRange(level, s)[0];
-    let pad = null;
-    if (floor - lo > 0.5) { // the plinth reaches about 1.2 m below the floor; deeper than that needs the pad
-      pad = new THREE.Mesh(unit, padMat);
-      pad.scale.set(s.length + 0.8, floor - lo + 0.45, s.width + 0.8);
-      frame(pad, s, lo - 0.5);
-      pad.receiveShadow = true;
-      group.add(pad);
-    }
-    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, burst: FALL_BURSTS[s.kind]?.more.length ?? 0, falling: false, fell: false } : null, movers: [] };
-    if (stage) it.unmove = stage.addMover(lod);
+    if (it.floor - lo > 0.5) group.add(it.pad = padOf(s, lo, it.floor)); // the plinth reaches about 1.2 m below the floor; deeper than that needs the pad
+    it.cleared = cleared;
+    if (stage) it.unmove = stage.addMover(it.lod);
     return it;
+  }
+
+  let standIns = null; // prewarm()
+  /**
+   * One of every kind of building as it rises (make: scaffold, dust, the rising cut), with a pad and a piece of rubble,
+   * outside the scene and the world. Kept for the page's life: three.js releases a program with its last material.
+   */
+  function makeStandIns() {
+    const root = new THREE.Group();
+    root.name = 'structure stand-ins';
+    const x = level.minX + level.width / 2, z = level.minZ + level.depth / 2;
+    for (const [kind, shape] of Object.entries(STRUCTURES)) {
+      const s = { id: 0, side: 0, kind, x, z, heading: 0, built: 0.5, ...shape };
+      const it = make(s);
+      if (it.tu) for (const m of it.materials) m.userData.own.uMask.value = null; // #415: the turrets' masks (1.3 MB each) go to the graphics card with the first turret
+      it.lod.name = kind;
+      root.add(it.lod, it.dust, padOf(s, it.floor - 1, it.floor));
+    }
+    if (rubble[0]) root.add(new THREE.Mesh(rubble[0], rubbleMat));
+    return root;
   }
 
   /** The building is done (or a ruin): no longer a mover; a static caster drawn once into the cached sun map. */
@@ -428,6 +457,13 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
 
   return {
     group,
+    /** Settles when every building's models have loaded or failed: prewarm() is made from them. */
+    ready: Promise.all(loads),
+    /**
+     * For prewarm.js (#415), what it draws once: the stand-ins of every building (makeStandIns), and the ghost, the placing
+     * squares and the selection marks, whose buffers go up with that.
+     */
+    prewarm() { return [(standIns ??= makeStandIns()), ghost, placing?.mesh, marks?.mesh].filter(Boolean); },
     /** True while some building is being built (dust moves): the page keeps drawing. */
     get animating() {
       for (const it of items.values()) {
@@ -450,7 +486,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         keep.add(s.id);
         let it = items.get(s.id);
         if (it && ((!it.model && models[s.kind]) || (it.fall && it.ruin && !it.fall.ruin && ruins[s.kind]))) { drop(it); items.delete(s.id); it = null; } // its model has arrived
-        if (!it) { it = make(s); items.set(s.id, it); }
+        if (!it) { it = place(make(s), s); items.set(s.id, it); }
         if (it.fall && !it.warm && ruins[s.kind]) { it.warm = ruins[s.kind]; if (it.warm.mask) stage?.renderer?.initTexture?.(it.warm.mask); } // its ruin's mask goes to the graphics card while it still stands, not in the middle of its explosion (#359)
         const done = s.built >= 1;
         if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
