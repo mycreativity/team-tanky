@@ -105,7 +105,7 @@ TONES = {
     "army": paint(grime=0.3), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.25), "wheel": wheel_shader, "tyre": tyre_shader,
     "steel": metal(tanks.METAL), "steel2": metal(hexc("#565a5b")), "dark": metal(hexc("#1f2122"), 0.7), "frame": metal(hexc("#262a2a"), 0.75),
     "well": metal(hexc("#161818"), 0.8), "rubber": metal(hexc("#141414"), 0.8), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP),
-    "rearlamp": glow(tanks.REAR_LAMP), "tray": metal(hexc("#5b5f58"), 0.7), "pocket": metal(hexc("#474b48"), 0.62), "box": metal(hexc("#6b6f60"), 0.7),
+    "rearlamp": glow(tanks.REAR_LAMP), "box": metal(hexc("#6b6f60"), 0.7),
     "tube1": metal(hexc("#4a4e50"), 0.7), "tube2": metal(hexc("#5a5e60"), 0.7), "tube3": metal(hexc("#4a4e50"), 0.7), "tube4": metal(hexc("#5a5e60"), 0.7),
     "rim1": metal(hexc("#7d807d"), 0.8), "rim2": metal(hexc("#7d807d"), 0.8), "rim3": metal(hexc("#7d807d"), 0.8),
     "orange": orange(0.9), "face": orange(1.08), "edge": orange(0.72), "rib": orange(0.62),
@@ -170,7 +170,7 @@ def cull(geo, node, reach=0.4):
 # The mask's markings (G), functions of the place in the vehicle's frame, the mast up
 # ---------------------------------------------------------------------------
 
-NONE_G, LINE_G, SLAT_G, BOLT_G, EDGE_G = paint_mask.NONE_G, paint_mask.LINE_G, paint_mask.SLAT_G, paint_mask.BOLT_G, paint_mask.EDGE_G
+NONE_G, BOLT_G = paint_mask.NONE_G, paint_mask.BOLT_G
 PALE_G = 205  # worn white stencil marks
 DEEP_G, SEAM_G = 30, 36  # gaps between plates: about 0.45 and 0.7 of the paint (tank_view.js HAZARD_G starts there), so they read at 50 m on a phone
 DIRT_G, FIELD_G = 56, 40  # dirt in the paint; the sunk fields of the antenna's modules (0.83 of the paint)
@@ -361,7 +361,7 @@ def build(lod):
         if lod > 1 and node.startswith("mast_"):  # from 80 m on no one looks into the 15 mm between two tubes
             paint_mask.keep_faces(g, [i for i, f in enumerate(g.f) if _outside(paint_mask._face_normal(g, i), (g.v[f[0]] + g.v[f[1]] + g.v[f[2]]) / 3.0)])
     plates(out, lod)
-    # occlusion per mover: the hull alone, so its recess is lit as it is with the mast up (folded, the panel covers it); each tube alone
+    # occlusion per mover: the hull alone, so its deck is lit as it is with the mast up (folded, the panel covers it); each tube alone
     kit.finalize([out["hull"]], 0.0, 0.9)
     for k in range(1, 5):
         if out["mast_%d" % k].f:

@@ -9,7 +9,7 @@
 // Axes as in the GLB: x forward, y up, z to the right. Angles here are headings as in the sim, against the hull: 0 the front, growing to the right.
 //
 // The mast's height and tilt are one function of `unfold`, down and up alike, so a fold that turns round half-way never jumps:
-//   unfold 0 .. TURNED   the mast goes up; the panel stays lengthwise (its long side along the hull), or it would hit the hull's sides
+//   unfold 0 .. TURNED   the mast goes up; the panel stays lengthwise (its hinges fore and aft) and its wings folded, so that it lies over its four posts
 //   TURNED .. 1          the mast is up; the wings open or close and the panel turns between lengthwise and the beam. With RULES.radar's foldTime 2 s that is 0.75 s down
 //                        (from the beam's direction at the order, the shortest way, at most 90 degrees), with openTime 4 s 1.5 s up
 //   1                    at work: the panel points where the beam does (src/sim/radar.js beamAngle), so the small map and the model agree
@@ -62,7 +62,7 @@ export function radarPose({ unfold = 0, time = 0, heading = 0, turn = TIMES.turn
   const up = fresh || u === was ? out.up : u > was;
   const end = () => beamAngle(time + (1 - u) * openTime, turn) - heading; // the beam when the mast is ready: the same all the way up
   const pace = TAU / turn; // rad/s
-  if (up && (fresh || was <= 0)) { // it leaves the tray, where either end of the panel may lie forward: the one from which it has a fair turn forward, 60 to 240 degrees at these times
+  if (up && (fresh || was <= 0)) { // it leaves its posts, where either end of the panel may lie forward: the one from which it has a fair turn forward, 60 to 240 degrees at these times
     const least = (pace * (1 - TURNED) * openTime) / 3, e = end();
     out.yaw = lengthwise(e - least - Math.PI / 2);
     if (e - out.yaw < least) out.yaw -= Math.PI;

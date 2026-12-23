@@ -42,7 +42,7 @@ test('the kit has the same numbers', () => {
   assert.equal((1 - TURNED) * TIMES.foldTime, 0.75, 'a quarter of the beam\'s turn');
 });
 
-test('folded flat in the tray, half-way, up: the panel lies back 90 degrees at the bottom and 15 at the top, the way in between never turns back', () => {
+test('folded flat on its posts, half-way, up: the panel lies back 90 degrees at the bottom and 15 at the top, the way in between never turns back', () => {
   const folded = mastPose(0), half = mastPose(TURNED / 2), up = mastPose(1);
   near(folded.sink, 1, 'down'); near(folded.tilt, TILT_FOLDED, 'flat');
   near(half.sink, 0.5, 'half the way'); assert.ok(half.tilt > TILT_UP && half.tilt < TILT_FOLDED);
@@ -99,7 +99,7 @@ test('an order that comes half-way, either way round: no jump in height, tilt or
     const wait = start ? 4 : 1, back = 10 + (turnAt % 37);
     const f = film({ heading: 2, t0, u: start, frames: 420, drive: (u, i) => { const first = start ? -1 : 1; return i < turnAt ? first : i < turnAt + back ? -first : i < turnAt + back + wait ? 0 : 1; } });
     for (let i = 1; i < f.length; i++) {
-      const jump = f[i - 1].u === 0 && f[i].u > 0 ? Math.min(Math.abs(apart(f[i].yaw, f[i - 1].yaw)), Math.abs(apart(f[i].yaw, f[i - 1].yaw + Math.PI))) : Math.abs(apart(f[i].yaw, f[i - 1].yaw)); // flat in the tray both ends are alike
+      const jump = f[i - 1].u === 0 && f[i].u > 0 ? Math.min(Math.abs(apart(f[i].yaw, f[i - 1].yaw)), Math.abs(apart(f[i].yaw, f[i - 1].yaw + Math.PI))) : Math.abs(apart(f[i].yaw, f[i - 1].yaw)); // flat on its posts both ends are alike
       assert.ok(jump < FASTEST, `start ${start}, order at ${turnAt}, frame ${i}, unfold ${f[i].u.toFixed(3)}: ${(jump / DEG).toFixed(1)} degrees`);
       assert.ok(Math.abs(f[i].sink - f[i - 1].sink) < 0.05 && Math.abs(f[i].tilt - f[i - 1].tilt) < 6 * DEG && Math.abs(f[i].wing - f[i - 1].wing) < 0.08);
       if (f[i].sink > 1e-9) near(Math.abs(Math.sin(f[i].yaw)), 1, 'never down but lengthwise', 1e-6);
