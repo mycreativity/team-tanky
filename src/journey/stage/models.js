@@ -10,6 +10,7 @@ import { loadKitModel, dropKitModel } from '../../render/props_view.js';
 import { loadTankMasks, loadTankDigits } from '../../render/tank_view.js';
 import { UNITS, modelName, maskName, DIGITS_HUB_NAME } from '../../render/model_files.js';
 import { atgmPose, HANGAR_STAND } from '../../render/atgm_pose.js';
+import { mastPose } from '../../render/radar_pose.js';
 import { backFor } from './frames.js';
 
 export const LOD0_KEEP = 3;
@@ -39,19 +40,31 @@ function digitsOf(lod) {
 }
 
 /**
+ * A model's parts as the hangar shows the unit: as in the file, but the Owl's antenna (#404) is tilted back round its pin as it is at work (the file
+ * has the mast up, the wings open and the antenna upright, to the front). New parts where they differ: the file's own are the battle's too.
+ */
+export function standing(kind, parts) {
+  const pin = kind === 'radar' && parts.find((p) => p.name === 'panel')?.matrix;
+  if (!pin) return parts;
+  const tilt = pin.clone().multiply(new THREE.Matrix4().makeRotationZ(mastPose(1).tilt)).multiply(pin.clone().invert());
+  return parts.map((p) => (/^(panel|wing_[lr])$/.test(p.name) ? { ...p, matrix: tilt.clone().multiply(p.matrix) } : p));
+}
+
+/**
  * {kind, lod, parts: {hull, turret, gun, legs: [{geometry, at}]}, turretAt, gunAt, stand, foot, mask, digits, back, height} or null.
  * Geometry in the model's frame: x forward, y up; `foot` its lowest point.
  */
 async function build(kind, lod) {
   const model = await loadKitModel(modelName(UNITS, kind, lod));
   if (!model) return null;
-  const find = (n) => model.parts.find((p) => p.name === n);
+  const parts = standing(kind, model.parts);
+  const find = (n) => parts.find((p) => p.name === n);
   const hull = find('hull'), turret = find('turret'), gun = find('gun');
   if (!hull) return null;
   const at = (p) => new THREE.Vector3().setFromMatrixPosition(p.matrix);
   const turretAt = turret ? at(turret) : new THREE.Vector3();
   const gunAt = gun ? at(gun).sub(turretAt) : new THREE.Vector3();
-  const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, matrix: p.matrix }));
+  const legs = parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, matrix: p.matrix }));
   let stand = null; // {yaw, tilt} of a turret that stands raised: the Viper's launcher box (#326), with its arm and radar as it holds them
   if (kind === 'atgm' && turret) {
     const p = atgmPose({ unfold: HANGAR_STAND.unfold });
@@ -59,12 +72,13 @@ async function build(kind, lod) {
     stand = { yaw: HANGAR_STAND.yaw, tilt: p.turret.z };
     for (const name of ['arm', 'radar']) { const part = find(name); if (part) legs.push({ geometry: part.geometry, matrix: part.matrix.clone().multiply(new THREE.Matrix4().makeRotationZ(p[name].z)) }); }
   }
+  if (kind === 'radar') legs.push(...parts.filter((p) => p !== hull).map((p) => ({ geometry: p.geometry, matrix: p.matrix }))); // the Owl's mast and antenna
   const [mask, dig] = await Promise.all([maskOf(kind, lod), digitsOf(lod)]);
   // the turning circle, gun straight ahead, and the foot
   const xz = [];
   let foot = Infinity, top = -Infinity;
   const v = new THREE.Vector3();
-  for (const p of model.parts) {
+  for (const p of parts) {
     if (p.name === 'muzzle') continue;
     const pos = p.geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
@@ -136,7 +150,7 @@ export function shapeOf(kind) {
       if (!m) { if (shapes.get(kind) === p) shapes.delete(kind); return null; } // not kept: a later ask tries again
       const all = [];
       const v = new THREE.Vector3();
-      for (const p of m.parts) {
+      for (const p of standing(kind, m.parts)) {
         const pos = p.geometry.getAttribute('position'), index = p.geometry.getIndex();
         const n = index ? index.count : pos.count;
         for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(p.matrix); all.push(v.x, v.y, v.z); }

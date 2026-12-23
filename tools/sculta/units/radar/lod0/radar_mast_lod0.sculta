@@ -1,0 +1,21 @@
+# The Owl (id radar, #404), hub model: the telescope, drawn up, after lod1/radar_mast.sculta: the same four tubes, round, with guide strips along them, a lip and
+# a bolted collar at each top and wipers on it. The strips are 6 mm proud of a tube that has 15 mm of room in the one it slides into. The tones name the nodes.
+MX = 0.03
+STEP = 0.5415
+TOP = 1.02
+def barrel(k, r, i, segs) = pipe(r, i, 0.58, segs=segs) | move(MX, 0, TOP + k * STEP - 0.36)
+def collar(k, r, i, segs) = revolve([(i, -0.07), (r + 0.004, -0.07), (r + 0.004, -0.006), (r - 0.004, 0.0), (i, 0.0)], segs=segs) | move(MX, 0, TOP + k * STEP)
+def strips(k, r) = [box(0.012, 0.035, 0.56, at=(MX + r * cos(a), r * sin(a), TOP + k * STEP - 0.36), rot=(0, 0, a * 180 / pi)) for a in [0.785, 2.356, 3.927, 5.498]]
+def bolts(k, r) = [cyl(0.011, 0.012, segs=6, axis="x", at=(MX + (r + 0.006) * cos(a), (r + 0.006) * sin(a), TOP + k * STEP - 0.036), rot=(0, 0, a * 180 / pi)) for a in [0.0, 0.785, 1.571, 2.356, 3.142, 3.927, 4.712, 5.498]]
+def wipers(k, r) = [box(0.02, 0.05, 0.022, at=(MX + r * cos(a), r * sin(a), TOP + k * STEP + 0.008), rot=(0, 0, a * 180 / pi)) for a in [0.393, 1.963, 3.534, 5.105]]
+p5_tube_1 = barrel(1, 0.26, 0.235, 28) | mat("p5_tube1", color=(0.28, 0.29, 0.30))
+p5_strip_1 = strips(1, 0.26) | mat("p5_strip1", color=(0.36, 0.37, 0.38))
+p5_rim_1 = ([collar(1, 0.26, 0.235, 28)] + bolts(1, 0.26) + wipers(1, 0.248)) | mat("p5_rim1", color=(0.45, 0.46, 0.46))
+p5_tube_2 = barrel(2, 0.22, 0.195, 26) | mat("p5_tube2", color=(0.36, 0.37, 0.38))
+p5_strip_2 = strips(2, 0.22) | mat("p5_strip2", color=(0.36, 0.37, 0.38))
+p5_rim_2 = ([collar(2, 0.22, 0.195, 26)] + bolts(2, 0.22) + wipers(2, 0.208)) | mat("p5_rim2", color=(0.45, 0.46, 0.46))
+p5_tube_3 = barrel(3, 0.18, 0.155, 24) | mat("p5_tube3", color=(0.28, 0.29, 0.30))
+p5_strip_3 = strips(3, 0.18) | mat("p5_strip3", color=(0.36, 0.37, 0.38))
+p5_rim_3 = ([collar(3, 0.18, 0.155, 24)] + bolts(3, 0.18) + wipers(3, 0.168)) | mat("p5_rim3", color=(0.45, 0.46, 0.46))
+p5_tube_4 = cyl(0.14, 0.66, segs=22, at=(MX, 0, TOP + 4 * STEP - 0.33)) | mat("p5_tube4", color=(0.36, 0.37, 0.38))
+p5_strip_4 = strips(4, 0.14) | mat("p5_strip4", color=(0.36, 0.37, 0.38))

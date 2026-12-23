@@ -1,14 +1,14 @@
 """The Owl (unit id radar, #390, #404): the unmanned radar vehicle, from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/radar.py -- \\
-        [--no-render] [--save-blend shots/blend/radar/NN-<step>.blend]
+        [--no-render] [--hub-only] [--save-blend shots/blend/radar/NN-<step>.blend]
 
 A module of its own beside tanks.py (the pattern of uav.py). Sculta makes the shapes, per level in tools/sculta/units/radar/lod<N>/ (lod2 and
 lod3: <part>_lod<N>), drawn with the mast up and the panel upright: radar_hull, radar_mast (the four tubes; the tone's digit is the node's),
 radar_turn, radar_panel and radar_wing (the left wing). This script adds _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the number and logo
 plates, the camouflage and paint mask with their UVs, the node tree and the export. Files as every unit's (model_files.py):
 assets/models/units/radar/radar_lod1.glb (near), _lod2.glb (medium) and _lod3.glb (far) with one 512 px mask, and assets/ui/units/radar.png.
-The hub model (lod0) is a follow-up of its own.
+The hub model (lod0, for the screens before a match) has parts of its own in lod0/ and a 1024 px mask of its own; --hub-only makes just that and leaves the match's files alone.
 
 The antenna is the owner's choice of 23 December 2026: a middle panel with two folding wings (tools/sculta/units/radar/choices/ keeps the three they saw).
 It is _PART 7 (marked metal): its own fixed colour, the same for both sides, that takes the mask's markings and wear but no camouflage.
@@ -31,7 +31,7 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import model_files as mf  # noqa: E402
@@ -44,6 +44,7 @@ paint, metal, glow = tanks.paint, tanks.metal, tanks.glow
 ID, KIND = "radar", "tank_radar"
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "units", ID)
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
+HUB_LIMITS = {"radar": 16000}  # the hub model (lod0)
 LIMITS = {"radar": (5000, 1800)}  # triangles: lod1, lod2 (#404); lod3: model_files.py LOD3
 
 # ---- the nodes and the pose (twins of src/render/radar_pose.js; tests/radar_pose.test.js keeps them equal) ----
@@ -64,7 +65,7 @@ NODES["wing_l"] = ("panel", (MAST_X + HINGE_X, HINGE_Y, PIN_Z))
 NODES["wing_r"] = ("panel", (MAST_X + HINGE_X, -HINGE_Y, PIN_Z))
 TWIN = {"wing_r": "wing_l"}  # the same mesh, turned half round about the forward axis
 
-CARRIED = {1: {}, 2: {"mast_1": "mast_2", "mast_3": "mast_4", "turn": "mast_4"},
+CARRIED = {0: {}, 1: {}, 2: {"mast_1": "mast_2", "mast_3": "mast_4", "turn": "mast_4"},
            3: {"mast_1": "mast_4", "mast_2": "mast_4", "mast_3": "mast_4", "turn": "mast_4"}}  # lod: {node: whose mesh its shape is in}
 
 WHEELS = [(x, 0.48, 0.48) for x in (1.42, 0.0, -1.42)]  # x, height, radius
@@ -101,7 +102,19 @@ def orange(k, dusty=0.3):
     return sh
 
 
+def fixed(tone, lo=0.5):
+    """A part of a wheel in one tone, dusty low down."""
+    def sh(c):
+        return mul3(kit.lerp3(tone, tanks.TRACK_MUD, 0.35 * (1.0 - kit.smooth(0.1, 0.8, c.p.z))), kit.lerp(lo, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+    return sh
+
+
 TONES = {
+    # the hub model's own
+    "side": tyre_shader, "rimpaint": fixed(hexc("#6d7159")), "hole": fixed(hexc("#141412")), "nut": fixed(hexc("#8b8d86")), "lens": glow(hexc("#3d5a66")),
+    "webbing": metal(hexc("#5b553d"), 0.8), "wood": metal(hexc("#8a6a42"), 0.75), "burnt": metal(hexc("#4b3c33"), 0.7),
+    "strip1": metal(hexc("#5f6466"), 0.7), "strip2": metal(hexc("#6f7476"), 0.7), "strip3": metal(hexc("#5f6466"), 0.7), "strip4": metal(hexc("#6f7476"), 0.7),
+    # every level's
     "army": paint(grime=0.3), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.25), "wheel": wheel_shader, "tyre": tyre_shader,
     "steel": metal(tanks.METAL), "steel2": metal(hexc("#565a5b")), "dark": metal(hexc("#1f2122"), 0.7), "frame": metal(hexc("#262a2a"), 0.75),
     "well": metal(hexc("#161818"), 0.8), "rubber": metal(hexc("#141414"), 0.8), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP),
@@ -109,7 +122,7 @@ TONES = {
     "tube1": metal(hexc("#4a4e50"), 0.7), "tube2": metal(hexc("#5a5e60"), 0.7), "tube3": metal(hexc("#4a4e50"), 0.7), "tube4": metal(hexc("#5a5e60"), 0.7),
     "rim1": metal(hexc("#7d807d"), 0.8), "rim2": metal(hexc("#7d807d"), 0.8), "rim3": metal(hexc("#7d807d"), 0.8),
     "orange": orange(0.9), "face": orange(1.08), "edge": orange(0.72), "rib": orange(0.62),
-    "wing_orange": orange(0.9, 0.0), "wing_face": orange(1.08, 0.0), "wing_edge": orange(0.72, 0.0), "wing_skin": orange(1.12, 0.0), "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
+    "wing_orange": orange(0.9, 0.0), "wing_face": orange(1.08, 0.0), "wing_edge": orange(0.72, 0.0), "wing_rib": orange(0.62, 0.0), "wing_skin": orange(1.12, 0.0), "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
 }
 
 
@@ -134,12 +147,13 @@ def place(out, part, lod):
             if tone == "face" and n.x < -0.5 * n.length or tone == "skin" and n.x > 0.5 * n.length:
                 continue  # the underside of a plate that lies on something: the shadow pass draws back faces, and 2 or 3 cm under the plate's top it striped it
             if n.length > 1e-7:
-                geo.tri(ids[a], ids[b], ids[c], TONES["wing_" + tone if part == "wing" else tone], "smooth")
+                geo.tri(ids[a], ids[b], ids[c], TONES["wing_" + tone if part == "wing" and "wing_" + tone in TONES else tone], "smooth")
 
 
-def cull(geo, node, reach=0.4):
+def cull(geo, node, reach=0.4, eye=99.0):
     """Drop the faces no one ever sees (atgm.py's rule): every ray from several points of the face hits the same node within `reach`; the
-    wheels' inner sides; the undersides of small parts. Large undersides stay: the shadow pass draws the back faces."""
+    wheels' inner sides; the undersides of small parts. Large undersides stay: the shadow pass draws the back faces.
+    `eye`: the height above which a small underside is seen (the hangar's camera goes down to 0.42 m)."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep, dirs = [], kit._ao_dirs()
@@ -151,7 +165,7 @@ def cull(geo, node, reach=0.4):
         part = int(round(geo.part[f[0]]))
         if part == 1 and n.y * (1 if c.y > 0 else -1) < -0.9:
             continue
-        if node == "hull" and n.z < -0.9 and area < 0.1 and c.z > 0.1:
+        if node == "hull" and n.z < -0.9 and area < 0.1 and 0.1 < c.z < eye:
             continue
         rot = n.to_track_quat("Z", "Y").to_matrix()
         spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
@@ -344,6 +358,19 @@ def levels():
 _BUILT = {}
 
 
+def has_hub():
+    return os.path.isdir(os.path.join(PARTS, "lod0"))
+
+
+def hub_extras(geos):
+    """The parts the hub models share (tools/sculta/units/_shared/lod0/): headlamps in their trays, rear lamps, tow hooks at the nose, tow eyes at the tail."""
+    back = Matrix.Rotation(math.pi, 3, "Z")
+    for s in (1, -1):
+        for name, at, rot, scale in (("headlamp", (2.285, s * 0.4, 0.86), None, 0.72), ("rear_lamp", (-2.275, s * 0.66, 0.935), back, 0.7),
+                                     ("tow_hook", (2.205, s * 0.36, 0.745), None, 0.75), ("tow_eye", (-2.17, s * 0.3, 0.77), back, 0.7)):
+            tanks.hub_part(geos["hull"], name, at, rot, scale, unit=tanks.SHARED)
+
+
 def shapes(geos):
     """The nodes that have a mesh."""
     return {n: g for n, g in geos.items() if g.f}
@@ -354,10 +381,12 @@ def build(lod):
     out = {n: Geo() for n in NODES}
     for part in ("hull", "mast", "turn", "panel", "wing"):
         place(out, part, lod)
+    if lod == 0:
+        hub_extras(out)
     for node, g in out.items():
         if not g.f:
             continue
-        cull(g, node)
+        cull(g, node, eye=99.0 if lod else 0.6)
         if lod > 1 and node.startswith("mast_"):  # from 80 m on no one looks into the 15 mm between two tubes
             paint_mask.keep_faces(g, [i for i, f in enumerate(g.f) if _outside(paint_mask._face_normal(g, i), (g.v[f[0]] + g.v[f[1]] + g.v[f[2]]) / 3.0)])
     plates(out, lod)
@@ -381,14 +410,14 @@ def unseen(geo, lod):
             continue
         a, b, c = (geo.v[k] for k in f)
         low = (a.z + b.z + c.z) / 3.0
-        thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < {1: 0.045, 2: 0.1, 3: 0.2}[lod]
+        thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < {0: 0.02, 1: 0.045, 2: 0.1, 3: 0.2}[lod]
         if part == 7:
             if thin:
                 skip.add(i)
             continue
         under = n.z < -0.45
         small = (b - a).cross(c - a).length / 2 < 0.03  # a sliver of a long side shows the camo as much as the rest of that side
-        if thin and (small or _plain(a, b, c)) or under and (low < (0.9 if lod == 1 else 0.6) or _plain(a, b, c)):
+        if thin and (small or _plain(a, b, c)) or under and (low < (0.9 if lod < 2 else 0.6) or _plain(a, b, c)):
             skip.add(i)
     geo.mask_skip = skip
 
@@ -400,14 +429,16 @@ def _plain(a, b, c):
 
 
 def built(lod):
-    """build(), once; lod1, lod2 and lod3 unwrapped into their regions of one 512 px mask."""
+    """build(), once; lod1, lod2 and lod3 unwrapped into their regions of one 512 px mask, the hub into the whole of its own."""
     if lod not in _BUILT:
-        jobs = {n: r for n, r in enumerate(paint_mask.level_regions(lod3=True), 1) if n in levels()}
-        for n, region in jobs.items():
+        jobs = {n: (r, paint_mask.SIZE) for n, r in enumerate(paint_mask.level_regions(lod3=True), 1) if n in levels()}
+        if lod == 0:
+            jobs = {0: (paint_mask.HUB_REGION, tanks.HUB_MASK_SIZE)}
+        for n, (region, size) in jobs.items():
             b = _BUILT[n] = build(n)
             for g in shapes(b).values():
                 unseen(g, n)
-            paint_mask.unwrap(list(shapes(b).values()), region, paint_mask.SIZE, pack=paint_mask.pack_skyline)
+            paint_mask.unwrap(list(shapes(b).values()), region, size, pack=paint_mask.pack_skyline)
     return _BUILT[lod]
 
 
@@ -493,7 +524,7 @@ def glb(lod):
 
 
 def limit(lod):
-    return mf.lod3_limit(mf.UNITS, ID) if lod == 3 else LIMITS[ID][lod - 1]
+    return HUB_LIMITS[ID] if lod == 0 else mf.lod3_limit(mf.UNITS, ID) if lod == 3 else LIMITS[ID][lod - 1]
 
 
 def verify(lods):
@@ -554,14 +585,18 @@ def save_blend(path, lods):
 
 def main():
     cam = kit.setup_scene()
-    lods = levels()
-    bake(lods, mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
+    match = [] if "--hub-only" in kit.ARGS else levels()
+    lods = match + ([0] if has_hub() else [])
+    if match:
+        bake(match, mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
+    if has_hub():
+        bake([0], mf.mask_png(mf.UNITS, ID, 0), tanks.HUB_MASK_SIZE)
     for n in lods:
         objs = objects(n)
         kit.export(list(objs.values()), glb(n), texcoords=True)
         remove(objs)
     ok = verify(lods)
-    if kit.RENDER:
+    if kit.RENDER and match:
         buy_picture(cam)
     if "--save-blend" in kit.ARGS:
         save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], lods)
