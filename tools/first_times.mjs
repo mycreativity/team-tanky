@@ -139,6 +139,7 @@ async function play([a, b], m, side) {
     await mark(`${kind} rises`);
     S.addStructure(m, side, kind, fp, { cost: 0, buildTime: 2.4 });
     await sleep(1500);
+    await a.shot(`rising_${kind}`);
     await mark(`${kind} is finished`);
     await sleep(2300);
     updatePower(m);
