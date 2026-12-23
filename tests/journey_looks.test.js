@@ -257,3 +257,7 @@ test('an app from before #472 is shown no camo it does not have: the nearest one
     for (const other of ['woodland', got.camo]) { const [a, b] = battleLooks([got, { sticker: 'wolf', camo: other, camos: [other] }]); assert.ok(camoDistance(a.camo, b.camo) >= CLASH && old.has(a.camo) && old.has(b.camo), c.id); }
   }
 });
+
+test('every camo of the rank road has its picture there', () => {
+  for (const c of CAMOS.filter((x) => x.get.road)) assert.ok(fs.existsSync(new URL(`../assets/ui/journey/road/camo-${c.id}.webp`, import.meta.url)), c.id);
+});

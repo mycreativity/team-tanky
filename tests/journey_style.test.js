@@ -43,9 +43,9 @@ test('an iPhone does not make the text bigger by itself', () => {
   for (const f of ['style.css', ...walk('src').filter((n) => n.endsWith('.css'))]) for (const m of bare(read(f)).matchAll(/text-size-adjust:\s*([^;}]+)/g)) assert.equal(m[1].trim(), '100%', f);
 });
 
-test('the images are at most 5.2 MB together', () => { // 4 until #472: the wide camos of J07 (#456) and 41 looks more. A screen asks only for what it shows
+test('the images are at most 5.8 MB together', () => { // 4 until #472: the wide camos of J07 (#456), 41 looks more and the pictures of the rank road (#453). A screen asks only for what it shows
   const total = walk('assets/ui/journey').reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
-  assert.ok(total <= 5.2e6, `${(total / 1e6).toFixed(2)} MB`);
+  assert.ok(total <= 5.8e6, `${(total / 1e6).toFixed(2)} MB`);
 });
 
 test('the old page names the journey only behind the switch', () => {
