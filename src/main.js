@@ -212,7 +212,7 @@ import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel, DEFAULT_LEVEL } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
-import { startLiveUpdates } from './platform/live_update.js';
+import { runningBundle, startLiveUpdates } from './platform/live_update.js';
 import { showUpdateNotice } from './platform/update_notice.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
@@ -876,8 +876,10 @@ async function main() {
 
   /** #384: the speed records of this page's battles (perf/battle_speed.js), sent through the journey. */
   function speedRecorder() {
-    let version;
-    fetch('version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { version = /^[0-9a-f]{7,40}\s*$/.test(t) ? t.slice(0, 7) : 'dev'; }).catch(() => {});
+    let version; // the commit; the app has no version.txt, there it is the id of its files (#422)
+    (isApp() ? runningBundle().then((id) => id && `app ${id.slice(0, 7)}`)
+      : fetch('version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => (/^[0-9a-f]{7,40}\s*$/.test(t) ? t.slice(0, 7) : 'dev'))
+    ).then((v) => { version = v ?? undefined; }).catch(() => {});
     const safe = () => {
       const probe = document.body.appendChild(document.createElement('div'));
       probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';

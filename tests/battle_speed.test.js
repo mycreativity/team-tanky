@@ -324,6 +324,12 @@ test('the server keeps what was waited for within limits; a record of an older p
   assert.deepEqual(cleanRecord({ speed: { fps: 30 } }), { speed: { fps: 30 } });
 });
 
+test('main.js names the version: the commit in a browser, the id of its files in the app, which has no version.txt (#422)', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /isApp\(\) \? runningBundle\(\)\.then\(\(id\) => id && `app \$\{id\.slice\(0, 7\)\}`\)/);
+  assert.deepEqual(cleanRecord({ v: 'app effcf2d', speed: { fps: 30 } }), { v: 'app effcf2d', speed: { fps: 30 } });
+});
+
 test('main.js looks as a drawn frame starts, after the frames it skips and before it draws', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), at = (s) => { const i = main.indexOf(s); assert.ok(i > 0, s); return i; };
   assert.ok(at('!frameCap.draw(time, lastFrameAt)') < at('speed?.begin();'));
