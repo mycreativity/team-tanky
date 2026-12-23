@@ -175,7 +175,10 @@ test('the page draws once what a battle shows later: every building as it rises,
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), page = read('main.js');
   assert.ok(page.includes('once: [...(battle?.once ?? []), ...bases.prewarmOnce()]'), 'main.js hands them to prewarmPrograms');
   assert.ok(['bases.prewarmTextures()', 'battle?.textures', 'play?.combat?.prewarmTextures'].every((t) => page.includes(`...(${t}`) || page.includes(`...${t}`)), 'with the textures they need');
-  assert.ok(/\n  await Promise\.race\(\[Promise\.all\(\[play\?\.structView\?\.ready, looks\]\), [^\n]*setTimeout\(late, 4000\)[^\n]*\n  prepare\(\);/.test(page), "once the buildings' models and the stickers are there, and after 4 seconds without them");
+  assert.ok(/\n  const files = Promise\.all\(\[play\?\.structView\?\.ready, looks\]\)[^\n]*\n  const inTime = await Promise\.race\(\[files, [^\n]*setTimeout\(r, 4000\)[^\n]*\n  prepare\(\);\n  firstFrameOk = true;\n  if \(!inTime\) files\.then\(\(\) => \{ unready = true; \}\);/.test(page),
+    "once the buildings' models and the stickers are there, and after 4 seconds without them: then once more for the next battle");
+  assert.ok(/textures: \[[^\n]*, stickers\]\.filter\(Boolean\)/.test(page), 'the stickers with the textures');
+  assert.ok(page.includes('warm() { this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); }'), 'and the first frame of the battle itself, as it will be, under the loading screen');
   assert.ok(/prewarm = prewarmPrograms\([\s\S]{0,1600}\} finally \{\n\s*stage\.invalidateShadow\(\);/.test(page), 'and the cached sun map is drawn again after it, also when it failed halfway');
   for (const f of ['main.js', 'net/online_game.js']) {
     const text = read(f), at = text.indexOf('\n    prewarm() {'), body = text.slice(at, text.indexOf('\n    },', at));
@@ -192,6 +195,7 @@ test('every kind of building has a stand-in made as a rising one is, and nothing
   const { seen, stage } = world(), drawn = new Map(); // model name -> its geometry
   const loadModel = async (name) => { const p = part('base'); drawn.set(name, p.geometry); return { parts: [p] }; };
   const view = createStructureView(level, stage, null, { loadModel, loadMasks: async (names) => new Map(names.map((n) => [n, new THREE.Texture()])) });
+  const [early] = view.prewarm(); // after 4 seconds without the models (main.js)
   await view.ready;
   const own = view.group.children.length, [root] = view.prewarm(), lods = root.children.filter((o) => o.isLOD);
   assert.deepEqual(lods.map((o) => o.name), Object.keys(STRUCTURES), 'every kind there is');
@@ -204,6 +208,7 @@ test('every kind of building has a stand-in made as a rising one is, and nothing
   for (const [name, g] of drawn) if (!name.includes('_ruin')) assert.ok(root.getObjectsByProperty('geometry', g).length, `${name} is drawn`);
   assert.deepEqual([root.parent, view.group.children.length, seen], [null, own, { movers: 0, casters: 0, hidden: 0 }], 'not in the scene, no mover, no caster, no prop hidden');
   assert.equal(view.prewarm()[0], root, 'kept: three.js releases a program with its last material');
+  assert.notEqual(root, early, 'but not the boxes from before the models were there');
 });
 
 test('the HQ as it stands is drawn once beside its ruin, outside the scene and the world (#415)', () => {

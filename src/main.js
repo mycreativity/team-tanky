@@ -1267,11 +1267,14 @@ async function main() {
   };
   // #415: the stand-ins are made from the buildings' models; a journey battle wears the players' stickers, whose atlas
   // would else go to the graphics card in its first frame. No frame is drawn while this waits (firstFrameOk). A file that
-  // does not come holds the battle up for 4 seconds at most: what it is for is then made ready at its first use, as before.
+  // does not come holds the battle up for 4 seconds at most: what it is for is then made ready at its first use, as before,
+  // and for the next battle once it has come (enter()).
   const looks = host && import('./render/battle_looks.js').then((m) => m.loadStickers()).then((t) => { stickers = t; }, () => {});
-  await Promise.race([Promise.all([play?.structView?.ready, looks]), new Promise((late) => { setTimeout(late, 4000); })]);
+  const files = Promise.all([play?.structView?.ready, looks]).then(() => true);
+  const inTime = await Promise.race([files, new Promise((r) => { setTimeout(r, 4000); })]);
   prepare();
   firstFrameOk = true;
+  if (!inTime) files.then(() => { unready = true; });
   requestRender();
   return host && {
     /** Draws again: everything the hangar set on the shared renderer and the shared uniforms is the battle's again. */

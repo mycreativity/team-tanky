@@ -455,15 +455,20 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     m.end();
   }
 
+  let loaded = false;
   return {
     group,
     /** Settles when every building's models have loaded or failed: prewarm() is made from them. */
-    ready: Promise.all(loads),
+    ready: Promise.all(loads).then(() => { loaded = true; }),
     /**
      * For prewarm.js (#415), what it draws once: the stand-ins of every building (makeStandIns), and the ghost, the placing
-     * squares and the selection marks, whose buffers go up with that.
+     * squares and the selection marks, whose buffers go up with that. Before the models are there the stand-ins are boxes, which are not kept.
      */
-    prewarm() { return [(standIns ??= makeStandIns()), ghost, placing?.mesh, marks?.mesh].filter(Boolean); },
+    prewarm() {
+      const all = standIns ?? makeStandIns();
+      if (loaded) standIns = all;
+      return [all, ghost, placing?.mesh, marks?.mesh].filter(Boolean);
+    },
     /** True while some building is being built (dust moves): the page keeps drawing. */
     get animating() {
       for (const it of items.values()) {
