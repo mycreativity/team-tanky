@@ -36,6 +36,25 @@ test('starts at the cap and holds while the frames make 30 fps', () => {
   assert.equal(c.ratio, 2);
 });
 
+test('starts at the step given (#444), and goes up and down from there as before', () => {
+  const at = (start, devicePixelRatio = 3, cap = 2) => createResolutionController({ devicePixelRatio, cap, start });
+  assert.equal(at(1.5).ratio, 1.5);
+  assert.equal(at(1.5).max, 2, 'the cap stays: the sizes on the screen are taken from it');
+  assert.equal(at(1.6).ratio, 1.5, 'never above what was asked');
+  assert.equal(at(3).ratio, 2, 'never above the cap');
+  assert.equal(at(1.5, 1).ratio, 1, 'a screen with fewer pixels');
+  assert.equal(at(undefined).ratio, 2, 'without one: the cap');
+  const slow = at(1.5);
+  for (let i = 0; i < WINDOW; i++) slow.frame(40);
+  assert.equal(slow.ratio, 1.25);
+  const fast = at(1.5);
+  for (let i = 0; i < 2 * HOLD_MS / 8; i++) fast.frame(8);
+  assert.ok(fast.ratio > 1.5, 'a phone that would draw 60 frames a second at the next step gets it');
+  const held = at(1.5);
+  for (let i = 0; i < 2000; i++) held.frame(13.7); // the iPhone 16 in the speed log
+  assert.equal(held.ratio, 1.5);
+});
+
 test('lowers one step per window when 30 fps is missed, and never below 1', () => {
   const c = createResolutionController({ devicePixelRatio: 3, cap: 2 });
   assert.deepEqual(feed(c, 50, WINDOW - 1), []);
