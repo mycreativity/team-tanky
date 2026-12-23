@@ -70,10 +70,12 @@ test('the numbers of /admin: stops by id, the ranks rise, a small stop may stand
 
 // --- the rates
 
-test('a battle: 50, 30 and 20, a point for every 100 damage; a defeat pays its 20 from 100 damage on', () => {
+test('a battle: 50, 30 and 20, a point for every 100 damage; a draw and a defeat pay their 30 and 20 from 100 damage on', () => {
   const rp = (outcome, damage, reason = 'buildings', vs = 'person') => { const r = rewardOf({ outcome, reason, me: { damage } }, C.rewards, vs).rp; return [r.result, r.score]; };
-  assert.deepEqual([rp('win', 3200), rp('draw', 250), rp('loss', 1000), rp('loss', 100), rp('loss', 99), rp('loss', 0)], [[50, 32], [30, 2], [20, 10], [20, 1], [0, 0], [0, 0]]);
+  assert.deepEqual([rp('win', 3200), rp('draw', 250), rp('draw', 100), rp('draw', 99), rp('draw', 0), rp('loss', 1000), rp('loss', 100), rp('loss', 99), rp('loss', 0)], [[50, 32], [30, 2], [30, 1], [0, 0], [0, 0], [20, 10], [20, 1], [0, 0], [0, 0]]);
   assert.deepEqual(rp('loss', 5000, 'left'), [0, 0], 'gave up: nothing');
+  const at = (outcome, damage, rates) => rewardOf({ outcome, reason: 'time', me: { damage } }, { ...C.rewards, ...rates }, 'person').rp;
+  assert.deepEqual([at('draw', 60, { payFrom: 200, rpPer: 50 }), at('draw', 60, { payFrom: 50 }).result, at('loss', 60, { payFrom: 50 }).result], [{ result: 0, score: 1 }, 30, 20], 'under it only the score; one number of /admin for both');
   assert.deepEqual([rp('win', 5000, 'buildings', 'computer'), rp('loss', 5000, 'buildings', 'computer')], [[0, 0], [0, 0]]);
   assert.deepEqual(rp('draw', 500, 'server'), [0, 5]);
   const pace = [0.3, 0.5, 0.7].map((share) => battlesTo(17000, C.rewards, share));
