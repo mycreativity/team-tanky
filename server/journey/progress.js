@@ -4,7 +4,7 @@
 // battle rules: a store of versions (server/rules_store.js, kind 'progress'), changed in /admin
 // (POST /admin/api/progress). The newest version counts:
 //   - for every battle that begins after it (manager.js keeps the rates of a battle from its start to its end);
-//   - for what a stop of the road gives, at the player's next change (players.js settle; a stop is paid once, whatever changes here). Nothing is ever taken away: a unit, sticker or camo a player
+//   - for what a stop of the road gives, at the player's next change (players.js settle; a stop is paid once, to who passes it, whatever changes here). Nothing is ever taken away: a unit, sticker or camo a player
 //     has stays when the ladder moves (players.js demand). The rank itself follows the ladder of now, as #268 decided.
 // Every page gets the new catalog at once (push 'catalog'), and every welcome carries it.
 //

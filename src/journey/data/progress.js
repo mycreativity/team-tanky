@@ -34,7 +34,7 @@ export const RANK_COUNT = RANKS.length;
 const KINDS = [...new Set([...STOPS.flatMap((s) => s.units ?? []), ...UNIT_KINDS])]; // in the order of the road
 /** Units of the road that are not kinds yet: their numbers wait in TUNING until the kind exists. */
 export const FUTURE_KINDS = KINDS.filter((k) => !isKind(k));
-const [START] = STOPS; // where everybody begins
+const START = STOPS.find((s) => s.rank && s.points === 0); // where everybody begins
 const STOP_IDS = STOPS.map((s) => s.id);
 const rankId = new Map(RANKS.map((r) => [r.stop, r.id]));
 

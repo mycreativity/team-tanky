@@ -6,9 +6,10 @@
 //
 // The rank road (#452): what a stop gives is given once and for good. Units and looks are rows of `owned`; for the parts the player has the
 // ids of the stops it was paid (`stops`) and the points of the last stop without end (`loopAt`), written with the points and the parts in one
-// UPDATE. So a stop is paid once, whatever /admin does to the table: a stop that moves up behind a player is not paid again, one that is new or
-// moves down past a player is paid at the player's next change. What a player gets like that, outside a battle, waits in `roadNews` until
-// the page has shown it (news.seen 'road'). `early`: the rights of who played before the road (server/ranks_15.js).
+// UPDATE. So a stop is paid once, whatever /admin does to the table: a stop that moves up behind a player is not paid again. Parts are for who
+// passes a stop: one that is new or moves down below the points a player had already (`road`: up to where was settled, -1 for nothing yet) gives its units
+// and looks at the player's next change, but no parts, and stays out of `stops`, so it pays when it moves up and is passed after all. What a
+// player gets outside a battle waits in `roadNews` until the page has shown it (news.seen 'road'). `early`: the rights of who played before the road (server/ranks_15.js).
 //
 // `counts` {hqs: enemy HQs that fell, wonWith: {kind: battles won in which it bought this unit}}: nothing reads them yet, they count for the deeds
 // of #472 from the release of the road on. As the other deeds: not against the computer by choice; a win that paid less (progress.js
@@ -48,22 +49,23 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)),
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
       lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account,
-      stops: r.stops, loopAt: r.loop_at, early: r.early, roadNews: r.road_news,
+      stops: r.stops, loopAt: r.loop_at, road: r.road, early: r.early, roadNews: r.road_news,
       counts: { hqs: 0, wonWith: {}, ...r.counts },
       ...(ahead.length && { paidAhead: ahead }), // paid, and moved up behind the player since (/admin): the road page shows them as had
     };
   }
 
   /**
-   * Gives `p` what its points and deeds open and it does not have yet, and pays the stops it was not paid yet. Nothing is ever taken away.
+   * Gives `p` what its points and deeds open and it does not have yet, and pays the stops it passed since the last time. Nothing is ever taken away.
    * Returns what of it the road gave now: {stops: [id], loops: how many without end, parts}.
    */
   function settle(p, { news = true } = {}) {
     const c = catalog(), right = earned(p, c), loop = loopStops(p.rp, p.loopAt, c.loop);
     p.rank = right.rank;
-    const passed = right.stops.filter((s) => !p.stops.includes(s.id));
+    const passed = right.stops.filter((s) => !p.stops.includes(s.id) && (!s.parts || s.points > p.road));
     p.stops.push(...passed.map((s) => s.id));
     p.loopAt = loop.loopAt;
+    p.road = p.rp;
     const due = passed.reduce((n, s) => n + (s.parts ?? 0), 0) + loop.n * c.loop.parts, parts = Math.max(0, Math.min(due, MOST_PARTS - Math.max(p.parts, p.stats.parts)));
     p.parts += parts;
     p.stats.parts += parts;
@@ -88,7 +90,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     const whole = (n) => Number.isSafeInteger(n) && n >= 0;
     if (![p.rp, p.parts, p.stats.battles, p.stats.won, p.stats.destroyed, p.stats.parts, ...p.lastParts, p.counts.hqs, ...Object.values(p.counts.wonWith)].every(whole)) throw new Error('a number of the player is not a whole number from 0');
     if (was && p.rp < was.rp) throw new Error('rank points never go down');
-    if (was && (p.loopAt < was.loopAt || was.stops.some((id) => !p.stops.includes(id)))) throw new Error('a stop that was paid stays paid');
+    if (was && (p.loopAt < was.loopAt || p.road < was.road || was.stops.some((id) => !p.stops.includes(id)))) throw new Error('a stop that was paid stays paid');
     if (was && ['units', 'stickers', 'camos'].some((l) => was[l].some((id) => !p[l].includes(id)))) throw new Error('a player never loses what it has');
     const row = p.loadout.length === LOADOUT_PLACES ? loadoutError(p.loadout, p.units) : 'length';
     if (row && (!was || JSON.stringify(was.loadout) !== JSON.stringify(p.loadout))) throw new Error(`the loadout is wrong: ${row}`);
@@ -107,9 +109,9 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     const at = new Date(now());
     await db.query(`UPDATE players SET rev = rev + 1, name = $2, name_key = $3, setup = $4, rp = $5, parts = $6, loadout = $7, sticker = $8, camo = $9, sticker_colour = $10,
       settings = $11, battles = $12, won = $13, destroyed = $14, parts_earned = $15, last_parts = $16, news_loadout = $17, news_look = $18, account = $19, changed = $20,
-      stops = $21, loop_at = $22, road_news = $23, counts = $24 WHERE id = $1`,
+      stops = $21, loop_at = $22, road_news = $23, counts = $24, road = $25 WHERE id = $1`,
     [p.id, p.name, keyOf(p.name), p.setup, p.rp, p.parts, JSON.stringify(p.loadout), p.sticker, p.camo, p.stickerColour, JSON.stringify(p.settings), p.stats.battles, p.stats.won,
-      p.stats.destroyed, p.stats.parts, JSON.stringify(p.lastParts), p.news.loadout, p.news.look, p.account, at, JSON.stringify(p.stops), p.loopAt, p.roadNews && JSON.stringify(p.roadNews), JSON.stringify(p.counts)]);
+      p.stats.destroyed, p.stats.parts, JSON.stringify(p.lastParts), p.news.loadout, p.news.look, p.account, at, JSON.stringify(p.stops), p.loopAt, p.roadNews && JSON.stringify(p.roadNews), JSON.stringify(p.counts), p.road]);
     await own(p, was, at);
   }
 
@@ -146,14 +148,14 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
         if ((await db.query('SELECT 1 FROM tokens WHERE hash = $1', [hash])).length) return { error: 'exists' };
         if (await idByName(name) !== null) return { error: 'taken' };
         const at = new Date(now());
-        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, early: null, counts: { hqs: 0, wonWith: {} } };
+        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, road: -1, early: null, counts: { hqs: 0, wonWith: {} } };
         settle(p, { news: false });
         p.loadout = Array.from({ length: LOADOUT_PLACES }, (_, i) => p.units[i] ?? null);
         [p.sticker] = p.stickers;
         [p.camo] = p.camos;
         demand(p, null);
-        await db.query('INSERT INTO players (id, name, name_key, setup, loadout, sticker, camo, created, changed, stops) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)',
-          [p.id, name, keyOf(name), setup, JSON.stringify(p.loadout), p.sticker, p.camo, at, JSON.stringify(p.stops)]);
+        await db.query('INSERT INTO players (id, name, name_key, setup, loadout, sticker, camo, created, changed, stops, road) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10)',
+          [p.id, name, keyOf(name), setup, JSON.stringify(p.loadout), p.sticker, p.camo, at, JSON.stringify(p.stops), p.road]);
         await db.query('INSERT INTO tokens (hash, player, created, seen) VALUES ($1, $2, $3, $3)', [hash, p.id, at]);
         await own(p, null, at);
         return { player: await read(p.id) };
