@@ -75,7 +75,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
     b.addEventListener('click', () => { if (clock() - since >= DOUBLE_TAP_MS) press(); });
     return b;
   };
-  const turn = button('build-turn', 'turn', 20, 'Turn', 'Turn a quarter (R)', onTurn), cancel = button('build-cancel', 'close', 17, 'Cancel', 'Cancel', onCancel), okBtn = button('build-ok', 'check', 20, 'Build', 'Build here', onConfirm);
+  const turn = button('build-turn', 'turn', 20, 'Turn', 'Turn a quarter (R)', onTurn), cancel = button('build-cancel', 'close', 17, 'Cancel', 'Cancel', onCancel), okBtn = button('build-ok', 'tick', 20, 'Build', 'Build here', onConfirm);
   turn.append(word('place-quarter', '90°'));
   turn.dataset.ownCue = okBtn.dataset.ownCue = '';
   const bar = part('div', 'build-bar', turn, cancel, okBtn);
