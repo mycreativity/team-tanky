@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { START_MS, createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
-import { EVERY_MS, GIVE_UP, createCardProbe } from '../src/perf/card_probe.js';
+import { GIVE_UP, createCardProbe } from '../src/perf/card_probe.js';
 import { gpuOf, readDevice, refineDevice } from '../src/perf/device.js';
 import { cleanRecord, MAX_BYTES } from '../src/perf/speed_record.js';
 
@@ -213,65 +213,96 @@ function card() {
   });
 }
 
-test('one frame in two seconds: how long the graphics process went on with it, and how many frames later the chip had finished it (#421)', () => {
+test('a look at one frame: how long the graphics process went on with it, and how many frames later the chip had finished it (#421)', () => {
   const gl = card(), probe = createCardProbe(gl, { now: () => gl.clock });
   assert.equal(probe.before(), 0);
   gl.busy = 7;
-  assert.equal(probe.after(1000), 7);
+  assert.equal(probe.look(), 7);
   assert.deepEqual(gl.asked.splice(0), ['error', 'fence', 'flush']);
-  assert.deepEqual([probe.before(), probe.after(1016), probe.before(), probe.after(1033)], [0, -1, 0, -1]); // the chip is still at it
+  assert.deepEqual([probe.before(), probe.look(), probe.before(), probe.look()], [0, -1, 0, -1], 'one look at a time: the chip is still at it');
   gl.done = 1;
   assert.equal(probe.before(), 3);
   assert.deepEqual(gl.asked.splice(0), ['look', 'look', 'look', 'drop']);
-  assert.deepEqual([probe.after(1050), probe.before(), probe.after(1000 + EVERY_MS - 1), probe.before()], [-1, 0, -1, 0]);
-  assert.deepEqual(gl.asked, [], 'the frames between ask nothing of the graphics card');
-  assert.equal(probe.after(1000 + EVERY_MS), 7);
+  assert.deepEqual([probe.before(), probe.before(), gl.asked], [0, 0, []], 'without a look nothing is asked of the graphics card');
+  assert.equal(probe.look(), 7);
   gl.done = 2;
   assert.equal(probe.before(), 1);
 });
 
 test('a fence that is never reached is given up, and a lost context takes it along', () => {
   const gl = card(), probe = createCardProbe(gl, { now: () => gl.clock });
-  probe.after(0);
+  probe.look();
   for (let i = 0; i < GIVE_UP; i++) assert.equal(probe.before(), 0);
   assert.equal(gl.asked.at(-1), 'drop');
-  assert.equal(probe.after(EVERY_MS), 0);
+  assert.equal(probe.look(), 0);
   gl.lost = true;
   gl.asked.length = 0;
-  assert.deepEqual([probe.before(), probe.before(), probe.after(9 * EVERY_MS)], [0, 0, -1]);
+  assert.deepEqual([probe.before(), probe.before(), probe.look()], [0, 0, -1]);
   gl.lost = false;
   assert.deepEqual([probe.before(), gl.asked], [0, []]);
-  assert.equal(probe.after(9 * EVERY_MS), 0);
+  assert.equal(probe.look(), 0);
 });
 
-test('what was waited for: the mean over the battle and the last look in each of the slowest seconds', () => {
+test('one look a second, halfway; a slow second shows its own look or none', () => {
   const s = createBattleSpeed();
-  s.card(2); s.behind(1);
-  for (let i = 0; i < 128; i++) s.frame(15.625, 1, 100, 5, 5);
-  s.card(12); s.behind(2);
-  for (let i = 0; i < 25; i++) s.frame(40, 40, 130, 30, 9);
-  assert.deepEqual([s.summary().card, s.summary().behind], [7, 1.5]);
-  assert.deepEqual(s.slowest()[0], { t: 40, fps: 25, view: 130, units: 30, work: 9, card: 12, behind: 2 });
-  assert.deepEqual([s.slowest()[1].card, s.slowest()[1].behind], [2, 1]);
+  /** A second of 25 frames of 40 ms; `behind` comes in after frame `at` (0: never). */
+  const second = (t, ms, behind, at) => { for (let i = 1; i <= 25; i++) { s.frame(40, t, 130, 30, 9); if (ms >= 0 && s.wantsLook()) { assert.equal(i, 13); s.card(ms); } if (i === at) s.behind(behind); } };
+  second(1, 12, 2, 16);
+  second(2, -1);
+  assert.equal(s.wantsLook(), false, 'a new second');
+  second(3, 2, 1, 14);
+  second(4, 6); // the chip had not finished it when the second was over
+  s.behind(9);
+  second(5, -1);
+  const of = (t) => s.slowest().find((x) => x.t === t);
+  assert.deepEqual(of(1), { t: 1, fps: 25, view: 130, units: 30, work: 9, card: 12, behind: 2 });
+  assert.deepEqual(of(3), { t: 3, fps: 25, view: 130, units: 30, work: 9, card: 2, behind: 1 });
+  assert.deepEqual([of(2), of(4), of(5)].map(({ card: c, behind }) => [c, behind]), [[undefined, undefined], [6, undefined], [undefined, undefined]]);
+  assert.deepEqual([s.summary().card, s.summary().behind], [6.7, 4], 'the mean of all looks');
 });
+
+/** A session whose probe waits `ms` a look and sees the chip finish `behind` frames later; `play(frames, ms, result)` draws. */
+function probed({ card: wait = 5, behind = 2 } = {}) {
+  const sent = [], looks = [];
+  let clock = 0, open = 0, id = 'b';
+  const probe = { before: () => (open && ++open > behind ? ((open = 0), behind) : 0), look() { if (open) return -1; open = 1; looks.push(clock); return wait; } };
+  const session = createSpeedSession({ setup: () => ({}), finish: () => ({}), send: (battle, r) => sent.push(r), later: () => {}, probe });
+  return { session, sent, looks, id(v) { id = v; }, play(frames, ms = 20, result = null, running = true) { for (let i = 0; i < frames; i++) { clock += ms || 5000; session.begin(); session.tick(clock, id, result, ms, clock / 1000, 90, 4, 2, running); } } };
+}
 
 test('only a battle that is being played is looked at, after its first seconds, and the seconds in which an HQ blows up', () => {
-  const asked = [], sent = [];
-  const probe = { before() { asked.push('before'); return 2; }, after(time) { asked.push(time); return 5; } };
-  const session = createSpeedSession({ setup: () => ({}), finish: () => ({}), send: (id, r) => sent.push(r), later: () => {}, probe });
-  session.begin();
-  session.tick(0, null, null, 16, 0, 0, 0, 2); // the hangar
-  session.begin();
-  session.tick(100, 'b', null, 16, 0, 0, 0, 2);
-  assert.deepEqual(asked, [], 'not while it starts');
-  session.begin();
-  session.tick(100 + START_MS, 'b', null, 16, 0, 0, 0, 2);
-  session.begin();
-  assert.deepEqual(asked, [100 + START_MS, 'before']);
-  session.tick(120 + START_MS, 'b', null, 16, 0, 0, 0, 2, false); // left
-  assert.equal(asked.length, 2);
-  session.flush();
-  assert.deepEqual([sent[0].speed.card, sent[0].speed.behind], [5, 2]);
+  const g = probed();
+  g.id(null);
+  g.play(300); // the hangar
+  g.id('b');
+  g.play(START_MS / 20);
+  assert.deepEqual(g.looks, []);
+  g.play(150);
+  assert.equal(g.looks.length, 3, 'one a second');
+  g.play(100, 20, { winner: 0, reason: 'base' });
+  assert.equal(g.looks.length, 5);
+  g.play(100, 20, null, false);
+  g.id(null);
+  g.play(100);
+  assert.equal(g.looks.length, 5);
+  assert.deepEqual([g.sent.at(-1).speed.card, g.sent.at(-1).speed.behind, g.sent.at(-1).boom.card, g.sent.at(-1).boom.behind], [5, 2, 5, 2]);
+});
+
+test('the look is not in the log as a slow frame, and frames that were not drawn back to back say nothing of the chip', () => {
+  const g = probed({ card: 12, behind: 1 });
+  g.play(1 + START_MS / 20);
+  let before = 0;
+  for (let i = 0; i < 400; i++) { const n = g.looks.length; g.play(1, n > before ? 32 : 20); before = n; } // the look makes the frame after it 12 ms longer
+  g.session.flush();
+  assert.ok(g.looks.length >= 7);
+  assert.deepEqual([g.sent[0].speed.p99, g.sent[0].speed.fps, g.sent[0].speed.behind], [20.5, 50, 1]);
+  const h = probed({ behind: 1 });
+  h.play(1 + START_MS / 20);
+  while (!h.looks.length) h.play(1);
+  h.play(1, 0); // put away and back: the chip has long finished it
+  h.play(1);
+  h.session.flush();
+  assert.deepEqual([h.sent[0].speed.card, h.sent[0].speed.behind], [5, undefined]);
 });
 
 test('the server keeps what was waited for within limits; a record of an older page has none', () => {
@@ -283,6 +314,7 @@ test('the server keeps what was waited for within limits; a record of an older p
 test('main.js looks as a drawn frame starts, after the frames it skips and before it draws', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), at = (s) => { const i = main.indexOf(s); assert.ok(i > 0, s); return i; };
   assert.ok(at('!frameCap.draw(time, lastFrameAt)') < at('speed?.begin();'));
-  assert.ok(at('speed?.begin();') < at('play.frame(time,'));
+  assert.ok(at('speed?.begin();') < at('const began = speed ?'), 'a wait for the graphics card is no script');
+  assert.ok(at('const began = speed ?') < at('play.frame(time,'));
   assert.match(main, /probe: createCardProbe\(stage\.renderer\.getContext\(\)\)/);
 });

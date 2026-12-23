@@ -786,7 +786,6 @@ async function main() {
   function render(time) {
     pending = false;
     if (host?.parked) return;
-    const began = speed ? performance.now() : 0;
     const drawnContinuously = continuous();
     if (drawnContinuously && chainAt) frameCap.interval(time - chainAt);
     if (drawnContinuously && lastFrameAt && !frameCap.draw(time, lastFrameAt)) {
@@ -796,6 +795,7 @@ async function main() {
       return;
     }
     speed?.begin();
+    const began = speed ? performance.now() : 0; // after begin(), which may wait for the graphics card
     chainAt = 0; // set again below when this frame asks for the next at once
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
