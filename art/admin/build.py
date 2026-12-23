@@ -48,7 +48,7 @@ def check(d, code, ground):
     for k in d.get('children', []): check(k, code, g)
 for c, s in SHOWN.items(): check(s, c, 'ground')
 
-one('file.new', name='Team Tanky · Admin')
+one('file.new', name='Wolfram Valley · Admin')
 one('variable.createCollection', name='Admin', modes=['Forged'])
 for n, v in kit.COLOURS.items(): one('variable.create', collection='Admin', name=n, type='color', value=v)
 missing = []
