@@ -14,8 +14,9 @@
 //   A rematch (#354) is a `found` with `rematch`, often while J09 is still over the battle that was (the card closes itself): from 'over' or
 //   the hangar straight into J07b.
 //
-//         'over'                   the result: the battle's own end stays until J09's picture covers it (ui/battle_end.js endTimes), then the hangar; J09's Continue
-//                                  (#281) goes at once (done()).
+//         'over'                   the result: the battlefield stays behind J09 for as long as that is open (#454); its Continue (#281) leads to the hangar (done()).
+//                                  A battlefield without J09 is a dead end (#361), so while this lasts a timer always runs: no J09 after ui/battle_end.js
+//                                  endTimes().leave, or none any more (two looks, STAY_MS apart: back puts it away for a moment), and it is the hangar.
 //                                  ui.home() leaves the result and the rewards on screen: only the battle goes from under them.
 //
 // A reload that stays (a new version, another preset: mark() just before it) during found, rejoin or a battle goes straight back to the
@@ -29,7 +30,8 @@
 //
 // host: {built, start() -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
-//        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away)}
+//        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away),
+//        resultUp?() -> boolean (J09 is on the screen)}
 
 import { AI_DIFFICULTIES } from '../ui/settings.js';
 import { endTimes } from '../ui/battle_end.js';
@@ -38,6 +40,7 @@ export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this 
 export const BACK_KEY = 'tanky.back'; // sessionStorage: {id, at} of the battle a reload left
 export const BACK_MS = 120000; // older than this, the mark counts for nothing: J03f asks
 export const QUEUE_MS = 1000; // Fight the AI: no `found` this long (every place taken, BATTLE_CAP) opens J06 after all, with its place and Cancel
+export const STAY_MS = 1000; // how often it is looked at whether J09 is still there over the battlefield
 export const HORN_MS = 900; // found: the horn, then J06 fades into J07 (the plan's decision 5: no doors)
 
 /** The Person of the player itself, as `found` has it for both. */
@@ -180,7 +183,14 @@ export function createTrip({
   function over(result, quick = false) {
     if (phase !== 'over') { overAt = phase === 'battle' && !quick ? now() : -Infinity; phase = 'over'; lostTimer = clear(lostTimer); } else if (!result) return;
     overTimer = clear(overTimer);
-    overTimer = later(() => { overTimer = null; home(); }, Math.max(0, overAt + afterResultMs(result ?? { reason: 'buildings' }) - now()));
+    let seen = false; // J09 was there at the last look
+    const look = () => {
+      const up = !!ui.resultUp?.();
+      if (up || seen) { seen = up; overTimer = later(look, STAY_MS); return; }
+      overTimer = null;
+      home();
+    };
+    overTimer = later(look, Math.max(0, overAt + afterResultMs(result ?? { reason: 'buildings' }) - now()));
   }
 
   function home() {
