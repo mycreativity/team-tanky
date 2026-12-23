@@ -117,10 +117,10 @@ export function openAdminPage({ storage, section = null, fetchFn = (...a) => fet
   function toast(text) { const el = root.querySelector('.toast'); if (!el) return; el.textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.textContent = ''; }, 4000); }
   const mayLeave = () => !ctx.unsaved?.() || window.confirm('What you changed here is not published and will be lost. Leave this page?');
 
-  /** Does an action (server/admin_act.js) with its reason: null, or what went wrong. */
-  async function act(body) {
+  /** Does an action (server/admin_act.js) with its reason: null, or what went wrong. `answer(data)` gets what it gives back. */
+  async function act(body, answer = null) {
     const r = await call('/admin/api/act', { method: 'POST', body: JSON.stringify(body) });
-    if (r.ok) { toast('Done. It is in the change log'); return null; }
+    if (r.ok) { answer?.(r.data); toast('Done. It is in the change log'); return null; }
     return r.status ? `Not done: ${r.data?.error ?? `the server answered ${r.status}`}.` : 'Not done: the server did not answer.';
   }
   const ctx = { storage, call, act, count, toast, go: (href) => { location.hash = href; }, local: () => local, fetchFn };

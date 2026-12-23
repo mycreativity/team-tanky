@@ -130,7 +130,7 @@ export function numbersOf(match, side) {
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, note = () => {}, seal = () => null, gameLog = () => {},
   friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
-  rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
+  rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(), wall = Date.now,
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0, me: the player, standIn: the computer's person once picked, picking, pickAt}
   const battles = new Map(); // id -> {id, stage, vs, seats: [2], foundAt, zeroAt, lobby, rules, over, inStep}
@@ -154,6 +154,7 @@ export function createManager({
   const humans = (b) => b.seats.filter((s) => s.player !== null);
   const seatOf = (b, player) => b.seats.find((s) => s.player === player);
   const foeOf = (b, seat) => b.seats[1 - seat.side];
+  const paused = (p) => p?.paused > wall(); // not in battles with people (#466)
   const running = (player) => { const b = battleOf.get(player); return b?.stage === 'running' ? b : null; };
   // As `scores.foe` (results.js). The computer the player chose has a key of its own: J07 calls it the computer, so a stand-in of the same
   // name must not carry its score.
@@ -223,7 +224,7 @@ export function createManager({
       if (!searches.has(s.player)) continue; // found by one before it
       let best = null;
       const gap = (o) => Math.abs(o.rank - s.rank);
-      if (s.vs === 'any') for (const o of line) if (o !== s && o.vs === 'any' && searches.has(o.player) && gap(o) <= reach(s) && (!best || gap(o) < gap(best))) best = o;
+      if (s.vs === 'any' && !paused(s.me)) for (const o of line) if (o !== s && o.vs === 'any' && !paused(o.me) && searches.has(o.player) && gap(o) <= reach(s) && (!best || gap(o) < gap(best))) best = o;
       if (!best && s.vs === 'any' && t < s.botAt) continue;
       if (!best && !s.standIn) { prepare(s); if (s.picking) { held.add(s); free--; } continue; }
       found(s, best);
@@ -704,11 +705,22 @@ export function createManager({
     scoresOf,
     /** Whether `player` is in a battle, from found to its end. */
     inBattle: (player) => battleOf.has(player),
+    /** Whether `player` is in a battle or its result is not stored yet (#466: it cannot be deleted now). */
+    holds: (player) => battleOf.has(player) || [...saving, ...unsaved.flatMap((u) => u.entries)].some((e) => e.player === player),
+    /** `player` is not in battles with people until `until` (ms), or again (null): also a search and a rematch that are there now (#466). */
+    paused(player, until) {
+      const s = searches.get(player);
+      if (s) s.me = { ...s.me, paused: until };
+      const o = offerOf.get(player);
+      if (until !== null && o?.seats.every((x) => x.player !== null)) leftRematch(player);
+    },
+    /** `player` is deleted (#466). */
+    forget(player) { leftRematch(player); goOn((x) => x.player === player); searches.delete(player); liveOf.delete(player); },
     /** Whether `a` and `b` are in the same one. */
     together: (a, b) => battleOf.has(a) && battleOf.get(a) === battleOf.get(b),
     /** A battle for two friends ({player, conn, me} each) and what tells them `found`; null when it cannot be. It ends a search of either. Not held back by `cap`. */
     direct(a, b) {
-      if (stopping || [a, b].some((x) => battleOf.has(x.player) || !live.has(x.conn))) return null;
+      if (stopping || [a, b].some((x) => paused(x.me) || battleOf.has(x.player) || !live.has(x.conn))) return null;
       const t = now();
       for (const x of [a, b]) {
         const s = searches.get(x.player);
@@ -731,7 +743,7 @@ export function createManager({
     /** `player` changed: who searches or was found has it as it is now. */
     refresh(player) {
       const s = searches.get(player.id) ?? (battleOf.has(player.id) ? seatOf(battleOf.get(player.id), player.id) : null);
-      if (s) s.me = player;
+      if (s) s.me = { ...player, paused: s.me?.paused ?? null }; // a page's Player does not say it
     },
 
     /** A connection of `player` (or null: none yet), after its welcome with `unseen` results. */

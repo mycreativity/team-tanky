@@ -279,7 +279,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
 
     /** Everything about one player, null for nobody. */
     async 'players/one'(ask) {
-      const p = await one(`SELECT id, name, greatest(width_bucket(rp, $2::int[]), 1) AS rank, rp, parts, battles, sticker, camo, account IS NOT NULL AS signed, ${moment('created')} AS joined, $3::date - ${day('created')} + 1 AS span,
+      const p = await one(`SELECT id, name, greatest(width_bucket(rp, $2::int[]), 1) AS rank, rp, parts, battles, sticker, camo, ${moment('CASE WHEN paused_until > now() THEN paused_until END')} AS paused, account IS NOT NULL AS signed, ${moment('created')} AS joined, $3::date - ${day('created')} + 1 AS span,
         (SELECT i.name FROM players i WHERE i.id = p.invited_by) AS inviter, (SELECT count(*)::int FROM friends f WHERE f.player = p.id) AS friends FROM players p WHERE id = $1`, [ask.player, points(), dayOf(now())]);
       if (!p) return null;
       const numbersOf = (who) => one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE outcome = 'win')::int AS won, count(*) FILTER (WHERE outcome = 'loss' AND reason = 'left')::int AS walked, ${median('seconds')} AS length, ${moment('max(at)')} AS last

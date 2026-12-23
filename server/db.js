@@ -274,6 +274,8 @@ export const MIGRATIONS = [
    );
    CREATE INDEX games_ended ON games (ended);
    INSERT INTO releases (id, at) SELECT release, min(ended) FROM games WHERE release IS NOT NULL AND release <> 'dev' AND ended IS NOT NULL GROUP BY release;`,
+  // #466: until when a player is not in battles with people (server/journey/player_acts.js).
+  'ALTER TABLE players ADD COLUMN paused_until timestamptz;',
 ];
 
 /** Whether `err` is a unique value that exists already. */

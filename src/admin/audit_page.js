@@ -1,6 +1,6 @@
 // Change log (#465, A13): everything that was changed, when and why, and how to go back. Lines are never changed or removed.
 import { cleanOldDiff, migrateDiff } from '../sim/rules_diff.js';
-import { PERIOD, button, card, chip, csv, enough, esc, hrefOf, icon, nothing, pick, plural, saveFile, share, tabs, when } from './kit.js';
+import { PERIOD, button, card, chip, csv, enough, esc, hrefOf, icon, nothing, pick, plural, saveFile, share, tabs, when, whole } from './kit.js';
 import { insights } from './insights.js';
 import { progressChanges } from './progress_page.js';
 import { nameOf } from './releases_page.js';
@@ -16,12 +16,17 @@ export function wordsOf(l) {
   if (['release', 'rules', 'progress'].includes(l.kind)) return [nameOf(l), l.kind === 'release' ? l.id : plural(l.parts ?? 0, 'value')];
   if (l.what === 'mark') return [`${l.subject.startsWith('crash:') ? 'Crash' : 'Alert'} ${d.state === 'open' ? 'opened again' : d.state}: ${d.title || l.subject}`, d.until ? `until ${day(d.until)}` : ''];
   if (l.what === 'alerts') { const n = Object.keys(d.rules ?? {}).length; return ['Limits of the alerts', plural(n, 'rule')]; }
+  if (l.what?.startsWith('player.')) {
+    const [name, right] = { 'player.points': ['Points or parts corrected', d.rp && d.rp.from !== d.rp.to ? `${whole(d.rp.from)} to ${whole(d.rp.to)}` : d.parts ? `${whole(d.parts.from)} to ${whole(d.parts.to)} parts` : ''], 'player.name': ['Call sign changed', ''], 'player.download': ['Everything downloaded', ''], 'player.pause': [d.until?.to ? 'Paused' : 'Pause ended', d.until?.to ? `until ${day(d.until.to)}` : ''], 'player.delete': ['Player deleted', ''] }[l.what] ?? [l.what, ''];
+    return [l.what === 'player.delete' ? name : `${name}: ${l.name ?? 'a deleted player'}`, right];
+  }
   return [`${l.what}${l.name ? `: ${l.name}` : ''}`, ''];
 }
 /** What an action changed: [name, from, to]. */
 export function partsOf(l) {
-  const d = l.data ?? {}, say = (r) => (r.on ? `at ${r.limit}` : 'off');
+  const d = l.data ?? {}, say = (r) => (r.on ? `at ${r.limit}` : 'off'), amount = (n) => (typeof n === 'number' ? whole(n) : /^\d{4}-/.test(n ?? '') ? when(n, { time: true }) : n ?? '-');
   if (l.what === 'alerts') return Object.entries(d.rules ?? {}).map(([id, r]) => [id, say(r.from), say(r.to)]);
+  if (l.what?.startsWith('player.')) return Object.entries(d).filter(([, v]) => v && v.from !== v.to).map(([k, v]) => [{ rp: 'Rank points', parts: 'Parts', name: 'Call sign', until: 'Paused until' }[k] ?? k, amount(v.from), amount(v.to)]);
   return [];
 }
 const diffs = (list) => (list.length ? `<ul class="diffs tall">${list.map((c) => `<li>${c.pic ?? '<span></span>'}<span><b>${esc(c.title)}</b><small>${esc(c.sub)}</small></span><span class="soft">${esc(c.from)}</span>${icon('right', 16)}<span class="to">${esc(c.to)}</span><span class="d">${esc(c.by)}</span></li>`).join('')}</ul>` : '<p class="soft">No value is different from the version before it.</p>');

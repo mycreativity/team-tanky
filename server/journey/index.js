@@ -56,7 +56,7 @@ export function createJourney({
   const work = new Set(); // promises not done yet
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
-    send, log, note, seal, now, random, rates: progress?.rates, catalog, ...battles, players,
+    send, log, note, seal, now, wall, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random }),
     push, changed: (player) => pushPlayer(toPlayer(player)),
     friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (...a) => friends.fell(...a), tick: () => friends.tick() },
@@ -156,6 +156,14 @@ export function createJourney({
     /** The battles (manager.js), or null. */
     battles: manager,
     push,
+    /** The owner changed player `id` in the control room (#466): every page of it shows it. */
+    changed: (id) => track(players.read(id).then((p) => { if (p) pushPlayer(toPlayer(p)); }).catch((err) => log(`journey: after a correction: ${err.message}`, 'journey.failed', { err }))),
+    /** Player `id` was deleted, `friendIds` had it as a friend: its pages begin again as new ones. */
+    gone(id, friendIds) {
+      for (const f of friendIds) push(f, { type: 'friend', gone: id });
+      for (const [conn, c] of conns) if (c.id === id) { friends?.close(c); inLine(c, () => welcome(conn, c)); }
+      manager?.forget(id);
+    },
     /** When everything said so far is answered, and every result stored or given up for now. */
     async settled() { while (work.size || manager?.busy) { await Promise.all([...work]); await manager?.settled(); } },
     /** {name, rank} of who sent the invite link with this code, or null (#412). */

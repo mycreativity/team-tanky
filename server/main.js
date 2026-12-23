@@ -68,6 +68,7 @@ import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
 import { createActs, mark } from './admin_act.js';
+import { createPlayerActs } from './journey/player_acts.js';
 import { createAlerts, setRules as setAlertRules } from './alerts.js';
 import { createAdminApi } from './admin_api.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
@@ -301,7 +302,7 @@ export async function startServer({
   const alerts = createAlerts({ db, url: databaseUrl, log }); // #465
   const heard = (doer) => async (args, tools) => { const out = await doer(args, tools); return out.error ? out : { ...out, after: () => alerts.recount().catch(() => {}) }; };
   const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null, alerts: alerts.count() }) }); // #461
-  const acts = createActs({ db, token: store ? token : null, doers: { mark: heard(mark), alerts: heard(setAlertRules) }, asks: { check: async () => ({ ok: await alerts.run() }) }, log }); // #464, #465
+  const acts = createActs({ db, token: store ? token : null, doers: { mark: heard(mark), alerts: heard(setAlertRules), ...(players && createPlayerActs({ players, journey: () => journey })) }, asks: { check: async () => ({ ok: await alerts.run() }) }, log }); // #464, #465
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`, 'server.failed', { err }); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (adminApi(req, res) || acts(req, res)) return;
