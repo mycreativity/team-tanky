@@ -2321,9 +2321,14 @@ def lynx_gun(s, far, gun_p, mid=False, hub=False):
                     [(x0 + 0.72, 0.068), (x0 + 0.725, 0.082), (x0 + 0.765, 0.082), (x0 + 0.77, 0.068)],  # a clamp round the sleeve
                     [(fume - 0.2, 0.068), (fume - 0.13, 0.1), (fume + 0.13, 0.1), (fume + 0.2, 0.068)],
                     [(tip - 0.5, 0.068), (tip - 0.495, 0.08), (tip - 0.46, 0.08), (tip - 0.455, 0.068)],
-                    [(tip - 0.16, 0.068), (tip - 0.14, 0.086), (tip, 0.086), (tip, bore), (tip - 0.12, bore)]):
+                    [(tip - 0.16, 0.068), (tip - 0.14, 0.086), (tip, 0.086), (tip, bore)]):
             shapes.loft(g, rings(x_r), P_GUN, pt, close_ends=False, crease=set())
-        shapes.revolve(g, (tip - 0.12, 0.0, z), (1.0, 0.0, 0.0), [(bore, 0.0), (0.0, 0.0)], n, P_METAL, metal(CAGE), cap_top=False)
+        # the bore's wall, seen from inside, and its floor: dark metal, not paint (the mask's wear would make them light)
+        strip(g, rings([(tip, bore), (tip - 0.12, bore)]), P_METAL, metal(CAGE), lambda m: 2 * m - Vector((m.x, 0.0, z)), close=True, nmode="round")
+        floor, dark = rings([(tip - 0.12, bore)])[0], hexc("#0e0f0f")
+        ids, mid = [g.vert(p, P_METAL) for p in floor], g.vert((tip - 0.12, 0.0, z), P_METAL)
+        for i in range(n):
+            g.tri(ids[i], ids[(i + 1) % n], mid, metal(dark), "flat", outward=Vector((1.0, 0.0, 0.0)))
         return g
 
     shapes.loft(g, rings([(x0, 0.115), (x0 + 0.34, 0.1), (x0 + 0.45, 0.075)]), P_GUN, pt, crease=set())
