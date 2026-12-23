@@ -55,8 +55,8 @@ export const KINDS = {
   // rail comes up when it stands, the drone flies once to a place and explodes (weapon 'bomb'), a new one is bought with the strike button and loads wherever the truck is. At most two a side.
   bomber: { class: 'vehicle', armour: 'light', weapon: 'bomb', gun: null, buyAt: 'extWheeled', code: 16, engine: 'heavy', shot: null, bomber: true, max: 2 },
   // The Fox (issue #429; wiki Spec-2026-12-23-fox-design): a low, closed four-wheeled raider. Six straight rockets in one burst (RULES salvo), then a long reload in which
-  // it can only drive. The rockets fly no arc, so a Mantis lets them pass. Code 14 is the Bat's (#264), 17 the Owl's (#390). `model: false` until the owner approves its shape.
-  raider: { class: 'vehicle', armour: 'light', weapon: 'rocket', gun: 'rockets', buyAt: 'extWheeled', code: 18, engine: 'light', shot: 'rocket', tubes: true, model: false },
+  // it can only drive. The rockets fly no arc, so a Mantis lets them pass. Code 14 is the Bat's (#264), 17 the Owl's (#390).
+  raider: { class: 'vehicle', armour: 'light', weapon: 'rocket', gun: 'rockets', buyAt: 'extWheeled', code: 18, engine: 'light', shot: 'rocket', tubes: true },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).

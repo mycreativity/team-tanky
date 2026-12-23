@@ -261,7 +261,73 @@ def _box_marks(x, y, z, n, w, b, texel):
     return base.NONE_G
 
 
+def _hub_marks(p, n, part, texel):
+    """The hub's marks (1024 px): grooves with a lit edge, round bolt heads, tread plate, small stencils. What the hub models itself (doors, lids,
+    louvres, slats, the openings) is not painted again."""
+    x, y, z, ay = p.x, p.y, p.z, abs(p.y)
+    seam = lambda d: paint_mask._hub_seam(d, texel)  # noqa: E731
+    bolts = lambda u, u0, pitch, v: paint_mask._hub_bolt(paint_mask._along(u, u0, pitch), v, texel)  # noqa: E731
+    top, side, g = n.z > 0.7, abs(n.y) > 0.8, None
+    if part == 0 and side and n.z < 0.1 and -0.55 < x < 0.6 and z < 1.03:  # the door and the locker between the wheels: bolts along their edges
+        if 0.02 < x < 0.54:
+            g = paint_mask._first(bolts(x, 0.06, 0.088, z - 0.61), bolts(x, 0.06, 0.088, z - 0.97), bolts(z, 0.7, 0.09, x - 0.05))
+        elif -0.51 < x < -0.07:
+            g = paint_mask._first(bolts(x, -0.48, 0.095, z - 0.62), bolts(x, -0.48, 0.095, z - 0.965))
+            if g is None and base._stencil(x if y < 0 else -x, z, -0.42 if y < 0 else 0.15, 0.72, 0.045, (3, 2)):
+                g = base.PALE_G
+    elif part == 0 and top and x < 0.12 and z > 1.0:  # the deck
+        r, a = math.hypot(x - YAW_X, y), math.atan2(y, x - YAW_X)
+        if ay > 0.99 and x < -0.5 or 0.64 < ay < 0.9 and -0.86 < x < 0.02:  # the rear mudguards and the walkways: tread plate
+            g = _tread(x, y, texel)
+        else:
+            g = paint_mask._first(paint_mask._hub_bolt(paint_mask._along(a, 0.1, math.pi / 14) * r, r - 0.64, texel) if r < 0.7 else None,
+                                  seam(x + 1.66) if ay < 0.96 else None, seam(ay - 0.96) if x < -0.45 else None, seam(ay - 0.62) if -0.44 < x else None,
+                                  bolts(y, -0.88, 0.11, x + 1.73), bolts(ay, 0.05, 0.1, x + 0.35) if ay < 0.56 else None)
+    elif part == 0 and top and 0.2 <= x < 0.6 and z > 1.5:  # the roof: bolts round its edge, a seam before the brow
+        g = paint_mask._first(bolts(y, -0.72, 0.12, x - 0.225) if ay > 0.33 else None, bolts(x, 0.25, 0.09, ay - 0.76), seam(ay - 0.62))
+    elif part == 0 and top and 1.02 < x < 1.75 and z > 0.85 and ay < 0.52:  # the bonnet: the lid's seams, bolts, a warning stencil
+        g = paint_mask._first(seam(x - 1.465), seam(ay - 0.045) if x < 1.465 else None, bolts(ay, 0.1, 0.09, x - 1.075) if ay < 0.46 else None)
+        if g is None and base._stencil(-y, x, 0.12, 1.37, 0.035, (4, 1)):
+            g = base.PALE_G
+    elif part == 0 and n.z > 0.4 and x > 0.6 and ay > 0.55:  # the front mudguards: a seam where they meet the bonnet, bolts along the outer edge
+        g = paint_mask._first(seam(ay - 0.6) if x < 1.45 else None, bolts(x, 0.95, 0.1, ay - 1.08))
+    elif part == 0 and n.x < -0.9 and x < -1.8:  # the tail: bolts round the grille
+        g = paint_mask._first(bolts(y, -0.5, 0.1, z - 1.005) if ay < 0.53 else None, bolts(z, 0.8, 0.075, ay - 0.545))
+    elif part == 2:
+        g = _hub_box(x, y, z, n, texel, seam, bolts)
+    elif part == 3 and side and z > 1.3:  # the arms: bolts up the rear edge
+        g = bolts(z, 1.36, 0.09, x + 1.68)
+    return base.NONE_G if g is None else 33 if g == paint_mask.HUB_SEAM_G else g  # 33: about half of the paint, as the Viper's seams
+
+
+def _hub_box(x, y, z, n, texel, seam, bolts):
+    """The marks of the hub's launcher box."""
+    top, side, ay, dz = n.z > 0.7, abs(n.y) > 0.9, abs(y), z - TILT[1]
+    if n.x > 0.9 and x > -0.15:  # the front plate: bolts round its edge and between the openings
+        return paint_mask._first(bolts(y, -0.5, 0.1, abs(dz) - 0.335), bolts(dz, -0.24, 0.12, ay - 0.505), bolts(dz, -0.155, 0.155, ay - 0.155) if abs(dz) < 0.03 else None)
+    if n.x < -0.9 and x < -1.9:  # the back plate
+        return paint_mask._first(bolts(y, -0.465, 0.155, dz - 0.32), bolts(y, -0.465, 0.155, dz))
+    if top or side:
+        if -1.95 < x < -1.8 or -0.25 < x < -0.09:  # the two end frames: bolts along the middle
+            return bolts(y, -0.45, 0.1, x + (1.88 if x < -1 else 0.17)) if top else bolts(z, TILT[1] - 0.3, 0.1, x + (1.88 if x < -1 else 0.17))
+        if -1.27 < x < -1.19:  # the rib
+            return bolts(y, -0.45, 0.1, x + 1.23) if top else bolts(z, TILT[1] - 0.3, 0.1, x + 1.23)
+    if top and -1.8 < x < -1.27:  # the lid: a stencil, bolts beside it
+        if base._stencil(-y, x, -0.24, -1.63, 0.06, (3, 2, 3)):
+            return base.PALE_G
+        return bolts(x, -1.72, 0.09, ay - 0.42)
+    if side and -1.18 < x < -0.56:
+        return paint_mask._first(bolts(x, -1.13, 0.1, dz - 0.27), bolts(x, -1.13, 0.1, dz + 0.27))
+    if side and -1.8 < x < -1.27:
+        return paint_mask._first(seam(dz - 0.2), bolts(x, -1.75, 0.1, dz - 0.27), bolts(x, -1.75, 0.1, dz + 0.27))
+    if side and x > -0.44:
+        return seam(x + 0.4)
+    return None
+
+
 def _marks(p, n, part, texel):
+    if texel < 0.0125:  # only the hub's mask is that fine
+        return _hub_marks(p, n, part, texel)
     w, b = max(0.018, 1.05 * texel), max(0.018, 0.8 * texel)
     if part == 0:
         return _hull_marks(p.x, p.y, p.z, n, w, b, texel)

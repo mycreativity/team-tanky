@@ -6,13 +6,14 @@ import { UNITS, modelName } from '../src/render/model_files.js';
 import { cross, nodeTriangles } from './helpers/glb.js';
 
 const row = (xs, height, y, node = 'hull', from = [0, 0]) => xs.map((x) => ({ x: x - from[0], up: height - from[1], height, y, node }));
-// the wheels as the kit places them (tanks.py LIGHT_WHEELS_X, buggy.py WHEEL_X, airdefence.py and bomber.py WHEELS): x, the axle's height (also
+// the wheels as the kit places them (tanks.py LIGHT_WHEELS_X, buggy.py and raider.py WHEEL_X, airdefence.py and bomber.py WHEELS): x, the axle's height (also
 // the radius), the middle's distance from the centre line, the node they are in
 // (the trailer's wheels in its own frame, from the hitch at x -1.2, height 0.9)
 const WHEELS = {
   light: row([-1.74, -0.58, 0.58, 1.74], 0.5, 1.24),
   buggy: row([1.22, -1.18], 0.48, 0.9),
   airdefence: [...row([4.5, 3.2, 0.7, -0.55], 0.55, 1.22), ...row([-3.3, -4.35], 0.45, 1.03, 'trailer', [-1.2, 0.9])],
+  raider: [...row([1.27], 0.5, 0.93), ...row([-1.22], 0.5, 1.02)],
   bomber: row([2.3, 0.95, -2, -3.35], 0.6, 1.18),
 };
 
