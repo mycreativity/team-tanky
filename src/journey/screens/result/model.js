@@ -7,7 +7,6 @@ import { rankInfo, RANKS } from '../../data/ranks.js';
 import { STICKERS, CAMOS } from '../../data/looks.js';
 import { piece, roadOf, giftWords, giftsOfRanks, lookGift } from '../road/model.js';
 
-const PICTURES = { win: 'assets/ui/journey/end-victory.webp', loss: 'assets/ui/journey/end-defeat.webp', draw: 'assets/ui/journey/match-wide.webp' };
 const TITLES = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
 const PLURAL = { Spy: 'spies' };
 
@@ -94,7 +93,7 @@ export function resultView(r, player = null) {
   const num = (side, k) => Math.max(0, Math.round(Number(side?.[k]) || 0));
   return {
     code: { win: 'J09a', loss: 'J09b', draw: 'J09c' }[outcome],
-    outcome, title: TITLES[outcome], line: lineOf({ ...r, outcome }), picture: PICTURES[outcome],
+    outcome, title: TITLES[outcome], line: lineOf({ ...r, outcome }),
     after: `Battle result \u00b7 after ${clock(r.seconds)}`,
     score: scoreView(r.score, r.foe?.name),
     me: { name: 'You', portrait: rankInfo(myRank).portrait },

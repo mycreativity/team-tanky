@@ -43,9 +43,10 @@ test('an iPhone does not make the text bigger by itself', () => {
   for (const f of ['style.css', ...walk('src').filter((n) => n.endsWith('.css'))]) for (const m of bare(read(f)).matchAll(/text-size-adjust:\s*([^;}]+)/g)) assert.equal(m[1].trim(), '100%', f);
 });
 
-test('the images are at most 4 MB together', () => {
+// 4 MB until #453: the camos of J07 (#456) and five more ranks with the road's own small pictures (0.65 MB, each loaded as its stop comes near) came together.
+test('the images are at most 4.5 MB together', () => {
   const total = walk('assets/ui/journey').reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
-  assert.ok(total <= 4e6, `${(total / 1e6).toFixed(2)} MB`);
+  assert.ok(total <= 4.5e6, `${(total / 1e6).toFixed(2)} MB`);
 });
 
 test('the old page names the journey only behind the switch', () => {

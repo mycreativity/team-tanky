@@ -87,8 +87,8 @@ test('the stage gets the rest of the loadout in bay order, at most five, and the
 
 test('a long name gets smaller letters, 16 characters fit', () => {
   assert.equal(nameSize('Marten'), 20);
-  assert.ok(nameSize('Marten_Steenweg1') < 20);
-  assert.ok(nameSize('Marten_Steenweg1') * 0.54 * 16 <= 160.5);
+  assert.ok(nameSize('Marten_Armor_016') < 20);
+  assert.ok(nameSize('Marten_Armor_016') * 0.54 * 16 <= 160.5);
 });
 
 test('the made-up states of the hangar exist', () => {

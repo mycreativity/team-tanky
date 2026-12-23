@@ -15,7 +15,8 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { CAMOS, STICKERS, CLASH, CLEAR, battleLooks, camoDistance, fileNumber, knownLook, stickerCells } from '../src/journey/data/looks.js';
+import { CAMOS, STICKERS, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, lookMet, stickerCells } from '../src/journey/data/looks.js';
+import { stopOfLook } from '../src/journey/data/road.js';
 import { RANK_COUNT, catalogOf, looksOfRank } from '../src/journey/data/progress.js';
 import { STICKER_GRID } from '../src/ui/logos.js';
 import { register } from 'node:module';
@@ -43,26 +44,35 @@ test('the look data: three tones per camo, two cells per sticker in an atlas tha
   assert.deepEqual(knownLook({ sticker: 'no such', camo: 'plaid' }), { sticker: STICKERS[0].id, camo: CAMOS[0].id });
 });
 
-test('the clash rule: only the same camo or a near twin clashes; the camo shown instead is clearly different, the player\'s own first', async () => {
-  const pairs = [];
-  for (let i = 0; i < CAMOS.length; i++) for (let j = i + 1; j < CAMOS.length; j++) if (camoDistance(CAMOS[i].id, CAMOS[j].id) < CLASH) pairs.push(`${CAMOS[i].id}/${CAMOS[j].id}`);
-  assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the ${CAMOS.length * (CAMOS.length - 1) / 2} pairs clash, not half: ${pairs}`);
-  for (const a of CAMOS) for (const b of CAMOS) {
-    const [one, two] = battleLooks([{ sticker: 'wolf', camo: a.id }, { sticker: 'wolf', camo: b.id }]);
-    assert.deepEqual(one, { sticker: 'wolf', camo: a.id }, 'side 0 keeps its own');
-    assert.equal(two.sticker, 'wolf', 'the same sticker is allowed');
-    if (camoDistance(a.id, b.id) >= CLASH) { assert.deepEqual(two, { sticker: 'wolf', camo: b.id }, 'far enough apart: as it is, no mark'); continue; }
-    assert.ok(camoDistance(one.camo, two.camo) >= CLEAR, `${a.id} / ${b.id} -> ${two.camo}: well over the line`);
-    assert.equal(two.mark, true, 'a changed side gets the second cue');
-    assert.deepEqual(two, battleLooks([{ camo: a.id, sticker: 'wolf' }, { camo: b.id, sticker: 'wolf' }])[1], 'the same every time');
-    // one of its own when it has a clearly different one
-    const own = CAMOS.filter((c) => camoDistance(c.id, a.id) >= CLEAR).map((c) => c.id).slice(-1);
-    assert.equal(battleLooks([{ camo: a.id }, { camo: b.id, camos: [b.id, ...own] }])[1].camo, own[0], 'its own camo first');
-    assert.ok(camoDistance(a.id, battleLooks([{ camo: a.id }, { camo: b.id, camos: [b.id] }])[1].camo) >= CLEAR, 'none of its own: the nearest clearly different one');
+test('the clash rule (#275, #456): only the same camo or a near twin clashes; then side 1 wears another of its own, else side 0 one of its own, else side 1 is lent a plain one', async () => {
+  const ids = CAMOS.map((c) => c.id), pairs = [];
+  for (const [i, a] of ids.entries()) for (const b of ids.slice(i + 1)) if (camoDistance(a, b) < CLASH) pairs.push(`${a}/${b}`);
+  assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the ${ids.length * (ids.length - 1) / 2} pairs clash, not half: ${pairs}`);
+  const look = (camo, camos) => ({ sticker: 'wolf', camo, camos });
+  const clearOf = (id) => ids.filter((c) => camoDistance(c, id) >= CLEAR), dull = (id) => ids.filter((c) => camoDistance(c, id) < CLEAR);
+  assert.ok(LENT.every((id) => { const c = CAMOS.find((x) => x.id === id); return !c.shape && (c.get.start || stopOfLook('camos', id)?.points <= 100); }), 'lent: the plain camos of the first ranks, nothing special');
+  for (const a of ids) for (const b of ids) {
+    const far = camoDistance(a, b) >= CLASH, clearA = clearOf(a), clearB = clearOf(b);
+    const cases = { // side 0's camos, side 1's: what each has besides the one it wears
+      both: [ids, ids], one: [[a], [b, clearA.at(-1)]], zero: [[a, clearB.at(-1)], [b]], neither: [[a], [b]], dull: [[a, ...dull(b)], [b, ...dull(a)]], unknown: [undefined, undefined],
+    };
+    for (const [name, [own0, own1]] of Object.entries(cases)) {
+      const sides = [look(a, own0), look(b, own1)], got = battleLooks(sides), at = `${a} / ${b}, ${name}: ${JSON.stringify(got)}`;
+      assert.deepEqual(got, battleLooks(sides), 'the same every time');
+      assert.deepEqual(got.map((l) => l.sticker), ['wolf', 'wolf'], 'the same sticker is allowed');
+      if (far) { assert.deepEqual(got, [{ sticker: 'wolf', camo: a }, { sticker: 'wolf', camo: b }], `far enough apart: as they are, no mark; ${at}`); continue; }
+      assert.ok(camoDistance(got[0].camo, got[1].camo) >= CLEAR, `well over the line; ${at}`);
+      const changed = name === 'zero' ? 0 : 1, kept = 1 - changed;
+      assert.deepEqual(got[kept], { sticker: 'wolf', camo: [a, b][kept] }, `the other side keeps its own, without a mark; ${at}`);
+      assert.equal(got[changed].mark, true, `the second cue goes with who changed; ${at}`);
+      if (['both', 'one', 'zero'].includes(name)) assert.ok([own0, own1][changed].includes(got[changed].camo), `one of its own; ${at}`);
+      else assert.ok(LENT.includes(got[changed].camo), `lent: a plain one; ${at}`);
+      if (name === 'both') assert.ok(clearA.every((c) => camoDistance(c, b) >= camoDistance(got[1].camo, b)), `of its own the nearest to the one it picked; ${at}`);
+    }
   }
-  // every new player has woodland only: two of them still differ
-  const [x, y] = battleLooks([{ sticker: 'anchor', camo: 'woodland' }, { sticker: 'anchor', camo: 'woodland' }]);
-  assert.notEqual(x.camo, y.camo);
+  // two new players have Woodland only
+  assert.deepEqual(battleLooks([look('woodland', ['woodland']), look('woodland', ['woodland'])]), [{ sticker: 'wolf', camo: 'woodland' }, { sticker: 'wolf', camo: 'desert', mark: true }]);
+  assert.equal(battleLooks([look('woodland', ['woodland']), look('woodland', ['woodland', 'no such camo'])])[1].camo, 'desert', 'a camo this version does not know is nobody\'s own');
 });
 
 test('the second cue: a changed side\'s side plates show the side\'s own one-colour emblem; the colour sticker stays', async () => {
@@ -124,7 +134,7 @@ test('a journey battle: both seats get both looks, the same on both screens, aft
   const side = { [last(a, 'found').side]: a, [last(b, 'found').side]: b };
   assert.deepEqual(fa.looks[0], { sticker: 'wolf', camo: 'woodland' }, 'side 0 as it chose');
   assert.equal(fa.looks[1].sticker, 'wolf');
-  assert.notEqual(fa.looks[1].camo, 'woodland', 'side 1 shows another camo: the two can be told apart');
+  assert.notEqual(fa.looks[1].camo, 'woodland', 'side 1 is lent another camo: the two can be told apart');
   assert.ok(camoDistance(fa.looks[0].camo, fa.looks[1].camo) >= CLEAR);
   assert.equal(fa.looks[1].mark, true);
   assert.equal((await env.players.read(side[1].id)).camo, 'woodland', 'what a player has does not change');
@@ -138,9 +148,27 @@ test('a journey battle: both seats get both looks, the same on both screens, aft
   assert.deepEqual(last(back, 'full').looks, fa.looks, 'a reconnect brings the same looks');
 });
 
+test('the clash rule (#456): when only side 0 has another camo of its own, side 0 wears it, on both screens; nobody\'s own choice changes', async (t) => {
+  const env = await setup(t);
+  const seen = new Set();
+  for (let i = 0; i < 12 && seen.size < 2; i++) {
+    const a = await env.join(`Marten${i}`), b = await env.join(`Raven${i}`);
+    await env.players.change(a.id, (p) => { p.camos = [...p.camos, 'snow']; }); // Marten has two, Raven one; both wear Woodland
+    await env.fight(a, b);
+    const { side } = last(a, 'found'), { looks } = last(a, 'full');
+    seen.add(side);
+    assert.deepEqual(looks[side], { sticker: looks[side].sticker, camo: 'snow', mark: true }, `Marten on side ${side}: one of its own`);
+    assert.deepEqual(looks[1 - side], { sticker: looks[1 - side].sticker, camo: 'woodland' }, 'Raven keeps its own, nothing is lent');
+    for (const c of [a, b]) for (const m of ['found', 'full']) assert.deepEqual(last(c, m).looks, looks, `${c.name}: ${m}`);
+    for (const c of [a, b]) assert.equal((await env.players.read(c.id)).camo, 'woodland', 'what a player chose stays');
+    await env.ask(a, 'battle.giveUp', { battle: last(a, 'found').battle });
+  }
+  assert.equal(seen.size, 2, 'both sides seen');
+});
+
 test('J07 (#279): `found` brings the looks the battle shows, after the clash rule, and a welcome while it runs brings them again', async (t) => {
   const env = await setup(t);
-  const a = await env.join('Marten'), b = await env.join('Raven'); // the same start camo: the clash rule changes side 1's
+  const a = await env.join('Marten'), b = await env.join('Raven'); // the same start camo: neither has another, so side 1 is lent one
   const id = await env.fight(a, b);
   const full = last(a, 'full').looks;
   assert.deepEqual(last(a, 'found').looks, full, 'the found of one seat');

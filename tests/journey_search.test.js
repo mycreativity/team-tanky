@@ -1,12 +1,13 @@
 // J06, J07 and J03f without DOM (#279): what each screen says.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { RULES } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { view as searchView, clock, battleLine } from '../src/journey/screens/search/model.js';
-import { view as versusView, tipOf, countOf, TIPS } from '../src/journey/screens/versus/model.js';
+import { view as versusView, picturesOf, tipOf, countOf, TIPS } from '../src/journey/screens/versus/model.js';
 import { runningText, leftOf } from '../src/journey/screens/running/model.js';
-import { stickerOf } from '../src/journey/data/looks.js';
+import { CAMOS, LENT, battleLooks, camoOf, stickerOf } from '../src/journey/data/looks.js';
 import { pathsOf, valueAt } from '../src/journey/data/advice.js';
 import { article, unitName } from '../src/ui/names.js';
 
@@ -67,15 +68,47 @@ test('J07: with the battle\'s looks (#275, after the clash rule) the stickers an
   const me = { name: 'Marten', rank: 1, sticker: 'anchor', camo: 'woodland' }, foe = { name: 'Kestrel_77', rank: 6, sticker: 'anchor', camo: 'woodland' };
   const looks = [{ sticker: 'skull', camo: 'desert' }, { sticker: 'anchor', camo: 'snow', mark: true }];
   const one = versusView({ battle: { id: 'b', me, foe, side: 1, looks } });
-  const file = (id) => `assets/ui/journey/${stickerOf(id).file}`;
+  const file = (id) => `assets/ui/journey/${stickerOf(id).file}`, wide = (id) => ({ src: `assets/ui/journey/wide-${/\d+/.exec(camoOf(id).file)[0]}.webp`, tone: camoOf(id).tones[0] });
   assert.notEqual(file('anchor'), file('skull'));
   assert.equal(one.me.sticker, file('anchor'));
-  assert.equal(one.me.camo, 'snow', 'side 1: the changed camo, as in the battle');
+  assert.deepEqual(one.me.camo, wide('snow'), 'side 1: the changed camo, as in the battle');
   assert.equal(one.foe.sticker, file('skull'), 'the battle\'s sticker, not the person\'s own');
-  assert.equal(one.foe.camo, 'desert');
+  assert.deepEqual(one.foe.camo, wide('desert'));
   const own = versusView({ battle: { id: 'b', me, foe, side: 0 } });
-  assert.equal(own.me.camo, 'woodland');
+  assert.deepEqual(own.me.camo, wide('woodland'));
   assert.equal(own.foe.sticker, file('anchor'));
+});
+
+test('J07 (#456): every camo has its large picture, and the base tone for as long as that is not there; a look that nobody knows is a plain half', () => {
+  for (const c of CAMOS) {
+    const { camo } = versusView({ battle: { id: 'b', me: { name: 'Marten', camo: c.id }, foe: {} } }).me;
+    assert.ok(fs.existsSync(new URL(`../${camo.src}`, import.meta.url)), `${c.id}: ${camo.src}`);
+    assert.equal(camo.tone, c.tones[0]);
+  }
+  const v = versusView({ battle: { id: 'b', me: { name: 'Marten' }, foe: { name: 'Kestrel_77', camo: 'nope' } } });
+  assert.deepEqual([v.me.camo, v.foe.camo, v.me.sticker, v.note], [null, null, null, '']);
+  assert.deepEqual(picturesOf(v), [v.me.figure], 'then only the figure is asked for, once when the ranks are the same');
+});
+
+test('J07c (#456): only the player whose camo changed reads it, with the camo of the battle, and whether it is lent', () => {
+  const me = { name: 'Marten', rank: 2, sticker: 'anchor', camo: 'woodland', camos: ['woodland', 'desert'] }, foe = { name: 'Kestrel_77', rank: 2, sticker: 'skull', camo: 'woodland', camos: ['woodland'] };
+  /** What both players read, `a` on side 0. */
+  const both = (a, b) => { const looks = battleLooks([a, b]); return [versusView({ battle: { id: 'b', me: a, foe: b, side: 0, looks }, player: a }).note, versusView({ battle: { id: 'b', me: b, foe: a, side: 1, looks }, player: b }).note]; };
+  assert.deepEqual(both(foe, me), ['', 'Same camo: you wear Desert this battle'], 'side 1 has another one');
+  assert.deepEqual(both(me, foe), ['Same camo: you wear Desert this battle', ''], 'only side 0 has another one');
+  assert.deepEqual(both(foe, { ...me, camos: ['woodland'] }), ['', 'Same camo: Desert, lent for this battle'], 'two new players');
+  assert.deepEqual(both({ ...foe, camo: 'shadow', camos: ['shadow'] }, me), ['', 'Camos alike: you wear Desert this battle'], 'near twins');
+  assert.deepEqual(both({ ...foe, camo: 'snow' }, me), ['', ''], 'nothing changed');
+  for (const c of CAMOS) for (const d of CAMOS) for (const camos of [[d.id], [d.id, ...LENT]]) {
+    const [a, b] = [{ ...foe, camo: c.id, camos: [c.id] }, { ...me, camo: d.id, camos }], looks = battleLooks([a, b]), notes = both(a, b);
+    assert.deepEqual(notes.map(Boolean), looks.map((l) => l.mark === true), `${c.id} and ${d.id}`);
+    looks.forEach((l, k) => { if (l.mark) assert.ok(notes[k].includes(camoOf(l.camo).name) && notes[k].includes('lent') === ![a, b][k].camos.includes(l.camo), notes[k]); });
+  }
+});
+
+test('J07 (#456): the pictures the screen shows, to ask for them while the horn sounds', () => {
+  const v = versusView({ battle: { id: 'b', side: 0, me: { rank: 1 }, foe: { rank: 4 }, looks: [{ sticker: 'wolf', camo: 'desert' }, { sticker: 'skull', camo: 'snow' }] } });
+  assert.deepEqual(picturesOf(v).sort(), [v.me.figure, v.foe.figure, v.me.sticker, v.foe.sticker, v.me.camo.src, v.foe.camo.src].sort());
 });
 
 test('tipAt (#342): a new tip every 6 s, the first one when still', async () => {

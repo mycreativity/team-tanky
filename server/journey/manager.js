@@ -38,7 +38,7 @@
 // seeded by the battle and the name. The match (createMatch(level, {loadouts})) refuses a buy outside it, and each full state carries the
 // seat's own (protocol.js encodeFull `loadout`).
 // Looks (#275): each side's sticker and camo are fixed at found (so J07 shows what the battle shows, #279), a player's as it is at that moment, the computer's from its person, and the
-// clash rule of #124 (looks.js battleLooks: two camos too alike, side 1 shows another) is applied once, so every full state of the battle
+// clash rule of #124 (looks.js battleLooks: two camos too alike, one side shows another) is applied once, so every full state of the battle
 // (both seats, onlookers, a reconnect) carries the same `looks`.
 // Two friends (#393, friends.js): direct() makes a battle of theirs without a search. From `found` on it is any other one, but until the countdown
 //   both must be there (`friends.here`), and the countdown only comes when both have loaded and both phones in it show the app at that moment
