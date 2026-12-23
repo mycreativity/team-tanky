@@ -120,11 +120,10 @@ TRACKS = [  # where vehicles come in: from the cart track, and through the gap b
 ]
 
 # -- the north bank's places ----------------------------------------------------------------------------------------
-DUNE = [(27.0, 57.0, 0.2), (29.0, 67.0, 1.5), (37.0, 77.0, 2.65), (48.0, 82.5, 2.9), (58.0, 82.5, 2.2), (66.0, 78.5, 0.95), (72.0, 71.0, 0.1)]  # a crescent, its crest: x, z, metres above the ground
+DUNE = [(27.0, 57.0, 0.2), (29.0, 67.0, 1.6), (37.0, 77.0, 2.85), (48.0, 82.5, 3.15), (58.0, 82.5, 2.5), (66.0, 78.5, 1.3), (72.0, 71.0, 0.1)]  # a crescent, its crest: x, z, metres above the ground
 DUNE_FACE = (0.17, 0.5)  # metres it falls per metre: to the river, long and low; to its lee, which the sun is on
-FARM_BANKS = [[(153.4, 100.6, 2.0), (150.3, 97.6, 2.2), (147.7, 93.6, 2.3), (146.9, 89.4, 2.0), (147.6, 85.0, 0.1)], [(161.7, 103.1, 2.0), (166.6, 102.0, 2.2), (170.0, 99.0, 2.0)],
-              [(171.0, 89.2, 1.5), (170.0, 85.5, 0.1)],  # what is left of the farm's earth wall, as DUNE
-              [(123.4, 103.9, 1.9), (119.4, 102.6, 1.7), (116.0, 101.6, 1.9), (112.8, 100.6, 0.1)]]  # and of a garden's, in the village
+FARM_BANKS = [[(153.4, 100.6, 1.5), (150.3, 97.6, 1.6), (147.7, 93.6, 1.6), (146.9, 89.4, 1.4), (147.6, 85.0, 0.1)],  # what is left of the farm's earth wall, as DUNE. The west one is low:
+              [(161.7, 103.1, 2.0), (166.6, 102.0, 2.2), (170.0, 99.0, 2.0)], [(171.0, 89.2, 1.5), (170.0, 85.5, 0.1)]]  # at 2 m its own defenders did not see who drove past it
 FARM_BANK_FACE = 0.48
 FARM_WALL = 1.3  # metres: what stands higher of it is still wall, stone that stops every unit; below that sand has blown against it
 
@@ -142,7 +141,7 @@ FRAY = (2.0, 10.0)  # metres from such an end over which the road comes out of i
 # -- the village: five houses on the south bank round a square off the main road, four on the north bank where the river bends -------------
 HOUSES = [  # kind, x, z, degrees (0: the door to the south)
     ("house_adobe_b", 88.5, 156.5, 25.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 96.0, 148.5, -20.0),  # the first and the third are one homestead: 1.4 m from
-    ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 119.0, 169.0, 35.0),  # wall to wall, no lane between them
+    ("house_adobe_ruin", 127.8, 150.6, -20.0), ("house_adobe_b", 119.0, 169.0, 35.0),  # wall to wall, no lane between them
     ("house_adobe_a", 90.0, 110.0, 172.0), ("house_adobe_ruin", 70.5, 98.0, 225.0), ("house_adobe_b", 112.0, 82.0, 250.0), ("house_adobe_a", 128.5, 103.5, 150.0),
     ("house_adobe_ruin", 158.2, 102.6, 8.0), ("house_adobe_ruin", 170.8, 94.0, -82.0),  # the farm
 ]
@@ -154,7 +153,7 @@ FIELDS = [(109.0, 174.0, 5.5, 3.6, -20.0), (59.5, 172.0, 4.0, 6.5, 50.0)]  # dry
 
 # -- rocks, trees and loose things -------------------------------------------------------------------------------------
 ROCKS = [  # kind, x, z, rot (radians), scale, metres it stands in the ground
-    ("rock_tor_c", 63.0, 143.5, 2.05, 0.85, 0.2), ("rock_tor_c", 66.2, 151.2, 0.35, 0.55, 0.2),  # the boulders before the spur
+    ("rock_tor_c", 64.3, 143.4, 2.05, 0.85, 0.2), ("rock_tor_c", 66.2, 151.2, 0.35, 0.55, 0.2),  # the boulders before the spur
     ("rock_tor_c", 43.5, 138.4, -0.75, 0.85, 1.5),  # its bare head
     ("rock_tor_c", 34.0, 95.0, 2.2, 1.0, 0.7),  # by the river
 ]
