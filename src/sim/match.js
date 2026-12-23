@@ -113,10 +113,11 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
 import { addStructure, finishedOf, footprint, frontDir, hqOf, stepStructures, structureMaxHp } from './structures.js';
-import { deploys, hasDrones, isBomber } from './kinds.js';
+import { deploys, hasDrones, isBomber, isRadar } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
 import { stepRail } from './bomber.js';
+import { stepMast } from './radar.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { updatePower } from './power.js';
@@ -507,6 +508,7 @@ export function stepField(match) {
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (hasDrones(t.kind) && stepRack(match, t)) continue; // the Kestrel's rack opens while it stands and folds before it drives (issue #263, uav.js)
     if (isBomber(t.kind) && stepRail(match, t)) continue; // the Condor's rail comes up while it stands loaded and goes down before it drives (issue #375, bomber.js)
+    if (isRadar(t.kind) && stepMast(match, t)) continue; // the Owl's mast comes up while it stands and goes down before it drives (issue #390, radar.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
     const speedFactor = RULES[t.kind].speedFactor * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));

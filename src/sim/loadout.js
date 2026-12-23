@@ -107,10 +107,10 @@ export const botHeavyMax = (rank) => (rank <= 2 ? 0 : rank <= 4 ? 1 : rank <= 7 
  * unit of `kinds` (by first-unit cost), else the cheapest unit.
  */
 export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RULES } = {}) {
-  let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds));
+  let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds) && !kinds[k].radar); // not the Owl: the computer cannot use it yet (#403)
   if (!pool.length) {
     const cost = (k) => firstCostOf(k, { kinds, rules }) ?? Infinity;
-    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds)).sort((a, b) => cost(a) - cost(b));
+    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds) && !kinds[k].radar).sort((a, b) => cost(a) - cost(b));
     pool = [all.find((k) => kinds[k].gun === 'cannon' && kinds[k].level !== 'heavy') ?? all[0]];
   }
   if (seed !== null) { const rng = mulberry32(seed); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
