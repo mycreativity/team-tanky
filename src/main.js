@@ -1705,7 +1705,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
       dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo);
       kestrel.frame(match.tanks, match.result ? null : side, waitingOf(match, side), droneList, memory.ghosts, seenFoe);
-      tanks.update(drawn, alpha, view);
+      tanks.update(drawn, alpha, view, match.time - (1 - alpha) * SIM_DT);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.strikes) {
         condor.frame(match.tanks, match.result ? null : side, match.drones); known();

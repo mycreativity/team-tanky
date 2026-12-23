@@ -435,7 +435,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); it keeps its
 // markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber', 'radar']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = {}; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -482,7 +482,10 @@ const LASER = { wear: 0.6, accent: true,
 // the Condor (#375; tools/blender/kit/bomber.py): its own kit; nodes and poses in tests/bomber_pose.test.js
 const BOMBER = { wear: 0.6, accent: true,
   plates: { 'hull left': 0.32, 'hull right': 0.32 }, logos: { 'hull top': 0.52 } };
-for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER], ['bomber', BOMBER]]) {
+// the Owl (#404; tools/blender/kit/radar.py): its own kit, here before its rules (#401); its nodes and poses in tests/radar_pose.test.js
+const RADAR = { wear: 0.6, accent: true,
+  plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.4 } }; // the side numbers (0.2 m) lie on the 45 degree shoulders, which count as tops here
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER], ['bomber', BOMBER], ['radar', RADAR]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
@@ -629,7 +632,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
     const shared = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     // #196: the hub model (HUB) carries the same plates on its own mask
-    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' || kind === 'atgm' || kind === 'laser' || kind === 'bomber' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
+    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' || kind === 'atgm' || kind === 'laser' || kind === 'bomber' || kind === 'radar' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
     for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
@@ -810,6 +813,28 @@ for (const [kind, spec] of Object.entries(HUB)) {
     }
   });
 }
+
+// The Owl's hub model (#404, tools/blender/kit/radar.py): the near model's nodes, places, turns and box; its mask is tested with the others' above.
+test('tanks: the Owl\'s hub model has the near model\'s nodes, pivots and box, one material, no textures, at most 16 000 triangles', () => {
+  const near = model(modelName(UNITS, 'radar', 1)), hub = model(modelName(UNITS, 'radar', 0));
+  assert.deepEqual(Object.keys(hub.nodes).sort(), Object.keys(near.nodes).sort());
+  for (const [n, node] of Object.entries(near.nodes)) {
+    const h = hub.nodes[n];
+    assert.equal(h.parent, node.parent, `${n}'s parent`);
+    assert.ok(close(h.world, node.world), `${n} at ${h.world}, near ${node.world}`);
+    assert.deepEqual(h.rotation, node.rotation, `${n}'s turn (the right wing is the left one's mesh, half round)`);
+    for (const a of h.mesh.attributes) assert.deepEqual(a, ATTRIBUTES_MASKED, `${n} attributes`);
+  }
+  assert.equal(hub.materials, 1);
+  assert.equal(hub.textures, 0);
+  assert.ok(hub.tris > near.tris && hub.tris <= 16000, `${hub.tris} triangles`);
+  for (let i = 0; i < 3; i++) {
+    const most = 0.05 * (near.max[i] - near.min[i]);
+    assert.ok(Math.abs(hub.max[i] - near.max[i]) <= most && Math.abs(hub.min[i] - near.min[i]) <= most, `${'xyz'[i]}: hub ${hub.min[i]}..${hub.max[i]}, near ${near.min[i]}..${near.max[i]}`);
+  }
+  assert.ok(Math.abs(hub.min[1]) < 1e-3, `on the ground (${hub.min[1]})`);
+  for (const p of hub.parts) assert.ok([0, 1, 5, 6, 7].includes(p), `_PART ${p}`);
+});
 
 // The Heron (howitzer, #179) and the Rhino (breaker, #180) are built by tools/blender/kit/tracked_units.py, not tanks.py KINDS above. What the
 // match needs of them: the nodes tank_view.js draws on their own (unit_rigs.js RIGS), on every level; the muzzle where the sim starts the shell;

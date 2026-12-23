@@ -1,0 +1,14 @@
+# The Owl (id radar, #404), medium model: the telescope, drawn up (every node at 0): four tubes of 0.66 m, each STEP above the one it slides into;
+# folded, all their tops are at TOP. The tones name the nodes (kit/radar.py): tube1 and rim1 are mast_1's, and so on. Frame as radar_hull.
+MX = 0.03
+STEP = 0.5415
+TOP = 1.02
+def barrel(k, r, i, segs) = pipe(r, i, 0.61, segs=segs) | move(MX, 0, TOP + k * STEP - 0.355)
+def collar(k, r, i, segs) = pipe(r, i, 0.05, segs=segs) | move(MX, 0, TOP + k * STEP - 0.025)
+p5_tube_1 = barrel(1, 0.26, 0.235, 10) | mat("p5_tube1", color=(0.28, 0.29, 0.30))
+p5_rim_1 = collar(1, 0.26, 0.235, 10) | mat("p5_rim1", color=(0.45, 0.46, 0.46))
+p5_tube_2 = barrel(2, 0.22, 0.195, 10) | mat("p5_tube2", color=(0.36, 0.37, 0.38))
+p5_rim_2 = collar(2, 0.22, 0.195, 10) | mat("p5_rim2", color=(0.45, 0.46, 0.46))
+p5_tube_3 = barrel(3, 0.18, 0.155, 10) | mat("p5_tube3", color=(0.28, 0.29, 0.30))
+p5_rim_3 = collar(3, 0.18, 0.155, 10) | mat("p5_rim3", color=(0.45, 0.46, 0.46))
+p5_tube_4 = cyl(0.14, 0.66, segs=10, at=(MX, 0, TOP + 4 * STEP - 0.33)) | mat("p5_tube4", color=(0.36, 0.37, 0.38))
