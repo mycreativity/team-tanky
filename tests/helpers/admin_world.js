@@ -40,6 +40,7 @@ export async function world(t, { evil = null } = {}) {
   if (evil) { await db.query('UPDATE players SET name = $1', [evil]); await db.query("UPDATE games SET record = record || $1 WHERE true", [JSON.stringify({ level: evil, seed: 5 })]); }
   await db.query('INSERT INTO friends (player, friend, since) VALUES ($1, $2, $3), ($2, $1, $3)', [id.Ann, id.Bob, at(20)]);
   for (const [name, d, what, k] of [['Ann', 21, 'shared', 4], ['Bob', 20, 'accepted', 1], ['Ann', 2, 'challenge', 3], ['Ann', 45, 'shared', 9]]) await db.query('INSERT INTO player_days VALUES ($1, $2, $3, $4)', [id[name], at(d).toISOString().slice(0, 10), what, k]);
+  await db.query('INSERT INTO releases (id, at) SELECT release, min(ended) FROM games WHERE release IS NOT NULL GROUP BY release');
   await db.query("INSERT INTO day_counts VALUES ('2026-12-03', 'link.opened', 2)");
   return { db, id, points, fight, numbers: createNumbers(db, { catalog: () => catalogOf(), now: () => TODAY, release: 'bbbbbbb' }) };
 }

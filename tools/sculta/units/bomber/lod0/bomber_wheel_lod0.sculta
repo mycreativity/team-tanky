@@ -1,5 +1,5 @@
 # One wheel of the Condor's truck (id bomber, #375) for the hub model. Its own origin: the axle along Y, the outer face towards +Y; the kit
-# (tools/blender/kit/bomber.py, wheels) places eight of them, those of the right side turned round, without the faces that lie inside. Radius 0.6 m,
+# (tools/blender/kit/bomber.py, wheels) places six of them, at 0.9 of this size (#469: radius 0.54 m), those of the right side turned round, without the faces that lie inside. Radius 0.6 m,
 # 0.44 m wide, as the match models' wheels. A tyre with a round sidewall and a tread of 2 x 24 low blocks (2 cm) in two staggered rows, one on
 # every side of the tyre's 24, so the one row's gaps lie behind the other's blocks and the outline stays round; the blocks' corners reach 0.6 m. In
 # it a steel rim: a lip, a deep dished disc with six hand holes, six nuts, a hub drum with its cap.

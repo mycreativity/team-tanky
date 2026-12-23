@@ -377,7 +377,7 @@ test('the real server: /admin/api/progress publishes with the token, kept in the
   const pushed = await b.next((m) => m.type === 'catalog');
   assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 500, howitzer: 600, artillery: 500, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }]);
   assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for parts');
-  assert.ok(logs.some((l) => /^progress published: version 1 at \S+ from 127\.0\.0\.1: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
+  assert.ok(logs.some((l) => /^progress published: version 1 at \S+: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
   assert.ok(!logs.join('\n').includes(ADMIN), 'never the token');
   assert.equal((await request(server.port, 'GET', '/admin/api/rules')).json.history.length, 0, 'the battle rules are apart');
 

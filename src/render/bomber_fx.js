@@ -39,15 +39,15 @@ export const BOMB = Object.freeze({
 
 // The drone in the air: puffs a second at a preset's full scale, by the hits it can still take.
 export const FLIGHT = Object.freeze({
-  tail: -2.6, // metres from its middle to the engine
+  tail: -1.6, // metres from its middle to the engine
   haze: Object.freeze({ kind: 'wisp', rate: 5, size: 0.5, alpha: 0.4 }), // whole: hardly there
   light: Object.freeze({ kind: 'wisp', rate: 14, size: 1.1, alpha: 1.6 }), // hit once
   thick: Object.freeze({ kind: 'dsmoke', rate: 20, size: 1.15, alpha: 1 }), // one more brings it down
   fall: Object.freeze({ kind: 'dsmoke', rate: 34, size: 1.5, alpha: 1.1 }),
   flame: Object.freeze({ kind: 'flame', rate: 75, size: 1.15, alpha: 1 }), // and it burns: until the film has loaded; after that
-  fire: Object.freeze({ every: 0.045, size: 6, film: Object.freeze({ rate: 1.1, life: 0.42, fade: 0.3, skip: 0.1, light: 0, heat: 1.1, calm: true }) }), // a small film of fire this often, seconds
+  fire: Object.freeze({ every: 0.045, size: 4.5, film: Object.freeze({ rate: 1.1, life: 0.42, fade: 0.3, skip: 0.1, light: 0, heat: 1.1, calm: true }) }), // a small film of fire this often, seconds
 });
-const LAUNCH = { puffs: 7, dust: 10, behind: 5.2 };
+const LAUNCH = { puffs: 7, dust: 10, behind: 3.4 };
 
 /**
  * Tells of what the Condors in sight do, from one frame to the next: `update(units, on)` calls on.launch(unit) when a drone leaves the rail and on.loaded(unit) when a
@@ -83,8 +83,8 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
   function launch(u) {
     const c = Math.cos(u.heading), n = Math.sin(u.heading), y = groundAt(u.x, u.z), top = y + RULES.bomber.launchHeight, k = fx.scale * fx.thin;
     for (let i = Math.max(3, Math.round(LAUNCH.puffs * k)); i > 0; i--) { // off the rail's foot, thrown back
-      const v = 2 + 3 * rand(), d = RAIL_AT - 2.4 - rand();
-      spawn(fx, 'puff', u.x + c * d, top - 1.6 + rand() * 0.6, u.z + n * d, -c * v + (rand() - 0.5) * 1.5, 0.3 + rand() * 0.6, -n * v + (rand() - 0.5) * 1.5, y, rand, 2.3 * (0.8 + 0.4 * rand()) * fx.thinSize);
+      const v = 2 + 3 * rand(), d = RAIL_AT - 1.5 - rand();
+      spawn(fx, 'puff', u.x + c * d, top - 1.1 + rand() * 0.6, u.z + n * d, -c * v + (rand() - 0.5) * 1.5, 0.3 + rand() * 0.6, -n * v + (rand() - 0.5) * 1.5, y, rand, 2.3 * (0.8 + 0.4 * rand()) * fx.thinSize);
     }
     for (let i = Math.max(4, Math.round(LAUNCH.dust * k)); i > 0; i--) { // the ground behind the truck
       const side = (rand() * 2 - 1) * 0.8, v = 3 + 5 * rand(), x = u.x - c * LAUNCH.behind, z = u.z - n * LAUNCH.behind;
@@ -163,7 +163,7 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
           const what = s.falls ? FLIGHT.fall : s.left <= 1 ? FLIGHT.thick : s.left < RULES.bomber.hits ? FLIGHT.light : FLIGHT.haze, n = dt * fx.scale * fx.thin, floor = groundAt(d.x, d.z);
           s.owed = shed(what, s.owed + what.rate * n, s, x, y, z, floor);
           if (s.falls && films.ready) {
-            for (s.burning += dt; s.burning >= FLIGHT.fire.every; s.burning -= FLIGHT.fire.every) playFilm(films.pool, d.x, y - 1.5, d.z, FLIGHT.fire.size * (0.8 + 0.4 * rand()), { ...FLIGHT.fire.film, turn: (rand() * 2 - 1) * 3, flip: rand() < 0.5 });
+            for (s.burning += dt; s.burning >= FLIGHT.fire.every; s.burning -= FLIGHT.fire.every) playFilm(films.pool, d.x, y - 1.1, d.z, FLIGHT.fire.size * (0.8 + 0.4 * rand()), { ...FLIGHT.fire.film, turn: (rand() * 2 - 1) * 3, flip: rand() < 0.5 });
           } else if (s.falls) s.burning = shed(FLIGHT.flame, s.burning + FLIGHT.flame.rate * n, s, d.x, y + 0.3, d.z, floor);
         }
         s.x = x; s.y = y; s.z = z;

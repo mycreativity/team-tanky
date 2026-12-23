@@ -209,6 +209,74 @@ export const MIGRATIONS = [
    CREATE INDEX players_invited_by ON players (invited_by);
    ALTER TABLE games ADD COLUMN battle text, ADD COLUMN release text, ADD COLUMN rules integer;
    CREATE INDEX games_battle ON games (battle);`,
+  // #464: the log of the server and the crashes of the app, both of fixed fields without a player (server/log_lines.js, src/perf/crash_record.js)
+  // and gone after 30 days (server/log_book.js). `marks`: what the owner called solved, or does not want to hear of for a while.
+  // `actions`: the change log, everything done in the control room with its reason (server/admin_act.js); what was published is in `published`.
+  `CREATE TABLE logs (
+     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     at timestamptz NOT NULL,
+     level text NOT NULL CHECK (level IN ('info', 'warning', 'error')),
+     part text NOT NULL,
+     what text NOT NULL,
+     battle text,
+     release text,
+     data jsonb NOT NULL
+   );
+   CREATE INDEX logs_at ON logs (at);
+   CREATE INDEX logs_battle ON logs (battle) WHERE battle IS NOT NULL;
+   CREATE TABLE crashes (
+     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     at timestamptz NOT NULL,
+     cause text NOT NULL,
+     battle text,
+     release text,
+     record jsonb NOT NULL
+   );
+   CREATE INDEX crashes_at ON crashes (at);
+   CREATE TABLE marks (
+     subject text PRIMARY KEY,
+     state text NOT NULL CHECK (state IN ('solved', 'muted')),
+     at timestamptz NOT NULL,
+     until timestamptz
+   );
+   CREATE TABLE actions (
+     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     at timestamptz NOT NULL,
+     what text NOT NULL,
+     subject text NOT NULL,
+     player text,
+     reason text NOT NULL,
+     data jsonb NOT NULL
+   );
+   CREATE INDEX actions_at ON actions (at);
+   CREATE INDEX actions_player ON actions (player) WHERE player IS NOT NULL;`,
+  // #465: what the hourly check found (server/alerts.js), what the owner set in the control room, when each release first ran,
+  // and the version its app says (src/perf/page_facts.js).
+  `CREATE TABLE alerts (
+     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     subject text NOT NULL,
+     rule text NOT NULL,
+     opened timestamptz NOT NULL,
+     seen timestamptz NOT NULL,
+     closed timestamptz,
+     how text CHECK (how IN ('solved', 'gone')),
+     data jsonb NOT NULL
+   );
+   CREATE UNIQUE INDEX alerts_open ON alerts (subject) WHERE closed IS NULL;
+   CREATE TABLE settings (
+     key text PRIMARY KEY,
+     at timestamptz NOT NULL,
+     value jsonb NOT NULL
+   );
+   CREATE TABLE releases (
+     id text PRIMARY KEY,
+     at timestamptz NOT NULL,
+     app text
+   );
+   CREATE INDEX games_ended ON games (ended);
+   INSERT INTO releases (id, at) SELECT release, min(ended) FROM games WHERE release IS NOT NULL AND release <> 'dev' AND ended IS NOT NULL GROUP BY release;`,
+  // #466: until when a player is not in battles with people (server/journey/player_acts.js).
+  'ALTER TABLE players ADD COLUMN paused_until timestamptz;',
   // #452: fifteen ranks and the rank road.
   ranks15,
 ];
@@ -225,7 +293,8 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
     connectionString: url, max: POOL, connectionTimeoutMillis: CONNECT_MS, idleTimeoutMillis: 30000, keepAlive: true, application_name: 'wolfram-valley',
     statement_timeout: STATEMENT_MS, query_timeout: STATEMENT_MS + 1000, idle_in_transaction_session_timeout: 10000,
   });
-  pool.on('error', (err) => log(`database: a connection was lost: ${err.message}`));
+  let say = log;
+  pool.on('error', (err) => say(`database: a connection was lost: ${err.message}`, 'database.lost', { err }));
   pool.on('connect', (client) => client.on('error', () => {})); // lost while in use: its query fails, the process must not
   const inside = new AsyncLocalStorage();
   const work = new Set();
@@ -263,7 +332,7 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
         for (let v = from; v < to; v++) await (typeof migrations[v] === 'function' ? migrations[v](client) : client.query(migrations[v]));
         await client.query('DELETE FROM schema_version');
         await client.query('INSERT INTO schema_version VALUES ($1)', [to]);
-        log(`database: schema ${from} -> ${to}`);
+        say(`database: schema ${from} -> ${to}`, 'database.schema', { from, to });
       }
     });
   }
@@ -276,7 +345,9 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
   }
 
   return {
-    ready,
+    ready, url,
+    /** From now on `fn` hears what the database has to say (the log of the server, #464). */
+    tell(fn) { say = fn; },
     async query(text, values) {
       const client = inside.getStore();
       if (client) return (await client.query(text, values)).rows;

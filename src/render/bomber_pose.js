@@ -10,10 +10,10 @@
 
 const RAD = Math.PI / 180;
 export const OPEN = 30 * RAD; // the twin of bomber.py OPEN
-export const HINGE = Object.freeze([-4.1, 1.5]); // x, y of the rail's hinge in the truck's frame, m
-export const FOOT = Object.freeze([-1.7, 1.5]); // of the rams' feet
-export const REACH = 3.9; // m from the hinge to the cross beam, along the rail
-export const DRONE_AT = Object.freeze([-0.45, 2.42]); // the drone's middle, the rail flat
+export const HINGE = Object.freeze([-2.55, 1.35]); // x, y of the rail's hinge in the truck's frame, m
+export const FOOT = Object.freeze([-1.0, 1.35]); // of the rams' feet
+export const REACH = 2.5; // m from the hinge to the cross beam, along the rail
+export const DRONE_AT = Object.freeze([-0.5, 1.95]); // the drone's middle, the rail flat
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t || 0));
 const smooth = (t) => t * t * (3 - 2 * t); // the rams start and stop softly
