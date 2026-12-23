@@ -118,12 +118,13 @@ export const ADVICE = Object.freeze({
   },
   raider: { // the Fox (#429; wiki Spec-2026-12-23-fox-design; the design's J04p), written for it in the same voice
     plus: 'Six rockets in one burst, best against Bisons and Vipers.',
-    minus: 'Then nothing to fire for {raider.reload} s.',
+    minus: 'Then nothing to fire for {raider.reload} s. Cannot fire closer than {raider.minRange} m.',
     how: 'Fire all six rockets at a Bison or a Viper, then drive away. It drives while it reloads.',
     good: 'A Hare in front, to find a Bison or a Viper on its own.',
-    watch: 'Nothing to fire for {raider.reload} s after a burst, so never stay. Hares, Geckos and Lynxes beat it.',
+    watch: 'Cannot fire at an enemy closer than {raider.minRange} m. Nothing to fire for {raider.reload} s after a burst, so never stay. Hares, Geckos and Lynxes beat it.',
     holds: [
       ['six rockets in one burst', (R) => R.raider.salvo === 6],
+      ['a smallest distance inside its reach', (R) => R.raider.minRange > 0 && R.raider.minRange < R.raider.range],
       ['the burst is short beside the reload', (R) => R.raider.salvo * R.raider.salvoGap < R.raider.reload / 10],
       ['most damage to heavy armour', (R) => R.damageTable.rocket.heavy > Math.max(R.damageTable.rocket.light, R.damageTable.rocket.medium, R.damageTable.rocket.building)],
       ['one whole burst nearly destroys a Viper', (R) => R.raider.salvo * R.raider.damage * R.damageTable.rocket.light >= 0.8 * R.atgm.hp],
