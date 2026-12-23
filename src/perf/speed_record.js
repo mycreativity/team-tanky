@@ -52,7 +52,7 @@ export const HANGAR_SCREENS = ['hub', 'unit', 'full', 'look', 'first', 'dim']; /
 export const HANGAR_RECORD = {
   v: text, openMs: num(0, 600000), open: stretch, ...Object.fromEntries(HANGAR_STRETCHES.map((k) => [k, stretch])), speed: stretch,
   slow: list(5, object({ t: num(0, 86400), fps: FPS, stretch: oneOf(HANGAR_STRETCHES), screen: oneOf(HANGAR_SCREENS), kind: oneOf(UNIT_KINDS), parked: int(0, 10), work: MS, card: MS, behind: BEHIND })),
-  display: object({ preset: text, chosen: text, layers: RECORD_LAYERS, ratio: RATIO, drawW: PIXELS, drawH: PIXELS, reduced: bool }),
+  display: object({ preset: text, chosen: text, layers: RECORD_LAYERS, ratioStart: RATIO, ratio: RATIO, drawW: PIXELS, drawH: PIXELS, reduced: bool }),
   device: RECORD_DEVICE,
 };
 

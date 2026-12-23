@@ -132,7 +132,7 @@ test('the server takes only the hangar record\'s fields; names of stretches, scr
   assert.deepEqual(cleanHangarRecord({
     ...good, name: 'Marten', token: 'secret', player: 'p1', battle: 'b', boom: { fps: 1 }, openMs: -1,
     slow: [{ fps: 5, stretch: 'Marten', screen: 'Marten', kind: 'Marten', parked: 99, units: 3 }],
-    display: { ratio: 2, ratioStart: 2, hz: 60 }, device: { model: 'm', playerId: 'p1' },
+    display: { ratio: 2, ratioEnd: 2, hz: 60 }, device: { model: 'm', playerId: 'p1' },
   }), { speed: { frames: 100, fps: 40 }, slow: [{ fps: 5 }], display: { ratio: 2 }, device: { model: 'm' } });
 
   const big = 1234567.8, wide = 'x'.repeat(MAX_TEXT);
@@ -140,7 +140,7 @@ test('the server takes only the hangar record\'s fields; names of stretches, scr
   const full = {
     v: wide, openMs: 599999, open: stretch, arrive: stretch, turn: stretch, rest: stretch, speed: stretch,
     slow: Array.from({ length: 5 }, () => ({ t: 86399, fps: 999.9, stretch: 'arrive', screen: 'first', kind: UNIT_KINDS.reduce((a, b) => (b.length > a.length ? b : a)), parked: 5, work: 9999.9, card: 9999.9, behind: 98.9 })),
-    display: { preset: wide, chosen: wide, layers: Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, 'medium'])), ratio: 9.99, drawW: 20000, drawH: 20000, reduced: false },
+    display: { preset: wide, chosen: wide, layers: Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, 'medium'])), ratioStart: 9.99, ratio: 9.99, drawW: 20000, drawH: 20000, reduced: false },
     device: { app: false, system: wide, version: wide, browser: wide, model: wide, gpu: wide, cores: 1024, memory: 4096, screenW: 20000, screenH: 20000, winW: 20000, winH: 20000, dpr: 9.99, safe: [999.5, 999.5, 999.5, 999.5] },
   };
   assert.ok(big && JSON.stringify(full).length <= MAX_BYTES, `${JSON.stringify(full).length} bytes`);

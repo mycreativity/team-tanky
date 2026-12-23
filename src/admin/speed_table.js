@@ -63,7 +63,7 @@ function hangarRow(r) {
   return `<tr>${cell(String(r.time ?? '').slice(5, 16).replace('T', ' '), `version ${r.v ?? '?'}`)}
     ${cell(deviceName(dev), [dev.gpu, dev.cores && `${dev.cores} cores`, dev.memory && `${dev.memory} GB`].filter(Boolean).join(', '), 'wrap')}
     ${cell(`${size(dev.screenW, dev.screenH)} at ${dev.dpr ?? '?'}x`, `window ${size(dev.winW, dev.winH)}, safe edges ${dev.safe?.join(' ') ?? '-'}`)}
-    ${cell(`${size(d.drawW, d.drawH)} (${d.ratio ?? '?'}x)`)}
+    ${cell(`${size(d.drawW, d.drawH)} (${d.ratio ?? '?'}x)`, d.ratioStart === undefined ? '' : `ratio ${d.ratioStart} at the start of the visit`)}
     ${cell(`${d.preset ?? '?'} (${d.chosen ?? '?'})`, `${Object.entries(d.layers ?? {}).map(([k, v]) => `${k}:${v}`).join(' ')}${d.reduced ? '; reduced motion' : ''}`)}
     ${rate(r.speed, frameTimes(s))}${figure(s.lowFps, false, slow)}${figure(s.under30)}${STRETCHES.map(([k]) => rate(r[k], frameTimes(r[k]))).join('')}${figure(r.openMs === undefined ? undefined : Math.round(r.openMs / 100) / 10)}</tr>`;
 }

@@ -37,6 +37,7 @@ import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models
 import { createHallSound } from './hall_sound.js';
 import { createCards } from './cards.js';
 import { createFrameChain } from '../../perf/hangar_speed.js';
+import { createResolutionController } from '../../render/adaptive_resolution.js';
 import { askPrograms, rehearse, only } from './programs.js';
 import { h } from '../ui/dom.js';
 
@@ -45,6 +46,7 @@ const STICKER_PICTURES = 'assets/ui/journey/';
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
 const TABLE_HALL = { x: HALL.x, y: HALL.y + 1.5, z: HALL.z, w: 7, d: 10 }; // the lamps over the lift, and the floods beside it
 const SCENE_WAIT = 15000; // ms the painted picture stays over a hangar that is slow to load, at the most (#426)
+const WARM_MS = 1000; // #447: after the hall opens or comes back from a battle: programs and textures still arrive
 const FINE_WAIT = 8000; // ms a drive-in waits for the unit's hub model (lod0), at the most; then its match model comes
 const LIFT_WAIT = 1500; // the same at the bottom of the lift
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -180,6 +182,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- state
   let width = 1, height = 1, ratio = 1;
+  // #447: the pixel ratio goes down a step when 30 frames a second is missed, and never up again while the page lives: a picture that gets
+  // sharper and softer in turns is worse than a soft one. The battle has a controller of its own (main.js).
+  let steps = null, stepsOf = 0, lower = false, ratioAtStart = 0; // the controller and the screen it is for; a step to take before the next picture; the ratio this visit began with
+  let warmUntil = 0; // until then a frame says nothing about the phone's speed
   let target = null;
   let frameName = 'hub', size = null, home = firstView('hub'), cam = home, camFrom = home, camTo = home, glideAt = -1;
   let current = null; // {kind, unit, lod, back}
@@ -204,9 +210,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   let raf = 0, dirtyShadow = true, parkedDirty = true;
   function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
   const chain = createFrameChain(); // #445, the speed log: which of these frames have a frame time
-  const logView = () => ({ ratio, drawW: target?.width ?? Math.round(width * ratio), drawH: target?.height ?? Math.round(height * ratio), reduced });
+  const logView = () => ({ ratio, ratioStart: ratioAtStart || ratio, drawW: target?.width ?? Math.round(width * ratio), drawH: target?.height ?? Math.round(height * ratio), reduced });
   function flushLog() { try { log?.flush(logView()); } catch (err) { console.warn('hangar: the speed record:', err); } }
-  const onHidden = () => { if (!document.hidden) return; chain.cut(); flushLog(); };
+  const onHidden = () => { if (!document.hidden) return; chain.cut(); flushLog(); ratioAtStart = ratio; };
   if (log) globalThis.document?.addEventListener?.('visibilitychange', onHidden);
   function smoothTarget(w, hgt) {
     const t = new THREE.WebGLRenderTarget(w, hgt, { samples: 4, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -215,10 +221,13 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     t.isXRRenderTarget = true; // as render/effects.js: compiled as for the canvas, the bytes are the canvas's
     return t;
   }
-  function resize() {
-    width = Math.max(1, root.clientWidth || innerWidth);
-    height = Math.max(1, root.clientHeight || innerHeight);
-    ratio = Math.min(devicePixelRatio || 1, maxRatio);
+  /** The canvas and the hangar's target at the ratio of now. */
+  function fitRatio() {
+    const screen = devicePixelRatio || 1;
+    if (stepsOf !== screen) { stepsOf = screen; steps = createResolutionController({ devicePixelRatio: screen, cap: maxRatio, mayRaise: () => false }); }
+    ratio = Math.min(screen, steps.ratio); // a screen under 1 is drawn as it is
+    ratioAtStart ||= ratio;
+    lower = false;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     const w = Math.round(width * ratio), hgt = Math.round(height * ratio);
@@ -226,6 +235,11 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       target?.dispose();
       target = smoothTarget(w, hgt);
     }
+  }
+  function resize() {
+    width = Math.max(1, root.clientWidth || innerWidth);
+    height = Math.max(1, root.clientHeight || innerHeight);
+    fitRatio();
     aim({ now: true, stay: true }); // a turned phone keeps the player's view
     parkedFade.value = PARKED_IN.has(frameName) ? 1 : 0; parkedAt = -1;
     parkedRoot.visible = parkedFade.value > 0;
@@ -276,6 +290,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   let frames = 0;
   function render() {
+    if (lower) fitRatio(); // here and not when it was decided: a canvas of another size is empty until it is drawn
     setCamera(cam);
     if (dirtyShadow) { tableShadow.draw(renderer); renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     if (parkedDirty) { parkedShadow.draw(renderer); parkedDirty = false; }
@@ -292,11 +307,12 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const dt = Math.max(0, Math.min(64, now - lastNow));
     lastNow = now;
     let moving = false, began = 0, ms = 0, stretch = 'rest';
-    const counts = log !== null && isOpen && held === null && !quietOn;
+    const counts = isOpen && held === null && !quietOn;
     if (counts) {
-      log.begin();
+      log?.begin();
       began = performance.now(); // after begin(), which may wait for the graphics card
       ms = chain.ms(now);
+      if (ms > 0 && now >= warmUntil && steps.frame(ms) !== null) lower = true;
       stretch = move || doorMove ? 'arrive' : dragging || speed || climb ? 'turn' : 'rest'; // as it stands before the update ends a movement
     }
     try {
@@ -311,8 +327,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (goesOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
     if (!counts) { chain.cut(); return; }
     chain.drawn(now, goesOn);
-    log.frame(now, ms, stretch, frameName, current?.kind, parkedRoot.visible ? parkedUnits.length : 0, performance.now() - began);
-    if (!goesOn && !dragging) log.rest(now);
+    log?.frame(now, ms, stretch, frameName, current?.kind, parkedRoot.visible ? parkedUnits.length : 0, performance.now() - began);
+    if (!goesOn && !dragging) log?.rest(now);
   }
 
   /** Advances everything to `now`; true while something still moves. */
@@ -898,6 +914,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (going()) await rehearse(renderer, firstDrawings(), going);
   })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => {
     isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose();
+    warmUntil = performance.now() + WARM_MS;
     if (!suspended) log?.opened(performance.now(), performance.now() - made); // a battle came first: nobody saw it open
     wake();
   });
@@ -951,6 +968,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       raf = 0;
       chain.cut();
       flushLog(); // the visit is over (#445)
+      ratioAtStart = 0;
       if (move?.by === 'drive') endDrive();
       sound.quiet();
       el.hidden = true;
@@ -968,6 +986,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (!suspended) return;
       suspended = false;
       el.hidden = false;
+      warmUntil = performance.now() + WARM_MS;
       claim();
       aim({ now: true });
       doorHeld = false;
@@ -986,7 +1005,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       wake();
     },
     /** For tests and measurements. */
-    debug: { tableShadow, parkedShadow, get frames() { return frames; }, hall, camera, get view() { return { ...cam, eye: eyeOf(cam) }; }, get home() { return home; }, get size() { return size; }, get door() { return doorOpen; }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angleOf(); }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); }, get pose() { return [...unitPose.position.toArray(), unitPose.rotation.x, unitPose.rotation.y, unitPose.rotation.z]; }, get fade() { return current ? fadeOf(current.unit).value : null; }, get fades() { return fading.map((f) => fadeOf(f.unit).value); } },
+    debug: { tableShadow, parkedShadow, get frames() { return frames; }, hall, camera, get view() { return { ...cam, eye: eyeOf(cam) }; }, get home() { return home; }, get size() { return size; }, get ratio() { return ratio; }, get door() { return doorOpen; }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angleOf(); }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); }, get pose() { return [...unitPose.position.toArray(), unitPose.rotation.x, unitPose.rotation.y, unitPose.rotation.z]; }, get fade() { return current ? fadeOf(current.unit).value : null; }, get fades() { return fading.map((f) => fadeOf(f.unit).value); } },
     get kind() { return current?.kind ?? null; },
     get busy() { return busy(); },
     dispose() {
