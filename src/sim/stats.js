@@ -3,8 +3,8 @@
 // (src/sim/match.js), so the server, the sandbox and the tests count alike. No randomness.
 //
 // match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, spent, buildSpent, boughtBy, lostBy} (the last two per kind),
-// plus builtBy (placed buildings per structure kind, counted by addStructure), structuresLost and structuresDestroyed (buildings only:
-// destroyed and lost count units), turretKills (story 05: units destroyed by the side's turrets), extensionAt (issue #295: match seconds when the side's first HQ extension finished,
+// plus builtBy (placed buildings per structure kind, counted by addStructure), structuresLost and structuresDestroyed (the Plant and the turrets only:
+// destroyed and lost count units, and a hall is a part of its HQ, issue #385), turretKills (story 05: units destroyed by the side's turrets), extensionAt (issue #295: match seconds when the side's first HQ extension finished,
 // null if never; from the 'finished' events), hqLostAt (story 11: match seconds when the
 // side's HQ fell, null if never), volleys (story 01: Scorpion volleys started, artillery.js)
 // and artyDamage (the damage its rockets' blasts did to units and buildings, combat.js land()).
@@ -17,7 +17,7 @@
 //     enemy). A shell that was a hit at launch but strikes where its target died (destroyed by an
 //     earlier shell, damage 0) still counts: it was an accurate shot (the side of a destroyed unit is kept from its 'destroyed' event). Each hit is a shell
 //     fired earlier by the same side, so hits never exceed shots;
-//   - 'destroyed' of kind 'hq' is not a tank and no count of structuresLost: it only sets hqLostAt (the first one lost);
+//   - 'destroyed' of kind 'hq' is not a tank and no count of structuresLost: it only sets hqLostAt (the first one lost); a hall's, that goes up after it, counts nowhere;
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
 //     other's lost;
@@ -27,7 +27,7 @@
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result; the seconds the battle plays on (aftermath.js) count for nothing.
 
 import { UNIT_KINDS } from './kinds.js';
-import { STRUCTURES, isBuildingId } from './structures.js';
+import { STRUCTURES, isBuildingId, isExtension } from './structures.js';
 
 const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
@@ -80,6 +80,7 @@ export function tallyStep(match, from) {
     } else if (e.type === 'destroyed' && e.kind === 'hq' && isSide(e.side)) {
       stats[e.side].hqLostAt ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'destroyed' && isBuildingId(e.id) && isSide(e.side)) {
+      if (isExtension(e.kind)) continue; // a part of its HQ
       stats[e.side].structuresLost++;
       stats[1 - e.side].structuresDestroyed++;
     } else if (e.type === 'destroyed' && isSide(e.side)) {

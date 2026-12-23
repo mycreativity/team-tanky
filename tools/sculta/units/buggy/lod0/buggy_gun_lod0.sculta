@@ -1,0 +1,8 @@
+# The Hare as a small MRAP (id buggy, #376), hub: the node gun, in the vehicle's frame; it tips about Y at (-0.1, 0, 2.1), its mouth at (0.4, 0, 2.1).
+p3_receiver = [box(0.36, 0.09, 0.12, at=(-0.13, 0, 2.1)) | bevel(all, 0.01), box(0.2, 0.095, 0.03, at=(-0.09, 0, 2.17)) | bevel(all, 0.006)] | mat("p3_dark", color=(0.10, 0.11, 0.11))
+p3_grips = [box(0.05, 0.13, 0.03, at=(-0.325, 0, 2.1)), cyl(0.013, 0.1, segs=8, at=[(-0.36, 0.055, 2.09), (-0.36, -0.055, 2.09)])] | mat("p3_dark", color=(0.10, 0.11, 0.11))
+p3_sights = [box(0.012, 0.03, 0.05, at=(-0.17, 0, 2.205)), box(0.012, 0.012, 0.05, at=(0.24, 0, 2.15))] | mat("p3_dark", color=(0.10, 0.11, 0.11))
+p3_jacket = cyl(0.04, 0.2, segs=16, axis="x", at=(0.14, 0, 2.1)) | smooth(38) | mat("p3_dark", color=(0.10, 0.11, 0.11))
+p3_jacket_rings = cyl(0.047, 0.016, segs=12, axis="x", at=[(0.08, 0, 2.1), (0.2, 0, 2.1)]) | mat("p3_dark", color=(0.10, 0.11, 0.11))
+p3_barrel = [cyl(0.02, 0.14, segs=12, axis="x", at=(0.29, 0, 2.1)), cyl(0.032, 0.07, segs=12, axis="x", at=(0.365, 0, 2.1)) | cut(cyl(0.016, 0.06, segs=12, axis="x", at=(0.39, 0, 2.1)))] | smooth(38) | mat("p3_dark", color=(0.10, 0.11, 0.11))
+p5_belt = [box(0.03, 0.05, 0.05, at=(-0.12, 0.066, 2.12))] | mat("p5_steel", color=(0.28, 0.29, 0.30))

@@ -238,6 +238,7 @@ test('the turrets are deterministic: the same match twice gives the same events'
   assert.deepEqual(play(), play());
 });
 
+// Recorded again for #385: the HQ has 2000 health and lives longer (at 1500 the hash of before still comes out: a23faf7e).
 // Recorded again for #350 and #351 (turning circle, bent routes). Recorded again for #170: the balance values (AP x 1.5 and splash on the Bison, HE x 1.5 on heavy armour) change the duels. Recorded again for #232: the HQ stands on the building squares and has a building's id, and a hit on it names its side and kind.
 test('the HQ\'s Hornet fires exactly as recorded (a seeded comparison, hash of the events of four duels)', () => {
   const h = createHash('sha1');
@@ -246,7 +247,7 @@ test('the HQ\'s Hornet fires exactly as recorded (a seeded comparison, hash of t
     m.tanks = [mk({ id: m.nextId++, side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - gap, z: hq.z }), mk({ id: m.nextId++, side: 0, kind: 'light', x: hq.x - hq.length / 2 - gap - 6, z: hq.z + 5 })];
     for (let i = 0; i < 800; i++) { stepMatch(m); h.update(JSON.stringify(drainEvents(m))); }
   }
-  assert.equal(h.digest('hex'), 'a23faf7e42cf7feb797e07ea4aca15b7b5570d36');
+  assert.equal(h.digest('hex'), '9d62f989ca6b450a86e99b0196aacc01a49c1be5');
 });
 
 test('the build cards: both turret cards say "Max 4" when the group is full, the selected line shows name and health', () => {

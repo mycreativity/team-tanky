@@ -19,7 +19,7 @@
 //   online_view.js `cursor`), and that full state brings only the later ones. Times
 //   come from Date.now(), which keeps running while a phone sleeps (performance.now() may
 //   not). A watchdog does the same
-//   when a playing connection has received nothing for `watchdogMs` (snapshots come about 15
+//   when a playing connection has received nothing for `watchdogMs` (snapshots come about 30
 //   times a second while the match runs; no traffic is expected in the other states).
 // - Every socket's handlers check a generation number, so a dropped socket's late close or
 //   message is ignored.

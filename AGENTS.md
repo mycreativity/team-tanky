@@ -37,12 +37,19 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 11. **Standing decisions** (detail in Way of working):
     - build at high detail on the laptop first, then optimise for phones in the same task, before it goes live (rule 12);
     - never rebuild levels (`levels/*/build.py`) or overwrite exported level files;
-    - no build step and no new dependencies; exceptions: a native Capacitor sign-in plugin in `app/package.json` (#181), and the PostgreSQL client `pg` (#333);
+    - levels are fair, but not symmetric: each side plays a little differently, nothing is a mirrored or turned copy, and measuring shows that it is fair (#388);
+    - no build step and no new dependencies; exceptions: native Capacitor plugins in `app/package.json` for signing in (#181) and for links, sharing and notifications (#389), and the PostgreSQL client `pg` (#333);
     - the server keeps its data in PostgreSQL only, never in files (#333);
     - use individual agents (builder and reviewer), not workflows.
-    - FigCraft is always leading for design (#344): a change to how a screen looks, what it holds or what a tap does is made in the design first (`art/brand-v2`, built with `node art/brand-v2/build.mjs`; the screen's picture in `art/brand-v2/screens/` and its note on the wiki's screens page), and only then in the game. The game never runs ahead of the design.
+    - FigCraft is always leading for design: rule 13.
 12. **Fast on phones, with high quality; when the two clash, fast wins.** A hard rule of the owner (22 December 2026) for everything we do: art, effects, levels, game rules, screens, sound and server.
     - **The floor:** 30 frames a second on the owner's iPhone 16 and OnePlus 7, also in the busiest moment the change brings (a full fight, the biggest blast, the widest zoom). Nothing goes live below it.
     - **Measure before and after** on phone settings (`medium` and `low` preset, 844 x 390, the same scene) and put both in the issue: frame time, draw calls and triangles; for new files also the download and the memory; for game rules and the server the time per step and the bytes per second.
     - **Say what you measured on.** The laptop in phone emulation is not a phone. With a phone attached, use `tools/phone/`.
     - **Slower? Fix it in the same issue,** not in a later one. First drop what a small screen cannot show anyway. If that is not enough, give up looks on the phone presets until it is fast; no need to ask. Say in the issue what was given up, with a before and after picture. The `high` preset (laptop) keeps its look.
+13. **FigCraft first, for every UX change.** A hard rule of the owner (21 and 22 December 2026, #344, #409). FigCraft is leading: the game never runs ahead of the design.
+    - **What counts:** every screen, button, icon, text, marker, message and gesture a player sees or uses, in the battle as much as in the hangar; also a small one, a fix, and one the owner asks for in a chat. Also what disappears: remove it from the design first.
+    - **The order:** (1) change the design in `art/brand-v2` (the `.figcraft` file, the picture in `art/brand-v2/screens/`, the note on the wiki's screens page) and commit it; (2) show the owner the picture and wait for approval when it is a new screen or a new way of working; (3) only then change the game.
+    - **Every commit that touches the interface says so** on a line of its own: `Design: <hash of the design commit>`, or `Design: none, <reason>` when a player sees no difference. `npm test` fails without it (`tools/design_first.mjs`, which lists the files). Never write `none` to skip the design.
+    - **A game rule that changes a screen** (a unit, a price, a maximum, a match time) changes the design in the same issue.
+    - **Reviewers compare** the game's screenshot with the design's picture; a difference goes back to the builder.

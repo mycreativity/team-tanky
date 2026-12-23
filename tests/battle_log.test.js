@@ -44,16 +44,16 @@ test('fog and noise: no side, no line; events with no line say nothing', () => {
   assert.equal(m.lines.length, 0);
 });
 
-test('under attack: your HQ and HQ extensions only, one line per building per ATTACK_GAP', () => {
+test('under attack: your HQ only (a hit on a hall is one on the HQ, #385), one line per ATTACK_GAP', () => {
   const m = createLogModel();
   const ctx = (now) => ({ side: 0, now, time: 60, structures });
   const hit = (id, damage = 5) => { const s = structures.find((k) => k.id === id); return { type: 'hit', id, side: s.side, kind: s.kind, damage }; };
   m.feed([hit(HQ[0]), hit(HQ[0]), hit(W), hit(W + 1), hit(HQ[1]), hit(W, 0)], ctx(0));
-  assert.deepEqual(m.lines.map((l) => `${l.actor} ${l.text}`), ['Your HQ is under attack', 'Your Wheeled extension is under attack']);
+  assert.deepEqual(m.lines.map((l) => `${l.actor} ${l.text}`), ['Your HQ is under attack']);
   m.feed([hit(HQ[0])], ctx(ATTACK_GAP - 1));
-  assert.equal(m.lines.length, 2, 'inside the gap');
+  assert.equal(m.lines.length, 1, 'inside the gap');
   m.feed([hit(HQ[0])], ctx(ATTACK_GAP + 0.5));
-  assert.equal(m.lines.length, 3);
+  assert.equal(m.lines.length, 2);
   assert.equal(m.lines[0].time, clockText(RULES.matchTime - 60));
 });
 

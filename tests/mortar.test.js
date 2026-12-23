@@ -77,10 +77,10 @@ test('never fires inside minRange', () => {
 });
 
 test('a building out of sight now is no target', () => {
-  // An enemy wheeled extension 50 m off (beyond the Beetle's 40 m vision) that side 0 saw once: in the fog memory, not seen now.
+  // An enemy Plant 50 m off (beyond the Beetle's 40 m vision) that side 0 saw once: in the fog memory, not seen now.
   const mk = () => {
     const m = setup({ tanks: [BEETLE] });
-    const s = { id: STRUCTURE_ID + 50, side: 1, kind: 'extWheeled', x: 150, z: 140, heading: 0, length: 10, width: 8, height: 5, hp: 100, built: 1, ruin: false, seen: [true, true], hitAt: null };
+    const s = { id: STRUCTURE_ID + 50, side: 1, kind: 'plant', x: 150, z: 140, heading: 0, length: 10, width: 10, height: 5, hp: 100, built: 1, ruin: false, seen: [true, true], hitAt: null };
     m.structures.push(s);
     return { m, s };
   };

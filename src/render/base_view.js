@@ -361,7 +361,7 @@ export function createBaseView(stage, level, models, opts = {}) {
   let moving = false, clock = 0, warm = null;
   const view = {
     group,
-    /** For prewarm.js (#117): a ruin outside the scene. Its shader is made while the page loads, not in the frame in which the first HQ blows up (#355). null without the model. */
+    /** For prewarm.js (#117): a ruin outside the scene. Its shader is made and its models go up while the page loads, not in the frame in which the first HQ blows up (#355). null without the model. */
     prewarmRoot() { return ruinHere ? (warm ??= ruinOf(0)).lod : null; },
     /** ... and the paint mask of that ruin, to go to the graphics card with it. */
     prewarmTextures() { const mask = ruinHere && models.get(ruinMaskName(HQ)); return mask ? [mask] : []; },

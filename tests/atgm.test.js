@@ -5,7 +5,7 @@ import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { RULES, damageFactor, sizeOf, stealthOfUnit } from '../src/sim/rules.js';
+import { RULES, damageFactor, sizeOf, stealthOfUnit, topSpeedOf } from '../src/sim/rules.js';
 import { KINDS, UNIT_KINDS, WEAPONS, isAmbush, weaponOf } from '../src/sim/kinds.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
@@ -318,7 +318,7 @@ test('#341 a published rules diff: atgm.minRange at or above range is refused, a
   assert.deepEqual([copy.atgm.minRange, copy.atgm.dodge], [20, 0.5]);
 });
 
-test('#341 a Hare at top speed is hit far less often than a standing one; other weapons keep movingDodge', () => {
+test('#341 speed spoils the missile by its own dodge; other weapons keep movingDodge', () => {
   const { m, v, foes } = field([{ kind: 'light', x: 140, z: 100 }, { kind: 'light', x: 140, z: 100 }]);
   const [stand, fast] = foes;
   fast.speed = RULES.dodgeSpeed * 1.3; // top speed: past dodgeSpeed the share clamps at 1
@@ -326,7 +326,19 @@ test('#341 a Hare at top speed is hit far less often than a standing one; other 
   const base = RULES.atgm.accuracy - RULES.atgm.accuracyFalloff * 40 / effectiveRange(m, v, stand);
   assert.ok(Math.abs(p0 - base * sizeOf('light')) < 1e-9, `standing ${p0}`);
   assert.ok(Math.abs(p1 - p0 * (1 - RULES.atgm.dodge)) < 1e-9, `fast ${p1}`);
-  assert.ok(p1 < 0.3 * p0 + 1e-9 && p1 < 0.3, `about 1 in 4 or less: ${p1} v ${p0}`);
   const lynx = createTank({ id: 900, side: 0, kind: 'light', x: 100, z: 100 });
   assert.ok(Math.abs(hitChance(m, lynx, fast) / hitChance(m, lynx, stand) - (1 - RULES.movingDodge)) < 1e-9, 'a Hare\'s gun still uses movingDodge');
+});
+
+test('#387 a guided missile hits most of the time, also a target at full speed; a Hare gets away from about half of them', () => {
+  const at = (kind, moving) => {
+    const { m, v, foes } = field([{ kind, x: 150, z: 100 }]);
+    if (moving) foes[0].speed = topSpeedOf(kind);
+    return hitChance(m, v, foes[0]);
+  };
+  const p = Object.fromEntries(['heavy', 'breaker', 'howitzer', 'laser', 'lynx', 'light', 'buggy'].map((k) => [k, at(k, true)]));
+  assert.ok(p.heavy >= 0.85 && p.breaker >= 0.85, `heavy armour, what it is for: Bison ${p.heavy}, Rhino ${p.breaker}`);
+  for (const k of ['howitzer', 'laser', 'lynx', 'light']) assert.ok(p[k] >= 0.6 && p[k] < at(k, false), `${k}: ${p[k]}, less than standing still`);
+  assert.ok(p.buggy > 0.4 && p.buggy < 0.55, `the Hare: ${p.buggy}`);
+  assert.ok(RULES.atgm.dodge < RULES.movingDodge, 'speed helps less against a missile that follows than against a shell');
 });

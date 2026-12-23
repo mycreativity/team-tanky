@@ -80,7 +80,7 @@
 // shader lays it on the drawn terrain (terrain_view.js terrainSurface), so it follows the
 // ground at every zoom. Widths are in screen pixels and rings have a smallest size in pixels,
 // so a selection still shows at overview. An accepted attack order gets a short amber ring on
-// the target tank (showTarget), a refused one the red ring (showOrder). While a selected tank
+// the target tank or round the target building (showTarget), a refused one the red ring (showOrder). While a selected tank
 // has an attack target, the target wears an amber ring: solid while the tank sees it, dashed
 // (ATTACK_RING.dashes arcs) while it does not (`sight` false: it turns its turret but holds
 // fire; line of sight, polish task 18). A soft dark contact
@@ -148,7 +148,7 @@ const slope = (deg) => [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 
 export const STICKERS_AT = {
   light: [['hull', [0.25, 1.35, 1.40], [0, 0, 1], 0.84], ['hull', [2.03, 1.71, 0.10], slope(70), 1.6], ['hull', [-2.80, 1.35, -0.04], [-1, 0, 0], 1.14]],
   heavy: [['turret', [0.30, 0.41, 1.32], [0, 0, 1], 0.66], ['hull', [2.57, 1.19, 0.22], slope(75), 1.6], ['hull', [-3.58, 1.02, -0.77], [-1, 0, 0], 0.66]],
-  buggy: [['hull', [0.34, 0.60, 0.56], [0, 0, 1], 0.36], ['hull', [0.93, 0.87, -0.02], slope(70), 0.63]],
+  buggy: [['hull', [-0.86, 1.28, 0.965], [0, 0, 1], 0.33], ['hull', [1.40, 1.41, 0], slope(80.8), 0.6]], // the MRAP (#376): the wall behind the door, the bonnet
   mortar: [['hull', [1.37, 1.59, 1.18], [0, 0, 1], 0.72], ['hull', [2.88, 1.43, 0.20], [1, 0, 0], 0.87], ['hull', [-2.42, 1.36, -0.23], [-1, 0, 0], 0.81]],
   lynx: [['turret', [-0.57, 0.33, 0.84], [0, 0, 1], 0.51], ['hull', [2.11, 1.13, 0.29], slope(70), 1.35], ['hull', [-2.22, 0.98, -0.50], [-1, 0, 0], 0.57]],
   artillery: [['hull', [2.83, 1.57, 1.34], [0, 0, 1], 0.81], ['hull', [3.60, 1.39, 0.39], [1, 0, 0], 0.81]],
@@ -196,7 +196,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
@@ -1271,7 +1271,7 @@ function createBlobs(terrainUniforms, capacity) {
  * @param {{terrain?: object, preset?: string, shadowCap?: {threshold, nearest}}} [opts] preset / shadowCap: the cap on real tank shadows (quality.js TANK_SHADOW_CAP; none by default); terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
  * @returns {{group, update(units, alpha, view?), setSelection(ids), showOrder({x, z, ok}),
- *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), wreckParts(kind), animating: boolean, dispose()}}
+ *   showTarget(id, round?), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), wreckParts(kind), animating: boolean, dispose()}}
  */
 
 // Story 13: a unit hidden behind trees, rocks or a building shows its outline through them (a second draw of the near parts
@@ -1940,7 +1940,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const now = performance.now() / 1000;
     for (let i = orders.length - 1; i >= 0; i--) {
       const o = orders[i];
-      if ((now - o.t0) / orderSpec(o).seconds >= 1 || (o.target !== undefined && !tanks.has(o.target))) orders.splice(i, 1);
+      if ((now - o.t0) / orderSpec(o).seconds >= 1 || (o.target !== undefined && !o.round && !tanks.has(o.target))) orders.splice(i, 1);
     }
     if (!marks) return;
     const m = marks.builder;
@@ -1971,16 +1971,16 @@ export function createTankView(stage, level, models, opts = {}) {
       const spec = orderSpec(o);
       const k = (now - o.t0) / spec.seconds;
       if (o.target !== undefined) {
-        // On the enemy tank, following it: one pulse, then gone.
-        const t = tanks.get(o.target);
-        m.ring(t.drawn.x, t.drawn.z, t.radius + spec.margin, spec.minPx, spec.halfPx, TARGET, (1 - k) * (0.6 + 0.4 * Math.cos(k * Math.PI * 2)));
+        // On the enemy tank, following it, or round the building: one pulse, then gone.
+        const t = o.round ? null : tanks.get(o.target), at = t ? t.drawn : o.round;
+        m.ring(at.x, at.z, t ? t.radius + spec.margin : at.r, spec.minPx, spec.halfPx, TARGET, (1 - k) * (0.6 + 0.4 * Math.cos(k * Math.PI * 2)));
       } else if (o.ok) {
         const e = 1 - (1 - k) * (1 - k); // eases out
         m.ring(o.x, o.z, spec.from + (spec.to - spec.from) * e, spec.minPx[0] + (spec.minPx[1] - spec.minPx[0]) * e, spec.halfPx, MARK, 0.9 * (1 - k));
       } else {
         // Two short pulses, then gone.
         const pulse = 0.55 + 0.45 * Math.cos(k * Math.PI * 4);
-        m.ring(o.x, o.z, spec.radius, spec.minPx, spec.halfPx, REFUSED, (1 - k * k) * pulse);
+        m.ring(o.x, o.z, o.r || spec.radius, spec.minPx, spec.halfPx, REFUSED, (1 - k * k) * pulse);
       }
     }
     for (const id of selection) { // #172: last, so a full vertex budget drops range rings and never the marks above
@@ -2035,10 +2035,10 @@ export function createTankView(stage, level, models, opts = {}) {
       selection = new Set(ids);
       drawGround();
     },
-    /** Feedback at a tapped point: a quick pale ring (ok) or a short red one (refused). */
-    showOrder({ x, z, ok }) {
+    /** Feedback at a tapped point: a quick pale ring (ok) or a short red one (refused; `r` metres round a building). */
+    showOrder({ x, z, ok, r = 0 }) {
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-      orders.push({ x, z, ok: !!ok, t0: performance.now() / 1000 });
+      orders.push({ x, z, r, ok: !!ok, t0: performance.now() / 1000 });
       drawGround();
     },
     /**
@@ -2061,10 +2061,10 @@ export function createTankView(stage, level, models, opts = {}) {
         routeCount++;
       }
     },
-    /** Feedback for an accepted attack order: a short amber ring on tank `id`, following it. */
-    showTarget(id) {
-      if (!tanks.has(id)) return;
-      orders.push({ target: id, t0: performance.now() / 1000 });
+    /** Feedback for an accepted attack order: a short amber ring on tank `id`, following it, or round a building: `round` {x, z, r} (input/selection.js ringOf). */
+    showTarget(id, round = null) {
+      if (!round && !tanks.has(id)) return;
+      orders.push({ target: id, round, t0: performance.now() / 1000 });
       drawGround();
     },
     /** Tank `id`'s hull length in metres (its size on screen for the hit test), or 0. */

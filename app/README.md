@@ -50,6 +50,14 @@ build through `copy`, never by copying files by hand.
   `navigator.vibrate` needs. The wake lock is `navigator.wakeLock` and needs no permission.
   `allowBackup="false"`: Auto Backup could restore the plugin's preferences without its bundle
   folders.
+- Links (#412): `teamtanky://i/<code>`, and `https://<APP_SERVER>/i/<code>` where the phone can verify the server's
+  `/.well-known/assetlinks.json` (`adb shell pm get-app-links nl.mycreativity.teamtanky` says `verified`; the
+  keys are `APP_KEYS` in `server/invite_page.js`, so an APK signed on another laptop needs its key there).
+  `@capacitor/app` hands a link to `src/platform/app_links.js`, `@capacitor/share` opens the share sheet
+  (`src/platform/share.js`). A shell without them (1.0) runs the same game: sharing copies the link, or uses the
+  WebView's own sheet, and a link opens the page. `disableBackButtonHandler`: the back button is `MainActivity`'s.
+  Try a link: `adb shell am start -a android.intent.action.VIEW -d teamtanky://i/<code>`, and on the simulator
+  `xcrun simctl openurl booted teamtanky://i/<code>`.
 - `versionCode` (`android/app/build.gradle`) is the shell version that `APP_MIN_SHELL` in
   `server/app_bundle.js` is compared with.
 - The server address is `APP_SERVER` in `src/platform/app.js`.

@@ -33,6 +33,8 @@
   --j-pill: rgba(28, 31, 34, 0.95);             /* the short-of-parts pill */
   --side-w: calc(288px + max(0px, var(--island-r) - 21px)); /* the side panel of Your look and the unit page, wider by the camera island (#347) */
   --side-island: max(0px, var(--island-r) - 21px);
+  --j-free: #7bd88f;                            /* a friend who is there (#399) */
+  --j-away: #6e7276;                            /* ... and one who is not */
   --j-dim: #a3a29e;                             /* second-rank words on a panel */
   --j-scrim: rgba(13, 16, 19, 0.66);
   --j-screen-shade: linear-gradient(rgba(13, 16, 19, 0.62), rgba(13, 16, 19, 0.62));
@@ -83,6 +85,9 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 .has-sheet .hangar { visibility: hidden; }
 /* J10c and J10d over the hangar (#308): the rewards dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
 .j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"])) .hangar { visibility: hidden; }
+/* J10a and b: the rewards' counting plate (and its "short" line) stands on the hangar's own, so it is there once (#382). The hangar's buttons
+   stay in sight behind the backdrop, Into battle too: the rewards are closed first (the owner, 22 December 2026). */
+.j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar .hangar-player :is(.parts-plate, .j-short) { visibility: hidden; }
 
 /* J06 into J07 (#279): the screen goes dark for a moment, then J07 is there. Under the strip and the toast. */
 .j-fade { position: absolute; inset: 0; z-index: 1; background: var(--glass-solid); opacity: 0; transition: opacity 300ms ease-in-out; }

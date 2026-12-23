@@ -10,6 +10,7 @@ import { createStore, followLink } from './store.js';
 import { followRules } from './rules.js';
 import { createLink } from './link.js';
 import { createTrip } from './trip.js';
+import { createFriendsFlow } from './friends.js';
 import { playHorn } from './horn.js';
 import { setUnitPicture } from '../ui/unit_pictures.js';
 import { createLostConnection } from '../ui/lost_connection.js';
@@ -40,6 +41,7 @@ import { isKind, UNIT_KINDS } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
 import { gameSocketUrl, isApp, isIOSApp } from '../platform/app.js';
+import { followLinks } from '../platform/app_links.js';
 import { appReload, needsRestart, startLiveUpdates } from '../platform/live_update.js';
 import { showUpdateNotice } from '../platform/update_notice.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
@@ -76,6 +78,7 @@ function unlockOnFirstTap() {
 }
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
+let friends = null; // friends.js (#399)
 let after = null; // #281: the result and the rewards (screens/result/flow.js)
 
 // The app (platform/live_update.js). A bundle that never says it works is rolled back by the plugin, so that is said only once the first
@@ -196,10 +199,10 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
+    context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
   trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
@@ -227,6 +230,23 @@ async function boot() {
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
+  if (!made) { // #399: before the trip, so a `found` that comes with the first answers finds the page told
+    const inSearch = () => trip?.phase === 'searching' && router.current?.route === 'search'; // J06: the question may take its place
+    const busy = ['versus', 'result', 'rewards', 'running', 'start', 'name', 'first_look'];
+    friends = createFriendsFlow({
+      store, link, router, toast, storage, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.'),
+      free: {
+        battle: () => html.dataset.scene === 'hangar' && (!trip || trip.phase === 'hangar' || inSearch()) && !after?.busy && !store.get().results.length && store.get().battle?.phase !== 'running' && !router.stack.some((r) => busy.includes(r)),
+        dialog: () => !root.classList.contains('has-over') || inSearch(),
+      },
+    });
+    friends.front(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', () => friends.front(document.visibilityState !== 'hidden'));
+    followLinks((c) => friends.open(c)); // #412
+    const invite = params.get('invite'); // the same without the app, for tests
+    if (invite) { friends.open(invite); const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(history.state, '', url); }
+    if (window.tankyJourney) window.tankyJourney.friends = friends;
+  }
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
   if (!made) setTimeout(() => { // J10c's figure: this rank's and the next one's, again when the rank changes
     warmScreens();
@@ -273,6 +293,7 @@ function makeHost() {
     loading: battleLoading, connect: (opts) => link.connect(opts), // the battle over the hangar's socket: its room's messages only (link.js)
     onRestart: () => renew(false), onOutdated: () => renew(true),
     onResult: (result) => after?.ended(result), // J09 over the battle (#281)
+    onSpeed: (battle, speed) => link.ask('battle.speed', { battle, speed }), // #384: any answer will do; an older server says 'unknown-ask'
     toHangar: () => trip?.away(), // J08j: the connection stayed away for 60 s, or the button
     beforeReload: () => trip?.mark(), // another preset or quality in the battle's settings: straight back after the reload
   });
@@ -300,11 +321,20 @@ function makeTrip({ root, store, stage, router, toast }) {
   let lost = null; // J08j over J07 (ui/lost_connection.js, the battle's own rules), made when first needed
   const top = () => router.current?.route;
   const ui = {
-    search: () => router.dialog('search'),
+    /** J06. A friend's question (J11c) takes its place while the search goes on; after it J06 is back, unless the search is over or became a battle. */
+    async search() {
+      for (;;) {
+        const out = await friends?.asked;
+        if (out?.state === 'battle' || trip.phase !== 'searching') return new Promise(() => {}); // no Cancel
+        const answer = await router.dialog('search');
+        if (answer !== null || !friends?.asked) return answer;
+      }
+    },
     closeSearch() { fader.classList.remove('is-on'); if (top() === 'search') router.back(); },
     horn: () => playHorn(audio()),
     async fade() { if (!calmNow()) { fader.classList.add('is-on'); await wait(FADE_MS); } }, // J06 and its Cancel stay under it (trip.js)
     async versus(battle) {
+      friends?.hide();
       warmSteel(); // J08j's pictures, while the connection is there
       if (top() === 'search') router.back(); // J06 goes (it answers null: J07 is shown, so that is no Cancel)
       // A step above the hangar, not in its place: back on J07 comes to versus.js back(), which keeps the step, so back does nothing here
