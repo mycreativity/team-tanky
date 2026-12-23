@@ -132,6 +132,8 @@ test('J10g and J10h: why a battle gave less, in one word; against the computer n
   const ai = rewardsView(R('win', 'buildings', { rewards: REWARDS({ rp: { result: 0, score: 0 }, damage: 3240, parts: 108, less: 'computer', before: same, after: { ...same, parts: 1348 } }) }), CATALOG);
   assert.deepEqual(ai.lines.map((l) => [l.label, l.note, l.value]), [['Victory', 'against the computer', 'No RP'], ['Parts', '3\u00a0240 damage', '+108']]);
   assert.equal(ai.road.from, ai.road.to, 'no white part');
+  const still = rewardsView(R('draw', 'time', { rewards: REWARDS({ rp: { result: 0, score: 0 }, damage: 60, parts: 2 }) }), CATALOG);
+  assert.deepEqual(still.lines.map((l) => l.label), ['Parts'], 'a draw with less than 100 damage: no line "Draw", as with a defeat');
   assert.equal(rewardsView(R('loss', 'buildings', { rewards: REWARDS({ rp: { result: 0, score: 0 }, parts: 0, less: 'computer', after: same }) }), CATALOG).nothing, '', 'it says why instead');
 });
 
