@@ -108,26 +108,26 @@ test('saving: the tracked extension comes by 3:30 from the income alone, with un
   assert.ok(!live(m, 'plant'), 'the HQ feeds both extensions: no Plant');
 });
 
-test('rebuilding: a fallen HQ extension stands again on its spot, a fallen Plant that fed a turret on another place, paid from the income', () => {
-  for (const kind of ['extWheeled', 'extTracked', 'plant']) {
-    const m = staged({ money: 30000, time: 400 });
-    giveWorkshop(m, 0); giveTankWorks(m, 0);
-    const p = pickSite(m, 0, 'plant', 'behind');
-    giveBuilding(m, 0, 'plant', p.x, p.z, p.dir);
-    const g = pickSite(m, 0, 'gunTurret', 'front');
-    giveBuilding(m, 0, 'gunTurret', g.x, g.z, g.dir); // #298: what the Plant feeds, so its fall leaves a building without power
-    const bot = createBotDriver(createBot(0, { seed: 1 }));
-    play(m, 5, undefined, bot);
-    const old = live(m, kind);
-    fell(m, old);
-    const from = m.time;
-    play(m, 150, () => live(m, kind)?.built === 1, bot);
-    const next = live(m, kind);
-    assert.ok(next?.built === 1, `${kind}: none after ${(m.time - from).toFixed(0)} s, money ${m.money[0]}`);
-    if (kind === 'plant') assert.ok(Math.hypot(next.x - old.x, next.z - old.z) > 6, `${kind}: beside its ruin`);
-    else assert.deepEqual([next.x, next.z, old.replaced], [old.x, old.z, true], `${kind}: on its spot, over its ruin (#295)`);
-    console.log(`# ${kind} again after ${(m.time - from).toFixed(0)} s`);
-  }
+test('rebuilding: a fallen Plant that fed a turret stands again on another place, paid from the income; the HQ extensions stand as long as the HQ does (#385)', () => {
+  const m = staged({ money: 30000, time: 400 });
+  giveWorkshop(m, 0); giveTankWorks(m, 0);
+  const p = pickSite(m, 0, 'plant', 'behind');
+  giveBuilding(m, 0, 'plant', p.x, p.z, p.dir);
+  const g = pickSite(m, 0, 'gunTurret', 'front');
+  giveBuilding(m, 0, 'gunTurret', g.x, g.z, g.dir); // #298: what the Plant feeds, so its fall leaves a building without power
+  const bot = createBotDriver(createBot(0, { seed: 1 }));
+  play(m, 5, undefined, bot);
+  const old = live(m, 'plant');
+  fell(m, old);
+  for (const kind of ['extWheeled', 'extTracked']) damageStructure(m, live(m, kind), 100, null); // the HQ's health: nothing to build again
+  const from = m.time;
+  play(m, 150, () => live(m, 'plant')?.built === 1, bot);
+  const next = live(m, 'plant');
+  assert.ok(next?.built === 1, `none after ${(m.time - from).toFixed(0)} s, money ${m.money[0]}`);
+  assert.ok(Math.hypot(next.x - old.x, next.z - old.z) > 6, 'beside its ruin');
+  assert.equal(hqOf(m, 0).hp, RULES.structure.hq.hp - 200);
+  assert.deepEqual(m.structures.filter((s) => s.side === 0 && s.kind.startsWith('ext')).map((s) => s.kind), ['extWheeled', 'extTracked']);
+  console.log(`# the Plant again after ${(m.time - from).toFixed(0)} s`);
 });
 
 /** Side 1 with an HQ, the wheeled extension and a Plant, all seen by side 0, and as `more` says the tracked extension and a Badger before them; side 0 has seven Jackals at `x`. */

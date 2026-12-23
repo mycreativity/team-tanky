@@ -19,8 +19,8 @@ const level = fixtureLevel();
 const nav = buildNavGrid(level);
 const TOKEN = 'secret_token_of_marten_x';
 const RECORD = {
-  v: 'abc1234', speed: { frames: 900, secs: 30, fps: 41.2, p50: 17, p95: 34, p99: 50.5, lowFps: 22.1, under30: 4, stalls: 1, stallMax: 180 },
-  boom: { frames: 200, secs: 8, fps: 25 }, slow: [{ t: 312, fps: 22.1, view: 210, units: 34 }],
+  v: 'abc1234', speed: { frames: 900, secs: 30, fps: 41.2, p50: 17, p95: 34, p99: 50.5, work: 9.5, lowFps: 22.1, under30: 4, stalls: 1, stallMax: 180 },
+  boom: { frames: 200, secs: 8, fps: 25 }, slow: [{ t: 312, fps: 22.1, view: 210, units: 34, work: 31 }],
   display: { preset: 'medium', chosen: 'game', layers: { water: 'high' }, ratioStart: 2, ratioLow: 1.5, ratioEnd: 1.5, drawW: 1278, drawH: 589, hz: 60, divisor: 1, reduced: false },
   device: { app: false, system: 'iOS', version: '26.0', model: 'iPhone', browser: 'Safari 26', gpu: 'Apple GPU', cores: 6, screenW: 393, screenH: 852, winW: 852, winH: 393, dpr: 3, safe: [0, 59, 21, 59] },
 };
@@ -96,5 +96,10 @@ test('the table in /admin: the likely iPhone, red under 30, every text escaped',
   const html = renderSpeeds([{ battle: 'x', side: 0, time: '2026-12-22T10:11:12.000Z', level: 'valley_01', ...RECORD, device: { ...RECORD.device, model: '<img src=x>' } }]);
   assert.ok(!html.includes('<img') && html.includes('&#60;img'));
   assert.equal(html.match(/class="num slow"/g).length, 1); // the explosion at 25; the mean of 41.2 is not
+  assert.ok(html.includes('9.5 ms of it the page&#39;s own work') && html.includes('34 units, 31 ms of it the page&#39;s own work'), 'what is slow: the script or the graphics chip');
+  assert.ok(!html.includes('graphics process'), 'an older page did not look at that');
+  const waits = renderSpeeds([{ battle: 'x', side: 0, speed: { fps: 40, p50: 24, work: 4, card: 12.1, behind: 2.9 }, slow: [{ t: 60, fps: 26, view: 90, units: 9, work: 5, card: 0, behind: 3 }] }]);
+  assert.ok(waits.includes('4 ms of it the page&#39;s own work, the graphics process 12.1 ms more, the chip done 2.9 frames later;'));
+  assert.ok(waits.includes('9 units, 5 ms of it the page&#39;s own work, the graphics process 0 ms more, the chip done 3 frames later'));
   assert.match(renderSpeeds([]), /No battle measured yet/);
 });

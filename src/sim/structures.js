@@ -21,16 +21,26 @@
 // driving out keeps driving: the ruin's record steps its trip to the end (build.js).
 // match.vitalDamage [side 0, side 1]: the hit points its vital structures lost over the whole match (result.js, the clock).
 //
-// The HQ extensions (issue #295): 'extWheeled' builds the wheeled kinds, 'extTracked' the tracked ones (kinds.js buyAt). One of each a side
+// The HQ extensions, the halls (issue #295): 'extWheeled' builds the wheeled kinds, 'extTracked' the tracked ones (kinds.js buyAt). One of each a side
 // (cap 1), bought from the HQ menu: orderBuild ignores the point it is given and puts it at its fixed place on the own HQ (extensionSpot: wheeled on
 // the HQ's left flank, tracked on its right, seen from behind the HQ looking along its front), with no placing rule but money, the cap and a
-// finished HQ. It rises by itself, has its own health and queue (build.js), and can be destroyed and bought again: the new one stands on the
-// ruin's place, and the ruin is `replaced` (no longer sent or drawn; it still steps a unit that was driving out of it). No building levels.
+// finished HQ. It rises by itself and has its own queue (build.js). No building levels.
 // Both places and their door aprons are kept free for them while they are not bought (canPlace 'building' / 'door').
+//
+// The base is one whole (issue #385): the HQ and its halls, finished or rising, are one target with one health, the HQ's. In the rules only the HQ is ever a
+// target; a hall is a part of it (partsOf), a place to shoot at:
+//   - wholeOf gives what a building counts as (a hall: its side's standing HQ), hq.js targetOf does the same for an id. No order, gun, drone, beam or shell
+//     carries a hall's id;
+//   - damage on any part is the HQ's (damageStructure): its hp, `hitAt`, the clock. A hall's own `hp` is only the share of it that stands: startShare..1
+//     while it rises, 1 finished, 0 as a ruin (structureMaxHp 1), and no hit changes it;
+//   - distance and sight count to the nearest part a shooter's side knows (combat.js partInReach), and the parts do not stand in each other's way (boxesPast);
+//   - who sees a part sees the base (footprintSeen); a hall never seen is still not shown to the enemy (`seen` per building);
+//   - the halls go up with the HQ (hallsFollow): by nobody, HALLS_FALL seconds after it, first the one or the other as the seed has it. Until then they stand
+//     (`fallAt`), make nothing and are nobody's target. The statistics count no hall as lost (stats.js).
 // A Plant and the turrets (`nearHq`) stand with their centre within RULES.build.hqRadius of the own HQ's centre ('far'), also in front of it.
 //
 // match.structures = [{id, side, kind, x, z, dir, heading, length, width, height, hp, built, buildTime,
-// ruin, replaced, seen, hitAt, powered, done, feeds (a Plant), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
+// ruin, seen, hitAt, powered, done, feeds (a Plant), fallAt (a hall whose HQ fell), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
 // `done`: the order in which buildings were finished (power.js stamps it): the most recent stops first when power runs short.
 // built 0..1 (1 = done) over `buildTime` seconds, hp grows with it from RULES.build.startShare of the full health (damage
 // taken during construction stays taken). seen [side 0, side 1]: has that side ever seen it (own side
@@ -79,6 +89,7 @@ import { clearTree } from './destruction.js'; // destruction.js imports circlesN
 import { DOORS_OF, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
+import { hash2 } from './rng.js';
 import { baseDistance, baseGroundRange, isTreeKind, propColliders } from '../world/level.js';
 import { NAV_CELL, TANK_RADIUS, blockBases, blockCircle, cellIndex, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
 
@@ -91,6 +102,11 @@ export const SQUARE = NAV_CELL; // metres, the side of a building square: a cell
 export const APRON = 10; // metres a footprint (plus minGap) keeps from the point in front of each door
 export const DOOR_OUT = 6; // metres in front of a door where that point lies
 export const SEEN_EVERY = 0.5; // seconds of match time between two checks of what the enemy has seen
+/**
+ * Seconds after the fall of their HQ that its halls go up, the first and the second (issue #385): 0.5 and 1.1 s after its big blast (render/hq_climax.js
+ * BIG_AT; tests/one_base.test.js holds the two together). A single hall goes at the first.
+ */
+export const HALLS_FALL = Object.freeze([2.3, 2.9]);
 
 /** The structure kinds (see the header); tests add their own. */
 export const STRUCTURES = {
@@ -160,8 +176,11 @@ export function capCount(list, side, kind) {
 /** The side's HQ that is no ruin, or null. */
 export const hqOf = (match, side) => match.structures.find((s) => s.side === side && s.kind === 'hq' && !s.ruin) ?? null;
 
-/** The side's finished, live building of `kind`, or null. */
-export const finishedOf = (match, side, kind) => match.structures.find((s) => s.side === side && s.kind === kind && s.built >= 1 && !s.ruin) ?? null;
+/** The side's finished, live building of `kind`, or null (a hall that is about to go after its HQ is none any more). */
+export const finishedOf = (match, side, kind) => match.structures.find((s) => s.side === side && s.kind === kind && s.built >= 1 && !s.ruin && !s.fallAt) ?? null;
+
+/** What building `s` counts as (issue #385, see the header): a hall is its side's standing HQ (null when there is none), any other building itself. */
+export const wholeOf = (match, s) => (isExtension(s.kind) ? hqOf(match, s.side) : s);
 
 /** Whether work on an HQ of `side` ever started (a ruin counts). */
 export const everHq = (match, side) => match.structures.some((s) => s.side === side && s.kind === 'hq');
@@ -183,9 +202,9 @@ export function standing(match, side) {
   return match.structures.some((s) => s.side === side && !s.ruin && STRUCTURES[s.kind]?.vital);
 }
 
-/** The full health of structure `s` ({kind}): its kind's hp. */
+/** The full health of structure `s` ({kind}): its kind's hp. A hall has none of its own (see the header): its `hp` is the share of it that stands, 1 in full. */
 export function structureMaxHp(s) {
-  return RULES.structure?.[s.kind]?.hp ?? 0;
+  return isExtension(s.kind) ? 1 : RULES.structure?.[s.kind]?.hp ?? 0;
 }
 
 /** The kind a structure of `kind` needs finished first (STRUCTURES[kind].needs, e.g. 'hq'), or null when it has it or needs none. */
@@ -538,19 +557,18 @@ export function orderBuild(match, side, kind, x, z, dir = 0) {
   return r;
 }
 
-/**
- * An extension of `kind` for `side` at its place on the own finished HQ (extensionSpot; orderBuild checked the rest): no placing rule. A ruin of an
- * earlier one there is `replaced`. Pays the cost; {ok: true, id}.
- */
 /** A live ground enemy unit of `side` that the side sees and that stands on footprint `fp` (with its body and a tank's margin), or undefined. */
 export function enemyInWay(match, side, fp) {
   return match.tanks.find((t) => t.side !== side && t.hp > 0 && t.mode !== 'air' && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t));
 }
 
+/**
+ * An extension of `kind` for `side` at its place on the own finished HQ (extensionSpot; orderBuild checked the rest): no placing rule.
+ * Pays the cost; {ok: true, id}.
+ */
 function buildExtension(match, side, kind, terms) {
   const hq = finishedOf(match, side, 'hq'), at = extensionSpot(hq, kind), fp = footprint(match.level, kind, at.x, at.z, at.dir);
   if (enemyInWay(match, side, fp)) return { ok: false, reason: 'unit' }; // as canPlace: a seen enemy unit on the spot refuses it; own units are nudged out (addStructure)
-  for (const s of match.structures) if (s.side === side && s.kind === kind && s.ruin) s.replaced = true;
   const s = addStructure(match, side, kind, fp, terms); // blockStructure: every tank on it leaves (leaveBlocked)
   match.money[side] -= terms.cost;
   return { ok: true, id: s.id };
@@ -570,7 +588,7 @@ export function startStructure(match, side, kind, fp, { cost, buildTime }) {
     return true;
   });
   const inWay = match.structures.filter((b) => ground.some((o) => blocksCell(nav, b, o)));
-  for (const b of inWay) b.seen[side] = true;
+  for (const b of inWay) { b.seen[side] = true; const base = wholeOf(match, b); if (base) base.seen[side] = true; } // a hall found is the base found
   if (inWay.length) return { ok: false, reason: 'blocked' };
   if (match.structures.some((b) => !isKnown(b, side)) && !staysConnected(match, side, kind, fp)) return { ok: false, reason: 'cut' };
   return { ok: true, id: addStructure(match, side, kind, fp, { cost, buildTime }).id };
@@ -580,8 +598,9 @@ export function startStructure(match, side, kind, fp, { cost, buildTime }) {
 export function addStructure(match, side, kind, fp, { cost, buildTime }) {
   const s = {
     id: STRUCTURE_ID + match.nextStructure++, side, kind, ...fp,
-    hp: RULES.build.startShare * RULES.structure[kind].hp, built: 0, buildTime, ruin: false, seen: [side === 0, side === 1], hitAt: null,
+    hp: RULES.build.startShare * structureMaxHp({ kind }), built: 0, buildTime, ruin: false, seen: [side === 0, side === 1], hitAt: null,
     powered: false, // whether it gets power (power.js updatePower)
+    fallAt: null, // a hall whose HQ fell: the match time it goes up itself (hallsFollow)
   };
   if (STRUCTURES[kind].gun) { s.turret = s.heading; s.reload = 0; s.lock = null; } // a turret's head angle (world, as a tank's), reload and locked target (hq_defence.js)
   if (kind === 'plant') s.feeds = 0; // how many buildings it feeds (power.js)
@@ -625,24 +644,41 @@ export function liveStructure(match, id) {
   return null;
 }
 
-/** Takes `dmg` off structure `s` (nothing once a ruin, nor off an HQ once the match is decided: aftermath.js); at 0 it becomes a ruin. */
-export function damageStructure(match, s, dmg, by) {
-  const vital = STRUCTURES[s.kind]?.vital;
-  if (s.ruin || (vital && match.result)) return;
+/**
+ * Takes `dmg` off structure `struck`, off the HQ when it is a hall (wholeOf; nothing without one); nothing once a ruin, nor off an HQ once the match is decided
+ * (aftermath.js). At 0 it becomes a ruin.
+ */
+export function damageStructure(match, struck, dmg, by) {
+  const s = wholeOf(match, struck), vital = STRUCTURES[s?.kind]?.vital;
+  if (!s || s.ruin || (vital && match.result)) return;
   if (vital) match.vitalDamage[s.side] += Math.min(dmg, s.hp);
   s.hp -= dmg;
   s.hitAt = match.time;
   if (s.hp <= 0) ruinStructure(match, s, by);
 }
 
-/** Structure `s` becomes a ruin, by unit `by` (null: nobody's): 'destroyed' and soot. */
+/** Structure `s` becomes a ruin, by unit `by` (null: nobody's): 'destroyed' and soot. The halls of an HQ follow it (hallsFollow). */
 export function ruinStructure(match, s, by) {
   s.hp = 0; s.ruin = true;
   match.events.push({ type: 'destroyed', id: s.id, side: s.side, kind: s.kind, x: s.x, z: s.z, heading: s.heading, by });
   creditKill(match, by, s); // rank.js (issue #169)
   addSoot(match, s.x, s.z, s.kind === 'hq' ? RULES.soot.hq : RULES.soot.structure);
   if (s.build) producerLost(match, s);
+  if (s.kind === 'hq') hallsFollow(match, s);
 }
+
+/**
+ * HQ `hq` fell (however: shot, or by the aftermath): its halls, rising ones too, go up HALLS_FALL seconds after it, by the match's own clock (stepStructures), so a
+ * replay and both pages have the same. Which one goes first is worked out of the seed, with no draw from match.rng. They make nothing any more from now on.
+ */
+function hallsFollow(match, hq) {
+  const halls = match.structures.filter((s) => s.side === hq.side && isExtension(s.kind) && !s.ruin);
+  if (hash2(match.seed ?? 0, hq.id, hq.side) < 0.5) halls.reverse();
+  halls.forEach((s, i) => { s.fallAt = match.time + HALLS_FALL[Math.min(i, HALLS_FALL.length - 1)]; producerLost(match, s); });
+}
+
+/** Whether a hall has still to go after its HQ: the match changes by itself until then (combat.js matchBusy, stepping.js). */
+export const hallsFalling = (match) => match.structures.some((s) => s.fallAt && !s.ruin);
 
 /** The building `s` with a build queue fell (see the header): its queue is lost, no refund (issue #295); a unit driving out keeps going. */
 function producerLost(match, s) {
@@ -652,7 +688,7 @@ function producerLost(match, s) {
 
 /** One step of work on the unfinished building `s`. */
 export function rise(match, s) {
-  const { hp } = RULES.structure[s.kind], k = Math.min(1 - s.built, SIM_DT / s.buildTime);
+  const hp = structureMaxHp(s), k = Math.min(1 - s.built, SIM_DT / s.buildTime);
   s.built += k;
   s.hp = Math.min(hp, s.hp + k * hp * (1 - RULES.build.startShare));
   if (s.built < 1 - 1e-9) return;
@@ -660,11 +696,17 @@ export function rise(match, s) {
   match.events.push({ type: 'finished', id: s.id, side: s.side, kind: s.kind });
 }
 
-/** One step: construction (every unfinished building rises by itself, issue #294; hp grows with progress, 'finished' at 1) and, every SEEN_EVERY s, what each side has seen. */
+/**
+ * One step: construction (every unfinished building rises by itself, issue #294; hp grows with progress, 'finished' at 1), the halls whose HQ fell go up at their
+ * moment (hallsFollow; one that was rising stands still until then) and, every SEEN_EVERY s, what each side has seen.
+ */
 export function stepStructures(match) {
   const list = match.structures;
   if (!list?.length) return;
-  for (const s of list) if (!s.ruin && s.built < 1) rise(match, s);
+  for (const s of list) {
+    if (s.ruin) continue;
+    if (s.fallAt) { if (match.time >= s.fallAt - 1e-9) ruinStructure(match, s, null); } else if (s.built < 1) rise(match, s);
+  }
   if (match.time + 1e-9 < (match.seenAt ?? 0)) return;
   match.seenAt = match.time + SEEN_EVERY;
   const shown = [0, 1].map((side) => hqFell(match, side)); // what is left is shown
@@ -673,8 +715,15 @@ export function stepStructures(match) {
   }
 }
 
-/** Whether `side` sees the centre or a corner of the footprint of `s` (also the fog memory's test, fog_memory.js). */
+/** Whether `side` sees building `s`: the centre or a corner of its footprint, or, of an HQ, of one of its halls (issue #385: who sees a part sees the base). Also the fog memory's test (fog_memory.js). */
 export function footprintSeen(match, side, s) {
+  if (partSeen(match, side, s)) return true;
+  if (s.kind === 'hq') for (const h of match.structures) if (h.side === s.side && isExtension(h.kind) && partSeen(match, side, h)) return true;
+  return false;
+}
+
+/** Whether `side` sees the centre or a corner of the footprint of `s` itself. */
+function partSeen(match, side, s) {
   if (visibleTo(match, side, s.x, s.z)) return true;
   const c = Math.cos(s.heading), n = Math.sin(s.heading), hu = s.length / 2, hv = s.width / 2;
   for (const [u, v] of [[hu, hv], [hu, -hv], [-hu, hv], [-hu, -hv]]) {
@@ -684,20 +733,40 @@ export function footprintSeen(match, side, s) {
 }
 
 const NO_BOXES = [];
-const boxCache = new WeakMap(); // match.structures -> {boxes, ruins} (structures never move; the list only grows, and a building falls once)
+const layouts = new WeakMap(); // match.structures -> {count, ruins, parts, boxes, past} (structures never move; the list only grows, and a building falls once)
+
+/** What stands of match.structures, worked out again when one came or fell: `parts` id -> partsOf of each building that stands, `boxes` of sightBoxes and `past` id -> boxesPast (both made when first asked). */
+function layoutOf(match) {
+  const list = match.structures;
+  let ruins = 0;
+  for (const s of list) if (s.ruin) ruins++;
+  let kept = layouts.get(list);
+  if (!kept || kept.count !== list.length || kept.ruins !== ruins) {
+    kept = { count: list.length, ruins, parts: new Map(), boxes: null, past: new Map() };
+    for (const s of list) if (!s.ruin) kept.parts.set(s.id, s.kind === 'hq' ? [s, ...list.filter((h) => h.side === s.side && isExtension(h.kind) && !h.ruin)] : [s]);
+    layouts.set(list, kept);
+  }
+  return kept;
+}
+
+/** The parts of building `b` that a shot can strike (issue #385): of a standing HQ itself, first, and its halls, finished or rising; of any other building itself alone. A shared list: not to be changed. */
+export const partsOf = (match, b) => layoutOf(match).parts.get(b.id) ?? [b];
 
 /** The structures as sight.js boxes {x, z, hw, hd, rot, top}: the footprint, its top `height` above the highest ground under it. A ruin keeps blocking: at its
  * kind's RULES.structure.ruinHeight (the kinds with a ruin model of their own, issue #255), else at its full height. */
 export function sightBoxes(match) {
   const list = match.structures;
   if (!list?.length) return NO_BOXES;
-  let ruins = 0;
-  for (const s of list) if (s.ruin) ruins++;
-  let kept = boxCache.get(list);
-  if (!kept || kept.boxes.length !== list.length || kept.ruins !== ruins) {
-    const top = (s) => (s.ruin ? RULES.structure[s.kind]?.ruinHeight ?? s.height : s.height);
-    kept = { ruins, boxes: list.map((s) => ({ x: s.x, z: s.z, hw: s.length / 2, hd: s.width / 2, rot: -s.heading, top: baseGroundRange(match.level, s)[1] + top(s) })) };
-    boxCache.set(list, kept);
-  }
-  return kept.boxes;
+  const kept = layoutOf(match), top = (s) => (s.ruin ? RULES.structure[s.kind]?.ruinHeight ?? s.height : s.height);
+  return (kept.boxes ??= list.map((s) => ({ x: s.x, z: s.z, hw: s.length / 2, hd: s.width / 2, rot: -s.heading, top: baseGroundRange(match.level, s)[1] + top(s) })));
+}
+
+/** sightBoxes without those of the base that building `b` is a part of: on the line to one part, or from the HQ's launcher, the others are not in the way (issue #385). All of them for a building that is no base. */
+export function boxesPast(match, b) {
+  const boxes = sightBoxes(match), base = wholeOf(match, b);
+  if (base?.kind !== 'hq') return boxes;
+  const { past } = layoutOf(match), parts = partsOf(match, base);
+  if (parts.length === 1) return boxes; // its own box is never on the line to its own wall
+  if (!past.has(base.id)) past.set(base.id, boxes.filter((_, i) => !parts.includes(match.structures[i])));
+  return past.get(base.id);
 }

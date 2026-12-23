@@ -18,7 +18,7 @@
 //     empty one first, as many as the line needs (two who will meet need one): a defeat, reason 'left', for each of them.
 // Found. battle.ready from both, or GRACE after found, starts the countdown for both. Until then search.stop ends it: the other one
 //   searches on with the time it had. Somebody who is gone and not back at the end of GRACE does not get into the battle either.
-// Countdown: nobody can stop it. At zero both are seated (also one who just dropped) and the first full state starts them together.
+// Countdown: nobody can stop it. At zero both are seated (also one who just dropped; not in a battle of two friends, see there) and the first full state starts them together.
 // Running. A seat stays the player's until the battle ends; the battle goes on without its players (no RULES.abandonTime). A hello whose
 //   `resume.match` is the battle (the id of `found` is also the match's id) is seated at once; any other hears of it in its welcome
 //   (Running) and asks battle.back. A new connection of a player in 'found' or 'countdown' gets `found` (and `countdown`) after
@@ -40,6 +40,10 @@
 // Looks (#275): each side's sticker and camo are fixed at found (so J07 shows what the battle shows, #279), a player's as it is at that moment, the computer's from its person, and the
 // clash rule of #124 (looks.js battleLooks: two camos too alike, side 1 shows another) is applied once, so every full state of the battle
 // (both seats, onlookers, a reconnect) carries the same `looks`.
+// Two friends (#393, friends.js): direct() makes a battle of theirs without a search. From `found` on it is any other one, but until the countdown
+//   both must be there (`friends.here`), and the countdown only comes when both have loaded and both phones in it show the app at that moment
+//   (`friends.front`): a locked one never gets into a battle, also not at zero: then it is
+//   held as before the countdown, which comes again. Not within DIRECT_GRACE: it falls through. Nobody searches on then: both hear 'stopped'.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -51,7 +55,7 @@ import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
 import { battleLooks, CAMOS, lookMet } from '../../src/journey/data/looks.js';
-import { everHq } from '../../src/sim/structures.js';
+import { everHq, isExtension } from '../../src/sim/structures.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -59,6 +63,7 @@ export const REACH = 1, REACH_EVERY = 3;
 export const AWAY = 10; // seconds a search is kept without a connection
 export const COUNTDOWN_MS = 3000;
 export const GRACE = LEVEL_GRACE; // seconds after found that a slow player can hold up the other
+export const DIRECT_GRACE = 30; // the same for two friends (#393), where a phone that does not load ends it: longer, for a slow phone
 export const ABANDONED = 120; // seconds without any connection of its players after which a battle gives up its place to somebody in line
 export const MAX_RESULTS = 10; // unseen results in a welcome at most
 const PLAYED = 4000; // seats remembered after their battle, for its speed record (#384)
@@ -90,10 +95,10 @@ const tenth = (s) => Math.max(0, Math.round(s * 10) / 10);
 /** The avatar of a name in a room's welcome (src/net/profile.js): always the same one, for a person and the computer alike. */
 export const avatarOf = (name) => 1 + ([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR_COUNT);
 
-/** The figures of J09 for one side: damage, units destroyed and lost, shots and hits, and the kinds of the buildings it lost. */
+/** The figures of J09 for one side: damage, units destroyed and lost, shots and hits, and the kinds of the buildings it lost (a hall of the HQ is none: it goes with it, #385). */
 export function numbersOf(match, side) {
   const s = match.stats[side];
-  const gone = [...(match.hqs ?? []).filter((h) => h.hp <= 0), ...(match.structures ?? []).filter((b) => b.ruin)].filter((b) => b.side === side);
+  const gone = [...(match.hqs ?? []).filter((h) => h.hp <= 0), ...(match.structures ?? []).filter((b) => b.ruin && !isExtension(b.kind))].filter((b) => b.side === side);
   return { damage: Math.round(s.damageDone), destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, buildingsLost: [...new Set(gone.map((b) => b.kind ?? 'hq'))],
     baseDamage: Math.round(match.vitalDamage?.[side] ?? 0), hq: everHq(match, side) }; // what decides on time (src/sim/result.js): its HQ's lost hit points (#294: only the HQ is vital), and whether it ever had an HQ
 }
@@ -105,6 +110,7 @@ export function numbersOf(match, side) {
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, gameLog = () => {},
+  friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
   rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0, me: the player, standIn: the computer's person once picked, picking, pickAt}
@@ -132,7 +138,7 @@ export function createManager({
   const tell = (s) => { if (s.conn) send(s.conn, { type: 'search', state: s.place ? 'busy' : 'searching', elapsed: tenth(now() - s.since), ...(s.place && { place: s.place }) }); };
   const stopped = (conn) => { if (conn) send(conn, { type: 'search', state: 'stopped', elapsed: 0 }); };
 
-  function found(a, b) {
+  function found(a, b, direct = false) {
     const t = now();
     const side = random() < 0.5 ? 0 : 1; // of the first
     const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s });
@@ -142,7 +148,10 @@ export function createManager({
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
     battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
-    for (const s of humans(battle)) { searches.delete(s.player); battleOf.set(s.player, battle); showFound(battle, s); }
+    if (direct) battle.direct = true;
+    for (const s of humans(battle)) { searches.delete(s.player); battleOf.set(s.player, battle); if (!direct) showFound(battle, s); }
+    for (const s of humans(battle)) friends.moved(s.player);
+    return battle;
   }
 
   function showFound(b, seat, only = null) {
@@ -219,6 +228,7 @@ export function createManager({
     battles.delete(b.id);
     for (const s of humans(b)) {
       battleOf.delete(s.player);
+      if (b.direct) { if (s.player !== leaver) for (const conn of s.conns) stopped(conn); continue; }
       const conn = [...s.conns].at(-1) ?? null;
       if (s.player === leaver || !conn) continue;
       if (stopping) { stopped(conn); continue; }
@@ -226,6 +236,8 @@ export function createManager({
       searches.set(s.player, again);
       tell(again);
     }
+    for (const s of humans(b)) friends.moved(s.player);
+    if (b.direct && !stopping) friends.fell(b.seats, leaver, b.id);
   }
 
   // --- rooms ---
@@ -279,6 +291,7 @@ export function createManager({
     });
     b.emptySince = null;
     looked(b);
+    if (b.direct && battles.has(b.id)) friends.began(b.seats);
   }
   /**
    * The loadout `seat` brings to battle `b` (see the header), as the match keeps it (normalLoadout). Never an empty one: a saved loadout that
@@ -354,6 +367,7 @@ export function createManager({
       if (r && b.lobby?.lingering) lingering.set(b, b.lobby); // read, and only to be seen from here on
       b.lobby = null;
     }
+    for (const b of list) for (const s of humans(b)) friends.moved(s.player);
     save(entries);
   }
 
@@ -401,16 +415,21 @@ export function createManager({
 
   function tick() {
     const t = now();
+    friends.tick();
     for (const [player, s] of searches) if (!s.conn && t - s.goneAt >= AWAY) searches.delete(player);
     for (const b of [...battles.values()]) {
-      if (b.stage === 'found') {
-        const here = humans(b).every((s) => s.conns.size), late = t - b.foundAt >= GRACE;
-        if (here && (late || b.seats.every((s) => (s.player === null ? t >= s.readyAt : s.ready)))) {
+      if (b.stage === 'found' && b.direct && !humans(b).every((s) => friends.here(s.player))) undo(b);
+      else if (b.stage === 'found') {
+        const here = humans(b).every((s) => s.conns.size && (!b.direct || friends.front(s.player, s.conns))), late = t - b.foundAt >= (b.direct ? DIRECT_GRACE : GRACE);
+        if (here && ((late && !b.direct) || b.seats.every((s) => (s.player === null ? t >= s.readyAt : s.ready)))) {
           b.stage = 'countdown';
           b.zeroAt = t + COUNTDOWN_MS / 1000;
           for (const s of humans(b)) for (const conn of s.conns) send(conn, { type: 'countdown', battle: b.id, ms: COUNTDOWN_MS });
         } else if (late) undo(b);
-      } else if (b.stage === 'countdown' && t >= b.zeroAt - 1e-6) start(b);
+      } else if (b.stage === 'countdown' && t >= b.zeroAt - 1e-6) {
+        if (b.direct && !humans(b).every((s) => friends.front(s.player, s.conns))) b.stage = 'found'; // locked or gone in these seconds: held again, and counted again when it is back
+        else start(b);
+      }
     }
     match();
     const again = unsaved.filter((u) => t - u.at >= SAVE_AGAIN);
@@ -470,6 +489,22 @@ export function createManager({
 
   return {
     asks,
+    /** Whether `player` is in a battle, from found to its end. */
+    inBattle: (player) => battleOf.has(player),
+    /** Whether `a` and `b` are in the same one. */
+    together: (a, b) => battleOf.has(a) && battleOf.get(a) === battleOf.get(b),
+    /** A battle for two friends ({player, conn, me} each) and what tells them `found`; null when it cannot be. It ends a search of either. Not held back by `cap`. */
+    direct(a, b) {
+      if (stopping || [a, b].some((x) => battleOf.has(x.player) || !live.has(x.conn))) return null;
+      const t = now();
+      for (const x of [a, b]) {
+        const s = searches.get(x.player);
+        if (s?.conn && s.conn !== x.conn) stopped(s.conn);
+        goOn((seat) => seat.player === x.player);
+      }
+      const battle = found({ ...a, vs: 'any', since: t, botAt: Infinity }, { ...b, vs: 'any', since: t, botAt: Infinity }, true);
+      return () => { if (battles.has(battle.id)) for (const s of humans(battle)) showFound(battle, s); };
+    },
     /** What the welcome says: Running or null. */
     battleOf: (player) => { const b = running(player); return b ? runningOf(b, player) : null; },
     /** The side and level of `player` in battle `id`, running or over (since the server started), else null. */

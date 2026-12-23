@@ -1,6 +1,6 @@
 // Story 06 as the HQ extensions have it (issue #295; tests/extensions.test.js has their spot, purchase, rising, power and placement rules):
-// the Jackal is queued and built at the wheeled extension, in parallel with the tracked one's Bison; each queue its own limit; losing one
-// loses its queue (no refund); the door apron; the wire; the stats.
+// the Jackal is queued and built at the wheeled extension, in parallel with the tracked one's Bison; each queue its own limit; losing the HQ
+// loses both queues (no refund); the door apron; the wire; the stats.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -86,26 +86,18 @@ test('the queue limit is per building: a full tracked extension queue does not s
   } finally { RULES.unitCap -= 10; }
 });
 
-test('an HQ extension destroyed: its queue is lost with no refund, its kinds locked until it is bought again; a unit driving out keeps going', () => {
+test('the HQ destroyed: the queues of both extensions are lost with no refund, also the units that wait inside, and their kinds are locked', () => {
   const m = fresh();
-  const ws = giveWorkshop(m, 0);
-  for (let i = 0; i < 3; i++) assert.ok(orderBuy(m, 0, 'light').ok);
+  const ws = giveWorkshop(m, 0), tw = giveTankWorks(m, 0);
+  for (let i = 0; i < 3; i++) for (const kind of ['light', 'heavy']) assert.ok(orderBuy(m, 0, kind).ok);
   ws.build.ready.push('light'); // one finished, waiting inside
   const before = m.money[0];
-  damageStructure(m, ws, 1e6, null);
+  damageStructure(m, ws, hqOf(m, 0).hp - 1, null); // what an extension is hit for is the HQ's (issue #385): it goes on building
+  assert.equal(pendingCount(m, 0), 7);
+  damageStructure(m, tw, 1, null);
   assert.equal(m.money[0], before, 'no refund (#295)');
-  assert.deepEqual([ws.build.queue, ws.build.ready], [[], []]);
-  assert.equal(orderBuy(m, 0, 'light').reason, 'locked');
-  const again = giveWorkshop(m, 0);
-  assert.ok(ws.replaced, 'bought again on its spot, over its ruin');
-  // A unit driving out of an extension that falls keeps driving.
-  assert.ok(orderBuy(m, 0, 'light').ok);
-  let t = null;
-  stepUntil(m, () => (t = m.tanks.find((k) => k.kind === 'light' && k.exit)), 30);
-  damageStructure(m, again, 1e6, null);
-  stepUntil(m, () => !t.exit, 20);
-  assert.equal(t.exit, null, 'it drove out');
-  assert.ok(t.hp > 0);
+  for (const b of [ws, tw]) assert.deepEqual([b.build.queue, b.build.ready], [[], []]);
+  for (const kind of ['light', 'heavy']) assert.equal(orderBuy(m, 0, kind).reason, 'locked');
 });
 
 test('the door apron: a building cannot stand in front of an HQ extension\'s door', () => {

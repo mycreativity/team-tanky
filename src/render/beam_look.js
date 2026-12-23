@@ -6,6 +6,7 @@
 import { RULES } from '../sim/rules.js';
 import { baseAimPoint } from '../sim/sight.js';
 import { isBeam } from '../sim/kinds.js';
+import { isExtension } from '../sim/structures.js';
 
 const STOPS = [[0, [0.55, 0.05, 0.03]], [0.45, [1, 0.24, 0.08]], [0.8, [1, 0.62, 0.36]], [1, [1, 0.93, 0.84]]]; // sRGB by power
 const HALF_PX = [0.9, 1.9], ALPHA = [0.55, 1]; // the core's, cold and hot
@@ -26,6 +27,21 @@ export function beamLook(power, out = {}) {
 
 const byId = (list, id) => { for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; };
 
+/** Where the beam of `u` ends on building `b`: on a base (its HQ, issue #385) at the part, the HQ or one of the halls in `structures`, that its wings point at. */
+function burnPoint(u, b, structures) {
+  let p = baseAimPoint(b, u.x, u.z);
+  if (b.kind !== 'hq') return p;
+  const off = (q) => { const a = Math.atan2(q.z - u.z, q.x - u.x) - u.turret; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
+  let best = off(p);
+  for (let i = 0; i < structures.length; i++) {
+    const h = structures[i];
+    if (h.side !== b.side || h.ruin || !isExtension(h.kind)) continue;
+    const q = baseAimPoint(h, u.x, u.z), d = off(q);
+    if (d < best) { best = d; p = q; }
+  }
+  return p;
+}
+
 /**
  * The beams to draw into the list `out` (its objects are reused): one per live Gecko of `units` that fires at something the page shows (a unit
  * or a building of `structures`, or one of the `drones` in the air), or that is overheated (`power` -1: only its steam): {id, x, y, z, tx, ty, tz, power, hot}. `groundAt(x, z)`.
@@ -43,7 +59,7 @@ export function beamsInto(units, structures, groundAt, out, drones = null) {
     b.x = u.x + Math.cos(u.turret) * rule.muzzleForward; b.z = u.z + Math.sin(u.turret) * rule.muzzleForward; b.y = groundAt(u.x, u.z) + rule.muzzleHeight;
     b.wx = u.x; b.wz = u.z; // between the wings, where the steam comes from
     if (drone) { b.tx = t.x; b.ty = t.y; b.tz = t.z; } else if (t) {
-      const r = RULES[t.kind]?.bodyRadius, p = r ? t : baseAimPoint(t, u.x, u.z), dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1, back = r ? Math.min(d, r * HIT_IN) : 0;
+      const r = RULES[t.kind]?.bodyRadius, p = r ? t : burnPoint(u, t, structures), dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1, back = r ? Math.min(d, r * HIT_IN) : 0;
       b.tx = p.x + dx / d * back; b.tz = p.z + dz / d * back; b.ty = groundAt(p.x, p.z) + HIT_Y;
     }
     n++;

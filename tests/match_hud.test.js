@@ -183,6 +183,11 @@ test('issue #169: a ranked unit keeps a slot at full health (chevrons only), a d
     assert.deepEqual([a.dataset.rank, a.dataset.bar, b.dataset.rank, b.dataset.bar], ['2', 'off', undefined, undefined]);
     bars.update([{ x: 100, y: 100, fill: 0.4, tone: 'low', rank: 0, bar: true }], 1); // the slot goes to an unranked, damaged unit
     assert.deepEqual([a.dataset.rank, a.dataset.bar], [undefined, undefined]);
+    bars.update([{ x: 100, y: 100, fill: 1, tone: 'ok', rank: 0, bar: false, progress: 0.4 }], 1); // a hall of the HQ that rises (#385): its slot holds the progress alone
+    assert.equal(a.dataset.bar, 'rise');
+    assert.deepEqual([a.children[1].className, a.children[1].hidden, a.children[1].style.transform], ['health-progress', false, 'scaleX(0.4)']);
+    bars.update([{ x: 100, y: 100, fill: 1, tone: 'ok', rank: 0, bar: false, progress: null, tag: 'power' }], 1); // finished, without power
+    assert.deepEqual([a.dataset.bar, a.children[1].hidden], ['off', true]);
   } finally {
     globalThis.document = saved.document;
     globalThis.addEventListener = saved.addEventListener;
