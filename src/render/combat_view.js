@@ -430,13 +430,16 @@ export function createCombatView(stage, level, opts = {}) {
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
   const shooterOf = (id) => (isBuildingId(id) ? kindOf(id) : null); // the building kind that fired
+  const keepTip = (id, t) => { tips.set(id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); };
   const tubes = createTubes(); // the Foxes' rockets, each from its own tube (#429)
   const foxTip = (shooter, shell, time, from, to) => tubeTip(tubes.rocketOf(shooter, shell, time), to.x - from.x, to.z - from.z, RULES.raider);
   const tipOf = (sh) => {
+    let t = tips.get(sh.id); // online a shell carries no shooter: the Fox's shot event has set its tube
+    if (t !== undefined) return t;
     const fox = hasTubes(kindOf(sh.shooter));
     if (!fox && !isBuildingId(sh.shooter)) return null;
-    let t = tips.get(sh.id);
-    if (t === undefined) { t = fox ? foxTip(sh.shooter, sh.id, sh.t0, sh.from, sh.to) : barrelTip(sh, shooterOf(sh.shooter)); tips.set(sh.id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); }
+    t = fox ? foxTip(sh.shooter, sh.id, sh.t0, sh.from, sh.to) : barrelTip(sh, shooterOf(sh.shooter));
+    keepTip(sh.id, t);
     return t;
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
@@ -578,7 +581,9 @@ export function createCombatView(stage, level, opts = {}) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
           }
-          const tip = !e.to ? null : hasTubes(kindOf(e.id)) && e.x !== undefined ? foxTip(e.id, e.shell, lastNow, e, e.to) : barrelTip(e, shooterOf(e.id)); // the flash and smoke at the barrel tip, along the shot from there
+          const fox = !!e.to && e.x !== undefined && hasTubes(kindOf(e.id));
+          const tip = !e.to ? null : fox ? foxTip(e.id, e.shell, lastNow, e, e.to) : barrelTip(e, shooterOf(e.id)); // the flash and smoke at the barrel tip, along the shot from there
+          if (fox) keepTip(e.shell, tip); // its rocket flies from the same tube
           emitShotEvent(fx, e, kindOf(e.id), tip, groundAt, Math.random); // a Beetle's: the mortar flame and puff (#143); a Scorpion's: its backblast too
           break;
         }
