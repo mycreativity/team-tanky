@@ -6,6 +6,8 @@
 // 51.2 % of the 1981 decided duels, side index 49.3 / 50.7 %, 84 % ended by an HQ kill, the rest at 10:00; first shot at a median of 1:55.
 // Hard against easy (400 duels, hard on either side and either base): hard wins 74 %; normal against easy 67 %, hard against normal 58 %.
 // The tables are on Forgejo #298. On valley_03 (#357, 3200 duels): south base 48.2 % / north 51.8 %, side index 49.1 / 50.9 %, 7.3 % ended on the clock, half of them within 5.0 minutes.
+// On valley_04 (#388, 6400 duels, half of them with the bases swapped): south base 46.7 % / north 53.3 %, half of them within 4.96 minutes. Its two sides differ on
+// purpose and the owner accepted that lean, so the sample below is held against it and not against 50 % (SOUTH).
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,13 +56,16 @@ function duel(lvl, grid, seed, diffs = ['normal', 'normal']) {
 /** The base ('S' or 'N') side `s` of match `m` starts at. */
 const baseName = (m, s) => (baseOf(m.level, s).z > baseOf(m.level, 1 - s).z ? 'S' : 'N');
 
-/** The chance that, with both equally strong, the one with fewer wins gets at most that many of the decided duels (as tests/bot.test.js). */
-function evenChance(a, b) {
-  const n = a + b, k = Math.min(a, b);
-  let term = 0.5 ** n, sum = term;
-  for (let i = 1; i <= k; i++) { term *= (n - i + 1) / i; sum += term; }
+const SOUTH = 0.467; // the share of the decided duels the south base wins, measured offline on the level played (see the header); a new level brings its own
+
+/** The chance of at most `k` wins in `n` duels when each is won with chance `p`. */
+function atMost(k, n, p) {
+  let term = (1 - p) ** n, sum = term;
+  for (let i = 1; i <= k; i++) { term *= ((n - i + 1) / i) * (p / (1 - p)); sum += term; }
   return sum;
 }
+/** The chance of a sample as lopsided as `a` against `b`, or more, on its own side, when `a` wins with chance `p`. */
+const chanceOf = (a, b, p = 0.5) => Math.min(atMost(a, a + b, p), atMost(b, a + b, 1 - p));
 
 const N = 48; // seeds each way round: 96 duels (about 35 s); the 45 to 55 % band is checked offline on 2000 (see the header): 48 duels a way
 // swing by 7 points (seeds 1-24 alone gave the south base 30 of 44)
@@ -88,10 +93,10 @@ test(`bot against bot on the level played, ${N} seeds each way round: every duel
   shots.sort((a, b) => a - b);
   const median = shots[Math.floor(shots.length / 2)];
   console.log(`# ${DEFAULT_LEVEL} bot duels: base S / N ${byBase.S} / ${byBase.N}, side index 0 / 1 ${bySide[0]} / ${bySide[1]}, ${JSON.stringify(reasons)}, first shot median ${median.toFixed(1)} s`);
-  assert.ok(evenChance(byBase.S, byBase.N) >= 0.01, `neither base wins much more: ${byBase.S} / ${byBase.N}`);
-  assert.ok(evenChance(bySide[0], bySide[1]) >= 0.01, `neither side index wins much more: ${bySide[0]} / ${bySide[1]}`);
+  assert.ok(chanceOf(byBase.S, byBase.N, SOUTH) >= 0.01, `neither base wins much more than measured offline: ${byBase.S} / ${byBase.N}`);
+  assert.ok(chanceOf(bySide[0], bySide[1]) >= 0.01, `neither side index wins much more: ${bySide[0]} / ${bySide[1]}`);
   assert.ok((reasons.base ?? 0) >= N, `most duels end by an HQ kill: ${reasons.base ?? 0} of ${2 * N}`);
-  // valley_02 had 116 s; on valley_03 the road runs straight through the village: 86 s (#357)
+  // valley_02 had 116 s; on valley_03 the road runs straight through the village: 86 s (#357), on valley_04 90 s
   assert.ok(median >= 75 && median <= 150, `first contact between 1:15 and 2:30 (median first shot ${median.toFixed(1)} s)`);
 });
 

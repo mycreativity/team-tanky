@@ -31,19 +31,19 @@ const level = fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 
 const WAIT = 15;
 const TRIO = ['island_01', 'island_02', 'valley_01']; // the lobby tests choose among three; the game lists one
 
-test('the level list: only valley_03 (#357), also the default; a stored or other level is not one; the choice remembered in try/catch', () => {
-  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['valley_03', 'Small']]);
-  assert.equal(DEFAULT_LEVEL, 'valley_03');
+test('the level list: only valley_04 (#388), also the default; a stored or other level is not one; the choice remembered in try/catch', () => {
+  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['valley_04', 'Small']]);
+  assert.equal(DEFAULT_LEVEL, 'valley_04');
   assert.ok(!isLevel('island_01') && !isLevel('island_02') && !isLevel('island_03') && !isLevel('island_04'), 'every island left the game');
   assert.deepEqual(LEVELS.map((l) => l.title), ['Dry River']);
-  assert.ok(!isLevel('valley_01') && !isLevel('valley_02'), 'the two valleys of before left the game (#293, #357)');
-  assert.ok(isLevel('valley_03') && !isLevel('test_patch') && !isLevel(null) && !isLevel('__proto__'));
+  assert.ok(!isLevel('valley_01') && !isLevel('valley_02') && !isLevel('valley_03'), 'the three valleys of before left the game (#293, #357, #388)');
+  assert.ok(isLevel('valley_04') && !isLevel('test_patch') && !isLevel(null) && !isLevel('__proto__'));
   const m = new Map();
   const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
   assert.equal(readLevelChoice(storage), null);
-  assert.equal(writeLevelChoice(storage, 'valley_03'), true);
-  assert.equal(m.get(LEVEL_KEY), 'valley_03');
-  assert.equal(readLevelChoice(storage), 'valley_03');
+  assert.equal(writeLevelChoice(storage, 'valley_04'), true);
+  assert.equal(m.get(LEVEL_KEY), 'valley_04');
+  assert.equal(readLevelChoice(storage), 'valley_04');
   assert.equal(writeLevelChoice(storage, 'vignette'), false, 'only a level of the list');
   m.set(LEVEL_KEY, 'nonsense');
   assert.equal(readLevelChoice(storage), null);
@@ -62,21 +62,21 @@ test('the level list: only valley_03 (#357), also the default; a stored or other
   assert.equal(pageLevel(p('?level=vignette'), storage, 'island_01'), 'vignette');
   // #221: an island that left the game (an old bookmark, a stored choice) opens the valley on the online page;
   // only a ?sandbox or ?debug page may still open its folder
-  for (const old of ['island_01', 'island_02', 'island_03', 'island_04', 'valley_01', 'valley_02']) {
+  for (const old of ['island_01', 'island_02', 'island_03', 'island_04', 'valley_01', 'valley_02', 'valley_03']) {
     m.set(LEVEL_KEY, old);
-    assert.equal(pageLevel(p(`?level=${old}`), storage, 'valley_03'), 'valley_03', `?level=${old} on the online page`);
-    assert.equal(pageLevel(p(''), storage, 'valley_03'), 'valley_03', `a stored ${old}`);
-    assert.equal(pageLevel(p(`?sandbox&level=${old}`), storage, 'valley_03'), old, 'the sandbox may still open it');
-    assert.equal(pageLevel(p(`?debug&level=${old}`), storage, 'valley_03'), old, 'so may a debug page');
+    assert.equal(pageLevel(p(`?level=${old}`), storage, 'valley_04'), 'valley_04', `?level=${old} on the online page`);
+    assert.equal(pageLevel(p(''), storage, 'valley_04'), 'valley_04', `a stored ${old}`);
+    assert.equal(pageLevel(p(`?sandbox&level=${old}`), storage, 'valley_04'), old, 'the sandbox may still open it');
+    assert.equal(pageLevel(p(`?debug&level=${old}`), storage, 'valley_04'), old, 'so may a debug page');
   }
   m.delete(LEVEL_KEY);
-  assert.equal(pageLevel(p('?sandbox&level=valley_03'), storage, 'island_01'), 'valley_03');
+  assert.equal(pageLevel(p('?sandbox&level=valley_04'), storage, 'island_01'), 'valley_04');
   assert.equal(pageLevel(p('?sandbox&level=valley_01'), storage, 'island_01'), 'valley_01');
   assert.equal(pageLevel(p('?sandbox'), storage, 'island_01'), 'island_01');
-  assert.equal(pageLevel(p(''), storage, 'island_01'), 'valley_03', 'a stored other island: the valley');
+  assert.equal(pageLevel(p(''), storage, 'island_01'), 'valley_04', 'a stored other island: the valley');
   m.delete(LEVEL_KEY);
-  assert.equal(pageLevel(p('?debug'), storage, 'island_01'), 'valley_03', 'the valley by default');
-  assert.equal(pageLevel(p(''), throwing, 'island_01'), 'valley_03');
+  assert.equal(pageLevel(p('?debug'), storage, 'island_01'), 'valley_04', 'the valley by default');
+  assert.equal(pageLevel(p(''), throwing, 'island_01'), 'valley_04');
 
   // moving the page: the same address on the other level, ?view dropped, the rest kept
   const href = levelHref('http://host:8123/?debug&preset=low&level=island_02&view=100,200,130&bot=now', 'valley_01');
@@ -88,9 +88,9 @@ test('the level list: only valley_03 (#357), also the default; a stored or other
   assert.equal(new URL(levelHref('http://host/', 'island_01')).search, '?level=island_01');
   // idempotent, also on an address it made; pageLevel reads the level back
   for (const h of ['http://host:8123/?debug&preset=low&view=1,2,3', 'http://host/?level=island_02#moved&t=abcdefgh12', 'http://host/']) {
-    const once = levelHref(h, 'valley_03');
-    assert.equal(levelHref(once, 'valley_03'), once, `idempotent from ${h}`);
-    assert.equal(pageLevel(new URL(once).searchParams, null, 'island_01'), 'valley_03');
+    const once = levelHref(h, 'valley_04');
+    assert.equal(levelHref(once, 'valley_04'), once, `idempotent from ${h}`);
+    assert.equal(pageLevel(new URL(once).searchParams, null, 'island_01'), 'valley_04');
     assert.equal(levelHref(once, 'island_01'), levelHref(h, 'island_01'), 'moving on from a moved address is the same as from the first');
   }
   // the moved page's address: #moved (and the token when storage refused it); arrival() reads it
@@ -103,23 +103,23 @@ test('the level list: only valley_03 (#357), also the default; a stored or other
 });
 
 test('protocol: Play and playBot carry a level of the list (another is dropped); the full state names the level', () => {
-  assert.deepEqual(parseClientMessage('{"type":"play","level":"valley_03"}'), { type: 'play', level: 'valley_03' });
-  assert.deepEqual(parseClientMessage('{"type":"playBot","level":"valley_03"}'), { type: 'playBot', level: 'valley_03' });
+  assert.deepEqual(parseClientMessage('{"type":"play","level":"valley_04"}'), { type: 'play', level: 'valley_04' });
+  assert.deepEqual(parseClientMessage('{"type":"playBot","level":"valley_04"}'), { type: 'playBot', level: 'valley_04' });
   assert.deepEqual(parseClientMessage('{"type":"play"}'), { type: 'play' });
-  for (const old of ['island_01', 'island_03', 'island_04', 'valley_01', 'valley_02']) {
+  for (const old of ['island_01', 'island_03', 'island_04', 'valley_01', 'valley_02', 'valley_03']) {
     assert.deepEqual(parseClientMessage(`{"type":"play","level":"${old}"}`), { type: 'play' }, `${old} left the game: dropped, so the valley`);
     assert.deepEqual(parseClientMessage(`{"type":"hello","level":"${old}"}`), { type: 'hello', token: null, v: 1 }, `a hello from an old page on ${old}`);
     assert.deepEqual(parseClientMessage(`{"type":"rematch","level":"${old}"}`), { type: 'rematch' });
   }
-  assert.deepEqual(parseClientMessage('{"type":"hello","level":"valley_03"}'), { type: 'hello', token: null, level: 'valley_03', v: 1 });
+  assert.deepEqual(parseClientMessage('{"type":"hello","level":"valley_04"}'), { type: 'hello', token: null, level: 'valley_04', v: 1 });
   assert.deepEqual(parseClientMessage('{"type":"hello","token":"tok_abcdefgh12","level":"nope"}'), { type: 'hello', token: 'tok_abcdefgh12', v: 1 });
   for (const bad of ['"test_patch"', '"../island_01"', '7', 'null', '{"x":1}', '"__proto__"']) {
     assert.deepEqual(parseClientMessage(`{"type":"play","level":${bad}}`), { type: 'play' }, `level ${bad}: Play without a level`);
   }
-  assert.deepEqual(parseClientMessage('{"type":"rematch","level":"valley_03"}'), { type: 'rematch', level: 'valley_03' }, 'a rematch may name the next level');
+  assert.deepEqual(parseClientMessage('{"type":"rematch","level":"valley_04"}'), { type: 'rematch', level: 'valley_04' }, 'a rematch may name the next level');
   assert.deepEqual(parseClientMessage('{"type":"rematch","level":"vignette"}'), { type: 'rematch' }, 'another is dropped: the same level');
   const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-  assert.equal(encodeFull(match, 0, 'playing', 'valley_03').level, 'valley_03');
+  assert.equal(encodeFull(match, 0, 'playing', 'valley_04').level, 'valley_04');
   assert.equal(encodeFull(match, 0, 'playing').level, null);
 });
 
@@ -475,18 +475,18 @@ async function until(cond, what, ms = 5000) {
 
 test('server: only the valley is at hand; a page on another island is moved to it; a Play naming an island that left plays the valley', async () => {
   await withServer({}, async (server) => {
-    assert.deepEqual([...server.levels.keys()], ['valley_03']);
-    const b = page(server.port, 'valley_03'), c = page(server.port, 'valley_03');
+    assert.deepEqual([...server.levels.keys()], ['valley_04']);
+    const b = page(server.port, 'valley_04'), c = page(server.port, 'valley_04');
     await until(() => b.welcome() && c.welcome(), 'both welcomed');
     b.client.send({ type: 'play', level: 'island_03' }); // a remembered choice of Tableland: dropped
     await until(() => b.welcome().state === 'waiting', 'waiting');
-    assert.equal(b.welcome().level, 'valley_03');
+    assert.equal(b.welcome().level, 'valley_04');
     c.client.send({ type: 'play' });
     await until(() => server.lobby.state === 'playing', 'playing');
-    assert.ok(server.lobby.match.level === levels.get('valley_03'), 'the match runs on valley_03');
+    assert.ok(server.lobby.match.level === levels.get('valley_04'), 'the match runs on valley_04');
     const a = page(server.port, 'island_03'); // a stale tab on an island that left, once the match has its level
     await until(() => a.moved.length, 'the visitor moved');
-    assert.deepEqual(a.moved, ['valley_03']);
+    assert.deepEqual(a.moved, ['valley_04']);
     assert.equal(a.msgs.length, 0, 'no match state reaches a page on the wrong island');
     a.client.close();
     server.lobby.match.result = { winner: 0, reason: 'eliminated' };
@@ -495,14 +495,14 @@ test('server: only the valley is at hand; a page on another island is moved to i
     b.client.send({ type: 'rematch', level: 'island_04' });
     c.client.send({ type: 'rematch' });
     await until(() => server.lobby.match !== ended && server.lobby.state === 'playing', 'the rematch');
-    assert.ok(server.lobby.match.level === levels.get('valley_03'), 'the rematch is on valley_03 again');
+    assert.ok(server.lobby.match.level === levels.get('valley_04'), 'the rematch is on valley_04 again');
     assert.deepEqual([b.moved, c.moved], [[], []], 'nobody moved');
     b.client.close(); c.client.close();
   });
 });
 
-test('server: an old page on island_03, island_04, valley_01 or valley_02 that taps Play first is welcomed on the valley, moved once, and is not moved again once it shows the valley', async () => {
-  for (const old of ['island_03', 'island_04', 'valley_01', 'valley_02']) {
+test('server: an old page on island_03, island_04 or valley_01 to valley_03 that taps Play first is welcomed on the valley, moved once, and is not moved again once it shows the valley', async () => {
+  for (const old of ['island_03', 'island_04', 'valley_01', 'valley_02', 'valley_03']) {
     await withServer({}, async (server) => {
       const a = page(server.port, old);
       await until(() => a.welcome(), 'welcomed');
@@ -510,20 +510,20 @@ test('server: an old page on island_03, island_04, valley_01 or valley_02 that t
       assert.deepEqual(a.moved, []);
       a.client.send({ type: 'play', level: old }); // its Play names the island it shows
       await until(() => a.moved.length, 'asked to move, no error'); // the welcome of the valley is not shown by the old page: it moves
-      assert.deepEqual([server.lobby.state, server.lobby.level], ['waiting', 'valley_03'], `a Play naming ${old} gives the valley`);
-      assert.deepEqual(a.moved, ['valley_03']);
+      assert.deepEqual([server.lobby.state, server.lobby.level], ['waiting', 'valley_04'], `a Play naming ${old} gives the valley`);
+      assert.deepEqual(a.moved, ['valley_04']);
       const token = a.storage.get('tanky.token');
       a.client.close();
       // the page reloaded on the valley (client.js carries the token): its hello names the valley, no second move
       const gotMsgs = [], gotMoves = [];
       const again = connectGame({
-        url: `ws://127.0.0.1:${server.port}/ws`, WebSocket, storage: null, level: 'valley_03', token,
+        url: `ws://127.0.0.1:${server.port}/ws`, WebSocket, storage: null, level: 'valley_04', token,
         document: null, window: null, navigator: {}, wakeLock: { set() {}, refresh() {} },
         onWelcome: (m) => gotMsgs.push(m), onFull: (m) => gotMsgs.push(m), onSnap: () => {}, onLevel: (n) => gotMoves.push(n),
       });
       await until(() => gotMsgs.some((m) => m.type === 'welcome'), 'welcomed again');
       const w = gotMsgs.find((m) => m.type === 'welcome');
-      assert.deepEqual([w.level, w.side !== null, w.state], ['valley_03', true, 'waiting']);
+      assert.deepEqual([w.level, w.side !== null, w.state], ['valley_04', true, 'waiting']);
       await new Promise((r) => setTimeout(r, 100));
       assert.deepEqual(gotMoves, [], 'no reload loop');
       again.close();
@@ -533,5 +533,5 @@ test('server: an old page on island_03, island_04, valley_01 or valley_02 that t
 
 test('server: an unknown default is refused at start; a missing level folder stops the start, naming the folder', async () => {
   await assert.rejects(startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, levelName: 'vignette', log: () => {} }), /default level vignette/);
-  await assert.rejects(loadLevels(ROOT, ['valley_03', 'island_09']), /level folder levels\/island_09 .*could not be loaded, so the server does not start/);
+  await assert.rejects(loadLevels(ROOT, ['valley_04', 'island_09']), /level folder levels\/island_09 .*could not be loaded, so the server does not start/);
 });
