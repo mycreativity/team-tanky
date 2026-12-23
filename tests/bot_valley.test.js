@@ -115,7 +115,7 @@ test('hard beats easy clearly (hard on either side and either base, 48 duels)', 
 
 test('deterministic on the level played: the same seeds give the same match (300 s)', () => {
   const run = () => {
-    const match = createMatch(level, structuredClone(nav), { mode: 'duel', seed: 5 });
+    const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 5 });
     const bots = [0, 1].map((s) => createBot(s, { seed: 5 * 31 + s })), drivers = bots.map((b) => createBotDriver(b)), acts = [];
     while (!match.result && match.time < 300) {
       for (const d of drivers) d.step(match);
@@ -130,7 +130,7 @@ test('deterministic on the level played: the same seeds give the same match (300
 });
 
 test('a loadout whose buying mix is made only by the tracked extension opens with it at once (#298)', () => {
-  const match = createMatch(level, structuredClone(nav), { mode: 'duel', seed: 2, loadouts: [['lynx', 'atgm'], ['heavy', 'uav']] });
+  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 2, loadouts: [['lynx', 'atgm'], ['heavy', 'uav']] });
   const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 2 * 31 + s })));
   const first = [null, null], placed = [[], []];
   while (match.time < 60) {
