@@ -1,7 +1,8 @@
 // The messages of the player journey (#268), next to those of src/net/protocol.js on the same WebSocket. Pure: the page
 // (src/journey/link.js), the server (server/journey/) and the tests share it. The old page does not load this file.
 //
-//   -> {type: 'hello', token?, v, level?, resume?, journey: 1}       the first message; without `journey` it is today's lobby
+//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15}   the first message; without `journey` it is today's lobby;
+//        without `ranks` (how many ranks this page knows, #452) it is an app from when there were ten: it is told ten (server/journey/views.js)
 //   <- {type: 'welcome', token, protocol, side: null, state: 'hub', level: null, rules?, player: Player | null, catalog, battle, results}
 //        `player` null: this token has no player yet (J01); a hello never makes one. state 'maintenance' in place of 'hub': the server
 //        cannot reach its player store; then `player` is null too and says NOTHING about this token, so never show J01 on it.
@@ -10,7 +11,13 @@
 //   <- {type: 'player', player}                                      the player changed on another connection, or by a battle
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
-//         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account}
+//         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
+//         loopAt, roadNews?: RoadNews}
+//   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
+//   RoadNews {stops: [id], loops, parts, units: [kind], stickers: [id], camos: [id], back?: parts}: what the rank road gave outside a battle and this
+//         player has not been shown (the road came, or changed): the stops passed, how many without end, their parts together (in `parts`
+//         already), and only the units and looks the player did not have. `back`: parts given back because a unit it bought costs less now.
+//         It stays, and grows, until news.seen 'road'
 // Every ask may be sent twice without harm. The asks of #268:
 //   player.get                         -> player; 'no-player'
 //   player.create  name?               -> player. Without a name the server picks a free call sign and setup is 'name' (the name screen
@@ -20,7 +27,7 @@
 //   loadout.set    loadout             -> player. The whole row of six, null for a free place. 'empty', 'double', 'not-owned', 'unknown'
 //   look.set       sticker?, camo?     -> player. 'locked', 'unknown'
 //   setup.done     what: 'name'|'look' -> player. That step of the first start is done: 'name' keeps the name as it is
-//   news.seen      what: 'loadout'|'look' -> player
+//   news.seen      what: 'loadout'|'look'|'road' -> player
 // The asks of #269 (what happens: server/journey/manager.js):
 //   search.start   vs: 'any'|'computer', difficulty?: 'easy'|'normal'|'hard' (#302: the computer's, only read for vs 'computer') -> {}, then `search`. Again: the same search goes on, on the connection that asked last.
 //                                         'in-battle' (with `battle`: Running), 'restarting'
@@ -57,7 +64,8 @@
 //   {type: 'catalog', catalog}         the ranks, prices or rates changed in /admin (the welcome has it too)
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
-//        units, stickers, camos: [id] new}. The units are the player's at once and are not put in the loadout.
+//        units, stickers, camos: [id] new, stops: [id] of the rank road passed (a rank's too), loops: how many without end, roadParts: what those
+//        stops gave (#452; in after.parts, not in `parts`)}. The units are the player's at once and are not put in the loadout.
 // The asks and pushes of #393 (server/journey/friends.js). `friend`: a player's id, which only friends get.
 //   app.front      front: bool         -> {}. The app is on the screen, or went to the back. After every welcome with a player, and at each
 //                                         change: without it this player counts as away and is never put into a battle by a friend
@@ -122,7 +130,7 @@ export const ASKS = {
   'loadout.set': { need: { loadout: isRow } },
   'look.set': { may: { sticker: isText, camo: isText } },
   'setup.done': { need: { what: oneOf('name', 'look') } },
-  'news.seen': { need: { what: oneOf('loadout', 'look') } },
+  'news.seen': { need: { what: oneOf('loadout', 'look', 'road') } },
   'search.start': { need: { vs: oneOf('any', 'computer') }, may: { difficulty: () => true } }, // an unknown value is dropped by the manager (normal), never a refused ask,
   'search.stop': {},
   'battle.ready': { need: { battle: isText } },
@@ -166,7 +174,7 @@ export function parseJourneyMessage(text) {
   if (m.type === 'ask') return parseAsk(m);
   if (m.type !== 'hello' || m.journey !== 1) return null;
   const hello = parseClientMessage(text); // the same checks as any hello
-  return hello && { ...hello, journey: 1 };
+  return hello && { ...hello, journey: 1, ...(Number.isInteger(m.ranks) && { ranks: m.ranks }) };
 }
 
 /**

@@ -1,47 +1,53 @@
-// The numbers of a player's progress (#268, #270): the defaults of ranks, prices, unlocks and rewards, and the sums on them. Pure, shared
+// The numbers of a player's progress (#268, #270, #452): the defaults of the rank road, prices and rewards, and the sums on them. Pure, shared
 // by the page and the server. The server decides: it sends its values as `catalog` (the welcome, and the push 'catalog' after a change in
-// /admin) and the screens read only that; these are the defaults it starts from.
-//   Catalog {rev, ranks: [{id, points, units, stickers, camos}], prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, rpPer, partsPer}}
-//     ranks[].units   given free at that rank, once and for good (never put in the loadout by themselves)
-//     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought (1: at once)
-//     rewards         `win` and `draw`: rank points for the result; `rpPer` and `partsPer`: damage done for one rank point and one part
-// A catalog names only kinds the game has (src/sim/kinds.js). The design gives the Rhino (`breaker`, rank 5) and sells the Heron (`howitzer`)
-// and the Mantis (`airdefence`). A unit that is no kind yet (FUTURE_KINDS, none now) is named in TUNING under the kind it is expected to
-// get and comes into the catalog by itself once the kind exists. The Heron and the Rhino became kinds with #179 and #180 (their TUNING
-// keys were 'heron' and 'rhino' before: a published diff with those keys is stripped with a log line, rules_store.js).
-// A player who passed rank 5 before that gets the Rhino then (server/journey/players.js settle).
+// /admin) and the screens read only that; these are the defaults it starts from. What stands on the road is data of its own: road.js.
+//   Catalog {rev, stops: [{id, points, rank?, units?, stickers?, camos?, parts?}], loop: {from, step, parts}, ranks: [{id, points, units, stickers, camos}],
+//            prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, loss, lossFrom, rpPer, partsPer}}
+//     stops           the road, by points; a list that is empty is left out. `rank`: the rank's id on the big stops. `units` with a price are for
+//                     sale from that stop on, the others are given (never put in the loadout by themselves)
+//     loop            after the highest rank: `parts` at from + step, from + 2 x step, ... without end
+//     ranks           the big stops alone. ranks[].units: given by that rank at the latest (a unit of a small stop counts for the rank after it)
+//     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought at the latest (1: at once)
+//     rewards         `win`, `draw`, `loss`: rank points for the result, `loss` only from `lossFrom` damage on; `rpPer` and `partsPer`: damage
+//                     done for one rank point and one part
+// A catalog names only kinds the game has (src/sim/kinds.js); a unit of the road that is no kind yet comes in by itself once it is one.
 //
-// TUNING is what /admin changes (server/journey/progress.js): numbers only, in objects, so the diff of src/sim/rules_diff.js works on it.
-//   points.<rank>    rank points needed for rank 2 to 10 (rank 1 is 0)
-//   opens.<kind>     the rank that opens the kind: free when its price is 0, for sale from then on when it has one; 0 = not opened
+// TUNING is what /admin changes (server/journey/progress.js), in objects, so the diff of src/sim/rules_diff.js works on it. Stops go by their id.
+//   points.<stop>    rank points of the stop (the first one is at 0)
+//   parts.<stop>     parts it gives, 0: none
+//   loop             step and parts of the stops without end
+//   opens.<kind>     the id of the stop that opens the kind: free when its price is 0, for sale from then on when it has one; '' = not opened
 //   prices.<kind>    parts; 0 = not for sale
 //   rewards          as in the catalog
-// The rates come from a measurement of 54 bot battles on valley_01 with base building (#224) (wiki: Spec-2026-12-17-player-journey,
-// "Rates, measured"): a side does about 2 600 damage in a battle, so 30 damage a part gives some 85 parts (a Bison after about 12 battles)
-// and 900 damage a rank point some 2.4 score points (Commander after about 80 wins for a player who wins half). When the battle changes,
-// measure again with tools/reward_rates.mjs and set the two numbers in /admin.
+// The rates (#453): 37 real battles of December 2026, MEASURED below. A battle must move the marker, a defeat too. When the battle changes, measure
+// again and set the numbers in /admin; the pace beside each stop there is battlesTo().
 
 import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
-import { STICKERS, CAMOS, looksAtRank, lookMet } from './looks.js';
+import { STICKERS, CAMOS, lookMet } from './looks.js';
+import { LOOP, STOPS } from './road.js';
+import { RANKS } from './ranks.js';
 
 export const LOADOUT_PLACES = 6;
-export const RANK_COUNT = 10;
-/** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
-export const FUTURE_KINDS = []; // none now: the Mantis is the kind airdefence since #246, the Heron and the Rhino howitzer and breaker since #179/#180
+export const RANK_COUNT = RANKS.length;
 
-const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'laser', 'artillery', 'heavy', 'howitzer', 'airdefence']; // a new player's loadout: the first five, in this order (the Gecko since #349); the Rhino
-// (`breaker`, given at rank 5) is not in it until #249 makes it buildable (kinds.js comingSoon); it comes in after these through UNIT_KINDS
-const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])];
+const KINDS = [...new Set([...STOPS.flatMap((s) => s.units ?? []), ...UNIT_KINDS])]; // in the order of the road
+/** Units of the road that are not kinds yet: their numbers wait in TUNING until the kind exists. */
+export const FUTURE_KINDS = KINDS.filter((k) => !isKind(k));
+const [START] = STOPS; // where everybody begins
+const STOP_IDS = STOPS.map((s) => s.id);
+const rankId = new Map(RANKS.map((r) => [r.stop, r.id]));
 
 export const TUNING = Object.freeze({
-  rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
-  points: { 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000 },
-  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, airdefence: 1, atgm: 1, uav: 1, laser: 1, bomber: 1, radar: 1 }[k] ?? 0])), // the Viper (#262): for sale from rank 1 // the Kestrel (#263): for sale from rank 1
-  prices: Object.fromEntries(KINDS.map((k) => [k, { howitzer: 600, heavy: 1000, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }[k] ?? 0])), // the Viper: the Heron's price // the Kestrel: the Heron's price (both 200K) // the Mantis: a medium unit's since #379 // the Condor (#375): as the Kestrel // the Owl (#390): as the Mantis
+  rewards: { win: 50, draw: 30, loss: 20, lossFrom: 100, rpPer: 100, partsPer: 30 },
+  points: Object.fromEntries(STOPS.filter((s) => s !== START).map((s) => [s.id, s.points])),
+  parts: Object.fromEntries(STOPS.map((s) => [s.id, s.parts ?? 0])),
+  loop: { ...LOOP },
+  opens: Object.fromEntries(KINDS.map((k) => [k, STOPS.find((s) => s.units?.includes(k))?.id ?? ''])),
+  prices: Object.fromEntries(KINDS.map((k) => [k, { heavy: 500, atgm: 600, airdefence: 600, howitzer: 600, uav: 600, radar: 600, bomber: 600 }[k] ?? 0])), // a medium unit 600; the Bison, the first to buy, 500
 });
 
-/** The limits of each part of TUNING: [min, max], whole numbers. */
-export const TUNING_LIMITS = { 'rewards.win': [0, 1000], 'rewards.draw': [0, 1000], 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], points: [1, 1e7], opens: [0, RANK_COUNT], prices: [0, 1e6] };
+/** The limits of each part of TUNING: [min, max], whole numbers. `opens` has none: the id of a stop, or ''. */
+export const TUNING_LIMITS = { 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], 'rewards.lossFrom': [0, 1e7], rewards: [0, 1000], points: [1, 1e7], parts: [0, 1e6], 'loop.step': [1, 1e7], 'loop.parts': [0, 1e6], prices: [0, 1e6] };
 
 /** The defaults with `diff` (a checked one: checkTuning) laid over them. */
 export function tuningOf(diff = {}) {
@@ -50,24 +56,20 @@ export function tuningOf(diff = {}) {
   return t;
 }
 
-/** The values of a tuning: {ranks: [{id, points, units}], prices, opens, rewards}, with every kind, also those still to come. */
+/** The values of a tuning: {stops: [{id, points, rank, units, stickers, camos, parts}] by points, loop, prices, rewards}, with every kind, also those still to come. */
 export function progressOf(tuning = TUNING) {
-  const priced = KINDS.filter((k) => tuning.prices[k] > 0 && tuning.opens[k] > 0);
-  return {
-    ranks: Array.from({ length: RANK_COUNT }, (_, i) => ({
-      id: i + 1, points: i ? tuning.points[i + 1] : 0, units: KINDS.filter((k) => tuning.opens[k] === i + 1 && !(tuning.prices[k] > 0)),
-    })),
-    prices: Object.fromEntries(priced.map((k) => [k, tuning.prices[k]])),
-    opens: Object.fromEntries(priced.map((k) => [k, tuning.opens[k]])),
-    rewards: { ...tuning.rewards },
-  };
+  const stops = STOPS.map((s) => ({
+    id: s.id, points: s === START ? 0 : tuning.points[s.id], rank: rankId.get(s.id) ?? null,
+    units: KINDS.filter((k) => tuning.opens[k] === s.id), stickers: [...s.stickers ?? []], camos: [...s.camos ?? []], parts: tuning.parts[s.id],
+  })).sort((a, b) => a.points - b.points);
+  return { stops, loop: { from: stops.findLast((s) => s.rank).points, ...tuning.loop }, prices: Object.fromEntries(KINDS.filter((k) => tuning.prices[k] > 0 && tuning.opens[k]).map((k) => [k, tuning.prices[k]])), rewards: { ...tuning.rewards } };
 }
 
 export const PROGRESS = progressOf();
 
 /**
- * What is wrong in a diff of TUNING: {diff, problems}, `diff` with the good numbers only (equal to the default: left out). Also across
- * fields: the points of the ladder rise from rank to rank.
+ * What is wrong in a diff of TUNING: {diff, problems}, `diff` with the good values only (equal to the default: left out). Also across
+ * fields: the points of the ranks rise from rank to rank (a small stop may stand anywhere).
  */
 export function checkTuning(diff, defaults = TUNING) {
   const problems = [], out = {};
@@ -78,31 +80,39 @@ export function checkTuning(diff, defaults = TUNING) {
     for (const [k, v] of Object.entries(values)) {
       const where = `${group}.${k}`;
       if (!Object.hasOwn(defaults[group], k)) { problems.push(`unknown rule ${where}`); continue; }
-      const [min, max] = TUNING_LIMITS[where] ?? TUNING_LIMITS[group];
-      if (!Number.isInteger(v) || v < min || v > max) { problems.push(`${where} must be a whole number from ${min} to ${max}`); continue; }
+      if (group === 'opens') {
+        if (v !== '' && !STOP_IDS.includes(v)) { problems.push(`${where} must be a stop of the road`); continue; }
+      } else {
+        const [min, max] = TUNING_LIMITS[where] ?? TUNING_LIMITS[group];
+        if (!Number.isInteger(v) || v < min || v > max) { problems.push(`${where} must be a whole number from ${min} to ${max}`); continue; }
+      }
       if (v !== defaults[group][k]) (out[group] ??= {})[k] = v;
     }
   }
   const merged = tuningOf(out), points = merged.points;
-  for (let r = 3; r <= RANK_COUNT; r++) if (points[r] <= points[r - 1]) problems.push(`points.${r} must be more than points.${r - 1}`);
+  for (const [i, r] of RANKS.entries()) if (i > 1 && points[r.stop] <= points[RANKS[i - 1].stop]) problems.push(`points.${r.stop} must be more than points.${RANKS[i - 1].stop}`);
   if (merged.rewards.draw > merged.rewards.win) problems.push('rewards.draw must be at most rewards.win');
-  // A new player gets the units rank 1 gives as its loadout: without one, no player could be made (players.js create).
-  if (!progressOf(merged).ranks[0].units.some((k) => isKind(k))) problems.push('opens: rank 1 must give at least one unit of the game for free (a new player\'s loadout)');
+  if (merged.rewards.loss > merged.rewards.draw) problems.push('rewards.loss must be at most rewards.draw');
+  // A new player gets the units of the first stop as its loadout: without one, no player could be made (players.js create).
+  if (!KINDS.some((k) => merged.opens[k] === START.id && !merged.prices[k] && isKind(k))) problems.push('opens: the first stop must give at least one unit of the game for free (a new player\'s loadout)');
   return { diff: out, problems };
 }
 
-/** The catalog for `values` (PROGRESS, or that with the server's changes): only kinds that exist, and the looks of each rank. */
+/** The catalog for `values` (PROGRESS, or that with the server's changes): only kinds that exist. */
 export function catalogOf(values = PROGRESS, rev = 1) {
-  const real = (kind) => isKind(kind);
-  const only = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([kind]) => real(kind)));
-  return {
-    rev,
-    ranks: values.ranks.map((r) => ({ id: r.id, points: r.points, units: r.units.filter(real), stickers: looksAtRank(STICKERS, r.id), camos: looksAtRank(CAMOS, r.id) })),
-    prices: only(values.prices),
-    opens: only(values.opens ?? Object.fromEntries(Object.keys(values.prices).map((k) => [k, 1]))),
-    rewards: { ...values.rewards },
-  };
+  const prices = Object.fromEntries(Object.entries(values.prices).filter(([kind]) => isKind(kind)));
+  const stops = values.stops.map(({ id, points, rank, parts, ...lists }) => {
+    const units = lists.units.filter(isKind);
+    return { id, points, ...(rank && { rank }), ...(units.length && { units }), ...(lists.stickers.length && { stickers: lists.stickers }), ...(lists.camos.length && { camos: lists.camos }), ...(parts > 0 && { parts }) };
+  });
+  const ranks = stops.filter((s) => s.rank).map((s) => ({ id: s.rank, points: s.points, units: [], stickers: s.stickers ?? [], camos: s.camos ?? [] })).sort((a, b) => a.id - b.id);
+  const opens = {};
+  for (const s of stops) for (const kind of s.units ?? []) { const r = rankFrom(s.points, ranks); if (prices[kind]) opens[kind] = r.id; else r.units.push(kind); }
+  return { rev, stops, loop: { ...values.loop }, ranks, prices, opens, rewards: { ...values.rewards } };
 }
+
+/** The first of `ranks` that has `points` or more: who has that rank is past them. The highest one when none has. */
+export const rankFrom = (points, ranks) => ranks.find((r) => r.points >= points) ?? ranks.at(-1);
 
 /** The rank id for `rp` rank points. */
 export function rankOf(rp, ranks) {
@@ -111,11 +121,46 @@ export function rankOf(rp, ranks) {
   return id;
 }
 
-/** Everything a player with these rank points and stats has a right to: {rank, units, stickers, camos}. What was bought is not in it. */
-export function earned({ rp, stats }, ranks) {
-  const rank = rankOf(rp, ranks);
-  const open = (list) => list.filter((l) => lookMet(l, { rank, stats })).map((l) => l.id);
-  return { rank, units: ranks.filter((r) => r.id <= rank).flatMap((r) => r.units), stickers: open(STICKERS), camos: open(CAMOS) };
+/**
+ * The rank points from which `kind` is open (given, or for sale when it has a price): its stop, or sooner by a player's `early` rights
+ * {kind: points} (who played before the road, #452, keeps what was open to him then). Infinity: not opened.
+ */
+export function unitFrom(kind, catalog, early = null) {
+  const stop = catalog.stops.find((s) => s.units?.includes(kind));
+  return Math.min(stop?.points ?? Infinity, early?.[kind] ?? Infinity);
+}
+
+/** Everything a player with these rank points, stats and early rights has a right to: {rank, stops: the ones passed, units, stickers, camos}. What was bought is not in it. */
+export function earned({ rp, stats, early = null }, catalog) {
+  const passed = catalog.stops.filter((s) => s.points <= rp), open = Object.keys(early ?? {}).filter((k) => isKind(k) && early[k] <= rp);
+  const all = (list) => passed.flatMap((s) => s[list] ?? []);
+  const deeds = (looks) => looks.filter((l) => !l.get.road && lookMet(l, { stats })).map((l) => l.id);
+  return {
+    rank: rankOf(rp, catalog.ranks), stops: passed,
+    units: [...new Set([...all('units'), ...open])].filter((k) => !catalog.prices[k]),
+    stickers: [...new Set([...all('stickers'), ...deeds(STICKERS)])], camos: [...new Set([...all('camos'), ...deeds(CAMOS)])],
+  };
+}
+
+/** The looks (`list`: 'stickers' | 'camos') of the road up to rank `rank`: what a player of that rank has at least. */
+export const looksOfRank = (list, rank, catalog) => catalog.stops.filter((s) => s.points <= (catalog.ranks.find((r) => r.id === rank)?.points ?? 0)).flatMap((s) => s[list] ?? []);
+
+/**
+ * The stops without end that `rp` has passed since `loopAt`, the points of the last one that was paid (0: none yet): {n, loopAt}. Counted from
+ * there, so another step in /admin never pays the same rank points twice.
+ */
+export function loopStops(rp, loopAt, loop) {
+  const from = Math.max(loop.from, loopAt), n = rp > from ? Math.floor((rp - from) / loop.step) : 0;
+  return { n, loopAt: n ? from + n * loop.step : loopAt };
+}
+
+/** The mean damage of a side that won and one that lost: 13 and 24 real battles, December 2026 (Spec-2026-12-23-rank-road, 2). */
+export const MEASURED = Object.freeze({ win: 3236, loss: 1035 });
+/** About how many battles `points` rank points take a player who wins `share` (0 to 1) of them. */
+export function battlesTo(points, rewards, share) {
+  const one = (what) => { const r = rewardOf({ outcome: what, reason: 'buildings', me: { damage: MEASURED[what] } }, rewards, 'person').rp; return r.result + r.score; };
+  const mean = share * one('win') + (1 - share) * one('loss');
+  return mean > 0 ? Math.round(points / mean) : Infinity;
 }
 
 /** A count from a battle as a whole number from 0 to MAX_COUNT: anything else (NaN, Infinity, a negative) is 0. */
@@ -126,7 +171,8 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, MAX_C
  * The rewards of one battle for one player (#270), as plain numbers: {rp: {result, score}, parts, damage, counts}. `result` is a Result
  * (src/net/journey_protocol.js), `rates` the catalog's `rewards` of when the battle began, `vs` 'person' | 'stand-in' | 'computer'.
  *   - parts: every battle, from the damage done (floor(damage / partsPer)); also when the player left or the server went down
- *   - rank points: `win` for a win, `draw` for a draw, plus floor(damage / rpPer) as the score; never for the computer by choice, and
+ *   - rank points: `win` for a win, `draw` for a draw, `loss` for a defeat with at least `lossFrom` damage done (#452: standing still pays
+ *     nothing), plus floor(damage / rpPer) as the score; never for the computer by choice, and
  *     none at all for a player who left (gave up, or away when the battle had to make room); a draw because the server went down gives
  *     the score points but not the draw points; a stand-in counts as a person
  *   - counts for the stats: every battle; `won` and `destroyed` not for the computer by choice (deeds open stickers and camos)
@@ -136,7 +182,8 @@ export function rewardOf(result, rates, vs) {
   const parts = Math.floor(damage / Math.max(1, rates.partsPer));
   const chosen = vs === 'computer', left = result.reason === 'left' && result.outcome === 'loss';
   const ranked = !chosen && !left;
-  const points = result.reason === 'server' ? 0 : result.outcome === 'win' ? rates.win : result.outcome === 'draw' ? rates.draw : 0;
+  const loss = damage >= (rates.lossFrom ?? 0) ? rates.loss ?? 0 : 0;
+  const points = result.reason === 'server' ? 0 : { win: rates.win, draw: rates.draw, loss }[result.outcome] ?? 0;
   return {
     rp: { result: ranked ? points : 0, score: ranked ? Math.floor(damage / Math.max(1, rates.rpPer)) : 0 },
     parts,

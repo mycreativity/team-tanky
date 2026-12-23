@@ -95,11 +95,11 @@ export function loadoutSummary(loadout, { kinds = KINDS, rules = RULES } = {}) {
   return { needs, first, mark, marked: !!first && first.cost >= mark };
 }
 
-/** Heavy units a computer opponent of `rank` (1..10) brings at most: none at the first two ranks, then more as it climbs. */
-export const botHeavyMax = (rank) => (rank <= 2 ? 0 : rank <= 4 ? 1 : rank <= 7 ? 2 : 3);
+/** Heavy units a computer opponent of `rank` (1..15) brings at most: none up to Corporal, one up to Commander, two up to Spy, then three. */
+export const botHeavyMax = (rank) => (rank <= 3 ? 0 : rank <= 7 ? 1 : rank <= 11 ? 2 : 3);
 
 /**
- * The loadout of a computer opponent of `rank` (1..10) that has `units` (the kinds it owns or has unlocked; the Mule and unknown kinds are
+ * The loadout of a computer opponent of `rank` (1..15) that has `units` (the kinds it owns or has unlocked; the Mule and unknown kinds are
  * ignored): at most LOADOUT_MAX of them, at most botHeavyMax(rank) heavy, and always a gun unit (a cannon,
  * light or medium first) when it has one, so it can fight from the start. `seed` (optional) shuffles the choice for variety; without it
  * `units` keep their order. Pure. Never empty, never null: when the rank's heavy cap leaves nothing (only heavy units owned) the first

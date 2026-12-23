@@ -14,11 +14,12 @@
 import crypto from 'node:crypto';
 import { HUB, MAINTENANCE, parseJourneyMessage } from '../../src/net/journey_protocol.js';
 import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js';
-import { catalogOf } from '../../src/journey/data/progress.js';
+import { RANK_COUNT, catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
 import { createFriends } from './friends.js';
 import { NO_TALLY } from '../tally.js';
 import { createManager } from './manager.js';
+import { catalogFor, forOldApp } from './views.js';
 import { createComputers, createResults } from './results.js';
 import { speedAsks } from '../speed_log.js';
 
@@ -47,11 +48,13 @@ export function addressOf(req) {
  * `tally` (server/tally.js, #460) counts visits, links and challenges for /admin.
  */
 export function createJourney({
-  progress = null, players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
+  progress = null, players = null, send: sendTo, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
   limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null, tally = NO_TALLY,
 }) {
-  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome}
+  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome, ten: an app from when there were ten ranks, early: its player's rights from before the road (views.js)}
   const work = new Set(); // promises not done yet
+  const send = (conn, message) => sendTo(conn, conns.get(conn)?.ten ? forOldApp(message) : message);
+  const catalogOfPage = (c, all = catalog()) => catalogFor(all, { early: c.early, old: c.ten }); // #452
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
     send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
@@ -63,7 +66,7 @@ export function createJourney({
   const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...friends?.asks, ...speedAsks({ db: players.db, played: manager?.played ?? (() => null), log }), ...progress?.asks, ...more } });
   // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
   progress?.onChange((c) => {
-    for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });
+    for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: catalogOfPage(x, c) });
     for (const id of new Set([...conns.values()].filter((x) => !x.off && x.id !== null).map((x) => x.id))) {
       track(players.change(id).then((out) => { if (out.changed) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${err.message}`)));
     }
@@ -90,6 +93,7 @@ export function createJourney({
         if (c.id !== null) {
           const out = await players.change(c.id); // a rank that gives more than when the player was last here
           player = toPlayer(out.player);
+          c.early = out.player.early;
           if (out.changed) pushPlayer(player, conn);
           if (manager) { results = await manager.resultsOf(c.id); battle = manager.battleOf(c.id); }
         }
@@ -107,7 +111,7 @@ export function createJourney({
     const info = rules();
     send(conn, {
       type: 'welcome', token: c.token, protocol: PROTOCOL_VERSION, side: null, state: c.off ? MAINTENANCE : HUB, level: null, ...(info && { rules: info }),
-      player, catalog: catalog(), battle, results,
+      player, catalog: catalogOfPage(c), battle, results,
     });
     for (const message of held) if (message.type !== 'player' || message.player.rev > (player?.rev ?? 0)) send(conn, message);
     if (!c.off) safely('a hello', () => manager?.hello(conn, c.id, resume, results));
@@ -140,7 +144,7 @@ export function createJourney({
       let c = conns.get(conn);
       if (!c) {
         if (msg?.type !== 'hello') return false;
-        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, line: Promise.resolve(), held: null };
+        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, ten: !(msg.ranks >= RANK_COUNT), early: null, line: Promise.resolve(), held: null };
         conns.set(conn, c);
         inLine(c, () => welcome(conn, c, msg.resume ?? null));
       } else if (msg?.type === 'hello') inLine(c, () => welcome(conn, c)); // known already: its standing again, as in the lobby
