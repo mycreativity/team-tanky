@@ -58,7 +58,7 @@ def wheel_shader(c):
 base.TONES.update({
     "fit": tanks.paint(tone=tanks.NEUTRAL, grime=0.1), "wheel": wheel_shader,
     "army": tanks.paint(grime=0.2, ao_lo=0.74), "army2": tanks.paint(tone=kit.mul3(tanks.NEUTRAL, 0.92), grime=0.12, ao_lo=0.7),
-    "box": tanks.paint(tone=kit.mul3(tanks.NEUTRAL, 0.86), grime=0.0, ao_lo=0.7),  # the launcher box: the camo, darker
+    "box": tanks.paint(tone=kit.mul3(tanks.NEUTRAL, 1.4), grime=0.0, ao_lo=0.8),  # the launcher box: the camo, lighter, so that from far the big shape reads first (told from the Hare)
     "tip": tanks.metal(kit.hexc("#94281c"), 0.75),  # a worn military red (owner, 23 December 2026), the same for both sides
 })
 base.lynx_gear = lambda geo, lod: None  # wheels of its own, in the hull's part
@@ -138,6 +138,20 @@ def pose(objs, *_, yaw=0.0, lift=0.0, **__):
 
 
 base.build, base.pose = build, pose
+_unseen = base.unseen
+
+
+def unseen(geo, lod):
+    """As the Viper's, but the launcher keeps its texels: its paint is dark by itself, which there counts as deep in the shade, and its lid,
+    stencil and bolts were lost."""
+    _unseen(geo, lod)
+    for i in list(geo.mask_skip):
+        a, b, c = (geo.v[k] for k in geo.f[i])
+        if int(round(geo.part[geo.f[i][0]])) == 2 and (b - a).cross(c - a).length > 0.06 and paint_mask._face_normal(geo, i).z > -0.45:
+            geo.mask_skip.discard(i)
+
+
+base.unseen = unseen
 _bake = base.bake
 base.bake = lambda lods, path, size: _bake(lods, path, size, kind=KIND)  # its default is the Viper's
 
@@ -147,6 +161,15 @@ base.bake = lambda lods, path, size: _bake(lods, path, size, kind=KIND)  # its d
 # ---------------------------------------------------------------------------
 
 BLACK_G = paint_mask.HAZARD_G  # an opening: nearly black
+LINE_G, SLAT_G, BOLT_G, EDGE_G = 34, 27, 31, 190  # as tracked_units.py: the kit's own values hardly show on this small, dark unit
+
+
+def _tread(x, y, texel):
+    """Tread plate, as atgm.py, but strong enough to see on the deck."""
+    if texel > 0.034:
+        return 150 if (math.floor(x / 0.3) + math.floor(y / 0.3)) % 2 else 100
+    a, c = (x + y) / 0.11, (x - y) / 0.11
+    return EDGE_G if abs(a - round(a)) < 0.2 and abs(c - math.floor(c) - 0.5) < 0.32 else 88
 
 
 def _bars(u, first, pitch, n, w):
@@ -159,46 +182,55 @@ def _hull_marks(x, y, z, n, w, b, texel):
     top, ay = n.z > 0.7, abs(y)
     if abs(n.y) > 0.85 and n.z < 0.1 and -0.6 < x < 0.64 and z < 1.07:  # the flanks between the wheels: a locker and the door, with its handle
         if 0.1 < x < 0.25 and abs(z - 0.86) < 0.022:
-            return base.SLAT_G
+            return SLAT_G
         if base._rect(x, z, -0.5, -0.05, 0.57, 1.0, w) or base._rect(x, z, 0.0, 0.54, 0.57, 1.0, w):
-            return base.LINE_G
+            return LINE_G
         if base._row(x, z, -0.44, -0.11, 4, 0.94, b) or base._row(x, z, -0.44, -0.11, 4, 0.63, b) or base._row(z, x, 0.63, 0.94, 3, 0.48, b):
-            return base.BOLT_G
+            return BOLT_G
     elif top and 1.06 < x < 1.38 and ay < 0.47 and z > 1.02:  # the bonnet's louvres: black, with painted bars
         if 0.1 < ay < 0.43 - 0.34 * (x - 1.09) and 1.09 < x < 1.36:
             return base.NONE_G if _bars(x, 1.155, 0.07, 3, 0.036) else BLACK_G
     elif top and 1.0 < x < 1.52 and ay < 0.5:
         if abs(x - 1.5) < w / 2:
-            return base.LINE_G
+            return LINE_G
     elif n.x < -0.9 and x < -1.8:  # the tail: the engine's grille
         if ay < 0.5 and 0.775 < z < 0.985:
             return base.NONE_G if _bars(z, 0.82, 0.06, 3, 0.03) else BLACK_G
         if base._row(ay, z, 0.56, 0.72, 2, 0.95, b):
-            return base.BOLT_G
+            return BOLT_G
     elif x > 1.8 and 0.625 < z < 0.745 and n.x < 0.95 and n.z < 0.6 and ay > 0.12:  # deep round the lamps
         return BLACK_G
     elif top and x < 0.12 and z > 1.0:  # the deck round the launcher
         if ay > 0.98 and x < -0.5:  # the rear mudguards: tread plate
-            return base._tread(x, y, texel)
+            return _tread(x, y, texel)
         if -0.4 < x < 0.06 and ay < 0.62:  # the engine's lid, with its louvres
             if 0.12 < ay < 0.5 and -0.3 < x < -0.02:
-                return base.SLAT_G if math.floor((x + 0.3) / 0.045) % 2 == 0 else base.NONE_G
+                return SLAT_G if math.floor((x + 0.3) / 0.045) % 2 == 0 else base.NONE_G
             if base._rect(x, ay, -0.385, 0.045, -1.0, 0.59, w):
-                return base.LINE_G
+                return LINE_G
         elif abs(math.hypot(x - YAW_X, y) - 0.61) < 0.02:
-            return base.LINE_G
+            return LINE_G
         elif base._row(x, ay, -1.7, -0.45, 8, 0.86, b):
-            return base.BOLT_G
+            return BOLT_G
         elif 0.68 < ay < 0.82 and x > -0.9 and x < 0.04:
-            return base._tread(x, y, texel)
+            return _tread(x, y, texel)
         elif abs(x + 1.68) < w / 2:
-            return base.LINE_G
+            return LINE_G
+        elif -0.88 < x < 0.04 and (abs(ay - 0.655) < w / 2 or abs(ay - 0.845) < w / 2):  # the walkway's edges, lit on the outer side
+            return LINE_G
+        elif -0.88 < x < 0.04 and abs(ay - 0.845 - w) < w / 2:
+            return EDGE_G
+        elif -1.62 < x < -1.05 and ay < 0.98:  # a locker's lid either side of the launcher
+            if base._rect(x, ay, -1.6, -1.1, 0.68, 0.94, w):
+                return LINE_G
+            if abs(ay - 0.81) < 0.05 and abs(x + 1.35) < 0.025:
+                return SLAT_G
     elif top and 0.2 <= x < 0.57 and z > 1.5:  # the roof: bolts round the hatch
         if base._row(y, x, -0.7, 0.7, 9, 0.235, b) and ay > 0.32:
-            return base.BOLT_G
+            return BOLT_G
     elif top and x > 0.6 and ay > 0.55 and z < 1.2:  # the front mudguards: a seam where they meet the bonnet
         if abs(ay - 0.6) < w / 2 and x < 1.45:
-            return base.LINE_G
+            return LINE_G
     return base.NONE_G
 
 
@@ -206,25 +238,25 @@ def _box_marks(x, y, z, n, w, b, texel):
     top, side = n.z > 0.7, abs(n.y) > 0.9
     if n.x < -0.9 and x < -1.9:  # the back: six openings with a rim
         d = min(math.hypot(y - hy, z - hz) for hy, hz in HOLES)
-        return BLACK_G if d < 0.112 else base.EDGE_G if d < 0.138 else base.NONE_G
+        return BLACK_G if d < 0.112 else EDGE_G if d < 0.138 else base.NONE_G
     if n.x > 0.9 and x > -0.1:  # the front plate: bolts at its corners and between the openings
         if base._row(y, abs(z - TILT[1]), -0.5, 0.5, 2, 0.32, b) or math.hypot(abs(y) - 0.155, z - TILT[1]) < b:
-            return base.BOLT_G
+            return BOLT_G
         return base.NONE_G
     if -1.79 < x < -1.28 and (top or side):  # the box behind the rib: a lid's seam, bolts, a stencil
         if top:
             if base._row(x, abs(y), -1.74, -1.33, 4, 0.4, b):
-                return base.BOLT_G
+                return BOLT_G
             if base._stencil(-y, x, -0.26, -1.6, 0.1, (3, 2)):
                 return base.PALE_G
             if base._rect(x, y, -1.72, -1.35, -0.33, 0.33, w):
-                return base.LINE_G
+                return LINE_G
         elif base._row(x, z, -1.74, -1.33, 4, 2.0, b):
-            return base.BOLT_G
+            return BOLT_G
     elif -1.18 < x < -0.55 and top and base._row(x, abs(y), -1.13, -0.6, 5, 0.41, b):
-        return base.BOLT_G
+        return BOLT_G
     elif -1.18 < x < -0.55 and side and base._row(x, z, -1.13, -0.6, 5, 2.02, b):
-        return base.BOLT_G
+        return BOLT_G
     return base.NONE_G
 
 
@@ -295,7 +327,7 @@ base.save_blend = save_blend
 def seeds():
     """Print the camouflage seeds whose shares (area-weighted on the painted faces) come nearest 45 / 33 / 22 % on all match levels, first those with
     the base tone under both number plates (a plate is plain base paint, so it shows as a rectangle on another tone) and little of the third, darkest
-    tone on the cab and the snout, which made them one black lump in the shade."""
+    tone on the cab and the snout, which made them one black lump in the shade. `--seeds FIRST LAST` searches that range."""
     half = tanks.DIGIT_ASPECT * NUMBER[2]
     under = [Vector((NUMBER[0] + u * half, s * 0.49, NUMBER[1] + v * NUMBER[2] / 2)) for s in (1, -1) for u in (-1, 0, 1) for v in (-1, 0, 1)]
     spots = []
@@ -312,8 +344,10 @@ def seeds():
                     pts = [(a + b + c) / 3] if area < 0.02 else [a * u + b * v + c * (1 - u - v) for u, v in ((0.6, 0.2), (0.2, 0.6), (0.2, 0.2), (0.33, 0.33))]
                     level += [(q, area / len(pts)) for q in pts]
         spots.append(level)
+    first, last = (int(v) for v in (kit.ARGS[kit.ARGS.index("--seeds") + 1:] + ["1", "641"])[:2])
+    near = [Vector(d) * 0.05 for d in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
     rows = []
-    for seed in range(1, 641):
+    for seed in range(first, last):
         paint_mask.CAMO[KIND]["seed"] = seed
         worst, shares, dark = 0.0, [], 0.0
         for level in spots:
@@ -325,9 +359,18 @@ def seeds():
             s = [v / sum(t) for v in t]
             shares.append(" / ".join("%2.0f" % (100 * v) for v in s))
             worst = max(worst, *(abs(v - want) for v, want in zip(s, (0.45, 0.33, 0.22))))
-        rows.append((sum(paint_mask.camo_zone(q, KIND) != 0 for q in under), worst, dark, seed, shares))
-    for off, worst, dark, seed, shares in sorted(rows, key=lambda q: 0.05 * q[0] + q[1] + 0.5 * q[2])[:10]:
-        print("SEED %3d  plate corners off %2d  worst %.3f  third tone on the nose %.2f  %s" % (seed, off, worst, dark, "   ".join(shares)))
+        off = sum(paint_mask.camo_zone(q, KIND) != 0 for q in under)
+        if off > 1 or worst > 0.16 or dark > 0.25:
+            continue
+        touch = total = 0.0  # where the base tone meets the third: the blend between them reads as the second, a light jagged line
+        for q, area in spots[0]:
+            z = paint_mask.camo_zone(q, KIND)
+            total += area
+            if any({z, paint_mask.camo_zone(q + d, KIND)} == {0, 2} for d in near):
+                touch += area
+        rows.append((off, worst, dark, touch / total, seed, shares))
+    for off, worst, dark, touch, seed, shares in sorted(rows, key=lambda q: 0.05 * q[0] + 0.5 * q[1] + 0.3 * q[2] + 8 * q[3])[:8]:
+        print("SEED %3d  plate corners off %2d  worst %.3f  third tone on the nose %.2f  base against third %.4f  %s" % (seed, off, worst, dark, touch, "   ".join(shares)))
 
 
 if __name__ == "__main__":
