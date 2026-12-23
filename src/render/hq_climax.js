@@ -29,14 +29,14 @@ export function firesOf(s) {
 }
 
 /**
- * The beats of HQ `s` ({x, z, heading}) due after `from` seconds up to and with `to`, each at its place in the world: {t, x, z, up, size, turn, flip, big, fire, hq: {x, z}, fires: firesOf(s) on the big one}.
+ * The beats of HQ `s` ({x, z, heading}) due after `from` seconds up to and with `to`, each at its place in the world: {t, x, z, up, size, turn, flip, big, fire, hq: {x, z, side}, fires: firesOf(s) on the big one}.
  * `built` (0..1): an HQ that was still rising goes with less, and no higher than it stood.
  */
 export function beatsDue(s, from, to, built = 1, out = []) {
   const c = Math.cos(s.heading), n = Math.sin(s.heading), k = Math.min(1, Math.max(0, built));
   for (const b of BEATS) {
     if (b.t <= from || b.t > to) continue;
-    out.push({ t: b.t, x: s.x + b.u * c - b.v * n, z: s.z + b.u * n + b.v * c, up: b.up * k, size: b.size * (0.5 + 0.5 * k), turn: b.turn, flip: b.flip, big: b.big, fire: b.fire, hq: { x: s.x, z: s.z }, fires: b.big ? firesOf(s) : null });
+    out.push({ t: b.t, x: s.x + b.u * c - b.v * n, z: s.z + b.u * n + b.v * c, up: b.up * k, size: b.size * (0.5 + 0.5 * k), turn: b.turn, flip: b.flip, big: b.big, fire: b.fire, hq: { x: s.x, z: s.z, side: s.side }, fires: b.big ? firesOf(s) : null });
   }
   return out;
 }
@@ -45,19 +45,32 @@ export function beatsDue(s, from, to, built = 1, out = []) {
 
 // The view glides to the HQ, no closer and no wider than `min` and `max` metres across: the fire stands 30 m high and has to fit under the top of a phone's screen,
 // which shows less than half its width in height. For the same reason it looks `ahead` metres past the HQ, which then stands in the lower half.
-export const GLIDE = Object.freeze({ min: 84, max: 105, seconds: 1.3, least: 0.6, ahead: 9 });
+// The halls go up after the HQ, and one that stands on the player's side of it (#400: up to 24 m) is low on the screen or below it. So the further one stands to
+// that side, from `near` to `far` metres, the wider the view and the less far past the HQ it looks (glideReach): with one at `far` it is `max` wide and looks at the HQ
+// itself, where the fire just fits as high as before. Halls beside the HQ or behind it change nothing.
+export const GLIDE = Object.freeze({ min: 84, max: 105, seconds: 1.3, least: 0.6, ahead: 9, near: 8, far: 21 });
 /** Seconds a glide takes that starts `t` seconds after the HQ began to go up (a finger was on the screen until then): there by the big blast, but never in less than `least`. */
 export const glideSeconds = (t) => Math.max(GLIDE.least, Math.min(GLIDE.seconds, BIG_AT - t));
-export const glideWidth = (width) => Math.min(GLIDE.max, Math.max(GLIDE.min, width));
-/** The point the view glides to for an HQ at `hq`, looking along `axes` (view_yaw.js viewAxes): {x, z}. The HQ then stands `right` metres to the right of the middle. */
-export const glidePoint = (hq, axes, right = 0) => ({ x: hq.x + axes.fx * GLIDE.ahead - axes.rx * right, z: hq.z + axes.fz * GLIDE.ahead - axes.rz * right });
+/** How far the view of HQ `hq` along `axes` (view_yaw.js viewAxes) goes, from 0 (the HQ alone) to 1 (the widest), for its `halls` [{x, z}] that go up after it. */
+export function glideReach(hq, halls, axes) {
+  let d = 0;
+  for (const h of halls) d = Math.max(d, (hq.x - h.x) * axes.fx + (hq.z - h.z) * axes.fz); // metres to the player's side
+  return Math.min(1, Math.max(0, (d - GLIDE.near) / (GLIDE.far - GLIDE.near)));
+}
+export const glideWidth = (width, reach = 0) => Math.min(GLIDE.max, Math.max(GLIDE.min + reach * (GLIDE.max - GLIDE.min), width));
+/** The point the view glides to for an HQ at `hq`, looking along `axes`: {x, z}. The HQ then stands `right` metres to the right of the middle. */
+export function glidePoint(hq, axes, right = 0, reach = 0) {
+  const ahead = GLIDE.ahead * (1 - reach);
+  return { x: hq.x + axes.fx * ahead - axes.rx * right, z: hq.z + axes.fz * ahead - axes.rz * right };
+}
+const SIDE_LEAST = 0.3; // J09's card leaves a third free on the smallest phone (667 px), half on a common one
 /**
  * When a card comes that lies from `from` to `to` over the screen (shares of its width), the burning ruin moves to the middle of the wider part beside it: how far
- * to the right of the middle of the screen, as a share of the width (to the left: below 0). 0 when the card leaves no side of a third free.
+ * to the right of the middle of the screen, as a share of the width (to the left: below 0). 0 when the card leaves no side of `SIDE_LEAST` free.
  */
 export function besideCard(from, to) {
   const left = from, right = 1 - to;
-  if (!(Math.max(left, right) >= 1 / 3)) return 0;
+  if (!(Math.max(left, right) >= SIDE_LEAST)) return 0;
   return right >= left ? (1 + to) / 2 - 0.5 : from / 2 - 0.5;
 }
 

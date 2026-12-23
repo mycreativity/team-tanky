@@ -74,7 +74,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Your base',
-    text: `You start with your HQ and ${formatPrice(RULES.startMoney)}. Tap your HQ to place buildings: pick one, tap the ground, and you pay as it goes up there. A building that falls leaves a ruin for good: nobody builds there again. Keep a Plant ${RULES.build.enemyStart} m from the enemy start.`,
+    text: `You start with your HQ and ${formatPrice(RULES.startMoney)}. Tap your HQ to place buildings: pick one, drag it or tap a spot, and tap Build. You pay as it goes up. A building that falls leaves a ruin for good: nobody builds there again. Keep a Plant ${RULES.build.enemyStart} m from the enemy start.`,
     art: svg(`${BASE_ART(30, 40, 'htp-you')}${TAP(30, 44)}<path class="htp-route" d="M50 40H72"/>${BASE_ART(92, 40, 'htp-you')}`),
   },
   {
@@ -84,7 +84,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Who makes what',
-    text: `Buy the wheeled extension from the HQ menu for wheeled units: Hare, Jackal, Beetle and the Scorpion; the tracked extension for tracked ones: Lynx, Viper, Bison, Heron and Rhino. Turrets and Plants are placed near the HQ from the same menu. Tap an extension to buy units.`,
+    text: `Build the wheeled extension from the HQ menu for wheeled units: Hare, Jackal, Beetle and the Scorpion; the tracked extension for tracked ones: Lynx, Viper, Bison, Heron and Rhino. The extensions stand within ${RULES.build.hallRadius} m of your HQ, turrets and Plants within ${RULES.build.hqRadius} m. Tap an extension to buy units.`,
     art: svg(`${BASE_ART(24, 40, 'htp-you')}${BASE_ART(60, 40, 'htp-you')}${BASE_ART(96, 40, 'htp-you')}`),
   },
   {

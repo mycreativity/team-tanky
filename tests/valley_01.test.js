@@ -15,7 +15,7 @@ import { baseOf, createMatch, orderMove, spawnSpot, stepMatch } from '../src/sim
 import { findNavPath } from '../src/sim/navpath.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { RULES } from '../src/sim/rules.js';
-import { DOOR_OUT, STRUCTURES, frontDir, hqOf } from '../src/sim/structures.js';
+import { DOOR_OUT, frontDir, hqOf } from '../src/sim/structures.js';
 import { doorPlane } from '../src/sim/doors.js';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
 import { spotsOf } from './helpers/spots.js';
@@ -282,11 +282,10 @@ test('valley_01: all along the foot of the slopes a unit that leaves a building 
 
 test('valley_01: as many spots to build on for both sides, within 7 %', () => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-  for (const kind of ['extWheeled', 'gunTurret']) { // #295: canPlace answers for an extension's footprint anywhere (the game puts it on the HQ)
+  for (const [kind, least] of [['extWheeled', 25], ['gunTurret', 50]]) { // both stand by the HQ (#295, #400): an extension within 24 m of it, a turret within 40 m
     const n = [0, 1].map((s) => spotsOf(m, s, kind).length);
     console.log(`# ${kind}: west ${n[0]}, east ${n[1]} (${(100 * off(...n)).toFixed(1)} %)`);
-    assert.ok(Math.min(...n) > (STRUCTURES[kind].nearHq ? 50 : 150) && // #295: turrets keep to the ring behind the HQ
-       off(...n) <= SPOTS, `${kind}: ${n}`);
+    assert.ok(Math.min(...n) > least && off(...n) <= SPOTS, `${kind}: ${n}`);
   }
 });
 

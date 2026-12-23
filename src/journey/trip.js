@@ -11,6 +11,9 @@
 //         'battle'                 store.battle is 'running'. A connection that stays away LOST_MS, or the button of J08j (away()),
 //                                  goes to the hangar; the battle runs on and J03f takes it up again. Lost while J07 shows: J08j too
 //                                  (ui.lost), with the same rules: back by itself, or the hangar after LIMIT_MS or its button (away()).
+//   A rematch (#354) is a `found` with `rematch`, often while J09 is still over the battle that was (the card closes itself): from 'over' or
+//   the hangar straight into J07b.
+//
 //         'over'                   the result: the battle's own end stays until J09's picture covers it (ui/battle_end.js endTimes), then the hangar; J09's Continue
 //                                  (#281) goes at once (done()).
 //                                  ui.home() leaves the result and the rewards on screen: only the battle goes from under them.
@@ -62,7 +65,7 @@ export function createTrip({
   const offs = [];
 
   const clear = (t) => { if (t !== null) cancel(t); return null; };
-  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level, looks: m.looks, entered: true, ...(vs === 'computer' ? { vs, ...(askedDifficulty && { difficulty: askedDifficulty }) } : {}) }); // entered (#332): this page took the battle through the trip, so analytics counts it
+  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level, looks: m.looks, entered: true, ...(m.score && { score: m.score }), ...(m.rematch && { rematch: m.rematch }), ...(vs === 'computer' ? { vs, ...(askedDifficulty && { difficulty: askedDifficulty }) } : {}) }); // entered (#332): this page took the battle through the trip, so analytics counts it
 
   // --- searching ---
 
@@ -276,6 +279,17 @@ export function createTrip({
     lastFound = m;
     if (stopping) { if (phase === 'hangar') store.set({ battle: null }); return; } // ours is being undone
     if (b?.id === m.battle) return; // ours is being undone; or the same battle again (a break, a new connection): the same J07
+    if (m.rematch) {
+      if (phase === 'over' || phase === 'battle') { // the battle that was goes from under J07b
+        overTimer = clear(overTimer);
+        lostTimer = clear(lostTimer);
+        phase = 'hangar';
+        b = null;
+        host.park();
+      }
+      vs = m.rematch.computer ? 'computer' : 'any'; // the computer by choice stays that on J07b
+      askedDifficulty = AI_DIFFICULTIES.includes(m.rematch.difficulty) ? m.rematch.difficulty : undefined;
+    }
     if (phase === 'hangar' || phase === 'searching') follow(m, phase === 'searching' && vs !== 'computer'); // the computer by choice: J07 at once
   }));
   offs.push(link.on('search', (m) => {
