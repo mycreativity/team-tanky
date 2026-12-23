@@ -78,24 +78,23 @@ function rig(code = 'J03b') {
 for (const [name, module, code] of [['hangar', hangar], ['settings', settings], ['how to play', howto], ['the unit page', unit, 'J04g']]) {
   test(`${name}: opened and closed 20 times leaves no listener, subscription or timer behind`, () => {
     const r = rig(code);
-    let cycle = (walk = 0) => {
+    const cycle = () => {
       const screen = module.create(r.ctx);
       doc.body.append(screen.el);
       screen.mount?.(r.ctx.params);
-      for (let i = 0; i < walk; i++) { find(screen.el, 'un-step-next')?.children.find((x) => x.tag === 'button').click(); find(screen.el, 'un-step-prev')?.children.find((x) => x.tag === 'button').click(); }
+      if (module === unit) for (let i = 0; i < 30; i++) find(screen.el, 'un-handle').click(); // the panel out and in
       screen.refresh?.(r.store.get());
       screen.refresh?.(r.store.get());
       screen.unmount?.();
       screen.el.remove();
     };
-    if (module === unit) { const c = cycle; cycle = () => { c(30); }; } // the unit page: walk 30 units each way while it is open
     cycle(); // once made: what is made once for the page (the card, its Escape key) is there
     const before = { doc: count(doc), win: count(win), subs: r.subs(), timers };
     for (let i = 0; i < 20; i++) cycle();
     assert.deepEqual({ doc: count(doc), win: count(win), subs: r.subs(), timers }, before);
     assert.equal(r.subs(), 0, 'every store.on has its off');
     assert.equal(r.offs.called, r.offs.made, 'every off() the stage gave was called');
-    if (module === unit) assert.ok(r.offs.made >= 21 * 3 && r.calls.filter((k) => k === 'show').length > 21 * 60, 'the walk went through the lift');
+    if (module === unit) assert.ok(r.offs.made >= 21 * 3 && r.calls.filter((k) => k === 'frame').length >= 21 * 30, 'the panel slid');
   });
 }
 
@@ -127,24 +126,38 @@ test('the search shuts the roller door, opens it when the opponent is there and 
   }
 });
 
-test('the unit page: the full screen takes every button away, a tap or Back brings them again (#408)', () => {
-  const r = rig('J04e');
+test('the unit page: Back and the handle are its only buttons; the panel slides out by a tap or a swipe, and Back leaves from both (#427)', () => {
+  const r = rig('J04g');
   const frames = [];
   const { stage } = r.ctx;
+  let left = 0;
+  r.ctx.router.back = () => { left++; };
   r.ctx.stage = new Proxy(stage, { get: (t, k) => (k === 'frame' ? (name) => frames.push(name) : t[k]) });
   const screen = unit.create(r.ctx);
   doc.body.append(screen.el);
   screen.mount(r.ctx.params);
-  const buttons = find(screen.el, 'un-back').children.filter((x) => x.tag === 'button');
-  assert.deepEqual(buttons.map((b) => b['aria-label'] ?? b.getAttribute?.('aria-label')), ['Back', 'Full screen', 'Roller door']);
-  assert.equal(screen.back(), false, 'Back is the page\'s own way out');
-  buttons[1].click();
-  assert.ok(screen.el.classList.contains('is-full'));
-  assert.equal(screen.frame(), 'full');
-  assert.equal(screen.back(), true, 'Back ends the full screen first');
-  assert.ok(!screen.el.classList.contains('is-full'));
-  assert.equal(screen.back(), false);
-  assert.deepEqual(frames, ['full', 'unit']);
+  const all = []; const walk = (x) => { if (x.tag === 'button') all.push(x); for (const c of x.children ?? []) if (c?.children) walk(c); };
+  walk(screen.el);
+  const tabs = find(screen.el, 'un-tabs').children;
+  assert.equal(all.filter((b) => !tabs.includes(b)).length, 2, 'Back and the handle');
+  const handle = find(screen.el, 'un-handle'), box = find(screen.el, 'un-panel');
+  const back = find(screen.el, 'un-back').children.find((x) => x.tag === 'button');
+  const isOut = () => screen.el.classList.contains('is-out');
+  assert.deepEqual([isOut(), screen.frame(), frames.length], [false, 'unit', 0]);
+  handle.click();
+  assert.deepEqual([isOut(), screen.frame(), box.inert], [true, 'full', true]);
+  back.click();
+  assert.equal(left, 1, 'Back leaves the page, also with the panel out');
+  handle.click();
+  assert.deepEqual([isOut(), box.inert], [false, false]);
+  const swipe = (el, dx, dy = 0) => { const at = (t, x, y) => { for (const fn of el.listeners.get(t) ?? []) fn({ pointerId: 1, clientX: x, clientY: y, preventDefault() {}, stopPropagation() {} }); }; at('pointerdown', 500, 200); at('pointermove', 500 + dx, 200 + dy); at('pointerup', 500 + dx, 200 + dy); };
+  swipe(box, 10); swipe(box, 40, 60); swipe(box, -60);
+  assert.equal(isOut(), false, 'too short, too steep, the wrong way');
+  swipe(box, 60);
+  assert.equal(isOut(), true);
+  swipe(handle, -60);
+  assert.equal(isOut(), false);
+  assert.deepEqual(frames, ['full', 'unit', 'full', 'unit']);
   screen.unmount();
   screen.el.remove();
 });

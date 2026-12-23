@@ -181,16 +181,14 @@ export const STATES = {
   J04e: unitCode('heavy'),
   J04f: unitCode('heavy', BOUGHT, { tab: 'field' }),
   J04g: unitCode('mortar', BOUGHT, { tab: 'field', looked: true }, { stage: { show: 'mortar', view: { az: 135, el: 18 } } }), // looked round: seen from behind, the hint gone (#408)
-  J04o: unitCode('heavy', {}, { full: true }), // the full screen (#408): no button, the camera strolls
-  'J04o-rear': unitCode('heavy', {}, { full: true }, { stage: { show: 'heavy', view: { az: 150, el: 16 } } }),
-  'J04g-last': unitCode('mortar', { ...BOUGHT, loadout: row(['mortar']) }), // the last unit: Remove is grey
+  J04o: unitCode('heavy', {}, { out: true }), // the panel slid out (#427): the camera strolls
+  'J04o-rear': unitCode('heavy', {}, { out: true }, { stage: { show: 'heavy', view: { az: 150, el: 16 } } }),
   J04h: unitCode('mortar', BOUGHT, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
   J04i: unitCode('artillery', { parts: 0 }),
   J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },
   J04k: unitCode('heavy', {}, {}, { over: { route: 'unit_buy', params: { kind: 'heavy', units: DESIGN_UNITS } } }),
   J04l: unitCode('heavy', { parts: 640 }),
   'J04e-offline': unitCode('heavy', {}, {}, { conn: 'offline' }),
-  'J04f-full': unitCode('heavy', { ...BOUGHT, loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'breaker'], units: [...STARTERS, 'heavy', 'artillery', 'breaker'] }), // Put in loadout with a full rack: J04m
   S3: unitCode('mortar', BOUGHT, { tab: 'field' }, { stage: { show: 'mortar' } }), // with &insets=0,59,21,59
   J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
   J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'lynx' }, state: atRank5(SAME_ROW) }),

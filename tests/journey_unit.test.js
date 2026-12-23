@@ -6,7 +6,6 @@ import { RULES } from '../src/sim/rules.js';
 import { ADVICE, TYPED, PARTS, adviceOf, pathsOf, valueAt } from '../src/journey/data/advice.js';
 import { view, tap, numbersOf, buildingLine, question, afterBuy, shortLine, SAY } from '../src/journey/screens/unit/model.js';
 import { unitTable } from '../src/journey/screens/loadout/model.js';
-import { askPlace, takePlace } from '../src/journey/screens/loadout/ask.js';
 import { createStore } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
@@ -109,7 +108,7 @@ test('a changed number in RULES shows on the page without another change', () =>
   assert.equal(V(s, 'heavy').numbers[2].value, '55 m', 'and back');
 });
 
-test('the main button in every state', () => {
+test('the plate in every state', () => {
   const b = (state, kind) => V(state, kind).button;
   assert.deepEqual(b(st(), 'heavy'), { mode: 'buy', label: `Buy \u00b7 1${NB}000`, tone: 'yellow', off: false, busy: false });
   const short = V(st({ parts: 640 }), 'heavy');
@@ -119,25 +118,17 @@ test('the main button in every state', () => {
   assert.equal(short.short, '360 short: about 4 battles.', 'from the parts of the last five battles');
   assert.equal(shortLine(360, []), '360 short.', 'no battles yet: nothing about battles');
   assert.equal(shortLine(50, [90]), '50 short: about 1 battle.');
-  assert.equal(b(st({ units: [...STARTERS, 'heavy'] }), 'heavy').mode, 'add');
-  assert.equal(b(st(), 'mortar').mode, 'remove');
-  assert.deepEqual(b(st({ loadout: row('mortar') }), 'mortar'), { mode: 'last', label: 'Remove', note: 'Your last unit', tone: 'steel', off: true });
+  assert.equal(b(st({ units: [...STARTERS, 'heavy'] }), 'heavy'), null, 'owned: into the loadout goes in the loadout (#427)');
+  assert.equal(b(st(), 'mortar'), null, 'in the loadout: out of it goes there too');
   assert.deepEqual(b(st(), 'artillery'), { mode: 'locked', label: 'Opens at Commander', tone: 'steel', lock: true, rank: 5 });
   assert.equal(b(st({}, { conn: 'offline' }), 'heavy').off, true, 'without a connection the button is grey');
   assert.equal(b(st({}, { busy: 'buy:heavy' }), 'heavy').busy, true);
   assert.equal(V(st(), 'mortar').placed, true, 'In loadout beside the name');
 });
 
-test('previous and next walk through the overview in its order, round; the tab stays chosen', () => {
-  const table = unitTable(); // every unit of the design's row of nine is a kind now (#179, #180, #246)
-  const s = { ...st(), catalog: { ...CATALOG, prices: { howitzer: 600, heavy: 1000, airdefence: 600 }, ranks: [{ id: 1, units: STARTERS }, { id: 5, units: ['artillery', 'breaker'] }] } };
-  const v = view(s, { kind: 'heavy', tab: 'field' }, table);
-  assert.equal(`${v.index} of ${v.total}`, '7 of 9', 'the Mantis stands with the medium units (#379)');
-  assert.deepEqual([v.prev.name, v.next.name], ['Mantis', 'Rhino']);
-  const last = view(s, { kind: 'artillery' }, table);
-  assert.deepEqual([last.index, last.prev.name, last.next.name], [9, 'Rhino', 'Hare']);
-  assert.deepEqual(tap(s, { kind: 'heavy', tab: 'field' }, { step: -1 }, table).local, { kind: 'airdefence', tab: 'field' });
-  assert.deepEqual(tap(s, { kind: 'artillery', tab: 'numbers' }, { step: 1 }, table).local.kind, 'buggy');
+test('the page of a unit: its tab, its texts; an unknown unit does not throw', () => {
+  const table = unitTable();
+  const s = st();
   const heron = view(s, { kind: 'howitzer', tab: 'field' }, table);
   assert.equal(heron.draft, null, 'the Heron is a kind (#179)');
   assert.match(heron.field[0].text, /up to 95 m/);
@@ -146,14 +137,10 @@ test('previous and next walk through the overview in its order, round; the tab s
   assert.equal(view(st(), { kind: 'nothing' }).empty, true, 'an unknown unit does not throw');
 });
 
-test('what the main button does', () => {
+test('what the plate does', () => {
   assert.deepEqual(T(st(), 'heavy', { button: 'main' }), { ask: 'unit_buy' });
   assert.deepEqual(T(st({ parts: 640 }), 'heavy', { button: 'main' }), { click: 'dull' }, 'too few parts: a dull click and nothing else');
-  assert.deepEqual(T(st({ loadout: row('mortar') }), 'mortar', { button: 'main' }), { click: 'dull', say: 'last' });
-  assert.deepEqual(T(st(), 'mortar', { button: 'main' }).loadout, row('buggy', null, 'lynx', 'light'));
-  assert.deepEqual(T(st({ units: [...STARTERS, 'heavy'] }), 'heavy', { button: 'main' }), { pending: 'heavy' }, 'with room too: the player chooses the place (#380)');
-  const full = st({ units: [...STARTERS, 'heavy', 'artillery', 'x'], loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'x'] });
-  assert.deepEqual(T(full, 'heavy', { button: 'main' }), { pending: 'heavy' }, 'full: the same (J04m)');
+  assert.equal(T(st(), 'mortar', { button: 'main' }), null, 'nothing to do for a unit the player has (#427)');
   assert.equal(T(st(), 'artillery', { button: 'main' }), null, 'locked: a plate, not a button');
   assert.deepEqual(T(st({}, { conn: 'offline' }), 'heavy', { button: 'main' }), { click: 'dull', say: 'offline' });
   assert.deepEqual(T(st(), 'heavy', { buy: 'yes' }), { buy: 'heavy' });
@@ -168,12 +155,6 @@ test('the question before buying says what is left (J04k)', () => {
   assert.equal(question(st({ parts: 640 }), 'heavy'), null);
 });
 
-test('the loadout is asked for a place once', () => {
-  askPlace('heavy');
-  assert.equal(takePlace(), 'heavy');
-  assert.equal(takePlace(), null);
-});
-
 test('buying twice quickly buys once; a refused purchase leaves the parts as they were', async () => {
   let release;
   const link = createFakeLink({ 'unit.buy': () => new Promise((r) => { release = () => r({ ok: true, player: player({ rev: 2, parts: 200, units: [...STARTERS, 'heavy'] }) }); }) });
@@ -186,7 +167,7 @@ test('buying twice quickly buys once; a refused purchase leaves the parts as the
   assert.equal((await first).ok, true);
   assert.equal(link.asked.filter((a) => a.do === 'unit.buy').length, 1);
   assert.equal(store.get().player.parts, 200);
-  assert.equal(V(store.get(), 'heavy').button.mode, 'add', 'bought: Put in loadout (J04f)');
+  assert.equal(V(store.get(), 'heavy').button, null, 'bought: the plate goes (J04f)');
 
   const refused = createFakeLink({ 'unit.buy': () => ({ ok: false, error: 'parts', missing: 360, price: 1000 }) });
   const s2 = createStore({ initial: st() });
@@ -231,7 +212,7 @@ test('no answer, or a connection that dropped during the purchase, never says no
   assert.equal(afterBuy(answer).resync, true);
   await actions.refreshPlayer();
   assert.equal(store.get().player.parts, 200);
-  assert.equal(V(store.get(), 'heavy').button.mode, 'add');
+  assert.equal(V(store.get(), 'heavy').button, null);
   assert.deepEqual(link.asked.map((a) => a.do), ['unit.buy', 'player.get']);
 });
 

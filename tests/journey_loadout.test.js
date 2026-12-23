@@ -302,7 +302,7 @@ test('#295: an owned Rhino is an ordinary unit: no coming soon, it can be put in
   assert.equal(tile.status, 'own');
   assert.equal(tile.soon, undefined);
   const page = unitPage.view(s, { kind: 'breaker' }, TABLE);
-  assert.notEqual(page.button.mode, 'locked');
+  assert.equal(page.button, null, 'owned: no plate (#427)');
   assert.doesNotMatch(page.building, /Coming soon/);
 });
 

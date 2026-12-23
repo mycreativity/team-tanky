@@ -1,8 +1,8 @@
-// The unit page (J04e to J04l, S3; #277), without DOM: a unit on the turntable with its numbers, its field advice and one main button.
-// view(state, local, table) says what is drawn; tap(state, local, what, table) says what a tap does. The screen draws and calls.
+// The unit page (J04e to J04l, S3; #277, #427), without DOM: a unit on the lift with its numbers, its field advice and, when the player does
+// not have it, one plate. view(state, local, table) says what is drawn; tap(state, local, what, table) says what a tap does. The screen
+// draws and calls.
 //
-//   local   {kind, tab: 'numbers' | 'field'}: the unit shown (previous and next change it, through the lift) and the tab, which stays
-//           chosen while walking to the next unit
+//   local   {kind, tab: 'numbers' | 'field'}: the unit shown and the tab
 //   table   the loadout's unit table (screens/loadout/model.js unitTable): the kinds of src/sim/kinds.js, or made-up ones in debug states
 //
 // The numbers are worked out from RULES each time a view is made, so a changed rule shows without another change: five values as bars
@@ -28,7 +28,7 @@ const KMH = 3.6;
 const VOLLEY_S = 10; // a reload this long: the damage is told per volley ("120 / 20 s"), a per-second figure would mean nothing
 export const SAY = Object.freeze({
   offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.',
-  last: 'One unit always stays in the loadout.', parts: 'Not enough parts yet.', locked: (rank) => `This unit opens at ${rankInfo(rank).name}.`,
+  parts: 'Not enough parts yet.', locked: (rank) => `This unit opens at ${rankInfo(rank).name}.`,
   failed: 'The purchase did not go through. Nothing was paid.', unsure: 'Not sure it went through. Check your parts.',
 });
 
@@ -73,21 +73,13 @@ export function buildingLine(unit, { rules = RULES, kinds = KINDS } = {}) {
   return [where, Number.isFinite(cost) ? kilo(cost) : null, Number.isFinite(time) ? `${figure(time)} s` : null].filter(Boolean).join(' \u00b7 ');
 }
 
-/** The units the page walks through: those the overview shows, in its order. */
-function walkOf(state, table) {
-  const { player } = state;
-  const cat = catalogOf(state.catalog), row = rowOf(player);
-  return table.map((u) => ({ unit: u, tile: tileOf(u, player, cat, row) })).filter((x) => x.tile);
-}
-
-/** The one main button: {mode, label, tone, off, busy, lock, note}. `off`: grey, a tap says why or clicks. */
-function buttonOf(state, tile, count) {
+/** The one plate: {mode, label, tone, off, busy, lock}, null for a unit the player has. `off`: grey, a tap says why or clicks. */
+function buttonOf(state, tile) {
+  if (tile.status === 'placed' || tile.status === 'own') return null; // into and out of the loadout is the loadout's (#427)
   const offline = state.conn !== 'online';
   const busy = state.busy === `buy:${tile.kind}`;
   if (tile.status === 'soon') return { mode: 'locked', label: tile.soon, tone: 'steel', lock: true, soon: true }; // the Rhino until #249: nothing to do
   if (tile.status === 'locked') return { mode: 'locked', label: `Opens at ${rankInfo(tile.rank).name}`, tone: 'steel', lock: true, rank: tile.rank };
-  if (tile.status === 'placed') return count <= 1 ? { mode: 'last', label: 'Remove', note: 'Your last unit', tone: 'steel', off: true } : { mode: 'remove', label: 'Remove', tone: 'steel', off: offline };
-  if (tile.status === 'own') return { mode: 'add', label: 'Put in loadout', tone: 'yellow', off: offline };
   const short = Math.max(0, tile.price - state.player.parts);
   const label = `Buy \u00b7 ${grouped(tile.price)}`;
   return short > 0 ? { mode: 'short', label, tone: 'steel', off: true, short } : { mode: 'buy', label, tone: 'yellow', off: offline || busy, busy };
@@ -123,57 +115,40 @@ export function shortOffer(state, table = unitTable()) {
 export function view(state, local, table = unitTable(), { rules = RULES, kinds = KINDS } = {}) {
   const { player } = state;
   if (!player) return { empty: true };
-  const walk = walkOf(state, table);
-  let i = walk.findIndex((x) => x.unit.kind === local.kind);
-  if (i < 0) { // a unit the overview does not show (it is neither given nor sold): shown alone, nothing to buy
-    const u = table.find((x) => x.kind === local.kind);
-    if (!u) return { empty: true };
-    walk.push({ unit: u, tile: { kind: u.kind, status: 'locked', rank: 10 } });
-    i = walk.length - 1;
-  }
-  const { unit, tile } = walk[i];
-  const row = rowOf(player), count = row.filter(Boolean).length;
+  const unit = table.find((x) => x.kind === local.kind);
+  if (!unit) return { empty: true };
+  const tile = tileOf(unit, player, catalogOf(state.catalog), rowOf(player)) ?? { kind: unit.kind, status: 'locked', rank: 10 }; // a unit that is neither given nor sold: nothing to buy
   const words = adviceOf(unit.kind, { rules, kinds }) ?? {};
-  const button = buttonOf(state, tile, count);
-  const near = (d) => walk[(i + d + walk.length) % walk.length].unit;
+  const button = buttonOf(state, tile);
   return {
-    empty: false, kind: unit.kind, index: i + 1, total: walk.length, walk: walk.map((x) => x.unit.kind), tab: local.tab === 'field' ? 'field' : 'numbers',
+    empty: false, kind: unit.kind, tab: local.tab === 'field' ? 'field' : 'numbers',
     name: unit.name, level: LEVEL_NAMES[unit.level] ?? '', bars: LEVEL_BARS[unit.level] ?? 0, role: unit.role, draft: words.draft ?? null,
     placed: tile.status === 'placed', status: tile.status,
     numbers: numbersOf(unit.kind, { rules, kinds }), plus: words.plus ?? null, minus: words.minus ?? null, building: buildingLine(unit, { rules, kinds }),
     field: FIELD.map((f) => ({ ...f, text: words[f.id] ?? null })).filter((f) => f.text),
-    button, short: button.mode === 'short' ? shortLine(button.short, player.lastParts) : null,
-    parts: player.parts, offline: state.conn !== 'online',
-    prev: { kind: near(-1).kind, name: near(-1).name }, next: { kind: near(1).kind, name: near(1).name },
+    button, short: button?.mode === 'short' ? shortLine(button.short, player.lastParts) : null,
+    offline: state.conn !== 'online',
   };
 }
 
 /**
- * What a tap does. `what`: {tab: id} | {step: -1 | 1} | {button: 'main'} | {buy: 'yes'} (the question's answer).
- * Returns null (nothing happens) or {local?, loadout?, ask?: route, buy?: kind, pending?: kind, say?, click?: 'dull'}:
- *   loadout   the new row of six, to save at once (actions.setLoadout)
- *   ask       open the question before buying (J04k)
- *   buy       buy it now (actions.buy; a second one while it runs sends nothing: the store's `busy`)
- *   pending   'Put in loadout': back to the loadout with the unit picked; a tap on a place puts it there (J04b, J04m)
+ * What a tap does. `what`: {tab: id} | {button: 'main'} | {buy: 'yes'} (the question's answer).
+ * Returns null (nothing happens) or {local?, ask?: route, buy?: kind, say?, click?: 'dull'}:
+ *   ask   open the question before buying (J04k)
+ *   buy   buy it now (actions.buy; a second one while it runs sends nothing: the store's `busy`)
  */
 export function tap(state, local, what, table = unitTable()) {
   const v = view(state, local, table);
   if (v.empty) return null;
   if (what.tab) return what.tab === v.tab || !TABS.some((t) => t.id === what.tab) ? null : { local: { ...local, tab: what.tab } };
-  if (what.step) return v.total > 1 ? { local: { ...local, kind: what.step < 0 ? v.prev.kind : v.next.kind } } : null;
   const b = v.button;
+  if (!b) return null;
   const server = state.conn === 'maintenance' ? 'maintenance' : 'offline';
   if (what.button === 'main') {
     if (b.mode === 'locked') return null; // a plate, not a button
     if (b.mode === 'short') return { click: 'dull' }; // the button does nothing but a dull click (J04l)
-    if (b.mode === 'last') return { click: 'dull', say: 'last' };
     if (b.busy) return null;
     if (v.offline) return { click: 'dull', say: server };
-    const row = rowOf(state.player);
-    if (b.mode === 'remove') return { loadout: row.map((k) => (k === v.kind ? null : k)) };
-    if (b.mode === 'add') {
-      return { pending: v.kind }; // the player chooses its place on the loadout, with room and without (#380)
-    }
     if (b.mode === 'buy') return { ask: 'unit_buy' };
     return null;
   }
@@ -188,7 +163,7 @@ export function tap(state, local, what, table = unitTable()) {
 /** What the question before buying says (J04k): {title, text, price, left}, null when the unit cannot be bought now. */
 export function question(state, kind, table = unitTable()) {
   const v = view(state, { kind }, table);
-  if (v.empty || v.button.mode !== 'buy') return null;
+  if (v.empty || v.button?.mode !== 'buy') return null;
   const price = catalogOf(state.catalog).price(kind) ?? 0;
   const left = state.player.parts - price;
   return { title: `Buy the ${v.name}?`, text: `${grouped(price)} parts. You keep ${grouped(left)}. The ${v.name} is yours for good; it is not in your loadout yet.`, price, left, label: `Buy \u00b7 ${grouped(price)}` };
