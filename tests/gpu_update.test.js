@@ -116,6 +116,9 @@ test('the soot on the tanks: likewise, also when more tanks need a larger textur
   assert.ok(map.value.image.height > before.image.height);
   assert.equal(marks(), 6, 'and what was on it is on the large one');
   play(6, () => { view.scorch(2, x, 1, z, 0, 1); return map.value; });
+  view.update([unit(1)], 1);
+  assert.ok(draw(map.value), 'the row of a unit that is gone goes up empty, for the next one');
+  assert.equal(marks(), 0);
   view.dispose();
 });
 
@@ -179,4 +182,8 @@ test('tracks, craters and soot in WebKit: all of them through the buffer, soot i
   assert.equal(buffers(), 2);
   assert.ok(wear.stats().uploads > before);
   assert.equal(renderer.bound, null);
+  draw(wear.uniforms.uSoot.value);
+  wear.clear(); // a rematch
+  assert.ok(draw(wear.uniforms.uSoot.value), 'the empty soot goes up too');
+  assert.ok(wear.uniforms.uSoot.value.image.data.every((v) => v === 0));
 });

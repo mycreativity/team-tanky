@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { pageScript, webkitMissing } from '../tools/webkit/window.mjs';
+import { pageScript, waitsForChip, webkitMissing } from '../tools/webkit/window.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -90,6 +90,19 @@ test('every frame of the battle goes to the chip at once, which is three frames 
   drawn = 0;
   for (let i = 0; i < 3; i++) turn();
   assert.equal(drawn, 3);
+});
+
+test('--heavy finds a wait in every frame and one that comes back now and then, and no other', () => {
+  const stage = (name, ...ms) => ({ name, busy: ms.map((x) => ({ ms: x })) }), often = (n, x) => Array(n).fill(x);
+  const found = waitsForChip([
+    stage('selected', ...often(60, 12)), // a new index buffer in every frame
+    stage('fog', ...often(20, 0.3), 13, ...often(20, 0.3), 14, ...often(20, 0.3), 12, ...often(20, 0.3)), // four times a second
+    stage('quiet', ...often(80, 0.3), 2.8),
+    stage('a hiccup of the computer', ...often(80, 0.3), 25),
+    stage('nothing drawn'),
+  ]);
+  assert.deepEqual(found.map((r) => r.name), ['selected', 'fog']);
+  assert.equal(found[1].long, 3);
 });
 
 test('cold puts the number of the run in every shader', () => {

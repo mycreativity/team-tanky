@@ -23,6 +23,16 @@ export function pageScript({ cold = 0 } = {}) {
   return `{ const options = ${JSON.stringify({ cold })};\n${read('page.js')} }\n${read('../first_times_page.js')}`;
 }
 
+/**
+ * With --heavy: the stages of a battle in which the graphics process waited for the chip, `rows` as first_times.mjs stages().
+ * After a frame it goes on for 1 ms, 2 at most; a wait lasts as long as the chip needs, 10 ms and more. One long frame can
+ * be this computer's doing; three in a stage, or 3 ms in every frame, are a wait (what changes 4 times a second waits that often).
+ */
+export function waitsForChip(rows) {
+  return rows.map(({ name, busy }) => ({ name, mean: busy.reduce((n, e) => n + e.ms, 0) / Math.max(1, busy.length), long: busy.filter((e) => e.ms >= 8).length }))
+    .filter((r) => r.mean > 3 || r.long >= 3);
+}
+
 /** The window's program, compiled once for each state of its source. */
 function build() {
   const source = path.join(HERE, 'window.swift'), dir = path.join(os.tmpdir(), 'tanky-webkit');

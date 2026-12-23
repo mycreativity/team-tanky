@@ -27,7 +27,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
 import { playPage, sleep } from './play_page.mjs';
-import { openWebKit, webkitMissing } from './webkit/window.mjs';
+import { openWebKit, waitsForChip, webkitMissing } from './webkit/window.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: opt } = parseArgs({ options: {
@@ -212,9 +212,6 @@ async function play([a, b], m, side) {
   await a.shot('end');
 }
 
-/** With --heavy, more than this many ms after each frame of a stage is waiting: 12 when it waited, under 1 since #418. */
-const WAITS = 3;
-
 /** One line per stage of a page's log, in the order they came; the first is the loading. */
 function stages(log) {
   const rows = [];
@@ -300,8 +297,9 @@ try {
     if (p.name === 'a') { print(rows, opt.webkit); console.log(`preparing took ${Math.round(await p.ev('tanky.prewarm?.ms ?? 0'))} ms`); }
     if (rows.length < 2) throw new Error(`${p.name}: the battle never came on screen`);
     if (p.name === 'a' && opt.webkit) printWait(rows);
-    const held = p.name === 'a' && opt.heavy ? rows.slice(1).filter((r) => r.busy.length >= 20 && mean(r.busy) > WAITS) : [];
-    if (held.length) { console.log(`FAIL: the graphics process waits for the chip in every frame (src/render/gpu_update.js): ${held.map((r) => `${r.name} ${mean(r.busy).toFixed(1)} ms`).join(', ')}`); code = 1; }
+    if (p.name === 'a' && opt.webkit && rows.slice(1).every((r) => !r.busy.length)) { console.log('FAIL: no frame of the battle was measured'); code = 1; }
+    const held = p.name === 'a' && opt.heavy ? waitsForChip(rows.slice(1)) : [];
+    if (held.length) { console.log(`FAIL: the graphics process waits for the chip (src/render/gpu_update.js):\n  ${held.map((r) => `${r.name}: ${r.mean.toFixed(1)} ms a frame, ${r.long} frames of 8 ms or more`).join('\n  ')}`); code = 1; }
     for (const r of rows.slice(1)) for (const e of r.program) late.push(`${p.name}, ${r.name}: ${e.name} | ${e.by}`);
     if (p.errors.length) { console.log(`${p.name} errors:`, [...new Set(p.errors)].slice(0, 8)); code = 1; }
   }
