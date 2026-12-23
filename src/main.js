@@ -138,6 +138,7 @@ import { createResolutionController } from './render/adaptive_resolution.js';
 import { createFarTries, loadGroundFar, wantsGroundFar } from './render/ground_far.js';
 import { createFrameCap, divisorFor, parseFramesParam } from './render/frame_cap.js';
 import { createSpeedSession } from './perf/battle_speed.js';
+import { createCardProbe } from './perf/card_probe.js';
 import { readDevice, refineDevice } from './perf/device.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
@@ -794,6 +795,7 @@ async function main() {
       requestAnimationFrame(render);
       return;
     }
+    speed?.begin();
     chainAt = 0; // set again below when this frame asks for the next at once
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
@@ -897,7 +899,7 @@ async function main() {
       return { prepare: prewarm?.ms, device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
     const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.screenHz), divisor: frameCap.forced ? frameCap.divisor : divisorFor(frameCap.screenHz), reduced: calm() });
-    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
+    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version, probe: createCardProbe(stage.renderer.getContext()) });
     // Put away: what there is goes now, and the time until the next frame is no frame time.
     document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
     session.readDevice = readOnce; // warm(): asking the graphics card waits for what it has still to do, up to 30 ms in a battle's first frame (#415)

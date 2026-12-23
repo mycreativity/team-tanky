@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { START_MS, createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
+import { EVERY_MS, GIVE_UP, createCardProbe } from '../src/perf/card_probe.js';
 import { gpuOf, readDevice, refineDevice } from '../src/perf/device.js';
 import { cleanRecord, MAX_BYTES } from '../src/perf/speed_record.js';
 
@@ -197,4 +198,91 @@ test('the graphics chip, shortened; a context that does not tell', () => {
   assert.equal(gpuOf(gl('ANGLE (Qualcomm, Adreno (TM) 640, OpenGL ES 3.2)')), 'Adreno (TM) 640');
   assert.equal(gpuOf(gl('Apple GPU')), 'Apple GPU');
   assert.equal(gpuOf({ getExtension: () => { throw new Error('lost'); } }), undefined);
+});
+
+/** A graphics card whose process needs `busy` ms for a frame and whose chip has reached the fences up to `done`. */
+function card() {
+  const c = { clock: 0, busy: 0, done: 0, made: 0, lost: false, asked: [], SYNC_STATUS: 1, SIGNALED: 2, SYNC_GPU_COMMANDS_COMPLETE: 3 };
+  return Object.assign(c, {
+    isContextLost: () => c.lost,
+    getError() { c.asked.push('error'); c.clock += c.busy; return 0; },
+    fenceSync() { c.asked.push('fence'); return { n: ++c.made }; },
+    flush() { c.asked.push('flush'); },
+    getSyncParameter(fence) { c.asked.push('look'); return fence.n <= c.done ? c.SIGNALED : 0; },
+    deleteSync() { c.asked.push('drop'); },
+  });
+}
+
+test('one frame in two seconds: how long the graphics process went on with it, and how many frames later the chip had finished it (#421)', () => {
+  const gl = card(), probe = createCardProbe(gl, { now: () => gl.clock });
+  assert.equal(probe.before(), 0);
+  gl.busy = 7;
+  assert.equal(probe.after(1000), 7);
+  assert.deepEqual(gl.asked.splice(0), ['error', 'fence', 'flush']);
+  assert.deepEqual([probe.before(), probe.after(1016), probe.before(), probe.after(1033)], [0, -1, 0, -1]); // the chip is still at it
+  gl.done = 1;
+  assert.equal(probe.before(), 3);
+  assert.deepEqual(gl.asked.splice(0), ['look', 'look', 'look', 'drop']);
+  assert.deepEqual([probe.after(1050), probe.before(), probe.after(1000 + EVERY_MS - 1), probe.before()], [-1, 0, -1, 0]);
+  assert.deepEqual(gl.asked, [], 'the frames between ask nothing of the graphics card');
+  assert.equal(probe.after(1000 + EVERY_MS), 7);
+  gl.done = 2;
+  assert.equal(probe.before(), 1);
+});
+
+test('a fence that is never reached is given up, and a lost context takes it along', () => {
+  const gl = card(), probe = createCardProbe(gl, { now: () => gl.clock });
+  probe.after(0);
+  for (let i = 0; i < GIVE_UP; i++) assert.equal(probe.before(), 0);
+  assert.equal(gl.asked.at(-1), 'drop');
+  assert.equal(probe.after(EVERY_MS), 0);
+  gl.lost = true;
+  gl.asked.length = 0;
+  assert.deepEqual([probe.before(), probe.before(), probe.after(9 * EVERY_MS)], [0, 0, -1]);
+  gl.lost = false;
+  assert.deepEqual([probe.before(), gl.asked], [0, []]);
+  assert.equal(probe.after(9 * EVERY_MS), 0);
+});
+
+test('what was waited for: the mean over the battle and the last look in each of the slowest seconds', () => {
+  const s = createBattleSpeed();
+  s.card(2); s.behind(1);
+  for (let i = 0; i < 128; i++) s.frame(15.625, 1, 100, 5, 5);
+  s.card(12); s.behind(2);
+  for (let i = 0; i < 25; i++) s.frame(40, 40, 130, 30, 9);
+  assert.deepEqual([s.summary().card, s.summary().behind], [7, 1.5]);
+  assert.deepEqual(s.slowest()[0], { t: 40, fps: 25, view: 130, units: 30, work: 9, card: 12, behind: 2 });
+  assert.deepEqual([s.slowest()[1].card, s.slowest()[1].behind], [2, 1]);
+});
+
+test('only a battle that is being played is looked at, after its first seconds, and the seconds in which an HQ blows up', () => {
+  const asked = [], sent = [];
+  const probe = { before() { asked.push('before'); return 2; }, after(time) { asked.push(time); return 5; } };
+  const session = createSpeedSession({ setup: () => ({}), finish: () => ({}), send: (id, r) => sent.push(r), later: () => {}, probe });
+  session.begin();
+  session.tick(0, null, null, 16, 0, 0, 0, 2); // the hangar
+  session.begin();
+  session.tick(100, 'b', null, 16, 0, 0, 0, 2);
+  assert.deepEqual(asked, [], 'not while it starts');
+  session.begin();
+  session.tick(100 + START_MS, 'b', null, 16, 0, 0, 0, 2);
+  session.begin();
+  assert.deepEqual(asked, [100 + START_MS, 'before']);
+  session.tick(120 + START_MS, 'b', null, 16, 0, 0, 0, 2, false); // left
+  assert.equal(asked.length, 2);
+  session.flush();
+  assert.deepEqual([sent[0].speed.card, sent[0].speed.behind], [5, 2]);
+});
+
+test('the server keeps what was waited for within limits; a record of an older page has none', () => {
+  const got = cleanRecord({ speed: { fps: 30, card: 12.5, behind: 2.1 }, slow: [{ fps: 20, card: -1, behind: 3 }, { fps: 21, card: 4, behind: 1000 }] });
+  assert.deepEqual(got, { speed: { fps: 30, card: 12.5, behind: 2.1 }, slow: [{ fps: 20, behind: 3 }, { fps: 21, card: 4 }] });
+  assert.deepEqual(cleanRecord({ speed: { fps: 30 } }), { speed: { fps: 30 } });
+});
+
+test('main.js looks as a drawn frame starts, after the frames it skips and before it draws', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), at = (s) => { const i = main.indexOf(s); assert.ok(i > 0, s); return i; };
+  assert.ok(at('!frameCap.draw(time, lastFrameAt)') < at('speed?.begin();'));
+  assert.ok(at('speed?.begin();') < at('play.frame(time,'));
+  assert.match(main, /probe: createCardProbe\(stage\.renderer\.getContext\(\)\)/);
 });
