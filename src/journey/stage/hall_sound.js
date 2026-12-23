@@ -1,4 +1,4 @@
-// The hangar's sounds (#272, J03d and J04h): the unit's own engine loops coming in through the door, the lift's hiss and clunk, then
+// The hangar's sounds (#272, J03d and J04h): the unit's own engine loops coming in through the door, the roller door's motor and slats, the lift's hiss and clunk, then
 // a soft hall hum. The engine is the game's (audio/ambience.js engineLevels: idle and drive mixed by speed) through the loops of
 // audio/engine.js, far and dull at the door (a low-pass) and near and clear on the turntable, panned from the door to the middle.
 // The rest (the hall's echo, the brake's squeal and hiss, the suspension's thud, the lift's hydraulics) is made here with Web Audio
@@ -116,6 +116,13 @@ export function createHallSound(audio) {
     lift(phase) {
       if (phase === 'down') burst({ from: 3500, to: 1200, q: 0.8, seconds: 0.3, gain: 0.05 }); // hydraulic hiss
       else { burst({ from: 2800, to: 900, q: 0.8, seconds: 0.4, gain: 0.05 }); burst({ type: 'square', from: 140, to: 60, seconds: 0.12, gain: 0.08, filter: 'lowpass', delay: 0.02 }); } // hiss, clunk at the top
+    },
+    /** The roller door (#407): the motor's hum and the slats' rattle for the whole way, a thud at the end. */
+    door(phase) {
+      if (phase === 'end') { burst({ type: 'sine', from: 80, to: 42, seconds: 0.3, gain: 0.12, filter: 'lowpass' }); burst({ from: 1500, to: 600, q: 0.8, seconds: 0.14, gain: 0.05 }); return; }
+      const s = phase === 'up' ? 1.5 : 1.9;
+      burst({ type: 'sawtooth', from: phase === 'up' ? 62 : 58, to: phase === 'up' ? 74 : 50, q: 0.7, seconds: s, gain: 0.05, filter: 'lowpass' });
+      for (let i = 0, n = Math.round(s * 13); i < n; i++) burst({ from: 2400 + 500 * (i % 3), to: 1100, q: 1.4, seconds: 0.05, gain: 0.018, delay: 0.05 + i / 13 });
     },
     quiet() { clearTimeout(timer); stopEngine(FADE_S); stopHum(); },
     unlock() { audio?.unlock?.(); },

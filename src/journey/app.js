@@ -181,6 +181,7 @@ async function boot() {
   const stage = await pickStage({
     root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still,
     renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1', // the system's setting the stage follows itself
+    fine: !host || host.page.quality.textures === 'high', // the hall's pictures at full size
     maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
   });
   const actions = createActions({ store, link, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.') });
@@ -336,6 +337,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     async versus(battle) {
       friends?.hide();
       warmSteel(); // J08j's pictures, while the connection is there
+      stage.doorBack?.({ now: true }); // under the fade: the roller door as the player left it, no sound under J07
       if (top() === 'search') router.back(); // J06 goes (it answers null: J07 is shown, so that is no Cancel)
       // A step above the hangar, not in its place: back on J07 comes to versus.js back(), which keeps the step, so back does nothing here
       // (at depth 0 the browser's back would leave the page). router.home() takes it away with the battle.

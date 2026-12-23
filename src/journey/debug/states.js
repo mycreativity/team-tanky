@@ -168,7 +168,7 @@ export const STATES = {
   J10c: earned(MARINE_UP, 'rank:4', AFTER_MARINE),
   'J10c-two': earned(TWO_UP, 'rank:4', player({ ...COMMANDER, rp: 2020, parts: 820 })), // Next leads to the second J10c
   J10d: { ...earned(COMMANDER_UP, 'units', player({ ...COMMANDER, rp: 2000, news: { loadout: true, look: false } }), { units: DESIGN_UNITS }), stage: { frame: 'unit', show: 'artillery', parked: FULL_BAYS, look: ANCHOR } },
-  J06: { route: 'hangar', state: online(COMMANDER, { search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  J06: { route: 'hangar', state: online(COMMANDER, { search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR, door: false } },
   'J06-busy': { route: 'hangar', state: online(COMMANDER, { search: { state: 'busy', place: 2, elapsed: 31, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 31 } } },
   'J06-found': { route: 'hangar', state: online(COMMANDER, { battle: { ...VERSUS, phase: 'found' } }), over: { route: 'search', params: { still: true, elapsed: 12 } } },
   J07: { route: 'versus', params: { still: true, progress: 0.58, battle: VERSUS }, state: online(COMMANDER) },
@@ -180,7 +180,9 @@ export const STATES = {
 
   J04e: unitCode('heavy'),
   J04f: unitCode('heavy', BOUGHT, { tab: 'field' }),
-  J04g: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }),
+  J04g: unitCode('mortar', BOUGHT, { tab: 'field', looked: true }, { stage: { show: 'mortar', view: { az: 135, el: 18 } } }), // looked round: seen from behind, the hint gone (#408)
+  J04o: unitCode('heavy', {}, { full: true }), // the full screen (#408): no button, the camera strolls
+  'J04o-rear': unitCode('heavy', {}, { full: true }, { stage: { show: 'heavy', view: { az: 150, el: 16 } } }),
   'J04g-last': unitCode('mortar', { ...BOUGHT, loadout: row(['mortar']) }), // the last unit: Remove is grey
   J04h: unitCode('mortar', BOUGHT, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
   J04i: unitCode('artillery', { parts: 0 }),
@@ -189,7 +191,7 @@ export const STATES = {
   J04l: unitCode('heavy', { parts: 640 }),
   'J04e-offline': unitCode('heavy', {}, {}, { conn: 'offline' }),
   'J04f-full': unitCode('heavy', { ...BOUGHT, loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'breaker'], units: [...STARTERS, 'heavy', 'artillery', 'breaker'] }), // Put in loadout with a full rack: J04m
-  S3: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }), // with &insets=0,59,21,59
+  S3: unitCode('mortar', BOUGHT, { tab: 'field' }, { stage: { show: 'mortar' } }), // with &insets=0,59,21,59
   J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
   J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'lynx' }, state: atRank5(SAME_ROW) }),
   J04c: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }),
@@ -205,18 +207,20 @@ export const STATES = {
   'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
 
   J03a: { route: 'hangar', state: online(ROOKIE) },
-  J03b: { route: 'hangar', state: online(COMMANDER) },
+  J03b: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   // the stage alone (#272), for the comparisons with the design's clean pictures; J03d: the drive-in held at 1.014 s
   J03d: { route: 'hangar', state: online(ROOKIE), stage: { at: 1014 } },
+  'J03b-shut': { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR, door: false } }, // the roller door shut (#407)
+  'hall-still': stageOnly({ parked: [], door: true }), // the hall alone, 1454 x 672: assets/ui/journey/hangar.webp, the picture until the first frame
   'J03a-stage': stageOnly({ show: 'light', parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
   'J03b-stage': stageOnly({ show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
   'J03d-stage': stageOnly({ show: 'light', by: 'drive', at: 1014, parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
   'J04e-stage': stageOnly({ frame: 'unit', show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
   'J04h-stage': stageOnly({ frame: 'unit', from: 'heavy', show: 'mortar', by: 'lift', at: 170, parked: FULL_BAYS, look: ANCHOR }),
   'J05a-stage': stageOnly({ frame: 'look', show: 'heavy', parked: FULL_BAYS, look: { sticker: 'wolf', camo: 'woodland' } }),
-  J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
+  J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
-  S1: { route: 'hangar', state: online(COMMANDER) }, // with &insets=0,59,21,59 (top, right, bottom, left)
+  S1: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }, // with &insets=0,59,21,59 (top, right, bottom, left)
   'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Steenweg1', parts: 99999, rp: 17000, rank: 10 })) }, // the longest name and the most parts
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
   // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.

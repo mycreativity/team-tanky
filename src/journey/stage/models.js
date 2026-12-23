@@ -39,7 +39,7 @@ function digitsOf(lod) {
 }
 
 /**
- * {kind, lod, parts: {hull, turret, gun, legs: [{geometry, at}]}, turretAt, gunAt, stand, foot, mask, digits, back} or null.
+ * {kind, lod, parts: {hull, turret, gun, legs: [{geometry, at}]}, turretAt, gunAt, stand, foot, mask, digits, back, height} or null.
  * Geometry in the model's frame: x forward, y up; `foot` its lowest point.
  */
 async function build(kind, lod) {
@@ -62,7 +62,7 @@ async function build(kind, lod) {
   const [mask, dig] = await Promise.all([maskOf(kind, lod), digitsOf(lod)]);
   // the turning circle, gun straight ahead, and the foot
   const xz = [];
-  let foot = Infinity;
+  let foot = Infinity, top = -Infinity;
   const v = new THREE.Vector3();
   for (const p of model.parts) {
     if (p.name === 'muzzle') continue;
@@ -70,10 +70,10 @@ async function build(kind, lod) {
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(p.matrix);
       xz.push(v.x, v.z);
-      foot = Math.min(foot, v.y);
+      foot = Math.min(foot, v.y); top = Math.max(top, v.y);
     }
   }
-  return { kind, lod, name: model.name, hull: hull.geometry, hullMatrix: hull.matrix, turret: turret?.geometry ?? null, gun: gun?.geometry ?? null, turretAt, gunAt, stand, legs, foot, mask, digits: dig, back: backFor(xz), xz };
+  return { kind, lod, name: model.name, hull: hull.geometry, hullMatrix: hull.matrix, turret: turret?.geometry ?? null, gun: gun?.geometry ?? null, turretAt, gunAt, stand, legs, foot, mask, digits: dig, back: backFor(xz), xz, height: top - foot };
 }
 
 const kept = new Map(); // `${kind}/${lod}` -> Promise<model|null>

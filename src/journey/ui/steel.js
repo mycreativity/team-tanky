@@ -27,7 +27,7 @@ export const loadoutBay = (opts) => h('div', { class: 'loadout-bay' },
 
 /** 52 x 52: 'menu', 'close' (src/ui/icons.js), 'prev', 'next', 'people'. */
 export function iconButton({ name, label, onTap = null, disabled = false, state = '' }) {
-  const own = name === 'menu' || name === 'close';
+  const own = ['menu', 'close', 'fullscreen', 'rollerDoor'].includes(name);
   return h('button', { type: 'button', class: cx('icon-button', state), 'aria-label': label, disabled, onclick: onTap },
     own ? h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, 26) }) : glyph(name, 26));
 }
