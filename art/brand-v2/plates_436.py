@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The hub's plates (#436): nothing stands on a plate's bevelled rim any more. A star coin for the nut, the profile plate and Change look laid
+# The hub's plates (#436): nothing stands on a plate's bevelled rim any more. A steel star coin for the nut, the profile plate and Change look laid
 # out on the flat part of their plate, a squarer Loadout with a thinner rim. Also makes the coin's picture for the game.
 #
 #   python3 art/brand-v2/plates_436.py
@@ -82,16 +82,16 @@ asset = lambda name: Image.open(os.path.join(GAME, name + '.webp')).convert('RGB
 
 # ---- the pictures, as ui.css puts them together
 def coin(size=96, k=8):
-    """The parts coin, drawn on a 24 x 24 grid: a dark edge, a lit face, a ring and a star."""
+    """The parts coin, of steel: the money of a battle is the yellow one. On a 24 x 24 grid: a dark edge, a lit face, a ring and a star."""
     n = size * k
     u = n / 24
     disc = lambda d, x, y, r, **kw: d.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], **kw)
     out = Image.new('RGBA', (n, n))
     d = ImageDraw.Draw(out)
     disc(d, 12, 12, 11.3, fill='#14181C')
-    disc(d, 12, 12, 10.3, fill='#A87800')
+    disc(d, 12, 12, 10.3, fill='#626E78')
     face = Image.new('RGBA', (1, n))
-    stops = [(0, (255, 228, 92)), (.5, (245, 196, 0)), (1, (168, 120, 0))]
+    stops = [(0, (246, 249, 251)), (.5, (178, 188, 196)), (1, (98, 110, 120))]
     for y in range(n):
         t = min(1, max(0, (y / u - 1.9) / 19.2))
         a, b = (stops[0], stops[1]) if t < .5 else (stops[1], stops[2])
@@ -100,9 +100,9 @@ def coin(size=96, k=8):
     mask = Image.new('L', (n, n))
     disc(ImageDraw.Draw(mask), 12, 11.5, 9.6, fill=255)
     out.paste(face.resize((n, n)), (0, 0), mask)
-    disc(d, 12, 11.7, 8, outline='#A87800', width=round(.9 * u))
+    disc(d, 12, 11.7, 8, outline='#626E78', width=round(.9 * u))
     r = lambda i: 5.8 * (.42 if i % 2 else 1)
-    d.polygon([((12 + r(i) * math.sin(i * math.pi / 5)) * u, (12 - r(i) * math.cos(i * math.pi / 5)) * u) for i in range(10)], fill='#6D4D00')
+    d.polygon([((12 + r(i) * math.sin(i * math.pi / 5)) * u, (12 - r(i) * math.cos(i * math.pi / 5)) * u) for i in range(10)], fill='#2E3840')
     return out.resize((size, size), Image.LANCZOS)
 
 def steel(w, h, flip=False):
@@ -226,13 +226,18 @@ for top in TOP:
     for k in kids(top['id']):
         if k['name'] == 'Plate/Profile': read_share(k['id'])
 
-NOTE = ' Plates (#436): words, pictures and arrows stand on the flat part of a plate, never on its bevelled rim, a bolt, a hole or a seam. The parts have a coin with a star.'
+NOTE = ' Plates (#436): words, pictures and arrows stand on the flat part of a plate, never on its bevelled rim, a bolt, a hole or a seam. The parts have a steel coin with a star; yellow is the money of a battle.'
 SIZES = {'Plate/Profile': ' Portrait 53 x 53 at 27, 21; the words at 92, 22 as high as the portrait; no weld seams.', 'Button/Loadout': ' Since #436: 88 x 76 px, the rim 16 px.',
          'Plate/Loadout back': ' Since #436: 106 px wide.', 'Plate/Parts': ' Coin 30 x 30 at 14, the number at 52; the picture is mirrored, so the coin covers the bullet hole.'}
 def note(i, first, more):
     have = get(i).get('annotations') or []
     old = have[0]['label'] if have else first
-    if '(#436)' in old: return
+    if '(#436)' in old:
+        new = old.replace('The parts have a coin with a star.', 'The parts have a steel coin with a star; yellow is the money of a battle.')
+        if new == old: return
+        one('annotation.remove', id=i)
+        one('annotation.add', id=i, label=new, category='custom-1')
+        return
     if have: one('annotation.remove', id=i)
     one('annotation.add', id=i, label=old + NOTE + more, category='custom-1')
 
