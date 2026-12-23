@@ -113,10 +113,10 @@ export function wilson(k, n) {
 }
 
 /** The table of the fights: `seeds` a cell, from seed `from`: rows {plan, instead, n, wins, draws, share (of the decided), low, high, shots, hits, owl}. */
-export function owlTrials(arena, seeds, { from = 1, contacts = true, plans = Object.keys(PLANS), others = Object.keys(INSTEAD) } = {}) {
+export function owlTrials(arena, seeds, { from = 1, contacts = true, gap = 80, plans = Object.keys(PLANS), others = Object.keys(INSTEAD) } = {}) {
   const rows = [];
   for (const plan of plans) for (const instead of others) {
-    const r = Array.from({ length: seeds }, (_, i) => owlFight(arena, { plan, instead, contacts }, from + i)), wins = r.filter((k) => k.winner === 0).length, draws = r.filter((k) => k.winner === null).length;
+    const r = Array.from({ length: seeds }, (_, i) => owlFight(arena, { plan, instead, contacts, gap }, from + i)), wins = r.filter((k) => k.winner === 0).length, draws = r.filter((k) => k.winner === null).length;
     const [low, high] = wilson(wins, seeds - draws), mean = (k) => Math.round(10 * r.reduce((v, x) => v + x[k], 0) / seeds) / 10;
     rows.push({ plan, instead, n: seeds, wins, draws, share: Math.round(100 * wins / Math.max(1, seeds - draws)), low, high, shots: mean('shots'), hits: mean('hits'), owl: Math.round(100 * r.filter((k) => k.owl).length / seeds), time: Math.round(mean('time')) });
   }

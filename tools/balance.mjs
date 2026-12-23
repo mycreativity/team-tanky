@@ -20,7 +20,7 @@
 //   node tools/balance.mjs --condor [seeds]  the Condor's trials (issue #375, tools/condor_trials.mjs); default 40 seeds a trial
 //   node tools/balance.mjs --condor-duels [seeds] [--from <seed>] [--difficulty <d>]  whole matches between two computers on the level played, one side allowed Condors
 //                                            (the odd seeds side 1), and the same seeds with none; default 40
-//   node tools/balance.mjs --owl [seeds] [--from <seed>] [--no-contacts]  the Owl's fights at equal money (issue #403, tools/owl_trials.mjs); default 100 seeds a cell; --no-contacts: its Vipers do not fire at contacts
+//   node tools/balance.mjs --owl [seeds] [--from <seed>] [--no-contacts] [--gap <m>]  the Owl's fights at equal money (issue #403, tools/owl_trials.mjs); default 100 seeds a cell; --no-contacts: its Vipers do not fire at contacts; --gap: metres between the lines (80; from 90 on its Vipers do not reach the other line)
 //   node tools/balance.mjs --owl-duels [seeds] [--from <seed>] [--difficulty <d>] [--all-units] [--owl-from <n>] [--arm <name[,name]>] [--swap]  whole matches between two computers on the level played: each seed with no Owl, one on side 0, one on side 1
 //                                            and both; one line of JSON a match; default 40. --all-units: every unit in the loadout instead of six; --owl-from: it buys at n fighting units instead of five
 //                                            --tank-works-2: a finished Tank Works is level 2 at once (until #249 adds the upgrade)
@@ -370,7 +370,7 @@ async function main() {
   if (argv[0] === '--owl') {
     const { owlTrials } = await import('./owl_trials.mjs'), seeds = Number(argv[1]) || 100;
     console.log(`The Owl's fights at equal money, ${seeds} seeds a row, fixture.\n\n| plan | instead of the Owl | the Owl's side wins (95 %) | draws | missiles at contacts / hits | the Owl lived | s |\n|---|---|---|---|---|---|---|`);
-    for (const r of owlTrials((await arenas())[0], seeds, { from: Number(argAfter(argv, '--from')) || 1, contacts: !argv.includes('--no-contacts') })) console.log(`| ${r.plan} | ${r.instead} | ${r.share} % (${r.low}-${r.high}) | ${r.draws} | ${r.shots} / ${r.hits} | ${r.owl} % | ${r.time} |`);
+    for (const r of owlTrials((await arenas())[0], seeds, { from: Number(argAfter(argv, '--from')) || 1, contacts: !argv.includes('--no-contacts'), gap: Number(argAfter(argv, '--gap')) || 80 })) console.log(`| ${r.plan} | ${r.instead} | ${r.share} % (${r.low}-${r.high}) | ${r.draws} | ${r.shots} / ${r.hits} | ${r.owl} % | ${r.time} |`);
     return;
   }
   if (argv[0] === '--owl-duels') {
