@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# The last two minutes (#356): the score in the battle's top bar, the start of the last two minutes, a change of lead, and every state of the bar.
+# The last three minutes (#356): the score in the battle's top bar, the start of the last three minutes, a change of lead, and every state of the bar.
+# Three and not two (23 December 2026): from 2:00 on no more HQs fell than without it, in 3200 battles of the computer; from 3:00 on 69 % instead of 59 %.
 #
 #   python3 art/brand-v2/last_minutes_356.py
 #
@@ -115,7 +116,7 @@ def bar(dock, clock, you, enemy, hq, money, rate, units, late=False, last=False)
     drop(m['lost/enemy'])
     put(m['track/you'], x=a, y=13.8, width=w, height=4.4); put(m['fill/you'], x=a, y=13.8, width=max(0.1, w * hq[0]), height=4.4)
     put(m['track/enemy'], x=b2, y=13.8, width=w, height=4.4); put(m['fill/enemy'], x=b2 + w * (1 - hq[1]), y=13.8, width=max(0.1, w * hq[1]), height=4.4)
-    # the score: under the name, and in the name's place in the last two minutes
+    # the score: under the name, and in the name's place in the last three minutes
     size, high, top = ((17 if max(you, enemy) < 10000 else 14.5), 22, 5) if late else (12, 13.4, 15.8)
     for side, score, color, name in ((1, you, BLUE, 'you'), (2, enemy, WHITE, 'enemy')):
         s = str(score); tw = long(s, size); cw = tw + (10 if late else 7)
@@ -194,10 +195,10 @@ for k in kids(page):
 V = battle('J08v', 'the score in the top bar', 12900, 'bg-minutes-fight.jpg',
            dict(clock='4:12', you=2303, enemy=1160, hq=(0.86, 0.71), money='212K', rate='+5.2K/s', units='7/15'),
            [('4:23', 'You', 'built a Lynx'), ('4:19', 'Your Bison', 'destroyed a Hare'), ('4:15', 'Your Lynx', 'destroyed a Lynx'), ('4:12', 'Your Jackal', 'was destroyed')], '4 / 6')
-W = battle('J08w', 'the last two minutes begin', 13360, 'bg-minutes-river.jpg',
-           dict(clock='1:59', you=4170, enemy=4193, hq=(0.62, 0.55), money='96K', rate='+11.6K/s', units='6/15', late=True),
-           [('2:09', 'Enemy Jackal', 'was destroyed'), ('2:04', 'You', 'built a Bison'), ('2:01', 'Your Jackal', 'was destroyed')], '5 / 6')
-banner(W, 'LAST 2 MINUTES', 'Double money for both. Most damage wins: you are 23 behind.')
+W = battle('J08w', 'the last three minutes begin', 13360, 'bg-minutes-river.jpg',
+           dict(clock='2:59', you=4170, enemy=4193, hq=(0.62, 0.55), money='96K', rate='+10.8K/s', units='6/15', late=True),
+           [('3:09', 'Enemy Jackal', 'was destroyed'), ('3:04', 'You', 'built a Bison'), ('3:01', 'Your Jackal', 'was destroyed')], '5 / 6')
+banner(W, 'LAST 3 MINUTES', 'Double money, and the HQs take double damage.')
 X = battle('J08x', 'you take the lead', 13820, 'bg-minutes-hq.jpg',
            dict(clock='0:47', you=5312, enemy=5180, hq=(0.41, 0.22), money='38K', rate='+11.8K/s', units='8/15', late=True),
            [('0:58', 'Your Lynx', 'destroyed a Jackal'), ('0:55', 'Your Lynx', 'was destroyed'), ('0:50', 'You', 'built a Bison')], '5 / 6')
@@ -209,8 +210,8 @@ text(Y, 'THE TOP BAR, STATE BY STATE', 24, 18, None, 22, INK, 'left', 900, 'Big 
 STATES = [('The start: nothing hit yet', dict(clock='10:00', you=0, enemy=0, hq=(1, 1), money='300K', rate='+4K/s', units='0/15')),
           ('You did more damage', dict(clock='4:12', you=2303, enemy=1160, hq=(0.86, 0.71), money='212K', rate='+5.2K/s', units='7/15')),
           ('They did more damage', dict(clock='3:05', you=2840, enemy=3417, hq=(0.86, 0.71), money='54K', rate='+5.4K/s', units='9/15')),
-          ('The last two minutes, you are ahead', dict(clock='1:31', you=4630, enemy=4193, hq=(0.62, 0.55), money='96K', rate='+11.7K/s', units='8/15', late=True)),
-          ('The last two minutes, they are ahead', dict(clock='1:12', you=4630, enemy=4881, hq=(0.48, 0.55), money='41K', rate='+11.8K/s', units='7/15', late=True)),
+          ('The last three minutes, you are ahead', dict(clock='2:31', you=4630, enemy=4193, hq=(0.62, 0.55), money='96K', rate='+11K/s', units='8/15', late=True)),
+          ('The last three minutes, they are ahead', dict(clock='1:12', you=4630, enemy=4881, hq=(0.48, 0.55), money='41K', rate='+11.8K/s', units='7/15', late=True)),
           ('The last ten seconds: the clock beats', dict(clock='0:08', you=11934, enemy=11480, hq=(0.12, 0.2), money='120K', rate='+12K/s', units='6/15', late=True, last=True))]
 src = like(like(find('J08f '), 'Top row'), 'Dock/Top')
 for n, (label, state) in enumerate(STATES):
@@ -225,9 +226,8 @@ text(Y, 'EVERY LINE', 24, y, None, 22, INK, 'left', 900, 'Big Shoulders Display'
 def line(y, when, *what):
     text(Y, when, 24, y, 260, 13.5, GREY, 'left', 700)
     for n, s in enumerate(what): text(Y, s, 300, y + n * 19, None, 13.5, INK, 'left', 400)
-line(y + 38, 'At 2:00, 4 seconds')
-banner(Y, 'LAST 2 MINUTES', 'Double money for both. Most damage wins: you are 1143 ahead.', 535, y + 34)
-text(Y, 'or: … you are 23 behind.', 790, y + 52, None, 13.5, INK, 'left', 400); text(Y, 'or: … it is a tie.', 790, y + 71, None, 13.5, INK, 'left', 400)
+line(y + 38, 'At 3:00, 4 seconds')
+banner(Y, 'LAST 3 MINUTES', 'Double money, and the HQs take double damage.', 535, y + 34)
 line(y + 128, 'When the lead changes, 2.5 seconds')
 g = plate(Y, 'YOU TAKE THE LEAD', 395, y + 114, BLUE)
 plate(Y, 'KESTREL_77 TAKES THE LEAD', 395 + get(g)['width'] / 2 + 138, y + 114, WHITE)
@@ -238,8 +238,8 @@ put(Y, height=y + 264)
 
 NOTES = {
     V: "J08v · The score in the top bar, the whole battle (#356). Under each name stands all damage that player did: to units and to buildings. After 10 minutes the higher number wins. The number of whoever is ahead stands on a plate in that player's colour, so you see it without reading. The bars beside the clock stay what they are: the health of each HQ; an HQ that falls ends the battle at once. The number counts up with every hit. It also counts a hit in the fog: you learn that you hit something, not what or where (choice for the owner).",
-    W: "J08w · The last two minutes begin (#356). The names make way for the scores, the clock gets a red plate, and both players earn double (the mark x2 behind the money). The banner stands 4 seconds and says how far you are ahead or behind. The computer attacks in these minutes when it is behind.",
-    X: "J08x · The lead changes in the last two minutes (#356): one line, 2.5 seconds, on both phones, with a sound and a short vibration. Never more than one line at a time, and at most one change of lead every 5 seconds; then the newest counts. Nothing to tap. Before the last two minutes only the plate moves to the other number.",
+    W: "J08w · The last three minutes begin (#356). The names make way for the scores, the clock gets a red plate, both players earn double (the mark x2 behind the money) and both HQs take double damage. The banner stands 4 seconds; who is ahead stands in the bar. The computer attacks in these minutes when it is behind.",
+    X: "J08x · The lead changes in the last three minutes (#356): one line, 2.5 seconds, on both phones, with a sound and a short vibration. Never more than one line at a time, and at most one change of lead every 5 seconds; then the newest counts. Nothing to tap. Before the last three minutes only the plate moves to the other number.",
     Y: "J08y · The bar in every state and every line of #356. In the last ten seconds the clock grows a little and beats once a second.",
 }
 for i, label in NOTES.items(): one('annotation.add', id=i, label=label, category='custom-1')
