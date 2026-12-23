@@ -120,8 +120,8 @@ export async function ranks15(client) {
         CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(x.b) = 'object' THEN x.b ELSE '{}' END) AS u (kind, n)
         WHERE r.outcome = 'win' AND (r.reason IS DISTINCT FROM 'left' OR r.seconds >= 180) AND u.n NOT IN ('0', 'null')),
       won AS (SELECT player, jsonb_object_agg(kind, n) AS w FROM (SELECT player, kind, count(*) AS n FROM bought GROUP BY player, kind) k GROUP BY player)
-    UPDATE players p SET counts = jsonb_build_object('hqs', coalesce((SELECT n FROM fell WHERE player = p.id), 0), 'wonWith', coalesce((SELECT w FROM won WHERE player = p.id), '{}'))
-      WHERE p.counts IS NULL`);
+    UPDATE players p SET counts = jsonb_build_object('hqs', coalesce(fell.n, 0), 'wonWith', coalesce(won.w, '{}'))
+      FROM players x LEFT JOIN fell ON fell.player = x.id LEFT JOIN won ON won.player = x.id WHERE x.id = p.id AND p.counts IS NULL`);
 
   // 1. what was open already
   const rights = LOOKS.map(([what, id, by, need]) => (by === 'rank' ? [what, id, 'rp', pointsAt(ten, need)] : [what, id, by, need]));
@@ -152,10 +152,10 @@ export async function ranks15(client) {
   const number = (x) => `CASE WHEN jsonb_typeof(${x}) = 'number' AND (${x})::numeric IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10) THEN to_jsonb(('{${FROM_TEN.join(',')}}'::int[])[(${x})::numeric::int]) ELSE ${x} END`;
   const put = (at, path) => `coalesce(jsonb_set(${at}, '{${path.join(',')}}', ${number(`${path.reduce((x, k) => `${x}->'${k}'`, 'r')}`)}, false), ${at})`;
   await q(`UPDATE computers SET rank = ('{${FROM_TEN.join(',')}}'::int[])[rank] WHERE rank BETWEEN 1 AND 10`);
-  await q(`UPDATE results SET result = (SELECT ${put('r', ['foe', 'rank'])} FROM (SELECT result AS r) x)`);
-  await q(`UPDATE results SET rewards = (SELECT ${put(put('r', ['before', 'rank']), ['after', 'rank'])} FROM (SELECT rewards AS r) x) WHERE jsonb_typeof(rewards) = 'object'`);
-  await q(`UPDATE results SET rewards = jsonb_set(rewards, '{ranks}', (SELECT jsonb_agg(${number('e.v')} ORDER BY e.n) FROM jsonb_array_elements(rewards->'ranks') WITH ORDINALITY AS e (v, n)))
-    WHERE CASE WHEN jsonb_typeof(rewards->'ranks') = 'array' THEN jsonb_array_length(rewards->'ranks') > 0 ELSE false END`);
+  // one UPDATE for all of it: every row is written once
+  const list = `CASE WHEN jsonb_typeof(r->'ranks') = 'array' THEN (SELECT coalesce(jsonb_agg(${number('e.v')} ORDER BY e.n), '[]') FROM jsonb_array_elements(r->'ranks') WITH ORDINALITY AS e (v, n)) ELSE r->'ranks' END`;
+  await q(`UPDATE results SET result = (SELECT ${put('r', ['foe', 'rank'])} FROM (SELECT result AS r) x),
+    rewards = CASE WHEN jsonb_typeof(rewards) = 'object' THEN (SELECT coalesce(jsonb_set(o, '{ranks}', l, false), o) FROM (SELECT ${put(put('r', ['before', 'rank']), ['after', 'rank'])} AS o, ${list} AS l FROM (SELECT rewards AS r) x) y) ELSE rewards END`);
 
   // 5. what /admin published
   for (const v of versions) await q("UPDATE published SET ten = diff, diff = $2 WHERE kind = 'progress' AND id = $1", [v.id, JSON.stringify(isObj(v.diff) ? toRoad(v.diff) : v.diff)]);
