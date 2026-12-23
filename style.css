@@ -195,9 +195,6 @@
   --chip-h: 36px;                           /* a choice chip in a sheet (quality, the debug layers) */
   --fade-more: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);  /* a scrolling body with more below */
   /* the end screens (#108) */
-  --dim-art: rgba(10, 11, 12, 0.2);         /* over the end pictures */
-  --art-victory: url("./assets/ui/end/victory.jpg");
-  --art-defeat: url("./assets/ui/end/defeat.jpg");
   --rule: rgba(241, 236, 226, 0.12);        /* a hairline between rows (the end card's statistics) */
   --text-result-l: 56px;                    /* the end card's title */
   /* names from before the brand, still used by the developer pages (src/admin) */
@@ -1058,10 +1055,9 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 }
 
 /* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
-   menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
-   puts the victory picture behind the card, a loss the defeat picture (each a little dimmed); a draw dims the
-   island. With a picture behind it nothing of the field shows, so the layer takes the taps; on a draw the
-   field stays live (pan, the side switch, a refused order's red ring). ---- */
+   menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). The
+   battlefield stays live behind it, dimmed (#454; pan, the side switch, a refused order's red ring). The player journey has
+   its own result (J09): this card is for ?sandbox and the pages without the journey. ---- */
 #match-end {
   position: fixed;
   inset: 0;
@@ -1071,11 +1067,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   justify-content: center;
   background: var(--scrim);
   pointer-events: none;
-  touch-action: none; /* the picture behind a win or loss catches taps: no double-tap zoom */
 }
-#match-end[data-outcome="win"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-victory) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
-#match-end[data-outcome="lose"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-defeat) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
-#match-end:is([data-outcome="win"], [data-outcome="lose"]) { animation: kit-fade var(--enter) both; }
 #match-end[hidden] { display: none; }
 #match-end .match-end-card {
   pointer-events: auto;
