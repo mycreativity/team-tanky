@@ -422,7 +422,7 @@ right += 964; put(f, name=OWN['J10e'], interactions=[]); drop(kid(f, 'Rewards'))
 put(next(j['id'] for k in kids(f) if k['name'].startswith('Plate/Parts · counting') for j in kids(k['id']) if get(j['id'])['type'] == 'TEXT'), characters='1 598')
 def words_in(i): return [k for k in kids(i) for k in ([k['id']] if get(k['id'])['type'] == 'TEXT' else words_in(k['id']))]
 for i in words_in(f):                          # the hangar's own profile plate, dimmed behind, says the same as the panel
-    new_words = {'COMMANDER · 2 240 RP': 'COMMANDER · 2 297 RP', '1 260 RP to Lieutenant': '1 203 RP to Lieutenant'}.get(get(i)['name'])
+    new_words = {'COMMANDER · 2 240 RP': 'COMMANDER · 2 297 RP', '1 260 RP to Lieutenant': '1 203 RP to Lieutenant'}.get(get(i)['characters'])
     if new_words: put(i, characters=new_words)
 p = box(f, 'Rewards', 179, 84, 486, 296, down('#3A444DF2', '#1D2227F7'), 10, '#75808A', 2)
 title(p, 'YOU EARNED', 20, 10, 26)
