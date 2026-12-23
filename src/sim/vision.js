@@ -194,6 +194,7 @@ export function eventVisibleTo(match, side, e) {
     case 'shot': return muzzleSeen(match, side, e.id, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
     case 'hit': {
       if (e.unseen?.side === side) return visibleTo(match, side, e.x, e.z); // its missile at a contact struck what it does not see: told as the miss it could have been (combat.js landAtPlace)
+      if (e.blindDead?.side === side) return visibleTo(match, side, e.x, e.z, e.blindDead.stealth); // a later shell at a unit it killed that way: as if that unit lived on unseen
       if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
       const t = e.id < STRUCTURE_ID ? match.tanks.find((k) => k.id === e.id) : null; // a hit on a stealthy unit shows only where it would be seen (#167)
       return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOfUnit(t) : 1);

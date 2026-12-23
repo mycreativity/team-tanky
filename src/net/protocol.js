@@ -421,8 +421,8 @@ function routesOf(match, side) {
   if (side !== 0 && side !== 1) return routes;
   for (const t of match.tanks) {
     if (t.side !== side || t.hp <= 0) continue;
-    const foe = t.target >= 0 ? match.tanks.find((k) => k.id === t.target) : null;
-    if (foe && foe.hp > 0 && !seesTank(match, side, foe)) { routes[t.id] = { dest: null, path: null, target: null, sight: null }; continue; } // a chase of what left vision: no leak of where it is
+    const foe = t.target >= 0 ? match.tanks.find((k) => k.id === t.target) : null, pinned = t.target !== null && t.lost?.id === t.target; // pinned (combat.js pinChases): the enemy may be dead, which it must not show
+    if (foe && foe.hp > 0 ? !seesTank(match, side, foe) : pinned) { routes[t.id] = { dest: null, path: null, target: null, sight: null }; continue; } // a chase of what left vision: no leak of where it is
     routes[t.id] = {
       dest: t.dest ? { x: r2(t.dest.x), z: r2(t.dest.z) } : null,
       path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,

@@ -238,7 +238,7 @@ export function orderAttack(match, side, ids, targetId) {
   for (const t of tanks) {
     t.target = target.id; t.pick = null; t.home = null;
     if (t.mark) t.mark = null; // a Viper's waiting shot at a contact (radar.js)
-    t.chase = null;
+    t.chase = null; t.lost = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
     if (inReach(match, t, target, isIndirect(t.kind) ? sideSees : canLook)) stopSoon(match.nav, t);
@@ -373,18 +373,41 @@ function softSteer(match, t) {
   planRoute(match.nav, t, home.x, home.z); // a refused plan keeps `home`: it tries again
 }
 
+/**
+ * What the attack order of `t` goes for: its target, or the place `t.lost` {id, x, z, side, kind} where that target stood when its side did not see it and a missile of that side
+ * at a radar contact was in the air (pinChases). null: nothing left.
+ */
+const goalOf = (match, t) => (t.target === null ? null : t.lost?.id === t.target ? t.lost : targetOf(match, t.target));
+
+/**
+ * Before the shells land: while a missile at a contact (radar.js, issue #401) is in the air, every attack order of its side on an enemy unit that side does not see goes no further than
+ * the place where the enemy is now, and ends there. It does not depend on what the missile does, so the way of the unit, its turret, its route and the end of its order are the
+ * same after a kill, a hit and a miss. An enemy its side sees again is its target again.
+ */
+function pinChases(match) {
+  const flying = [0, 1].map((side) => match.shells.some((s) => s.contact && s.side === side));
+  for (const t of match.tanks) {
+    if (t.target === null || isFixed(t.target) || !(t.lost || flying[t.side])) continue;
+    const o = targetOf(match, t.target);
+    if (o && seesTank(match, t.side, o)) t.lost = null;
+    else if (o && flying[t.side] && t.lost?.id !== t.target) t.lost = { id: o.id, x: o.x, z: o.z, side: o.side, kind: o.kind };
+  }
+}
+
 /** One tank's attack order (see the header). */
 function follow(match, t) {
-  const target = targetOf(match, t.target);
+  const target = goalOf(match, t), pinned = target !== null && target === t.lost;
   if (!target) {
     const chasing = t.chase !== null;
     t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
     if (chasing) stopSoon(match.nav, t);
     return;
   }
-  const hit = inReach(match, t, target), o = hit ?? partOf(match, t, target); // the part it can fire at, else the nearest
+  const look = pinned && !isIndirect(t.kind) ? canLook : looks; // a pinned place has the id of its unit: never through the kept answers about that unit
+  const hit = inReach(match, t, target, look), o = hit ?? partOf(match, t, target); // the part it can fire at, else the nearest
   const d = gap(o, t), range = effectiveRange(match, t, o);
-  t.sight = hit !== null || looks(match, t, o);
+  if (pinned && hit) { t.target = null; t.attackAngle = null; t.chase = null; t.sight = null; t.lost = null; stopSoon(match.nav, t); return; } // it is there and its side sees no enemy: the order ends
+  t.sight = hit !== null || look(match, t, o);
   if (d > range || !t.sight) {
     const since = t.chase ? match.time - t.chase.time : Infinity;
     const moved = t.chase ? Math.hypot(target.x - t.chase.x, target.z - t.chase.z) : Infinity;
@@ -444,8 +467,8 @@ function chase(match, t, target) {
  * the attack order of a tank that gives up its route there (it stands and fires on).
  */
 export function attackInRange(match, t) {
-  const target = t.target === null ? null : targetOf(match, t.target);
-  return !!target && inReach(match, t, target) !== null;
+  const target = goalOf(match, t);
+  return !!target && inReach(match, t, target, target === t.lost && !isIndirect(t.kind) ? canLook : looks) !== null;
 }
 
 /**
@@ -512,6 +535,7 @@ export function stepCombat(match) {
 
   // The Mantises fire at the rockets and shells over their circles (issue #246, airdefence.js), before any shell lands.
   stepAirDefences(match);
+  if (match.shells.length) pinChases(match);
   // Shells whose flight ends in this step land; one a Mantis destroyed in the air (`downed`) is dropped and lands nowhere.
   if (match.shells.length) {
     let keep = 0, downed = false;
@@ -563,6 +587,7 @@ export function stepCombat(match) {
     beamNear.length = 0;
     const to = t.target === null ? undefined : index.get(t.target);
     if (to !== undefined && live[to].side !== t.side && !(live[to].exit && !live[to].exit.arrived)) ordered = live[to]; // at any distance
+    if (t.target !== null && t.lost?.id === t.target) ordered = t.lost; // its turret points where it goes (pinChases)
     const owl = ambush ? owlFor(match, t) : null; // a set-up Viper with an Owl reaches further (issue #390, radar.js rangeOf)
     const reachMax = (owl ? Math.max(rule.range, rule.radarRange) : rule.range) * (1 + RULES.heightBonusMax);
     const n = grid.query(t.x, t.z, reachMax + GRID_SLACK);
@@ -774,6 +799,10 @@ function landAtPlace(match, s, dead) {
     events.push(Object.defineProperties({ type: 'hit', id: t.id, shell: s.id, x, y: y + HIT_HEIGHT, z, dx: (x - s.from.x) / dl, dz: (z - s.from.z) / dl, damage, hp: Math.max(0, t.hp) },
       { shooter: { value: s.shooter }, unseen: { value: seen ? null : { side: s.side, as: miss } } }));
     if (t.hp <= 0) dead.push({ tank: t, by: undefined, blind: seen ? undefined : s.side });
+    if (t.hp <= 0 && !seen) { // nor may what is still on its way to that unit tell it: a shell (landOne), a drone (uav.js: it waits as for one gone from sight)
+      (match.blindDead ??= new Map()).set(t.id, { side: s.side, stealth: stealthOfUnit(t) });
+      for (const d of match.drones ?? []) if (d.side === s.side && d.target === t.id) d.sees = false;
+    }
   } else events.push(miss);
   if (water) return;
   match.craters.push({ x, z, r: s.crater });
@@ -805,7 +834,10 @@ function landOne(match, s, dead) {
     } else {
       // Destroyed meanwhile: the shell strikes where it was aimed (or the tank dying in this step).
       const w = match.tanks.find((k) => k.id === s.target) ?? s.to;
-      events.push({ type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0, ...(s.splash > 0 && { blast: s.splash }) });
+      const hit = { type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0, ...(s.splash > 0 && { blast: s.splash }) };
+      const blind = match.blindDead?.get(s.target);
+      if (blind) Object.defineProperty(hit, 'blindDead', { value: blind }); // killed unseen at a contact: told where a hit on the living unit would be (vision.js)
+      events.push(hit);
     }
     return;
   }

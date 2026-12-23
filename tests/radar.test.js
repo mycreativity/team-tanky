@@ -14,6 +14,7 @@ import { matchBusy, orderAttack } from '../src/sim/combat.js';
 import { botLoadout } from '../src/sim/loadout.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { orderDrone } from '../src/sim/uav.js';
 import { giveBuilding, hqMatch, hqOf } from './helpers/hq.js';
 
 const TURN = 3, RADAR = { x: 12, z: -7 };
@@ -376,6 +377,73 @@ test('the page learns nothing of what stood at the contact: hit, killed or drive
     assert.deepEqual(killed.out, stands.out, `${name}: killed as hit`); assert.deepEqual(drives.out, stands.out, `${name}: missed as hit`);
     if (name !== 'in the fog') assert.ok(stands.out.some((s) => s.includes('"miss"')), 'it sees the missile strike the ground');
   }
+});
+
+/**
+ * What side 0 is sent while a unit of it goes after `foe`, which left its sight, and a Viper's missile strikes the contact there: one text a step without the contacts themselves (the beam's next
+ * look may differ), and the step at which the page is shown the foe again (Infinity: never). `hit`: 'stands', 'killed', or 'drives' (gone before the missile lands).
+ */
+function chased(hit, { chaser = 'light', foe: kind = 'light', from = [95, 120], place = [180, 90], away = [240, 60], seenFor = 0, secs = 20 } = {}) {
+  const { m, t: [, v, foe, own] } = hunt([OWL, VIPER, [kind, 1, ...place], [chaser, 0, ...from]]), mem = createFogMemory(0), known = createKnown(), out = [];
+  for (const k of [foe, own]) k.reload = 1e9;
+  foe.revealUntil = m.time + seenFor + SIM_DT / 2; assert.ok(orderAttack(m, 0, [own.id], foe.id).ok); // seen for a moment, then gone
+  mem.update(m); encodeFull(m, 0, 'playing', 'x', mem, { known });
+  contactAt(m, ...place); assert.ok(orderContact(m, 0, [v.id], ...place).ok);
+  let shown = Infinity, stood = Infinity, fate = false;
+  for (let i = 0; i < secs / SIM_DT; i++) {
+    if (!fate && own.lost) { fate = true; v.reload = 1e9; assert.ok(!seesTank(m, 0, foe)); if (hit === 'killed') foe.hp = 1; if (hit === 'drives') assert.ok(orderMove(m, 1, [foe.id], ...away).ok); } // the missile is in the air and the foe out of sight: until then all three are the same match
+    stepMatch(m); mem.update(m);
+    const ev = m.events.splice(0).filter((e) => e.type !== 'contact'), snap = encodeSnap(m, ev, 0, 0, mem, known);
+    if (i * SIM_DT > seenFor + 0.1 && snap.tanks.some((k) => k[0] === foe.id)) shown = Math.min(shown, i);
+    if (own.target === null && !own.path && own.speed === 0) stood = Math.min(stood, i);
+    delete snap.stamps; delete snap.scorch; // fresh tracks, and a turn later the scorch mark, on ground the unit itself now looks at: what it sees, it may know
+    out.push(JSON.stringify([snap, encodeFull(m, 0, 'playing', 'x', mem).routes]));
+  }
+  return { out, shown, stood, foe, own, m };
+}
+const firstOff = (a, b) => { const i = a.findIndex((s, k) => s !== b[k]); return i < 0 ? Infinity : i; };
+
+test('a unit sent after an enemy that left sight does not tell that a missile at a contact killed it: its route, its way, its turret and the end of the chase are those of a miss and of a hit', () => {
+  for (const [name, o] of Object.entries({ 'a Jackal': {}, 'a Bison': { chaser: 'heavy' }, 'a Beetle': { chaser: 'mortar' }, 'from further away': { from: [70, 160], secs: 26 }, 'gone from sight while the missile flies': { seenFor: 0.3 } })) {
+    const killed = chased('killed', o), drives = chased('drives', o), stands = chased('stands', o);
+    assert.ok(killed.foe.hp <= 0, `${name}: killed`); assert.equal(drives.foe.hp, RULES.light.hp, `${name}: missed`); assert.ok(stands.foe.hp > 0 && stands.foe.hp < RULES.light.hp, `${name}: hit`);
+    assert.ok(killed.stood < Infinity, `${name}: the chase ends`); assert.ok(Math.hypot(killed.own.x - 180, killed.own.z - 90) < 60, `${name}: it went there`);
+    assert.ok(firstOff(killed.out, drives.out) >= drives.shown, `${name}: killed as missed, step ${firstOff(killed.out, drives.out)}, shown ${drives.shown}`);
+    assert.ok(firstOff(killed.out, stands.out) >= stands.shown, `${name}: killed as hit, step ${firstOff(killed.out, stands.out)}, shown ${stands.shown}`);
+    assert.ok(stands.shown > 90, `${name}: seen again only near the place`);
+  }
+});
+
+test('a chase that a missile at a contact made go to a place takes up its enemy again when the side sees it, and an order without such a missile is as it was', () => {
+  const { m, t: [, v, foe, own] } = hunt([OWL, VIPER, ['light', 1, 180, 90], ['light', 0, 95, 120]]);
+  foe.reload = own.reload = 1e9; foe.revealUntil = m.time + 0.01; assert.ok(orderAttack(m, 0, [own.id], foe.id).ok);
+  v.reload = 1e9; run(m, 1); v.reload = 0; assert.equal(own.lost, null, 'no missile: it goes after the enemy');
+  contactAt(m, 180, 90); assert.ok(orderContact(m, 0, [v.id], 180, 90).ok); run(m, 1); assert.deepEqual([own.lost.x, own.lost.z], [180, 90]);
+  foe.revealUntil = m.time + 1; run(m, 0.2); assert.equal(own.lost, null); assert.equal(own.target, foe.id);
+});
+
+test('a drone on its way to an enemy that a missile at a contact kills unseen waits there as for one that drove out of sight', () => {
+  const flown = (killed) => {
+    const { m, t: [, v, foe, truck] } = hunt([OWL, VIPER, ['light', 1, 180, 90], ['uav', 0, 100, 60]]); foe.reload = v.reload = 1e9; if (killed) foe.hp = 1;
+    truck.deploy = 2; truck.unfold = 1; truck.aboard = 4; const seen = () => { foe.revealUntil = m.time + SIM_DT / 2; };
+    seen(); assert.ok(orderDrone(m, 0, { target: foe.id }).ok); while (!m.drones.length) { seen(); stepMatch(m); }
+    v.reload = 0; contactAt(m, 180, 90); assert.ok(orderContact(m, 0, [v.id], 180, 90).ok);
+    const s = () => m.shells.find((k) => k.contact); while (!s()) { seen(); stepMatch(m); } while (m.time + SIM_DT < s().t0 + s().flight - 1e-6) { seen(); stepMatch(m); } // seen until the very step it lands
+    if (!killed) { foe.x = foe.prevX = 250; foe.z = foe.prevZ = 40; }
+    const way = []; for (let i = 0; i < 12 / SIM_DT; i++) { stepMatch(m); way.push(m.drones.map((d) => d.phase).join()); } assert.equal(foe.hp <= 0, killed); return way;
+  };
+  const dead = flown(true); assert.deepEqual(dead, flown(false)); assert.ok(dead.filter((p) => p === 'wait').length * SIM_DT > RULES.uav.loiterTime - 0.2, 'it waits');
+});
+
+test('a shell on its way to a unit that a missile at a contact kills unseen tells nothing of it either', () => {
+  const told = (hp) => { // a Hare on ground the side sees, itself unseen
+    const { m, t: [, v, foe, own] } = hunt([OWL, ['atgm', 0, 100, 60], ['buggy', 1, 135, 100], ['light', 0, 60, 128]]); foe.hp = hp; foe.reload = v.reload = own.reload = 1e9; v.reload = 0;
+    contactAt(m, 135, 100); assert.ok(orderContact(m, 0, [v.id], 135, 100).ok); while (!m.shells.length) stepMatch(m);
+    const s = m.shells[0], land = s.t0 + s.flight; m.shells.push({ ...s, id: 899, shooter: own.id, target: foe.id, hit: true, contact: false, wire: false, damage: 5, t0: s.t0 + 0.2, weapon: 'ap', to: { x: 135, y: 2, z: 100 } });
+    m.events.length = 0; while (m.time < land + 0.5) stepMatch(m);
+    assert.ok(!seesTank(m, 0, foe)); return JSON.stringify(encodeSnap(m, m.events, 0, 0).events.filter((e) => e.shell === 899));
+  };
+  const alive = told(RULES.buggy.hp + 200), dead = told(1); assert.equal(dead, alive); assert.equal(dead, '[]');
 });
 
 test('the mark of a unit killed unseen on ground the side sees comes a turn later, and not in the size of its kind', () => {
