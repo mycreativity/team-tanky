@@ -23,24 +23,24 @@ p7_t5 = up([tile(y, 0.339, 0.153, 0.094, 0.315, 0.345, 0.01) for y in YT]) | mat
 p7_t6 = up([tile(y, 0.541, 0.153, 0.094, 0.315, 0.345, 0.01) for y in YT]) | mat("p7_face", color=(0.67, 0.38, 0.22))
 # the back: two long ribs and two upright ones, each with a folded edge, short ones to the corners
 p7_ribs = up([box(0.13, 1.45, 0.03, at=(0.205, 0, s * 0.42)) for s in S] + [box(0.125, 0.03, 1.36, at=(0.208, s * 0.22, 0)) for s in S]) | mat("p7_rib", color=(0.4, 0.2, 0.12))
-p7_flanges = up([box(0.014, 1.45, 0.075, at=(0.137, 0, s * 0.42)) for s in S] + [box(0.014, 0.075, 1.36, at=(0.14, s * 0.22, 0)) for s in S]) | mat("p7_orange", color=(0.55, 0.3, 0.18))
+p7_flanges = up([box(0.014, 1.45, 0.075, at=(0.137, 0, s * 0.42)) for s in S] + [box(0.014, 0.075, 1.36, at=(0.14, s * 0.22, 0)) for s in S]) | mat("p7_flange", color=(0.55, 0.3, 0.18))
 p7_corners = up([box(0.05, 0.02, 0.36, at=(0.24, sy * 0.54, sz * 0.58), rot=(sy * sz * -58, 0, 0)) for (sy, sz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]]) | mat("p7_rib", color=(0.4, 0.2, 0.12))
-p5_ribbolts = up([cyl(0.012, 0.012, segs=6, axis="x", at=(0.128, sy * 0.22, sz * 0.42)) for (sy, sz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] + [cyl(0.012, 0.012, segs=6, axis="x", at=(0.128, sy * 0.62, sz * 0.42)) for (sy, sz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
+p5_ribbolts = up([cyl(0.012, 0.012, segs=6, axis="x", at=(0.128, sy * 0.22, sz * 0.42)) for (sy, sz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
 # the coolers: a case with upright fins, a fan above them
 p5_coolers = up([box(0.13, 0.3, 0.6, at=(0.2, s * 0.5, 0)) for s in S]) | mat("p5_box", color=(0.36, 0.38, 0.33))
 p5_fins = up([box(0.07, 0.01, 0.34, at=(0.105, 0.38 + 0.03 * k, -0.11)) for k in range(9)] + [box(0.07, 0.01, 0.34, at=(0.105, -0.38 - 0.03 * k, -0.11)) for k in range(9)]) | mat("p5_box", color=(0.36, 0.38, 0.33))
-p5_fanhouse = up([pipe(0.1, 0.082, 0.05, segs=16) | rot(0, 90, 0) | move(0.115, s * 0.5, 0.18) for s in S]) | mat("p5_box", color=(0.36, 0.38, 0.33))
+p5_fanhouse = up([pipe(0.1, 0.082, 0.05, segs=12) | rot(0, 90, 0) | move(0.115, s * 0.5, 0.18) for s in S]) | mat("p5_box", color=(0.36, 0.38, 0.33))
 p5_fandark = up([cyl(0.085, 0.012, segs=12, axis="x", at=(0.132, s * 0.5, 0.18)) for s in S]) | mat("p5_well", color=(0.05, 0.05, 0.05))
 p5_fanbars = up([box(0.008, 0.18, 0.012, at=(0.096, s * 0.5, 0.18), rot=(k * 60, 0, 0)) for (s, k) in [(1, 0), (1, 1), (1, 2), (-1, 0), (-1, 1), (-1, 2)]] + [cyl(0.026, 0.02, segs=8, axis="x", at=(0.098, s * 0.5, 0.18)) for s in S]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
 # the junction box between the upright ribs, a cable to each cooler and to each wing
 p5_junction = up([box(0.1, 0.28, 0.2, at=(0.215, 0, 0.27)), box(0.012, 0.24, 0.16, at=(0.16, 0, 0.27))]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_plugs = up([cyl(0.018, 0.04, segs=8, at=(0.2, y, 0.385)) for y in [-0.09, -0.03, 0.03, 0.09]]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
-p5_wires = up([tube([(0.2, s * 0.03, 0.38), (0.19, s * 0.04, 0.5), (0.13, s * 0.22, 0.52), (0.13, s * 0.45, 0.5), (0.13, s * 0.5, 0.33), (0.17, s * 0.5, 0.29)], r=0.012, segs=5) for s in S] + [tube([(0.2, s * 0.09, 0.38), (0.19, s * 0.1, 0.56), (0.13, s * 0.22, 0.58), (0.2, s * 0.5, 0.58), (0.2, s * 0.74, 0.56)], r=0.014, segs=5) for s in S]) | mat("p5_rubber", color=(0.08, 0.08, 0.08))
+p5_wires = up([tube([(0.2, s * 0.03, 0.38), (0.19, s * 0.04, 0.5), (0.13, s * 0.22, 0.52), (0.13, s * 0.45, 0.5), (0.13, s * 0.5, 0.33), (0.17, s * 0.5, 0.29)], r=0.012, segs=4) for s in S] + [tube([(0.2, s * 0.09, 0.38), (0.19, s * 0.1, 0.56), (0.13, s * 0.22, 0.58), (0.2, s * 0.5, 0.58), (0.2, s * 0.74, 0.56)], r=0.014, segs=4) for s in S]) | mat("p5_rubber", color=(0.08, 0.08, 0.08))
 # the hinges: a pin with a head, three knuckles, a bolted leaf on the frame
 HZ = [(1, -0.45), (1, 0.45), (-1, -0.45), (-1, 0.45)]
-p5_knuckles = up([cyl(0.045, 0.08, segs=12, at=(0.36, s * HY, z - 0.09)) for (s, z) in HZ] + [cyl(0.045, 0.08, segs=12, at=(0.36, s * HY, z + 0.09)) for (s, z) in HZ]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p5_pins = up([cyl(0.024, 0.29, segs=8, at=(0.36, s * HY, z)) for (s, z) in HZ]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
+p5_knuckles = up([cyl(0.045, 0.08, segs=8, at=(0.36, s * HY, z - 0.09)) for (s, z) in HZ] + [cyl(0.045, 0.08, segs=8, at=(0.36, s * HY, z + 0.09)) for (s, z) in HZ]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_pins = up([cyl(0.024, 0.29, segs=6, at=(0.36, s * HY, z)) for (s, z) in HZ]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
 p5_leaves = up([box(0.016, 0.1, 0.27, at=(0.366, s * 0.765, z)) for (s, z) in HZ]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_leafbolts = up([cyl(0.013, 0.012, segs=6, axis="x", at=(0.378, s * 0.75, z - 0.09)) for (s, z) in HZ] + [cyl(0.013, 0.012, segs=6, axis="x", at=(0.378, s * 0.75, z + 0.09)) for (s, z) in HZ]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
 # lifting eyes on the upper edge, a catch for the folded wings on both long edges
-p5_eyes = up([torus(0.028, 0.009, segs=8, rings=4) | rot(90, 0, 0) | move(0.29, s * 0.55, 0.765) for s in S]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))
+p5_eyes = up([torus(0.028, 0.009, segs=7, rings=3) | rot(90, 0, 0) | move(0.29, s * 0.55, 0.765) for s in S]) | mat("p5_steel2", color=(0.36, 0.37, 0.38))

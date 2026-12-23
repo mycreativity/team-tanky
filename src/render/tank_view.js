@@ -159,7 +159,7 @@ export const STICKERS_AT = {
   airdefence: [['hull', [3.82, 1.62, 1.40], [0, 0, 1], 0.84], ['hull', [5.41, 2.11, -0.48], slope(20), 0.87]],
   atgm: [['hull', [-0.90, 0.82, 1.35], [0, 0, 1], 0.6], ['hull', [-2.54, 0.85, 0], [-1, 0, 0], 0.54]],
   uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
-  radar: [['hull', [1.2, 1.238, 0], [0, 1, 0], 0.5]], // the Owl (#404): the deck's front cover
+  radar: [['hull', [1.2, 1.238, 0], slope(87), 0.5]], // the Owl (#404): the deck's front cover; not 90: a normal straight up has no side to read from
   laser: [['hull', [-0.30, 0.73, 1.105], [0, 0, 1], 0.3], ['hull', [1.35, 0.789, -0.10], slope(69.3), 0.55]],
 };
 const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)

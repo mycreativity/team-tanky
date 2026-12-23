@@ -55,9 +55,9 @@ export function firstView(name, { width = 844, height = 390, size = null } = {})
   }
   const room = 2 * v.at[0] * width / height; // the room round the unit in screen heights: on a narrow one it stands further off
   v.dist = clamp(v.dist * Math.max(1, 1.35 / room), 5, 11);
-  if (size && v.ty + v.dist * v.tan < size.h) { // taller than the view (the Owl with its mast up, #404): look at its middle, from so far that its top and the wheels nearest to the eye both stay in
+  if (size && v.ty + v.dist * v.tan < size.h * 1.05) { // taller than the view, or its top at the very edge (the Owl with its mast up, #404): look at its middle, from so far that its top and the wheels nearest to the eye both stay in
     v.ty = size.h / 2;
-    v.dist = clamp(Math.max(v.dist, v.ty / (0.9 * v.tan) + size.l * 0.6), 5, 11);
+    v.dist = clamp(Math.max(v.dist, v.ty / (0.9 * v.tan) + size.l * 0.8), 5, 11);
   }
   return v;
 }

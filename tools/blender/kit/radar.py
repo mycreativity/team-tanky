@@ -111,9 +111,11 @@ def fixed(tone, lo=0.5):
 
 TONES = {
     # the hub model's own
-    "side": tyre_shader, "rimpaint": fixed(hexc("#6d7159")), "hole": fixed(hexc("#141412")), "nut": fixed(hexc("#8b8d86")), "lens": glow(hexc("#3d5a66")),
+    "side": tyre_shader, "rimpaint": fixed(hexc("#6d7159"), 0.8), "hole": fixed(hexc("#141412")), "nut": fixed(hexc("#8b8d86")), "lens": glow(hexc("#3d5a66")),
     "webbing": metal(hexc("#5b553d"), 0.8), "wood": metal(hexc("#8a6a42"), 0.75), "burnt": metal(hexc("#4b3c33"), 0.7),
     "strip1": metal(hexc("#5f6466"), 0.7), "strip2": metal(hexc("#6f7476"), 0.7), "strip3": metal(hexc("#5f6466"), 0.7), "strip4": metal(hexc("#6f7476"), 0.7),
+    # the antenna's back is what faces the hangar's door: at the match's brightness its orange burnt out to yellow there
+    "wing_hubskin": orange(0.62, 0.0), "flange": orange(0.62),
     # every level's
     "army": paint(grime=0.3), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.25), "wheel": wheel_shader, "tyre": tyre_shader,
     "steel": metal(tanks.METAL), "steel2": metal(hexc("#565a5b")), "dark": metal(hexc("#1f2122"), 0.7), "frame": metal(hexc("#262a2a"), 0.75),
@@ -144,10 +146,10 @@ def place(out, part, lod):
         ids = [geo.vert(q, int(p[1:])) for q in pos]
         for a, b, c in tris:
             n = (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]])
-            if tone == "face" and n.x < -0.5 * n.length or tone == "skin" and n.x > 0.5 * n.length:
+            if tone == "face" and n.x < -0.5 * n.length or tone in ("skin", "hubskin") and n.x > 0.5 * n.length:
                 continue  # the underside of a plate that lies on something: the shadow pass draws back faces, and 2 or 3 cm under the plate's top it striped it
             if n.length > 1e-7:
-                geo.tri(ids[a], ids[b], ids[c], TONES["wing_" + tone if part == "wing" and "wing_" + tone in TONES else tone], "smooth")
+                geo.tri(ids[a], ids[b], ids[c], TONES["wing_" + tone if part == "wing" and "wing_" + tone in TONES else tone], "flat" if lod == 0 and p in ("p0", "p7") else "smooth")
 
 
 def cull(geo, node, reach=0.4, eye=99.0):
@@ -168,8 +170,11 @@ def cull(geo, node, reach=0.4, eye=99.0):
         if node == "hull" and n.z < -0.9 and area < 0.1 and 0.1 < c.z < eye:
             continue
         rot = n.to_track_quat("Z", "Y").to_matrix()
+        if geo.shader[i] is tanks.HUB_TONES["lamp"] and abs(n.x) > 0.9:  # the lens of a headlamp behind its guard: seen between the bars
+            keep.append(i)
+            continue
         spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
-        if any(bvh.ray_cast(s + n * 0.004, rot @ d, reach)[0] is None for s in spots for d in dirs[::2]):
+        if any(bvh.ray_cast(s + n * 0.004, rot @ d, reach)[0] is None for s in spots for d in dirs[::2 if eye > 9 else 1]):
             keep.append(i)
     for name, per in (("f", 1), ("shader", 1), ("nmode", 1), ("cid", 1), ("uv", 3), ("uv2", 3)):
         old = getattr(geo, name)
@@ -231,8 +236,8 @@ def _marks(p, n, part, texel):
         if y > 0.81:
             c, s = math.cos(math.radians(FOLD - 180)), math.sin(math.radians(FOLD - 180))
             dx, dy = x - MAST_X - HINGE_X, y - HINGE_Y
-            return _wing_marks(dy * c - dx * s, z - PIN_Z, n.x * c + n.y * s, w, b)
-        return _panel_marks(x - MAST_X, y, z - PIN_Z, n, w, b)
+            return _wing_marks(dy * c - dx * s, z - PIN_Z, n.x * c + n.y * s, w, b, texel < 0.012)
+        return _panel_marks(x - MAST_X, y, z - PIN_Z, n, w, b, texel < 0.012)
     if part != 0:
         return NONE_G
     ay, top = abs(y), n.z > 0.7
@@ -285,14 +290,17 @@ def _dirt(y, z):
     return kit.vnoise(Vector((y * 7.0, 0.5, z * 0.9)), 1.0, 41) > 0.74 + 0.12 * z
 
 
-def _module(du, dv, w):
+def _module(du, dv, w, fine):
     """One module of the face, `du` and `dv` from its middle in shares of its half sizes: a sunk field in each of its four quarters."""
     if min(abs(du), abs(dv)) < w:
         return SEAM_G
+    if fine:  # the hub model, whose quarters are tiles of their own: four by two elements in each, in lines two texels wide
+        a, b = (abs(du) - 0.05) / 0.93 * 4.0, (abs(dv) - 0.05) / 0.93 * 2.0
+        return DIRT_G if 0.4 < a < 3.6 and abs(a - round(a)) < 4.0 * w and 0.1 < b < 1.9 or 0.1 < a < 3.9 and abs(b - 1.0) < 3.0 * w else NONE_G
     return FIELD_G if 0.2 < abs(du) < 0.8 and 0.24 < abs(dv) < 0.76 else NONE_G
 
 
-def _panel_marks(u, y, z, n, w, b):
+def _panel_marks(u, y, z, n, w, b, fine):
     """The middle panel, upright: `u` forward, `y` left and `z` up from its pin: 2 by 3 modules in a bolted frame."""
     ay, az = abs(y), abs(z)
     if n.x > 0.6:
@@ -300,7 +308,7 @@ def _panel_marks(u, y, z, n, w, b):
             row = min((-0.44, 0.0, 0.44), key=lambda k: abs(z - k))
             if ay < 0.025 or ay > 0.665 or abs(z - row) > 0.2:
                 return SEAM_G if u < 0.33 else NONE_G
-            return _module((ay - 0.345) / 0.32, (z - row) / 0.2, 0.5 * w / 0.26)
+            return _module((ay - 0.345) / 0.32, (z - row) / 0.2, 0.5 * w / 0.26, fine)
         return BOLT_G if _row(y, az, -0.74, 0.74, 8, 0.71, b) or _row(z, ay, -0.55, 0.55, 6, 0.76, b) else NONE_G
     if n.x < -0.6:  # the back between the ribs: a stencil, dirt
         if u > 0.24 and _stencil(-y, z, -0.62, 0.52, 0.08, (2, 3)):
@@ -312,14 +320,14 @@ def _panel_marks(u, y, z, n, w, b):
     return NONE_G
 
 
-def _wing_marks(y, z, nx, w, b):
+def _wing_marks(y, z, nx, w, b, fine):
     """A wing in its own plane: `y` outwards from its hinge, `z` up, `nx` its normal's share forward. The same above and below its middle: the right wing
     is the left one turned half round."""
     az = abs(z)
     edge = min(y - 0.05, 0.75 - az, 0.79 - y, (1.35 - y - az) / math.sqrt(2.0))  # how far inside its outline
     if nx > 0.6:
         if 0.145 < y < 0.69 and 0.03 < az < 0.64:
-            return _module((y - 0.4175) / 0.2725, (az - 0.335) / 0.305, 0.5 * w / 0.28)
+            return _module((y - 0.4175) / 0.2725, (az - 0.335) / 0.305, 0.5 * w / 0.28, fine)
         return NONE_G
     if nx < -0.6:  # the cover: one line inside its edge, bolts outside it; nothing else, so that the folded antenna is calm
         if abs(edge - 0.13) < w / 2:
@@ -329,7 +337,8 @@ def _wing_marks(y, z, nx, w, b):
 
 
 paint_mask.MARKS[KIND] = _marks
-paint_mask.WEAR[KIND] = (0.055, 0.6)
+WEAR, HUB_WEAR = (0.055, 0.6), (0.026, 0.45)  # worn edges: how far in (m), how much of them; the hub's many small edges less, or its tiles look smeared
+paint_mask.WEAR[KIND] = WEAR
 
 
 # ---------------------------------------------------------------------------
@@ -363,11 +372,11 @@ def has_hub():
 
 
 def hub_extras(geos):
-    """The parts the hub models share (tools/sculta/units/_shared/lod0/): headlamps in their trays, rear lamps, tow hooks at the nose, tow eyes at the tail."""
+    """The parts the hub models share (tools/sculta/units/_shared/lod0/): headlamps in their trays, rear lamps, tow hooks at both ends."""
     back = Matrix.Rotation(math.pi, 3, "Z")
     for s in (1, -1):
-        for name, at, rot, scale in (("headlamp", (2.285, s * 0.4, 0.86), None, 0.72), ("rear_lamp", (-2.275, s * 0.66, 0.935), back, 0.7),
-                                     ("tow_hook", (2.205, s * 0.36, 0.745), None, 0.75), ("tow_eye", (-2.17, s * 0.3, 0.77), back, 0.7)):
+        for name, at, rot, scale in (("headlamp", (2.355, s * 0.4, 0.86), None, 0.72), ("rear_lamp", (-2.275, s * 0.66, 0.935), back, 0.7),
+                                     ("tow_hook", (2.205, s * 0.36, 0.745), None, 0.75), ("tow_hook", (-2.165, s * 0.3, 0.77), back, 0.75)):
             tanks.hub_part(geos["hull"], name, at, rot, scale, unit=tanks.SHARED)
 
 
@@ -387,7 +396,7 @@ def build(lod):
         if not g.f:
             continue
         cull(g, node, eye=99.0 if lod else 0.6)
-        if lod > 1 and node.startswith("mast_"):  # from 80 m on no one looks into the 15 mm between two tubes
+        if lod != 1 and node.startswith("mast_"):  # no one looks into the 15 mm between two tubes
             paint_mask.keep_faces(g, [i for i, f in enumerate(g.f) if _outside(paint_mask._face_normal(g, i), (g.v[f[0]] + g.v[f[1]] + g.v[f[2]]) / 3.0)])
     plates(out, lod)
     # occlusion per mover: the hull alone, so its deck is lit as it is with the mast up (folded, the panel covers it); each tube alone
@@ -410,7 +419,7 @@ def unseen(geo, lod):
             continue
         a, b, c = (geo.v[k] for k in f)
         low = (a.z + b.z + c.z) / 3.0
-        thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < {0: 0.02, 1: 0.045, 2: 0.1, 3: 0.2}[lod]
+        thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < {0: 0.026, 1: 0.045, 2: 0.1, 3: 0.2}[lod]
         if part == 7:
             if thin:
                 skip.add(i)
@@ -445,6 +454,7 @@ def built(lod):
 def bake(lods, path, size, kind=KIND):
     """One mask PNG of `size` px for the levels `lods`, each already unwrapped into its own region (atgm.py's bake)."""
     img, owner = [paint_mask.EMPTY] * (size * size), [None] * (size * size)
+    paint_mask.WEAR[kind] = HUB_WEAR if lods == [0] else WEAR
     for n in lods:
         geos = list(shapes(built(n)).values())
         for geo in geos:
