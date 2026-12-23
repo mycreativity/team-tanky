@@ -35,25 +35,27 @@ export function measureKit() {
 }
 
 /**
- * The unit page (#277): every unit's words fit the panel, both tabs, walking with the next button through all of them; the main button's
- * words, every 'Opens at <rank>' among them, and the names of the neighbours fit too. Run on ?screen=J04e (and with &insets for S3).
+ * The unit page (#277): every unit's words fit the panel, both tabs, page after page; the plate's words, every 'Opens at <rank>' among
+ * them, fit too. Run on ?screen=J04e (and with &insets for S3).
  * Returns {units, checked, wrong}.
  */
 export async function measureUnitFit() {
   const { RANKS } = await import('../data/ranks.js');
   const { unitTable } = await import('../screens/loadout/model.js'); // every kind of the game with a level (src/sim/kinds.js): future ones too
   await document.fonts.ready;
-  const page = document.querySelector('.unit:not([hidden])');
   const wrong = [];
+  let page, panel, body;
   const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const panel = page.querySelector('.un-panel'), body = page.querySelector('.un-body');
   const cut = (el) => el && (el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 0.5);
   const wide = (el) => el && el.scrollWidth > el.clientWidth + 0.5; // a one-line name: only its width (line-height 1 lets letters stick out a little)
   const inside = (el, box) => { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.bottom <= b.bottom + 0.5 && a.right <= b.right + 0.5 && a.left >= b.left - 0.5; };
-  const total = Number(page.querySelector('.un-count').textContent.split(' of ')[1]);
   let checked = 0;
-  const seen = new Set();
-  for (let i = 0; i < total; i++) {
+  const seen = new Set(), units = unitTable();
+  for (const u of units) {
+    await window.tankyJourney.router.replace('unit', { kind: u.kind });
+    await frame();
+    page = document.querySelector('.unit:not([hidden])');
+    panel = page.querySelector('.un-panel'); body = page.querySelector('.un-body');
     const name = page.querySelector('.un-name').textContent;
     seen.add(name);
     for (const tab of ['numbers', 'field']) {
@@ -67,9 +69,6 @@ export async function measureUnitFit() {
     }
     const label = page.querySelector('.un-main .plate-label');
     if (label && label.getBoundingClientRect().right > page.querySelector('.un-main').getBoundingClientRect().right - 8) wrong.push(`${name}: the button's words do not fit`);
-    for (const n of page.querySelectorAll('.un-near')) if (wide(n)) wrong.push(`${name}: the neighbour ${n.textContent} is cut`);
-    page.querySelector('.un-step-next button').click();
-    await frame();
   }
   // every rank name on the locked plate
   const plate = page.querySelector('.un-main');
@@ -82,6 +81,6 @@ export async function measureUnitFit() {
     if (words.getBoundingClientRect().right > plate.getBoundingClientRect().right - 8) wrong.push(`"${label}" does not fit the button`);
   }
   plate.innerHTML = keep;
-  for (const u of unitTable()) if (!seen.has(u.name)) wrong.push(`${u.name} (${u.kind}): no page was measured`); // #283: every unit kind, not only the design's
-  return { units: total, checked, wrong };
+  for (const u of units) if (!seen.has(u.name)) wrong.push(`${u.name} (${u.kind}): no page was measured`); // #283: every unit kind, not only the design's
+  return { units: units.length, checked, wrong };
 }
