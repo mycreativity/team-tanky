@@ -75,11 +75,12 @@ function sizeOf(kind) {
 }
 const sizesOf = new Map(modelled.map((k) => [k, sizeOf(k)]));
 const LONG = new Set(['howitzer']); // the Heron is 11 m with its gun: the barrel reaches over the lift's edge, the wheels stand on it
+const WIDE = new Set(['bomber']); // the Condor (#375): its drone's wings reach over the lift's edge, the truck stands on it; an open choice for the owner there
 
 test('every unit with a model stands on the lift, its gun included', () => {
   assert.ok(modelled.length >= 6);
   for (const [kind, size] of sizesOf) {
-    assert.ok(size.w <= TABLE.w, `${kind}: ${size.w.toFixed(2)} m to its side, the lift has ${TABLE.w}`);
+    if (!WIDE.has(kind)) assert.ok(size.w <= TABLE.w, `${kind}: ${size.w.toFixed(2)} m to its side, the lift has ${TABLE.w}`);
     if (!LONG.has(kind)) assert.ok(size.l <= TABLE.l, `${kind}: ${size.l.toFixed(2)} m to its end, the lift has ${TABLE.l}`);
   }
 });
@@ -170,3 +171,13 @@ test('the run-out slows a flick to a stop; the flag\'s sway dies out to 0, so dr
 });
 
 // the look's data (tones, the stickers' cells) is src/journey/data/looks.js's since #275: tests/journey_looks.test.js
+
+test('the Condor (#375) stands complete in the hangar: models.js draws every node of its files that has a mesh', () => {
+  const stage = fs.readFileSync(new URL('../src/journey/stage/models.js', import.meta.url), 'utf8');
+  const drawn = new Set(['hull', ...stage.match(/kind === 'bomber'\) for \(const name of \[([^\]]*)\]/)[1].split(',').map((n) => n.trim().replaceAll("'", ''))]);
+  for (const lod of [0, 1]) {
+    const buf = fs.readFileSync(new URL(`../assets/models/${modelName(UNITS, 'bomber', lod)}.glb`, import.meta.url));
+    const js = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+    for (const n of js.nodes) if (n.mesh !== undefined) assert.ok(drawn.has(n.name), `lod${lod}: ${n.name}`);
+  }
+});

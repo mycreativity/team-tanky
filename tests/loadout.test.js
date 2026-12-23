@@ -18,7 +18,7 @@ const J04A = ['buggy', 'mortar', 'lynx', 'light'];
 const J04B = ['buggy', 'light', 'heavy', 'breaker', 'artillery'];
 
 test('level: every unit has light, medium or heavy as in the wiki table, apart from the armour class; the Mule none', () => {
-  const want = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'medium', atgm: 'medium', uav: 'medium', laser: 'light' }; // the Mantis (#246): 150K since #379, medium by price; the Viper (#262): medium, the builder's choice
+  const want = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'medium', atgm: 'medium', uav: 'medium', laser: 'light', bomber: 'medium' }; // the Mantis (#246): 150K since #379, medium by price; the Viper (#262): medium, the builder's choice
   for (const kind of UNIT_KINDS) {
     if (kind === 'salvage') { assert.equal(KINDS[kind].level, undefined, 'the Mule has no level'); assert.equal(levelOf(kind), null); continue; }
     assert.ok(LEVELS.includes(KINDS[kind].level), `${kind}: a level`);

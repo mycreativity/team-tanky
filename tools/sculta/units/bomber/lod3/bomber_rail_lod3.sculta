@@ -1,0 +1,5 @@
+# The Condor's launch rail (#375), far: the node rail. Two pale bars, three ties, the saddles and the cross beam.
+p7_beams = box(6.42, 0.22, 0.29, at=[(-0.81, 0.34, 1.605), (-0.81, -0.34, 1.605)]) | mat("p7_rail", color=(0.66, 0.65, 0.61))
+p7_ties = box(0.18, 0.62, 0.12, at=[(-3.5, 0, 1.58), (-0.7, 0, 1.58), (2.1, 0, 1.58)]) | mat("p7_rail", color=(0.66, 0.65, 0.61))
+p5_saddles = box(0.22, 0.8, 0.26, at=[(-1.91, 0, 1.87), (0.91, 0, 1.8)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_beam = box(0.26, 1.72, 0.2, at=(-0.2, 0, 1.5)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

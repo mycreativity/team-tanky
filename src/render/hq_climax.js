@@ -74,10 +74,13 @@ export function besideCard(from, to) {
   return right >= left ? (1 + to) / 2 - 0.5 : from / 2 - 0.5;
 }
 
-export const SHAKE = Object.freeze({ seconds: 0.75, big: 0.007, small: 0.0016 }); // how long, and how far the picture moves, as a share of its width: 6 and 1.4 px of 844
+export const SHAKE = Object.freeze({ seconds: 0.75, big: 0.007, small: 0.0016, bomb: 0.0045 }); // how long, and how far the picture moves, as a share of its width: 6, 1.4 and (a Condor's, #375) 4 px of 844
 
 /** How strongly a blast at `b` is felt in a view on `focus`, `width` metres across: 1 in the picture, 0 from 1.6 widths away. */
 export const felt = (b, focus, width) => Math.min(1, Math.max(0, 1.6 - Math.hypot(b.x - focus.x, b.z - focus.z) / width));
+
+/** How far a Condor's explosion (a `bombBlast` event, #375) moves the picture of a view on `focus`, `width` metres across: only one that is in the picture or at its edge. */
+export const bombShake = (e, focus, width) => (Math.hypot(e.x - focus.x, e.z - focus.z) <= 0.6 * width + (e.r ?? 0) ? SHAKE.bomb : 0);
 
 /** The ground shaking the camera: short and heavy, no wobble that goes on. */
 export function createShake() {

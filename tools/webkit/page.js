@@ -64,6 +64,16 @@
   window.setInterval = (f, ms = 0, ...a) => { timers.set(++id, { f, a, at: performance.now() + (Number(ms) || 0), every: Number(ms) || 0 }); return id; };
   window.clearTimeout = window.clearInterval = (k) => { timers.delete(k); };
 
+  // nobody plays this battle: its sound is made as ever, but passes a gain of 0 on its way to the speakers (#423)
+  const Audio = window.AudioNode?.prototype, connect = Audio?.connect, silent = new WeakMap();
+  if (Audio) Audio.connect = function (to, ...a) {
+    if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...a);
+    let off = silent.get(to);
+    if (!off) { off = to.context.createGain(); off.gain.value = 0; connect.call(off, to); silent.set(to, off); }
+    connect.call(this, off, ...a);
+    return to;
+  };
+
   // as in Chrome: what the page logs as an error and what it does not catch
   const text = (x) => (x instanceof Error ? `${x.name}: ${x.message}\n${x.stack}` : String(x));
   addEventListener('error', (e) => tell(`${e.message} ${e.filename}:${e.lineno}`));

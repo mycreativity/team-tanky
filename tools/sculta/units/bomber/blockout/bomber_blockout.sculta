@@ -1,0 +1,42 @@
+# Block-out of the Condor, id bomber (#375): a low 8-wheeled truck with one large winged drone on a launch rail. 9.0 x 2.9 m, the wings 6.6 m wide.
+# Frame: Z up, metres, the ground at z = 0, centred on the origin, the front +X. Drawn as it drives: ANG 0, the rail flat in the deck. Launch: ANG 30.
+# Movers: rail (about Y at its hinge at the rear of the deck, 0 to 30 degrees); drone rides on the rail and leaves it; two lifting rams carry the rail on a cross beam and slide out with it (the owner, 22 December 2026); wheel pairs 1 and 2 steer.
+ANG = 0
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def up(m) = m | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5)
+
+# ---- the truck ----
+p5_frame = box(8.4, 1.1, 0.36, at=(-0.2, 0, 0.84)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p0_cab = slab_y([(2.95, 0.72), (2.95, 2.05), (3.75, 2.1), (4.42, 1.32), (4.5, 0.66)], -1.42, 1.42) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_glass = [box(0.06, 2.4, 0.78) | rot(0, -40.7, 0) | move(4.09, 0, 1.73), box(0.62, 2.88, 0.44, at=(3.42, 0, 1.72))] | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p5_bumper = box(0.22, 2.7, 0.32, at=(4.48, 0, 0.74)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_lamps = box(0.1, 0.34, 0.18, at=[(4.46, 1.05, 1.08), (4.46, -1.05, 1.08)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p6_cab_edge = box(0.16, 2.6, 0.06, at=(3.1, 0, 2.08)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p0_deck = box(7.44, 2.8, 0.2, at=(-0.74, 0, 1.26)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_deck_sides = box(7.44, 0.34, 0.3, at=[(-0.74, 1.23, 1.48), (-0.74, -1.23, 1.48)]) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p4_boxes = box(1.5, 0.5, 0.5, at=[(-0.55, 1.12, 0.88), (-0.55, -1.12, 0.88)]) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+p1_tyres = cyl(0.6, 0.44, segs=16, axis=y, at=[(x, s * 1.18, 0.6) for (x, s) in [(2.3, 1), (2.3, -1), (0.95, 1), (0.95, -1), (-2.0, 1), (-2.0, -1), (-3.35, 1), (-3.35, -1)]]) | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_rims = cyl(0.3, 0.48, segs=10, axis=y, at=[(x, s * 1.18, 0.6) for (x, s) in [(2.3, 1), (2.3, -1), (0.95, 1), (0.95, -1), (-2.0, 1), (-2.0, -1), (-3.35, 1), (-3.35, -1)]]) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+p5_hinge = box(0.4, 1.1, 0.34, at=(-4.1, 0, 1.5)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+
+# ---- the rail and its rams ----
+p5_rail = up([box(6.5, 0.18, 0.28, at=[(-0.85, 0.36, 1.6), (-0.85, -0.36, 1.6)]), box(0.16, 0.72, 0.16, at=[(x, 0, 1.56) for x in [-3.6, -2.2, -0.8, 0.6, 2.0]])]) | mat("p5_steel", color=(0.46, 0.45, 0.43)) | group("rail", pivot=(-4.1, 0, 1.5))
+p5_shoes = up(box(0.5, 0.56, 0.32, at=[(-1.9, 0, 1.86), (0.9, 0, 1.86)])) | mat("p5_dark", color=(0.10, 0.11, 0.11)) | group("rail")
+RX = -4.1 + 3.9 * cos(ANG * 0.0174533)
+RZ = 1.5 + 3.9 * sin(ANG * 0.0174533)
+RL = sqrt((RX + 1.7) * (RX + 1.7) + (RZ - 1.5) * (RZ - 1.5))
+KX = 1.3 / RL * (RX + 1.7)
+KZ = 1.3 / RL * (RZ - 1.5)
+p5_ram_feet = box(0.44, 0.34, 0.36, at=[(-1.7, 0.66, 1.46), (-1.7, -0.66, 1.46)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_ram_cylinders = [tube([(-1.7, s * 0.66, 1.5), (-1.7 + KX, s * 0.66, 1.5 + KZ)], r=0.17) for s in [1, -1]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_ram_rods = [tube([(-1.7, s * 0.66, 1.5), (RX, s * 0.66, RZ)], r=0.1) for s in [1, -1]] | mat("p5_ram", color=(0.72, 0.72, 0.70))
+p5_ram_beam = up(box(0.3, 1.64, 0.24, at=(-0.2, 0, 1.5))) | mat("p5_dark", color=(0.10, 0.11, 0.11)) | group("rail")
+
+# ---- the drone on the rail: bomber_drone_blockout, 0.3 m behind the middle ----
+p0_d_body = revolve([(0, -2.7), (0.26, -2.7), (0.42, -1.6), (0.5, 0.2), (0.52, 1.5), (0.4, 2.3), (0.2, 2.62), (0, 2.7)], segs=12) | rot(0, 90, 0) | move(-0.45, 0, 2.42) | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5) | mat("p0_drone", color=(0.40, 0.43, 0.32)) | group("rail/drone")
+p0_d_wing = extrude2d([(1.5, 0), (-1.9, 3.25), (-2.9, 3.25), (-2.2, 0.4), (-2.2, -0.4), (-2.9, -3.25), (-1.9, -3.25)], -0.08, 0.08) | move(-0.45, 0, 2.42) | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27)) | group("rail/drone")
+p0_d_root = extrude2d([(1.7, 0), (-0.6, 1.25), (-2.0, 1.25), (-2.0, -1.25), (-0.6, -1.25)], -0.2, 0.2) | move(-0.45, 0, 2.42) | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5) | mat("p0_drone", color=(0.40, 0.43, 0.32)) | group("rail/drone")
+p0_d_fins = [slab_y([(-1.85, -0.12), (-2.4, 0.72), (-3.03, 0.72), (-2.95, -0.12)], 3.2, 3.32), slab_y([(-1.85, -0.12), (-2.4, 0.72), (-3.03, 0.72), (-2.95, -0.12)], -3.32, -3.2)] | move(-0.45, 0, 2.42) | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27)) | group("rail/drone")
+p6_d_fin_tips = [slab_y([(-2.4, 0.72), (-2.55, 0.95), (-3.05, 0.95), (-3.03, 0.72)], 3.2, 3.32), slab_y([(-2.4, 0.72), (-2.55, 0.95), (-3.05, 0.95), (-3.03, 0.72)], -3.32, -3.2)] | move(-0.45, 0, 2.42) | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("rail/drone")
+p5_d_prop = [cyl(0.16, 0.36, segs=8, axis=x, at=(-2.84, 0, 0)), box(0.07, 1.3, 0.16, at=(-2.94, 0, 0))] | move(-0.45, 0, 2.42) | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5) | mat("p5_dark", color=(0.10, 0.11, 0.11)) | group("rail/drone")
+p5_d_engine = box(0.9, 0.4, 0.3, at=(-1.9, 0, 0.42)) | move(-0.45, 0, 2.42) | move(4.1, 0, -1.5) | rot(0, -ANG, 0) | move(-4.1, 0, 1.5) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("rail/drone")

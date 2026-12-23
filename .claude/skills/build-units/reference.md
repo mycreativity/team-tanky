@@ -26,7 +26,7 @@ Taken from the commits that added the Lynx, Beetle, Scorpion, Hare, Workshop and
 
 | Deliverable | Where |
 |---|---|
-| Kind: name of its gun, shot, engine, where it is bought, track stamp `code` (1 to 15, its own) | `KINDS` in `src/sim/kinds.js` |
+| Kind: name of its gun, shot, engine, where it is bought, track stamp `code` (1 to 31, its own) | `KINDS` in `src/sim/kinds.js` |
 | Numbers, cost, build time | `RULES.<id>`, `RULES.cost`, `RULES.buildTime` in `src/sim/rules.js` |
 | Wreck value, repair rate, stealth, size | `wreckOwn`, `wreckEnemy`, `repairRate`, `stealth`, `size` in `RULES.<id>` |
 | A `LIMITS` block of its own if it has no `gun` (the shared block covers only gun units) | `src/sim/rules_limits.js` |

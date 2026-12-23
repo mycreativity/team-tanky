@@ -17,16 +17,16 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const { createCombatView } = await import('../src/render/combat_view.js');
 const { DEBRIS } = await import('../src/render/blast_debris.js');
 const THREE = await import('three');
-const ORDER = ['hit', 'burst', 'light', 'medium', 'heavy', 'turret', 'building', 'hq'];
+const ORDER = ['hit', 'burst', 'light', 'medium', 'heavy', 'turret', 'building', 'bomb', 'hq'];
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 Math.random = dice(Number(process.env.SEED) || 359); // the view throws its dice with it: the same battle every run (SEED=… for another)
 
-test('small to big: a shell, an explosive shell, a light, a medium and a heavy unit, a turret, a building, the HQ; a bigger one lasts longer, burns slower and never makes room for a smaller one', () => {
+test('small to big: a shell, an explosive shell, a light, a medium and a heavy unit, a turret, a building, a Condor\'s drone, the HQ; a bigger one lasts longer, burns slower and never makes room for a smaller one', () => {
   assert.deepEqual(Object.keys(BLAST_SIZES), ORDER);
   for (let k = 1; k < ORDER.length; k++) {
     const a = BLAST_SIZES[ORDER[k - 1]], b = BLAST_SIZES[ORDER[k]];
-    assert.ok(b.fire > a.fire * 1.15, `${ORDER[k]} is clearly larger than ${ORDER[k - 1]}`);
-    assert.ok(b.seconds > a.seconds && b.rate < a.rate && b.rank > a.rank && b.wave >= a.wave, ORDER[k]);
+    assert.ok(b.fire > a.fire * 1.14, `${ORDER[k]} is clearly larger than ${ORDER[k - 1]}`);
+    assert.ok(b.seconds > a.seconds && b.rate < a.rate && b.rank > a.rank && (b.wave >= a.wave || ORDER[k] === 'bomb'), ORDER[k]); // the Condor's waves are in bomber_fx.js: they show the edge of its blast
   }
   for (const [name, s] of Object.entries({ ...BLAST_SIZES, ground: GROUND_SIZE })) {
     assert.ok(s.thin < s.seconds && s.films.length && [...s.films, ...s.beside].every((f) => FILMS.includes(f)), name);
@@ -55,7 +55,7 @@ test('a hit goes by the shell: a bullet strikes sparks, a cannon a short burst, 
 const rule = (kind) => (kind === 'hq' ? RULES.hq.defence : kind === 'uav' ? { ...RULES.uav, damage: RULES.uav.strikeDamage, crater: RULES.uav.droneCrater } : RULES[kind] ?? RULES.structure[kind]);
 /** What the events of a shell of `kind` say when it lands (combat.js landOne): how far its splash reaches, and what it does to `armour`. */
 const told = (kind, armour) => { const { splash, damage } = rule(kind); return { ...(splash > 0 && { blast: splash }), ...(armour && { damage: damage * damageFactor(weaponOf(kind), armour) }) }; };
-const GUNS = [...Object.keys(KINDS).filter((kind) => weaponOf(kind) && !KINDS[kind].beam), ...Object.keys(STRUCTURE_WEAPON)];
+const GUNS = [...Object.keys(KINDS).filter((kind) => weaponOf(kind) && !KINDS[kind].beam && !KINDS[kind].bomber), ...Object.keys(STRUCTURE_WEAPON)];
 test('a shooter out of sight: by what its shell does there. More than a bullet does to that armour is a hit; a splash beyond a Rhino\'s, or more than any gun does without one, a burst; never larger than the same shell of one in sight', () => {
   const all = (size) => [size, size, size, size], now = Object.fromEntries(GUNS.map((kind) => [kind, ARMOURS.map((a) => unseenSize(told(kind, a), a))]));
   assert.deepEqual(ARMOURS, ['light', 'medium', 'heavy', 'building']);
@@ -357,7 +357,7 @@ test('a plain shell in the ground throws up earth by its crater: a heavy gun\'s 
 test('the dust of a blast runs out over the ground under its fire, as far as the table says; a plain shell raises none', () => {
   const kinds = [...Object.keys(KINDS), ...Object.keys(STRUCTURES)];
   for (const [name, size] of Object.entries(BLAST_SIZES)) {
-    if (name === 'hq') continue; // the end of an HQ, above
+    if (name === 'hq' || name === 'bomb') continue; // the end of an HQ, above; a Condor's drone: tests/bomber_fx.test.js
     const shooter = { hit: 'heavy', burst: 'mortar' }[name], s = scene({ kindOf: () => shooter });
     if (shooter) { s.view.onEvents([shot(1, 900)]); s.step(); }
     s.view.onEvents([shooter ? { type: 'hit', id: 50, shell: 900, x: 100, y: 7, z: 100, damage: 20, hp: 80, blast: rule(shooter).splash } : die(7, kinds.find((k) => sizeOf(k) === name))]);

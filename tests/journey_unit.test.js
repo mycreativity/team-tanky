@@ -84,6 +84,14 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.equal(numbersOf('salvage'), null, 'the Mule has no page');
   const mantis = Object.fromEntries(numbersOf('airdefence').map((r) => [r.id, r.value]));
   assert.deepEqual([mantis.damage, mantis.range], ['none on the ground', '60 m, in the air'], 'the Mantis (#246) shows no ground damage and its air circle');
+  const num = (k, id) => numbersOf(k).find((r) => r.id === id), part = (v) => Math.round(v * 1000) / 1000;
+  assert.deepEqual([num('bomber', 'damage').value, num('bomber', 'range').value], ['250 a drone', '60\u201390 m'], 'the Condor (#375): one blast a drone, and its reach');
+  assert.equal(num('bomber', 'range').bar, part(90 / 95), 'the same bar as the Scorpion, which reaches as far');
+  const cycle = RULES.bomber.loadTime + RULES.bomber.openTime + RULES.bomber.reachMax / RULES.bomber.flySpeed; // 37 s
+  assert.equal(num('bomber', 'damage').bar, part(250 / cycle / (RULES.heavy.damage / RULES.heavy.reload)), 'per second as every bar: a drone over the least time between two');
+  assert.deepEqual([num('uav', 'damage').value, num('uav', 'range').value], ['40 a drone', '120 m'], 'the Kestrel (#263)');
+  assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / ((RULES.uav.loadTime + RULES.uav.strikeRange / RULES.uav.strikeSpeed) / 4) / (RULES.heavy.damage / RULES.heavy.reload)), 1], 'a full rack loaded and flown, over its four drones (#396); further than any gun');
+  for (const k of levelled) for (const id of ['damage', 'range']) assert.doesNotMatch(num(k, id).value, /^0 /, `${k}: ${id} is not nothing`);
   assert.deepEqual(numbersOf('howitzer').map((r) => r.value)[2], '30\u201395 m', 'the Heron (#179): its range from the rules');
   assert.equal(buildingLine({ kind: 'heavy' }), 'Tracked extension \u00b7 220K \u00b7 9 s');
   assert.equal(buildingLine({ kind: 'artillery' }), 'Wheeled extension \u00b7 450K \u00b7 12 s');
@@ -103,6 +111,8 @@ test('a changed number in RULES shows on the page without another change', () =>
     assert.match(V(s, 'buggy', 'field').field[0].text, /It sees 90 m but shoots only 25 m/);
     assert.equal(V(s, 'buggy').numbers.find((r) => r.id === 'sight').value, '90 m');
   });
+  withRule('bomber.bombDamage', 200, () => assert.equal(V(s, 'bomber').numbers[1].value, '200 a drone'));
+  withRule('bomber.reachMax', 80, () => assert.equal(V(s, 'bomber').numbers[2].value, '60\u201380 m'));
   withRule('breaker.hp', 800, () => assert.equal(V(s, 'mortar').numbers[0].bar, Math.round((70 / 800) * 1000) / 1000, 'the best unit moved: every bar follows'));
   withRule('cost.heavy', 300000, () => assert.equal(V(s, 'heavy').building, 'Tracked extension \u00b7 300K \u00b7 9 s'));
   withRule('artillery.minRange', 45, () => assert.match(V(s, 'artillery', 'field').field[2].text, /closer than 45 m/));

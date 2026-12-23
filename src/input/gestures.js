@@ -14,9 +14,10 @@
 // - Box mode (setBoxHeld(true), or shift on the pointer's down): a pointer that goes down then
 //   drags a rectangle instead of panning: onBox({x0, y0, x1, y1}, done) on every move and once
 //   more with done = true when it lifts or box mode ends (null rectangle when cancelled). No tap.
-// - claim(x, y, type, t) -> bool, asked at every pointer down while no pointer is claimed: true gives that pointer to
-//   onClaim('move' | 'end', x, y, t) for its whole life (decided once, so a thumb sliding off an outline at the screen's
-//   edge never starts to pan); no pan, tap or pinch, and other pointers are ignored meanwhile (#235).
+// - claim(x, y, type, t) -> bool, asked at a pointer down while no other is down (a second finger is a pinch, wherever it lands): true gives that pointer to
+//   onClaim('move' | 'end' | 'cancel', x, y, t) for its whole life (decided once, so a thumb sliding off an outline at the screen's
+//   edge never starts to pan); no pan, tap or pinch, and other pointers are ignored meanwhile (#235). 'yield' instead of true: the same,
+//   but a second finger takes it back ('cancel') and the two pinch (a Condor's route, #375).
 // - The wheel zooms around the cursor: scrolling up (deltaY < 0) zooms in.
 
 const TAP_SLOP = 10; // pixels
@@ -29,6 +30,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
   let moved = false; // the single pointer went beyond the tap slop
   let boxHeld = false;
   let box = null; // {id, x0, y0, x1, y1} while a rectangle is dragged
+  let yields = null; // {x, y, t}: where the claimed pointer is, when a second finger may take it back
   let claimed = null; // the id of a pointer that holds something (placing: the outline), decided once when it went down
   let pinchDist = 0, pinchMidX = 0, pinchMidY = 0;
 
@@ -54,15 +56,20 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
     },
 
     pointerDown(id, x, y, timeMs, shift = false, type = 'mouse') {
-      if (box || claimed !== null) return; // one rectangle at a time; and nothing else while a pointer holds the outline
-      if (claim && claim(x, y, type, timeMs)) { claimed = id; pointers.clear(); multi = false; moved = false; return; }
+      if (claimed !== null && yields && id !== claimed) { // two fingers: the first lets go of what it held
+        pointers.set(claimed, { x: yields.x, y: yields.y, startX: yields.x, startY: yields.y, startT: yields.t });
+        claimed = null; yields = null;
+        onClaim('cancel', 0, 0, 0);
+      } else if (box || claimed !== null) return; // one rectangle at a time; and nothing else while a pointer holds the outline
+      const own = claim && pointers.size === 0 ? claim(x, y, type, timeMs) : false; // a second finger is a pinch, wherever it lands
+      if (own) { claimed = id; yields = own === 'yield' ? { x, y, t: timeMs } : null; multi = false; moved = false; return; }
       if (boxHeld || shift) { pointers.clear(); multi = false; moved = false; box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
       pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs });
       if (pointers.size >= 2) { multi = true; startPinch(); }
     },
 
     pointerMove(id, x, y, timeMs) {
-      if (claimed !== null) { if (id === claimed) onClaim('move', x, y, timeMs); return; }
+      if (claimed !== null) { if (id === claimed) { if (yields) { yields.x = x; yields.y = y; } onClaim('move', x, y, timeMs); } return; }
       if (box) {
         if (id === box.id) { box.x1 = x; box.y1 = y; onBox(box, false); }
         return;
@@ -111,7 +118,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
     },
 
     pointerCancel(id) {
-      if (claimed !== null) { if (id === claimed) { claimed = null; onClaim('end', 0, 0, 0); } return; }
+      if (claimed !== null) { if (id === claimed) { claimed = null; onClaim('cancel', 0, 0, 0); } return; }
       if (box) {
         if (id === box.id) { box = null; onBox(null, true); }
         return;
