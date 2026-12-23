@@ -173,7 +173,7 @@ export function drawLines(names, series, { w = 720, h = 280, most = 6, format = 
   const path = (run) => `M${run.map((q) => q.map((n) => n.toFixed(1)).join(' ')).join('L')}`;
   let body = p.grid;
   if (open) body += `<rect class="open" x="${x(names.length - 1 - open)}" y="${p.top}" width="${x(names.length - 1) - x(names.length - 1 - open)}" height="${p.y0 - p.top}"/><text class="ax mid" x="${(x(names.length - 1) + x(names.length - 1 - open)) / 2}" y="${(p.y0 + p.top) / 2}">Not known yet</text>`;
-  if (band) for (const [hi, lo] of runs(band.high).map((r, k) => [r, runs(band.low)[k]])) body += `<path class="band" d="${path(hi)}L${path([...lo].reverse()).slice(1)}Z"/>`;
+  if (band) for (const [hi, lo] of runs(band.high).map((r, k) => [r, runs(band.low)[k]])) body += `<path class="band${bandText ? ' normal' : ''}" d="${path(hi)}L${path([...lo].reverse()).slice(1)}Z"/>`;
   if (band && bandText) body += `<text class="bandtext" x="${p.x0 + 8}" y="${p.y(band.high[0]) + 18}">${esc(bandText)}</text>`;
   if (floor) body += `<path class="floor" d="M${p.x0} ${p.y(floor.at)}H${p.x1}"/><text class="floortext" x="${p.x0 + 6}" y="${p.y(floor.at) + 16}">${esc(floor.text)}</text>`;
   for (const s of series) {

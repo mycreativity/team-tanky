@@ -6,7 +6,7 @@
 // After a battle was hidden and shown again there is no note (it would be written in the battle), so such an end is not counted.
 import { MAX_STEPS, ERRORS, placesOf } from './crash_record.js';
 
-const KEY = 'tanky.open';
+const KEY = 'wolfram.open';
 const MAX = 5; // reports a session
 const WAIT_MS = 4000; // in the hangar, before a report goes: more may come
 

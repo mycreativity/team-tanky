@@ -45,6 +45,8 @@ export function rulesOf(set = {}) {
 }
 
 const pct = (x) => `${Math.round(100 * x)}%`, mean = (xs) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1), plural = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+/** The text of a finding without its title in front. */
+const short = (f) => { const t = f.text.startsWith(`${f.title}: `) ? f.text.slice(f.title.length + 2) : f.text; return t[0].toUpperCase() + t.slice(1); };
 const nameOf = (text) => String(text).replace(/[^\w. -]+/g, '-').slice(0, 80);
 /** The last `n` days up to `now`. */
 const daysTo = (now, n) => { const noon = Date.parse(`${dayOf(now)}T12:00:00Z`); return Array.from({ length: n }, (_, i) => new Date(noon - (n - 1 - i) * DAY).toISOString().slice(0, 10)); };
@@ -97,7 +99,7 @@ export function judge(d, rules) {
   const speedLine = (records, phone) => { const p = byPhone(records, seen).find((x) => x.phone === phone), of = Map.groupBy(p?.records ?? [], (r) => dayOf(Date.parse(r.time))); return days.map((x) => { const v = (of.get(x) ?? []).map((r) => r.speed?.fps).filter(Number.isFinite); return v.length ? Math.round(mean(v) * 10) / 10 : null; }); };
   const speed = (rule, records, where) => (f) => {
     const w = waits(byPhone(records, seen).find((x) => x.phone === f.phone)?.records ?? []), most = [['chip', 'the graphics chip'], ['script', 'the script of the game'], ['process', 'the graphics process']].sort((a, b) => w[b[0]] - w[a[0]])[0];
-    add(rule, `${where} ${f.title}`, f.title, f.text, { tone: 'red', to: '#speed', facts: w.total && w[most[0]] ? [`${w[most[0]]} of its ${w.total} slow seconds waited for ${most[1]}.`] : [], line: { days, values: speedLine(records, f.phone), low: 30, high: null, unit: 'fps', what: 'Frames a second, per day' } });
+    add(rule, `${where} ${f.title}`, f.title, short(f), { tone: 'red', to: '#speed', facts: w.total && w[most[0]] ? [`${w[most[0]]} of its ${w.total} slow seconds waited for ${most[1]}.`] : [], line: { days, values: speedLine(records, f.phone), low: 30, high: null, bad: 'low', unit: 'fps', what: 'Frames a second, per day' } });
   };
   for (const [records, where] of [[d.battles, 'battles'], [d.hangar, 'the hangar']]) {
     if (on('slower')) slowerRule(records, where, seen, limit('slower')).findings.forEach(speed('slower', records, where));
@@ -114,9 +116,9 @@ export function judge(d, rules) {
   }
   if (on('side')) {
     const known = new Set(Object.entries(people.winsByLevel).filter(([, l]) => sure(Math.max(...l.sides), l.decided)).map(([level]) => level));
-    for (const f of sideRule(people, limit('side') / 100).findings) { const level = f.to.split('level=')[1]; if (known.has(level)) add('side', level, f.title, f.text, { to: `#battles?level=${encodeURIComponent(level)}&vs=person` }); }
+    for (const f of sideRule(people, limit('side') / 100).findings) { const level = f.to.split('level=')[1]; if (known.has(level)) add('side', level, f.title, short(f), { to: `#battles?level=${encodeURIComponent(level)}&vs=person` }); }
   }
-  for (const [rule, find] of [['time', timeRule], ['rare', rareRule], ['loss', lossRule]]) if (on(rule)) for (const f of find(people, limit(rule) / 100).findings) add(rule, f.title, f.title, f.text, { to: f.to });
+  for (const [rule, find] of [['time', timeRule], ['rare', rareRule], ['loss', lossRule]]) if (on(rule)) for (const f of find(people, limit(rule) / 100).findings) add(rule, f.title, f.title, short(f), { to: f.to });
 
   // left early: the last days against the range of the days before
   if (on('quit')) {
@@ -126,7 +128,7 @@ export function judge(d, rules) {
     if (range && now.length >= MIN_RECENT && s > range.high && (s - range.mean) * 100 >= limit('quit')) {
       const gone = now.filter(left), soon = gone.filter((g) => g.duration < 120).length, chosen = now.filter((g) => g.mode === 'computer'), phones = new Map(d.battles.map((b) => [b.battle, b.device?.model])), models = Map.groupBy(gone.map((g) => phones.get(g.battle)).filter(Boolean), (m) => m), top = [...models].sort((a, b) => b[1].length - a[1].length)[0];
       add('quit', 'all', 'More players leave early', `${pct(range.mean)} to ${pct(s)} in the last ${RECENT} days`, {
-        to: `#battles/all?days=7&vs=all&how=left`, count: gone.length, line: { days, values: values.map((v) => (v === null ? null : 100 * v)), low: 100 * range.low, high: 100 * range.high, unit: '%', what: 'Share of battles that a player left before the end, per day' },
+        to: `#battles/all?days=7&vs=all&how=left`, count: gone.length, line: { days, values: values.map((v) => (v === null ? null : 100 * v)), low: 100 * range.low, high: 100 * range.high, bad: 'high', unit: '%', what: 'Share of battles that a player left before the end, per day' },
         facts: [...started(days, (i) => values[i] !== null && values[i] > range.high, d.changes), `${soon} of the ${gone.length} left in the first 2 minutes${top && top[1].length >= 5 ? `, ${top[1].length} on the ${top[0]}` : ''}.`,
           ...(chosen.length >= 10 ? [share(chosen) > range.high ? 'Battles against the computer show it too.' : 'Battles against the computer do not show it.'] : [])],
       });
@@ -146,7 +148,7 @@ export function judge(d, rules) {
   if (on('fewer')) { // today is not over: up to yesterday
     const values = at(d.active).slice(0, -1), range = normal(values.slice(0, -RECENT)), now = mean(values.slice(-RECENT));
     if (range && range.mean >= 10 && now < range.low && (1 - now / range.mean) * 100 >= limit('fewer')) {
-      add('fewer', 'all', 'Fewer players than normal', `${Math.round(range.mean)} to ${Math.round(now)} a day in the last ${RECENT} days`, { to: '#players', facts: started(days.slice(0, -1), (i) => values[i] < range.low, d.changes), line: { days: days.slice(0, -1), values, low: range.low, high: range.high, unit: '', what: 'Players who played, per day' } });
+      add('fewer', 'all', 'Fewer players than normal', `${Math.round(range.mean)} to ${Math.round(now)} a day in the last ${RECENT} days`, { to: '#players', facts: started(days.slice(0, -1), (i) => values[i] < range.low, d.changes), line: { days: days.slice(0, -1), values, low: range.low, high: range.high, bad: 'low', unit: '', what: 'Players who played, per day' } });
     }
   }
   return out;
