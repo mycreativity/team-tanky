@@ -8,15 +8,15 @@ import { rankInfo } from '../data/ranks.js';
 /** The plate's picture: ends, even middle, scratches and whole bolts, at any width from 1.8 times the height (ui.css .plate-art). */
 const art = () => h('span', { class: 'plate-art', 'aria-hidden': 'true' }, h('i'));
 
-/** A steel button. tone 'yellow' (the main action) | 'steel' | 'gunmetal'; icon: an element before the words; size 's' | 'm' | 'l' sets the words. */
-export function plate({ label, tone = 'steel', size = 'm', icon: mark = null, onTap = null, disabled = false, busy = false, state = '', note = null }) {
-  return h('button', { type: 'button', class: cx('plate', `plate-${tone}`, `plate-${size}`, busy && 'is-busy', state), disabled, 'aria-busy': busy ? 'true' : null, onclick: onTap },
+/** A steel button. tone 'yellow' (the main action) | 'steel' | 'gunmetal'; icon: an element before the words; size 's' | 'm' | 'l' sets the words; seamless: no weld seams, for words that would run over them. */
+export function plate({ label, tone = 'steel', size = 'm', icon: mark = null, onTap = null, disabled = false, busy = false, state = '', note = null, seamless = false }) {
+  return h('button', { type: 'button', class: cx('plate', `plate-${tone}`, `plate-${size}`, busy && 'is-busy', seamless && 'is-seamless', state), disabled, 'aria-busy': busy ? 'true' : null, onclick: onTap },
     art(), h('span', { class: 'plate-face' }, mark, h('span', { class: 'plate-words' }, h('span', { class: 'plate-label' }, label), note && h('span', { class: 'plate-note' }, note))));
 }
 
 /** The loadout button: bare dark steel, the Bison from the side (a render of its model, #310) over the word. */
 export const loadoutPlate = ({ onTap, disabled, state, badge: isNew = false } = {}) => {
-  const b = plate({ label: 'Loadout', tone: 'gunmetal', size: 's', icon: h('img', { class: 'loadout-tank', src: 'assets/ui/journey/loadout-tank.webp', alt: '', width: 85, height: 26 }), onTap, disabled, state });
+  const b = plate({ label: 'Loadout', tone: 'gunmetal', size: 's', icon: h('img', { class: 'loadout-tank', src: 'assets/ui/journey/loadout-tank.webp', alt: '', width: 62, height: 19 }), onTap, disabled, state });
   if (isNew) b.append(badge());
   return b;
 };
@@ -35,24 +35,24 @@ export function iconButton({ name, label, onTap = null, disabled = false, state 
 /** What the player has in parts. With `onTap` a button with a chevron (the hub's opens the loadout, #342), else a plain group. `set(n)` changes the number. */
 export function partsPlate({ parts = 0, onTap = null, disabled = false } = {}) {
   const number = h('span', { class: 'parts-number' }, grouped(parts));
-  const face = h('span', { class: 'plate-face' }, glyph('nut', 23), number);
+  const face = h('span', { class: 'plate-face' }, h('img', { class: 'parts-coin', src: 'assets/ui/journey/part-coin.webp', alt: '', width: 30, height: 30 }), number);
   const el = onTap
-    ? h('button', { type: 'button', class: 'parts-plate is-button', disabled, onclick: onTap, 'aria-label': 'Parts, open the loadout' }, art(), face, h('span', { class: 'parts-go' }, glyph('next', 24)))
-    : h('div', { class: 'parts-plate', role: 'group', 'aria-label': 'Parts' }, art(), face);
+    ? h('button', { type: 'button', class: 'parts-plate is-button is-seamless', disabled, onclick: onTap, 'aria-label': 'Parts, open the loadout' }, art(), face, h('span', { class: 'parts-go' }, glyph('next', 24)))
+    : h('div', { class: 'parts-plate is-seamless', role: 'group', 'aria-label': 'Parts' }, art(), face);
   el.set = (n) => { number.textContent = grouped(n); };
   return el;
 }
 
 /** A long name gets smaller letters, so that 16 of them fit the plate (the longest name there is) and none is cut off. */
-export const nameSize = (name) => Math.round(Math.min(24, 160 / (Math.max(1, [...name].length) * 0.54)) * 10) / 10;
+export const nameSize = (name) => Math.round(Math.min(20, 160 / (Math.max(1, [...name].length) * 0.54)) * 10) / 10;
 
 /** The player: portrait, name, rank and points. The whole plate is one button. */
 export function profilePlate({ name, rank, rp, bar = null, toNext = null, onTap = null, disabled = false, state = '' }) {
   const r = rankInfo(rank);
-  return h('button', { type: 'button', class: cx('profile-plate', state), disabled, onclick: onTap, 'aria-label': `${name}, ${r.name}, ${grouped(rp)} rank points` },
+  return h('button', { type: 'button', class: cx('profile-plate', 'is-seamless', state), disabled, onclick: onTap, 'aria-label': `${name}, ${r.name}, ${grouped(rp)} rank points` },
     art(), h('span', { class: 'plate-face' },
       h('span', { class: 'profile-face' }, h('img', { src: r.portrait, alt: '' })),
-      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, rankGlyph(rank, 16), `${r.name} · ${grouped(rp)} RP`),
+      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, rankGlyph(rank, 14), `${r.name} · ${grouped(rp)} RP`),
         bar !== null && h('span', { class: 'profile-bar', 'aria-hidden': 'true' }, h('i', { style: `width: ${Math.round(bar * 1000) / 10}%` })), // always drawn, empty at 0 RP (#342)
         toNext && h('span', { class: 'profile-next' }, toNext)),
       glyph('next', 24)));

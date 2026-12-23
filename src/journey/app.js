@@ -200,7 +200,7 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
+    context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), shared: () => friends?.shared(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
   router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
