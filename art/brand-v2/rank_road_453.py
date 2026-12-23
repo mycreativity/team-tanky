@@ -322,7 +322,7 @@ def renote(f, add, *swaps):
     old = ((get(f).get('annotations') or [{'label': get(f)['name']}])[0]['label']).split(' (#453) ')[0]
     for a, b in swaps:
         assert a in old or b in old, (get(f)['name'], a)
-        old = old if b in old else old.replace(a, b)
+        old = old if b and b in old else old.replace(a, b)
     note(f, old + (' (#453) ' + add if add else ''))
 def goto(i, dest): put(i, interactions=[{'trigger': {'type': 'onClick'}, 'actions': [{'type': 'navigate', 'dest': dest}], 'transition': {'type': 'dissolve'}, 'duration_ms': 150, 'easing': 'easeOut'}])
 # the hall behind the screens, with the units these players have now: no Lynx for a new player, the Rhino in place of the Scorpion for the Commander
@@ -594,7 +594,7 @@ if any(k['name'].startswith('Place 3 · Lynx') for k in kids(rack)):          # 
 words_of(f, {'ROOM FOR 2 MORE': 'ROOM FOR 3 MORE', FIRST[0]: FIRST[1]})
 START = ['buggy', 'light', 'mortar']
 for level, status in stand(START, START, 0).items(): column(f, level, status)
-renote(f, LOAD + ' A new player: the Hare, the Jackal and the Beetle, all in the rack; all three have wheels, so the first battle needs one hall.', ("Here the new player's four units are all in, so Light says 'All in your loadout'. ", ''), FIRST); shown['J04a'] = f
+renote(f, LOAD + ' A new player: the Hare, the Jackal and the Beetle, all in the rack; all three have wheels, so the first battle needs one hall. The seventh medium unit, the Condor (rank 11), stands a row further down: the list scrolls.', ("Here the new player's four units are all in, so Light says 'All in your loadout'. ", ''), FIRST); shown['J04a'] = f
 HAVE = START + ['lynx', 'laser', 'heavy', 'breaker', 'atgm']; FIVE = ['buggy', 'light', 'heavy', 'breaker', 'atgm']
 for code, rack_ in (('J04b', FIVE), ('J04c', FIVE), ('J04d', FIVE + ['lynx']), ('J04m', FIVE + ['lynx']), ('S2', FIVE)):
     f = find('Edge · Loadout' if code == 'S2' else code + ' '); shown[code] = f; words_of(f, {FIRST[0]: FIRST[1]}); place(f, 5, 'atgm')
