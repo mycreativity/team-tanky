@@ -3,14 +3,15 @@
 // enemy; the site is the free point of a lattice nearest to one of them: canPlace without the 'cut' check, then at most FULL_CHECKS times in full.
 // So one launcher and one muster guard all of it.
 //   'behind'  the Plant: beside and behind the HQ, never nearer to the enemy's start point than it
-// An HQ extension (issue #295) has its fixed place (structures.js extensionSpot): that is its site.
 //   'front'   the turrets: before the base, one to each side of the way in, high ground first
 // With no such place it takes one anywhere round the HQ, on the looser ground a player may build on.
+// An HQ extension (issue #295) goes against its HQ, where the base is smallest; a player may place his free (issue #400). So it leaves both places there open with the ways
+// out of them, and the ground before the HQ's yard (canPlace `reserve`), and its base is the one its duels were balanced on.
 // The HQ stands from the start (match.js placeStartHq, #294). What is built when: bot_base.js and the model.
 
 import { sampleHeight } from '../world/level.js';
 import { baseOf } from './match.js';
-import { canPlace, enemyInWay, extensionSpot, footprint, frontDir, hqOf, isExtension } from './structures.js';
+import { canPlace, extensionPlace, extensionSpot, frontDir, hqOf, isExtension } from './structures.js';
 
 export const FULL_CHECKS = 10; // candidates checked with the 'cut' check per call at most
 const REACH = 60, STEP = 4; // metres from the HQ, and between two places of the lattice
@@ -32,7 +33,7 @@ function lattice(c, reach, step, dir = 0) {
 
 /** The place order of the first of `sites` ({x, z, score}, lowest first) that canPlace passes in full, or null; not at one `skip(site)` says no to. */
 function firstFit(match, side, kind, sites, dir, rules, skip) {
-  const opts = rules;
+  const opts = { ...rules, reserve: true };
   let checks = 0;
   for (const s of sites.sort((a, b) => a.score - b.score)) { // a stable sort: ties by lattice order
     if (skip(s) || !canPlace(match, side, kind, s.x, s.z, dir, { ...opts, connect: false }).ok) continue;
@@ -46,9 +47,11 @@ function firstFit(match, side, kind, sites, dir, rules, skip) {
 export function pickSite(match, side, kind, prefer = 'behind', skip = () => false) {
   const hq = hqOf(match, side);
   if (!hq) return null;
-  if (isExtension(kind)) { // no site while a seen enemy unit stands on it (orderBuild would refuse 'unit'): it waits
-    const at = extensionSpot(hq, kind);
-    return enemyInWay(match, side, footprint(match.level, kind, at.x, at.z, at.dir)) ? null : { type: 'place', kind, x: at.x, z: at.z, dir: at.dir };
+  if (isExtension(kind)) {
+    const spot = extensionSpot(hq, kind), { ok, reason } = canPlace(match, side, kind, spot.x, spot.z, spot.dir);
+    if (reason === 'unit') return null; // a seen enemy unit stands on it: it waits
+    const at = ok ? spot : extensionPlace(match, side, kind); // something of a player's stands there (it took over his seat, server/lobby.js): the nearest place that is free
+    return at && { type: 'place', kind, ...at };
   }
   const enemy = baseOf(match.level, 1 - side), dir = frontDir(match.level, side), far = Math.hypot(hq.x - enemy.x, hq.z - enemy.z);
   const turret = prefer === 'front', places = turret ? PLACES.turret : PLACES[kind] ?? PLACES.plant;

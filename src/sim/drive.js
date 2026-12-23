@@ -190,7 +190,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     haltedAt: null, // match time of the last order given up (set by the match)
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
-    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to back up at least, the last step was refused; seconds without progress
+    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to keep to it at least, the last step was refused; seconds without progress
     dodging: false, // it steered past others in its last step: it lets go of the bends of its route near it (#351)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
@@ -364,7 +364,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (radius && !waiting) {
     const gear = chooseGear(tank, stranded ? target : tank.path[0], diff, radius, stranded, nav);
     if (gear.reverse !== tank.reverse) {
-      if (tank.speed === 0) { tank.reverse = gear.reverse; tank.gearRun = 0; tank.backRun = tank.jammed && gear.reverse ? 0.6 * radius : 0; tank.jammed = false; } else shift = true;
+      if (tank.speed === 0) { tank.reverse = gear.reverse; tank.gearRun = 0; tank.backRun = tank.jammed ? 0.6 * radius : 0; tank.jammed = false; } else shift = true;
     }
     if (gear.tail) diff = wrapAngle(diff + Math.PI);
   }
@@ -468,6 +468,7 @@ function chooseGear(tank, p, diff, radius, stranded, nav) {
   const tail = (from) => err > from && !inside && ((last && d2 < (2.5 * radius) ** 2) || !roomToTurn(nav, tank, p, radius));
   if (!tank.reverse) {
     if (tank.jammed) GEAR.reverse = !inFrontOf(tank)?.path || tank.held > WHEEL_WAIT; // a unit on its way gets a moment to clear off, a parked one or a wall does not
+    else if (tank.gearRun < tank.backRun) GEAR.reverse = false; // it backed into something: on for a bit first, or it backs into it again at once, for good (#400)
     else if (tail(TAIL_FIRST)) GEAR.reverse = GEAR.tail = true;
     else GEAR.reverse = tank.gearRun >= 1 && Math.abs(diff) > 0.35 && err > 0.35 && inside;
     return GEAR;
@@ -572,7 +573,7 @@ export function brakeDistance(speed, kind) {
 /** Arrived, or the order is over: no path, standing still. */
 function stop(tank) {
   tank.path = null; tank.speed = 0; tank.held = 0; tank.blocker = null; tank.stranded = null;
-  tank.reverse = false; tank.gearRun = 1; tank.jammed = false; tank.stallPath = null; tank.stallDest = null;
+  tank.reverse = false; tank.gearRun = 1; tank.backRun = 0; tank.jammed = false; tank.stallPath = null; tank.stallDest = null;
 }
 
 /** Gives up the order: stops and forgets the destination. Returns true (stepDrive's "halted"). */

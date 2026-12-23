@@ -1,15 +1,16 @@
 // Placing a building (#235, src/ui/placing.js): the model (an outline that exists from the pick, the cheap check on
 // every move and the full one when it rests, turning, a reason for every refusal), the drag (the outline stays under the
-// finger, on the screen, and never moves the map) and where [turn] [cancel] [OK] go.
+// finger, on the screen, and never moves the map), where it starts (#400: a hall against its HQ) and where the reason stands:
+// beside the outline, clear of the bar with [Turn] [Cancel] [Build] and of the title (design J08b). The bar itself: tests/build_mode.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { baseOf } from '../src/sim/match.js';
-import { canPlace, footprint, STRUCTURES } from '../src/sim/structures.js';
-import { createPlaceScreen, hintBottom } from '../src/ui/place_screen.js';
-import { createPlacing, dockAt, edgeLimits, orderState, REASONS, reasonText, DOCK, TURNABLE } from '../src/ui/placing.js';
+import { canPlace, extensionSpot, footprint, frontDir, EXTENSIONS, STRUCTURES } from '../src/sim/structures.js';
+import { createPlaceScreen, SWALLOW_MS } from '../src/ui/place_screen.js';
+import { BAR, barWidth, chipAt, createPlacing, edgeLimits, orderState, outlineStart, REASONS, reasonText, TURNABLE } from '../src/ui/placing.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch } from './helpers/hq.js';
+import { giveBuilding, hqMatch, hqOf } from './helpers/hq.js';
 
 function setup(opts = {}) {
   const level = fixtureLevel(opts.level);
@@ -116,24 +117,47 @@ test('[OK] is checked in full before it is allowed; a refusal from the order is 
   assert.equal(placing.result.ok, false);
 });
 
-test('the dock of three buttons never touches the outline and stays on screen', () => {
-  const box = (x0, y0, x1, y1) => ({ x0, y0, x1, y1 });
-  const view = { width: W, height: H, safe: { x0: 8, y0: 52, x1: W - 8, y1: H - 8 } };
-  const hits = (a, b) => a.x < b.x1 && a.x + DOCK.w > b.x0 && a.y < b.y1 && a.y + DOCK.h > b.y0;
-  const seen = [];
-  for (const b of [box(380, 150, 470, 240), box(0, 100, 60, 190), box(792, 100, 852, 190), box(380, 0, 470, 60), box(380, 340, 470, 393), box(0, 0, 50, 50), box(802, 343, 852, 393), box(300, 120, 560, 330)]) {
-    const p = dockAt(view, b, null);
-    seen.push(p);
-    assert.ok(p.x >= 0 && p.y >= 0 && p.x + DOCK.w <= W && p.y + DOCK.h <= H, `on screen ${JSON.stringify(p)}`);
-    assert.equal(hits(p, b), false, `clear of ${JSON.stringify(b)} at ${JSON.stringify(p)}`);
+test('the bar is the design\'s (J08b): 240 x 74 px, 174 without [Turn], which a turret has not; a thumb hits every button', () => {
+  for (const kind of ['extWheeled', 'extTracked', 'plant']) assert.equal(barWidth(kind), 240, kind);
+  for (const kind of ['gunTurret', 'rocketTurret']) assert.equal(barWidth(kind), 174, kind);
+  assert.equal(BAR.h, 74);
+  assert.ok(Math.min(BAR.side, BAR.build, BAR.h - 2 * BAR.pad) >= 44, 'at least 44 px each way');
+});
+
+// What is on the screen at 852 x 393 while something is placed (CSS px, with a thumb's room of 8 px round it, as main.js measures it).
+const ON_SCREEN = [
+  { x0: 306, y0: -8, x1: W + 8, y1: 40 }, { x0: -8, y0: -8, x1: 40, y1: 40 }, { x0: 4, y0: 36, x1: 68, y1: 100 }, // the match HUD, the menu button, [Box]
+  { x0: W - 248, y0: H - 82, x1: W + 8, y1: H + 8 }, { x0: 8, y0: H - 76, x1: 348, y1: H - 6, soft: true }, // the bar; the title and its line
+];
+const chipView = { x0: 8, y0: 8, x1: W - 8, y1: H - 8 }, CHIPS = [{ w: 96, h: 26 }, { w: 150, h: 26 }, { w: 226, h: 26 }]; // 'Too steep' to the longest reason
+const meets = (p, size, b) => p.x < b.x1 && p.x + size.w > b.x0 && p.y < b.y1 && p.y + size.h > b.y0;
+/** The px between the chip and the box, 0 when they touch. */
+const apart = (p, size, b) => Math.max(b.x0 - (p.x + size.w), p.x - b.x1, b.y0 - (p.y + size.h), p.y - b.y1, 0);
+
+test('the reason stands beside the outline, clear of it, of the buttons, the title and the HUD, wherever the outline is', () => {
+  let n = 0;
+  for (const size of CHIPS) for (const [w, h] of [[40, 34], [130, 120], [170, 200]]) for (let cx = 30; cx <= W - 30; cx += 37) for (let cy = 50; cy <= H - 30; cy += 23) {
+    if (ON_SCREEN.some((r) => !r.soft && cx > r.x0 && cx < r.x1 && cy > r.y0 && cy < r.y1)) continue; // the outline is never pushed under those
+    const box = { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 }, p = chipAt(chipView, box, size, ON_SCREEN, { x: 0, y: 0, side: -1 }), at = `chip ${size.w} for an outline of ${w} x ${h} at (${cx}, ${cy}): ${JSON.stringify(p)}`;
+    assert.ok(p.x >= 8 && p.y >= 8 && p.x + size.w <= W - 8 && p.y + size.h <= H - 8, `on the screen: ${at}`);
+    assert.equal(meets(p, size, box), false, `clear of the outline: ${at}`);
+    for (const r of ON_SCREEN) assert.equal(meets(p, size, r), false, `clear of what is on the screen: ${at}`);
+    assert.ok(apart(p, size, box) <= 60, `beside it: ${at}`);
+    n++;
   }
-  assert.ok(DOCK.button >= 44, 'a thumb target');
-  // while the outline does not come near it the dock stays where it was
-  const keep = dockAt(view, box(100, 100, 200, 200), null);
-  assert.deepEqual(dockAt(view, box(90, 95, 190, 195), keep), keep);
-  // an outline that covers the whole screen: the dock still stays on screen (it cannot avoid it)
-  const all = dockAt(view, box(0, 0, W, H), null);
-  assert.ok(all.x >= 0 && all.x + DOCK.w <= W && all.y >= 0 && all.y + DOCK.h <= H);
+  assert.ok(n > 1000);
+  const over = chipAt(chipView, { x0: -40, y0: -40, x1: W + 40, y1: H + 40 }, CHIPS[2], ON_SCREEN, { x: 0, y: 0, side: -1 });
+  assert.ok(over.x >= 8 && over.x + 226 <= W - 8 && over.y >= 8 && over.y + 26 <= H - 8, 'an outline over the whole screen: it still stands on the screen');
+});
+
+test('the reason stays on the side of the outline it had for as long as that is free, so it does not jump about under a drag', () => {
+  const size = CHIPS[1], out = { x: 0, y: 0, side: -1 }, at = (cx) => chipAt(chipView, { x0: cx - 65, y0: 130, x1: cx + 65, y1: 250 }, size, ON_SCREEN, out).side;
+  assert.equal(at(400), 0, 'right of it first');
+  const first = out.x;
+  at(420);
+  assert.equal(out.x, first + 20, 'it goes along with the outline');
+  assert.equal(at(660), 1, 'no room there any more: left of it');
+  assert.equal(at(500), 1, 'and there it stays');
 });
 
 test('drag: only a grab on the outline is used; beside it the map moves', () => {
@@ -224,19 +248,54 @@ test('the check on a move is cheap enough for every move of a finger (measured o
   assert.ok(level);
 });
 
-test('the hint line is for the first drag or tap of a placing only', () => {
-  const { placing, base } = setup();
-  placing.start('plant', base.x + 20, base.z, 0, 0);
-  assert.equal(placing.touched, false);
-  placing.aim(base.x + 30, base.z); // the page's own moves (keep in view, the start) are not the player's
-  assert.equal(placing.touched, false);
-  placing.tapAim(base.x + 24, base.z);
-  assert.equal(placing.touched, true);
-  placing.start('plant', base.x + 20, base.z, 0, 1);
-  assert.equal(placing.touched, false, 'a new placing shows it again');
-  const env = envAt(placing.fp.x, placing.fp.z);
-  placing.down(W / 2, H / 2, env);
-  assert.equal(placing.touched, true);
+test('where the outline starts (#400): a hall against its HQ, as it was always built; anything else ahead of the HQ, its front to the enemy', () => {
+  const { match, level } = setup({ match: { hqs: true } });
+  for (const side of [0, 1]) {
+    const hq = hqOf(match, side), h = hq.dir * Math.PI / 2;
+    for (const kind of EXTENSIONS) {
+      const at = extensionSpot(hq, kind);
+      assert.deepEqual(outlineStart(match, side, kind), { x: at.x, z: at.z, dir: hq.dir, hold: true }, `side ${side} ${kind}`);
+    }
+    for (const kind of ['plant', 'gunTurret', 'rocketTurret']) {
+      const at = outlineStart(match, side, kind);
+      assert.ok(Math.abs(at.x - (hq.x + Math.cos(h) * 24)) < 1e-9 && Math.abs(at.z - (hq.z + Math.sin(h) * 24)) < 1e-9, `${kind}: 24 m ahead`);
+      assert.deepEqual([at.dir, at.hold], [frontDir(level, side), false]);
+    }
+  }
+  giveBuilding(match, 0, 'plant', extensionSpot(hqOf(match, 0), 'extWheeled').x, extensionSpot(hqOf(match, 0), 'extWheeled').z);
+  const other = outlineStart(match, 0, 'extWheeled'), spot = extensionSpot(hqOf(match, 0), 'extWheeled');
+  assert.ok(canPlace(match, 0, 'extWheeled', other.x, other.z, other.dir).ok && Math.hypot(other.x - spot.x, other.z - spot.z) > 4, 'its place is taken: the nearest one that fits');
+  assert.equal(other.dir, hqOf(match, 0).dir, 'facing the enemy');
+});
+
+test('with no place left the outline of a hall starts against the HQ and says what is in the way', () => {
+  const { match, placing } = setup({ match: { hqs: true } });
+  const hq = hqOf(match, 0);
+  match.nav.speed.fill(0); match.nav.baseSpeed.fill(0); // no free ground anywhere
+  giveBuilding(match, 0, 'plant', extensionSpot(hq, 'extTracked').x, extensionSpot(hq, 'extTracked').z);
+  const at = outlineStart(match, 0, 'extTracked'), spot = extensionSpot(hq, 'extTracked');
+  assert.deepEqual([at.x, at.z, at.dir], [spot.x, spot.z, spot.dir]);
+  placing.start('extTracked', at.x, at.z, at.dir, 0, at.hold);
+  assert.equal(placing.result.ok, false);
+  assert.equal(placing.text, REASONS.building);
+});
+
+test('a hall holds the place it starts at while the map is elsewhere: [Build] at once puts it against the HQ, not at the screen\'s edge', () => {
+  const { match, placing } = setup({ match: { hqs: true } });
+  const at = outlineStart(match, 0, 'extWheeled'), away = envAt(at.x + 90, at.z);
+  placing.start('extWheeled', at.x, at.z, at.dir, 0, at.hold);
+  const fp = placing.fp;
+  for (let i = 0; i < 5; i++) assert.equal(placing.keepInView(away), false, 'out of view it stays');
+  assert.equal(placing.fp, fp);
+  assert.equal(placing.confirmable(), true);
+  assert.deepEqual([placing.fp.x, placing.fp.z], [extensionSpot(hqOf(match, 0), 'extWheeled').x, extensionSpot(hqOf(match, 0), 'extWheeled').z]);
+  assert.equal(placing.keepInView(envAt(at.x, at.z)), false, 'now the player sees it');
+  assert.equal(placing.keepInView(away), true, 'and from then on it is kept in view, as any outline');
+  placing.start('extWheeled', at.x, at.z, at.dir, 1, at.hold);
+  placing.tapAim(at.x + 10, at.z);
+  assert.equal(placing.keepInView(away), true, 'nor does it hold once the player has put it somewhere');
+  placing.start('plant', at.x, at.z, at.dir, 2);
+  assert.equal(placing.keepInView(away), true, 'a Plant comes into view at once, as before');
 });
 
 test("'edge': the squares really too close are the ones outside the centre limits, from the same rule as canPlace", () => {
@@ -255,14 +314,6 @@ test("'edge': the squares really too close are the ones outside the centre limit
   assert.equal(placing.model.limits, null);
 });
 
-test('the hint line goes to the bottom where the outline covers less of it', () => {
-  const env = { width: W, height: H };
-  assert.equal(hintBottom(env, { x0: 300, y0: 40, x1: 560, y1: 200 }), true);
-  assert.equal(hintBottom(env, { x0: 300, y0: 150, x1: 560, y1: 300 }), false, 'clear of the top: stays there');
-  assert.equal(hintBottom(env, { x0: 100, y0: 0, x1: 760, y1: H }), false, 'under both alike: stays at the top');
-  assert.equal(hintBottom(env, { x0: 290, y0: 56, x1: 600, y1: 270 }), true, 'a 50 m outline: the bottom is freer');
-});
-
 test('the outline cannot be pushed under a button that is really on the screen: [Box], the side switch, the menu button', () => {
   const { placing, base } = setup();
   placing.start('plant', base.x + 20, base.z, 0, 0);
@@ -279,6 +330,10 @@ test('the outline cannot be pushed under a button that is really on the screen: 
   // an outline the camera brought under one is moved out
   env.avoid = [{ x0: spot.x - 50, y0: spot.y - 50, x1: spot.x + 50, y1: spot.y + 50 }];
   assert.equal(placing.keepInView(env), true);
+  // under words (the title) it may go: a tap goes through them
+  env.project(placing.fp.x, 0, placing.fp.z, spot);
+  env.avoid = [{ x0: spot.x - 50, y0: spot.y - 50, x1: spot.x + 50, y1: spot.y + 50, soft: true }];
+  assert.equal(placing.keepInView(env), false);
 });
 
 test('a refusal from the order goes when what it depended on changes: the reason follows the money', () => {
@@ -301,27 +356,79 @@ test('a refusal from the order goes when what it depended on changes: the reason
   assert.notEqual(placing.text, REASONS.cap, 'a move gives the squares\' own answer back');
 });
 
-test('after [OK] or [cancel] a tap on the dock\'s place is swallowed for 400 ms, and only there (the second tap of a double tap)', () => {
-  const placing = createPlacing({ level: fixtureLevel(), check: () => ({ ok: true, cells: [] }) });
-  const base = baseOf(placing.level, 0), env = envAt(base.x + 20, base.z), at = { x: 0, y: 0 };
-  const s2 = createPlaceScreen(placing, null);
+test('the server refused for money the page still thought it had: the reason stays when the page learns so too, and goes when the money is there', () => {
+  const { placing, base } = setup(), short = orderState(false, true, true), enough = orderState(true, true, true);
   placing.start('plant', base.x + 20, base.z, 0, 0);
-  const seen = [];
-  s2.frame(0, env, { setPlacement: (p) => { if (p) { at.x = p.x; at.y = p.y; seen.push(p); } }, setHintSpot() {} });
-  assert.ok(seen.length);
-  s2.ended(5000);
-  assert.equal(s2.swallows(at.x + 20, at.y + 20, 5200), true, 'on the dock, 200 ms later');
-  assert.equal(s2.swallows(at.x + 20, at.y + 20, 5401), false, 'after 400 ms the tap is a tap');
-  assert.equal(s2.swallows(at.x + 400, at.y + 20, 5100), false, 'beside the dock it is a tap');
+  placing.refused('money', enough); // the answer came before the snapshot with the money in it
+  placing.syncRefusal(enough);
+  assert.equal(placing.text, REASONS.money);
+  const rev = placing.revision;
+  for (let i = 0; i < 3; i++) placing.syncRefusal(short);
+  assert.deepEqual([placing.text, placing.result.ok, placing.revision], [REASONS.money, false, rev], 'the snapshot says the same as the server: [Build] stays grey');
+  placing.syncRefusal(enough);
+  assert.deepEqual([placing.text, placing.result.ok], ['', true]);
 });
 
-// #294: no cable: the note is the price alone; a power refusal (an order's) is calm, not a red square.
-test('the note is the building price; a power refusal is calm', () => {
-  const level = fixtureLevel(), base = baseOf(level, 0);
-  const placing = createPlacing({ level, check: () => ({ ok: true, reason: null, cells: [] }), cost: () => 100000 });
+/** What the page is told, as ui/build_mode.js would show it. */
+function fakeMode(size = { w: 120, h: 26 }) {
+  const seen = { kind: null, ok: null, reason: null, at: null, tone: null, order: [] };
+  return { seen, setPlacement(kind, ok) { seen.kind = kind; seen.ok = kind ? ok : null; seen.order.push('bar'); }, reasonSize: () => size, setReason(p, text, tone) { seen.at = p && { ...p }; seen.reason = p ? text : null; seen.tone = p ? tone : null; } };
+}
+
+test('the page while placing: the kind and whether it fits go to the bar, the reason beside the outline; all of it goes with the placing', () => {
+  const { match, placing, base } = setup({ match: { hqs: true } }), mode = fakeMode(), ground = [], screen = createPlaceScreen(placing, { setPlacement: (m) => ground.push(m) }), env = envAt(base.x + 10, base.z), hq = hqOf(match, 0);
+  screen.frame(0, env, mode);
+  assert.deepEqual([mode.seen.order, ground], [[], []], 'nothing is placed: nothing is written');
   placing.start('plant', base.x + 20, base.z, 0, 0);
-  assert.deepEqual([placing.note, placing.text, placing.tone, 'cable' in placing.model], ['100K', '', 'price', false]);
+  screen.frame(0, env, mode);
+  assert.deepEqual([mode.seen.kind, mode.seen.ok, mode.seen.reason], ['plant', true, null], 'it fits: no reason, and no price either (design J08b)');
+  placing.tapAim(hq.x, hq.z);
+  screen.frame(0.1, env, mode);
+  assert.deepEqual([mode.seen.ok, mode.seen.reason, mode.seen.tone], [false, REASONS.building, 'refused']);
+  assert.equal(meets(mode.seen.at, { w: 120, h: 26 }, placing.box), false, 'beside the outline');
+  placing.stop();
+  screen.frame(0.2, env, mode);
+  assert.deepEqual([mode.seen.kind, mode.seen.reason, ground.at(-1)], [null, null, null]);
+  const n = mode.seen.order.length;
+  screen.frame(0.3, env, mode);
+  assert.equal(mode.seen.order.length, n, 'and nothing after that');
+});
+
+test('the bar stands on the screen before the outline is kept clear of it, in the very first frame', () => {
+  const { placing, base } = setup(), mode = fakeMode(), screen = createPlaceScreen(placing, null), env = envAt(base.x, base.z);
+  let asked = 0;
+  Object.defineProperty(env, 'avoid', { get() { asked++; assert.equal(mode.seen.kind, 'plant', 'main.js measures the bar where it stands'); return []; } });
+  placing.start('plant', base.x, base.z, 0, 0);
+  screen.frame(0, env, mode);
+  assert.ok(asked > 0);
+});
+
+test('after [Build] or [Cancel] a tap where the bar stood is swallowed for 400 ms, and only there (the second tap of a double tap)', () => {
+  assert.equal(SWALLOW_MS, 400);
+  for (const [kind, w] of [['plant', 240], ['gunTurret', 174]]) {
+    const { placing, base } = setup(), env = envAt(base.x + 20, base.z), s2 = createPlaceScreen(placing, null);
+    s2.ended(1000);
+    assert.equal(s2.swallows(W - 20, H - 20, 1100), false, 'nothing was placed');
+    placing.start(kind, base.x + 20, base.z, 0, 0);
+    s2.frame(0, env, fakeMode());
+    s2.ended(5000);
+    placing.stop();
+    assert.equal(s2.swallows(W - 50, H - 37, 5200), true, 'on [Build], 200 ms later');
+    assert.equal(s2.swallows(W - w + 10, H - 37, 5200), true, `on the first button of ${w} px`);
+    assert.equal(s2.swallows(W - 50, H - 37, 5401), false, 'after 400 ms the tap is a tap');
+    assert.equal(s2.swallows(W - w - 30, H - 37, 5100), false, 'beside the bar it is a tap');
+    assert.equal(s2.swallows(W - 50, H - 100, 5100), false, 'above it too');
+  }
+});
+
+test('what a place says: nothing when it fits, a refusal of the power calmly (#294), any other in rust', () => {
+  const level = fixtureLevel(), base = baseOf(level, 0);
+  const placing = createPlacing({ level, check: () => ({ ok: true, reason: null, cells: [] }) });
+  placing.start('plant', base.x + 20, base.z, 0, 0);
+  assert.deepEqual([placing.text, 'cable' in placing.model, 'note' in placing], ['', false, false], 'the price stood on the tile (J08c)');
   placing.refused('power');
   assert.deepEqual([placing.text, placing.tone], [REASONS.power, 'calm']);
+  placing.refused('unit');
+  assert.deepEqual([placing.text, placing.tone], [REASONS.unit, 'refused']);
   placing.stop();
 });

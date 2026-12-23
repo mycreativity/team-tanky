@@ -42,7 +42,7 @@ export const LIMITS = {
   'structure.hq.hp': POS, 'structure.hq.ruinHeight': NONNEG,
   'structure.extWheeled.cost': POS, 'structure.extWheeled.buildTime': { min: 0.5 }, 'structure.extWheeled.ruinHeight': NONNEG, 'vision.extWheeled': NONNEG,
   'structure.extTracked.cost': POS, 'structure.extTracked.buildTime': { min: 0.5 }, 'structure.extTracked.ruinHeight': NONNEG, 'vision.extTracked': NONNEG,
-  'build.hqRadius': { min: 10 }, // issue #295
+  'build.hqRadius': { min: 10 }, 'build.hallRadius': { min: 13 }, // issue #295, #400: the place of an extension against the HQ's wall (12.04 m) always fits
   'structure.plant.hp': POS, 'structure.plant.cost': POS, 'structure.plant.buildTime': { min: 0.5 }, 'structure.plant.ruinHeight': NONNEG, 'vision.plant': NONNEG,
   'power.hq': { min: 0, integer: true }, 'power.plant': { min: 0, integer: true }, 'power.use': { min: 0, integer: true }, // issue #234 (a sum per side since #294)
   ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG, ruinHeight: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),

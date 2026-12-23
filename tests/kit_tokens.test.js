@@ -155,6 +155,17 @@ test('every icon is inline SVG, one filled shape drawn in currentColor (brand B:
   assert.equal(icon('nothing'), '');
 });
 
+test('icons.js holds exactly what its source holds: an icon put in by hand is gone the next time the script writes the file (#400, #408)', async () => {
+  const { ICONS_SOLID, EVENODD } = await import('../art/brand-v2/lib/icons_solid.mjs');
+  assert.deepEqual(ICON_NAMES, Object.keys(ICONS_SOLID));
+  const drawn = fs.readFileSync(new URL('../art/brand-v2/solid_icons.py', import.meta.url), 'utf8');
+  for (const [name, d] of Object.entries(ICONS_SOLID)) {
+    assert.ok(icon(name).includes(` d="${d}"`), `${name}: another shape (cd art/brand-v2 && python3 solid_icons.py && node make_game_icons.mjs)`);
+    assert.equal(icon(name).includes('evenodd'), EVENODD.has(name), name);
+    assert.ok(drawn.includes(`\n  '${name}': `), `${name}: not in solid_icons.py`);
+  }
+});
+
 test('the kit\'s stages repeat the short-screen rules, so a stage shows what a phone shows', () => {
   const blocks = [...css.matchAll(/@media \(max-height: 430px\)(?: and \(min-width: 700px\))? \{\n([\s\S]*?)\n\}\n/g)];
   assert.equal(blocks.length, 2); // the start screen's block went with #283; How to play's went with issue #107 (container queries)
