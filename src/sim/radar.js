@@ -7,7 +7,8 @@
 // its own, and round the deployed Mantises and the nearest set-up Vipers that stand inside its own. There is one beam, round the Owl, and it serves all circles: when it
 // comes past an enemy ground unit that is in any of them, the side gets a contact (stepRadar), so a unit that goes from one circle into another keeps its moment in the turn. A contact is the place in whole metres and nothing else, no kind, no id, no health. None of a unit
 // the side sees (the page has it), of a set-up Viper (hidden: vision.js), of one in a door, of buildings and drones. match.radar[side] = {contacts: [{x, z, at}], last: Map of
-// unit id -> time of its last contact}, the contacts at most a turn old: what an order on a contact is checked against, never sent whole.
+// unit id -> time of its last contact, foeOwl: {x, z, at} | null}, the contacts at most a turn old: what an order on a contact is checked against, never sent whole. `foeOwl` is the last
+// 'radarSeen' this side was told, for the computer (bot_radar.js), which hears no events.
 // An order on a contact (orderContact) makes each selected Viper that can turn its launcher to that place and fire one missile at it (`t.mark`, combat.js fireAtPlace). Nothing
 // about it may tell what stands there: not the answer, not the shot, not how it lands (combat.js landAtPlace), not the kill.
 // Events, `side` (the Owl's) not enumerable, so it is never sent: {type: 'contact', x, z} for its own side; {type: 'radarSeen', x, z} for the other side only, the place of a
@@ -120,7 +121,7 @@ const news = (match, type, side, x, z) => match.events.push(Object.definePropert
 export function stepRadar(match) {
   if (match.result) return;
   const { turn } = RULES.radar, now = match.time + SIM_DT;
-  match.radar ??= [0, 1].map(() => ({ contacts: [], last: new Map() }));
+  match.radar ??= [0, 1].map(() => ({ contacts: [], last: new Map(), foeOwl: null }));
   for (const side of [0, 1]) {
     const mem = match.radar[side];
     if (mem.contacts.length) mem.contacts = mem.contacts.filter((c) => now - c.at <= turn + EPS);
@@ -128,7 +129,7 @@ export function stepRadar(match) {
     if (!radars.length) continue;
     for (const [id, at] of mem.last) if (now - at > turn) mem.last.delete(id);
     const owl = radars[0], found = [];
-    if (beamPassed(owl, { x: owl.x + 1, z: owl.z, prevX: owl.x + 1, prevZ: owl.z }, now, SIM_DT, turn)) news(match, 'radarSeen', side, whole(owl.x), whole(owl.z));
+    if (beamPassed(owl, { x: owl.x + 1, z: owl.z, prevX: owl.x + 1, prevZ: owl.z }, now, SIM_DT, turn)) { news(match, 'radarSeen', side, whole(owl.x), whole(owl.z)); match.radar[1 - side].foeOwl = { x: whole(owl.x), z: whole(owl.z), at: now }; }
     for (const t of match.tanks) {
       if (t.side === side || isAir(t.kind) || !outside(t)) continue;
       if (!covered(radars, t) || !beamPassed(owl, t, now, SIM_DT, turn)) continue;

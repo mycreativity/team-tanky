@@ -103,12 +103,12 @@ export const botHeavyMax = (rank) => (rank <= 2 ? 0 : rank <= 4 ? 1 : rank <= 7 
  * ignored): at most LOADOUT_MAX of them, at most botHeavyMax(rank) heavy, and always a gun unit (a cannon,
  * light or medium first) when it has one, so it can fight from the start. `seed` (optional) shuffles the choice for variety; without it
  * `units` keep their order. Pure. Never empty, never null: when the rank's heavy cap leaves nothing (only heavy units owned) the first
- * of them comes along anyway, a cannon unit first; with no loadout kind owned at all (only the Mule) the cheapest light or medium cannon
+ * of them comes along anyway, a cannon unit first; with no loadout kind owned at all (only the Mule), or only the Owl, the cheapest light or medium cannon
  * unit of `kinds` (by first-unit cost), else the cheapest unit.
  */
 export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RULES } = {}) {
-  let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds) && !kinds[k].radar); // not the Owl: the computer cannot use it yet (#403)
-  if (!pool.length) {
+  let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds));
+  if (pool.every((k) => kinds[k].radar)) { // nothing, or only the Owl: that shoots at nothing
     const cost = (k) => firstCostOf(k, { kinds, rules }) ?? Infinity;
     const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds) && !kinds[k].radar).sort((a, b) => cost(a) - cost(b));
     pool = [all.find((k) => kinds[k].gun === 'cannon' && kinds[k].level !== 'heavy') ?? all[0]];

@@ -112,10 +112,10 @@ test('one Owl a side: a second is refused while the first lives or is queued, an
   drainEvents(m);
 });
 
-test('it takes no attack order, and the computer does not bring it yet (#403)', () => {
+test('it takes no attack order; the computer may bring it (#403), never as its only unit', () => {
   const { m, t: [owl, foe] } = field([['radar', 0, 100, 100], ['light', 1, 120, 100]]);
   assert.equal(orderAttack(m, 0, [owl.id], foe.id).reason, 'invalid');
-  for (let seed = 0; seed < 20; seed++) assert.ok(!botLoadout(8, ['radar', 'light', 'buggy'], { seed }).includes('radar'));
+  for (let seed = 0; seed < 20; seed++) { const l = botLoadout(8, ['radar', 'light', 'buggy'], { seed }); assert.ok(l.includes('radar') && l[0] === 'light', 'a unit with a gun first'); }
   assert.ok(!botLoadout(8, ['radar']).includes('radar'));
 });
 
