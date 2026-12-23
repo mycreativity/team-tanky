@@ -9,7 +9,7 @@
 //   6. `counts`, for the deeds of #472: enemy HQs that fell, from `plays`; battles won with a unit, from the game log as far as it names the battle (#460);
 //   5. what /admin published on the ten ranks is written in the words of the road; the original stays beside it (`ten`).
 // Rank points stay. The stops a player is past are not paid here but at its next hello (journey/players.js change), by the table of that moment
-// and in one go; the server shows it once (RoadNews).
+// and in one go (`road` -1: nothing was settled yet); the server shows it once (RoadNews).
 //
 // Twice does no harm: `published.ten` says that 4 and 5 were done, `players.early` that 1 to 3 were done for that player.
 // Back to schema 6: tools/db/undo_ranks_15.sql.
@@ -103,7 +103,7 @@ export function toRoad(diff) {
 /** The migration, with `client` in its transaction. */
 export async function ranks15(client) {
   const q = async (sql, values) => (await client.query(sql, values)).rows;
-  await q(`ALTER TABLE players ADD COLUMN IF NOT EXISTS stops jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS loop_at integer NOT NULL DEFAULT 0,
+  await q(`ALTER TABLE players ADD COLUMN IF NOT EXISTS stops jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS loop_at integer NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS road integer NOT NULL DEFAULT -1,
     ADD COLUMN IF NOT EXISTS early jsonb, ADD COLUMN IF NOT EXISTS road_news jsonb, ADD COLUMN IF NOT EXISTS counts jsonb`);
   const [{ done }] = await q("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'published' AND column_name = 'ten') AS done");
   if (!done) await q('ALTER TABLE published ADD COLUMN ten jsonb');

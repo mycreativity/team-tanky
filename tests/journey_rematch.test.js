@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createJourney } from '../server/journey/index.js';
 import { createPlayers } from '../server/journey/players.js';
+import { createProgress } from '../server/journey/progress.js';
 import { MIGRATIONS } from '../server/db.js';
 import { cable, testDb, testSchema } from './helpers/db.js';
 import { AWAY, COUNTDOWN_MS, DIRECT_GRACE, REMATCH_KEEP, REMATCH_S, STAND_IN } from '../server/journey/manager.js';
@@ -21,11 +22,11 @@ const level = fixtureLevel(), nav = buildNavGrid(level);
 const tokenOf = (name) => `secret_token_of_${name.toLowerCase()}_`.padEnd(24, 'x');
 const REWARD = (p) => { const before = { rp: p.rp, rank: p.rank, parts: p.parts }; p.rp += 25; p.parts += 124; return { rp: { result: 20, score: 5 }, parts: 124, damage: 0, before, after: { rp: p.rp, rank: p.rank, parts: p.parts }, ranks: [], units: [], stickers: [], camos: [] }; };
 
-async function setup(t, { db = null, seed = 1, ...more } = {}) {
+async function setup(t, { db = null, seed = 1, progress = null, ...more } = {}) {
   const base = mulberry32(seed);
   const env = { t: 0, roll: null, logs: [], players: createPlayers(db ?? await testDb(t)) };
   env.journey = createJourney({
-    players: env.players, log: (l) => env.logs.push(l), now: () => env.t, random: () => env.roll ?? base(), reward: REWARD,
+    players: env.players, log: (l) => env.logs.push(l), now: () => env.t, random: () => env.roll ?? base(), ...(progress ? { progress } : { reward: REWARD }),
     send: (c, m) => { c.got.push(JSON.parse(JSON.stringify(m))); return true; },
     battles: { createMatch: () => hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1 }), createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', cap: 20, ...more },
   });
@@ -35,7 +36,7 @@ async function setup(t, { db = null, seed = 1, ...more } = {}) {
   env.ask = async (c, what, args = {}) => { const n = env.send(c, what, args); await env.journey.settled(); return c.got.find((m) => m.type === 'answer' && m.id === n); };
   env.join = async (name, { front = true, keep = false } = {}) => {
     const c = { got: [], name };
-    env.journey.take(c, JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name) }), '1.2.3.4');
+    env.journey.take(c, JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, ranks: 15, token: tokenOf(name) }), '1.2.3.4');
     await env.journey.settled();
     if (!c.got[0].player) await env.ask(c, 'player.create', { name });
     if (front) await env.ask(c, 'app.front', { front: true }); // as every page of today does
@@ -495,6 +496,33 @@ test('nothing tells the stand-in from a person in a rematch: the same messages w
   for (const m of solo.got) assert.ok(!/"(bot|computer)"|stand.?in/i.test(JSON.stringify(m)));
 });
 
+// #452: with the real rewards. Only who the other one is may differ.
+test('the result of a win against a stand-in is that of a win against a person: the same fields with the same values', async (t) => {
+  const env = await setup(t, { progress: createProgress() });
+  const a = await env.join('Marten'), solo = await env.join('Otter');
+  const same = ({ id, foe: { name, rank, sticker, camo, ...foe }, ...m }) => {
+    assert.ok([id, name, rank, sticker, camo].every((v) => v !== undefined));
+    return { ...m, foe };
+  };
+  for (const [i, [reason, damage, less]] of [['base', 1500, undefined], ['left', 0, 'left'], ['left', 1500, undefined]].entries()) {
+    const got = [], b = await env.join(['Raven', 'Puma', 'Heron'][i]); // somebody new each time, as the stand-in is: the score starts at 1-0
+    for (const [c, begin] of [[a, () => env.fight(a, b)], [solo, () => env.solo(solo, 'any')]]) {
+      const battle = await begin(), { side } = last(c, 'full'), { match } = env.m.battles.find((x) => x.id === battle).lobby;
+      match.time = 100;
+      match.stats[side].damageDone = damage;
+      await env.win(battle, side, reason);
+      assert.equal(last(c, 'result').id, battle);
+      got.push(same(last(c, 'result')));
+    }
+    assert.deepEqual(got[1], got[0], `${reason} ${damage}`);
+    assert.deepEqual(Object.keys(got[1].rewards), Object.keys(got[0].rewards));
+    assert.deepEqual([got[0].rewards.less, got[0].rewards.rp], [less, { result: less ? 10 : 50, score: damage / 100 }]);
+  }
+  const battle = await env.solo(solo, 'computer', 'hard');
+  await env.beat(battle, solo);
+  assert.equal(last(solo, 'result').rewards.less, 'computer', 'the computer by choice says so');
+});
+
 // The page: what it shows when the server says how a rematch closed, or does not know.
 test('the page: over without a state is a dimmed Rematch without a line, never "back in the hangar"', async () => {
   const { createStore, followLink } = await import('../src/journey/store.js');
@@ -527,4 +555,13 @@ test('a rematch that is found closes the offer on the page', async () => {
   assert.equal(store.get().rematch.state, 'asked');
   on.found({ type: 'found', battle: 'b2', rematch: true });
   assert.equal(store.get().rematch, null);
+});
+
+test('a rematch is no battle of friends, unless the first one was (#461)', async (t) => {
+  const { env, a, b, battle } = await ended(t);
+  await env.ask(a, 'rematch.want', { battle }); await env.ask(b, 'rematch.want', { battle });
+  const next = await env.start(a, b);
+  await env.beat(next, a);
+  const direct = async () => (await env.players.db.query('SELECT battle, direct FROM plays WHERE player = $1 ORDER BY at, battle', [a.id])).map((r) => [r.battle, r.direct]);
+  assert.deepEqual(new Map(await direct()), new Map([[battle, false], [next, false]]));
 });

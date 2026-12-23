@@ -67,8 +67,8 @@
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
 //        units, stickers, camos: [id] new, stops: [id] of the rank road passed (a rank's too), loops: how many without end, roadParts: what those
-//        stops gave (#452; in after.parts, not in `parts`), less?: 'left': the win paid rewards.leftWin of the catalog, because the other one left before
-//        it was a battle}. The units are the player's at once and are not put in the loadout.
+//        stops gave (#452; in after.parts, not in `parts`), less?: 'left' | 'computer': the win paid rewards.leftWin of the catalog, because the other one left before
+//        it was a battle; or the player chose to fight the computer, which gives no rank points (never told of a stand-in)}. The units are the player's at once and are not put in the loadout.
 // The asks and pushes of #393 (server/journey/friends.js). `friend`: a player's id, which only friends get.
 //   app.front      front: bool         -> {}. The app is on the screen, or went to the back. After every welcome with a player, and at each
 //                                         change: without it this player counts as away and is never put into a battle by a friend

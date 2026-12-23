@@ -162,6 +162,12 @@ export function createJourney({
     async settled() { while (work.size || manager?.busy) { await Promise.all([...work]); await manager?.settled(); } },
     /** {name, rank} of who sent the invite link with this code, or null (#412). */
     inviteFrom: async (code) => (friends ? friends.inviteFrom(code) : null),
+    /** Who is here at this moment, for the control room (#461): counted from memory. `playing`: with a battle that runs. */
+    live() {
+      const here = new Set([...conns.values()].map((c) => c.id).filter(Boolean)), size = manager?.size;
+      const playing = new Set((manager?.battles ?? []).filter((b) => b.stage === 'running').flatMap((b) => b.seats.map((s) => s.player)).filter((p) => here.has(p)));
+      return { online: here.size, playing: playing.size, searching: size?.searches ?? 0, battles: size?.battles ?? 0, longest: Math.round(manager?.longest ?? 0) };
+    },
     /** Whether player `id` has a connection. */
     online: (id) => [...conns.values()].some((c) => c.id === id),
     players,

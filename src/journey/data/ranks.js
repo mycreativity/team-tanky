@@ -12,8 +12,7 @@ export const RANKS = Object.freeze(STOPS.filter((s) => s.rank).sort((a, b) => a.
 /** The rank with this id; an id there is not gives the nearest one, so a newer server never leaves a hole on the screen. */
 export const rankInfo = (id) => RANKS[Math.min(RANKS.length, Math.max(1, Math.round(id) || 1)) - 1];
 
-// One 24 x 24 mark per rank (#307, the fifteen of J05o: #453), drawn with fill-rule evenodd: chevrons, bars, wings, an eye, stars. A rank
-// without one carries that of the rank below it.
+// One 24 x 24 mark per rank (#307), drawn with fill-rule evenodd: chevrons, bars, an eye, stars, a bomb, wings, a hollow diamond (the five of #452: Spec-2026-12-23-rank-road, 9).
 const MARKS = {
   rookie: 'M12 7.5L22 13.5L22 16.5L12 10.5L2 16.5L2 13.5Z',
   gunner: 'M12 4.5L22 10.5L22 13.5L12 7.5L2 13.5L2 10.5ZM2 16.5L22 16.5L22 19.5L2 19.5Z',
@@ -32,4 +31,4 @@ const MARKS = {
   general: 'M6.2 6.7L7.63 10.53L11.72 10.71L8.52 13.25L9.61 17.19L6.2 14.94L2.79 17.19L3.88 13.25L0.68 10.71L4.77 10.53ZM17.8 6.7L19.23 10.53L23.32 10.71L20.12 13.25L21.21 17.19L17.8 14.94L14.39 17.19L15.48 13.25L12.28 10.71L16.37 10.53Z',
 };
 /** The mark of each rank. Index = rank id - 1. */
-export const RANK_MARKS = Object.freeze(RANKS.map((r, i) => MARKS[RANKS.slice(0, i + 1).findLast((x) => MARKS[x.stop]).stop]));
+export const RANK_MARKS = Object.freeze(RANKS.map((r) => MARKS[r.stop]));
