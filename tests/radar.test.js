@@ -274,6 +274,15 @@ test('an order on a contact: within 2 m of one of this side at most a turn old, 
   m.result = { winner: 0, reason: 'base' }; assert.equal(go(180, 90), 'ended');
 });
 
+test('a contact at the very rim of a circle can be ordered though its rounded place lies outside; one whose circle is gone cannot', () => {
+  const rim = Math.PI / 5, x = 100 + 109.9 * Math.cos(rim), z = 100 + 109.9 * Math.sin(rim), at = { x: Math.round(x), z: Math.round(z) };
+  assert.ok(Math.hypot(at.x - 100, at.z - 100) > R.radius, 'rounded outward');
+  const { m, t: [, v] } = hunt([OWL, ['atgm', 0, 110, 130], ['light', 1, x, z]]);
+  assert.ok(m.radar[0].contacts.some((c) => c.x === at.x && c.z === at.z)); assert.equal(inReach([at], [v], radarsOf(m, 0)).length, 1); assert.deepEqual(orderContact(m, 0, [v.id], at.x, at.z), { ok: true });
+  const f = hunt([OWL, ['atgm', 0, 180, 60], ['light', 1, 255, 100], ['airdefence', 0, 200, 100]]), order = () => orderContact(f.m, 0, [f.t[1].id], 255, 100); // only the Mantis' circle reaches it
+  assert.equal(f.m.radar[0].contacts.length, 1); f.t[3].deploy = 3; assert.equal(order().reason, 'old', 'the Mantis folds'); f.t[3].deploy = 2; assert.ok(order().ok);
+});
+
 test('refused only when none can, with the reason of the nearest: setup, reload, near, far', () => {
   const reason = (units, change = () => {}) => { const f = hunt([OWL, ['light', 1, 180, 90], ...units]); contactAt(f.m, 180, 90); change(f.t.slice(2), f.m); const r = orderContact(f.m, 0, f.t.slice(2).map((t) => t.id), 180, 90); return r.ok ? 'ok' : r.reason; };
   assert.equal(reason([VIPER], ([v]) => { v.deploy = 1; }), 'setup');
