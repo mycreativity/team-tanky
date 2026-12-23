@@ -175,16 +175,23 @@ test('the page draws once what a battle shows later: every building as it rises,
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), page = read('main.js');
   assert.ok(page.includes('once: [...(battle?.once ?? []), ...bases.prewarmOnce()]'), 'main.js hands them to prewarmPrograms');
   assert.ok(['bases.prewarmTextures()', 'battle?.textures', 'play?.combat?.prewarmTextures'].every((t) => page.includes(`...(${t}`) || page.includes(`...${t}`)), 'with the textures they need');
-  assert.ok(/\n  const files = Promise\.all\(\[play\?\.structView\?\.ready, looks\]\)[^\n]*\n  const inTime = await Promise\.race\(\[files, [^\n]*setTimeout\(r, 4000\)[^\n]*\n  prepare\(\);\n  firstFrameOk = true;\n  if \(!inTime\) files\.then\(\(\) => \{ unready = true; \}\);/.test(page),
-    "once the buildings' models and the stickers are there, and after 4 seconds without them: then once more for the next battle");
+  assert.ok(/\n  const files = Promise\.all\(\[play\?\.structView\?\.ready, looks\]\)[^\n]*\n  const inTime = await Promise\.race\(\[files, [^\n]*setTimeout\(r, 4000\)[^\n]*\n  prepare\(\);\n  firstFrameOk = true;/.test(page),
+    "once the buildings' models and the stickers are there, and after 4 seconds without them");
   assert.ok(/textures: \[[^\n]*, stickers\]\.filter\(Boolean\)/.test(page), 'the stickers with the textures');
-  assert.ok(page.includes('warm() { this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); }'), 'and the first frame of the battle itself, as it will be, under the loading screen');
+  assert.ok(page.includes('this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); }'), 'and the first frame of the battle itself, as it will be, under the loading screen');
   assert.ok(/prewarm = prewarmPrograms\([\s\S]{0,1600}\} finally \{\n\s*stage\.invalidateShadow\(\);/.test(page), 'and the cached sun map is drawn again after it, also when it failed halfway');
   for (const f of ['main.js', 'net/online_game.js']) {
     const text = read(f), at = text.indexOf('\n    prewarm() {'), body = text.slice(at, text.indexOf('\n    },', at));
     assert.ok(at > 0, f);
     for (const part of ['combat.group', 'combat.prewarmPieces(tanks.kinds)', 'drones.prewarm()', 'structView.prewarm()', 'tanks.prewarmTextures()', 'structView.prewarmTextures()']) assert.ok(body.includes(part), `${f}: ${part}`);
   }
+});
+
+test('files that came too late are made ready under the next loading screen, never as a battle begins: they can come while it counts down (#415)', () => {
+  const page = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), at = page.indexOf('\n    enter() {'), enter = page.slice(at, page.indexOf('\n    },', at));
+  assert.ok(page.includes('\n  if (!inTime) files.then(() => { late = true; });'));
+  assert.ok(page.includes('\n    warm() { unready ||= late; late = false; this.enter(); '), 'enter() then prepares, still behind J07');
+  assert.ok(enter.includes('if (unready) prepare();') && !enter.includes('late'), 'the battle itself only after a lost context');
 });
 
 const level = fixtureLevel();

@@ -919,8 +919,9 @@ async function main() {
   // from the Level's arrays, which are the authority, and the frame is drawn again. The
   // programs are gone too: they are made ready again now (`prepare` below), or the next
   // explosion would hold its frame for them (#359). Behind the hangar that waits for the
-  // next battle: enter(), under its loading screen (warm()).
-  let unready = false;
+  // next battle: enter(), under its loading screen (warm()). `late`: files that came after the 4 seconds (below). Only
+  // warm() looks at that: they can come while the countdown runs, and enter() would then hold up the battle's first second.
+  let unready = false, late = false;
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => {
     terrain.rebuildTextures();
@@ -1268,13 +1269,13 @@ async function main() {
   // #415: the stand-ins are made from the buildings' models; a journey battle wears the players' stickers, whose atlas
   // would else go to the graphics card in its first frame. No frame is drawn while this waits (firstFrameOk). A file that
   // does not come holds the battle up for 4 seconds at most: what it is for is then made ready at its first use, as before,
-  // and for the next battle once it has come (enter()).
+  // and for the next battle once it has come (warm()).
   const looks = host && import('./render/battle_looks.js').then((m) => m.loadStickers()).then((t) => { stickers = t; }, () => {});
   const files = Promise.all([play?.structView?.ready, looks]).then(() => true);
   const inTime = await Promise.race([files, new Promise((r) => { setTimeout(r, 4000); })]);
   prepare();
   firstFrameOk = true;
-  if (!inTime) files.then(() => { unready = true; });
+  if (!inTime) files.then(() => { late = true; });
   requestRender();
   return host && {
     /** Draws again: everything the hangar set on the shared renderer and the shared uniforms is the battle's again. */
@@ -1288,7 +1289,7 @@ async function main() {
       back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
     /** One frame while parked, under the journey's J07 (#279): the battle's view with its shadow maps, so that the first frame of the battle is not late. */
-    warm() { this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); },
+    warm() { unready ||= late; late = false; this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); },
     beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
