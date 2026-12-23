@@ -16,8 +16,8 @@ W, SLIM, WIDEST = 610, 0.92, 0.543
 GREY = (112, 116, 119)
 # The ladder. rank: (final, the middle of the head in it, the portrait's size in it), in px of the cut final.
 FINALS = {
-    'rookie': ('rookie-2', 330, 380), 'gunner': ('gunner', 340, 390), 'corporal': ('corporal', 370, 380),
-    'sergeant': ('sergeant', 356, 380), 'demolisher': ('demolisher', 364, 390), 'marine': ('marine', 390, 390),
+    'rookie': ('rookie-3', 330, 380), 'gunner': ('gunner', 340, 390), 'corporal': ('corporal', 370, 380),
+    'sergeant': ('sergeant', 356, 380), 'demolisher': ('demolisher', 364, 390), 'marine': ('marine-2', 390, 390),
     'commander': ('commander', 262, 380), 'lieutenant': ('lieutenant', 350, 390), 'ace': ('ace-2', 405, 390),
     'captain': ('captain', 335, 380), 'spy': ('spy', 306, 400), 'major': ('major', 286, 380),
     'colonel': ('colonel', 324, 400), 'brigadier': ('brigadier', 356, 380), 'general': ('general-2', 390, 430),
