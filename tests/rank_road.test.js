@@ -81,11 +81,11 @@ test('a battle: 50, 30 and 20, a point for every 100 damage; a defeat pays its 2
   assert.ok(Math.abs(pace[0] - 379) < 12 && Math.abs(pace[1] - 307) < 10 && Math.abs(pace[2] - 258) < 10, `General after ${pace}`);
 });
 
-test('a win because the other one left: full from 500 damage or 3 minutes on, else 10 and a word why; the fallen HQ and the clock pay as before', () => {
+test('a win because the other one left: full from 1 000 damage or 3 minutes on, else 10 and a word why; the fallen HQ and the clock pay as before', () => {
   const won = (damage, seconds, reason = 'left', vs = 'person', rates = C.rewards) => rewardOf({ outcome: 'win', reason, seconds, me: { damage } }, rates, vs);
   const of = (...a) => { const r = won(...a); return [r.rp.result, r.rp.score, r.parts, r.less]; };
-  assert.deepEqual([of(0, 5), of(499, 179)], [[10, 0, 0, 'left'], [10, 4, 16, 'left']]);
-  assert.deepEqual([of(500, 5), of(0, 180)], [[50, 5, 16, undefined], [50, 0, 0, undefined]]);
+  assert.deepEqual([of(0, 5), of(999, 179)], [[10, 0, 0, 'left'], [10, 9, 33, 'left']]);
+  assert.deepEqual([of(1000, 5), of(0, 180)], [[50, 10, 33, undefined], [50, 0, 0, undefined]]);
   assert.deepEqual([of(0, 5, 'buildings'), of(0, 5, 'time')], [[50, 0, 0, undefined], [50, 0, 0, undefined]]);
   assert.deepEqual([of(300, 5, 'left', 'computer'), of(300, 5, 'left', 'stand-in')], [[0, 0, 10, undefined], [10, 3, 10, 'left']], 'the computer by choice gives no points at all');
   assert.deepEqual(of(0, 5, 'left', 'person', { ...C.rewards, leftWin: 25, leftSeconds: 4 }), [50, 0, 0, undefined], 'the numbers of /admin');

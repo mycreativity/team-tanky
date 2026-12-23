@@ -39,7 +39,7 @@ const STOP_IDS = STOPS.map((s) => s.id);
 const rankId = new Map(RANKS.map((r) => [r.stop, r.id]));
 
 export const TUNING = Object.freeze({
-  rewards: { win: 50, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 500, leftSeconds: 180, rpPer: 100, partsPer: 30 },
+  rewards: { win: 50, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 1000, leftSeconds: 180, rpPer: 100, partsPer: 30 },
   points: Object.fromEntries(STOPS.filter((s) => s !== START).map((s) => [s.id, s.points])),
   parts: Object.fromEntries(STOPS.map((s) => [s.id, s.parts ?? 0])),
   loop: { ...LOOP },

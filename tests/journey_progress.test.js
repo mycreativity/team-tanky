@@ -36,7 +36,7 @@ test('the defaults: the ladder of the wiki, the Bison for parts at Sergeant, the
   assert.deepEqual(PROGRESS.stops.filter((s) => s.rank).map((r) => r.points), [0, 40, 100, 350, 600, 900, 2000, 3500, 4500, 5500, 8000, 10000, 12000, 14500, 17000]);
   assert.deepEqual([stop('rookie').units, stop('gunner').units, stop('sergeant').units, stop('colonel').units], [['buggy', 'light', 'mortar'], ['lynx'], ['heavy'], ['artillery']]);
   assert.deepEqual(PROGRESS.prices, { heavy: 500, howitzer: 600, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }); // the Viper (#262): the Heron's price // the Kestrel (#263)
-  assert.deepEqual(PROGRESS.rewards, { win: 50, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 500, leftSeconds: 180, rpPer: 100, partsPer: 30 });
+  assert.deepEqual(PROGRESS.rewards, { win: 50, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 1000, leftSeconds: 180, rpPer: 100, partsPer: 30 });
   const c = catalogOf();
   assert.deepEqual([c.prices, c.opens, c.ranks[12].units], [PROGRESS.prices, { heavy: 4, atgm: 6, airdefence: 7, howitzer: 8, uav: 9, radar: 10, bomber: 11 }, ['artillery']], 'the Heron and the Rhino (#179, #180), the Mantis (#246) the Viper (#262) and the Kestrel (#263) are kinds');
 });
@@ -220,7 +220,7 @@ test('a change in /admin: every page gets the catalog at once; a running battle 
   const battle = await env.fight(a, b);
   assert.ok((await env.progress.store.publish({ rewards: { win: 70, partsPer: 10 } })).version);
   env.progress.published(); await env.journey.settled();
-  assert.deepEqual([last(a, 'catalog').catalog.rewards, last(b, 'catalog').catalog.rev], [{ win: 70, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 500, leftSeconds: 180, rpPer: 100, partsPer: 10 }, 2]);
+  assert.deepEqual([last(a, 'catalog').catalog.rewards, last(b, 'catalog').catalog.rev], [{ win: 70, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 1000, leftSeconds: 180, rpPer: 100, partsPer: 10 }, 2]);
   env.damage(battle, env.side(a), 300);
   await env.win(battle, env.side(a));
   assert.deepEqual([last(a, 'result').rewards.rp.result, last(a, 'result').rewards.parts], [50, 10], 'the rates of its start');
