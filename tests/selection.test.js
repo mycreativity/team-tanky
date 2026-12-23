@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSelection } from '../src/input/selection.js';
+import { createSelection, foesOf, partDisc, ringOf } from '../src/input/selection.js';
 
 // Tanks on a flat "screen": each unit carries its own screen position (sx, sy), so
 // screenOf is trivial and the tests are about the rules, not the projection.
@@ -248,6 +248,44 @@ test('tap on an enemy HQ with a selection is an attack on it', () => {
   const sel1 = createSelection();
   all(sel1, units1, 1);
   assert.deepEqual(tapW(sel1, units1, 800, 100, 0, 1), { attack: { ids: [1], target: 200000 } });
+});
+
+test('the enemy base is one target (#385): a tap on a hall attacks its HQ; no hall is a target of its own, and a ruin is none', () => {
+  const at = (id, side, kind, sx, sy, more) => ({ id, side, kind, sx, sy, x: sx, z: sy, hp: 1, ruin: false, ...more });
+  const list = [at(200000, 0, 'hq', 100, 500), at(200001, 1, 'hq', 800, 100), at(200002, 1, 'extTracked', 800, 160), at(200003, 1, 'extWheeled', 800, 40, { ruin: true }),
+    at(200004, 1, 'plant', 900, 300), at(200005, 0, 'extWheeled', 100, 560)];
+  const foes = foesOf(list, 0);
+  assert.deepEqual(foes.map((b) => [b.id, b.building, b.parts.map((p) => p.id)]), [[200001, true, [200001, 200002]], [200004, true, [200004]]]);
+  assert.deepEqual(foesOf(list, 1).map((b) => [b.id, b.parts.length]), [[200000, 2]], 'the other way round');
+  const units = [unit(1, 0, 'light', 100, 100), ...foes], sel = createSelection();
+  all(sel, units, 0);
+  const discOf = (p) => ({ x: p.sx, y: p.sy, r: 20 });
+  const tap = (x, y) => sel.tap({ x, y, units, side: 0, screenOf: (u) => (u.building ? partDisc(u, x, y, discOf) : screenOf(u)), visibleIds: [1], ground: GROUND, now: 0 });
+  assert.deepEqual(tap(805, 175), { attack: { ids: [1], target: 200001 } }, 'on the hall');
+  assert.deepEqual(tap(800, 95), { attack: { ids: [1], target: 200001 } }, 'on the HQ');
+  assert.deepEqual(tap(900, 300), { attack: { ids: [1], target: 200004 } }, 'the Plant is a building of its own');
+  assert.ok(tap(800, 250).move, 'beside the base: the ground');
+  assert.equal(partDisc(foes[0], 0, 0, () => null), null, 'behind the camera');
+});
+
+test('the ring of an attack on a building goes round all of it: the whole base (#385)', () => {
+  const near = (r, x, z, radius) => { for (const [k, v] of Object.entries({ x, z, r: radius })) assert.ok(Math.abs(r[k] - v) < 1e-9, `${k}: ${r[k]}, expected ${v}`); };
+  for (const [heading, right] of [[0, [0, 1]], [Math.PI / 2, [-1, 0]]]) { // `right`: where the HQ's right flank is
+    const box = (id, kind, across, length, width) => ({ id, side: 1, kind, x: 50 + right[0] * across, z: 20 + right[1] * across, heading, length, width, hp: 1, ruin: false });
+    const hq = box(200000, 'hq', 0, 12, 16), wheeled = box(200001, 'extWheeled', -12, 10, 8), tracked = box(200002, 'extTracked', 12, 10, 8);
+    near(ringOf(foesOf([hq], 0)[0]), 50, 20, 11);
+    near(ringOf(foesOf([hq, wheeled, tracked], 0)[0]), 50, 20, Math.hypot(5, 16) + 1);
+    near(ringOf(foesOf([hq, tracked], 0)[0]), 50 + right[0] * 4, 20 + right[1] * 4, Math.hypot(12, 24) / 2 + 1);
+  }
+  // whatever way a part faces and wherever it stands: every corner lies inside the ring, the outermost one the margin away from it
+  const hq = { id: 200000, side: 1, kind: 'hq', x: 50, z: 20, heading: 0.7, length: 12, width: 16, hp: 1, ruin: false };
+  const parts = [hq, { ...hq, id: 200001, kind: 'extWheeled', x: 71, z: 31, heading: 0.7 + Math.PI / 2, length: 10, width: 8 }, { ...hq, id: 200002, kind: 'extTracked', x: 38, z: 44, heading: 0.7 - Math.PI / 2, length: 10, width: 8 }];
+  const ring = ringOf(foesOf(parts, 0)[0], 2);
+  const far = parts.flatMap((p) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([l, w]) => {
+    const u = l * p.length / 2, v = w * p.width / 2;
+    return Math.hypot(p.x + u * Math.cos(p.heading) - v * Math.sin(p.heading) - ring.x, p.z + u * Math.sin(p.heading) + v * Math.cos(p.heading) - ring.z);
+  }));
+  assert.ok(Math.abs(Math.max(...far) - (ring.r - 2)) < 1e-9, `the outermost corner is ${Math.max(...far)} m from the middle, the ring ${ring.r}`);
 });
 
 test('a Scorpion among the selected is left out of an attack order', () => {

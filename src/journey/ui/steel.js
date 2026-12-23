@@ -25,7 +25,7 @@ export const loadoutPlate = ({ onTap, disabled, state, badge: isNew = false } = 
 export const loadoutBay = (opts) => h('div', { class: 'loadout-bay' },
   h('div', { class: 'loadout-floor', 'aria-hidden': 'true' }), loadoutPlate(opts), h('div', { class: 'loadout-weld', 'aria-hidden': 'true' }));
 
-/** 52 x 52: 'menu', 'close' (src/ui/icons.js), 'prev', 'next'. */
+/** 52 x 52: 'menu', 'close' (src/ui/icons.js), 'prev', 'next', 'people'. */
 export function iconButton({ name, label, onTap = null, disabled = false, state = '' }) {
   const own = name === 'menu' || name === 'close';
   return h('button', { type: 'button', class: cx('icon-button', state), 'aria-label': label, disabled, onclick: onTap },

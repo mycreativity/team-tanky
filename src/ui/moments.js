@@ -19,8 +19,7 @@
 //     page then sounds and buzzes), at most once per ALERT_GAP seconds of match time PER BUILDING. A building hit for a minute gives
 //     at most six alerts. Without `attacks` the old rule (hqHit, buildingHit: one line per HQ_ALERT_GAP) holds.
 //   - Base news (story 06, issue #295): update's `news` (workshopNews of this frame's events: 'extWheeledReady' / 'extTrackedReady' when your
-//     HQ extension finished; story 11: 'hqLostFoe' / 'hqLostOwn' when an HQ fell, over an attack line of the same frame; the step that ends the match has a result, which clears
-//     the line) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
+//     HQ extension finished) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate.
 // TEXTS holds every string, from wiki Art-Brand's string table where it has them; the
@@ -48,8 +47,6 @@ export const TEXTS = {
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
     extWheeledReady: 'Wheeled extension ready', // issue #295
     extTrackedReady: 'Tracked extension ready',
-    hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // shown only when the match goes on (none since #294: the HQ decides)
-    hqLostOwn: 'Your HQ is destroyed: defend what is left',
     rankUp: '{name}', // issue #169: one of your units ranked up ('rank' event): "Jackal #14 reached rank 2" (rankName)
   },
   stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate' },
@@ -103,12 +100,11 @@ export function rankName(e) {
 
 const READY = { extWheeled: 'extWheeledReady', extTracked: 'extTrackedReady' };
 
-/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'extWheeledReady' / 'extTrackedReady' for the finish of an HQ extension of `side`, else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
+/** 'extWheeledReady' / 'extTrackedReady' for the finish of an HQ extension of `side` in `events`, else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
     if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
     if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
@@ -165,10 +161,7 @@ export function createMoments() {
         }
         hqHit = false; buildingHit = null; // the alerts replace the old rule
       }
-      const fell = news === 'hqLostOwn' || news === 'hqLostFoe'; // story 11: the killing shot is also a hit; the fall wins over the attack line
-      if (fell && !result && isSide(side) && primed) {
-        out.line = news; out.seq++;
-      } else if (hqHit && !result && isSide(side) && time - lastHq >= HQ_ALERT_GAP) {
+      if (hqHit && !result && isSide(side) && time - lastHq >= HQ_ALERT_GAP) {
         out.line = 'hqHit'; out.seq++; lastHq = time;
       } else if (buildingHit && !result && isSide(side) && time - lastBuilding >= HQ_ALERT_GAP) {
         out.line = 'buildingHit'; out.name = buildingHit; out.seq++; lastBuilding = time;

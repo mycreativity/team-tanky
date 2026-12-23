@@ -20,16 +20,16 @@ const object = (fields) => (v) => {
 };
 const list = (max, check) => (v) => (Array.isArray(v) ? v.slice(0, max).map(check).filter((x) => x !== undefined) : undefined);
 
-const FPS = num(0, 1000), MS = num(0, 10000), PIXELS = int(0, 20000), RATIO = num(0, 10), COUNT = int(0, 1e7);
-/** Frame rate and frame times of a stretch of the battle: `secs` drawn, `p95` ms that 95 % of the frames stay within, `work` the mean ms a frame of the page's own script. */
-const stretch = object({ frames: COUNT, secs: num(0, 86400), fps: FPS, p50: MS, p95: MS, p99: MS, work: MS, lowFps: FPS, under30: COUNT, stalls: COUNT, stallMax: MS });
+const FPS = num(0, 1000), MS = num(0, 10000), PIXELS = int(0, 20000), RATIO = num(0, 10), COUNT = int(0, 1e7), BEHIND = num(0, 99);
+/** Frame rate and frame times of a stretch of the battle: `secs` drawn, `p95` ms that 95 % of the frames stay within, `work` the mean ms a frame of the page's own script, `card` the ms the graphics process went on after it, `behind` how many frames later the chip had finished (card_probe.js). */
+const stretch = object({ frames: COUNT, secs: num(0, 86400), fps: FPS, p50: MS, p95: MS, p99: MS, work: MS, card: MS, behind: BEHIND, lowFps: FPS, under30: COUNT, stalls: COUNT, stallMax: MS });
 
 export const RECORD = {
   v: text, // the version of the game
-  start: object({ secs: num(0, 60), fps: FPS, stalls: COUNT, stallMax: MS }), // the battle's first seconds, not in `speed`
+  start: object({ prepare: num(0, 60000), secs: num(0, 60), fps: FPS, stalls: COUNT, stallMax: MS }), // the battle's first seconds, not in `speed`; `prepare`: ms the page last stood still to make everything ready (render/prewarm.js)
   speed: stretch,
   boom: stretch, // the seconds in which an HQ blows up
-  slow: list(5, object({ t: num(0, 86400), fps: FPS, view: num(0, 100000), units: int(0, 10000), work: MS })),
+  slow: list(5, object({ t: num(0, 86400), fps: FPS, view: num(0, 100000), units: int(0, 10000), work: MS, card: MS, behind: BEHIND })),
   display: object({
     preset: text, chosen: text, layers: object(Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, text]))),
     ratioStart: RATIO, ratioLow: RATIO, ratioEnd: RATIO, drawW: PIXELS, drawH: PIXELS, hz: num(0, 1000), divisor: int(1, 16), reduced: bool,

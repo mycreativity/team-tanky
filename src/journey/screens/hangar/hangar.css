@@ -2,6 +2,8 @@
 .hangar-figure { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; width: 209px; pointer-events: none; }
 .hangar .j-safe > * { position: absolute; }
 .hangar-menu { top: 6px; left: 6px; }
+.hangar-friends { top: 64px; left: 6px; } /* #399 */
+.hangar-asking { position: absolute; top: -6px; right: -4px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 4px; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px); background: var(--accent); color: var(--j-ink); font: 700 13px/22px var(--font-body); text-align: center; }
 .hangar-player { top: 0; right: 0; display: grid; justify-items: end; gap: 6px; }
 .hangar-player .j-short { margin-right: 10px; } /* ends where the plates above end, not at the screen's edge (#342) */
 .hangar-player .j-short[hidden] { display: none; }

@@ -87,14 +87,17 @@ export default {
       parts.loadout = loadout.querySelector('.plate');
       parts.bay = battleBay({ onTap: () => go('battle') });
       parts.battle = parts.bay.querySelector('.plate');
+      parts.friends = iconButton({ name: 'people', label: 'Friends', onTap: () => go('friends') }); // #399
       parts.player = h('div', { class: 'hangar-player' });
       el.replaceChildren(parts.figure, h('div', { class: 'j-safe' },
         parts.figureTap, // inside j-safe and first, so every plate is over it and the check finds nothing over it (#342)
         h('div', { class: 'hangar-menu' }, iconButton({ name: 'menu', label: 'Settings', onTap: () => go('menu') })),
+        h('div', { class: 'hangar-friends' }, parts.friends),
         parts.player,
         h('div', { class: 'hangar-look' }, parts.look),
         h('div', { class: 'hangar-loadout' }, loadout),
         h('div', { class: 'hangar-battle' }, parts.bay)));
+      parts.asking = 0;
       parts.block = null;
       who = '';
     }
@@ -123,6 +126,12 @@ export default {
         grey(parts.block.parts, v.loadout.disabled); // the parts plate is the Loadout button's twin (#342)
         parts.pill.hidden = !v.short;
         parts.pill.textContent = v.short ?? '';
+        if (parts.asking !== v.asking) {
+          parts.asking = v.asking;
+          parts.friends.querySelector('.hangar-asking')?.remove();
+          if (v.asking) parts.friends.append(h('span', { class: 'hangar-asking' }, String(Math.min(99, v.asking))));
+          parts.friends.setAttribute('aria-label', v.asking ? `Friends, ${v.asking} waiting for your answer` : 'Friends');
+        }
         flag(parts.look, v.newLook);
         flag(parts.loadout, v.newLoadout);
         grey(parts.look, v.look.disabled);

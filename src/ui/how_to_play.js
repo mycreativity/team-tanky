@@ -89,7 +89,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'The base',
-    text: 'Tap the enemy HQ to attack it. You must see it to hit it.',
+    text: 'Tap the enemy HQ to attack it. You must see it to hit it. Its extensions are part of it: a hit on one is a hit on the HQ, and they fall together.',
     art: svg(`${TANK('htp-you', 20, 44)}${BASE_ART(92, 36, 'htp-enemy')}<path class="htp-hp" d="M74 18H110"/><path class="htp-hp htp-hp-left" d="M74 18H96"/>${TAP(98, 42)}`),
   },
   {

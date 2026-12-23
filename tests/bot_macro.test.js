@@ -9,7 +9,7 @@ const NORMAL = RULES.bot.normal;
 /** Facts as bot.js macroFacts gives them: both extensions standing, 1M in hand, nothing owned, calm. */
 const facts = (o = {}) => ({
   now: 200, money: 1000000, owed: 0, own: {}, foe: {}, pending: 0, live: 0, combat: 0, fighting: 0, fit: 0, foeGuns: 0,
-  ws: { built: 1 }, tankWorks: true, threatAt: -Infinity, raiderNear: false, hqHurtAt: -Infinity, wsHurtAt: -Infinity, defendUntil: -Infinity,
+  ws: { built: 1 }, tankWorks: true, threatAt: -Infinity, raiderNear: false, hqHurtAt: -Infinity, defendUntil: -Infinity,
   striking: false, strikeable: true, buggyAt: -Infinity, idleScouts: 0, noArtillery: false, artyReady: 0, loadout: null, ...o,
 });
 

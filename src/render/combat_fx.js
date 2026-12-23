@@ -3,6 +3,9 @@
 // combat_view.js draws it. Picture only (never in the match
 // state), so Math.random is fine here; every emitter takes `rand` for the tests.
 //
+// A hit, a miss on land and whatever is destroyed play from a film (#359: blast_film.js, blast_sizes.js); of those only the bits thrown out come from here (BLASTS
+// hit, burst, wreck, soil, rubble). Their fire, smoke and dust described below are what the page shows until that film has loaded, soon after the first frame.
+//
 // The look (the controller's brief after Task 7; board r4-A; anti-goals: no cartoon effects,
 // no comic flashes, no bouncing debris). Sizes are for the normal zoom, about 130 m across a
 // phone (1 m about 6.5 CSS px) and 40 to 200 m on a laptop:
@@ -87,6 +90,7 @@
 
 import { shellAt } from '../sim/combat.js';
 import { shotOf } from '../sim/kinds.js';
+import { isExtension } from '../sim/structures.js';
 
 export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'steam', 'stack', 'dirt', 'metal', 'drop', 'spark'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
@@ -472,6 +476,13 @@ export const BLASTS = {
   // blast_debris.js's; these are the small ones, fast enough to come out of the fire. No soft smoke: the film has the fire and the smoke, and a phone pays for
   // every soft disc on top of it.
   breakup: [['metal', 6, 0.9, 8, 10, 0], ['dirt', 6, 0.9, 8, 9, 0], ['spark', 14, 1.1, 11, 11, 0]],
+  // What stays round the film of every other explosion (#359; blast_sizes.js `throws`): the bits, no fire and no soft smoke. A shell on a hull or a wall, an explosive
+  // one, a unit or a building that goes, a shell in the ground; `rubble`: what a Rhino's breaks out of a wall, on top of its burst, at BREACH_SCALE.
+  hit: [['metal', 4, 0.8, 5, 6, 0], ['spark', 9, 0.9, 7, 8, 0]],
+  burst: [['metal', 5, 0.9, 7, 8, 0], ['dirt', 7, 0.8, 6, 8, -0.4], ['spark', 14, 1, 9, 10, 0]],
+  wreck: [['metal', 16, 1.1, 9, 14, 0], ['dirt', 12, 1, 8, 10, -0.4], ['spark', 28, 1.1, 12, 14, 0], ['dust', 5, 1.6, 11, 0.6, -0.6]],
+  soil: [['dirt', 18, 0.9, 5, 12, 0], ['dust', 3, 1.2, 8, 0.5, 0.2]],
+  rubble: [['dirt', 16, 1.1, 6, 8, 0.2], ['metal', 6, 1, 6, 7, 0], ['dust', 4, 1.4, 8, 0.6, -0.6]],
   havoc: [['metal', 16, 1.1, 21, 15, 0.2], ['dirt', 20, 1.2, 20, 14, 0], ['earth', 10, 1.5, 9, 10, -0.4], ['spark', 48, 1.3, 26, 17, 0.4], ['dust', 10, 1.8, 15, 0.6, -0.8]],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
   // A Mantis rocket meets a shell in the air (issue #246): a hit bursts both (a flash, a fireball, fragments falling, a black puff that hangs);
@@ -528,18 +539,20 @@ export function emitBlast(fx, type, x, y, z, floor, rand, scale = 1) {
 
 /** A falling building's dust (#255), besides its 'destroyed' blast: [kind, puffs per 100 m2 of footprint, size factor, speed out, speed up, height they start at, as shares of the building's]. */
 export const COLLAPSE = [['haze', 40, 2.3, 1.5, 1.2, 0.1, 1], ['dust', 14, 2, 9, 0.5, 0, 0.05], ['dirt', 9, 2, 6, 8, 0, 0.5], ['metal', 7, 2, 7, 10, 0, 0.6]];
+/** The share of that haze a hall of an HQ raises on a phone (a preset below high): it goes up in the smoke of its HQ, and every soft disc on top of it is paid for (issue #385, rule 12). */
+export const HALL_HAZE = 0.3;
 
 /**
  * A building that falls: dust that fills its whole footprint up to its height, thick enough to change the model in (ruin_fall.js), rolling out
- * over the ground, and some flying pieces. `s`: {x, z, heading, length, width, height}, over ground `floor`. Counts times the preset's
- * scale and the view's thin. Returns the particles born.
+ * over the ground, and some flying pieces. `s`: {kind, x, z, heading, length, width, height}, over ground `floor`. Counts times the preset's
+ * scale and the view's thin, a hall's haze times HALL_HAZE. Returns the particles born.
  */
 export function emitCollapse(fx, s, floor, rand) {
-  const c = Math.cos(s.heading), n = Math.sin(s.heading), area = (s.length * s.width) / 100;
+  const c = Math.cos(s.heading), n = Math.sin(s.heading), area = (s.length * s.width) / 100, inSmoke = fx.scale < 1 && isExtension(s.kind) ? HALL_HAZE : 1;
   let born = 0;
   for (const [kind, per, size, out, up, low, high] of COLLAPSE) {
     const soft = K[kind] < SOLID_FROM;
-    for (let k = Math.max(1, Math.round(per * area * fx.scale * fx.thin)); k > 0; k--) {
+    for (let k = Math.max(1, Math.round(per * area * fx.scale * fx.thin * (kind === 'haze' ? inSmoke : 1))); k > 0; k--) {
       let u = rand() * 2 - 1, v = rand() * 2 - 1;
       if (kind === 'dust') { const edge = Math.max(Math.abs(u), Math.abs(v)) || 1; u /= edge; v /= edge; } // from the foot of the walls, outwards
       const x = (u * s.length) / 2, z = (v * s.width) / 2, l = Math.hypot(x, z) || 1, o = out * lerp(rand(), 0.4, 1);
@@ -549,6 +562,19 @@ export function emitCollapse(fx, s, floor, rand) {
     }
   }
   return born;
+}
+
+/**
+ * How long a puff behind a thrown piece lives on a phone (a preset below high), as a share of its full life. A puff starts about a metre and a half wide and is four times
+ * that when it goes: at the end of a whole trail, a dozen discs lie over each other that hardly show and cost the most (issue #385, rule 12).
+ */
+export const TRAIL_LIFE = 0.6;
+
+/** One puff of dark smoke at (x, y, z) behind a piece of `size` metres that an explosion threw (blast_debris.js). */
+export function emitDebrisTrail(fx, x, y, z, size, rand) {
+  if (rand() >= fx.scale) return;
+  const i = spawn(fx, 'smoke', x, y, z, 0, 0.4, 0, y - 20, rand, 0.16 * size * fx.thinSize, 0.75);
+  if (fx.scale < 1) fx.matte.life[i] *= TRAIL_LIFE;
 }
 
 const COLUMN_TYPES = Object.keys(COLUMN);
