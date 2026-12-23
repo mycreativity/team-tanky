@@ -46,12 +46,15 @@ async function build(kind, lod) {
   const model = await loadKitModel(modelName(UNITS, kind, lod));
   if (!model) return null;
   const find = (n) => model.parts.find((p) => p.name === n);
-  const hull = find('hull'), turret = find('turret'), gun = find('gun');
+  // the Mantis (#394) stands complete and folded, every node as the file holds it (airdefence_pose.js: unfold 0, bend 0). Its launcher rides on
+  // the trailer with its lifting cylinder and never turns while folded: no turret for the stage to turn
+  const folded = kind === 'airdefence';
+  const hull = find('hull'), turret = folded ? undefined : find('turret'), gun = folded ? undefined : find('gun');
   if (!hull) return null;
   const at = (p) => new THREE.Vector3().setFromMatrixPosition(p.matrix);
   const turretAt = turret ? at(turret) : new THREE.Vector3();
   const gunAt = gun ? at(gun).sub(turretAt) : new THREE.Vector3();
-  const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, matrix: p.matrix }));
+  const legs = model.parts.filter((p) => (folded ? p !== hull : p.name.startsWith('leg_'))).map((p) => ({ geometry: p.geometry, matrix: p.matrix }));
   // the Condor (#375) stands complete: its rail lies flat, the drone on it, the rams under it, as the file holds them (bomber_pose.js: unfold 0, aboard 1)
   if (kind === 'bomber') for (const name of ['rail', 'drone', 'ram_cylinder', 'ram_rod']) { const p = find(name); if (p) legs.push({ geometry: p.geometry, matrix: p.matrix }); }
   let stand = null; // {yaw, tilt} of a turret that stands raised: the Viper's launcher box (#326), with its arm and radar as it holds them

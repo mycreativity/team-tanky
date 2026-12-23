@@ -61,9 +61,7 @@ function points(path, turretDeg = 0, only = null) {
   return xz;
 }
 
-// The Mantis (#246) is a truck with a trailer, and the hangar draws only hull, turret, gun and legs (#394 brings the trailer).
-const NOT_ON_STAGE = ['airdefence'];
-const modelled = UNIT_KINDS.filter((k) => KINDS[k].model !== false && !NOT_ON_STAGE.includes(k));
+const modelled = UNIT_KINDS.filter((k) => KINDS[k].model !== false);
 const glb = (kind, lod) => file(`assets/models/${modelName(UNITS, kind, lod)}.glb`);
 const hasLod0 = (kind) => `assets/models/${modelName(UNITS, kind, 0)}.glb` in sizes;
 /** Half the length and half the width of a unit round the place it stands on, as hangar.js measures it. */
@@ -74,7 +72,7 @@ function sizeOf(kind) {
   return { l, w, h: 2.6 };
 }
 const sizesOf = new Map(modelled.map((k) => [k, sizeOf(k)]));
-const LONG = new Set(['howitzer']); // the Heron is 11 m with its gun: the barrel reaches over the lift's edge, the wheels stand on it
+const LONG = new Set(['howitzer', 'airdefence']); // 11 m: the Heron's barrel, the Mantis's bumper and trailer's end (#394) reach over the lift's edge, the wheels stand on it
 const WINGED = new Set(['bomber']); // the Condor's drone (#375) reaches over the edge, high above the floor: its truck stands on it
 
 test('every unit with a model stands on the lift, its gun included', () => {
