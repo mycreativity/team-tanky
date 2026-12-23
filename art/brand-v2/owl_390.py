@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# The Owl's small map, the enemy Owl's mark and a Viper's targets (#390): J08r to J08u on the journey page.
+# The Owl's small map, the enemy Owl's mark and a Viper's targets (#390): J08ab and J08s to J08u on the journey page.
 #
 #   python3 art/brand-v2/owl_390.py
 #
 # As condor_375.py: the journey screens live in figcraft/team-tanky-brand-v2.figcraft, which is binary, so this change is
 # kept as a script. After a merge, take the other branch's .figcraft and run it again. It finds layers by frame and layer
 # name, removes its own four frames first (a second run makes no doubles), touches no other frame, and writes
-# screens/J08r..u.jpg and figcraft/prototype.html.
+# screens/J08ab.jpg, J08s..u.jpg and figcraft/prototype.html.
 #   --file F.figcraft   edit another copy      --out DIR   write the pictures there instead, and no prototype
 #   --pictures          first make img/owl-*.jpg and owl-map-ground.png again: the battle from the game's sandbox on valley_03
 #                       (needs Chrome and Node), the map's ground from the level's ground weights (read only)
@@ -166,9 +166,9 @@ def find(name):
     assert len(ids) == 1, (name, ids)
     return ids[0]
 
-NAMES = ['J08r · Battle · Owl: contacts on the small map', 'J08s · Battle · Owl: the mast is down',
+NAMES = ['J08ab · Battle · Owl: contacts on the small map', 'J08s · Battle · Owl: the mast is down',
          'J08t · Battle · Owl: the targets of a Viper', 'J08u · Battle · Owl: the small map on 667 x 375, a build bar open']
-OLD = ['J08r · Battle · Owl: the small map and the contacts', 'J08t · Battle · Owl: a contact too far for the Viper']   # their names of 22 December
+OLD = ['J08r · Battle · Owl: contacts on the small map', 'J08r · Battle · Owl: the small map and the contacts', 'J08t · Battle · Owl: a contact too far for the Viper']   # their earlier names; J08r is a screen of #396
 for own in NAMES + OLD:   # what an earlier run made goes first
     for i in one('node.find', name=own, type='frame', limit=100)['ids']:
         one('edit.delete', ids=[i])
@@ -370,7 +370,7 @@ def targets(f, beam, dim=1.0, dx=0, dy=0):
         x, y = project(p, CAMERA['far'], *BIG)
         contact(f, (x + dx, y + dy), dim * light(p, beam))
 
-# ---- J08r: a working Owl, nothing selected
+# ---- J08ab: a working Owl, nothing selected
 r = base_screen(NAMES[0], fight, Y, *BIG, 'battle', 8)
 enemy_radar(r, project(ENEMY_OWL, CAMERA['battle'], *BIG))
 owl(r, project(OWL, CAMERA['battle'], *BIG))
@@ -416,7 +416,7 @@ set_text(wheeled, '80K', 'Max 1')
 put(kid(wheeled, '80K'), fill=BONE)
 glow(text(u, 'Power line', 'Power: 1 of 6 used', 667 - 8 - 200, get(dock)['y'] - 22, 200, align='right'))
 
-note(r, "J08r · A working Owl, nothing selected. What the radar finds stands on the small map only; the field stays empty. The map stands on the left edge under Box: 100 x 120 px at x 12, y 96, 8 px under Box and 12 px above the battle log's eight lines. With the camera island on the left it moves to x 52, clear of it. The markers at the screen's edge (a unit under fire) go round it. It shows the whole field with your own base at the bottom, for both players. Blue: yours, white: theirs (each the player's own colour). Large squares are the bases, small ones the other buildings you know of, dots the units. The strong circle is the Owl's radar, 110 m, with the beam: one turn in 3 s, clockwise. The thin, light circles are a Mantis (60 m) and a Viper (70 m) that help. An enemy you see and a contact are the same dot; a contact fades until the beam comes round again. The thin frame is what the camera shows. A tap on the map glides the camera there and never gives an order. The sending mast is an enemy Owl at work: it gives itself away once a turn, wherever it stands, in the field and on the map. A player without an Owl sees it in the field too. Your own Owl is a grey stand-in: its model is not made yet.")
+note(r, "J08ab · A working Owl, nothing selected. What the radar finds stands on the small map only; the field stays empty. The map stands on the left edge under Box: 100 x 120 px at x 12, y 96, 8 px under Box and 12 px above the battle log's eight lines. With the camera island on the left it moves to x 52, clear of it. The markers at the screen's edge (a unit under fire) go round it. It shows the whole field with your own base at the bottom, for both players. Blue: yours, white: theirs (each the player's own colour). Large squares are the bases, small ones the other buildings you know of, dots the units. The strong circle is the Owl's radar, 110 m, with the beam: one turn in 3 s, clockwise. The thin, light circles are a Mantis (60 m) and a Viper (70 m) that help. An enemy you see and a contact are the same dot; a contact fades until the beam comes round again. The thin frame is what the camera shows. A tap on the map glides the camera there and never gives an order. The sending mast is an enemy Owl at work: it gives itself away once a turn, wherever it stands, in the field and on the map. A player without an Owl sees it in the field too. Your own Owl is a grey stand-in: its model is not made yet.")
 note(s, "J08s · The mast is down: the Owl drives, or the mast is still rising (4 s). The map stays in its place with 'Setting up'; the circles and the beam go at once, no new contacts come and the last ones fade within 3 s. Your own units, the buildings and the enemies you see yourself stay on it. The enemy Owl's mast also stays, in the field and on the map: it does not need your radar. Without an Owl of your own there is no map.")
 note(t, "J08t · 1: a Viper that is set up is selected. Only now do contacts stand in the field: those it can reach, 15 to 90 m away and inside a radar circle, as targets to tap, for as long as it stays selected. A target is a disc in a ring, flat on the ground, the same for every unit, and it fades as its dot on the map does. Three contacts further away stand on the map and not in the field. The yellow line is the Viper's reach. One target is tapped: the orange ring of every attack order, and one missile goes to that place. With more Vipers selected the targets are those that at least one can reach. 2: while the Viper reloads the targets are dimmed, and a tap on one says 'Reloading' in the line of the Host at the bottom centre. A target that is too old says 'Contact lost' there.")
 note(u, "J08u · The smallest screen, 667 x 375, with the HQ's build bar and both strike buttons. The map is 90 x 108 px here, at the same x 12, y 96: 8 px under Box and 9 px above the battle log. It covers no other control. Every dot, line and the mast keep their size; only the field gets smaller.")
@@ -436,7 +436,7 @@ def jpeg(png, quality):
     Image.open(io.BytesIO(png)).convert('RGB').save(out, 'JPEG', quality=quality)
     return out.getvalue()
 
-for key, i in (('J08r', r), ('J08s', s), ('J08t', t), ('J08u', u)):
+for key, i in (('J08ab', r), ('J08s', s), ('J08t', t), ('J08u', u)):
     png = base64.b64decode(one('file.export', ids=[i], format='png', scale=2)['data'])
     open(os.path.join(SHOTS, key + '.jpg'), 'wb').write(jpeg(png, 86))
 if not args.out:
