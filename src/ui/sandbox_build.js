@@ -9,7 +9,6 @@
 // buildings smoke. No three.js here: main.js passes the structure view (render/structure_view.js) in, so tests drive it with a stub.
 
 import { canPlace, capCount, capOf, extensionSpot, finishedOf, frontDir, hqOf, isExtension, missingUnlock, orderBuild, placeTerms, structureMaxHp } from '../sim/structures.js';
-import { buildingTag } from './mule_ui.js';
 import { baseOf } from '../sim/match.js';
 import { createPlacing, orderState, reasonText } from './placing.js';
 import { createPlaceScreen } from './place_screen.js';
@@ -17,7 +16,8 @@ import { cardStateInto } from './build_mode.js';
 import { hqStatus, optionButtons, structureStatus } from './options_bar.js';
 import { isLocked, isProducer, levelsInto } from './buy_panel.js';
 import { KINDS } from '../sim/kinds.js';
-import { smokePoints } from './health_bars.js';
+import { buildingBar, smokePoints } from './health_bars.js';
+import { foesOf } from '../input/selection.js';
 
 const AHEAD = 24; // metres in front of the HQ (or the start point) the outline first appears
 
@@ -134,8 +134,8 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       cues?.fire('button');
       return true;
     },
-    /** The enemy buildings the side may target (known, not ruined), marked `building`. */
-    foes() { return known.filter((k) => k.side !== side() && !k.ruin).map((k) => ({ ...k, building: true })); },
+    /** The enemy buildings the side may target (known, not ruined), marked `building`; its base as one (input/selection.js foesOf). */
+    foes() { return foesOf(known, side()); },
     /** A selected own turret for the options bar ({...s, building: true}) and its line ('' when none; a building that makes units has its menu instead). */
     optionsInto(selUnits) {
       const sel = selStructure === null ? null : known.find((k) => k.id === selStructure && k.side === side());
@@ -156,7 +156,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       clock += dt;
       const m = match(), s = side();
       known.length = 0;
-      for (const k of m.structures ?? []) if (!k.replaced && (m.result || k.side === s || (!remembered && (k.ruin || k.seen?.[s])))) known.push(k); // a replaced ruin: an extension stands on it again (#295)
+      for (const k of m.structures ?? []) if (m.result || k.side === s || (!remembered && (k.ruin || k.seen?.[s]))) known.push(k);
       if (remembered && !m.result) for (const k of remembered()) known.push(k); // the enemy's as last seen (story 14, sim/fog_memory.js)
       if (selStructure !== null && !known.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       structView?.update(known, selStructure, dt, doors);
@@ -168,18 +168,12 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       const menu = api.menu();
       buildMode?.update({ trial: !!m.trial, open: menu === 'hq', toolLine: api.line, placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },
-    /** Health bar slots for the known buildings (damaged, building up) via `place(s) -> slot | null`. */
+    /** Health bar slots for the known buildings (damaged, building up: health_bars.js buildingBar) via `place(s) -> slot | null`. */
     barsInto(place) {
       for (const k of known) {
-        const max = structureMaxHp(k) || k.hp;
-        const tag = buildingTag(k, side()); // "No power"
-        if (k.ruin || !(max > 0) || (k.hp >= max && !tag)) continue;
-        const it = place(k);
-        if (!it) continue;
-        it.tag = tag;
-        it.fill = Math.max(0, Math.min(1, k.hp / max)); it.tone = k.hp / max < 0.3 ? 'critical' : 'ok';
-        it.wide = k.kind === 'hq';
-        it.progress = k.built < 1 ? k.built : null;
+        const look = buildingBar(k, side());
+        const it = look && place(k);
+        if (it) Object.assign(it, look);
       }
     },
     /** The damage smoke of the known buildings (2 or 3 roof points each, health_bars.js smokePoints) added to `out`, as online. */

@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { buildVisionGrid, createVisionGrid } from '../sim/vision.js';
 import { hazeUniforms } from './stage.js';
+import { inTurn } from './gpu_update.js';
 
 export const FOG_STRENGTH = 0.9; // view constant (not a RULES value): how far fogged ground goes towards its fogged colour (about 40 to 45 % darker overall, see stage.js; owner 7 December 2026: a little denser)
 export const UPDATE_S = 0.25; // seconds between vision updates
@@ -22,12 +23,14 @@ export function createFogView(level) {
   const grid = createVisionGrid(level);
   const { nx, nz } = grid;
   const data = new Uint8Array(nx * nz * 2); // r previous, g next
-  const tex = new THREE.DataTexture(data, nx, nz, THREE.RGFormat, THREE.UnsignedByteType);
-  tex.magFilter = tex.minFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.unpackAlignment = 1;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
+  const pictures = inTurn(() => { // a new one four times a second: gpu_update.js
+    const tex = new THREE.DataTexture(data, nx, nz, THREE.RGFormat, THREE.UnsignedByteType);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.unpackAlignment = 1;
+    tex.generateMipmaps = false;
+    return tex;
+  });
   hazeUniforms.uFogRect.value.set(grid.minX, grid.minZ, 1 / (nx * grid.cell), 1 / (nz * grid.cell));
   const source = { level, tanks: null, structures: null }; // buildVisionGrid reads a match-like object
   let on = false, lastAt = -Infinity, easeStart = 0, animating = false;
@@ -36,7 +39,7 @@ export function createFogView(level) {
     if (v === on) return;
     on = v;
     hazeUniforms.uFogAmt.value = v ? FOG_STRENGTH : 0;
-    hazeUniforms.uFogTex.value = v ? tex : null;
+    hazeUniforms.uFogTex.value = v ? pictures.now : null;
     lastAt = -Infinity;
     if (v) data.fill(0); // the first update shows at once (see below)
   }
@@ -69,13 +72,13 @@ export function createFogView(level) {
         buildVisionGrid(source, side, grid, EDGE);
         for (let i = 0; i < nx * nz; i++) data[2 * i + 1] = grid.data[i];
         if (first) for (let i = 0; i < nx * nz; i++) data[2 * i] = data[2 * i + 1]; // no fade-in from darkness at the start
-        tex.needsUpdate = true;
+        hazeUniforms.uFogTex.value = pictures.changed();
         easeStart = now;
       }
       const t = Math.min(1, (now - easeStart) / EASE_S);
       hazeUniforms.uFogT.value = t;
       animating = t < 1;
     },
-    dispose() { setOn(false); tex.dispose(); },
+    dispose() { setOn(false); for (const tex of pictures.all) tex.dispose(); },
   };
 }

@@ -59,6 +59,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { serveStatic } from './static.js';
 import { handleAppRequest, lazyManifest } from './app_bundle.js';
+import { createInvitePage } from './invite_page.js';
 import { createLobby } from './lobby.js';
 import { addressOf, createJourney } from './journey/index.js';
 import { createPlayers } from './journey/players.js';
@@ -283,11 +284,13 @@ export async function startServer({
   const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: (v, req) => { published('rules')(v, req); journey.rulesPublished(); } }; // #277: the pages in a hangar get them at once
   const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v, req) => { published('progress')(v, req); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
+  const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log }); // the page behind a link (#412)
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { db, token: store ? token : null })) return;
     if (handleSpeedsRequest(req, res, { db, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
+    if (invitePage(req, res)) return;
     if (handleLoadRequest(req, res, journey.battles)) return;
     serveStatic(req, res, root);
   });

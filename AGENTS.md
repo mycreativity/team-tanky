@@ -37,7 +37,8 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 11. **Standing decisions** (detail in Way of working):
     - build at high detail on the laptop first, then optimise for phones in the same task, before it goes live (rule 12);
     - never rebuild levels (`levels/*/build.py`) or overwrite exported level files;
-    - no build step and no new dependencies; exceptions: a native Capacitor sign-in plugin in `app/package.json` (#181), and the PostgreSQL client `pg` (#333);
+    - levels are fair, but not symmetric: each side plays a little differently, nothing is a mirrored or turned copy, and measuring shows that it is fair (#388);
+    - no build step and no new dependencies; exceptions: native Capacitor plugins in `app/package.json` for signing in (#181) and for links, sharing and notifications (#389), and the PostgreSQL client `pg` (#333);
     - the server keeps its data in PostgreSQL only, never in files (#333);
     - use individual agents (builder and reviewer), not workflows.
     - FigCraft is always leading for design: rule 13.

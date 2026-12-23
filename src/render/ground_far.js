@@ -65,6 +65,25 @@ export function createFarSwitch({ on, off }) {
  * loading bar: main.js starts it after the first frame and nothing waits for it.
  */
 /**
+ * When the page may ask for its distant ground (#419): one that failed to download is not asked for again in every frame, but
+ * when the next match starts, or when the view turns to the other side, which has a file of its own.
+ */
+export function createFarTries() {
+  let failed = false, was = false;
+  return {
+    failed() { failed = true; },
+    /** Once a frame, with whether a match is being played: whether the page may ask now. */
+    may(playing) {
+      if (playing && !was) failed = false;
+      was = playing;
+      return !failed;
+    },
+    /** The view turns: whether one had failed, so that the page asks at once. */
+    again() { const had = failed; failed = false; return had; },
+  };
+}
+
+/**
  * Why a bake's sidecar does not fit the level (a different origin, size or texel: the level changed after the bake), or
  * null. The runtime draws the shader instead of a bake that would sit shifted or stretched on the ground.
  */

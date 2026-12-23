@@ -71,5 +71,5 @@ export function createToast(root, { ms = 3500 } = {}) {
   let timer = 0;
   const el = h('div', { class: 'j-toast', role: 'status', hidden: true });
   root.append(el);
-  return (text) => { el.textContent = text; el.hidden = false; clearTimeout(timer); timer = setTimeout(() => { el.hidden = true; }, ms); };
+  return (text, { ms: stay = ms } = {}) => { el.textContent = text; el.hidden = false; clearTimeout(timer); timer = setTimeout(() => { el.hidden = true; }, stay); };
 }

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
+import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
 import { canPlace, damageStructure, extensionSpot, structureMaxHp } from '../src/sim/structures.js';
 import { RULES } from '../src/sim/rules.js';
 
@@ -82,19 +83,25 @@ test('sandbox: the HQ menu and the wheeled extension\'s card order it at once at
   assert.equal(b.placing, null, 'no HQ can be placed');
 });
 
-test('sandbox: a destroyed extension bought again is drawn once: its old ruin is not among the known buildings (#295)', () => {
+test('sandbox: the halls stand until they go up after the HQ, then their ruins are drawn; none is bought again (#385)', () => {
   const { match, b, views } = setup();
   match.money[0] = 1000000;
-  const old = giveWorkshop(match, 0);
-  damageStructure(match, old, old.hp, null);
+  const hall = giveWorkshop(match, 0);
+  damageStructure(match, hall, 100, null);
   b.frame(0.1, null);
-  assert.ok(views.at(-1).includes(old.id), 'the ruin shows until it is replaced');
+  assert.equal(hall.ruin, false, 'a hit on a hall is the HQ\'s: the hall stands');
+  assert.equal(hqOf(match, 0).hp, RULES.structure.hq.hp - 100);
+  const hq = hqOf(match, 0);
+  killHq(match, 0);
+  stepMatch(match);
+  b.frame(0.1, null);
+  assert.ok(hq.ruin && !hall.ruin && views.at(-1).includes(hall.id), 'the hall still stands beside the ruin of its HQ');
+  while (!hall.ruin && aftermathBusy(match)) stepAftermath(match);
+  assert.ok(hall.ruin, 'and goes up after it');
+  b.frame(0.1, null);
+  assert.ok(views.at(-1).includes(hall.id) && views.at(-1).includes(hq.id), 'both ruins are drawn');
   b.pick('extWheeled');
-  const now = match.structures.find((k) => k.kind === 'extWheeled' && !k.ruin);
-  assert.ok(now && now.id !== old.id && old.replaced);
-  b.frame(0.1, null);
-  assert.ok(!views.at(-1).includes(old.id), 'the replaced ruin is gone');
-  assert.ok(views.at(-1).includes(now.id));
+  assert.equal(match.structures.filter((k) => k.kind === 'extWheeled').length, 1, 'and nothing is bought on them');
 });
 
 test('sandbox: an extension refused for an enemy unit on its spot says why in the build sheet (#295)', () => {
@@ -141,36 +148,41 @@ test('sandbox: a tap on the own extension selects it, its menu says what it buil
   b.frame(0.1, null);
   assert.match(b.menuInto({}).status, /^Building: Jackal \d+ %$/);
   assert.deepEqual(b.foes(), [], 'no target in the fog');
-  foe.seen[0] = true;
+  foe.seen[0] = hqOf(match, 1).seen[0] = true; // who finds a hall finds the base (#385)
   b.frame(0.1, null);
-  assert.equal(b.foes()[0].id, foe.id);
+  assert.deepEqual(b.foes().map((k) => [k.id, k.parts.map((p) => p.id)]), [[hqOf(match, 1).id, [hqOf(match, 1).id, foe.id]]], 'the base is one target, its hall a part of it');
 });
 
-test('sandbox: a damaged known building smokes from its roof, a full or unseen one does not', () => {
+test('sandbox: a damaged known building smokes from its roof, a full or unseen one does not; a base smokes from the HQ (#385)', () => {
   const { match, b } = setup();
-  const ws = giveWorkshop(match, 0), foe = giveWorkshop(match, 1);
+  const own = hqOf(match, 0), foe = hqOf(match, 1), hall = giveWorkshop(match, 0);
   foe.seen = [false, true]; foe.hp = 10;
   b.frame(0.1, null);
   assert.deepEqual(b.smokeInto([]), [], 'full own, unseen enemy: no smoke');
-  ws.hp = 100;
+  damageStructure(match, hall, own.hp - 100, null);
+  assert.equal(own.hp, 100);
   const pts = b.smokeInto([{ id: 1 }]);
-  assert.equal(pts.length, 1 + 2, 'the list kept, 2 roof points for the 10 x 8 m extension');
-  assert.equal(pts[1].maxHp, RULES.structure.extWheeled.hp);
+  assert.equal(pts.length, 1 + 3, 'the list kept, 3 roof points for the 12 x 16 m HQ, none for its hall');
+  assert.equal(pts[1].maxHp, RULES.structure.hq.hp);
 });
 
-test('sandbox: a bar only over a damaged known building, never for a full one, selected or not (#173)', () => {
+test('sandbox: a bar only over a damaged known building, never for a full one, selected or not (#173); a hall has none, it shows its HQ\'s (#385)', () => {
   const { match, b } = setup();
-  const ws = giveWorkshop(match, 0);
+  const hq = hqOf(match, 0), hall = giveWorkshop(match, 0);
   b.frame(0.1, null);
-  const slots = [];
+  let slots = [];
   const place = (k) => { const it = { id: k.id }; slots.push(it); return it; };
-  b.tapOwn((k) => k.id === ws.id, false); // selects the full-health extension
+  b.tapOwn((k) => k.id === hall.id, false); // selects the finished extension
   b.barsInto(place);
   assert.equal(slots.length, 0, 'full health, selected: no bar');
-  ws.hp = structureMaxHp(ws) / 2;
+  damageStructure(match, hall, RULES.structure.hq.hp / 2, null);
   b.barsInto(place);
-  assert.equal(slots.length, 1);
-  assert.equal(slots[0].fill, 0.5);
+  assert.deepEqual(slots.map((it) => [it.id, it.fill, it.wide, it.bar]), [[hq.id, 0.5, true, true]], 'the base\'s one bar, over the HQ');
+  hall.powered = false; // without power it stands still: the tag alone, no bar of health
+  slots = [];
+  b.barsInto(place);
+  const it = slots.find((k) => k.id === hall.id);
+  assert.deepEqual([it.tag, it.bar, it.progress], ['nopower', false, null]);
 });
 
 test('sandbox: a damaged gun and rocket turret each get a bar (#173)', () => {
@@ -196,7 +208,7 @@ test('sandbox: a damaged gun and rocket turret each get a bar (#173)', () => {
 });
 
 test('sandbox: an enemy building shows its last-seen hp, not the live one (#173, story 14)', () => {
-  const live = { id: 950, side: 1, kind: 'extWheeled', x: 60, z: 60, heading: 0, hp: 100, built: 1, length: 10, width: 8, height: 5.6 };
+  const live = { id: 950, side: 1, kind: 'plant', x: 60, z: 60, heading: 0, hp: 100, built: 1, length: 10, width: 8, height: 5.6 };
   const seen = { ...live, hp: 0, memory: true };
   const { match, b } = setup(() => [seen]);
   seen.hp = structureMaxHp(live) * 0.8;
@@ -208,15 +220,20 @@ test('sandbox: an enemy building shows its last-seen hp, not the live one (#173,
   assert.equal(got[0].fill, 0.8, 'the last-seen hp');
 });
 
-test('sandbox: an own building that is rising shows its progress bar (#173; no upgrades since #295)', () => {
+test('sandbox: an own building that is rising shows its progress bar (#173; no upgrades since #295), a hall its progress alone (#385)', () => {
   const { match, b } = setup();
-  const ws = giveWorkshop(match, 0);
-  ws.built = 0.4; ws.hp = structureMaxHp(ws) * 0.4;
+  match.money[0] = 1000000;
+  const at = nearHq(match, 'plant'), r = orderPlace(match, 0, 'plant', at.x, at.z, at.dir), hall = giveWorkshop(match, 0);
+  assert.ok(r.ok, r.reason);
+  const plant = match.structures.find((k) => k.id === r.id);
+  plant.built = 0.4; plant.hp = structureMaxHp(plant) * 0.4;
+  hall.built = 0.4; hall.hp = structureMaxHp(hall) * 0.4;
   b.frame(0.1, null);
-  const got = [];
-  b.barsInto((k) => { const it = {}; got.push(it); return it; });
-  assert.equal(got.length, 1);
-  assert.equal(got[0].progress, 0.4);
+  const got = new Map();
+  b.barsInto((k) => { const it = {}; got.set(k.kind, it); return it; });
+  assert.deepEqual([...got.keys()].sort(), ['extWheeled', 'plant']);
+  assert.deepEqual([got.get('plant').progress, got.get('plant').bar], [0.4, true]);
+  assert.deepEqual([got.get('extWheeled').progress, got.get('extWheeled').bar], [0.4, false], 'no bar of health: it has none of its own');
 });
 
 test('sandbox placing (#235): the outline is there at the pick, a tap on a bad spot moves it, [turn] turns it, [OK] there pays nothing', () => {

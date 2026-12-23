@@ -18,5 +18,8 @@ export const SCREENS = {
   rewards: () => import('./rewards/rewards.js'), // #281: J10a to d
   search: () => import('./search/search.js'), // #279: J06
   versus: () => import('./versus/versus.js'), // #279: J07
+  friends: () => import('./friends/friends.js'), // #399: J11a, J11b
+  challenge: () => import('./friends/challenge.js'), // #399: J11c
+  friend_ask: () => import('./friends/ask.js'), // #399: J11f
   running: () => import('./running/running.js'), // #279: J03f
 };

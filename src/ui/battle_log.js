@@ -8,8 +8,8 @@
 // Hare"), `time` the match clock "m:ss" counting down as the match HUD's (from `time`, the elapsed match seconds), `at` the seconds the page drew it. Lines
 // expire LINE_TTL seconds after they came; the newest are kept, at most `max` shown (fewer on a small screen: maxLines). After the result they stay for the end card until a rematch.
 // Events (the capture points are gone since #53, so there is no capture line): a unit or a building destroyed (by whom,
-// when the event says), a building finished, a unit built, your HQ or an HQ extension under attack (one line a
-// ATTACK_GAP seconds). Enemy lines come only for what the events tell (the fog's work).
+// when the event says), a building finished, a unit built, your HQ under attack (one line a ATTACK_GAP seconds; a hit on one of its
+// halls is a hit on the HQ, issue #385). Enemy lines come only for what the events tell (the fog's work).
 
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { RULES } from '../sim/rules.js';
@@ -62,12 +62,9 @@ export function lineOf(e, side, structures, kindOf) {
   }
 }
 
-// The buildings with an "under attack" line: the HQ and its two extensions (issue #295).
-const ATTACK_KINDS = new Set(['hq', 'extWheeled', 'extTracked']);
-
-/** Your HQ or HQ extension that `e` damages as {key, name}, else null. */
+/** Your HQ when `e` damages it (on any part of the base) as {key, name}, else null: the one building with an "under attack" line. */
 function attacked(e, side) {
-  if (e.type !== 'hit' || !(e.damage > 0) || e.side !== side || !ATTACK_KINDS.has(e.kind)) return null;
+  if (e.type !== 'hit' || !(e.damage > 0) || e.side !== side || e.kind !== 'hq') return null;
   return { key: e.id, name: structureName(e.kind) };
 }
 

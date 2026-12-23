@@ -32,6 +32,7 @@ import { TERRAIN_GLSL, WEAR_GLSL } from './terrain_view.js';
 import { makeAtlasTexture } from './textures.js';
 import { buildDecalGrid, compactRuns, decalFamily } from './decal_grid.js';
 import { refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
+import { inTurn } from './gpu_update.js';
 import { sampleHeight } from '../world/level.js';
 
 // Atlas mip level at most: the gutters between cells are 8 px at 2048 (ATLAS_SIZE), so 3 there;
@@ -126,8 +127,9 @@ export function createDecalsView(level, atlas, quality, terrain) {
   geometry.setAttribute('aFrame', new THREE.BufferAttribute(grid.frame, 4));
   geometry.setAttribute('aSize', new THREE.BufferAttribute(grid.size, 4));
   geometry.setAttribute('aRect', new THREE.BufferAttribute(grid.rect, 4));
-  const index = new THREE.BufferAttribute(grid.indices.slice(), 1); // the drawn runs, in front
-  geometry.setIndex(index);
+  const runs = grid.indices.slice(); // the drawn runs, in front
+  const indexes = quality.geometry === 'screen' ? inTurn(() => new THREE.BufferAttribute(runs, 1)) : null; // other decals in sight: gpu_update.js
+  geometry.setIndex(indexes?.now ?? new THREE.BufferAttribute(runs, 1));
 
   const uniforms = {
     uAtlas: { value: makeAtlasTexture(atlas) },
@@ -182,7 +184,7 @@ export function createDecalsView(level, atlas, quality, terrain) {
   const frustum = new THREE.Frustum(), planes = new Float64Array(24), pm = new THREE.Matrix4();
   const last = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lastProj = '';
-  if (quality.geometry === 'screen') mesh.onBeforeRender = (renderer, scene, camera) => {
+  if (indexes) mesh.onBeforeRender = (renderer, scene, camera) => { // three.js reads the geometry's index after this
     const c = camera.position;
     const height = Math.max(1, c.y - minY);
     const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
@@ -192,11 +194,11 @@ export function createDecalsView(level, atlas, quality, terrain) {
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     frustum.planes.forEach((pl, i) => { planes[i * 4] = pl.normal.x; planes[i * 4 + 1] = pl.normal.y; planes[i * 4 + 2] = pl.normal.z; planes[i * 4 + 3] = pl.constant; });
     const margin = refillMargin(height);
-    const n = compactRuns(grid.starts, (i) => sphereInFrustum(planes, spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2], spheres[i * 4 + 3], margin), grid.indices, index.array);
+    const n = compactRuns(grid.starts, (i) => sphereInFrustum(planes, spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2], spheres[i * 4 + 3], margin), grid.indices, runs);
     geometry.setDrawRange(0, n);
-    index.clearUpdateRanges();
-    index.addUpdateRange(0, n);
-    index.needsUpdate = true;
+    geometry.setIndex(indexes.changed());
+    geometry.index.clearUpdateRanges();
+    geometry.index.addUpdateRange(0, n);
   };
 
   function rebuildTextures() {
