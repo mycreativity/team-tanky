@@ -23,7 +23,7 @@ SHARED = "units/_shared"
 # The models with a third match level (#238), as "<group>/<id>": its triangle limit. The twin of src/render/model_files.js LOD3
 # (tests/model_files.test.js keeps the two equal): the game asks for an lod3 file only for these, and the exporters write,
 # limit and verify one only for these.
-LOD3 = {"units/heavy": 800, "units/light": 800, "units/buggy": 500, "units/mortar": 700, "units/lynx": 800, "units/artillery": 800, "units/salvage": 700, "units/airdefence": 1000, "units/breaker": 900, "units/howitzer": 900, "units/atgm": 700, "units/uav": 900, "units/laser": 700, "units/bomber": 850, "units/raider": 700,
+LOD3 = {"units/heavy": 800, "units/light": 800, "units/buggy": 500, "units/mortar": 700, "units/lynx": 800, "units/artillery": 800, "units/salvage": 700, "units/airdefence": 1000, "units/breaker": 900, "units/howitzer": 900, "units/atgm": 700, "units/uav": 900, "units/laser": 700, "units/bomber": 850, "units/radar": 800, "units/raider": 700,
         "buildings/tank_works": 1000, "buildings/plant": 900, "buildings/turret_gun": 400, "buildings/turret_rocket": 400, "buildings/base_hq": 700, "buildings/workshop": 1000, "buildings/repair_bay": 900,
         "buildings/ext_wheeled": 700, "buildings/ext_tracked": 800}
 

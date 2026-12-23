@@ -145,7 +145,9 @@ export const RULES = {
   // missile misses). Set up, an enemy sees it only within `hiddenStealth` of its vision (its kind's `stealth` while it drives), and for `revealTime` s
   // after each shot. By itself it fires only at heavy, then medium armour; light units and buildings only on an order. Its missile flies a low
   // `arc` (a Mantis can stop it). It follows its target: `dodge` 0.2, under movingDodge (#387; 0.7 in #341). muzzleForward 2.2 and muzzleHeight 3.5: the missile end of the raised box (atgm_pose.js, #326).
-  atgm: { hp: 60, speedFactor: 1.1, range: 70, minRange: 15, damage: 100, reload: 10, shellSpeed: 45, arc: 0.08, dodge: 0.2, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.35, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 2.2, muzzlePivot: -1.6, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  // With an Owl (issue #390, radar.js): set up, it fires `radarRange` m far at what its side sees inside the Owl's own circle; ordered on a contact its missile flies `contactArc` x the
+  // distance high, and it waits at most `contactWait` s until its launcher points there.
+  atgm: { radarRange: 100, contactArc: 0.25, contactWait: 3, hp: 60, speedFactor: 1.1, range: 70, minRange: 15, damage: 100, reload: 10, shellSpeed: 45, arc: 0.08, dodge: 0.2, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.35, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 2.2, muzzlePivot: -1.6, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Gecko (issue #349; src/sim/laser.js; wiki Spec-2026-12-22-gecko-design): a small tracked laser vehicle. No shells: its beam does `beamStart` damage a second
   // at first and `damage` a second after `rampTime` s on the same target, landing every `tick` s (`laser` row of the damage table); it never misses, trees and speed
   // do not count, and it fires while it drives. After `heatTime` s of fire it is overheated and cools for `reload` s before it fires again.
@@ -162,6 +164,12 @@ export const RULES = {
   bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 4.6, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 5.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
     openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 4.12, diveRun: 24,
     hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
+  // The Owl (issue #390; src/sim/radar.js; wiki Spec-2026-12-22-radar-design): a light radar vehicle, unarmed (range, damage, reload 0). Standing, its mast comes up by
+  // itself in `openTime` s; an order to drive lowers it first in `foldTime` s. With the mast up its beam goes round once every `turn` s and finds every enemy ground
+  // unit within `radius` m that its side does not see. Within its own circle deployed Mantises and the `helpers` nearest set-up Vipers add theirs.
+  // An order on a contact counts within `contactReach` m of it. bodyRadius and turnRadius are the builder's (a hull of 4.78 x 2.37 m), not the spec's.
+  radar: { hp: 70, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 2.4, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.4, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 3, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, revealTime: 0,
+    radius: 120, turn: 3, openTime: 4, foldTime: 2, contactReach: 2, helpers: 2 },
   // The Fox (issue #429; wiki Spec-2026-12-23-fox-design): `salvo` straight rockets in one burst, then `reload` s in which it can only drive away. A burst that is cut
   // off costs the full reload too (as every burst). Its launcher turns about a point `muzzlePivot` m behind the middle and comes up in `liftTime` s before a burst (combat.js
   // stepLift); the muzzle numbers are the model's, launcher up (render/raider_pose.js).
@@ -267,6 +275,7 @@ export const RULES = {
     uav: 200000, // the Kestrel (#263)
     laser: 60000, // the Gecko (#349)
     bomber: 200000, // the Condor (#375), one drone aboard; a new drone: bomber.droneCost
+    radar: 180000, // the Owl (#390)
     raider: 70000, // the Fox (#429)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 15, // live tanks plus queued units a side may have at most
@@ -275,6 +284,7 @@ export const RULES = {
     uav: 8, // the Kestrel (#263)
     laser: 3, // the Gecko (#349)
     bomber: 8, // the Condor (#375)
+    radar: 7, // the Owl (#390)
     raider: 4, // the Fox (#429)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
@@ -286,6 +296,7 @@ export const RULES = {
     uav: 40, // the Kestrel (#263)
     laser: 50, // the Gecko (#349)
     bomber: 40, // the Condor (#375); its drone sees nothing
+    radar: 40, // the Owl (#390): what it sees itself; its beam: radar.radius
     raider: 60, // the Fox (#429)
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value

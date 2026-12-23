@@ -69,7 +69,8 @@ def parse():
     ap.add_argument("--tyaw", type=float, default=-72.0, help="hangar: heading of the nose in degrees (0 = +X)")
     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
     ap.add_argument("--unfold", type=float, default=0.0, help="the Viper (atgm, #262): its arm up 0..1 (atgm_pose.js), the launcher riding on it; "
-                    "the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js); the Condor (bomber, #375): its rail up 0..1 (bomber_pose.js)")
+                    "the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js); the Condor (bomber, #375): its rail up 0..1 (bomber_pose.js); "
+                    "the Owl (radar, #404): its mast up 0..1 (radar_pose.js)")
     ap.add_argument("--haze", type=float, default=0.10, help="hangar: share of the plate's cool haze over the unit")
     ap.add_argument("--aboard", type=int, default=4, help="the Kestrel (uav, #263): drones in the rack 0..4 (drone_N shows while N <= this); the Condor (bomber, #375): 0 for the empty truck")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -430,7 +431,22 @@ RAIL_OPEN, RAIL_HINGE, RAM_FOOT, RAM_REACH = math.radians(30), (-4.1, 1.5), (-1.
 UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/uav.py OPEN and src/render/uav_pose.js
 
 
+MAST_STEP, MAST_AT = 0.5415, {}  # the Owl's (#404): twins of tools/blender/kit/radar.py STEP and src/render/radar_pose.js; MAST_AT its tubes' heights, up
+
+
 def set_pose(turret_deg, gun_deg):
+    if "mast_1" in objs:  # the Owl: below 0.625 of --unfold the panel lies lengthwise and the mast is on its way; above it the panel turns with the shot's turret yaw and the wings open
+        f = 1 - min(1.0, max(0.0, ARGS.unfold / 0.625))
+        f = f * f * (3 - 2 * f)
+        for k in range(1, 5):
+            o = objs["mast_%d" % k]
+            o.location.z = MAST_AT.setdefault(k, o.location.z) - MAST_STEP * f
+        for name, euler in (("turn", (0, 0, math.radians(turret_deg if ARGS.unfold >= 0.625 else 90))), ("panel", (0, -math.radians(15 + 75 * min(1.0, f / 0.6)), 0))):
+            objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = euler
+        fold = math.radians(202) * (1 - _ease(ARGS.unfold, 0.625, 1.0))  # radar.py FOLD, wing_of
+        for name, euler in (("wing_l", (0, 0, -fold)), ("wing_r", (math.pi, 0, fold))):  # the right wing is the left one's mesh, turned half round
+            objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = euler
+        return
     if "arm" in objs:  # the Viper: the arm up by --unfold, the launcher box tilting on its tip, turning only once the arm is up
         a = ARM_UP * _ease(ARGS.unfold, 0.0, 0.85)
         rx, rz = KNUCKLE[0] - HINGE[0], KNUCKLE[1] - HINGE[1]

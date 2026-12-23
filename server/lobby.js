@@ -62,6 +62,7 @@
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
 // story 09) the same, by orderBuild (paid and started at once, issue #294; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
+// An order on a radar contact ({type: 'attackContact', ids, x, z}, issue #390) by orderContact; refused: {type: 'refused', reason, contact: true, x, z}.
 // An HQ extension (issue #295) is a placement as any other, against its HQ or free, a little away from it (issue #400); a page from before #400 only sends the first.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
@@ -133,6 +134,7 @@ import { orderMove, orderAttack, orderBuy, orderBuild, orderDeploy, stepMatch, d
 import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
 import { orderDrone } from '../src/sim/uav.js';
 import { orderLaunch, orderLoad } from '../src/sim/bomber.js';
+import { orderContact } from '../src/sim/radar.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION, DIFFICULTIES } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { hqOf, hqState } from '../src/sim/structures.js';
@@ -456,6 +458,7 @@ export function createLobby({
       for (const t of match.tanks) {
         if (t.side !== side) continue;
         t.path = null; t.dest = null; t.target = null; t.attackAngle = null; t.chase = null;
+        if (t.mark) t.mark = null; // a Viper's waiting shot at a contact (radar.js)
       }
     }
     for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
@@ -490,6 +493,9 @@ export function createLobby({
     } else if (o.type === 'load') {
       const r = orderLoad(match, c.side, o.id);
       if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, load: o.id });
+    } else if (o.type === 'attackContact') { // issue #390: a Viper's missile at a radar contact
+      const r = orderContact(match, c.side, o.ids, o.x, o.z);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, contact: true, x: o.x, z: o.z });
     }
     else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderBuild: the server validates every placement
       const r = orderBuild(match, c.side, o.kind, o.x, o.z, o.dir);
@@ -610,7 +616,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone' || msg.type === 'launch' || msg.type === 'load') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone' || msg.type === 'launch' || msg.type === 'load' || msg.type === 'attackContact') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

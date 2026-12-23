@@ -126,6 +126,8 @@ import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
 import { createCondor } from '../ui/condor.js';
 import { createCondorMarks } from '../render/condor_marks.js';
+import { createOwl } from '../ui/owl.js';
+import { createContactMarks } from '../render/contact_marks.js';
 import { visibleTo } from '../sim/vision.js';
 import { hqGap } from '../sim/hq.js';
 
@@ -176,6 +178,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
   stage.scene.add(condorMarks.group);
+  const contactMarks = createContactMarks(level); // what an Owl's radar finds, and the enemy's Owl (#390)
+  stage.scene.add(contactMarks.group);
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, kinds, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
@@ -431,6 +435,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
       if (msg.drone) { cues?.fire('refused'); kestrel.refused(msg.reason); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
       if (msg.launch || msg.load) { cues?.fire('refused'); if (msg.launch) condor.refused(msg.reason); else if (hasDrones(kinds.get(msg.load))) kestrel.notLoaded(msg.reason); else condor.notLoaded(msg.reason); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
+      if (msg.contact) { owl.refused(msg.reason); requestRender(); return; } // a missile at a radar contact (issue #390)
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -445,10 +450,10 @@ export function createOnline(level, stage, terrain, models, wear, {
   function hintFrame(now, viewRect, matchT) {
     const on = state === 'playing' && seated() && view.hasMatch && !result;
     if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
-    if (on && hints.remaining() > 0) {
+    if (on && hints.busy) {
       const ground = groundEvent(units, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      const g = opening.update({ units, structures, side, build, selected: selection.has, hqNet: (powerNow.read(known, side, nowS()), powerNow.hq) });
+      const g = opening.update({ units, structures, side, build, selected: selection.has, hqNet: (powerNow.read(known, side, nowS()), powerNow.hq), owl: owl.guide });
       hints.frame(now, selection.count(), enemyInView(units, side, viewRect), matchT, g);
     }
   }
@@ -583,11 +588,17 @@ export function createOnline(level, stage, terrain, models, wear, {
     send: (o) => play.drone(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues?.fire(name), notice: (text) => flash(text), refusedAt: tanks.showOrder,
   });
   tanks.showAims(kestrel.aims);
+  // The Owl's contacts, the order on one and what the small map shows (#390, ui/owl.js), as the sandbox's. The server answers a refusal.
+  const owl = createOwl({
+    level, send: (ids, x, z) => (client.send({ type: 'attackContact', ids: ids.slice(0, MAX_IDS), x, z }) ? { ok: true } : { ok: false, reason: 'offline' }),
+    cue: (name) => cues?.fire(name), say: (text) => hints?.event('line', text), tapped: () => hints?.event('target'),
+  });
+  tanks.setReach(owl.reachOf);
   /** What the side sees now under `id`: a unit the server sends, or a building it knows. */
   const seenFoe = (id) => { if (isBuildingId(id)) { const k = structures.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } return units.find((u) => u.id === id && u.hp > 0); };
 
   const play = {
-    condor, kestrel,
+    condor, kestrel, owl,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     tanks, structView, selection, view, client, combat,
     /**
@@ -597,7 +608,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     prewarm() {
       placeGrid();
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
         textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },
@@ -788,7 +799,10 @@ export function createOnline(level, stage, terrain, models, wear, {
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       kestrel.frame(units, canBuild ? side : null, f.orders, f.aimed, f.ghosts, seenFoe);
-      tanks.update(drawn, 1, viewRect);
+      if (f.newMatch) owl.reset();
+      owl.frame({ units, side: canBuild ? side : null, events, t: f.t, selected: selection.has });
+      contactMarks.update(owl.look);
+      tanks.update(drawn, 1, viewRect, f.t);
       play.inSight.units = units; play.inSight.drones = f.drones ?? [];
       drones.update(play.inSight.drones, nowS());
       if (play.strikes) { // the column's buttons (#378): what the server says of each own truck
@@ -867,8 +881,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       selStructure = null;
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost });
+      const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost, contact: owl.contactAt(x, y, project) });
       if (!r) return;
+      if (r.contact) owl.fire(r.contact); // selected Vipers: a missile at what the radar found (#390)
       if (r.lost) { kestrel.lostTap(r.lost); return; } // selected Kestrels only: the tap meant that enemy
       if (r.select) { showSelection(); cues?.select(r.select); hintSelect(r.select); }
       if (r.move) {

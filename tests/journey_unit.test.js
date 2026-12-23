@@ -60,11 +60,11 @@ test('what the texts claim about the rules is true (change the text when a rule 
   for (const [kind, a] of Object.entries(ADVICE)) for (const [claim, holds] of a.holds ?? []) assert.ok(holds(RULES, KINDS), `${kind}: "${claim}" is no longer true`);
 });
 
-test('the texts stay short: at most 9 lines of about 36 characters in the field, 2 lines per strong or weak point', () => {
+test('the texts stay short: at most 9 lines of about 42 characters in the field, 2 lines per strong or weak point', () => {
   const lines = (text, width) => text.split(' ').reduce((acc, w) => { const l = acc[acc.length - 1]; if (l && (l + ' ' + w).length <= width) acc[acc.length - 1] = `${l} ${w}`; else acc.push(w); return acc; }, ['']).filter(Boolean).length;
   for (const kind of Object.keys(ADVICE)) {
     const a = adviceOf(kind);
-    const field = PARTS.reduce((n, p) => n + lines(a[p], 38), 0);
+    const field = PARTS.reduce((n, p) => n + lines(a[p], 42), 0); // the panel's 264 px hold 42 to 48 characters (measured on the page: the Owl's 3 + 2 + 3 lines, as in J04q)
     assert.ok(field <= 9, `${kind}: ${field} lines in the field`);
     for (const p of ['plus', 'minus']) assert.ok(lines(a[p], 36) <= 2, `${kind}: ${p} is longer than 2 lines`);
   }
@@ -90,6 +90,9 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.equal(num('bomber', 'damage').bar, part(250 / cycle / (RULES.heavy.damage / RULES.heavy.reload)), 'per second as every bar: a drone over the least time between two');
   assert.deepEqual([num('uav', 'damage').value, num('uav', 'range').value], ['40 a drone', '120 m'], 'the Kestrel (#263)');
   assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / ((RULES.uav.loadTime + RULES.uav.strikeRange / RULES.uav.strikeSpeed) / 4) / (RULES.heavy.damage / RULES.heavy.reload)), 1], 'a full rack loaded and flown, over its four drones (#396); further than any gun');
+  assert.deepEqual(numbersOf('radar').map((r) => r.value), ['70', 'none', '120 m, by radar', '25 km/h', '40 m'], 'the Owl (#390, J04q)');
+  assert.deepEqual([num('radar', 'damage').bar, num('radar', 'range').bar], [0, 1], 'no damage at all; a full bar for its radar');
+  assert.equal(buildingLine({ kind: 'radar' }), 'Wheeled extension \u00b7 180K \u00b7 7 s');
   for (const k of levelled) for (const id of ['damage', 'range']) assert.doesNotMatch(num(k, id).value, /^0 /, `${k}: ${id} is not nothing`);
   assert.deepEqual(numbersOf('howitzer').map((r) => r.value)[2], '30\u201395 m', 'the Heron (#179): its range from the rules');
   assert.equal(buildingLine({ kind: 'heavy' }), 'Tracked extension \u00b7 220K \u00b7 9 s');

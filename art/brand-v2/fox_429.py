@@ -199,6 +199,12 @@ words([
 
 if get(sheet).get('annotations'): one('annotation.remove', id=sheet)
 one('annotation.add', id=sheet, category='custom-1', label="J04p · Not a screen: what the Fox (#429) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units, after the Beetle. The picture on the tiles is its own card, as the game draws it from the model. It has a smallest distance, 12 m: in the words here, and in the battle as the red ring the Scorpion and the Viper already have. Every number comes from RULES: when one changes, the text follows. The symbol is a turn-back arrow: it goes there and comes back.")
+# ---- the Owl's sheet (J04q, #390) names what the wheeled extension builds: the Fox belongs in that list
+owl = find('J04q')
+held = [k['id'] for k in kids(owl) if (get(k['id']).get('characters') or '').startswith('An extension of your HQ that builds the wheeled units:')]
+assert len(held) == 1, held
+put(held[0], characters='An extension of your HQ that builds the wheeled units: Hare, Fox, Jackal, Beetle, Scorpion, Mantis, Kestrel, Condor and Owl.')
+
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
 boxes = {k['id']: (k['name'], get(k['id'])['absoluteBounds']) for k in kids(screens_page)}
 a = boxes[sheet][1]
@@ -214,6 +220,8 @@ def jpeg(png, quality):
 
 png = base64.b64decode(one('file.export', ids=[sheet], format='png', scale=2)['data'])
 open(os.path.join(SHOTS, 'J04p.jpg'), 'wb').write(jpeg(png, 86))
+png = base64.b64decode(one('file.export', ids=[owl], format='png', scale=2)['data'])
+open(os.path.join(SHOTS, 'J04q.jpg'), 'wb').write(jpeg(png, 86))
 print(one('file.exportPrototypeHtml', page=screens_page, path=PROTO).get('warnings'))
 page = open(PROTO, encoding='utf-8').read()
 page = re.sub(r'data:image/png;base64,([A-Za-z0-9+/=]+)',

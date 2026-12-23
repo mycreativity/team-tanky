@@ -3,6 +3,8 @@
 // the overview camera, at assets/levels/<name>.jpg, where the server serves them and
 // src/net/levels.js levelPicture() points.
 //   node tools/level_pictures.mjs [name ...]      (default: every level of src/net/levels.js LEVELS)
+//   node tools/level_pictures.mjs --map [name ...]   only the ground of the small map (#390, ui/small_map.js), at assets/levels/<name>_map.jpg: the level's field from straight
+//                                                 above in five flat tones by its strongest ground, as the design has it. From the level's own files: needs no page.
 // Needs the page served on port 8080 (PORT=<n> for another), as tools/screenshot.sh does:
 // `PORT=8080 node server/main.js` or `python3 -m http.server 8080 --bind 127.0.0.1`.
 //
@@ -12,10 +14,14 @@
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from '../src/net/levels.js';
 import { viewAxes, viewYaw } from '../src/render/view_yaw.js';
+import { decodePng } from '../src/world/png.js';
+import { inflateNode, writePng } from './png_node.js';
+import { fieldOf } from '../src/ui/small_map.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PICTURE_SIZE = [640, 360]; // CSS px at scale 1: twice the old start screen's island card (gone with #283; levels.js levelPicture)
@@ -55,10 +61,72 @@ function viewOf(name) {
   return `${(ox + w / 2).toFixed(1)},${(oz + d / 2).toFixed(1)},${(w * 0.9).toFixed(1)}`;
 }
 
-const names = process.argv.slice(2).length ? process.argv.slice(2) : LEVELS.map((l) => l.name);
+// The tones of the map's ground: which channels of level.json `ground.channels` make each (share), how far it is smoothed (cells) and its weight against the others.
+const TONES = [
+  { colour: [62, 70, 48], of: { grass: 1, grass_dry: 1 }, blur: 3, weight: 1 },
+  { colour: [92, 76, 54], of: { earth: 1, sand: 1 }, blur: 3, weight: 1 },
+  { colour: [116, 101, 76], of: { sand_wet: 1, mud: 0.6 }, blur: 2.5, weight: 1.5 }, // a river, dry or not
+  { colour: [128, 113, 90], of: { path: 1 }, blur: 1.2, weight: 1.6 },
+  { colour: [54, 52, 47], of: { rock: 1 }, blur: 4, weight: 1 },
+];
+const MAP_WIDTH = 300; // px along the level's x: 100 CSS px on a screen of three pixels to one
+
+/** `src` (w x h) smoothed by a gaussian of `sigma` cells. */
+function smooth(src, w, h, sigma) {
+  const n = Math.ceil(sigma * 3), kernel = Array.from({ length: 2 * n + 1 }, (_, i) => Math.exp(-((i - n) ** 2) / (2 * sigma * sigma))), sum = kernel.reduce((a, b) => a + b);
+  const pass = (a, step, along, across, other) => {
+    const out = new Float32Array(a.length);
+    for (let j = 0; j < across; j++) for (let i = 0; i < along; i++) {
+      let v = 0;
+      for (let k = -n; k <= n; k++) v += kernel[k + n] * a[j * other + Math.min(along - 1, Math.max(0, i + k)) * step];
+      out[j * other + i * step] = v / sum;
+    }
+    return out;
+  };
+  return pass(pass(src, 1, w, h, w), w, h, w, 1);
+}
+
+/** The small map's ground of level `name`, written as a JPEG. */
+async function mapPicture(name) {
+  const dir = path.join(ROOT, 'levels', name), level = JSON.parse(fs.readFileSync(path.join(dir, 'level.json'), 'utf8')), g = level.ground;
+  const files = await Promise.all(g.files.map((f) => decodePng(fs.readFileSync(path.join(dir, f)), inflateNode)));
+  const { nx, nz, cell } = g, [ox, oz] = level.origin ?? [0, 0], f = fieldOf(level);
+  const layers = TONES.map((t) => {
+    const a = new Float32Array(nx * nz);
+    for (const [channel, share] of Object.entries(t.of)) {
+      const c = g.channels.indexOf(channel);
+      if (c >= 0) for (let i = 0; i < a.length; i++) a[i] += share * files[c >> 2].data[i * 4 + (c & 3)];
+    }
+    return smooth(a, nx, nz, t.blur).map((v) => v * t.weight);
+  });
+  const w = MAP_WIDTH, h = Math.round((w * (f.maxZ - f.minZ)) / (f.maxX - f.minX)), OVER = 3; // each pixel the mean of 3 x 3 places: soft edges between the tones
+  const pixels = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sum = [0, 0, 0];
+    for (let k = 0; k < OVER * OVER; k++) {
+      const u = (f.minX + ((x + ((k % OVER) + 0.5) / OVER) / w) * (f.maxX - f.minX) - ox) / cell, v = (f.minZ + ((y + (Math.floor(k / OVER) + 0.5) / OVER) / h) * (f.maxZ - f.minZ) - oz) / cell;
+      const i = Math.min(nx - 2, Math.max(0, Math.floor(u))), j = Math.min(nz - 2, Math.max(0, Math.floor(v))), a = u - i, b = v - j, o = j * nx + i;
+      let best = 0, top = -1;
+      layers.forEach((l, t) => { const q = (l[o] * (1 - a) + l[o + 1] * a) * (1 - b) + (l[o + nx] * (1 - a) + l[o + nx + 1] * a) * b; if (q > top) { top = q; best = t; } });
+      for (let c = 0; c < 3; c++) sum[c] += TONES[best].colour[c];
+    }
+    for (let c = 0; c < 3; c++) pixels[(y * w + x) * 3 + c] = Math.round(sum[c] / (OVER * OVER));
+  }
+  const png = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'level-map-')), 'map.png'), out = path.join(ROOT, 'assets', 'levels', `${name}_map.jpg`);
+  fs.writeFileSync(png, writePng(w, h, pixels, { channels: 3 }).bytes);
+  const r = spawnSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', png, '--out', out]); // macOS, as the page's pictures
+  fs.rmSync(path.dirname(png), { recursive: true });
+  if (r.status !== 0) throw new Error(`sips: ${r.stderr ?? r.error}`);
+  console.log(`${name}: ${path.relative(ROOT, out)} (${w} x ${h}, ${(fs.statSync(out).size / 1024).toFixed(1)} KB)`);
+}
+
+const args = process.argv.slice(2), onlyMap = args.includes('--map');
+const names = args.filter((a) => a !== '--map');
+if (!names.length) names.push(...LEVELS.map((l) => l.name));
 fs.mkdirSync(path.join(ROOT, 'assets', 'levels'), { recursive: true });
 let failed = 0;
 for (const name of names) {
+  if (onlyMap) { await mapPicture(name); continue; }
   const out = path.join(ROOT, 'assets', 'levels', `${name}.jpg`);
   const r = spawnSync(process.execPath, [
     path.join(ROOT, 'tools', 'screenshot.mjs'), `sandbox&debug&preset=high&view=${viewOf(name)}&level=${name}`, out, PICTURE_SIZE.join(','),

@@ -7,7 +7,7 @@ import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, orderBuild, orderBuy, stepMatch } from '../src/sim/match.js';
 import { finishedOf, hqOf } from '../src/sim/structures.js';
-import { FORGET, GROUP, createRaiderBrain, raiderBuy, raiderSaw, raiderStep } from '../src/sim/bot_raider.js';
+import { AGAIN, FORGET, GROUP, LINE, createRaiderBrain, raiderBuy, raiderSaw, raiderStep } from '../src/sim/bot_raider.js';
 
 const level = fixtureLevel();
 const see = (id, kind, x = 0, z = 0) => ({ id, kind, x, z, hp: RULES[kind].hp, share: 1, speed: 0 });
@@ -35,26 +35,32 @@ test('three Foxes stand on the field within 30 s of a wheeled start', () => {
   assert.ok(m.time - from <= 30, `${(m.time - from).toFixed(1)} s`);
 });
 
-test('it buys Foxes only against Bisons and Vipers it saw lately, as many as the group', () => {
-  const m = duel(), s = createRaiderBrain(), ask = (d = 'normal') => raiderBuy(s, m, 0, m.money[0], d);
+test('it buys Foxes only against Bisons and Vipers it saw lately, behind a line of other units, as many as the group, and not again right after a loss', () => {
+  const m = duel(), s = createRaiderBrain(), ask = (others = LINE) => raiderBuy(s, m, 0, m.money[0], others);
   assert.equal(ask(), null, 'nothing seen');
   raiderSaw(s, [see(900, 'light'), see(901, 'buggy')], m.time);
   assert.equal(ask(), null, 'nothing for a Fox');
   raiderSaw(s, [see(902, 'heavy')], m.time);
   assert.deepEqual(ask(), { type: 'buy', kind: 'raider', why: 'raider' });
-  assert.equal(raiderBuy(s, m, 0, RULES.cost.raider - 1, 'normal'), null, 'no money');
-  for (let i = 0; i < GROUP.normal; i++) { assert.ok(ask(), `Fox ${i + 1}`); assert.ok(orderBuy(m, 0, 'raider').ok); }
+  assert.equal(raiderBuy(s, m, 0, RULES.cost.raider - 1, LINE), null, 'no money');
+  assert.equal(ask(LINE - 1), null, 'its line first');
+  for (let i = 0; i < GROUP; i++) { assert.ok(ask(), `Fox ${i + 1}`); assert.ok(orderBuy(m, 0, 'raider').ok); }
   assert.equal(ask(), null, 'the group is there or being built');
-  assert.ok(GROUP.easy >= 2 && GROUP.hard <= 3, 'two or three at a time');
+  assert.ok(GROUP >= 2 && GROUP <= 3, 'two or three at a time');
+  const b = duel(), u = createRaiderBrain(), foe = [see(902, 'heavy')];
+  raiderSaw(u, foe, b.time, 2); raiderSaw(u, foe, b.time, 1);
+  assert.equal(raiderBuy(u, b, 0, b.money[0], LINE), null, 'one was just lost');
+  u.lostAt = b.time - AGAIN;
+  assert.ok(raiderBuy(u, b, 0, b.money[0], LINE), 'and later again');
   const late = duel(), t = createRaiderBrain();
   raiderSaw(t, [see(902, 'atgm')], late.time - FORGET - 1);
-  assert.equal(raiderBuy(t, late, 0, late.money[0], 'normal'), null, 'seen too long ago');
+  assert.equal(raiderBuy(t, late, 0, late.money[0], LINE), null, 'seen too long ago');
 });
 
 test('it buys none outside its loadout', () => {
   const other = duel([['buggy', 'light'], ['heavy']]), t = createRaiderBrain();
   raiderSaw(t, [see(902, 'heavy')], other.time);
-  assert.equal(raiderBuy(t, other, 0, other.money[0], 'normal'), null, 'not in its loadout');
+  assert.equal(raiderBuy(t, other, 0, other.money[0], LINE), null, 'not in its loadout');
 });
 
 /** The orders for one Fox at (0, 0) with `fox` set on it, facing `seen`. */
@@ -67,6 +73,7 @@ function ask(seen, fox = {}, difficulty = 'normal') {
 test('loaded it goes for the nearest target; empty it drives out of reach, on easy it stands', () => {
   const bison = see(7, 'heavy', 35, 0), jackal = see(8, 'light', 20, 0);
   assert.deepEqual(ask([bison, jackal]).orders.map((o) => [o.type, o.target]), [['attack', 7]], 'the Bison, not the nearer Jackal');
+  assert.deepEqual(ask([see(9, 'radar', 60, 0), jackal]).orders.map((o) => [o.type, o.target]), [['attack', 9]], 'an Owl it sees (#390)');
   const { orders: [away], used } = ask([bison], { reload: 8 });
   assert.equal(away.type, 'move'); assert.ok(away.x < -20, `away from it: ${away.x}`); assert.ok(used, 'and no other order');
   assert.equal(ask([bison], { reload: 8 }, 'easy').orders.length, 0, 'on easy it stands');

@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHints, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent, tooCloseText } from '../src/ui/hints.js';
+import { createHints, FOUND_MS, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent, tooCloseText } from '../src/ui/hints.js';
 import { hintActions } from '../src/ui/how_to_play.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { RULES } from '../src/sim/rules.js';
 import { createOpening } from '../src/ui/mule_ui.js';
+import { liftOver } from '../src/ui/hints_view.js';
 
 /** A hints model with a log of what it showed and what it saved. */
 function make(opts = {}) {
@@ -299,7 +300,7 @@ test('the opening (#294: the HQ stands from the start): the Workshop from the HQ
   assert.equal(f({ workshop: true, workshopDone: true, bought: true, fighters: 1 }, 48), null);
   assert.equal(f({ workshop: true, workshopDone: true, bought: true, fighters: 1, powerFull: true }, 64), 'plant');
   assert.equal(f({ workshop: true, workshopDone: true, bought: true, fighters: 1, powerFull: true, plant: true }, 80), null);
-  assert.equal(h.remaining(), 2, 'all but the Scorpion\'s and the Viper\'s are done');
+  assert.equal(h.remaining(), 4, 'all but the Scorpion\'s, the Viper\'s and the Owl\'s two are done');
   for (const id of ['hq', 'pick', 'mule', 'salvage']) assert.ok(!HINT_ORDER.includes(id), id);
 });
 
@@ -431,4 +432,117 @@ test('the too-close line is dropped while hints are off or no match is played (#
   assert.equal(h.current, null, 'hints off');
   on = true; h.refresh();
   assert.notEqual(h.current, 'tooClose', 'and it does not come back when they are turned on');
+});
+
+test('a refusal in words (a tap on a radar contact, #390) shows at once and goes again, also for a player who has seen every hint', () => {
+  const h = createHints({ seen: [...HINT_ORDER] });
+  h.start();
+  assert.equal(h.busy, false, 'nothing to do');
+  h.event('line', 'Reloading');
+  assert.deepEqual([h.busy, h.textOf(h.current)], [true, 'Reloading']);
+  let at = 0;
+  while (h.busy && at < 10000) h.frame(at += 200, 1, false, 5);
+  assert.ok(at > 3000 && at < 5000, `gone after ${at} ms`);
+});
+
+// ---- The Owl's two hints (#402, design J08ah)
+
+const PLAY = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, plant: true, powerFull: false, lonelyScorpion: false, viperWaits: false, owlUp: false, owlFound: false, owlTarget: false, fighters: 3, selectedFighters: 0 };
+const NOT_OWL = HINT_ORDER.filter((id) => !id.startsWith('owl'));
+/** A model for a player who has seen all but the Owl's hints, and `run(ms, g)`: frames of 100 ms with the state `g`; it gives the line at the end. */
+function owlHints(opts = {}) {
+  const saved = [], h = createHints({ seen: NOT_OWL, onSeen: (l) => saved.push(l), ...opts });
+  h.start();
+  let at = 0;
+  const run = (ms, g = {}) => { for (const end = at + ms; at < end;) h.frame(at += 100, 1, false, 5, { ...PLAY, ...g }); return h.current; };
+  return { h, saved, run };
+}
+
+test('the first hint of the Owl: from the mast up until a contact has stood on the map for 6 s, once per player', () => {
+  const { h, run } = owlHints();
+  assert.equal(run(500), null, 'no mast up');
+  assert.equal(run(20000, { owlUp: true }), 'owlMap', 'nothing found yet: it stays');
+  assert.equal(h.textOf('owlMap'), 'What the radar finds stands on the small map');
+  assert.equal(run(FOUND_MS - 1000, { owlUp: true, owlFound: true }), 'owlMap');
+  assert.equal(run(1000), null, 'the mast goes down: the line goes, it is not done');
+  assert.equal(run(500, { owlUp: true, owlFound: true }), 'owlMap', 'and comes back');
+  assert.equal(run(700, { owlUp: true, owlFound: true }), null, 'six seconds in all');
+  assert.equal(run(5000, { owlUp: true, owlFound: true }), null, 'not again');
+  assert.ok(h.seenIds().includes('owlMap'));
+  h.reset();
+  assert.equal(h.seenIds().length, 0, '"Show hints again" brings it back with the others');
+});
+
+test('the second hint of the Owl: a target in reach, until one is tapped', () => {
+  const { h, saved, run } = owlHints({ seen: [...NOT_OWL, 'owlMap'] });
+  assert.equal(run(500, { owlUp: true, owlFound: true }), null, 'no Viper that can fire');
+  assert.equal(run(9000, { owlUp: true, owlFound: true, owlTarget: true }), 'owlTarget');
+  assert.equal(h.textOf('owlTarget'), 'Tap a target the radar found');
+  assert.equal(run(500, { owlUp: true, owlFound: true }), null, 'gone with the target');
+  assert.equal(run(500, { owlUp: true, owlTarget: true }), 'owlTarget', 'and back with the next one');
+  h.event('target');
+  assert.equal(h.current, null);
+  assert.ok(saved.at(-1).includes('owlTarget'));
+  const early = owlHints();
+  early.h.event('target');
+  assert.equal(early.run(500, { owlUp: true, owlTarget: true }), 'owlMap');
+  assert.ok(early.h.seenIds().includes('owlTarget'), 'a player who taps one before the hint knows it');
+});
+
+test('the Owl\'s hints wait for the opening and the first orders, and stay away with hints off; a refusal goes over them', () => {
+  const all = { owlUp: true, owlFound: true, owlTarget: true };
+  const first = createHints(); first.start();
+  assert.equal(first.frame(0, 0, false, 0, { ...PLAY, ...all, hqDone: true, workshop: false, workshopDone: false, bought: false }), 'workshop');
+  assert.equal(first.frame(16, 0, false, 0, { ...PLAY, ...all }), 'select');
+  const late = createHints({ seen: NOT_OWL.filter((id) => !['sight', 'hills', 'base', 'tips'].includes(id)) }); late.start();
+  assert.equal(late.frame(0, 0, false, BASE_AFTER_S, { ...PLAY, ...all }), 'owlMap', 'before what stays true all battle');
+  const { h, run } = owlHints();
+  run(500, all);
+  h.event('refused');
+  assert.equal(h.current, 'owlMap', 'a player who has seen "No route there" does not see it again');
+  h.event('tooClose', 'Too close: Viper cannot fire inside 15 m');
+  assert.deepEqual([h.current, h.low], ['tooClose', false]);
+  assert.equal(run(HINTS.tooClose.ms + 500, all), 'owlMap', 'and it is back after the refusal');
+  assert.equal(h.low, true);
+  const off = owlHints({ enabled: () => false });
+  assert.equal(off.run(9000, all), null);
+  assert.deepEqual(off.h.seenIds().filter((id) => id.startsWith('owl')), [], 'and they are not used up');
+});
+
+test('"Reloading" and "Contact lost" show with hints off too, for their time; the other refusals keep away (J08ah)', () => {
+  const { h, run } = owlHints({ enabled: () => false });
+  h.event('tooClose', 'Too close: Viper cannot fire inside 15 m');
+  assert.equal(h.current, null);
+  h.event('refused');
+  assert.equal(run(500), null);
+  h.event('line', 'Reloading');
+  assert.deepEqual([h.current, h.textOf('tooClose'), h.low], ['tooClose', 'Reloading', true]);
+  h.event('tooClose', 'Too close: Viper cannot fire inside 15 m');
+  assert.equal(h.textOf('tooClose'), 'Reloading', 'a dropped line does not take its place');
+  assert.equal(run(3500), 'tooClose');
+  assert.equal(run(1000), null, 'gone after 4 s');
+  h.event('line', 'Contact lost');
+  h.stop();
+  assert.equal(h.current, null, 'not after the battle');
+});
+
+test('createOpening passes on what the Owl shows; without one its hints have no cause', () => {
+  const o = createOpening(), base = { units: [], structures: [], side: 0, build: null, selected: () => false, hqNet: { made: 0, used: 0 } };
+  const owl = (g) => [g.owlUp, g.owlFound, g.owlTarget];
+  assert.deepEqual(owl(o.update({ ...base, owl: { up: true, found: true, target: false } })), [true, true, false]);
+  assert.deepEqual(owl(o.update(base)), [false, false, false]);
+});
+
+test('a line of the Owl never lies on a target: it rises just over the ones under it (J08t)', () => {
+  const line = { left: 300, right: 540, top: 280, bottom: 310 };
+  const clear = (lift, t) => t.every(({ x, y }) => x < line.left || x > line.right || y < line.top - lift || y > line.bottom - lift);
+  assert.equal(liftOver(line, []), 0);
+  assert.equal(liftOver(line, [{ x: 400, y: 200 }, { x: 100, y: 295 }]), 0, 'none under it');
+  const one = [{ x: 400, y: 295 }], chain = [{ x: 310, y: 300 }, { x: 500, y: 262 }, { x: 420, y: 225 }];
+  assert.ok(liftOver(line, one) > 15 && liftOver(line, one) < 60, `just over it: ${liftOver(line, one)}`);
+  assert.ok(clear(liftOver(line, one), one));
+  assert.ok(clear(liftOver(line, chain), chain), 'the place over one target is not on the next');
+  assert.equal(liftOver(line, chain, 0), 0, 'only the first n count');
+  const column = [300, 240, 180, 120, 60].map((y) => ({ x: 400, y }));
+  assert.equal(line.top - liftOver(line, column), 60, 'a whole column of them: it stops under the top bar');
 });

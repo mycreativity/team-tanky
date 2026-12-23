@@ -40,6 +40,7 @@ export const BAR_ABOVE = { light: 3.6, heavy: 4.2, buggy: 3.2, mortar: 4.2, lynx
   uav: 4.4, // the Kestrel (#263): over its closed banks (3.6 m)
   laser: 3.1, // the Gecko (#349): over its wings (2.07 m)
   bomber: 5.8, // the Condor (#375): over the nose of the drone on its raised rail (about 5.5 m, over the truck's middle): a loaded one that stands raises it
+  radar: 4.5, // the Owl (#404): over its antenna with the mast up (4.17 m)
   raider: 2.9, // the Fox (#429): over its launcher (1.85 m)
 }; // the Viper (#262): over its raised launcher (3.65 m)
 // The Dragonfly trial (issue #265): an item with `fuel` (0..1) shows a thin fuel bar under its health bar, amber, red at or below FUEL_LOW or while `fuelLow` (it turned back for fuel, or is down dry), always (its slot

@@ -193,6 +193,8 @@ export function eventVisibleTo(match, side, e) {
   switch (e.type) {
     case 'shot': return muzzleSeen(match, side, e.id, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
     case 'hit': {
+      if (e.unseen?.side === side) return visibleTo(match, side, e.x, e.z); // its missile at a contact struck what it does not see: told as the miss it could have been (combat.js landAtPlace)
+      if (e.blindDead?.side === side) return visibleTo(match, side, e.x, e.z, e.blindDead.stealth); // a later shell at a unit it killed that way: as if that unit lived on unseen
       if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
       const t = e.id < STRUCTURE_ID ? match.tanks.find((k) => k.id === e.id) : null; // a hit on a stealthy unit shows only where it would be seen (#167)
       return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOfUnit(t) : 1);
@@ -217,6 +219,8 @@ export function eventVisibleTo(match, side, e) {
     case 'droneLaunch': case 'droneHome': case 'droneDropped': return e.side === side;
     case 'droneLost': case 'droneDown': return e.side === side || (e.seenBy?.[side] ?? visibleTo(match, side, e.x, e.z)); // a Condor's drone down: as its hits
     case 'droneShot': return e.side === side || visibleTo(match, side, e.x, e.z) || visibleTo(match, side, e.to.x, e.to.z);
+    case 'contact': return e.side === side; // the Owl's (issue #390, radar.js): what its beam found, for its own side only
+    case 'radarSeen': return e.side !== side; // ... and what its beam gives away, for the other side only
     case 'rank': return e.side === side; // issue #169: a rank-up is news for its own side; the enemy sees the rank on a seen unit's tuple
     case 'halted': case 'built': {
       if (e.side === side) return true;
@@ -259,6 +263,7 @@ function hiddenTank(match, side, id) {
 /** `e` as `side` may read it: the same event, or a copy without a hidden shooter's or killer's tank id. */
 export function maskEvent(match, side, e) {
   if (side !== 0 && side !== 1) return e;
+  if (e.type === 'hit' && e.unseen?.side === side) return e.unseen.as; // a missile at a contact (issue #390)
   if (e.type === 'shot' && e.id >= STRUCTURE_ID) { // a building (a turret, the HQ's launcher): public once this side has seen it
     if (match.structures?.find((k) => k.id === e.id)?.seen[side]) return e;
     const { id, ...rest } = e; return rest;

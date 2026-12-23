@@ -1,9 +1,10 @@
 // The Fox's trial fights (issue #429; wiki Spec-2026-12-23-fox-design, "Trial fights to pass"), in the real sim, seeded, half of them with the sides changed over:
-//   node tools/fox_trials.mjs [stand|money|badgers|hq|volley|all] [seeds, default 40]
+//   node tools/fox_trials.mjs [stand|money|badgers|hq|owl|volley|all] [seeds, default 40]
 //   stand    three Foxes (210K) against two Jackals, one Bison and two Lynxes: standing still, and driving away while they reload
 //   money    900K of Foxes against 900K of each other kind (duel_matrix.mjs duel)
 //   badgers  600K of Foxes against four Badgers (duel_matrix.mjs badgerTrial), and Jackals to compare
 //   hq       three Foxes from 50 m at an HQ with only its launcher on the live level, and two Jackals to compare
+//   owl      the Owl's own fights (owl_trials.mjs owlFight), with two (140K) or three (210K) Foxes for the Owl's 180K, over its four plans
 //   volley   not a fight: many Foxes that fire at the same moment. The shells in flight, how many the page can draw at once (TRACER_MAX), and the bytes a second to
 //            one player, raw and deflated as the server does (ws_deflate.js: one stream), over the busiest second; other kinds to compare
 
@@ -19,6 +20,8 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { RULES } from '../src/sim/rules.js';
 import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { NAME, badgerTrial, duel, fixtureArena, levelArena } from './duel_matrix.mjs';
+import { INSTEAD, owlTrials } from './owl_trials.mjs';
+import { arenas } from './balance.mjs';
 
 const FOX = 'raider';
 const APART = 90; // metres between the two groups at the start of a stand
@@ -118,6 +121,14 @@ async function main([what = 'all', count = '40']) {
     for (const [kind, n] of [[FOX, 3], ['light', 2]]) {
       const r = seeds.map((s) => atHq(arena, kind, n, s)), keeps = Math.round((100 * r.reduce((a, x) => a + x.hq, 0)) / r.length), goal = kind === FOX ? keeps >= 75 : null;
       say(`${n} ${NAME[kind]} at an HQ with only its launcher, ${DEFAULT_LEVEL}`, `it keeps ${keeps} %, ${(r.reduce((a, x) => a + x.left, 0) / r.length).toFixed(1)} left`, goal === null ? '' : 'at least 75 %', goal);
+    }
+  }
+  if (on('owl')) {
+    const others = { '2 Foxes': of(2, FOX), '3 Foxes': of(3, FOX) }, arena = (await arenas())[0];
+    Object.assign(INSTEAD, others);
+    for (const name of Object.keys(others)) {
+      const r = owlTrials(arena, seeds.length, { others: [name] }), sum = (k) => r.reduce((a, x) => a + x[k], 0);
+      say(`an army with an Owl (180K) v the same with ${name} for it`, `the Owl's side wins ${pct(sum('wins'), sum('n') - sum('draws'))} % over ${r.length} plans (${r.map((x) => x.share).join(', ')})`);
     }
   }
   if (on('volley')) for (const [kind, n] of [[FOX, 5], [FOX, 10], [FOX, 15], ['light', 15], ['buggy', 15], ['lynx', 15]]) {
