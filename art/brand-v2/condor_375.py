@@ -290,7 +290,7 @@ def panel(s, i, cols, PW, PH, caption):
     return new('frame', s, 'State · ' + caption, x, y + 34, PW, PH, fill='#000000', clip=True)
 
 # ---- J08o: every state of the column, each the right edge of the 844 screen at 1:1
-o = sheet('J08o · Battle · strike buttons: every state', Y + 1380, 4, 3, 300, 180)
+o = sheet('J08o · Battle · strike buttons: every state', Y + 1380, 4, 4, 300, 180)
 states = [
     ('Ready', dict()),
     ('Drone armed', dict(drone=('armed', '4'))),
@@ -303,20 +303,25 @@ states = [
     ('Target out of reach', dict(condor=('armed', ''))),
     ('No Kestrel: Condor keeps its place', dict(drone=None)),
     ('No Condor: Drone keeps its place', dict(condor=None)),
+    ('Target too close', dict(condor=('armed', ''))),
+    ('Target in the fog', dict(condor=('armed', ''))),
+    ('No connection: tapped', dict(condor=('empty', '100K'))),
 ]
+REFUSED = {'Target out of reach': 'Drive the Condor closer', 'Target too close': 'Too close: at least 60 m', 'Target in the fog': 'Only at a place you see',
+           'No connection: tapped': 'Not connected'}
 for i, (caption, st) in enumerate(states):
     p = panel(o, i, 4, 300, 180, caption)
     picture(p, 'Background', IMG + '/match-wide.jpg', 300 - 844, -76, 844, 390, mode='fill')
     column(p, 300, dy=-76, **st)
     if 'too little' in caption: reason(p, 'Not enough money', 300 - EDGE - BW - 10, COND_Y - 76 + 24)
     if caption == 'Tapped while it loads': reason(p, 'Drone aboard in 8 s', 300 - EDGE - BW - 10, COND_Y - 76 + 24)
-    if caption == 'Target out of reach':
-        new('ellipse', p, 'Tap', 55, 75, 14, 14, fill='#F1ECE233', stroke='#F1ECE2', strokeWeight=1.5)
-        reason(p, 'Drive the Condor closer', 300 - EDGE - BW - 10, COND_Y - 76 + 24)
+    if caption in REFUSED:
+        if caption.startswith('Target'): new('ellipse', p, 'Tap', 55, 75, 14, 14, fill='#F1ECE233', stroke='#F1ECE2', strokeWeight=1.5)
+        reason(p, REFUSED[caption], 300 - EDGE - BW - 10, COND_Y - 76 + 24)
 
 # ---- J08p: the truck's own bar, each the bottom right corner of the screen at 1:1
 PW, PH = 400, 180
-q = sheet('J08p · Battle · Condor: the truck\u2019s own bar', Y + 2110, 2, 1, PW, PH)
+q = sheet('J08p · Battle · Condor: the truck\u2019s own bar', Y + 2330, 2, 1, PW, PH)
 for i, (caption, truck, ground) in enumerate([('With its drone', 'loaded', 'match-base.jpg'), ('Empty, or loading: the same', 'empty', 'match-wide.jpg')]):
     p = panel(q, i, 2, PW, PH, caption)
     picture(p, 'Background', f'{IMG}/{ground}', PW - 844, PH - 390, 844, 390, mode='fill')
@@ -327,7 +332,7 @@ for i, (caption, truck, ground) in enumerate([('With its drone', 'loaded', 'matc
 # ---- J08q: the smallest screen, 667 x 375, with the widest bar open
 src = find('J08c · Battle')
 s = get(src)
-d = one('edit.duplicate', ids=[src], dx=0, dy=Y + 2390 - s['absoluteBounds']['y'], map=True)
+d = one('edit.duplicate', ids=[src], dx=0, dy=Y + 2610 - s['absoluteBounds']['y'], map=True)
 r = d['map'][str(src)]
 put(r, name='J08q · Battle · strike buttons on 667 x 375, a build bar open', interactions=[], width=667, height=375, x=X)
 put(kid(r, 'Background'), x=-88, y=-8)
@@ -341,7 +346,7 @@ column(r, 667)
 
 # ---- J08r: the Kestrel's drones (#396, #397): what [Drone] says in the air, and the mark on what a drone was sent at; the right part of the 844 screen at 1:1
 KW, KH, OFF = 460, 180, 844 - 460
-u = sheet('J08r · Battle · the Kestrel\u2019s drones: buying, and what one was sent at', Y + 2390 + 375 + 85, 3, 3, KW, KH)
+u = sheet('J08r · Battle · the Kestrel\u2019s drones: buying, and what one was sent at', Y + 2610 + 375 + 85, 3, 3, KW, KH)
 ENEMY, PLACE, ORANGE = (485 - OFF, 157 - 76), (200, 120), '#FF7A2E'   # ORANGE: the ring every attack order puts on its target
 
 def unit_ring(p, at, dashed=False):
@@ -365,13 +370,14 @@ for i, (caption, st, said) in enumerate([
     ('That enemy is out of sight: where the drone goes', ('ready', '3'), None),
     ('Sent to a place: the mark on the ground', ('ready', '3'), None),
     ('Tapped an enemy just gone into the fog', ('armed', '4'), 'Not a target you see'),
+    ('Tapped a place too far away', ('armed', '4'), "Out of the drones' reach"),
 ]):
     p = panel(u, i, 3, KW, KH, caption)
     picture(p, 'Background', IMG + '/match-wide.jpg', -OFF, -76, 844, 390, mode='fill')
     if i == 4: unit_ring(p, ENEMY); flying(p, (40, 40))
     if i == 5: unit_ring(p, (150, 60), dashed=True); flying(p, (90, 95))
     if i == 6: place_ring(p, PLACE); flying(p, (150, 70))
-    if i == 7: glow(new('ellipse', p, 'Refused', PLACE[0] - 13, PLACE[1] - 10, 26, 20, fill='none', stroke='#D9483B', strokeWeight=3))
+    if i >= 7: glow(new('ellipse', p, 'Refused', PLACE[0] - 13, PLACE[1] - 10, 26, 20, fill='none', stroke='#D9483B', strokeWeight=3))
     button(p, KW - EDGE - BW, TOP - 76, 'Drone', *st)
     if said: reason(p, said, KW - EDGE - BW - 10, TOP - 76 + 24)
 
@@ -385,10 +391,10 @@ goto(build, l)
 note(l, "J08l · The strike buttons at the right edge (#378, #395): the Kestrel's drone above, the Condor's below, nothing selected. Each is 64 x 64 px, 12 px from the safe right edge; the upper at 92 px from the top, the lower at 168 px, on every screen size. They carry no words: the icons are drawn after the drones' models. The places are fixed: a button that comes or goes never moves the other, and it changes its state in place. The upper shows while the side has a Kestrel, with the drones ready; the lower while it has a Condor. The truck is a flat stand-in from the concept art.")
 note(m, "J08m · The Condor's button tapped: it is armed (yellow ring) and no truck needs to be selected. Every loaded truck shows its reach on the ground: solid at 90 m, dashed at 60 m. Here two are loaded, so the button says 2. Next: tap the place or the enemy; the nearest loaded truck that reaches it goes. A second tap on the button puts it away, and so does arming the Drone's. The picture is 200 m wide; a ring does not fit, the rest is found by panning.")
 note(n, "J08n · The target is tapped: only the truck that goes keeps its ring. A tap on an enemy unit means the place where it stands now; the drone does not follow it. The line is the route; dragging it pulls one bend, and the handle stays where the finger let go (touch area 44 px). Without a drag it flies straight. The circle is the blast, 14 m radius. The route stops growing at 130 m and the target stays within 90 m. Cross: stop, nothing is launched. Tick: launch; no calling it back. The two sit in the bottom bar, J08b's without Turn, well below the column. Only your own side sees the line and the circle; your circle stays on the target until the drone lands.")
-note(o, "J08o · Every state of the strike buttons; the right edge of the screen at real size. Ready: the icon, with the number ready; the Condor shows a number only with two trucks, and then how many are loaded. Armed: a yellow ring; only one is armed at a time. Empty: a grey icon and the price; a tap buys, paid at once: a new winged drone for 100K, a rack of four small ones for 100K, 25K for each empty place (J08r). Loading: a grey icon and a yellow bar that fills, no seconds. Too little money: the price is red and a tap says why, in one line beside the button. A tap while it loads says how long; with a second, empty truck it buys that one's drone. With both trucks empty each tap loads one; the bar is that of the first to be ready. A target out of reach says 'Drive the Condor closer' and the button stays armed. Without a Kestrel or without a Condor the other keeps its own place.")
+note(o, "J08o · Every state of the strike buttons; the right edge of the screen at real size. Ready: the icon, with the number ready; the Condor shows a number only with two trucks, and then how many are loaded. Armed: a yellow ring; only one is armed at a time. Empty: a grey icon and the price; a tap buys, paid at once: a new winged drone for 100K, a rack of four small ones for 100K, 25K for each empty place (J08r). Loading: a grey icon and a yellow bar that fills, no seconds. Too little money: the price is red and a tap says why, in one line beside the button. A tap while it loads says how long; with a second, empty truck it buys that one's drone. With both trucks empty each tap loads one; the bar is that of the first to be ready. A target out of reach says 'Drive the Condor closer' and the button stays armed; so does one nearer than 60 m or in the fog. Every refusal is one such line, never a word in the button. Lines for a tap that crosses a change on the server: 'No Condor with a drone', 'It has a drone already', 'That bend makes the route too long'. Without a Kestrel or without a Condor the other keeps its own place.")
 note(q, "J08p · The truck's own bar: only its name, with a drone, without one and while one loads. Launching and buying are both the button at the edge (J08l, J08o). The truck stays where it launched; the next drone loads anywhere, also while it drives.")
 note(r, "J08q · The smallest screen, 667 x 375, with a build bar open. The column ends 232 px from the top; a bar with its name line begins at 272 px, the top bar ends at 32 px. The buttons cover no other control here or at 844 x 390.")
-note(u, "J08r · What the Kestrel's drones show (#396, #397). The truck comes with four and makes none itself. With none aboard the button is grey with the price of the empty places, 25K each: 100K for a whole rack, less while drones are in the air, because they keep their place (1). A tap buys, paid at once; all of them come aboard together after 25 s, also while the truck drives. A tap that does nothing says why in one line (2, 3, 4). With two Kestrels the number is that of both together; with both empty each tap loads one. A tap within 44 px of an enemy sends the drone at the nearest one, and a unit beside a building goes before the building: the ring of every attack order stays on it until the drone has struck, turns back or is lost (5), and dashed at the place the drone flies to while your side does not see the enemy (6). Such a drone attacks nothing else. A tap clear of every enemy is a place: the Condor's circle on the ground, 6 m, as wide as the drone circles (7); there the drone picks its own target. A tap on an enemy that went out of sight a moment ago sends nothing and says so; the button stays armed (8). Only your own side sees the marks.")
+note(u, "J08r · What the Kestrel's drones show (#396, #397). The truck comes with four and makes none itself. With none aboard the button is grey with the price of the empty places, 25K each: 100K for a whole rack, less while drones are in the air, because they keep their place (1). A tap buys, paid at once; all of them come aboard together after 25 s, also while the truck drives. A tap that does nothing says why in one line (2, 3, 4). With two Kestrels the number is that of both together; with both empty each tap loads one. A tap within 44 px of an enemy sends the drone at the nearest one, and a unit beside a building goes before the building: the ring of every attack order stays on it until the drone has struck, turns back or is lost (5), and dashed at the place the drone flies to while your side does not see the enemy (6). Such a drone attacks nothing else. A tap clear of every enemy is a place: the Condor's circle on the ground, 6 m, as wide as the drone circles (7); there the drone picks its own target. A tap on an enemy that went out of sight a moment ago sends nothing and says so; the button stays armed (8). The same for a place no truck's drones reach (9). A tap just as the last drone leaves: 'No drone ready'. Only your own side sees the marks.")
 tool('save_file', path=FILE)
 def jpeg(png, quality):
     out = io.BytesIO()
