@@ -372,7 +372,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     unitSpin.rotation.y = rad(-90);
     shadowFor(unit, kind);
     dirtyShadow = true;
-    askPrograms(renderer, [inScene(scene)]); // the programs before the first frame that shows it: there already, unless the model is unlike the stand-in
+    askScene(); // before the first frame that shows it
     return unit;
   }
   let dropShadow = null;
@@ -637,7 +637,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (shapes[i]) parkedShadow.add(u.group, shapes[i], HALL_OVER(BAYS[i][0], BAYS[i][1]), { x: BAYS[i][0], z: BAYS[i][1], r: 14 });
     });
     parkedDirty = true;
-    askPrograms(renderer, [inScene(scene)]);
+    askScene();
     wake();
   }
 
@@ -841,6 +841,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const anyShade = new THREE.Mesh(anyUnit.geometry, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: anyUnit.material.side })); // a unit as WebGLShadowMap draws it
   const small = smoothTarget(1, 1), smallShade = new THREE.WebGLRenderTarget(1, 1); // of the same kind as what the scene and the lights' shadow maps are drawn into: only that counts
   const inScene = (root, into = target) => ({ root, camera, target: into, lights: scene });
+  /** The programs of what stands in the scene now: there already, unless a model is unlike the stand-in. Not while the battle has the renderer: its settings would make others. */
+  function askScene() { if (!suspended) askPrograms(renderer, [inScene(scene)]); }
   const onCanvas = { root: copyScene, camera: copyCamera };
   askPrograms(renderer, [inScene(anyUnit), inScene(anyShade, smallShade), inScene(hall.standIns), inScene(scene), ...tableShadow.jobs(), onCanvas]);
   /** Steps for rehearse(): a unit's stand-in and its shadows, each part of the hall (the shaft under the lift and the view through the door too), the flag and the units that stand there. */
@@ -961,7 +963,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       motionQuery?.removeEventListener?.('change', onMotion);
       stage.suspend();
       clearTable();
-      hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose(); anyUnit.material.dispose();
+      hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose(); anyUnit.material.dispose(); anyShade.material.dispose();
       el.remove();
     },
   };
