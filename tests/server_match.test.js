@@ -21,6 +21,7 @@ import { createMatch } from '../src/sim/match.js';
 import { pendingCount } from '../src/sim/build.js';
 import { ORDER_EVERY, createLobby, SNAP_EVERY } from '../server/lobby.js';
 import { speedAt } from '../src/world/navgrid.js';
+import { visibleTo } from '../src/sim/vision.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
@@ -280,6 +281,46 @@ test('a Condor online (#375): the launch over the socket; the page sees the rail
     await until(both((f) => unit(f).aboard === 0 && !unit(f).launch), 'the truck empty', 8000);
     assert.equal(foeSaw, false, 'the other player gets neither the truck nor its drone');
     a.close(); b.close();
+  });
+});
+
+test('an Owl online (#390): its contacts over the socket, a missile at one, one mark a turn for the enemy; after a reconnect the contacts are whole within a turn', async () => {
+  await withServer({}, async (server) => {
+    const { a, b, fa } = await twoPlayers(server);
+    const match = server.lobby.match, own = match.tanks.find((t) => t.side === 0), R = RULES.radar;
+    const add = (side, kind, x, z) => { const t = createTank({ id: match.nextId++, side, kind, x, z, heading: 0 }); if (side === 0) { t.deploy = 2; t.unfold = 1; } match.tanks.push(t); return t; };
+    const owl = add(0, 'radar', own.x, own.z), viper = add(0, 'atgm', own.x, own.z);
+    const spots = Array.from({ length: 48 }, (_, i) => ({ x: own.x + Math.cos(i * Math.PI / 24) * 86, z: own.z + Math.sin(i * Math.PI / 24) * 86 })).filter((p) => speedAt(match.nav, p.x, p.z) > 0 && !visibleTo(match, 0, p.x, p.z));
+    assert.ok(spots.length > 1, 'ground in the fog 86 m off');
+    const p = spots[0], foe = add(1, 'howitzer', p.x, p.z); foe.reload = 1e9; // it holds its place and its fire
+    const q = spots.at(-1), other = add(1, 'howitzer', q.x, q.z); other.reload = 1e9;
+    const news = (c, type) => { const out = []; for (const m of c.msgs) if (m.type === 'snap') for (const e of m.events) if (e.type === type) out.push({ ...e, t: m.t }); return out; };
+    const at = { x: Math.round(foe.x), z: Math.round(foe.z) }, is = (e) => e.x === at.x && e.z === at.z;
+    await until(() => news(a, 'contact').some(is), 'the contact', 8000);
+    for (const e of news(a, 'contact')) assert.deepEqual(Object.keys(e), ['type', 'x', 'z', 't']);
+    assert.ok(!JSON.stringify(a.msgs.filter((m) => m.type === 'snap').map((m) => m.tanks)).includes('howitzer'), 'the unit itself is never sent');
+    a.send({ type: 'attackContact', ids: [viper.id], x: own.x, z: own.z });
+    await until(() => a.msgs.some((m) => m.type === 'refused'), 'the refusal', 8000);
+    assert.deepEqual(a.msgs.find((m) => m.type === 'refused'), { type: 'refused', reason: 'old', contact: true, x: own.x, z: own.z });
+    a.send({ type: 'attackContact', ids: [viper.id], x: at.x + 1, z: at.z });
+    await until(() => foe.hp < RULES.howitzer.hp, 'the hit', 12000);
+    await until(() => news(b, 'radarSeen').length >= 3, 'three turns of the beam', 12000);
+    const seen = news(b, 'radarSeen'); assert.deepEqual([seen[0].x, seen[0].z], [Math.round(owl.x), Math.round(owl.z)]);
+    for (let i = 1; i < seen.length; i++) assert.ok(Math.abs(seen[i].t - seen[i - 1].t - R.turn) < 0.1, `a turn apart: ${seen[i].t - seen[i - 1].t}`);
+    assert.deepEqual([news(b, 'contact'), news(a, 'radarSeen')], [[], []]);
+    // away in the middle of a turn and back: within a turn both are there again
+    a.close();
+    const back = await Client.open(server.port);
+    back.send({ type: 'hello', token: a.token ?? a.msgs.find((m) => m.type === 'welcome').token, v: PROTOCOL_VERSION });
+    await until(() => back.msgs.some((m) => m.type === 'full'), 'the full', 8000);
+    const full = back.msgs.find((m) => m.type === 'full');
+    assert.ok(!JSON.stringify(full).includes('contact'), 'a full says nothing of contacts');
+    for (const c of [at, { x: Math.round(other.x), z: Math.round(other.z) }]) {
+      const first = () => news(back, 'contact').find((e) => e.x === c.x && e.z === c.z);
+      await until(first, 'the contact again', 8000);
+      assert.ok(first().t <= full.t + R.turn + 0.1, `within a turn: ${first().t - full.t} s`);
+    }
+    back.close(); b.close();
   });
 });
 

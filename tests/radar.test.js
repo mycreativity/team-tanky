@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beamAngle, beamPassed, inReach, orderContact, radarsOf, stepRadar } from '../src/sim/radar.js';
 import { seesTank } from '../src/sim/vision.js';
-import { createKnown, encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { createKnown, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
@@ -351,4 +351,10 @@ test('inReach: the contacts a page shows for the selected Vipers are those order
   assert.deepEqual(mine([t[1]]), ['100,170', '189,90']);
   t[1].reload = 5; assert.deepEqual(mine([t[1]]), ['100,170', '189,90'], 'while it reloads they stay (the page dims them)');
   t[1].deploy = 1; assert.deepEqual(mine([t[1]]), []); assert.deepEqual(inReach(list, [t[6]], []), [], 'no working Owl');
+});
+
+test('the order on the wire: attackContact with its known fields; anything malformed is nothing', () => {
+  const p = (m) => parseClientMessage(JSON.stringify(m));
+  assert.deepEqual(p({ type: 'attackContact', ids: [5, 6], x: 1.5, z: -2, target: 9 }), { type: 'attackContact', ids: [5, 6], x: 1.5, z: -2 });
+  for (const bad of [{}, { ids: [5] }, { ids: [5], x: 1 }, { ids: [5], x: 'a', z: 2 }, { ids: [], x: 1, z: 2 }, { ids: 5, x: 1, z: 2 }, { ids: [1.5], x: 1, z: 2 }, { ids: Array(33).fill(1), x: 1, z: 2 }, { ids: [5], x: 1e9, z: 2 }, { ids: [5], x: null, z: 2 }]) assert.equal(p({ type: 'attackContact', ...bad }), null, JSON.stringify(bad));
 });

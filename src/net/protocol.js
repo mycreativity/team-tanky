@@ -36,6 +36,7 @@
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
 //   {type: 'launch', target?, x?, z?, bend?, ids?}  issue #375: a Condor's drone flies to the place (x, z), or to where the enemy `target` stands now; `bend` {x, z} the
 //                                  point its route curves through (absent: straight); `ids` the sender's Condors that may send it (absent: any; bomber.js orderLaunch)
+//   {type: 'attackContact', ids, x, z}  issue #390: the sender's set-up Vipers `ids` fire a missile at the radar contact at (x, z), a place its Owl gave it (radar.js orderContact)
 //   {type: 'load', id}             issues #375, #396: the sender's empty Condor or Kestrel `id` buys a drone for each empty place, wherever it is (loading.js orderLoad)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
@@ -97,6 +98,9 @@
 //       A drone order refused (uav.js orderDrone, issue #263): 'invalid' | 'drones' (none ready) | 'range'; x and z for a watch order.
 //   {type: 'refused', reason, launch: true, x?, z?}
 //       A launch refused (bomber.js orderLaunch, issue #375): 'invalid' | 'drones' (no loaded Condor) | 'near' | 'range' | 'seen' | 'long' (the bend); x and z when it named a place.
+//   {type: 'refused', reason, contact: true, x, z}
+//       An order on a radar contact refused (radar.js orderContact, issue #390): 'invalid' | 'old' (no contact there any more) | 'setup' | 'reload' | 'far' | 'near', the last four of the nearest Viper.
+//       Never a word on what stands there.
 //   {type: 'refused', reason, load: id}
 //       A loading refused (loading.js orderLoad, issues #375 and #396), `load` the truck: 'invalid' | 'loaded' (one aboard or loading) | 'flying' (all in the air) | 'money'.
 //   {type: 'refused', reason, place, x, z, dir}
@@ -265,9 +269,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * 31 (#375): the Condor, a new kind `bomber` (track code 16: a fifth bit in the stamp's flags, the damage row `bomb`), its `aboard` on the tank tuple, `load` and
  * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. (#396, #397, before 31 went live:) a Kestrel's `load` and `empty`
  * instead of `make`, what an own drone was sent at in its tuple, the field `orders`. A page of 30 has no KINDS or RULES for it and breaks on its units.
+ * 32 (#390, #401): the Owl, a new kind `radar` (track code 17), its mast on the tank tuple's deploy and unfold; the events 'contact' and 'radarSeen', the order
+ * 'attackContact' and its refusal. A page of 31 has no KINDS or RULES for it and breaks on its units.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -324,6 +330,8 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'move', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'attack':
       return validIds(m.ids) && Number.isSafeInteger(m.target) ? { type: 'attack', ids: [...m.ids], target: m.target } : null;
+    case 'attackContact': // issue #390: a missile of the own Vipers `ids` at a radar contact
+      return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'attackContact', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'buy':
       return isKind(m.kind) ? { type: 'buy', kind: m.kind } : null;
     case 'place':
