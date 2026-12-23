@@ -343,7 +343,7 @@ R['J05h'] = road_screen('J05h', 2215, 1240, note_text="J05h · The rank road (#4
 R['J05i'] = road_screen('J05i', 0, 0, at=0, note_text='J05i · The road of a new player (#453). The start is Rookie with the Hare, the Jackal and the Beetle (owner, 23 December 2026): one scouts, one goes for tanks, one fires over hills. All three have wheels; the Lynx at Gunner is the first on tracks. The first small stop is at 20 points, so also a lost first battle gives something; the Lynx comes after one or two battles.')
 R['J05j'] = road_screen('J05j', 4430, 1980, note_text='J05j · A big unlock is near (#453): the Ace with the Kestrel, one win away. The whole panel is lit. When a unit is the next stop, the right half of the bar shows the unit after it.')
 R['J05k'] = road_screen('J05k', 17420, 5310, loops=5, note_text=f'J05k · At General (#453) everything on the road is earned. The rail goes on: every {LOOP_STEP} rank points another {LOOP_PARTS} parts, without end. Passed loop stops are not kept on the screen: only the last one, and four to come. Parts buy the looks that are still locked (J05c, J05e).')
-R['J05m'] = road_screen('J05m', 2215, 1240, W=667, H=375, note_text='J05m · The rank road on the smallest screen, 667 x 375 (#453): the same sizes, less of the road in sight.')
+R['J05m'] = road_screen('J05m', 2215, 1240, at=plan(2215, 3)[1] - 285, W=667, H=375, note_text='J05m · The rank road on the smallest screen, 667 x 375 (#453): the same sizes, less of the road in sight.')
 
 # ---- J05l: a tap on a stop
 f = R['J05l'] = screen('J05l', 2215, 1240)
@@ -419,7 +419,11 @@ note(f, 'J10d · A camo or an insignia for a deed (battles played, won, units de
 # ---- J10e: stops passed, in the count itself
 f = R['J10e'] = beside(src10)
 right += 964; put(f, name=OWN['J10e'], interactions=[]); drop(kid(f, 'Rewards'))
-put(next(j['id'] for k in kids(f) if k['name'].startswith('Plate/Parts · counting') for j in kids(k['id']) if get(j['id'])['type'] == 'TEXT'), characters='1 597')
+put(next(j['id'] for k in kids(f) if k['name'].startswith('Plate/Parts · counting') for j in kids(k['id']) if get(j['id'])['type'] == 'TEXT'), characters='1 598')
+def words_in(i): return [k for k in kids(i) for k in ([k['id']] if get(k['id'])['type'] == 'TEXT' else words_in(k['id']))]
+for i in words_in(f):                          # the hangar's own profile plate, dimmed behind, says the same as the panel
+    new_words = {'COMMANDER · 2 240 RP': 'COMMANDER · 2 297 RP', '1 260 RP to Lieutenant': '1 203 RP to Lieutenant'}.get(get(i)['name'])
+    if new_words: put(i, characters=new_words)
 p = box(f, 'Rewards', 179, 84, 486, 296, down('#3A444DF2', '#1D2227F7'), 10, '#75808A', 2)
 title(p, 'YOU EARNED', 20, 10, 26)
 for k, (a, b, c) in enumerate([('Victory', '', '+50 RP'), ('Score', '3 240 damage', '+32 RP'), ('Parts', '3 240 damage', '+108')]):
