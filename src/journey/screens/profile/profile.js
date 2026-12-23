@@ -1,4 +1,4 @@
-// The profile (J05d, #278): the rank's figure, the name, the rank and the bar to the next one, the ten portraits with the server's thresholds,
+// The profile (J05d, #278): the rank's figure, the name, the rank and the bar to the next one, the fifteen portraits with the server's thresholds,
 // four numbers and Change look. model.js says what is drawn; this file draws it again whenever the store changes (the catalog push too).
 
 import { h, plate, iconButton, panel, progressBar, glyph, grouped } from '../../ui/index.js';

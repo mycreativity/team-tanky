@@ -163,16 +163,16 @@ test('the list: who is ready first, then who is there, in a battle, and the rest
 
 test('the question: who began, and since when the other one is ready', () => {
   const wall = new Date(2026, 11, 22, 20, 30).getTime();
-  assert.deepEqual([question(friend({ at: 0, challenge: ask() }), { now: 0, wall })].map((q) => [q.title, q.line]), [['You are challenged', 'Corporal · ready to play now']]);
+  assert.deepEqual([question(friend({ at: 0, challenge: ask() }), { now: 0, wall })].map((q) => [q.title, q.line]), [['You are challenged', 'Gunner · ready to play now']]);
   const q = question(friend({ at: 0, challenge: ask({ first: false, now: false, ago: 900 }) }), { now: 60000, wall });
-  assert.deepEqual([q.title, q.line], ['Ready to play', 'Corporal · was ready at 20:14']);
+  assert.deepEqual([q.title, q.line], ['Ready to play', 'Gunner · was ready at 20:14']);
 });
 
 test('sharing: the sheet, closed without a word, else a copy', async () => {
   const g = (navigator) => ({ location: { origin: 'http://x' }, navigator });
   let got;
   assert.equal(await shareLink('abc', g({ share: async (o) => { got = o; } })), 'shared');
-  assert.deepEqual([got.url, got.text], ['http://x/i/abc', 'Play Team Tanky with me']);
+  assert.deepEqual([got.url, got.text], ['http://x/i/abc', 'Play Wolfram Valley with me']);
   assert.equal(await shareLink('abc', g({ share: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })) })), 'closed');
   assert.equal(await shareLink('abc', g({ clipboard: { writeText: async (t) => { got = t; } } })), 'copied');
   assert.equal(got, 'http://x/i/abc');

@@ -25,7 +25,7 @@ test('J06: the clock, the line of the battle, the place in line, found', () => {
 });
 
 test('J07: both people the same way, the countdown, a tip from the own loadout', () => {
-  const v = versusView({ battle: { id: 'x', me: { name: 'Marten', rank: 5, sticker: 'anchor' }, foe: { name: 'Kestrel_77', rank: 4, sticker: 'skull' } }, player: { loadout: ['buggy', null] } });
+  const v = versusView({ battle: { id: 'x', me: { name: 'Marten', rank: 7, sticker: 'anchor' }, foe: { name: 'Kestrel_77', rank: 6, sticker: 'skull' } }, player: { loadout: ['buggy', null] } });
   assert.deepEqual([v.me.name, v.me.rank, v.foe.name, v.foe.rank], ['Marten', 'Commander', 'Kestrel_77', 'Marine']);
   assert.equal(v.me.own, true);
   assert.equal(v.foe.own, false);
@@ -65,7 +65,7 @@ test('J03f: the opponent and the time to go', () => {
 });
 
 test('J07: with the battle\'s looks (#275, after the clash rule) the stickers and camos are the battle\'s, by side; without them the people\'s own', () => {
-  const me = { name: 'Marten', rank: 1, sticker: 'anchor', camo: 'woodland' }, foe = { name: 'Kestrel_77', rank: 4, sticker: 'anchor', camo: 'woodland' };
+  const me = { name: 'Marten', rank: 1, sticker: 'anchor', camo: 'woodland' }, foe = { name: 'Kestrel_77', rank: 6, sticker: 'anchor', camo: 'woodland' };
   const looks = [{ sticker: 'skull', camo: 'desert' }, { sticker: 'anchor', camo: 'snow', mark: true }];
   const one = versusView({ battle: { id: 'b', me, foe, side: 1, looks } });
   const file = (id) => `assets/ui/journey/${stickerOf(id).file}`, wide = (id) => ({ src: `assets/ui/journey/wide-${/\d+/.exec(camoOf(id).file)[0]}.webp`, tone: camoOf(id).tones[0] });

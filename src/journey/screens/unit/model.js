@@ -16,7 +16,7 @@ import { GROUND_SPEED } from '../../../world/level.js';
 import { structureName } from '../../../ui/names.js';
 import { unitTable, catalogOf, tileOf, rowOf, LEVEL_NAMES, LEVEL_BARS } from '../loadout/model.js';
 import { adviceOf, figure } from '../../data/advice.js';
-import { rankInfo } from '../../data/ranks.js';
+import { RANKS, rankInfo } from '../../data/ranks.js';
 import { battlesFor } from '../../data/progress.js';
 import { grouped } from '../../ui/dom.js';
 
@@ -137,7 +137,7 @@ export function view(state, local, table = unitTable(), { rules = RULES, kinds =
   if (!player) return { empty: true };
   const unit = table.find((x) => x.kind === local.kind);
   if (!unit) return { empty: true };
-  const tile = tileOf(unit, player, catalogOf(state.catalog), rowOf(player)) ?? { kind: unit.kind, status: 'locked', rank: 10 }; // a unit that is neither given nor sold: nothing to buy
+  const tile = tileOf(unit, player, catalogOf(state.catalog), rowOf(player)) ?? { kind: unit.kind, status: 'locked', rank: RANKS.length }; // a unit that is neither given nor sold: nothing to buy
   const words = adviceOf(unit.kind, { rules, kinds }) ?? {};
   const button = buttonOf(state, tile);
   return {
@@ -198,7 +198,7 @@ export function afterBuy(answer) {
   if (answer.ok || answer.error === 'owned' || answer.error === 'busy') return null; // owned: the first of two asks bought it
   if (answer.error === 'timeout' || answer.error === 'offline') return { say: SAY.unsure, resync: true };
   if (answer.error === 'parts') return { say: SAY.parts };
-  if (answer.error === 'locked') return { say: SAY.locked(answer.rank ?? 10) };
+  if (answer.error === 'locked') return { say: SAY.locked(answer.rank ?? RANKS.length) };
   if (answer.error === 'maintenance') return { say: SAY.maintenance };
   return { say: SAY.failed };
 }

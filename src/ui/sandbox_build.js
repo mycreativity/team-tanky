@@ -84,7 +84,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (r.ok) { leave(); wake(); } else spot.refused(r.reason, stateNow());
       return r;
     },
-    /** Debug (tanky.sandbox.placeAt): the outline at (x, z) facing `dir`. */
+    /** Debug (wolfram.sandbox.placeAt): the outline at (x, z) facing `dir`. */
     placeAt(x, z, dir = 0) { return spot.set(x, z, dir); },
     /** [Turn] and the R key: a quarter turn. */
     turn() { if (spot.turn()) cues?.fire('button'); },

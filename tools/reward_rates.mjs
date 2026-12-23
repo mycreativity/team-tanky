@@ -4,12 +4,12 @@
 // `rewards.rpPer` and `rewards.partsPer` in /admin (Progress); the wiki page Spec-2026-12-17-player-journey keeps the numbers.
 //
 //   node tools/reward_rates.mjs [--battles 54] [--from 1] [--level valley_01] [--json]       one process
-//   node tools/reward_rates.mjs --sum <file.jsonl> ... [--parts 30] [--rp 900]                 the table of earlier --json runs together
+//   node tools/reward_rates.mjs --sum <file.jsonl> ... [--parts 30] [--rp 100]                 the table of earlier --json runs together
 //
 // --json prints one line per battle (seed, length, winner, reason, damage, destroyed per side), so a long run can be spread over a few
 // processes with --from (the machine is shared: keep it to a few) and summed afterwards.
-// The targets (#270): a player who wins half the battles buys a Bison (1 000 parts) after 8 to 16 battles and is Commander (2 000 rank
-// points) after about 80 wins. Bots play the full 15 minutes nearly always; people end sooner, so stay away from the fast edge.
+// The pace that was chosen (#453, wiki: Spec-2026-12-23-rank-road, 2): a player who wins half the battles is Commander (2 000 rank points) after about 36
+// battles and General after about 310. Bots play the full 15 minutes nearly always; people end sooner, so stay away from the fast edge.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +35,7 @@ export function battle(level, nav, name, seed) {
 }
 
 /** The table for `rows` with `partsPer` and `rpPer`, as text. */
-export function summary(rows, { partsPer, rpPer, win, draw }) {
+export function summary(rows, { partsPer, rpPer, win, draw, loss = 0 }, bison = PROGRESS.prices.heavy) {
   const sorted = (a) => [...a].sort((x, y) => x - y);
   const q = (a, p) => sorted(a)[Math.min(a.length - 1, Math.floor(p * a.length))];
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -44,7 +44,7 @@ export function summary(rows, { partsPer, rpPer, win, draw }) {
   for (const r of rows) if (r.winner !== null) { won.push(r.damage[r.winner]); lost.push(r.damage[1 - r.winner]); }
   const parts = mean(side.map((d) => Math.floor(d / partsPer)));
   const score = mean(side.map((d) => Math.floor(d / rpPer)));
-  const perBattle = (win + 0) / 2 + score; // half won, half lost
+  const perBattle = (win + loss) / 2 + score; // half won, half lost
   const reasons = {};
   for (const r of rows) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
   return [
@@ -52,7 +52,7 @@ export function summary(rows, { partsPer, rpPer, win, draw }) {
     `damage per side: ${line(side)}`,
     `  winner ${won.length ? line(won) : '-'}; loser ${lost.length ? line(lost) : '-'}`,
     `units destroyed per side: ${line(rows.flatMap((r) => r.destroyed))}`,
-    `partsPer ${partsPer}: ${parts.toFixed(1)} parts a battle, a Bison (1000) after ${(1000 / parts).toFixed(1)} battles (p10 side: ${(1000 / Math.floor(q(side, 0.1) / partsPer)).toFixed(1)}, p90: ${(1000 / Math.floor(q(side, 0.9) / partsPer)).toFixed(1)})`,
+    `partsPer ${partsPer}: ${parts.toFixed(1)} parts a battle, a Bison (${bison}) after ${(bison / parts).toFixed(1)} battles (p10 side: ${(bison / Math.floor(q(side, 0.1) / partsPer)).toFixed(1)}, p90: ${(bison / Math.floor(q(side, 0.9) / partsPer)).toFixed(1)})`,
     `rpPer ${rpPer}: ${score.toFixed(2)} score points a battle; winning half: ${perBattle.toFixed(2)} rank points a battle, Commander (2000) after ${(2000 / perBattle).toFixed(0)} battles = ${(1000 / perBattle).toFixed(0)} wins (a draw: ${draw} + the score)`,
   ].join('\n');
 }

@@ -47,7 +47,7 @@ test('with the real server: hello, making a player, asks, a push to the other ph
   assert.equal(a.conn, 'connecting');
   assert.deepEqual(await a.ask('player.get'), { ok: false, error: 'offline' }, 'not queued');
   const w = await when(a, 'welcome');
-  assert.deepEqual([w.state, w.player, w.token], ['hub', null, storage.getItem('tanky.token')]);
+  assert.deepEqual([w.state, w.player, w.token], ['hub', null, storage.getItem('wolfram.token')]);
   await online(a);
   assert.deepEqual(await a.ask('player.get'), { ok: false, error: 'no-player' });
   const made = await a.ask('player.create', { name: 'Marten' });
@@ -57,15 +57,15 @@ test('with the real server: hello, making a player, asks, a push to the other ph
   assert.deepEqual((await when(b, 'welcome')).player, made.player);
   await online(b);
   const push = when(a, 'player');
-  const [one, two] = await Promise.all([b.ask('loadout.set', { loadout: row('lynx') }), b.ask('loadout.set', { loadout: row() })]);
+  const [one, two] = await Promise.all([b.ask('loadout.set', { loadout: row('light') }), b.ask('loadout.set', { loadout: row() })]);
   assert.deepEqual([one.ok, two.error], [true, 'empty'], 'each answer to its own ask');
-  assert.deepEqual((await push).player.loadout, row('lynx'));
+  assert.deepEqual((await push).player.loadout, row('light'));
 
   const again = when(a, 'welcome');
   const lost = a.ask('player.get');
   a.retry();
   assert.equal((await lost).error, 'offline');
-  assert.deepEqual((await again).player.loadout, row('lynx'));
+  assert.deepEqual((await again).player.loadout, row('light'));
 });
 
 // --- a socket of our own ---

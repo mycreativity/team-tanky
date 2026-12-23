@@ -16,7 +16,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { CAMOS, CAMO_SHAPES, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, lookMet, stickerCells } from '../src/journey/data/looks.js';
-import { PROGRESS } from '../src/journey/data/progress.js';
+import { RANK_COUNT, catalogOf, looksOfRank } from '../src/journey/data/progress.js';
 import { STICKER_GRID } from '../src/ui/logos.js';
 import { register } from 'node:module';
 
@@ -208,10 +208,10 @@ test('the stand-in\'s look comes from what is open at its rank, never a locked o
   for (let i = 0; i < 40; i++) {
     await env.ask(a, 'search.start', { vs: 'computer' });
     const { battle, foe } = last(a, 'found');
-    assert.ok(foe.rank >= 1 && foe.rank <= PROGRESS.ranks.length);
+    assert.ok(foe.rank >= 1 && foe.rank <= RANK_COUNT);
     const sticker = STICKERS.find((l) => l.id === foe.sticker), camo = CAMOS.find((l) => l.id === foe.camo);
-    assert.ok(sticker && lookMet(sticker, { rank: foe.rank }) && !('won' in sticker.get || 'battles' in sticker.get || 'destroyed' in sticker.get), `${foe.name} rank ${foe.rank}: ${foe.sticker}`);
-    assert.ok(camo && lookMet(camo, { rank: foe.rank }) && (camo.get.start || camo.get.rank), `${foe.name} rank ${foe.rank}: ${foe.camo}`);
+    assert.ok(sticker && looksOfRank('stickers', foe.rank, catalogOf()).includes(sticker.id) && !('won' in sticker.get || 'battles' in sticker.get || 'destroyed' in sticker.get), `${foe.name} rank ${foe.rank}: ${foe.sticker}`);
+    assert.ok(camo && looksOfRank('camos', foe.rank, catalogOf()).includes(camo.id), `${foe.name} rank ${foe.rank}: ${foe.camo}`);
     await env.ask(a, 'battle.giveUp', { battle });
     for (const r of a.got.filter((m) => m.type === 'result')) await env.ask(a, 'result.seen', { battle: r.id });
     a.got.length = 0;

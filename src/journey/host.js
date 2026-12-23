@@ -11,7 +11,7 @@
 //   host.enter(), host.park()    the battle takes the canvas, or gives it back
 //   host.parked, host.battle     battle: what startBattle resolved, null before start()
 //
-// `globalThis.tankyHost` is the battle's side of it. main.js reads it when it is imported, so it is set here, before.
+// `globalThis.wolframHost` is the battle's side of it. main.js reads it when it is imported, so it is set here, before.
 // Whoever comes on screen sets the state both scenes share (size, pixel ratio, clear colour, shadow settings, camo tones,
 // sun): the battle does it in enter(), the hangar in its resume().
 
@@ -33,7 +33,7 @@ export function createHost({
   audio = createAudio({ phone: page.phone, settings: { getSetting, onSettingChange } }),
 }) {
   const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed, parked: true };
-  globalThis.tankyHost = lent;
+  globalThis.wolframHost = globalThis.tankyHost = lent; // the old name for branches from before #477
   let starting = null, battle = null, asks = null, loaded = null, fetched = false;
   return {
     renderer, page, audio,

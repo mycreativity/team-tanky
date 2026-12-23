@@ -71,12 +71,12 @@ test('a new rank comes before the hangar: by itself after the count, or at once 
   const r = open(t, 'J10c');
   r.beside.click();
   t.mock.timers.tick(NEXT_MS);
-  assert.equal(r.screen.step, 'rank:4', 'by itself');
+  assert.equal(r.screen.step, 'rank:6', 'by itself');
   assert.deepEqual(r.calls, []);
   t.mock.timers.reset();
   const x = open(t, 'J10c');
   x.cross.click();
-  assert.equal(x.screen.step, 'rank:4', 'the cross while it counts');
+  assert.equal(x.screen.step, 'rank:6', 'the cross while it counts');
   assert.deepEqual(x.calls, []);
   x.button('Later').click();
   assert.deepEqual(x.calls, ['seen', 'closed']);

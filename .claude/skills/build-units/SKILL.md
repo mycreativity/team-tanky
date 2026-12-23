@@ -1,6 +1,6 @@
 ---
 name: build-units
-description: Use when adding a unit, building or power part to Team Tanky, finishing or replacing the model of one, giving one a new level of detail, or reviewing whether a unit or building is complete, rightly named and good enough to go live.
+description: Use when adding a unit, building or power part to Wolfram Valley, finishing or replacing the model of one, giving one a new level of detail, or reviewing whether a unit or building is complete, rightly named and good enough to go live.
 ---
 
 # Build units and buildings

@@ -24,6 +24,10 @@ const level = fixtureLevel();
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 const quiet = { document: null, navigator: null, window: null };
 const until = (store, ok) => new Promise((resolve) => { if (ok(store.get())) { resolve(); return; } const off = store.on((s) => ok(s), (v) => { if (v) { off(); resolve(); } }); });
+/** The server has answered the check of the name in `field`; when it never does, the test says so. */
+async function answered(field) {
+  for (const stop = Date.now() + 30000; field.state.status === 'checking';) { assert.ok(Date.now() < stop, 'the server never answered the name check'); await new Promise((r) => setTimeout(r, 5)); }
+}
 
 /** A launch of the page: the store, the actions and the first screen they decide on. The device's storage is what stays between launches. */
 async function launch(url, deviceStorage) {
@@ -63,10 +67,10 @@ test('a new device: J00a, J01, J02a, J02b, hangar; the second launch: J00a, hang
   const states = [];
   const field = createNameField({ check: (n) => page.actions.checkName(n), onChange: (s) => states.push(s) });
   field.input(sign, { now: true });
-  await new Promise((r) => setTimeout(r, 100));
-  assert.equal(field.state.status, 'free', `the call sign ${sign} is free for its owner`);
+  await answered(field);
+  assert.equal(field.state.status, 'free', `the call sign ${sign} is free for its owner: ${JSON.stringify(states)}`);
   field.input('Sh1t', { now: true });
-  await new Promise((r) => setTimeout(r, 100));
+  await answered(field);
   assert.equal(field.state.message, 'This name is not allowed.');
   field.input('M', { now: true });
   assert.equal(field.state.message, 'Too short');
@@ -79,7 +83,7 @@ test('a new device: J00a, J01, J02a, J02b, hangar; the second launch: J00a, hang
   assert.equal((await other.actions.createPlayer()).ok, true);
   assert.equal((await other.actions.setName('Marten')).ok, true);
   field.input('Marten', { now: true });
-  await new Promise((r) => setTimeout(r, 100));
+  await answered(field);
   assert.equal(field.state.status, 'taken');
   assert.equal(field.state.names.length, 3);
   assert.equal(field.state.canNext, false);
@@ -90,7 +94,7 @@ test('a new device: J00a, J01, J02a, J02b, hangar; the second launch: J00a, hang
   // a suggestion is one tap away, and free
   const pick = field.state.names[0];
   field.input(pick, { now: true });
-  await new Promise((r) => setTimeout(r, 100));
+  await answered(field);
   assert.equal(field.state.canNext, true);
   const named = await page.actions.setName(pick);
   assert.equal(named.ok, true);
