@@ -16,19 +16,22 @@ RANKS = [  # name, points
 OLD_ID = {'Rookie': 1, 'Corporal': 2, 'Sergeant': 3, 'Marine': 4, 'Commander': 5, 'Lieutenant': 6, 'Captain': 7, 'Spy': 8, 'Colonel': 9, 'General': 10}
 OLD_POINTS = {'Rookie': 0, 'Corporal': 100, 'Sergeant': 350, 'Marine': 900, 'Commander': 2000, 'Lieutenant': 3500, 'Captain': 5500, 'Spy': 8000, 'Colonel': 12000, 'General': 17000}
 
-# kind of the game: name on the screen, role, hall, price in the battle, price in parts (0: given)
-UNITS = {
-    'buggy': ('Hare', 'Scout', 'wheels', 60, 0), 'light': ('Jackal', 'Raider', 'wheels', 100, 0), 'lynx': ('Lynx', 'Escort', 'tracks', 90, 0),
-    'mortar': ('Beetle', 'Mortar', 'wheels', 80, 0), 'laser': ('Gecko', 'Laser', 'tracks', 60, 0), 'heavy': ('Bison', 'Battle tank', 'tracks', 220, 500),
-    'breaker': ('Rhino', 'Breaker', 'tracks', 300, 0), 'atgm': ('Viper', 'Tank hunter', 'tracks', 120, 600), 'airdefence': ('Mantis', 'Air defence', 'wheels', 150, 600),
-    'howitzer': ('Heron', 'Howitzer', 'tracks', 200, 600), 'uav': ('Kestrel', 'Drones', 'wheels', 200, 600), 'bomber': ('Condor', 'Winged drone', 'wheels', 200, 600),
-    'artillery': ('Scorpion', 'Rockets', 'wheels', 450, 0)}
+# what a unit costs to unlock, in parts (0: given). The rule: up to Corporal every unit is free, because a beginner has no parts; after that a
+# medium unit costs 600; of the heavy ones the Bison costs 500, as the first thing to buy, and the two dearest in a battle, the Rhino and the Scorpion, come with the rank.
+PARTS = {'buggy': 0, 'light': 0, 'lynx': 0, 'mortar': 0, 'laser': 0, 'heavy': 500, 'breaker': 0, 'atgm': 600, 'airdefence': 600, 'howitzer': 600, 'uav': 600, 'radar': 600, 'bomber': 600, 'artillery': 0}
+def node(js):
+    r = os.path.abspath(ROOT); return json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js.replace('ROOT', r)]))
+# the game's own words and prices: kind -> name, type, hall, price in the battle in K, price in parts, level ('Light', 'Medium', 'Heavy'), level bars
+UNITS = {k: (n, role, hall, cost, PARTS.get(k), level, bars) for k, n, role, hall, cost, level, bars in node("""
+import { ROLES, LEVEL_NAMES, LEVEL_BARS } from 'ROOT/src/journey/screens/loadout/model.js'; import { KINDS, UNIT_KINDS } from 'ROOT/src/sim/kinds.js';
+import { RULES } from 'ROOT/src/sim/rules.js'; import { unitName } from 'ROOT/src/ui/names.js';
+console.log(JSON.stringify(UNIT_KINDS.map((k) => [k, unitName(k), ROLES[k], KINDS[k].buyAt === 'extWheeled' ? 'wheels' : 'tracks', RULES.cost[k] / 1000, LEVEL_NAMES[KINDS[k].level], LEVEL_BARS[KINDS[k].level]])));""")}
 
 # ---- the stops: points, then what they give: ('unit', kind) ('camo', id) ('insignia', id) ('parts', n). A rank's stop has the rank's points.
 STOPS = [
-    (0, ('unit', 'buggy'), ('unit', 'light'), ('unit', 'lynx'), ('camo', 'woodland')),  # and the six start insignia
+    (0, ('unit', 'buggy'), ('unit', 'light'), ('unit', 'mortar'), ('camo', 'woodland')),  # and the six start insignia
     (20, ('parts', 100)),
-    (40, ('unit', 'mortar'), ('camo', 'desert')),
+    (40, ('unit', 'lynx'), ('camo', 'desert')),
     (70, ('insignia', 'chevrons')),
     (100, ('unit', 'laser'), ('camo', 'snow')),
     (150, ('parts', 150)),
@@ -62,11 +65,11 @@ STOPS = [
     (4700, ('insignia', 'goggles')),
     (4960, ('parts', 300)),
     (5230, ('insignia', 'medal')),
-    (5500, ('parts', 750), ('camo', 'navy')),
+    (5500, ('unit', 'radar'), ('camo', 'navy')),
     (5900, ('insignia', 'radar')),
-    (6350, ('parts', 350)),
+    (6350, ('parts', 500)),
     (6800, ('camo', 'hive')),
-    (7200, ('parts', 350)),
+    (7200, ('parts', 500)),
     (7600, ('insignia', 'eagle')),
     (8000, ('unit', 'bomber'), ('camo', 'carbon')),
     (8350, ('insignia', 'bat')),
@@ -103,10 +106,10 @@ SHOP_CAMOS = [('Corporal', 300, ['meadow', 'savanna', 'forest', 'harbour']),
 SHOP_INSIGNIA = [('Corporal', 100, 150), ('Commander', 200, 700), ('Captain', 300, 1250), ('Colonel', 600, 1e9)]  # rank, parts, up to the deed's number of battles
 
 # Units in the making: the stop where each would come. Not in the pictures.
-LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Fox', 2850, '#429'), ('Porcupine', 3950, '#432'), ('Owl', 5500, '#390'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
+LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Fox', 2850, '#429'), ('Porcupine', 3950, '#432'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
 ANSWERS = [  # what a unit brings, and the units that answer it
-    ('heavy', ['light', 'mortar', 'atgm']), ('breaker', ['light', 'mortar', 'lynx', 'buggy']), ('atgm', ['buggy', 'light', 'lynx']), ('mortar', ['buggy', 'lynx']),
-    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('artillery', ['airdefence', 'buggy'])]
+    ('heavy', ['light', 'mortar', 'atgm']), ('breaker', ['light', 'mortar', 'lynx', 'buggy']), ('atgm', ['buggy', 'light', 'lynx']), ('mortar', ['buggy', 'lynx']), ('lynx', ['light']), ('laser', ['light']),
+    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('artillery', ['airdefence', 'buggy'])]
 
 RANK_AT = {p: n for n, p in RANKS}
 def rank_at(rp): return [n for n, p in RANKS if p <= rp][-1]
@@ -152,11 +155,16 @@ def main():
             elif at and 'start' not in x['get']: own(round(n(at, .3)) <= deed_battles(x['get']), f"{x['id']} comes later on the road ({n(at, .3):.0f} battles) than its deed ({deed_battles(x['get']):.0f})")
     kind = lambda s: 'rank' if s[0] in RANK_AT else s[1][0]
     for a, b in zip(STOPS, STOPS[1:]): own(kind(a) != kind(b), f'two of a kind in a row at {b[0]}')
+    for s in STOPS:  # a unit that is given is worth at least as much in a battle as each one that could be bought before
+        for g in s[1:]:
+            if g[0] == 'unit' and not UNITS[g[1]][4]:
+                shop = [k for k in UNITS if UNITS[k][4] and where('unit', k) < s[0]]
+                own(all(UNITS[k][3] <= UNITS[g[1]][3] for k in shop), f'{g[1]} is free but worth less than what was for sale')
     for unit, by in ANSWERS: own(any(where('unit', k) <= where('unit', unit) for k in by), f'{unit} has no answer in time')
     own(where('unit', 'airdefence') <= min(where('unit', k) for k in ('uav', 'bomber', 'artillery')), 'the Mantis after what it stops')
     for p in pts:
         halls = {UNITS[k][2] for k in UNITS if where('unit', k) <= p}
-        own(halls == {'wheels', 'tracks'}, f'one hall only at {p}')
+        own(halls == {'wheels', 'tracks'} or p < 40, f'one hall only at {p}')  # the start is all wheels (owner, 23 December 2026); the Lynx brings the other hall
     have = 0; bills = 0; money = []
     for s in STOPS:  # a player who wins 30 % can pay each unit when its stop comes, when every unit before was bought
         have = n(s[0], .3) * per(.3, parts) + sum(g[1] for t in STOPS if t[0] <= s[0] for g in t[1:] if g[0] == 'parts')
@@ -177,12 +185,12 @@ def main():
         return f'{i} parts' if w == 'parts' else f"{names[w][i]} {w}"
     for s in STOPS:
         r = RANK_AT.get(s[0]); print(f"| {s[0]} | {n(s[0], .5):.0f} | {'**' + r + '**' if r else ''} | {', '.join(map(say, s[1:]))}{', six insignia' if s[0] == 0 else ''} | {'big' if r else 'camo' if s[1][0] == 'camo' else 'small'} |")
-    print('\nUNITS\n| Rank | Points | Battle 30 / 50 / 70 % | Unit | Hall | Halls so far, wheels / tracks |\n|---|---|---|---|---|---|'); c = {'wheels': 0, 'tracks': 0}
+    print('\nUNITS\n| Rank | Points | Battle 30 / 50 / 70 % | Unit | Type | To unlock (parts) | In a battle | Hall | Halls so far, wheels / tracks |\n|---|---|---|---|---|---|---|---|---|'); c = {'wheels': 0, 'tracks': 0}
     for s in STOPS:
         for g in s[1:]:
             if g[0] == 'unit':
                 v = UNITS[g[1]]; c[v[2]] += 1
-                print(f"| {rank_at(s[0])} | {s[0]} | {' / '.join(f'{n(s[0], w):.0f}' for w in (.3, .5, .7))} | {v[0]} | {v[2]} | {c['wheels']} / {c['tracks']} |")
+                print(f"| {rank_at(s[0])} | {s[0]} | {' / '.join(f'{n(s[0], w):.0f}' for w in (.3, .5, .7))} | **{v[0]}** | {v[5]} · {v[1]} | {v[4] or 'free'} | {v[3]:.0f}K | {v[2]} | {c['wheels']} / {c['tracks']} |")
     deeds = [x for x in L['insignia'] if x['id'] not in road['insignia'] and 'start' not in x['get']]
     shop = {}
     for x in deeds:

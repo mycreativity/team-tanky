@@ -161,7 +161,7 @@ def badge(parent, x, y, state):
     if state == 'done': new('vector', parent, 'Tick', x + 4.5, y + 5, path=TICK, strokes=[GREEN], fills=[], strokeWeight=2.2)
     else: new('vector', parent, 'Lock', x + 5, y + 3.8, path=LOCK, fill=BONE)
 
-RAIL, TOP = 262, 62                            # the rail's upper edge, the panels' upper edge
+RAIL, TOP = 262, 60                            # the rail's upper edge, the panels' upper edge
 def look_of(state): return {'done': GREEN, 'next': YELLOW, 'far': LINE}[state]
 GLOW = [{'type': 'dropShadow', 'color': '#F5C40099', 'offset': [0, 0], 'radius': 16, 'spread': 1}]
 
@@ -172,11 +172,21 @@ def coin(parent, n, x, y, size=16, color=BONE, plus=True, w=None):
     picture(parent, 'coin', '', x0, y, size + 2, size + 2, 'Icon/Coin')
     text(parent, s, x0 + size + 6, y + 1 - size * .08, size, color, 700)
 
+def type_line(parent, u, x, y, color=BONE):
+    """The type as the loadout and the unit page say it: the bars of the level, then "MEDIUM · HOWITZER"."""
+    v = UNITS[u]
+    for k in range(3): new('rectangle', parent, 'Level bar', x + k * 5, y + 9 - k * 3, 4, 4 + k * 3, fill=YELLOW if k < v[6] else '#6B747C')
+    text(parent, f'{v[5]} · {v[1]}'.upper(), x + 18, y, 12, color, 700, name=f'Type · {v[1]}')
+def price_tag(parent, u, right, y):
+    """What it costs to unlock, set to the right: the coin and the parts, or FREE."""
+    if UNITS[u][4]: coin(parent, UNITS[u][4], right - 47, y - 1, 14, plus=False)
+    else: text(parent, 'FREE', right - 60, y, 13, GREEN, 700, w=60, align='right')
+
 def rank_panel(parent, x, rp, gives, state):
     """A rank's stop: who you are then, the unit as the big prize, the camo. Returns its width."""
     who = RANK_AT[rp]; units = [i for w, i in gives if w == 'unit']; camo = next(i for w, i in gives if w == 'camo')
     parts, pin = next((i for w, i in gives if w == 'parts'), 0), next((i for w, i in gives if w == 'insignia'), None)
-    w = 430 if len(units) > 1 else 268; h = 188
+    w = 512 if len(units) > 1 else 292; h = 190
     p = box(parent, f'Stop {spaced(rp)} · {who}', x, TOP, w, h, down('#47525C', '#23292F'), 12, look_of(state) if state == 'next' else '#8B949C' if state == 'done' else LINE, 3 if state == 'next' else 1.6, clip=True, **({'effects': GLOW} if state == 'next' else {}))
     new('rectangle', p, 'Light behind', 2, 2, 104, h - 4, fills=down('#6E7A84', '#343C44'))
     picture(p, 'figure', who.lower(), 2, 10, 108, h - 12, f'Figure · {who}', foot=True)
@@ -184,28 +194,25 @@ def rank_panel(parent, x, rp, gives, state):
     title(p, who.upper(), 114, 7, 23, YELLOW if state == 'next' else BONE)
     if len(units) > 1:
         for k, u in enumerate(units):
-            ux = 112 + k * 104
-            picture(p, 'unit', u, ux, 40, 100, 74, f'Unit · {UNITS[u][0]}', foot=True)
-            title(p, UNITS[u][0].upper(), ux, 117, 17, w=100, align='center'); text(p, UNITS[u][1], ux, 138, 12, GREY, w=100, align='center')
-        picture(p, 'swatch', camo, 114, 160, 20, 20, f'Camo · {camo}', cornerRadius=4, cornerStyle='chamfer')
-        text(p, f"{NAMES['camo'][camo]['name']} camo and 6 insignia", 140, 163, 12)
+            ux = 114 + k * 132
+            picture(p, 'unit', u, ux, 34, 122, 82, f'Unit · {UNITS[u][0]}', foot=True)
+            title(p, UNITS[u][0].upper(), ux, 118, 20); price_tag(p, u, ux + 118, 123); type_line(p, u, ux, 143)
+        picture(p, 'swatch', camo, 114, 164, 19, 19, f'Camo · {camo}', cornerRadius=4, cornerStyle='chamfer')
+        text(p, f"{NAMES['camo'][camo]['name']} camo and 6 insignia", 140, 166, 12)
     else:
         rx, rw = 108, w - 114
         if units:
-            u = units[0]; price = UNITS[u][4]
-            picture(p, 'unit', u, rx, 33, rw, 92, f'Unit · {UNITS[u][0]}', foot=True)
-            title(p, UNITS[u][0].upper(), rx + 6, 127, 20)
-            if price: coin(p, price, rx + rw - 54, 131, 14, plus=False)
-            else: text(p, 'FREE', rx + rw - 60, 133, 13, GREEN, 700, w=56, align='right')
-            picture(p, 'swatch', camo, rx + 6, 156, 24, 24, f'Camo · {camo}', cornerRadius=4, cornerStyle='chamfer')
-            text(p, f"{NAMES['camo'][camo]['name']} camo", rx + 36, 161, 12)
+            u = units[0]; tall = 5 if u == 'radar' else 0
+            picture(p, 'unit', u, rx + 6 * tall, 32 - tall, rw, 88 + tall, f'Unit · {UNITS[u][0]}', foot=True)
+            title(p, UNITS[u][0].upper(), rx + 6, 118, 21); price_tag(p, u, w - 10, 124); type_line(p, u, rx + 6, 144)
+            picture(p, 'swatch', camo, rx + 6, 164, 19, 19, f'Camo · {camo}', cornerRadius=4, cornerStyle='chamfer')
+            text(p, f"{NAMES['camo'][camo]['name']} camo", rx + 32, 166, 12)
         else:
             picture(p, 'camo', camo, rx, 33, rw - (44 if pin else 0), 92, f'Camo · {camo}', foot=True)
             if pin: picture(p, 'insignia', pin, w - 56, 40, 50, 50)
             title(p, f"{NAMES['camo'][camo]['name']} camo".upper(), rx + 6, 127, 20)
-            if parts: coin(p, parts, rx + 6, 157, 16, YELLOW)
-            if pin: text(p, NAMES['insignia'][pin]['name'], rx + 80, 161, 12)
-    if state == 'far': new('rectangle', p, 'Not yet', 0, 0, w, h, fill='#0A0B0C', opacity=.30)
+            if parts: coin(p, parts, rx + 6, 158, 14 if pin else 16, YELLOW)
+            if pin: text(p, NAMES['insignia'][pin]['name'], rx + 80, 161, 12, name='Insignia')
     badge(p, w - 27, 8, state)
     return w
 
@@ -217,7 +224,6 @@ def small_stop(parent, x, rp, gives, state):
     if what == 'parts': picture(p, 'coin', '', w / 2 - 19, 9, 38, 38, 'Icon/Coin'); text(p, f'+{i}', 0, 50, 15, BONE, 700, w=w, align='center')
     elif what == 'insignia': picture(p, 'insignia', i, 10, 8, w - 20, h - 16)
     else: picture(p, 'camo', i, 6, 8, w - 12, h - 18, foot=True)
-    if state == 'far': new('rectangle', p, 'Not yet', 0, 0, w, h, fill='#0A0B0C', opacity=.30)
     badge(p, w - 24, 4, state)
     return w
 
@@ -240,7 +246,7 @@ def plan(rp, loops):
     x, out, me, nxt = 24, [], None, None
     for s in road_stops(rp, loops):
         if s[0] > rp and nxt is None: me, x, nxt = x + 42, x + 100, s
-        w = (430 if s[0] == 0 else 268) if s[0] in RANK_AT and not s[2] else 112 if s[1][0][0] == 'camo' else 80
+        w = (512 if s[0] == 0 else 292) if s[0] in RANK_AT and not s[2] else 112 if s[1][0][0] == 'camo' else 80
         out.append((x, w, s, 'done' if s[0] <= rp else 'next' if s is nxt else 'far')); x += w + 22
     return out, me, x
 
@@ -253,7 +259,7 @@ def road(parent, rp, off, W, loops=0, marker=True, last=None):
     new('rectangle', g, 'Rail · track', 0, RAIL + 2, edge, 10, fill='#0E1012')
     if off < me: new('rectangle', g, 'Rail · your way so far', 0, RAIL + 2, min(edge, me - off), 10, fills=down('#FFD93B', '#D9A900'))
     for x, w, s, state in spots:
-        if x + w < off - 30 or x > off + edge + 20: continue
+        if (x + w < off - 30 or x > off + edge + 20) if last is None else (x < off or x >= last): continue
         (rank_panel if s[0] in RANK_AT and not s[2] else small_stop)(g, x - off, s[0], s[1], state)
         c = x + w / 2 - off
         new('rectangle', g, 'Bolt', c - 8, RAIL - 1, 16, 16, fill=YELLOW if state == 'done' else '#14171A', stroke='#0E1012' if state == 'done' else look_of(state), strokeWeight=2, strokeAlign='inside', cornerRadius=5, cornerStyle='chamfer')
@@ -278,21 +284,22 @@ def goals(f, rp, W, H):
     spots, _, _ = plan(rp, 3); nxt = next(s for _, _, s, st in spots if st == 'next')
     before = max([s[0] for _, _, s, st in spots if st == 'done'])
     if nxt[2]: before = rp - (rp - 17000) % LOOP_STEP
-    def cell(x, head, draw, name, need, share):
+    def cell(x, head, draw, name, need, share, kind=None):
         draw(x + 14)
-        text(bar, head, x + 74, 6, 12, GREY, 700, letterSpacing='4%'); title(bar, name, x + 74, 21, 18)
+        text(bar, head, x + 74, 6, 12, GREY, 700, letterSpacing='4%'); t = title(bar, name, x + 74, 21, 18)
+        if kind: text(bar, UNITS[kind][1], x + 74 + get(t)['width'] + 8, 27, 12, GREY)
         text(bar, f'{spaced(need)} RP', x + half - 132, 7, 19, YELLOW, 900, w=112, align='right'); text(bar, 'to go', x + half - 132, 31, 12, GREY, w=112, align='right')
         new('rectangle', bar, 'Way · track', x + 74, 45, half - 94, 4, fill='#0E1012'); new('rectangle', bar, 'Way · done', x + 74, 45, max(2, (half - 94) * share), 4, fill=YELLOW)
     what, i = next((g for g in nxt[1] if g[0] == 'unit'), nxt[1][0])
     words_of = lambda w, k: f'+{spaced(k)} parts' if w == 'parts' else UNITS[k][0] if w == 'unit' else f"{NAMES[w][k]['name']} {w}"
     art = lambda w, k: (lambda x: picture(bar, 'coin' if w == 'parts' else w, '' if w == 'parts' else k, x, 6, 52, 42))
-    cell(0, 'NEXT STOP', art(what, i), words_of(what, i).upper(), nxt[0] - rp, (rp - before) / (nxt[0] - before))
+    cell(0, 'NEXT STOP', art(what, i), words_of(what, i).upper(), nxt[0] - rp, (rp - before) / (nxt[0] - before), i if what == 'unit' else None)
     new('rectangle', bar, 'Seam', half - 1, 8, 2, 38, fill='#4A535B')
     unit = next(((s[0], g[1]) for s in STOPS if s[0] > rp for g in s[1:] if g[0] == 'unit'), None)
     if unit and unit[0] == nxt[0]: unit = next(((s[0], g[1]) for s in STOPS if s[0] > unit[0] for g in s[1:] if g[0] == 'unit'), None)
     if unit:
         last = max(s[0] for s in STOPS if s[0] <= rp and any(g[0] == 'unit' for g in s[1:]))
-        cell(half, 'NEXT UNIT' if what != 'unit' else 'THE UNIT AFTER IT', art('unit', unit[1]), UNITS[unit[1]][0].upper(), unit[0] - rp, (rp - last) / (unit[0] - last))
+        cell(half, 'NEXT UNIT' if what != 'unit' else 'THE UNIT AFTER IT', art('unit', unit[1]), UNITS[unit[1]][0].upper(), unit[0] - rp, (rp - last) / (unit[0] - last), unit[1])
     else:
         art('parts', 0)(half + 14)
         text(bar, 'THE ROAD GOES ON WITHOUT END', half + 74, 6, 12, GREY, 700, letterSpacing='4%'); title(bar, f'+{LOOP_PARTS} PARTS EVERY {LOOP_STEP} RP', half + 74, 21, 18)
@@ -332,8 +339,8 @@ def road_screen(code, rp, parts, at=None, W=844, H=390, loops=3, note_text=''):
     return f
 
 R = {}
-R['J05h'] = road_screen('J05h', 2215, 1240, note_text="J05h · The rank road (#453): one line from Rookie to General, moved with a finger. Opens from the name plate in the hangar and stands at the player's own place: left what is earned (tick), then YOU on the rail, then the next stop (yellow rim, lit), then what is still locked, in full colour behind a thin shade, because that is what the player plays for. The rail is filled up to the player. A rank's stop is large: the figure, the unit as the prize, its price in parts or FREE, and the camo. Between the ranks one small thing at a time: parts, an insignia or a camo. The bar below stays and says the two goals: the next stop and the next unit, with the rank points to go. A tap on a stop: J05l. A tap on YOU or on the bar brings the player back to the own place. PROFILE: J05d. Back: the hangar.")
-R['J05i'] = road_screen('J05i', 0, 0, at=0, note_text='J05i · The road of a new player (#453). The start is Rookie with the Hare, the Jackal and the Lynx: one scouts, one goes for tanks, one reaches far. The first small stop is at 20 points, so also a lost first battle gives something; the Beetle comes after one or two battles.')
+R['J05h'] = road_screen('J05h', 2215, 1240, note_text="J05h · The rank road (#453): one line from Rookie to General, moved with a finger. Opens from the name plate in the hangar and stands at the player's own place: left what is earned (tick), then YOU on the rail, then the next stop (yellow rim, lit), then what is still locked, in full colour with only a lock, because that is what the player plays for. The rail is filled up to the player. A rank's stop is large: the figure, the unit as the prize with its name, its type in the words and bars of the loadout (MEDIUM · HOWITZER) and the parts to unlock it or FREE, and the camo. The price in a battle is not on the road, so the two are never mixed up; it is on the unit page (J04e). Between the ranks one small thing at a time: parts, an insignia or a camo. The bar below stays and says the two goals: the next stop and the next unit, with the rank points to go. A tap on a stop: J05l. A tap on YOU or on the bar brings the player back to the own place. PROFILE: J05d. Back: the hangar.")
+R['J05i'] = road_screen('J05i', 0, 0, at=0, note_text='J05i · The road of a new player (#453). The start is Rookie with the Hare, the Jackal and the Beetle (owner, 23 December 2026): one scouts, one goes for tanks, one fires over hills. All three have wheels; the Lynx at Gunner is the first on tracks. The first small stop is at 20 points, so also a lost first battle gives something; the Lynx comes after one or two battles.')
 R['J05j'] = road_screen('J05j', 4430, 1980, note_text='J05j · A big unlock is near (#453): the Ace with the Kestrel, one win away. The whole panel is lit. When a unit is the next stop, the right half of the bar shows the unit after it.')
 R['J05k'] = road_screen('J05k', 17420, 5310, loops=5, note_text=f'J05k · At General (#453) everything on the road is earned. The rail goes on: every {LOOP_STEP} rank points another {LOOP_PARTS} parts, without end. Passed loop stops are not kept on the screen: only the last one, and four to come. Parts buy the looks that are still locked (J05c, J05e).')
 R['J05m'] = road_screen('J05m', 2215, 1240, W=667, H=375, note_text='J05m · The rank road on the smallest screen, 667 x 375 (#453): the same sizes, less of the road in sight.')
@@ -345,15 +352,15 @@ new('rectangle', f, 'Scrim · over the road', 0, 0, 844, 390, fill='#0A0B0C', op
 d = box(f, 'The stop', 132, 58, 580, 274, down('#4A5661', '#23292F'), 12, '#8B949C', 2, clip=True)
 new('rectangle', d, 'Window', 2, 2, 292, 270, fills=down('#D2D0C9', '#A5A49E')); picture(d, 'unit', 'howitzer', 14, 40, 268, 190, 'Unit · Heron')
 title(d, 'LIEUTENANT · RANK 8', 312, 18, 17, YELLOW); title(d, 'HERON', 312, 38, 44)
-text(d, 'Howitzer · made in the tracked extension', 312, 92, 12, '#C9C6BF', w=250)
+type_line(d, 'howitzer', 312, 92)
 text(d, 'Fires over hills at what your units see, up to 95 m away. Breaks turrets and tanks that hold a line.', 312, 114, 13, BONE, w=250, lineHeight='140%')
 new('rectangle', d, 'Way · track', 312, 186, 248, 8, fill='#0E1012', stroke='#75808A', strokeWeight=1, strokeAlign='outside')
 new('rectangle', d, 'Way · done', 312, 186, 248 * 215 / 1500, 8, fill=YELLOW)
 text(d, '1 285 RP to go', 312, 200, 15, YELLOW, 700); text(d, 'opens at 3 500', 430, 202, 12, GREY, w=130, align='right')
-text(d, 'Then for sale:', 312, 234, 13, BONE); coin(d, 600, 402, 231, 16, plus=False)
+text(d, 'To unlock:', 312, 234, 13, BONE); coin(d, UNITS['howitzer'][4], 384, 231, 16, plus=False)
 picture(d, 'swatch', 'arctic', 476, 226, 28, 28, cornerRadius=4, cornerStyle='chamfer'); text(d, 'Arctic', 510, 234, 12)
 x = box(f, 'Button/Close', 662, 50, 52, 52, down('#4A5661', '#2A3138'), 9, '#C9D0D6', 2); new('vector', x, 'Icon', 18, 18, path='M0 0L16 16M16 0L0 16', strokes=[BONE], fills=[], strokeWeight=4)
-note(f, "J05l · A tap on a stop (#453): what it is, large, in the player's own camo and insignia; what it does, in one or two sentences; the rank points to go; the price when it is for sale after that. An earned unit has the button TO THE LOADOUT here, one for sale SEE THE UNIT (J04e), an earned camo or insignia SHOW MY LOOK (J05a, J05b). An insignia shows as the patch and on the side of a unit, a camo on the unit of the lift. A swipe left or right goes to the next stop. The cross, Back or a tap beside it closes it.")
+note(f, "J05l · A tap on a stop (#453): what it is, large, in the player's own camo and insignia; what it does, in one or two sentences; the rank points to go; its type, and the parts to unlock it. An earned unit has the button TO THE LOADOUT here, one for sale SEE THE UNIT (J04e), an earned camo or insignia SHOW MY LOOK (J05a, J05b). An insignia shows as the patch and on the side of a unit, a camo on the unit of the lift. A swipe left or right goes to the next stop. The cross, Back or a tap beside it closes it.")
 
 # ---- J05n: all of the road, in rows
 f = R['J05n'] = screen('J05n', 2215, 1240, 1688, 100)
@@ -390,10 +397,10 @@ i = own(f, 'Figure · Sergeant, stepping back', 'Figure · Demolisher, stepping 
 a = figure('demolisher'); put(i, name='Figure · Demolisher, stepping back', x=-70, y=390 - 182 * a.height / a.width, width=182, height=182 * a.height / a.width)
 put(own(f, 'RANK 4', 'RANK 6'), name='RANK 6', characters='RANK 6', y=16); put(own(f, 'MARINE'), y=36)
 i = next(k['id'] for k in kids(f) if k['name'].startswith('You have left the')); put(i, name='You have left the demolishers behind.', characters='You have left the demolishers behind.', y=110)
-put(own(f, 'ALSO NEW', 'NOW YOURS'), name='NOW YOURS', characters='NOW YOURS', y=138)
+put(own(f, 'ALSO NEW', 'NEW WITH THIS RANK'), name='NEW WITH THIS RANK', characters='NEW WITH THIS RANK', y=138)
 drop(*[k['id'] for k in kids(f) if k['name'] in ('Sticker · Wolf', 'Camo · Swamp', 'The Wolf insignia and the Swamp camo', 'New unit · Viper', 'New camo · Fleck')])
 u = box(f, 'New unit · Viper', 235, 158, 226, 148, '#23272B', 8, '#8B949C', 2, clip=True); new('rectangle', u, 'Window', 0, 0, 226, 102, fills=down('#D2D0C9', '#A5A49E')); picture(u, 'unit', 'atgm', 10, 4, 206, 96, foot=True)
-title(u, 'VIPER', 12, 106, 20); text(u, 'Tank hunter', 12, 129, 12, '#C9C6BF'); text(u, 'for sale', 146, 108, 12, GREY, w=68, align='right'); coin(u, 600, 164, 124, 14, plus=False)
+title(u, 'VIPER', 12, 106, 20); type_line(u, 'atgm', 12, 129); price_tag(u, 'atgm', 216, 112)
 u = box(f, 'New camo · Fleck', 475, 158, 134, 148, '#23272B', 8, '#8B949C', 2, clip=True); new('rectangle', u, 'Window', 0, 0, 134, 102, fills=down('#D2D0C9', '#A5A49E')); picture(u, 'camo', 'fleck', 6, 10, 122, 88, foot=True)
 title(u, 'FLECK', 12, 106, 20); text(u, 'Camo', 12, 129, 12, '#C9C6BF')
 b = next(k['id'] for k in kids(f) if k['name'].startswith(('Button · SHOW MY LOOK', 'Button · SEE THE VIPER'))); put(b, name='Button · SEE THE VIPER → J04e'); put(next(k['id'] for k in kids(b) if get(k['id'])['type'] == 'TEXT'), characters='SEE THE VIPER', name='SEE THE VIPER')
@@ -416,7 +423,7 @@ put(next(j['id'] for k in kids(f) if k['name'].startswith('Plate/Parts · counti
 p = box(f, 'Rewards', 179, 84, 486, 296, down('#3A444DF2', '#1D2227F7'), 10, '#75808A', 2)
 title(p, 'YOU EARNED', 20, 10, 26)
 for k, (a, b, c) in enumerate([('Victory', '', '+50 RP'), ('Score', '3 240 damage', '+32 RP'), ('Parts', '3 240 damage', '+108')]):
-    y = 46 + k * 23; text(p, a, 20, y, 13.5); text(p, b, 170, y, 13.5, GREY, w=140, align='right') if b else None; text(p, c, 330, y - 2, 16, YELLOW, 700, w=136, align='right')
+    y = 53 + k * 22; text(p, a, 20, y, 13.5); text(p, b, 170, y, 13.5, GREY, w=140, align='right') if b else None; text(p, c, 330, y - 2, 16, YELLOW, 700, w=136, align='right')
 new('rectangle', p, 'Line', 20, 119, 446, 1, fill='#75808A')
 text(p, 'COMMANDER · 2 297 RP', 20, 127, 13, BONE, 700); text(p, '1 203 RP to Lieutenant', 266, 128, 12, GREY, w=200, align='right')
 title(p, 'ON YOUR ROAD', 20, 150, 18, YELLOW)
@@ -438,12 +445,13 @@ put(kid(f, 'DEED DONE'), characters='COMMANDER · RANK 7 OF 15', y=14); put(kid(
 put(next(k['id'] for k in kids(f) if k['name'].startswith('You destroyed')), characters='You had come a long way already. All you passed is yours, at once.', x=142, y=96, width=560)
 drop(kid(f, 'New camo · Urban'))
 q = box(f, 'What you passed', 122, 126, 600, 176, down('#3A444DF2', '#1D2227F7'), 10, '#75808A', 2)
-picture(q, 'coin', '', 18, 16, 40, 40); text(q, '+1 150', 66, 14, 24, YELLOW, 900); text(q, 'parts', 66, 42, 12, GREY)
-for k, i in enumerate(('shell', 'cannons', 'grenade', 'bayonet')): picture(q, 'insignia', i, 196 + k * 100, 10, 60, 56)
-for k, i in enumerate(('city', 'rust', 'fleck', 'dune', 'splinter')):
-    picture(q, 'camo', i, 14 + k * 116, 76, 108, 72, foot=True); text(q, NAMES['camo'][i]['name'], 14 + k * 116, 153, 12, w=108, align='center')
+picture(q, 'coin', '', 28, 12, 50, 50); text(q, '+1 000', 90, 10, 28, YELLOW, 900); text(q, 'parts', 90, 43, 12, GREY)
+for k, i in enumerate(('grenade', 'bayonet')):
+    picture(q, 'insignia', i, 262 + k * 160, 10, 52, 52); text(q, NAMES['insignia'][i]['name'], 322 + k * 160, 28, 13)
+for k, i in enumerate(('rust', 'shadow', 'splinter')):
+    picture(q, 'camo', i, 16 + k * 194, 68, 180, 84, foot=True); text(q, f"{NAMES['camo'][i]['name']} camo", 16 + k * 194, 154, 12, w=180, align='center')
 b = next(k['id'] for k in kids(f) if k['name'].startswith('Button · SHOW MY LOOK')); put(b, name='Button · SEE THE ROAD → J05h'); put(next(k['id'] for k in kids(b) if get(k['id'])['type'] == 'TEXT'), characters='SEE THE ROAD')
-note(f, 'J10f · Once, at the first visit after the road came (#453), for a player who had rank points already: one screen with everything of the stops that were passed and was not owned yet, however many. Here a Commander with 2 215 points: 1 150 parts, four insignia and five camos. More than fits: the last place says "+12 more". SEE THE ROAD opens J05h; Later: the hangar, with NEW on Change look. Never again after that.')
+note(f, 'J10f · Once, at the first visit after the road came (#453), for a player who had rank points already: one screen with everything of the stops that were passed and was not owned yet, however many. Here a Commander with 2 215 points: 1 000 parts, two insignia and three camos; the others of the road were his already by a rank or a deed. More than fits: the last place says "+12 more". SEE THE ROAD opens J05h; Later: the hangar, with NEW on Change look. Never again after that.')
 
 shown = {**R, 'J05d': src05, 'J10c': find('J10c'), 'J10d': find('J10d')}   # code -> frame: the pictures to write, also of changed screens of others
 # ======================================================================================================================
