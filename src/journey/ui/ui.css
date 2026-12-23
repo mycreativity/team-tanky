@@ -154,6 +154,19 @@
    the screens add their padding and their words. --side-w is also what the buttons beside it measure from. */
 .j-safe > .j-side { position: absolute; top: 8px; right: 8px; bottom: 8px; width: var(--side-w); height: auto; display: flex; flex-direction: column; --cut: 10px; }
 .j-side .tabs { gap: 2px; }
+/* #427: the handle of a side panel (slide.js): 28 x 76 px of its glass on the middle of its edge, 44 px wide for a finger. J04o, J05g: the
+   panel is out to the right and what belongs to it too (.j-slide goes along, .j-goes fades where it stands); the handle on the edge. */
+.j-safe > .j-handle { --out: calc(var(--side-w) + 7px); position: absolute; right: var(--out); top: calc(50% - 38px); width: 44px; height: 76px; margin: 0; padding: 0; border: 0; background: none; color: var(--on-glass); cursor: pointer; pointer-events: auto; touch-action: none; transition: translate var(--j-move); }
+.j-handle-face { --cut: 8px; position: absolute; inset: 0 0 0 auto; width: 28px; display: grid; place-items: center; }
+.j-handle-arrow { display: inline-grid; transition: rotate var(--j-move); }
+.j-side.j-slide { touch-action: pan-y; }
+.j-slide { transition: translate var(--j-move), visibility 0s; }
+.j-goes { transition: opacity var(--j-move), visibility 0s; }
+.is-out .j-slide { translate: calc(var(--side-w) + var(--safe-r) + 276px) 0; visibility: hidden; transition: translate var(--j-move), visibility 0s 240ms; }
+.is-out .j-goes { opacity: 0; visibility: hidden; transition: opacity var(--j-move), visibility 0s 240ms; }
+.is-out .j-handle { translate: var(--out) 0; }
+.is-out .j-handle-arrow { rotate: 180deg; }
+@media (prefers-reduced-motion: reduce) { .j-safe :is(.j-slide, .j-goes, .j-handle, .j-handle-arrow) { transition: none; } }
 .j-side .tab { height: 44px; }
 .tab { --cut: 7px; --line: 1px; flex: 1; min-width: 88px; height: 44px; clip-path: polygon(var(--o)); background: var(--j-tile); font-weight: var(--weight-label); font-size: var(--text-s); letter-spacing: 0.06em; text-transform: uppercase; }
 .tab[aria-selected="true"] { background: var(--on-glass); color: var(--j-ink); }
