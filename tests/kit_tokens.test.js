@@ -164,3 +164,12 @@ test('the kit\'s stages repeat the short-screen rules, so a stage shows what a p
     }
   }
 });
+
+test('every icon the code asks for by name is in the set (icons.js is written by art/brand-v2/make_game_icons.mjs)', () => {
+  const files = fs.readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js') && !f.endsWith('icons.js'));
+  const missing = [];
+  let asked = 0;
+  for (const f of files) for (const m of fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').matchAll(/(?<![\w.])icon\('(\w+)'/g)) { asked++; if (!ICON_NAMES.includes(m[1])) missing.push(`${f}: ${m[1]}`); }
+  assert.ok(asked >= 10, `${asked} found`);
+  assert.deepEqual(missing, []);
+});

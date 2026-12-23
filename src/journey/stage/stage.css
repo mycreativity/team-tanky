@@ -11,6 +11,7 @@
 .stage-live .stage-hangar { position: absolute; inset: 0; object-position: 100% 0; }
 .stage-shade { position: absolute; inset: 0; background: var(--j-stage-hub); transition: background var(--j-move); }
 .stage-live[data-frame="unit"] .stage-shade, .stage-live[data-frame="first"] .stage-shade { background: var(--j-stage-unit); }
+.stage-live[data-frame="full"] .stage-shade { background: none; }
 .stage-live[data-frame="look"] .stage-shade { background: var(--j-stage-look); }
 .stage-live[data-frame="dim"] .stage-shade { background: var(--j-screen-shade); }
 /* the flag and the first look (#273): the placeholder's stand-in for the live cloth and the framing of J02b */

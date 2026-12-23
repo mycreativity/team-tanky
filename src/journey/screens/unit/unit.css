@@ -6,7 +6,15 @@
 .unit .j-safe > * { position: absolute; pointer-events: auto; }
 .un-turn { position: absolute; left: 0; top: 0; right: calc(var(--safe-r) + var(--un-beside)); bottom: calc(var(--safe-b) + 64px); cursor: grab; }
 .un-turn:active { cursor: grabbing; }
-.un-back { top: 6px; left: var(--un-l); }
+.un-back { top: 6px; left: var(--un-l); display: flex; gap: 8px; } /* Back, the full screen, the roller door (#408) */
+
+/* J04o, the full screen: only the unit in the hall; how to leave stands there a moment and goes */
+.unit .j-safe, .un-hint { transition: opacity var(--j-move); }
+.unit.is-full .j-safe, .unit.is-full .un-hint { opacity: 0; visibility: hidden; transition: opacity var(--j-move), visibility 0s 240ms; }
+.unit.is-full .un-turn { right: 0; bottom: 0; outline: none; }
+.un-leave { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 18px); translate: -50% 0; margin: 0; padding: 0 12px; line-height: 24px; background: var(--glass); clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); opacity: 0; pointer-events: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
+.unit.is-full .un-leave { animation: un-leave 3600ms ease-out both; }
+@keyframes un-leave { 0% { opacity: 0; } 12%, 75% { opacity: 1; } 100% { opacity: 0; } }
 .un-parts { top: 3px; right: var(--un-beside); } /* J04e: x 410 */
 .un-parts .parts-plate { min-width: 130px; height: 51px; }
 .un-parts .parts-plate .plate-face { padding-right: 34px; }
@@ -91,11 +99,10 @@
 .un-count { grid-area: c; justify-self: center; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.02em; text-shadow: var(--j-words-steel); white-space: nowrap; }
 .un-near { width: max-content; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 17px; line-height: 20px; letter-spacing: 0.02em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
 
-/* the hint on the turntable's front rim: "drag to turn", the angle while turning (J04g) */
-/* with a notch the walk row moves in by the unsafe edge and the next unit's name would meet the hint: the hint goes up onto the plate, as S3 has it (#347) */
-.un-hint { position: absolute; left: 35.4%; top: calc(77.2% - var(--safe-l) * 0.48); translate: -50% -50%; margin: 0; display: flex; align-items: center; gap: 12px; pointer-events: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
-.un-hint.is-angle { gap: 40px; letter-spacing: 0.04em; }
+/* the hint on the lift's front edge, in the middle of what the panel leaves free: "drag to look round"; gone once the player did (J04g) */
+.un-hint { position: absolute; left: calc((100% - var(--un-beside)) / 2); top: calc(77.2% - var(--safe-l) * 0.48); translate: -50% -50%; margin: 0; display: flex; align-items: center; gap: 12px; pointer-events: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
 .un-hint.is-moving { visibility: hidden; }
+.unit .un-hint.is-gone { opacity: 0; }
 .un-chevron { display: inline-grid; }
 
 /* J04k: the question over the page */

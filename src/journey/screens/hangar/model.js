@@ -7,7 +7,7 @@ import { asking } from '../../friends.js';
 import { shortOffer } from '../unit/model.js';
 
 export const TURNTABLE_KEY = 'tanky.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
-export const PARKED_MAX = 4; // the bays that show (J03a)
+export const PARKED_MAX = 5; // the bays that show (J03a)
 const DEFAULT_UNIT = 'light'; // the Jackal: a new player's first unit on the turntable
 
 /** What the hangar draws, from the state. `empty`: no player to show yet ('opening' | 'offline' | 'maintenance'). */
@@ -51,6 +51,7 @@ export function tap(state, what) {
  * asks the server nothing), a parked one goes onto the turntable ({turntable: kind}, the one there parks). `hit` is the stage's unitAt().
  */
 export function tapUnit(state, hit) {
+  if (hit?.where === 'door') return { door: true }; // the roller door, up or down (#407)
   if (!hit || !hit.kind || !state.player) return null;
   if (hit.where === 'turntable') return { open: 'unit', params: { kind: hit.kind } };
   return hit.where === 'parked' && isKind(hit.kind) ? { turntable: hit.kind } : null;
