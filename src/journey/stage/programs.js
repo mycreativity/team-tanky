@@ -1,10 +1,12 @@
 // The shader programs of the hangar's first picture (#416). A program that is made when something is first drawn holds that frame up
 // until the graphics process has it, and only then the next one begins: 1.5 s in three frames in a WebKit that has not seen them
 // before (on a laptop). Asked for together they are made side by side, while the hall's files still load, and no frame waits.
+// The graphics card then makes a pipeline of each at its first drawing, 40 ms more, and there the page does wait: so every thing is
+// drawn once where nobody sees it, one a turn, whichever has its programs first.
 //
-//   const asked = askPrograms(renderer, [{root, camera, target, lights}])     nothing is drawn; what is hidden counts too
-//   await linked(asked)                                                      they are there
-//   await finished(renderer)                                                 the graphics card has done all that was asked of it
+//   askPrograms(renderer, [{root, camera, target, lights}])     they are being made; nothing is drawn, what is hidden counts too
+//   await rehearse(renderer, [{programs, draw}], going)         `programs`: what askPrograms gave; `draw` draws the thing, alone:
+//   const back = only(scene, thing); renderer.render(scene, camera); back()
 //
 // The battle has its own way (render/prewarm.js): it has a loading screen, so there the page may stand still for a moment.
 
@@ -14,33 +16,49 @@ const turn = () => new Promise((done) => setTimeout(done, TURN));
 
 /**
  * Asks for the programs of every object under each `root`, as it is drawn into `target` (null: the canvas) under the lights of `lights`
- * (a scene; its own when there is none). Returns the programs that were not there yet.
+ * (a scene; its own when there is none). Returns them, also those that were there already.
  */
 export function askPrograms(renderer, jobs) {
-  const had = new Set(renderer.info?.programs ?? []), was = renderer.getRenderTarget();
+  const all = new Set(), was = renderer.getRenderTarget();
   try {
-    for (const { root, camera, target = null, lights = null } of jobs) { renderer.setRenderTarget(target); renderer.compile(root, camera, lights); }
+    for (const { root, camera, target = null, lights = null } of jobs) {
+      renderer.setRenderTarget(target);
+      for (const material of renderer.compile(root, camera, lights) ?? []) all.add(renderer.properties.get(material).currentProgram);
+    }
   } finally {
     renderer.setRenderTarget(was);
   }
-  return [...(renderer.info?.programs ?? [])].filter((p) => !had.has(p));
+  return [...all].filter(Boolean);
 }
 
-/** Resolves when `programs` are made. three.js looks each one over at its first use, a few ms for every one: here, each in a turn of its own. */
-export async function linked(programs) {
-  const until = performance.now() + PATIENCE;
-  for (const p of programs) {
-    while (!p.isReady() && performance.now() < until) await turn();
-    p.getUniforms();
-    await turn();
+/** Every step's `draw` once, each in a turn of its own and as soon as its `programs` are there, until none is left or `going()` says no. */
+export async function rehearse(renderer, steps, going = () => true) {
+  const left = [...steps], until = performance.now() + PATIENCE;
+  while (left.length && going() && performance.now() < until) {
+    const next = left.findIndex((s) => s.programs.every((p) => p.isReady()));
+    if (next < 0) { await turn(); continue; }
+    const was = renderer.getRenderTarget();
+    try { left.splice(next, 1)[0].draw(); } finally { renderer.setRenderTarget(was); } // a program is made for what is drawn into: a target that stayed would ask for all of them again
+    await finished(renderer);
   }
 }
 
+/** Shows `thing` alone: all of it, also what is hidden or out of sight, with what it is part of and the lights of `scene`. Returns what puts everything back. */
+export function only(scene, thing) {
+  const was = [], set = (o, key, value) => { was.push([o, key, o[key]]); o[key] = value; };
+  for (let o = thing; o !== scene; o = o.parent) {
+    for (const other of o.parent.children) if (other !== o && !other.isLight) set(other, 'visible', false);
+    if (o !== thing) set(o, 'visible', true);
+  }
+  thing.traverse((o) => { set(o, 'visible', true); set(o, 'frustumCulled', false); });
+  return () => { for (const [o, key, value] of was) o[key] = value; };
+}
+
 /** Resolves when the graphics card has done everything it was asked so far. A lost context has nothing to do. */
-export async function finished(renderer) {
+async function finished(renderer) {
   const gl = renderer.getContext?.();
   if (!gl?.fenceSync || gl.isContextLost()) return;
-  const until = performance.now() + PATIENCE, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  const until = performance.now() + PATIENCE, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); // WebKit answers when the graphics process is through: that is the wait
   if (!fence) return;
   gl.flush();
   do await turn(); while (!gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until);

@@ -473,3 +473,64 @@ test('the cards leave the line to the hangar in sight: no other unit is fetched 
   stop();
   stage.dispose();
 });
+
+/** A renderer that makes a program for each kind of material and target, as three.js does, and notes every drawing: `late` are the programs a drawing had to wait for. */
+function programRenderer() {
+  const kindOf = (m) => [m.type, m.side, m.vertexColors, m.depthPacking, m.vertexShader, m.fragmentShader, JSON.stringify(m.defines), m.customProgramCacheKey(), r.target === null || !!r.target.isXRRenderTarget].join('|');
+  const program = (m) => { const k = kindOf(m); if (!r.made.has(k)) r.made.set(k, { isReady: () => r.linked }); return r.made.get(k); };
+  const r = {
+    made: new Map(), linked: false, draws: [], late: [], target: null, domElement: new El('canvas'), shadowMap: {},
+    readRenderTargetPixels: (t, x, y, w, h, bytes) => bytes.fill(255), getClearColor: (c) => c, getClearAlpha: () => 1,
+    getRenderTarget: () => r.target, setRenderTarget(t) { r.target = t; },
+    compile(root) { const all = new Set(); root.traverse((o) => { if (o.material) { all.add(o.material); program(o.material); } }); return all; },
+    properties: { get: (m) => ({ currentProgram: program(m) }) },
+    render(scene) {
+      const seen = [];
+      scene.traverseVisible((o) => { if (o.material) seen.push(o); });
+      for (const o of seen) { if (!r.made.has(kindOf(o.material))) r.late.push(o.material.type); program(o.material); }
+      r.draws.push({ scene, seen });
+    },
+  };
+  return new Proxy(r, { get: (o, k) => (k in o ? o[k] : noop) });
+}
+
+test('the first picture: nothing is drawn while a file or a program is on its way, then each thing once under the painted picture, and no program is made later (#416)', async () => {
+  const image = globalThis.Image, r = programRenderer(), parts = ['floor', 'shell', 'steel', 'gear', 'curtain', 'platform', 'rim', 'shaft', 'glow'];
+  globalThis.Image = class { width = 4; height = 4; set src(_) { queueMicrotask(() => this.onload()); } };
+  globalThis.ImageData ??= class {}; El.prototype.toDataURL ??= () => 'data:card';
+  const real = () => new Promise((ok) => { setTimeout(ok, 15); }); // rehearse() looks again after some real time
+  let filesIn; const files = new Promise((ok) => { filesIn = ok; });
+  try {
+    const { stage } = stageWith({ renderer: r, hall: async () => { await files; const scene = new THREE.Group(); for (const name of parts) scene.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)), { name })); return { scene }; } });
+    const { scene, hall } = stage.debug;
+    stage.setParked([B]);
+    stage.show(A, { by: 'drive' });
+    await run(300);
+    const asked = r.made.size;
+    assert.equal(asked, 17, 'the programs of all that may come are asked for at once: the hall, the flag, a unit, the shadows, the copy');
+    filesIn();
+    for (let i = 0; i < 4; i++) { await run(100); await real(); }
+    assert.ok(hall.parts.floor, 'the files are there');
+    assert.equal(r.draws.length, 0, 'but no program is');
+    r.linked = true;
+    for (let i = 0; i < 40 && !stage.debug.frames; i++) { await real(); await run(17); }
+    const first = r.draws.findIndex((d) => d.scene === scene && d.seen.length > 12), before = r.draws.slice(0, first).filter((d) => d.scene === scene);
+    assert.ok(first > 0, 'a whole picture at last');
+    for (const name of [...parts, 'outside', 'halos']) assert.deepEqual(before.filter((d) => d.seen.includes(hall.parts[name])).map((d) => d.seen.length), [1], `${name}: once, alone`);
+    assert.ok(before.length >= parts.length + 5, 'a unit, its shade, the flag and the parked unit too');
+    assert.deepEqual([hall.parts.shaft.visible, hall.parts.outside.visible, hall.parts.floor.frustumCulled], [false, stage.debug.door > 0, true], 'and all is as it was: no shaft while the lift is up, the view only through an open door');
+    assert.ok(r.draws[first].seen.every((o) => scene.getObjectById(o.id)), 'no stand-in stays');
+    await run(6000); // it drives in
+    assert.equal(stage.kind, A);
+    stage.show(C, { by: 'lift' });
+    await run(3000);
+    stage.frame('full'); stage.door(false);
+    await run(1500);
+    const cards = [], stop = stage.cards([A, D], { sticker: null, camo: null }, (kind) => cards.push(kind));
+    await run(1000);
+    assert.deepEqual([stage.kind, cards], [C, [A, D]]);
+    assert.deepEqual([r.late, r.made.size], [[], asked], 'nothing was made at a drawing, or for a target nobody draws into');
+    stop();
+    stage.dispose();
+  } finally { globalThis.Image = image; }
+});
