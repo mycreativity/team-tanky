@@ -111,9 +111,9 @@
 .rw-card-words small { color: var(--j-bar-line); }
 .rw-cards.is-tight { flex-wrap: wrap; gap: 8px; }
 .is-tight .rw-card, .is-tight .rw-card:first-child { flex: 0 1 calc(50% - 4px); height: 70px; }
-.is-tight .rw-card-picture { inset: 0 auto 0 0; width: 74px; height: auto; }
-.is-tight .rw-card-picture .road-art { left: 3px; bottom: 6px; width: 68px; height: 54px; }
-.is-tight .rw-card-words { inset: 8px 6px 0 82px; }
+.is-tight .rw-card-picture { inset: 0 auto 0 0; width: 58px; height: auto; }
+.is-tight .rw-card-picture .road-art { left: 2px; bottom: 8px; width: 54px; height: 50px; }
+.is-tight .rw-card-words { inset: 8px 4px 0 65px; }
 .is-tight .rw-card-words b { top: 0; font-size: 17px; }
 .is-tight .rw-card-words :is(small, .road-type) { top: 21px; }
 .is-tight .rw-card-words .road-price { left: 0; right: auto; top: 36px; }
