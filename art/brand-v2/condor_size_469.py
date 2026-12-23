@@ -95,9 +95,9 @@ def copy(start, name):
     return f
 
 # ====  the change  ====================================================================================================
-# The old stand-ins were concept art of a truck 9.6 m long; the truck is now OLD_NEW as long. Each picture keeps its feet and its middle.
-SCALE = @@
-SIZE = {'loaded': (LW, LH), 'empty': (LW, LH)}      # both cut to the same box, so the empty truck stands where the loaded one does
+# The old stand-ins were concept art of a truck 9.2 m long; the truck is now 5.9 m. Each picture keeps its middle.
+SCALE = 5.9 / 9.2
+SIZE = {'loaded': (321, 236), 'empty': (321, 236)}      # both cut to the same box, so the empty truck stands where the loaded one does
 OLD, NEW = 'Condor (stand-in)', 'Condor (model)'
 
 def deep(i):
@@ -114,10 +114,13 @@ for code in ('J08l', 'J08m', 'J08n', 'J08p'):
         shown[code] = f
         if k['name'].startswith(NEW): continue     # an earlier run did this one
         b, at = get(k['id']), [c['id'] for c in kids(p)].index(k['id'])
-        truck = 'empty' if code == 'J08p' and get(p)['name'].startswith('Empty') else 'loaded'
+        truck = 'empty' if code == 'J08p' and 'Empty' in get(p)['name'] else 'loaded'
         w = b['width'] * SCALE
         h = w * SIZE[truck][1] / SIZE[truck][0]
         x, y = b['x'] + (b['width'] - w) / 2, b['y'] + (b['height'] - h) / 2
+        if code == 'J08p':                         # the ring round it shrinks with it, and it stands in its middle
+            put(kid(p, 'Selected'), x=161 - 65 * 0.72, y=111 - 37 * 0.72, width=130 * 0.72, height=74 * 0.72)
+            y = 107 - h / 2
         drop(k['id'])
         i = one('image.place', path=f'{IMG}/condor-469-{truck}.webp', parent=p, x=x, y=y, width=w, height=h, mode='fit')['id']
         put(i, name=k['name'].replace(OLD, NEW), x=x, y=y, width=w, height=h)
