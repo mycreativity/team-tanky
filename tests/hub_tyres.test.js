@@ -95,9 +95,9 @@ const HUB_UNITS = readdirSync(UNIT_DIR).filter((id) => existsSync(`${UNIT_DIR}${
 
 // the share of the rays that may get through: a ray can slip through the few millimetres between two track links
 const SEAMS = 0.001;
-// id: [the share it may have, why]. Lower it or drop the line when the unit is mended; never add one for an open wheel or link.
+// id: [the share it may have, why]: what is left open at the edge of a tyre. Lower it or drop the line when mended; never add one for an open wheel or link.
 const OPEN_TREAD = {
-  radar: [0.0035, "the Owl's lugs stand proud of the tyre's back: a ray through a tread groove meets a lug's face from behind, no hole in the wheel"],
+  radar: [0.0035, "the Owl's outer row of lugs is still open at its inner ends: thin shards at the tyre's edge from close by (#479; closing them takes 276 triangles, the model has 1 to spare)"],
   airdefence: [0.006, "the Mantis's tread blocks are open where they sit on the tyre: thin shards at its lower edge (found in #479, not yet mended)"],
   bomber: [0.012, "the Condor's tread blocks, the same"],
   buggy: [0.009, "the Hare's tread blocks, the same"],
