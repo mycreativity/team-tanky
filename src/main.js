@@ -560,7 +560,7 @@ async function main() {
   function soundFrame(time) {
     if (ended && !ended.burning) return; // the last fire behind the result is out: silence
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth; soundFocus.yaw = rig.yaw;
-    const units = play?.engineUnits;
+    const units = ended && ended.t > BUSY ? null : play?.engineUnits; // the server says nothing any more: no engine runs on behind the result
     soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units, play?.inSight);
     if (soundscape.settling && !soundTimer) soundTimer = setInterval(() => soundFrame(performance.now()), 50);
     else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
@@ -721,7 +721,7 @@ async function main() {
   }
   // The result stands over the battlefield until the player goes on (render/result_view.js, #454): the view goes to what was destroyed, beside the card, moves on
   // very slowly, and less and less is drawn. The view is not the player's any more: the card covers it.
-  let ended = null; // {t0 (s), x, z, reach, width, share, moved: how far the slow movement is, burning}
+  let ended = null; // {t: seconds it has been drawn (a page that is put away stands still, and goes on where it was), at: of the last frame (ms), x, z, reach, width, share, moved: how far the slow movement is, burning}
   /** The result's card lies from `from` to `to` over the screen (shares of its width): said when it comes, and again when the screen has turned. */
   function beside(from, to) {
     const first = !ended, share = besideCard(from, to);
@@ -730,7 +730,7 @@ async function main() {
       const hq = fallen ?? ruins.filter((s) => s.kind === 'hq').map((s) => ({ x: s.x, z: s.z, reach: 0 })).sort((a, b) => Math.hypot(a.x - rig.focus.x, a.z - rig.focus.z) - Math.hypot(b.x - rig.focus.x, b.z - rig.focus.z))[0];
       const worst = hq ? null : worstPlace({ ruins, scorch: marks.scorch, craters: marks.craters }, rig.focus);
       const at = hq ?? { ...(worst ?? { x: rig.focus.x, z: rig.focus.z }), reach: 1 }; // reach 1: in the middle of the height, there is no tall fire to leave room for
-      ended = { t0: performance.now() / 1000, x: at.x, z: at.z, reach: at.reach, width: glideWidth(rig.viewWidth, hq ? at.reach : 0), share, moved: 0, burning: true };
+      ended = { t: 0, at: performance.now(), x: at.x, z: at.z, reach: at.reach, width: glideWidth(rig.viewWidth, hq ? at.reach : 0), share, moved: 0, burning: true };
       play.combat.embers(true, worst ? emberSpots({ ruins, scorch: marks.scorch }, worst) : []);
       document.documentElement.dataset.battle = 'over'; // journey.css: the battle's own interface goes
     }
@@ -746,7 +746,8 @@ async function main() {
   }
   /** One frame behind the result: the slow movement once the glide is there, and the fires burn out in time. */
   function resultFrame() {
-    const t = performance.now() / 1000 - ended.t0;
+    const at0 = performance.now(), t = ended.t += Math.min(0.25, (at0 - ended.at) / 1000);
+    ended.at = at0;
     if (ended.burning && t >= EMBERS) { ended.burning = false; play.combat.embers(false); soundscape.quiet(); }
     if (glide.on || calm()) return;
     ended.moved = driftAt(t - GLIDE.seconds);
@@ -754,7 +755,7 @@ async function main() {
     rig.focus.x = at.x; rig.focus.z = at.z; rig.viewWidth = at.width;
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => (ended && performance.now() / 1000 - ended.t0 > BUSY ? panelOpen || glide.on : inMotion());
+  const continuous = () => (ended && ended.t > BUSY ? panelOpen || glide.on : inMotion());
   const inMotion = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
@@ -891,7 +892,7 @@ async function main() {
       chainAt = time;
       requestRender(); // keep drawing every frame while rendering continuously (the frame cap above may skip some)
     } else if (ended) {
-      const wait = frameWait(performance.now() / 1000 - ended.t0); // null: the canvas keeps this picture
+      const wait = frameWait(ended.t, (ended.moved === 1 || calm()) && !play.ambient?.()); // null: the canvas keeps this picture
       if (wait !== null && !seaTimer) seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, Math.max(0, wait - (performance.now() - began) - 6)); // 6 ms early: just before the screen's own moment, or it is one refresh late
     } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one

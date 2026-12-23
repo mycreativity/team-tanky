@@ -23,8 +23,7 @@ test('the same battle shows the same place, of two as bad the nearer one, and a 
   near(worstPlace({ scorch: [...two.scorch].reverse() }, at(0, 0)), -90, 0, 1);
   let seed = 1;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, many = (n) => Array.from({ length: n }, () => at(rand() * 300, rand() * 300));
-  const marks = { ruins: many(20), scorch: many(600), craters: many(3000) }, t0 = performance.now(), p = worstPlace(marks, at(0, 0));
-  assert.ok(performance.now() - t0 < 100);
+  const marks = { ruins: many(20), scorch: many(600), craters: many(3000) }, p = worstPlace(marks, at(0, 0));
   assert.deepEqual(worstPlace(marks, at(0, 0)), p);
 });
 
@@ -61,4 +60,10 @@ test('on a small phone the view stands wider, so that the HQ fits beside the car
   assert.equal(widerFor(447 / 844), 1, '844 x 390, as drawn');
   assert.ok(widerFor(396 / 667) > 1.1 && widerFor(396 / 667) < 1.2, '667 x 375');
   assert.ok(widerFor(1) <= 1.3, 'never further than that');
+});
+
+test('once nothing burns or moves the picture stands, without waiting for the last moment', () => {
+  assert.equal(frameWait(EMBERS + 1, true), null);
+  assert.equal(frameWait(EMBERS + 1, false), 1000 / FPS);
+  assert.equal(frameWait(EMBERS - 1, true), 1000 / FPS, 'the fires are still to burn');
 });

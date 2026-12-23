@@ -6,15 +6,15 @@
 // What it costs. A result can stay open for minutes, so (seconds from the card on):
 //   until BUSY    as in the battle: the last units still drive, the last pieces fall
 //   until EMBERS  the ruins burn on, drawn FPS times a second
-//   until HOLD    they burn out as any fire does, the view comes to rest, the last smoke goes
+//   until HOLD    they burn out as any fire does, the view comes to rest, the last smoke goes; sooner when all of that is done
 //   from then on  nothing is drawn: the canvas keeps its last picture. One frame when something asks for it (a turned phone, the app back in front, a lost context)
 
 export const BUSY = 9, EMBERS = 45, HOLD = 120;
 export const FPS = 30; // the floor on a phone (AGENTS.md rule 12)
 export const DRIFT = Object.freeze({ seconds: 60, right: 2.5, ahead: 2, closer: 0.08 }); // metres to the right and ahead, and the share of the width it comes closer
 
-/** Milliseconds until the next frame, `t` seconds after the card came; null: none. */
-export const frameWait = (t) => (t < HOLD ? 1000 / FPS : null);
+/** Milliseconds until the next frame, `t` seconds after the card came; null: none. `still`: nothing burns, smokes or moves any more, so it need not wait for HOLD. */
+export const frameWait = (t, still = false) => (t < HOLD && !(still && t > EMBERS) ? 1000 / FPS : null);
 
 /** How far the slow movement has come after `t` seconds, 0 to 1: it starts and ends without a jolt. */
 export function driftAt(t) {

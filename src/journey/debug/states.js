@@ -160,6 +160,7 @@ export const STATES = {
   J09d: ended(SCORED_WIN, COMMANDER, { state: 'wants' }),
   J09e: ended(SCORED_WIN, COMMANDER, { state: 'asked', left: 14000 }),
   J09f: ended(SCORED_WIN, COMMANDER, { state: 'gone' }),
+  J09g: ended(SCORED_WIN), // as J09a: without its battle every one of them stands over the hangar
   'J09-silent': ended(SCORED_WIN, COMMANDER, { state: 'silent' }),
   'J09d-long': ended(LONG_WIN, COMMANDER, { state: 'wants' }),
   'J09e-long': ended(LONG_WIN, COMMANDER, { state: 'asked', left: 9000 }),
