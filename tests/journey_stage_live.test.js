@@ -608,3 +608,55 @@ test('a battle that comes during the first picture: nothing is drawn or asked fo
     }
   } finally { globalThis.Image = image; }
 });
+
+/** Draws the strolling full screen for `ms` with `each` ms a frame. */
+async function stroll(ms, each) {
+  for (const end = clock + ms; clock < end;) {
+    clock += each;
+    const due = frames; frames = [];
+    for (const fn of due) fn(clock);
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
+test('a hangar that misses 30 frames a second lowers its ratio in steps, down to 1, and never raises it (#447)', async () => {
+  globalThis.devicePixelRatio = 2.625;
+  const set = [], own = new Proxy(renderer, { get: (o, k) => (k === 'setPixelRatio' ? (v) => set.push(v) : o[k]) });
+  const { stage } = stageWith({ renderer: own, maxRatio: 1.5 });
+  try {
+    await stage.show(A);
+    stage.frame('full');
+    await stroll(12000, 1000 / 60);
+    assert.equal(stage.debug.ratio, 1.5, 'fast enough: as sharp as the preset allows');
+    await stroll(1300, 40);
+    assert.equal(stage.debug.ratio, 1.25, 'one step after some thirty slow frames');
+    await stroll(6000, 40);
+    assert.equal(stage.debug.ratio, 1, 'the lowest step');
+    await stroll(20000, 1000 / 144);
+    assert.equal(stage.debug.ratio, 1, 'fast again: it stays');
+    stage.suspend();
+    set.length = 0;
+    stage.resume();
+    assert.deepEqual(set, [1], 'after a battle its own ratio again, the lowered one');
+  } finally { globalThis.devicePixelRatio = 1; stage.dispose(); }
+});
+
+test('rests, a hitch and a phone held at 30 do not lower the ratio (#447)', async () => {
+  globalThis.devicePixelRatio = 3;
+  const { stage } = stageWith({ maxRatio: 2 });
+  try {
+    await stage.show(A);
+    stage.frame('full');
+    await stroll(10000, 1000 / 30);
+    assert.equal(stage.debug.ratio, 2, '30 a second is not missed');
+    stage.frame('hub');
+    await run(2000);
+    for (let i = 0; i < 60; i++) { clock += 400; stage.frame(i % 2 ? 'unit' : 'hub'); await run(34); } // short movements with a rest before each
+    assert.equal(stage.debug.ratio, 2, 'a rest is no slow frame');
+    stage.frame('full');
+    await run(3000);
+    clock += 200;
+    await run(3000);
+    assert.equal(stage.debug.ratio, 2, 'one hitch is not either');
+  } finally { globalThis.devicePixelRatio = 1; stage.dispose(); }
+});

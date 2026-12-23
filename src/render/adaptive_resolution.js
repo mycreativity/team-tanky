@@ -9,6 +9,9 @@
 // open). Idle frames are on demand and the sea redraws at ANIM_FPS, so their intervals say
 // nothing about speed.
 //
+// It starts at `start` (quality.js PIXEL_RATIO_START, #444) or, without one, at the cap: a phone that is known to miss
+// 30 fps at the cap should not have to miss it first.
+//
 // Rules:
 // - Decisions use the mean of the last WINDOW frames without their TRIM slowest, so a single
 //   hitch (a shader compile, a shadow-map redraw, garbage collection) cannot step the ratio
@@ -85,13 +88,13 @@ function trimmedMean(times) {
 }
 
 /**
- * @param {{devicePixelRatio: number, cap: number, samplesAt?: (ratio: number) => number, mayRaise?: (ratio: number) => boolean}} opts
+ * @param {{devicePixelRatio: number, cap: number, start?: number, samplesAt?: (ratio: number) => number, mayRaise?: (ratio: number) => boolean}} opts
  * @returns {{ratio: number, max: number, steps: number[], frame(ms: number): number|null, reset(): void}}
  *   frame() returns the new ratio when it changed, else null.
  */
-export function createResolutionController({ devicePixelRatio, cap, samplesAt, mayRaise = () => true }) {
+export function createResolutionController({ devicePixelRatio, cap, start = Infinity, samplesAt, mayRaise = () => true }) {
   const steps = ratioSteps(devicePixelRatio, cap, samplesAt);
-  let index = 0;
+  let index = Math.max(0, steps.findIndex((r) => r <= start + 1e-9));
   let times = [];
   let settle = 0;
   let clock = 0;
