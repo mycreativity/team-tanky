@@ -70,7 +70,7 @@ def shape(name, x, y, z):
         cx = np.floor(x / 0.13); n = np.where(h3(cx + 5, np.floor(y / 0.55 + h3(cx, z + 3, z) * 3) + 5, z + 5) < 0.24, 0.9, noise(x * 0.9, y * 0.9, z)); cut = (0.52, 0.8)
     elif name == 'flames':
         u = y * 1.35 + noise(x * 0.7, y * 0.7, z) * 0.8; n = 0.5 + along * 0.32 + (np.abs(u - np.floor(u) - 0.5) - 0.25) * 1.7; cut = (0.5, 1.05)
-    elif name == 'scrap':
+    elif name == 'plates':
         qy = y / 0.75; row = np.floor(qy); qx = x / 1.15 + h3(row, z + 2, z + 5); fx, fy = np.abs(qx - np.floor(qx) - 0.5), np.abs(qy - row - 0.5)
         n = np.where(np.maximum(fx + 0.022, fy) > 0.462, 0.9, np.where(h3(np.floor(qx), row, z + 6) < 0.55, 0.2, 0.6)); cut = (0.5, 0.8)
     elif name == 'scales':

@@ -283,11 +283,11 @@ export const STATES = {
   J05c: lookCode({ what: 'sticker', inspect: 'eagle' }),
   J05e: { ...lookCode({ what: 'camo', inspect: 'rust' }, { camo: 'desert' }), stage: { show: 'light' } }, // a locked camo on another unit (#322)
   J05g: { ...lookCode({ what: 'sticker', out: true }), stage: { show: 'heavy', frame: 'full' } }, // the panel slid out (#427)
-  J05r: buyCode({ what: 'camo', inspect: 'scrapyard' }), // #472: a camo for sale
-  J05s: buyCode({ what: 'camo', inspect: 'scrapyard' }, {}, { over: { route: 'unit_buy', params: { look: 'scrapyard' } } }),
-  J05t: buyCode({ what: 'camo', inspect: 'scrapyard' }, { parts: 240 }),
+  J05r: buyCode({ what: 'camo', inspect: 'patchwork' }), // #472: a camo for sale
+  J05s: buyCode({ what: 'camo', inspect: 'patchwork' }, {}, { over: { route: 'unit_buy', params: { look: 'patchwork' } } }),
+  J05t: buyCode({ what: 'camo', inspect: 'patchwork' }, { parts: 240 }),
   J05u: buyCode({ what: 'camo', inspect: 'galaxy' }),
-  J05v: buyCode({ what: 'camo' }, { parts: 640, camo: 'scrapyard', camos: [...BUYER.camos, 'scrapyard'] }),
+  J05v: buyCode({ what: 'camo' }, { parts: 640, camo: 'patchwork', camos: [...BUYER.camos, 'patchwork'] }),
   J05w: buyCode({ what: 'sticker', inspect: 'roadhare' }, { camo: 'woodland' }),
   'J05c-won': lookCode({ what: 'sticker', inspect: 'paw' }), // a deed: 'Win 10 battles · 6 of 10'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },

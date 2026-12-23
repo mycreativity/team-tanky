@@ -22,7 +22,7 @@ const look = (id, name, file, get, tones, shape) => Object.freeze({ id, name, fi
 
 /** A camo's own shape (#313), drawn by src/render/tank_view.js lookShaped; a camo without one takes the unit's mask bands. Index = the shader's. */
 export const CAMO_SHAPES = Object.freeze(['', 'digital', 'splinter', 'tiger', 'dazzle', 'fleck', 'brushstroke', 'hex', 'urban', 'ripple', 'leopard',
-  'cracked', 'contour', 'rain', 'flames', 'scrap', 'scales', 'chevron', 'veins', 'scorched', 'diamond', 'stars', 'fade']); // from 'cracked' on: #472
+  'cracked', 'contour', 'rain', 'flames', 'plates', 'scales', 'chevron', 'veins', 'scorched', 'diamond', 'stars', 'fade']); // from 'cracked' on: #472
 
 export const STICKERS = Object.freeze([
   look('anchor', 'Anchor', 'sticker-1.webp', { start: true }),
@@ -193,7 +193,7 @@ export const CAMOS = Object.freeze([
   // #472: 25 more, from sober to special; ten on the rank road, fifteen for sale
   look('drybed', 'Dry bed', 'camo-46.webp', { price: 400, from: 4 }, ['#cd9b6f', '#d59e6a', '#4e250d'], 'cracked'),
   look('drizzle', 'Drizzle', 'camo-47.webp', { road: true }, ['#4e554a', '#9e978f', '#b5b4a5'], 'rain'), // at 1250
-  look('scrapyard', 'Scrapyard', 'camo-48.webp', { price: 600, from: 7 }, ['#834325', '#7da2a9', '#141616'], 'scrap'),
+  look('patchwork', 'Patchwork', 'camo-48.webp', { price: 600, from: 7 }, ['#834325', '#7da2a9', '#141616'], 'plates'),
   look('burnt', 'Burnt out', 'camo-49.webp', { price: 600, from: 7 }, ['#6b7058', '#2b211b', '#a8532a'], 'scorched'),
   look('arrowhead', 'Arrowhead', 'camo-50.webp', { road: true }, ['#5a5f45', '#34382a', '#d0c090'], 'chevron'), // at 2850
   look('rattler', 'Rattler', 'camo-51.webp', { price: 800, from: 8 }, ['#c8b48c', '#6a4428', '#ece2c4'], 'diamond'),

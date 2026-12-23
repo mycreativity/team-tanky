@@ -538,7 +538,7 @@ uniform float uLookOn;      // 1: the side wears a look
 uniform float uPlateLogo;   // a look's sticker on the logo plates: its share of the plate (a building's flag); 0: a unit, whose plates are not drawn under a look
 uniform vec4 uBoxC[${STICKER_BOXES}]; // a look's stickers on a unit (STICKERS_AT): centre on the face (node frame), side (m; 0 none)
 uniform vec4 uBoxN[${STICKER_BOXES}]; // the face's outward normal (along z: both sides), node (0 the hull, _part 0; 1 the turret, _part 2)
-uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard, 11 cracked, 12 contour, 13 rain, 14 flames, 15 scrap, 16 scales, 17 chevron, 18 veins, 19 scorched, 20 diamond, 21 stars, 22 fade (#472)
+uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard, 11 cracked, 12 contour, 13 rain, 14 flames, 15 plates, 16 scales, 17 chevron, 18 veins, 19 scorched, 20 diamond, 21 stars, 22 fade (#472)
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
@@ -664,7 +664,7 @@ vec3 lookShaped(vec3 p) {
     n = 0.5 + (p.x - 0.7) * 0.32 + (abs(fract(u) - 0.5) - 0.25) * 1.7;
     w = max(fwidth(n), 1e-4) * 0.75;
     cut = vec2(0.5, 1.05);
-  } else if (uLookShape < 15.5) { // scrap: sheets of plate in staggered rows, base or second, with seams of the third
+  } else if (uLookShape < 15.5) { // plates: sheets of plate in staggered rows, base or second, with seams of the third
     vec2 q = side / vec2(1.15, 0.75);
     float row = floor(q.y);
     q.x += wHash(vec3(row, 2.0, 5.0));
