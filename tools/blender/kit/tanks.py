@@ -728,12 +728,13 @@ def sculta_part(name, folder=SCULTA_DIR):
     return out
 
 
-def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide=None, unit="heavy"):
+def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide=None, unit="heavy", drop=None):
     """Add one copy of the Sculta part `name` (from `unit`'s folder, hub_folder; SHARED for a shared part) to `g`: turned by the 3 x 3 Matrix `rot` (default none), scaled by `scale`
     (a number or (sx, sy, sz)), then moved to `at`. Each material "p<k>_<tone>" gives its faces _PART k and the shader
     HUB_TONES[tone] (`tones` may override a tone's shader for this copy, e.g. a road wheel's own position-bound
     shader). `hide`: a direction (model frame); the faces turned straight that way (within 18 degrees) are left out:
     the sides of wheels and links that face the hull, which no camera sees (a Sculta part is closed, watertight).
+    `drop`: a function of a face's middle and its normal, both in the part's own frame; the faces it is true for are left out.
     Returns the triangles added."""
     m = rot if rot is not None else Matrix.Identity(3)
     if scale is not None:
@@ -749,6 +750,10 @@ def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide
         world = [c + m @ p for p in pos]
         ids = [g.vert(p, part) for p in world]
         for a, b, d in tris:
+            if drop is not None:
+                fn = (pos[b] - pos[a]).cross(pos[d] - pos[a])
+                if fn.length > 1e-12 and drop((pos[a] + pos[b] + pos[d]) / 3.0, fn.normalized()):
+                    continue
             if mirror:
                 b, d = d, b
             if hide is not None:
@@ -1136,6 +1141,22 @@ def tyre_shader(x, z, r, rim, disc=HUB):
     return sh
 
 
+def light_tyre_buried(p, n):
+    """#441: a face of Sculta's `tyre` buried in its turned shape: under a tread block, behind a wheel nut or behind the drum."""
+    d = math.hypot(p.x, p.z)
+    under_block = 0.44 < d < 0.462 and (n.x * p.x + n.z * p.z) / d < -0.95
+    behind_nut = n.y < -0.95 and d < 0.2 and p.y > 0.0
+    behind_drum = n.y > 0.95 and p.y < -0.15 and d < 0.3
+    return under_block or behind_nut or behind_drum
+
+
+def light_tyre_shader(x, z, r, rim):
+    """#441: tyre_shader for the hub's tyre, whose inner side is all rubber (its steel is the drum on it)."""
+    sh = tyre_shader(x, z, r, rim)
+    inner = tyre_shader(x, z, r, rim, disc=TYRE)
+    return lambda c: (inner if abs(c.p.y) < LIGHT_WHEEL_Y - 0.17 else sh)(c)
+
+
 def light_hull_sections(hub=False):
     """The hull as one loft along x, rear to nose: a V-shaped lower hull between the wheels (a
     flat keel, plates rising to the V's corners), a ledge over the wheels, sides leaning in a
@@ -1195,7 +1216,7 @@ def light_hull(s, far, mid=False, hub=False):
             hub_part(g, "side_skirt", (0.0, side * yi, 0.0), None if side > 0 else Matrix.Diagonal((1.0, -1.0, 1.0)), unit="light")
             for x in LIGHT_WHEELS_X:
                 hub_part(g, "tyre", (x, side * LIGHT_WHEEL_Y, z), None if side > 0 else _FACE_BACK,
-                         tones={"tyre": tyre_shader(x, z, r, 0.64)}, hide=(0.0, -side, 0.0), unit="light")
+                         tones={"tyre": light_tyre_shader(x, z, r, 0.64)}, unit="light", drop=light_tyre_buried)
                 hub_part(g, "wheel_arch", (x, side * (LIGHT_SIDE - LIGHT_HUB_SKIRT[3]), zw), hide=(0.0, -side, 0.0), unit="light")
             continue
         for x in LIGHT_WHEELS_X:

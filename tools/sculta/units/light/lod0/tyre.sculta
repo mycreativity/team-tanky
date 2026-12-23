@@ -1,9 +1,10 @@
 # The Jackal's tyre for the hub model (#198), after tanks.py (LIGHT_WHEEL_R 0.5, LIGHT_WHEEL_W 0.36). One part at its own
 # origin, the axle along Y, the outer face towards +Y (tanks.py turns the copies of the other side round). The tyre, the
 # steel wheel and the hub boss are one turned shape of 40 sides (tanks.py colours rubber and steel by the distance from
-# the axle, tyre_shader), the inner face flat (it faces the hull: tanks.py leaves it out); 24 tread blocks in two staggered
-# rows stand on the tread out to the tyre's radius; six wheel nuts round the boss.
-# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p1_tyre the turned shape and the blocks, p1_hub the nuts.
+# the axle, tyre_shader), the inner face a flat sidewall with a steel drum of 10 sides on it (#441: seen between the wheels and
+# under the nose); 24 tread blocks in two staggered rows stand on the tread out to the tyre's radius; six wheel nuts round the
+# boss. The faces buried in the turned shape (under the blocks, behind the nuts and the drum) tanks.py leaves out (light_tyre_buried).
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p1_tyre the turned shape and the blocks, p1_hub the nuts and the drum.
 a = 0.18
 p1_tyre = revolve([(0.0, -a), (0.44, -a), (0.465, -0.15), (0.465, 0.15), (0.44, a), (0.36, 0.175), (0.33, 0.15), (0.31, 0.11),
   (0.17, 0.085), (0.12, 0.085), (0.105, 0.125), (0.0, 0.125)], segs=40) | rot(-90, 0, 0)
@@ -15,3 +16,4 @@ p1_blocks_in = [box(0.07, 0.15, 0.045, at=(0.4775 * cos(i * pi / 6 + pi / 12), -
   | mat("p1_tyre", color=(0.22, 0.22, 0.21), roughness=0.9)
 _nut = cyl(0.018, 0.025, segs=6, axis=y) | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6)
 nuts = inst(_nut, at=[(0.145 * cos(i * pi / 3), 0.095, 0.145 * sin(i * pi / 3)) for i in range(6)])
+drum = cyl(0.26, 0.05, segs=10, axis=y, at=(0, -0.185, 0)) | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6)
