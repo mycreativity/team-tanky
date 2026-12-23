@@ -162,6 +162,7 @@ export const STICKERS_AT = {
   atgm: [['hull', [-0.90, 0.82, 1.35], [0, 0, 1], 0.6], ['hull', [-2.54, 0.85, 0], [-1, 0, 0], 0.54]],
   uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
   bomber: [['hull', [3.42, 1.03, 1.42], [0, 0, 1], 0.54], ['hull', [3.42, 2.07, 0], slope(89), 0.72]],
+  raider: [['turret', [0.72, 0, 0.49], [0, 0, 1], 0.56], ['hull', [1.28, 1.096, 0], slope(66.4), 0.48]], // the launcher's sides (in the launcher's own frame: it is a mesh of its own), the snout
   laser: [['hull', [-0.30, 0.73, 1.105], [0, 0, 1], 0.3], ['hull', [1.35, 0.789, -0.10], slope(69.3), 0.55]],
 };
 const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)

@@ -7,7 +7,7 @@ import { RULES, tubesOf } from '../src/sim/rules.js';
 import { KINDS, UNIT_KINDS, hasTubes } from '../src/sim/kinds.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
-import { orderAttack } from '../src/sim/combat.js';
+import { matchBusy, orderAttack } from '../src/sim/combat.js';
 import { checkDiff } from '../src/sim/rules_diff.js';
 import { tooCloseText } from '../src/ui/hints.js';
 import { rangeRings } from '../src/render/range_rings.js';
@@ -167,4 +167,28 @@ test('the player sees the minimum as on a Beetle: the inner ring and the refusal
 test('/admin cannot set the minimum at or above the maximum', () => {
   assert.deepEqual(checkDiff({ raider: { minRange: 40 } }, RULES).problems, ['raider.minRange must be less than raider.range']);
   assert.deepEqual(checkDiff({ raider: { minRange: 8, range: 35 } }, RULES).problems, []);
+});
+
+test('the launcher comes up before the first rocket, stays up for the burst and sinks back level; both players see it', () => {
+  const { m, f } = field([{ kind: 'heavy', x: 125, z: 100 }]);
+  assert.equal(f.unfold, 0);
+  const seen = () => decodeSnap(JSON.parse(JSON.stringify(encodeSnap(m, [], 0, 1)))).tanks.find((t) => t.id === f.id).unfold;
+  const lift = run(m, 2, () => f.unfold > 0.4);
+  assert.equal(shotsOf(lift).length, 0, 'no rocket on the way up');
+  assert.ok(Math.abs(seen() - f.unfold) < 0.001);
+  const first = shotsOf(run(m, 2, () => f.burst))[0];
+  assert.ok(first && f.unfold === 1);
+  assert.ok(first.at >= R.liftTime, `${first.at} s`);
+  while (f.burst) { assert.equal(f.unfold, 1); stepMatch(m); }
+  drainEvents(m);
+  run(m, 0.1); assert.ok(f.unfold < 1 && f.unfold > 0, 'on its way down');
+  assert.ok(matchBusy(m), 'the match keeps stepping while it moves');
+  run(m, 2 * R.liftTime + 0.1);
+  assert.equal(f.unfold, 0);
+});
+
+test('with nothing in reach the launcher stays level, also while it drives', () => {
+  const { m, f } = field([{ kind: 'heavy', x: 200, z: 100 }]);
+  orderMove(m, 0, [f.id], 80, 100);
+  run(m, 3, () => { assert.equal(f.unfold, 0); return false; });
 });

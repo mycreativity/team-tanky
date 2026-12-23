@@ -30,7 +30,7 @@ ID, KIND = "raider", "tank_raider"
 YAW_X, TILT, DECK = -1.01, (-1.56, 1.72), 1.165  # the launcher's yaw axis; its tilt axis (x, z); the deck's height
 NODES = {"hull": (None, (0.0, 0.0, 0.0)), "turret": ("hull", (YAW_X, 0.0, DECK)), "gun": ("turret", (TILT[0], 0.0, TILT[1]))}
 MUZZLE = (YAW_X + 0.92, 0.0, TILT[1])
-LIFT = math.radians(8)  # how far the launcher comes up to fire (its twin: src/render/raider_pose.js)
+LIFT = math.radians(14)  # how far the launcher comes up to fire (its twin: src/render/raider_pose.js)
 ROCKET = 10  # _PART of rocket k: ROCKET + k, k 1..6
 WHEEL_X, WHEEL_R = (1.27, -1.22), 0.5
 HOLES = [(y, TILT[1] + z) for z in (0.155, -0.155) for y in (-0.31, 0.0, 0.31)]
@@ -294,7 +294,8 @@ base.save_blend = save_blend
 
 def seeds():
     """Print the camouflage seeds whose shares (area-weighted on the painted faces) come nearest 45 / 33 / 22 % on all match levels, first those with
-    the base tone under both number plates (a plate is plain base paint, so it shows as a rectangle on another tone)."""
+    the base tone under both number plates (a plate is plain base paint, so it shows as a rectangle on another tone) and little of the third, darkest
+    tone on the cab and the snout, which made them one black lump in the shade."""
     half = tanks.DIGIT_ASPECT * NUMBER[2]
     under = [Vector((NUMBER[0] + u * half, s * 0.49, NUMBER[1] + v * NUMBER[2] / 2)) for s in (1, -1) for u in (-1, 0, 1) for v in (-1, 0, 1)]
     spots = []
@@ -314,17 +315,19 @@ def seeds():
     rows = []
     for seed in range(1, 641):
         paint_mask.CAMO[KIND]["seed"] = seed
-        worst, shares = 0.0, []
+        worst, shares, dark = 0.0, [], 0.0
         for level in spots:
+            nose = [(paint_mask.camo_zone(q, KIND) == 2, area) for q, area in level if q.x > 0.1]
+            dark = max(dark, sum(area for third, area in nose if third) / sum(area for _, area in nose))
             t = [0.0, 0.0, 0.0]
             for q, area in level:
                 t[paint_mask.camo_zone(q, KIND)] += area
             s = [v / sum(t) for v in t]
             shares.append(" / ".join("%2.0f" % (100 * v) for v in s))
             worst = max(worst, *(abs(v - want) for v, want in zip(s, (0.45, 0.33, 0.22))))
-        rows.append((sum(paint_mask.camo_zone(q, KIND) != 0 for q in under), worst, seed, shares))
-    for off, worst, seed, shares in sorted(rows, key=lambda q: 0.05 * q[0] + q[1])[:10]:
-        print("SEED %3d  plate corners off %2d  worst %.3f  %s" % (seed, off, worst, "   ".join(shares)))
+        rows.append((sum(paint_mask.camo_zone(q, KIND) != 0 for q in under), worst, dark, seed, shares))
+    for off, worst, dark, seed, shares in sorted(rows, key=lambda q: 0.05 * q[0] + q[1] + 0.5 * q[2])[:10]:
+        print("SEED %3d  plate corners off %2d  worst %.3f  third tone on the nose %.2f  %s" % (seed, off, worst, dark, "   ".join(shares)))
 
 
 if __name__ == "__main__":

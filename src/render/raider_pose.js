@@ -4,7 +4,7 @@
 // `unfold` 0..1 on the unit (combat.js stepLift): 0 level, 1 up and free to fire. LIFT is enough for every rocket to pass over the cab.
 // The six rockets are parts of the gun's mesh (_PART 10 + k): rocket k shows while at least k are left, so the first of a burst is number 6.
 
-export const LIFT = 8 * Math.PI / 180; // rad (raider.py LIFT)
+export const LIFT = 14 * Math.PI / 180; // rad (raider.py LIFT)
 export const TILT_BACK = 0.55; // metres the tilt axis lies behind the yaw axis (raider.py YAW_X - TILT x)
 export const TILT_Y = 1.72; // its height above the ground
 export const MOUTH = 1.47; // from the tilt axis to the front plate
