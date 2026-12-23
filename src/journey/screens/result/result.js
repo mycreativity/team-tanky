@@ -69,11 +69,21 @@ export default {
       h('div', { class: 'rs-ask' }, line, bar),
       h('div', { class: 'rs-go' }, again, on));
     ask();
+    let placed = false;
+    /** Tells the battle where the card lies, so the burning HQ moves beside it (#355): once, and not before it is in sight. In mount() the router still hides it: it has no size there (#425). */
+    function place() {
+      if (placed || !params.wait) return;
+      const { left, right } = card.getBoundingClientRect();
+      if (!(right > left)) return;
+      placed = true;
+      params.flow?.beside?.(left / globalThis.innerWidth, right / globalThis.innerWidth);
+    }
     const el = h('div', { class: `result is-${v.outcome}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rs-title', 'data-code': v.code }, picture, h('div', { class: 'j-safe' }, card));
     return {
       el,
       refresh(state) {
         if (leaving) return;
+        place();
         if (state.battle?.rematch?.battle === r.id) { // both said yes: the card goes, J07b comes (trip.js)
           leaving = true;
           params.flow?.rematched(r.id);
@@ -85,8 +95,6 @@ export default {
       mount() {
         el.classList.toggle('is-calm', calm());
         if (!params.wait) { el.classList.add('is-pictured'); return; }
-        const { left, right } = card.getBoundingClientRect();
-        params.flow?.beside?.(left / globalThis.innerWidth, right / globalThis.innerWidth);
         timer = setTimeout(() => { timer = 0; el.classList.add('is-pictured'); }, params.wait);
       },
       unmount() { clearTimeout(timer); timer = 0; },

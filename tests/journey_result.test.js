@@ -306,7 +306,9 @@ class El {
   replaceChildren(...c) { this.children = []; this.append(...c); }
   all(cls, out = []) { for (const c of this.children) { if (c.cls?.has(cls)) out.push(c); c.all?.(cls, out); } return out; }
   querySelectorAll() { return []; }
-  getBoundingClientRect() { return { left: 29, right: 447 }; }
+  contains(o) { return o === this || this.children.some((c) => c.contains?.(o)); }
+  focus() {}
+  getBoundingClientRect() { return { left: 0, right: 0 }; }
 }
 const timers = new Set();
 Object.assign(globalThis, {
@@ -434,6 +436,29 @@ test('opened and closed 20 times, the count running and J09 waiting for its pict
   assert.equal(pending.size, 0, 'every frame cancelled');
   assert.equal(timers.size, 0, 'every timer cleared');
   globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
+});
+
+test('the card tells the battle where it lies when it comes in sight, once: the router puts it in the page hidden, without a size (#425)', async (t) => {
+  const { default: result } = await import('../src/journey/screens/result/result.js');
+  const { createView } = await import('../src/journey/view.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.innerWidth = 844;
+  const s = STATES.J09a, store = createStore({ initial: s.state }), layer = new El('div'), told = [];
+  const view = createView({ root: Object.assign(new El('div'), { querySelector: () => layer, contains: () => true, ownerDocument: document, parentElement: null }), store });
+  const open = (wait) => {
+    const screen = result.create({ store, params: { id: s.over.params.id, wait, flow: { beside: (...at) => told.push(at) } }, close() {} });
+    screen.el.all('rs-card')[0].getBoundingClientRect = () => (screen.el.hidden ? { left: 0, right: 0 } : { left: 29, right: 447 });
+    const entry = { kind: 'dialog', module: result, screen };
+    view.add(entry); screen.mount(); // as router.js build()
+    assert.equal(told.length, 0, 'hidden: nothing to tell yet');
+    view.show(entry, true); // ... and arrange()
+    screen.refresh(store.get());
+    screen.unmount();
+    return told.splice(0);
+  };
+  assert.deepEqual(open(2000), [[29 / 844, 447 / 844]], 'the ruin burns beside the card');
+  assert.deepEqual(open(0), [], 'the picture is there at once: no battle in sight');
+  delete globalThis.innerWidth;
 });
 
 test('the rewards pill (#342): worked out from the parts after the battle; nothing without a catalog', async () => {
