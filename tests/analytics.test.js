@@ -93,7 +93,7 @@ function fakeStore() {
   };
 }
 const fakeStorage = () => { const m = {}; return { getItem: (k) => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; };
-const run = (id, vs, extra) => ({ id, ...(vs && { vs }), entered: vs !== null, level: 'valley_03', phase: 'running', ...extra });
+const run = (id, vs, extra) => ({ id, ...(vs && { vs }), entered: vs !== null, level: 'valley_04', phase: 'running', ...extra });
 
 test('trackBattles: start once, end once, a rematch (new id) counts again', () => {
   const st = fakeStore(), sent = [];
@@ -104,9 +104,9 @@ test('trackBattles: start once, end once, a rematch (new id) counts again', () =
   st.set({ results: [{ id: 'a', outcome: 'win', reason: 'buildings', seconds: 90 }, { id: 'b', outcome: 'draw' }] });
   st.set({ battle: run('c') });
   assert.deepEqual(sent, [
-    ['battle-start', { mode: 'ai', level: 'valley_03', difficulty: 'hard' }],
+    ['battle-start', { mode: 'ai', level: 'valley_04', difficulty: 'hard' }],
     ['battle-end', { mode: 'ai', result: 'win', duration: 90 }],
-    ['battle-start', { mode: 'online', level: 'valley_03' }],
+    ['battle-start', { mode: 'online', level: 'valley_04' }],
   ]);
 });
 
