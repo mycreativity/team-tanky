@@ -49,11 +49,10 @@
 //     stops close by, as drive.js says, unless the two swap slots as above), or it gave up an order itself less than YIELD_REST
 //     seconds ago (it is stuck too; asking again at once would keep it standing with an
 //     order for longer than the give-up time).
-//   - A tank that gives up the order to give way is rested longer each time (#430): YIELD_REST,
-//     twice that, and so on up to YIELD_REST_MAX (`restUntil`, `yieldFails`). Else stuck tanks
-//     ask each other for ever. It has moved, and starts again at YIELD_REST with no wait, once it
-//     is YIELD_MOVED metres in a straight line from where it first gave up so (`yieldSpot`):
-//     rocking or shuffling on the spot does not count.
+//   - A tank that is itself giving way does not ask one that gave up giving way (`yieldSpot`),
+//     until that one is YIELD_MOVED metres from there in a straight line: rocking on the spot does
+//     not count (#430). Else stuck tanks ask each other for ever. A tank with an order of its own
+//     may ask it again after YIELD_REST, so nothing stands in a player's way for good.
 //   - The idle tank gets a short order: forward along the mover's route, every YIELD_STEP
 //     metres from where the idle tank stands, to the first point beside the route with room
 //     (drivable, in reach sideways in a straight drivable line, at least the two radii plus
@@ -154,7 +153,6 @@ const YIELD_STEP = 2; // metres between the points tried along the mover's route
 const YIELD_SEARCH = 80; // metres of the mover's route searched for room to the side
 const YIELD_AROUND = 24; // metres around the idle tank searched when the route has no room
 const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
-const YIELD_REST_MAX = 60; // seconds; the longest rest after failing to give way again and again (#430)
 const YIELD_MOVED = 8; // metres from where it failed that count as having moved: more than a wheeled unit's shuffle
 const ARRIVE_NEAR = 1; // metres; a tank without a path this close to its slot is parked on it
 const spawnClear = () => RULES.heavy.bodyRadius + 0.4; // metres from the building's front to where the search for a spawn spot starts
@@ -520,7 +518,7 @@ export function stepField(match) {
     const halted = stepDrive(match.nav, t, speedFactor, grid, match.tracks, mayPlan, fell);
     grid.move(bi); // into its new cell, for the tanks after it
     if (halted) {
-      if (t.yielding) restLonger(match, t);
+      if (t.yielding) { t.yielding = false; if (!boxedIn(t)) t.yieldSpot = { x: t.x, z: t.z }; }
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.
@@ -536,16 +534,9 @@ export function stepField(match) {
   match.time += SIM_DT;
 }
 
-/** Whether `t` is away from where it last failed to give way (false when it never did). */
-function movedOn(t) {
-  return !!t.yieldSpot && !within(t.x - t.yieldSpot.x, t.z - t.yieldSpot.z, YIELD_MOVED);
-}
-
-/** `t` gave up its order to give way: it is left alone, longer each time it fails near the same spot (see the header). */
-function restLonger(match, t) {
-  if (!t.yieldSpot || movedOn(t)) { t.yieldSpot = { x: t.x, z: t.z }; t.yieldFails = 0; }
-  t.yielding = false;
-  t.restUntil = match.time + Math.min(YIELD_REST_MAX, YIELD_REST * 2 ** t.yieldFails++);
+/** Whether `t` failed to give way and still stands about there. */
+function boxedIn(t) {
+  return !!t.yieldSpot && within(t.x - t.yieldSpot.x, t.z - t.yieldSpot.z, YIELD_MOVED);
 }
 
 /**
@@ -559,8 +550,7 @@ function giveWay(match, mover, bodies) {
   if (idle.launch) return; // a Condor about to launch stays where it is (#375)
   if ((idle.deploy && !hasDrones(idle.kind) && !isBomber(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
-  if (movedOn(idle)) { idle.yieldSpot = null; idle.yieldFails = 0; idle.restUntil = -Infinity; }
-  if (match.time < idle.restUntil) return; // it failed to give way before and has not moved since
+  if (mover.yielding && boxedIn(idle)) return; // it could not give way before and still stands there (#430)
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
   const nav = match.nav;
   const p = yieldPoint(nav, mover, idle, bodies);

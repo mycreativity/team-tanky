@@ -176,7 +176,7 @@ const NEAR_SLACK = 1; // metres added to every radius gatherNear is asked for (r
  * Besides the documented fields the tank keeps its own odometer for track stamps
  * (`odometer`, `turnOdometer`), the seconds it has been held up by others (`held`) and the
  * id of the tank that held it (`blocker`), and when it last gave up an order (`haltedAt`,
- * match time, kept by the match, as are `yielding`, `yieldFails`, `yieldSpot` and `restUntil` for giving way, #430). Combat (src/sim/combat.js) keeps the id of an ordered
+ * match time, kept by the match, as are `yielding` and `yieldSpot` for giving way, #430). Combat (src/sim/combat.js) keeps the id of an ordered
  * target (`target`), the side of it the tank takes its firing spot on (`attackAngle`), the
  * seconds until the gun is loaded (`reload`, 0 = loaded) and where the target stood when the
  * chase was last planned (`chase`, {x, z, time} or null) and whether it sees its target
@@ -193,7 +193,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
-    yielding: false, yieldFails: 0, yieldSpot: null, restUntil: -Infinity, // giving way (#430, match.js): its order is to give way; times it failed to near yieldSpot {x, z}; not asked again before restUntil
+    yielding: false, yieldSpot: null, // giving way (#430, match.js): its order is to give way; where it last failed to, {x, z}
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
     reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to keep to it at least, the last step was refused; seconds without progress

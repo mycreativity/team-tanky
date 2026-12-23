@@ -248,7 +248,7 @@ test('two groups meeting head on at a bridge: no overlap, no endless wait (a kno
 
 /**
  * A tank that cannot give way: idle on the single-file deck, an enemy (which never yields) before it and a friend behind it that
- * is ordered on again and again. step() runs one step and returns the seconds of rest when the idle tank gave up in it.
+ * is ordered on again and again (`yielding`: as if that order were to give way itself). run(seconds) counts how often the idle one is asked.
  */
 function stuckOnDeck() {
   const m = matchWith(narrowLevel, [
@@ -256,37 +256,42 @@ function stuckOnDeck() {
     { side: 1, kind: 'heavy', x: 247.6, z: 141 },
     { side: 0, kind: 'heavy', x: 232.4, z: 141 },
   ], { combat: false });
-  const [idle, , mover] = m.tanks, asked = [], gaveUp = [];
-  const step = () => {
-    if (!mover.path) orderMove(m, 0, [mover.id], 295, 141);
-    const had = !!idle.path;
-    stepMatch(m);
-    if (!had && idle.path) asked.push(m.time);
-    if (had && !idle.path) { gaveUp.push(m.time); return idle.restUntil - m.time; }
-    return null;
+  const [idle, , mover] = m.tanks, rests = [];
+  let gaveUp = null;
+  const run = (seconds, yielding) => {
+    let asked = 0;
+    for (let i = 0; i < seconds * 30; i++) {
+      if (!mover.path) orderMove(m, 0, [mover.id], 295, 141);
+      mover.yielding = yielding;
+      const had = !!idle.path;
+      stepMatch(m);
+      if (!had && idle.path) { asked++; if (gaveUp !== null) rests.push(m.time - gaveUp); }
+      if (had && !idle.path) gaveUp = m.time;
+    }
+    return asked;
   };
-  const nextRest = () => {
-    for (let i = 0; i < 90 * 30; i++) { const rest = step(); if (rest !== null) return Math.round(rest); }
-    assert.fail('the idle tank was not asked again');
-  };
-  return { m, idle, asked, gaveUp, nextRest };
+  return { m, idle, rests, run };
 }
 
-test('a tank that fails to give way is rested longer each time, up to a minute, and is still asked again (#430)', () => {
-  const { asked, gaveUp, nextRest } = stuckOnDeck();
-  const rests = Array.from({ length: 7 }, nextRest);
-  assert.deepEqual(rests, [3, 6, 12, 24, 48, 60, 60]);
-  for (let i = 1; i < asked.length; i++) assert.ok(asked[i] - gaveUp[i - 1] >= rests[i - 1] - 0.1, `asked ${(asked[i] - gaveUp[i - 1]).toFixed(1)} s after failing, rest ${rests[i - 1]}`);
+test('a tank that failed to give way is asked again by one with an order of its own, never by one that gives way itself (#430)', () => {
+  const { idle, rests, run } = stuckOnDeck();
+  assert.ok(run(10, true) === 1, 'the first time anyone may ask');
+  run(10, true);
+  assert.ok(!idle.path && idle.yieldSpot, 'it gave up');
+  assert.equal(run(60, true), 0, 'one that gives way itself does not ask again');
+  assert.ok(run(60, false) >= 3, "a player's order does, again and again: nothing stands in its way for good");
+  assert.ok(rests.slice(1).every((r) => r >= 2.9 && r < 6), `each time after a short rest: ${rests.map((r) => r.toFixed(1))}`);
 });
 
-test('the rest starts at 3 s again once the tank has moved, not after a shuffle on the spot (#430)', () => {
-  const { m, nextRest } = stuckOnDeck();
+test('once the tank has moved, one that gives way may ask it again; a shuffle on the spot is no move (#430)', () => {
+  const { m, idle, run } = stuckOnDeck();
   const shift = (dx) => { for (const t of m.tanks) { t.x += dx; t.path = t.dest = null; t.speed = 0; t.held = 0; } };
-  assert.deepEqual([nextRest(), nextRest(), nextRest()], [3, 6, 12]);
+  run(20, true);
+  assert.ok(!idle.path && idle.yieldSpot);
   shift(-3); // a few metres: the same spot
-  assert.equal(nextRest(), 24);
-  shift(12); // 9 m past where it first failed
-  assert.equal(nextRest(), 3);
+  assert.equal(run(20, true), 0);
+  shift(12); // 9 m past where it failed
+  assert.equal(run(6, true), 1);
 });
 
 test('an idle friendly tank in the way does not stop a moving one', () => {
