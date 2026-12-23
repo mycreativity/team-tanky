@@ -100,7 +100,8 @@ test('a battle is kept once, also when it is reported twice; when it cannot be k
 test('the new schema takes over the results that are still there', async (t) => {
   const schema = await testSchema(t), n = MIGRATIONS.findIndex((m) => m.includes('CREATE TABLE plays'));
   const old = schema.open({ migrations: MIGRATIONS.slice(0, n) });
-  const id = await make(createPlayers(old), 'Marten');
+  const id = 'marten_of_before';
+  await old.query("INSERT INTO players (id, name, name_key, setup, loadout, sticker, camo, created, changed) VALUES ($1, 'Marten', 'marten', 'done', '[\"light\",null,null,null,null,null]', 'anchor', 'woodland', now(), now())", [id]); // as it was then: the store of now writes the columns of now
   for (const [battle, r, w] of [['b1', result('b1'), { before: { rp: 10 }, after: { rp: 33 } }], ['b2', { id: 'b2' }]]) await old.query("INSERT INTO results (battle, player, at, vs, foe, result, rewards) VALUES ($1, $2, now(), 'person', 'Raven', $3, $4)", [battle, id, JSON.stringify(r), w ? JSON.stringify(w) : null]);
   await old.close();
   assert.deepEqual(await schema.open().query('SELECT battle, outcome, reason, seconds, side, rp, points FROM plays ORDER BY battle'),

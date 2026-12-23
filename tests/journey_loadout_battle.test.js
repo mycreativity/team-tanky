@@ -52,24 +52,24 @@ async function setup(t) {
 test('a journey battle: the player\'s saved loadout and a computer loadout fit for its rank go into the match, fixed at the start; the full carries the seat\'s own', async (t) => {
   const env = await setup(t);
   const a = await env.join('Marten');
-  assert.equal((await env.ask(a, 'loadout.set', { loadout: ['lynx', null, 'buggy', null, null, null] })).ok, true);
+  assert.equal((await env.ask(a, 'loadout.set', { loadout: ['light', null, 'buggy', null, null, null] })).ok, true);
   const id = await env.solo(a);
   const b = env.m.battles.find((x) => x.id === id), seat = b.seats.find((s) => s.player === a.id), bot = b.seats.find((s) => s.player === null);
   const match = b.lobby.match;
   assert.deepEqual(env.made.at(-1).loadouts, match.loadouts, 'the room made its match with the loadouts');
-  assert.deepEqual(match.loadouts[seat.side], ['lynx', 'buggy']);
+  assert.deepEqual(match.loadouts[seat.side], ['light', 'buggy']);
   const mine = last(a, 'full');
-  assert.deepEqual(mine.loadout, ['lynx', 'buggy'], 'the full state names the own loadout');
-  for (const f of a.got.filter((m) => m.type === 'full')) assert.deepEqual(f.loadout, ['lynx', 'buggy'], 'every full: its own, never the other side\'s');
+  assert.deepEqual(mine.loadout, ['light', 'buggy'], 'the full state names the own loadout');
+  for (const f of a.got.filter((m) => m.type === 'full')) assert.deepEqual(f.loadout, ['light', 'buggy'], 'every full: its own, never the other side\'s');
   // The computer's: botLoadout for its person's rank, from what that rank has.
   const theirs = match.loadouts[bot.side], rank = bot.person.rank, has = botUnits(catalogOf(), rank);
   assert.ok(theirs.length >= 1 && theirs.length <= LOADOUT_MAX, JSON.stringify(theirs));
   for (const k of theirs) assert.ok(has.includes(k), `${k} is a unit of rank ${rank}`);
   assert.ok(theirs.filter((k) => KINDS[k].level === 'heavy').length <= Math.max(1, botHeavyMax(rank)));
   // Fixed: a change in the hangar during the battle does not reach it.
-  await env.ask(a, 'loadout.set', { loadout: ['light', null, null, null, null, null] });
+  await env.ask(a, 'loadout.set', { loadout: ['mortar', null, null, null, null, null] });
   await env.pass(1);
-  assert.deepEqual(b.lobby.match.loadouts[seat.side], ['lynx', 'buggy']);
+  assert.deepEqual(b.lobby.match.loadouts[seat.side], ['light', 'buggy']);
 });
 
 test('a saved loadout that normalises to nothing (a kind the game no longer has) never goes into battle empty: the player\'s own units instead', async (t) => {
@@ -89,13 +89,13 @@ test('a saved loadout that normalises to nothing (a kind the game no longer has)
 test('a hand-made buy outside the loadout is refused \'loadout\' over the wire: nothing paid, nothing queued; one inside is not', async (t) => {
   const env = await setup(t);
   const a = await env.join('Marten');
-  await env.ask(a, 'loadout.set', { loadout: ['lynx', null, null, null, null, null] });
+  await env.ask(a, 'loadout.set', { loadout: ['light', null, null, null, null, null] });
   const id = await env.solo(a);
   const b = env.m.battles.find((x) => x.id === id), side = b.seats.find((s) => s.player === a.id).side, match = b.lobby.match;
   match.money[side] = 5e6;
   const queued = () => JSON.stringify(encodeFull(match, side).build);
   const before = queued();
-  const kind = Object.keys(KINDS).find((k) => KINDS[k].level && k !== 'lynx');
+  const kind = Object.keys(KINDS).find((k) => KINDS[k].level && k !== 'light');
   a.got.length = 0;
   await env.say(a, { type: 'buy', kind });
   await env.pass(0.5);
@@ -105,7 +105,7 @@ test('a hand-made buy outside the loadout is refused \'loadout\' over the wire: 
   assert.equal(queued(), before, 'nothing queued');
   a.got.length = 0;
   await env.say(a, { type: 'buy', kind: 'salvage' });
-  await env.say(a, { type: 'buy', kind: 'lynx' });
+  await env.say(a, { type: 'buy', kind: 'light' });
   await env.pass(0.5);
   for (const r of a.got.filter((m) => m.type === 'refused')) assert.notEqual(r.reason, 'loadout', JSON.stringify(r));
 });

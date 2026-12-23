@@ -114,7 +114,7 @@ test('Fight the AI (#283): no J06 and no horn, search.start asks for the compute
   assert.ok(w.log.includes('J06'));
   w.link.say('found', found('b2'));
   assert.equal(w.trip.battle.vs, undefined, 'a battle found by Into battle says nothing of who it is (#269)');
-  assert.equal(versusView({ battle: w.trip.battle, player: ROOKIE }).foe.rank, 'Marine'); // rank 4
+  assert.equal(versusView({ battle: w.trip.battle, player: ROOKIE }).foe.rank, 'Sergeant'); // rank 4
 });
 
 test('Fight the AI while every place is taken (BATTLE_CAP): after QUEUE_MS J06 shows, with Cancel; a found then goes to J07 without the horn', async () => {

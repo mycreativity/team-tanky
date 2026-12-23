@@ -23,10 +23,11 @@ test('a new player: the start units in the loadout, six stickers, one camo, noth
   assert.equal(await s.idOf(TOKEN), p.id);
   assert.equal(await s.idOf(OTHER), null);
   assert.deepEqual(p, {
-    rev: 1, id: p.id, name: 'Marten', setup: 'look', rp: 0, rank: 1, parts: 0, units: ['buggy', 'mortar', 'lynx', 'light', 'laser'],
-    loadout: ['buggy', 'mortar', 'lynx', 'light', 'laser', null], sticker: 'anchor', camo: 'woodland', stickerColour: null, settings: {},
+    rev: 1, id: p.id, name: 'Marten', setup: 'look', rp: 0, rank: 1, parts: 0, units: ['buggy', 'light', 'mortar'],
+    loadout: ['buggy', 'light', 'mortar', null, null, null], sticker: 'anchor', camo: 'woodland', stickerColour: null, settings: {},
     stickers: ['anchor', 'mountain', 'bolt', 'star', 'crosshair', 'shield'], camos: ['woodland'],
     stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null,
+    stops: ['rookie'], loopAt: 0, early: null, roadNews: null,
   });
   assert.deepEqual(await s.create({ token: TOKEN, name: 'Other', setup: 'look' }), { error: 'exists' });
   assert.deepEqual(await s.create({ token: OTHER, name: 'mARTEN', setup: 'look' }), { error: 'taken' });
@@ -39,12 +40,12 @@ test('a restart keeps every field', async (t) => {
   const { player } = await a.change(id, (p) => {
     Object.assign(p, { name: 'Raven_9', setup: 'done', rp: 2215, parts: 1240, sticker: 'bolt', stickerColour: '#f5c400', settings: { music: 0.4 }, account: 'google' });
     p.units.push('heavy');
-    p.loadout = ['heavy', null, 'light', null, 'lynx', null];
+    p.loadout = ['heavy', null, 'light', null, 'mortar', null];
     p.stats = { battles: 61, won: 33, destroyed: 410, parts: 4100 };
     p.lastParts = [1, 2, 3, 4, 5, 6, 7];
   });
   for (const [k, v] of Object.entries(player)) assert.notDeepEqual(v, undefined, k);
-  assert.deepEqual([player.rank, player.rev, player.lastParts], [5, 2, [3, 4, 5, 6, 7]]);
+  assert.deepEqual([player.rank, player.rev, player.lastParts], [7, 2, [3, 4, 5, 6, 7]]);
   await a.db.close();
   const b = env.start();
   assert.deepEqual(await b.read(await b.idOf(TOKEN)), player);
@@ -82,7 +83,7 @@ test('a change that returns an error, throws, or breaks a rule changes nothing',
     (p) => { p.loadout[4] = 'heavy'; }, (p) => { p.loadout.push('light'); },
   ]) await assert.rejects(() => s.change(was.id, bad), Error, String(bad));
   assert.deepEqual(await s.read(was.id), was);
-  assert.deepEqual(await s.change(was.id), { player: was, changed: false, was }, 'no change: the same rev');
+  assert.deepEqual(await s.change(was.id), { player: was, changed: false, was, got: { stops: [], loops: 0, parts: 0 } }, 'no change: the same rev');
   assert.deepEqual(await s.change('nobody'), { error: 'no-player' });
   await s.change(was.id, (p) => { p.rp = 50; p.units.push('heavy'); });
   await assert.rejects(() => s.change(was.id, (p) => { p.units = p.units.filter((k) => k !== 'heavy'); }), /never loses/);
@@ -93,16 +94,16 @@ test('ranks and deeds open units and looks once and for good, also when the ladd
   let ranks = PROGRESS;
   const s = (await place(t)).start({ catalog: () => catalogOf(ranks) });
   const { id } = await make(s);
-  let { player: p } = await s.change(id, (q) => { q.rp = 120; });
-  assert.deepEqual([p.rank, p.camos, p.news], [2, ['woodland', 'desert'], { loadout: false, look: true }]);
+  let { player: p } = await s.change(id, (q) => { q.rp = 50; });
+  assert.deepEqual([p.rank, p.camos, p.news], [2, ['woodland', 'desert'], { loadout: true, look: true }], 'Gunner: the Lynx and Desert');
   ({ player: p } = await s.change(id, (q) => { q.rp = 2000; q.news.look = false; }));
-  assert.ok(p.units.includes('artillery') && p.stickers.includes('wolf') && p.camos.includes('swamp'));
+  assert.ok(p.units.includes('breaker') && p.stickers.includes('wolf') && p.camos.includes('swamp'));
   assert.deepEqual(p.news, { loadout: true, look: true });
-  assert.ok(!p.loadout.includes('artillery'), 'a new unit is not placed by itself');
-  ranks = { ...PROGRESS, ranks: PROGRESS.ranks.map((r) => ({ ...r, points: r.points * 10 })) };
+  assert.ok(!p.loadout.includes('breaker'), 'a new unit is not placed by itself');
+  ranks = { ...PROGRESS, stops: PROGRESS.stops.map((r) => ({ ...r, points: r.points * 10 })) };
   ({ player: p } = await s.change(id));
-  assert.equal(p.rank, 2);
-  assert.ok(p.units.includes('artillery') && p.stickers.includes('wolf'));
+  assert.equal(p.rank, 3);
+  assert.ok(p.units.includes('breaker') && p.stickers.includes('wolf'));
 });
 
 test('the token is stored only as a hash', async (t) => {

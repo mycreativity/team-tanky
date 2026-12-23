@@ -490,7 +490,7 @@ test('the rewards of #270 are in the same step as the result, once, and the play
   const a = await env.join('Marten'), b = await env.join('Raven');
   await env.win(await env.fight(a, b), last(a, 'found').side);
   assert.deepEqual(seen.sort(), [['Marten', 'win', 'person'], ['Raven', 'loss', 'person']]);
-  assert.deepEqual([last(a, 'result').rewards, last(a, 'player').player.parts], [{ parts: 7 }, 7]);
+  assert.deepEqual([last(a, 'result').rewards, last(a, 'player').player.parts], [{ parts: 7, ranks: [] }, 7]);
   await env.win(await env.solo(a), 0);
   await env.win(await env.solo(a, 'any'), 0);
   assert.deepEqual(seen.slice(2).map((s) => s[2]), ['computer', 'stand-in']);
