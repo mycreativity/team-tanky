@@ -1239,10 +1239,8 @@ async function main() {
     };
   }
   // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled and checked now behind the loading
-  // screen (nothing is seen of it): the hidden effects, the terrain's placement variants, and the lit programs with
-  // the movers' shadow on as in a match (the online page has no tanks before its match, so it is off until the first).
+  // screen (nothing is seen of it): the hidden effects, the terrain's placement variants, what rises, comes and falls later.
   rig.update();
-  const mover = stage.mover;
   let prewarm = null; // the last one: {ms, programs}
   let stickers = null; // the atlas of the players' stickers (below)
   const prepare = () => {
@@ -1252,11 +1250,11 @@ async function main() {
         const t0 = performance.now(), battle = play?.prewarm();
         prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
           target: effects ? effects.sceneTarget : null,
+          passes: effects?.passes,
           variants: terrain.prewarmVariants,
           roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
           textures: [...bases.prewarmTextures(), ...(battle?.textures ?? []), ...(play?.combat?.prewarmTextures ?? []), stickers].filter(Boolean),
           once: [...(battle?.once ?? []), ...bases.prewarmOnce()], // shells, explosions, smoke, wreckage, drones, every building as it rises, the HQ and its ruin
-          lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
         });
         prewarm.ms = performance.now() - t0; // the whole of it, the stand-ins and pieces too (the speed record's start.prepare)
       } catch (err) {

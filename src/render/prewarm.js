@@ -8,62 +8,80 @@
 //   objects, under the target the frame draws into (effects.js sceneTarget) and the scene's lights;
 // - the terrain's variants (terrain_view.js prewarmVariants: the far program): each switched on, the terrain compiled, and
 //   off again. three.js keeps every program a material has used (per material, by key), so switching later finds it compiled;
-// - the movers' shadow map (stage.js): while no tank is in the scene (the online start screen) its light casts no
-//   shadow, and the first tank turns it on, which changes every lit program's key. Both states are compiled;
 // - what is made later (a page that starts without tanks: the sandbox, the online start screen): stand-ins of every
 //   tank kind, both sides and the outline (tank_view.js prewarmRoot), a felled pine (props_view.js) and the ruin of an
 //   HQ (base_view.js), kept out of the scene;
-// - the shadow pass's own depth programs for casters without a depth material of their own (three's shared depth
-//   material, one program per side setting): compiled from materials of the same settings, kept alive here so the
-//   programs are not released, under a plain render target as the shadow map is.
+// - the shadow pass's own depth programs, under a plain render target as the shadow map is: of casters with a depth
+//   material of their own (the trees), and of all others (three's shared depth material, one program per side setting)
+//   from materials of the same settings, kept alive here so the programs are not released;
+// - materials with a clipping plane (a building that rises) and their shadows: compile() takes the number of planes of
+//   the last drawing, so an empty scene is drawn with as many first (setPlanes);
+// - the passes over the finished picture (effects.js).
 // compile() only asks for the programs: the driver links them in the background (KHR_parallel_shader_compile), and
 // three.js checks each at its first use, which holds that frame until the driver has answered (10 to 15 ms on a
-// laptop, #359). So when all are asked for, each is checked here, also those that no frame has used yet.
+// laptop, #359). So when all are asked for, each is checked here, also those that no frame has used yet. A program that
+// is not asked for here is made at its first drawing, one after another: 150 to 300 ms each in WebKit the first time a
+// phone sees it, where the rest takes some 20 ms each side by side (#415).
+// The scene's lights are those of a battle: the number of shadows is part of every lit program (stage.js mover).
 // Even then something is left for the first drawing of an object: its buffers go up, and the driver makes the pipeline
 // of its program. What a shot, an explosion or the end of an HQ shows (`once`) is therefore drawn one time, by a camera
 // that has all of it behind its back: no pixel changes, so nothing flashes. The shadow maps are drawn in that pass too,
-// with only those objects in them: they are made then (4096 x 4096), and the pass's programs for materials with a
-// clipping plane (a building that rises) come only that way. The caller has the sun's cached map drawn again (#415).
-// compile() knows no clipping planes, so an object whose material has one belongs in `once`, not in `roots`.
+// with only those objects in them: they are made then (4096 x 4096). The caller has the sun's cached map drawn again (#415).
 // A lost WebGL context takes all of this from the graphics card, so main.js does it once more when the context is back, also in the middle of a battle (#359).
 
 import * as THREE from 'three';
 
 const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }; // as WebGLShadowMap
 const keep = []; // depth materials whose programs the shadow pass shares; never disposed
-const clipped = new Map(); // key -> the material of clipProxies, never disposed either
+const EMPTY = new THREE.Scene();
+
+/** From here on compile() makes programs for `n` clipping planes: three.js keeps the number of the last drawing. Every drawing starts again from its own. */
+function setPlanes(renderer, camera, n) {
+  const was = renderer.clippingPlanes;
+  renderer.clippingPlanes = Array.from({ length: n }, () => new THREE.Plane());
+  try { renderer.render(EMPTY, camera); } finally { renderer.clippingPlanes = was; }
+}
+
+const planesOf = (o) => Math.max(0, ...[o.material].flat().map((m) => m.clippingPlanes?.length ?? 0));
+
+/** For compile() and depthProxies: these objects, wherever they stand, and nothing else. */
+const only = (list) => Object.assign(new THREE.Group(), { traverse: (f) => list.forEach(f), traverseVisible() {} });
 
 /**
  * Makes the programs ready (header). `target`: the render target the scene is drawn into (null: the canvas);
  * `variants`: [{root, on(), off()}], each compiled with `on` applied; `roots`: objects outside the scene (stand-ins
- * for what is made later, tank_view.js prewarmRoot) compiled with the scene's lights; `lightStates`: [{apply(), restore()}],
- * further light states the whole scene is compiled under, the last one that of a battle; `textures`: those that go to the
- * graphics card now instead of at first use; `once`: objects in the scene or outside it that are drawn one time, hidden
- * parts too, shadows included. Returns {ms, programs} (the time it took and the renderer's program count after).
+ * for what is made later, tank_view.js prewarmRoot) compiled with the scene's lights; `passes`: [{root, camera, target}],
+ * the drawings over the finished picture; `textures`: those that go to the graphics card now instead of at first use;
+ * `once`: objects in the scene or outside it that are drawn one time, hidden parts too, shadows included.
+ * Returns {ms, programs} (the time it took and the renderer's program count after).
  */
-export function prewarmPrograms(renderer, scene, camera, { target = null, variants = [], roots = [], lightStates = [], textures = [], once = [] } = {}) {
+export function prewarmPrograms(renderer, scene, camera, { target = null, variants = [], roots = [], passes = [], textures = [], once = [] } = {}) {
   const t0 = performance.now();
   const previous = renderer.getRenderTarget();
   const depthTarget = new THREE.WebGLRenderTarget(1, 1);
-  const depthRoot = depthProxies([scene, ...once], roots);
+  const byPlanes = new Map([[0, []]]); // the meshes of `once` by their number of clipping planes
+  for (const root of once) root.traverse((o) => { if (o.material) { const n = planesOf(o); byPlanes.set(n, [...(byPlanes.get(n) ?? []), o]); } });
+  const ask = (at, root, eye = camera, lights = scene) => { renderer.setRenderTarget(at); renderer.compile(root, eye, lights); };
+  const askShadow = (casting, standIns = []) => {
+    const root = renderer.shadowMap.enabled ? depthProxies(casting, standIns) : null;
+    if (root) ask(depthTarget, root);
+  };
   try {
-    for (const state of [null, ...lightStates]) {
-      state?.apply();
-      try {
-        renderer.setRenderTarget(target);
-        renderer.compile(scene, camera);
-        for (const r of roots) renderer.compile(r, camera, scene);
+    for (const [n, list] of byPlanes) {
+      renderer.setRenderTarget(depthTarget);
+      setPlanes(renderer, camera, n);
+      if (n === 0) {
+        for (const p of passes) ask(p.target, p.root, p.camera, null);
+        ask(target, scene);
+        for (const r of roots) ask(target, r);
         for (const v of variants) {
           v.on();
-          try { renderer.compile(v.root, camera, scene); } finally { v.off(); }
+          try { ask(target, v.root); } finally { v.off(); }
         }
-        if (depthRoot && renderer.shadowMap.enabled) {
-          renderer.setRenderTarget(depthTarget);
-          renderer.compile(depthRoot, camera, scene);
-        }
-      } finally {
-        state?.restore(); // also when a compile throws: the light state and the defines are as they were
+        askShadow([scene, ...once], roots);
       }
+      if (list.length) ask(target, only(list));
+      if (n > 0) askShadow([only(list.filter((o) => [o.material].flat().some((m) => m.clipShadows)))]);
     }
   } finally {
     renderer.setRenderTarget(previous);
@@ -71,54 +89,8 @@ export function prewarmPrograms(renderer, scene, camera, { target = null, varian
   }
   for (const t of textures) renderer.initTexture(t);
   for (const p of renderer.info.programs ?? []) p.getUniforms(); // three.js: checks the program if nothing has yet
-  if (once.length) {
-    const states = [null, ...lightStates];
-    states.forEach((state, i) => {
-      const cut = renderer.shadowMap.enabled ? clipProxies(once, i) : null, last = i === states.length - 1;
-      if (!cut && !last) return;
-      state?.apply();
-      try {
-        // The shadow pass reads the light counts of the drawing before it, so those are set to this state first.
-        renderer.setRenderTarget(target);
-        renderer.compile(new THREE.Group(), camera, scene); // nothing to compile, the scene's lights are set up
-        renderer.setRenderTarget(previous);
-        if (cut) drawOnce(renderer, scene, camera, target, [cut]); // a light state at a time: a material keeps its first program
-        if (last) drawOnce(renderer, scene, camera, target, once);
-      } finally {
-        renderer.setRenderTarget(previous);
-        state?.restore();
-      }
-    });
-  }
+  if (once.length) drawOnce(renderer, scene, camera, target, once);
   return { ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
-}
-
-/**
- * three.js keeps one depth material per material with a clipping plane, and picks its program at the first mesh that
- * material casts with: a later mesh with other attributes may make another one, whenever it happens to be drawn first
- * (the HQ, #415). So each kind of caster in `roots` gets a material of its own here, with it as the only mesh, and one per
- * light state (`state`). null: none.
- */
-function clipProxies(roots, state) {
-  const found = new Map();
-  for (const root of roots) root.traverse((o) => {
-    const m = o.material;
-    if (!o.isMesh || !o.castShadow || !m?.clipShadows || !m.clippingPlanes?.length) return;
-    const g = o.geometry.attributes;
-    const key = `${state}${m.side}${g.uv ? 'u' : ''}${g.uv1 ? 'v' : ''}${g.color ? 'c' : ''}`;
-    if (!found.has(key)) found.set(key, o);
-  });
-  if (!found.size) return null;
-  const group = new THREE.Group();
-  for (const [key, o] of found) {
-    if (!clipped.has(key)) clipped.set(key, new THREE.MeshBasicMaterial({ side: o.material.side, clipShadows: true, colorWrite: false, depthWrite: false }));
-    const material = clipped.get(key);
-    material.clippingPlanes = o.material.clippingPlanes;
-    const proxy = new THREE.Mesh(o.geometry, material);
-    proxy.castShadow = true;
-    group.add(proxy);
-  }
-  return group;
 }
 
 const ALONE = 31; // the layer on which nothing stands but what drawOnce draws
@@ -160,21 +132,22 @@ function drawOnce(renderer, scene, camera, target, roots) {
   }
 }
 
-/** A group of stand-ins for the shadow pass: per (mesh type, instance colours, depth side, attributes) of the casters without a customDepthMaterial. */
+/** A group of stand-ins for the shadow pass: per (its own depth material, mesh type, instance colours, depth side, attributes) of the casters. */
 function depthProxies(casting, standIns) {
   const seen = new Map();
   [...casting, ...standIns].forEach((root, i) => root.traverse((o) => { // every mesh of `standIns` as a caster: tanks cast once they move
-    if (!o.isMesh || (!o.castShadow && i < casting.length) || o.customDepthMaterial || Array.isArray(o.material) || !o.material) return;
+    if (!o.isMesh || (!o.castShadow && i < casting.length) || Array.isArray(o.material) || !o.material) return;
     const side = o.material.shadowSide ?? SHADOW_SIDE[o.material.side];
     const g = o.geometry.attributes;
-    const key = `${o.isInstancedMesh ? 'i' : 'm'}${o.instanceColor ? 't' : ''}${side}${g.uv ? 'u' : ''}${g.uv1 ? 'v' : ''}${g.color ? 'c' : ''}`;
+    const key = `${o.customDepthMaterial?.uuid ?? ''}${o.isInstancedMesh ? 'i' : 'm'}${o.instanceColor ? 't' : ''}${side}${g.uv ? 'u' : ''}${g.uv1 ? 'v' : ''}${g.color ? 'c' : ''}`;
     if (!seen.has(key)) seen.set(key, { o, side });
   }));
   if (!seen.size) return null;
   const root = new THREE.Group();
   for (const { o, side } of seen.values()) {
-    let mat = keep.find((m) => m.side === side);
+    let mat = o.customDepthMaterial ?? keep.find((m) => m.side === side);
     if (!mat) { mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side }); keep.push(mat); }
+    mat.side = side; // one of its own too: the shadow pass sets it before it draws
     const proxy = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, mat, 1) : new THREE.Mesh(o.geometry, mat);
     if (o.instanceColor) proxy.instanceColor = o.instanceColor; // instance colours are another program
     root.add(proxy);

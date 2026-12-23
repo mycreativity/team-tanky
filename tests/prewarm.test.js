@@ -14,16 +14,17 @@ const { createTankView, tankModelNames, tankMaskNames, KINDS } = await import('.
 const { createWreckageView } = await import('../src/render/wreckage_view.js');
 const { STRUCTURES } = await import('../src/sim/structures.js');
 
-/** A renderer that writes down what it is asked: `log` [what, ...], `programs` one for each root it compiled. It draws what three.js would draw. */
+/** A renderer that writes down what it is asked: `log` [what, ...], `programs` one for each root it compiled. It draws what three.js would draw,
+ *  and as three.js it compiles for the clipping planes of whatever it drew last. */
 function fakeRenderer({ fails = false } = {}) {
   const log = [], programs = [];
-  let target = 'the page';
+  let target = 'the page', planes = 0;
   const some = (o) => (o.isInstancedMesh ? o.count : o.geometry.isInstancedBufferGeometry ? o.geometry.instanceCount : 1) > 0; // three.js sends no draw for none
   return {
-    log, info: { programs }, shadowMap: { enabled: true, autoUpdate: true, needsUpdate: true }, autoClear: true,
+    log, info: { programs }, shadowMap: { enabled: true, autoUpdate: true, needsUpdate: true }, autoClear: true, clippingPlanes: [],
     getRenderTarget: () => target,
     setRenderTarget(t) { target = t; },
-    compile(root) { log.push(['compile', root]); const p = { getUniforms() { log.push(['check', p]); } }; programs.push(p); },
+    compile(root, camera, lights) { log.push(['compile', root, { target, planes, camera, lights }]); const p = { getUniforms() { log.push(['check', p]); } }; programs.push(p); },
     initTexture(t) { log.push(['texture', t]); },
     render(scene, camera) {
       camera.updateMatrixWorld(); scene.updateMatrixWorld();
@@ -39,11 +40,15 @@ function fakeRenderer({ fails = false } = {}) {
         for (const c of o.children) walk(c);
       };
       walk(scene);
+      planes = this.clippingPlanes.length + (drawn.at(-1)?.material.clippingPlanes?.length ?? 0);
+      if (!scene.children.length) return; // an empty scene: only the planes
       log.push(['draw', drawn, { target, lights, camera, clears: this.autoClear, shadows: this.shadowMap.autoUpdate || this.shadowMap.needsUpdate }]);
       if (fails) throw new Error('lost');
     },
   };
 }
+/** What was asked for: [{list: the meshes, target, planes, camera, lights}] in order. */
+const askedOf = (renderer) => renderer.log.filter(([w]) => w === 'compile').map(([, root, how]) => { const list = []; root.traverse((o) => { if (o.material) list.push(o); }); return { root, list, ...how }; });
 const box = (name) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshLambertMaterial()); m.name = name; return m; };
 
 /** A scene with the ground in sight, a hidden effect, and a ruin (near and far model) that stands outside it. */
@@ -63,28 +68,30 @@ function battle() {
 }
 
 test('every program is checked behind the loading screen, once all are compiled: three.js does that at the first use otherwise, and holds the frame for it', () => {
-  const { scene, camera, ruin } = battle(), renderer = fakeRenderer(), states = [], tanks = { apply: () => states.push('on'), restore: () => states.push('off') };
-  const done = prewarmPrograms(renderer, scene, camera, { roots: [ruin], lightStates: [tanks], textures: ['mask'] });
-  const what = renderer.log.map(([w]) => w), checked = renderer.log.filter(([w]) => w === 'check').map(([, p]) => p);
-  assert.ok(renderer.info.programs.length >= 4 && done.programs === renderer.info.programs.length, 'the scene and the ruin, in either light');
+  const { scene, camera, ruin } = battle(), renderer = fakeRenderer(), pass = { root: box('contact shadows'), camera: new THREE.OrthographicCamera(), target: 'half size' };
+  const done = prewarmPrograms(renderer, scene, camera, { target: 'the scene target', roots: [ruin], passes: [pass], textures: ['mask'] });
+  const what = renderer.log.map(([w]) => w), checked = renderer.log.filter(([w]) => w === 'check').map(([, p]) => p), asked = askedOf(renderer), of = (root) => asked.find((a) => a.root === root);
+  assert.equal(done.programs, renderer.info.programs.length);
+  for (const root of [scene, ruin]) assert.deepEqual([of(root).target, of(root).lights, of(root).camera], ['the scene target', scene, camera], 'in the lights of the battle');
+  assert.deepEqual([of(pass.root).target, of(pass.root).lights, of(pass.root).camera], ['half size', null, pass.camera], 'a pass over the picture as it is drawn: without them (#415)');
   assert.deepEqual(new Set(checked), new Set(renderer.info.programs), 'all of them, also those no frame has used yet');
   assert.ok(what.indexOf('check') > what.lastIndexOf('compile'), 'after the last is compiled: the driver works on all of them meanwhile');
-  assert.deepEqual([states, what.filter((w) => w === 'texture').length, renderer.getRenderTarget()], [['on', 'off'], 1, 'the page']);
+  assert.deepEqual([what.filter((w) => w === 'texture').length, renderer.getRenderTarget()], [1, 'the page']);
 });
 
-test('what a battle shows later is drawn once behind the loading screen, hidden and outside the scene too: by itself, out of sight, in the light of a battle', () => {
+test('what a battle shows later is asked for with the rest, and drawn once behind the loading screen, hidden and outside the scene too: by itself, out of sight', () => {
   const b = battle(), { scene, camera, sun, effects, ruin } = b, renderer = fakeRenderer(), target = { name: 'the scene target' };
-  let light = 'before';
-  const state = { apply() { light = 'battle'; }, restore() { light = 'before'; } };
-  const draw = renderer.render; let drawnIn = '', sunDrawn = false;
-  renderer.render = function (...a) { drawnIn = light; sunDrawn = sun.shadow.needsUpdate; draw.apply(this, a); };
+  const draw = renderer.render; let sunDrawn = false;
+  renderer.render = function (...a) { sunDrawn = sun.shadow.needsUpdate; draw.apply(this, a); };
   sun.shadow.needsUpdate = false;
-  prewarmPrograms(renderer, scene, camera, { target, lightStates: [state], once: [effects, ruin] });
+  prewarmPrograms(renderer, scene, camera, { target, once: [effects, ruin] });
+  const names = askedOf(renderer).filter((a) => a.target === target && a.lights === scene).flatMap((a) => a.list.map((o) => o.name));
+  for (const name of ['far', 'fire', 'near', 'smoke']) assert.ok(names.includes(name), `${name}: not at its first drawing, one after another (#415)`);
   const draws = renderer.log.filter(([w]) => w === 'draw');
   assert.equal(draws.length, 1);
   const [, drawn, how] = draws[0];
   assert.deepEqual(drawn.map((o) => o.name).sort(), ['far', 'fire', 'near', 'smoke'], 'either model of the ruin, whatever the distance; not the ground');
-  assert.deepEqual([how.target, how.lights, how.clears, drawnIn], [target, [sun], false, 'battle'], 'the lights are in it, or another program would be made');
+  assert.deepEqual([how.target, how.lights, how.clears], [target, [sun], false], 'the lights are in it, or another program would be made');
   assert.deepEqual([how.shadows, sunDrawn, sun.shadow.needsUpdate], [true, true, false], 'the shadow maps are drawn with them, the cached one too (#415): the pass has its own programs');
   const at = new THREE.Vector3(), ahead = how.camera.getWorldDirection(new THREE.Vector3());
   for (const o of drawn) assert.ok(o.getWorldPosition(at).sub(how.camera.position).dot(ahead) < -100, `${o.name} is behind the camera: no pixel of the picture changes`);
@@ -134,19 +141,34 @@ test('a caster with instance colours has a stand-in with them in the shadow pass
   assert.deepEqual(proxies.map((o) => !!o.instanceColor).sort(), [false, true]);
 });
 
-test('each kind of caster that is cut by a plane casts once with a material of its own: three.js picks the pass\'s program at the first mesh of a material (#415)', () => {
+test('a caster with a depth material of its own (a tree) is asked for with that one, on the side the shadow pass draws (#415)', () => {
+  const { scene, camera } = battle(), renderer = fakeRenderer(), tree = box('tree');
+  tree.castShadow = true;
+  tree.customDepthMaterial = new THREE.MeshDepthMaterial();
+  scene.add(tree);
+  prewarmPrograms(renderer, scene, camera, { target: 'the scene target' });
+  const casters = askedOf(renderer).filter((a) => a.target !== 'the scene target').flatMap((a) => a.list);
+  assert.deepEqual(casters.map((o) => [o.geometry, o.material, o.material.side]), [[tree.geometry, tree.customDepthMaterial, THREE.BackSide]]);
+});
+
+test('a building that rises is asked for as it is cut by its plane, each kind of shadow too; nothing else is (#415)', () => {
   const { scene, camera, ruin } = battle(), renderer = fakeRenderer(), material = new THREE.MeshLambertMaterial({ clippingPlanes: [new THREE.Plane()], clipShadows: true });
   const plain = new THREE.BoxGeometry(), mapped = new THREE.BoxGeometry();
   mapped.setAttribute('uv1', mapped.getAttribute('uv').clone());
-  for (const g of [plain, mapped]) { const m = new THREE.Mesh(g, material); m.castShadow = true; ruin.add(m); }
-  prewarmPrograms(renderer, scene, camera, { once: [ruin] });
-  const own = renderer.log.filter(([w]) => w === 'draw').flatMap(([, drawn]) => drawn).filter((o) => o.material !== material && o.material.clippingPlanes?.length);
-  assert.deepEqual(own.map((o) => o.geometry), [plain, mapped]);
-  assert.equal(new Set(own.map((o) => o.material)).size, 2);
-  const lit = fakeRenderer(), states = [];
-  prewarmPrograms(lit, scene, camera, { once: [ruin], lightStates: [{ apply: () => states.push('on'), restore: () => states.push('off') }] });
-  const again = lit.log.filter(([w]) => w === 'draw').flatMap(([, drawn]) => drawn).filter((o) => o.material !== material && o.material.clippingPlanes?.length);
-  assert.equal(new Set(again.map((o) => o.material)).size, 4, 'and one more per light state: without the movers\' shadow the pass has another program');
+  const cut = [plain, plain, mapped].map((g) => { const m = new THREE.Mesh(g, material); m.castShadow = true; ruin.add(m); return m; });
+  const last = new THREE.Scene().add(new THREE.Mesh(plain, material));
+  renderer.render(last, new THREE.PerspectiveCamera()); // the context was lost in a battle: the last frame ended with a building that rose
+  const asked = (prewarmPrograms(renderer, scene, camera, { target: 'the scene target', once: [ruin] }), askedOf(renderer)), under = (n, lit) => asked.filter((a) => a.planes === n && (a.target === 'the scene target') === lit);
+  assert.deepEqual(under(1, true).flatMap((a) => a.list), cut);
+  assert.deepEqual(under(1, false).flatMap((a) => a.list.map((o) => [o.geometry, o.material.type, o.material.side])), [plain, mapped].map((g) => [g, 'MeshDepthMaterial', THREE.BackSide]), 'one for each kind');
+  assert.ok(under(0, true).some((a) => a.root === scene));
+  assert.ok(!under(0, true).some((a) => a.list.some((o) => cut.includes(o))), 'whole things without a plane');
+  assert.deepEqual([asked.every((a) => a.planes < 2), renderer.clippingPlanes], [true, []]);
+});
+
+test('every lit program is made once: the lights are the same from the first frame, also before anything moves (#415)', () => {
+  const stage = readFileSync(new URL('../src/render/stage.js', import.meta.url), 'utf8');
+  assert.deepEqual(stage.match(/mover\.castShadow = [^;]*;/g), ["mover.castShadow = shadows !== 'off';"], 'the number of shadows is part of the program');
 });
 
 test('the page draws once what a battle shows later: every building as it rises, the HQ and its ruin, the pieces of every kind, the drones (#415)', () => {
