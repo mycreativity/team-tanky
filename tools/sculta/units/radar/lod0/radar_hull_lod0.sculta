@@ -14,7 +14,9 @@ _row_in = loft([(-0.16, lugs(0)), (-0.025, lugs(0.17))]) | mat("p1_tyre", color=
 _row_out = loft([(0.005, lugs(0.4318)), (0.135, lugs(0.2618))]) | mat("p1_tyre", color=(0.10, 0.10, 0.10))
 _side = revolve([(0, -0.15), (0.433, -0.15), (0.433, 0.138), (0.42, 0.172), (0.37, 0.18), (0.355, 0.19), (0.335, 0.18), (0.30, 0.182), (0.30, 0.04), (0, 0.04)], segs=16) | mat("p1_side", color=(0.13, 0.13, 0.13))
 _rim = revolve([(0, 0.05), (0.31, 0.05), (0.31, 0.196), (0.286, 0.2), (0.25, 0.095), (0.155, 0.112), (0.15, 0.17), (0.088, 0.172), (0.08, 0.208), (0, 0.208)], segs=16) | mat("p1_rimpaint", color=(0.35, 0.36, 0.28))
-_nuts = [cyl(0.017, 0.03, segs=6, at=(0.12 * cos(k * pi / 3 + 0.5), 0.12 * sin(k * pi / 3 + 0.5), 0.182)) for k in range(6)] | mat("p1_nut", color=(0.43, 0.44, 0.40))
+# the tyre's back (#479): a thin disc over the inner row of lugs (kit/radar.py keeps its two faces): the hull's underside shows it
+_back = cyl(0.487, 0.006, segs=14, at=(0, 0, -0.158)) | mat("p1_back", color=(0.11, 0.10, 0.09))
+_nuts = [cyl(0.017, 0.03, segs=4, at=(0.12 * cos(k * pi / 3 + 0.5), 0.12 * sin(k * pi / 3 + 0.5), 0.182)) for k in range(6)] | mat("p1_nut", color=(0.43, 0.44, 0.40))
 A = [(1.42, 0.95, 0.485), (0, 0.95, 0.485), (-1.42, 0.95, 0.485), (1.42, -0.95, 0.485), (0, -0.95, 0.485), (-1.42, -0.95, 0.485)]
 R = [(-90, 0, 0), (-90, 0, 0), (-90, 0, 0), (90, 0, 0), (90, 0, 0), (90, 0, 0)]
 rows_in = inst(_row_in, at=A, rot=R)
@@ -22,6 +24,7 @@ rows_out = inst(_row_out, at=A, rot=R)
 sides = inst(_side, at=A, rot=R)
 rims = inst(_rim, at=A, rot=R)
 nuts = inst(_nuts, at=A, rot=R)
+backs = inst(_back, at=A, rot=R)
 # the suspension: an axle in a housing, an arm under it and a damper to the tub
 W = [(x, s) for (x, s) in [(1.42, 1), (1.42, -1), (0.0, 1), (0.0, -1), (-1.42, 1), (-1.42, -1)]]
 p5_knuckles = cyl(0.12, 0.3, segs=8, axis="y", at=[(x, s * 0.68, 0.485) for (x, s) in W]) | mat("p5_steel", color=(0.28, 0.29, 0.30))

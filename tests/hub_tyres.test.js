@@ -97,6 +97,7 @@ const HUB_UNITS = readdirSync(UNIT_DIR).filter((id) => existsSync(`${UNIT_DIR}${
 const SEAMS = 0.001;
 // id: [the share it may have, why]. Lower it or drop the line when the unit is mended; never add one for an open wheel or link.
 const OPEN_TREAD = {
+  radar: [0.0035, "the Owl's lugs stand proud of the tyre's back: a ray through a tread groove meets a lug's face from behind, no hole in the wheel"],
   airdefence: [0.006, "the Mantis's tread blocks are open where they sit on the tyre: thin shards at its lower edge (found in #479, not yet mended)"],
   bomber: [0.012, "the Condor's tread blocks, the same"],
   buggy: [0.009, "the Hare's tread blocks, the same"],
