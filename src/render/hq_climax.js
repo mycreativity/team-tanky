@@ -63,13 +63,14 @@ export function glidePoint(hq, axes, right = 0, reach = 0) {
   const ahead = GLIDE.ahead * (1 - reach);
   return { x: hq.x + axes.fx * ahead - axes.rx * right, z: hq.z + axes.fz * ahead - axes.rz * right };
 }
+const SIDE_LEAST = 0.3; // J09's card leaves a third free on the smallest phone (667 px), half on a common one
 /**
  * When a card comes that lies from `from` to `to` over the screen (shares of its width), the burning ruin moves to the middle of the wider part beside it: how far
- * to the right of the middle of the screen, as a share of the width (to the left: below 0). 0 when the card leaves no side of a third free.
+ * to the right of the middle of the screen, as a share of the width (to the left: below 0). 0 when the card leaves no side of `SIDE_LEAST` free.
  */
 export function besideCard(from, to) {
   const left = from, right = 1 - to;
-  if (!(Math.max(left, right) >= 1 / 3)) return 0;
+  if (!(Math.max(left, right) >= SIDE_LEAST)) return 0;
   return right >= left ? (1 + to) / 2 - 0.5 : from / 2 - 0.5;
 }
 

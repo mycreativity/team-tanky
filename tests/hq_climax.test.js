@@ -133,6 +133,7 @@ test('the card of the result comes: the ruin moves to the middle of the side the
   const share = besideCard(from, to);
   assert.ok(Math.abs(0.5 + share - (to + 1) / 2) < 1e-9, `at ${0.5 + share} of the width`);
   assert.ok(Math.abs(0.5 + besideCard(1 - to, 1 - from) - (1 - (to + 1) / 2)) < 1e-9, 'a card on the right: the other way round');
+  assert.ok(Math.abs(0.5 + besideCard(29 / 667, 447 / 667) - (1 + 447 / 667) / 2) < 1e-9, 'also on the smallest phone, where a third of the width is free (#425)');
   assert.equal(besideCard(0.2, 0.8), 0, 'a card in the middle leaves no side: the view stays');
   assert.equal(besideCard(NaN, NaN), 0, 'no card measured');
   for (const yaw of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
