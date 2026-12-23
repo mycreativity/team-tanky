@@ -91,6 +91,25 @@ test('the computer\'s people: about the rank as a person found after a while, lo
   assert.ok(around.get(0) > 600 && around.get(3) + around.get(-3) < 250, JSON.stringify([...around]));
 });
 
+test('a stand-in never has a name a person could not take, also when many are taken (#482)', async (t) => {
+  const players = createPlayers(await testDb(t)), rest = mulberry32(3), asked = [];
+  let draws = [];
+  const busy = { ...players, idByName: async (name) => {
+    asked.push(name);
+    if (asked.length > 21) return null;
+    if (asked.length === 21) draws = [0.9, 0.01, 0.01, 2.5 / 17, 0.75, 0, 0.000175]; // Kestrel_7 and 17 more: 717 reads as a refused word
+    return 'taken';
+  } };
+  const p = await createComputers(busy, { random: () => draws.shift() ?? rest() }).pick({ rank: 1 });
+  assert.equal(draws.length, 0);
+  for (const n of [...asked, p.name]) assert.equal(judge(n).name, n, n);
+  for (let i = 0; i < 1000; i++) { // each single word, which is also the last resort of personaName
+    let n = 0;
+    const name = personaName(() => [0.9, i / 1000, 0, 0][n++] ?? 0.5);
+    assert.deepEqual([judge(name).name, n], [name, 4], 'taken at the first try');
+  }
+});
+
 test('the names of the computer\'s people come in the forms people use, and every one is a name a person may take', async () => {
   const random = mulberry32(7), names = Array.from({ length: 2000 }, () => personaName(random));
   for (const n of names) assert.equal(judge(n).name, n, n);

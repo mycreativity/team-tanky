@@ -13,7 +13,7 @@
 // names count as taken (players.js idByName), also after the battle: otherwise asking for the name of a past opponent would tell.
 
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
-import { personaName } from './names.js';
+import { judge, personaName } from './names.js';
 
 const LADDER = catalogOf(); // the road of the defaults: what a computer person of a rank could wear
 export const KEEP_SEEN = 50; // results a player has seen that stay in the file
@@ -114,7 +114,7 @@ export function createComputers(players, { random = Math.random } = {}) {
         return p;
       }
       let name = personaName(random);
-      for (let i = 0; await players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
+      for (let i = 0; judge(name).name !== name || await players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
       const made = { name, rank: near, sticker: open('stickers'), camo: open('camos') };
       await db.query('INSERT INTO computers (name_key, name, rank, sticker, camo) VALUES ($1, $2, $3, $4, $5)', [made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo]);
       return made;

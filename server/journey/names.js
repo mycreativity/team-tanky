@@ -59,11 +59,11 @@ export async function suggest(name, isFree, random = Math.random) {
   return out;
 }
 
-/** A free call sign such as "Kestrel_77", for a player who has not chosen a name yet. */
+/** A free call sign such as "Kestrel_77" that judge() accepts (never _55: #482), for a player who has not chosen a name yet. */
 export async function callSign(isFree, random = Math.random) {
   for (let i = 0; ; i++) {
     const name = randomProfile(random).name + (i < 20 ? '' : Math.floor(random() * 10 ** Math.min(5, 1 + Math.floor(i / 20))));
-    if (name.length <= NAME_MAX && await isFree(name)) return name;
+    if (judge(name).name === name && await isFree(name)) return name;
     if (i > 500) throw new Error('no free call sign found');
   }
 }
