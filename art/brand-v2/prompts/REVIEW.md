@@ -151,3 +151,28 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Call: 21:9, 1K, one reference (`art/hub/img/hangar-4.jpg`: only the seaside through the door and the painting style).
 - Predicted: a bright, soft coast with a level horizon in the middle, islands on it, an empty concrete plain below. It stands 120 m behind the modelled door as a backdrop, seen through a 10 m opening, so only parts of it show at a time.
 - Guarded against: the hangar itself coming along from the reference ("take only"), a tilted or low horizon (the 3D camera needs it level and in the middle), ships and flags, too much contrast behind the units.
+
+## The hangar's light (#451)
+- Measured on the live hangar scene (J03b, 844 x 390, `medium`, headless Chrome on the laptop), with the figure hidden, and read from `src/journey/stage/materials.js`.
+- From where: the open door stands behind the figure, to its right on the screen (x 165 to 320 of 844; the figure covers x 24 to 233), so it gives an edge of light on the viewer's right. Lamps and roof windows stand above. Two weak walls of light fill the front, a little warm on the left.
+- Colour: neutral. Open door (153, 152, 150), floor where the figure stands (123, 120, 116), left wall (73, 70, 64); the lights in the code are (0.93, 0.97, 1.0) for the door and (4.2, 4.4, 4.6) for the lamps, so slightly cool.
+- Strength: soft and even. The floor is brightness 119, the wall behind the head 68, the door 150 of 255.
+- The present figures have a warm, low light from the LEFT: the commander's left half is (78, 69, 58) and his right half (64, 57, 47). Wrong side and too warm: this is half of why they look pasted in.
+
+## ranks-style-a, ranks-style-b and ranks-style-c (#451)
+- Owner on the photographic figures: too real, cringe; more like a game, fitting ours: realistic, destruction; the light must match the hangar.
+- Calls: 3 times 3:2, 1K, 2 references each (1: img/b-keyart.jpg, paint only; 2: img/ranks-face-rookie-ref.jpg, the Rookie's face only). One sheet per step of style, so the steps cannot bleed into each other; three full figures per sheet, so they can be cut out and stood in the hangar without another call.
+- The same three people and references in each; only the paragraph on style changes. The reference board is not sent: it looks down from above and has the warm low sun that must go. b goes first, because a fault in the shared text would cost three calls.
+- The hub shows a figure to just under the belt and always 209 px wide: what makes a rank special sits at chest height or above, and bags and coats stay close to the body.
+- Prediction: a is a loose, realistic painting close to the key art; b has heavier shapes and planes; c has larger heads and hands and few details. Likely drift: a and b come out too alike; the face reference pulls the Rookie back to a photo; c turns into a cute toy; the key art's orange light or smoke comes along; the General's cap grows a badge or a red band; the greatcoat looks like a real army's; the edge of light turns pink on the magenta; a figure is cut off at the thighs.
+- Guards: the face reference is a 380 px crop, blurred with a median filter on purpose so that it carries no skin or cloth; none of the old full figures is sent (they pulled the look back twice in #193); "no black contour lines" (commander-current pulled there); the light's side and colour spelled out; "low soft crown", "plain gold band", "undecorated jackets".
+- Result of b: as hoped: planes and brush strokes, no contour lines, no photo, the light even with a neutral edge, no badges. Different from the prediction: the Rookie's expression is blank, not eager; the edge of light is on both sides; the General's gold-edged coat and riding boots look nineteenth-century; the figures end lower than the knees, so the heads are a little small. The shared text is good enough, so a and c go with the same words and stay comparable; the General and the framing are corrected in the line-up.
+- Result of a and c: good figures and the right light, but the three sheets are nearly one style: the same smooth digital illustration. a is not more real than b, c is hardly more stylised (heads and hands barely larger). As feared for a and b, and worse. The owner cannot choose from this.
+
+## ranks-style-a-2 and ranks-style-c-2 (#451)
+- Why the first round fell together: the same reference, the same long text about people, and three style paragraphs that all said "painted, planes, strokes".
+- Calls: 2 times 3:2, 1K, 2 references. a-2: img/b-keyart.jpg and the Rookie's face. c-2: img/ranks-tank-hangar-ref.jpg (the real 3D tank in the hangar, cut from our own screenshot: how things are built, not its shape) and the Rookie's face; the key art is left out.
+- a-2 names another medium (thick oil paint, real proportions, lost edges), c-2 another one (a sculpted 3D character, five heads tall), so b stays the middle.
+- Also changed in both: the General without gold edges on the coat and with an open collar and tie (b's looked nineteenth-century), the Rookie's face described by its features, figures to just above the knees so that heads are larger.
+- Prediction: a-2 is visibly thick paint and the most real; c-2 looks like a 3D game model with big hands. Risks: a-2 gets lost edges that eat the outline when it is cut from the magenta, or a pink cast in the strokes; c-2 turns cute or plastic; the tank's red anchor turns up on clothing.
+- Guards: "edges inside the figure" dissolve, the background stays flat; "adult, tough, never cute, no toy plastic"; "do not take its red picture".
