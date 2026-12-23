@@ -2,6 +2,7 @@
 // up, hides while set up, picks heavy then medium armour by itself, its missile misses when it dies, a move waits for its missile, and the missile
 // row of the damage table touches no other unit.
 import './helpers/old_opening.js';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -16,6 +17,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf, giveBuilding } from './helpers/hq.js';
 import { hiddenTag, revealedBy } from '../src/ui/health_bars.js';
 import { TAG_TEXT } from '../src/ui/mule_ui.js';
+import { rangeOf } from '../src/sim/radar.js';
 import { AMBUSH, RESEND, TRIES, createViperBrain, viperBuy, viperSaw, viperStep } from '../src/sim/bot_viper.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
@@ -341,4 +343,65 @@ test('#387 a guided missile hits most of the time, also a target at full speed; 
   for (const k of ['howitzer', 'laser', 'lynx', 'light']) assert.ok(p[k] >= 0.6 && p[k] < at(k, false), `${k}: ${p[k]}, less than standing still`);
   assert.ok(p.buggy > 0.4 && p.buggy < 0.55, `the Hare: ${p.buggy}`);
   assert.ok(RULES.atgm.dodge < RULES.movingDodge, 'speed helps less against a missile that follows than against a shell');
+});
+
+// ---- With an Owl (issue #390, #401; src/sim/radar.js rangeOf)
+
+/** Forty seconds of three Vipers and their escort against tanks on a level with heights; every shot in it, to the last digit. */
+function viperFight() {
+  const on = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) + 4 * Math.sin(x / 25) ** 2 }), m = hqMatch(on, buildNavGrid(on), { mode: 'sandbox', seed: 11 });
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
+  const units = [['atgm', 0, 100, 90], ['atgm', 0, 92, 110], ['atgm', 0, 104, 130], ['light', 0, 118, 100], ['airdefence', 1, 190, 110], ['heavy', 1, 188, 90], ['heavy', 1, 180, 120], ['light', 1, 175, 105], ['buggy', 1, 170, 130], ['atgm', 1, 195, 135]];
+  m.tanks = units.map(([kind, side, x, z], i) => createTank({ id: 500 + i, side, kind, x, z, heading: side ? Math.PI : 0 })); m.nextId = 900;
+  m.events.length = 0;
+  orderMove(m, 1, [505, 506], 130, 105); run(m, 12); orderAttack(m, 0, [500, 501], 507); run(m, 28);
+  const fired = m.events.filter((e) => e.type === 'shot' && !e.aa);
+  return { n: fired.length, missiles: fired.filter((e) => [500, 501, 502, 509].includes(e.id)).length, digest: createHash('sha256').update(JSON.stringify(fired)).digest('hex').slice(0, 16) };
+}
+
+test('without an Owl a Viper fires as it did before there was one: the same shots in a whole fight', () => {
+  assert.deepEqual(viperFight(), { n: 32, missiles: 7, digest: 'ace46a63d020dd4d' }); // recorded on 44f8665f, before #401; a change of the balance numbers changes it: record it again
+});
+
+/** A set-up Viper at (100, 100), a Bison 85 m off, an Owl of its side at `owl` (null: none) and, when `seen`, a Mantis beside the Bison that sees it. */
+function reach85({ owl = { x: 100, z: 110 }, seen = true, foe = 'heavy', at = 185 } = {}) {
+  const { m, v, foes } = field([{ kind: foe, x: at, z: 100 }]);
+  v.deploy = 2; v.unfold = 1; foes[0].reload = 1e9;
+  const add = (kind, x, z) => { const t = createTank({ id: 600 + m.tanks.length, side: 0, kind, x, z }); m.tanks.push(t); return t; };
+  const o = owl && add('radar', owl.x, owl.z); if (o) { o.deploy = 2; o.unfold = 1; }
+  if (seen) add('airdefence', at, 130);
+  return { m, v, foe: foes[0], owl: o };
+}
+const firesAt = ({ m, v }, s = 2) => { m.events.length = 0; run(m, s); return shots(m, v.id).map((e) => e.target); };
+
+test('with a working Owl a set-up Viper fires at 85 m by itself, at what its side sees inside the Owl\'s own circle', () => {
+  const a = reach85(); assert.equal(rangeOf(a.m, a.v, a.foe), 90); assert.deepEqual(firesAt(a), [a.foe.id]);
+  const hidden = reach85({ seen: false }); assert.equal(rangeOf(hidden.m, hidden.v, hidden.foe), 70); assert.deepEqual(firesAt(hidden), [], 'its side does not see it, though the Viper has a clear line');
+  const out = reach85({ owl: { x: 60, z: 100 } }); assert.deepEqual(firesAt(out), [], 'outside the Owl\'s own circle (the Viper\'s own small radar does not count)');
+  const far = reach85({ at: 192 }); assert.deepEqual(firesAt(far), [], '92 m');
+  const none = reach85({ owl: null }); assert.deepEqual(firesAt(none), []);
+  const near = reach85({ at: 165, seen: false }); assert.deepEqual(firesAt(near), [near.foe.id], 'up to 70 m a clear line is enough, as before');
+});
+
+test('not once the Owl folds or dies, nor while the Viper itself is not set up; an ordered target and a building at 85 m too', () => {
+  const folds = reach85(); orderMove(folds.m, 0, [folds.owl.id], 100, 140); assert.deepEqual(firesAt(folds), []);
+  const dies = reach85(); dies.owl.hp = 0; assert.deepEqual(firesAt(dies), []);
+  const up = reach85(); up.v.deploy = 1; assert.equal(rangeOf(up.m, up.v, up.foe), 70);
+  const hare = reach85({ foe: 'buggy' }); assert.deepEqual(firesAt(hare), [], 'by itself still no light unit');
+  assert.ok(orderAttack(hare.m, 0, [hare.v.id], hare.foe.id).ok); assert.deepEqual(firesAt(hare), [hare.foe.id]); assert.equal(hare.v.x, 100, 'it need not drive closer');
+  const b = reach85({ foe: 'buggy', at: 150 }), t = giveBuilding(b.m, 1, 'gunTurret', 186, 100); t.seen[0] = true; b.foe.hp = 0;
+  assert.ok(orderAttack(b.m, 0, [b.v.id], t.id).ok); assert.deepEqual(firesAt(b), [t.id]);
+});
+
+test('an Owl makes no shot more accurate: the chance falls on from 70 to 90 m as it does up to 70', () => {
+  const p = (d, owl) => { const { m, v, foe } = reach85({ owl, at: 100 + d }); return hitChance(m, v, foe); };
+  const o = { x: 100, z: 110 };
+  assert.equal(p(60, o), p(60, null));
+  assert.ok(Math.abs((p(70, o) - p(80, o)) - (p(60, o) - p(70, o))) < 1e-9 && p(80, o) > p(89, o));
+});
+
+test('a page may sleep while a Viper has nothing in reach, not while an Owl gives it the reach (matchBusy)', () => {
+  const none = reach85({ owl: null }); for (const t of none.m.tanks) if (t.kind === 'airdefence') t.turret = t.heading + Math.PI;
+  assert.equal(effectiveRange(none.m, none.v, none.foe), 70);
+  const a = reach85(); assert.equal(effectiveRange(a.m, a.v, a.foe), 90); assert.ok(matchBusy(a.m));
 });

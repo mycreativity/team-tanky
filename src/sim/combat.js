@@ -181,7 +181,7 @@ import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
 import { airborne, isAir, mayAim } from './air.js'; // air.js imports from here too: safe, both are only used inside functions
 import { bombOf, bombsBusy, railBusy, stepBombers } from './bomber.js'; // the Condor (issue #375): the same
-import { radarBusy } from './radar.js'; // the Owl (issue #390): the same
+import { owlFor, radarBusy, rangeOf } from './radar.js'; // the Owl (issue #390): the same
 import { dronesBusy, rackBusy, stepDrones } from './uav.js'; // uav.js imports from here too: safe, both are only used inside functions
 
 /** Whether `id` is of something that stands still and is hit by every shell: a building. */
@@ -555,14 +555,16 @@ export function stepCombat(match) {
     beamNear.length = 0;
     const to = t.target === null ? undefined : index.get(t.target);
     if (to !== undefined && live[to].side !== t.side && !(live[to].exit && !live[to].exit.arrived)) ordered = live[to]; // at any distance
-    const n = grid.query(t.x, t.z, rule.range * (1 + RULES.heightBonusMax) + GRID_SLACK);
+    const owl = ambush ? owlFor(match, t) : null; // a set-up Viper with an Owl reaches further (issue #390, radar.js rangeOf)
+    const reachMax = (owl ? Math.max(rule.range, rule.radarRange) : rule.range) * (1 + RULES.heightBonusMax);
+    const n = grid.query(t.x, t.z, reachMax + GRID_SLACK);
     for (let k = 0; k < n; k++) {
       const j = ids[k], o = live[j];
       if (o.side === t.side || (o.exit && !o.exit.arrived)) continue; // nobody shoots a unit inside the bay
       if (!mayAim(t.kind, o)) continue; // issue #265: a flying one, out of reach of mortars and the Scorpion
       const d = Math.hypot(o.x - t.x, o.z - t.z);
-      if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
-      if (d > rangeOver(rule.range, ground[i] - ground[j]) || d < minRange) continue;
+      if (d > reachMax || d < minRange) continue;
+      if (d > rangeOver(rule.range, ground[i] - ground[j]) && !(owl && d <= rangeOver(rangeOf(match, t, o, owl), ground[i] - ground[j]))) continue;
       if (!(indirect ? seesLive(t.side, j) : sees(match, t, o))) continue;
       if (beam && seesLive(t.side, j)) beamNear.push(o); // not a hidden Viper: the beam's target is told to the page
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
@@ -617,7 +619,7 @@ export function stepCombat(match) {
       if (b && isFixed(b.id)) { const p = b.side !== t.side && b.hp > 0 ? partInReach(match, t, b, minRange) : null; if (p) { aim = b; part = p; } }
       else {
         const d = b ? gap(b, t) : Infinity;
-        if (b && b.side !== t.side && b.hp > 0 && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
+        if (b && b.side !== t.side && b.hp > 0 && !(b.exit && !b.exit.arrived) && d <= effectiveRange(match, t, b) && d >= minRange && mayAim(t.kind, b) && looks(match, t, b)) aim = b;
       }
     }
     const drone = beam && !(aim && aim.id === t.target) ? droneInReach(match, t) : null; // a Gecko burns drones down by itself (#349), but not off an ordered target
@@ -865,7 +867,7 @@ export function arcLength(from, to, arc) {
 }
 
 /** The chance that a shot from `shooter` hits `target` where both stand now (see the header). */
-export function hitChance(match, shooter, target, range = effectiveRange(match, shooter, target)) {
+export function hitChance(match, shooter, target, range = rangeOver(RULES[shooter.kind].range, sampleHeight(match.level, shooter.x, shooter.z) - sampleHeight(match.level, target.x, target.z))) {
   const d = Math.hypot(target.x - shooter.x, target.z - shooter.z);
   const acc = accuracyOf(shooter.kind);
   let p = Math.min(acc, Math.max(0.1, acc - accuracyFalloffOf(shooter.kind) * d / range)) * sizeOf(target.kind);
@@ -877,11 +879,11 @@ export function hitChance(match, shooter, target, range = effectiveRange(match, 
   return Math.min(1, Math.max(0.1, p)); // a size above 1 may lift it over the muzzle accuracy, never over a sure hit
 }
 
-/** The range of `shooter` at `target`: its level-ground range plus the height bonus. */
+/** The range of `shooter` at `target`: its level-ground range there (a Viper's is longer with an Owl: radar.js rangeOf) plus the height bonus. */
 export function effectiveRange(match, shooter, target) {
   if (!hasGun(shooter.kind)) return 0;
   const dh = sampleHeight(match.level, shooter.x, shooter.z) - sampleHeight(match.level, target.x, target.z);
-  return rangeOver(RULES[shooter.kind].range, dh);
+  return rangeOver(rangeOf(match, shooter, target), dh);
 }
 
 export function rangeOver(range, dh) {

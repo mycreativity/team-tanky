@@ -14,6 +14,8 @@
 import { RULES } from './rules.js';
 import { isAir } from './air.js';
 import { isAmbush, isAntiAir, isRadar } from './kinds.js';
+import { hqGap } from './hq.js';
+import { isBuildingId } from './structures.js';
 import { SIM_DT } from './drive.js';
 import { seesTank } from './vision.js';
 
@@ -144,4 +146,21 @@ export function stepRadar(match) {
     found.sort((a, b) => a.x - b.x || a.z - b.z); // not in the order of the match's units
     for (const c of found) { mem.contacts.push(c); news(match, 'contact', side, c.x, c.z); }
   }
+}
+
+// ---- What a Viper gains
+
+/** The working Owl that gives `t` a longer reach (a set-up Viper), or null: ask once for many targets (rangeOf). */
+export const owlFor = (match, t) => (isAmbush(t.kind) && t.deploy === 2 ? workingOwl(match, t.side) : null);
+
+/**
+ * The range of `shooter` at `target` on level ground: RULES[kind].range, and radarRange for a set-up Viper at a target inside its side's working Owl's own circle (a building:
+ * the part of it nearest the Owl) that its side sees now. Only what may be fired at: the hit chance and the missile's arc keep counting with `range` (combat.js fireShell).
+ */
+export function rangeOf(match, shooter, target, owl = owlFor(match, shooter)) {
+  const rule = RULES[shooter.kind];
+  if (!owl) return rule.range;
+  const fixed = isBuildingId(target.id), r = RULES.radar.radius;
+  if (fixed ? hqGap(target, owl.x, owl.z) > r : !within(target, owl, r)) return rule.range;
+  return fixed || seesTank(match, shooter.side, target) ? Math.max(rule.range, rule.radarRange) : rule.range;
 }
