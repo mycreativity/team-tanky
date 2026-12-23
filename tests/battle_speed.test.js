@@ -331,10 +331,21 @@ test('main.js names the version: the commit in a browser, the id of its files in
   assert.deepEqual(cleanRecord({ v: 'app effcf2d', speed: { fps: 30 } }), { v: 'app effcf2d', speed: { fps: 30 } });
 });
 
-test('main.js looks as a drawn frame starts, after the frames it skips and before it draws', () => {
+test('main.js looks as a drawn frame starts, after the frames it skips and before it draws; a wait for the graphics card is no script', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), at = (s) => { const i = main.indexOf(s); assert.ok(i > 0, s); return i; };
   assert.ok(at('!frameCap.draw(time, lastFrameAt)') < at('speed?.begin();'));
-  assert.ok(at('speed?.begin();') < at('const began = speed ?'), 'a wait for the graphics card is no script');
-  assert.ok(at('const began = speed ?') < at('play.frame(time,'));
+  assert.ok(at('speed?.begin();') < at('play.frame(time,'));
+  // The frame's own first lines, run with a clock that stands still but for the wait: from begin() to where its script starts to count.
+  const [start, name] = /speed\?\.begin\(\);[^]*?const (\w+) = [^\n]*/.exec(main), tick = /speed\?\.tick\([^\n]*/.exec(main)[0];
+  const run = (speed) => { // `drawn`: the script of this frame takes 5 ms
+    let now = 1000, reads = 0;
+    const performance = { now: () => { reads++; return now; } }, names = ['time', 'play', 'frameMs', 'rig', 'resolution'];
+    new Function('speed', 'performance', 'drawn', ...names, `${start}\ndrawn();\n${tick}`)(speed && speed((ms) => { now += ms; }), performance, () => { now += 5; }, 0, { units: [] }, 16, {}, {});
+    return reads;
+  };
+  let work = null;
+  run((wait) => ({ begin: () => wait(30), tick: (...a) => { work = a.at(-1); } }));
+  assert.equal(work, 5, 'the 30 ms that begin() waited are not in it');
+  assert.ok(run(null) <= 1, 'without the speed log a frame reads the clock once at most: the result needs it for its next frame');
   assert.match(main, /probe: createCardProbe\(stage\.renderer\.getContext\(\), \{ timed: WEBKIT \}\)/);
 });

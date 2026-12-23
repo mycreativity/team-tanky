@@ -4,7 +4,7 @@
 // The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Mantis does not exist yet.
 
 import { isKind } from '../../sim/kinds.js';
-import { STICKERS, CAMOS, looksAtRank } from '../data/looks.js';
+import { STICKERS, CAMOS, battleLooks, looksAtRank } from '../data/looks.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
@@ -76,12 +76,14 @@ const saves = (state) => { let p = state.player; return { 'loadout.set': ({ load
 const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 
 // Into battle (#279): J06 over the hangar, J07 in its place, J03f over it. Clocks held still (params.still). Kestrel_77 as in the pictures.
-const KESTREL = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'woodland' };
-const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: COMMANDER.sticker, camo: COMMANDER.camo };
+const KESTREL = { name: 'Kestrel_77', rank: 5, sticker: 'skull', camo: 'brush' };
+const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: 'wolf', camo: COMMANDER.camo };
 const VERSUS = { id: 'J07', level: 'valley_04', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
 // The rematch (#354): the score between the two, on J07 and on the card; J07b: what the battle before gave.
 const EVEN = { me: 2, foe: 2, draws: 0 };
-const LONG_NAMES = { me: { ...MARTEN, name: 'Marten_Steenweg1' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 10 } };
+/** J07c (#456): the clash rule changed your camo, so you are on side 1. `camos`: the ones you have. */
+const changed = (foe, camos) => ({ route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, foe, side: 1, looks: battleLooks([foe, { ...MARTEN, camos }]), score: EVEN } }, state: online(player({ ...COMMANDER, camos })) });
+const LONG_NAMES = { me: { ...MARTEN, name: 'Marten_Armor_016' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 10 } };
 const RUNNING = { id: 'J03f', level: 'valley_04', side: 0, foe: KESTREL, elapsed: 600 - 372 }; // 6:12 to go (a 10-minute match)
 
 // Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
@@ -150,7 +152,7 @@ export const STATES = {
   J11b: { route: 'friends', state: online(COMMANDER, { friends: [] }) },
   J11c: asked(FRIENDS[0]),
   'J11c-ready': asked(friend('f5', 'Marten', 5, 'hangar', { challenge: asks({ first: false }) })),
-  'J11c-later': asked(friend('f6', 'Marten_Steenweg1', 10, 'away', { challenge: asks({ now: false }) })),
+  'J11c-later': asked(friend('f6', 'Marten_Armor_016', 10, 'away', { challenge: asks({ now: false }) })),
   J11f: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'remove', name: 'Kestrel_77' } } },
   'J11f-link': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'renew' } } },
   'J03b-asked': { route: 'hangar', state: online(COMMANDER, { friends: [FRIENDS[0], friend('f7', 'Heron', 2, 'hangar', { challenge: asks() })] }) },
@@ -160,6 +162,7 @@ export const STATES = {
   J09d: ended(SCORED_WIN, COMMANDER, { state: 'wants' }),
   J09e: ended(SCORED_WIN, COMMANDER, { state: 'asked', left: 14000 }),
   J09f: ended(SCORED_WIN, COMMANDER, { state: 'gone' }),
+  J09g: ended(SCORED_WIN), // as J09a: without its battle every one of them stands over the hangar
   'J09-silent': ended(SCORED_WIN, COMMANDER, { state: 'silent' }),
   'J09d-long': ended(LONG_WIN, COMMANDER, { state: 'wants' }),
   'J09e-long': ended(LONG_WIN, COMMANDER, { state: 'asked', left: 9000 }),
@@ -171,7 +174,7 @@ export const STATES = {
   'J09b-time': ended(as(LOSS, { reason: 'time', why: 'damage', seconds: 900, me: { ...LOSS.me, baseDamage: 3100, hq: true }, foe: { ...LOSS.foe, baseDamage: 1200, hq: true } })), // more damage in all, less to their base
   'J09c-time': ended(as(DRAW, { reason: 'time', seconds: 900 })),
   'J09c-server': ended(as(DRAW, { reason: 'server', seconds: 431 })),
-  'J09a-long': ended(as(WIN, { foe: { ...WIN.foe, name: 'Marten_Steenweg1', damage: 1234567, destroyed: 1234, lost: 999 }, me: numbers(987654, 4321, 1234) })),
+  'J09a-long': ended(as(WIN, { foe: { ...WIN.foe, name: 'Marten_Armor_016', damage: 1234567, destroyed: 1234, lost: 999 }, me: numbers(987654, 4321, 1234) })),
   J10a: earned(WIN, 'done', player({ ...COMMANDER, rp: 2240, parts: 1364 })),
   J10b: earned(LOSS, 'done', player({ ...COMMANDER, rp: 2217, parts: 1301 })),
   'J10b-draw': earned(DRAW, 'done', player({ ...COMMANDER, rp: 2228, parts: 1336 })),
@@ -190,6 +193,10 @@ export const STATES = {
   J07b: { route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, score: { me: 3, foe: 2, draws: 0 }, rematch: { battle: 'b-win', rp: 25, parts: 124 } } }, state: online(COMMANDER) },
   'J07b-long': { route: 'versus', params: { still: true, progress: 0.2, battle: { ...VERSUS, ...LONG_NAMES, score: { me: 12, foe: 11, draws: 3 }, rematch: { battle: 'b-win', rp: 130, parts: 1240 } } }, state: online(COMMANDER) },
   'J07-computer': { route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, vs: 'computer' } }, state: online(COMMANDER) }, // Fight the AI (#283)
+  J07c: changed({ ...KESTREL, camo: 'woodland' }, ['woodland', 'desert']), // #456: your camo changed
+  'J07c-lent': changed({ ...KESTREL, camo: 'woodland' }, ['woodland']), // two players with one camo
+  'J07c-near': changed({ ...KESTREL, camo: 'shadow' }, ['woodland', 'desert']), // near twins
+  'J07-plain': { route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, me: { ...MARTEN, camo: null, sticker: null }, foe: { ...KESTREL, camo: null, sticker: null } } }, state: online(COMMANDER) }, // no look known
   'J07-count': { route: 'versus', params: { still: true, progress: 1, count: 2, battle: VERSUS }, state: online(COMMANDER) },
   'J07-long': { route: 'versus', params: { still: true, progress: 0.2, battle: { ...VERSUS, ...LONG_NAMES, score: { me: 12, foe: 11, draws: 1 } } }, state: online(COMMANDER) },
   J03f: { route: 'hangar', state: online(COMMANDER), over: { route: 'running', params: { still: true, battle: RUNNING } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
@@ -221,7 +228,7 @@ export const STATES = {
   J05d: { route: 'profile', state: online(COMMANDER) },
   'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
   'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
-  'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
+  'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Armor_016', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
 
   J03a: { route: 'hangar', state: online(ROOKIE) },
   J03b: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
@@ -238,7 +245,7 @@ export const STATES = {
   J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
   S1: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }, // with &insets=0,59,21,59 (top, right, bottom, left)
-  'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Steenweg1', parts: 99999, rp: 17000, rank: 10 })) }, // the longest name and the most parts
+  'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Armor_016', parts: 99999, rp: 17000, rank: 10 })) }, // the longest name and the most parts
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
   // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.
   J00a: { loading: { mode: 'start', steps: { files: 1, hangar: 1, server: 0.425 } }, state: {} }, // 62 %

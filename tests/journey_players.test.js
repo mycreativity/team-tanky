@@ -26,7 +26,7 @@ test('a new player: the start units in the loadout, six stickers, one camo, noth
     rev: 1, id: p.id, name: 'Marten', setup: 'look', rp: 0, rank: 1, parts: 0, units: ['buggy', 'mortar', 'lynx', 'light', 'laser'],
     loadout: ['buggy', 'mortar', 'lynx', 'light', 'laser', null], sticker: 'anchor', camo: 'woodland', stickerColour: null, settings: {},
     stickers: ['anchor', 'mountain', 'bolt', 'star', 'crosshair', 'shield'], camos: ['woodland'],
-    stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null,
+    stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null, paused: null,
   });
   assert.deepEqual(await s.create({ token: TOKEN, name: 'Other', setup: 'look' }), { error: 'exists' });
   assert.deepEqual(await s.create({ token: OTHER, name: 'mARTEN', setup: 'look' }), { error: 'taken' });
