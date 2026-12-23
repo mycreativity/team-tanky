@@ -33,10 +33,10 @@ export const TARGET = 0, MAST = 1, ORDER = 2; // the kinds of mark in `look`
 export const DIMMED = 0.4;
 
 /**
- * @param {{level: object | null, send(ids: number[], x: number, z: number): {ok: boolean, reason?: string}, busy?(viper): boolean, cue?(name): void, say?(text): void}} o
- *   send: the order of radar.js orderContact; busy: whether that Viper's launcher cannot fire yet; say: a line for the player
+ * @param {{level: object | null, send(ids: number[], x: number, z: number): {ok: boolean, reason?: string}, busy?(viper): boolean, cue?(name): void, say?(text): void, tapped?(): void}} o
+ *   send: the order of radar.js orderContact; busy: whether that Viper's launcher cannot fire yet; say: a line for the player; tapped: a tap on a target, whatever came of it (its hint is done)
  */
-export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {}, say = () => {} }) {
+export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {}, say = () => {}, tapped = () => {} }) {
   let heard = -Infinity; // the match time of the last contact
   let contacts = [], masts = [], targets = [], order = null, side = null, has = () => false, units = [];
   const ready = new Set(); // the targets a loaded Viper reaches
@@ -44,6 +44,8 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
   let setUp = false; // whether a selected Viper stands set up
   const pool = [], look = { count: 0, foe: 1, marks: pool }; // what the ground shows: marks[0 .. count - 1] {kind, x, z, alpha}, in the colour of side `foe`
   const map = { shown: false, working: false, t: 0, side: 0, radars: [], contacts: [], masts: [] }; // contacts and masts: {x, z, alpha}
+  const guide = { up: false, found: false, target: false }; // for the two hints (hints.js): the mast is up, a contact stands on the map, a selected Viper can fire at one
+  let readyAt = -Infinity; // the match time a target was last ready: its hint does not blink between two turns of the beam
   const reach = new Map(); // Viper id -> metres, while the Owl lengthens it (the range ring)
   const NONE = [];
 
@@ -58,6 +60,7 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
     ready.clear(); reach.clear(); drawn.clear(); setUp = false;
     look.count = 0;
     map.shown = map.working = false; map.radars = NONE; map.contacts = []; map.masts = [];
+    guide.up = guide.found = guide.target = false; readyAt = -Infinity;
   }
 
   /** Each frame while an order stands: which of its Vipers still have it, and whether its time is over. */
@@ -84,7 +87,7 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
   function refused(reason) { order = null; tell(reason); }
 
   return {
-    look, map,
+    look, map, guide,
     /** How far the Viper `id` reaches with the Owl's help, in metres (0: no further than by itself). */
     reachOf: (id) => reach.get(id) ?? 0,
     /**
@@ -139,6 +142,8 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
         for (const c of contacts) { const alpha = left(c, t, turn); if (alpha > 0) map.contacts.push({ x: c.x, z: c.z, alpha }); }
         for (const m of masts) map.masts.push({ x: m.x, z: m.z, alpha: stands(m, t) });
       }
+      if (ready.size) readyAt = t;
+      guide.up = map.working; guide.found = map.working && map.contacts.length > 0; guide.target = setUp && map.working && t >= readyAt && t - readyAt <= GONE_S;
     },
     /**
      * The target a tap at (x, y) CSS px means, for selection.tap, or null: {x, z, state}, `state` 'ready' | 'busy' (its Vipers reload) | 'lost' (its time is over, or it is
@@ -158,6 +163,7 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
     },
     /** The order a tap gave (selection.tap's `contact` {ids, x, z, state}): sent, or refused in words. */
     fire({ ids, x, z, state }) {
+      tapped();
       if (state !== 'ready') { tell(state === 'busy' ? 'reload' : 'old'); return { ok: false }; } // nothing sent: an order before it stands
       const r = send(ids, x, z);
       if (!r.ok) { tell(r.reason); return r; }

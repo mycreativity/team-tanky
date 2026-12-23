@@ -14,8 +14,8 @@ const project = (p) => ({ x: p.x * PX, y: p.z * PX, onScreen: true });
 
 /** A page: `units`, the ids selected, and what the model sent, said and played. */
 function page(units, { side = 0, picked = [], answer = { ok: true } } = {}) {
-  const log = { sent: [], said: [], cues: [] }, selection = createSelection();
-  const owl = createOwl({ level: null, send: (ids, x, z) => { log.sent.push({ ids, x, z }); return p.answer; }, cue: (n) => log.cues.push(n), say: (t) => log.said.push(t) });
+  const log = { sent: [], said: [], cues: [], taps: 0 }, selection = createSelection();
+  const owl = createOwl({ level: null, send: (ids, x, z) => { log.sent.push({ ids, x, z }); return p.answer; }, cue: (n) => log.cues.push(n), say: (t) => log.said.push(t), tapped: () => { log.taps++; } });
   const p = {
     owl, log, units, side, selection, answer, t: 10,
     frame(dt = 0, events = []) { p.t += dt; owl.frame({ units: p.units, side: p.side, events, t: p.t, selected: selection.has }); return p; },
@@ -35,7 +35,7 @@ function page(units, { side = 0, picked = [], answer = { ok: true } } = {}) {
 }
 const contact = (x, z) => ({ type: 'contact', x, z });
 const OWL = () => unit(1, 'radar', 100, 100, up), VIPER = (o = {}) => unit(2, 'atgm', 100, 100, { ...up, ...o });
-const HOLDS = [contact(110, 100), contact(150, 100), contact(195, 100)]; // 10, 50 and 95 m from the Viper
+const HOLDS = [contact(110, 100), contact(150, 100), contact(205, 100)]; // 10, 50 and 105 m from the Viper
 
 test('contacts stand in the field only while a set-up Viper is selected, and only those it can reach', () => {
   const p = page([OWL(), VIPER()]).frame(0, HOLDS);
@@ -43,7 +43,7 @@ test('contacts stand in the field only while a set-up Viper is selected, and onl
   p.pick(1);
   assert.deepEqual(p.marks(TARGET), [], 'the Owl alone fires nothing');
   p.pick(2);
-  assert.deepEqual(p.marks(TARGET), [{ x: 150, z: 100, alpha: 1 }], '10 m is too near, 95 m too far');
+  assert.deepEqual(p.marks(TARGET), [{ x: 150, z: 100, alpha: 1 }], '10 m is too near, 105 m too far');
   p.pick();
   assert.deepEqual(p.marks(TARGET), [], 'gone at once');
   p.units = [OWL(), VIPER({ deploy: 1, unfold: 0.6 })]; p.pick(2);
@@ -54,7 +54,7 @@ test('contacts stand in the field only while a set-up Viper is selected, and onl
 
 test('with more Vipers selected: what at least one can reach', () => {
   const p = page([OWL(), VIPER(), unit(3, 'atgm', 130, 100, up)], { picked: [2, 3] }).frame(0, HOLDS);
-  assert.deepEqual(p.marks(TARGET).map((m) => m.x), [110, 150, 195]);
+  assert.deepEqual(p.marks(TARGET).map((m) => m.x), [110, 150, 205]);
 });
 
 test('a contact fades to nothing in one turn of the beam, on the map as in the field', () => {
@@ -149,10 +149,10 @@ test('a target that goes under the finger (#402): whatever made it go, a tap the
     const p = start(); change(p); p.frame().frame(GONE_S + 0.05);
     assert.ok(p.tap(150, 100).move, `${name}: a drive there on purpose`);
   }
-  const mantis = page([OWL(), unit(2, 'atgm', 130, 110, up), unit(4, 'airdefence', 180, 130, up)], { picked: [2] }).frame(0, [contact(195, 165)]); // 115 m from the Owl, 38 from the Mantis, 85 from the Viper
+  const mantis = page([OWL(), unit(2, 'atgm', 130, 110, up), unit(4, 'airdefence', 180, 130, up)], { picked: [2] }).frame(0, [contact(200, 170)]); // 122 m from the Owl, 45 from the Mantis, 92 from the Viper
   assert.equal(mantis.marks(TARGET).length, 1);
   mantis.units[2].deploy = 0; mantis.frame(); assert.equal(mantis.marks(TARGET).length, 0);
-  assert.equal(mantis.tap(195, 165).contact.state, 'lost', 'the Mantis packs up, and its circle with it');
+  assert.equal(mantis.tap(200, 170).contact.state, 'lost', 'the Mantis packs up, and its circle with it');
   const newer = start(); newer.frame(TURN - 0.5).frame(0.1, [contact(154, 100)]);
   assert.deepEqual([newer.tap(150, 100).contact.x, newer.log.sent.length], [154, 1], 'a new one close by: the tap goes to that');
   const away = start(); away.units[0].hp = 0; away.units[1].path = [{ x: 1, z: 1 }]; away.frame();
@@ -187,7 +187,7 @@ test('while the Viper reloads its targets are dimmed and a tap says "Reloading";
   p.tap(150, 100);
   assert.deepEqual([p.log.sent, p.log.said, p.log.cues], [[], ['Reloading'], ['contact', 'refused']]);
   p.units.push(unit(3, 'atgm', 130, 100, up)); p.pick(2, 3);
-  assert.deepEqual(p.marks(TARGET).map((m) => [m.x, m.alpha]), [[110, 1], [150, 1], [195, 1]]);
+  assert.deepEqual(p.marks(TARGET).map((m) => [m.x, m.alpha]), [[110, 1], [150, 1], [205, 1]]);
   p.tap(150, 100);
   assert.equal(p.log.sent.length, 1);
   assert.equal(p.marks(ORDER).length, 1, 'the busy one does not end the ring of the other\'s order');
@@ -231,7 +231,7 @@ test('the map: there while an own Owl lives; mast down no circles, and the last 
   assert.equal(map.shown, false);
   p.units = [OWL(), VIPER(), unit(4, 'airdefence', 120, 100, up)]; p.frame(0, HOLDS);
   assert.deepEqual([map.shown, map.working, map.contacts.length], [true, true, 3], 'all of them, whatever is selected');
-  assert.deepEqual(map.radars.map((r) => [r.id, r.r, r.own]), [[1, 110, true], [4, 60, false], [2, 70, false]]);
+  assert.deepEqual(map.radars.map((r) => [r.id, r.r, r.own]), [[1, 120, true], [4, 60, false], [2, 70, false]]);
   p.units[0] = unit(1, 'radar', 100, 100, { deploy: 3, unfold: 0.5 }); p.frame(1);
   assert.deepEqual([map.shown, map.working, map.radars.length, map.contacts.length], [true, false, 0, 3]);
   p.frame(TURN);
@@ -259,4 +259,24 @@ test('the ping: the first contact after a whole turn without one, not each of th
   assert.equal(pings(), 2, 'a turn without, then something');
   p.side = 1; p.units = [{ ...OWL(), side: 1 }]; p.frame(0.1, [contact(150, 100)]);
   assert.equal(pings(), 3, 'another match');
+});
+
+test('what the two hints wait for (J08ah): the mast, a contact on the map, a target a selected, set-up Viper can fire at; a tap on a target is told, whatever comes of it', () => {
+  const p = page([OWL(), VIPER()]), g = p.owl.guide, now = () => [g.up, g.found, g.target];
+  assert.deepEqual(now(), [true, false, false]);
+  p.frame(0, HOLDS);
+  assert.deepEqual(now(), [true, true, false], 'no Viper selected');
+  p.pick(2);
+  assert.deepEqual(now(), [true, true, true]);
+  p.tap(150, 100);
+  assert.equal(p.log.taps, 1);
+  p.units = [OWL(), VIPER({ busy: true })]; p.frame().tap(150, 100);
+  assert.deepEqual([p.log.said.at(-1), p.log.taps], ['Reloading', 2]);
+  p.pick();
+  assert.equal(g.target, false, 'let go of');
+  p.units = [unit(1, 'radar', 100, 100, { deploy: 3, unfold: 0.5 }), VIPER()]; p.frame();
+  assert.deepEqual(now(), [false, false, false], 'the mast is down');
+  p.units = [OWL(), VIPER()]; p.frame(0, HOLDS).pick(2);
+  p.units = [VIPER()]; p.frame();
+  assert.deepEqual(now(), [false, false, false], 'the Owl is lost');
 });

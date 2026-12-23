@@ -180,7 +180,7 @@ import { createCondor } from './ui/condor.js';
 import { createLaunchDock } from './ui/launch_dock.js';
 import { createCondorMarks } from './render/condor_marks.js';
 import { createContactMarks } from './render/contact_marks.js';
-import { createOwl } from './ui/owl.js';
+import { createOwl, TARGET } from './ui/owl.js';
 import { orderContact } from './sim/radar.js';
 import { launcherBusy } from './sim/atgm.js';
 import { createBuildMode } from './ui/build_mode.js';
@@ -511,6 +511,12 @@ async function main() {
       if (!c) continue;
       hintP.x = c.x; hintP.y = c.y; hintP.z = c.z;
       if (projectInto(rig.camera, hintP, size, hintS) && hintS.onScreen) hintsView.covers(hintS.x, hintS.y);
+    }
+    const { marks, count } = play.owl.look; // the Owl's targets: a line of its own never lies on one (J08t)
+    for (let i = 0; i < count; i++) {
+      if (marks[i].kind !== TARGET) continue;
+      hintP.x = marks[i].x; hintP.z = marks[i].z; hintP.y = sampleHeight(level, hintP.x, hintP.z);
+      if (projectInto(rig.camera, hintP, size, hintS) && hintS.onScreen) hintsView.target(hintS.x, hintS.y);
     }
     hintsView.place();
   }
@@ -1539,7 +1545,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     if (on && hints.busy) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      const g = opening.update({ units: match.tanks, structures: build.known, side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq) });
+      const g = opening.update({ units: match.tanks, structures: build.known, side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq), owl: owl.guide });
       hints.frame(now, selection.count(), enemyInView(shown, side, view), match.time, g);
     }
   }
@@ -1605,7 +1611,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   tanks.showAims(kestrel.aims);
   // The Owl's contacts, the order on one and what the small map shows (#390, ui/owl.js), as online.
   const owl = createOwl({
-    level, send(ids, x, z) { const r = orderContact(match, side, ids, x, z); if (r.ok) wake(); return r; }, busy: (v) => launcherBusy(match, v), cue: (name) => cues.fire(name), say: (text) => hints.event('line', text),
+    level, send(ids, x, z) { const r = orderContact(match, side, ids, x, z); if (r.ok) wake(); return r; }, busy: (v) => launcherBusy(match, v), cue: (name) => cues.fire(name), say: (text) => hints.event('line', text), tapped: () => hints.event('target'),
   });
   tanks.setReach(owl.reachOf);
   /** What the side sees now under `id`: a unit, or a building it knows. */

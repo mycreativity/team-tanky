@@ -453,7 +453,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (on && hints.busy) {
       const ground = groundEvent(units, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      const g = opening.update({ units, structures, side, build, selected: selection.has, hqNet: (powerNow.read(known, side, nowS()), powerNow.hq) });
+      const g = opening.update({ units, structures, side, build, selected: selection.has, hqNet: (powerNow.read(known, side, nowS()), powerNow.hq), owl: owl.guide });
       hints.frame(now, selection.count(), enemyInView(units, side, viewRect), matchT, g);
     }
   }
@@ -591,7 +591,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   // The Owl's contacts, the order on one and what the small map shows (#390, ui/owl.js), as the sandbox's. The server answers a refusal.
   const owl = createOwl({
     level, send: (ids, x, z) => (client.send({ type: 'attackContact', ids: ids.slice(0, MAX_IDS), x, z }) ? { ok: true } : { ok: false, reason: 'offline' }),
-    cue: (name) => cues?.fire(name), say: (text) => hints?.event('line', text),
+    cue: (name) => cues?.fire(name), say: (text) => hints?.event('line', text), tapped: () => hints?.event('target'),
   });
   tanks.setReach(owl.reachOf);
   /** What the side sees now under `id`: a unit the server sends, or a building it knows. */

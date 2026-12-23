@@ -62,7 +62,7 @@ for (const [i, level] of levels.entries()) for (const side of [0, 1]) {
   test(`${LEVELS[i].name}, side ${side}: circles, the beam with the panel's time, one kind of dot for every enemy, the enemy's mast`, () => {
     const { state } = scene(level, side), { log, f } = draw(level, state), you = SIDE_COLOR[side], foe = SIDE_COLOR[1 - side];
     const rings = log.filter((e) => e.type === 'arc' && e.how === 'stroke' && e.colour === you);
-    assert.deepEqual(rings.map((e) => Math.round(e.r / f.k)), [110, 60, 70]);
+    assert.deepEqual(rings.map((e) => Math.round(e.r / f.k)), [120, 60, 70]);
     assert.ok(rings[0].alpha > rings[1].alpha && rings[0].width > rings[1].width && rings[1].alpha === rings[2].alpha, 'the Owl\'s own circle is the clearest');
     const o = state.owl.radars[0], a = beamAngle(state.owl.t, TURN), tip = f.toMap(o.x + Math.cos(a) * o.r, o.z + Math.sin(a) * o.r);
     assert.ok(log.some((e) => e.type === 'line' && near(e.x, tip.x) && near(e.y, tip.y)), 'the beam points as the panel does');

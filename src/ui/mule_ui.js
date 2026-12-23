@@ -57,15 +57,15 @@ export function createPowerSampler(every = 0.25) {
 /**
  * The state of the match the opening hints read (hints.js `game`): one object, written again every call, with what only grows kept for the match
  * (`bought`). `args`: {units (the page's own and seen), structures, side, build (the own queues by building, or null), selected (id => bool),
- * hqNet ({made, used}, the side's power)}. `reset()` for a new match.
+ * hqNet ({made, used}, the side's power), owl (ui/owl.js `guide`)}. `reset()` for a new match.
  */
 export function createOpening() {
-  const fresh = () => ({ hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, plant: false, powerFull: false, lonelyScorpion: false, viperWaits: false, fighters: 0, selectedFighters: 0 });
+  const fresh = () => ({ hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, plant: false, powerFull: false, lonelyScorpion: false, viperWaits: false, owlUp: false, owlFound: false, owlTarget: false, fighters: 0, selectedFighters: 0 });
   const g = fresh();
   return {
     state: g,
     reset() { Object.assign(g, fresh()); },
-    update({ units, structures, side, build, selected, hqNet }) {
+    update({ units, structures, side, build, selected, hqNet, owl = null }) {
       g.hq = comes(structures, side, 'hq');
       g.workshop = comes(structures, side, 'extWheeled') || comes(structures, side, 'extTracked'); // an HQ extension (issue #295; the key keeps the hints' name)
       g.plant = comes(structures, side, 'plant');
@@ -87,6 +87,7 @@ export function createOpening() {
       g.fighters = fighters; g.selectedFighters = selFighters;
       g.lonelyScorpion = scorpions > 0 && fighters === scorpions;
       g.viperWaits = vipers > 0 && !viperSet; // a Viper and none set up yet (issue #262)
+      g.owlUp = !!owl?.up; g.owlFound = !!owl?.found; g.owlTarget = !!owl?.target; // the Owl's two hints (J08ah)
       if (fighters + queued > 0) g.bought = true;
       g.powerFull = g.hqDone && hqNet.made > 0 && hqNet.used >= hqNet.made;
       return g;

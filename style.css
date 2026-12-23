@@ -696,9 +696,9 @@ button, input { font-family: inherit; }
 }
 #small-map[hidden] { display: none; }
 #small-map canvas { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100% + 2px); } /* under the border too */
-#small-map span {
+#small-map span { /* on the lower edge, behind the own HQ: at the top it lay on the enemy's mast (J08s) */
   position: absolute;
-  top: 1px;
+  bottom: 1px;
   left: 50%;
   width: 70px;
   transform: translateX(-50%);
@@ -1455,7 +1455,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #hint {
   position: fixed;
   left: 50%;
-  bottom: calc(max(max(var(--edge), var(--safe-b)) + var(--control), var(--dock-h)) + var(--space-3)); /* clear of [Box] and of the bottom dock (#187) */
+  bottom: calc(max(max(var(--edge), var(--safe-b)) + var(--control), var(--dock-h)) + var(--space-3) + var(--hint-lift, 0px)); /* clear of [Box] and of the bottom dock (#187); --hint-lift: over a target of the Owl (J08t) */
   z-index: 17;
   max-width: 90vw;
   transform: translateX(-50%);
