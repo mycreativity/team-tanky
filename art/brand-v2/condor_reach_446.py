@@ -8,6 +8,11 @@
 #   --no-prototype      pictures only (faster, for a try)
 #
 # The pictures img/condor-reach-*.jpg and the lines over them (condor_reach_446.json) come from the game itself, valley_04 with the new numbers.
+# How they were staged, in ?sandbox&debug&preset=high&level=valley_04 through tools/screenshot.mjs --phone --scale 2, the page's own buttons hidden:
+#   wide   view=105,118,270  844 x 390  trucks (112,172) and (60,166)  target (76,54)  bend (56,120)
+#   small  view=105,118,270  667 x 375  trucks (112,184) and (60,166)  the same target and bend
+#   near   view=84,66,130    844 x 390  trucks (112,186) and (60,166)  the same target, no bend
+#   units:[[0,'heavy',92,138,-1.5],[0,'lynx',128,128,-1.6],[0,'light',62,84,-1.2],[0,'light',118,82,-1.9],[0,'airdefence',84,156,-1.5],[1,'lynx',70,60,1.6],[1,'heavy',80,57,1.3],[1,'mortar',76,47,1.6],[1,'laser',99,90,1.7]]   (side, kind, x, z, heading; the trucks head -1.57)
 # Made from .claude/skills/figcraft-design/template.py. Run it after condor_375.py and airstrike_437.py, should those ever run again.
 import argparse, base64, io, json, os, re, subprocess, sys
 
