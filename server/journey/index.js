@@ -17,6 +17,7 @@ import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js'
 import { catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
 import { createFriends } from './friends.js';
+import { NO_TALLY } from '../tally.js';
 import { createManager } from './manager.js';
 import { createComputers, createResults } from './results.js';
 import { speedAsks } from '../speed_log.js';
@@ -43,21 +44,22 @@ export function addressOf(req) {
  * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward` for a test. `progress` (#270, progress.js createProgress):
  * (`ready()`: false while what was published is not read yet; nobody is let in on the default ladder, as nothing it opens is taken back)
  * the catalog, the rewards of a battle, unit.buy, and the push 'catalog' after a change in /admin; without it the defaults and no rewards.
+ * `tally` (server/tally.js, #460) counts visits, links and challenges for /admin.
  */
 export function createJourney({
   progress = null, players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
-  limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null,
+  limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null, tally = NO_TALLY,
 }) {
   const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome}
   const work = new Set(); // promises not done yet
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
     send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
-    results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
+    results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random }),
     push, changed: (player) => pushPlayer(toPlayer(player)),
     friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (...a) => friends.fell(...a), tick: () => friends.tick() },
   });
-  const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, open: (conn) => conns.has(conn), log }); // #393
+  const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, tally, open: (conn) => conns.has(conn), log }); // #393
   const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...friends?.asks, ...speedAsks({ db: players.db, played: manager?.played ?? (() => null), log }), ...progress?.asks, ...more } });
   // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
   progress?.onChange((c) => {
@@ -100,6 +102,7 @@ export function createJourney({
     }
     const held = c.held;
     c.held = null;
+    if (c.id !== null && !c.off) tally.visit(c.id); // #460
     if (!conns.has(conn)) return; // gone meanwhile
     const info = rules();
     send(conn, {
