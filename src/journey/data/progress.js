@@ -178,7 +178,8 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, MAX_C
  *     none at all for a player who left (gave up, or away when the battle had to make room); a draw because the server went down gives
  *     the score points but not the draw points; a stand-in counts as a person
  *   - a win because the other one left pays `leftWin` when it was no battle yet (#452): less than `leftDamage` damage done and shorter than
- *     `leftSeconds`; so two friends cannot give up in turns for a full win. `less`: 'left' says that this is why it was less
+ *     `leftSeconds`; so two friends cannot give up in turns for a full win. `less`: 'left' says that this is why it was less;
+ *     'computer': the computer by choice, whatever the outcome. A stand-in never gets a word a person would not get
  *   - counts for the stats: every battle; `won` and `destroyed` not for the computer by choice (deeds open stickers and camos).
  *     `hq`: the other HQ fell; `real`: a win that paid in full (players.js counts)
  */
@@ -195,7 +196,7 @@ export function rewardOf(result, rates, vs) {
     rp: { result: ranked ? points : 0, score: ranked ? Math.floor(damage / Math.max(1, rates.rpPer)) : 0 },
     parts,
     damage,
-    ...(ranked && win < rates.win && { less: 'left' }),
+    ...(chosen ? { less: 'computer' } : ranked && win < rates.win && { less: 'left' }),
     counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, real: !chosen && result.outcome === 'win' && !short, hq: !chosen && !!result.foe?.buildingsLost?.includes('hq'), destroyed: chosen ? 0 : count(result.me?.destroyed) },
   };
 }

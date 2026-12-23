@@ -98,9 +98,10 @@ test('leaving: no rank points, the parts from the damage stay; the other one win
 test('the computer by choice: parts, no rank points, no deeds; a stand-in is the same as a person', async (t) => {
   const s = await store(t);
   const chosen = await s.save(end('win'), 'computer');
+  assert.deepEqual([chosen.less, rewardOf(end('loss'), PROGRESS.rewards, 'computer').less, rewardOf(end('draw'), PROGRESS.rewards, 'computer').less], ['computer', 'computer', 'computer'], 'whatever the outcome');
   assert.deepEqual([chosen.rp, chosen.parts, (await s.read()).stats], [{ result: 0, score: 0 }, 90, { battles: 1, won: 0, destroyed: 0, parts: 90 }]);
   const person = await s.save(end('win'), 'person'), stand = await s.save(end('win'), 'stand-in');
-  assert.deepEqual([stand.rp, stand.parts], [person.rp, person.parts]);
+  assert.deepEqual([stand.rp, stand.parts, 'less' in stand, 'less' in person], [person.rp, person.parts, false, false]);
   assert.deepEqual(rewardOf(end('loss'), PROGRESS.rewards, 'stand-in'), rewardOf(end('loss'), PROGRESS.rewards, 'person'));
 });
 
