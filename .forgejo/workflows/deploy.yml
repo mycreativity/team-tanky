@@ -45,6 +45,6 @@ jobs:
           TOKEN: ${{ secrets.DEPLOY_STATUS_TOKEN || github.token }}
           LIVE_URL: https://wolfram-valley.home.mycreativity.nl/version.txt
           WEBHOOK_SECRET: ${{ secrets.COOLIFY_WEBHOOK_SECRET }}
-          REPOSITORY: ${{ github.repository }}
+          REPOSITORY: mycreativity/team-tanky # as Coolify knows it (its git_repository), also after the repository gets its new name on Forgejo (#476)
           DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: node tools/ci/deploy_main.js

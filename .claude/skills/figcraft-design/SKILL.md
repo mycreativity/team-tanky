@@ -13,7 +13,7 @@ The design is one binary file, `art/brand-v2/figcraft/team-tanky-brand-v2.figcra
 ## Order of work
 
 1. Issue and worktree (AGENTS.md). `git fetch`, and start from the file on `origin/main`.
-2. New screen? Take the next free code and write it in the issue **before** you draw. Another branch may hold a code you cannot see in the file, so look in all three places: the file (`info`, below), the wiki page [Spec-2026-12-17-player-journey-screens](https://git.home.mycreativity.nl/mycreativity/wolfram-valley/wiki/Spec-2026-12-17-player-journey-screens), and the open issues. J08ad to J08ag belong to #437.
+2. New screen? Take the next free code and write it in the issue **before** you draw. Another branch may hold a code you cannot see in the file, so look in all three places: the file (`info`, below), the wiki page [Spec-2026-12-17-player-journey-screens](https://git.home.mycreativity.nl/mycreativity/team-tanky/wiki/Spec-2026-12-17-player-journey-screens), and the open issues. J08ad to J08ag belong to #437.
 3. Copy [template.py](template.py) to `art/brand-v2/<name>_<issue>.py`. Change `OWN` and the part between the two `====` lines.
 4. Try it on a copy (below) until the picture is right. **Read every picture.**
 5. Run it on the real file, twice. The second run must give the same number of layers.

@@ -1,20 +1,20 @@
 # AGENTS.md
 
-Instructions for every agent working on Wolfram Valley. The full version is the wiki page [Way of working](https://git.home.mycreativity.nl/mycreativity/wolfram-valley/wiki/Way-of-Working); read it before your first task.
+Instructions for every agent working on Wolfram Valley. The full version is the wiki page [Way of working](https://git.home.mycreativity.nl/mycreativity/team-tanky/wiki/Way-of-Working); read it before your first task.
 
-**The game was called Team Tanky until 23 December 2026 (#473).** Write Wolfram Valley in everything new. The old name still works where branches from before need it: `window.tanky`, `tankyJourney`, `tankyHost`, the old address, the old repository address (Forgejo redirects). It stays in the name of the FigCraft file, the test database (`tanky-pgtest`, `tanky_test`), the local folder `~/team-tanky` and the exported levels. A new storage key starts with `wolfram.`; an old `tanky.` key is copied once (index.html).
+**The game was called Team Tanky until 23 December 2026 (#473).** Write Wolfram Valley in everything new. The old name still works where branches from before need it: `window.tanky`, `tankyJourney`, `tankyHost`, the old address. It stays in the name of the repository on Forgejo (the owner still has to rename it there, #476; use `mycreativity/team-tanky` until then, and after it that address redirects), the FigCraft file, the test database (`tanky-pgtest`, `tanky_test`), the local folder `~/team-tanky` and the exported levels. A new storage key starts with `wolfram.`; an old `tanky.` key is copied once (index.html).
 
 ## Where everything is
 
 | What | Where |
 |---|---|
-| Tasks (source of truth) | Forgejo issues: https://git.home.mycreativity.nl/mycreativity/wolfram-valley/issues |
-| Epics | Milestones: https://git.home.mycreativity.nl/mycreativity/wolfram-valley/milestones |
-| Open issues per status | [queued](https://git.home.mycreativity.nl/mycreativity/wolfram-valley/issues?state=open&labels=197) · [in progress](https://git.home.mycreativity.nl/mycreativity/wolfram-valley/issues?state=open&labels=198) · [review](https://git.home.mycreativity.nl/mycreativity/wolfram-valley/issues?state=open&labels=199) |
-| Documentation | Wiki: https://git.home.mycreativity.nl/mycreativity/wolfram-valley/wiki (clone `ssh://git@git.home.mycreativity.nl:2222/mycreativity/wolfram-valley.wiki.git`) |
+| Tasks (source of truth) | Forgejo issues: https://git.home.mycreativity.nl/mycreativity/team-tanky/issues |
+| Epics | Milestones: https://git.home.mycreativity.nl/mycreativity/team-tanky/milestones |
+| Open issues per status | [queued](https://git.home.mycreativity.nl/mycreativity/team-tanky/issues?state=open&labels=197) · [in progress](https://git.home.mycreativity.nl/mycreativity/team-tanky/issues?state=open&labels=198) · [review](https://git.home.mycreativity.nl/mycreativity/team-tanky/issues?state=open&labels=199) |
+| Documentation | Wiki: https://git.home.mycreativity.nl/mycreativity/team-tanky/wiki (clone `ssh://git@git.home.mycreativity.nl:2222/mycreativity/team-tanky.wiki.git`) |
 | What the game is now | Wiki page `Game-Overview` |
 | Run, test, deploy | `README.md` in this repository |
-| API | `https://git.home.mycreativity.nl/api/v1/repos/mycreativity/wolfram-valley`, token in `~/.config/forgejo/claude-token` (never print it) |
+| API | `https://git.home.mycreativity.nl/api/v1/repos/mycreativity/team-tanky`, token in `~/.config/forgejo/claude-token` (never print it) |
 | Forgejo MCP | The `forgejo` MCP server (user scope, every project): repo, issue, label, PR, branch and file tools for this instance (no wiki, board or job-log tools). Setup and re-install: wiki.home.mycreativity.nl, page `agents` (Access). `tools/forgejo/issue.sh` still works |
 
 GitHub (`github.com/mycreativity/wolfram-valley`) is a read-only mirror. Its issues are turned off.
