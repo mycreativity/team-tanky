@@ -693,9 +693,9 @@ vec3 lookShaped(vec3 p) {
     n = v < max(0.022, 0.5 * fwidth(v)) ? 0.9 : a * 0.6 + b * 0.4;
     cut = vec2(0.55, 0.8);
   } else if (uLookShape < 19.5) { // scorched: paint burnt off in ragged patches, more at the foot: the second, and in it the third
-    n = wNoise(p * 0.75) + (wNoise(p * 6.0) - 0.5) * 0.42 + (1.1 - p.y) * 0.1;
+    n = wNoise(p * 1.25 + 4.0) + (wNoise(p * 6.0) - 0.5) * 0.42 + (1.1 - p.y) * 0.06;
     w = max(fwidth(n), 1e-4) * 0.75;
-    cut = vec2(0.53, 0.74);
+    cut = vec2(0.54, 0.74);
   } else if (uLookShape < 20.5) { // diamond: a row of diamonds, second with a heart of the third
     vec2 q = abs(fract(side / vec2(0.95, 1.25)) - 0.5);
     float d = q.x + q.y;
@@ -706,9 +706,9 @@ vec3 lookShaped(vec3 p) {
     f = sqrt(abs(f)); // four points
     n = f.x + f.y < 0.3 + 0.32 * wHash(vec3(c, 5.0)) ? 0.9 : wNoise(p * 0.8) * 0.75;
     cut = vec2(0.42, 0.8);
-  } else { // fade: the base at the nose breaks up in blocks into the second and the third at the tail
-    n = 0.5 - p.x * 0.17 + (wHash(floor(p / 0.21) + 7.0) - 0.5) * 0.5;
-    cut = vec2(0.42, 0.78);
+  } else { // fade: blocks all over, most of the base at the nose, of the second in the middle and of the third at the tail
+    n = 0.56 - p.x * 0.07 + (wHash(floor(p / 0.21) + 7.0) - 0.5) * 0.62 + (wNoise(floor(p / 0.21) * 0.4) - 0.5) * 0.5;
+    cut = vec2(0.44, 0.78);
   }
   w = max(w, 1e-4); // smoothstep with equal edges is undefined: some phones give NaN
   vec3 c = mix(uLook0, uLook1, smoothstep(cut.x - w, cut.x + w, n));

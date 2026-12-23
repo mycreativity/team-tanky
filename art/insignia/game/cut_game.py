@@ -35,6 +35,23 @@ def fill(c):
     return Image.fromarray(a)
 
 
+LIGHTER = {'tubebeetle': (50, 110, 215), 'ironbison': (50, 110, 215), 'stingrack': (46, 90, 200)}  # too dark at 30 px on dark paint: from, to, top
+
+
+def lighter(c, lo, hi, top):
+    """The fills lighter and the dark lines as they are: what is lighter than `lo` goes towards `top`, all the way from `hi` on."""
+    import numpy as np
+    a = np.array(c).astype(float); l = a[..., :3].mean(-1, keepdims=True)
+    want = l + (top - l) * np.clip((l - lo) / (hi - lo), 0, 1) ** 0.8 * (l < top)
+    a[..., :3] = np.clip(a[..., :3] * want / np.maximum(l, 1), 0, 255)
+    return Image.fromarray(a.astype(np.uint8))
+
+
+def finish(i, c):
+    if i == 'ironhorn': c = fill(c)
+    return lighter(c, *LIGHTER[i]) if i in LIGHTER else c
+
+
 if __name__ == '__main__':
     ids = list(PICK)
     if sys.argv[1] == 'refs':
@@ -51,4 +68,4 @@ if __name__ == '__main__':
         for n in (0, 1):
             cells = [c for r in rows(f'game-stencil-{n + 1}') for c in r]
             assert len(cells) == 8, len(cells)
-            for i, c in zip(ids[n * 8:], cells): (fill(c) if i == 'ironhorn' else c).save(os.path.join(HERE, f'stencil-{i}.png'))
+            for i, c in zip(ids[n * 8:], cells): finish(i, c).save(os.path.join(HERE, f'stencil-{i}.png'))

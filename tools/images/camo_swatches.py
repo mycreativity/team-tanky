@@ -83,14 +83,15 @@ def shape(name):
         a = noise(x * 0.85, y * 0.85, z); b = noise(x * 1.9 + a * 2 + 17, y * 1.9 + a * 2 + 17, z + a * 2 + 17)
         n = np.where(np.minimum(np.abs(a - 0.5), np.abs(b - 0.5) * 0.7) < 0.022, 0.9, a * 0.6 + b * 0.4); cut = (0.55, 0.8)
     elif name == 'scorched':
-        n = noise(x * 0.75, y * 0.75, z) + (noise(x * 6, y * 6, z) - 0.5) * 0.42 + (1.1 - y) * 0.1; cut = (0.53, 0.74)
+        n = noise(x * 1.25 + 4, y * 1.25 + 4, z + 4) + (noise(x * 6, y * 6, z) - 0.5) * 0.42 + (1.1 - y) * 0.06; cut = (0.54, 0.74)
     elif name == 'diamond':
         d = np.abs(x / 0.95 - np.floor(x / 0.95) - 0.5) + np.abs(y / 1.25 - np.floor(y / 1.25) - 0.5); n = np.where(d < 0.17, 0.9, np.where(d < 0.42, 0.6, 0.2)); cut = (0.5, 0.8)
     elif name == 'stars':
         cx, cy = np.floor(x / 0.5), np.floor(y / 0.5); fx = x / 0.5 - cx - 0.5 - (h3(cx, cy, z + 1) - 0.5) * 0.5; fy = y / 0.5 - cy - 0.5 - (h3(cx, cy, z + 2) - 0.5) * 0.5
         n = np.where(np.sqrt(np.abs(fx)) + np.sqrt(np.abs(fy)) < 0.3 + 0.32 * h3(cx, cy, z + 5), 0.9, noise(x * 0.8, y * 0.8, z) * 0.75); cut = (0.42, 0.8)
     elif name == 'fade':
-        n = 0.5 - (x - M / 2) * 0.34 + (h3(np.floor(x / 0.21) + 7, np.floor(y / 0.21) + 7, z + 7) - 0.5) * 0.5; cut = (0.42, 0.78)
+        bx, by = np.floor(x / 0.21), np.floor(y / 0.21)
+        n = 0.56 - (x - M / 2) * 0.14 + (h3(bx + 7, by + 7, z + 7) - 0.5) * 0.62 + (noise(bx * 0.4, by * 0.4, z) - 0.5) * 0.5; cut = (0.44, 0.78)
     else:  # dazzle
         cx = np.floor((x * 0.82 + y * 0.31 + z * 0.48) * 0.55); cy = np.floor((-x * 0.46 + y * 0.62 + z * 0.86) * 0.65); cz = np.floor((x * 0.21 - y * 0.88 + z * 0.42) * 0.45)
         h = h3(cx + 3, cy + 3, cz + 3); a = h * 6.2832
