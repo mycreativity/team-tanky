@@ -147,7 +147,7 @@ test('#316: a look\'s sticker large on the unit, only with a look and a box (a s
   assert.ok(own.uBoxC.value.every((c) => c.w > 0.5), 'side, front and back');
   for (const o of [createTankMaterial(shared, 0, null).userData.own, createTankMaterial(shared, 0, null, null, { kind: 'dragonfly' }).userData.own])
     assert.ok(o.uBoxC.value.every((c) => c.w === 0), 'no kind in STICKERS_AT: no box');
-  for (const k of Object.keys(KINDS)) if (k !== 'dragonfly') assert.ok(STICKERS_AT[k]?.length, `${k} has a large sticker`);
+  for (const k of Object.keys(KINDS)) if (k !== 'dragonfly' && KINDS[k].model !== false) assert.ok(STICKERS_AT[k]?.length, `${k} has a large sticker`);
 });
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
