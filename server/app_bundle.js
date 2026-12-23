@@ -7,6 +7,7 @@
 //                               a JSON array of { href, checksum, sizeInBytes }.
 //
 // The bundle: index.html, style.css, src/, vendor/, assets/ and levels/<name>/ of every level of src/net/levels.js LEVELS.
+// Not the /admin page (src/admin/, #448): an app never opens it. Its overrides.js goes: src/main.js imports it.
 // Not version.txt (it changes on every commit, so every bundle would), not ai/, not other levels.
 // bundleId is the first 16 hex characters of the SHA-256 of the manifest text, so an unchanged set
 // of files keeps its id across deploys. The manifest is built once, lazily, on the first /app/*
@@ -23,6 +24,7 @@ import { LEVELS } from '../src/net/levels.js';
 
 export const BUNDLE_FILES = ['index.html', 'style.css'];
 export const BUNDLE_DIRS = ['src', 'vendor', 'assets', ...LEVELS.map((l) => `levels/${l.name}`)];
+export const ADMIN_DIR = 'src/admin/', ADMIN_SHARED = ['src/admin/overrides.js'];
 export const MANIFEST_FILE = 'capawesome-live-update-manifest.json';
 export const APP_MIN_SHELL = 1;
 
@@ -43,7 +45,7 @@ export async function listBundleFiles(root) {
       if (e.name.startsWith('.')) continue;
       const child = `${rel}/${e.name}`;
       if (e.isDirectory()) await walk(child);
-      else if (e.isFile()) out.push(child);
+      else if (e.isFile() && (!child.startsWith(ADMIN_DIR) || ADMIN_SHARED.includes(child))) out.push(child);
     }
   };
   for (const f of BUNDLE_FILES) {
