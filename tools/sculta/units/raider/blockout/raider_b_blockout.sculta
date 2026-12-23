@@ -17,12 +17,12 @@ _body = loft([
   (0.02, full(1.18)),
   (0.22, full(1.62)),
   (1.02, full(1.62)),
-  (1.92, sec(0.5, 0.56, 0.9, 0.62, 1.08, 0.96, 1.0, 1.1)),
-  (2.36, sec(0.46, 0.76, 0.74, 0.77, 0.86, 0.82, 0.82, 0.87))]) | rot(90, 0, 90)
+  (1.98, sec(0.52, 0.52, 1.0, 0.58, 1.17, 0.97, 1.09, 1.065)),
+  (2.42, sec(0.5, 0.74, 0.86, 0.76, 0.98, 0.8, 0.94, 0.84))]) | rot(90, 0, 90)
 def arch(x0, x1, y0, y1) = slab_y([(x0 - 0.58, -0.2), (x1 + 0.58, -0.2), (x1 + 0.58, 0.54), (x1 + 0.32, 0.95), (x0 - 0.32, 0.95), (x0 - 0.58, 0.54)], y0, y1)
 p0_hull = _body | cut([arch(x0, x1, y0, y1) for (x0, x1, y0, y1) in [(1.4, 1.4, 0.6, 1.5), (1.4, 1.4, -1.5, -0.6), (-1.72, -0.78, 0.6, 1.5), (-1.72, -0.78, -1.5, -0.6)]]) | mat("p0_army", color=(0.42, 0.42, 0.30))
-def lip(x0, x1, y0, y1) = slab_y([(x0 - 0.64, 0.5), (x0 - 0.57, 0.5), (x0 - 0.57, 0.54), (x0 - 0.315, 0.94), (x1 + 0.315, 0.94), (x1 + 0.57, 0.54), (x1 + 0.57, 0.5), (x1 + 0.64, 0.5), (x1 + 0.64, 0.57), (x1 + 0.35, 1.02), (x0 - 0.35, 1.02), (x0 - 0.64, 0.57)], y0, y1)
-p0_lips = [lip(1.4, 1.4, 0.96, 1.25), lip(1.4, 1.4, -1.25, -0.96), lip(-1.72, -0.78, 0.96, 1.25), lip(-1.72, -0.78, -1.25, -0.96)] | mat("p0_army2", color=(0.36, 0.38, 0.28))
+def lip(x0, x1, e, y0, y1) = slab_y([(x0 - e * 0.65, 0.5), (x0 - e * 0.57, 0.5), (x0 - e * 0.57, 0.54), (x0 - e * 0.315, 0.94), (x1 + e * 0.315, 0.94), (x1 + e * 0.475, 0.69), (x1 + e * 0.57, 0.69), (x1 + e * 0.35, 1.02), (x0 - e * 0.35, 1.02), (x0 - e * 0.65, 0.57)], y0, y1)
+p0_lips = [lip(1.4, 1.4, 1, 0.94, 1.23), lip(1.4, 1.4, 1, -1.23, -0.94), lip(-0.78, -1.72, -1, 0.94, 1.23), lip(-0.78, -1.72, -1, -1.23, -0.94)] | mat("p0_army2", color=(0.36, 0.38, 0.28))
 
 WR = 0.45
 WW = 0.36
@@ -31,9 +31,9 @@ TURNS = [(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180), (0, 0, 180)]
 
 # ---- wheels: a fat tyre with a shoulder, a dished rim of the army colour, a hub with a cap ----
 def tyre(r, w) = revolve([(0.56 * r, -w / 2), (0.9 * r, -w / 2), (r, -0.32 * w), (r, 0.32 * w), (0.9 * r, w / 2), (0.62 * r, w / 2), (0.56 * r, 0.36 * w)], segs=24) | smooth(32) | rot(-90, 0, 0)
-def rim(r, w) = revolve([(0, -0.3 * w), (0.57 * r, -0.3 * w), (0.57 * r, 0.4 * w), (0.5 * r, 0.4 * w), (0.42 * r, 0.12 * w), (0.27 * r, 0.12 * w), (0.24 * r, 0.42 * w), (0.12 * r, 0.42 * w), (0.1 * r, 0.52 * w), (0, 0.52 * w)], segs=24) | smooth(32) | rot(-90, 0, 0)
+def rim(r, w) = revolve([(0, -0.3 * w), (0.57 * r, -0.3 * w), (0.57 * r, 0.44 * w), (0.51 * r, 0.44 * w), (0.48 * r, 0.34 * w), (0.27 * r, 0.38 * w), (0.25 * r, 0.47 * w), (0.13 * r, 0.47 * w), (0.11 * r, 0.54 * w), (0, 0.54 * w)], segs=24) | smooth(32) | rot(-90, 0, 0)
 _t = tyre(WR, WW) | mat("p1_wheel", color=(0.13, 0.13, 0.13))
-_r = rim(WR, WW) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+_r = rim(WR, WW) | mat("p0_army2", color=(0.36, 0.38, 0.28))
 wheels = inst(_t, at=WHEELS, rot=TURNS)
 rims = inst(_r, at=WHEELS, rot=TURNS)
 
@@ -46,20 +46,28 @@ def on_front(x, y, w, h, t) = box(t, w, h) | rot(0, FA, 0) | move(x, y, 1.62 - (
 p0_screen_frame = on_front(1.3, 0, 1.56, 0.36, 0.06) | mat("p0_army2", color=(0.36, 0.38, 0.28))
 p5_screen = [on_front(1.31, y, 0.44, 0.23, 0.09) for y in [-0.5, 0, 0.5]] | mat("p5_glass", color=(0.10, 0.14, 0.16))
 def side(x, z, s, w, h, t) = box(w, t, h) | rot(s * 31.8, 0, 0) | move(x, s * top_y(z), z)
-p0_side_frames = [side(0.72, 1.36, 1, 0.5, 0.34, 0.05), side(0.72, 1.36, -1, 0.5, 0.34, 0.05)] | mat("p0_army2", color=(0.36, 0.38, 0.28))
-p5_side_glass = [side(0.72, 1.365, 1, 0.36, 0.21, 0.075), side(0.72, 1.365, -1, 0.36, 0.21, 0.075)] | mat("p5_glass", color=(0.10, 0.14, 0.16))
+p0_splash_board = [on_front(1.74, 0, 1.6, 0.42, 0.05), on_front(1.74, 0, 1.3, 0.06, 0.09)] | mat("p0_army2", color=(0.36, 0.38, 0.28))
+p5_board_hinges = [on_front(1.93, y, 0.12, 0.09, 0.1) for y in [-0.55, 0.55]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+def low(x, z, s, w, h, t) = box(w, t, h) | rot(-s * 20, 0, 0) | move(x, s * (1.2 - 0.364 * (1.02 - z)), z)
+p0_doors = [side(0.52, 1.32, s, 0.58, 0.58, 0.045) for s in [1, -1]] + [low(0.52, 0.8, s, 0.58, 0.4, 0.045) for s in [1, -1]] | mat("p0_army2", color=(0.36, 0.38, 0.28))
+p5_door_fit = [low(0.32, 0.9, s, 0.13, 0.04, 0.11) for s in [1, -1]] + [low(0.81, z, s, 0.06, 0.09, 0.08) for (z, s) in [(0.9, 1), (0.9, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_side_glass = [side(0.52, 1.38, 1, 0.38, 0.22, 0.09), side(0.52, 1.38, -1, 0.38, 0.22, 0.09)] | mat("p5_glass", color=(0.10, 0.14, 0.16))
 p0_hatches = cyl(0.24, 0.07, segs=12, at=[(0.62, 0.38, 1.64), (0.62, -0.38, 1.64)]) | mat("p0_army2", color=(0.36, 0.38, 0.28))
 
 # ---- fittings ----
-p5_bumper = [box(0.14, 1.72, 0.16, at=(2.24, 0, 0.58)) | bevel(sharp, 0.03), box(0.3, 0.1, 0.1, at=[(2.12, 0.5, 0.6), (2.12, -0.5, 0.6)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p5_lamp_boxes = box(0.16, 0.24, 0.15, at=[(2.12, 0.8, 0.98), (2.12, -0.8, 0.98)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p7_lamps = box(0.03, 0.17, 0.09, at=[(2.205, 0.8, 0.985), (2.205, -0.8, 0.985)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
-p0_side_boxes = [box(0.82, 0.16, 0.36, at=(0.34, s * 1.16, 0.76)) | bevel(sharp, 0.03) for s in [1, -1]] | mat("p0_army2", color=(0.36, 0.38, 0.28))
-p5_steps = [box(0.6, 0.24, 0.05, at=(0.34, s * 1.1, 0.42)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_bumper = [box(0.14, 1.72, 0.16, at=(2.36, 0, 0.6)) | bevel(sharp, 0.03), box(0.34, 0.1, 0.1, at=[(2.2, 0.5, 0.62), (2.2, -0.5, 0.62)]), box(0.12, 0.05, 0.12, at=[(2.46, 0.62, 0.6), (2.46, -0.62, 0.6)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_lamp_boxes = box(0.16, 0.24, 0.15, at=[(2.2, 0.86, 0.98), (2.2, -0.86, 0.98)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_lamps = box(0.03, 0.17, 0.09, at=[(2.285, 0.86, 0.985), (2.285, -0.86, 0.985)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p0_side_boxes = [box(0.34, 0.16, 0.36, at=(0.02, s * 1.16, 0.76)) | bevel(sharp, 0.03) for s in [1, -1]] | mat("p0_army2", color=(0.36, 0.38, 0.28))
+p5_steps = [box(0.72, 0.24, 0.05, at=(0.4, s * 1.1, 0.42)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p0_deck_box = box(0.34, 1.5, 0.24, at=(-0.2, 0, 1.28)) | bevel(sharp, 0.03) | mat("p0_army2", color=(0.36, 0.38, 0.28))
 p4_cans = box(0.18, 0.28, 0.36, at=[(-2.44, 0.6, 0.94), (-2.44, 0.28, 0.94)]) | bevel(sharp, 0.03) | mat("p4_fit", color=(0.52, 0.48, 0.33))
 p5_tail_bar = box(0.12, 1.8, 0.14, at=(-2.4, 0, 0.6)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p5_aerial = [cyl(0.05, 0.12, segs=8, at=(-0.1, -0.95, 1.22)), cone(0.018, 0.006, 1.2, segs=6, at=(-0.1, -0.95, 1.87))] | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p5_grille = [box(0.04, 0.62, 0.26, at=(-2.41, -0.42, 0.9))] + [box(0.06, 0.64, 0.03, at=(-2.42, -0.42, z)) for z in [0.82, 0.9, 0.98]] | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p5_smoke = [cyl(0.045, 0.2, segs=8) | rot(-s * 40, 20, 0) | move(x, s * 0.84, 1.68) for (x, s) in [(0.3, 1), (0.42, 1), (0.54, 1), (0.3, -1), (0.42, -1), (0.54, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rails = [tube([(-2.15, s * 0.98, 1.16), (-2.15, s * 0.98, 1.3), (-0.55, s * 0.98, 1.3), (-0.55, s * 0.98, 1.16)], r=0.022) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_exhaust = [cyl(0.085, 0.44, segs=10, axis=x, at=(-0.2, 0.9, 1.25)), cyl(0.04, 0.2, segs=8, axis=x, at=(-0.48, 0.9, 1.27))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_aerial = [cyl(0.05, 0.12, segs=8, at=(-2.2, -0.82, 1.22)), cone(0.018, 0.006, 1.2, segs=6, at=(-2.2, -0.82, 1.87))] | mat("p5_dark", color=(0.06, 0.07, 0.08))
 
 # ---- the launcher: one armoured box, two rows of three round openings, on a turntable between two arms ----
 LX = -1.4
@@ -78,10 +86,10 @@ p0_tail = tilt(box(0.12, 1.06, 0.74, at=(-0.66, 0, 0)) | bevel(sharp, 0.04) | cu
 p5_liners = tilt([pipe(0.132, 0.118, 1.42, segs=16) | rot(0, 90, 0) | move(0, y, z) for (y, z) in HOLES]) | mat("p5_dark", color=(0.06, 0.07, 0.08)) | group("turret/gun")
 p5_plugs = tilt(cyl(0.12, 0.05, segs=16, axis=x, at=[(0, y, z) for (y, z) in HOLES])) | mat("p5_dark", color=(0.06, 0.07, 0.08)) | group("turret/gun")
 p0_ribs = tilt([box(0.07, 1.07, 0.75, at=(0.25, 0, 0)), box(0.07, 1.07, 0.75, at=(-0.3, 0, 0))] | bevel(sharp, 0.03)) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret/gun")
-p6_flash = tilt(box(0.34, 0.02, 0.3, at=[(0.43, 0.505, 0.03), (0.43, -0.505, 0.03)])) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("turret/gun")
+p6_flash = tilt([box(0.34, 0.02, 0.3, at=[(0.43, 0.505, 0.03), (0.43, -0.505, 0.03)]), box(0.42, 0.78, 0.02, at=(-0.02, 0, 0.345))]) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("turret/gun")
 p5_sight = tilt([box(0.26, 0.2, 0.17, at=(0.38, 0.3, 0.42)) | bevel(sharp, 0.03)]) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret/gun")
 p5_sight_eye = tilt(box(0.03, 0.12, 0.09, at=(0.515, 0.3, 0.43))) | mat("p5_glass", color=(0.10, 0.14, 0.16)) | group("turret/gun")
-def rocket(y, z) = tilt(revolve([(0, -0.62), (0.075, -0.62), (0.1, -0.56), (0.1, 0.42), (0.07, 0.56), (0, 0.66)], segs=12) | smooth(40) | rot(0, 90, 0) | move(0, y, z)) | mat("p4_rocket", color=(0.80, 0.74, 0.55))
+def rocket(y, z) = tilt(revolve([(0, -0.62), (0.075, -0.62), (0.108, -0.56), (0.108, 0.56), (0.09, 0.65), (0.05, 0.71), (0, 0.73)], segs=12) | smooth(40) | rot(0, 90, 0) | move(0, y, z)) | mat("p4_rocket", color=(0.80, 0.74, 0.55))
 p4_rocket_1 = rocket(-0.31, 0.155) | group("turret/gun/rocket_1")
 p4_rocket_2 = rocket(0.31, -0.155) | group("turret/gun/rocket_2")
 p4_rocket_3 = rocket(0.31, 0.155) | group("turret/gun/rocket_3")
