@@ -488,7 +488,8 @@ function programRenderer() {
       const seen = [];
       scene.traverseVisible((o) => { if (o.material) seen.push(o); });
       for (const o of seen) { if (!r.made.has(kindOf(o.material))) r.late.push(o.material.type); program(o.material); }
-      r.draws.push({ scene, seen });
+      r.draws.push({ scene, seen, shades: !!r.shadowMap.needsUpdate });
+      r.shadowMap.needsUpdate = false;
     },
   };
   return new Proxy(r, { get: (o, k) => (k in o ? o[k] : noop) });
@@ -518,6 +519,7 @@ test('the first picture: nothing is drawn while a file or a program is on its wa
     assert.ok(first > 0, 'a whole picture at last');
     for (const name of [...parts, 'outside', 'halos']) assert.deepEqual(before.filter((d) => d.seen.includes(hall.parts[name])).map((d) => d.seen.length), [1], `${name}: once, alone`);
     assert.ok(before.length >= parts.length + 5, 'a unit, its shade, the flag and the parked unit too');
+    assert.deepEqual(before.filter((d) => d.shades).map((d) => d.seen.length), [1], "the lights' shadow maps once, before a card can be the first to draw them");
     assert.deepEqual([hall.parts.shaft.visible, hall.parts.outside.visible, hall.parts.floor.frustumCulled], [false, stage.debug.door > 0, true], 'and all is as it was: no shaft while the lift is up, the view only through an open door');
     assert.ok(r.draws[first].seen.every((o) => scene.getObjectById(o.id)), 'no stand-in stays');
     await run(6000); // it drives in

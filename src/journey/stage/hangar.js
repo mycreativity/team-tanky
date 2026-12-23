@@ -848,19 +848,19 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   /** Steps for rehearse(): a unit's stand-in and its shadows, each part of the hall (the shaft under the lift and the view through the door too), the flag and the units that stand there. */
   function firstDrawings() {
     const shade = () => { const drop = tableShadow.add(anyUnit, anyUnit.geometry, TABLE_HALL, { x: TABLE.x, z: TABLE.z, r: 14 }); try { tableShadow.draw(renderer); } finally { drop(); } };
-    const alone = (thing, into = small) => ({
-      programs: askPrograms(renderer, [inScene(thing, into)]),
+    const alone = (thing, shades = false) => ({
+      programs: askPrograms(renderer, [inScene(thing, small), ...(shades ? [inScene(anyShade, smallShade)] : [])]),
       draw() {
-        const guest = thing === anyUnit || thing === anyShade;
-        if (guest) scene.add(thing);
+        if (thing === anyUnit) scene.add(thing);
         else if (!thing.parent) return; // a unit that went meanwhile
         const back = only(scene, thing);
-        try { drawScene(into); } finally { back(); if (guest) scene.remove(thing); }
+        if (shades) renderer.shadowMap.needsUpdate = true;
+        try { drawScene(small); } finally { back(); if (thing === anyUnit) scene.remove(thing); }
       },
     });
     setCamera(cam);
     return [
-      alone(anyUnit), alone(anyShade, smallShade),
+      alone(anyUnit), alone(anyUnit, true), // the second into the lights' shadow maps too: three.js has one material for all of them and makes its program for the lights of whoever comes first, and a card may be drawn before the hangar
       ...[...Object.values(hall.parts), flag.group, current?.unit.group, ...parkedUnits.map((u) => u.group)].filter(Boolean).map((thing) => alone(thing)),
       { programs: askPrograms(renderer, tableShadow.jobs()), draw: shade },
       { programs: askPrograms(renderer, [onCanvas]), draw: toCanvas },
