@@ -66,7 +66,7 @@ import { createWreckageView } from './wreckage_view.js';
 import { DEBRIS, createDebris } from './blast_debris.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, PLUME, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, tubeTrailShare, emitBlast, emitChimney, emitCollapse, PLUME, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
   emitDebrisTrail,
 } from './combat_fx.js';
@@ -421,7 +421,7 @@ export function createCombatView(stage, level, opts = {}) {
   const markBig = (id, shooter) => {
     const kind = knownKind(shooter), shot = shotOf(kind);
     if (kind === undefined) return; // a shooter out of sight: what its shell does will say how big it is (shellSize)
-    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
+    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : hasTubes(kind) ? 'tube' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); 'tube': a Fox's little rocket (#429), straight too; false: an ordinary shell, asked once
     firedBy.set(id, kind);
     for (const m of [bigShells, firedBy]) if (m.size > 256) m.delete(m.keys().next().value);
   };
@@ -509,6 +509,7 @@ export function createCombatView(stage, level, opts = {}) {
   // Rockets (a shell with an arc: the base's Hornet) shed a smoke trail and a small exhaust flame at their head (combat_fx.js
   // emitRocketTrail); a Beetle's mortar round (sh.lob, #143) has an arc too but is no rocket: nothing.
   const TRAIL_RATE = 80; // smoke puffs a second per rocket
+  const TUBE_TRAIL_SIZE = 0.75; // a Fox's (#429)
   let trailDebt = 0;
   const prev = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function rocketTrail(shells, now, dt, camera) {
@@ -517,13 +518,18 @@ export function createCombatView(stage, level, opts = {}) {
     const n = Math.floor(trailDebt);
     trailDebt -= n;
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let little = 0; // the Foxes' rockets in the air (#429): together they share the smoke of a few big ones
+    for (let k = 0; k < shells.length; k++) if (bigShells.get(shells[k].id) === 'tube') little++;
+    const share = tubeTrailShare(little);
     for (let k = 0; k < shells.length; k++) {
       const sh = shells[k];
-      const missile = bigShells.get(sh.id) === 'missile'; // a Viper's missile near minRange flies straight (arc 0) and still has its trail (#341)
+      const tube = bigShells.get(sh.id) === 'tube', missile = tube || bigShells.get(sh.id) === 'missile'; // a Viper's missile near minRange flies straight (arc 0) and still has its trail (#341)
       if (!(sh.arc > 0 || missile) || sh.lob || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
+      const puffs = tube ? Math.floor(n * share + Math.random()) : n;
+      if (tube && !puffs) continue; // and no flame this frame: it flickers
       if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(seg.hx, seg.hy, seg.hz), 6))) continue; // off screen: no smoke
       tracerAt(sh, now - dt, 1, prev, tipOf(sh)); // where the head was last frame: the puffs fill the path between
-      emitRocketTrail(fx, sh, seg, prev, n, groundAt(seg.hx, seg.hz), Math.random, missile);
+      emitRocketTrail(fx, sh, seg, prev, puffs, groundAt(seg.hx, seg.hz), Math.random, missile, tube ? TUBE_TRAIL_SIZE : 1);
     }
   }
 
