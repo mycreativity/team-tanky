@@ -4,7 +4,7 @@
 Wolfram Valley: Tank RTS
 
 ## Short description (80)
-Realtime strategie met tanks. Bouw je leger, wees slimmer en sloop hun HQ.
+Realtime strategie met tanks. Bouw je leger, speel slimmer, sloop hun HQ.
 
 ## Full description (4000)
 Twee bases. Eén vallei. Tien minuten.
@@ -15,7 +15,7 @@ Wat koop je als eerste? Een goedkope Hare om de rivierbedding te verkennen? Twee
 
 VEERTIEN UNITS, ELK MET EEN EIGEN TAAK
 • Gevechtstanks die bomen omver rijden en recht op de vijand af gaan
-• Artillerie die van achter een heuvel raakt, zolang iemand voor je kijkt
+• Artillerie die van achter een heuvel raakt, zolang een van je units het doel ziet
 • Drones die je zelf op pad stuurt, en de Mantis die granaten en raketten uit de lucht schiet
 • De Viper, een tankjager die in een hinderlaag wacht
 • De Owl, een radarwagen die vindt wat zich in de mist verstopt
@@ -25,7 +25,7 @@ HET TERREIN TELT
 Dry River is een kapotgeschoten dorp aan een droge rivier. Huizen geven dekking. Heuvels blokkeren je zicht. Mist verbergt alles wat je niet hebt verkend. Zet je je geschut verkeerd neer, dan merk je dat snel.
 
 KORTE POTJES, ECHTE GEVECHTEN
-Een gevecht duurt hooguit tien minuten. Gaat het HQ van de vijand eraan, dan is het klaar. Loopt de klok af, dan wint wie de meeste schade deed aan het andere HQ. De laatste twee minuten zijn dus nooit rustig.
+Een gevecht duurt hooguit tien minuten. Gaat het HQ van de vijand eraan, dan is het klaar. Loopt de klok af, dan wint wie het andere HQ het hardst heeft geraakt. De laatste twee minuten zijn dus nooit rustig.
 
 JOUW HANGAR, JOUW KLEUREN
 Tussen de gevechten sta je in je eigen 3D-hangar. Klim op van Rookie tot General, speel nieuwe units vrij en geef je leger een van de 45 camo's en je eigen embleem. Ja, er zit een roze bij.

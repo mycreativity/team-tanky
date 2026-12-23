@@ -78,6 +78,7 @@ test('the server: the page, a wrong code, the limit, the file for app links; ope
   const links = await get('/.well-known/assetlinks.json');
   assert.equal(links.headers['content-type'], 'application/json');
   assert.deepEqual(JSON.parse(links.body)[0].target, { namespace: 'android_app', package_name: APP_ID, sha256_cert_fingerprints: APP_KEYS });
+  assert.equal(JSON.parse(links.body)[1].target.package_name, 'nl.mycreativity.teamtanky', 'the app from before the new name (#475)');
   let last;
   for (let i = 0; i <= PAGE_LIMIT.burst + 20 && last?.status !== 429; i++) last = await get('/i/nope');
   assert.equal(last.status, 429);

@@ -15,7 +15,7 @@ Wolfram Valley is een strategiegame die je tegen andere mensen speelt. Daarvoor 
 - **Je voortgang.** Rang, punten, units, kleuren, instellingen en de uitslag van je gevechten.
 - **Je vrienden in de game.** Met wie je bevriend bent, je uitnodigingslink, open uitdagingen, de stand tussen jou en een tegenstander, en wie jou heeft uitgenodigd.
 - **Wanneer je speelt.** Op welke dagen je speelde en hoe vaak, zodat we zien of de game aanslaat.
-- **Hoe goed de game loopt.** Het type telefoon, de versie van het systeem, de schermgrootte en het aantal beelden per seconde. Dat staat los van je naam en je spelernummer. Metingen ouder dan 180 dagen ruimen we op.
+- **Hoe goed de game loopt.** Het type telefoon, de versie van het systeem, de schermgrootte en het aantal beelden per seconde. Daar staat het nummer van het gevecht bij, niet je naam. Metingen ouder dan 180 dagen ruimen we op.
 - **Welke schermen worden geopend.** Dat tellen we met onze eigen Umami. Die gebruikt geen cookies en krijgt van ons geen naam en geen spelernummer.
 
 Je internetadres komt bij onze server binnen, zoals bij elke online dienst. De game gebruikt het even om misbruik tegen te houden en bewaart het niet bij je speler.

@@ -15,7 +15,7 @@ Wolfram Valley is a strategy game you play against other people. To make that wo
 - **Your progress.** Rank, points, units, colours, settings and the result of your battles.
 - **Your friends in the game.** Who you are friends with, your invite link, open challenges, the score between you and an opponent, and who invited you.
 - **When you play.** The days you played and how often, so we can see whether the game is working out.
-- **How well the game runs.** The type of phone, its system version and screen size, and the number of frames per second. This is stored without your name or player number, and measurements older than 180 days are cleaned up.
+- **How well the game runs.** The type of phone, its system version and screen size, and the number of frames per second. This is stored with the number of the battle, not with your name, and measurements older than 180 days are cleaned up.
 - **Which screens are opened.** We count this with our own copy of Umami. It uses no cookies and we send it no name and no player number.
 
 Your internet address reaches our server, as with every online service. The game uses it for a short while to stop abuse and does not store it with your player.

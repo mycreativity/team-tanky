@@ -20,7 +20,7 @@ LINES = {
               'hangar': ('Your units,', 'your hangar'), 'camo': ('45 camos.', 'Make it yours'), 'barrage': ('Let the', 'big guns talk'),
               'versus': ('You against', 'their best plan'), 'ranks': ('From Rookie', 'to General')},
     'nl-NL': {'clash': ('Tien minuten.', 'Eén vallei.'), 'siege': ('Pak hun HQ', 'voor ze dat van jou pakken'), 'base': ('Bouw je basis,', 'kies je leger'),
-              'hangar': ('Jouw units,', 'jouw hangar'), 'camo': ("45 camo's.", 'Maak het van jou'), 'barrage': ('Laat het', 'zware geschut praten'),
+              'hangar': ('Jouw units,', 'jouw hangar'), 'camo': ("45 camo's.", 'Maak het van jou'), 'barrage': ('Laat het', 'zware geschut spreken'),
               'versus': ('Jij tegen', 'hun beste plan'), 'ranks': ('Van Rookie', 'tot General')},
 }
 PHONE = ['clash', 'siege', 'base', 'hangar', 'camo', 'barrage', 'versus', 'ranks']

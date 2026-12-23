@@ -8,6 +8,7 @@ import { rankInfo } from '../src/journey/data/ranks.js';
 import { createLimiter } from './journey/ask.js';
 
 export const APP_ID = 'nl.mycreativity.wolframvalley';
+const OLD_APP_ID = 'nl.mycreativity.teamtanky'; // the app from before the new name (#475): links to the old address still open it
 export const APP_SCHEME = 'wolframvalley';
 /** The keys the Android app is signed with (`apksigner verify --print-certs downloads/wolfram-valley.apk`). A store release adds its own. */
 export const APP_KEYS = ['28:5B:CD:E6:30:2D:D6:2B:C6:44:A4:6D:21:A1:34:D1:89:2D:28:10:70:FB:19:3B:1F:56:4A:F9:D6:97:0C:0C'];
@@ -95,7 +96,7 @@ ${buttons ? `<nav>${buttons}</nav>` : ''}
 `;
 }
 
-const assetLinks = JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: APP_ID, sha256_cert_fingerprints: APP_KEYS } }]);
+const assetLinks = JSON.stringify([APP_ID, OLD_APP_ID].map((id) => ({ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: id, sha256_cert_fingerprints: APP_KEYS } })));
 
 /** Who fetches a link to show a preview of it in a chat: not somebody who opened it. */
 const PREVIEW = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|skype|curl|wget/i;
