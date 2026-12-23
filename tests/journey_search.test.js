@@ -8,7 +8,7 @@ import { view as versusView, tipOf, countOf, TIPS } from '../src/journey/screens
 import { runningText, leftOf } from '../src/journey/screens/running/model.js';
 import { stickerOf } from '../src/journey/data/looks.js';
 import { pathsOf, valueAt } from '../src/journey/data/advice.js';
-import { unitName } from '../src/ui/names.js';
+import { article, unitName } from '../src/ui/names.js';
 
 test('J06: the clock, the line of the battle, the place in line, found', () => {
   assert.equal(clock(7), '0:07');
@@ -42,7 +42,7 @@ test('J07: both people the same way, the countdown, a tip from the own loadout',
 test('J07: every unit kind has a tip of two plain sentences; the same battle always the same one; never a kind outside UNIT_KINDS', () => {
   for (const k of UNIT_KINDS) {
     const tip = tipOf([k], 'b');
-    assert.ok(tip.startsWith(`A ${unitName(k)} `), `${k}: ${tip}`);
+    assert.ok(tip.startsWith(`${article(unitName(k)) === 'an' ? 'An' : 'A'} ${unitName(k)} `), `${k}: ${tip}`);
     assert.equal(tip.match(/\. /g)?.length, 1, `${k}: one sentence pair`);
     assert.ok(tip.endsWith('.') && !/[{}]|undefined|NaN/.test(tip), k);
     for (const path of pathsOf(TIPS[k]).filter((x) => x !== 'name')) assert.ok(Number.isFinite(valueAt(path)), `${k}: ${path} is a rule`);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus, optionTile, hqStatus } from '../src/ui/options_bar.js';
+import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus, radarStatus, optionTile, hqStatus } from '../src/ui/options_bar.js';
 import { RULES } from '../src/sim/rules.js';
 import { formatPrice } from '../src/ui/money_format.js';
 
@@ -126,3 +126,8 @@ test('#295: the HQ menu line: the power sum and what stopped, the one finished l
   assert.equal(hqStatus([hq, b(2, 'extWheeled', { built: 0.5, powered: false })], 0), `Power: 1 of ${RULES.power.hq} used`, 'a rising one counts but has not stopped');
 });
 
+test('a selected Owl (#390, J08ac): what its mast does; its name and number while it drives; no option', () => {
+  const owl = (deploy, o = {}) => ({ id: 1, kind: 'radar', deploy, ...o });
+  assert.deepEqual([owl(1, { unfold: 0.4 }), owl(1, { unfold: 1 }), owl(2), owl(3), owl(0), owl(undefined), { id: 2, kind: 'light', deploy: 2 }, null].map(radarStatus), ['Setting up 40 %', 'Setting up 99 %', 'Radar working', 'Folding', '', '', '', '']);
+  assert.deepEqual(optionButtons([owl(2), owl(0)]), []);
+});

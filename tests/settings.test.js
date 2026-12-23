@@ -12,7 +12,7 @@ test('defaults on a first visit, and the contract keys', () => {
   const s = createSettings(memory());
   assert.deepEqual(SETTING_DEFAULTS, { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true, unitSymbols: true, aiDifficulty: 'normal' });
   for (const [k, v] of Object.entries(SETTING_DEFAULTS)) assert.equal(s.getSetting(k), v);
-  assert.equal(SETTINGS_KEY, 'tanky.settings');
+  assert.equal(SETTINGS_KEY, 'wolfram.settings');
 });
 
 test('a write is stored as one JSON object and read back by a new store', () => {
@@ -20,7 +20,7 @@ test('a write is stored as one JSON object and read back by a new store', () => 
   const s = createSettings(storage);
   assert.equal(s.setSetting('sound', 0.25), true);
   s.setSetting('showFps', true);
-  assert.deepEqual(JSON.parse(storage.data.get('tanky.settings')), { sound: 0.25, showFps: true });
+  assert.deepEqual(JSON.parse(storage.data.get('wolfram.settings')), { sound: 0.25, showFps: true });
   const again = createSettings(storage);
   assert.equal(again.getSetting('sound'), 0.25);
   assert.equal(again.getSetting('showFps'), true);
@@ -114,7 +114,7 @@ test('storage that throws on only one side: reads fall back, a failed write stil
   assert.deepEqual(heard, [['sound', 0.9, 0.3]]);
 });
 
-test('#280 (J08h): the Developer row only with ?debug or tanky.dev, whatever the host', async () => {
+test('#280 (J08h): the Developer row only with ?debug or wolfram.dev, whatever the host', async () => {
   const { developerVisible } = await import('../src/ui/settings_sheet.js');
   const none = { storage: { getItem: () => null } };
   assert.equal(developerVisible(new URLSearchParams(''), none), false, 'also on localhost: the app would show it to everybody');

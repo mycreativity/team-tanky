@@ -12,6 +12,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const { STICKERS_AT, HULL_DIMS } = await import('../src/render/tank_view.js');
 
 const DRAWN = Object.keys(KINDS).filter((k) => k !== 'dragonfly'); // the Kestrel's drone: too small for one
+const TOP_ONLY = new Set(['radar']); // the Owl (#404): its hull has no flat clean 0.25 m on the sides, only 45 degree slopes and what the wheels hide
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
@@ -23,7 +24,8 @@ test('at most three insignia a unit (a side box is two), none on the nose or the
   assert.deepEqual(Object.keys(STICKERS_AT).sort(), [...DRAWN].sort());
   for (const kind of DRAWN) {
     const boxes = STICKERS_AT[kind], sides = boxes.filter((b) => isSide(b[2]));
-    assert.equal(sides.length, 1, `${kind}: one on each side`);
+    assert.equal(sides.length, TOP_ONLY.has(kind) ? 0 : 1, `${kind}: one on each side`);
+    if (TOP_ONLY.has(kind)) assert.equal(boxes.length, 1, `${kind}: one on top`);
     assert.ok(sides.length * 2 + (boxes.length - sides.length) <= 3, `${kind}: at most three`);
     for (const [node, , n] of boxes) {
       assert.ok(node === 'hull' || node === 'turret');

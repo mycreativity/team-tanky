@@ -4,7 +4,7 @@
 // and its name and id (click the id to copy it). Rows play on their own <audio> element, so several sounds can
 // play at once; [Stop all] sits in the top bar. This replaces the old ?sounds board.
 
-const SOUNDS_KEY = 'tanky.admin.sounds'; // { vol: {id: 0..1}, loop: {id: true} }
+const SOUNDS_KEY = 'wolfram.admin.sounds'; // { vol: {id: 0..1}, loop: {id: true} }
 
 export const fmtTime = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '-:--');
 

@@ -97,8 +97,8 @@ const lookCode = (params, over = {}) => { const state = online(player({ ...MARIN
 // `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
 const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
-// the unit page walks every kind that is for sale: the Viper, the Kestrel and the Condor (#262, #263, #375) too, so journey_check measures their pages
-const UNIT_CATALOG = freeze({ ...LOADOUT_CATALOG, prices: { ...LOADOUT_CATALOG.prices, atgm: 1000, uav: 1000, bomber: 600 } });
+// the unit page walks every kind that is for sale: the Viper, the Kestrel, the Condor and the Owl (#262, #263, #375, #390) too, so journey_check measures their pages
+const UNIT_CATALOG = freeze({ ...LOADOUT_CATALOG, prices: { ...LOADOUT_CATALOG.prices, atgm: 1000, uav: 1000, bomber: 600, radar: 600 } });
 const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: UNIT_CATALOG, conn });
 const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
 const buys = (state) => {
@@ -201,6 +201,8 @@ export const STATES = {
   J04g: unitCode('mortar', BOUGHT, { tab: 'field', looked: true }, { stage: { show: 'mortar', view: { az: 135, el: 18 } } }), // looked round: seen from behind, the hint gone (#408)
   J04o: unitCode('heavy', {}, { out: true }), // the panel slid out (#427): the camera strolls
   'J04o-rear': unitCode('heavy', {}, { out: true }, { stage: { show: 'heavy', view: { az: 150, el: 16 } } }),
+  J04q: unitCode('radar', { parts: 700 }), // the Owl (#390)
+  'J04q-field': unitCode('radar', { parts: 700 }, { tab: 'field' }),
   J04h: unitCode('mortar', BOUGHT, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
   J04i: unitCode('artillery', { parts: 0 }),
   J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },

@@ -1,8 +1,8 @@
-// A link that opens the app (#412): https://<server>/i/<code> or teamtanky://i/<code>. Both platforms keep the link of a cold start until the
+// A link that opens the app (#412): https://<server>/i/<code> or wolframvalley://i/<code>. Both platforms keep the link of a cold start until the
 // page listens, and give it once, so one listener is enough and a reload of the page never opens it again.
 import { APP_SERVER, isApp, plugin } from './app.js';
 
-const LINK = new RegExp(`^(?:teamtanky://|${APP_SERVER.replace(/[.]/g, '\\.')}/)i/([A-Za-z0-9]{6,32})/?(?:[?#].*)?$`, 'i');
+const LINK = new RegExp(`^(?:(?:wolframvalley|teamtanky)://|https://(?:wolfram-valley|team-tanky)\\.home\\.mycreativity\\.nl/)i/([A-Za-z0-9]{6,32})/?(?:[?#].*)?$`, 'i');
 
 /** The invite code in `url`, or null. */
 export const codeOf = (url) => LINK.exec(String(url ?? ''))?.[1] ?? null;

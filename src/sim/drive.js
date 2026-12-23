@@ -199,14 +199,15 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to keep to it at least, the last step was refused; seconds without progress
     dodging: false, // it steered past others in its last step: it lets go of the bends of its route near it (#351)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
-    target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
+    target: null, attackAngle: null, reload: 0, burst: null, chase: null, lost: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
     ...(KINDS[kind]?.deploys && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }),
     ...(KINDS[kind]?.drones && { deploy: 0, unfold: 0, aboard: RULES[kind].startDrones, load: 0, coming: 0, revealUntil: -Infinity }), // the Kestrel (issue #263, uav.js): its rack (as the Scorpion's legs), drones aboard, seconds of a paid loading left and what it brings (loading.js)
     ...(KINDS[kind]?.bomber && { deploy: 0, unfold: 0, aboard: 1, load: 0, launch: null, revealUntil: -Infinity }), // the Condor (issue #375, bomber.js): its rail, its drone, the loading, a waiting launch
+    ...(KINDS[kind]?.radar && { deploy: 0, unfold: 0, revealUntil: -Infinity }), // the Owl (issue #390, radar.js): its mast
     ...(KINDS[kind]?.antiAir && { rockets: RULES[kind].rockets, rearm: RULES[kind].rearm, aaGap: 0 }), // the Mantis (issue #246, airdefence.js): rockets ready, seconds to the next, seconds to its next launch // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
     ...(KINDS[kind]?.beam && { beam: null, heat: 0, hot: false, revealUntil: -Infinity }), // the Gecko (issue #349, laser.js): its beam and its heat
-    ...(KINDS[kind]?.ambush && { deploy: 0, unfold: 0, wire: null, revealUntil: -Infinity }), // the Viper (issue #262, atgm.js): its set-up, its missile in the air
+    ...(KINDS[kind]?.ambush && { deploy: 0, unfold: 0, wire: null, mark: null, revealUntil: -Infinity }), // the Viper (issue #262, atgm.js): its set-up, its missile in the air, the contact it is to fire at (radar.js)
   };
 }
 

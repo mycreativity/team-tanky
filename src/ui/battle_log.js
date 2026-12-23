@@ -14,7 +14,7 @@
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { RULES } from '../sim/rules.js';
 import { isBomber } from '../sim/kinds.js';
-import { structureName, unitName, DEFENCE_NAME } from './names.js';
+import { article, structureName, unitName, DEFENCE_NAME } from './names.js';
 
 export const LINE_TTL = 12; // seconds a line stays
 export const ATTACK_GAP = 8; // seconds between two "under attack" lines for the same building
@@ -35,7 +35,6 @@ export function clockText(seconds) {
 }
 
 const owner = (own) => (own ? 'Your' : 'Enemy');
-const article = (name) => (/^(HQ|[AEIOU])/i.test(name) ? 'an' : 'a');
 
 /**
  * The line {actor, text} for event `e` as `side` reads it, or null (nothing to say). `structures` the known buildings

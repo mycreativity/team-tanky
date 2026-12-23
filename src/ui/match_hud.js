@@ -224,9 +224,9 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
     element,
     endElement: end,
     momentsElement: moments,
-    /** The moments model's last state (for checks: tanky.moments). */
+    /** The moments model's last state (for checks: wolfram.moments). */
     get moments() { return model.state; },
-    /** Test hook (?debug, tanky.moments.alert): an attack alert for a building at world (x, z), as if it was hit out of view now. */
+    /** Test hook (?debug, wolfram.moments.alert): an attack alert for a building at world (x, z), as if it was hit out of view now. */
     alert(x, z, { hq = true, name = null } = {}) { this.update({ time: lastTime, side: lastSide, attacks: [{ id: 1e9, hq, name, x, z }] }); },
     update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, players = null } = {}) {
       if (units) force.update(units, side);

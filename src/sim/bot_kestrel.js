@@ -5,7 +5,7 @@
 //   - Place: the truck drives to BACK m behind its front (its own fighting unit furthest towards the enemy's base, else the muster point),
 //     never behind its own HQ, and stands there (its rack opens by itself, uav.js). It moves on only when that spot moved more than MOVE_ON m,
 //     at most one order every RESEND s. It is no combat tank of bot.js (no muster slot, strike, focus or defence order).
-//   - Watch: with SCOUT drones ready and no watch drone of its own in the air, at most every WATCH_EVERY s, a watch drone to the place it fought
+//   - Watch: with SCOUT drones ready and no watch drone of its own in the air, at most every WATCH_EVERY s, a watch drone to what its Owl found (`look`, #403), else to the place it fought
 //     last (a seen enemy within FIGHT_R m of an own unit), else WATCH_AHEAD m ahead of the truck towards the enemy's base.
 //   - Defend: it orders a drone at the enemy units it sees within GUARD_R m of a truck, the nearest first, as many as each needs, with all it has (#396: the truck does not do
 //     that by itself any more, for nobody).
@@ -60,9 +60,9 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /**
  * The Kestrels' orders this think (pushed to `orders`, at most `max` in all): `geo` the bot's frame (bot.js setup: site,
  * own, ux, uz), `mine` its live units, `fighting` its combat units, `seenNow` the enemies it sees, `used` ids with an order this think, `spare` the money it may spend,
- * `usable(match, t, p)` a drivable point near p.
+ * `usable(match, t, p)` a drivable point near p, `look(p, r)` the radar contact nearest to p within r m, or null.
  */
-export function kestrelStep(s, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max, spare = 0 }) {
+export function kestrelStep(s, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max, spare = 0, look = () => null }) {
   const now = match.time;
   const trucks = mine.filter((t) => t.kind === 'uav');
   for (const id of [...s.spot.keys()]) if (!trucks.some((t) => t.id === id)) s.spot.delete(id);
@@ -149,7 +149,7 @@ export function kestrelStep(s, match, { side, geo, mine, fighting, seenNow, used
 
   if (orders.length >= max || total() < SCOUT || now - s.watchAt < WATCH_EVERY || own.some((d) => d.mode === 'watch')) return;
   const [t] = left.keys(), range = rule.watchRange;
-  let p = s.fight && dist(s.fight, t) <= range ? s.fight : null;
+  let p = look(t, range) ?? (s.fight && dist(s.fight, t) <= range ? s.fight : null);
   p ??= { x: t.x + geo.ux * WATCH_AHEAD, z: t.z + geo.uz * WATCH_AHEAD };
   s.watchAt = now;
   orders.push({ type: 'drone', x: round(p.x), z: round(p.z), ids: [t.id], why: 'kestrel-watch' });

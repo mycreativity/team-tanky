@@ -1,0 +1,18 @@
+# The Owl (id radar, #404), second round: choice A, the framed panel: a thin plate with cut corners, set back in a raised frame, eight modules with depth; ribs and two coolers behind; a yoke.
+# Frame of the head: the pin at the origin, the face to +X, +Y left, Z up. Materials: g_ parts are the turning base (node turn), h_ parts the panel (node panel),
+# l_ and r_ the two wings; b_ parts belong to the hull (the posts the folded panel lies on); the preview reads the node from the part's name.
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 0) | rot(0, 0, 90)
+def cutrect(w, h, c) = [(w - c, -h), (w, c - h), (w, h - c), (w - c, h), (c - w, h), (-w, h - c), (-w, c - h), (c - w, -h)]
+g_drum = [cyl(0.21, 0.1, segs=16, at=(0, 0, -0.18)), cyl(0.2, 0.05, segs=16, at=(0, 0, -0.11))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+g_beam = box(0.2, 0.86, 0.09, at=(0, 0, -0.115)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+g_arms = [extrude2d([(-0.1, -0.16), (0.1, -0.16), (0.075, 0.05), (0.035, 0.09), (-0.035, 0.09), (-0.075, 0.05)], s * 0.4 - 0.035, s * 0.4 + 0.035) | rot(90, 0, 0) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+g_drive = box(0.17, 0.2, 0.15, at=(0, 0.2, -0.02)) | mat("p5_box", color=(0.36, 0.38, 0.33))
+h_axle = cyl(0.035, 0.94, segs=8, axis=y, at=(0, 0, 0)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+h_lugs = box(0.26, 0.05, 0.14, at=[(0.1, 0.32, 0), (0.1, -0.32, 0)]) | mat("p7_rib", color=(0.4, 0.2, 0.12))
+h_plate = slab_x(cutrect(1.36, 0.68, 0.17), 0.3, 0.345) | mat("p7_orange", color=(0.67, 0.38, 0.22))
+h_frame = extrude2d(cutrect(1.43, 0.75, 0.2), 0.28, 0.41, holes=[cutrect(1.33, 0.65, 0.16)]) | rot(90, 0, 0) | rot(0, 0, 90) | mat("p7_edge", color=(0.45, 0.24, 0.14))
+h_modules = [slab_x([(y - 0.29, z - 0.28), (y + 0.29, z - 0.28), (y + 0.29, z + 0.28), (y - 0.29, z + 0.28)], 0.33, 0.385) for (y, z) in [(-0.97, 0.31), (-0.323, 0.31), (0.323, 0.31), (0.97, 0.31), (-0.97, -0.31), (-0.323, -0.31), (0.323, -0.31), (0.97, -0.31)]] | mat("p7_face", color=(0.67, 0.38, 0.22))
+h_ribs = [box(0.14, 2.6, 0.07, at=(0.22, 0, 0.36)), box(0.14, 2.6, 0.07, at=(0.22, 0, -0.36)), box(0.16, 0.07, 1.36, at=(0.21, 0.32, 0)), box(0.16, 0.07, 1.36, at=(0.21, -0.32, 0)), box(0.12, 0.06, 1.3, at=(0.23, 1.15, 0)), box(0.12, 0.06, 1.3, at=(0.23, -1.15, 0))] | mat("p7_rib", color=(0.4, 0.2, 0.12))
+h_coolers = box(0.24, 0.56, 0.56, at=[(0.17, 0.74, 0), (0.17, -0.74, 0)]) | mat("p5_box", color=(0.36, 0.38, 0.33))
+h_fins = box(0.05, 0.46, 0.045, at=[(0.04, s * 0.74, z) for (s, z) in [(1, -0.18), (1, -0.06), (1, 0.06), (1, 0.18), (-1, -0.18), (-1, -0.06), (-1, 0.06), (-1, 0.18)]]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+b_posts = [box(0.07, 0.88, 0.06, at=(x, 0, 1.345)) for x in [1.16, -1.1]] + [box(0.06, 0.07, 0.16, at=(x, s * 0.36, 1.268)) for (x, s) in [(1.16, 1), (1.16, -1), (-1.1, 1), (-1.1, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

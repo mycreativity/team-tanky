@@ -64,6 +64,7 @@
 //   friends.get                        -> friends: [Friend]
 //   invite.link                        -> code: this player's link, the same every time
 //   invite.renew                       -> code: the one before stops working. 'rate'
+//   invite.shared                      -> {}: the player's link went to the share sheet, only counted (#460)
 //   invite.open    code                -> friend: {id, name, rank}, fresh: were they no friends yet, state. Friends, and a yes as challenge.send.
 //                                         'no-invite', 'own', 'setup' (a name and a look first), 'full', 'in-battle', 'rate'
 //   friend.remove  friend              -> {}. That player cannot use this one's link any more
@@ -135,6 +136,7 @@ export const ASKS = {
   'friends.get': {},
   'invite.link': {},
   'invite.renew': {},
+  'invite.shared': {},
   'invite.open': { need: { code: isText } },
   'friend.remove': { need: { friend: isText } },
   'challenge.send': { need: { friend: isText } },
@@ -179,7 +181,7 @@ export function checkName(text) {
   return { name };
 }
 
-/** A name from before the journey (localStorage 'tanky.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
+/** A name from before the journey (localStorage 'wolfram.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
 export const nameFromProfile = (name) => String(name ?? '').trim().replace(/[\s-]+/g, '_');
 
 /** Whether `kind` can stand in a loadout: every kind of the game but the Mule, which always comes along. */

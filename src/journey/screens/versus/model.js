@@ -27,6 +27,7 @@ export const TIPS = Object.freeze({
   atgm: 'A {name} fires only after standing still {atgm.setupTime} s, then hides. Park it where Bisons will come and leave it.', // issue #262
   uav: 'A {name} sends drones up to {uav.strikeRange} m away, and they attack what they meet. Park the truck behind the front.', // issue #263
   bomber: 'A {name} flies to a place {bomber.reachMin} to {bomber.reachMax} m away and blows up what stands there. Aim where enemies stand together.', // issue #375
+  radar: 'An {name} finds units up to {radar.radius} m away, also in the fog. It has no gun: park it behind your front and let its mast come up.', // issue #390
   laser: 'A {name} burns harder the longer it stays on one target, for {laser.heatTime} s at a time. Pick a Hare or a Beetle and stay on it.', // issue #349
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
   breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',

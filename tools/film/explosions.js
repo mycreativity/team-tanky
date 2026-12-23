@@ -30,7 +30,7 @@ function rocket(k) {
   m.rng = rng;
   shell.flight = 0.02; shell.t0 = m.time;
 }
-const { rig, sandbox } = globalThis.tanky;
+const { rig, sandbox } = globalThis.wolfram;
 
 export async function setup() {
   S = { ...await import('/src/sim/air_trial.js'), ...await import('/src/sim/structures.js'), ...await import('/src/sim/combat.js'), ...await import('/src/sim/artillery.js'), ...await import('/src/sim/kinds.js'), ...await import('/src/sim/rules.js') };

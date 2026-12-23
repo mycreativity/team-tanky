@@ -6,7 +6,7 @@
 // all), draw calls and triangles of one frame, ms of one renderer.render() alone (CPU: the JavaScript
 // side, three.js and WebGL calls) and with a 1-pixel read-back (CPU and GPU), and the GPU's name.
 (async () => {
-  const t = window.tanky, s = t?.sandbox;
+  const t = window.wolfram, s = t?.sandbox;
   if (!s) return 'needs ?sandbox&debug';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const match = () => s.match ?? null;

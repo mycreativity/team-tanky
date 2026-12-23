@@ -3206,6 +3206,72 @@
       }
     },
     {
+      "name": "cue_contact",
+      "when": "the Owl's radar finds something after a turn without (#390): a soft ping",
+      "category": "ui_quiet",
+      "bus": "interface",
+      "gain": 0.55,
+      "bitrate": "40k",
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Soft radar ping, synthesised",
+          "max": 0.9,
+          "fade": 0.35,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 1.0,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 988,
+                        "amp": 1,
+                        "attack": 0.006,
+                        "decay": 1.0,
+                        "partials": [
+                          [
+                            1,
+                            1
+                          ],
+                          [
+                            2,
+                            0.18
+                          ],
+                          [
+                            3.01,
+                            0.05
+                          ]
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "synth": {
+                    "len": 1.0,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 988,
+                        "amp": 0.3,
+                        "attack": 0.01,
+                        "decay": 0.7,
+                        "at": 0.19
+                      }
+                    ]
+                  },
+                  "af": "lowpass=f=1800"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "cue_win",
       "when": "the end card: you win, a short phrase",
       "category": "phrase",

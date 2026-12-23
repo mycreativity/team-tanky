@@ -116,6 +116,19 @@ export const ADVICE = Object.freeze({
       ['Hares, Geckos and a Mantis shoot it down', (R) => R.buggy.droneReach > 0 && R.laser.droneReach > 0 && R.bomber.mantisHits > 0],
     ],
   },
+  radar: { // the Owl (#390; wiki Spec-2026-12-22-radar-design), the words of the design (J04q)
+    plus: 'Its radar finds units {radar.radius} m into the fog, but not what they are.',
+    minus: 'No gun, and it gives itself away while it works.',
+    how: 'Park it behind your front. After {radar.openTime} s its mast is up, and what it finds shows as dots on the small map.',
+    good: 'A Viper that is set up: select it, then tap what the radar found, up to {atgm.radarRange} m away.',
+    watch: 'The enemy sees where it works. It has {radar.hp} health and no gun, so keep it guarded. It misses drones and hidden Vipers.',
+    holds: [
+      ['no gun', (R, K) => K.radar.gun === null && !(R.radar.range > 0)],
+      ['finds further than it sees: into the fog', (R) => R.radar.radius > R.vision.radar],
+      ['a set-up Viper reaches further with it', (R, K) => K.atgm.ambush === true && R.atgm.radarRange > R.atgm.range],
+      ['only one a side', (R, K) => K.radar.max === 1],
+    ],
+  },
   laser: { // the Gecko (#349; wiki Spec-2026-12-22-gecko-design), written for it in the same voice
     plus: 'Never misses, and burns harder the longer it stays on one target.',
     minus: 'Overheats after {laser.heatTime} s of fire.',

@@ -52,7 +52,7 @@ export async function measureUnitFit() {
   let checked = 0;
   const seen = new Set(), units = unitTable();
   for (const u of units) {
-    await window.tankyJourney.router.replace('unit', { kind: u.kind });
+    await window.wolframJourney.router.replace('unit', { kind: u.kind });
     await frame();
     page = document.querySelector('.unit:not([hidden])');
     panel = page.querySelector('.un-panel'); body = page.querySelector('.un-body');

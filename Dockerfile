@@ -1,7 +1,7 @@
-# Team Tanky as a container: one Node process (server/main.js) that serves the game's files
+# Wolfram Valley as a container: one Node process (server/main.js) that serves the game's files
 # and runs the online match over a WebSocket at /ws, on port 80.
-# Built and run by Coolify on jarvis (app `team-tanky`, container port 80 mapped to host port
-# 3005), reached through Traefik at https://team-tanky.home.mycreativity.nl. No build step:
+# Built and run by Coolify on jarvis (app `wolfram-valley`, container port 80 mapped to host port
+# 3005), reached through Traefik at https://wolfram-valley.home.mycreativity.nl. No build step:
 # the browser loads the files as they are in git.
 #
 # Pinned by digest (the multi-platform index); look up a new one with:
@@ -23,7 +23,7 @@ COPY src/ src/
 COPY vendor/ vendor/
 COPY assets/ assets/
 COPY levels/ levels/
-# The Android app (#119): downloads/team-tanky.apk and app.json, served at /downloads/
+# The Android app (#119): downloads/wolfram-valley.apk and app.json, served at /downloads/
 COPY downloads/ downloads/
 # The bot's retired macro model (story 12): nothing reads it at run time since #298 (the bot plays by hand-written rules); the server still serves the file.
 COPY ai/ ai/

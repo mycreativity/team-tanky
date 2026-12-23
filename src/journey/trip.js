@@ -20,7 +20,7 @@
 //                                  ui.home() leaves the result and the rewards on screen: only the battle goes from under them.
 //
 // A reload that stays (a new version, another preset: mark() just before it) during found, rejoin or a battle goes straight back to the
-// battle after the reload, without J03f: sessionStorage BACK_KEY holds {id, at} for BACK_MS (the plan: `sessionStorage['tanky.back']`).
+// battle after the reload, without J03f: sessionStorage BACK_KEY holds {id, at} for BACK_MS (the plan: `sessionStorage['wolfram.back']`).
 // Closing the app ends the session, so it opens on J03f, as the design says.
 //
 // A late answer, a late `found` or a level that finishes loading after the player has gone elsewhere changes nothing (`token`).
@@ -37,7 +37,7 @@ import { AI_DIFFICULTIES } from '../ui/settings.js';
 import { endTimes } from '../ui/battle_end.js';
 
 export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this long in a battle leads to the hangar; the battle goes on
-export const BACK_KEY = 'tanky.back'; // sessionStorage: {id, at} of the battle a reload left
+export const BACK_KEY = 'wolfram.back'; // sessionStorage: {id, at} of the battle a reload left
 export const BACK_MS = 120000; // older than this, the mark counts for nothing: J03f asks
 export const QUEUE_MS = 1000; // Fight the AI: no `found` this long (every place taken, BATTLE_CAP) opens J06 after all, with its place and Cancel
 export const STAY_MS = 1000; // how often it is looked at whether J09 is still there over the battlefield

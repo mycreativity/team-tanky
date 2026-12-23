@@ -73,6 +73,7 @@ export const ENGINE_TOP = { light: 9, heavy: 6, buggy: 12, mortar: 7, lynx: 8, a
   uav: 7.5, // the Kestrel (#263), a truck as the Mantis
   laser: 8, // the Gecko (#349)
   bomber: 5.6, // the Condor (#375), a heavy truck
+  radar: 7, // the Owl (#390), a light vehicle
 }; // m/s: the engine at its highest pitch (tests/kinds.test.js: one entry per kind; about 7 x the kind's speedFactor)
 const IDLE_TO_DRIVE = 1.5; // m/s over which the idle loop gives way to the driving loop
 const ENGINE_PITCH = { buggy: 1.25, breaker: 0.85, laser: 1.15 }; // the Hare reuses the light engine loops, a higher version of them; the Rhino the heavy ones, lower (#180: a low engine)

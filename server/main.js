@@ -1,4 +1,4 @@
-// The Team Tanky server: one Node process that serves the game's files (server/static.js)
+// The Wolfram Valley server: one Node process that serves the game's files (server/static.js)
 // and runs the online match (server/lobby.js) for two players over a WebSocket at /ws, on
 // one HTTP port: PORT, default 80 (the container port Coolify maps to host port 3005).
 //
@@ -53,6 +53,7 @@
 // container). Before that the battles of the journey end without a defeat and their results are stored (#269), in the first
 // moments of close(): `docker stop` kills after 10 s, Coolify after 30 s by default, and we force the exit after 9 s.
 
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -67,6 +68,7 @@ import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
+import { createTally } from './tally.js';
 import { handleSpeedsRequest, pruneSpeeds } from './speed_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
@@ -256,7 +258,8 @@ export async function startServer({
   };
 
   const send = createSend(log);
-  const gameLog = createGameLog(db, log);
+  const gameLog = createGameLog(db, log, { release: releaseOf(root) });
+  const tally = createTally(db, { log }); // #460
   const lobby = createLobby({
     createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog, random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
     closeConn: (conn) => { try { conn.ws.close(1001, 'new version'); } catch { conn.ws.terminate(); } }, // an old page reloads (lobby.js, issue #32)
@@ -273,7 +276,7 @@ export async function startServer({
   const progress = createProgress({ db, log });
   if (!db) log('THE PLAYER JOURNEY IS OFF, the rest of the game runs: there is no database (DATABASE_URL)');
   const players = db && createPlayers(db, { catalog: progress.catalog }); // #268; without it only the journey is off
-  const journey = createJourney({ progress, players, ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
+  const journey = createJourney({ progress, players, tally, ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
     battles: {
       createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
@@ -284,7 +287,7 @@ export async function startServer({
   const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: (v, req) => { published('rules')(v, req); journey.rulesPublished(); } }; // #277: the pages in a hangar get them at once
   const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v, req) => { published('progress')(v, req); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
-  const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log }); // the page behind a link (#412)
+  const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log, opened: () => tally.count('link.opened') }); // the page behind a link (#412)
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { db, token: store ? token : null })) return;
@@ -356,7 +359,7 @@ export async function startServer({
   });
   server.on('error', (err) => log(`http server error: ${err.message}`));
   const actual = server.address().port;
-  log(`team-tanky listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
+  log(`wolfram-valley listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
 
   return {
     port: actual,
@@ -387,9 +390,14 @@ export async function startServer({
       await new Promise((resolve) => wss.close(() => resolve()));
       server.closeAllConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
-      if (db) { await within(STORE_GRACE_MS, Promise.all([journey.settled(), db.settled()])); await within(CLOSE_GRACE_MS, db.close()); } // last: no message can come any more
+      if (db) { await within(STORE_GRACE_MS, Promise.all([journey.settled(), tally.close(), db.settled()])); await within(CLOSE_GRACE_MS, db.close()); } // last: no message can come any more
     },
   };
+}
+
+/** The commit this server runs (version.txt, made with the image), 7 characters; 'dev' on a laptop. */
+function releaseOf(root) {
+  try { return /^[0-9a-f]{7}/.exec(fs.readFileSync(path.join(root, 'version.txt'), 'utf8'))?.[0] ?? 'dev'; } catch { return 'dev'; }
 }
 
 /** Waits for `promise`, but `ms` at most. */

@@ -1,5 +1,5 @@
 // The install guide for Android browsers (#119): a card over the game with three steps,
-// [Download the app] (the APK, served at /downloads/team-tanky.apk) and [Play in the browser]
+// [Download the app] (the APK, served at /downloads/wolfram-valley.apk) and [Play in the browser]
 // (closes the screen and is remembered on the device, platform/android_guide.js). The settings
 // sheet has a row "Get the Android app" that opens it again. The layer covers the page and
 // takes every tap, so nothing behind it (the journey's first screen) can be pressed meanwhile.
@@ -7,13 +7,13 @@
 
 import { versionLine } from '../platform/android_guide.js';
 
-export const APK_URL = '/downloads/team-tanky.apk';
+export const APK_URL = '/downloads/wolfram-valley.apk';
 export const INFO_URL = '/downloads/app.json';
 
 const STEPS = [
   'Download the app.',
   'Open the file and allow installing from your browser when Android asks.',
-  'Open Team Tanky. It plays on the home network or VPN.',
+  'Open Wolfram Valley. It plays on the home network or VPN.',
 ];
 
 function el(tag, className, text) {
@@ -37,13 +37,13 @@ export function createAndroidGuide({ onBrowser, fetchInfo = defaultFetchInfo }) 
   card.setAttribute('aria-labelledby', 'android-guide-title');
   const title = el('h2');
   title.id = 'android-guide-title';
-  title.textContent = 'Get the Team Tanky app';
+  title.textContent = 'Get the Wolfram Valley app';
   const steps = el('ol', 'guide-steps');
   for (const text of STEPS) steps.append(el('li', '', text));
   const download = el('a', 'guide-download', 'Download the app');
   download.id = 'android-download';
   download.href = APK_URL;
-  download.setAttribute('download', 'team-tanky.apk');
+  download.setAttribute('download', 'wolfram-valley.apk');
   const browser = el('button', 'guide-browser', 'Play in the browser');
   browser.id = 'android-browser';
   browser.type = 'button';

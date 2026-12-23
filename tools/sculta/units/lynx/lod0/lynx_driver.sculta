@@ -1,0 +1,6 @@
+# The Lynx's driver's hatch for the hub model (#449), on the place of the hatch painted on the near model's glacis (tanks.py: it lies in the
+# glacis' plane). One part at its own origin: the plate under its middle, Z out of the plate, +X down the glacis to the nose. A
+# closed flat lid with cut corners, 2.5 cm proud. Nothing stands on it: a look's sticker runs over it (tank_view.js STICKERS_AT).
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p0_lid = loft([(0.0, [(-0.17, -0.2), (0.12, -0.2), (0.17, -0.15), (0.17, 0.15), (0.12, 0.2), (-0.17, 0.2)]), (0.015, [(-0.17, -0.2), (0.12, -0.2), (0.17, -0.15), (0.17, 0.15), (0.12, 0.2), (-0.17, 0.2)]), (0.025, [(-0.16, -0.19), (0.115, -0.19), (0.16, -0.145), (0.16, 0.145), (0.115, 0.19), (-0.16, 0.19)])])
+  | mat("p0_paint", color=(0.45, 0.48, 0.32), roughness=0.7)
