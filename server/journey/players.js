@@ -35,7 +35,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       sticker: r.sticker, camo: r.camo, stickerColour: r.sticker_colour, settings: r.settings,
       stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)),
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
-      lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account,
+      lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account, paused: r.paused_until?.getTime() ?? null, // #466; written by player_acts.js, never here
     };
   }
 
