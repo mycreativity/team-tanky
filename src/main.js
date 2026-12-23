@@ -882,7 +882,7 @@ async function main() {
       return edges;
     };
     let device = null;
-    const setup = () => {
+    const readOnce = () => {
       if (!device) {
         device = readDevice({
           app: isApp(), platform: isApp() ? globalThis.Capacitor?.getPlatform?.() ?? null : null, nav: navigator, screen: window.screen,
@@ -890,12 +890,16 @@ async function main() {
         });
         refineDevice(device, navigator); // the Android model comes a moment later, long before the record is sent
       }
+    };
+    const setup = () => {
+      readOnce();
       return { prepare: prewarm?.ms, device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
     const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.screenHz), divisor: frameCap.forced ? frameCap.divisor : divisorFor(frameCap.screenHz), reduced: calm() });
     const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
     // Put away: what there is goes now, and the time until the next frame is no frame time.
     document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
+    session.readDevice = readOnce; // warm(): asking the graphics card waits for what it has still to do, up to 30 ms in a battle's first frame (#415)
     return session;
   }
 
@@ -1280,7 +1284,7 @@ async function main() {
       back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
     /** One frame while parked, under the journey's J07 (#279): the battle's view with its shadow maps, so that the first frame of the battle is not late. */
-    warm() { this.enter(); rig.update(); lookAround(); draw(); },
+    warm() { this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); },
     beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
