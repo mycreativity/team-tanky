@@ -47,7 +47,7 @@ Examples to read: new screens `condor_375.py`, masters `battle_410.py`, one part
 - No text under 12 px. Fonts are in `art/brand-v2/fonts` and must be installed: FigCraft draws a missing one in another font without an error. The template stops when one is missing.
 - The note on a frame says what the player sees, what a tap does and what comes next, with the issue number.
 - Backgrounds are real pictures of the game, 844 x 390 at 2x, as **JPEG** in `art/brand-v2/img/`.
-- **Size.** The file was 99.3 MB on 23 December 2026 and grew 9 MB that day. GitHub, our mirror, refuses a file from about 104 MB. Use a background that is in the file already when you can. Above 102 MB: stop and tell the owner.
+- **Size.** 40 MB since #442 (it was 99 MB). `python3 art/brand-v2/shrink_figcraft.py` makes the PNGs in the file JPEG (opaque) or WebP (transparent), with as many pixels; run it last, before the commit; a second run changes nothing. Put new pictures in as JPEG or WebP. GitHub, our mirror, refuses a file from about 104 MB: above 80 MB, stop and tell the owner.
 
 ## Merging
 
@@ -57,6 +57,7 @@ Do this when `main` has another version of the design, also when git reports no 
 git merge origin/main                                 # conflict on the .figcraft, often on prototype.html and screens/
 git checkout --theirs -- <each conflicted file under art/brand-v2/figcraft and art/brand-v2/screens>
 python3 art/brand-v2/<name>_<issue>.py                # your change again, on main's file
+python3 art/brand-v2/shrink_figcraft.py               # the PNGs your change brought, smaller
 $F info $D | grep -E 'nodes,|FRAME'                   # main's new screens and yours are both there
 git add art/brand-v2 && git commit
 ```
