@@ -76,6 +76,17 @@ test('in the game: the limit holds who searches, not who plays; without it they 
   assert.ok(!found(e));
   await pass(5);
   assert.ok(found(e), 'the computer after 5 seconds, not 15');
+  // three battles, all left by everybody, and a limit below that: they are played to their end all the same
+  for (const x of [a, b, c, d, e]) { const { battle } = x.got.find((m) => m.type === 'found'); await ask(x, 'battle.ready', { battle }); }
+  await pass(12);
+  assert.ok(journey.battles.battles.length === 3 && journey.battles.battles.every((x) => x.stage === 'running'));
+  const f = await join('Fien');
+  for (const x of [a, b, c, d, e]) journey.close(x);
+  await pass(125);
+  journey.battles.tune({ most: 1 });
+  await ask(f, 'search.start', { vs: 'computer' }); await pass(1);
+  assert.equal(journey.live().battles, 3);
+  assert.ok(!found(f));
 });
 
 test('the whole server: a switch works at once, is in the change log, and is still so after a restart', async (t) => {

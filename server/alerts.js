@@ -137,7 +137,7 @@ export function judge(d, rules) {
 
   if (on('fast')) for (const w of d.wins) if (w.usual / w.s >= limit('fast')) {
     const t = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
-    add('fast', w.player, 'A player wins unusually fast', `Usually in ${t(w.s)}, others in ${t(w.usual)}`, { tone: 'red', to: `#players/one?player=${encodeURIComponent(w.player)}`, facts: [`${w.n} wins against people in ${DAYS} days.`] });
+    add('fast', w.player, 'A player wins unusually fast', `Usually in ${t(w.s)}, others in ${t(w.usual)}`, { player: w.player, tone: 'red', to: `#players/one?player=${encodeURIComponent(w.player)}`, facts: [`${w.n} wins against people in ${DAYS} days.`] });
   }
 
   if (on('errors')) {
@@ -162,8 +162,9 @@ export async function check(db, { now = Date.now() } = {}) {
   const rules = rulesOf(await settingOf(db, SETTING)), found = judge(await read(db, now), rules), at = new Date(now);
   await db.transaction(async () => {
     const solved = new Set((await db.query("SELECT subject FROM marks WHERE subject LIKE 'alert:%' AND state = 'solved' AND at > $1", [new Date(now - QUIET_DAYS * DAY)])).map((m) => m.subject));
-    const list = found.filter((f) => !solved.has(f.subject));
-    for (const { subject, rule, ...data } of list) {
+    const there = new Set((await db.query('SELECT id FROM players WHERE id = ANY ($1)', [found.flatMap((f) => f.player ?? [])])).map((p) => p.id)); // deleted since it was read: no line about it
+    const list = found.filter((f) => !solved.has(f.subject) && (!f.player || there.has(f.player)));
+    for (const { subject, rule, player, ...data } of list) {
       await db.query(`INSERT INTO alerts (subject, rule, opened, seen, data) VALUES ($1, $2, $3, $3, $4)
         ON CONFLICT (subject) WHERE closed IS NULL DO UPDATE SET seen = excluded.seen, data = excluded.data`, [subject, rule, at, JSON.stringify(data)]);
     }

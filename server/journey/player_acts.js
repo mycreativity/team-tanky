@@ -14,8 +14,8 @@ export function createPlayerActs({ players, journey, now = Date.now }) {
   const { db } = players;
   const NO_PLAYER = { error: 'this player is not there' };
   /** The name of `id` in the results of others. */
-  const inResults = (id, name) => db.query(`UPDATE results r SET foe = $2, result = jsonb_set(r.result, '{foe,name}', to_jsonb($2::text)) FROM results o
-    WHERE r.vs = 'person' AND o.player = $1 AND o.battle = r.battle AND r.player <> $1`, [id, name]);
+  const inResults = (id, name) => db.query(`UPDATE results r SET foe = $2, result = jsonb_set(r.result, '{foe,name}', to_jsonb($2::text))
+    WHERE r.vs = 'person' AND r.player <> $1 AND r.battle IN (SELECT battle FROM results WHERE player = $1 UNION SELECT battle FROM plays WHERE player = $1)`, [id, name]); // its own result may be gone already: only the newest stay
 
   return {
     /** `rp` and `parts`: what the player has after it, never less than now. */
@@ -86,21 +86,26 @@ export function createPlayerActs({ players, journey, now = Date.now }) {
       return { subject: 'player', player, data: {}, answer: { file } };
     },
 
-    async 'player.delete'({ player }) {
+    async 'player.delete'({ player }, { undo }) {
       if (!isId(player)) return NO_PLAYER;
-      if (journey().battles?.holds(player)) return { error: 'this player is in a battle: do it again after it' };
+      const { battles } = journey();
+      if (battles && !battles.leave(player)) return { error: 'this player is in a battle: do it again after it' }; // before anything is awaited: nobody meets it any more
+      undo(() => battles?.stay(player));
       const p = await players.read(player);
       if (!p) return NO_PLAYER;
       const friends = (await db.query('SELECT friend FROM friends WHERE player = $1', [player])).map((f) => f.friend);
       // the change log keeps that something was done and when, but not to whom
       const lines = await db.query('SELECT id, reason, data FROM actions WHERE player = $1', [player]);
+      // a line about something else can hold the name too: there only as it was written, or a common word would go
       const names = [...new Set([p.name, ...lines.flatMap((l) => [l.data.name?.from, l.data.name?.to])].filter(Boolean))], clean = (text) => names.reduce((t, n) => t.replace(new RegExp(`(?<![\\w])${n}(?![\\w])`, 'gi'), '(deleted player)'), text);
       for (const l of lines) { const { name, ...data } = l.data; await db.query('UPDATE actions SET player = NULL, reason = $2, data = $3 WHERE id = $1', [l.id, clean(l.reason), JSON.stringify(data)]); }
+      for (const n of names) for (const l of await db.query('SELECT id, reason FROM actions WHERE strpos(reason, $1) > 0', [n])) await db.query('UPDATE actions SET reason = $2 WHERE id = $1', [l.id, l.reason.replace(new RegExp(`(?<![\\w])${n}(?![\\w])`, 'g'), '(deleted player)')]);
       const alert = `alert:fast:${player}`;
       await db.query("UPDATE actions SET subject = 'alert:fast:deleted', reason = $2 WHERE subject = $1", [alert, '(about a deleted player)']);
       await db.query('DELETE FROM marks WHERE subject = $1', [alert]);
       await db.query('DELETE FROM alerts WHERE subject = $1', [alert]);
       await inResults(player, GONE_NAME);
+      await db.query("UPDATE results SET foe = $2, result = jsonb_set(result, '{foe,name}', to_jsonb($2::text)) WHERE vs = 'person' AND foe = $1", [p.name, GONE_NAME]);
       await db.query('DELETE FROM scores WHERE foe = $1', [player]);
       await db.query('DELETE FROM players WHERE id = $1', [player]); // and with it its tokens, results, friends, battles and visits
       return { subject: 'player', data: {}, clean, after: () => journey().gone(player, friends) };

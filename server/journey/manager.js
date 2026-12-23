@@ -155,7 +155,10 @@ export function createManager({
   const humans = (b) => b.seats.filter((s) => s.player !== null);
   const seatOf = (b, player) => b.seats.find((s) => s.player === player);
   const foeOf = (b, seat) => b.seats[1 - seat.side];
-  const paused = (p) => p?.paused > wall(); // not in battles with people (#466)
+  // #466, by player and not by a copy of it: a copy that was read just before knows nothing of it.
+  const pauses = new Map(); // player -> until (ms), 0: not any more; what the owner said since this server started, before what a copy says
+  const leaving = new Set(); // players that are being deleted, or were
+  const paused = (x) => (pauses.get(x.player) ?? x.me?.paused ?? 0) > wall(); // {player, me}: not in battles with people
   const running = (player) => { const b = battleOf.get(player); return b?.stage === 'running' ? b : null; };
   // As `scores.foe` (results.js). The computer the player chose has a key of its own: J07 calls it the computer, so a stand-in of the same
   // name must not carry its score.
@@ -216,7 +219,7 @@ export function createManager({
       // places as they are needed: two who will meet need one; one alone still in its wait for the computer needs none yet
       const any = line.filter((s) => s.vs === 'any'), alone = any.length % 2 && any.some((s) => t >= s.botAt) ? 1 : 0;
       const need = line.length - any.length + Math.floor(any.length / 2) + alone;
-      if (need > 0) free += makeRoom(need - free, t);
+      if (need > 0 && free === 0) free += makeRoom(need, t); // above a limit that was lowered (#467) battles run on
     }
     const reach = (s) => (t - s.since >= ANY_RANK ? Infinity : REACH + Math.floor((t - s.since) / REACH_EVERY));
     const held = new Set(); // their opponent is being picked: they keep the place they got, and hear nothing (a person who is found does not either)
@@ -225,7 +228,7 @@ export function createManager({
       if (!searches.has(s.player)) continue; // found by one before it
       let best = null;
       const gap = (o) => Math.abs(o.rank - s.rank);
-      if (s.vs === 'any' && !paused(s.me)) for (const o of line) if (o !== s && o.vs === 'any' && !paused(o.me) && searches.has(o.player) && gap(o) <= reach(s) && (!best || gap(o) < gap(best))) best = o;
+      if (s.vs === 'any' && !paused(s)) for (const o of line) if (o !== s && o.vs === 'any' && !paused(o) && searches.has(o.player) && gap(o) <= reach(s) && (!best || gap(o) < gap(best))) best = o;
       if (!best && s.vs === 'any' && t < s.botAt) continue;
       if (!best && !s.standIn) { prepare(s); if (s.picking) { held.add(s); free--; } continue; }
       found(s, best);
@@ -443,6 +446,8 @@ export function createManager({
     Object.assign(s, { score: done.result.score, rewards: done.result.rewards, me: done.player ?? s.me });
     if (--o.waiting) return;
     o.ready = true;
+    const away = o.seats.every((x) => x.player !== null) && o.seats.find(paused); // paused during the battle: not against this person again
+    if (away) { closeRematch(o, 'gone', away.player); return; }
     const c = computerOf(o);
     if (c) {
       if (people(o)[0].yes) asked(o, c);
@@ -631,7 +636,7 @@ export function createManager({
   const asks = {
     async 'search.start'(c, { vs, difficulty }) {
       const [me, scores] = await Promise.all([players.read(c.id), scoresOf(c.id)]);
-      if (stopping || !live.has(c.conn)) return { error: 'restarting' }; // or the connection went meanwhile
+      if (stopping || !live.has(c.conn) || !me || leaving.has(c.id)) return { error: 'restarting' }; // or the connection went meanwhile
       const b = battleOf.get(c.id);
       if (b?.stage === 'running') return { error: 'in-battle', battle: runningOf(b, c.id) };
       if (b) { // found already, and asked again after a break or on another device: this connection has it now
@@ -707,11 +712,21 @@ export function createManager({
     /** Whether `player` is in a battle, from found to its end. */
     inBattle: (player) => battleOf.has(player),
     /** Whether `player` is in a battle or its result is not stored yet (#466: it cannot be deleted now). */
-    holds: (player) => battleOf.has(player) || [...saving, ...unsaved.flatMap((u) => u.entries)].some((e) => e.player === player),
+    holds: (player) => battleOf.has(player) || [...saving, ...unsaved.flatMap((u) => u.entries)].some((e) => e.player === player || e.against === player),
+    /** From now on nobody is matched with `player`, who is being deleted; false when it cannot be now. stay() when it was not done after all. */
+    leave(player) {
+      if (this.holds(player)) return false;
+      leaving.add(player);
+      leftRematch(player);
+      const s = searches.get(player);
+      if (s?.conn) stopped(s.conn);
+      searches.delete(player);
+      return true;
+    },
+    stay: (player) => leaving.delete(player),
     /** `player` is not in battles with people until `until` (ms), or again (null): also a search and a rematch that are there now (#466). */
     paused(player, until) {
-      const s = searches.get(player);
-      if (s) s.me = { ...s.me, paused: until };
+      pauses.set(player, until ?? 0);
       const o = offerOf.get(player);
       if (until !== null && o?.seats.every((x) => x.player !== null)) leftRematch(player);
     },
@@ -721,7 +736,7 @@ export function createManager({
     together: (a, b) => battleOf.has(a) && battleOf.get(a) === battleOf.get(b),
     /** A battle for two friends ({player, conn, me} each) and what tells them `found`; null when it cannot be. It ends a search of either. Not held back by `cap`. */
     direct(a, b) {
-      if (stopping || [a, b].some((x) => paused(x.me) || battleOf.has(x.player) || !live.has(x.conn))) return null;
+      if (stopping || [a, b].some((x) => paused(x) || leaving.has(x.player) || battleOf.has(x.player) || !live.has(x.conn))) return null;
       const t = now();
       for (const x of [a, b]) {
         const s = searches.get(x.player);
@@ -747,6 +762,8 @@ export function createManager({
     refresh(player) {
       const s = searches.get(player.id) ?? (battleOf.has(player.id) ? seatOf(battleOf.get(player.id), player.id) : null);
       if (s) s.me = { ...player, paused: s.me?.paused ?? null }; // a page's Player does not say it
+      // another call sign (#466): also in the result and the rematch of a battle that runs
+      for (const x of [...(battleOf.get(player.id)?.seats ?? []), ...(offerOf.get(player.id)?.seats ?? [])]) if (x.player === player.id && x.person.name !== player.name) x.person = { ...x.person, name: player.name };
     },
 
     /** A connection of `player` (or null: none yet), after its welcome with `unseen` results. */

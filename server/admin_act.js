@@ -6,10 +6,11 @@ import { tokenOk } from './rules_store.js';
 const MAX_BODY = 8192;
 export const MAX_REASON = 200;
 
-/** `doers`: what -> async (args, {db, now}) => {error} or {subject, data, player?, answer?, after?}: `subject` what it was done to, `data` what changed, `clean(reason)` what may be kept of the reason, `after()` once it is stored.
+/** `doers`: what -> async (args, {db, now, undo(fn)}) => {error} or {subject, data, player?, answer?, after?}: `subject` what it was done to, `data` what changed, `clean(reason)` what may be kept of the reason, `after()` once it is stored.
  * `asks`: what -> async () => answer, what changes nothing ("Check now"): no reason and no line. */
 export function createActs({ db, token, doers, asks = {}, now = Date.now, log = () => {} }) {
   async function act({ do: what, reason, ...args }) {
+    const undone = []; // what a doer took back in memory when it is not done after all
     if (typeof what === 'string' && Object.hasOwn(asks, what)) return { status: 200, ...await asks[what](args) };
     if (typeof what !== 'string' || !Object.hasOwn(doers, what)) return { status: 400, error: 'no such action' };
     const why = typeof reason === 'string' ? reason.trim().slice(0, MAX_REASON) : '';
@@ -18,11 +19,11 @@ export function createActs({ db, token, doers, asks = {}, now = Date.now, log = 
     const refused = {};
     try {
       await db.transaction(async () => {
-        out = await doers[what](args, { db, now });
+        out = await doers[what](args, { db, now, undo: (fn) => undone.push(fn) });
         if (out.error) throw refused; // undo what it did so far
         await db.query('INSERT INTO actions (at, what, subject, player, reason, data) VALUES ($1, $2, $3, $4, $5, $6)', [new Date(now()), what, out.subject ?? '', out.player ?? null, out.clean?.(why) ?? why, JSON.stringify(out.data ?? {})]);
       });
-    } catch (err) { if (err !== refused) throw err; return { status: 409, error: out.error }; }
+    } catch (err) { for (const fn of undone) fn(); if (err !== refused) throw err; return { status: 409, error: out.error }; }
     out.after?.();
     return { status: 200, ...out.answer };
   }

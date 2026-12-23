@@ -2,6 +2,7 @@
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { AsyncResource } from 'node:async_hooks';
 import { createActs } from '../server/admin_act.js';
 import { createJourney } from '../server/journey/index.js';
 import { GONE_NAME, createPlayerActs } from '../server/journey/player_acts.js';
@@ -120,4 +121,62 @@ test('a deleted player is gone: nowhere its id or its names, the phone begins ag
   assert.equal((await env.db.query('SELECT foe FROM results WHERE player = $1', [bob.id]))[0].foe, GONE_NAME);
   assert.deepEqual((await env.lines()).map((l) => [l.what, l.player]), [['player.name', null], ['mark', null], ['player.delete', null]]);
   assert.equal((await env.ask(ann, 'player.create', { name: 'Annika' })).ok, true, 'the name is free again');
+});
+
+/** Both found each other -> their battle runs. */
+async function play(env, a, b) {
+  await env.ask(a, 'search.start', { vs: 'any' }); await env.ask(b, 'search.start', { vs: 'any' }); await env.pass(1);
+  const { battle } = last(a, 'found');
+  await env.ask(a, 'battle.ready', { battle }); await env.ask(b, 'battle.ready', { battle }); await env.pass(4);
+  assert.equal(env.journey.battles.battles[0].stage, 'running');
+  return battle;
+}
+async function over(env) { env.journey.battles.battles[0].lobby.match.result = { winner: 0, reason: 'base' }; env.journey.battles.step(); await env.journey.settled(); }
+
+test('review of #466: who is being deleted meets nobody meanwhile, and searches on when it was refused', async (t) => {
+  const env = await setup(t), [ann, bob] = [await env.join('Annika'), await env.join('Bobby')];
+  await env.ask(ann, 'search.start', { vs: 'any' });
+  const { query } = env.db; let done = false;
+  const outside = AsyncResource.bind(async () => { env.journey.take(bob, JSON.stringify({ type: 'ask', id: 999, do: 'search.start', vs: 'any' }), bob.address); await new Promise((r) => setTimeout(r, 150)); });
+  env.db.query = async (sql, v) => { if (!done && sql.startsWith('DELETE FROM players')) { done = true; await outside(); throw new Error('the database went'); } return query.call(env.db, sql, v); };
+  assert.equal((await env.act({ do: 'player.delete', player: ann.id, reason: 'r' })).status, 500);
+  await env.journey.settled();
+  assert.ok(!last(bob, 'found') && last(bob, 'search') !== null);
+  await env.ask(ann, 'search.start', { vs: 'any' }); await env.pass(1);
+  assert.equal(last(bob, 'found').foe.name, 'Annika', 'not done after all: she plays on');
+});
+
+test('review of #466: the name goes from an old result of the other one too, also when her own is gone', async (t) => {
+  const env = await setup(t), [ann, bob] = [await env.join('Annika'), await env.join('Bobby')];
+  await fought(env, ann, bob, ['Annika', 'Bobby']);
+  await env.db.query('DELETE FROM results WHERE player = $1', [ann.id]);
+  await env.db.query("INSERT INTO actions (at, what, subject, reason, data) VALUES (now(), 'control', 'controls', 'slow since Annika came, not Annika_2', '{}')");
+  assert.equal((await env.act({ do: 'player.delete', player: ann.id, reason: 'r' })).status, 200);
+  assert.equal((await env.db.query('SELECT foe FROM results WHERE player = $1', [bob.id]))[0].foe, GONE_NAME);
+  assert.equal((await env.lines())[0].reason, 'slow since (deleted player) came, not Annika_2');
+});
+
+test('review of #466: paused in a battle: no rematch; paused when found and the other one stops: no other person', async (t) => {
+  const env = await setup(t), [ann, bob, cas] = [await env.join('Annika'), await env.join('Bobby'), await env.join('Carla')], battle = await play(env, ann, bob);
+  await env.act({ do: 'player.pause', player: ann.id, days: 3, reason: 'r' });
+  assert.equal(env.journey.battles.battles[0].stage, 'running', 'the battle goes on');
+  await over(env); ann.got.length = bob.got.length = 0;
+  await env.ask(ann, 'rematch.want', { battle }); await env.ask(bob, 'rematch.want', { battle });
+  assert.ok(!last(ann, 'found') && !last(bob, 'found'));
+  await env.act({ do: 'player.pause', player: ann.id, days: null, reason: 'r' });
+  await env.ask(ann, 'search.start', { vs: 'any' }); await env.ask(bob, 'search.start', { vs: 'any' }); await env.pass(0.5);
+  assert.ok(last(ann, 'found'));
+  await env.act({ do: 'player.pause', player: ann.id, days: 3, reason: 'r' });
+  ann.got.length = 0;
+  await env.ask(bob, 'search.stop'); await env.ask(cas, 'search.start', { vs: 'any' }); await env.pass(1);
+  assert.ok(!last(ann, 'found') && !last(cas, 'found'));
+});
+
+test('review of #466: another call sign during a battle is in the result that the other one gets', async (t) => {
+  const env = await setup(t), [ann, bob] = [await env.join('Annika'), await env.join('Bobby')];
+  await play(env, ann, bob);
+  assert.equal((await env.act({ do: 'player.name', player: ann.id, name: 'Anna', reason: 'r' })).status, 200);
+  await env.journey.settled(); await over(env);
+  assert.equal(last(bob, 'result').foe.name, 'Anna');
+  assert.equal((await env.db.query('SELECT foe FROM results WHERE player = $1', [bob.id]))[0].foe, 'Anna');
 });
