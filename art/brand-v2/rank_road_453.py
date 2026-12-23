@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# The rank road (#453) with 15 ranks (#452): J05h to J05n, and J05d, J10c to J10f.
+# The rank road (#453) with 15 ranks (#452): new J05h to J05o, J10e, J10f and J08ak; changed: every screen that showed ten ranks, the old start
+# or an old price (the hangar J03, the loadout and the unit page J04, the look J05, the rewards J10, J11d). J07 and J07b are #456's.
 #
 #   python3 art/brand-v2/rank_road_453.py
 #
@@ -10,13 +11,16 @@
 # The stops come from rank_road_data.py (the wiki's Spec-2026-12-23-rank-road shows the same list). Pictures: img/road/unit-*.webp and camo-*.webp
 # are the game's own unit cards (src/journey/stage/cards.js, drawn three times as large), a Bison for each camo; the insignia are the game's
 # files; the figures and portraits those of #451 (tools/images/rank_pictures.py). Nothing is drawn for this by an image model.
+# img/road/ground.webp, behind the road: the hall's own picture, strongly blurred, as a glimmer above plain steel (background C, the owner's choice).
+# img/hall/hub-three-units, hub-rhino, hub-rhino-door-shut, drive-in-three-units, look-zebra-jackal: the live stage without its screens (states.js,
+# J03a-stage, J03b-stage, J03d-stage and the look), with the units these players have now; img/units/*-zebra-wolf.webp: the unit cards in that look.
 import argparse, base64, io, json, os, re, subprocess, sys
 
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'images'))
 from rank_pictures import figure, portrait
-from rank_road_data import LOOP_PARTS, LOOP_STEP, RANKS, STOPS, UNITS, looks
+from rank_road_data import LOOP_PARTS, LOOP_STEP, MARKS, RANKS, RATES, STOPS, UNITS, deed_battles, looks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.environ.get('FIGCRAFT_CLI', '/Applications/FigCraft.app/Contents/MacOS/figcraft-cli')
@@ -101,10 +105,15 @@ def copy(start, name):
     put(f, name=name, interactions=[])
     return f
 
+def jpeg(png, quality):
+    out = io.BytesIO()
+    Image.open(io.BytesIO(png)).convert('RGB').save(out, 'JPEG', quality=quality)
+    return out.getvalue()
+
 # ====  the change  ====================================================================================================
 OWN = {'J05h': 'J05h · Rank road · on the way, a stop is near', 'J05i': 'J05i · Rank road · a new player', 'J05j': 'J05j · Rank road · a big unlock is near',
        'J05k': 'J05k · Rank road · General, the road without end', 'J05l': 'J05l · Rank road · a tap on a stop', 'J05m': 'J05m · Rank road · on 667 x 375',
-       'J05n': 'J05n · Rank road · all of it', 'J10e': 'J10e · Rewards · stops passed', 'J10f': 'J10f · Rewards · the road opens for a player who was here before'}
+       'J05n': 'J05n · Rank road · all of it', 'J05o': 'J05o · Ranks · the fifteen marks', 'J08ak': 'J08ak · Battle · HQ selected, no unit on tracks in the loadout', 'J10e': 'J10e · Rewards · stops passed', 'J10f': 'J10f · Rewards · the road opens for a player who was here before'}
 BONE, GREY, YELLOW, GREEN, INK = '#F1ECE2', '#A8A296', '#F5C400', '#7BD88F', '#101112'
 LINE = '#6B747C'                               # the rim of what is still locked
 LOCK = 'M2 5V3.5A3 3 0 0 1 8 3.5V5H9.2V12H0.8V5ZM3.4 5H6.6V3.5A1.6 1.6 0 0 0 3.4 3.5Z'
@@ -130,20 +139,22 @@ def box(parent, name, x, y, w, h, fill, r=0, stroke=None, sw=1.5, kind='frame', 
     return new(kind, parent, name, x, y, w, h, **p, **more)
 def down(*stops): return [{'type': 'linearGradient', 'stops': list(stops), 'from': [.5, 0], 'to': [.5, 1]}]
 
+def file64(path): return base64.b64encode(open(os.path.join(IMG, path), 'rb').read()).decode()
 ready = {}
 def bytes_of(what, i):
     """(base64, width / height) of a picture, small enough for its place at 3 x."""
     if (what, i) not in ready:
         out = io.BytesIO()
         if what == 'figure':
-            im = figure(i); im = im.crop((0, 0, im.width, round(im.width * 1.28))); im.thumbnail((400, 520), Image.LANCZOS); im.save(out, 'WEBP', quality=86, method=6)
+            im = figure(i); im = im.crop((0, 0, im.width, round(im.width * 1.28))); im.thumbnail((400, 520), Image.LANCZOS); im.save(out, 'WEBP', quality=86)
         elif what == 'portrait':
             im = portrait(i).resize((168, 168), Image.LANCZOS); im.save(out, 'JPEG', quality=88)
         else:
             path = {'unit': f'{IMG}/road/unit-{i}.webp', 'camo': f'{IMG}/road/camo-{i}.webp', 'coin': f'{ASSETS}/part-coin.webp'}.get(what) or f"{ASSETS}/{NAMES[what if what == 'insignia' else 'camo'][i]['file']}"
             im = Image.open(path); im.load()
             if what == 'insignia': im = im.crop(im.getbbox()); im.thumbnail((190, 190), Image.LANCZOS)
-            im.save(out, 'WEBP', quality=88, method=6)
+            if what == 'insignia': im.save(out, 'WEBP', quality=88)
+            else: out.write(open(path, 'rb').read())
         ready[what, i] = base64.b64encode(out.getvalue()).decode(), im.width / im.height
     return ready[what, i]
 def picture(parent, what, i, x, y, w, h, name=None, foot=False, **more):
@@ -305,6 +316,25 @@ def goals(f, rp, W, H):
         text(bar, 'THE ROAD GOES ON WITHOUT END', half + 74, 6, 12, GREY, 700, letterSpacing='4%'); title(bar, f'+{LOOP_PARTS} PARTS EVERY {LOOP_STEP} RP', half + 74, 21, 18)
 
 src05, src10 = find('J05d'), find('J10a')
+shown = {}                                     # code -> frame: the pictures to write, also of changed screens of others
+def renote(f, add, *swaps):
+    """The note of a screen that exists: words swapped, and what #453 adds at its end (once)."""
+    old = ((get(f).get('annotations') or [{'label': get(f)['name']}])[0]['label']).split(' (#453) ')[0]
+    for a, b in swaps:
+        assert a in old or b in old, (get(f)['name'], a)
+        old = old if b in old else old.replace(a, b)
+    note(f, old + (' (#453) ' + add if add else ''))
+def goto(i, dest): put(i, interactions=[{'trigger': {'type': 'onClick'}, 'actions': [{'type': 'navigate', 'dest': dest}], 'transition': {'type': 'dissolve'}, 'duration_ms': 150, 'easing': 'easeOut'}])
+# the hall behind the screens, with the units these players have now: no Lynx for a new player, the Rhino in place of the Scorpion for the Commander
+def behind(f, picture):
+    i = next(k['id'] for k in kids(f) if k['name'].startswith('Hangar (the live hall)')); one('image.replace', ids=[i], data=file64(f'hall/{picture}.jpg')); put(i, name=f'Hangar (the live hall) · {picture}')
+HALL = {'hub-new-player': 'hub-three-units', 'drive-in': 'drive-in-three-units', 'hub': 'hub-rhino', 'hub-door-shut': 'hub-rhino-door-shut'}
+for k in kids(page):
+    was = next((c['name'].split(' · ')[-1] for c in (kids(k['id']) if k['type'] == 'FRAME' else []) if c['name'].startswith('Hangar (the live hall)')), None)
+    if was in HALL or was in HALL.values():
+        if was in HALL: behind(k['id'], HALL[was])
+        code = k['name'].split(' ')[0]; shown[{'Edge · Hangar': 'S1', 'Edge · Loadout': 'S2'}.get(k['name'][:14].strip(), {'Edge · Hangar on a phone with a notch': 'S1'}.get(k['name'], code))] = k['id']
+
 right = max(get(k['id'])['absoluteBounds']['x'] + get(k['id'])['absoluteBounds']['width'] for k in kids(page)) + 120
 row = get(src05)['absoluteBounds']['y']
 def beside(src):
@@ -316,11 +346,11 @@ def screen(code, rp, parts, W=844, H=390):
     global right
     f = beside(src05)
     put(f, name=OWN[code], interactions=[]); right += max(W, 844) + 120
-    keep = ('Hangar (the live hall)', 'Shade', 'Button/Back')
+    keep = ('Hangar (the live hall)', 'Button/Back')
     drop(*[k['id'] for k in kids(f) if not k['name'].startswith(keep)])
     put(f, width=W, height=H)
-    put(next(k['id'] for k in kids(f) if k['name'].startswith('Hangar')), x=(W - 844) / 2)
-    put(kid(f, 'Shade'), fills=down('#0A0B0CC8', '#0A0B0C8C', '#0A0B0CD8'), opacity=1, width=W, height=H)
+    g = next(k['id'] for k in kids(f) if k['name'].startswith('Hangar')); one('image.replace', ids=[g], data=file64('road/ground.webp'))
+    put(g, name='Ground · a glimmer of the hangar above, plain steel below', x=(W - 844) / 2)
     title(f, 'RANK ROAD', 68, 6, 26)
     text(f, f'{rank_of(rp).upper()} · {spaced(rp)} RP', 68, 38, 13, YELLOW, 700)
     b = box(f, 'Button · PROFILE → J05d', W - 118, 7, 108, 46, down('#4A5661', '#2A3138'), 9, '#8B949C', 1.6)
@@ -339,10 +369,10 @@ def road_screen(code, rp, parts, at=None, W=844, H=390, loops=3, note_text=''):
     return f
 
 R = {}
-R['J05h'] = road_screen('J05h', 2215, 1240, note_text="J05h · The rank road (#453): one line from Rookie to General, moved with a finger. Opens from the name plate in the hangar and stands at the player's own place: left what is earned (tick), then YOU on the rail, then the next stop (yellow rim, lit), then what is still locked, in full colour with only a lock, because that is what the player plays for. The rail is filled up to the player. A rank's stop is large: the figure, the unit as the prize with its name, its type in the words and bars of the loadout (MEDIUM · HOWITZER) and the parts to unlock it or FREE, and the camo. The price in a battle is not on the road, so the two are never mixed up; it is on the unit page (J04e). Between the ranks one small thing at a time: parts, an insignia or a camo. The bar below stays and says the two goals: the next stop and the next unit, with the rank points to go. A tap on a stop: J05l. A tap on YOU or on the bar brings the player back to the own place. PROFILE: J05d. Back: the hangar.")
+R['J05h'] = road_screen('J05h', 2215, 1240, note_text="J05h · The rank road (#453): one line from Rookie to General, moved with a finger. Opens from the name plate in the hangar and stands at the player's own place: left what is earned (tick), then YOU on the rail, then the next stop (yellow rim, lit), then what is still locked, in full colour with only a lock, because that is what the player plays for. The rail is filled up to the player. A rank's stop is large: the figure, the unit as the prize with its name, its type in the words and bars of the loadout (MEDIUM · HOWITZER) and the parts to unlock it or FREE, and the camo. The price in a battle is not on the road, so the two are never mixed up; it is on the unit page (J04e). Between the ranks one small thing at a time: parts, an insignia or a camo. The bar below stays and says the two goals: the next stop and the next unit, with the rank points to go. A tap on a stop: J05l. A tap on YOU or on the bar brings the player back to the own place. PROFILE: J05d. Back: the hangar. Behind it one small still picture (844 x 390, 2 KB): a glimmer of the hall above, plain steel below; no live blur, and the 3D hangar is not drawn while the road is open. The stops are a list: one more stop, insignia or camo is one more line in it, and nothing on this screen changes.")
 R['J05i'] = road_screen('J05i', 0, 0, at=0, note_text='J05i · The road of a new player (#453). The start is Rookie with the Hare, the Jackal and the Beetle (owner, 23 December 2026): one scouts, one goes for tanks, one fires over hills. All three have wheels; the Lynx at Gunner is the first on tracks. The first small stop is at 20 points, so also a lost first battle gives something; the Lynx comes after one or two battles.')
 R['J05j'] = road_screen('J05j', 4430, 1980, note_text='J05j · A big unlock is near (#453): the Ace with the Kestrel, one win away. The whole panel is lit. When a unit is the next stop, the right half of the bar shows the unit after it.')
-R['J05k'] = road_screen('J05k', 17420, 5310, loops=5, note_text=f'J05k · At General (#453) everything on the road is earned. The rail goes on: every {LOOP_STEP} rank points another {LOOP_PARTS} parts, without end. Passed loop stops are not kept on the screen: only the last one, and four to come. Parts buy the looks that are still locked (J05c, J05e).')
+R['J05k'] = road_screen('J05k', 17420, 5310, loops=5, note_text=f'J05k · At General (#453) everything on the road is earned. The rail goes on: every {LOOP_STEP} rank points another {LOOP_PARTS} parts, without end. Passed loop stops are not kept on the screen: only the last one, and four to come.')
 R['J05m'] = road_screen('J05m', 2215, 1240, at=plan(2215, 3)[1] - 285, W=667, H=375, note_text='J05m · The rank road on the smallest screen, 667 x 375 (#453): the same sizes, less of the road in sight.')
 
 # ---- J05l: a tap on a stop
@@ -392,7 +422,7 @@ note(f, "J05d · Opens from the rank road (PROFILE) and from the friends' list (
 f = find('J10c'); own = at
 fig = lambda i, who: one('image.replace', ids=[i], data=bytes_of_whole(who))
 def bytes_of_whole(who):
-    out = io.BytesIO(); figure(who).save(out, 'WEBP', quality=88, alpha_quality=95, method=6); return base64.b64encode(out.getvalue()).decode()
+    out = io.BytesIO(); figure(who).save(out, 'WEBP', quality=88, alpha_quality=95); return base64.b64encode(out.getvalue()).decode()
 i = own(f, 'Figure · Sergeant, stepping back', 'Figure · Demolisher, stepping back'); fig(i, 'demolisher')
 a = figure('demolisher'); put(i, name='Figure · Demolisher, stepping back', x=-70, y=390 - 182 * a.height / a.width, width=182, height=182 * a.height / a.width)
 put(own(f, 'RANK 4', 'RANK 6'), name='RANK 6', characters='RANK 6', y=16); put(own(f, 'MARINE'), y=36)
@@ -416,31 +446,58 @@ new('rectangle', u, 'Name plate', 0, 92, 186, 32, fill='#23272B'); drop(kid(u, '
 b = next(k['id'] for k in kids(f) if k['name'].startswith(('Button · TO THE LOADOUT', 'Button · SHOW MY LOOK'))); put(b, name='Button · SHOW MY LOOK → J05b'); put(next(k['id'] for k in kids(b) if get(k['id'])['type'] == 'TEXT'), characters='SHOW MY LOOK', name='SHOW MY LOOK')
 note(f, 'J10d · A camo or an insignia for a deed (battles played, won, units destroyed), after the count of J10a. Since #453 the units come with their rank on J10c. Several deeds in one battle stand side by side on this one screen. The words and buttons stand centred as on J10c (#308; owner, 22 December 2026).')
 
-# ---- J10e: stops passed, in the count itself
+# ---- J10a, J10b, J10e: the count, one panel for the three
+def walk(i):
+    for k in kids(i):
+        yield k
+        yield from walk(k['id'])
+def plate(f, rp, parts):
+    """The hangar's own name plate and the counting parts, dimmed behind or lit: the same numbers as the panel."""
+    to, name = next((p, n) for n, p in RANKS if p > rp); have = POINTS[rank_of(rp)]
+    for k in walk(next(k['id'] for k in kids(f) if k['name'] == 'Plate/Profile')):
+        if k['name'] == 'Rank' and get(k['id'])['type'] == 'TEXT': put(k['id'], characters=f'{rank_of(rp).upper()} · {spaced(rp)} RP')
+        if k['name'] == 'To next rank': put(k['id'], characters=f'{spaced(to - rp)} RP to {name}')
+        if k['name'] == 'Rank points': put(k['id'], width=180 * (rp - have) / (to - have))
+    put(next(j['id'] for k in kids(f) if k['name'].startswith('Plate/Parts · counting') for j in kids(k['id']) if get(j['id'])['type'] == 'TEXT'), characters=spaced(parts))
+def rewards(f, head, lines, before, after):
+    """The panel: what was earned, the rank, and the piece of the road of this battle with the stops passed and the next one."""
+    p = kid(f, 'Rewards'); shut = next(k['id'] for k in kids(p) if k['name'].startswith('Button/Close')); drop(*[k['id'] for k in kids(p) if k['id'] != shut])
+    put(p, x=179, y=84, width=486, height=296); put(shut, x=436)
+    title(p, head, 20, 10, 26)
+    for k, (a, b, c) in enumerate(lines):
+        y = 53 + k * 22; text(p, a, 20, y, 13.5); text(p, b, 170, y, 13.5, GREY, w=140, align='right') if b else None; text(p, c, 330, y - 2, 16, YELLOW, 700, w=136, align='right')
+    to, name = next((q, n) for n, q in RANKS if q > after)
+    new('rectangle', p, 'Line', 20, 119, 446, 1, fill='#75808A')
+    text(p, f'{rank_of(after).upper()} · {spaced(after)} RP', 20, 127, 13, BONE, 700); text(p, f'{spaced(to - after)} RP to {name}', 266, 128, 12, GREY, w=200, align='right')
+    title(p, 'ON YOUR ROAD', 20, 150, 18, YELLOW)
+    passed = [s for s in STOPS if before < s[0] <= after]; nxt = next(s for s in STOPS if s[0] > after); last = max(s[0] for s in STOPS if s[0] <= before)
+    at = [(last, 20)] + ([(passed[0][0], 152), (nxt[0], 330)] if passed else [(nxt[0], 243)])      # points -> place on the rail
+    def x_of(rp): (a, xa), (b, xb) = next((m, n) for m, n in zip(at, at[1:]) if rp <= n[0]); return xa + (xb - xa) * (rp - a) / (b - a)
+    x0, x1 = x_of(before), x_of(after)
+    new('rectangle', p, 'Rail', 20, 262, 446, 10, fill='#0E1012', stroke='#75808A', strokeWeight=1, strokeAlign='outside')
+    new('rectangle', p, 'Rail · before', 20, 262, max(1, x0 - 20), 10, fill=YELLOW); new('rectangle', p, 'Rail · this battle', x0, 262, max(2, x1 - x0), 10, fill=BONE)
+    for (what, i), state, x, line in [(q[1], 'done', at[1][1], 'New') for q in passed] + [(nxt[1], 'far', at[-1][1], f'{spaced(nxt[0] - after)} RP to go')]:
+        new('rectangle', p, 'Post', x - 3, 250, 6, 14, fill=YELLOW if state == 'done' else '#59636C')
+        t = box(p, f'Stop · {i}', x - 40, 178, 80, 74, down('#3F4A54', '#22282E'), 10, GREEN if state == 'done' else LINE, 2.5 if state == 'done' else 1.6, clip=True)
+        if what == 'parts': picture(t, 'coin', '', 14, 8, 52, 40); text(t, f'+{i}', 0, 50, 15, BONE, 700, w=80, align='center')
+        else: picture(t, what, i, 14, 8, 52, 58)
+        badge(t, 57, 4, state)
+        a, b = ('New', f'{i} parts') if state == 'done' and what == 'parts' else (f'{i} parts' if what == 'parts' else NAMES[what][i]['name'], line)
+        text(p, a, x + 48, 196, 15, GREEN if state == 'done' else BONE, 700); text(p, b, x + 48, 216, 12, GREY)
+def battle(won, damage): return RATES['win' if won else 'loss'] + damage // RATES['rpPer'], damage // RATES['partsPer']
+def lines_of(won, damage):
+    d = f'{spaced(damage)} damage'; return [('Victory' if won else 'Defeat', '', f"+{RATES['win' if won else 'loss']} RP"), ('Score', d, f"+{damage // RATES['rpPer']} RP"), ('Parts', d, f"+{damage // RATES['partsPer']}")]
+ROAD_LINE = 'Under the lines stands the piece of the rank road of this battle: the yellow rail grows by the white part, and the next stop stands there with the points to go, so every battle shows what comes nearer; a tap on it opens the road (J05h). The panel is 486 x 296 px, one form for J10a, J10b and J10e.'
+f = src10; plate(f, 2379, 1706); rewards(f, 'YOU EARNED', lines_of(True, 3240), 2297, 2379)
+renote(f, ROAD_LINE + ' Here the battle after J10e.', ('Panel 446 px wide, 98 px from the top', 'Panel 486 px wide, 84 px from the top'), ('Win = 20 rank points, plus points from the score (damage / 900)', 'Win = 50 rank points, a draw 30, a defeat 20 (from 100 damage on), plus points from the score (damage / 100)'), ('J10c and J10d come by themselves', 'J10c, and J10d for a deed, come by themselves'))
+shown['J10a'] = f
+f = find('J10b '); plate(f, 2244, 1270); rewards(f, 'YOU STILL EARNED', lines_of(False, 900), 2215, 2244)
+renote(f, ROAD_LINE + ' A defeat gives 20 rank points from 100 damage on, and the score.', ('only fewer lines', 'with the same three lines')); shown['J10b'] = f
+
 f = R['J10e'] = beside(src10)
-right += 964; put(f, name=OWN['J10e'], interactions=[]); drop(kid(f, 'Rewards'))
-put(next(j['id'] for k in kids(f) if k['name'].startswith('Plate/Parts · counting') for j in kids(k['id']) if get(j['id'])['type'] == 'TEXT'), characters='1 598')
-def words_in(i): return [k for k in kids(i) for k in ([k['id']] if get(k['id'])['type'] == 'TEXT' else words_in(k['id']))]
-for i in words_in(f):                          # the hangar's own profile plate, dimmed behind, says the same as the panel
-    new_words = {'COMMANDER · 2 240 RP': 'COMMANDER · 2 297 RP', '1 260 RP to Lieutenant': '1 203 RP to Lieutenant'}.get(get(i)['characters'])
-    if new_words: put(i, characters=new_words)
-p = box(f, 'Rewards', 179, 84, 486, 296, down('#3A444DF2', '#1D2227F7'), 10, '#75808A', 2)
-title(p, 'YOU EARNED', 20, 10, 26)
-for k, (a, b, c) in enumerate([('Victory', '', '+50 RP'), ('Score', '3 240 damage', '+32 RP'), ('Parts', '3 240 damage', '+108')]):
-    y = 53 + k * 22; text(p, a, 20, y, 13.5); text(p, b, 170, y, 13.5, GREY, w=140, align='right') if b else None; text(p, c, 330, y - 2, 16, YELLOW, 700, w=136, align='right')
-new('rectangle', p, 'Line', 20, 119, 446, 1, fill='#75808A')
-text(p, 'COMMANDER · 2 297 RP', 20, 127, 13, BONE, 700); text(p, '1 203 RP to Lieutenant', 266, 128, 12, GREY, w=200, align='right')
-title(p, 'ON YOUR ROAD', 20, 150, 18, YELLOW)
-new('rectangle', p, 'Rail', 20, 262, 446, 10, fill='#0E1012', stroke='#75808A', strokeWeight=1, strokeAlign='outside'); new('rectangle', p, 'Rail · before', 20, 262, 92, 10, fill=YELLOW); new('rectangle', p, 'Rail · this battle', 112, 262, 75, 10, fill=BONE)
-def spot(x, what, i, state, a, b):
-    w, h = 80, 74; new('rectangle', p, 'Post', x + 37, 250, 6, 14, fill=YELLOW if state == 'done' else '#59636C')
-    t = box(p, f'Stop · {a}', x, 178, w, h, down('#3F4A54', '#22282E'), 10, GREEN if state == 'done' else LINE, 2.5 if state == 'done' else 1.6, clip=True)
-    picture(t, what, i, 14, 8, 52, 40 if what == 'coin' else 58)
-    if what == 'coin': text(t, a, 0, 50, 15, BONE, 700, w=80, align='center')
-    badge(t, 57, 4, state); text(p, a if what != 'coin' else 'New', x + 88, 196, 15, BONE if state == 'far' else GREEN, 700); text(p, b, x + 88, 216, 12, GREY)
-spot(112, 'coin', '', 'done', '+250', '250 parts'); spot(290, 'insignia', 'tank', 'far', 'Tank', '253 RP to go')
-c = box(p, 'Button/Close', 434, 4, 46, 46, down('#4A5661', '#2A3138'), 9, '#C9D0D6', 2); new('vector', c, 'Icon', 16, 16, path='M0 0L14 14M14 0L0 14', strokes=[BONE], fills=[], strokeWeight=3.5)
-note(f, 'J10e · The count of J10a or J10b when the battle passed one or more small stops (#453): no screen of its own. Under the lines the piece of the road of this battle: the yellow rail grows by the white part, a stop that is passed gets its tick with one click of steel, and the next one stands beside it with the points to go. The parts of the stops are in the parts plate. Up to three passed stops stand side by side; more: "+4 more". A new rank follows on J10c. No stop passed: only the next one stands here, so a defeat also shows what comes nearer. A tap on it opens the road (J05h).')
+right += 964; put(f, name=OWN['J10e'], interactions=[]); plate(f, 2297, 1598); rewards(f, 'YOU EARNED', lines_of(True, 3240), 2215, 2297)
+assert battle(True, 3240) == (82, 108) and battle(False, 900) == (29, 30)
+note(f, 'J10e · The count of J10a or J10b when the battle passed one or more small stops (#453): no screen of its own. Under the lines the piece of the road of this battle: the yellow rail grows by the white part, a stop that is passed gets its tick with one click of steel, and the next one stands beside it with the points to go. The parts of the stops are in the parts plate. Up to three passed stops stand side by side; more: "+4 more". A new rank follows on J10c. No stop passed: only the next one stands here (J10a, J10b). A tap on it opens the road (J05h).')
 
 # ---- J10f: once, for a player who was here before the road
 f = R['J10f'] = beside(find('J10d'))
@@ -457,7 +514,203 @@ for k, i in enumerate(('rust', 'shadow', 'splinter')):
 b = next(k['id'] for k in kids(f) if k['name'].startswith('Button · SHOW MY LOOK')); put(b, name='Button · SEE THE ROAD → J05h'); put(next(k['id'] for k in kids(b) if get(k['id'])['type'] == 'TEXT'), characters='SEE THE ROAD')
 note(f, 'J10f · Once, at the first visit after the road came (#453), for a player who had rank points already: one screen with everything of the stops that were passed and was not owned yet, however many. Here a Commander with 2 215 points: 1 000 parts, two insignia and three camos; the others of the road were his already by a rank or a deed. More than fits: the last place says "+12 more". SEE THE ROAD opens J05h; Later: the hangar, with NEW on Change look. Never again after that.')
 
-shown = {**R, 'J05d': src05, 'J10c': find('J10c'), 'J10d': find('J10d')}   # code -> frame: the pictures to write, also of changed screens of others
+# ---- the screens that showed ten ranks, the old start or an old price. Each change sets a value, so a second run changes nothing more.
+def words_of(f, swaps):
+    """Texts by what they say: {old: new}. Stops when a text is neither old nor new any more."""
+    seen = {}
+    for k in walk(f):
+        if k['type'] == 'TEXT': seen.setdefault(get(k['id'])['characters'], []).append(k['id'])
+    for old, fresh in swaps.items():
+        if old not in seen and fresh not in seen: sys.exit(f"{get(f)['name']}: no text '{old}' or '{fresh}'")
+        for i in seen.get(old, []): put(i, characters=fresh)
+def tops(*starts): return [(s, find(s + ' ')) for s in starts]
+
+# the name plate leads to the road; a new player's first rank is 40 points away, and nothing is for sale yet, so no line under the plates
+PLATE = 'The name plate opens the rank road (J05h), and PROFILE there the profile (J05d); the figure still opens the profile.'
+for code, f in tops('J03a', 'J03b', 'J03d', 'J03g', 'J11d') + [('S1', find('Edge · Hangar'))]:
+    goto(kid(f, 'Plate/Profile'), R['J05h']); shown[code] = f
+    if code in ('J03a', 'J03d', 'J11d'):
+        words_of(f, {'100 RP to Corporal': '40 RP to Gunner'}); drop(*[k['id'] for k in kids(f) if k['name'] == 'Short of money'])
+        renote(f, PLATE + ' A new player has the Hare, the Jackal and the Beetle (owner, 23 December 2026): the Jackal stands on the lift, the Beetle in a bay, the Hare behind the Jackal. The line under the plates ("Heron: 600 short, about 7 battles") speaks of a unit that is for sale at the rank of the player; the first one is the Bison, from Sergeant on, so a new player does not see it.')
+    else: renote(f, PLATE + (' The Commander has the Rhino in the bay where the Scorpion stood: the Scorpion now comes at Colonel.' if code == 'J03b' else ''))
+f = find('J03i '); words_of(f, {'Rookie, 40 RP, 240 parts. On this phone.': 'Rookie, 20 RP, 240 parts. On this phone.'}); shown['J03i'] = f
+
+# the loadout: the units in the order of the road, what is not open yet with its rank
+ORDER = [g[1] for s in STOPS for g in s[1:] if g[0] == 'unit']; UNIT_AT = {g[1]: s[0] for s in STOPS for g in s[1:] if g[0] == 'unit'}
+KIND = {v[0]: k for k, v in UNITS.items()}
+rank_no = lambda rp: [n for n, _ in RANKS].index(rank_of(rp)) + 1
+def bring(src, parent, name):
+    """A copy of the layer `src` in `parent`."""
+    d = one('edit.duplicate', ids=[src], dx=0, dy=0, map=True)['map'][str(src)]; one('node.reparent', ids=[d], parent=parent); put(d, name=name); return d
+locked_tile = kid(kid(kid(find('J04a '), 'Level · Heavy'), 'List'), 'Tile/Unit · Rhino → J04i')
+def unit_picture(window, u, w, dim=None):
+    drop(*[k['id'] for k in kids(window) if k['name'].startswith('Picture ·')])
+    picture(window, 'unit', u, 4, 4, w - 8, 48, f'Picture · {UNITS[u][0]}', foot=True, **({'opacity': dim} if dim else {}))
+def column(f, level, status):
+    """The tiles of one level: {unit: 'own' | 'buy' | 'locked'}, placed in the order of the road."""
+    col = kid(f, f'Level · {level}'); l = kid(col, 'List'); wide = get(col)['width']; tw = 84 if wide > 250 else 72.7; step = 88 if wide > 250 else 76.7
+    units = [u for u in ORDER if u in status]
+    drop(*[k['id'] for k in kids(l) if k['name'].startswith('Tile/Unit') and KIND[re.split(' · | → ', k['name'])[1]] not in units])
+    if units: drop(*[k['id'] for k in kids(l) if k['name'] == 'All in your loadout'])
+    for n, u in enumerate(units):
+        name = UNITS[u][0]; t = next((k['id'] for k in kids(l) if k['name'].split(' → ')[0] == f'Tile/Unit · {name}'), None)
+        line = {'own': UNITS[u][1].upper(), 'buy': f'BUY {spaced(UNITS[u][4])}', 'locked': f'RANK {rank_no(UNIT_AT[u])}'}[status[u]]
+        if t and not any(get(k['id']).get('characters') == line for k in kids(t)): drop(t); t = None
+        if not t and status[u] == 'locked':
+            t = bring(locked_tile, l, f'Tile/Unit · {name} → J04i'); put(t, width=tw)
+            win = kid(t, 'Window'); put(win, width=tw); put(kid(win, 'Ground'), width=tw); put(kid(t, 'Foot'), width=tw)
+            old = next(k['id'] for k in kids(win) if k['name'].startswith('Picture ·')); dim = get(old).get('opacity')
+            unit_picture(win, u, tw, dim)
+            put(kid(t, 'RHINO'), name=name.upper(), characters=name.upper(), width=tw)
+            i = next(k['id'] for k in kids(t) if get(k['id']).get('characters', '').startswith('RANK ')); put(i, name=line, characters=line)
+            g = get(i)['width'] + 14; put(kid(t, 'Lock'), x=(tw - g) / 2); put(i, x=(tw - g) / 2 + 14)
+        assert t, (get(f)['name'], u, status[u])
+        put(t, x=5 + n % 3 * step, y=n // 3 * 88)
+def place(f, n, u, tail=''):
+    """Place n of the rack holds the unit u."""
+    rack = kid(f, 'Loadout · six places'); p = next(k['id'] for k in kids(rack) if k['name'].startswith(f'Place {n} ·')); was = re.split(' · | → ', get(p)['name'])[1]; name, w = UNITS[u][0], get(p)['width']
+    if was == name: return
+    put(p, name=get(p)['name'].replace(was, name)); drop(*[k['id'] for k in kids(p) if k['name'].startswith('Picture ·')])
+    i = picture(p, 'unit', u, 4, 18, w - 8, 54, f'Picture · {name}', foot=True)
+    t = next(k['id'] for k in kids(p) if k['name'] == was.upper()); put(t, name=name.upper(), characters=name.upper())
+    b = next(k['id'] for k in kids(p) if k['name'].startswith('Level · ')); put(b, name=f'Level · {UNITS[u][5]}')
+    for m, k in enumerate(kids(b)): put(k['id'], fill=YELLOW if m < UNITS[u][6] else '#5B6369')
+def stand(have, rack, parts_seen):
+    """{level: {unit: status}} of a player with `have` units and `rack` in the loadout, at `parts_seen` rank points."""
+    out = {'Light': {}, 'Medium': {}, 'Heavy': {}}
+    for u in ORDER:
+        if u not in rack: out[UNITS[u][5]][u] = 'own' if u in have else 'buy' if UNIT_AT[u] <= parts_seen else 'locked'
+    return out
+LOAD = 'The units stand in the order of the rank road, so the next one to come is the first that is locked; a locked one says its rank of the fifteen (#452). "First unit" is the dearest thing a first battle asks: the hall and the cheapest unit of the loadout.'
+FIRST = ('First unit: 160K with building', 'First unit: 140K with building')
+f = find('J04a ')
+rack = kid(f, 'Loadout · six places')
+if any(k['name'].startswith('Place 3 · Lynx') for k in kids(rack)):          # the start: Hare, Jackal, Beetle, three places free
+    lynx, jackal, beetle = (next(k['id'] for k in kids(rack) if k['name'].startswith(f'Place {n} · ')) for n in (3, 4, 2)); xs = [get(i)['x'] for i in (beetle, lynx, jackal)]
+    put(beetle, x=xs[1], name='Place 3 · Beetle'); put(next(k['id'] for k in kids(beetle) if k['name'] == '2'), name='3', characters='3')
+    put(jackal, x=xs[0], name='Place 2 · Jackal → J04c'); put(next(k['id'] for k in kids(jackal) if k['name'] == '4'), name='2', characters='2')
+    put(lynx, name='x'); drop(lynx); free = next(k['id'] for k in kids(rack) if k['name'] == 'Place 5 · free')
+    four = bring(free, rack, 'Place 4 · free'); put(four, x=xs[2], y=get(free)['y']); put(next(k['id'] for k in kids(four) if k['name'] == '5'), name='4', characters='4')
+words_of(f, {'ROOM FOR 2 MORE': 'ROOM FOR 3 MORE', FIRST[0]: FIRST[1]})
+START = ['buggy', 'light', 'mortar']
+for level, status in stand(START, START, 0).items(): column(f, level, status)
+renote(f, LOAD + ' A new player: the Hare, the Jackal and the Beetle, all in the rack; all three have wheels, so the first battle needs one hall.', ("Here the new player's four units are all in, so Light says 'All in your loadout'. ", ''), FIRST); shown['J04a'] = f
+HAVE = START + ['lynx', 'laser', 'heavy', 'breaker', 'atgm']; FIVE = ['buggy', 'light', 'heavy', 'breaker', 'atgm']
+for code, rack_ in (('J04b', FIVE), ('J04c', FIVE), ('J04d', FIVE + ['lynx']), ('J04m', FIVE + ['lynx']), ('S2', FIVE)):
+    f = find('Edge · Loadout' if code == 'S2' else code + ' '); shown[code] = f; words_of(f, {FIRST[0]: FIRST[1]}); place(f, 5, 'atgm')
+    for level, status in stand(HAVE, rack_, 2215).items():
+        if 'laser' in status and not any(k['name'].startswith('Tile/Unit · Gecko') for k in kids(kid(kid(f, 'Level · Light'), 'List'))):   # the Gecko is at home: a tile as the Beetle's
+            l = kid(kid(f, 'Level · Light'), 'List'); src = next(k['id'] for k in kids(l) if k['name'].startswith('Tile/Unit · Beetle')); g = bring(src, l, get(src)['name'].replace('Beetle', 'Gecko'))
+            unit_picture(kid(g, 'Window'), 'laser', get(g)['width'])
+            plain = get(locked_tile); put(g, strokes=plain['strokes'], strokeWeight=plain['strokeWeight'], effects=[])
+            texts = [k['id'] for k in kids(g) if k['type'] == 'TEXT']; put(next(i for i in texts if get(i)['characters'] == 'BEETLE'), name='GECKO', characters='GECKO'); put(next(i for i in texts if get(i)['characters'] == 'MORTAR'), name=UNITS['laser'][1].upper(), characters=UNITS['laser'][1].upper())
+        column(f, level, status)
+    if code != 'S2': renote(f, LOAD + ' A Commander: the Viper is bought, the Mantis is for sale since this rank, the Scorpion comes at Colonel.', *([FIRST]))
+
+# the unit page: the Bison is the first thing to buy, for 500 parts, and costs 220K in a battle
+for code in ('J04e', 'J04f', 'J04k', 'J04l'):
+    f = find(code + ' '); shown[code] = f; words_of(f, {'Tracked extension · 250K · 9 s': 'Tracked extension · 220K · 9 s', **({} if code == 'J04f' else {'BUY · 1 000': 'BUY · 500'})})
+    if code == 'J04k': words_of(f, {'1 000 parts. You keep 200. The Bison is yours for good; it is not in your loadout yet.': '500 parts. You keep 700. The Bison is yours for good; it is not in your loadout yet.'})
+f = find('J04i '); words_of(f, {'OPENS AT COMMANDER': 'OPENS AT COLONEL'}); shown['J04i'] = f
+renote(f, 'The Scorpion is free with the rank of Colonel, rank 13 of 15 (owner, 23 December 2026); who had it before keeps it.', ('; rank 5 is what it needs', '; the rank is what it needs'))
+
+# your look: a Marine (950 points, 64 battles). Yours first, then the locked ones in the order in which they come; the tiles are the game's whole list
+MARINE_RP, DEEDS = 950, {'battles': 64, 'won': 34, 'destroyed': 980}; A_BATTLE = 55     # rank points of a battle, half of them won
+LOOK_AT = {(g[0], g[1]): s[0] for s in STOPS for g in s[1:] if g[0] in ('camo', 'insignia')}
+def owned(w, x):
+    if 'start' in x['get']: return True
+    if (w, x['id']) in LOOK_AT: return LOOK_AT[w, x['id']] <= MARINE_RP
+    k, n = next(iter(x['get'].items())); return DEEDS[k] >= n
+def when(w, x): return 0 if 'start' in x['get'] else LOOK_AT[w, x['id']] / A_BATTLE if (w, x['id']) in LOOK_AT else deed_battles(x['get'])
+def grid(f, w, chosen, worn, line, scroll=0):
+    """The 5 wide list of the look screen, its header and its count."""
+    every = sorted(NAMES[w].values(), key=lambda x: (not owned(w, x), when(w, x))); have = sum(owned(w, x) for x in every)
+    pan = next(k['id'] for k in kids(f) if k['name'].startswith('Panel (glass)')); l = kid(pan, 'List (scrolls)')
+    tiles = sorted((k['id'] for k in kids(l) if k['name'].startswith('Tile ·')), key=lambda i: (get(i)['y'], get(i)['x'])); part = every[scroll * 5:scroll * 5 + len(tiles)]
+    assert any(x['id'] == chosen for x in part), chosen
+    looks_of = lambda i: get(i)['strokeWeight'] > 1
+    marked = next(i for i in tiles if looks_of(i)); tick = next((i for i in tiles if any(k['name'] == 'On your tanks' for k in kids(i)) and i != marked), None)
+    spot_of = {x['id']: n for n, x in enumerate(part)}; left = [i for i in tiles if i not in (marked, tick)]; put_at = {spot_of[chosen]: marked}
+    if tick and worn in spot_of: put_at[spot_of[worn]] = tick
+    elif tick: drop(tick); part = part[:-1]
+    left = iter(left)
+    for n, x in enumerate(part):
+        i = put_at.get(n) or next(left); word = 'Sticker' if w == 'insignia' else 'Camo'
+        put(i, name=f"Tile · {x['name']}", x=12 + n % 5 * 54, y=n // 5 * 54)
+        for k in kids(i):
+            if k['name'].startswith(word + ' ·'):
+                one('image.replace', ids=[k['id']], data=bytes_of(w if w == 'insignia' else 'swatch', x['id'])[0]); put(k['id'], name=f"{word} · {x['name']}")
+        lock = [k['id'] for k in kids(i) if k['name'] == 'Lock']
+        if owned(w, x): drop(*lock)
+        elif not lock: new('vector', i, 'Lock', 35, 32, path=LOCK, fill=BONE)
+    for k in kids(pan):
+        if k['type'] == 'TEXT':
+            t = get(k['id'])
+            if k['name'] == 'Count': put(k['id'], characters=f'{have} of {len(every)}')
+            elif t['y'] > 80: put(k['id'], characters=line, name=line)
+            else: put(k['id'], characters=NAMES[w][chosen]['name'].upper(), name=NAMES[w][chosen]['name'].upper())
+ROAD_LOOK = 'A look of the road says its points: "Earned on the rank road, 820 RP" or "On the rank road at 7 600 RP"; a deed says its deed and how far it is ("Destroy 2 700 enemy units · 980 of 2 700"). Looks of a deed are not sold. Yours stand first, then the locked ones in the order in which a player who wins half the battles gets them. New looks and new stops join the list without a change here.'
+earned = lambda w, i: f"Earned on the rank road, {spaced(LOOK_AT[w, i])} RP"
+for code, w, chosen, worn, line, scroll in (('J05a', 'insignia', 'wolf', 'wolf', earned('insignia', 'wolf'), 0), ('J05b', 'camo', 'desert', 'desert', earned('camo', 'desert'), 0), ('J05f', 'camo', 'desert', 'desert', earned('camo', 'desert'), 0),
+                                            ('J05c', 'insignia', 'eagle', 'wolf', f"On the rank road at {spaced(LOOK_AT['insignia', 'eagle'])} RP", None), ('J05e', 'camo', 'zebra', 'desert', 'Destroy 2 700 enemy units · 980 of 2 700', 0)):
+    f = find(code + ' '); shown[code] = f
+    if scroll is None: scroll = max(0, sorted(NAMES[w].values(), key=lambda x: (not owned(w, x), when(w, x))).index(NAMES[w][chosen]) // 5 - 2)
+    grid(f, w, chosen, worn, line, scroll)
+    for k in list(walk(f)):                                         # a Marine has no Heron yet: the Rhino in its place
+        if k['name'] == 'Card · Heron': put(k['id'], name='Card · Rhino')
+        if k['name'] == 'HERON': put(k['id'], name='RHINO', characters='RHINO')
+        if k['name'] == 'Picture · Heron': put(k['id'], name='Picture · Rhino'); one('image.replace', ids=[k['id']], data=file64(f"units/rhino-{'zebra' if code == 'J05e' else 'woodland' if w == 'insignia' else 'desert'}-{'eagle' if code == 'J05c' else 'wolf'}.webp"))
+    if code == 'J05e':                                              # the Rust is this player's own now: the preview is a camo of a deed
+        behind(f, 'look-zebra-jackal')
+        for k in walk(f):
+            if k['name'].startswith('Picture · '): one('image.replace', ids=[k['id']], data=file64(f"units/{k['name'][10:].lower()}-zebra-wolf.webp"))
+        note(f, 'J05e · A camo the player does not have yet, on another unit of the loadout: the unit on the lift and all the cards wear it, the player keeps the own one. (#453) ' + ROAD_LOOK)
+    elif code == 'J05f': note(f, 'J05f · The own camo on another unit of the loadout: a tap on a card puts that unit on the lift. (#453) ' + ROAD_LOOK)
+    else: renote(f, ROAD_LOOK)
+
+# the profile is a step beside the road; every tap of the road
+goto(next(k['id'] for k in kids(src05) if k['name'].startswith('Button/Back')), R['J05h']); put(next(k['id'] for k in kids(src05) if k['name'].startswith('Button/Back')), name='Button/Back (steel) → J05h')
+goto(kid(kid(src05, 'Ladder · fifteen ranks'), 'Button · THE ROAD → J05h'), R['J05h'])
+for code in ('J05h', 'J05i', 'J05j', 'J05k', 'J05m'):
+    f = R[code]; goto(kid(f, 'Button · PROFILE → J05d'), src05); goto(next(k['id'] for k in kids(f) if k['name'].startswith('Button/Back')), find('J03b '))
+    for k in kids(kid(f, 'Road (scrolls)')):
+        if k['name'].startswith('Stop ') and code == 'J05h': goto(k['id'], R['J05l'])
+goto(kid(R['J05l'], 'Button/Close'), R['J05h'])
+goto(next(k['id'] for k in kids(R['J10f']) if k['name'].startswith('Button · SEE THE ROAD')), R['J05h'])
+
+# ---- J05o: the fifteen marks
+f = R['J05o'] = new('frame', page, OWN['J05o'], right, row, 1240, 640, fill='#1B1F23'); right += 1360
+title(f, 'THE FIFTEEN RANK MARKS', 32, 22, 30); text(f, '24 x 24, one colour, one path (fill-rule evenodd), as the ten that were there. New: Gunner, Demolisher, Ace, Major, Brigadier. Large, at 20 px, and at 14 px as on the name plate.', 32, 62, 13, GREY)
+NEW = ('Gunner', 'Demolisher', 'Ace', 'Major', 'Brigadier')
+def mark(parent, who, x, y, size, color):
+    """One mark: the vector is as large as its own drawing, so it is set back to its place in the 24 x 24 field."""
+    i = new('vector', parent, f'Mark · {who}', 0, 0, path=MARKS[who], fill=color); g = get(i)
+    if who == 'Spy': i = drop(i) or new('vector', parent, f'Mark · {who}', 0, 0, path=MARKS[who].split('ZM')[0] + 'Z', fill=color); g = get(i)     # FigCraft fills the eye: its iris and pupil are laid on it
+    x0, y0 = MARK_AT[who]; put(i, x=x + x0 * size / 24, y=y + y0 * size / 24, width=g['width'] * size / 24, height=g['height'] * size / 24)
+    for q, c in ((4.6, '#23292F'), (2, color)) if who == 'Spy' else (): new('ellipse', parent, 'Eye', x + (12 - q) * size / 24, y + (12 - q) * size / 24, q * size / 12, q * size / 12, fill=c)
+MARK_AT = {'Rookie': (2, 7.5), 'Gunner': (2, 4.5), 'Corporal': (2, 4.5), 'Sergeant': (2, 2), 'Demolisher': (3, .6), 'Marine': (2, .5), 'Commander': (3, 10), 'Lieutenant': (3, 6.5), 'Ace': (.3, 6.4), 'Captain': (3, 3), 'Spy': (1.5, 7.25), 'Major': (3, 2), 'Colonel': (1.54, 1.8), 'Brigadier': (3, .84), 'General': (.68, 6.7)}
+for n, (who, p) in enumerate(RANKS):
+    c = box(f, f'Rank {n + 1} · {who}', 32 + n % 5 * 236, 96 + n // 5 * 176, 224, 164, '#23292F', 10, YELLOW if who in NEW else '#59636C', 2 if who in NEW else 1.2)
+    mark(c, who, 20, 22, 72, YELLOW); mark(c, who, 122, 30, 20, YELLOW); mark(c, who, 160, 33, 14, YELLOW)
+    text(c, who.upper(), 122, 62, 12, BONE, 700); title(c, who, 20, 112, 22); text(c, f'Rank {n + 1} · {spaced(p)} RP' + (' · new' if who in NEW else ''), 20, 140, 12, GREY)
+note(f, 'J05o · Not a screen: the marks of the fifteen ranks (#452), MARKS in art/brand-v2/rank_road_data.py. A mark stands before the rank on the name plate in the hangar (J03a, J03b, J03d, J03g, J11d and behind J10a, J10b, J10e), 14 px, yellow. The ten that were there are unchanged.')
+
+# ---- J08ak: the HQ's menu when no unit of the loadout runs on tracks
+f = R['J08ak'] = beside(find('J08c ')); right += 964; put(f, name=OWN['J08ak'], interactions=[])
+d = kid(f, 'Dock/Actions'); drop(kid(d, 'Tile · TRACKED'))
+for n, k in enumerate(k for k in kids(d) if k['name'].startswith('Tile ·')): put(k['id'], x=6 + n * 76)
+put(d, x=844 - 312, width=312); i = kid(f, 'Power: 0 of 2 used'); put(i, x=get(i)['x'] + 76)
+HALLS = "A hall stands in the HQ's menu only when the loadout has a unit that comes from it (owner, 23 December 2026): with no unit on tracks there is no TRACKED, with no unit on wheels no WHEELED. The second hall comes by itself in the first battle after a unit of it is in the loadout: for a new player that is the Lynx, at Gunner."
+note(f, "J08ak · J08c for a loadout without a unit on tracks, as every new player's (Hare, Jackal, Beetle). (#453) " + HALLS + " The other tiles close up, the dock is 76 px narrower and stays in the corner; the HQ's line stands beside it. The loadout cannot change during a battle, so the menu does not either.")
+renote(find('J08c '), HALLS + ' Without one: J08ak.'); shown['J08c'] = find('J08c ')
+
+# ---- the map of the whole journey: the road, and what J10d is now
+f = find('Flow ·'); words_of(f, {'New units at Commander': 'A new look for a deed', 'Your rank and the ladder': 'Your profile and the ladder'})
+drop(*[k['id'] for k in kids(f) if k['name'] in ('Screen · J05h', 'J05h', 'The rank road')])
+i = one('image.place', data=base64.b64encode(jpeg(base64.b64decode(one('file.export', ids=[R['J05h']], format='png', scale=1)['data']), 84)).decode(), parent=f, name='Screen · J05h', x=1080, y=718, width=211, height=98, mode='fill')['id']; goto(i, R['J05h'])
+new('text', f, 'J05h', 1080, 820, text='J05h', fontFamily='Chivo', fontWeight=700, fontSize=11, fill=YELLOW); new('text', f, 'The rank road', 1114, 820, text='The rank road', fontFamily='Chivo', fontWeight=400, fontSize=11, fill=BONE)
+
+shown = {**shown, **R, 'J05d': src05, 'J10c': find('J10c'), 'J10d': find('J10d')}
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
@@ -469,11 +722,6 @@ for i in shown.values():
             sys.exit(f'"{name}" lies on "{other}": move it; nothing was saved')
 
 tool('save_file', path=FILE)
-
-def jpeg(png, quality):
-    out = io.BytesIO()
-    Image.open(io.BytesIO(png)).convert('RGB').save(out, 'JPEG', quality=quality)
-    return out.getvalue()
 
 for code, i in shown.items():
     png = base64.b64decode(one('file.export', ids=[i], format='png', scale=2)['data'])

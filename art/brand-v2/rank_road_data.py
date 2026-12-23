@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # The rank road (#453, #452): the one list of its stops. The design's script (rank_road_453.py) draws it and the wiki page
-# Spec-2026-12-23-rank-road shows its tables, so the three never differ. A proposal until the owner approves it: the game does not read it.
+# Spec-2026-12-23-rank-road shows its tables, so the three never differ. Approved by the owner on
+# 23 December 2026. The game has its own copy (src/, server/); this one is the design's.
+#
+# More stops and more looks later: add a line to STOPS (a small stop gives ONE thing: parts, an insignia or a camo), run the checks and the
+# design's script. Every place on the road is worked out from the list; nothing else names a stop. A new camo needs its picture img/road/camo-<id>.webp.
 #
 #   python3 art/brand-v2/rank_road_data.py [rewards.json]     checks the list and prints the tables of the spec (Markdown)
 #
@@ -15,6 +19,25 @@ RANKS = [  # name, points
     ('Lieutenant', 3500), ('Ace', 4500), ('Captain', 5500), ('Spy', 8000), ('Major', 10000), ('Colonel', 12000), ('Brigadier', 14500), ('General', 17000)]
 OLD_ID = {'Rookie': 1, 'Corporal': 2, 'Sergeant': 3, 'Marine': 4, 'Commander': 5, 'Lieutenant': 6, 'Captain': 7, 'Spy': 8, 'Colonel': 9, 'General': 10}
 OLD_POINTS = {'Rookie': 0, 'Corporal': 100, 'Sergeant': 350, 'Marine': 900, 'Commander': 2000, 'Lieutenant': 3500, 'Captain': 5500, 'Spy': 8000, 'Colonel': 12000, 'General': 17000}
+
+# ---- the mark of each rank: 24 x 24, one path, fill-rule evenodd, in the style of RANK_MARKS (src/journey/data/ranks.js). The ten of now are unchanged.
+MARKS = {
+    'Rookie': 'M12 7.5L22 13.5L22 16.5L12 10.5L2 16.5L2 13.5Z',
+    'Gunner': 'M12 4.5L22 10.5L22 13.5L12 7.5L2 13.5L2 10.5ZM2 16.5L22 16.5L22 19.5L2 19.5Z',  # new: a chevron over a bar
+    'Corporal': 'M12 4.5L22 10.5L22 13.5L12 7.5L2 13.5L2 10.5ZM12 10L22 16L22 19L12 13L2 19L2 16Z',
+    'Sergeant': 'M12 2L22 8L22 11L12 5L2 11L2 8ZM12 7.5L22 13.5L22 16.5L12 10.5L2 16.5L2 13.5ZM12 13L22 19L22 22L12 16L2 22L2 19Z',
+    'Demolisher': 'M3 15A7.5 7.5 0 1 0 18 15A7.5 7.5 0 1 0 3 15ZM14.74 7.08L16.58 5.24L20.26 8.92L18.42 10.76ZM20.6 0.6L21.4 2.6L23.4 3.4L21.4 4.2L20.6 6.2L19.8 4.2L17.8 3.4L19.8 2.6Z',  # new: a bomb with a spark
+    'Marine': 'M12 0.5L22 6.5L22 9.5L12 3.5L2 9.5L2 6.5ZM12 5.5L22 11.5L22 14.5L12 8.5L2 14.5L2 11.5ZM12 10.5L22 16.5L22 19.5L12 13.5L2 19.5L2 16.5ZM2 20.5L22 20.5L22 23.5L2 23.5Z',
+    'Commander': 'M3 10L21 10L21 14L3 14Z',
+    'Lieutenant': 'M3 6.5L21 6.5L21 10.5L3 10.5ZM3 13.5L21 13.5L21 17.5L3 17.5Z',
+    'Ace': 'M9.9 12.1A2.1 2.1 0 1 0 14.1 12.1A2.1 2.1 0 1 0 9.9 12.1ZM9 9.8L0.3 6.4L1.5 9.5L3.6 10.1L4.3 12.2L6.2 12.6L7.2 14.5L9 14.5ZM15 14.5L16.8 14.5L17.8 12.6L19.7 12.2L20.4 10.1L22.5 9.5L23.7 6.4L15 9.8Z',  # new: a pair of wings
+    'Captain': 'M3 3L21 3L21 7L3 7ZM3 10L21 10L21 14L3 14ZM3 17L21 17L21 21L3 21Z',
+    'Spy': 'M1.5 12Q12 2.5 22.5 12Q12 21.5 1.5 12ZM7.4 12A4.6 4.6 0 1 0 16.6 12A4.6 4.6 0 1 0 7.4 12ZM10 12A2 2 0 1 0 14 12A2 2 0 1 0 10 12Z',
+    'Major': 'M12 2L21 12L12 22L3 12ZM12 7.4L7.9 12L12 16.6L16.1 12Z',  # new: an open diamond
+    'Colonel': 'M12 1.8L14.72 9.06L22.46 9.4L16.39 14.23L18.47 21.7L12 17.42L5.53 21.7L7.61 14.23L1.54 9.4L9.28 9.06Z',
+    'Brigadier': 'M12 0.84L14.18 6.65L20.37 6.92L15.51 10.78L17.18 16.76L12 13.34L6.82 16.76L8.49 10.78L3.63 6.92L9.82 6.65ZM3 19.4L21 19.4L21 22.9L3 22.9Z',  # new: a star over a bar
+    'General': 'M6.2 6.7L7.63 10.53L11.72 10.71L8.52 13.25L9.61 17.19L6.2 14.94L2.79 17.19L3.88 13.25L0.68 10.71L4.77 10.53ZM17.8 6.7L19.23 10.53L23.32 10.71L20.12 13.25L21.21 17.19L17.8 14.94L14.39 17.19L15.48 13.25L12.28 10.71L16.37 10.53Z',
+}
 
 # what a unit costs to unlock, in parts (0: given). The rule: up to Corporal every unit is free, because a beginner has no parts; after that a
 # medium unit costs 600; of the heavy ones the Bison costs 500, as the first thing to buy, and the two dearest in a battle, the Rhino and the Scorpion, come with the rank.
@@ -98,12 +121,8 @@ STOPS = [
 LOOP_STEP, LOOP_PARTS = 300, 200  # after General: every 300 points 200 parts, without end
 RATES = {'win': 50, 'draw': 30, 'loss': 20, 'rpPer': 100, 'partsPer': 30, 'lossFrom': 100}  # lossFrom: damage below which a defeat gives no 20
 
-# ---- the looks that stay deeds are for sale as well, from a rank on (camo: this list; insignia: by their place in the deeds' order)
-SHOP_CAMOS = [('Corporal', 300, ['meadow', 'savanna', 'forest', 'harbour']),
-              ('Commander', 500, ['ocean', 'jungle', 'urban', 'brush', 'ice', 'storm', 'night']),
-              ('Captain', 800, ['zebra', 'brick', 'leopard', 'crimson', 'dazzle', 'reef', 'mars', 'toxic', 'snowleopard']),
-              ('Colonel', 1500, ['neon', 'wasp', 'panther', 'violet', 'sunset'])]
-SHOP_INSIGNIA = [('Corporal', 100, 150), ('Commander', 200, 700), ('Captain', 300, 1250), ('Colonel', 600, 1e9)]  # rank, parts, up to the deed's number of battles
+# The looks that are not on the road are earned with a deed, as now, and are not sold (owner, 23 December 2026). More things to hand out, and to buy with
+# parts, are an issue of their own: "More kinds of rewards to earn and to buy with parts".
 
 # Units in the making: the stop where each would come. Not in the pictures.
 LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Fox', 2850, '#429'), ('Porcupine', 3950, '#432'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
@@ -132,7 +151,7 @@ def main():
     now, new = rates(20, 0, 900, 0), rates(RATES['win'], RATES['loss'], RATES['rpPer'], RATES['lossFrom'])
     parts = tuple(mean(d // 30 for d in dmg[o]) for o in ('win', 'loss'))
     per = lambda w, r: w * r[0] + (1 - w) * r[1]
-    print(f"battles measured: {len(dmg['win'])} won, {len(dmg['loss'])} lost. Points a win / a loss: now {now[0]:.1f} / {now[1]:.1f}, proposed {new[0]:.1f} / {new[1]:.1f}. Parts {parts[0]:.0f} / {parts[1]:.0f}\n")
+    print(f"battles measured: {len(dmg['win'])} won, {len(dmg['loss'])} lost. Points a win / a loss: now {now[0]:.1f} / {now[1]:.1f}; new {new[0]:.1f} / {new[1]:.1f}. Parts {parts[0]:.0f} / {parts[1]:.0f}\n")
     n = lambda rp, w, r=new: rp / per(w, r)
     L = looks(); bad = []; own = lambda ok, text: ok or bad.append(text)
     pts = [s[0] for s in STOPS]; given = [g for s in STOPS for g in s[1:]]
@@ -142,10 +161,12 @@ def main():
     where = lambda what, i: next((s[0] for s in STOPS if (what, i) in s[1:]), None)
     js = "import('%s/src/sim/kinds.js').then(m=>console.log(JSON.stringify(m.UNIT_KINDS)))" % os.path.abspath(ROOT)
     own(sorted(json.loads(subprocess.check_output(['node', '-e', js]))) == sorted(i for w, i in given if w == 'unit') == sorted(UNITS), 'every unit once')
-    shop_c = [c for _, _, l in SHOP_CAMOS for c in l]
     road = {w: [i for k, i in given if k == w] for w in ('camo', 'insignia')}
-    own(sorted(road['camo'] + shop_c) == sorted(c['id'] for c in L['camo']), 'every camo once: on the road or a deed with a price')
-    own(len(set(road['insignia'])) == len(road['insignia']), 'an insignia twice')
+    for w in road:
+        own(len(set(road[w])) == len(road[w]) and set(road[w]) <= {x['id'] for x in L[w]}, f'{w}: one twice, or one the game does not have')
+        own(all(x['id'] in road[w] for x in L[w] if 'rank' in x['get']), f'{w}: a look of a rank is not on the road')
+    own(list(MARKS) == [n for n, _ in RANKS], 'a mark for every rank, in their order')
+    own(all(len(s) == 2 for s in STOPS if s[0] not in RANK_AT), 'a small stop gives one thing')
     names = {w: {x['id']: x['name'] for x in L[w]} for w in L}
     for w in L:
         for x in L[w]:
@@ -176,7 +197,7 @@ def main():
     gap = max((b - a, a) for a, b in zip(pts, pts[1:])); u = [s[0] for s in STOPS if any(g[0] == 'unit' for g in s[1:])] + [17000]
     print(f"stops {len(STOPS)}; longest way between two: {gap[0]} points, {n(gap[0], .5):.1f} battles at 50 %. Between two units at most {max(n(b - a, .5) for a, b in zip(u, u[1:])):.0f} battles\n")
 
-    print('PACE\n| Rank | Points | Battles now, 30 / 50 / 70 % won | Proposed, 30 / 50 / 70 % won |\n|---|---|---|---|')
+    print('PACE\n| Rank | Points | Battles now, 30 / 50 / 70 % won | On the road, 30 / 50 / 70 % won |\n|---|---|---|---|')
     for name, p in RANKS: print(f"| {name}{'' if name in OLD_ID else ' (new)'} | {p:,} | {' / '.join(f'{p / per(w, now):.0f}' for w in (.3, .5, .7))} | {' / '.join(f'{n(p, w):.0f}' for w in (.3, .5, .7))} |".replace(',', ' '))
     print('\nSTOPS\n| Points | Battle (50 %) | Rank | Gives | Size |\n|---|---|---|---|---|')
     def say(g):
@@ -192,24 +213,17 @@ def main():
                 v = UNITS[g[1]]; c[v[2]] += 1
                 print(f"| {rank_at(s[0])} | {s[0]} | {' / '.join(f'{n(s[0], w):.0f}' for w in (.3, .5, .7))} | **{v[0]}** | {v[5]} · {v[1]} | {v[4] or 'free'} | {v[3]:.0f}K | {v[2]} | {c['wheels']} / {c['tracks']} |")
     deeds = [x for x in L['insignia'] if x['id'] not in road['insignia'] and 'start' not in x['get']]
-    shop = {}
-    for x in deeds:
-        r, price, _ = next(t for t in SHOP_INSIGNIA if deed_battles(x['get']) <= t[2]); shop.setdefault((r, price), []).append(x)
-    total_c = sum(p * len(l) for _, p, l in SHOP_CAMOS); total_i = sum(p * len(l) for (_, p), l in shop.items()); units = sum(v[4] for v in UNITS.values())
-    print('\nSHOP\n| From rank | Camos (price each) | Insignia (price each) |\n|---|---|---|')
-    for (r, p, l), ((_, q), k) in zip(SHOP_CAMOS, shop.items()): print(f"| {r} | {', '.join(names['camo'][c] for c in l)} ({p}) | {', '.join(x['name'] for x in k)} ({q}) |")
-    print(f'\nto buy: units {units}, camos {total_c}, insignia {total_i}, together {units + total_c + total_i}\n')
-    print('MONEY\n| Rank | From battles, 50 % won | From the road | Together | Units to buy so far | Looks for sale so far |\n|---|---|---|---|---|---|')
-    order = [r for r, _ in RANKS]
+    units = sum(v[4] for v in UNITS.values())
+    print(f'\nto buy: units {units}\n')
+    print('MONEY\n| Rank | From battles, 50 % won | From the road | Together | Units to buy so far |\n|---|---|---|---|---|')
     for r, p, b in money:
         f = n(p, .5) * per(.5, parts); g = sum(x[1] for t in STOPS if t[0] <= p for x in t[1:] if x[0] == 'parts')
-        look = sum(q * len(l) for k, q, l in SHOP_CAMOS if order.index(k) <= order.index(r)) + sum(q * len(l) for (k, q), l in shop.items() if order.index(k) <= order.index(r))
-        print(f'| {r} | {f:.0f} | {g} | {f + g:.0f} | {b} | {look} |')
-    lp = n(LOOP_STEP, .5); end = f + g; left = units + total_c + total_i - end
-    print(f'\nloop: a stop every {lp:.1f} battles (50 %), {per(.5, parts) + LOOP_PARTS / lp:.0f} parts a battle; all bought {left / (per(.5, parts) + LOOP_PARTS / lp):.0f} battles after General at the latest (no deed done)')
+        print(f'| {r} | {f:.0f} | {g} | {f + g:.0f} | {b} |')
+    lp = n(LOOP_STEP, .5)
+    print(f'\nloop: a stop every {lp:.1f} battles (50 %), {per(.5, parts) + LOOP_PARTS / lp:.0f} parts a battle')
     print('\nMOVED from deeds to the road'); 
     for w in ('camo', 'insignia'): print(f'{w}:', ', '.join(f"{x['name']} (was {next(iter(x['get'].items()))[1]} {next(iter(x['get']))}, now {where(w, x['id'])} points)" for x in sorted((x for x in L[w] if where(w, x['id']) and 'rank' not in x['get'] and 'start' not in x['get']), key=lambda x: where(w, x['id']))))
-    print(f"\ncamos: 1 start, {len(road['camo']) - 1} road, {len(shop_c)} deeds. insignia: 6 start, {len(road['insignia'])} road, {len(deeds)} deeds")
+    print(f"\ncamos: 1 start, {len(road['camo']) - 1} road, {len(L['camo']) - len(road['camo'])} deeds. insignia: 6 start, {len(road['insignia'])} road, {len(deeds)} deeds")
     if bad: sys.exit(1)
 
 if __name__ == '__main__': main()
