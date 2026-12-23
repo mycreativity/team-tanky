@@ -36,7 +36,8 @@ export default {
       code ??= (await friends.link()).code ?? null; // here already as a rule: a phone opens its share sheet only straight from a tap
       if (!code) { toast('That did not work. Try again.'); return; }
       const how = await shareLink(code);
-      if (how === 'copied') toast('Your link is copied. Paste it in a message.');
+      if (how === 'shared') friends.shared();
+      else if (how === 'copied') toast('Your link is copied. Paste it in a message.');
       else if (how === 'failed') toast('That did not work. Try again.');
     }
     const friendOf = (id) => store.get().friends?.find((f) => f.id === id);
