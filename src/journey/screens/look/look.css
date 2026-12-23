@@ -11,6 +11,8 @@
 .look-check { position: absolute; top: -3px; right: -3px; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
   border-radius: var(--radius-xs); background: var(--j-good); color: var(--j-ink); pointer-events: none; }
 .look-screen .look-turn { inset: 0 40% 0 0; }
+.look-screen.is-out .look-turn { inset: 0; }
+.look-screen .look-grid { touch-action: pan-y; } /* a finger scrolls it; sideways slides the panel (#427) */
 
 .look-status { left: 8px; bottom: calc(var(--look-foot) + 14px); display: flex; align-items: stretch; margin: 0; overflow: hidden; border-radius: var(--radius-xs); background: var(--j-panel); font-weight: 600; font-size: 12px; line-height: 20px; }
 .look-status > span { padding: 0 8px; }

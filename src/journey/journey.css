@@ -22,7 +22,7 @@
   --j-bay-line: #8d939b;
   --j-bay-tag: #2b271f;
   --j-bay-shade: rgba(10, 11, 12, 0.24);        /* over the hazard stripes under [Into battle] */
-  --j-free: #14171a;
+  --j-free: #14171a;                           /* the foot of a place, a free place */
   --j-track: #1a1b1d;                             /* the empty part of the opening's bar */
   --j-tank-off: #7a8088;                        /* the grey tank of a unit without a picture, an unlit level bar */
   --j-good: #7ddc8c;
@@ -33,7 +33,7 @@
   --j-pill: rgba(28, 31, 34, 0.95);             /* the short-of-parts pill */
   --side-w: calc(288px + max(0px, var(--island-r) - 21px)); /* the side panel of Your look and the unit page, wider by the camera island (#347) */
   --side-island: max(0px, var(--island-r) - 21px);
-  --j-free: #7bd88f;                            /* a friend who is there (#399) */
+  --j-here: #7bd88f;                            /* a friend who is there (#399) */
   --j-away: #6e7276;                            /* ... and one who is not */
   --j-dim: #a3a29e;                             /* second-rank words on a panel */
   --j-scrim: rgba(13, 16, 19, 0.66);
