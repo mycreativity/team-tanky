@@ -35,7 +35,7 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
   const v = view(state, { what: 'sticker', inspect: 'eagle' });
   assert.equal(v.head.name, 'Eagle');
   assert.equal(v.head.locked, true);
-  assert.equal(v.head.line, 'Opens at rank 8, Spy');
+  assert.equal(v.head.line, 'Reach 7,600 rank points · 0 of 7,600');
   assert.equal(v.preview, true);
   assert.equal(v.status, 'You keep wearing Wolf.');
   assert.deepEqual(v.look, { sticker: 'eagle', camo: 'woodland' }, 'the stage and the cards show the locked one, with the worn camo');
@@ -51,7 +51,9 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
 test('the words say where a look came from and how a locked one opens', () => {
   const by = (get) => STICKERS.concat(CAMOS).find((l) => Object.keys(l.get)[0] === get);
   assert.equal(earnedWords(by('start')), 'Yours from the start');
-  assert.match(earnedWords(STICKERS.find((s) => s.id === 'wolf')), /^Earned at rank 4, /);
+  assert.match(earnedWords(STICKERS.find((s) => s.id === 'wolf')), /^Earned at 820 rank points$/);
+  assert.equal(earnedWords(CAMOS.find((c) => c.id === 'carbon')), 'Earned at the rank of Spy');
+  assert.equal(lockedWords(CAMOS.find((c) => c.id === 'carbon'), player), 'Opens at the rank of Spy');
   const deed = by('won');
   if (deed) {
     assert.match(lockedWords(deed, player), / · 1 of /);

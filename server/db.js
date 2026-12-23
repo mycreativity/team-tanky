@@ -8,6 +8,7 @@
 //   - The match loop never waits for any of this.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
+import { ranks15 } from './ranks_15.js';
 
 const LOCK = 333; // pg_advisory_xact_lock(LOCK, the schema)
 const POOL = 5; // the database server is shared by every app on jarvis (100 connections)
@@ -15,7 +16,7 @@ const CONNECT_MS = 3000;
 const STATEMENT_MS = 5000;
 const AGAIN_MS = 1000; // after a first use that failed: until then every use fails at once
 
-/** Schema version n is the first n of these. Never change one that has been live; add one. */
+/** Schema version n is the first n of these, SQL or a function of the client. Never change one that has been live; add one. */
 export const MIGRATIONS = [
   `CREATE TABLE players (
      id text PRIMARY KEY,
@@ -208,6 +209,8 @@ export const MIGRATIONS = [
    CREATE INDEX players_invited_by ON players (invited_by);
    ALTER TABLE games ADD COLUMN battle text, ADD COLUMN release text, ADD COLUMN rules integer;
    CREATE INDEX games_battle ON games (battle);`,
+  // #452: fifteen ranks and the rank road.
+  ranks15,
 ];
 
 /** Whether `err` is a unique value that exists already. */
@@ -257,7 +260,7 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
       const from = (await client.query('SELECT version FROM schema_version')).rows[0]?.version ?? 0, to = migrations.length;
       if (from > to) throw new Error(`the database has schema ${from}, this server knows ${to}: a newer server made it`);
       if (from < to) {
-        for (let v = from; v < to; v++) await client.query(migrations[v]);
+        for (let v = from; v < to; v++) await (typeof migrations[v] === 'function' ? migrations[v](client) : client.query(migrations[v]));
         await client.query('DELETE FROM schema_version');
         await client.query('INSERT INTO schema_version VALUES ($1)', [to]);
         log(`database: schema ${from} -> ${to}`);

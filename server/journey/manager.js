@@ -61,13 +61,13 @@ import { createLobby, LEVEL_GRACE } from '../lobby.js';
 import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
-import { catalogOf } from '../../src/journey/data/progress.js';
-import { battleLooks, CAMOS, lookMet } from '../../src/journey/data/looks.js';
+import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
+import { battleLooks } from '../../src/journey/data/looks.js';
 import { everHq, isExtension } from '../../src/sim/structures.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
-export const REACH = 1, REACH_EVERY = 3;
+export const REACH = 2, REACH_EVERY = 2; // of fifteen ranks (#452): about the same distance in rank points as 1 and 3 were of ten
 export const AWAY = 10; // seconds a search is kept without a connection
 export const COUNTDOWN_MS = 3000;
 export const GRACE = LEVEL_GRACE; // seconds after found that a slow player can hold up the other
@@ -342,7 +342,7 @@ export function createManager({
     const p = seat?.me;
     if (p) return { sticker: p.sticker, camo: p.camo, camos: p.camos };
     const person = seat?.person; // the computer's: what is open at its rank (results.js createComputers)
-    return { sticker: person?.sticker, camo: person?.camo, camos: person ? CAMOS.filter((c) => lookMet(c, { rank: person.rank })).map((c) => c.id) : [] };
+    return { sticker: person?.sticker, camo: person?.camo, camos: person ? looksOfRank('camos', person.rank, catalog()) : [] };
   }
   /** The number of a published version ('<boot id>.<id>', main.js), 0 for the defaults; null when there is none. */
   const rulesId = (v) => { const n = Number(`${v?.version ?? ''}`.split('.').at(-1) || NaN); return Number.isInteger(n) ? n : null; };
@@ -530,7 +530,8 @@ export function createManager({
         const foe = foeOf(b, s);
         entries.push({
           player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns], offer,
-          play: { direct: !!b.direct, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since) }, // #460
+          play: { direct: !!b.direct, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since), // #460
+            units: Object.entries(m.stats[s.side].boughtBy).filter(([, n]) => n > 0).map(([kind]) => kind) }, // #452: for the deeds with a unit
           against: keyOf(foe, b.vs), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });

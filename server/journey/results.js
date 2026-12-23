@@ -12,10 +12,10 @@
 // The computer's people: a small group that comes back, like players do, each with a name, a rank and a look of its own for good. Their
 // names count as taken (players.js idByName), also after the battle: otherwise asking for the name of a past opponent would tell.
 
-import { STICKERS, CAMOS, looksAtRank } from '../../src/journey/data/looks.js';
-import { PROGRESS } from '../../src/journey/data/progress.js';
+import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
 import { personaName } from './names.js';
 
+const LADDER = catalogOf(); // the road of the defaults: what a computer person of a rank could wear
 export const KEEP_SEEN = 50; // results a player has seen that stay in the file
 export const PER_RANK = 12; // computer people per rank before they only come back
 export const GROW = 0.08, RELOOK = 0.03; // the chance, each time one comes back, of a rank up and of another look
@@ -27,11 +27,11 @@ const toScore = (r) => ({ me: r.won, foe: r.lost, draws: r.drawn });
 export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
 
 /**
- * `reward(p, result, {vs, side, rates})` (#270, progress.js) changes the player `p` in place, as in players.change, and returns the
+ * `reward(p, result, {vs, side, rates, units})` (#270, progress.js; `units`: the kinds it bought) changes the player `p` in place, as in players.change, and returns the
  * Result's `rewards` (or null). `result` has everything else; `vs` is 'person', 'stand-in' (a computer that came by itself: rewards as
  * for a person) or 'computer' (the player chose it), and is never sent to a page; `rates` the catalog's rewards of when the battle began
- * (null: the ones of now). `finish(rewards, was, player)` then adds what the change opened (the player before and after it, ranks and
- * deeds settled), in the same transaction.
+ * (null: the ones of now). `finish(rewards, was, player, got)` then adds what the change opened (the player before and after it, road and
+ * deeds settled; `got`: what the road gave, players.js settle), in the same transaction.
  */
 export function createResults(players, { now = Date.now, reward = null, finish = null, log = () => {} } = {}) {
   const { db } = players;
@@ -56,9 +56,9 @@ export function createResults(players, { now = Date.now, reward = null, finish =
       const [had] = await db.query('SELECT result, rewards FROM results WHERE player = $1 AND battle = $2', [player, result.id]);
       if (had) return { result: toResult(had), changed: false };
       let rewards = null;
-      const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates }) ?? null; });
+      const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates, units: play.units }) ?? null; });
       if (out.error) return null;
-      if (rewards && finish) rewards = finish(rewards, out.was, out.player);
+      if (rewards && finish) rewards = finish(rewards, out.was, out.player, out.got);
       if (against !== null) {
         const one = (outcome) => (result.outcome === outcome ? 1 : 0);
         if (counts && result.reason !== 'server') {
@@ -86,33 +86,36 @@ export function createResults(players, { now = Date.now, reward = null, finish =
 
 /**
  * How far from the searcher's rank the computer's person is: what a person found after some 10 seconds of searching could be. Mostly the
- * same or one apart, sometimes two or three. [rank difference, weight].
+ * same or one apart, sometimes two or three. [rank difference, weight]. Of fifteen ranks (#452) that is a smaller step in rank points than it was
+ * of ten, but a unit more each time: so for the first two ranks it is never more than one higher (highest).
  */
 export const RANK_SPREAD = [[0, 40], [1, 20], [-1, 20], [2, 7], [-2, 7], [3, 3], [-3, 3]];
+/** The highest rank the computer has against a player of `rank`: a Rookie and a Gunner never meet its heavy tanks. */
+export const highest = (rank) => Math.min(LADDER.ranks.length, rank + (rank <= 2 ? 1 : 3));
 
-/** pick({rank, not}) resolves to a Person for the computer, about this rank (RANK_SPREAD, always 1 to 10), with a name outside `not` (the busy ones). */
+/** pick({rank, not}) resolves to a Person for the computer, about this rank (RANK_SPREAD and highest), with a name outside `not` (the busy ones). */
 export function createComputers(players, { random = Math.random } = {}) {
   const { db } = players;
   const any = (list) => list[Math.floor(random() * list.length)];
   return {
     pick: ({ rank, not = [] }) => db.transaction(async () => {
-      const top = PROGRESS.ranks.length, spread = RANK_SPREAD.filter(([d]) => rank + d >= 1 && rank + d <= top);
+      const top = highest(rank), spread = RANK_SPREAD.filter(([d]) => rank + d >= 1 && rank + d <= top);
       let roll = random() * spread.reduce((n, [, w]) => n + w, 0), near = rank;
       for (const [d, w] of spread) if ((roll -= w) < 0) { near = rank + d; break; }
       const known = await db.query('SELECT name, rank, sticker, camo FROM computers WHERE rank = $1 ORDER BY name_key', [near]);
       const free = known.filter((p) => !not.includes(p.name));
-      const open = (looks, at = near) => any(PROGRESS.ranks.filter((r) => r.id <= at).flatMap((r) => looksAtRank(looks, r.id)));
+      const open = (looks, at = near) => any(looksOfRank(looks, at, LADDER));
       if (free.length && known.length >= PER_RANK) {
         const p = { ...any(free) }; // it plays on, as a person does: now and then a rank up, and rarely another look
-        const grows = p.rank < top && p.rank < rank + 3 && random() < GROW, looks = random() < RELOOK;
+        const grows = p.rank < top && random() < GROW, looks = random() < RELOOK;
         if (grows) p.rank++;
-        if (looks) { if (random() < 0.5) p.sticker = open(STICKERS, p.rank); else p.camo = open(CAMOS, p.rank); }
+        if (looks) { if (random() < 0.5) p.sticker = open('stickers', p.rank); else p.camo = open('camos', p.rank); }
         if (grows || looks) await db.query('UPDATE computers SET rank = $1, sticker = $2, camo = $3 WHERE name_key = $4', [p.rank, p.sticker, p.camo, p.name.toLowerCase()]);
         return p;
       }
       let name = personaName(random);
       for (let i = 0; await players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
-      const made = { name, rank: near, sticker: open(STICKERS), camo: open(CAMOS) };
+      const made = { name, rank: near, sticker: open('stickers'), camo: open('camos') };
       await db.query('INSERT INTO computers (name_key, name, rank, sticker, camo) VALUES ($1, $2, $3, $4, $5)', [made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo]);
       return made;
     }),

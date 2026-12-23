@@ -4,16 +4,20 @@
 // The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Mantis does not exist yet.
 
 import { isKind } from '../../sim/kinds.js';
-import { STICKERS, CAMOS, looksAtRank } from '../data/looks.js';
+import { STICKERS } from '../data/looks.js';
+import { catalogOf } from '../data/progress.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
 const row = (kinds) => { const k = KNOWN(kinds); return [...k, ...Array(PLACES - k.length).fill(null)]; };
 const freeze = (o) => Object.freeze(o);
 
+const REAL = catalogOf();
 export const CATALOG = freeze({
   rev: 1,
-  ranks: [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000].map((points, i) => ({ id: i + 1, points, units: i === 0 ? KNOWN(['buggy', 'mortar', 'lynx', 'light']) : i === 4 ? KNOWN(['artillery']) : [], stickers: [], camos: [] })),
+  // the fifteen ranks and the road of #452; the units and prices of these pictures are still those of before it (their design: #453)
+  ...(({ stops, loop }) => ({ stops, loop }))(REAL),
+  ranks: REAL.ranks.map(({ id, points }) => ({ id, points, units: id === 1 ? KNOWN(['buggy', 'mortar', 'lynx', 'light']) : id === 7 ? KNOWN(['artillery']) : [], stickers: [], camos: [] })),
   prices: { heavy: 1000 },
   rewards: { win: 20, draw: 10, rpPer: 2500, partsPer: 100 },
 });
@@ -24,9 +28,9 @@ const player = (over) => freeze({
 });
 /** A new player (J03a). */
 export const ROOKIE = player();
-/** The returning player of J03b: rank 5, 2 215 points. */
+/** The returning player of J03b: rank 7, 2 215 points. */
 export const COMMANDER = player({
-  rp: 2215, rank: 5, parts: 1240, units: KNOWN(['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery']), loadout: row(['buggy', 'light', 'heavy', 'artillery']),
+  rp: 2215, rank: 7, parts: 1240, units: KNOWN(['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery']), loadout: row(['buggy', 'light', 'heavy', 'artillery']),
   stats: { battles: 141, won: 84, destroyed: 1010, parts: 13900 }, lastParts: [124, 98, 140, 61, 110], account: 'apple',
 });
 
@@ -47,7 +51,7 @@ const answers = (error) => ({ 'name.check': () => ({ ok: false, error }) });
 // The loadout (#276). Every unit of the pictures is a kind now (the Heron `howitzer` and the Rhino `breaker` since #179 and #180, the Mantis
 // `airdefence` since #246), so no made-up unit is left; the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
 const DESIGN_UNITS = [];
-const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 5 ? { ...r, units: ['artillery', 'breaker'] } : r)), prices: { howitzer: 600, heavy: 1000, airdefence: 600 } });
+const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 7 ? { ...r, units: ['artillery', 'breaker'] } : r)), prices: { howitzer: 600, heavy: 1000, airdefence: 600 } });
 const LOADOUT_ALL = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'breaker'];
 const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isKind filter: the made-up kinds stay
 const atRank5 = (loadout, units = LOADOUT_ALL) => online(loadoutPlayer(units, loadout), { catalog: LOADOUT_CATALOG });
@@ -62,7 +66,7 @@ function crowd() {
     for (let n = from; n <= to; n++) {
       const kind = `${level}${n}`, name = `${level[0].toUpperCase()}${level.slice(1)} ${n}`;
       units.push({ kind, name, level, cost: { light: 70000 + n * 1000, medium: 120000 + n * 5000, heavy: 260000 + n * 10000 }[level], buyAt: level === 'heavy' ? 'extTracked' : 'extWheeled' });
-      if (n % 4 === 0) opens[kind] = 6; // locked until rank 6 (a rank above the player's)
+      if (n % 4 === 0) opens[kind] = 9; // locked until rank 9 (a rank above the player's)
       if (n % 4 === 0 || n % 4 === 1) prices[kind] = 100 * n; // for sale (n % 4 === 0 is locked first: opens > rank)
       else own.push(kind);
     }
@@ -76,30 +80,30 @@ const saves = (state) => { let p = state.player; return { 'loadout.set': ({ load
 const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 
 // Into battle (#279): J06 over the hangar, J07 in its place, J03f over it. Clocks held still (params.still). Kestrel_77 as in the pictures.
-const KESTREL = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'woodland' };
+const KESTREL = { name: 'Kestrel_77', rank: 6, sticker: 'skull', camo: 'woodland' };
 const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: COMMANDER.sticker, camo: COMMANDER.camo };
 const VERSUS = { id: 'J07', level: 'valley_04', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
 // The rematch (#354): the score between the two, on J07 and on the card; J07b: what the battle before gave.
 const EVEN = { me: 2, foe: 2, draws: 0 };
-const LONG_NAMES = { me: { ...MARTEN, name: 'Marten_Steenweg1' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 10 } };
+const LONG_NAMES = { me: { ...MARTEN, name: 'Marten_Steenweg1' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 15 } };
 const RUNNING = { id: 'J03f', level: 'valley_04', side: 0, foe: KESTREL, elapsed: 600 - 372 }; // 6:12 to go (a 10-minute match)
 
-// Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
+// Your look (#275). The Marine of J05a: the six start stickers, the Wolf and the Skull; Woodland and the camos of J05b. look.set answers as
 // the server (the next rev), so a tap on the made-up screen stays on. The stage shows the Bison, as the pictures.
 const MARINE = player({
-  ...COMMANDER, rp: 950, rank: 4, sticker: 'wolf', camo: 'woodland', stickers: [...START_STICKERS, 'skull', 'wolf'], camos: ['woodland', 'desert', 'snow', 'city', 'swamp'],
+  ...COMMANDER, rp: 950, rank: 6, sticker: 'wolf', camo: 'woodland', stickers: [...START_STICKERS, 'skull', 'wolf'], camos: ['woodland', 'desert', 'snow', 'city', 'swamp'],
   stats: { battles: 4, won: 6, destroyed: 210, parts: 3100 },
 });
 const looks = (state) => { let p = state.player; return { 'look.set': (part) => { p = { ...p, rev: p.rev + 1, ...part }; return { ok: true, player: p }; } }; };
 const lookCode = (params, over = {}) => { const state = online(player({ ...MARINE, ...over })); return { route: 'look', params, state, answers: looks(state), stage: { show: 'heavy', frame: 'look' } }; };
 
-// The unit page (#277). The new player of J04a about ten battles later (rank 2), with the units of the design's row of nine, all kinds now.
+// The unit page (#277). The new player of J04a about ten battles later (rank 3), with the units of the design's row of nine, all kinds now.
 // `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
 const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
 // the unit page walks every kind that is for sale: the Viper, the Kestrel, the Condor and the Owl (#262, #263, #375, #390) too, so journey_check measures their pages
 const UNIT_CATALOG = freeze({ ...LOADOUT_CATALOG, prices: { ...LOADOUT_CATALOG.prices, atgm: 1000, uav: 1000, bomber: 600, radar: 600 } });
-const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: UNIT_CATALOG, conn });
+const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 3, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: UNIT_CATALOG, conn });
 const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
 const buys = (state) => {
   let p = state.player; // one player for both asks, as the server keeps it
@@ -111,36 +115,36 @@ const buys = (state) => {
 const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = unitState(over, extra.conn); return { route: 'unit', params: { units: DESIGN_UNITS, kind, ...params }, state, answers: buys(state), stage: { look: ANCHOR, ...extra.stage }, ...(extra.over && { over: extra.over }) }; };
 // The result and the rewards (#281). The numbers of the pictures (12.4K damage, +124 parts: the design's rates, not the measured ones);
 // the server sends them, nothing is worked out on the page. J09: over the hangar, as after a break; J10: `step` is where it starts.
-const RESULT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => ({ ...r, stickers: looksAtRank(STICKERS, r.id), camos: looksAtRank(CAMOS, r.id) })) });
-const FOE = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert' };
+const RESULT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r, i) => ({ ...r, stickers: REAL.ranks[i].stickers, camos: REAL.ranks[i].camos })) });
+const FOE = { name: 'Kestrel_77', rank: 6, sticker: 'skull', camo: 'desert' };
 const numbers = (damage, destroyed, lost, buildingsLost = []) => ({ damage, destroyed, lost, shots: destroyed * 9, hits: destroyed * 5, buildingsLost });
 const fight = (id, outcome, reason, seconds, me, foe, rewards) => freeze({ id, outcome, reason, seconds, me, foe: { ...FOE, ...foe }, ...(rewards && { rewards }) });
 const WIN = fight('b-win', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq', 'plant', 'gunTurret']),
-  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2240, rank: 5, parts: 1364 }, ranks: [], units: [], stickers: [], camos: [] });
+  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 2215, rank: 7, parts: 1240 }, after: { rp: 2240, rank: 7, parts: 1364 }, ranks: [], units: [], stickers: [], camos: [] });
 const LOSS = fight('b-loss', 'loss', 'buildings', 548, numbers(6100, 5, 9, ['hq', 'plant']), numbers(8300, 9, 5),
-  { rp: { result: 0, score: 2 }, parts: 61, damage: 6100, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2217, rank: 5, parts: 1301 }, ranks: [], units: [], stickers: [], camos: [] });
+  { rp: { result: 0, score: 2 }, parts: 61, damage: 6100, before: { rp: 2215, rank: 7, parts: 1240 }, after: { rp: 2217, rank: 7, parts: 1301 }, ranks: [], units: [], stickers: [], camos: [] });
 const DRAW = fight('b-draw', 'draw', 'buildings', 800, numbers(9600, 10, 10, ['hq']), numbers(9200, 10, 10, ['hq']),
-  { rp: { result: 10, score: 3 }, parts: 96, damage: 9600, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2228, rank: 5, parts: 1336 }, ranks: [], units: [], stickers: [], camos: [] });
+  { rp: { result: 10, score: 3 }, parts: 96, damage: 9600, before: { rp: 2215, rank: 7, parts: 1240 }, after: { rp: 2228, rank: 7, parts: 1336 }, ranks: [], units: [], stickers: [], camos: [] });
 const SCORED_WIN = freeze({ ...WIN, score: { me: 3, foe: 2, draws: 0 } });
 const LONG_WIN = freeze({ ...WIN, score: { me: 12, foe: 11, draws: 2 }, foe: { ...WIN.foe, name: 'WWWWWWWWWWWWWWWW' } }); // the longest name there is
 const MARINE_UP = fight('b-marine', 'win', 'time', 900, numbers(4200, 9, 4), numbers(3100, 4, 9),
-  { rp: { result: 20, score: 4 }, parts: 42, damage: 4200, before: { rp: 880, rank: 3, parts: 560 }, after: { rp: 904, rank: 4, parts: 602 }, ranks: [4], units: [], stickers: ['wolf'], camos: ['swamp'] });
+  { rp: { result: 20, score: 4 }, parts: 42, damage: 4200, before: { rp: 880, rank: 5, parts: 560 }, after: { rp: 904, rank: 6, parts: 602 }, ranks: [6], units: [], stickers: [], camos: ['fleck'], stops: ['marine'], loops: 0, roadParts: 0 });
 const TWO_UP = fight('b-two', 'win', 'buildings', 640, numbers(26000, 22, 6), numbers(9000, 6, 22, ['hq']),
-  { rp: { result: 20, score: 10 }, parts: 260, damage: 26000, before: { rp: 1990, rank: 3, parts: 560 }, after: { rp: 2020, rank: 5, parts: 820 }, ranks: [4, 5], units: ['artillery'], stickers: ['wolf'], camos: ['swamp'] }); // made-up: 4 to 5 in one battle
+  { rp: { result: 20, score: 10 }, parts: 260, damage: 26000, before: { rp: 1990, rank: 5, parts: 560 }, after: { rp: 2020, rank: 7, parts: 820 }, ranks: [6, 7], units: ['artillery'], stickers: [], camos: ['fleck', 'splinter'], stops: ['marine', 'commander'], loops: 0, roadParts: 0 }); // made-up: 5 to 7 in one battle
 const COMMANDER_UP = fight('b-commander', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq']),
-  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'breaker'], stickers: [], camos: [] });
+  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 6, parts: 1240 }, after: { rp: 2000, rank: 7, parts: 1364 }, ranks: [7], units: ['artillery', 'breaker'], stickers: [], camos: [] });
 const as = (r, over) => freeze({ ...r, ...over });
 /** J09 with result `r`; `rematch` as the store has it (J09d to J09f): `left` of an asked one holds the bar still. */
 const REMATCHES = { 'rematch.want': () => ({ ok: true, ms: 20000 }) };
 const ended = (r, p = COMMANDER, rematch = null) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r], ...(rematch && { rematch: { battle: r.id, ...rematch } }) }), over: { route: 'result', params: { id: r.id } }, answers: REMATCHES });
 const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
-const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
+const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 6, parts: 602 });
 
 // Friends (#399). `at` 0: the page has just started.
 const friend = (id, name, rank, state = 'hangar', over = {}) => freeze({ id, name, rank, state, seen: 0, challenge: null, at: 0, ...over });
 const asks = (over = {}) => freeze({ state: 'ask', first: true, now: true, ago: 0, ...over });
-const FRIENDS = [friend('f1', 'Kestrel_77', 4, 'hangar', { challenge: asks() }), friend('f2', 'Harrier_5', 2), friend('f3', 'Osprey', 3, 'battle'), friend('f4', 'Wren_9', 1, 'away', { seen: 3 * 3600 + 60, challenge: asks({ state: 'waiting', first: false, now: false }) })];
-const HUNDREDS = Array.from({ length: 200 }, (_, i) => friend(`n${i}`, `Longest_name_${String(i).padStart(3, '0')}`, (i % 10) + 1, ['hangar', 'battle', 'away'][i % 3], { seen: i * 5000 }));
+const FRIENDS = [friend('f1', 'Kestrel_77', 6, 'hangar', { challenge: asks() }), friend('f2', 'Harrier_5', 3), friend('f3', 'Osprey', 4, 'battle'), friend('f4', 'Wren_9', 1, 'away', { seen: 3 * 3600 + 60, challenge: asks({ state: 'waiting', first: false, now: false }) })];
+const HUNDREDS = Array.from({ length: 200 }, (_, i) => friend(`n${i}`, `Longest_name_${String(i).padStart(3, '0')}`, (i % 15) + 1, ['hangar', 'battle', 'away'][i % 3], { seen: i * 5000 }));
 const asked = (f, still = { now: 0, wall: new Date(2026, 11, 22, 20, 14).getTime() }) => ({ route: 'hangar', state: online(COMMANDER, { friends: [f] }), over: { route: 'challenge', params: { friend: f, still } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } });
 
 export const STATES = {
@@ -149,11 +153,11 @@ export const STATES = {
   'J11a-offline': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS, conn: 'offline' }) },
   J11b: { route: 'friends', state: online(COMMANDER, { friends: [] }) },
   J11c: asked(FRIENDS[0]),
-  'J11c-ready': asked(friend('f5', 'Marten', 5, 'hangar', { challenge: asks({ first: false }) })),
-  'J11c-later': asked(friend('f6', 'Marten_Steenweg1', 10, 'away', { challenge: asks({ now: false }) })),
+  'J11c-ready': asked(friend('f5', 'Marten', 7, 'hangar', { challenge: asks({ first: false }) })),
+  'J11c-later': asked(friend('f6', 'Marten_Steenweg1', 15, 'away', { challenge: asks({ now: false }) })),
   J11f: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'remove', name: 'Kestrel_77' } } },
   'J11f-link': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'renew' } } },
-  'J03b-asked': { route: 'hangar', state: online(COMMANDER, { friends: [FRIENDS[0], friend('f7', 'Heron', 2, 'hangar', { challenge: asks() })] }) },
+  'J03b-asked': { route: 'hangar', state: online(COMMANDER, { friends: [FRIENDS[0], friend('f7', 'Heron', 3, 'hangar', { challenge: asks() })] }) },
   J09a: ended(SCORED_WIN),
   J09b: ended(as(LOSS, { score: { me: 2, foe: 3, draws: 0 } })),
   J09c: ended(as(DRAW, { score: { me: 2, foe: 2, draws: 1 } })),
@@ -179,8 +183,8 @@ export const STATES = {
   'J10b-nothing': earned(as(LOSS, { reason: 'left', rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 }, parts: 0, damage: 0, after: LOSS.rewards.before } }), 'done'), // gave up at once
   'J10d-looks': earned(as(WIN, { reason: 'left', rewards: { ...WIN.rewards, stickers: ['flame'] } }), 'looks', player({ ...COMMANDER, rp: 2240, parts: 1364 })), // a deed's look: five battles
   'J10a-count': earned(WIN, 'count', player({ ...COMMANDER, rp: 2240, parts: 1364 })), // the count runs (with &reduced=1: at once)
-  J10c: earned(MARINE_UP, 'rank:4', AFTER_MARINE),
-  'J10c-two': earned(TWO_UP, 'rank:4', player({ ...COMMANDER, rp: 2020, parts: 820 })), // Next leads to the second J10c
+  J10c: earned(MARINE_UP, 'rank:6', AFTER_MARINE),
+  'J10c-two': earned(TWO_UP, 'rank:6', player({ ...COMMANDER, rp: 2020, parts: 820 })), // Next leads to the second J10c
   J10d: { ...earned(COMMANDER_UP, 'units', player({ ...COMMANDER, rp: 2000, news: { loadout: true, look: false } }), { units: DESIGN_UNITS }), stage: { frame: 'unit', show: 'artillery', parked: FULL_BAYS, look: ANCHOR } },
   J06: { route: 'hangar', state: online(COMMANDER, { search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR, door: false } },
   'J06-busy': { route: 'hangar', state: online(COMMANDER, { search: { state: 'busy', place: 2, elapsed: 31, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 31 } } },
@@ -221,7 +225,7 @@ export const STATES = {
   J05d: { route: 'profile', state: online(COMMANDER) },
   'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
   'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
-  'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
+  'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 15, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
 
   J03a: { route: 'hangar', state: online(ROOKIE) },
   J03b: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
@@ -238,7 +242,7 @@ export const STATES = {
   J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
   S1: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }, // with &insets=0,59,21,59 (top, right, bottom, left)
-  'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Steenweg1', parts: 99999, rp: 17000, rank: 10 })) }, // the longest name and the most parts
+  'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Steenweg1', parts: 99999, rp: 17000, rank: 15 })) }, // the longest name and the most parts
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
   // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.
   J00a: { loading: { mode: 'start', steps: { files: 1, hangar: 1, server: 0.425 } }, state: {} }, // 62 %

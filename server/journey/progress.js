@@ -1,10 +1,10 @@
 // Ranks, parts, rewards and buying units (#270), decided by the server.
 //
-// The numbers (src/journey/data/progress.js TUNING: rank points, which rank opens which unit, prices, reward rates) are kept like the
+// The numbers (src/journey/data/progress.js TUNING: the points and parts of the road's stops, which stop opens which unit, prices, reward rates) are kept like the
 // battle rules: a store of versions (server/rules_store.js, kind 'progress'), changed in /admin
 // (POST /admin/api/progress). The newest version counts:
 //   - for every battle that begins after it (manager.js keeps the rates of a battle from its start to its end);
-//   - for what a rank opens, at the player's next change (players.js settle). Nothing is ever taken away: a unit, sticker or camo a player
+//   - for what a stop of the road gives, at the player's next change (players.js settle; a stop is paid once, whatever changes here). Nothing is ever taken away: a unit, sticker or camo a player
 //     has stays when the ladder moves (players.js demand). The rank itself follows the ladder of now, as #268 decided.
 // Every page gets the new catalog at once (push 'catalog'), and every welcome carries it.
 //
@@ -15,7 +15,7 @@
 // unit.buy: the price check and the payment are one players.change, which is one transaction with the write lock taken before the
 // read (server/db.js): two taps, two devices or two server processes never pay twice and never go below zero.
 
-import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf } from '../../src/journey/data/progress.js';
+import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf, unitFrom } from '../../src/journey/data/progress.js';
 import { isKind } from '../../src/sim/kinds.js';
 import { createRulesStore } from '../rules_store.js';
 
@@ -37,7 +37,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
   const rates = () => ({ ...catalog().rewards });
 
   /** results.js `reward`: adds the battle's rank points, parts and stats to `p`; returns the start of the Result's rewards. */
-  function reward(p, result, { vs, rates: at = null }) {
+  function reward(p, result, { vs, rates: at = null, units = [] }) {
     const r = rewardOf(result, at ?? rates(), vs);
     p.rp += r.rp.result + r.rp.score;
     p.parts += r.parts;
@@ -46,16 +46,18 @@ export function createProgress({ db = null, log = () => {} } = {}) {
     p.stats.destroyed += r.counts.destroyed;
     p.stats.parts += r.parts;
     p.lastParts.push(r.parts);
-    return { rp: r.rp, parts: r.parts, damage: r.damage };
+    if (r.counts.hq) p.counts.hqs += 1;
+    if (r.counts.real) for (const k of units) p.counts.wonWith[k] = (p.counts.wonWith[k] ?? 0) + 1;
+    return { rp: r.rp, parts: r.parts, damage: r.damage, ...(r.less && { less: r.less }) };
   }
 
   /** results.js `finish`: the rewards with what they opened, from the player before (`was`) and after the change. */
-  function finish(rewards, was, player) {
+  function finish(rewards, was, player, got) {
     const fresh = (list) => player[list].filter((id) => !was[list].includes(id));
     const ranks = [];
     for (let id = was.rank + 1; id <= player.rank; id++) ranks.push(id);
     const at = (p) => ({ rp: p.rp, rank: p.rank, parts: p.parts });
-    return { ...rewards, before: at(was), after: at(player), ranks, units: fresh('units'), stickers: fresh('stickers'), camos: fresh('camos') };
+    return { ...rewards, before: at(was), after: at(player), ranks, units: fresh('units'), stickers: fresh('stickers'), camos: fresh('camos'), stops: got.stops, loops: got.loops, roadParts: got.parts };
   }
 
   /** The ask unit.buy (ask.js `more`). */
@@ -64,11 +66,9 @@ export function createProgress({ db = null, log = () => {} } = {}) {
       if (!isKind(kind)) return { error: 'unknown' };
       const out = await change(c, (p) => {
         if (p.units.includes(kind)) return { error: 'owned' };
-        const { prices, opens, ranks } = catalog();
-        const price = prices[kind];
-        const given = ranks.find((r) => r.units.includes(kind));
-        if (!(price > 0)) return { error: 'locked', ...(given && { rank: given.id }) };
-        if (p.rank < (opens[kind] ?? 1)) return { error: 'locked', rank: opens[kind] };
+        const c = catalog(), price = c.prices[kind];
+        const rank = c.opens[kind] ?? c.ranks.find((r) => r.units.includes(kind))?.id;
+        if (!(price > 0) || p.rp < unitFrom(kind, c, p.early)) return { error: 'locked', ...(rank && { rank }) };
         if (p.parts < price) return { error: 'parts', missing: price - p.parts, price };
         p.parts -= price;
         p.units.push(kind);

@@ -173,9 +173,9 @@ test('what is allowed: any mix of owned units, opened looks, and seen news', asy
   await env.players.change(player.id, (p) => { p.rp = 2000; });
   env.journey.push(player.id, { type: 'player', player: await env.players.read(player.id) });
   const push = env.sent.get(a).at(-1);
-  assert.deepEqual([push.type, push.player.rank, push.player.news], ['player', 5, { loadout: true, look: true }]);
+  assert.deepEqual([push.type, push.player.rank, push.player.news], ['player', 5, { loadout: true, look: true }], 'Commander, the fifth of the ten ranks an app of before #452 knows');
   assert.deepEqual((await env.ask(a, 'news.seen', { what: 'look' })).player.news, { loadout: true, look: false });
-  assert.deepEqual((await env.ask(a, 'loadout.set', { loadout: row('artillery') })).ok, true);
+  assert.deepEqual((await env.ask(a, 'loadout.set', { loadout: row('breaker') })).ok, true);
 });
 
 // --- several connections ---
@@ -184,11 +184,11 @@ test('two connections of one player: both changes stay, and the other one hears 
   const env = await setup(t);
   const a = await env.make(), b = await env.join(TOKEN), stranger = await env.make(OTHER, 'Raven');
   const before = env.sent.get(stranger).length;
-  await env.ask(a, 'loadout.set', { loadout: row('lynx') });
-  assert.deepEqual(env.sent.get(b).at(-1).player.loadout, row('lynx'));
+  await env.ask(a, 'loadout.set', { loadout: row('mortar') });
+  assert.deepEqual(env.sent.get(b).at(-1).player.loadout, row('mortar'));
   await env.ask(b, 'look.set', { sticker: 'bolt' });
   const last = env.sent.get(a).at(-1);
-  assert.deepEqual([last.type, last.player.sticker, last.player.loadout[0]], ['player', 'bolt', 'lynx']);
+  assert.deepEqual([last.type, last.player.sticker, last.player.loadout[0]], ['player', 'bolt', 'mortar']);
   const n = env.sent.get(a).length;
   await env.ask(b, 'look.set', { sticker: 'bolt' });
   assert.equal(env.sent.get(a).length, n, 'nothing changed: no push');
@@ -295,7 +295,7 @@ test('the real server: a restart keeps the player; the lobby runs next to it', a
   const { token } = await a.hello({ journey: 1 });
   await a.ask('player.create', { name: 'Marten' });
   await a.ask('look.set', { sticker: 'bolt' });
-  const { player } = await a.ask('loadout.set', { loadout: row('lynx', 'light') });
+  const { player } = await a.ask('loadout.set', { loadout: row('mortar', 'light') });
 
   // Today's page on the same server: its lobby, its match; an ask means nothing there, also with a journey hello after it.
   const old = await client(server.port);

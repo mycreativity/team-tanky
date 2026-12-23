@@ -22,7 +22,7 @@ FINALS = {
     'captain': ('captain', 335, 380), 'spy': ('spy', 306, 400), 'major': ('major', 286, 380),
     'colonel': ('colonel', 324, 400), 'brigadier': ('brigadier', 356, 380), 'general': ('general-2', 390, 430),
 }
-NEW = ('gunner', 'demolisher', 'ace', 'major', 'brigadier')  # not in the game before #452
+NEW = ('gunner', 'demolisher', 'ace', 'major', 'brigadier')  # in the game since #452
 
 
 def cut(rank):
