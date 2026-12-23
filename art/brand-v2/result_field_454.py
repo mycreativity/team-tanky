@@ -155,9 +155,9 @@ line(c, '640', '9.2K')
 
 say(a, 'J09a', 'Behind the card is the battlefield itself, not a picture: the view stands beside the card on the HQ that fell and moves on very slowly for a minute (not with reduced motion). '
     'Its fires burn for 45 seconds and then go out; after two minutes the picture stands still. The clock, the bars, the markers and the hints of the battle are gone. A soft warm shade at the edges; '
-    'nothing lies over the ruins. After the time or after leaving the same: the HQ of who lost falls. On a phone narrower than 740 the card is 380 wide and stands at 16, so that the HQ is seen whole.',
+    'nothing lies over the ruins. After the time, or when the other left, the same: his HQ falls. On a phone narrower than 740 the card is 380 wide and stands at 16, and the view stands a little wider, so that the HQ is seen whole.',
     r' ?The battle stays visible behind the card for 2 seconds before the picture fades in\.')
-say(b, 'J09b', 'As J09a: your own HQ in ruins, in a cold, darker shade. Who leaves the battle sees his HQ fall behind the card.')
+say(b, 'J09b', 'As J09a: your own HQ in ruins, in a cold, darker shade. Who leaves the battle gets the card at once, and behind it the place where most was destroyed until then, as on J09c: his HQ does not fall for him.')
 say(c, 'J09c', 'A draw blows up no HQ: the view goes to the place where most was destroyed (ruins count most, then burnt spots, then craters), with a few fires on it; was nothing destroyed, it stays where you looked. '
     'A grey, quiet shade. The same for a battle that the server stopped.')
 for frame, code in ((d, 'J09d'), (e, 'J09e'), (f, 'J09f')): say(frame, code, 'The battlefield stays behind the card as on J09a, for as long as you wait.')
