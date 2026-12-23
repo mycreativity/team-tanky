@@ -135,14 +135,13 @@ def base_screen(name, y):
     d = one('edit.duplicate', ids=[src], dx=X - s['absoluteBounds']['x'], dy=y - s['absoluteBounds']['y'], map=True)
     f = d['map'][str(src)]
     put(f, name=name, interactions=[])
-    bars = [k['id'] for k in kids(f) if k['name'] == 'Health bar']
-    drop = bars[1:] + [k['id'] for k in kids(f) if k['name'] in ('Selected', 'Battle log')]
-    one('edit.delete', ids=drop)
+    gone = [k['id'] for k in kids(f) if k['name'] in ('Health bar', 'Selected', 'Selection', 'Battle log')]
+    if gone: one('edit.delete', ids=gone)
     one('image.replace', ids=[kid(f, 'Background')], path=IMG + '/match-wide.jpg')
-    return f, bars[0]
+    return f
 
-below = get(find('J08k · Battle'))['absoluteBounds']
-X, Y = below['x'], below['y'] + 460  # under J08k, in the column of the battle screens
+below = get(find('J08j · Battle'))['absoluteBounds']
+X, Y = below['x'], below['y'] + 920  # in the column of the battle screens, one place under J08j (J08k went with #410)
 
 
 # ---- the strike column (#378): two fixed places at the right edge, [Drone] above [Condor]
@@ -186,11 +185,12 @@ def plain_truck(f, at, index, name='Condor (stand-in)'):
     return picture(f, name, IMG + '/condor-map-loaded.png', at[0] - 30, at[1] - 24, 60, 36, index)
 
 def no_bar(f, *extra):
-    one('edit.delete', ids=[kid(f, n) for n in ('Dock/Actions', '2 Bisons', 'Label ground (glass)')] + list(extra))
+    gone = [k['id'] for k in kids(f) if k['name'] in ('Dock/Actions', '2 Bisons', 'Label ground (glass)')] + list(extra)
+    if gone: one('edit.delete', ids=gone)
 
 def stage(name, y):
-    f, hp = base_screen(name, y)
-    no_bar(f, hp)
+    f = base_screen(name, y)
+    no_bar(f)
     return f
 
 T2 = (140, 132)
