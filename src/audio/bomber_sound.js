@@ -1,11 +1,11 @@
-// The Condor's sounds that go on (issue #375; wiki Spec-2026-12-22-condor-design): the motor of its rail, the launch, a new drone locked on the rail, and its
+// The Condor's sounds that go on (issue #375; wiki Spec-2026-12-22-condor-design): the motor of its rail (and of the Owl's mast, #390), the launch, a new drone locked on the rail, and its
 // drone in the air: a heavy propeller that rises, with a howl over it, in the dive. soundscape.js calls it with the engines; tests drive it with a fake `audio`.
 //
 // It hears only what this side is shown: `inSight` {units, drones} of the page's play, the units and the drones that are drawn. A drone that is lost from
 // sight falls silent, and a truck that was not in sight just before says nothing of its launch (render/bomber_fx.js createTruckWatch). The explosion and the
 // hits are events (mix.js eventSound).
 
-import { isBomber } from '../sim/kinds.js';
+import { isBomber, isRadar } from '../sim/kinds.js';
 import { createTruckWatch } from '../render/bomber_fx.js';
 
 export const BOMBER_SOUNDS = Object.freeze({ prop: 'bomber_prop', howl: 'bomber_howl', rail: 'bomber_rail', launch: 'bomber_launch', loaded: 'bomber_loaded' });
@@ -13,6 +13,7 @@ export const RAILS_MAX = 2; // rail motors at once: the loudest. The drones all 
 const PROP = { rate: [0.92, 1.55], level: [0.7, 1] }; // level flight, the end of the dive
 const HOWL = { rate: [0.6, 1.5], level: 1 };
 const RAIL = { up: [0.92, 1.12], down: 0.8 }; // the motor labours up and runs easy down
+const MAST = { rate: 1.45, level: 0.6 }; // the Owl's mast (#390) has the same motor, but lighter: higher and softer
 const TAU = 0.09; // s
 
 /** What a drone sounds like at `dive` (-1..1; below 0 it climbs), into `out` {prop, propRate, howl, howlRate}. */
@@ -54,11 +55,12 @@ export function createBomberSounds({ audio, names = BOMBER_SOUNDS }) {
         ask(`howl ${d.id}`, names.howl, tone.howl, tone.howlRate);
       }
       rails.length = 0;
-      for (const u of inSight.units) if (isBomber(u.kind) && u.hp > 0 && (u.deploy === 1 || u.deploy === 3)) { placeAt(u.x, u.z, spot); if (spot.gain > 0) rails.push({ u, gain: spot.gain }); }
+      for (const u of inSight.units) if ((isBomber(u.kind) || isRadar(u.kind)) && u.hp > 0 && (u.deploy === 1 || u.deploy === 3)) { placeAt(u.x, u.z, spot); if (spot.gain > 0) rails.push({ u, gain: spot.gain }); }
       rails.sort((a, b) => b.gain - a.gain);
       for (const { u } of rails.slice(0, RAILS_MAX)) {
         placeAt(u.x, u.z, spot);
-        ask(`rail ${u.id}`, names.rail, 1, u.deploy === 1 ? RAIL.up[0] + (RAIL.up[1] - RAIL.up[0]) * (u.unfold ?? 0) : RAIL.down);
+        const rate = u.deploy === 1 ? RAIL.up[0] + (RAIL.up[1] - RAIL.up[0]) * (u.unfold ?? 0) : RAIL.down;
+        if (isRadar(u.kind)) ask(`rail ${u.id}`, names.rail, MAST.level, rate * MAST.rate); else ask(`rail ${u.id}`, names.rail, 1, rate);
       }
       for (const [key, l] of loops) if (!want.has(key)) { l.stop(); loops.delete(key); }
       for (const [key, w] of want) {

@@ -1,0 +1,10 @@
+# The Lynx's exhaust for the hub model (#449): a silencer along the sloped side at the rear right. One part at its own origin: the slope
+# under its middle, X forward along the hull, Y up the slope, Z out of it. A round silencer on two straps under a slotted heat
+# shield, its outlet turned out at the rear with a dark mouth.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p5_drum = cyl(0.075, 0.62, segs=12, axis=x, at=(0.02, 0, 0.07)) | mat("p5_rust", color=(0.32, 0.24, 0.19), roughness=0.9) | smooth(40)
+p5_shield = [box(0.05, 0.13, 0.014, at=(-0.2 + 0.075 * i, 0.0, 0.152)) for i in range(7)] | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_rails = [box(0.56, 0.018, 0.018, at=(0.025, y, 0.138)) for y in [-0.05, 0.05]] | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_feet = [box(0.045, 0.2, 0.05, at=(x, 0, 0.02)) for x in [-0.17, 0.21]] | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_pipe = cyl(0.042, 0.2, segs=10, axis=x, at=(-0.37, 0, 0.075)) | mat("p5_rust", color=(0.32, 0.24, 0.19), roughness=0.9) | smooth(40)
+p5_mouth = cyl(0.032, 0.008, segs=10, axis=x, at=(-0.472, 0, 0.075)) | mat("p5_dark", color=(0.05, 0.05, 0.05), roughness=0.9)

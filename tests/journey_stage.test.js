@@ -123,6 +123,20 @@ test('the hub lets a finger look a little aside; the unit page all the way round
   assert.ok(keep({ ...unit, el: 30 }, 'unit', unit, size).el > unit.el + 10, 'up');
 });
 
+test('a unit taller than the view (the Owl with its mast up, #404) is looked at from further off, its top and its wheels in the picture; the others are framed as before', () => {
+  for (const name of ['unit', 'full']) for (const [width, height] of [[844, 390], [740, 360], [1180, 820]]) {
+    for (const [kind, size] of [...sizesOf, ['the Mantis', { l: 5.68, w: 1.6, h: 4.08 }], ['the Jackal', { l: 3.02, w: 1.6, h: 3.83 }], ['the Beetle', { l: 3, w: 1.6, h: 3.92 }]] /* the tallest, with their aerials */) assert.ok(firstView(name, { width, height, size }).ty <= 1.5, `${kind} in ${name}`);
+    const size = { l: 2.6, w: 1.6, h: 4.17 }, v = firstView(name, { width, height, size }), el = v.el * Math.PI / 180;
+    const eye = [v.dist * Math.cos(el), v.ty + v.dist * Math.sin(el)]; // metres before the unit's middle, metres up
+    const onScreen = (ahead, up) => { // its share of the screen from the top
+      const f = eye[0] - ahead, u = up - eye[1], depth = f * Math.cos(el) - u * Math.sin(el);
+      return v.at[1] - (u * Math.cos(el) + f * Math.sin(el)) / depth / v.tan / 2;
+    };
+    assert.ok(onScreen(0.4, size.h) > 0.03, `${name} ${width} x ${height}: the antenna's top at ${onScreen(0.4, size.h).toFixed(2)}`);
+    assert.ok(onScreen(1.6, 0) < 0.99, `${name} ${width} x ${height}: the nearest wheel's foot at ${onScreen(1.6, 0).toFixed(2)}`);
+  }
+});
+
 test('beside the panel the unit stands in the middle of what is left; the full screen has it in the middle', () => {
   for (const width of [740, 844, 932, 1180]) assert.ok(Math.abs(firstView('unit', { width }).at[0] * width - Math.max(width * 0.25, (width - PANEL) / 2)) < 1);
   assert.equal(firstView('full').at[0], 0.5);

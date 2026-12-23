@@ -37,6 +37,7 @@
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
 //   {type: 'launch', target?, x?, z?, bend?, ids?}  issue #375: a Condor's drone flies to the place (x, z), or to where the enemy `target` stands now; `bend` {x, z} the
 //                                  point its route curves through (absent: straight); `ids` the sender's Condors that may send it (absent: any; bomber.js orderLaunch)
+//   {type: 'attackContact', ids, x, z}  issue #390: the sender's set-up Vipers `ids` fire a missile at the radar contact at (x, z), a place its Owl gave it (radar.js orderContact)
 //   {type: 'load', id}             issues #375, #396: the sender's empty Condor or Kestrel `id` buys a drone for each empty place, wherever it is (loading.js orderLoad)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
@@ -98,6 +99,9 @@
 //       A drone order refused (uav.js orderDrone, issue #263): 'invalid' | 'drones' (none ready) | 'range'; x and z for a watch order.
 //   {type: 'refused', reason, launch: true, x?, z?}
 //       A launch refused (bomber.js orderLaunch, issue #375): 'invalid' | 'drones' (no loaded Condor) | 'near' | 'range' | 'seen' | 'long' (the bend); x and z when it named a place.
+//   {type: 'refused', reason, contact: true, x, z}
+//       An order on a radar contact refused (radar.js orderContact, issue #390): 'invalid' | 'old' (no contact there any more) | 'setup' | 'reload' | 'far' | 'near', the last four of the nearest Viper.
+//       Never a word on what stands there.
 //   {type: 'refused', reason, load: id}
 //       A loading refused (loading.js orderLoad, issues #375 and #396), `load` the truck: 'invalid' | 'loaded' (one aboard or loading) | 'flying' (all in the air) | 'money'.
 //   {type: 'refused', reason, place, x, z, dir}
@@ -128,7 +132,7 @@
 //            `reload` (seconds left, 1/100) and `wait` (why a deployed one holds its fire: 'none' nothing in range, 'fast' only
 //            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees); a Mantis's
 //            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246); a Condor's (issue #375) `load` (seconds of loading left, 1/100; 0 none)
-//            and `launch` ({x, z, bend: {x, z} | null} ordered and not gone yet, else null)
+//            and `launch` ({x, z, bend: {x, z} | null} ordered and not gone yet, else null); a Viper's (issue #390) `busy` 1 while its launcher reloads or its missile flies, absent when it is loaded
 //   drones   (issue #263, full and snap; absent when none) [id, side, x, y, z, heading, dive] per Kestrel drone in the air the receiver sees:
 //            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 0..1 how far it is in its dive (a Condor's -1..1: below 0 its nose is up, bomber.js noseOf)
 //            A Condor's (issue #375) has more: [..., 1, hits, aimX, aimZ]: 1 its kind, the hits it can still take (0: it falls), and the place it flies to for its own side only. The enemy gets it where it sees the
@@ -177,6 +181,9 @@
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
 //   events   the match's events (match.js, combat.js) as they are, numbers rounded
+//            The Owl's (issue #390, src/sim/radar.js): {type: 'contact', x, z}, whole metres, a place where its beam found an enemy unit its side does not see: to
+//            its own side only, once a turn (RULES.radar.turn) for each, sorted by x, then z; nothing says which unit it is. {type: 'radarSeen', x, z}: to the other side only, the place of a
+//            working Owl, once a turn. Neither is in a full: after a reconnect the list is whole again within a turn
 //   stamps   {from, stride, data}: track stamps number `from` onwards, `stride` numbers each
 //            (STAMP_FLOATS of src/sim/drive.js, so a stamp that grows a field needs no change
 //            here), flattened into `data`; in a full also `log`, which log they number: 's0' | 's1' a side's own (fog
@@ -196,7 +203,8 @@
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
-import { hasDrones, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
+import { hasDrones, isAmbush, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
+import { launcherBusy } from '../sim/atgm.js';
 import { aimOf, noseAt, readyOf, seesDrone, waitingOf } from '../sim/uav.js';
 import { emptyOf } from '../sim/loading.js';
 import { waitOf } from '../sim/artillery.js';
@@ -263,9 +271,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * 31 (#375): the Condor, a new kind `bomber` (track code 16: a fifth bit in the stamp's flags, the damage row `bomb`), its `aboard` on the tank tuple, `load` and
  * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. (#396, #397, before 31 went live:) a Kestrel's `load` and `empty`
  * instead of `make`, what an own drone was sent at in its tuple, the field `orders`. A page of 30 has no KINDS or RULES for it and breaks on its units.
+ * 32 (#390, #401): the Owl, a new kind `radar` (track code 17), its mast on the tank tuple's deploy and unfold; the events 'contact' and 'radarSeen', the order
+ * 'attackContact' and its refusal. A page of 31 has no KINDS or RULES for it and breaks on its units.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -322,6 +332,8 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'move', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'attack':
       return validIds(m.ids) && Number.isSafeInteger(m.target) ? { type: 'attack', ids: [...m.ids], target: m.target } : null;
+    case 'attackContact': // issue #390: a missile of the own Vipers `ids` at a radar contact
+      return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'attackContact', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'buy':
       return isKind(m.kind) ? { type: 'buy', kind: m.kind } : null;
     case 'place':
@@ -354,6 +366,9 @@ function validIds(ids) {
 function coord(v) {
   return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= LIMIT;
 }
+
+/** The Owl's events (issue #390, radar.js): each for one seat, also in the snap with the result, and never for an onlooker, who sees the units themselves. */
+const isRadarNews = (e) => e.type === 'contact' || e.type === 'radarSeen';
 
 /** Whose sight a message to `side` goes by: its own while the match runs, nobody's (all is sent) once it has a result. */
 const eyesOf = (match, side) => (match.result ? null : side);
@@ -407,13 +422,15 @@ function routesOf(match, side) {
   if (side !== 0 && side !== 1) return routes;
   for (const t of match.tanks) {
     if (t.side !== side || t.hp <= 0) continue;
-    const foe = t.target >= 0 ? match.tanks.find((k) => k.id === t.target) : null;
-    if (foe && foe.hp > 0 && !seesTank(match, side, foe)) { routes[t.id] = { dest: null, path: null, target: null, sight: null }; continue; } // a chase of what left vision: no leak of where it is
+    const foe = t.target >= 0 ? match.tanks.find((k) => k.id === t.target) : null, pinned = t.target !== null && t.lost?.id === t.target; // pinned (combat.js pinChases): the enemy may be dead, which it must not show
+    const busy = isAmbush(t.kind) && launcherBusy(match, t) && { busy: 1 }; // a Viper (issue #390) that reloads or flies its missile, no seconds: its route goes out again when that changes only
+    if (foe && foe.hp > 0 ? !seesTank(match, side, foe) : pinned) { routes[t.id] = { dest: null, path: null, target: null, sight: null, ...busy }; continue; } // a chase of what left vision: no leak of where it is
     routes[t.id] = {
       dest: t.dest ? { x: r2(t.dest.x), z: r2(t.dest.z) } : null,
       path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,
       target: t.target ?? null,
       sight: t.sight ?? null,
+      ...busy,
       ...(t.wantDeploy !== undefined && !isAntiAir(t.kind) && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
       ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }), // a Mantis (issue #246): rockets ready, seconds to the next
       ...(hasDrones(t.kind) && { drones: readyOf(match, t), aboard: t.aboard ?? 0, load: Math.max(0, Math.ceil((t.load ?? 0) - 1e-6)), empty: emptyOf(match, t) }), // a Kestrel (issues #263, #396): drones it can send now, in the rack, the loading in whole seconds (as the Condor's), places to buy for
@@ -605,7 +622,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   const seat = (side === 0 || side === 1) && memory ? memory : null; // its stamp log numbers this connection's stamps, also in the snap that ends the match
   const mem = seat && !match.result ? seat : null, eyes = eyesOf(match, side);
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
-    (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, eyes, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, eyes, e))));
+    (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, isRadarNews(e) ? side : eyes, e) && !(side === null && isRadarNews(e))).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, eyes, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
   const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
   const scorch = !known || known.scorch !== (mem ? mem.scorch : match.scorch ?? []).length ? scorchOf(match, mem) : null; // the whole list, when it grew

@@ -35,7 +35,7 @@ import { RULES } from '../sim/rules.js';
 import { canAfford } from '../sim/money.js';
 import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { unitPicture } from './unit_pictures.js';
-import { structureName, tileName, unitName } from './names.js';
+import { article, structureName, tileName, unitName } from './names.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { allows } from '../sim/loadout.js';
@@ -275,7 +275,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           describe(k.b, `unit:${k.kind}`, note);
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
           if (k.price.textContent === '') k.price.textContent = formatPrice(RULES.cost[k.kind]);
-          k.b.setAttribute('aria-label', s.state === 'locked' ? `${unitName(k.kind)}: ${note.startsWith('Max') ? `at most ${KINDS[k.kind].max} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${unitName(k.kind)}: you have the most tanks` : s.state === 'queue' ? `${unitName(k.kind)}: the build queue is full` : `Buy a ${unitName(k.kind)} for ${formatPrice(RULES.cost[k.kind])}`);
+          k.b.setAttribute('aria-label', s.state === 'locked' ? `${unitName(k.kind)}: ${note.startsWith('Max') ? `at most ${KINDS[k.kind].max} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${unitName(k.kind)}: you have the most tanks` : s.state === 'queue' ? `${unitName(k.kind)}: the build queue is full` : `Buy ${article(unitName(k.kind))} ${unitName(k.kind)} for ${formatPrice(RULES.cost[k.kind])}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
         const p = _q.head === k.kind ? _q.progress : -1;

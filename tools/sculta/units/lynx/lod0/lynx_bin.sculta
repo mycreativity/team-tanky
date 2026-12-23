@@ -1,0 +1,8 @@
+# A stowage box on the sloped side of the Lynx's hull for the hub model (#449). One part at its own origin: the slope under its middle, X
+# along the hull, Y up the slope, Z out of it. A box 0.95 long in the fittings' colour (as the Bison's and the Jackal's: in camo it
+# is lost on the hull's side), its lid a little wider, two dark straps over it with a buckle each.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p4_box = box(0.95, 0.2, 0.08, at=(0, 0, 0.035)) | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9)
+p4_lid = box(0.98, 0.225, 0.035, at=(0, 0, 0.088)) | bevel(top_rim, 0.012) | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9)
+p5_straps = box(0.04, 0.236, 0.105, at=[(-0.27, 0, 0.058), (0.27, 0, 0.058)]) | mat("p5_dark", color=(0.05, 0.05, 0.05), roughness=0.9)
+p5_buckles = box(0.06, 0.02, 0.045, at=[(-0.27, -0.122, 0.07), (0.27, -0.122, 0.07)]) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)

@@ -1,0 +1,9 @@
+# The Lynx's gunner's sight for the hub model (#449), after tanks.py lynx_turret (a box 0.24 x 0.18 x 0.16 on the roof's front left). One
+# part at its own origin: the roof under its middle, Z up, looking +X. An armoured head on a collar, a window in a dark frame
+# under a hood, and a wiper-wide lip.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p2_head = box(0.24, 0.2, 0.15, at=(0, 0, 0.095)) | bevel(vertical, 0.03) | mat("p2_paintclean", color=(0.45, 0.48, 0.32), roughness=0.7)
+p2_collar = cyl(0.12, 0.03, segs=12, at=(0, 0, 0.012)) | mat("p2_paintclean", color=(0.45, 0.48, 0.32), roughness=0.7) | smooth(40)
+p5_frame = box(0.02, 0.16, 0.1, at=(0.122, 0, 0.1)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_glass = box(0.012, 0.13, 0.07, at=(0.131, 0, 0.1)) | mat("p5_glass", color=(0.15, 0.2, 0.22), roughness=0.1)
+p5_hood = box(0.09, 0.2, 0.014, at=(0.135, 0, 0.165)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

@@ -416,6 +416,21 @@ test('a search that shuts the door on a loading drive-in: the finer model still 
   stage.dispose();
 });
 
+test('the Owl stands in the hangar with its antenna tilted back round its pin; the parts it shares with the battle stay as they were (#404)', async () => {
+  const { standing } = await import('../src/journey/stage/models.js');
+  const part = (name, x, y, z) => ({ name, geometry: null, matrix: new THREE.Matrix4().makeTranslation(x, y, z) });
+  const parts = [part('hull', 0, 0, 0), part('mast_4', 0.03, 3.19, 0), part('panel', 0.03, 3.42, 0), part('wing_l', 0.39, 3.42, -0.84), part('wing_r', 0.39, 3.42, 0.84)];
+  const shown = standing('radar', parts), at = (p, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(p.matrix);
+  assert.equal(shown[0], parts[0]);
+  assert.equal(shown[1], parts[1], 'the mast stays');
+  assert.ok(at(shown[2], 0, 0, 0).distanceTo(new THREE.Vector3(0.03, 3.42, 0)) < 1e-9, 'the pin stays');
+  const top = at(shown[2], 0, 1, 0); // the panel's upper edge goes back and down
+  assert.ok(Math.abs(top.x - 0.03 + Math.sin(Math.PI / 12)) < 1e-9 && Math.abs(top.y - 3.42 - Math.cos(Math.PI / 12)) < 1e-9, `${top.x}, ${top.y}`);
+  for (const [i, z] of [[3, -0.84], [4, 0.84]]) assert.ok(at(shown[i], 0, 0, 0).distanceTo(at(shown[2], 0.36, 0, z)) < 1e-9, `${shown[i].name} stays on its hinge`);
+  assert.ok(at(parts[2], 0, 1, 0).distanceTo(new THREE.Vector3(0.03, 4.42, 0)) < 1e-9, 'the file\'s own part');
+  assert.equal(standing('heavy', parts), parts);
+});
+
 test('a drive-in waits for the hub model, the hall and the parked units; nothing is exchanged during it or after it (#426)', async () => {
   const gate = () => { let go; const p = new Promise((ok) => { go = ok; }); return [p, go]; };
   const [fine, fineIn] = gate(), [hall, hallIn] = gate(), [bay, bayIn] = gate();

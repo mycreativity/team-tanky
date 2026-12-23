@@ -179,6 +179,10 @@ import { createKestrel } from './ui/kestrel.js';
 import { createCondor } from './ui/condor.js';
 import { createLaunchDock } from './ui/launch_dock.js';
 import { createCondorMarks } from './render/condor_marks.js';
+import { createContactMarks } from './render/contact_marks.js';
+import { createOwl, TARGET } from './ui/owl.js';
+import { orderContact } from './sim/radar.js';
+import { launcherBusy } from './sim/atgm.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createPowerHud } from './ui/mule_hud.js';
 import { createOpening, createPowerSampler } from './ui/mule_ui.js';
@@ -207,6 +211,7 @@ import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S, pointInView } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
+import { createSmallMap } from './ui/small_map.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
 import { enemyInView, groundEvent, tooCloseText } from './ui/hints.js';
 import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks } from './ui/moments.js';
@@ -508,13 +513,19 @@ async function main() {
       hintP.x = c.x; hintP.y = c.y; hintP.z = c.z;
       if (projectInto(rig.camera, hintP, size, hintS) && hintS.onScreen) hintsView.covers(hintS.x, hintS.y);
     }
+    const { marks, count } = play.owl.look; // the Owl's targets: a line of its own never lies on one (J08t)
+    for (let i = 0; i < count; i++) {
+      if (marks[i].kind !== TARGET) continue;
+      hintP.x = marks[i].x; hintP.z = marks[i].z; hintP.y = sampleHeight(level, hintP.x, hintP.z);
+      if (projectInto(rig.camera, hintP, size, hintS) && hintS.onScreen) hintsView.target(hintS.x, hintS.y);
+    }
     hintsView.place();
   }
   // Battle awareness (ui/awareness.js, ui/edge_markers.js): markers on the screen's edge for your tanks under
   // fire or lost, and your selected tanks, when out of view.
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
-  let marks = null;
+  let marks = null, smallMap = null;
   const viewProj = new THREE.Matrix4();
   const alertVP = new THREE.Matrix4();
   /** True when the world point is on screen (the attack alert, #280 J08f, is for an attack outside the view). */
@@ -540,6 +551,13 @@ async function main() {
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
     marks.update(awareness.markers, awareness.update(markIn), side);
+  }
+  // The small map of an own Owl (ui/small_map.js, #390): from the last frame's units, buildings and radar.
+  const mapIn = { side: 0, owl: null, units: null, seen: null, structures: null, corners: null };
+  const screenCorners = () => [[0, 0], [size.width, 0], [size.width, size.height], [0, size.height]].map(([x, y]) => rig.focusPlanePoint(x, y, size.width, size.height)).filter(Boolean);
+  function smallMapFrame(time) {
+    mapIn.owl = play.owl.map; mapIn.side = play.owl.map.side; mapIn.units = play.units; mapIn.seen = play.isSeen ?? null; mapIn.structures = play.structures; // online the units are only those the side sees
+    if (smallMap.update(mapIn, time, screenCorners)) play.barChanged = true; // it came or went: a keep-out of the edge markers
   }
   // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
   const NO_STRUCTURES = Object.freeze([]);
@@ -832,6 +850,7 @@ async function main() {
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
+    if (smallMap) smallMapFrame(time);
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
@@ -940,7 +959,7 @@ async function main() {
   // be dragged in (inside the screen, clear of the HUD and of the bar with [Turn] [Cancel] [Build]).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
   const PLACE_WORDS = '#build-title'; // a tap goes through it: only the reason beside the outline keeps clear of it, not the outline
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-bar', '#island', PLACE_WORDS], _avoid = [], _avoidPool = [];
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#small-map', '#side-switch', '#hud', '#money', '#build-bar', '#island', PLACE_WORDS], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
@@ -1102,6 +1121,7 @@ async function main() {
     play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
+    smallMap = createSmallMap({ level, name: levelName, onTap: (x, z) => glideTo(x, z) });
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
   canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
@@ -1448,6 +1468,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
   stage.scene.add(condorMarks.group);
+  const contactMarks = createContactMarks(level); // what an Owl's radar finds, and the enemy's Owl (#390)
+  stage.scene.add(contactMarks.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the HQ extensions of #295): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
@@ -1503,10 +1525,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   function hintFrame(now, view) {
     const on = !match.result;
     if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
-    if (on && hints.remaining() > 0) {
+    if (on && hints.busy) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      const g = opening.update({ units: match.tanks, structures: build.known, side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq) });
+      const g = opening.update({ units: match.tanks, structures: build.known, side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq), owl: owl.guide });
       hints.frame(now, selection.count(), enemyInView(shown, side, view), match.time, g);
     }
   }
@@ -1570,10 +1592,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
   });
   tanks.showAims(kestrel.aims);
+  // The Owl's contacts, the order on one and what the small map shows (#390, ui/owl.js), as online.
+  const owl = createOwl({
+    level, send(ids, x, z) { const r = orderContact(match, side, ids, x, z); if (r.ok) wake(); return r; }, busy: (v) => launcherBusy(match, v), cue: (name) => cues.fire(name), say: (text) => hints.event('line', text), tapped: () => hints.event('target'),
+  });
+  tanks.setReach(owl.reachOf);
   /** What the side sees now under `id`: a unit, or a building it knows. */
   const seenFoe = (id) => { if (isBuildingId(id)) { const k = build.known.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } const t = match.tanks.find((u) => u.id === id && u.hp > 0); return t && seesTank(match, side, t) ? t : undefined; };
   const play = {
-    condor, kestrel,
+    condor, kestrel, owl, isSeen,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     get match() { return match; },
     get nav() { return nav; },
@@ -1581,7 +1608,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** As online_game.js prewarm (#415). */
     prewarm() {
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
         textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },
@@ -1688,7 +1715,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
       dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo);
       kestrel.frame(match.tanks, match.result ? null : side, waitingOf(match, side), droneList, memory.ghosts, seenFoe);
-      tanks.update(drawn, alpha, view);
+      owl.frame({ units: match.tanks, side: match.result ? null : side, events: play.events, t: match.time - (1 - alpha) * SIM_DT, selected: selection.has });
+      contactMarks.update(owl.look);
+      tanks.update(drawn, alpha, view, match.time - (1 - alpha) * SIM_DT);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.strikes) {
         condor.frame(match.tanks, match.result ? null : side, match.drones); known();
@@ -1767,6 +1796,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       clock = createClock(stepBot);
       selection.clear();
       showSelection();
+      owl.reset();
       wear.clear();
       combat.reset();
       scorchShown = -1; combat.syncScorch(memory.scorch);
@@ -1801,8 +1831,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result && this.strikes?.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), ground, lost })) return; // an armed strike button's tap (#378)
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost });
+      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost, contact: owl.contactAt(x, y, project) });
       if (!r) return;
+      if (r.contact) owl.fire(r.contact); // selected Vipers: a missile at what the radar found (#390)
       if (r.lost) { kestrel.lostTap(r.lost); return; } // selected Kestrels only: the tap meant that enemy
       if (r.select) { showSelection(); cues.select(r.select); hintSelect(r.select); }
       if (r.move) {

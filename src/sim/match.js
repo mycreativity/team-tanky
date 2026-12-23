@@ -117,10 +117,11 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
 import { addStructure, finishedOf, footprint, frontDir, hqOf, stepStructures, structureMaxHp } from './structures.js';
-import { deploys, hasDrones, isBomber } from './kinds.js';
+import { deploys, hasDrones, isBomber, isRadar } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
 import { stepRail } from './bomber.js';
+import { stepMast, stepRadar } from './radar.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { updatePower } from './power.js';
@@ -192,6 +193,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     nextId: 1,
     serials: [0, 0], // per side: how many units it has had (never reused in a match); tank.serial is the number its plates show (unit_numbers.js nextSerial)
     nextGroup: 1, // the number of the next group order (orderMove: groupSlot)
+    radar: [0, 1].map(() => ({ contacts: [], last: new Map() })), // what each side's Owl found in the last turn (issue #390, radar.js)
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
   };
   match.rate = [incomeRate(), incomeRate()];
@@ -460,6 +462,7 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
 /** A move order ends an attack order. */
 function endOrders(match, t) {
   endAttack(t);
+  if (t.mark) t.mark = null; // a Viper: an order ends its waiting shot at a contact (radar.js, #390)
   if (isBomber(t.kind)) t.launch = null; // a Condor: an order cancels its waiting launch (#375)
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }
@@ -512,6 +515,7 @@ export function stepField(match) {
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (hasDrones(t.kind) && stepRack(match, t)) continue; // the Kestrel's rack opens while it stands and folds before it drives (issue #263, uav.js)
     if (isBomber(t.kind) && stepRail(match, t)) continue; // the Condor's rail comes up while it stands loaded and goes down before it drives (issue #375, bomber.js)
+    if (isRadar(t.kind) && stepMast(match, t)) continue; // the Owl's mast comes up while it stands and goes down before it drives (issue #390, radar.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
     const speedFactor = RULES[t.kind].speedFactor * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
@@ -528,6 +532,7 @@ export function stepField(match) {
     }
     else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
   }
+  stepRadar(match); // the Owls' beams (radar.js), before anything fires
   if (match.combat) stepCombat(match);
   endPlans(match);
   updatePower(match); // so the page and the snapshots see what this step changed

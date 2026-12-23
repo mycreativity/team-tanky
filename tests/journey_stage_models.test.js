@@ -24,7 +24,7 @@ const { createLightUniforms, createLookUniforms } = await import('../src/journey
 const { loadKitModel } = await import('../src/render/props_view.js');
 const { atgmPose, HANGAR_STAND } = await import('../src/render/atgm_pose.js');
 
-const MOVED = { uav: /^(bank|drone)_/, atgm: /^(arm|radar|turret|gun)$/ }; // stand otherwise than the file holds them
+const MOVED = { uav: /^(bank|drone)_/, atgm: /^(arm|radar|turret|gun)$/, radar: /^(panel|wing_[lr])$/ }; // stand otherwise than the file holds them
 const stage = () => ({ look: createLookUniforms(), light: createLightUniforms() });
 /** The unit as makeUnit builds it, with its meshes by geometry; world matrices in the model's frame. */
 function onStage(model) {
@@ -47,7 +47,7 @@ for (const kind of players) for (const lod of [0, 1]) {
     const { json } = readGlb(name);
     assert.equal(parts.length, json.nodes.filter((n) => n.mesh !== undefined).length, 'the loader drops no node');
     for (const part of parts) {
-      assert.equal(of(part).length, 1, `${part.name} is drawn once`);
+      assert.equal(of(part).length, parts.filter((p) => p.geometry === part.geometry).length, `${part.name} is drawn once`); // the Owl's two wings are one mesh
       if (!MOVED[kind]?.test(part.name)) assert.ok(same(of(part)[0].matrixWorld, part.matrix), `${part.name} is at its place`);
       assert.equal(of(part)[0].material, unit.material, `${part.name} has the unit's material`);
     }

@@ -5,6 +5,7 @@ export const UNIT_NAMES = { light: 'Jackal', heavy: 'Bison', buggy: 'Hare', mort
   uav: 'Kestrel', // issue #263
   laser: 'Gecko', // issue #349
   bomber: 'Condor', // issue #375
+  radar: 'Owl', // issue #390
 }; // the Scorpion: "HIMARS" is never shown on screen (owner)
 export const DEFENCE_NAME = 'Hornet';
 export const STRUCTURE_NAMES = { hq: 'HQ', extWheeled: 'Wheeled extension', extTracked: 'Tracked extension', plant: 'Plant', gunTurret: 'Badger', rocketTurret: 'Hornet', airbase: 'Airbase' }; // placed buildings (story 09; the turrets of story 05, the Badger and the Hornet in the README)
@@ -20,3 +21,6 @@ export const structureName = (kind) => STRUCTURE_NAMES[kind] ?? kind;
 
 /** The on-screen name of a unit kind; an unknown kind comes back as it is. */
 export const unitName = (kind) => UNIT_NAMES[kind] ?? kind;
+
+/** 'a' or 'an' for a name, as it is said: an Owl, an HQ. */
+export const article = (name) => (/^(HQ|[AEIOU])/i.test(name) ? 'an' : 'a');

@@ -360,6 +360,14 @@
       "gain": 1
     },
     {
+      "name": "cue_contact",
+      "files": [
+        "cue_contact_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.55
+    },
+    {
       "name": "cue_win",
       "files": [
         "cue_win_a1.m4a"
