@@ -264,7 +264,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. (#396, #397, before 31 went live:) a Kestrel's `load` and `empty`
  * instead of `make`, what an own drone was sent at in its tuple, the field `orders`. A page of 30 has no KINDS or RULES for it and breaks on its units.
  * 32: kept for the Owl (#390), on its own branch when 33 was written.
- * 33 (#429; provisional: the Fox takes the number that is free when it merges): the Fox, a new kind `raider` (track code 18, the damage row `rocket`), the rockets in its
+ * 33 (#429): the Fox, a new kind `raider` (track code 18, the damage row `rocket`), the rockets in its
  * launcher as `aboard` on the tank tuple. A page of 31 has no KINDS or RULES for it and breaks on its units.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
