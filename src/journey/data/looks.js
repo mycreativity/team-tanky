@@ -15,7 +15,8 @@
 const look = (id, name, file, get, tones, shape) => Object.freeze({ id, name, file, get: Object.freeze(get), ...(tones && { tones: Object.freeze(tones) }), ...(shape && { shape }) });
 
 /** A camo's own shape (#313), drawn by src/render/tank_view.js lookShaped; a camo without one takes the unit's mask bands. Index = the shader's. */
-export const CAMO_SHAPES = Object.freeze(['', 'digital', 'splinter', 'tiger', 'dazzle', 'fleck', 'brushstroke', 'hex', 'urban', 'ripple', 'leopard']);
+export const CAMO_SHAPES = Object.freeze(['', 'digital', 'splinter', 'tiger', 'dazzle', 'fleck', 'brushstroke', 'hex', 'urban', 'ripple', 'leopard',
+  'cracked', 'contour', 'rain', 'flames', 'scrap', 'scales', 'chevron', 'veins', 'scorched', 'diamond', 'stars', 'fade']); // from 'cracked' on: #472
 
 export const STICKERS = Object.freeze([
   look('anchor', 'Anchor', 'sticker-1.webp', { start: true }),
@@ -168,8 +169,42 @@ export const CAMOS = Object.freeze([
   look('sunset', 'Sunset', 'camo-45.webp', { won: 1200 }, ['#5a2a6a', '#f07a2a', '#f2d26a'], 'dazzle'), // 2400 (#331)
 ]);
 
+/**
+ * The camos of #472, not in the game yet: no rule opens one and no player has one. `plan`: the place the wiki page
+ * Spec-2026-12-23-more-rewards proposes, {points} on the rank road (#453) or {parts, points}: for sale from that many points on.
+ * They join CAMOS, with their `get`, when the owner has chosen. camoOf and camoDistance know them, so the hangar and a battle can show them.
+ */
+const next = (id, name, n, plan, tones, shape) => Object.freeze({ id, name, file: `camo-${n}.webp`, plan: Object.freeze(plan), tones: Object.freeze(tones), shape });
+export const NEW_CAMOS = Object.freeze([
+  next('drizzle', 'Drizzle', 46, {  }, ['#4e554a', '#9e978f', '#b5b4a5'], 'rain'),
+  next('drybed', 'Dry bed', 47, {  }, ['#cd9b6f', '#d59e6a', '#4e250d'], 'cracked'),
+  next('scrapyard', 'Scrapyard', 48, {  }, ['#834325', '#7da2a9', '#141616'], 'scrap'),
+  next('arrowhead', 'Arrowhead', 49, {  }, ['#5a5f45', '#34382a', '#d0c090'], 'chevron'),
+  next('burnt', 'Burnt out', 50, {  }, ['#6b7058', '#2b211b', '#a8532a'], 'scorched'),
+  next('chart', 'Chart', 51, {  }, ['#b9cc8a', '#ded6ae', '#8a5228'], 'contour'),
+  next('rattler', 'Rattler', 52, {  }, ['#c8b48c', '#6a4428', '#ece2c4'], 'diamond'),
+  next('fjord', 'Fjord', 53, {  }, ['#31505c', '#5f8a90', '#e6eee8'], 'contour'),
+  next('reptile', 'Reptile', 54, {  }, ['#2f5a24', '#6f8f2a', '#0c140a'], 'scales'),
+  next('patina', 'Patina', 55, {  }, ['#58b096', '#7a4a2a', '#2c2018'], 'scorched'),
+  next('giraffe', 'Giraffe', 56, {  }, ['#b06a2a', '#8e4f1e', '#f0e0b8'], 'cracked'),
+  next('nightfall', 'Nightfall', 57, {  }, ['#e07a3a', '#8a3a6a', '#14162c'], 'fade'),
+  next('regatta', 'Regatta', 58, {  }, ['#e8e4d8', '#1f6f78', '#e0602c'], 'chevron'),
+  next('jade', 'Jade', 59, {  }, ['#2f9a6a', '#1c6a4a', '#e0f4d8'], 'veins'),
+  next('frostbite', 'Frostbite', 60, {  }, ['#0d172c', '#295f7c', '#8de4ff'], 'cracked'),
+  next('koi', 'Koi', 61, {  }, ['#f0ece0', '#e2572b', '#2a2a30'], 'scales'),
+  next('harlequin', 'Harlequin', 62, {  }, ['#7a1f6a', '#e8dcc0', '#1a1418'], 'diamond'),
+  next('thunder', 'Thunder', 63, {  }, ['#2a3f9a', '#16204e', '#f0f6ff'], 'veins'),
+  next('peacock', 'Peacock', 64, {  }, ['#0b6a6e', '#1a3f9a', '#e0b83a'], 'scales'),
+  next('magma', 'Magma', 65, {  }, ['#3a1c16', '#54281c', '#ff6a1a'], 'cracked'),
+  next('ghostfire', 'Ghost fire', 66, {  }, ['#14181c', '#2aa8a0', '#c8fff0'], 'flames'),
+  next('galaxy', 'Galaxy', 67, {  }, ['#130f2e', '#3c2375', '#f3eeff'], 'stars'),
+  next('hotrod', 'Hot rod', 68, {  }, ['#1565b0', '#f0501c', '#ffe070'], 'flames'),
+  next('wyvern', 'Wyvern', 69, {  }, ['#8a1420', '#c8302c', '#e0b040'], 'scales'),
+  next('onyx', 'Onyx', 70, {  }, ['#0c0c0f', '#1f1f27', '#e0b448'], 'veins'),
+]);
+
 const index = (list) => new Map(list.map((l) => [l.id, l]));
-const stickers = index(STICKERS), camos = index(CAMOS);
+const stickers = index(STICKERS), camos = index([...CAMOS, ...NEW_CAMOS]);
 /** The sticker or camo with this id, or null. */
 export const stickerOf = (id) => stickers.get(id) ?? null;
 export const camoOf = (id) => camos.get(id) ?? null;
@@ -230,7 +265,7 @@ function oklab([r, g, b]) {
   return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
 }
 const lab = (hex) => oklab(linear(hex));
-const TONES = new Map(CAMOS.map((c) => [c.id, c.tones.map(lab)]));
+const TONES = new Map([...camos.values()].map((c) => [c.id, c.tones.map(lab)]));
 
 /**
  * How far apart camos `a` and `b` (ids) look on a unit: tone by tone (the large one with the large one: each covers the same share of

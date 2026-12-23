@@ -538,7 +538,7 @@ uniform float uLookOn;      // 1: the side wears a look
 uniform float uPlateLogo;   // a look's sticker on the logo plates: its share of the plate (a building's flag); 0: a unit, whose plates are not drawn under a look
 uniform vec4 uBoxC[${STICKER_BOXES}]; // a look's stickers on a unit (STICKERS_AT): centre on the face (node frame), side (m; 0 none)
 uniform vec4 uBoxN[${STICKER_BOXES}]; // the face's outward normal (along z: both sides), node (0 the hull, _part 0; 1 the turret, _part 2)
-uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard
+uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard, 11 cracked, 12 contour, 13 rain, 14 flames, 15 scrap, 16 scales, 17 chevron, 18 veins, 19 scorched, 20 diamond, 21 stars, 22 fade (#472)
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
@@ -585,9 +585,14 @@ vec3 lookPattern(vec3 p) {
 // A camo with a shape of its own (#313), in the object's frame on every camo zone: digital (noise read on 0.15 m blocks, hard
 // edges), splinter (shards: cells of three slanted grids, a tone each), tiger (wavy stripes across the hull), dazzle (striped shards),
 // and since #331 fleck (dots on blotches), brushstroke (long strokes), hex (honeycomb), urban (blocks), ripple (waves) and leopard (rosettes).
+// #472: twelve more, each at most two noises (16 hashes, as the plain pattern) and no texture. (side: the two directions of a face, for what is drawn flat.)
 vec3 lookShaped(vec3 p) {
   float n, w = 0.0;
-  vec2 cut = vec2(${LOOK_SPLIT[0]}, ${LOOK_SPLIT[1]});
+  vec2 cut = vec2(${LOOK_SPLIT[0]}, ${LOOK_SPLIT[1]}), side = p.xy;
+  if (uLookShape > 10.5) { // the drawn shapes: the face's own two directions, by the axis it faces most
+    vec3 to = abs(cross(dFdx(p), dFdy(p)));
+    side = to.x > max(to.y, to.z) ? p.zy : to.y > to.z ? p.xz : p.xy;
+  }
   if (uLookShape < 1.5) {
     vec3 q = (floor(p / 0.15) + 0.5) * 0.15 * 1.6;
     n = wNoise(q) * 0.62 + wNoise(q * 2.13 + 17.0) * 0.38;
@@ -628,11 +633,82 @@ vec3 lookShaped(vec3 p) {
     w = max(fwidth(n), 1e-4) * 0.75;
     if (w > 0.2) w = 0.0; // the wrap of fract: no blur across it
     cut = vec2(0.5, 0.75);
-  } else { // leopard: rosettes, a ring of the third round a spot of the second, on the base
+  } else if (uLookShape < 10.5) { // leopard: rosettes, a ring of the third round a spot of the second, on the base
     vec3 g = p / 0.5 + 0.5, c = floor(g), f = fract(g) - 0.5 - (vec3(wHash(c + 1.0), wHash(c + 2.0), wHash(c + 3.0)) - 0.5) * 0.4;
     float d = length(f) * (0.8 + wNoise(p * 6.0) * 0.4);
     n = wHash(c + 9.0) < 0.2 ? 0.2 : d < 0.2 ? 0.6 : d < 0.32 ? 0.9 : 0.2;
     cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 11.5) { // cracked (#472): plates of dry mud, base or second, with the third in the cracks between them
+    vec2 q = side * 1.7, c = floor(q), f = q - c, id = c;
+    float d1 = 9.0, d2 = 9.0;
+    for (int i = 0; i < 9; i++) {
+      vec2 o = vec2(float(i % 3), float(i / 3)) - 1.0;
+      float h = wHash(vec3(c + o, 4.0));
+      vec2 r = o + 0.15 + 0.7 * vec2(h, fract(h * 57.31)) - f;
+      float d = length(r);
+      if (d < d1) { d2 = d1; d1 = d; id = c + o; } else d2 = min(d2, d);
+    }
+    n = d2 - d1 < 0.1 ? 0.9 : wHash(vec3(id, 8.0)) < 0.55 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 12.5) { // contour: the height lines of a map in the third, low ground base and high ground second
+    float h = wNoise(p * 0.8) * 0.7 + wNoise(p * 1.7 + 17.0) * 0.3, l = fract(h * 9.0);
+    float e = max(fwidth(h) * 9.0, 1e-4);
+    n = abs(l - 0.5) < max(0.13, 0.5 * e) ? 0.9 : h < 0.5 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 13.5) { // rain: short upright strokes of the third over soft blotches of base and second
+    vec3 c = floor(vec3(p.x / 0.13, (p.y + p.z * 0.6) / 0.55 + wHash(vec3(floor(p.x / 0.13), 3.0, floor(p.z / 0.13))) * 3.0, p.z / 0.13));
+    n = wHash(c + 5.0) < 0.24 ? 0.9 : wNoise(p * 0.9);
+    cut = vec2(0.52, 0.8);
+  } else if (uLookShape < 14.5) { // flames: tongues of the second with a core of the third, from the nose back
+    float u = (p.y + abs(p.z)) * 1.35 + wNoise(p * 0.7) * 0.8;
+    n = 0.5 + (p.x - 0.7) * 0.32 + (abs(fract(u) - 0.5) - 0.25) * 1.7;
+    w = max(fwidth(n), 1e-4) * 0.75;
+    cut = vec2(0.5, 1.05);
+  } else if (uLookShape < 15.5) { // scrap: sheets of plate in staggered rows, base or second, with seams of the third
+    vec2 q = side / vec2(1.15, 0.75);
+    float row = floor(q.y);
+    q.x += wHash(vec3(row, 2.0, 5.0));
+    vec2 f = abs(fract(q) - 0.5);
+    n = max(f.x + 0.022, f.y) > 0.462 ? 0.9 : wHash(vec3(floor(q.x), row, 6.0)) < 0.55 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 16.5) { // scales: rows of round scales that overlap, base or second, each with a rim of the third
+    vec2 q = side / vec2(0.46, 0.27);
+    float row = floor(q.y), k = 0.0;
+    vec2 id = vec2(0.0);
+    for (int i = 0; i < 2; i++) { // the row above lies over this one
+      float r = row + 1.0 - float(i), x = q.x + 0.5 * mod(r, 2.0);
+      float d = length(vec2(fract(x) - 0.5, (q.y - r - 0.55) * 0.5));
+      if (k < 0.5 && d < 0.54) { k = d > 0.43 ? 2.0 : 1.0; id = vec2(floor(x), r); }
+    }
+    n = k > 1.5 || k < 0.5 ? 0.9 : wHash(vec3(id, 3.0)) < 0.6 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 17.5) { // chevron: a zigzag of broad bands, points to the nose
+    n = fract((p.x + abs(fract(side.y * 0.45) - 0.5) * 1.9) * 0.62);
+    w = max(fwidth(n), 1e-4) * 0.75;
+    if (w > 0.2) w = 0.0; // the wrap of fract: no blur across it
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 18.5) { // veins: thin branching veins of the third in clouds of base and second
+    float a = wNoise(p * 0.85), b = wNoise(p * 1.9 + a * 2.0 + 17.0);
+    float v = min(abs(a - 0.5), abs(b - 0.5) * 0.7);
+    n = v < max(0.022, 0.5 * fwidth(v)) ? 0.9 : a * 0.6 + b * 0.4;
+    cut = vec2(0.55, 0.8);
+  } else if (uLookShape < 19.5) { // scorched: paint burnt off in ragged patches, more at the foot: the second, and in it the third
+    n = wNoise(p * 0.75) + (wNoise(p * 6.0) - 0.5) * 0.42 + (1.1 - p.y) * 0.1;
+    w = max(fwidth(n), 1e-4) * 0.75;
+    cut = vec2(0.53, 0.74);
+  } else if (uLookShape < 20.5) { // diamond: a row of diamonds, second with a heart of the third
+    vec2 q = abs(fract(side / vec2(0.95, 1.25)) - 0.5);
+    float d = q.x + q.y;
+    n = d < 0.17 ? 0.9 : d < 0.42 ? 0.6 : 0.2;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 21.5) { // stars: a night sky, clouds of the second and stars of the third, big and small
+    vec2 g = side / 0.5, c = floor(g), f = g - c - 0.5 - (vec2(wHash(vec3(c, 1.0)), wHash(vec3(c, 2.0))) - 0.5) * 0.5;
+    f = sqrt(abs(f)); // four points
+    n = f.x + f.y < 0.3 + 0.32 * wHash(vec3(c, 5.0)) ? 0.9 : wNoise(p * 0.8) * 0.75;
+    cut = vec2(0.42, 0.8);
+  } else { // fade: the base at the nose breaks up in blocks into the second and the third at the tail
+    n = 0.5 - p.x * 0.17 + (wHash(floor(p / 0.21) + 7.0) - 0.5) * 0.5;
+    cut = vec2(0.42, 0.78);
   }
   w = max(w, 1e-4); // smoothstep with equal edges is undefined: some phones give NaN
   vec3 c = mix(uLook0, uLook1, smoothstep(cut.x - w, cut.x + w, n));

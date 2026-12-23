@@ -1,0 +1,19 @@
+A 21:9 wide sheet of ten embroidered military morale patches for a tough, stylised tank game, each seen straight from the front. The sheet has 5 columns and 2 rows of equal cells; each cell is flat pure green (#00FF00) with one design centred in it, filling about 75 percent of the cell. The cells are separated by flat pure magenta (#FF00FF) gutters and a magenta margin around the sheet. Nothing crosses a gutter.
+
+The cells in reading order, left to right, top row first:
+Cell 1 (top row): a kestrel hovering with spread wings seen from the front, gripping a small four-rotor drone in its talons; accent thread ice blue.
+Cell 2 (top row): a condor diving at the viewer with very wide wings, its left half a feathered bird, its right half the riveted steel delta wing of the drone of image 2; accent thread signal red.
+Cell 3 (top row): two jackal heads back to back in profile, one looking left and one right, with the wedge-nosed armoured car of image 2 seen from the front between and below them; accent thread rust orange.
+Cell 4 (top row): a lynx crouching on top of a very long tank gun barrel, seen from the side, looking along it, a flash at the muzzle; accent thread brass yellow.
+Cell 5 (top row): the headquarters building of image 2 bursting apart in a huge fireball, roof and wall pieces flying outwards; accent thread blaze orange.
+Cell 6 (bottom row): a snarling badger head with its white stripes looking out from under the gun turret of image 2, the gun barrel straight above its nose; accent thread bone white.
+Cell 7 (bottom row): a round patch of a desert valley from above: a dry cracked riverbed winding between two dark cliffs towards a low sun, one row of tank tracks along it; accent thread rust orange.
+Cell 8 (bottom row): two tanks seen from the side facing each other nose to nose, their long gun barrels crossed in an X above them, a spark where the barrels touch; accent thread signal red.
+Cell 9 (bottom row): a tank turret with its gun blown high into the air on a column of fire above a burnt-out tank hull; accent thread blaze orange.
+Cell 10 (bottom row): a shell crater seen from above, a ragged ring of thrown-up earth with cracks running outwards and a glowing hot centre, a tank track leading into it and ending there; accent thread amber yellow.
+
+Image 1 shows the style: take only its embroidery look from image 1 (satin-stitch thread with visible direction, a raised black merrowed edge that follows the silhouette), not its subjects. Image 2 shows the game's own vehicles and buildings in the same cell order: take only the shape of the machine from it, for the machine part of the patch in the same cell, not its colours and not its grey background; a cell that is empty grey in image 2 has no machine to copy.
+
+Each design is one single bold emblem that joins an animal and a war machine, or shows one moment of battle: a compact silhouette with large simple shapes, few details and strong contrast, so that it is still readable at 30 pixels. Each patch is a die-cut shape that follows its own silhouette, clearly different from the others. The designs are serious, realistic and fierce, like real elite unit patches: animals with natural anatomy, never cartoon mascots, never wearing clothes or helmets. There are no people. The outermost edge of every patch is a thick black merrowed edge; no light or coloured rim. The palette is charcoal, black, gunmetal grey, dark khaki and bright bone white, plus the one bold accent thread named for each cell, used generously. Avoid any green or olive thread. Soft even light from the front, no cast shadow, no background texture.
+
+Blank, unmarked surfaces everywhere: no text, no lettering, no numbers, no logos, no flags, no national symbols, no watermark, no interface.
