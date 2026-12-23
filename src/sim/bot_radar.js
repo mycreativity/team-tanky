@@ -66,14 +66,14 @@ const fresh = (s, now) => s.heard.filter((c) => now - c.at <= RULES.radar.turn);
 const may = (s, match, side) => ownedCount(match, side, 'radar') < 1 && match.time - s.lostAt >= AGAIN && !!finishedOf(match, side, 'extWheeled') && allows(match.loadouts?.[side] ?? null, 'radar')
   && liveCount(match, side) + pendingCount(match, side) < RULES.unitCap;
 
-/** Whether the bot of `side` buys an Owl now: a buy order, or null. `spare` the money it may spend, `fighters` its units with a gun. */
-export const radarBuy = (s, match, side, spare, fighters) => (fighters >= FIGHTERS && spare >= RULES.cost.radar && may(s, match, side) ? { type: 'buy', kind: 'radar', why: 'owl' } : null);
+/** Whether the bot of `side` buys an Owl now: a buy order, or null. `spare` the money it may spend, `fighters` its units with a gun, `from` how many it wants first. */
+export const radarBuy = (s, match, side, spare, fighters, from = FIGHTERS) => (fighters >= from && spare >= RULES.cost.radar && may(s, match, side) ? { type: 'buy', kind: 'radar', why: 'owl' } : null);
 
 /** Whether the bot has an Owl for Vipers to fire by; on easy they do not. */
 export const servesOwl = (match, side, difficulty) => difficulty !== 'easy' && match.tanks.some((t) => t.side === side && t.hp > 0 && isRadar(t.kind));
 
 /** Whether the mix's unit buys wait, so that the Owl or a Viper for it can be paid: only when it has no fewer fighters than the enemy shows (`foes`) and nobody is near its HQ (`calm`). */
-export const radarSaves = (s, match, side, { fighters, foes, calm }, difficulty) => calm && fighters >= FIGHTERS && fighters >= foes && (may(s, match, side)
+export const radarSaves = (s, match, side, { fighters, foes, calm, from = FIGHTERS }, difficulty) => calm && fighters >= from && fighters >= foes && (may(s, match, side)
   || (servesOwl(match, side, difficulty) && ownedCount(match, side, 'atgm') < VIPERS && !!finishedOf(match, side, 'extTracked') && allows(match.loadouts?.[side] ?? null, 'atgm')));
 
 /** The contact nearest to `p` within `r` m, or null: where its side should look. */

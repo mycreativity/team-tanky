@@ -21,8 +21,8 @@
 //   node tools/balance.mjs --condor-duels [seeds] [--from <seed>] [--difficulty <d>]  whole matches between two computers on the level played, one side allowed Condors
 //                                            (the odd seeds side 1), and the same seeds with none; default 40
 //   node tools/balance.mjs --owl [seeds] [--from <seed>] [--no-contacts]  the Owl's fights at equal money (issue #403, tools/owl_trials.mjs); default 100 seeds a cell; --no-contacts: its Vipers do not fire at contacts
-//   node tools/balance.mjs --owl-duels [seeds] [--from <seed>] [--difficulty <d>] [--all-units]  whole matches between two computers on the level played: each seed with no Owl, one on side 0, one on side 1
-//                                            and both; one line of JSON a match; default 40. --all-units: every unit in the loadout instead of six
+//   node tools/balance.mjs --owl-duels [seeds] [--from <seed>] [--difficulty <d>] [--all-units] [--owl-from <n>] [--arm <name[,name]>] [--swap]  whole matches between two computers on the level played: each seed with no Owl, one on side 0, one on side 1
+//                                            and both; one line of JSON a match; default 40. --all-units: every unit in the loadout instead of six; --owl-from: it buys at n fighting units instead of five
 //                                            --tank-works-2: a finished Tank Works is level 2 at once (until #249 adds the upgrade)
 //                                            --swap: side 0 takes the massif base (swapBases), to tell the base's share from the side index's
 //                                            --from <seed>: the first seed (default 1), to spread a long run over processes
@@ -374,8 +374,8 @@ async function main() {
     return;
   }
   if (argv[0] === '--owl-duels') {
-    const { ARMS, SIX, owlDuel } = await import('./owl_trials.mjs'), seeds = Number(argv[1]) || 40, from = Number(argAfter(argv, '--from')) || 1, level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
-    for (let seed = from; seed < from + seeds; seed++) for (const arm of Object.keys(ARMS)) console.log(JSON.stringify({ level: DEFAULT_LEVEL, ...owlDuel(level, seed, { arm, difficulty: argAfter(argv, '--difficulty') ?? 'normal', ...(!argv.includes('--all-units') && { loadout: SIX }) }) }));
+    const { ARMS, SIX, owlDuel } = await import('./owl_trials.mjs'), seeds = Number(argv[1]) || 40, from = Number(argAfter(argv, '--from')) || 1, disk = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL), level = argv.includes('--swap') ? swapBases(disk) : disk;
+    for (let seed = from; seed < from + seeds; seed++) for (const arm of argAfter(argv, '--arm')?.split(',') ?? Object.keys(ARMS)) console.log(JSON.stringify({ level: DEFAULT_LEVEL, ...owlDuel(level, seed, { arm, difficulty: argAfter(argv, '--difficulty') ?? 'normal', ...(!argv.includes('--all-units') && { loadout: SIX }), ...(argv.includes('--owl-from') && { owlFrom: Number(argAfter(argv, '--owl-from')) }) }) }));
     return;
   }
   const baselineFile = argAfter(argv, '--baseline');

@@ -228,9 +228,10 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
  * result of orderMove / orderAttack), so it learns the goals its tanks took and the refusals.
  * think may be called at any interval; it decides only every RULES.bot[difficulty].think seconds or so of
  * match time (and returns [] in between). `difficulty` ('easy' | 'normal' | 'hard') picks the rule parameters (RULES.bot, bot_macro.js);
+ * `owlFrom`: the units with a gun it wants before an Owl (default bot_radar.js FIGHTERS; the trials of tools/owl_trials.mjs try others).
  * `policy(facts)` -> a macro decision ({act, kind?} or null, as bot_macro.js macroDecide) replaces the macro rules (a test's own choice).
  */
-export function createBot(side, { seed = 1, difficulty = 'normal', policy = null, artillery = true, airDefence = true, heronRhino = true } = {}) {
+export function createBot(side, { seed = 1, difficulty = 'normal', policy = null, artillery = true, airDefence = true, heronRhino = true, owlFrom } = {}) {
   const rng = mulberry32(seed);
   const level = levelOf(difficulty); // the difficulty's rule parameters (RULES.bot)
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
@@ -416,7 +417,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
     }
 
-    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
+    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length, owlFrom) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
     const before = orders.length;
@@ -438,7 +439,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
       if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
       if (!policy && d?.act === 'buy' && (kestrel.fight || seenNow.length) && kestrelSaves(match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 })) d = null; // issue #396: and for an empty rack
-      if (!policy && d?.act === 'buy' && radarSaves(owl, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #403: save for an Owl
+      if (!policy && d?.act === 'buy' && radarSaves(owl, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20, from: owlFrom }, difficulty)) d = null; // issue #403: save for an Owl
       macroAt = Math.max(macroAt + level.macro, now); macros++;
       const rule = !policy && heronRhino && (!d || d.act === 'buy') ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
       lastAction = rule ? `buy_${rule}` : !d ? 'wait' : d.act === 'buy' ? `buy_${d.kind}` : d.act;

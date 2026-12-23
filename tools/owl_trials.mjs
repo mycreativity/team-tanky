@@ -22,10 +22,10 @@ export const SIX = ['light', 'lynx', 'heavy', 'mortar', 'atgm', 'radar']; // a l
 export const ARMS = { none: [false, false], side0: [true, false], side1: [false, true], both: [true, true] };
 
 /** One whole match, seed `seed`: `arm` of ARMS says who may have an Owl. */
-export function owlDuel(level, seed, { arm = 'none', difficulty = 'normal', loadout = UNIT_KINDS } = {}) {
+export function owlDuel(level, seed, { arm = 'none', difficulty = 'normal', loadout = UNIT_KINDS, owlFrom } = {}) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
   m.loadouts = ARMS[arm].map((owl) => loadout.filter((k) => owl || !isRadar(k)));
-  const bots = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 2 + s + 1, difficulty })));
+  const bots = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 2 + s + 1, difficulty, owlFrom })));
   const born = new Map(), out = { seed, arm, difficulty, winner: null, reason: null, time: 0, owls: [[], []], alive: [0, 0], work: [0, 0], contacts: [0, 0], shots: [0, 0], hits: [0, 0], kills: [0, 0], spent: [0, 0], vipers: [0, 0],
     chaseS: 0, pinnedS: 0, pinned: 0, pinnedOff: 0 };
   const missiles = new Map(), held = new Map();
