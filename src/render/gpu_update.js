@@ -22,7 +22,7 @@ import * as THREE from 'three';
 /** One more than the frames a browser lets the chip be behind (three, in WebKit). */
 export const TURNS = 4;
 
-const WEBKIT = /Apple/.test(globalThis.navigator?.vendor ?? '');
+export const WEBKIT = /Apple/.test(globalThis.navigator?.vendor ?? '');
 
 /**
  * A texture or an index buffer that changes as a whole, TURNS times over the same data. `make()` makes one; its upload

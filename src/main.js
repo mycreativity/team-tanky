@@ -139,6 +139,7 @@ import { createFarTries, loadGroundFar, wantsGroundFar } from './render/ground_f
 import { createFrameCap, divisorFor, parseFramesParam } from './render/frame_cap.js';
 import { createSpeedSession } from './perf/battle_speed.js';
 import { createCardProbe } from './perf/card_probe.js';
+import { WEBKIT } from './render/gpu_update.js';
 import { readDevice, refineDevice } from './perf/device.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
@@ -899,7 +900,7 @@ async function main() {
       return { prepare: prewarm?.ms, device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
     const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.screenHz), divisor: frameCap.forced ? frameCap.divisor : divisorFor(frameCap.screenHz), reduced: calm() });
-    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version, probe: createCardProbe(stage.renderer.getContext()) });
+    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version, probe: createCardProbe(stage.renderer.getContext(), { timed: WEBKIT }) });
     // Put away: what there is goes now, and the time until the next frame is no frame time.
     document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
     session.readDevice = readOnce; // warm(): asking the graphics card waits for what it has still to do, up to 30 ms in a battle's first frame (#415)

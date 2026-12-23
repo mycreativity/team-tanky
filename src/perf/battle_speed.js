@@ -24,7 +24,7 @@ export function createBattleSpeed() {
   const sFps = new Float64Array(SLOWEST), sT = new Float64Array(SLOWEST), sView = new Float64Array(SLOWEST), sUnits = new Float64Array(SLOWEST), sWork = new Float64Array(SLOWEST);
   const sCard = new Float64Array(SLOWEST), sBehind = new Float64Array(SLOWEST);
   let frames = 0, total = 0, longest = 0, stalls = 0, stallMax = 0;
-  let cards = 0, cardN = 0, secCard = -1, behinds = 0, behindN = 0, secBehind = 0;
+  let cards = 0, cardN = 0, secCard = -1, behinds = 0, behindN = 0, secBehind = 0, secLook = false;
   let secMs = 0, secFrames = 0, seconds = 0, low = Infinity, under = 0, slow = 0, works = 0, secWork = 0;
 
   /** The frame time that the share `p` of all frames stays within. */
@@ -66,12 +66,13 @@ export function createBattleSpeed() {
       secFrames = 0;
       secCard = -1;
       secBehind = 0;
+      secLook = false;
     },
     /** Is it time for the look of the second under way? */
-    wantsLook: () => secMs >= LOOK_MS && secCard < 0,
-    /** That look: the ms the graphics process went on with the frame; and, a few frames on, how many frames later the chip had finished it. */
-    card(ms) { cards += ms; cardN++; secCard = ms; },
-    behind(n) { behinds += n; behindN++; if (secCard >= 0) secBehind = n; }, // else it is about the second before
+    wantsLook: () => secMs >= LOOK_MS && !secLook,
+    /** That look: the ms the graphics process went on with the frame, -1 when that was not timed; and, a few frames on, how many frames later the chip had finished it. */
+    look(ms) { secLook = true; if (ms >= 0) { cards += ms; cardN++; secCard = ms; } },
+    behind(n) { behinds += n; behindN++; if (secLook) secBehind = n; }, // else it is about the second before
     /** The numbers so far (speed_record.js `stretch`); null without a frame. */
     summary() {
       if (!frames) return null;
@@ -105,11 +106,10 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
   function count(stretch, ms, matchT, view, units, work) {
     if (skip) skip = false;
     else stretch.frame(ms, matchT, view, units, work);
-    const wait = probe && stretch.wantsLook() ? probe.look() : -1;
-    if (wait < 0) return;
-    stretch.card(wait);
+    if (!probe || !stretch.wantsLook() || !probe.look()) return;
+    stretch.look(probe.wait);
     looked = stretch;
-    skip = true;
+    skip = probe.wait >= 0;
   }
 
   function flush() {

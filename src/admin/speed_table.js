@@ -38,7 +38,7 @@ const cell = (text, title, cls = '') => `<td${cls ? ` class="${cls}"` : ''}${tit
 const figure = (v, red = false, title = '') => cell(v ?? '-', title, red ? 'num slow' : 'num');
 const rate = (s, title) => figure(s?.fps, s?.fps < UNDER_FPS, title);
 
-/** What its frames waited for: the script when its work is near the frame time, else the graphics process, or the chip when that is 2 or more frames behind (perf/card_probe.js). */
+/** What its frames waited for: the script when its work is near the frame time, else the graphics process, or the chip when that is 2 or more frames behind, 3 in Chrome (perf/card_probe.js). */
 const ofIt = (s) => (s.work === undefined ? '' : `, ${s.work} ms of it the page's own work`)
   + (s.card === undefined ? '' : `, the graphics process ${s.card} ms more`) + (s.behind === undefined ? '' : `, the chip done ${s.behind} frames later`);
 

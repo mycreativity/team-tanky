@@ -214,39 +214,52 @@ function card() {
 }
 
 test('a look at one frame: how long the graphics process went on with it, and how many frames later the chip had finished it (#421)', () => {
-  const gl = card(), probe = createCardProbe(gl, { now: () => gl.clock });
+  const gl = card(), probe = createCardProbe(gl, { timed: true, now: () => gl.clock });
   assert.equal(probe.before(), 0);
   gl.busy = 7;
-  assert.equal(probe.look(), 7);
+  assert.deepEqual([probe.look(), probe.wait], [true, 7]);
   assert.deepEqual(gl.asked.splice(0), ['error', 'fence', 'flush']);
-  assert.deepEqual([probe.before(), probe.look(), probe.before(), probe.look()], [0, -1, 0, -1], 'one look at a time: the chip is still at it');
+  assert.deepEqual([probe.before(), probe.look(), probe.before(), probe.look()], [0, false, 0, false], 'one look at a time: the chip is still at it');
   gl.done = 1;
   assert.equal(probe.before(), 3);
   assert.deepEqual(gl.asked.splice(0), ['look', 'look', 'look', 'drop']);
   assert.deepEqual([probe.before(), probe.before(), gl.asked], [0, 0, []], 'without a look nothing is asked of the graphics card');
-  assert.equal(probe.look(), 7);
+  assert.equal(probe.look(), true);
   gl.done = 2;
   assert.equal(probe.before(), 1);
 });
 
-test('a fence that is never reached is given up, and a lost context takes it along', () => {
+test('Chrome is never made to wait: there a look is only a fence', () => {
   const gl = card(), probe = createCardProbe(gl, { now: () => gl.clock });
+  gl.busy = 180; // what an overloaded chip has still to do
+  assert.deepEqual([probe.look(), probe.wait, gl.clock], [true, -1, 0]);
+  assert.deepEqual(gl.asked, ['fence', 'flush']);
+  const g = probed({ card: -1, behind: 5 });
+  g.play(1 + START_MS / 20);
+  g.play(400);
+  g.session.flush();
+  assert.deepEqual([g.sent[0].speed.card, g.sent[0].speed.behind, g.sent[0].slow[0].card, g.sent[0].slow[0].behind], [undefined, 5, undefined, 5]);
+  assert.equal(g.sent[0].speed.frames, 401, 'and no frame time is left out');
+});
+
+test('a fence that is never reached is given up, and a lost context takes it along', () => {
+  const gl = card(), probe = createCardProbe(gl, { timed: true, now: () => gl.clock });
   probe.look();
   for (let i = 0; i < GIVE_UP; i++) assert.equal(probe.before(), 0);
   assert.equal(gl.asked.at(-1), 'drop');
-  assert.equal(probe.look(), 0);
+  assert.equal(probe.look(), true);
   gl.lost = true;
   gl.asked.length = 0;
-  assert.deepEqual([probe.before(), probe.before(), probe.look()], [0, 0, -1]);
+  assert.deepEqual([probe.before(), probe.before(), probe.look()], [0, 0, false]);
   gl.lost = false;
   assert.deepEqual([probe.before(), gl.asked], [0, []]);
-  assert.equal(probe.look(), 0);
+  assert.equal(probe.look(), true);
 });
 
 test('one look a second, halfway; a slow second shows its own look or none', () => {
   const s = createBattleSpeed();
   /** A second of 25 frames of 40 ms; `behind` comes in after frame `at` (0: never). */
-  const second = (t, ms, behind, at) => { for (let i = 1; i <= 25; i++) { s.frame(40, t, 130, 30, 9); if (ms >= 0 && s.wantsLook()) { assert.equal(i, 13); s.card(ms); } if (i === at) s.behind(behind); } };
+  const second = (t, ms, behind, at) => { for (let i = 1; i <= 25; i++) { s.frame(40, t, 130, 30, 9); if (ms >= 0 && s.wantsLook()) { assert.equal(i, 13); s.look(ms); } if (i === at) s.behind(behind); } };
   second(1, 12, 2, 16);
   second(2, -1);
   assert.equal(s.wantsLook(), false, 'a new second');
@@ -261,11 +274,11 @@ test('one look a second, halfway; a slow second shows its own look or none', () 
   assert.deepEqual([s.summary().card, s.summary().behind], [6.7, 4], 'the mean of all looks');
 });
 
-/** A session whose probe waits `ms` a look and sees the chip finish `behind` frames later; `play(frames, ms, result)` draws. */
+/** A session whose probe waits `card` ms a look (-1: Chrome) and sees the chip finish `behind` frames later; `play(frames, ms, result)` draws. */
 function probed({ card: wait = 5, behind = 2 } = {}) {
   const sent = [], looks = [];
   let clock = 0, open = 0, id = 'b';
-  const probe = { before: () => (open && ++open > behind ? ((open = 0), behind) : 0), look() { if (open) return -1; open = 1; looks.push(clock); return wait; } };
+  const probe = { before: () => (open && ++open > behind ? ((open = 0), behind) : 0), look() { if (open) return false; open = 1; looks.push(clock); return true; }, wait };
   const session = createSpeedSession({ setup: () => ({}), finish: () => ({}), send: (battle, r) => sent.push(r), later: () => {}, probe });
   return { session, sent, looks, id(v) { id = v; }, play(frames, ms = 20, result = null, running = true) { for (let i = 0; i < frames; i++) { clock += ms || 5000; session.begin(); session.tick(clock, id, result, ms, clock / 1000, 90, 4, 2, running); } } };
 }
@@ -316,5 +329,5 @@ test('main.js looks as a drawn frame starts, after the frames it skips and befor
   assert.ok(at('!frameCap.draw(time, lastFrameAt)') < at('speed?.begin();'));
   assert.ok(at('speed?.begin();') < at('const began = speed ?'), 'a wait for the graphics card is no script');
   assert.ok(at('const began = speed ?') < at('play.frame(time,'));
-  assert.match(main, /probe: createCardProbe\(stage\.renderer\.getContext\(\)\)/);
+  assert.match(main, /probe: createCardProbe\(stage\.renderer\.getContext\(\), \{ timed: WEBKIT \}\)/);
 });
