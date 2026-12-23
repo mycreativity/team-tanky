@@ -47,7 +47,7 @@ const OPTION = {
 export const droneRefusal = (reason) => ({ drones: 'No drone ready', range: 'Out of the drones\' reach', invalid: 'Not a target you see' })[reason] ?? 'That cannot be done';
 
 /** Why a Condor's launch was refused (issue #375, bomber.js orderLaunch's reasons), for the line on screen. */
-export const launchRefusal = (reason) => ({ drones: 'No Condor with a drone', near: `Too close: at least ${RULES.bomber.reachMin} m from the Condor`, range: 'Drive the Condor closer',
+export const launchRefusal = (reason) => ({ drones: 'No Condor with a drone', near: `Too close: at least ${RULES.bomber.reachMin} m`, range: 'Drive the Condor closer',
   seen: 'Only at a place you see', invalid: 'Not a target you see', long: 'That bend makes the route too long', offline: 'Not connected' })[reason] ?? 'That cannot be done';
 /** Why new drones were not loaded (issues #375 and #396, loading.js orderLoad's reasons). */
 export const loadRefusal = (reason) => ({ loaded: 'It has a drone already', flying: 'All drones are in the air', money: 'Not enough money', offline: 'Not connected' })[reason] ?? 'That cannot be done';
