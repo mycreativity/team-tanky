@@ -111,6 +111,8 @@ export function createFloorShadow(rect) {
       scene.add(mesh);
       return () => { casters.delete(proxy); scene.remove(mesh); g.dispose(); };
     },
+    /** What draw() draws, for programs.js: a shape without points, and the blur. */
+    jobs: () => [{ root: new THREE.Mesh(new THREE.BufferGeometry(), material), camera, target }, { root: quadScene, camera, target: blurred }],
     /** Frees the two targets on the GPU (around a battle); the next draw() makes them again. */
     release() { target.dispose(); blurred.dispose(); },
     clear() { for (const c of casters) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } casters.clear(); },

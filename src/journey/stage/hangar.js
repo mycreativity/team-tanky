@@ -36,6 +36,7 @@ import { createFloorShadow } from './shadow.js';
 import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
 import { createHallSound } from './hall_sound.js';
 import { createCards } from './cards.js';
+import { askPrograms, linked, finished } from './programs.js';
 import { h } from '../ui/dom.js';
 
 const HANGAR = 'assets/ui/journey/hangar.webp';
@@ -75,6 +76,19 @@ function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new
   }
   for (const l of model.legs) body.add(mesh(l.geometry, l.matrix));
   return { group, turret, material, model, dispose() { material.dispose(); } };
+}
+
+/** What every mesh of a unit has (its file's attributes, all floats), for a stand-in: the programs go by it, and what the graphics card makes at a first drawing. A test compares it with the models. */
+export const UNIT_BARE = { position: 3, normal: 3, color: 3, uv: 2, uv1: 2, _part: 1 };
+/** A unit without a shape: its programs are made with it, and it is drawn once, before there is a unit (#416). */
+function standInUnit(worn) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, size] of Object.entries(UNIT_BARE)) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+  g.setIndex([0, 1, 2]);
+  const mesh = new THREE.Mesh(g, unitMaterial({ kind: 'light', mask: null, digits: null, fade: { value: 1 }, ...worn }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 /** What the camera must know of a model: half its length and width round the place it stands on, and its height (m). */
@@ -126,7 +140,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const parkedFade = { value: 1 };
   let parkedAt = -1, parkedFrom = 1;
   const occ = { texture: tableShadow.texture, rect: tableShadow.rect, parked: parkedShadow.texture, parkedRect: parkedShadow.rect, parkedK: parkedFade };
-  const hall = createHall({ light, occ, load: hallFile, fine, onChange: () => { renderer.compile?.(scene, camera); wake(); } });
+  const hall = createHall({
+    light, occ, load: hallFile, fine, onChange: wake,
+    onPicture: (texture) => { if (!suspended) renderer.initTexture?.(texture); }, // not in one frame with all the others (#416)
+  });
   scene.add(hall.root);
   const flag = createFlag({ light });
   scene.add(flag.group);
@@ -266,7 +283,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     let moving = false;
     try {
       moving = update(held === null ? now : held.now, dt) && held === null;
-      render();
+      if (isOpen) render(); // before that the painted picture is over it
     } catch (err) { // a lost context or a bad frame: no loop of errors; the next wake() draws again
       console.warn('hangar: a frame failed', err);
       return;
@@ -663,16 +680,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const loadImage = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
   flag.setSticker(null);
 
-  // ---- the painted picture stays over the canvas until all of the hangar is there (#426): the hall, the stickers, the flag, the parked
-  // units, and a unit that stands (one that drives in comes after it). Then it goes in one soft change.
-  let isOpen = false, lookSet = null, parkedSet = null, standsNow = null;
-  const opened = Promise.race([(async () => {
-    await hall.ready; await atlas;
-    for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
-    await standsNow;
-  })().catch(() => {}), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; wake(); });
-  opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
-
   // ---- the cards (#322)
   const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended });
   const resumed = []; // who waits for the renderer while the battle has it
@@ -821,6 +828,45 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   setDoor(light, doorOpen);
   claim();
 
+  // ---- the painted picture stays over the canvas until all of the hangar is there (#426): the hall, the stickers, the flag, the parked
+  // units, and a unit that stands (one that drives in comes after it). Then it goes in one soft change.
+  // Until then nothing is drawn, so no frame waits for a shader (#416): all programs, a unit's too, are asked for now and are made while
+  // the files load. What is left for a first drawing (a pipeline for every program) is done in one that nobody sees.
+  let isOpen = false, lookSet = null, parkedSet = null, standsNow = null;
+  const anyUnit = standInUnit({ look, light, glow }); // kept: with it the units' programs stay, whatever unit goes
+  const plain = new THREE.WebGLRenderTarget(1, 1); // as the lights' shadow maps are
+  const asked = askPrograms(renderer, [
+    ...tableShadow.jobs(),
+    { root: new THREE.Mesh(anyUnit.geometry, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: anyUnit.material.side })), camera, target: plain, lights: scene }, // as WebGLShadowMap draws a unit
+    ...[scene, hall.standIns, anyUnit].map((root) => ({ root, camera, target, lights: scene })),
+    { root: copyScene, camera: copyCamera },
+  ]);
+  plain.dispose();
+  /** One drawing under the painted picture, with everything in it that may come: a unit's stand-in and its shadow, the shaft under the lift, the view through the door. */
+  function rehearse() {
+    const parts = Object.values(hall.parts), seen = parts.map((p) => p.visible);
+    const drop = tableShadow.add(anyUnit, anyUnit.geometry, TABLE_HALL, { x: TABLE.x, z: TABLE.z, r: 14 });
+    scene.add(anyUnit);
+    for (const p of parts) p.visible = true;
+    dirtyShadow = parkedDirty = true;
+    try { render(); } finally {
+      parts.forEach((p, i) => { p.visible = seen[i]; });
+      scene.remove(anyUnit);
+      drop();
+    }
+  }
+  const opened = Promise.race([(async () => {
+    await hall.ready; await atlas;
+    for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
+    await standsNow;
+    if (suspended) return;
+    await linked([...asked, ...askPrograms(renderer, [{ root: scene, camera, target }])]); // the second: none, unless a file has a mesh unlike its stand-in
+    if (suspended) return;
+    rehearse();
+    await finished(renderer);
+  })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; wake(); });
+  opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
+
   const stage = {
     show, skip, turnable, unitAt, preloadStickers, cards, on, opened,
     setParked: (list) => (parkedSet = setParked(list)),
@@ -910,7 +956,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       motionQuery?.removeEventListener?.('change', onMotion);
       stage.suspend();
       clearTable();
-      hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose();
+      hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose(); anyUnit.material.dispose();
       el.remove();
     },
   };
