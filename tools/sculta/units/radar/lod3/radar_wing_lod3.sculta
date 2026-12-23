@@ -6,5 +6,5 @@ W = 22
 def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 0) | rot(0, 0, 90)
 def out(s) = s | rot(0, 0, W) | move(MX + 0.36, HY, PZ)
 def outline(d) = [(0.05 + d, d - 0.75), (0.6 - d * 0.45, d - 0.75), (0.79 - d, d * 0.45 - 0.56), (0.79 - d, 0.56 - d * 0.45), (0.6 - d * 0.45, 0.75 - d), (0.05 + d, 0.75 - d)]
-p7_front = out(slab_x(outline(0), -0.112, -0.015)) | mat("p7_orange", color=(0.45, 0.24, 0.14))
-p7_skin = out(loft([(0.1, outline(0)), (0.142, outline(0.06))]) | rot(90, 0, 0) | rot(0, 0, 90) | rot(0, 0, 180) | rot(180, 0, 0)) | mat("p7_skin", color=(0.67, 0.38, 0.22))
+p7_front = out(slab_x(outline(0), -0.147, -0.01)) | mat("p7_orange", color=(0.45, 0.24, 0.14))
+p7_skin = out(loft([(0.135, outline(0)), (0.18, outline(0.06))]) | rot(90, 0, 0) | rot(0, 0, 90) | rot(0, 0, 180) | rot(180, 0, 0)) | mat("p7_skin", color=(0.67, 0.38, 0.22))

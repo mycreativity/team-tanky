@@ -481,7 +481,7 @@ const LASER = { wear: 0.6, accent: true,
   plates: { 'hull left': 0.2, 'hull right': 0.2 }, logos: { 'hull top': 0.4 } };
 // the Owl (#404; tools/blender/kit/radar.py): its own kit, here before its rules (#401); its nodes and poses in tests/radar_pose.test.js
 const RADAR = { wear: 0.6, accent: true,
-  plates: { 'hull left': 0.2, 'hull right': 0.2, 'hull top': 0.3 }, logos: { 'hull top': 0.4 } };
+  plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.4 } }; // the side numbers (0.2 m) lie on the 45 degree shoulders, which count as tops here
 for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER], ['radar', RADAR]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first

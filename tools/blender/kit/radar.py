@@ -388,7 +388,7 @@ def unseen(geo, lod):
             continue
         under = n.z < -0.45
         small = (b - a).cross(c - a).length / 2 < 0.03  # a sliver of a long side shows the camo as much as the rest of that side
-        if thin and (small or _plain(a, b, c)) or under and (low < 0.9 or _plain(a, b, c)):
+        if thin and (small or _plain(a, b, c)) or under and (low < (0.9 if lod == 1 else 0.6) or _plain(a, b, c)):
             skip.add(i)
     geo.mask_skip = skip
 

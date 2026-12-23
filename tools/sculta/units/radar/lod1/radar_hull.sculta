@@ -39,14 +39,16 @@ p5_lampbox = box(0.16, 0.3, 0.17, at=[(2.27, 0.45, 0.93), (2.27, -0.45, 0.93)]) 
 p5_lamps = box(0.03, 0.22, 0.1, at=[(2.35, 0.45, 0.93), (2.35, -0.45, 0.93)]) | mat("p5_lamp", color=(0.75, 0.73, 0.68))
 p5_tow = box(0.16, 0.05, 0.1, at=[(2.2, 0.2, 0.78), (2.2, -0.2, 0.78), (-2.2, 0.3, 0.78), (-2.2, -0.3, 0.78)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 
-# ---- the rear: the generator in its box, with louvres, an exhaust; a stowage box on the right shoulder, grab rails on the left ----
+# ---- the rear: the generator in its box, with louvres, an exhaust; a stowage box on the right shoulder, a grab rail and two jerrycans on the left ----
 p0_gen = slab_y([(-2.32, 0.98), (-1.52, 0.98), (-1.52, 1.4), (-1.62, 1.48), (-2.2, 1.48), (-2.32, 1.36)], -0.52, 0.52) | mat("p0_army", color=(0.27, 0.33, 0.23))
 p5_louvres = box(0.04, 0.78, 0.035, at=[(-2.33, 0, 1.06), (-2.33, 0, 1.14), (-2.33, 0, 1.22), (-2.33, 0, 1.3)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_fan = cyl(0.19, 0.05, segs=12, at=(-1.9, 0.27, 1.49)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_exhaust = [cyl(0.05, 0.5, segs=8, axis=x, at=(-1.98, -0.6, 1.3)), cyl(0.085, 0.3, segs=8, axis=x, at=(-1.92, -0.6, 1.3))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p0_stow = slab_y([(-1.2, 1.0), (-0.42, 1.0), (-0.42, 1.18), (-0.47, 1.22), (-1.15, 1.22), (-1.2, 1.18)], -1.1, -0.8) | mat("p0_army2", color=(0.22, 0.26, 0.29))
 p5_straps = box(0.05, 0.32, 0.25, at=[(-1.0, -0.95, 1.105), (-0.62, -0.95, 1.105)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
-p5_rails = [tube([(x, 0.93, 1.03), (x, 0.93, 1.17), (x + 0.5, 0.93, 1.17), (x + 0.5, 0.93, 1.03)], r=0.016, segs=6) for x in [0.5, -0.75]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rails = [tube([(x, 0.93, 1.03), (x, 0.93, 1.17), (x + 0.5, 0.93, 1.17), (x + 0.5, 0.93, 1.03)], r=0.016, segs=6) for x in [0.5]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_cans = [slab_y([(x - 0.1, 1.0), (x + 0.1, 1.0), (x + 0.1, 1.25), (x + 0.04, 1.32), (x - 0.1, 1.32)], 0.84, 1.1) for x in [-0.3, -0.55]] | mat("p0_army2", color=(0.22, 0.26, 0.29))
+p5_canstrap = box(0.5, 0.03, 0.05, at=(-0.425, 1.105, 1.15)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_rearlamps = box(0.05, 0.13, 0.08, at=[(-2.29, 0.66, 0.93), (-2.29, -0.66, 0.93)]) | mat("p5_rearlamp", color=(0.5, 0.15, 0.12))
 p6_accents = [box(0.66, 0.26, 0.05, at=(-1.72, s * 1.06, 1.06)) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
 p5_posts = box(0.09, 0.08, 0.2, at=[(MX + sx * 0.62, sy * 0.43, 1.28) for (sx, sy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
