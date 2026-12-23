@@ -159,7 +159,7 @@ export const STICKERS_AT = {
   airdefence: [['hull', [3.82, 1.62, 1.40], [0, 0, 1], 0.84], ['hull', [5.41, 2.11, -0.48], slope(20), 0.87]],
   atgm: [['hull', [-0.90, 0.82, 1.35], [0, 0, 1], 0.6], ['hull', [-2.54, 0.85, 0], [-1, 0, 0], 0.54]],
   uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
-  radar: [['hull', [2.02, 1.158, 0.56], slope(67.5), 0.5]], // the Owl (#404): the nose
+  radar: [['hull', [1.2, 1.238, 0], [0, 1, 0], 0.5]], // the Owl (#404): the deck's front cover
   laser: [['hull', [-0.30, 0.73, 1.105], [0, 0, 1], 0.3], ['hull', [1.35, 0.789, -0.10], slope(69.3), 0.55]],
 };
 const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)
@@ -1559,8 +1559,13 @@ export function createTankView(stage, level, models, opts = {}) {
     if (look) return look;
     const material = createTankMaterial(shared, side, kit.mask ?? null, digits, { kind: kitName, emblems, sootMap });
     if (outline) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
-    const levels = kit.levels.map((parts, level) => partGeometries(parts).map((g, i) =>
-      makePool(g, material, `tanks ${kitName} ${side} ${level === 0 ? 'near' : level === kit.levels.length - 1 ? 'far' : 'mid'} ${i}`, outline)));
+    const levels = kit.levels.map((parts, level) => {
+      const made = new Map(); // parts that are one geometry (the Owl's wings, #404) share a pool: one draw call
+      return partGeometries(parts).map((g, i) => {
+        if (!made.has(g)) made.set(g, makePool(g, material, `tanks ${kitName} ${side} ${level === 0 ? 'near' : level === kit.levels.length - 1 ? 'far' : 'mid'} ${i}`, outline));
+        return made.get(g);
+      });
+    });
     look = { material, levels };
     lookOf.set(key, look);
     return look;
@@ -2111,7 +2116,7 @@ export function createTankView(stage, level, models, opts = {}) {
     /** The geometries of `kind`'s model, near level, with its vertex colours (the wreckage's pieces, wreckage_view.js): {hull, top, turretAt}; null for an unknown kind. */
     wreckParts(kind) {
       const k = kits.get(kind), p = k?.levels[0];
-      if (p?.owl) return { hull: p.hull, top: p.owl.pieces.at(-1).geometry, turretAt: new THREE.Vector3(0, 2, 0) }; // the Owl (#404) throws its panel, from between folded and up
+      if (p?.owl) return { hull: p.hull, top: p.owl.pieces.find((q) => q.name === 'panel').geometry, turretAt: new THREE.Vector3(0, 2, 0) }; // the Owl (#404) throws its middle panel, from between folded and up
       return p ? { hull: p.hull, top: p.top, turretAt: p.turretAt } : null;
     },
     dispose() {

@@ -5,23 +5,25 @@
 
 A module of its own beside tanks.py (the pattern of uav.py). Sculta makes the shapes, per level in tools/sculta/units/radar/lod<N>/ (lod2 and
 lod3: <part>_lod<N>), drawn with the mast up and the panel upright: radar_hull, radar_mast (the four tubes; the tone's digit is the node's),
-radar_turn and radar_panel. This script adds _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the number and logo
+radar_turn, radar_panel and radar_wing (the left wing). This script adds _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the number and logo
 plates, the camouflage and paint mask with their UVs, the node tree and the export. Files as every unit's (model_files.py):
 assets/models/units/radar/radar_lod1.glb (near), _lod2.glb (medium) and _lod3.glb (far) with one 512 px mask, and assets/ui/units/radar.png.
 The hub model (lod0) is a follow-up of its own.
 
-The panel and the recess of the deck are _PART 7 (marked metal): their own fixed colour, the same for both sides, that takes the mask's
-markings and wear but no camouflage.
+The antenna is the owner's choice of 23 December 2026: a middle panel with two folding wings (tools/sculta/units/radar/choices/ keeps the three they saw).
+It is _PART 7 (marked metal): its own fixed colour, the same for both sides, that takes the mask's markings and wear but no camouflage.
 
 Nodes (NODES: name -> parent, pivot). How they move: src/render/radar_pose.js, whose numbers are the twins of those here.
     hull                      the vehicle
       mast_1 .. mast_4        a telescope, each tube in the one before: 0 up, STEP down each when folded
         turn                  the turntable, about Z: the panel's direction
-          panel               about Y at the pin: tilted back 15 degrees at work, 90 folded (face up in the tray, its long side along the hull)
+          panel               about Y at the pin: tilted back 15 degrees at work, 90 folded (face up on the four posts, its long side along the hull)
+            wing_l, wing_r    about Z at their hinges: 22 degrees back at work, turned FOLD over onto the middle panel when folded
 
-Every mesh is a draw call and one more for its shadow, however many Owls there are, so the medium and the far model carry their tubes in pairs and the
-far one its turntable on the last tube (CARRIED). All nodes stay; those without a mesh are empty. Up and folded they look the same: folded, a carried
-tube reaches 0.5 m lower, under the belly, where the hull hides it.
+Every mesh is a draw call and one more for its shadow, however many Owls there are. So the right wing is the left wing's mesh turned half round (one
+pool, src/render/tank_view.js lookFor), the medium model carries its tubes in pairs and the turntable on the last tube, and the far one the whole mast on
+the last tube (CARRIED). All nodes stay; those without a mesh are empty. Up and folded they look the same: folded, a carried tube reaches lower, under the
+belly, where the hull hides it.
 """
 
 import math
@@ -42,22 +44,28 @@ paint, metal, glow = tanks.paint, tanks.metal, tanks.glow
 ID, KIND = "radar", "tank_radar"
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "units", ID)
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
-LIMITS = {"radar": (4500, 1800)}  # triangles: lod1, lod2 (#404); lod3: model_files.py LOD3
+LIMITS = {"radar": (5000, 1800)}  # triangles: lod1, lod2 (#404); lod3: model_files.py LOD3
 
 # ---- the nodes and the pose (twins of src/render/radar_pose.js; tests/radar_pose.test.js keeps them equal) ----
 MAST_X = 0.03
 STEP = 0.5415  # how far each tube slides into the one before
 TOP = 1.02  # the tubes' tops, folded
-PIN_Z = 3.286  # the panel's pin, up
+PIN_Z = 3.42  # the panel's pin, up
 TILT_UP, TILT_FOLDED = 15.0, 90.0  # degrees back
+HINGE_X, HINGE_Y = 0.36, 0.84  # the wings' hinges from the pin
+FOLD = 202.0  # degrees a wing turns from its place at work onto the middle panel
 TILT_BY = 0.6  # the panel is flat after this share of the way down
 PIN = (MAST_X, 0.0, PIN_Z)
 NODES = {"hull": (None, (0.0, 0.0, 0.0))}
 for _k in range(1, 5):
     NODES["mast_%d" % _k] = ("mast_%d" % (_k - 1) if _k > 1 else "hull", (MAST_X, 0.0, TOP + _k * STEP))
 NODES["turn"], NODES["panel"] = ("mast_4", PIN), ("turn", PIN)
+NODES["wing_l"] = ("panel", (MAST_X + HINGE_X, HINGE_Y, PIN_Z))
+NODES["wing_r"] = ("panel", (MAST_X + HINGE_X, -HINGE_Y, PIN_Z))
+TWIN = {"wing_r": "wing_l"}  # the same mesh, turned half round about the forward axis
 
-CARRIED = {1: {}, 2: {"mast_1": "mast_2", "mast_3": "mast_4"}, 3: {"mast_1": "mast_2", "mast_3": "mast_4", "turn": "mast_4"}}  # lod: {node: whose mesh its shape is in}
+CARRIED = {1: {}, 2: {"mast_1": "mast_2", "mast_3": "mast_4", "turn": "mast_4"},
+           3: {"mast_1": "mast_4", "mast_2": "mast_4", "mast_3": "mast_4", "turn": "mast_4"}}  # lod: {node: whose mesh its shape is in}
 
 WHEELS = [(x, 0.48, 0.48) for x in (1.42, 0.0, -1.42)]  # x, height, radius
 ORANGE = hexc("#ab6238")  # the owner's choice, 23 December 2026: the same for both sides
@@ -72,23 +80,36 @@ def wheel_shader(c):
     return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
 
 
-def orange(k):
-    """The panel's paint: `k` of ORANGE, dustier towards its lower edge."""
+def tyre_shader(c):
+    """The near model's tyre: twelve lugs, dusty and worn, with dark gaps between them (the game's shader takes no mask on wheels), a plain side."""
+    x, z, _ = min(WHEELS, key=lambda w: abs(w[0] - c.p.x))
+    r, dust = math.hypot(c.p.x - x, c.p.z - z), 0.4 * (1.0 - kit.smooth(0.1, 0.8, c.p.z))
+    if abs(c.fn.y) > 0.75:
+        tone = hexc("#2c2a27")
+    else:
+        tone = kit.lerp3(hexc("#151412"), hexc("#6a6355"), kit.smooth(0.44, 0.48, r))
+        dust *= kit.smooth(0.44, 0.48, r)
+    return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.55, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+
+
+def orange(k, dusty=0.3):
+    """The antenna's paint: `k` of ORANGE, dustier towards its lower edge (not on a wing: the right one is the left one upside down)."""
     def sh(c):
         f = k * kit.lerp(0.72, 1.03, kit.smooth(0.08, 0.6, c.ao))
         low = 1.0 - kit.smooth(-0.76, 0.1, c.p.z - PIN_Z)
-        return mul3(kit.lerp3(ORANGE, tanks.TRACK_MUD, 0.3 * low), f)
+        return mul3(kit.lerp3(ORANGE, tanks.TRACK_MUD, dusty * low), f)
     return sh
 
 
 TONES = {
-    "army": paint(grime=0.3), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.25), "wheel": wheel_shader,
+    "army": paint(grime=0.3), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.25), "wheel": wheel_shader, "tyre": tyre_shader,
     "steel": metal(tanks.METAL), "steel2": metal(hexc("#565a5b")), "dark": metal(hexc("#1f2122"), 0.7), "frame": metal(hexc("#262a2a"), 0.75),
     "well": metal(hexc("#161818"), 0.8), "rubber": metal(hexc("#141414"), 0.8), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP),
     "rearlamp": glow(tanks.REAR_LAMP), "tray": metal(hexc("#5b5f58"), 0.7), "pocket": metal(hexc("#474b48"), 0.62), "box": metal(hexc("#6b6f60"), 0.7),
     "tube1": metal(hexc("#4a4e50"), 0.7), "tube2": metal(hexc("#5a5e60"), 0.7), "tube3": metal(hexc("#4a4e50"), 0.7), "tube4": metal(hexc("#5a5e60"), 0.7),
     "rim1": metal(hexc("#7d807d"), 0.8), "rim2": metal(hexc("#7d807d"), 0.8), "rim3": metal(hexc("#7d807d"), 0.8),
-    "orange": orange(1.0), "face": orange(1.05), "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
+    "orange": orange(0.9), "face": orange(1.08), "edge": orange(0.72), "rib": orange(0.62),
+    "wing_orange": orange(0.9, 0.0), "wing_face": orange(1.08, 0.0), "wing_edge": orange(0.72, 0.0), "wing_skin": orange(1.12, 0.0), "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
 }
 
 
@@ -102,18 +123,18 @@ def suffix(lod):
 
 
 def place(out, part, lod):
-    """Add Sculta part `part` (hull, mast, turn, panel) at level `lod` to its node's geo in `out`; a mast's tone ends in its tube's number."""
+    """Add Sculta part `part` (hull, mast, turn, panel, wing) at level `lod` to its node's geo in `out`; a mast's tone ends in its tube's number."""
     for mat, pos, tris in tanks.sculta_part("%s_%s%s" % (ID, part, suffix(lod)), os.path.join(PARTS, "lod%d" % lod)):
         p, _, tone = mat.partition("_")
-        node = "mast_" + tone[-1] if part == "mast" else part
+        node = "mast_" + tone[-1] if part == "mast" else "wing_l" if part == "wing" else part
         geo = out[CARRIED[lod].get(node, node)]
         ids = [geo.vert(q, int(p[1:])) for q in pos]
         for a, b, c in tris:
             n = (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]])
-            if tone == "face" and n.x < -0.5 * n.length or tone == "tray" and n.z < -0.5 * n.length:
+            if tone == "face" and n.x < -0.5 * n.length or tone == "skin" and n.x > 0.5 * n.length:
                 continue  # the underside of a plate that lies on something: the shadow pass draws back faces, and 2 or 3 cm under the plate's top it striped it
             if n.length > 1e-7:
-                geo.tri(ids[a], ids[b], ids[c], TONES[tone], "smooth")
+                geo.tri(ids[a], ids[b], ids[c], TONES["wing_" + tone if part == "wing" else tone], "smooth")
 
 
 def cull(geo, node, reach=0.4):
@@ -183,70 +204,63 @@ def _stencil(u, v, u0, v0, h, words):
     return False
 
 
-def _tread(x, y, texel):
-    """Tread plate: raised diamonds, or with a coarse texel a lighter field."""
-    if texel > 0.034:
-        return 136 if (math.floor(x / 0.3) + math.floor(y / 0.3)) % 2 else 122
-    a, c = (x + y) / 0.11, (x - y) / 0.11
-    return EDGE_G if abs(a - round(a)) < 0.2 and abs(c - math.floor(c) - 0.5) < 0.32 else 120
+def _slats(v, pitch):
+    """True in the gaps of a grille whose slats are `pitch` apart along v."""
+    return (v / pitch) % 1.0 < 0.45
 
 
 def _marks(p, n, part, texel):
     x, y, z = p.x, p.y, p.z
     w = max(0.02, 1.05 * texel)
-    b = max(0.02, 0.8 * texel)
-    side, top = abs(n.y) > 0.6, n.z > 0.7
-    if part == 7 and z > 2.0:
-        return _panel_marks(x - MAST_X, y, z - PIN_Z, n, w, b)
+    b = max(0.02, 0.8 * texel) if texel < 0.04 else 0.0  # a bolt of one coarse texel only chews the edges
     if part == 7:
-        u = x - MAST_X
-        if top and z > 1.2:  # the tray's floor: tread plate, a worn white line round the pocket, a drain in each corner
-            if abs(max(abs(u) - 0.92, abs(y) - 0.55)) < w * 0.7:
-                return PALE_G
-            if math.hypot(abs(u) - 1.38, abs(y) - 0.71) < 0.05:
-                return DEEP_G
-            return _tread(u, y, texel)
-        if top and z < 1.05:  # the pocket's floor: ribs across, bolts round the well
-            r = math.hypot(u, y)
-            if r < 0.42:
-                return BOLT_G if r > 0.36 and abs(((math.degrees(math.atan2(y, u)) + 15) % 30) - 15) < 4 else NONE_G
-            return EDGE_G if abs(abs(u) - 0.52) < w * 0.6 or abs(abs(y) - 0.2) < w * 0.5 else NONE_G
-        if not top and 1.0 < z < 1.24:  # its walls: a cable run
-            return SEAM_G if abs(z - 1.16) < w * 0.6 else NONE_G
-        return NONE_G
+        if y > 0.81:
+            c, s = math.cos(math.radians(FOLD - 180)), math.sin(math.radians(FOLD - 180))
+            dx, dy = x - MAST_X - HINGE_X, y - HINGE_Y
+            return _wing_marks(dy * c - dx * s, z - PIN_Z, n.x * c + n.y * s, w, b)
+        return _panel_marks(x - MAST_X, y, z - PIN_Z, n, w, b)
     if part != 0:
         return NONE_G
-    if top and x > 1.6 and z > 0.95 and abs(y) < 0.98:  # the nose: a service hatch on its left half, a seam and bolts over its whole width
-        if _rect(x, y, 1.76, 2.2, 0.3, 0.84, w):
+    ay, top = abs(y), n.z > 0.7
+    if z > 1.225 and top and ay < 0.48 and 0.7 < x < 1.52:  # the front cover: a seam inside its edge, bolts; the side's sign lies on it
+        if _rect(x, y, 0.79, 1.46, -0.42, 0.42, w):
             return SEAM_G
-        if _row(y, x, 0.36, 0.78, 4, 1.81, b) or _row(y, x, 0.36, 0.78, 4, 2.15, b):
-            return BOLT_G
-        if abs(x - 2.32) < w / 2:
+        return BOLT_G if _row(y, x, -0.36, 0.36, 5, 0.84, b) else NONE_G
+    if z > 1.225 and top and ay < 0.48 and -1.33 < x < -0.68:  # the rear cover: the cooler's grille
+        if _rect(x, y, -1.26, -0.76, -0.4, 0.4, w):
             return SEAM_G
-        if _row(y, x, -0.9, 0.9, 13, 2.37, b):
-            return BOLT_G
-        return NONE_G
-    if n.z > 0.5 and x < -1.5 and z > 0.95 and abs(y) < 0.98:  # the rear slope: the cooler's grille on its right half
-        if -0.86 < y < -0.12 and -2.1 < x < -1.68:
-            if _rect(x, y, -2.1, -1.68, -0.86, -0.12, w):
+        return DEEP_G if -1.22 < x < -0.8 and ay < 0.36 and _slats(y + 0.36, 0.09) else NONE_G
+    if x < -1.5 and ay < 0.53 and z > 1.0:  # the generator's box: a lid with bolts on top, a door with vents in each side
+        if n.z > 0.5:
+            if abs(x + 1.66) < w / 2 or abs(x + 2.16) < w / 2:
                 return SEAM_G
-            return DEEP_G if ((y + 0.86) / 0.082) % 1.0 < 0.5 else NONE_G
-        if abs(x + 2.15) < w / 2:
-            return SEAM_G
+            return BOLT_G if _row(y, x, -0.46, 0.46, 6, -1.6, b) else NONE_G
+        if abs(n.y) > 0.6:
+            if _rect(x, z, -2.2, -1.62, 1.1, 1.4, w):
+                return SEAM_G
+            return DEEP_G if -2.12 < x < -1.7 and 1.18 < z < 1.36 and _slats(z - 1.18, 0.06) else NONE_G
         return NONE_G
-    if side and z < 1.0 and abs(y) < 0.8:  # the tub between the wheels: plates and bolts
-        if any(abs(x - k) < w / 2 for k in (-0.71, 0.71)):
-            return SEAM_G
-        if _row(x, z, -1.9, 1.9, 20, 0.95, b):
-            return BOLT_G
-        return NONE_G
-    if n.z > 0.5 and abs(y) > 0.96:  # the mudguards: seams between their lengths, bolts at the seams
+    if n.z > 0.5 and ay > 0.93 and z > 0.98 and not (n.z < 0.85 and ay < 1.0) and not (-1.21 < x < -0.41 and y < -0.79):  # the mudguards: seams between their lengths, bolts at the seams
         k = min((-1.42, -0.71, 0.0, 0.71, 1.42), key=lambda q: abs(x - q))
         if abs(x - k) < w / 2:
             return SEAM_G
-        if abs(abs(x - k) - 0.06) < b and abs(abs(y) - 1.13) < b:
+        return BOLT_G if abs(abs(x - k) - 0.07) < b and abs(ay - 1.13) < b else NONE_G
+    if n.z > 0.3 and z < 1.21 and ay > 0.5 and x < 1.46:  # the sloping shoulders: plates and a bolted lower edge, a filler cap on the left
+        if any(abs(x - k) < w / 2 for k in (-1.4, -0.3, 0.42, 1.12)):
+            return SEAM_G
+        if _row(x, z, -1.9, 1.38, 24, 1.03, b):
             return BOLT_G
-        return NONE_G
+        if y > 0 and abs(math.hypot(x + 1.05, (z - 1.1) * 1.41) - 0.085) < w * 0.6:
+            return SEAM_G
+        return DIRT_G if kit.vnoise(Vector((x * 7.0, 0.5, z * 1.4)), 1.0, 43) > 0.8 else NONE_G
+    if n.z > 0.3 and x > 1.4 and z < 1.21:  # the nose: a hatch each side of the sensor, a bolted seam along the front
+        if _rect(x, ay, 1.72, 2.12, 0.3, 0.52, w) or abs(x - 2.24) < w / 2:
+            return SEAM_G
+        return BOLT_G if _row(y, x, -0.52, 0.52, 9, 2.29, b) else NONE_G
+    if abs(n.y) > 0.6 and z < 1.0 and ay < 0.8:  # the tub between the wheels: plates and bolts
+        if any(abs(x - k) < w / 2 for k in (-0.71, 0.71)):
+            return SEAM_G
+        return BOLT_G if _row(x, z, -1.9, 1.9, 20, 0.86, b) else NONE_G
     if n.x > 0.6 and z < 1.0 and x > 2.2:  # the front plate
         return PALE_G if _stencil(y, z, -0.17, 0.92, 0.06, (3, 2)) else NONE_G
     return NONE_G
@@ -257,38 +271,46 @@ def _dirt(y, z):
     return kit.vnoise(Vector((y * 7.0, 0.5, z * 0.9)), 1.0, 41) > 0.74 + 0.12 * z
 
 
+def _module(du, dv, w):
+    """One module of the face, `du` and `dv` from its middle in shares of its half sizes: a sunk field in each of its four quarters."""
+    if min(abs(du), abs(dv)) < w:
+        return SEAM_G
+    return FIELD_G if 0.2 < abs(du) < 0.8 and 0.24 < abs(dv) < 0.76 else NONE_G
+
+
 def _panel_marks(u, y, z, n, w, b):
-    """The antenna, upright: `u` forward, `y` left and `z` up from its pin. The face is a field of modules in a bolted frame."""
+    """The middle panel, upright: `u` forward, `y` left and `z` up from its pin: 2 by 3 modules in a bolted frame."""
     ay, az = abs(y), abs(z)
-    if w > 0.04:
-        b = 0.0  # a bolt would be a whole texel of 6 cm: they chew the edges
     if n.x > 0.6:
-        if ay < 1.28 and az < 0.61:
-            coarse = w > 0.04  # lod2 and lod3: one texel, fainter, comes to the same tone
-            w *= 1.0 if coarse else 1.8  # near two texels: one is lost in the mipmaps at 50 m, and then a field with only its long seams looks like planks
-            du, dv = abs(y / 0.64 - round(y / 0.64)) * 0.64, abs(z)  # 4 by 2 modules
-            if min(1.28 - ay, 0.61 - az) < w or du < w / 2 or dv < w / 2:
-                return SEAM_G if coarse else DEEP_G
-            inset = min(du, 0.64 / 2 - abs(du - 0.32), 0.61 - az, az)
-            return FIELD_G if inset > 0.1 else NONE_G  # each with a sunk field in its middle
-        if _row(y, az, -1.3, 1.3, 14, 0.675, b) or _row(z, ay, -0.55, 0.55, 6, 1.35, b):
-            return BOLT_G
-        return NONE_G
-    if n.x < -0.6:  # the back: stiffening ribs, bolts, a stencil
-        if any(abs(ay - k) < w / 2 for k in (0.18, 0.9)) or az < w / 2 and ay > 0.9:
-            return SEAM_G
-        if _row(y, az, -1.3, 1.3, 12, 0.66, b):
-            return BOLT_G
-        if _stencil(-y, z, 0.96, 0.3, 0.09, (2, 3)):
+        if ay < 0.7 and az < 0.65:
+            row = min((-0.44, 0.0, 0.44), key=lambda k: abs(z - k))
+            if ay < 0.025 or ay > 0.665 or abs(z - row) > 0.2:
+                return SEAM_G if u < 0.33 else NONE_G
+            return _module((ay - 0.345) / 0.32, (z - row) / 0.2, 0.5 * w / 0.26)
+        return BOLT_G if _row(y, az, -0.74, 0.74, 8, 0.71, b) or _row(z, ay, -0.55, 0.55, 6, 0.76, b) else NONE_G
+    if n.x < -0.6:  # the back between the ribs: a stencil, dirt
+        if u > 0.24 and _stencil(-y, z, -0.62, 0.52, 0.08, (2, 3)):
             return PALE_G
         return DIRT_G if _dirt(y + 5.0, z) else NONE_G
-    if abs(n.y) > 0.6 or abs(n.z) > 0.6:  # its narrow sides: a seam along the middle, slats at the ends
-        v = z if abs(n.y) > 0.6 else y
-        if abs(n.y) > 0.6 and az < 0.36:
-            return DEEP_G if 0.24 < u < 0.56 and (v / 0.09) % 1.0 < 0.45 else NONE_G
-        if abs(u - 0.4) < w / 2:
+    v = z if abs(n.y) > 0.6 else y  # its narrow sides
+    if abs(u - 0.29) < w / 2:
+        return SEAM_G
+    return NONE_G
+
+
+def _wing_marks(y, z, nx, w, b):
+    """A wing in its own plane: `y` outwards from its hinge, `z` up, `nx` its normal's share forward. The same above and below its middle: the right wing
+    is the left one turned half round."""
+    az = abs(z)
+    edge = min(y - 0.05, 0.75 - az, 0.79 - y, (1.35 - y - az) / math.sqrt(2.0))  # how far inside its outline
+    if nx > 0.6:
+        if 0.145 < y < 0.69 and 0.03 < az < 0.64:
+            return _module((y - 0.4175) / 0.2725, (az - 0.335) / 0.305, 0.5 * w / 0.28)
+        return NONE_G
+    if nx < -0.6:  # the cover: one line inside its edge, bolts outside it; nothing else, so that the folded antenna is calm
+        if abs(edge - 0.13) < w / 2:
             return SEAM_G
-        return BOLT_G if abs(abs(u - 0.4) - 0.12) < b and abs(v / 0.24 - round(v / 0.24)) * 0.24 < b else NONE_G
+        return BOLT_G if edge > 0.05 and _row(az, y, 0.08, 0.68, 5, 0.12, b * 0.9) else NONE_G
     return NONE_G
 
 
@@ -307,14 +329,11 @@ def _outside(n, c):
 
 
 def plates(geos, lod):
-    """The two-digit number on both sides of the frame and on the rear slope, the side's logo on the nose."""
+    """The two-digit number on both shoulders and on the generator's lid, the side's logo on the front cover (free of the folded antenna)."""
     for s in (1, -1):
-        tanks.number_plate(geos["hull"], (0.62, s * 0.953, 1.235), (0, s, 0), 0.22, 0, TONES["army"])
-    front, rear = Vector((0.34, 0.0, 0.82)).normalized(), Vector((-0.34, 0.0, 0.68)).normalized()
-    at = Vector((2.02, -0.56, 1.0 + (2.4 - 2.02) * 0.34 / 0.82)) + front * 0.003
-    tanks.logo_plate(geos["hull"], tuple(at), tuple(front), 0.42, 0, TONES["army"], right=(0, -1, 0))
-    at = Vector((-1.9, 0.44, 1.0 + (2.2 - 1.9) * 0.34 / 0.68)) + rear * 0.003
-    tanks.number_plate(geos["hull"], tuple(at), tuple(rear), 0.36, 0, TONES["army"], right=(0, -1, 0))
+        tanks.number_plate(geos["hull"], (0.06, s * 0.875, 1.125), (0, s, 0.98), 0.2, 0, TONES["army"])
+    tanks.logo_plate(geos["hull"], (1.2, 0.0, 1.2375), (0, 0, 1), 0.44, 0, TONES["army"], right=(0, -1, 0))
+    tanks.number_plate(geos["hull"], (-1.9, -0.2, 1.48 if lod < 3 else 1.44), (0, 0, 1), 0.3, 0, TONES["army"], right=(0, -1, 0))
 
 
 def levels():
@@ -333,7 +352,7 @@ def shapes(geos):
 def build(lod):
     """{node: geo} at level `lod`: in the vehicle's frame, the mast up."""
     out = {n: Geo() for n in NODES}
-    for part in ("hull", "mast", "turn", "panel"):
+    for part in ("hull", "mast", "turn", "panel", "wing"):
         place(out, part, lod)
     for node, g in out.items():
         if not g.f:
@@ -347,7 +366,7 @@ def build(lod):
     for k in range(1, 5):
         if out["mast_%d" % k].f:
             kit.finalize([out["mast_%d" % k]], None, 0.4)
-    kit.finalize([out[n] for n in ("turn", "panel") if out[n].f], None, 0.4)
+    kit.finalize([out[n] for n in ("turn", "panel", "wing_l") if out[n].f], None, 0.4)
     for g in shapes(out).values():
         tanks.unjitter(g, every=True)
     return out
@@ -421,8 +440,14 @@ def sink_of(unfold):
     return f, TILT_UP + (TILT_FOLDED - TILT_UP) * min(1.0, f / TILT_BY)
 
 
+def wing_of(unfold):
+    """The wings: 0 folded over the middle panel, 1 at work (radar_pose.js wingPose)."""
+    t = min(1.0, max(0.0, (unfold - 0.625) / 0.375))
+    return t * t * (3.0 - 2.0 * t)
+
+
 def pose(objs, unfold=1.0, yaw=0.0):
-    """Pose the objects (check images, renders; in the game radar_pose.js): `yaw` degrees of the panel against the hull; below 0.625 it is lengthwise."""
+    """Pose the objects (check images, renders; in the game radar_pose.js): `yaw` degrees of the panel against the hull; below 0.625 it is lengthwise and the wings are folded."""
     f, tilt = sink_of(unfold)
     for k in range(1, 5):
         node = "mast_%d" % k
@@ -430,14 +455,20 @@ def pose(objs, unfold=1.0, yaw=0.0):
         objs[node].location.z = at[2] - up[2] - STEP * f
     objs["turn"].rotation_euler = (0.0, 0.0, math.radians(yaw if unfold >= 0.625 else 90.0))
     objs["panel"].rotation_euler = (0.0, -math.radians(tilt), 0.0)
+    fold = math.radians(FOLD) * (1.0 - wing_of(unfold))
+    objs["wing_l"].rotation_euler, objs["wing_r"].rotation_euler = (0.0, 0.0, -fold), (math.pi, 0.0, fold)
     bpy.context.view_layer.update()
 
 
 def objects(lod, colours=None, prefix=""):
-    """{node: Blender object} of a level with the node tree, every node at 0: the mast up, the panel upright (what is exported)."""
+    """{node: Blender object} of a level with the node tree, every node at 0: the mast up, the panel upright, the wings open (what is exported)."""
     out = {}
     for node, g in built(lod).items():
-        if g.f:
+        if node in TWIN:
+            out[node] = bpy.data.objects.new(prefix + node, out[TWIN[node]].data)
+            out[node].rotation_euler.x = math.pi
+            bpy.context.scene.collection.objects.link(out[node])
+        elif g.f:
             out[node] = tanks.make_object_painted(prefix + node, g, Vector(NODES[node][1]), colours)
         else:
             out[node] = bpy.data.objects.new(prefix + node, None)

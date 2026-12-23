@@ -433,13 +433,16 @@ MAST_STEP, MAST_AT = 0.5415, {}  # the Owl's (#404): twins of tools/blender/kit/
 
 
 def set_pose(turret_deg, gun_deg):
-    if "mast_1" in objs:  # the Owl: below 0.625 of --unfold the panel lies lengthwise and the mast is on its way; above it the panel turns with the shot's turret yaw
+    if "mast_1" in objs:  # the Owl: below 0.625 of --unfold the panel lies lengthwise and the mast is on its way; above it the panel turns with the shot's turret yaw and the wings open
         f = 1 - min(1.0, max(0.0, ARGS.unfold / 0.625))
         f = f * f * (3 - 2 * f)
         for k in range(1, 5):
             o = objs["mast_%d" % k]
             o.location.z = MAST_AT.setdefault(k, o.location.z) - MAST_STEP * f
         for name, euler in (("turn", (0, 0, math.radians(turret_deg if ARGS.unfold >= 0.625 else 90))), ("panel", (0, -math.radians(15 + 75 * min(1.0, f / 0.6)), 0))):
+            objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = euler
+        fold = math.radians(202) * (1 - _ease(ARGS.unfold, 0.625, 1.0))  # radar.py FOLD, wing_of
+        for name, euler in (("wing_l", (0, 0, -fold)), ("wing_r", (math.pi, 0, fold))):  # the right wing is the left one's mesh, turned half round
             objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = euler
         return
     if "arm" in objs:  # the Viper: the arm up by --unfold, the launcher box tilting on its tip, turning only once the arm is up

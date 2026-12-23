@@ -1,4 +1,4 @@
-# The Owl (id radar, #404), medium model: the turntable on the mast, drawn up; it lies 3 mm above the last tube. Frame as radar_hull; the pin is at (MX, 0, PZ).
+# The Owl (id radar, #404), medium model: the turntable on the mast. It stands still on the last tube (kit/radar.py CARRIED): from here on no one sees it turn. Frame as radar_hull; the pin is at (MX, 0, PZ).
 MX = 0.03
-PZ = 3.286
-p5_turn = [cyl(0.16, 0.047, segs=10, at=(MX, 0, PZ - 0.0735)), box(0.08, 0.05, 0.11, at=[(MX, 0.12, PZ), (MX, -0.12, PZ)])] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+PZ = 3.42
+p5_turn = cyl(0.2, 0.15, segs=10, at=(MX, 0, PZ - 0.155)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

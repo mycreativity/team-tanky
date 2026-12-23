@@ -4,12 +4,13 @@
 //   hull                      the vehicle
 //     mast_1 .. mast_4        a telescope: each tube slides STEP down into the one before it
 //       turn                  about y: the panel's direction
-//         panel               about z at its pin: tilted back TILT_UP at work, TILT_FOLDED when it lies face up in the tray
+//         panel               about z at its pin: tilted back TILT_UP at work, TILT_FOLDED when it lies face up on its posts
+//           wing_l, wing_r    about y at their hinges: open at work, turned FOLD over onto the middle panel when folded
 // Axes as in the GLB: x forward, y up, z to the right. Angles here are headings as in the sim, against the hull: 0 the front, growing to the right.
 //
 // The mast's height and tilt are one function of `unfold`, down and up alike, so a fold that turns round half-way never jumps:
 //   unfold 0 .. TURNED   the mast goes up; the panel stays lengthwise (its long side along the hull), or it would hit the hull's sides
-//   TURNED .. 1          the mast is up; the panel turns between lengthwise and the beam. With RULES.radar's foldTime 2 s that is 0.75 s down
+//   TURNED .. 1          the mast is up; the wings open or close and the panel turns between lengthwise and the beam. With RULES.radar's foldTime 2 s that is 0.75 s down
 //                        (from the beam's direction at the order, the shortest way, at most 90 degrees), with openTime 4 s 1.5 s up
 //   1                    at work: the panel points where the beam does (src/sim/radar.js beamAngle), so the small map and the model agree
 // Going up it speeds up to the beam's pace and arrives with it. radarPose keeps in `out` where a turn began; the rest follows from unfold and time.
@@ -17,10 +18,12 @@
 import { beamAngle } from '../sim/radar.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
-export const STEP = 0.5415; // m; these seven are the twins of radar.py
+export const STEP = 0.5415; // m; these ten are the twins of radar.py
 export const TOP = 1.02;
-export const PIN_Z = 3.286;
+export const PIN_Z = 3.42;
 export const MAST_X = 0.03;
+export const HINGE_X = 0.36, HINGE_Y = 0.84; // the wings' hinges from the pin, forward and to the side
+export const FOLD = 202 * RAD; // how far a wing turns from its place at work onto the middle panel
 export const TILT_UP = 15 * RAD;
 export const TILT_FOLDED = 90 * RAD;
 export const TILT_BY = 0.6; // the panel is flat after this share of the way down
@@ -34,16 +37,17 @@ const closeTo = (a, near, period) => a + Math.round((near - a) / period) * perio
 /** The lengthwise direction (a quarter turn to either side) nearest to `a`. */
 const lengthwise = (a) => closeTo(Math.PI / 2, a, Math.PI);
 
-/** The mast for `unfold` 0..1 into `out`: `sink` 0 up, 1 folded (each tube is STEP times it down), `tilt` the panel's (rad). */
+/** The mast for `unfold` 0..1 into `out`: `sink` 0 up, 1 folded (each tube is STEP times it down), `tilt` the panel's (rad), `wing` 0 folded, 1 open. */
 export function mastPose(unfold, out = {}) {
   const down = smooth(1 - clamp01(clamp01(unfold) / TURNED));
   out.sink = down;
   out.tilt = TILT_UP + (TILT_FOLDED - TILT_UP) * Math.min(1, down / TILT_BY);
+  out.wing = smooth(clamp01((clamp01(unfold) - TURNED) / (1 - TURNED)));
   return out;
 }
 
 /** An empty pose, to fill with radarPose; one per Owl, since it remembers the turn it is in. */
-export const emptyPose = () => ({ sink: 1, tilt: TILT_FOLDED, yaw: Math.PI / 2, unfold: NaN, up: true, from: 0, to: 0, at: 0 });
+export const emptyPose = () => ({ sink: 1, tilt: TILT_FOLDED, wing: 0, yaw: Math.PI / 2, unfold: NaN, up: true, from: 0, to: 0, at: 0 });
 
 /**
  * The pose of an Owl at match time `time`, standing at `heading` (rad): fills and returns `out`, the pose of the frame before (emptyPose for a
