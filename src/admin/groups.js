@@ -458,7 +458,7 @@ const RAIDER = {
   minRange: `Metres round the ${U.raider} inside which it cannot fire, by itself or on an order; a burst stops when its target comes that near. Higher: easier to rush; 0: it may fire at its own feet.`,
   damage: `Health one rocket takes off the target, times the rocket row of the damage table. One burst is salvo times this. Higher: a ${U.heavy} falls in fewer bursts.`,
   reload: `Seconds after the last rocket of a burst until the ${U.raider} fires again; a burst that is cut off costs them too. Higher: it must stay away longer; lower: standing still pays.`,
-  salvo: 'Rockets in one burst. Higher: more damage at once, and more shells for the phone to draw (64 at most).',
+  salvo: 'Rockets in one burst. Higher: more damage at once, and more shells for the phone to draw (96 at most).',
   salvoGap: 'Seconds between two rockets of a burst (rounded up to whole steps of 1/30 s). Higher: a longer burst, in which the enemy can get away.',
   shellSpeed: 'How fast the rockets fly, in m/s. Higher: they land sooner, and fewer are in the air together.',
   splash: 'Radius in metres round where a rocket lands within which enemies take damage. Higher: it hurts groups more.',
