@@ -51,7 +51,13 @@
   --j-name-shade: rgba(16, 17, 18, 0.66);      /* the aerial picture behind the name */
   --j-flag: #1d3557;                           /* the cloth of the flag in the still hangar */
   --j-glint: linear-gradient(90deg, rgba(245, 196, 0, 0), rgba(245, 196, 0, 0.85) 50%, rgba(245, 196, 0, 0)); /* J06's bar while it searches */
-  --j-versus-shade: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(16, 17, 18, 0.2), rgba(16, 17, 18, 0.62)), linear-gradient(rgba(16, 17, 18, 0.28), rgba(16, 17, 18, 0.5)); /* the field behind J07 */
+  --j-army-you: #1d3557;                       /* J07 (#456): your half without a camo picture ... */
+  --j-army-them: #5b5f63;                      /* ... and theirs */
+  --j-army-shade: linear-gradient(rgba(10, 12, 14, 0.5), rgba(10, 12, 14, 0) 14%, rgba(10, 12, 14, 0) 48%, rgba(10, 12, 14, 0.86) 80%, rgba(10, 12, 14, 0.94)); /* over both halves: dark under the words above and below */
+  --j-army-dim: rgba(10, 12, 14, 0.26);        /* over each camo, not over the front between them */
+  --j-army-band: rgba(16, 18, 20, 0.88);       /* the band with the names and the score */
+  --j-army-patch: drop-shadow(0 0 1px rgba(0, 0, 0, 1)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.6));
+  --j-army-vs: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.7);
   --j-end-win: linear-gradient(90deg, rgba(20, 14, 6, 0.5) 0%, rgba(20, 14, 6, 0.34) 48%, rgba(20, 14, 6, 0) 66%), radial-gradient(ellipse 75% 95% at 74% 52%, rgba(245, 166, 40, 0) 45%, rgba(214, 120, 20, 0.3) 100%); /* behind J09: warm at the edges */
   --j-end-loss: linear-gradient(90deg, rgba(8, 12, 18, 0.62) 0%, rgba(8, 12, 18, 0.46) 48%, rgba(8, 12, 18, 0.04) 66%), radial-gradient(ellipse 70% 90% at 74% 52%, rgba(26, 48, 82, 0.2) 40%, rgba(10, 18, 32, 0.5) 100%); /* ... cold and darker */
   --j-end-draw: linear-gradient(90deg, rgba(16, 17, 18, 0.5) 0%, rgba(16, 17, 18, 0.34) 48%, rgba(16, 17, 18, 0) 66%), radial-gradient(ellipse 75% 95% at 74% 52%, rgba(60, 62, 66, 0.14) 45%, rgba(16, 17, 18, 0.4) 100%);

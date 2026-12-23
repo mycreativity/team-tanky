@@ -16,7 +16,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 /** A sessionStorage stand-in. */
 const memory = (items = {}) => ({ items, getItem: (k) => items[k] ?? null, setItem: (k, v) => { items[k] = String(v); }, removeItem: (k) => { delete items[k]; } });
 
-function setup({ built = false, answers = {}, battle = null, startFails = false, session = null, wall = () => 1e12, fadeMs = 0 } = {}) {
+function setup({ built = false, answers = {}, battle = null, startFails = false, session = null, wall = () => 1e12, fadeMs = 0, meet = null } = {}) {
   const log = [], timers = new Map();
   let t = 0, id = 0;
   const link = createFakeLink(answers);
@@ -37,6 +37,7 @@ function setup({ built = false, answers = {}, battle = null, startFails = false,
     search: () => { log.push('J06'); route = 'search'; return new Promise((r) => { dialogs.search = r; }); },
     closeSearch: () => { if (dialogs.search) { log.push('J06 closed'); const r = dialogs.search; dialogs.search = null; route = 'hangar'; r(null); } },
     horn: () => log.push('horn'),
+    ...(meet && { meet: (b) => { log.push(`pictures ${b.foe.name}`); meet(b); } }),
     versus: (b) => { log.push(`J07 ${b.foe.name}`); route = 'versus'; if (dialogs.search) { const r = dialogs.search; dialogs.search = null; r(null); } },
     home: () => { log.push('home'); route = 'hangar'; },
     running: (b) => { log.push(`J03f ${b.id}`); route = 'running'; return new Promise((r) => { dialogs.running = r; }); },
@@ -584,4 +585,15 @@ test('#454: a battlefield without J09 is never where it ends (#361): no result, 
   assert.equal(gone.trip.phase, 'over', 'put back: it stays');
   gone.card(false); gone.pass(STAY_MS); gone.pass(STAY_MS);
   assert.deepEqual([gone.trip.phase, gone.log], ['hangar', ['park', 'home']], 'gone for good');
+});
+
+test('J07\'s pictures (#456) are asked for at the found, before the horn ends; nothing waits for them, also when that fails', async () => {
+  for (const meet of [() => new Promise(() => {}), () => { throw new Error('no'); }]) {
+    const w = setup({ meet });
+    w.trip.search();
+    w.link.say('found', found());
+    assert.ok(w.log.includes('pictures Kestrel_77') && w.log.includes('horn') && !w.log.includes('J07 Kestrel_77'), w.log.join());
+    w.pass(HORN_MS);
+    assert.deepEqual(w.log.filter((l) => l !== 'J06 closed').slice(-2), ['J07 Kestrel_77', 'start']);
+  }
 });

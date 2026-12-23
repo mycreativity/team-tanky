@@ -29,7 +29,7 @@
 // computer at once, J07 says so (battle.vs) and the 3, 2, 1 follows.
 //
 // host: {built, start() -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
-// ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
+// ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), meet?(battle) (its pictures, asked for before J07), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
 //        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away),
 //        resultUp?() -> boolean (J09 is on the screen)}
 
@@ -132,6 +132,7 @@ export function createTrip({
     phase = 'found';
     loaded = playing = shown = false;
     if (store.get().battle?.id !== b.id) store.set({ search: null, battle: { ...b, phase: 'found' } }); // after a stop that came too late the store was emptied
+    try { ui.meet?.(b); } catch (err) { console.warn('the pictures of J07:', err); } // #456: nothing waits for them
     const show = () => {
       if (token !== mine) return;
       shown = true; // first: J07 takes J06's place, which then answers null

@@ -216,7 +216,7 @@ def camos():
 
 def scenes():
     save(load('hangar-4', os.path.join(ROOT, 'art', 'hub', 'img')).convert('RGB'), 'hangar', 80)
-    for name in ('match-wide',): # J07 (#279); J09 stands over the battlefield itself (#454)
+    for name in ('match-wide',): # behind the name (J02); J09 stands over the battlefield itself (#454)
         save(load(name).convert('RGB'), name, 72)
 
 
