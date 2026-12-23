@@ -98,11 +98,14 @@ test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money t
   }
 });
 
-test('the Kestrel (issue #263): two drones for a Beetle, three for a Kestrel or a Scorpion; two Hares or a Mantis beside a Kestrel make raids costly (#294: the Kestrel truck stands in for the Mule as the gunless target)', () => {
-  const at = (name) => droneMeasure(arena, DRONE_CASES.find((c) => c.name.startsWith(name)), 12);
+test('the Kestrel (issue #263): two drones for a Beetle, three for a Kestrel or a Scorpion; two Hares or a Mantis beside a Kestrel stop one rack, and bought racks cost more than it is worth (#294, #396: the Kestrel truck stands in for the Mule as the gunless target)', () => {
+  const at = (name, money) => droneMeasure(arena, DRONE_CASES.find((c) => c.name.startsWith(name)), 12, money);
   const beetle = at('Kestrel v Beetle'), truck = at('Kestrel v Kestrel, 110 m'), scorpion = at('Kestrel v Scorpion');
   for (const [name, r] of [['a Beetle', beetle], ['a Kestrel', truck], ['a Scorpion', scorpion]]) assert.ok(r.destroyed === 100 && r.strikes <= 4 && r.time < 10, `${name}: one rack of four drones destroys it (${r.destroyed} %, ${r.time.toFixed(0)} s)`); // the trial sends all four at once (#338); how many are needed: tests/uav.test.js
-  const hares = at('Kestrel v Kestrel with 2 Hares'), mantis = at('Kestrel v Kestrel under a Mantis');
-  assert.ok(hares.destroyed <= 25 && hares.down >= 5, `2 Hares: the Kestrel falls in ${hares.destroyed} %, ${hares.down} drones shot down`);
-  assert.ok(mantis.destroyed <= 80 && mantis.down >= 5, `a Mantis: the Kestrel falls in ${mantis.destroyed} %, ${mantis.down} drones shot down`);
+  // Drones are bought since #396, so a raid goes on as long as the money does: what the escort does shows in one rack, and in what the raid costs.
+  for (const [name, most] of [['Kestrel v Kestrel with 2 Hares', 25], ['Kestrel v Kestrel under a Mantis', 25]]) {
+    const one = at(name, 0), on = at(name);
+    assert.ok(one.destroyed <= most, `${name}, one rack: it falls in ${one.destroyed} %`);
+    assert.ok(on.strikes * RULES.uav.droneCost > RULES.cost.uav && on.down >= 5, `${name}, buying on: ${on.strikes.toFixed(1)} strikes, ${on.down.toFixed(1)} shot down`);
+  }
 });

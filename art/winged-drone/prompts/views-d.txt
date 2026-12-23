@@ -1,0 +1,18 @@
+A 16:9 concept sheet for a game artist: one single design of a military launch truck and its winged drone, shown in four states, for a stylised real-time tank strategy game, laid out as 2 columns and 2 rows of equal cells. It is exactly the same truck and the same drone in every cell.
+
+Image 1 is the truck, with its steel launch rail lying flat on the deck: every cell shows exactly this truck, with its low, wide, wedge-shaped cab, its long flat deck and its eight wheels, four on each side. Take from it also the camouflage paint, the rendering style, the warm light and the plain pale warm-grey background.
+Image 2 is the drone: every drone has exactly this shape and this green and brown camouflage paint, a broad flat delta wing with a thick rounded body, one small upright fin on each wing tip, and one pusher propeller at the back.
+
+The launch rail is as long as the deck and hinged at the rear end of the deck. To launch, its front end tilts up over the low cab to about 30 degrees on two hydraulic rams. The truck carries no gun and no other weapon. Plain blank unmarked panels, dusty tyres, bare worn steel on the rail. The drone has no cockpit and no windows.
+
+Every cell uses the same camera as image 1: a three-quarter view from the front left, looking down at about 35 degrees, centred, whole and at the same scale, with a soft shadow on the ground.
+
+The cells, in reading order:
+1. Driving: the rail flat on the deck, the drone lying level on it, nose toward the cab, its wide wings sticking out past both sides of the truck.
+2. Ready to launch: the same eight-wheeled truck, the rail tilted up over the low cab, the drone sitting on the rail with its nose pointing up and forward.
+3. The launch: the same eight-wheeled truck, the rail tilted up and empty, the drone just above and ahead of the cab with a short puff of pale smoke behind it.
+4. Empty, on its way back: the same eight-wheeled truck, no drone, the bare rail lying flat on the deck.
+
+Both wing tips fit inside the cell. The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no people, no watermark, no interface, no border.

@@ -24,6 +24,8 @@ import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
+import { createTank } from '../src/sim/drive.js';
+import { createOnlineView } from '../src/net/online_view.js';
 import { AFTERMATH } from '../src/sim/aftermath.js';
 import { hqMatch } from './helpers/hq.js';
 import { giveWorkshop } from './helpers/workshop.js';
@@ -250,6 +252,36 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     let mine = false;
     for (let i = cb.first * STAMP_FLOATS; i < cb.stamps.length; i += STAMP_FLOATS) if (Math.hypot(cb.stamps[i] - bTank[3], cb.stamps[i + 1] - bTank[4]) < 45) mine = true;
     assert.ok(mine, 'b got the stamps of its own driving tank');
+    a.close(); b.close();
+  });
+});
+
+test('a Condor online (#375): the launch over the socket; the page sees the rail, the drone with its place and the empty truck, the enemy player none of it', async () => {
+  await withServer({}, async (server) => {
+    const { a, b, fa, fb } = await twoPlayers(server);
+    const match = server.lobby.match, own = match.tanks.find((t) => t.side === 0);
+    const truck = createTank({ id: match.nextId++, side: 0, kind: 'bomber', x: own.x, z: own.z, heading: 0 });
+    // A place 60 m off that an own scout stands beside, far from the enemy.
+    const enemy = match.tanks.filter((t) => t.side === 1), far = (p) => Math.min(...enemy.map((t) => Math.hypot(t.x - p.x, t.z - p.z)));
+    const at = Array.from({ length: 24 }, (_, i) => ({ x: own.x + Math.cos(i * Math.PI / 12) * 60, z: own.z + Math.sin(i * Math.PI / 12) * 60 }))
+      .filter((p) => speedAt(match.nav, p.x, p.z) > 0).sort((p, q) => far(q) - far(p))[0];
+    match.tanks.push(truck, createTank({ id: match.nextId++, side: 0, kind: 'light', x: at.x, z: at.z, heading: 0 }));
+    const page = (c, full) => {
+      const v = createOnlineView(); v.applyFull(full, performance.now() / 1000);
+      return () => { for (; c.read < c.msgs.length; c.read++) if (c.msgs[c.read].type === 'snap') v.applySnap(c.msgs[c.read], performance.now() / 1000); return v.frame(performance.now() / 1000); };
+    };
+    const mine = page(a, fa), foe = page(b, fb);
+    const unit = (f) => f.units.find((u) => u.id === truck.id);
+    let foeSaw = false;
+    const both = (cond) => () => { const g = foe(); foeSaw ||= !!unit(g) || g.drones.some((d) => d.kind === 'bomber'); return cond(mine()); };
+    await until(both((f) => unit(f)?.unfold > 0.3 && unit(f).unfold < 1 && unit(f).aboard === 1), 'the rail coming up, the drone on it', 8000);
+    a.send({ type: 'launch', x: at.x, z: at.z });
+    await until(both((f) => !!unit(f)?.launch), 'the waiting launch', 8000);
+    let d = null;
+    await until(both((f) => (d = f.drones.find((k) => k.kind === 'bomber') ?? null) && d.y > 3), 'the drone in the air', 8000);
+    assert.ok(Math.hypot(d.aim.x - at.x, d.aim.z - at.z) < 0.1, 'its place, for the own side');
+    await until(both((f) => unit(f).aboard === 0 && !unit(f).launch), 'the truck empty', 8000);
+    assert.equal(foeSaw, false, 'the other player gets neither the truck nor its drone');
     a.close(); b.close();
   });
 });

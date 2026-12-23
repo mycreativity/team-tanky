@@ -66,7 +66,7 @@ if (profileArg) {
 // Port 0: Chrome picks a free debugging port and writes it to DevToolsActivePort in its
 // profile, so parallel runs never meet each other's page.
 const chrome = spawn(CHROME, [
-  '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars',
+  '--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars',
   '--enable-unsafe-swiftshader', '--no-first-run', `--window-size=${width},${height}`, 'about:blank',
 ], { stdio: 'ignore' });
 const chromeExited = new Promise((r) => chrome.once('exit', r));

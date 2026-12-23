@@ -504,6 +504,8 @@ export const BLASTS = {
     ['core', 1, 0.8, 0, 0, 0], ['fire', 3, 0.8, 2, 2.5, 0.3], ['glare', 1, 0.8, 0, 0, -0.8],
     ['dust', 12, 1.4, 8, 0.6, -0.6], ['haze', 8, 1.3, 2, 2, 0.4], ['dirt', 16, 1.1, 5, 8, 0.2], ['metal', 6, 1, 5, 7, 0], ['smoke', 3, 0.9, 1.5, 1.2, 0.5],
   ],
+  // What a Condor's explosion throws out of its fire (#375; bomber_fx.js has the rest): earth and clods high and wide, hot bits.
+  bomb: [['earth', 14, 1.9, 9, 19, 0.3], ['dirt', 22, 1.3, 16, 17, 0.3], ['metal', 8, 1.1, 18, 14, 0.4], ['spark', 26, 1.4, 22, 17, 0.4]],
 };
 export const BREACH_SCALE = 2; // a Rhino's hit on a building: twice the size of a Bison's there (its 'tank' blast at scale 1)
 const FIXED_COUNT = new Set(['flash', 'core', 'glare']); // one or two each: kept on every preset (the fire puffs are thinned too)
