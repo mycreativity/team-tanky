@@ -482,7 +482,7 @@ const LASER = { wear: 0.6, accent: true,
 // the Condor (#375; tools/blender/kit/bomber.py): its own kit; nodes and poses in tests/bomber_pose.test.js
 const BOMBER = { wear: 0.6, accent: true,
   plates: { 'hull left': 0.32, 'hull right': 0.32 }, logos: { 'hull top': 0.52 } };
-// the Owl (#404; tools/blender/kit/radar.py): its own kit, here before its rules (#401); its nodes and poses in tests/radar_pose.test.js
+// the Owl (#404; tools/blender/kit/radar.py): its own kit; its nodes and poses in tests/radar_pose.test.js
 const RADAR = { wear: 0.6, accent: true,
   plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.4 } }; // the side numbers (0.2 m) lie on the 45 degree shoulders, which count as tops here
 for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER], ['bomber', BOMBER], ['radar', RADAR]]) {
