@@ -8,9 +8,9 @@
 //               seconds and pulses once per hit; one spot, so a barrage is one marker
 //   'lost'      one of your tanks destroyed (a 'destroyed' event of your side): where it died,
 //               for LOSS_LINGER seconds
-//   'selected'  each selected tank of yours (a quiet marker, so you can find what you order), and each truck an armed [Condor] could
-//               launch from (issue #446, ui/condor.js pointsAt): `selected(id)` says which
-// A tank gives one source only: under fire beats selected. Enemy tanks give none: this is not
+//   'truck'     each truck an armed [Condor] could launch from (issue #446, ui/condor.js pointsAt): `trucks(id)` says which; it looks as 'selected'
+//   'selected'  each selected tank of yours (a quiet marker, so you can find what you order): `selected(id)` says which
+// A tank gives one source only, the most urgent: under fire, then a truck, then selected. Enemy tanks give none: this is not
 // a radar for hunting the enemy (there is fog of war: the markers never point at enemies, seen or not).
 //
 // Geometry: the caller hands the camera's view-projection matrix (column-major, Three.js's
@@ -32,7 +32,7 @@
 
 import { STRUCTURE_ID } from '../sim/structures.js';
 
-export const KINDS = ['hit', 'hq', 'lost', 'selected']; // priority: the first is the most urgent
+export const KINDS = ['hit', 'hq', 'lost', 'truck', 'selected']; // priority: the first is the most urgent
 export const HIT_LINGER = 4; // seconds a marker stays after the last hit on a tank
 export const LOSS_LINGER = 5; // seconds a lost tank's marker stays
 export const MERGE_PX = 44; // markers closer than this (centre to centre) are one
@@ -181,11 +181,11 @@ export function glideAt(g, now, out) {
  *   point (the markers' projection), 0 by default
  * @returns {{markers: Array, reset(): void, inject(kind, x, z, seconds?): void,
  *   update(input): number}}
- *   update({now, side, units, events, selected, matrix, width, height, ring,
+ *   update({now, side, units, events, trucks, selected, matrix, width, height, ring,
  *   keepouts, keepCount}) returns how many of `markers` show this frame:
  *   now seconds; side 0 | 1 (anything else: none show); units the live tanks {id, side, x, z, hp};
  *   events this frame's match events;
- *   selected(id) -> boolean; matrix the view-projection matrix; width, height the screen in CSS
+ *   trucks(id), selected(id) -> boolean; matrix the view-projection matrix; width, height the screen in CSS
  *   px; ring the markers' line {left, top, right, bottom}; keepouts rects to stay off.
  *   A marker: {kind, x, y (screen), count, pulse, wx, wz (world: where a tap glides to), key}.
  */
@@ -237,13 +237,24 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
     return null;
   }
 
+  /** A source for each of your live units that `is` says, but not one under fire or one that `not` has had: one source per tank. */
+  function quiet(kind, units, side, now, is, not) {
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.side !== side || !(u.hp > 0) || !is(u.id) || (not && not(u.id))) continue;
+      let hit = false;
+      for (let j = 0; j < tanks.length; j++) if (tanks[j].id === u.id && now - tanks[j].t <= HIT_LINGER) { hit = true; break; }
+      if (!hit) source(kind, u.x, u.z, false, u.id);
+    }
+  }
+
   return {
     markers,
     reset,
     /** Test hook (?debug): a source of `kind` at (x, z) from `now` for `seconds` ('hit' pulses once). */
     inject(kind, x, z, now, seconds = LOSS_LINGER) { addSpot(kind, x, z, now + seconds, kind === 'hit'); },
 
-    update({ now, side, units = [], events = [], selected = null, matrix, width, height, ring, keepouts = [], keepCount = keepouts.length }) {
+    update({ now, side, units = [], events = [], trucks = null, selected = null, matrix, width, height, ring, keepouts = [], keepCount = keepouts.length }) {
       if (side !== lastSide) { reset(); lastSide = side; }
       if ((side !== 0 && side !== 1) || !matrix || !ring) return 0;
       // This frame's events: hits on your live tanks, losses of yours.
@@ -276,15 +287,8 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
       for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'hit' && now <= s.until) source('hit', s.x, s.z, s.pulse, s.key); }
       for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'hq' && now <= s.until) source('hq', s.x, s.z, s.pulse, s.key); }
       for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'lost' && now <= s.until) source('lost', s.x, s.z, false, s.key); }
-      if (selected) {
-        for (let i = 0; i < units.length; i++) {
-          const u = units[i];
-          if (u.side !== side || !(u.hp > 0) || !selected(u.id)) continue;
-          let hit = false;
-          for (let j = 0; j < tanks.length; j++) if (tanks[j].id === u.id && now - tanks[j].t <= HIT_LINGER) { hit = true; break; }
-          if (!hit) source('selected', u.x, u.z, false, u.id); // one source per tank: under fire wins
-        }
-      }
+      if (trucks) quiet('truck', units, side, now, trucks, null);
+      if (selected) quiet('selected', units, side, now, selected, trucks);
       for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'selected' && now <= s.until) source('selected', s.x, s.z, false, s.key); }
       for (let i = 0; i < tanks.length; i++) tanks[i].pulse = false; // once per hit
       for (let i = 0; i < spots.length; i++) spots[i].pulse = false;

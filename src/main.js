@@ -534,7 +534,8 @@ async function main() {
     return pointInView(alertVP.elements, x, sampleHeight(level, x, z), z);
   }
   const markIn = {
-    now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id) || play.condor.pointsAt(id), // and the trucks of an armed [Condor] (J08ai)
+    now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id),
+    trucks: (id) => play.condor.pointsAt(id), // those of an armed [Condor] (J08ai), in the sandbox and online
     matrix: viewProj.elements, width: 0, height: 0, ring: null, keepouts: null, keepCount: 0,
   };
   function markFrame() {

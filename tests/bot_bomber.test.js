@@ -149,6 +149,22 @@ test('a loaded truck stands where it reaches the turret it knows: at least the n
   }
 });
 
+test('an enemy beside its line, nearer than its usual place allows: it goes back until that one is past the nearest reach, both sides', () => {
+  for (const side of [0, 1]) for (const aside of [-40, 40]) {
+    const { m, geo: g0, add } = field(), s = createBomberBrain(), own = baseOf(level, side), foeB = baseOf(level, 1 - side), l = Math.hypot(foeB.x - own.x, foeB.z - own.z), ux = (foeB.x - own.x) / l, uz = (foeB.z - own.z) / l;
+    const geo = { ...g0, own, enemy: foeB, ux, uz, nx: -uz, nz: ux, site: { x: own.x + ux * 40, z: own.z + uz * 40, r: 12 } }, at = (k, v = 0) => ({ x: own.x + ux * k - uz * v, z: own.z + uz * k + ux * v });
+    const front = add(side, 'light', at(110).x, at(110).z), usual = at(110 - backOf()), t = at(97, aside), c = add(side, 'bomber', usual.x, usual.z);
+    assert.ok(Math.hypot(usual.x - t.x, usual.z - t.z) < NEAR, 'from its usual place it is too near');
+    m.structures.push({ id: 200901, side: 1 - side, kind: 'gunTurret', x: t.x, z: t.z, hp: 350, built: 1, ruin: false, seen: [true, true] });
+    const step = () => { const orders = []; bomberStep(s, m, { side, geo, mine: m.tanks.filter((k) => k.side === side), fighting: [front], known: [], used: new Set(), usable, orders, max: 9, spare: 0, difficulty: 'normal' }); return orders; };
+    const [o] = step(), what = `side ${side}, ${aside} m aside: ${JSON.stringify(o)}`;
+    assert.equal(o?.type, 'move', what);
+    assert.ok(Math.hypot(o.x - t.x, o.z - t.z) >= NEAR, what);
+    Object.assign(c, { x: o.x, z: o.z });
+    assert.equal(step()[0]?.type, 'launch', what);
+  }
+});
+
 test('without a target it stands so far behind its line that an enemy who fights that line is in reach', () => {
   const { m, geo, add } = field(), s = createBomberBrain(), at = (k) => ({ x: geo.own.x + geo.ux * k, z: geo.own.z + geo.uz * k });
   const front = add(0, 'light', at(120).x, at(120).z), c = add(0, 'bomber', at(110).x, at(110).z);

@@ -145,6 +145,7 @@ test('the limits are the same for both sides, each with its own reason: the reac
     for (const [d, reason] of [[NEAR - 0.1, 'near'], [NEAR + 0.1, null], [FAR - 0.1, null], [FAR + 0.1, 'range']]) {
       const r = checkLaunch(m.tanks, side, { x: from.x + dir * d, z: Z });
       assert.equal(r.reason ?? null, reason, `side ${side}, ${d} m`);
+      assert.equal(checkLaunch(m.tanks, side, { x: from.x + dir * d, z: Z }, false).reason, reason ?? 'seen', `side ${side}, ${d} m, a place it does not see: the distance is said first`);
     }
     for (const d of [NEAR + 1, (NEAR + FAR) / 2, FAR - 1]) {
       const to = { x: from.x + dir * d, z: Z }, truck = { ...from, heading: m.tanks[0].heading }, bend = (off) => ({ x: from.x + dir * d / 2, z: Z + off });
@@ -155,6 +156,27 @@ test('the limits are the same for both sides, each with its own reason: the reac
       assert.ok(pulled.ok && Math.abs(pulled.bend.z - Z) < off + 1 && pulled.length <= B.routeMax + 0.01, 'a little over: pulled in');
       assert.equal(checkLaunch(m.tanks, side, { ...to, bend: bend(off * 1.5 + 10) }).reason, 'long');
     }
+  }
+});
+
+test('a truck pushed out of reach before its rail is up does not launch: its side is told, the drone stays aboard and it can launch again; a little push is no matter', () => {
+  for (const [from, push, drops] of [[NEAR + 1, -3, true], [FAR - 1, 3, true], [NEAR + 0.5, -1, false], [FAR - 0.5, 1, false]]) {
+    const { m, c, add } = setup({ down: true }), ev = [], what = `ordered at ${from} m, pushed to ${from + push} m`;
+    eye(add, from);
+    run(m, 0.2);
+    assert.equal(orderLaunch(m, 0, { x: X + from, z: Z }).ok, true, what);
+    run(m, 1, ev);
+    assert.ok(c.launch && !m.drones?.length, 'it waits for its rail');
+    c.x -= push;
+    run(m, B.openTime + 0.5, ev);
+    const told = ev.filter((e) => e.type === 'launchDropped');
+    assert.deepEqual([told.length, c.launch, c.aboard, m.drones.length], drops ? [1, null, 1, 0] : [0, null, 0, 1], what);
+    if (!drops) continue;
+    assert.deepEqual([told[0].id, told[0].side, eventVisibleTo(m, 0, told[0]), eventVisibleTo(m, 1, told[0])], [c.id, 0, true, false], 'its own side is told, the enemy not');
+    c.x += push;
+    assert.equal(orderLaunch(m, 0, { x: X + from, z: Z }).ok, true, 'and again');
+    run(m, 0.5);
+    assert.deepEqual([c.aboard, m.drones.length], [0, 1], 'now it goes');
   }
 });
 
