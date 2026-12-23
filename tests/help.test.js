@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HELP_KEYS, helpText } from '../src/ui/help.js';
+import { HOW_TO_PLAY } from '../src/ui/how_to_play.js';
 import { BUY_KINDS } from '../src/ui/buy_panel.js';
 import { OPTION_DEFS } from '../src/ui/options_bar.js';
 import { STRUCTURES } from '../src/sim/structures.js';
@@ -128,4 +129,15 @@ test('#294: the HQ tooltip has no price and no build time (it stands from the st
   assert.match(t, new RegExp(`Hp ${RULES.structure.hq.hp}`));
   assert.doesNotMatch(t, /Cost|builds in|undefined/);
   for (const k of HELP_KEYS) assert.doesNotMatch(helpText(k), /Mule|wreck|cable|[Rr]epair bay|undefined/, k);
+});
+
+test('#385: the help says that the extensions are part of the HQ: no health of their own, and none falls alone', () => {
+  assert.match(helpText('structure:hq'), /extensions are part of it: one health/);
+  for (const k of ['structure:extWheeled', 'structure:extTracked']) {
+    assert.match(helpText(k), /a hit on it is a hit on the HQ/, k);
+    assert.match(helpText(k), /Cost \d+K, builds in \d+ s\.$/, k);
+    assert.doesNotMatch(helpText(k), /\bhp\b|One that falls/, k);
+  }
+  const base = HOW_TO_PLAY.find((c) => c.title === 'The base');
+  assert.match(base.text, /extensions are part of it/);
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The Owl's small map and its markers (#390): J08r to J08u on the journey page.
+# The Owl's small map, the enemy Owl's mark and a Viper's targets (#390): J08r to J08u on the journey page.
 #
 #   python3 art/brand-v2/owl_390.py
 #
@@ -34,10 +34,11 @@ OWL, VIPER, MANTIS = (134, 163), (98, 160), (68, 152)
 OWN = [(109, 146), (130, 143), (88, 146), (112, 163), VIPER, MANTIS, (150, 150)]   # as SCENE spawns them
 EXTRA = [(122, 184), (40, 192)]            # J08u: a Kestrel, and a Condor out of view
 SEEN = [(118, 118)]                        # an enemy the side sees
-CONTACTS = [(62, 88), (84, 78), (134, 66), (152, 78), (168, 92), (200, 128)]
-FAR = CONTACTS[2]                          # the one tapped in J08t: 101 m from the Viper
-ENEMY_OWL = (42, 66)                       # 134 m from the Owl: outside its circle
-HQ, ENEMY_HQ, BUILDINGS = (105, 201), (105, 51), [(93, 202), (78, 214)]
+CONTACTS = [(62, 88), (84, 78), (122, 76), (152, 92), (150, 66), (200, 128), (196, 176)]
+REACH = (15, 90)                           # metres a set-up Viper with an Owl fires at a contact
+TAPPED = CONTACTS[2]
+ENEMY_OWL = (46, 72)                       # 127 m from the Owl: outside its circle
+HQ, ENEMY_HQ, BUILDINGS = (105, 201), (105, 51), [(78, 214)]   # the halls are one base with the HQ (#385)
 TURN = 3                                   # seconds of one turn of the beam
 CAMERA = {'battle': (108, 135.809, 232.850), 'far': (108, 135.809, 228.850), 'base': (105, 83.886, 252.436)}   # as the page gave them
 TILT, FOV, GROUND_Y = math.radians(50), math.radians(30), 3
@@ -165,9 +166,10 @@ def find(name):
     assert len(ids) == 1, (name, ids)
     return ids[0]
 
-NAMES = ['J08r · Battle · Owl: the small map and the contacts', 'J08s · Battle · Owl: the mast is down',
-         'J08t · Battle · Owl: a contact too far for the Viper', 'J08u · Battle · Owl: the small map on 667 x 375, a build bar open']
-for own in NAMES:   # what an earlier run made goes first
+NAMES = ['J08r · Battle · Owl: contacts on the small map', 'J08s · Battle · Owl: the mast is down',
+         'J08t · Battle · Owl: the targets of a Viper', 'J08u · Battle · Owl: the small map on 667 x 375, a build bar open']
+OLD = ['J08r · Battle · Owl: the small map and the contacts', 'J08t · Battle · Owl: a contact too far for the Viper']   # their names of 22 December
+for own in NAMES + OLD:   # what an earlier run made goes first
     for i in one('node.find', name=own, type='frame', limit=100)['ids']:
         one('edit.delete', ids=[i])
 
@@ -216,12 +218,12 @@ def text(parent, name, s, x, y, w=None, size=13, color='#F1ECE2', align='left', 
     if w: props['textAutoResize'] = 'height'
     return new('text', parent, name, x, y, w, None, index, s, **props)
 
-# ---- the colours of style.css: --you, --enemy, --on-glass, --glass, --panel-border, --accent; the refused ring of tank_view.js
-YOU, ENEMY, BONE, GLASS, LINE, YELLOW, REFUSED, RIM = '#38A6EE', '#EEF0F3', '#F1ECE2', '#1C1F22', '#50575E', '#F5C400', '#D9483B', '#101112'
+# ---- the colours of style.css: --you, --enemy, --on-glass, --glass, --panel-border, --accent; --target, the ring of an attack order
+YOU, ENEMY, BONE, GLASS, LINE, YELLOW, TARGET, RIM = '#38A6EE', '#EEF0F3', '#F1ECE2', '#1C1F22', '#50575E', '#F5C400', '#FF7A2E', '#101112'
 alpha = lambda colour, a: colour + f'{round(255 * a):02X}'
 
 last = get(find('J08q · Battle · strike buttons on 667 x 375, a build bar open'))['absoluteBounds']
-X, Y = last['x'], last['y'] + last['height'] + 85   # under J08q, in the column of the battle screens
+X, Y = last['x'], last['y'] + 6750   # the column of the battle screens, below J08aa: the frames of #396, #356 and #410 stand between
 
 def dot(parent, name, x, y, r, colour, a=1.0, rim=1):
     i = new('ellipse', parent, name, x - r - rim, y - r - rim, 2 * (r + rim), 2 * (r + rim), fill=colour, stroke=RIM, strokeWeight=rim, strokeAlign='inside')
@@ -237,6 +239,14 @@ def light(p, beam):
     return 1 - ((beam - bearing(OWL, p)) % 360) / 360
 
 # ---- the small map
+def map_mast(m, p):
+    """The enemy Owl's mast, 13 x 12 px, its foot on the place: white on a dark edge, one wave on each side."""
+    g = new('frame', m, 'Enemy radar here', p[0] - 9, p[1] - 13, 18, 16, fill='#00000000')
+    path = 'M6 13L9 6L12 13M4.4 2.6A5.6 5.6 0 0 0 4.4 9.4M13.6 2.6A5.6 5.6 0 0 1 13.6 9.4'
+    for name, colour, weight in (('Edge', RIM, 3.75), ('Mast', ENEMY, 1.75)):
+        vector(g, name, path, stroke=colour, strokeWeight=weight, strokeCap='round', strokeJoin='round')
+        new('ellipse', g, 'Head', 9 - weight, 6 - weight, 2 * weight, 2 * weight, fill=colour)
+
 def small_map(f, x, y, w, camera, screen, beam=None, extra=()):
     k = w / FIELD[0]
     h = round(FIELD[1] * k)
@@ -244,12 +254,12 @@ def small_map(f, x, y, w, camera, screen, beam=None, extra=()):
     at = lambda p: (p[0] * k, p[1] * k)
     picture(m, 'Ground', IMG + '/owl-map-ground.png', 0, 0, w, h, mode='fill')
     if beam is not None:
-        def ring(name, p, metres, fill, line):
+        def ring(name, p, metres, fill, line, weight):
             c, r = at(p), metres * k
-            new('ellipse', m, name, c[0] - r, c[1] - r, 2 * r, 2 * r, fill=alpha(YOU, fill), stroke=alpha(YOU, line), strokeWeight=1)
-        ring('Radar · Owl 110 m', OWL, 110, 0.10, 1)
-        ring('Radar · Mantis 60 m', MANTIS, 60, 0, 0.55)
-        ring('Radar · Viper 70 m', VIPER, 70, 0, 0.55)
+            new('ellipse', m, name, c[0] - r, c[1] - r, 2 * r, 2 * r, fill=alpha(YOU, fill), stroke=alpha(YOU, line), strokeWeight=weight)
+        ring('Radar · Owl 110 m', OWL, 110, 0.10, 1, 1.25)
+        ring('Radar · Mantis 60 m', MANTIS, 60, 0, 0.4, 0.75)
+        ring('Radar · Viper 70 m', VIPER, 70, 0, 0.4, 0.75)
         c, r = at(OWL), 110 * k
         tip = lambda deg: (c[0] + r * math.sin(math.radians(deg)), c[1] - r * math.cos(math.radians(deg)))
         for back, a in ((36, 0.16), (18, 0.22)):   # the light it leaves behind
@@ -267,11 +277,12 @@ def small_map(f, x, y, w, camera, screen, beam=None, extra=()):
     for p in SEEN:
         dot(m, 'Enemy in sight', *at(p), 2.5, ENEMY)
     if beam is None:
-        tag = new('frame', m, 'Setting up', (w - 70) / 2, 32, 70, 18, fill=alpha(GLASS, 0.9), cornerRadius=3)
-        text(tag, 'Setting up', 'Setting up', 0, 1.5, 70, 12, BONE, 'center')
+        tag = new('frame', m, 'Setting up', (w - 70) / 2, 2, 70, 16, fill=alpha(GLASS, 0.9), cornerRadius=3)
+        text(tag, 'Setting up', 'Setting up', 0, 0.5, 70, 12, BONE, 'center')
     else:
         for p in CONTACTS:
             dot(m, 'Contact', *at(p), 2.5, ENEMY, light(p, beam))
+    map_mast(m, at(ENEMY_OWL))
     return m, h
 
 # ---- on the ground
@@ -350,39 +361,53 @@ fight = find('J08e · Battle · fighting')
 BIG, SMALL = (844, 390), (667, 375)
 MAP_X, MAP_Y = 12, 96   # [Box] ends at 88; the log begins at 228, on the small screen at 213
 
-def markers(f, camera, beam, screen=BIG):
-    for p in CONTACTS:
-        x, y = project(p, CAMERA[camera], *screen)
-        if 0 < x < screen[0] and 32 < y < screen[1]: contact(f, (x, y), light(p, beam))
+def in_reach(p):
+    return REACH[0] <= math.dist(VIPER, p) <= REACH[1]
 
-# ---- J08r: a working Owl
+def targets(f, beam, dim=1.0, dx=0, dy=0):
+    """The contacts the selected Viper can reach; the others stand on the small map only."""
+    for p in filter(in_reach, CONTACTS):
+        x, y = project(p, CAMERA['far'], *BIG)
+        contact(f, (x + dx, y + dy), dim * light(p, beam))
+
+# ---- J08r: a working Owl, nothing selected
 r = base_screen(NAMES[0], fight, Y, *BIG, 'battle', 8)
-markers(r, 'battle', 75)
+enemy_radar(r, project(ENEMY_OWL, CAMERA['battle'], *BIG))
 owl(r, project(OWL, CAMERA['battle'], *BIG))
-small_map(r, MAP_X, MAP_Y, 100, CAMERA['battle'], BIG, 75)
+small_map(r, MAP_X, MAP_Y, 100, CAMERA['battle'], BIG, 150)
 
 # ---- J08s: the mast is down
 s = base_screen(NAMES[1], fight, Y + 460, *BIG, 'battle', 8)
+enemy_radar(s, project(ENEMY_OWL, CAMERA['battle'], *BIG))
 owl(s, project(OWL, CAMERA['battle'], *BIG))
 small_map(s, MAP_X, MAP_Y, 100, CAMERA['battle'], BIG)
 
-# ---- J08t: a Viper selected, a contact beyond its 90 m tapped; and the mark of an enemy Owl
-t = base_screen(NAMES[2], fight, Y + 920, *BIG, 'far', 8)
-markers(t, 'far', 40)
-fx, fy = project(FAR, CAMERA['far'], *BIG)
-glow(new('ellipse', t, 'Refused', fx - 21, fy - 16, 42, 32, fill='none', stroke=REFUSED, strokeWeight=3))
-enemy_radar(t, project(ENEMY_OWL, CAMERA['far'], *BIG))
-owl(t, project(OWL, CAMERA['far'], *BIG))
-small_map(t, MAP_X, MAP_Y, 100, CAMERA['far'], BIG, 40)
-hint = new('frame', t, 'Hint', 299, 273, 246, 42, fill=alpha(GLASS, 0.75), stroke=LINE, strokeWeight=1, strokeAlign='inside', cornerRadius=10, cornerStyle='chamfer')
+# ---- J08t: a set-up Viper selected, one of its targets tapped; beside it the same place while it reloads
+PANEL, CROP = (330, 330), (225, 60)
+t = one('node.create', type='frame', name=NAMES[2], x=X, y=Y + 920, width=16 + BIG[0] + 16 + PANEL[0] + 16, height=42 + BIG[1] + 16,
+        props={'fills': [{'type': 'solid', 'color': '#101112'}], 'clip': True}, select=False)['id']
+for x, s_ in ((16, '1 · Ready: one target is tapped'), (32 + BIG[0], '2 · While it reloads: a tap says why')):
+    text(t, 'Caption', s_, x, 16, size=13, color='#A8A296')
+t1 = base_screen('Screen · a Viper selected', fight, Y + 920, *BIG, 'far', 8)
+one('node.reparent', ids=[t1], parent=t)
+put(t1, x=16, y=42)
+targets(t1, 20)
+fx, fy = project(TAPPED, CAMERA['far'], *BIG)
+glow(new('ellipse', t1, 'Attack order', fx - 21, fy - 16, 42, 32, fill='none', stroke=TARGET, strokeWeight=3))
+enemy_radar(t1, project(ENEMY_OWL, CAMERA['far'], *BIG))
+owl(t1, project(OWL, CAMERA['far'], *BIG))
+small_map(t1, MAP_X, MAP_Y, 100, CAMERA['far'], BIG, 20)
+t2 = new('frame', t, 'State · reloading', 32 + BIG[0], 42, *PANEL, fill='#000000', clip=True)
+picture(t2, 'Background', IMG + '/owl-far.jpg', -CROP[0], -CROP[1], *BIG, mode='fill')
+targets(t2, 20, 0.4, -CROP[0], -CROP[1])
+hint = new('frame', t2, 'Hint', 422 - 64 - CROP[0], 273 - CROP[1], 128, 42, fill=alpha(GLASS, 0.75), stroke=LINE, strokeWeight=1, strokeAlign='inside', cornerRadius=10, cornerStyle='chamfer')
 picture(hint, 'Host', IMG + '/owl-host.png', 7, 7, 28, 28)
-text(hint, 'Too far', 'Too far: Viper reaches 90 m', 43, 12, size=14, weight=500)
+text(hint, 'Reloading', 'Reloading', 43, 12, size=14, weight=500)
 
 # ---- J08u: the smallest screen, with the widest bar open and both strike buttons
-u = base_screen(NAMES[3], find('J08q · Battle'), Y + 1380, *SMALL, 'base', 10, keep=('Dock/Actions', 'Strike · Drone · ready', 'Strike · Condor · ready'))
-markers(u, 'base', 75, SMALL)
+u = base_screen(NAMES[3], find('J08q · Battle'), Y + 1400, *SMALL, 'base', 10, keep=('Dock/Actions', 'Strike · Drone · ready', 'Strike · Condor · ready'))
 owl(u, project(OWL, CAMERA['base'], *SMALL))
-small_map(u, MAP_X, MAP_Y, 90, CAMERA['base'], SMALL, 75, EXTRA)
+small_map(u, MAP_X, MAP_Y, 90, CAMERA['base'], SMALL, 150, EXTRA)
 dock = kid(u, 'Dock/Actions')
 wheeled = next(k['id'] for k in kids(dock) if 'WHEELED' in k['name'])
 put(kid(wheeled, 'Window'), opacity=0.4)
@@ -391,13 +416,13 @@ set_text(wheeled, '80K', 'Max 1')
 put(kid(wheeled, '80K'), fill=BONE)
 glow(text(u, 'Power line', 'Power: 1 of 6 used', 667 - 8 - 200, get(dock)['y'] - 22, 200, align='right'))
 
-note(r, "J08r · A working Owl. The small map stands on the left edge under Box: 100 x 120 px at x 12, y 96, 8 px under Box and 12 px above the battle log's eight lines. With the camera island on the left it moves to x 52, clear of it. The markers at the screen's edge (a unit under fire) go round the map, as they go round the camera island. It shows the whole field with your own base at the bottom, for both players. Blue: yours, white: theirs (each the player's own colour). Large squares are the HQs, small ones the buildings you know of, dots the units. The circles are the radars that work: the Owl's 110 m with the beam (one turn in 3 s, clockwise), a Mantis 60 m, a Viper 70 m. The thin frame is what the camera shows. An enemy you see and a contact are the same dot; a contact fades until the beam comes round again. In the field a contact is a disc in a ring, flat on the ground, the same for every unit. A tap on the map glides the camera there and never gives an order. The Owl is a grey stand-in: its model is not made yet.")
-note(s, "J08s · The mast is down: the Owl drives, or the mast is still rising (4 s). The map stays in its place with 'Setting up'; the circles and the beam go at once, and no new contacts come; the last ones fade within 3 s, in the field too. Your own units, the HQs, the buildings and the enemies you see yourself stay on it. Without an Owl there is no map.")
-note(t, "J08t · A Viper is selected and a contact is tapped. With a working Owl its ring is at 90 m; this contact is 101 m away. The red ring says no, and the line at the bottom centre says why, for 4 s, in the place of 'Too close' (#346): 'Too far: Viper reaches 90 m'. The other reasons use the same line: 'Too close', 'Not set up yet', 'Reloading'. A contact within reach gets one missile. Top left is the mark 'enemy radar here': a mast that sends, upright, its foot on the place. The enemy's working Owl gives it once a turn, wherever it stands, and it fades like a contact. It shows in the field only, not on the map.")
-note(u, "J08u · The smallest screen, 667 x 375, with the HQ's build bar and both strike buttons. The map is 90 x 108 px here, at the same x 12, y 96: 8 px under Box and 9 px above the battle log. It covers no other control. Every dot and line keeps its size; only the field gets smaller.")
+note(r, "J08r · A working Owl, nothing selected. What the radar finds stands on the small map only; the field stays empty. The map stands on the left edge under Box: 100 x 120 px at x 12, y 96, 8 px under Box and 12 px above the battle log's eight lines. With the camera island on the left it moves to x 52, clear of it. The markers at the screen's edge (a unit under fire) go round it. It shows the whole field with your own base at the bottom, for both players. Blue: yours, white: theirs (each the player's own colour). Large squares are the bases, small ones the other buildings you know of, dots the units. The strong circle is the Owl's radar, 110 m, with the beam: one turn in 3 s, clockwise. The thin, light circles are a Mantis (60 m) and a Viper (70 m) that help. An enemy you see and a contact are the same dot; a contact fades until the beam comes round again. The thin frame is what the camera shows. A tap on the map glides the camera there and never gives an order. The sending mast is an enemy Owl at work: it gives itself away once a turn, wherever it stands, in the field and on the map. A player without an Owl sees it in the field too. Your own Owl is a grey stand-in: its model is not made yet.")
+note(s, "J08s · The mast is down: the Owl drives, or the mast is still rising (4 s). The map stays in its place with 'Setting up'; the circles and the beam go at once, no new contacts come and the last ones fade within 3 s. Your own units, the buildings and the enemies you see yourself stay on it. The enemy Owl's mast also stays, in the field and on the map: it does not need your radar. Without an Owl of your own there is no map.")
+note(t, "J08t · 1: a Viper that is set up is selected. Only now do contacts stand in the field: those it can reach, 15 to 90 m away and inside a radar circle, as targets to tap, for as long as it stays selected. A target is a disc in a ring, flat on the ground, the same for every unit, and it fades as its dot on the map does. Three contacts further away stand on the map and not in the field. The yellow line is the Viper's reach. One target is tapped: the orange ring of every attack order, and one missile goes to that place. With more Vipers selected the targets are those that at least one can reach. 2: while the Viper reloads the targets are dimmed, and a tap on one says 'Reloading' in the line of the Host at the bottom centre. A target that is too old says 'Contact lost' there.")
+note(u, "J08u · The smallest screen, 667 x 375, with the HQ's build bar and both strike buttons. The map is 90 x 108 px here, at the same x 12, y 96: 8 px under Box and 9 px above the battle log. It covers no other control. Every dot, line and the mast keep their size; only the field gets smaller.")
 
 # nothing may stand on the map: Box, the log, the bar, the strike buttons, the power
-for f in (r, s, t, u):
+for f in (r, s, t1, u):
     b = {k['name']: k for k in map(lambda k: get(k['id']), kids(f))}
     m = b['Small map']
     for name in ('Top row', 'Control/Box', 'Battle log', 'Power', 'Dock/Actions', 'Strike · Drone · ready', 'Strike · Condor · ready', 'Hint'):

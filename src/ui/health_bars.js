@@ -8,13 +8,14 @@
 // an element's transform and fill are written only when they change. A bar that would lie
 // under the match HUD (opts.avoid, its rect read once per resize, and again while the HUD is
 // hidden) is hidden, so it never crosses the HUD's meters and labels; the bars stay under the HUD.
-// An item with `wide` (the HQ's) gets a bar 2.5 times as wide (style.css .hq-bar).
+// An item with `wide` (the HQ's) gets a bar 2.5 times as wide (style.css .hq-bar). A building's item is buildingBar's; a hall of the HQ has no bar of its own (#385).
 // Ranks (issue #169): a unit of rank 1..3 shows that many chevrons over its bar slot (style.css .health-rank: hazard yellow with
 // a dark edge, 14 px wide, the same size near and far, so they read on a phone); a ranked unit at full health keeps its slot for
 // the chevrons with the bar itself hidden (unitBarInto: `bar` false; data-bar="off"). Units the receiver does not see have no slot at all.
 
 import { RULES } from '../sim/rules.js';
-import { TAG_TEXT } from './mule_ui.js';
+import { isExtension, structureMaxHp } from '../sim/structures.js';
+import { TAG_TEXT, buildingTag } from './mule_ui.js';
 import { POWER_MODELS } from '../render/power_look.js';
 import { STRUCTURE_MODEL } from '../render/model_files.js';
 
@@ -78,6 +79,21 @@ export function unitBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
   return bar || out.rank > 0;
 }
 
+const _look = { fill: 1, tone: 'ok', bar: true, wide: false, progress: null, tag: null };
+/**
+ * What building `s` shows over it for the player of `side`, or null (nothing: whole, with power): {fill, tone, bar, wide, progress (0..1 while it rises, else null),
+ * tag}, the same object each call. The HQ's bar is the base's (issue #385): a hall has no health of its own, so it shows how far it has risen (data-bar="rise") and
+ * "No power" with `bar` false, never a health bar.
+ */
+export function buildingBar(s, side) {
+  const hall = isExtension(s.kind), max = structureMaxHp(s) || s.hp, tag = buildingTag(s, side);
+  if (s.ruin || !(max > 0) || ((hall ? s.built >= 1 : s.hp >= max) && !tag)) return null;
+  const fill = hall ? 1 : Math.max(0, Math.min(1, s.hp / max));
+  _look.fill = fill; _look.tone = fill < 0.3 ? 'critical' : 'ok'; _look.bar = !hall; _look.wide = s.kind === 'hq';
+  _look.progress = s.built < 1 ? s.built : null; _look.tag = tag;
+  return _look;
+}
+
 /**
  * The Viper (issue #262): its own side sees a small "Hidden" sign over a unit that is set up and hidden (deploy 2 with RULES[kind].hiddenStealth),
  * also at full health (the slot shows only the sign then), but not while a shot reveals it (`revealed`: the sandbox reads revealUntil; online
@@ -131,7 +147,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     tag.hidden = true;
     bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(fuel); bar.appendChild(rank); bar.appendChild(tag);
     element.appendChild(bar);
-    bars.push({ bar, fill, prog, fuel, fu: -1, rank, tag, tagText: '', x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false, wide: false });
+    bars.push({ bar, fill, prog, fuel, fu: -1, rank, tag, tagText: '', x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', look: '', wide: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -169,8 +185,8 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; b.tag.dataset.tag = it.tag ?? ''; }
         const r = it.rank > 0 ? String(it.rank) : ''; // issue #169 (unitBarInto); a building's item has none
         if (r !== b.r) { b.r = r; if (r) b.bar.dataset.rank = r; else delete b.bar.dataset.rank; }
-        const off = it.bar === false; // a ranked unit at full health: only its chevrons
-        if (off !== b.off) { b.off = off; if (off) b.bar.dataset.bar = 'off'; else delete b.bar.dataset.bar; }
+        const look = it.bar !== false ? '' : it.progress == null ? 'off' : 'rise'; // 'off': a ranked unit at full health, only its chevrons; 'rise': a hall of the HQ, only how far it has risen (#385)
+        if (look !== b.look) { b.look = look; if (look) b.bar.dataset.bar = look; else delete b.bar.dataset.bar; }
       }
     },
   };

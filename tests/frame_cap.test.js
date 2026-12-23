@@ -1,7 +1,7 @@
 // The frame cap on high-refresh screens (src/render/frame_cap.js, #117).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFrameCap, divisorFor, shouldDraw, parseFramesParam, MIN_SAMPLES } from '../src/render/frame_cap.js';
+import { createFrameCap, divisorFor, shouldDraw, parseFramesParam, MIN_SAMPLES, WINDOW } from '../src/render/frame_cap.js';
 
 test('divisorFor: 60 Hz and slower unchanged, 120 Hz halved, never under 58 fps', () => {
   for (const hz of [0, NaN, -5, Infinity, 24, 30, 48, 50, 59.94, 60, 61, 75, 90, 100, 110]) assert.equal(divisorFor(hz), 1, `${hz} Hz`);
@@ -81,6 +81,16 @@ test('no cap until enough samples; a slow GPU is not read as a slow screen', () 
   const slow = simulate(120, 4, { cost: () => 20 });
   assert.equal(slow.cap.divisor, 1);
   assert.ok(rate(slow.drawn) > 38, 'drawn as fast as it can');
+});
+
+test("the screen's own rate stays what it was while the GPU cannot keep up (#384: a battle's record is sent in the middle of the HQ's explosion)", () => {
+  for (const [hz, slowMs] of [[60, 26.5], [120, 26.5], [90, 30]]) { // 26.5 ms: the blast on the iPhone of the first record, which then said "38 Hz"
+    const { cap } = simulate(hz, 180);
+    for (let i = 0; i < 2 * WINDOW; i++) cap.interval(slowMs);
+    assert.ok(Math.abs(cap.hz - 1000 / slowMs) < 1, 'the estimate itself follows what is drawn');
+    assert.ok(Math.abs(cap.screenHz - hz) < 3, `${hz} Hz read as ${cap.screenHz}`);
+  }
+  assert.equal(createFrameCap().screenHz, 0, 'not measured yet');
 });
 
 test('gaps of a hidden tab or two callbacks in one task are ignored', () => {

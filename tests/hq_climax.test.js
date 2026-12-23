@@ -1,7 +1,9 @@
 // How an HQ goes up (#355, src/render/hq_climax.js): the blasts in their order and place, and what the camera does with them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
+import { BLAST_SIZES } from '../src/render/blast_sizes.js';
 import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, besideCard, createShake, felt, firesOf, glidePoint, glideSeconds, glideWidth } from '../src/render/hq_climax.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
@@ -12,7 +14,7 @@ const HQ = { x: 100, z: 60, heading: Math.PI / 2 };
 
 test('small blasts run along the HQ, then one big one takes it; no two look alike', () => {
   const small = BEATS.slice(0, -1), big = BEATS.at(-1);
-  assert.equal(big.t, BIG_AT);
+  assert.deepEqual([big.t, big.size], [BIG_AT, 1]);
   assert.ok(small.length >= 4 && small.every((b, i) => !b.big && b.t < BIG_AT && (i === 0 || b.t > small[i - 1].t)));
   assert.equal(small[0].t, 0, 'the first at once');
   assert.ok(small.every((b) => b.size * 3 < big.size), 'nothing before it comes near the big one');
@@ -45,8 +47,8 @@ test('the ruin burns from the big blast on, on top of its pile, wherever the HQ 
 
 test('the view keeps its width when it shows the whole blast, looks past the HQ, and a blast is felt less the further away it is', () => {
   assert.deepEqual([40, 90, 200].map(glideWidth), [GLIDE.min, 90, GLIDE.max]);
-  const big = BEATS.at(-1).size;
-  assert.ok(GLIDE.min * (390 / 844) > big * 0.7, 'the fire fits under the top of a phone screen');
+  const big = BLAST_SIZES.hq.fire / JSON.parse(readFileSync(new URL('../assets/effects/explosion.json', import.meta.url))).films.hq.fire; // metres across its whole picture
+  assert.ok(big > 40 && GLIDE.min * (390 / 844) > big * 0.7, 'the fire fits under the top of a phone screen');
   for (const yaw of [0, Math.PI, -Math.PI / 2]) { // whichever way the player looks, the HQ stands lower on the screen, on its middle line
     const rig = createCameraRig(844 / 390, { minX: 0, minZ: 0, maxX: 400, maxZ: 400 }, { yaw }), hq = { x: 200, z: 200 };
     Object.assign(rig.focus, glidePoint(hq, viewAxes(yaw))); rig.viewWidth = 90; rig.update();

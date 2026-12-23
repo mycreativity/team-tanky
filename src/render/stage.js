@@ -381,9 +381,11 @@ export function createStage(canvas, opts = {}) {
   scene.add(sun, sun.target);
 
   // Movers' shadow map: no light of its own (intensity 0), only a shadow. Added after the
-  // sun so the sun stays directional shadow 0.
+  // sun so the sun stays directional shadow 0. It casts from the start, also while nothing moves yet:
+  // the number of shadows is part of every lit program, and switching it on with the first mover made
+  // each of them a second time (#415).
   const mover = new THREE.DirectionalLight(0xffffff, 0);
-  mover.castShadow = false; // on while there are movers; switching recompiles the lit materials once
+  mover.castShadow = shadows !== 'off';
   mover.shadow.mapSize.set(MOVER_MAP_SIZE, MOVER_MAP_SIZE);
   mover.shadow.bias = sun.shadow.bias;
   mover.shadow.normalBias = sun.shadow.normalBias;
@@ -434,6 +436,7 @@ export function createStage(canvas, opts = {}) {
       cam.updateProjectionMatrix();
     }
   }
+  aimLight(mover, 0, 0, 0, 4, MOVER_MAP_SIZE); // along the sun, until the first mover
 
   /**
    * Keeps the cached shadow window over the view: `radius` is the view radius (the furthest
@@ -539,20 +542,13 @@ export function createStage(canvas, opts = {}) {
         range = null;
       };
     });
-    if (!mover.castShadow) mover.castShadow = true;
-    return () => {
-      movers.delete(object);
-      if (movers.size === 0) mover.castShadow = false;
-    };
+    return () => { movers.delete(object); };
   }
 
   const _sphere = new THREE.Sphere(), _box = new THREE.Box3();
   /** Fits the movers' shadow map around every mover; call once per frame before rendering. */
   function updateMovers() {
-    if (movers.size === 0 || !sun.castShadow) {
-      if (mover.castShadow && movers.size === 0) mover.castShadow = false;
-      return;
-    }
+    if (movers.size === 0 || !sun.castShadow) return;
     _box.makeEmpty();
     for (const o of movers) _box.expandByObject(o);
     _box.getBoundingSphere(_sphere);

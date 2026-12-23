@@ -2,6 +2,7 @@
 // connection, today's lobby next to it, and the process that gets a SIGTERM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SNAP_EVERY } from '../server/lobby.js';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -116,7 +117,7 @@ test('after its end a battle plays on for its page at the normal pace, also when
   p.heard.length = 0;
   const { t: from } = await p.next('snap'), at = performance.now();
   let last;
-  for (let i = 0; i < 15; i++) last = await p.next('snap');
+  for (let i = 0; i < 30 / SNAP_EVERY; i++) last = await p.next('snap');
   const took = (performance.now() - at) / 1000;
   assert.ok(Math.abs(last.t - from - 1) < 0.01 && took > 0.8 && took < 2, `${last.t - from} s of battle in ${took} s`);
   match.aftermath.from -= AFTERMATH.seconds; // the rest of the seconds

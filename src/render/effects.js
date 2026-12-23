@@ -308,6 +308,10 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     renderer.render(quad, quadCamera);
   }
 
+  /** What prewarm.js asks for with the rest: at the first frame the three would be made one after another (#415). */
+  const passes = [[aoMaterial, aoTarget], [aoBlurMaterial, aoBlurTarget], [compositeMaterial, null]]
+    .map(([material, target]) => ({ root: new THREE.Mesh(quad.geometry, material), camera: quadCamera, target }));
+
   let checkPending = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
 
   function render() {
@@ -401,5 +405,6 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     checkColour,
     /** The target the scene is drawn into (prewarm.js compiles under it, #117). */
     get sceneTarget() { return sceneTarget; },
+    passes,
   };
 }

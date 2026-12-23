@@ -3,6 +3,9 @@
   "appName": "Team Tanky",
   "webDir": "www",
   "plugins": {
+    "App": {
+      "disableBackButtonHandler": true
+    },
     "LiveUpdate": {
       "readyTimeout": 30000,
       "autoBlockRolledBackBundles": true,

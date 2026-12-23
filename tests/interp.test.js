@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSnapshotBuffer, wrapAngle } from '../src/net/interp.js';
+import { createSnapshotBuffer, wrapAngle, INTERP_DELAY, DELAY_MIN, DELAY_MAX } from '../src/net/interp.js';
 
 const tank = (id, o = {}) => ({ id, side: 0, kind: 'light', x: 0, z: 0, heading: 0, turret: 0, hp: 100, mud: 0, ...o });
 const snap = (t, tanks) => ({ t, tanks });
@@ -169,4 +169,43 @@ test('a sampled Scorpion keeps its deploy state and interpolates unfold (online 
   const v = byId(t.sample(1.0), 2);
   assert.equal(v.deploy, 0);
   assert.equal(v.unfold, 0);
+});
+
+// --- the delay follows the line (#398) ---
+
+/** Feeds `seconds` of snapshots, 30 a second, each `late(i)` seconds late and in order; returns the largest change of the delay in one of them. */
+function feed(buf, from, seconds, late) {
+  let last = 0, most = 0;
+  for (let i = 0; i < seconds * 30; i++) {
+    const t = from + i / 30, before = buf.delay;
+    last = Math.max(last, t + 0.02 + late(i));
+    buf.push({ t, tanks: [] }, last);
+    most = Math.max(most, Math.abs(buf.delay - before));
+  }
+  return most;
+}
+
+test('adapt: a good line gets the shortest delay, one with jitter a longer one, slowly and within its bounds', () => {
+  const buf = createSnapshotBuffer({ adapt: true });
+  assert.equal(buf.delay, INTERP_DELAY);
+  assert.ok(feed(buf, 0, 10, () => 0) < 0.0051);
+  assert.equal(buf.delay, DELAY_MIN);
+  assert.ok(feed(buf, 10, 10, (i) => (i % 5 === 0 ? 0.04 : 0)) < 0.0051, 'too little at a time to see');
+  assert.ok(buf.delay > 0.07 && buf.delay < 0.095, `${buf.delay}`);
+  feed(buf, 20, 20, (i) => (i % 5 === 0 ? 2 : 0));
+  assert.equal(buf.delay, DELAY_MAX);
+  feed(buf, 40, 30, () => 0);
+  assert.equal(buf.delay, DELAY_MIN, 'and back when the line is good again');
+});
+
+test('adapt: render time never goes back, and without it the delay stays', () => {
+  const buf = createSnapshotBuffer({ adapt: true }), still = createSnapshotBuffer({ delay: 0.1 });
+  let last = -Infinity;
+  for (let i = 0; i < 900; i++) {
+    const t = i / 30, at = t + (i > 300 && i < 600 && i % 4 === 0 ? 0.1 : 0.01);
+    buf.push({ t, tanks: [] }, at); still.push({ t, tanks: [] }, at);
+    const rt = buf.renderTime(at);
+    assert.ok(rt >= last); last = rt;
+  }
+  assert.equal(still.delay, 0.1);
 });

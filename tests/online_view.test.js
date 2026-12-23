@@ -472,6 +472,23 @@ test('a building\'s build progress and hit points ease towards the newest messag
   assert.equal(r.hp, 0); assert.equal(r.built, 1); assert.equal(r.ruin, true);
 });
 
+test('a building that is whole again is drawn whole, to the last hit point, and a new battle starts with its own health (#385)', () => {
+  for (const max of [2000, 500, 350]) {
+    const v = createOnlineView();
+    const S = (hp) => [[200000, 0, 'hq', 10, 10, 0, hp, 1, 0, 1, 0]];
+    v.applyFull(full({ structures: S(0.3 * max) }), 100);
+    v.frame(100);
+    v.applySnap(snap(5.25, { structures: S(max) }), 100.25);
+    let hp = 0;
+    for (let i = 1; i <= 300; i++) hp = v.frame(100.25 + i / 60).structures[0].hp;
+    assert.equal(hp, max, 'not a rounding error below it: its bar would stay');
+    v.applySnap(snap(5.5, { structures: S(0.4 * max) }), 106);
+    for (let i = 1; i <= 60; i++) v.frame(106 + i / 60);
+    v.applyFull(full({ t: 0, stamps: stamps(0, 0), structures: S(max) }), 110); // the ids of the last battle again
+    assert.equal(v.frame(110).structures[0].hp, max, 'nothing left of the battle before');
+  }
+});
+
 test('felled pines (issue #33): from the full state, then from the due felled events; an older full without them reads none; a new match clears them', () => {
   const v = createOnlineView();
   v.applyFull(full({ felled: [['p7', 2.5, 1, 0]] }), 100);

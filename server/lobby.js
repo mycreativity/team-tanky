@@ -138,7 +138,7 @@ import { hqOf, hqState } from '../src/sim/structures.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 import { randomProfile } from '../src/net/profile.js';
 
-export const SNAP_EVERY = 2; // steps per snapshot: 15 a second at SIM_DT = 1/30
+export const SNAP_EVERY = 1; // steps per snapshot: 30 a second at SIM_DT = 1/30 (#398: a tap is answered sooner; 0.8 kB/s more with 10 tanks, 2.1 with 25)
 export const ORDER_EVERY = 10; // steps per order credit of a side: 3 orders a second
 export const ORDER_BURST = 4; // order credits a side can save up
 export const QUEUE_MAX = 4; // orders waiting per connection at most

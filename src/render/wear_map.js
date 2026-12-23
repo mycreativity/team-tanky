@@ -4,9 +4,8 @@
 //
 // Upload: one RGBA8 DataTexture over the land, linear filtering, generateMipmaps = false (r160
 // would otherwise re-mip the whole texture on every copy). Changed texels go up tile by tile
-// with renderer.copyTextureToTexture from a small staging DataTexture (its `image` rewritten
-// per rectangle; copyTextureToTexture reads a DataTexture's bytes directly, so the staging
-// texture itself is never uploaded). The big texture's own `image.data` is a zero buffer only
+// (gpu_update.js createTexelPatch: in WebKit through a buffer, or every track would hold the
+// frame up until the graphics chip is done). The big texture's own `image.data` is a zero buffer only
 // until its first upload (onUpdate drops it): the CPU copy lives in wear_stamp.js's tiles,
 // which are allocated where something was written.
 // That zero buffer is the price of uploading through three.js: r160's DataTexture path always
@@ -33,6 +32,7 @@ import {
   WEAR_TILE, landBounds, wearLayout, createWearGrid, takeDirty, stampNewTracks,
   stampCraterNow, stampSootNow, SOOT_CELL, restampAllTracks, wearBytes, clearWear,
 } from './wear_stamp.js';
+import { createTexelPatch, inTurn } from './gpu_update.js';
 
 const TREAD_W = 512; // texels along a tread band
 const TREAD_ROWS = 64; // texels across it
@@ -50,13 +50,13 @@ export const TREAD_Q = 0.43;
 
 /**
  * @param {object} level the Level
- * @param {{renderer: THREE.WebGLRenderer, cell: number, atlas?: object|null}} options
- *   `cell` metres per texel (wear_stamp.js WEAR_CELL), `atlas` textures.js loadDecalAtlas or null
+ * @param {{renderer: THREE.WebGLRenderer, cell: number, atlas?: object|null, webkit?: boolean}} options
+ *   `cell` metres per texel (wear_stamp.js WEAR_CELL), `atlas` textures.js loadDecalAtlas or null, `webkit` for the tests (gpu_update.js)
  * @returns {{texture: THREE.DataTexture, uniforms: object, layout: object,
  *   stampNew(tracks): number, restampAll(tracks): void, stampCrater(x, z, r): void, stampSoot(x, z, r): void, clear(): void,
  *   stats(): {stamps, craters, cpuBytes, gpuBytes, uploads, cell, wantedCell, maxTextureSize, size}}}
  */
-export function createWearMap(level, { renderer, cell, atlas = null }) {
+export function createWearMap(level, { renderer, cell, atlas = null, webkit }) {
   const maxTextureSize = renderer.capabilities.maxTextureSize;
   const layout = wearLayout(landBounds(level), cell, maxTextureSize);
   if (layout.cell !== layout.wanted) {
@@ -68,18 +68,20 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.generateMipmaps = false;
   texture.onUpdate = () => { texture.image.data = null; }; // the tiles are the CPU copy
+  const patch = createTexelPatch(renderer, WEAR_TILE, { webkit });
   zeroFill();
 
   // The soot map: one byte a texel (wear_stamp.js SOOT_CELL), uploaded whole when it changed (soot is rare).
-  const sootTexture = new THREE.DataTexture(grid.soot.data, grid.soot.nx, grid.soot.nz, THREE.RedFormat, THREE.UnsignedByteType);
-  sootTexture.magFilter = sootTexture.minFilter = THREE.LinearFilter;
-  sootTexture.wrapS = sootTexture.wrapT = THREE.ClampToEdgeWrapping;
-  sootTexture.generateMipmaps = false;
-  sootTexture.needsUpdate = true;
-  const sootUpload = () => { if (grid.sootDirty) { grid.sootDirty = false; sootTexture.needsUpdate = true; } };
+  const soots = inTurn(() => {
+    const t = new THREE.DataTexture(grid.soot.data, grid.soot.nx, grid.soot.nz, THREE.RedFormat, THREE.UnsignedByteType);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    return t;
+  });
+  const uSoot = { value: soots.changed() };
+  const sootUpload = () => { if (grid.sootDirty) { grid.sootDirty = false; uSoot.value = soots.changed(); } };
 
-  const staging = new THREE.DataTexture(new Uint8Array(WEAR_TILE * WEAR_TILE * 4), WEAR_TILE, WEAR_TILE, THREE.RGBAFormat, THREE.UnsignedByteType);
-  const at = new THREE.Vector2();
   const tread = makeTreadTexture(atlas);
   let uploads = 0; // rectangles uploaded so far
 
@@ -87,19 +89,17 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
   function zeroFill() {
     texture.image.data = new Uint8Array(layout.nx * layout.nz * 4);
     texture.needsUpdate = true;
+    patch.reset();
   }
 
-  /** One changed rectangle (takeDirty) through the staging texture to the GPU. */
+  /** One changed rectangle (takeDirty) to the GPU. */
   function uploadRect(x, z, w, h, tile, tx0, tz0) {
-    const buf = staging.image.data;
+    const buf = patch.bytes;
     for (let r = 0; r < h; r++) {
       const src = ((tz0 + r) * WEAR_TILE + tx0) * 4, dst = r * w * 4;
       for (let b = 0; b < w * 4; b++) buf[dst + b] = tile[src + b];
     }
-    staging.image.width = w;
-    staging.image.height = h;
-    at.set(x, z);
-    renderer.copyTextureToTexture(at, staging, texture);
+    patch.put(texture, x, z, w, h);
     uploads++;
   }
   /** Copies every changed rectangle to the GPU. */
@@ -109,7 +109,7 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
     uWear: { value: texture },
     uWearGrid: { value: new THREE.Vector4(layout.minX, layout.minZ, layout.cell, 0) },
     uWearSize: { value: new THREE.Vector2(layout.nx, layout.nz) },
-    uSoot: { value: sootTexture },
+    uSoot,
     uSootGrid: { value: new THREE.Vector4(layout.minX, layout.minZ, SOOT_CELL, 0) },
     uSootSize: { value: new THREE.Vector2(grid.soot.nx, grid.soot.nz) },
     uTread: { value: tread.texture },

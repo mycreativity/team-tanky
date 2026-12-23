@@ -38,16 +38,20 @@ const cell = (text, title, cls = '') => `<td${cls ? ` class="${cls}"` : ''}${tit
 const figure = (v, red = false, title = '') => cell(v ?? '-', title, red ? 'num slow' : 'num');
 const rate = (s, title) => figure(s?.fps, s?.fps < UNDER_FPS, title);
 
+/** What its frames waited for: the script when its work is near the frame time, else the graphics process, or the chip when that is 2 or more frames behind, 3 in Chrome (perf/card_probe.js). */
+const ofIt = (s) => (s.work === undefined ? '' : `, ${s.work} ms of it the page's own work`)
+  + (s.card === undefined ? '' : `, the graphics process ${s.card} ms more`) + (s.behind === undefined ? '' : `, the chip done ${s.behind} frames later`);
+
 function row(r) {
   const s = r.speed ?? {}, d = r.display ?? {}, dev = r.device ?? {};
-  const times = s.p50 === undefined ? '' : `frame time p50 ${s.p50}, p95 ${s.p95}, p99 ${s.p99} ms; ${s.stalls} stalls, longest ${s.stallMax} ms; ${s.secs} s drawn${r.start ? `; before that the start: ${r.start.secs} s at ${r.start.fps} fps, longest stall ${r.start.stallMax} ms` : ''}`;
-  const slow = (r.slow ?? []).map((x) => `${x.fps} fps at ${x.t} s: view ${x.view} m, ${x.units} units`).join('\n');
+  const times = s.p50 === undefined ? '' : `frame time p50 ${s.p50}, p95 ${s.p95}, p99 ${s.p99} ms${ofIt(s)}; ${s.stalls} stalls, longest ${s.stallMax} ms; ${s.secs} s drawn${r.start ? `; before that the start: ${r.start.secs} s at ${r.start.fps} fps, longest stall ${r.start.stallMax} ms` : ''}`;
+  const slow = (r.slow ?? []).map((x) => `${x.fps} fps at ${x.t} s: view ${x.view} m, ${x.units} units${ofIt(x)}`).join('\n');
   return `<tr>${cell(String(r.time ?? '').slice(5, 16).replace('T', ' '), `battle ${r.battle}, side ${r.side + 1}, ${r.level}, version ${r.v ?? '?'}`)}
     ${cell(deviceName(dev), [dev.gpu, dev.cores && `${dev.cores} cores`, dev.memory && `${dev.memory} GB`].filter(Boolean).join(', '), 'wrap')}
     ${cell(`${size(dev.screenW, dev.screenH)} at ${dev.dpr ?? '?'}x`, `window ${size(dev.winW, dev.winH)}, safe edges ${dev.safe?.join(' ') ?? '-'}`)}
     ${cell(`${size(d.drawW, d.drawH)} (${d.ratioEnd ?? '?'}x)`, `ratio ${d.ratioStart} at the start, lowest ${d.ratioLow}`)}
     ${cell(`${d.preset ?? '?'} (${d.chosen ?? '?'})`, `${Object.entries(d.layers ?? {}).map(([k, v]) => `${k}:${v}`).join(' ')}; ${d.hz ?? '?'} Hz, 1 of ${d.divisor ?? '?'}${d.reduced ? '; reduced motion' : ''}`)}
-    ${rate(s, times)}${figure(s.lowFps, false, slow)}${figure(s.under30)}${rate(r.boom)}</tr>`;
+    ${rate(s, times)}${figure(s.lowFps, false, slow)}${figure(s.under30)}${rate(r.boom, r.boom?.p50 === undefined ? '' : `frame time p50 ${r.boom.p50}, p95 ${r.boom.p95} ms${ofIt(r.boom)}; lowest second ${r.boom.lowFps ?? '-'} fps`)}</tr>`;
 }
 
 /** The HTML of the rows from /admin/api/speeds. */
