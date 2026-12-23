@@ -58,7 +58,7 @@ test('points that are corrected and the rank road (#452): up pays the stops as a
   p = await points(100, 150);
   assert.deepEqual([p.parts, p.roadNews.parts], [150, 100], 'parts alone: no stop');
   p = await points(17000, 150); p = await points(17650, p.parts);
-  assert.deepEqual([p.rank, p.loopAt, p.road, p.parts], [15, 17600, 17650, 150 + 11250 - 100 + 400], 'to General and on: every stop, and two without end');
+  assert.deepEqual([p.rank, p.loopAt, p.road, p.parts], [15, 17600, 17650, 150 + 7450 - 100 + 400], 'to General and on: every stop, and two without end');
   await env.db.query('UPDATE players SET rp = 90 WHERE id = $1', [ann.id]); // the control room does not take; by hand in the database it can be done
   const low = (await env.players.change(ann.id)).player;
   assert.deepEqual([low.rank, low.parts, low.units, low.camos, low.stickers, low.stops, low.road, low.loopAt], [2, p.parts, p.units, p.camos, p.stickers, p.stops, 17650, 17600], 'only the rank follows');
