@@ -85,7 +85,7 @@ test('a tap within 24 px of a target orders at that contact, once; the ring stay
   const r = p.tap(150, 100, 24, 1e6);
   assert.deepEqual(r, { contact: { ids: [2], x: 150, z: 100, state: 'ready' } }, 'no drive with it');
   assert.deepEqual(p.log.sent, [{ ids: [2], x: 150, z: 100 }]);
-  assert.deepEqual(p.log.cues, ['attack']);
+  assert.deepEqual(p.log.cues, ['contact', 'attack']);
   assert.deepEqual(p.marks(ORDER), [{ x: 150, z: 100, alpha: 1 }]);
   p.frame(1);
   assert.equal(p.marks(ORDER).length, 1);
@@ -117,7 +117,7 @@ test('while the Viper reloads its targets are dimmed and a tap says "Reloading";
   const p = page([OWL(), VIPER({ busy: true })], { picked: [2] }).frame(0, HOLDS);
   assert.equal(p.marks(TARGET)[0].alpha, 0.4);
   p.tap(150, 100);
-  assert.deepEqual([p.log.sent, p.log.said, p.log.cues], [[], ['Reloading'], ['refused']]);
+  assert.deepEqual([p.log.sent, p.log.said, p.log.cues], [[], ['Reloading'], ['contact', 'refused']]);
   p.units.push(unit(3, 'atgm', 130, 100, up)); p.pick(2, 3);
   assert.deepEqual(p.marks(TARGET).map((m) => [m.x, m.alpha]), [[110, 1], [150, 1], [195, 1]]);
   p.tap(150, 100);
@@ -178,4 +178,17 @@ test('another side, another match, no seat or the end of the battle: nothing sta
   p = full(); p.side = 1; p.frame(); assert.deepEqual([p.owl.look.count, p.owl.look.foe], [0, 0]);
   p = full(); p.owl.reset(); p.frame(); assert.equal(p.owl.look.count, 0);
   p = full(); p.t = 0; p.frame(); assert.equal(p.owl.look.count, 0, 'the clock of a new match');
+});
+
+test('the ping: the first contact after a whole turn without one, not each of them', () => {
+  const p = page([OWL()]), pings = () => p.log.cues.filter((c) => c === 'contact').length;
+  p.frame(1, [contact(150, 100), contact(160, 100)]);
+  assert.equal(pings(), 1);
+  for (let i = 0; i < 4; i++) p.frame(TURN + 0.1, [contact(150, 100)]); // the same unit every turn, driving along with the beam
+  p.frame(0.4, [contact(120, 100)]);
+  assert.equal(pings(), 1, 'the radar goes on finding: silent');
+  p.frame(TURN); p.frame(TURN, [contact(150, 100)]);
+  assert.equal(pings(), 2, 'a turn without, then something');
+  p.side = 1; p.units = [{ ...OWL(), side: 1 }]; p.frame(0.1, [contact(150, 100)]);
+  assert.equal(pings(), 3, 'another match');
 });

@@ -6,6 +6,7 @@
 //   dimmed     a target that only Vipers reach whose launcher is still busy. A tap on it says "Reloading" and sends nothing.
 //   the order  a tap on a target (contactAt, input/selection.js, fire): the orange ring of an attack order stays until the missile goes, at most contactWait s.
 //              A target in the last tenth of its life, or just gone, says "Contact lost": the tap was not meant as a drive.
+//   the ping   (cue 'contact') the first contact after a whole turn without one.
 //   masts      from 'radarSeen' {x, z}: the enemy's working Owl, in the field and on the map, whoever is selected. It comes once a turn; its mark holds a little longer
 //              than that, so that it does not blink when the messages come late.
 //
@@ -20,6 +21,7 @@ import { contactRefusal } from './help.js';
 export const CONTACT_PX = 24; // how far from a target a tap may be
 export const FRESH = 0.9; // share of its life in which a contact can be ordered at
 export const GONE_S = 0.6; // seconds after its end in which a tap there still means it
+const QUIET = 1.5; // turns without a contact before the next one pings: a whole turn, and a little for a unit that drives along with the beam
 const MAST_LATE = 0.5; // seconds an enemy's mast may come late before its mark is gone
 export const TARGET = 0, MAST = 1, ORDER = 2; // the kinds of mark in `look`
 export const DIMMED = 0.4;
@@ -29,6 +31,7 @@ export const DIMMED = 0.4;
  *   send: the order of radar.js orderContact; busy: whether that Viper's launcher cannot fire yet; say: a line for the player
  */
 export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {}, say = () => {} }) {
+  let heard = -Infinity; // the match time of the last contact
   let contacts = [], masts = [], targets = [], order = null, side = null, has = () => false, units = [];
   const ready = new Set(); // the targets a loaded Viper reaches
   const pool = [], look = { count: 0, foe: 1, marks: pool }; // what the ground shows: marks[0 .. count - 1] {kind, x, z, alpha}, in the colour of side `foe`
@@ -40,6 +43,7 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
   const left = (c, t, life) => Math.max(0, Math.min(1, 1 - (t - c.at) / life));
 
   function reset() {
+    heard = -Infinity;
     contacts = []; masts = []; targets = []; order = null; units = [];
     ready.clear(); reach.clear();
     look.count = 0;
@@ -68,7 +72,11 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
       const { turn } = RULES.radar;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
-        if (e.type === 'contact') contacts.push({ x: e.x, z: e.z, at: t });
+        if (e.type === 'contact') {
+          contacts.push({ x: e.x, z: e.z, at: t });
+          if (t < heard || t - heard > turn * QUIET) cue('contact');
+          heard = t;
+        }
         else if (e.type === 'radarSeen') { masts.length = 0; masts.push({ x: e.x, z: e.z, at: t }); } // a side has at most one Owl
       }
       if (contacts.some((c) => t - c.at > turn + GONE_S || c.at > t + 1)) contacts = contacts.filter((c) => t - c.at <= turn + GONE_S && c.at <= t + 1); // later than now: another match

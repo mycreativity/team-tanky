@@ -21,7 +21,7 @@ test('the table: every row of the spec, sound and haptic', () => {
   const want = {
     select: ['cue_select', 'tick'], move: ['cue_move', 'tick'], attack: ['cue_attack', 'tick'],
     refused: ['cue_refused', 'double'], buy: ['cue_move', 'tick'], button: ['cue_button', null],
-    tank_lost: ['cue_tank_lost', 'long'], hq_hit: ['cue_plateau_lost', 'long'], last_minute: ['cue_last_minute', null],
+    tank_lost: ['cue_tank_lost', 'long'], hq_hit: ['cue_plateau_lost', 'long'], last_minute: ['cue_last_minute', null], contact: ['cue_contact', null],
     win: ['cue_win', 'long'], lose: ['cue_lose', 'long'], draw: ['cue_draw', 'long'],
   };
   assert.deepEqual(Object.keys(CUES).sort(), Object.keys(want).sort());

@@ -73,6 +73,10 @@ export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
     values.damage = ['none on the ground', 0];
     values.range = [`${figure(r.radius)} m, in the air`, share(r.radius, direct)];
   }
+  if (kinds[kind].radar) { // the Owl (#390): no damage at all; its range is what its radar finds
+    values.damage = ['none', 0];
+    values.range = [`${figure(r.radius)} m, by radar`, share(r.radius, direct)];
+  }
   const drone = droneOf(r);
   if (drone) {
     values.damage = [`${figure(drone.damage)} a drone`, share(drone.damage / drone.every, best((k) => dps(rules, k)))];

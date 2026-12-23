@@ -21,3 +21,6 @@ export const structureName = (kind) => STRUCTURE_NAMES[kind] ?? kind;
 
 /** The on-screen name of a unit kind; an unknown kind comes back as it is. */
 export const unitName = (kind) => UNIT_NAMES[kind] ?? kind;
+
+/** 'a' or 'an' for a name, as it is said: an Owl, an HQ. */
+export const article = (name) => (/^(HQ|[AEIOU])/i.test(name) ? 'an' : 'a');
