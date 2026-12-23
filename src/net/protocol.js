@@ -364,10 +364,12 @@ function dronesFor(match, side) {
   const out = [];
   for (const d of match.drones ?? []) {
     const all = side !== 0 && side !== 1 || d.side === side;
-    if (all || seesDrone(match, side, d)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(noseAt(d, match.time)), ...(d.kind === 'bomber' ? (all ? [1, d.hits, r2(d.to.x), r2(d.to.z)] : [1, d.hits]) : all ? aimTuple(d) : [])]);
+    if (all || seesDrone(match, side, d)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(noseAt(d, match.time)), ...(d.kind === 'bomber' ? (all ? [1, d.hits, ...sentTo(d)] : [1, d.hits]) : all ? aimTuple(d) : [])]);
   }
   return out;
 }
+/** Where a Condor's drone was sent: the end of its route, also while it falls short of it (`to` is then where it comes down). */
+const sentTo = ({ path }) => { const p = path[path.length - 1]; return [r2(p.x), r2(p.z)]; };
 /** What an own Kestrel drone was sent at, for the end of its tuple (#397); nothing on its way back. */
 function aimTuple(d) {
   const a = aimOf(d);

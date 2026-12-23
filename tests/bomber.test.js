@@ -590,6 +590,8 @@ test('the wire: a side that is shown the drone gets the hits it can still take, 
   hitDrone(m, d, 9999, B.hits);
   assert.equal(d.phase, 'fall');
   assert.deepEqual([seen(0).hits, seen(1).hits], [0, 0]);
+  assert.ok(d.to.x < X + 89, 'it comes down short of the target');
+  assert.deepEqual(seen(0).aim, { x: X + 90, z: Z }, 'the mark stays where it was sent');
   const view = createOnlineView();
   view.applyFull(wire(encodeFull(m, 1)), 1);
   assert.equal(view.frame(1.2).drones[0].hits, 0);
