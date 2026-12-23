@@ -2035,6 +2035,14 @@ export function createTankView(stage, level, models, opts = {}) {
       warmRoot ??= new THREE.Group();
       return warmRoot;
     },
+    /**
+     * For prewarm.js (#418), what it draws once: the pools of one kind and side at every distance, with their shadows and
+     * outlines (the other units are drawn with the same programs), the spots under the units, the marks of a selection.
+     */
+    prewarmOnce() {
+      const own = lookOf.get(`${KINDS[0]}|0`).levels.flat().flatMap((p) => [p, p.caster, p.outline]).filter(Boolean);
+      return [...new Set(own.map((p) => p.mesh)), blobs?.mesh, marks?.mesh].filter(Boolean);
+    },
     /** Every kind of unit there is: what a battle prepares for all, whatever the opponent has (#415). */
     kinds: KINDS,
     /** For prewarm.js (#415): the mask of every kind, the digits and the emblems, to go to the graphics card while the page loads. */

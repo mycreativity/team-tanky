@@ -1255,8 +1255,9 @@ async function main() {
           variants: terrain.prewarmVariants,
           roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
           textures: [...bases.prewarmTextures(), ...(battle?.textures ?? []), ...(play?.combat?.prewarmTextures ?? []), stickers].filter(Boolean),
-          once: [...(battle?.once ?? []), ...bases.prewarmOnce()], // shells, explosions, smoke, wreckage, drones, every building as it rises, the HQ and its ruin
+          once: [...(battle?.once ?? []), ...bases.prewarmOnce()], // shells, explosions, smoke, wreckage, drones, every building as it rises, the HQ and its ruin, a unit
         });
+        play?.symbols?.prewarm();
         prewarm.ms = performance.now() - t0; // the whole of it, the stand-ins and pieces too (the speed record's start.prepare)
       } catch (err) {
         console.warn(`shader prewarm failed: ${err?.message ?? err}`);
@@ -1547,7 +1548,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** As online_game.js prewarm (#415). */
     prewarm() {
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), drones.prewarm(), ...structView.prewarm()].filter(Boolean),
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), drones.prewarm(), ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
         textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },

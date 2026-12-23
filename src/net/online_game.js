@@ -573,7 +573,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     prewarm() {
       placeGrid();
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), drones.prewarm(), ...structView.prewarm()].filter(Boolean),
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), drones.prewarm(), ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
         textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },

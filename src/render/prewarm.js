@@ -27,6 +27,7 @@
 // of its program. What a shot, an explosion or the end of an HQ shows (`once`) is therefore drawn one time, by a camera
 // that has all of it behind its back: no pixel changes, so nothing flashes. The shadow maps are drawn in that pass too,
 // with only those objects in them: they are made then (4096 x 4096). The caller has the sun's cached map drawn again (#415).
+// Each variant is drawn once the same way: the pipeline of the ground from afar took WebKit 140 ms, at the first zoom out (#418).
 // A lost WebGL context takes all of this from the graphics card, so main.js does it once more when the context is back, also in the middle of a battle (#359).
 
 import * as THREE from 'three';
@@ -49,7 +50,7 @@ const only = (list) => Object.assign(new THREE.Group(), { traverse: (f) => list.
 
 /**
  * Makes the programs ready (header). `target`: the render target the scene is drawn into (null: the canvas);
- * `variants`: [{root, on(), off()}], each compiled with `on` applied; `roots`: objects outside the scene (stand-ins
+ * `variants`: [{root, on(), off()}], each compiled and drawn one time with `on` applied; `roots`: objects outside the scene (stand-ins
  * for what is made later, tank_view.js prewarmRoot) compiled with the scene's lights; `passes`: [{root, camera, target}],
  * the drawings over the finished picture; `textures`: those that go to the graphics card now instead of at first use;
  * `once`: objects in the scene or outside it that are drawn one time, hidden parts too, shadows included.
@@ -89,29 +90,33 @@ export function prewarmPrograms(renderer, scene, camera, { target = null, varian
   }
   for (const t of textures) renderer.initTexture(t);
   for (const p of renderer.info.programs ?? []) p.getUniforms(); // three.js: checks the program if nothing has yet
-  if (once.length) drawOnce(renderer, scene, camera, target, once);
+  if (once.length) drawOnce(renderer, scene, camera, target, once, true);
+  for (const v of variants) {
+    v.on();
+    try { drawOnce(renderer, scene, camera, target, [v.root], false); } finally { v.off(); }
+  }
   return { ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
 }
 
 const ALONE = 31; // the layer on which nothing stands but what drawOnce draws
 
-/** Draws `roots` and nothing else into `target`, under the scene's lights, with all of it behind the camera (header). */
-function drawOnce(renderer, scene, camera, target, roots) {
+/** Draws `roots` and nothing else into `target`, under the scene's lights, with all of it behind the camera (header); `shadows`: into the shadow maps too. */
+function drawOnce(renderer, scene, camera, target, roots, shadows) {
   const undo = [], set = (o, key, value) => { const was = o[key]; undo.push(() => { o[key] = was; }); o[key] = value; };
   const eye = camera.clone();
   eye.layers.set(ALONE);
   eye.position.set(0, 1e5, 0);
   eye.rotation.set(Math.PI / 2, 0, 0); // it looks up
   set(renderer, 'autoClear', false);
-  set(renderer.shadowMap, 'autoUpdate', true); // the shadow pass too: its maps are made now, and what `roots` cast makes the pass's programs (#415)
-  set(renderer.shadowMap, 'needsUpdate', true);
+  set(renderer.shadowMap, 'autoUpdate', shadows); // the shadow pass too: its maps are made now, and what `roots` cast makes the pass's programs (#415)
+  set(renderer.shadowMap, 'needsUpdate', shadows);
   set(scene, 'onBeforeRender', () => {}); // no frame of the page
   const previous = renderer.getRenderTarget();
   try {
     scene.traverse((o) => {
       if (!o.isLight) return;
       set(o.layers, 'mask', o.layers.mask | 1 << ALONE); // without its lights the scene has other programs
-      if (o.castShadow && o.shadow) set(o.shadow, 'needsUpdate', true); // the cached map too (stage.js): it holds only `roots` afterwards, so the caller has it drawn again
+      if (shadows && o.castShadow && o.shadow) set(o.shadow, 'needsUpdate', true); // the cached map too (stage.js): it holds only `roots` afterwards, so the caller has it drawn again
     });
     for (const root of roots) {
       if (!root.parent) { scene.add(root); undo.push(() => scene.remove(root)); }
@@ -122,6 +127,7 @@ function drawOnce(renderer, scene, camera, target, roots) {
         set(o.layers, 'mask', 1 << ALONE);
         if (o.count === 0) set(o, 'count', 1); // none of it at the moment, as after a battle: three.js would send no draw
         if (o.geometry.instanceCount === 0) set(o.geometry, 'instanceCount', 1);
+        if (o.geometry.drawRange.count === 0) set(o.geometry.drawRange, 'count', 3);
       });
     }
     renderer.setRenderTarget(target);

@@ -19,7 +19,7 @@ const { STRUCTURES } = await import('../src/sim/structures.js');
 function fakeRenderer({ fails = false } = {}) {
   const log = [], programs = [];
   let target = 'the page', planes = 0;
-  const some = (o) => (o.isInstancedMesh ? o.count : o.geometry.isInstancedBufferGeometry ? o.geometry.instanceCount : 1) > 0; // three.js sends no draw for none
+  const some = (o) => (o.isInstancedMesh ? o.count : o.geometry.isInstancedBufferGeometry ? o.geometry.instanceCount : 1) > 0 && o.geometry.drawRange.count > 0; // three.js sends no draw for none
   return {
     log, info: { programs }, shadowMap: { enabled: true, autoUpdate: true, needsUpdate: true }, autoClear: true, clippingPlanes: [],
     getRenderTarget: () => target,
@@ -114,11 +114,28 @@ test('what has nothing to show at the moment is drawn too: after a battle no exp
   const { scene, camera } = battle(), renderer = fakeRenderer(), quads = box('explosions'), pieces = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 4);
   quads.geometry = new THREE.InstancedBufferGeometry().copy(quads.geometry); quads.geometry.instanceCount = 0;
   pieces.name = 'pieces'; pieces.count = 0;
-  const effects = new THREE.Group().add(quads, pieces);
+  const marks = box('marks'); marks.geometry.setDrawRange(0, 0); // nothing is selected (#418)
+  const effects = new THREE.Group().add(quads, pieces, marks);
   scene.add(effects);
   prewarmPrograms(renderer, scene, camera, { once: [effects] });
-  assert.deepEqual(renderer.log.filter(([w]) => w === 'draw').flatMap(([, drawn]) => drawn.map((o) => o.name)), ['explosions', 'pieces']);
-  assert.deepEqual([quads.geometry.instanceCount, pieces.count], [0, 0], 'and none is left behind');
+  assert.deepEqual(renderer.log.filter(([w]) => w === 'draw').flatMap(([, drawn]) => drawn.map((o) => o.name)), ['explosions', 'pieces', 'marks']);
+  assert.deepEqual([quads.geometry.instanceCount, pieces.count, marks.geometry.drawRange.count], [0, 0, 0], 'and none is left behind');
+});
+
+test('the ground as it is drawn from afar is drawn once too, as itself and by itself: WebKit makes the pipeline of a program at its first drawing (#418)', () => {
+  const { scene, camera, sun, effects } = battle(), renderer = fakeRenderer(), ground = scene.children[0], rim = box('rim'), near = [ground.material, rim.material], seen = [];
+  scene.add(rim);
+  const swap = (o) => { const far = new THREE.MeshLambertMaterial(), was = o.material; return { root: o, on() { o.material = far; }, off() { o.material = was; }, far }; };
+  const variants = [swap(ground), swap(rim)], draw = renderer.render;
+  renderer.render = function (...a) { seen.push([ground.material, rim.material, sun.shadow.needsUpdate]); draw.apply(this, a); };
+  sun.shadow.needsUpdate = false;
+  prewarmPrograms(renderer, scene, camera, { target: 'the scene target', variants, once: [effects] });
+  const draws = renderer.log.filter(([w]) => w === 'draw');
+  assert.deepEqual(draws.map(([, drawn]) => drawn.map((o) => o.name).sort()), [['fire', 'smoke'], ['ground'], ['rim']]);
+  assert.deepEqual(seen.slice(-2), [[variants[0].far, near[1], false], [near[0], variants[1].far, false]], 'each in its own look');
+  assert.deepEqual(draws.map(([, , how]) => how.shadows), [true, false, false], 'the shadow maps once');
+  for (const [, , how] of draws) assert.deepEqual([how.target, how.lights, how.clears], ['the scene target', [sun], false]);
+  assert.deepEqual([ground.material, rim.material], near);
 });
 
 test('after a lost WebGL context the page makes everything ready once more, when its textures are made again; a page behind the hangar when it takes the renderer back', () => {
@@ -183,7 +200,7 @@ test('the page draws once what a battle shows later: every building as it rises,
   for (const f of ['main.js', 'net/online_game.js']) {
     const text = read(f), at = text.indexOf('\n    prewarm() {'), body = text.slice(at, text.indexOf('\n    },', at));
     assert.ok(at > 0, f);
-    for (const part of ['combat.group', 'combat.prewarmPieces(tanks.kinds)', 'drones.prewarm()', 'structView.prewarm()', 'tanks.prewarmTextures()', 'structView.prewarmTextures()']) assert.ok(body.includes(part), `${f}: ${part}`);
+    for (const part of ['combat.group', 'combat.prewarmPieces(tanks.kinds)', 'drones.prewarm()', 'structView.prewarm()', '...tanks.prewarmOnce()', 'tanks.prewarmTextures()', 'structView.prewarmTextures()']) assert.ok(body.includes(part), `${f}: ${part}`);
   }
 });
 
@@ -233,6 +250,25 @@ test("the mask of every unit that has one goes to the graphics card while the pa
   const view = createTankView({ shadows: 'off' }, level, models), textures = view.prewarmTextures();
   for (const n of tankMaskNames()) assert.ok(textures.includes(models.get(n)), n);
   assert.deepEqual(view.kinds, KINDS);
+});
+
+test('the first unit finds its programs drawn: its own at every distance, its shadow, its outline, the dark spot under it, and the marks of a selection (#418)', () => {
+  const view = createTankView({ shadows: 'high', mover: { shadow: { camera: null } }, addMover: () => () => {}, onRender: () => () => {} }, level, null, { terrain: { uniforms: {} }, outline: true });
+  const pools = view.group.children.filter((o) => o.isInstancedMesh && o.name.startsWith('tank')), once = new Set(view.prewarmOnce());
+  const kindsOf = (list) => new Set(list.map((o) => `${o.material.type} ${o.name.endsWith('caster') ? 'shadow' : ''} ${Object.keys(o.geometry.attributes).sort()}`));
+  assert.ok(pools.length > 40);
+  assert.deepEqual(kindsOf([...once].filter((o) => pools.includes(o))), kindsOf(pools), 'one of every sort of drawing');
+  assert.ok(once.size < pools.length / 4, 'not all of them: a program has one pipeline whatever the unit');
+  for (const o of view.group.children) if (!pools.includes(o)) assert.ok(once.has(o), `${o.name || o.type}: the marks, the spots`);
+  assert.ok([...once].every((o) => o.parent === view.group));
+  view.dispose();
+});
+
+test('the green lamps and the symbols over the units are drawn once too (#418)', () => {
+  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const { stage } = world(), view = createStructureView(level, { ...stage, renderer: {} }, null, {});
+  assert.ok(view.prewarm().some((o) => o.name === 'signal lamps'));
+  assert.ok(/\n        play\?\.symbols\?\.prewarm\(\);/.test(read('main.js')), 'the symbols have a scene of their own: main.js asks for them');
 });
 
 test('the pieces of every kind are cut while the page loads, and those are the ones that fly (#415)', () => {
