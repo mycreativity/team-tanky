@@ -85,6 +85,7 @@ def shape(name, x, y, z):
         a = noise(x * 0.85, y * 0.85, z); b = noise(x * 1.9 + a * 2 + 17, y * 1.9 + a * 2 + 17, z + a * 2 + 17)
         n = np.where(np.minimum(np.abs(a - 0.5), np.abs(b - 0.5) * 0.7) < 0.022, 0.9, a * 0.6 + b * 0.4); cut = (0.55, 0.8)
     elif name == 'scorched':
+        x, z = x + 3, z + 1.11  # another piece of the same paint: at 0 it is burnt nearly all over
         n = noise(x * 1.25 + 4, y * 1.25 + 4, z + 4) + (noise(x * 6, y * 6, z) - 0.5) * 0.42 + (1.1 - y) * 0.06; cut = (0.54, 0.74)
     elif name == 'diamond':
         d = np.abs(x / 0.95 - np.floor(x / 0.95) - 0.5) + np.abs(y / 1.25 - np.floor(y / 1.25) - 0.5); n = np.where(d < 0.17, 0.9, np.where(d < 0.42, 0.6, 0.2)); cut = (0.5, 0.8)

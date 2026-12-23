@@ -9,17 +9,28 @@ import { isKind } from '../src/sim/kinds.js';
 
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
-test('100 insignia (#330) and 45 camos (#331), each with its own id, name and picture and exactly one rule', () => {
-  for (const [list, n, kind] of [[STICKERS, 100, 'sticker'], [CAMOS, 45, 'camo']]) {
+test('116 insignia (#330, #472) and 70 camos (#331, #472), each with its own id, name and picture and exactly one rule', () => {
+  const whole = (n) => Number.isInteger(n) && n > 0;
+  const rules = { start: (g) => g.start === true, road: (g) => g.road === true, price: (g) => whole(g.price) && whole(g.from) && g.from <= 15, wonWith: (g) => whole(g.wonWith) && isKind(g.kind) };
+  for (const [list, n, kind] of [[STICKERS, 116, 'sticker'], [CAMOS, 70, 'camo']]) {
     assert.equal(list.length, n);
     for (const key of ['id', 'name']) assert.equal(new Set(list.map((l) => l[key])).size, n, key);
     assert.deepEqual(list.map((l) => l.file).sort(), Array.from({ length: n }, (_, i) => `${kind}-${i + 1}.webp`).sort());
     for (const l of list) {
-      assert.equal(Object.keys(l.get).length, 1, l.id);
-      const [[what, value]] = Object.entries(l.get);
-      assert.ok(what === 'start' ? value === true : ['rank', 'battles', 'won', 'destroyed'].includes(what) && Number.isInteger(value) && value > 0, l.id);
+      const [what, ...more] = Object.keys(l.get);
+      assert.deepEqual(more, { price: ['from'], wonWith: ['kind'] }[what] ?? [], l.id);
+      assert.ok(rules[what] ? rules[what](l.get) : ['rank', 'battles', 'won', 'destroyed', 'hqs'].includes(what) && whole(l.get[what]), l.id);
     }
   }
+});
+
+test('the looks of #472: ten camos for the road and fifteen for sale, one insignia for every unit; none opens by the rules of before', () => {
+  const added = [...CAMOS.filter((c) => c.get.road || c.get.price), ...STICKERS.filter((s) => s.get.wonWith || s.get.hqs)];
+  assert.deepEqual([CAMOS.filter((c) => c.get.road).length, CAMOS.filter((c) => c.get.price).length], [10, 15]);
+  assert.equal(CAMOS.reduce((n, c) => n + (c.get.price ?? 0), 0), 21100);
+  const kinds = STICKERS.filter((s) => s.get.wonWith).map((s) => s.get.kind);
+  assert.equal(new Set(kinds).size, 14, 'every unit once');
+  for (const l of added) assert.equal(lookMet(l, { rank: 15, stats: { battles: 1e6, won: 1e6, destroyed: 1e6 } }), false, l.id);
 });
 
 test('what the design fixes: six stickers and one camo at the start, Desert 2, Wolf and Swamp 4, Eagle 8', () => {
@@ -32,8 +43,9 @@ test('what the design fixes: six stickers and one camo at the start, Desert 2, W
 test('the lists are in the order of earning, and something opens regularly', () => {
   // A player who wins half, earns 15 points and destroys 17 units a battle (#270 measured).
   const at = ({ get }) => (get.start ? 0 : get.rank ? PROGRESS.ranks[get.rank - 1].points / 15 : get.won ? get.won * 2 : get.battles ?? get.destroyed / 17);
-  for (const list of [STICKERS, CAMOS]) for (let i = 1; i < list.length; i++) assert.ok(at(list[i]) >= at(list[i - 1]), list[i].id);
-  const all = [...STICKERS, ...CAMOS].map(at).sort((a, b) => a - b);
+  const lists = [STICKERS, CAMOS].map((list) => list.filter((l) => !l.get.road && !l.get.price && !l.get.wonWith && !l.get.hqs)); // the other rules of #472 stand after them
+  for (const list of lists) for (let i = 1; i < list.length; i++) assert.ok(at(list[i]) >= at(list[i - 1]), list[i].id);
+  const all = lists.flat().map(at).sort((a, b) => a - b);
   for (let i = 1; i < all.length; i++) if (all[i] < 100) assert.ok(all[i] - all[i - 1] <= 25, `nothing opens between battle ${all[i - 1]} and ${all[i]}`);
   assert.ok(all.at(-1) > 1000);
 });
@@ -131,7 +143,7 @@ test('camo shapes (#313): each named shape is one the shader draws; none, or an 
 
 test('the 20 camos of #331: each has a shape of its own and is at least CLASH from every other camo', async () => {
   const { CLASH, camoDistance, fileNumber } = await import('../src/journey/data/looks.js');
-  const added = CAMOS.filter((c) => fileNumber(c) > 25);
+  const added = CAMOS.filter((c) => fileNumber(c) > 25 && fileNumber(c) <= 45); // those of #472: journey_looks.test.js
   assert.equal(added.length, 20);
   for (const a of added) {
     assert.ok(a.shape, a.id);

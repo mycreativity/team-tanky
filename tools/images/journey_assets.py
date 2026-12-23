@@ -204,13 +204,15 @@ def portraits():
 
 
 def stickers():
-    """The 100 insignia (#330): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp."""
-    for i in range(1, 101):
-        save(load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA'), f'sticker-{i}', 80)
+    """The 116 insignia (#330, #472): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp."""
+    for i in range(1, 117):
+        im = load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA')
+        if i > 100: im.thumbnail((408, 408), Image.LANCZOS)  # #472: 136 px at 3x, the largest a screen shows (J07)
+        save(im, f'sticker-{i}', 80)
 
 
 def camos():
-    for i in range(1, 46):  # the 45 camos of src/journey/data/looks.js (#331)
+    for i in range(1, 71):  # the 70 camos of src/journey/data/looks.js (#331, #472)
         save(fit(load(f'camo-{i}').convert('RGB'), 192), f'camo-{i}', 74)
 
 
@@ -224,4 +226,4 @@ SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portrait
 for name in sys.argv[1:] or SETS:
     SETS[name]()
 total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
-print(f'assets/ui/journey: {total / 1e6:.2f} MB of 4 MB')
+print(f'assets/ui/journey: {total / 1e6:.2f} MB of 5.2 MB')

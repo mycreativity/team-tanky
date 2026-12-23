@@ -1,7 +1,9 @@
-// The insignia (still called STICKERS in the code) and camos of the player journey (#268, the 100 insignia #330): what there is and how each one opens. Pure data and small rules, shared by the
+// The insignia (still called STICKERS in the code) and camos of the player journey (#268, the 100 insignia #330, 16 more #472): what there is and how each one opens. Pure data and small rules, shared by the
 // page and the server; the server alone decides (server/journey/players.js opens them, once and for good).
 //   {id, name, file, get}   `file` in assets/ui/journey/; its number is the one of the source in art/brand-v2/img (insignia: patch-<n>.png and stencil-<n>.png in art/insignia/img, listed in art/insignia/insignia.json; camo-<n>.jpg in art/brand-v2/img)
 //   get                     how it opens, exactly one of {start: true} | {rank: n} | {battles: n} | {won: n} | {destroyed: n}
+//                           and since #472 {road: true}: a stop of the rank road gives it (#452) | {price: parts, from: rank}: for sale from that of the
+//                           15 ranks on | {wonWith: n, kind}: battles won in which the player built that unit | {hqs: n}: enemy HQs destroyed
 //   tones (camos)           the three tones [base, second, third] (sRGB hex) a unit's camo takes (src/render/tank_view.js: the mask's R zones,
 //                           and the pattern of the units and buildings without camo bands): the three largest colours of the camo's picture
 //                           (k-means by area, #272); the design's own for woodland and desert
@@ -11,6 +13,8 @@
 // battles. The comments give the battle it opens at for a player who wins half of them, earns 15 rank points and destroys 17 units in
 // each: 17 a side is what #270 measured in battles of the computer against itself with base building (wiki: Spec-2026-12-17-player-journey,
 // "Rates, measured"). Units destroyed against the computer by choice do not count.
+
+import { STICKER_GRID } from '../../ui/logos.js';
 
 const look = (id, name, file, get, tones, shape) => Object.freeze({ id, name, file, get: Object.freeze(get), ...(tones && { tones: Object.freeze(tones) }), ...(shape && { shape }) });
 
@@ -43,6 +47,7 @@ export const STICKERS = Object.freeze([
   look('cannons', 'Crossed cannons', 'sticker-40.webp', { won: 42 }), // 84
   look('jaguar', 'Jaguar', 'sticker-41.webp', { destroyed: 1550 }), // 91
   look('wheel', 'Winged wheel', 'sticker-18.webp', { battles: 100 }), // 100
+  look('dryriver', 'Dry River', 'sticker-116.webp', { battles: 100 }), // 100 (#472)
   look('radio', 'Radio', 'sticker-42.webp', { battles: 110 }), // 110
   look('mine', 'Mine', 'sticker-43.webp', { won: 59 }), // 118
   look('compass', 'Compass', 'sticker-44.webp', { destroyed: 2100 }), // 124
@@ -119,6 +124,22 @@ export const STICKERS = Object.freeze([
   look('titan', 'Titan', 'sticker-98.webp', { won: 1000 }), // 2000
   look('valkyrie', 'Valkyrie', 'sticker-99.webp', { destroyed: 38250 }), // 2250
   look('goldtank', 'Golden tank', 'sticker-100.webp', { battles: 2500 }), // 2500
+  // #472: of this game itself: one for each unit, and the enemy HQ (Dry River, the valley, stands above at 100 battles)
+  look('roadhare', 'Road hare', 'sticker-101.webp', { wonWith: 5, kind: 'buggy' }),
+  look('flanker', 'Flanker', 'sticker-102.webp', { wonWith: 5, kind: 'light' }),
+  look('tubebeetle', 'Tube beetle', 'sticker-103.webp', { wonWith: 5, kind: 'mortar' }),
+  look('longshot', 'Long shot', 'sticker-104.webp', { wonWith: 5, kind: 'lynx' }),
+  look('redgaze', 'Red gaze', 'sticker-105.webp', { wonWith: 5, kind: 'laser' }),
+  look('ironbison', 'Iron bison', 'sticker-106.webp', { wonWith: 5, kind: 'heavy' }),
+  look('ironhorn', 'Ironhorn', 'sticker-107.webp', { wonWith: 5, kind: 'breaker' }),
+  look('coil', 'Coil', 'sticker-108.webp', { wonWith: 5, kind: 'atgm' }),
+  look('shellcatcher', 'Shell catcher', 'sticker-109.webp', { wonWith: 5, kind: 'airdefence' }),
+  look('longbeak', 'Long beak', 'sticker-110.webp', { wonWith: 5, kind: 'howitzer' }),
+  look('dronehawk', 'Drone hawk', 'sticker-111.webp', { wonWith: 5, kind: 'uav' }),
+  look('nightwatch', 'Night watch', 'sticker-112.webp', { wonWith: 5, kind: 'radar' }),
+  look('steelwing', 'Steel wing', 'sticker-113.webp', { wonWith: 5, kind: 'bomber' }),
+  look('stingrack', 'Sting rack', 'sticker-114.webp', { wonWith: 5, kind: 'artillery' }),
+  look('hqdown', 'HQ down', 'sticker-115.webp', { hqs: 10 }),
 ]);
 
 export const CAMOS = Object.freeze([
@@ -167,44 +188,36 @@ export const CAMOS = Object.freeze([
   look('blood', 'Blood', 'camo-44.webp', { battles: 1800 }, ['#5a0f14', '#1a0a0c', '#a0202a'], 'tiger'), // 1800 (#331)
   look('gold', 'Gold', 'camo-25.webp', { won: 1000 }, ['#c9a23a', '#8a6a1e', '#f0d77a'], 'splinter'), // 2000 (#313)
   look('sunset', 'Sunset', 'camo-45.webp', { won: 1200 }, ['#5a2a6a', '#f07a2a', '#f2d26a'], 'dazzle'), // 2400 (#331)
-]);
-
-/**
- * The camos of #472, not in the game yet: no rule opens one and no player has one. `plan`: the place the wiki page
- * Spec-2026-12-23-more-rewards proposes, {points} on the rank road (#453) or {parts, points}: for sale from that many points on.
- * They join CAMOS, with their `get`, when the owner has chosen. camoOf and camoDistance know them, so the hangar and a battle can show them.
- */
-const next = (id, name, n, plan, tones, shape) => Object.freeze({ id, name, file: `camo-${n}.webp`, plan: Object.freeze(plan), tones: Object.freeze(tones), shape });
-export const NEW_CAMOS = Object.freeze([
-  next('drybed', 'Dry bed', 46, { points: 350, parts: 400 }, ['#cd9b6f', '#d59e6a', '#4e250d'], 'cracked'),
-  next('drizzle', 'Drizzle', 47, { points: 1250 }, ['#4e554a', '#9e978f', '#b5b4a5'], 'rain'),
-  next('scrapyard', 'Scrapyard', 48, { points: 2000, parts: 600 }, ['#834325', '#7da2a9', '#141616'], 'scrap'),
-  next('burnt', 'Burnt out', 49, { points: 2000, parts: 600 }, ['#6b7058', '#2b211b', '#a8532a'], 'scorched'),
-  next('arrowhead', 'Arrowhead', 50, { points: 2850 }, ['#5a5f45', '#34382a', '#d0c090'], 'chevron'),
-  next('rattler', 'Rattler', 51, { points: 3500, parts: 800 }, ['#c8b48c', '#6a4428', '#ece2c4'], 'diamond'),
-  next('chart', 'Chart', 52, { points: 3950 }, ['#b9cc8a', '#ded6ae', '#8a5228'], 'contour'),
-  next('patina', 'Patina', 53, { points: 4500, parts: 800 }, ['#58b096', '#7a4a2a', '#2c2018'], 'scorched'),
-  next('fjord', 'Fjord', 54, { points: 4960 }, ['#31505c', '#5f8a90', '#e6eee8'], 'contour'),
-  next('giraffe', 'Giraffe', 55, { points: 5500, parts: 1000 }, ['#b06a2a', '#8e4f1e', '#f0e0b8'], 'cracked'),
-  next('regatta', 'Regatta', 56, { points: 5500, parts: 1000 }, ['#e8e4d8', '#1f6f78', '#e0602c'], 'chevron'),
-  next('reptile', 'Reptile', 57, { points: 6350 }, ['#2f5a24', '#6f8f2a', '#0c140a'], 'scales'),
-  next('nightfall', 'Nightfall', 58, { points: 8000, parts: 1200 }, ['#e07a3a', '#8a3a6a', '#14162c'], 'fade'),
-  next('jade', 'Jade', 59, { points: 8000, parts: 1200 }, ['#2f9a6a', '#1c6a4a', '#e0f4d8'], 'veins'),
-  next('frostbite', 'Frostbite', 60, { points: 8750 }, ['#0d172c', '#295f7c', '#8de4ff'], 'cracked'),
-  next('harlequin', 'Harlequin', 61, { points: 10000, parts: 1500 }, ['#7a1f6a', '#e8dcc0', '#1a1418'], 'diamond'),
-  next('peacock', 'Peacock', 62, { points: 10000, parts: 1500 }, ['#0b6a6e', '#1a3f9a', '#e0b83a'], 'scales'),
-  next('thunder', 'Thunder', 63, { points: 10800 }, ['#2a3f9a', '#16204e', '#f0f6ff'], 'veins'),
-  next('koi', 'Koi', 64, { points: 12000, parts: 2000 }, ['#f0ece0', '#e2572b', '#2a2a30'], 'scales'),
-  next('galaxy', 'Galaxy', 65, { points: 12000, parts: 2000 }, ['#130f2e', '#3c2375', '#f3eeff'], 'stars'),
-  next('magma', 'Magma', 66, { points: 13200 }, ['#3a1c16', '#54281c', '#ff6a1a'], 'cracked'),
-  next('hotrod', 'Hot rod', 67, { points: 14500, parts: 2500 }, ['#1565b0', '#f0501c', '#ffe070'], 'flames'),
-  next('ghostfire', 'Ghost fire', 68, { points: 15300 }, ['#14181c', '#2aa8a0', '#c8fff0'], 'flames'),
-  next('onyx', 'Onyx', 69, { points: 16100 }, ['#0c0c0f', '#1f1f27', '#e0b448'], 'veins'),
-  next('wyvern', 'Wyvern', 70, { points: 17000, parts: 4000 }, ['#8a1420', '#c8302c', '#e0b040'], 'scales'),
+  // #472: 25 more, from sober to special; ten on the rank road, fifteen for sale
+  look('drybed', 'Dry bed', 'camo-46.webp', { price: 400, from: 4 }, ['#cd9b6f', '#d59e6a', '#4e250d'], 'cracked'),
+  look('drizzle', 'Drizzle', 'camo-47.webp', { road: true }, ['#4e554a', '#9e978f', '#b5b4a5'], 'rain'), // at 1250
+  look('scrapyard', 'Scrapyard', 'camo-48.webp', { price: 600, from: 7 }, ['#834325', '#7da2a9', '#141616'], 'scrap'),
+  look('burnt', 'Burnt out', 'camo-49.webp', { price: 600, from: 7 }, ['#6b7058', '#2b211b', '#a8532a'], 'scorched'),
+  look('arrowhead', 'Arrowhead', 'camo-50.webp', { road: true }, ['#5a5f45', '#34382a', '#d0c090'], 'chevron'), // at 2850
+  look('rattler', 'Rattler', 'camo-51.webp', { price: 800, from: 8 }, ['#c8b48c', '#6a4428', '#ece2c4'], 'diamond'),
+  look('chart', 'Chart', 'camo-52.webp', { road: true }, ['#b9cc8a', '#ded6ae', '#8a5228'], 'contour'), // at 3950
+  look('patina', 'Patina', 'camo-53.webp', { price: 800, from: 9 }, ['#58b096', '#7a4a2a', '#2c2018'], 'scorched'),
+  look('fjord', 'Fjord', 'camo-54.webp', { road: true }, ['#31505c', '#5f8a90', '#e6eee8'], 'contour'), // at 4960
+  look('giraffe', 'Giraffe', 'camo-55.webp', { price: 1000, from: 10 }, ['#b06a2a', '#8e4f1e', '#f0e0b8'], 'cracked'),
+  look('regatta', 'Regatta', 'camo-56.webp', { price: 1000, from: 10 }, ['#e8e4d8', '#1f6f78', '#e0602c'], 'chevron'),
+  look('reptile', 'Reptile', 'camo-57.webp', { road: true }, ['#2f5a24', '#6f8f2a', '#0c140a'], 'scales'), // at 6350
+  look('nightfall', 'Nightfall', 'camo-58.webp', { price: 1200, from: 11 }, ['#e07a3a', '#8a3a6a', '#14162c'], 'fade'),
+  look('jade', 'Jade', 'camo-59.webp', { price: 1200, from: 11 }, ['#2f9a6a', '#1c6a4a', '#e0f4d8'], 'veins'),
+  look('frostbite', 'Frostbite', 'camo-60.webp', { road: true }, ['#0d172c', '#295f7c', '#8de4ff'], 'cracked'), // at 8750
+  look('harlequin', 'Harlequin', 'camo-61.webp', { price: 1500, from: 12 }, ['#7a1f6a', '#e8dcc0', '#1a1418'], 'diamond'),
+  look('peacock', 'Peacock', 'camo-62.webp', { price: 1500, from: 12 }, ['#0b6a6e', '#1a3f9a', '#e0b83a'], 'scales'),
+  look('thunder', 'Thunder', 'camo-63.webp', { road: true }, ['#2a3f9a', '#16204e', '#f0f6ff'], 'veins'), // at 10800
+  look('koi', 'Koi', 'camo-64.webp', { price: 2000, from: 13 }, ['#f0ece0', '#e2572b', '#2a2a30'], 'scales'),
+  look('galaxy', 'Galaxy', 'camo-65.webp', { price: 2000, from: 13 }, ['#130f2e', '#3c2375', '#f3eeff'], 'stars'),
+  look('magma', 'Magma', 'camo-66.webp', { road: true }, ['#3a1c16', '#54281c', '#ff6a1a'], 'cracked'), // at 13200
+  look('hotrod', 'Hot rod', 'camo-67.webp', { price: 2500, from: 14 }, ['#1565b0', '#f0501c', '#ffe070'], 'flames'),
+  look('ghostfire', 'Ghost fire', 'camo-68.webp', { road: true }, ['#14181c', '#2aa8a0', '#c8fff0'], 'flames'), // at 15300
+  look('onyx', 'Onyx', 'camo-69.webp', { road: true }, ['#0c0c0f', '#1f1f27', '#e0b448'], 'veins'), // at 16100
+  look('wyvern', 'Wyvern', 'camo-70.webp', { price: 4000, from: 15 }, ['#8a1420', '#c8302c', '#e0b040'], 'scales'),
 ]);
 
 const index = (list) => new Map(list.map((l) => [l.id, l]));
-const stickers = index(STICKERS), camos = index([...CAMOS, ...NEW_CAMOS]);
+const stickers = index(STICKERS), camos = index(CAMOS);
 /** The sticker or camo with this id, or null. */
 export const stickerOf = (id) => stickers.get(id) ?? null;
 export const camoOf = (id) => camos.get(id) ?? null;
@@ -229,12 +242,12 @@ export const looksAtRank = (list, rank) => list.filter((l) => l.get.rank === ran
 
 /** The number of a look's picture (sticker-<n>.webp, camo-<n>.webp: the source's number in art/brand-v2/img). */
 export const fileNumber = (look) => Number(/-(\d+)\./.exec(look.file)[1]);
-/** The cells of sticker `id` in the stickers' atlas (tools/images/sticker_atlas.py): {colour, mono}, or null for an unknown id. */
+/** The cells of sticker `id` in the stickers' atlas (tools/images/sticker_atlas.py): {colour, mono}, or null for an unknown id. The marks are its lower half. */
 export function stickerCells(id) {
   const s = stickerOf(id);
   if (!s) return null;
   const n = fileNumber(s);
-  return { colour: n - 1, mono: STICKERS.length + n - 1 };
+  return { colour: n - 1, mono: STICKER_GRID[0] * STICKER_GRID[1] / 2 + n - 1 };
 }
 
 // ---- the battle's looks (#275) ----

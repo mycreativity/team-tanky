@@ -1,8 +1,9 @@
 """The sixteen chosen insignia of #472: cut from their sheets, and the reference sheets for their stencils.
 
     python3 art/insignia/game/cut_game.py refs       ->  game/patch-<id>.png, game/stencil-ref-<1|2>.png (4 x 2)
-    python3 art/insignia/game/cut_game.py stencils   ->  game/stencil-<id>.png, from img/raw/game-stencil-<1|2>.png"""
-import os, sys
+    python3 art/insignia/game/cut_game.py stencils   ->  game/stencil-<id>.png, from img/raw/game-stencil-<1|2>.png
+    python3 art/insignia/game/cut_game.py numbers     ->  copies them to img/patch-<n>.png and img/stencil-<n>.png, n from 101 on (src/journey/data/looks.js)"""
+import os, shutil, sys
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -54,7 +55,10 @@ def finish(i, c):
 
 if __name__ == '__main__':
     ids = list(PICK)
-    if sys.argv[1] == 'refs':
+    if sys.argv[1] == 'numbers':
+        for k, i in enumerate(ids):
+            for kind in ('patch', 'stencil'): shutil.copyfile(os.path.join(HERE, f'{kind}-{i}.png'), os.path.join(HERE, '..', 'img', f'{kind}-{101 + k}.png'))
+    elif sys.argv[1] == 'refs':
         got = {s: rows(s) for s in {v[0] for v in [*PICK.values(), *MORE.values()]}}
         for i, (s, r, c) in {**PICK, **MORE}.items(): got[s][r][c].save(os.path.join(HERE, f'patch-{i}.png'))
         for n in (0, 1):
