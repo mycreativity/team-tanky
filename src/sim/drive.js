@@ -192,6 +192,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
+    yielding: false, yieldFails: 0, yieldSpot: null, restUntil: -Infinity, // giving way (#430, match.js): its order is to give way; times it failed to near yieldSpot {x, z}; not asked again before restUntil
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
     reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to keep to it at least, the last step was refused; seconds without progress
@@ -278,6 +279,7 @@ export function planRoute(nav, tank, x, z) {
   setPath(nav, tank, route, start.x === at.x && start.z === at.z);
   tank.dest = { x: dest.x, z: dest.z };
   tank.held = 0;
+  tank.yielding = false; // the match sets it again for an order to give way
   return { ok: true, dest };
 }
 
@@ -568,6 +570,7 @@ export function leaveBlocked(nav, tank) {
   tank.path = [{ x: p.x, z: p.z }];
   tank.pathFells = false;
   tank.held = 0;
+  tank.yielding = false;
 }
 
 /** Metres a tank of `kind` at `speed` m/s rolls while braking to a stop at its accel. */
