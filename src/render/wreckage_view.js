@@ -157,8 +157,23 @@ export function createWreckageView({ partsOf, groundAt, emit = null }) {
     }
   }
 
+  const standIns = new Map(); // n -> the stand-ins of every kind's pieces (prewarm)
+
   return {
     group,
+    /**
+     * Cuts the pieces of every kind in `kinds` now (#415), and returns them as meshes outside the scene, for prewarm.js to
+     * draw once: the first of a kind that is destroyed finds them cut and on the graphics card.
+     */
+    prewarm(kinds) {
+      const n = pieceCount(RULES.wreckage?.pieces);
+      let root = standIns.get(n);
+      if (!root) {
+        standIns.set(n, root = new THREE.Group());
+        for (const kind of kinds) for (const piece of piecesFor(kind, n)) root.add(new THREE.Mesh(piece.geometry, material));
+      }
+      return root;
+    },
     spawn,
     update,
     reset() { for (const w of wrecks) drop(w); wrecks.length = 0; },

@@ -55,7 +55,7 @@ async function stage({ kind, unit, beside, crowd, level, x, z }) {
     ready = s.match.tanks.at(-1); // the third is set up, when the kind unfolds
   } else {
     for (const [i, side] of [0, 1, 0].entries()) { // the third is the ruin
-      const ruin = i === 2, b = { id: 9000 + i, side, kind, ...footprint(t.level, kind, x + 8, z + (i - 1) * 20), hp: ruin ? 0 : RULES.structure[kind].hp, built: 1, level: 1, upgrade: 0, ruin, seen: [true, true], hitAt: null };
+      const ruin = i === 2, b = { id: 9000 + i, side, kind, ...footprint(t.level, kind, x + 8, z + (i - 1) * 20), hp: ruin ? 0 : RULES.structure[kind].hp ?? 1, built: 1, level: 1, upgrade: 0, ruin, seen: [true, true], hitAt: null };
       if (STRUCTURES[kind].gun) Object.assign(b, { turret: b.heading, reload: 1e6, lock: null });
       // At work, joined to nothing: the match's own sums (src/sim/power.js) may not switch it off.
       for (const [key, value] of [['powered', !ruin], ['feeds', ruin ? 0 : 1]]) Object.defineProperty(b, key, { get: () => value, set() {}, enumerable: true });

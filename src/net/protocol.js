@@ -143,9 +143,10 @@
 //            that building finished; `build` itself is null without a side. The enemy's are not sent
 //   structures  [id, side, kind, x, z, dir, hp, built, ruin, power[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
-//            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built
+//            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100 (an HQ extension's: the share of it that stands, 0..1; its
+//            base has one health, the HQ's: issue #385), built
 //            to 1/1000, ruin 0 | 1; power (issue #234) 1 with power, 0 without (src/sim/power.js), a Plant's how many buildings it
-//            feeds (the enemy's: 1 for any). A ruin an extension was bought on again (`replaced`, issue #295) is not sent. Their 'placed' and 'finished' events follow the same rule (vision.js)
+//            feeds (the enemy's: 1 for any). Their 'placed' and 'finished' events follow the same rule (vision.js)
 //   felled   [id, t, dx, dz] per pine felled by a tank, a chain or a shell (issue #33, src/sim/trees.js match.felled): the prop's
 //            id, the match time it began (or begins: a chain's next pine) to fall, t to 1/1000, and the unit direction it falls in,
 //            to 1/1000. Full state only; a snap brings new ones as {type: 'felled', id, t, dx, dz, x, z} events. Like craters,
@@ -238,9 +239,13 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * KINDS or RULES for it and breaks on its units.
  * 27 (#357): the game is played on valley_03; nothing on the wire changed, but an app with an older bundle has no files of that level, so every page of
  * before reloads (platform/live_update.js).
+ * 28: kept for the Condor (#375), on its own branch when 29 was written.
+ * 29 (#385): the HQ and its halls are one base with one health. A hall's `hp` in the structure tuple is now the share of it that stands (0..1). A page of 27
+ * reads it as hit points and draws an empty bar and smoke on every hall.
+ * 30 (#388): the game is played on valley_04; as with 27, an app with an older bundle has no files of that level and reloads.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 30;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -484,7 +489,6 @@ const structureTuple = (s, owns) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), s.d
 function structuresFor(match, side, memory = null) {
   const out = [];
   for (const s of match.structures ?? []) {
-    if (s.replaced) continue; // an extension stands on it again (issue #295)
     if ((side === 0 || side === 1) && !match.result && s.side !== side && (memory || !s.seen[side])) continue; // the end screen: all, as the sandbox's
     out.push(structureTuple(s, s.side === side || match.result || (side !== 0 && side !== 1)));
   }

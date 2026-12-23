@@ -60,6 +60,7 @@ const RUIN_NAMES = hasRuin(HQ) ? [ruinName(HQ, 1), ruinName(HQ, 3)] : []; // nea
 import { baseGroundRange, baseDistance } from '../world/level.js';
 import { DOORS, doorPlane } from '../sim/doors.js';
 import { launchPitch } from '../sim/hq_defence.js';
+import { STRUCTURES } from '../sim/structures.js';
 import { RULES } from '../sim/rules.js';
 import { BUILDING_PAINT } from '../ui/sides.js';
 
@@ -102,7 +103,7 @@ export function createBaseView(stage, level, models, opts = {}) {
   const bases = names.map((n) => part(n, 'base')?.geometry);
   if (!bases.every(Boolean)) {
     console.warn('bases: model base_hq is not available; the HQs are not drawn');
-    return { group, beats: [], prewarmRoot: () => null, prewarmTextures: () => [], setLod3Distances() {}, update() {}, onEvents() {}, dress() {}, reset() {}, animating: false, dispose() {} };
+    return { group, beats: [], prewarmRoot: () => null, prewarmTextures: () => [], prewarmOnce: () => [], setLod3Distances() {}, update() {}, onEvents() {}, dress() {}, reset() {}, animating: false, dispose() {} };
   }
   let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // the switches with an lod3 (setLod3Distances); with two levels far is LOD_DISTANCE
   const mask = models.get(HQ_MASK) ?? null;
@@ -209,8 +210,14 @@ export function createBaseView(stage, level, models, opts = {}) {
       return { mesh, panel, open: 0, wantOpen: 0 };
     });
     for (const name of SHUT_DOORS) { const leaf = part(names[0], name); if (leaf) doors.push({ mesh: fixed(leaf, `door ${s.side} ${name}`), panel: null, open: 0, wantOpen: 0, shut: true }); }
-    group.add(own);
-    return { site: s, own, lod, material, materials, plane, casters, y, look: '', settled: false, unmove: stage.addMover(lod), pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors, movers, unyard: [], workT: 0, ruin: null, fell: -1 };
+    return { site: s, own, lod, material, materials, plane, casters, y, look: '', settled: false, unmove: null, pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors, movers, unyard: [], workT: 0, ruin: null, fell: -1 };
+  }
+
+  /** `b` (make) stands: in the scene and in the movers' shadow. */
+  function place(b) {
+    group.add(b.own);
+    b.unmove = stage.addMover(b.lod);
+    return b;
   }
 
   function drop(b) {
@@ -358,13 +365,18 @@ export function createBaseView(stage, level, models, opts = {}) {
     for (const h of b.heads) { h.rotation.z = b.pitch; h.position.x = h.userData.trunnion.x - RECOIL * b.recoil * b.recoil * (3 - 2 * b.recoil); } // tips up; the kick eases back
   }
 
-  let moving = false, clock = 0, warm = null;
+  let moving = false, clock = 0, warm = null, standing = null;
   const view = {
     group,
-    /** For prewarm.js (#117): a ruin outside the scene. Its shader is made while the page loads, not in the frame in which the first HQ blows up (#355). null without the model. */
+    /** For prewarm.js (#117): a ruin outside the scene. Its shader is made and its models go up while the page loads, not in the frame in which the first HQ blows up (#355). null without the model. */
     prewarmRoot() { return ruinHere ? (warm ??= ruinOf(0)).lod : null; },
     /** ... and the paint mask of that ruin, to go to the graphics card with it. */
     prewarmTextures() { const mask = ruinHere && models.get(ruinMaskName(HQ)); return mask ? [mask] : []; },
+    /** ... and what it draws once (#415): that ruin, and an HQ as it stands (make), outside the scene and the world. */
+    prewarmOnce() {
+      standing ??= make({ id: 0, side: 0, kind: 'hq', x: level.minX + level.width / 2, z: level.minZ + level.depth / 2, heading: 0, ...STRUCTURES.hq }).own;
+      return [this.prewarmRoot(), standing].filter(Boolean);
+    },
     /** The switches in metres of an HQ model with an lod3 (#238; main.js sets props_layout.js lod3DistancesFor), for every HQ now and later. */
     setLod3Distances(mid, far) {
       lod3Mid = mid; lod3Far = far;
@@ -385,7 +397,7 @@ export function createBaseView(stage, level, models, opts = {}) {
       for (const s of structures) {
         if (s.kind !== 'hq') continue;
         let b = items.get(s.id);
-        if (!b) items.set(s.id, b = make(s));
+        if (!b) items.set(s.id, b = place(make(s)));
         const f = ruinHere ? falls.step(s, clock) : null;
         if (f && s.ruin) { b.material.userData.own.uMemory.value = s.memory ? 1 : 0; fall(b, s, f); continue; }
         show(b, s);

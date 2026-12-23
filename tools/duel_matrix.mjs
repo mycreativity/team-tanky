@@ -57,7 +57,7 @@ const SPACING = GAP; // metres between neighbours in a row (tools/balance.mjs)
 export const KINDS_IN = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'howitzer', 'breaker', 'atgm', 'laser'];
 export const CORE = ['light', 'heavy', 'buggy', 'mortar', 'lynx'];
 export const NAME = { light: 'Jackal', heavy: 'Bison', buggy: 'Hare', mortar: 'Beetle', lynx: 'Lynx', howitzer: 'Heron', breaker: 'Rhino', atgm: 'Viper', laser: 'Gecko' };
-export const ARENA_LEVELS = ['valley_01', 'valley_02', 'valley_03', 'island_01', 'island_02', 'island_03'];
+export const ARENA_LEVELS = ['valley_01', 'valley_02', 'valley_03', 'valley_04', 'island_01', 'island_02', 'island_03'];
 
 /** How many units of `kind` `budget` buys. */
 export const countFor = (kind, budget) => Math.max(1, Math.floor(budget / RULES.cost[kind]));

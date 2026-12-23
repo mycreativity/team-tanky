@@ -78,8 +78,8 @@ const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 // Into battle (#279): J06 over the hangar, J07 in its place, J03f over it. Clocks held still (params.still). Kestrel_77 as in the pictures.
 const KESTREL = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'woodland' };
 const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: COMMANDER.sticker, camo: COMMANDER.camo };
-const VERSUS = { id: 'J07', level: 'valley_03', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
-const RUNNING = { id: 'J03f', level: 'valley_03', side: 0, foe: KESTREL, elapsed: 600 - 372 }; // 6:12 to go (a 10-minute match)
+const VERSUS = { id: 'J07', level: 'valley_04', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
+const RUNNING = { id: 'J03f', level: 'valley_04', side: 0, foe: KESTREL, elapsed: 600 - 372 }; // 6:12 to go (a 10-minute match)
 
 // Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
 // the server (the next rev), so a tap on the made-up screen stays on. The stage shows the Bison, as the pictures.
@@ -112,9 +112,9 @@ const RESULT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => ({ .
 const FOE = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert' };
 const numbers = (damage, destroyed, lost, buildingsLost = []) => ({ damage, destroyed, lost, shots: destroyed * 9, hits: destroyed * 5, buildingsLost });
 const fight = (id, outcome, reason, seconds, me, foe, rewards) => freeze({ id, outcome, reason, seconds, me, foe: { ...FOE, ...foe }, ...(rewards && { rewards }) });
-const WIN = fight('b-win', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq', 'extWheeled', 'extTracked']),
+const WIN = fight('b-win', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq', 'plant', 'gunTurret']),
   { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2240, rank: 5, parts: 1364 }, ranks: [], units: [], stickers: [], camos: [] });
-const LOSS = fight('b-loss', 'loss', 'buildings', 548, numbers(6100, 5, 9, ['hq', 'extWheeled']), numbers(8300, 9, 5),
+const LOSS = fight('b-loss', 'loss', 'buildings', 548, numbers(6100, 5, 9, ['hq', 'plant']), numbers(8300, 9, 5),
   { rp: { result: 0, score: 2 }, parts: 61, damage: 6100, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2217, rank: 5, parts: 1301 }, ranks: [], units: [], stickers: [], camos: [] });
 const DRAW = fight('b-draw', 'draw', 'buildings', 800, numbers(9600, 10, 10, ['hq']), numbers(9200, 10, 10, ['hq']),
   { rp: { result: 10, score: 3 }, parts: 96, damage: 9600, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2228, rank: 5, parts: 1336 }, ranks: [], units: [], stickers: [], camos: [] });
@@ -129,7 +129,24 @@ const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catal
 const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
 
+// Friends (#399). `at` 0: the page has just started.
+const friend = (id, name, rank, state = 'hangar', over = {}) => freeze({ id, name, rank, state, seen: 0, challenge: null, at: 0, ...over });
+const asks = (over = {}) => freeze({ state: 'ask', first: true, now: true, ago: 0, ...over });
+const FRIENDS = [friend('f1', 'Kestrel_77', 4, 'hangar', { challenge: asks() }), friend('f2', 'Harrier_5', 2), friend('f3', 'Osprey', 3, 'battle'), friend('f4', 'Wren_9', 1, 'away', { seen: 3 * 3600 + 60, challenge: asks({ state: 'waiting', first: false, now: false }) })];
+const HUNDREDS = Array.from({ length: 200 }, (_, i) => friend(`n${i}`, `Longest_name_${String(i).padStart(3, '0')}`, (i % 10) + 1, ['hangar', 'battle', 'away'][i % 3], { seen: i * 5000 }));
+const asked = (f, still = { now: 0, wall: new Date(2026, 11, 22, 20, 14).getTime() }) => ({ route: 'hangar', state: online(COMMANDER, { friends: [f] }), over: { route: 'challenge', params: { friend: f, still } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } });
+
 export const STATES = {
+  J11a: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }) },
+  'J11a-many': { route: 'friends', state: online(COMMANDER, { friends: HUNDREDS }) },
+  'J11a-offline': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS, conn: 'offline' }) },
+  J11b: { route: 'friends', state: online(COMMANDER, { friends: [] }) },
+  J11c: asked(FRIENDS[0]),
+  'J11c-ready': asked(friend('f5', 'Marten', 5, 'hangar', { challenge: asks({ first: false }) })),
+  'J11c-later': asked(friend('f6', 'Marten_Steenweg1', 10, 'away', { challenge: asks({ now: false }) })),
+  J11f: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'remove', name: 'Kestrel_77' } } },
+  'J11f-link': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'renew' } } },
+  'J03b-asked': { route: 'hangar', state: online(COMMANDER, { friends: [FRIENDS[0], friend('f7', 'Heron', 2, 'hangar', { challenge: asks() })] }) },
   J09a: ended(WIN),
   J09b: ended(LOSS),
   J09c: ended(DRAW),

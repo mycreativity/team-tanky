@@ -135,9 +135,11 @@ import {
 } from './render/quality.js';
 import { pageQuality, storePreset, storeAutoTextures, AUTO_TEXTURES_KEY } from './render/preset_choice.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
-import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
-import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
+import { createFarTries, loadGroundFar, wantsGroundFar } from './render/ground_far.js';
+import { createFrameCap, divisorFor, parseFramesParam } from './render/frame_cap.js';
 import { createSpeedSession } from './perf/battle_speed.js';
+import { createCardProbe } from './perf/card_probe.js';
+import { WEBKIT } from './render/gpu_update.js';
 import { readDevice, refineDevice } from './perf/device.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
@@ -164,10 +166,10 @@ import { createBaseView, baseModelNames, baseMaskNames } from './render/base_vie
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
-import { createSelection } from './input/selection.js';
+import { createSelection, partDisc, ringOf } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { installHelp, droneRefusal } from './ui/help.js';
-import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
+import { createMatchHud, hqLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createStrikeButtons, createDroneTally, droneStrike } from './ui/strike_buttons.js';
@@ -210,7 +212,7 @@ import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel, DEFAULT_LEVEL } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
-import { startLiveUpdates } from './platform/live_update.js';
+import { runningBundle, startLiveUpdates } from './platform/live_update.js';
 import { showUpdateNotice } from './platform/update_notice.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
@@ -351,7 +353,8 @@ async function main() {
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far: wantsGroundFar(quality), groundShadow: stage.groundShadow });
   // The far bake (#213, render/ground_far.js) loads after the first frame, so a slow or stalled download never holds up
   // the start; until it is there (or for good, with a console note) the ground shader draws every zoom.
-  let farWhy = 'not loaded yet', farSide = null, farSerial = 0, farRetry = false; // farSide: the side whose bake is loaded or on its way
+  let farWhy = 'not loaded yet', farSide = null, farSerial = 0; // farSide: the side whose bake is loaded or on its way
+  const farTries = createFarTries();
   /**
    * The far bake of the view's side: a level with a turned camera has one bake per yaw (#221, groundFarFile), the page loads
    * only its own. Called after the first frame (the seat is not known online: side 0's view, which an onlooker keeps), and
@@ -391,7 +394,7 @@ async function main() {
       }
     } catch (err) {
       farWhy = err.message || String(err);
-      if (asked && mine === farSerial) { farSide = null; farRetry = true; } // a failed download: again at the next match start (turnView)
+      if (asked && mine === farSerial) { farSide = null; farTries.failed(); } // a failed download: again at the next match start
       console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
     }
   }
@@ -640,7 +643,7 @@ async function main() {
       terrain.setViewYaw(yaw);
     }
     // the bake of this yaw (only once the first one was asked for: after the first frame), or the one that failed to download
-    if (((turned && farSide !== null) || farRetry) && farWanted()) { farRetry = false; loadFar(); }
+    if (farWanted() && ((turned && farSide !== null) || farTries.again())) loadFar();
     if (turned) requestRender();
   }
   terrain.setViewYaw(rig.yaw);
@@ -792,6 +795,8 @@ async function main() {
       requestAnimationFrame(render);
       return;
     }
+    speed?.begin();
+    const began = speed ? performance.now() : 0; // after begin(), which may wait for the graphics card
     chainAt = 0; // set again below when this frame asks for the next at once
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
@@ -810,12 +815,7 @@ async function main() {
     rig.update();
     shaking = shake.at(time / 1000, shakeBy);
     if (shaking) rig.nudge(shakeBy.x, shakeBy.y);
-    terrain.update(rig.camera, rig.focus);
-    props.update(rig.camera);
-    detail.update(rig.camera);
-    stage.setHazeDistance(rig.distance());
-    const viewRadius = shadowRadius(rig, size);
-    stage.setShadowFocus(rig.focus, viewRadius);
+    const viewRadius = lookAround();
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     play?.symbols?.setViewWidth(rig.viewWidth); // #260: the symbols' fade (a no-op while the setting is off)
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
@@ -826,16 +826,14 @@ async function main() {
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
-    stage.updateMovers(); // after the tanks have moved
-    water.update(performance.now() / 1000);
-    if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
+    draw();
     play?.symbols?.render(); // over the finished frame
-    speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing'); // #384
+    speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing', performance.now() - began); // #384
     if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
-    if (farWanted()) loadFar(); // likewise
+    if (farTries.may(play?.lobbyState === 'playing') && farWanted()) loadFar(); // likewise
     if (play) loadFilm(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
@@ -858,10 +856,30 @@ async function main() {
     }
   }
 
+  /** The ground, the props, the haze and the sun's shadow window for the camera as it is (render and warm); returns the view radius. */
+  function lookAround() {
+    terrain.update(rig.camera, rig.focus);
+    props.update(rig.camera);
+    detail.update(rig.camera);
+    stage.setHazeDistance(rig.distance());
+    const radius = shadowRadius(rig, size);
+    stage.setShadowFocus(rig.focus, radius);
+    return radius;
+  }
+
+  /** The frame itself, shadow maps included, after everything has moved. */
+  function draw() {
+    stage.updateMovers(); // after the tanks have moved
+    water.update(performance.now() / 1000);
+    if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
+  }
+
   /** #384: the speed records of this page's battles (perf/battle_speed.js), sent through the journey. */
   function speedRecorder() {
-    let version;
-    fetch('version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { version = /^[0-9a-f]{7,40}\s*$/.test(t) ? t.slice(0, 7) : 'dev'; }).catch(() => {});
+    let version; // the commit; the app has no version.txt, there it is the id of its files (#422)
+    (isApp() ? runningBundle().then((id) => id && `app ${id.slice(0, 7)}`)
+      : fetch('version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => (/^[0-9a-f]{7,40}\s*$/.test(t) ? t.slice(0, 7) : 'dev'))
+    ).then((v) => { version = v ?? undefined; }).catch(() => {});
     const safe = () => {
       const probe = document.body.appendChild(document.createElement('div'));
       probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
@@ -870,7 +888,7 @@ async function main() {
       return edges;
     };
     let device = null;
-    const setup = () => {
+    const readOnce = () => {
       if (!device) {
         device = readDevice({
           app: isApp(), platform: isApp() ? globalThis.Capacitor?.getPlatform?.() ?? null : null, nav: navigator, screen: window.screen,
@@ -878,12 +896,16 @@ async function main() {
         });
         refineDevice(device, navigator); // the Android model comes a moment later, long before the record is sent
       }
-      return { device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
-    const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.hz), divisor: frameCap.divisor, reduced: calm() });
-    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
+    const setup = () => {
+      readOnce();
+      return { prepare: prewarm?.ms, device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
+    };
+    const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.screenHz), divisor: frameCap.forced ? frameCap.divisor : divisorFor(frameCap.screenHz), reduced: calm() });
+    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version, probe: createCardProbe(stage.renderer.getContext(), { timed: WEBKIT }) });
     // Put away: what there is goes now, and the time until the next frame is no frame time.
     document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
+    session.readDevice = readOnce; // warm(): asking the graphics card waits for what it has still to do, up to 30 ms in a battle's first frame (#415)
     return session;
   }
 
@@ -900,7 +922,12 @@ async function main() {
 
   // A lost WebGL context (tab in the background, memory pressure): three.js stops drawing
   // and, when the context comes back, sets itself up again. The textures are then remade
-  // from the Level's arrays, which are the authority, and the frame is drawn again.
+  // from the Level's arrays, which are the authority, and the frame is drawn again. The
+  // programs are gone too: they are made ready again now (`prepare` below), or the next
+  // explosion would hold its frame for them (#359). Behind the hangar that waits for the
+  // next battle: enter(), under its loading screen (warm()). `late`: files that came after the 4 seconds (below). Only
+  // warm() looks at that: they can come while the countdown runs, and enter() would then hold up the battle's first second.
+  let unready = false, late = false;
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => {
     terrain.rebuildTextures();
@@ -908,6 +935,7 @@ async function main() {
     water.rebuildTextures();
     if (play) play.restoreContext(); // the wear map draws the whole track log again
     stage.invalidateShadow(); // the cached shadow map is gone with the context
+    if (host?.parked) unready = true; else prepare();
     requestRender();
   });
 
@@ -989,7 +1017,7 @@ async function main() {
   if (play) {
     const controls = createHud({
       onBox(held) { gestures.setBoxHeld(held); },
-      sideLabels: sideNames(level), // West / East, or South / North on valley_02 and valley_03 (#293)
+      sideLabels: sideNames(level), // West / East, or South / North on valley_02 to valley_04 (#293)
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
@@ -1217,27 +1245,44 @@ async function main() {
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
   }
-  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled now behind the loading
-  // screen (nothing is drawn): the hidden effects, the terrain's placement variants, and the lit programs with
-  // the movers' shadow on as in a match (the online page has no tanks before its match, so it is off until the first).
+  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled and checked now behind the loading
+  // screen (nothing is seen of it): the hidden effects, the terrain's placement variants, what rises, comes and falls later.
   rig.update();
-  const mover = stage.mover;
-  let prewarm = null;
-  if (params.get('prewarm') !== 'off') {
-    try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
-      prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
-        target: effects ? effects.sceneTarget : null,
-        variants: terrain.prewarmVariants,
-        roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
-        textures: bases.prewarmTextures(),
-        lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
-      });
-    } catch (err) {
-      console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+  let prewarm = null; // the last one: {ms, programs}
+  let stickers = null; // the atlas of the players' stickers (below)
+  const prepare = () => {
+    unready = false;
+    if (params.get('prewarm') !== 'off') {
+      try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
+        const t0 = performance.now(), battle = play?.prewarm();
+        prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
+          target: effects ? effects.sceneTarget : null,
+          passes: effects?.passes,
+          variants: terrain.prewarmVariants,
+          roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
+          textures: [...bases.prewarmTextures(), ...(battle?.textures ?? []), ...(play?.combat?.prewarmTextures ?? []), stickers].filter(Boolean),
+          once: [...(battle?.once ?? []), ...bases.prewarmOnce()], // shells, explosions, smoke, wreckage, drones, every building as it rises, the HQ and its ruin, a unit
+        });
+        play?.symbols?.prewarm();
+        prewarm.ms = performance.now() - t0; // the whole of it, the stand-ins and pieces too (the speed record's start.prepare)
+      } catch (err) {
+        console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+      } finally {
+        stage.invalidateShadow(); // the cached sun map holds only the stand-ins now (prewarm.js drawOnce), also when it failed halfway
+      }
     }
-  }
-  if (debug) window.tanky.prewarm = prewarm; // {ms, programs}
+    if (debug) window.tanky.prewarm = prewarm;
+  };
+  // #415: the stand-ins are made from the buildings' models; a journey battle wears the players' stickers, whose atlas
+  // would else go to the graphics card in its first frame. No frame is drawn while this waits (firstFrameOk). A file that
+  // does not come holds the battle up for 4 seconds at most: what it is for is then made ready at its first use, as before,
+  // and for the next battle once it has come (warm()).
+  const looks = host && import('./render/battle_looks.js').then((m) => m.loadStickers()).then((t) => { stickers = t; }, () => {});
+  const files = Promise.all([play?.structView?.ready, looks]).then(() => true);
+  const inTime = await Promise.race([files, new Promise((r) => { setTimeout(r, 4000); })]);
+  prepare();
   firstFrameOk = true;
+  if (!inTime) files.then(() => { late = true; });
   requestRender();
   return host && {
     /** Draws again: everything the hangar set on the shared renderer and the shared uniforms is the battle's again. */
@@ -1247,10 +1292,11 @@ async function main() {
       stage.renderer.setPixelRatio(resolution.ratio);
       lastFrameAt = chainAt = 0;
       onResize();
+      if (unready) prepare(); // the context was lost behind the hangar
       back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
-    /** One frame while parked, under the journey's J07 (#279): textures go up and programs link before the countdown, not in the first frame. */
-    warm() { this.enter(); if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera); },
+    /** One frame while parked, under the journey's J07 (#279): the battle's view with its shadow maps, so that the first frame of the battle is not late. */
+    warm() { unready ||= late; late = false; this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); },
     beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
@@ -1377,13 +1423,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   stage.scene.add(tanks.group);
   const spray = createSprayView(level, nav); // reads the mud only, which a match never changes
   stage.scene.add(spray.points);
-  // A shooter's kind for its flash and its gun's sound: the tank with that id (a loop, nothing allocated).
-  const kindOf = (id) => {
+  // A shooter's kind for its flash, its shell and its gun's sound: the tank with that id (a loop, nothing allocated).
+  const knownKind = (id) => {
     for (const t of match.tanks) if (t.id === id) return t.kind;
     for (const s of match.structures ?? []) if (s.id === id) return s.kind; // a turret's shot (story 05)
-    return 'light';
+    return undefined;
   };
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName, partsOf: tanks.wreckParts });
+  const kindOf = (id) => knownKind(id) ?? 'light';
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf: knownKind, preset: presetName, partsOf: tanks.wreckParts });
   stage.scene.add(combat.group);
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
@@ -1430,7 +1477,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const droneTally = createDroneTally(); // the [Drone] button's state (#378), reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
@@ -1504,6 +1551,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get match() { return match; },
     get nav() { return nav; },
     tanks, structView, selection, wear, spray, combat,
+    /** As online_game.js prewarm (#415). */
+    prewarm() {
+      return {
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), drones.prewarm(), ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
+      };
+    },
     hud: null,
     bars: null,
     symbols: null, // the unit symbols when zoomed out (main.js sets them, #260)
@@ -1608,7 +1662,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
-      drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
+      const flying = match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES; // the fog as online (issue #263)
+      drones.update(flying, time / 1000);
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
@@ -1624,12 +1679,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanksSeen.length = 0;
       for (const t of match.tanks) if (seesTank(match, viewer, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
-      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
+      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, flying), flying);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);
         hudArgs.buildingHit = ownBuildingHit(news, side, build.known); hudArgs.news = workshopNews(news, side);
-        if (!(fallAfter(match.result) > 0)) workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, build.known), build.known); // story 11: the Workshop left once an HQ fell; an HQ that only falls after the result keeps its meter
+        if (!(fallAfter(match.result) > 0)) hqLeftInto(hudArgs.hq, build.known); // an HQ that only falls after the result keeps its meter
         hudArgs.attacks = ownAttacks(news, side, build.known, alertInView); // #280
         play.hud.update(hudArgs);
         if (play.hud.moments.fired) cues.fire('hq_hit');
@@ -1698,7 +1753,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const screen = new Map();
       const bScreen = (k) => project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2);
       for (const u of units) {
-        if (u.building) { screen.set(u.id, bScreen(u)); continue; }
+        if (u.building) { screen.set(u.id, partDisc(u, x, y, bScreen)); continue; } // the base: the part of it under the tap
         const p = centreOf(u.id);
         // The hull's middle, and half its length as the tank's radius on screen.
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, lengthOf(u.id) / 2) : null);
@@ -1727,12 +1782,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (result.ok) {
           const aim = units.find((u) => u.id === r.attack.target), line = aim && tooCloseText(r.attack.ids, aim, units); // #346: a Viper, Beetle or Heron ordered at a target inside its minimum range
           if (line) hints.event('tooClose', line);
-          const b = foes.find((k) => k.id === r.attack.target);
-          if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
+          tanks.showTarget(r.attack.target, aim?.building && ringOf(aim)); // round the whole base (#385)
           wake();
         } else {
-          const p = centreOf(r.attack.target) ?? foes.find((k) => k.id === r.attack.target);
-          if (p) tanks.showOrder({ x: p.x, z: p.z, ok: false });
+          const p = centreOf(r.attack.target), b = foes.find((k) => k.id === r.attack.target);
+          if (p || b) tanks.showOrder({ ...(b ? ringOf(b) : { x: p.x, z: p.z }), ok: false });
         }
       }
     },
@@ -1748,7 +1802,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const result = orderDrone(match, side, o);
       cues.fire(result.ok ? (o.target != null ? 'attack' : 'move') : 'refused');
       if (o.target == null && Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: result.ok });
-      else if (o.target != null) { if (result.ok) tanks.showTarget(o.target); }
+      else if (o.target != null && result.ok) { const b = build.foes().find((k) => k.id === o.target); tanks.showTarget(o.target, b && ringOf(b)); }
       if (result.ok) wake();
       else this.strikes?.say('drone', droneRefusal(result.reason)); // beside the button (#378)
       return result;

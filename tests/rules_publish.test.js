@@ -263,11 +263,11 @@ test('an old version holding removed rules is cleaned for revert/load: valid pat
 
 test('issue #32: a version published on the old money scale is scaled x1000 on load, never played 1000 times cheaper; its income override is dropped', async (t) => {
   // As before the money went x1000: no moneyScale marker, old units.
-  const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, structure: { extWheeled: { cost: 280, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
+  const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, structure: { extWheeled: { cost: 280, buildTime: 9 } }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
   const { db, s, logs } = await stored(t, old);
   const v = s.current();
   assert.equal(v.moneyScale, MONEY_SCALE);
-  assert.deepEqual(v.diff, { cost: { light: 120000 }, startMoney: 250000, structure: { extWheeled: { cost: 280000, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } });
+  assert.deepEqual(v.diff, { cost: { light: 120000 }, startMoney: 250000, structure: { extWheeled: { cost: 280000, buildTime: 9 } }, trees: { fellCost: 7 }, light: { hp: 150 } });
   assert.ok(logs.some((m) => /version 3: money amounts scaled from 1 to 1000 \(its income override dropped/.test(m)), logs.join('\n'));
   assert.ok((await s.publish({ light: { hp: 160 } }, 'new')).version);
   const again = createRulesStore({ db }); // the old row is scaled again at every load, the new one never
@@ -322,4 +322,25 @@ test('issue #294: a stored version holding the removed Mule, scrap, repair, cabl
   assert.deepEqual(s.current().diff, { power: { plant: 7 }, structure: { hq: { hp: 1600 } }, cost: { light: 120000 }, light: { hp: 150 } });
   assert.ok(logs.some((m) => /version 7: stripped .*unknown rule salvage/.test(m)), logs.join('\n'));
   assert.ok((await s.publish({ light: { hp: 160 } }, 'after')).version, 'and the store publishes on');
+});
+
+test('issue #385: a stored version that still names the halls\' own health loads without it (logged), the page ignores it and the admin page names what it left out', async (t) => {
+  const { cleanOldDiff } = await import('../src/sim/rules_diff.js');
+  const diff = { structure: { hq: { hp: 1600 }, extWheeled: { hp: 700, cost: 90000 }, extTracked: { hp: 1000 } }, light: { hp: 150 } };
+  const kept = { structure: { hq: { hp: 1600 }, extWheeled: { cost: 90000 } }, light: { hp: 150 } };
+  assert.equal(DEFAULTS.structure.extWheeled.hp, undefined);
+  assert.equal(DEFAULTS.structure.extTracked.hp, undefined);
+  const { s, logs } = await stored(t, [{ id: 9, time: 't', note: 'before #385', moneyScale: MONEY_SCALE, diff }]);
+  assert.deepEqual(s.current().diff, kept, 'the health of the base and the price of a hall stay');
+  assert.ok(logs.some((m) => /version 9: stripped .*unknown rule structure\.extWheeled\.hp/.test(m)), logs.join('\n'));
+  // A page that gets it as it was (a server from before the change) plays on with what it knows.
+  const rules = structuredClone(DEFAULTS), apply = createRulesSync(rules, DEFAULTS);
+  assert.equal(apply({ rules: { version: 9, diff } }), true);
+  assert.deepEqual([rules.structure.hq.hp, rules.structure.extWheeled.cost, rules.light.hp], [1600, 90000, 150]);
+  assert.equal(rules.structure.extWheeled.hp, undefined);
+  assert.equal(rules.structure.extTracked.hp, undefined);
+  // The admin's revert and load of it.
+  const cleaned = cleanOldDiff(diff, DEFAULTS);
+  assert.deepEqual(cleaned.diff, kept);
+  assert.deepEqual(cleaned.left.sort(), ['structure.extTracked.hp', 'structure.extWheeled.hp']);
 });

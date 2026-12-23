@@ -64,6 +64,8 @@ export const REST_AFTER = 0.5; // seconds render time runs past the newest snaps
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
 export const MAX_PENDING = 120; // snapshots (about 4 s) waiting for a frame at most
 const STRUCTURE_EASE = 0.15; // seconds: a building's drawn build progress and hit points follow the snapshots'
+/** `from` moved a share `k` of the way to `to`, and there once a thousandth is left: easing alone never arrives, and a whole building would keep its bar. */
+const easeTo = (from, to, k) => (Math.abs(to - from) <= 1e-3 * Math.abs(to) ? to : from + (to - from) * k);
 const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed', 'exploded']);
 
 /**
@@ -217,7 +219,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       let e = eased.get(s.id);
       if (!e) { e = { built: s.built, hp: s.hp, src: null, o: null }; eased.set(s.id, e); }
       else if (s.ruin) { e.built = s.built; e.hp = s.hp; }
-      else { e.built += (s.built - e.built) * k; e.hp += (s.hp - e.hp) * k; }
+      else { e.built = easeTo(e.built, s.built, k); e.hp = easeTo(e.hp, s.hp, k); }
       const built = s.built >= 1 ? 1 : Math.min(e.built, s.built);
       // One drawn object per building while the message it came from stays the newest: only `built` and `hp` move (issue #118).
       if (e.src !== s) { e.src = s; e.o = { ...s, built, hp: e.hp }; }
@@ -273,6 +275,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       felled = f.felled;
       ghosts = f.ghosts;
       structures = f.structures;
+      if (fresh) eased.clear(); // the ids repeat: not from the last battle's health
       routes = { ...f.routes };
       money = f.money ?? money;
       rate = f.rate ?? rate;
@@ -370,6 +373,8 @@ const NO_EVENTS = Object.freeze([]);
  * when given, the sound (`audio`: onEvents, src/audio/engine.js; the same event lists, with
  * `kindOf(id)`, a shooter's kind, for the light or the heavy gun's sound) and `onEvents(events)`
  * (the interface cues, src/audio/cues.js: the same lists, without what happened after the result).
+ * - `kinds`, a Map, is filled first of all: id -> kind of every unit and building the page has been shown in this match, also of those that are gone since. What is
+ *   not in it nobody told the page of: a shooter out of sight.
  * - A new match clears the wear map (tracks and craters), resets the combat view (smoke,
  *   shells and its crater ledger) before the new state is drawn.
  * - A reconnect into the same match keeps the wear map's craters: restampAll replays the full
@@ -385,12 +390,17 @@ const NO_EVENTS = Object.freeze([]);
  * - Scorch (issue #294): syncScorch(the list) after every full state and whenever the list grows; the combat view's ledger stamps
  *   each mark once (its 'exploded' event stamps it too).
  */
-export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', onEvents = null }) {
+export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', kinds = null, onEvents = null }) {
   let craterCount = -1;
   let sootCount = -1;
   let scorchCount = -1;
   return {
     apply(f) {
+      if (kinds) { // before the events: the shot of a unit nobody had seen comes in the message that shows it
+        if (f.newMatch) kinds.clear(); // ids repeat in a rematch
+        for (const u of f.units) kinds.set(u.id, u.kind);
+        for (const s of f.structures) kinds.set(s.id, s.kind); // a turret's shot
+      }
       if (f.rebuild) {
         if (f.newMatch) {
           wear.clear();

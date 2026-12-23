@@ -6,12 +6,11 @@
 // keeps back for that is `f.owed` here, so the units are paid from the rest.
 //
 // One decision a macro tick, by priority:
-//   1. defend  its HQ or an extension was hit lately and a raider is seen near it; with `guard` (hard) also a seen enemy gun near its HQ before
-//              any hit. bot.js then sends the fighting units at the raider for DEFEND_FOR s.
+//   1. defend  its base was hit lately (issue #385: a hit on an extension is one on the HQ) and a raider is seen near it; with `guard` (hard) also a
+//              seen enemy gun near its HQ before any hit. bot.js then sends the fighting units at the raider for DEFEND_FOR s.
 //   2. attack  not striking yet, from `firstStrike` s on, and at least groupAt(now) fighting units ready: the group grows from `groupFirst` to
 //              `groupLast` over GROUP_AT (the first raids are small, the later strikes bigger). With firstStrike 110 the first shots of a duel come at
-//              about 1:55, the spec's first contact at about 2:00. bot.js picks the target (an enemy Plant that feeds something, an
-//              extension on the way, else the HQ).
+//              about 1:55, the spec's first contact at about 2:00. bot.js picks the target (an enemy Plant that feeds something, else the base).
 //   3. volley  an own Scorpion is ready (bot.js artyStep places it behind the front).
 //   4. buy     one unit while nothing is queued: the kind of its loadout's mix (mixOf) it has least of for its weight, made by a finished
 //              extension of its own; it saves for that kind (no cheaper kind instead), so heavy units come too. The Scorpion once it has
@@ -36,8 +35,6 @@ export const ARTY_AFTER = 5; // fighting units before the Scorpion
 /** The weight of each unit kind in the buying mix: the share of the army it should be (0: only its own rule buys it). */
 export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, laser: 0, buggy: 0, artillery: 0 };
 const FALLBACK_WEIGHT = 1; // the weight of a kind with weight 0 when the loadout has no kind with a weight above 0
-/** The match time of the last hit on its HQ or wheeled extension. */
-export const lastHit = (f) => Math.max(f.hqHurtAt, f.wsHurtAt);
 /** The difficulty's rule parameters (RULES.bot; an unknown name plays 'normal'). */
 export const levelOf = (difficulty) => (Object.hasOwn(RULES.bot, difficulty) ? RULES.bot[difficulty] : RULES.bot.normal);
 
@@ -88,7 +85,7 @@ export function buyChoice(f) {
  * 'scout'} or {act: 'buy', kind}, or null (wait).
  */
 export function macroDecide(f, p) {
-  const raided = f.now < lastHit(f) + DEFEND_FOR && f.raiderNear;
+  const raided = f.now < f.hqHurtAt + DEFEND_FOR && f.raiderNear;
   const threat = p.guard > 0 && f.raiderNear && f.now - f.threatAt < 1e-9 + 2 * p.macro;
   if (f.fighting > 0 && f.now >= f.defendUntil && (raided || threat)) return { act: 'defend' };
   if (!f.striking && f.strikeable && f.now >= p.firstStrike && f.fit >= Math.max(2, groupAt(f.now, p))) return { act: 'attack' };

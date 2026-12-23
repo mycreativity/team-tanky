@@ -7,7 +7,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuild, orderBuy, stepMatch } from '../src/sim/match.js';
-import { STRUCTURES, addStructure, canPlace, damageStructure, footprint, hqOf, sightBoxes, structureMaxHp } from '../src/sim/structures.js';
+import { STRUCTURES, addStructure, canPlace, damageStructure, footprint, hqOf, ruinStructure, sightBoxes, structureMaxHp } from '../src/sim/structures.js';
 import { networkOf, powerOf, powered, sidePower, updatePower } from '../src/sim/power.js';
 import { keepStepping, stillAt } from '../src/sim/stepping.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -110,7 +110,9 @@ test('a ruin with a model of its own stops the sight at its own height, other ru
   const gun = put(m, 'gunTurret', 40, 40), rocket = put(m, 'rocketTurret', 70, 40), up = [STRUCTURES.gunTurret.height, STRUCTURES.rocketTurret.height];
   const tops = () => sightBoxes(m).map((b) => +b.top.toFixed(2)), floor = tops()[0] - 3.6;
   assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5.6, 6, 9.8, ...up]);
-  for (const s of [ws, tw, plant, gun, rocket]) damageStructure(m, s, 1e5, null);
+  for (const s of [plant, gun, rocket]) damageStructure(m, s, 1e5, null);
+  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5.6, 6, 5.3, 2.1, 2.5]);
+  for (const s of [ws, tw]) ruinStructure(m, s, null); // as they go after their HQ (issue #385)
   assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 3.1, 3.3, 5.3, 2.1, 2.5]);
   for (const k of ['hq', 'extWheeled', 'extTracked']) assert.ok(RULES.structure[k].ruinHeight <= STRUCTURES[k].height, `the ${k}'s ruin blocks no more than it did`);
   const was = RULES.structure.hq.ruinHeight;
@@ -139,14 +141,13 @@ test('the HQ keeps off the enemy\'s start; a Plant or a turret there is too far 
 });
 
 test('power stop order survives rebuild', () => {
-  const m = based(), ext = (kind) => { const s = put(m, kind, 0, 0); updatePower(m); return s; }; // finished one after the other
-  const ws = ext('extWheeled'), tw = ext('extTracked'), gun = put(m, 'gunTurret', -36, 22);
+  const m = based(), next = (kind, ...where) => { const s = put(m, kind, ...where); updatePower(m); return s; }; // finished one after the other
+  const first = next('rocketTurret', -36, 40), tw = next('extTracked', 0, 0), gun = next('gunTurret', -36, 22);
+  assert.deepEqual([first, tw, gun].map((s) => powered(m, s)), [true, true, false], 'the HQ\'s 2: the turret, finished last, stops');
+  damageStructure(m, first, 1e5, null);
   updatePower(m);
-  assert.deepEqual([ws, tw, gun].map((s) => powered(m, s)), [true, true, false], 'the HQ\'s 2: the turret, finished last, stops');
-  damageStructure(m, ws, 1e5, null);
-  updatePower(m);
-  assert.equal(powered(m, gun), true, 'the wheeled one fell: the turret has power');
-  const ws2 = ext('extWheeled');
-  assert.ok(ws2.done > gun.done, 'a rebuilt one counts as new');
-  assert.deepEqual([ws2, tw, gun].map((s) => powered(m, s)), [false, true, true], 'the rebuilt one stops, not the turret');
+  assert.equal(powered(m, gun), true, 'the first one fell: the last has power');
+  const again = next('rocketTurret', -36, 40);
+  assert.ok(again.done > gun.done, 'a rebuilt one counts as new');
+  assert.deepEqual([again, tw, gun].map((s) => powered(m, s)), [false, true, true], 'the rebuilt one stops, not the one that had waited');
 });

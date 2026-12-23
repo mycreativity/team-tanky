@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BUILDINGS, RETIRED, RUINS, hasLod3, hasRuin, modelName, ruinMaskName, ruinName } from '../src/render/model_files.js';
 import { FALL, createFalls, ownRuin } from '../src/render/ruin_fall.js';
-import { COLLAPSE, FX_PRESET, createFx, emitCollapse, setThin, stepFx } from '../src/render/combat_fx.js';
+import { COLLAPSE, FX_PRESET, HALL_HAZE, K, createFx, emitCollapse, setThin, stepFx } from '../src/render/combat_fx.js';
+import { mulberry32 } from '../src/sim/rng.js';
 import { INTERP_DELAY } from '../src/net/interp.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
@@ -175,4 +176,20 @@ test('emitCollapse: dust over the whole footprint and up the building when the r
     }
     assert.ok(bare / cells < 0.05, `${bare} of ${cells} m2 without dust`);
   }
+});
+
+test('a hall that goes up in the smoke of its HQ raises less haze on a phone, and all of it on a laptop (#385)', () => {
+  const count = (preset, kind) => {
+    const fx = createFx({ scale: FX_PRESET[preset].scale }), rand = mulberry32(3);
+    setThin(fx, 1);
+    emitCollapse(fx, { kind, x: 100, z: 50, heading: 0.6, length: 10, width: 8, height: 5.6 }, 2, rand);
+    const of = (k) => [...fx.matte.kind].filter((n) => n === K[k]).length;
+    return { haze: of('haze'), dust: of('dust'), dirt: of('dirt') };
+  };
+  for (const preset of ['medium', 'low']) {
+    const plant = count(preset, 'plant'), hall = count(preset, 'extTracked');
+    assert.ok(Math.abs(hall.haze - HALL_HAZE * plant.haze) <= 1 && hall.haze >= 4, `${preset}: ${hall.haze} of ${plant.haze}`);
+    assert.deepEqual([hall.dust, hall.dirt], [plant.dust, plant.dirt], 'what rolls out over the ground and the clods stay');
+  }
+  assert.deepEqual(count('high', 'extWheeled'), count('high', 'plant'));
 });

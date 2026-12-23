@@ -38,7 +38,7 @@ import { KINDS, isIndirect, isManual } from './kinds.js';
 import { SIM_DT, createTank } from './drive.js';
 import { nextSerial } from './unit_numbers.js';
 import { STRUCTURES, finishedOf, isBuildingId } from './structures.js';
-import { hqGap, targetOf } from './hq.js';
+import { hqGap, nearestPart, targetOf } from './hq.js';
 import { canAfford } from './money.js';
 
 export const LOOK_AHEAD = 20; // metres ahead whose ground the flight height also clears
@@ -218,10 +218,11 @@ export function stepAir(match, t) {
     t.homing = true; t.low = true; t.target = null; t.goal = { x: pad.x, z: pad.z };
     match.events.push({ type: 'airReturn', id: t.id, side: t.side, x: t.x, z: t.z });
   }
-  const tgt = t.homing || t.dry ? null : t.target === null ? null : targetOf(match, t.target);
+  const goal = t.homing || t.dry ? null : t.target === null ? null : targetOf(match, t.target);
   let want = t.goal, face = null;
-  if (tgt) { // stand off at hoverShare of the range from it, on the line from it to the helicopter
-    const gap = isBuildingId(tgt.id) ? hqGap(tgt, t.x, t.z) : Math.hypot(tgt.x - t.x, tgt.z - t.z);
+  if (goal) { // stand off at hoverShare of the range from it, on the line from it to the helicopter
+    const fixed = isBuildingId(goal.id), tgt = fixed ? nearestPart(match, goal, t.x, t.z, t.side) : goal; // of a base the nearest part (issue #385)
+    const gap = fixed ? hqGap(tgt, t.x, t.z) : Math.hypot(tgt.x - t.x, tgt.z - t.z);
     const d = Math.hypot(tgt.x - t.x, tgt.z - t.z) || 1, stand = R.range * R.hoverShare;
     want = gap > R.range * 0.95 ? { x: t.x + ((tgt.x - t.x) / d) * (gap - stand), z: t.z + ((tgt.z - t.z) / d) * (gap - stand) } : null;
     face = Math.atan2(tgt.z - t.z, tgt.x - t.x);

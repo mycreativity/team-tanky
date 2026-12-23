@@ -7,7 +7,9 @@ import { SIM_DT } from '../src/sim/drive.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
 import { keepStepping, stillAt, STILL_SLEEP } from '../src/sim/stepping.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch } from './helpers/hq.js';
+import { hqMatch, killHq } from './helpers/hq.js';
+import { giveExtension } from './helpers/workshop.js';
+import { HALLS_FALL } from '../src/sim/structures.js';
 
 const level = fixtureLevel();
 
@@ -44,6 +46,17 @@ test('a sandbox match steps while a tank drives, and sleeps when everything is s
   assert.ok(stopped > 1 && stopped < 60, `drove, arrived, slept at ${stopped.toFixed(1)} s`);
   assert.ok(t.x - x0 > 20, `the tank drove: ${(t.x - x0).toFixed(1)} m`);
   assert.equal(keepStepping(m, still), false, 'and stays asleep');
+});
+
+test('a sandbox match in which nothing moves steps on until the halls of a fallen HQ went up, and then sleeps (#385)', () => {
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, combat: false });
+  const halls = ['extWheeled', 'extTracked'].map((kind) => giveExtension(m, 1, { kind }));
+  const still = stillAt(m);
+  assert.equal(keepStepping(m, still), false, 'nothing to do before');
+  killHq(m, 1);
+  const from = m.time, stopped = runWhileBusy(m, still, 60);
+  assert.ok(halls.every((h) => h.ruin), 'both went up');
+  assert.ok(stopped - from < HALLS_FALL[1] + 1, `and then it sleeps: ${(stopped - from).toFixed(1)} s after the HQ`);
 });
 
 test('the safety net: a sandbox match whose tank keeps a route but never moves sleeps after STILL_SLEEP', () => {

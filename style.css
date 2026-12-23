@@ -180,7 +180,7 @@
   --chevron-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 6'%3E%3Cpath d='M1.5 5L7 1.5 12.5 5' fill='none' stroke='%23000' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); /* the same chevron, thicker: its dark edge */
   --still-light: url("./assets/ui/kit-light.jpg");   /* ?kit: the island's brightest sand and its darkest forest */
   --still-dark: url("./assets/ui/kit-dark.jpg");
-  --level-still: url("./assets/levels/valley_03.jpg");   /* behind the loading screen: the valley from above */
+  --level-still: url("./assets/levels/valley_04.jpg");   /* behind the loading screen: the valley from above */
   --scrim-loading: rgba(10, 11, 12, 0.72);
   --scrim-strong: rgba(10, 11, 12, 0.96);   /* behind How to play: its cards sit straight on the dimmed island (no blur: the match keeps drawing) */
   /* the docked sheets (issue #107): settings right, debug left, both the full height of the screen */
@@ -973,7 +973,6 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-hud .hq-fill { width: 100%; height: 100%; background: var(--you); transform-origin: left center; }
 #match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: right center; }
 #match-hud .hq-low .hq-fill { background: var(--alert); }
-#match-hud .hq-ws { box-shadow: 0 0 0 1.5px var(--alert); } /* story 11: the HQ is down, the meter shows the Workshop left */
 #match-hud .match-clock { flex: none; min-width: 5ch; text-align: center; }
 #match-hud .match-time { font-size: var(--text-dock-clock); line-height: 1; }
 #match-hud .match-clock-late { color: var(--alert); }
@@ -1108,7 +1107,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   opacity: 0;
 }
 #match-moments .match-line .icon { display: none; color: var(--alert); filter: var(--icon-shadow-hud); }
-#match-moments .match-line:is([data-line="hqHit"], [data-line="buildingHit"], [data-line="hqLostOwn"], [data-line="lastMinute"]) .icon { display: block; }
+#match-moments .match-line:is([data-line="hqHit"], [data-line="buildingHit"], [data-line="lastMinute"]) .icon { display: block; }
 /* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
 #match-moments .match-line.on[data-run="a"] { animation: moment-line-a var(--dur-line) ease-out both; }
 #match-moments .match-line.on[data-run="b"] { animation: moment-line-b var(--dur-line) ease-out both; }
@@ -1150,7 +1149,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #health-bars .health-bar[data-rank="3"] .health-rank { height: 18px; }
 #health-bars .health-rank i { display: block; width: 100%; height: 100%; background: var(--accent); -webkit-mask: var(--chevron) top / 14px 6px repeat-y; mask: var(--chevron) top / 14px 6px repeat-y; }
 #health-bars .health-bar[data-bar="off"] { background: none; box-shadow: none; }
-#health-bars .health-bar[data-bar="off"] .health-fill { visibility: hidden; }
+#health-bars .health-bar[data-bar="off"] .health-fill, #health-bars .health-bar[data-bar="rise"] .health-fill { visibility: hidden; }
+#health-bars .health-bar[data-bar="rise"] .health-progress { top: 0; height: 100%; border-radius: var(--radius-bar); } /* a hall of the HQ that rises (#385): no health of its own, so its progress lies in the slot */
 /* The unit symbols (#260, src/ui/unit_symbols.js) in the help's list; over the units they are drawn in the canvas (src/render/symbol_view.js). */
 .unit-symbol-svg { display: block; }
 .unit-symbol-svg[data-side="0"] { color: var(--you); }
