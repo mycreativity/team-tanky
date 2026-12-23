@@ -24,6 +24,12 @@ export const QUALITY_LAYERS = [
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
 export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
+/**
+ * Where a battle starts per preset, at most the cap (#444). medium: the iPhone 16 dropped to 26 to 29 frames a second at 2 before the
+ * adaptive resolution lowered it, at every start of the app; at 1.5 its slowest second was 36 (speed log, 22 and 23 December 2026).
+ * The cap stays 2: the hangar draws at it, and the battle's switches by size on the screen are taken from it.
+ */
+export const PIXEL_RATIO_START = { low: 1.5, medium: 1.5, high: 2 };
 
 /**
  * The presets, lowest first (the order of the debug panel's buttons). Reasons and measurements
@@ -32,8 +38,8 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  * - medium (a recent phone, the iPhone 16): the painted ground at half size (textures:medium;
  *   at a phone's pixels per metre no visible change, a quarter of the texture memory, which is
  *   what Safari kills a tab for), half the small detail props (they are a few pixels on a
- *   phone, and half the triangles of the frame), the rest as high; the pixel ratio starts at 2
- *   and the adaptive resolution takes it down to 1 when 30 fps is missed.
+ *   phone, and half the triangles of the frame), the rest as high; the pixel ratio of a battle starts
+ *   at 1.5 (PIXEL_RATIO_START) and the adaptive resolution takes it down to 1 when 30 fps is missed.
  * - low (an old phone, the OnePlus 7): as medium, without the detail props, with the 2048
  *   shadow map (a quarter of the memory; only trees and rock piles cast, so a map redraw is
  *   cheaper too), and the pixel ratio starts at 1.5. Effects, painted ground and the sea stay:

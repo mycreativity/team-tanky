@@ -203,7 +203,7 @@ export function createLookUniforms() {
     uLid: { value: lin(lidTone(['#4a5a3e', '#3f4c51', '#21282a'])) }, // the Viper's launcher box (#326)
     uEmblem: { value: stickerCells(STICKERS[0].id).mono }, uLogo: { value: lin(STICKER_INK) }, uKeyline: { value: lin(KEYLINE_DARK) }, uFlag: { value: lin(STICKER_INK) },
     uEmblems: { value: null }, uEmblemGrid: { value: new THREE.Vector2(...STICKER_GRID) }, uLogoOn: { value: 0 }, // the stickers' atlas, once loaded (hangar.js)
-    uSticker: { value: stickerCells(STICKERS[0].id).colour }, uLookOn: { value: 1 }, uLookShape: { value: 0 }, // #275: the sticker in full colour on the plates that face up; the look's pattern on what has no camo bands
+    uSticker: { value: stickerCells(STICKERS[0].id).colour }, uLookOn: { value: 1 }, uLookShape: { value: 0 }, // #275: the sticker in full colour where STICKERS_AT puts it (tank_view.js, #450); the look's pattern on what has no camo bands
   };
 }
 

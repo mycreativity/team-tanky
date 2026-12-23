@@ -15,6 +15,7 @@ export const LIMITS = {
   invite: { player: { burst: 10, per: 20 }, address: { burst: 60, per: 10 } }, // opening and making links (#393): nobody guesses a code
   challenge: { player: { burst: 12, per: 5 }, address: { burst: 60, per: 1 } },
   write: { conn: { burst: 20, per: 0.3 } }, // a write waits for the disk, and the battles run in the same process
+  hangar: { conn: { burst: 6, per: 60 }, address: { burst: 60, per: 10 } }, // a speed record a visit to the hangar (#445): each is a new row
 };
 
 /** A store of allowances by key: take(key, {burst, per}) is false when there is none left. `now()` in seconds. Full ones are forgotten. */

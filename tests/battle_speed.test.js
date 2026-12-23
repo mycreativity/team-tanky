@@ -325,8 +325,9 @@ test('the server keeps what was waited for within limits; a record of an older p
 });
 
 test('main.js names the version: the commit in a browser, the id of its files in the app, which has no version.txt (#422)', () => {
-  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /isApp\(\) \? runningBundle\(\)\.then\(\(id\) => id && `app \$\{id\.slice\(0, 7\)\}`\)/);
+  const facts = readFileSync(new URL('../src/perf/page_facts.js', import.meta.url), 'utf8'); // the hangar's records take it from there too (#445)
+  assert.match(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), /send: host\.onSpeed, version, probe/);
+  assert.match(facts, /isApp\(\) \? runningBundle\(\)\.then\(\(id\) => id && `app \$\{id\.slice\(0, 7\)\}`\)/);
   assert.deepEqual(cleanRecord({ v: 'app effcf2d', speed: { fps: 30 } }), { v: 'app effcf2d', speed: { fps: 30 } });
 });
 
