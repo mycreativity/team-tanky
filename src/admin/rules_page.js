@@ -7,10 +7,10 @@ import { GROUND_SPEED } from '../world/level.js';
 import { DEFAULT_LEVEL, LEVELS } from '../net/levels.js';
 import { formatMoney } from '../ui/money_format.js';
 import { unitName } from '../ui/names.js';
-import { applyDiff, diffOf, loadDiff, numberPaths, publishBody, saveDiff, snapshot } from './overrides.js';
+import { applyDiff, diffOf, loadBase, loadDiff, numberPaths, publishBody, saveDiff, snapshot } from './overrides.js';
 import { button, chip, esc, icon, plural, unitPic } from './kit.js';
 import { BATTLE, SECTIONS, kindsOf, valuesOf } from './rule_values.js';
-import { askPublish, byShare, changeBar, showHistory } from './publish_dialog.js';
+import { askPublish, byShare, changeBar, redo, showHistory } from './publish_dialog.js';
 
 const defaults = snapshot(RULES);
 const VALUES = valuesOf(defaults), BY = new Map(VALUES.map((v) => [v.key, v]));
@@ -21,10 +21,17 @@ const rulesWith = (diff) => { const r = snapshot(defaults); applyDiff(r, default
 const text = (v, n) => (v.money ? formatMoney(n) : `${n}${v.measure && /^(s|m|m\/s)$/.test(v.measure) ? ` ${v.measure}` : ''}`);
 /** How many numbers in this browser differ from what is live (`current`, the published version or null); for the rail. Nothing kept: none. */
 export function changedRules(storage, current) {
-  const mine = loadDiff(storage);
+  const mine = loadDiff(storage), on = loadBase(storage);
   if (!Object.keys(mine).length) return 0;
-  const a = rulesWith(mine), b = rulesWith(cleanOldDiff(current?.diff ?? {}, defaults).diff);
-  return VALUES.filter((v) => get(a, v.path) !== get(b, v.path)).length;
+  const live = rulesWith(cleanOldDiff(current?.diff ?? {}, defaults).diff), a = on ? moved(rulesWith(mine), rulesWith(on), live) : rulesWith(mine);
+  return VALUES.filter((v) => get(a, v.path) !== get(live, v.path)).length;
+}
+const putIn = (rules, path, n) => { let o = rules; for (const k of path.slice(0, -1)) o = o[k]; o[path.at(-1)] = n; };
+/** What `mine` changed on `on`, done on `live` instead: only the changes of this browser move along. */
+export function moved(mine, on, live) {
+  const out = snapshot(live);
+  for (const v of VALUES) if (get(mine, v.path) !== get(on, v.path)) putIn(out, v.path, get(mine, v.path));
+  return out;
 }
 
 /** Damage a second of a unit with a gun, or null. */
@@ -37,8 +44,9 @@ export function place(n, all) {
 
 export function rulesPage(ctx) {
   const { storage, route, wrap, draw, set } = ctx;
-  let server = { online: false, enabled: false, current: null, history: [] }, live = snapshot(defaults), bad = new Map(); // key -> what was typed
+  let server = { online: false, enabled: false, current: null, history: [] }, live = rulesWith(loadBase(storage)), bad = new Map(); // key -> what was typed
   const rules = rulesWith(loadDiff(storage));
+  let bare = Object.keys(loadDiff(storage)).length > 0 && !loadBase(storage); // kept before `on` was: the whole diff is taken as changed here
   const side = route.part === 'side', open = new Set(['survive', 'shoot']);
   const at = route.query.get('of') ?? 'light', kinds = kindsOf(VALUES), of = kinds.includes(at) || BATTLE.some(([id]) => id === at) ? at : 'light';
   let find = route.query.get('find') ?? '', level = DEFAULT_LEVEL;
@@ -92,22 +100,24 @@ export function rulesPage(ctx) {
   const results = () => { const list = found(), shown = list.slice(0, 80); return `<section class="card">${list.length ? listOf(shown, { long: true }) + (list.length > shown.length ? `<p class="note">${list.length - shown.length} more: type more words.</p>` : '') : '<p class="soft">No value matches the search.</p>'}</section>`; };
 
   const bar = () => { const c = changed(); return changeBar({ n: c.length + [...bad.keys()].filter((k) => !c.some((v) => v.key === k)).length, text: c.map((v) => v.title).join(', '), bad: bad.size ? `${bad.size === 1 ? 'One value is' : `${bad.size} values are`} not allowed: fix the red field first` : '',
-    right: `${button('Undo all', { id: 'undoall', kind: 'quiet', ic: 'undo' })}<label class="pick"><span>Level</span><select id="lvl">${LEVELS.map((l) => `<option value="${esc(l.name)}"${l.name === level ? ' selected' : ''}>${esc(`${l.label} (${l.name})`)}</option>`).join('')}</select>${icon('down', 16)}</label>${button('Test', { id: 'test', ic: 'battles', attrs: bad.size ? 'disabled' : '' })}${button('Review and publish', { id: 'pub', kind: 'go', attrs: bad.size || !server.enabled || !c.length ? `disabled title="${server.enabled ? '' : 'The server has no ADMIN_TOKEN, or did not answer'}"` : '' })}` }); };
+    right: `${button('Undo all', { id: 'undoall', kind: 'quiet', ic: 'undo' })}${tools()}${button('Review and publish', { id: 'pub', kind: 'go', attrs: bad.size || !server.enabled || !c.length ? `disabled title="${server.enabled ? '' : 'The server has no ADMIN_TOKEN, or did not answer'}"` : '' })}` }); };
+  /** A match with these values, on a level: in the bar, or next to the search while nothing is changed. */
+  const tools = () => `<label class="pick"><span>Level</span><select id="lvl">${LEVELS.map((l) => `<option value="${esc(l.name)}"${l.name === level ? ' selected' : ''}>${esc(`${l.label} (${l.name})`)}</option>`).join('')}</select>${icon('down', 16)}</label>${button('Test', { id: 'test', ic: 'battles', attrs: bad.size ? 'disabled' : '' })}`;
   const badge = () => ctx.count('rules', changed().length);
 
   function body() { return find ? results() : side ? sideBySide() : oneByOne(); }
   function show() {
     const version = server.online ? (server.current ? `Live: version ${server.current.id}` : 'Live: the defaults') : 'Server not reachable';
     if (!draw({ title: 'Rules', sub: side ? 'All units next to each other' : 'Every number of a battle', right: `${chip(version, server.online ? 'good' : 'warn', true)}<nav class="tabs" aria-label="View"><a href="${href(of)}"${side ? '' : ' aria-current="page"'}>One by one</a><a href="#rules/side"${side ? ' aria-current="page"' : ''}>Side by side</a></nav>${button('Copy changes', { id: 'copy', ic: 'copy' })}${button('History', { id: 'hist', ic: 'audit' })}` },
-      `<div class="bar2"><span class="field" style="flex:0 1 420px">${icon('search', 16)}<input type="search" id="q" placeholder="Search a value ( / )" aria-label="Search a value" value="${esc(find)}"></span><span class="soft" id="legend">White: live now. Yellow: your change. Lines: the other units</span></div><div id="body">${body()}</div><div id="bar">${bar()}</div>`)) return;
-    badge(); wire();
+      `<div class="bar2"><span class="field" style="flex:0 1 420px">${icon('search', 16)}<input type="search" id="q" placeholder="Search a value ( / )" aria-label="Search a value" value="${esc(find)}"></span><span class="soft" id="legend">White: live now. Yellow: your change. Lines: the other units</span><span class="grow"></span><span class="bar2" id="tools"></span></div><div id="body">${body()}</div><div id="bar">${bar()}</div>`)) return;
+    paintBar(); wire();
   }
   const $ = (id) => wrap.querySelector(`#${id}`);
-  const paintBar = () => { $('bar').innerHTML = bar(); badge(); };
+  const paintBar = () => { $('bar').innerHTML = bar(); $('tools').innerHTML = changed().length || bad.size ? '' : tools(); badge(); };
   const repaint = () => { $('body').innerHTML = body(); paintBar(); };
   /** What is typed stays in this browser; the same as live: nothing to keep, so the next version published elsewhere shows as it is. */
-  const keep = () => saveDiff(storage, changed().length ? diffOf(rules, defaults) : {});
-  function put(v, n) { let o = rules; for (const k of v.path.slice(0, -1)) o = o[k]; o[v.path.at(-1)] = n; }
+  const keep = () => saveDiff(storage, changed().length ? diffOf(rules, defaults) : {}, diffOf(live, defaults));
+  const put = (v, n) => putIn(rules, v.path, n);
 
   function wire() {
     const q = $('q');
@@ -123,10 +133,11 @@ export function rulesPage(ctx) {
       li.querySelector('.was').innerHTML = right(v); li.querySelector('.marks').innerHTML = marks(v);
       paintBar();
     });
-    $('body').addEventListener('change', (e) => { if (e.target.dataset.value && !find) { const id = document.activeElement?.id; $('body').innerHTML = body(); if (id) document.getElementById(id)?.focus(); } }); // the sums at the top
+    $('body').addEventListener('change', (e) => { if (e.target.dataset.value && !find) redo($('body'), body(), '.unithead, .list .count, summary .dim'); }); // the sums: the fields stay, so a click or a Tab that ends the typing goes where it was going
     $('body').addEventListener('toggle', (e) => { const id = e.target.dataset?.fold; if (id) open[e.target.open ? 'add' : 'delete'](id); }, true);
     $('body').addEventListener('click', (e) => { const key = e.target.dataset?.undo; if (key) { bad.delete(key); put(BY.get(key), was(BY.get(key))); keep(); repaint(); } });
-    $('bar').addEventListener('change', (e) => { if (e.target.id === 'lvl') level = e.target.value; });
+    wrap.querySelector('#tools').onclick = (e) => { if (e.target.closest('#test')) test(); };
+    for (const id of ['bar', 'tools']) $(id).addEventListener('change', (e) => { if (e.target.id === 'lvl') level = e.target.value; });
     $('bar').addEventListener('click', (e) => {
       const id = e.target.closest('button')?.id;
       if (id === 'undoall') { bad = new Map(); setRules(rules, defaults, server.current?.diff ?? {}); keep(); repaint(); ctx.toast('Everything is as it is live'); }
@@ -139,13 +150,19 @@ export function rulesPage(ctx) {
       ctx.toast(`${v.id ? `Version ${v.id} is` : 'The defaults are'} in the form${o.left.length ? `; ${plural(o.left.length, 'old rule')} left out: ${o.left.join(', ')}` : ''}`);
     } });
   }
-  const test = () => { saveDiff(storage, diffOf(rules, defaults)); window.location.href = `${new URL('.', window.location.href).pathname}?sandbox&vsbot&level=${level}`; };
-  function review() {
-    const c = changed(), next = (server.history[0]?.id ?? server.current?.id ?? 0) + 1;
+  const test = () => { saveDiff(storage, diffOf(rules, defaults), diffOf(live, defaults)); window.location.href = `${new URL('.', window.location.href).pathname}?sandbox&vsbot&level=${level}`; };
+  async function review() {
+    const was_ = server.current?.id ?? 0;
+    await refresh(); // what is live may be newer than this page
+    if (!ctx.alive() || !server.online) return;
+    if ((server.current?.id ?? 0) !== was_) ctx.toast(`Version ${server.current?.id ?? 0} was published meanwhile: your changes are on top of it now`);
+    const c = changed(), base = server.current?.id ?? 0, next = (server.history[0]?.id ?? server.current?.id ?? 0) + 1;
+    if (!c.length || bad.size) return;
     askPublish(wrap, { title: `Publish ${plural(c.length, 'change')}`, sub: `${c.length === 1 ? 'It becomes' : 'They become'} version ${next}, for every new battle. Running battles do not change.`, test,
       changes: c.map((v) => ({ pic: v.unit ? unitPic(v.unit, 'm') : null, title: v.unit ? unitName(v.unit) : v.section, sub: v.name, from: text(v, was(v)), to: text(v, now(v)), by: byShare(was(v), now(v)) })),
       publish: async (note) => {
-        const r = await ctx.call('/admin/api/rules', { method: 'POST', body: publishBody(diffOf(rules, defaults), note) });
+        const r = await ctx.call('/admin/api/rules', { method: 'POST', body: publishBody(diffOf(rules, defaults), note, base) });
+        if (r.status === 409 && /meanwhile/.test(r.data?.error)) { review(); return null; }
         if (!r.ok) return r.status ? `Not published: ${r.data?.error ?? r.status}` : 'Not published: the server did not answer.';
         ctx.toast(`Version ${r.data.version.id} is live for every new battle`);
         await refresh();
@@ -156,8 +173,11 @@ export function rulesPage(ctx) {
     const r = await ctx.call('/admin/api/rules');
     if (!ctx.alive()) return;
     server = r.ok ? { online: true, enabled: !!r.data.enabled && !ctx.local(), current: r.data.current ?? null, history: Array.isArray(r.data.history) ? r.data.history : [] } : { online: false, enabled: false, current: null, history: [] };
-    live = rulesWith(cleanOldDiff(server.current?.diff ?? {}, defaults).diff);
-    if (!Object.keys(loadDiff(storage)).length || !changed().length) { setRules(rules, defaults, diffOf(live, defaults)); saveDiff(storage, {}); }
+    if (server.online) {
+      const next = rulesWith(cleanOldDiff(server.current?.diff ?? {}, defaults).diff);
+      if (!bare) setRules(rules, defaults, diffOf(moved(rules, live, next), defaults));
+      live = next; bare = false; keep();
+    }
     show();
   }
   refresh();

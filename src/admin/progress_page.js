@@ -5,7 +5,7 @@ import { RANKS, rankInfo } from '../journey/data/ranks.js';
 import { unitName } from '../ui/names.js';
 import { button, card, chip, esc, face, icon, plural, some, unitPic, whole } from './kit.js';
 import { REWARDS, USUAL_DAMAGE, diffOf, flatTuning, isReal, limitsOf, nameOf, opensMoved } from './progress_values.js';
-import { askPublish, byShare, changeBar, dialog, showHistory } from './publish_dialog.js';
+import { askPublish, byShare, changeBar, dialog, redo, showHistory } from './publish_dialog.js';
 
 export function progressPage(ctx) {
   const { wrap, draw } = ctx;
@@ -44,7 +44,7 @@ export function progressPage(ctx) {
       e.target.className = `num ${good ? (n !== live[key] ? 'changed' : '') : 'bad'}`;
       $('bar').innerHTML = bar(); ctx.count('progress', changed().length);
     });
-    el.addEventListener('change', (e) => { if (e.target.dataset.value) paint(); });
+    el.addEventListener('change', (e) => { const key = e.target.dataset.value; if (!key) return; if (!typed.has(key)) e.target.value = now[key]; redo(el, body(), '.ladder small, header'); }); // the fields stay: the click or the Tab that ends the typing goes on
     el.addEventListener('click', (e) => { const k = e.target.closest('[data-kind]')?.dataset.kind; if (k) edit(k); });
     el.addEventListener('dragstart', (e) => { const k = e.target.closest?.('[data-kind]')?.dataset.kind; if (k) { e.dataTransfer.setData('text/plain', k); e.dataTransfer.effectAllowed = 'move'; } });
     el.addEventListener('dragover', (e) => { const d = e.target.closest?.('.drop'); for (const x of el.querySelectorAll('.drop.over')) if (x !== d) x.classList.remove('over'); if (d) { e.preventDefault(); d.classList.add('over'); } });
@@ -68,18 +68,25 @@ export function progressPage(ctx) {
     };
   }
   async function review() {
-    const { diff } = diffOf(now), moved = opensMoved(server.current?.diff ?? {}, diff), given = moved.filter((m) => m.to && !(now[`prices.${m.kind}`] > 0)), c = changed();
+    const before = server.current?.id ?? 0;
+    await refresh(); // what is live may be newer than this page
+    if (!ctx.alive() || !server.online || !changed().length || check().length) return;
+    if ((server.current?.id ?? 0) !== before) ctx.toast(`Version ${server.current?.id ?? 0} was published meanwhile: your changes are on top of it now`);
+    const { diff } = diffOf(now), moved = opensMoved(server.current?.diff ?? {}, diff), free = (k) => !(now[`prices.${k}`] > 0), c = changed(), base = server.current?.id ?? 0;
+    // given away: opened at a rank for nothing, or its price goes to nothing
+    const given = [...moved.filter((m) => m.to && free(m.kind)).map((m) => (live[`prices.${m.kind}`] > 0 ? { ...m, from: 0 } : m)), ...kinds.filter((k) => now[`opens.${k}`] && live[`prices.${k}`] > 0 && free(k) && !moved.some((m) => m.kind === k)).map((kind) => ({ kind, from: 0, to: now[`opens.${kind}`] }))];
     // who gets a unit at once: the players between the two ranks
     let extra = '';
     if (given.length) {
       const r = await ctx.call('/admin/api/players/ranks');
-      if (r.ok) extra = given.map((m) => { const n = r.data.ranks.filter((x) => x.rank >= m.to && (!m.from || x.rank < m.from)).reduce((a, x) => a + x.n, 0); return `<p>${n ? `${plural(n, 'player')} ${n === 1 ? 'is' : 'are'} between these ranks. They get the ${esc(unitName(m.kind))} at once.` : `Nobody is between these ranks now. Who gets there keeps the ${esc(unitName(m.kind))} for good.`}</p>`; }).join('');
+      if (r.ok) extra = given.map((m) => { const n = r.data.ranks.filter((x) => x.rank >= m.to && (!m.from || x.rank < m.from)).reduce((a, x) => a + x.n, 0); return `<p>${n ? `${plural(n, 'player')} ${n === 1 ? 'is' : 'are'} at the rank for it. They get the ${esc(unitName(m.kind))} at once.` : `Nobody is at the rank for it now. Who gets there keeps the ${esc(unitName(m.kind))} for good.`}</p>`; }).join('');
     }
     askPublish(wrap, { title: `Publish ${plural(c.length, 'change')}`, sub: 'It counts from the next battle. Nobody loses what they have.', extra,
       changes: c.map((key) => { const [group, k] = key.split('.'), rank = (n) => (n ? `${rankInfo(n).name} (${n})` : 'not opened'); return { pic: group === 'opens' || group === 'prices' ? unitPic(k, 'm') : group === 'points' ? face(rankInfo(Number(k)).portrait, 'm') : null, title: group === 'points' ? rankInfo(Number(k)).name : group === 'rewards' ? 'A battle' : unitName(k), sub: { points: 'Points', opens: 'Opens at', prices: 'Price in parts' }[group] ?? REWARDS[k][0], from: group === 'opens' ? rank(live[key]) : whole(live[key]), to: group === 'opens' ? rank(now[key]) : whole(now[key]), by: group === 'opens' ? '' : byShare(live[key], now[key]) }; }),
       gift: given.length ? { title: 'This gives units away for good', text: 'A unit that a player has got can never be taken back.', word: unitName(given[0].kind).toUpperCase() } : null,
       publish: async (note) => {
-        const r = await ctx.call('/admin/api/progress', { method: 'POST', body: JSON.stringify({ diff, note }) });
+        const r = await ctx.call('/admin/api/progress', { method: 'POST', body: JSON.stringify({ diff, note, base }) });
+        if (r.status === 409 && /meanwhile/.test(r.data?.error)) { review(); return null; }
         if (!r.ok) return r.status ? `Not published: ${r.data?.error ?? r.status}` : 'Not published: the server did not answer.';
         ctx.toast(`Version ${r.data.version.id} counts from the next battle`);
         await refresh();
@@ -90,7 +97,7 @@ export function progressPage(ctx) {
     const r = await ctx.call('/admin/api/progress');
     if (!ctx.alive()) return;
     server = r.ok ? { online: true, enabled: !!r.data.enabled && !ctx.local(), current: r.data.current ?? null, history: r.data.history ?? [] } : { online: false, enabled: false, current: null, history: [] };
-    live = flatTuning(server.current?.diff ?? {}); now = { ...live }; typed.clear();
+    if (server.online) { const mine = changed().map((k) => [k, now[k]]); live = flatTuning(server.current?.diff ?? {}); now = { ...live, ...Object.fromEntries(mine) }; }
     show();
   }
   refresh();

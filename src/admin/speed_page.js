@@ -29,6 +29,10 @@ export function recordHtml(r, hangar) {
     <dl class="facts2">${facts.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${slow.length ? `<h2>The slowest seconds</h2>${table([['At'], ['Speed'], ['What was there'], ['It waited for']], slow)}` : ''}${r.battle ? `<p><a class="link" href="#battles/all?battle=${esc(r.battle)}" data-close>Open the battle</a></p>` : ''}`;
 }
 
+/** One phone, release by release, the newest first. */
+const phoneHtml = (p) => `<div class="dhead"><h1>${esc(p.phone)}</h1>${button('Close', { attrs: 'data-close' })}</div><p class="soft">Release by release, the newest first</p>${table([['Release'], ['First seen'], ['Records', 'r'], ['Usual speed', 'r'], ['Slowest second', 'r'], ['Under 30 fps', 'r'], ['HQ explosion', 'r']],
+  [...p.versions].reverse().map((v) => ({ cells: [`<span class="mono">${esc(v.v)}</span>`, v.first ? esc(when(v.first)) : '-', `${v.n}${few(v.n, 5)}`, `<b>${red(v.fps, fps(v.fps))}</b>`, red(v.lowFps, fps(v.lowFps)), v.under30 ? share(v.under30) : '-', red(v.boom, fps(v.boom))] })))}`;
+
 export async function speedPage(ctx) {
   const { route, draw, set, wrap } = ctx, q = (k, d) => route.query.get(k) ?? d;
   const head = { title: 'Speed', sub: 'How smoothly the game runs on real phones' };
@@ -54,10 +58,14 @@ export async function speedPage(ctx) {
   const all = [...lastB.map((r) => [r, false]), ...lastH.map((r) => [r, true])].sort((a, b) => (a[0].time < b[0].time ? 1 : -1)), more = q('more', '') === '1', shown = more ? all : all.slice(0, 8);
   if (!draw(head, `<div class="grid"><div class="s8">${card('Speed per phone, release by release', '', legend(lined.map((l) => [l.name, l.tone])) + lines(versions.map((v) => dayName(seen.get(v).slice(0, 10))), lined, { scale: [0, 15, 30, 45, 60], floor: { at: FLOOR_FPS, text: `Floor: ${FLOOR_FPS} fps` }, h: 300, format: (v) => String(Math.round(v)), label: 'Frames a second per phone and release' }))}</div>
     <div class="s4 stackcol">${card('Which moment is slow', 'Of the last 50 battles and 50 visits', moments.length ? meters(moments) : '<p class="soft">Nothing measured.</p>')}${slower ? `<section class="card edgebad"><b>${esc(slower.title)}</b><p class="soft">${esc(slower.text)}</p></section>` : ''}</div>
-    <div class="s8">${card('Phones, the slowest first', '', table([['Phone'], ['Records', 'r'], ['Usual speed', 'r'], ['Slowest second', 'r'], ['Under 30 fps', 'r'], ['HQ explosion', 'r'], ['Waits for', 'n']], [...phones].sort((a, b) => (a.fps ?? 99) - (b.fps ?? 99)).map((p) => ({ cells: [`<b>${esc(p.phone)}</b>`, `${p.n}${few(p.n, 5)}`, `<b>${red(p.fps, fps(p.fps))}</b>`, red(p.lowFps, fps(p.lowFps)), p.under30 ? `<span class="${p.under30.n / p.under30.of > 0.01 ? 'bad' : ''}">${share(p.under30)}</span>` : '-', red(p.boom, fps(p.boom)), why(p)] }))))}</div>
+    <div class="s8">${card('Phones, the slowest first', 'A row opens the phone release by release', table([['Phone'], ['Records', 'r'], ['Usual speed', 'r'], ['Slowest second', 'r'], ['Under 30 fps', 'r'], ['HQ explosion', 'r'], ['Waits for', 'n']], [...phones].sort((a, b) => (a.fps ?? 99) - (b.fps ?? 99)).map((p) => ({ href: `~${phones.indexOf(p)}`, cells: [`<b>${esc(p.phone)}</b>`, `${p.n}${few(p.n, 5)}`, `<b>${red(p.fps, fps(p.fps))}</b>`, red(p.lowFps, fps(p.lowFps)), p.under30 ? `<span class="${p.under30.n / p.under30.of > 0.01 ? 'bad' : ''}">${share(p.under30)}</span>` : '-', red(p.boom, fps(p.boom)), why(p)] }))))}</div>
     <div class="s4">${card('What slow phones wait for', `${plural(w.total, 'second')} under ${SLOW_SECOND_FPS} fps`, w.total ? meters(WAITS.filter(([k]) => w[k]).map(([k, label, tone]) => ({ label, n: w[k], of: w.total, value: share({ n: w[k], of: w.total }), tone })), { cls: 'tall' }) : '<p class="soft">No slow second.</p>')}</div>
     <div class="s12">${card('Single battles and visits', 'Newest first, of the last 50 of each. A row opens everything that was measured', table([['Time'], ['Where'], ['Phone'], ['Setting'], ['Drawn at'], ['Speed', 'r'], ['Slowest second', 'r'], ['Release']], shown.map(([r, h], i) => ({ href: `!${i}`, cells: [esc(when(r.time, { time: true })), h ? 'Hangar' : esc(r.level ?? 'Battle'), esc(shortPhone(r.device)), esc(r.display?.preset ?? '-'), r.display?.drawW ? `${r.display.drawW} x ${r.display.drawH}` : '-', `<b>${red(r.speed?.fps, fps(r.speed?.fps))}</b>`, red(r.speed?.lowFps, fps(r.speed?.lowFps)), `<span class="mono dim">${esc(r.v ?? '-')}</span>`] }))), { right: all.length > shown.length ? `<a class="link" href="${esc(set({ more: 1 }))}">All ${all.length}</a>` : '' })}</div></div>`)) return;
-  // a row opens its record here, not another address
+  // a row opens its record or its phone here, not another address
+  for (const tr of wrap.querySelectorAll('tr[data-href^="~"]')) {
+    const p = phones[Number(tr.dataset.href.slice(1))], open = (e) => { e.stopPropagation(); dialog(wrap, phoneHtml(p), { label: p.phone }); };
+    delete tr.dataset.href; tr.className = 'go'; tr.onclick = open; tr.onkeydown = (e) => { if (e.key === 'Enter') open(e); };
+  }
   for (const tr of wrap.querySelectorAll('tr[data-href^="!"]')) {
     const [r, h] = shown[Number(tr.dataset.href.slice(1))], open = (e) => { e.stopPropagation(); dialog(wrap, recordHtml(r, h), { label: 'Speed record' }); };
     delete tr.dataset.href; tr.className = 'go'; tr.onclick = open; tr.onkeydown = (e) => { if (e.key === 'Enter') open(e); };

@@ -23,15 +23,17 @@ export function askPublish(root, { title, sub, changes, extra = '', gift = null,
     ${gift ? `<label>Type ${esc(gift.word)} to go on<span class="field"><input name="word" autocomplete="off" class="mono"></span></label>` : ''}<p class="err" role="alert"></p>
     <div class="acts">${test ? button('Test first', { id: 'dtest', ic: 'battles' }) : ''}<span class="left"></span>${button('Back', { kind: 'quiet', attrs: 'data-close' })}<button class="btn go" type="submit">${gift ? 'Give and publish' : 'Publish now'}</button></div></form>`, { label: gift?.title ?? title });
   const form = el.querySelector('form'), go = form.querySelector('[type=submit]'), err = el.querySelector('.err');
-  const ready = () => { go.disabled = !form.elements.note.value.trim() || (gift && form.elements.word.value.trim().toUpperCase() !== gift.word); };
+  let busy = false;
+  const ready = () => { go.disabled = busy || !form.elements.note.value.trim() || (gift && form.elements.word.value.trim().toUpperCase() !== gift.word); };
   form.oninput = ready; ready();
   form.elements.note.focus();
   if (test) el.querySelector('#dtest').onclick = test;
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (go.disabled) return;
-    go.disabled = true; err.textContent = '';
+    busy = go.disabled = true; err.textContent = '';
     const wrong = await publish(form.elements.note.value.trim());
+    busy = false;
     if (wrong) { err.textContent = wrong; ready(); } else el.close();
   };
 }
@@ -55,15 +57,25 @@ export function askWhy(root, { title, text, body = '', go = 'Do it', danger = fa
     ${word ? `<label>Type ${esc(word)} to go on<span class="field"><input name="word" autocomplete="off" class="mono"></span></label>` : ''}<p class="err" role="alert"></p>
     <div class="acts"><span class="left"></span>${button('Back', { kind: 'quiet', attrs: 'data-close' })}<button class="btn ${danger ? 'danger' : 'go'}" type="submit">${esc(go)}</button></div></form>`, { label: title });
   const form = el.querySelector('form'), b = form.querySelector('[type=submit]'), err = el.querySelector('.err');
-  const ready = () => { b.disabled = !form.elements.reason.value.trim() || (!!word && form.elements.word.value.trim().toUpperCase() !== word.toUpperCase()); };
+  let busy = false;
+  const ready = () => { b.disabled = busy || !form.elements.reason.value.trim() || (!!word && form.elements.word.value.trim().toUpperCase() !== word.toUpperCase()); };
   form.oninput = ready; ready();
   (form.querySelector('input, select') ?? form.elements.reason).focus();
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (b.disabled) return;
-    b.disabled = true; err.textContent = '';
+    busy = b.disabled = true; err.textContent = '';
     const wrong = await run(form.elements.reason.value.trim(), form);
+    busy = false;
     if (wrong) { err.textContent = wrong; ready(); } else el.close();
   };
   return el;
+}
+
+/** Brings the parts of `el` that match `selector` up to `html`, one by one; everything else, such as a field or what is being clicked, stays. */
+export function redo(el, html, selector) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const now = [...el.querySelectorAll(selector)], next = [...t.content.querySelectorAll(selector)];
+  if (now.length !== next.length) { el.innerHTML = html; return; }
+  now.forEach((a, i) => { const b = next[i]; if (a.className !== b.className) a.className = b.className; if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; });
 }

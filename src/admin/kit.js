@@ -68,9 +68,9 @@ export const few = (n, min = MIN_JUDGE) => (n < min ? ` ${chip('Few', 'warn')}` 
 export const unitPic = (kind, cls = '') => `<span class="unit ${cls}"><img src="assets/ui/units/${esc(kind)}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
 export const face = (portrait, cls = '') => `<img class="face ${cls}" src="${esc(portrait)}" alt="" loading="lazy">`;
 
-/** Gives `text` to the browser as a file. */
+/** Gives `text` to the browser as a file; a .csv says that it is UTF-8, or Excel guesses. */
 export function saveFile(name, type, text) {
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([type === 'text/csv' ? `\ufeff${text}` : text], { type }));
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 /** Rows as the text of a .csv; what a spreadsheet would run as a formula stays text. */

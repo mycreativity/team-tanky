@@ -89,9 +89,9 @@ export function openAdminPage({ storage, section = null, fetchFn = (...a) => fet
   }
 
   // ---- the frame ----
-  let frame = null, at_ = '', menu = () => {}; // on a phone the rail is a bar with a menu (#471)
+  let shown = '', frame = null, at_ = '', menu = () => {}; // on a phone the rail is a bar with a menu (#471)
   function open(live) {
-    root.className = 'room';
+    root.className = 'room'; shown = '';
     root.innerHTML = `<nav class="rail" aria-label="Pages"><div class="brand"><img src="assets/icons/icon-192.png" alt=""><div><span class="big">Wolfram Valley</span>Control room</div></div><b class="at big" id="at"></b><span class="count" id="sum"></span><button type="button" class="menubtn" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav">${icon('menu', 24)}</button>
       <div class="nav" id="nav">${PAGES.map(([group, list]) => { const shown = list.filter(([id]) => !local || LOCAL.includes(id)); return shown.length ? `<h3>${group.toUpperCase()}</h3><ul>${shown.map(([id, name]) => `<li><a href="#${id}" data-page="${id}">${icon(id)}${name}<span class="count" data-count="${id}"></span></a></li>`).join('')}</ul>` : ''; }).join('')}
       <div class="foot"><p><i class="dot" id="up"></i><span id="uptext" role="status"></span></p><span class="mono" id="live"></span><p>${icon('lock', 16)}<span>${local ? 'Not signed in' : 'Signed in'}</span><button type="button" id="out">${local ? 'Sign in' : 'Sign out'}</button></p></div></div></nav>
@@ -121,7 +121,6 @@ export function openAdminPage({ storage, section = null, fetchFn = (...a) => fet
     return r.status ? `Not done: ${r.data?.error ?? `the server answered ${r.status}`}.` : 'Not done: the server did not answer.';
   }
   const ctx = { storage, call, act, count, toast, go: (href) => { location.hash = href; }, local: () => local, fetchFn };
-  let shown = '';
   function show() {
     if (!frame?.main.isConnected) return;
     let route = routeOf(location.hash);

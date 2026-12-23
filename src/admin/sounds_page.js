@@ -29,7 +29,7 @@ export function soundsPage(ctx, makeAudio = (src) => new Audio(src)) {
   saved.vol ??= {}; saved.loop ??= {};
   const keep = () => { try { storage?.setItem?.(SOUNDS_KEY, JSON.stringify(saved)); } catch { /* not kept */ } };
   let all = [], find = '', mode = 'all', last = null, raf = 0, gone = false;
-  const group = route.query.get('group') ?? '';
+  let group = route.query.get('group') ?? '';
   const audio = new Map(), chosen = new Map(); // id -> element; family -> the id of its variant
   const $ = (q) => wrap.querySelector(q);
   const of = (s) => {
@@ -84,9 +84,13 @@ export function soundsPage(ctx, makeAudio = (src) => new Audio(src)) {
   (async () => {
     try { const r = await ctx.fetchFn('assets/audio/catalogue.json', { cache: 'no-store' }); all = (await r.json()).sounds; } catch { draw({ title: 'Sounds', sub: '' }, `<section class="card">${nothing('The list of sounds did not load', 'assets/audio/catalogue.json', { ic: 'alerts', tone: 'warn' })}</section>`); return; }
     if (!draw({ title: 'Sounds', sub: `${whole(all.length)} sounds, ${whole(all.filter((s) => s.used).length)} of them in the game` }, `<div class="bar2"><span class="field" style="flex:0 1 420px">${icon('search', 16)}<input type="search" id="q" placeholder="Search name, id, use or source ( / )" aria-label="Search sounds"></span></div>
-      <label class="pick narrow"><span>Group</span><select data-key="group" id="sgroup"></select>${icon('down', 16)}</label><div class="rules sounds"><nav class="card list" aria-label="Groups"><ul id="sgroups"></ul><h3>Show</h3>${[['all', 'All'], ['used', 'In the game'], ['unused', 'Spare']].map(([v, t]) => `<label class="tick"><input type="radio" name="smode" value="${v}"${v === mode ? ' checked' : ''}>${t}</label>`).join('')}</nav><section class="card" id="slist"></section></div><section class="pub player" id="player" hidden></section>`)) return;
+      <label class="pick narrow"><span>Group</span><select id="sgroup"></select>${icon('down', 16)}</label><div class="rules sounds"><nav class="card list" aria-label="Groups"><ul id="sgroups"></ul><h3>Show</h3>${[['all', 'All'], ['used', 'In the game'], ['unused', 'Spare']].map(([v, t]) => `<label class="tick"><input type="radio" name="smode" value="${v}"${v === mode ? ' checked' : ''}>${t}</label>`).join('')}</nav><section class="card" id="slist"></section></div><section class="pub player" id="player" hidden></section>`)) return;
     list();
     const q = $('#q');
+    // the group is chosen here, not by opening the page again: the search and what plays stay
+    const choose = (g) => { group = g; history.replaceState(null, '', `${location.pathname}${location.search}#sounds${g ? `?group=${encodeURIComponent(g)}` : ''}`); list(); };
+    $('#sgroups').onclick = (e) => { const a = e.target.closest('a'); if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); choose(new URLSearchParams(a.getAttribute('href').split('?')[1] ?? '').get('group') ?? ''); } };
+    $('#sgroup').onchange = (e) => choose(e.target.value);
     q.oninput = () => { find = q.value; list(); };
     q.onkeydown = (e) => { if (e.key === 'Escape') { q.value = find = ''; list(); q.blur(); } };
     for (const r of wrap.querySelectorAll('[name=smode]')) r.onchange = () => { mode = r.value; list(); };

@@ -705,6 +705,8 @@ export function createLobby({
     /** Whether the new match waits for pages to move to its level (the level-change hold). */
     get held() { return holdUntil !== null; },
     get match() { return match; },
+    /** One line in the game log for a match that its owner ends before it is over (journey/manager.js makeRoom). */
+    logAbandoned() { if (state === 'playing' && match) logMatch('abandoned'); },
     /** The running match's name in its full states (null without a match). */
     get matchId() { return matchId; },
     /** [side 0, side 1] fog memories of the match (story 14; for tests). */

@@ -14,7 +14,7 @@ import { playersPage } from '../src/admin/players_page.js';
 import { forgetRecords } from '../src/admin/records.js';
 import { routeOf } from '../src/admin/admin_page.js';
 import { SECTIONS, BATTLE, kindsOf, valuesOf } from '../src/admin/rule_values.js';
-import { changedRules, perSecond, place } from '../src/admin/rules_page.js';
+import { changedRules, moved, perSecond, place } from '../src/admin/rules_page.js';
 import { speedPage } from '../src/admin/speed_page.js';
 import { TODAY, world } from './helpers/admin_world.js';
 import { testDb } from './helpers/db.js';
@@ -131,4 +131,14 @@ test('Rules: damage a second, the place among the units, and how many values are
   saveDiff(storage, { light: { hp: RULES.light.hp + 1 }, cost: { heavy: RULES.cost.heavy + 1000 } });
   assert.equal(changedRules(storage, null), 2);
   assert.equal(changedRules(storage, { diff: { light: { hp: RULES.light.hp + 1 } } }), 1, 'what is live already is no change of yours');
+});
+
+test('Rules: a version published elsewhere is no change of yours, and yours stay on top of it', () => {
+  const m = new Map(), storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  const lynx = RULES.light.hp + 5, live = { light: { hp: lynx } };
+  saveDiff(storage, { heavy: { hp: RULES.heavy.hp + 1 } }, {});
+  assert.equal(changedRules(storage, { diff: live }), 1, 'only the heavy one');
+  const at = (diff) => { const r = structuredClone(RULES); for (const [k, v] of Object.entries(diff)) Object.assign(r[k], v); return r; };
+  const out = moved(at({ heavy: { hp: 7 } }), at({}), at(live));
+  assert.deepEqual([out.heavy.hp, out.light.hp], [7, lynx]);
 });

@@ -20,7 +20,7 @@ export function createAdminApi({ db, token, catalog, live, release = null, now =
     if (req.method !== 'GET') reply(405, { error: 'GET only' });
     else if (!token) reply(503, { error: 'the control room is closed: the server has no ADMIN_TOKEN of at least 32 characters' });
     else if (!tokenOk(req.headers.authorization, token)) reply(401, { error: 'wrong token' });
-    else if (part === 'now') reply(200, { ...live(), release });
+    else if (part === 'now') { let at = null; try { at = live(); } catch (err) { log(`admin: now not read: ${err.message}`); } if (at) reply(200, { ...at, release }); else reply(500, { error: 'these numbers could not be read' }); }
     else if (!db) reply(503, { error: 'the server has no database' });
     else if (waiting >= MAX_WAITING) reply(429, { error: 'too many questions at once' });
     else {

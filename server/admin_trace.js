@@ -13,7 +13,7 @@ const SYSTEM = { iPhone: 'iOS', iPad: 'iPadOS', Android: 'Android' };
 export function createTrace({ q, one, period, from }) {
   const daysOf = (n) => (STEP[n] ? n : n > 7 ? 30 : 7);
   function logs(ask) {
-    const p = period(daysOf(ask.days)), params = [p.first, p.end], where = [`l.at >= ${from('$1')} AND l.at < ${from('$2')}`], get = (k) => ask.search.get(k) ?? '';
+    const p = period(daysOf(ask.days)), params = [p.first, p.end], where = [`l.at >= ${from('$1')} AND l.at < ${from('$2')}`], get = (k) => ask.search?.get(k) ?? '';
     const add = (sql, value) => { params.push(value); where.push(sql.replaceAll('?', `$${params.length}`)); };
     if (PARTS.includes(get('part'))) add('l.part = ?', get('part'));
     if (/^[\w. -]{1,64}$/.test(get('release'))) add('l.release = ?', get('release'));
@@ -27,11 +27,11 @@ export function createTrace({ q, one, period, from }) {
 
   return {
     async 'logs/list'(ask) {
-      const w = logs(ask), before = Number(ask.search.get('before')), size = ask.search.has('all') ? MOST : LINES, params = [...w.params];
+      const w = logs(ask), before = Number(ask.search?.get('before')), size = ask.search?.has('all') ? MOST : LINES, params = [...w.params];
       if (Number.isSafeInteger(before) && before > 0) params.push(before);
       const lines = await q(`SELECT l.* FROM logs l WHERE ${w.sql}${params.length > w.params.length ? ` AND l.id < $${params.length}` : ''} ORDER BY l.id DESC LIMIT ${size + 1}`, params);
       const out = { lines: lines.slice(0, size).map(lineOut), more: lines.length > size };
-      if (ask.search.has('all')) return out;
+      if (ask.search?.has('all')) return out;
       const seconds = STEP[w.p.days];
       return {
         ...out, step: seconds, start: iso((await one(`SELECT ${from('$1')} AS at`, [w.p.first])).at), parts: PARTS,
@@ -43,7 +43,7 @@ export function createTrace({ q, one, period, from }) {
     },
 
     async 'logs/one'(ask) {
-      const id = Number(ask.search.get('id'));
+      const id = Number(ask.search?.get('id'));
       if (!Number.isSafeInteger(id) || id < 1) return null;
       const l = await one('SELECT * FROM logs WHERE id = $1', [id]);
       if (!l) return null;
@@ -57,7 +57,7 @@ export function createTrace({ q, one, period, from }) {
     },
 
     async 'crashes/all'(ask) {
-      const p = period(daysOf(ask.days === 1 ? 7 : ask.days)), params = [p.before, p.first, p.end], where = [`c.at >= ${from('$1')} AND c.at < ${from('$3')}`], release = ask.search.get('release') ?? '';
+      const p = period(daysOf(ask.days === 1 ? 7 : ask.days)), params = [p.before, p.first, p.end], where = [`c.at >= ${from('$1')} AND c.at < ${from('$3')}`], release = ask.search?.get('release') ?? '';
       const add = (sql, value) => { params.push(value); where.push(sql.replace('?', `$${params.length}`)); };
       if (SYSTEM[ask.phone]) add("c.record->'device'->>'system' = ?", SYSTEM[ask.phone]);
       if (/^[\w. -]{1,64}$/.test(release)) add('c.release = ?', release);
