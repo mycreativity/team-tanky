@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The Fox (#429): its words, its tiles and its symbol, on one sheet of the journey page: J04p.
 #
-#   python3 art/brand-v2/raider_429.py
+#   python3 art/brand-v2/fox_429.py
 #
 # The journey screens are edited in figcraft/team-tanky-brand-v2.figcraft itself (build.mjs does not make them and
 # would drop them), and that file is binary. So this change is kept as a script, as condor_375.py: after a merge, take
@@ -55,7 +55,7 @@ def tool(name, **arguments):
 def one(command, **params):
     return tool('run_command', command=command, params=params)
 
-rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'raider_429', 'version': '1'}})
+rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'fox_429', 'version': '1'}})
 tool('open_file', path=FILE)
 screens_page = next(p['id'] for p in one('page.list') if p['name'].endswith('· Screens'))
 one('page.select', id=screens_page)
