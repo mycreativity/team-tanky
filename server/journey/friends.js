@@ -14,6 +14,7 @@
 
 import crypto from 'node:crypto';
 import { rankOf } from '../../src/journey/data/progress.js';
+import { NO_TALLY } from '../tally.js';
 
 export const AWAY = 10; // seconds without the app in front after which a player is away
 export const YES = 120; // seconds that a yes lasts
@@ -27,7 +28,7 @@ const newCode = () => Array.from({ length: 12 }, () => LETTERS[crypto.randomInt(
  * `players` (players.js), `manager()` the battles (manager.js), `send(conn, message)`, `now()` seconds, `wall()` the time in ms, `catalog()`,
  * `track(promise)`: index.js waits for it in settled(). `open(conn)`: whether the connection is still there.
  */
-export function createFriends({ players, manager, send, now, wall = Date.now, catalog, track, open: connected = () => true, log = () => {} }) {
+export function createFriends({ players, manager, send, now, wall = Date.now, catalog, track, tally = NO_TALLY, open: connected = () => true, log = () => {} }) {
   const { db } = players;
   const pages = new Map(); // player -> Map(c -> in front?): the connections that said app.front
   const since = new Map(); // player -> when its last connection in front went; gone after AWAY
@@ -163,6 +164,8 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
       return { code };
     },
 
+    async 'invite.shared'(c, _, { allowed }) { if (!allowed(c, 'shared')) return { error: 'rate' }; tally.note(c.id, 'shared'); return {}; },
+
     async 'invite.open'(c, { code }, { allowed }) {
       if (!allowed(c, 'invite')) return { error: 'rate' };
       if (manager().inBattle(c.id)) return { error: 'in-battle' };
@@ -177,8 +180,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
         if (most >= MAX_FRIENDS) return { error: 'full' };
         await db.query('DELETE FROM unfriended WHERE player = $1 AND other = $2', [c.id, other]);
         await db.query('INSERT INTO friends (player, friend, since) VALUES ($1, $2, $3), ($2, $1, $3)', [c.id, other, new Date(wall())]);
+        // #460: who came through a link, for the control room; players.js knows nothing of this column. New: made in the last day.
+        await db.query('UPDATE players SET invited_by = $1 WHERE id = $2 AND invited_by IS NULL AND created > $3', [other, c.id, dayAgo()]);
         return { ...await keepYes(c.id, other), fresh: true };
       });
+      if (out.fresh) tally.note(c.id, 'accepted');
       return sayYes(c, out);
     },
 
@@ -201,7 +207,10 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
 
     async 'challenge.send'(c, { friend }, { allowed }) {
       if (!allowed(c, 'challenge')) return { error: 'rate' };
-      return manager().inBattle(c.id) ? { error: 'in-battle' } : sayYes(c, await keepYes(c.id, friend));
+      if (manager().inBattle(c.id)) return { error: 'in-battle' };
+      const out = await keepYes(c.id, friend);
+      if (!out.error) tally.note(c.id, 'challenge');
+      return sayYes(c, out);
     },
 
     async 'challenge.answer'(c, { friend, yes }, { allowed }) {

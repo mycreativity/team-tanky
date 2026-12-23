@@ -13,6 +13,7 @@ export const LIMITS = {
   create: { conn: { burst: 3, per: 60 }, address: { burst: 20, per: 180 } }, // 20 new players at once, then 20 an hour
   name: { conn: { burst: 20, per: 1 }, address: { burst: 60, per: 0.25 } },
   invite: { player: { burst: 10, per: 20 }, address: { burst: 60, per: 10 } }, // opening and making links (#393): nobody guesses a code
+  shared: { player: { burst: 10, per: 20 } }, // only counted (#460): on an allowance of its own, so that it never costs a player a link
   challenge: { player: { burst: 12, per: 5 }, address: { burst: 60, per: 1 } },
   write: { conn: { burst: 20, per: 0.3 } }, // a write waits for the disk, and the battles run in the same process
   hangar: { conn: { burst: 6, per: 60 }, address: { burst: 60, per: 10 } }, // a speed record a visit to the hangar (#445): each is a new row
