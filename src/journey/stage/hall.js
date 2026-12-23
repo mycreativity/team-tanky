@@ -160,16 +160,15 @@ export function createHall({ light, occ, onChange = () => {}, load = null, fine 
 
   const read = load ?? (() => new GLTFLoader().loadAsync(`${DIR}hall.glb`));
   const ready = (async () => {
-    const gltf = await read();
-    if (!gltf || gone) return false;
-    const tops = gltf.scene.userData.tops ?? {};
+    const file = read(); // the model and its pictures at the same time (#426)
     const maps = {};
     for (const g of new Set(Object.values(GROUPS))) maps[g] = { albedo: texture(`${g}_albedo`, true), base: texture(`${g}_base`), door: texture(`${g}_door`) };
     maps.floor.gear = texture('floor_gear');
     const outside = texture('outside', true);
     outside.value.flipY = true;
-    await Promise.all([...Object.values(maps).flatMap((m) => Object.values(m)), outside].map(picture));
-    if (gone) return false;
+    const [gltf] = await Promise.all([file, ...[...Object.values(maps).flatMap((m) => Object.values(m)), outside].map(picture)]);
+    if (!gltf || gone) return false;
+    const tops = gltf.scene.userData.tops ?? {};
     for (const mesh of [...gltf.scene.children]) {
       const group = GROUPS[mesh.name];
       const material = group ? hallMaterial({ maps: maps[group], tops: [tops[`${group}_base`] ?? 1, tops[`${group}_door`] ?? 1], light, occ, state, kind: mesh.name })

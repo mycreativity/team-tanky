@@ -12,7 +12,7 @@ const quiet = new Proxy({}, { get: (_, k) => (k === 'canvas' ? null : k === 'get
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.hidden = false; this.width = 1; this.height = 1; this.clientWidth = 844; this.clientHeight = 390; }
   setAttribute(k, v) { this[k] = v; }
-  addEventListener() {} removeEventListener() {}
+  addEventListener(type, fn) { if (this.tag === 'img' && type === 'error') queueMicrotask(() => fn({})); } removeEventListener() {} // no picture loads here, and it says so
   append(...c) { this.children.push(...c); }
   remove() {}
   getContext() { return quiet; }
@@ -413,5 +413,63 @@ test('a search that shuts the door on a loading drive-in: the finer model still 
   go();
   await run(500);
   assert.equal(stage.debug.current?.lod, 0);
+  stage.dispose();
+});
+
+test('a drive-in waits for the hub model, the hall and the parked units; nothing is exchanged during it or after it (#426)', async () => {
+  const gate = () => { let go; const p = new Promise((ok) => { go = ok; }); return [p, go]; };
+  const [fine, fineIn] = gate(), [hall, hallIn] = gate(), [bay, bayIn] = gate();
+  const { stage } = stageWith({
+    load: async (kind, lod) => { if (lod === 0) { await fine; return { ...boxModel(kind), lod: 0 }; } if (kind === B) await bay; return boxModel(kind); },
+    hall: async () => { await hall; throw new Error('no hall in this test'); },
+  });
+  stage.setParked([B]);
+  const drive = stage.show(A, { by: 'drive' });
+  const still = async (why) => { await run(300); assert.equal(stage.debug.move, null, why); assert.equal(stage.kind, null, why); };
+  await still('nothing is there');
+  fineIn(); await still('the hall is not there');
+  hallIn(); await still('the parked unit is not there');
+  bayIn();
+  await run(100);
+  assert.equal(stage.debug.move?.by, 'drive');
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) { await run(16); seen.add(`${stage.debug.current?.lod}/${stage.debug.onTable}`); }
+  assert.equal(await drive, 'done');
+  assert.deepEqual([...seen], ['0/1'], 'one model all the way');
+  stage.dispose();
+});
+
+test('a finer model that comes later comes in over the other one, which stays until it is hidden (#426)', async () => {
+  let go; const late = new Promise((ok) => { go = ok; });
+  const { stage } = stageWith({ load: async (kind, lod) => { if (lod === 0) { if (kind === B) await late; else return null; return { ...boxModel(kind), lod: 0 }; } return boxModel(kind); } });
+  await stage.show(A);
+  await run(100);
+  await stage.show(B);
+  await run(500);
+  assert.equal(stage.debug.current.lod, 1);
+  go();
+  await run(50);
+  assert.equal(stage.debug.current.lod, 0);
+  assert.ok(stage.debug.fade < 1, 'on its way in');
+  assert.deepEqual(stage.debug.fades, [1], 'the other one is whole under it');
+  await run(1000);
+  assert.equal(stage.debug.fade, 1);
+  assert.equal(stage.debug.onTable, 1);
+  stage.dispose();
+});
+
+test('the cards leave the line to the hangar in sight: no other unit is fetched before it is there (#426)', async () => {
+  let go; const hall = new Promise((ok) => { go = ok; });
+  const { stage, asked } = stageWith({ hall: async () => { await hall; throw new Error('no hall in this test'); } });
+  stage.show(A, { by: 'drive' });
+  const stop = stage.cards([A, B, C], { sticker: null, camo: null }, () => {});
+  await run(300);
+  assert.ok(!asked.some((a) => a.startsWith(B) || a.startsWith(C)), asked.join());
+  go();
+  await run(200);
+  assert.ok(!asked.some((a) => a.startsWith(B)), 'the unit drives in first');
+  await run(5000);
+  assert.ok(asked.includes(`${B}/1`));
+  stop();
   stage.dispose();
 });

@@ -16,8 +16,10 @@ export async function applyMadeStage(stage, s) {
   if (s.parked) await stage.setParked(s.parked);
   if (s.from) { await stage.show(s.from, { by: 'stand' }); await finest(stage); }
   const shown = s.show ? stage.show(s.show, { by: s.by ?? 'stand' }) : Promise.resolve('screen'); // without `show` the screen shows its unit
-  if (s.at !== undefined) { await new Promise((r) => setTimeout(r, 30)); stage.hold?.(s.at); await new Promise((r) => setTimeout(r, 400)); return 'held'; }
+  if (s.at !== undefined) { for (let t = 0; t < 400 && !stage.debug?.move; t++) await new Promise((r) => setTimeout(r, 30)); stage.hold?.(s.at); await new Promise((r) => setTimeout(r, 400)); return 'held'; }
   const how = await shown;
+  await stage.opened; // the painted picture is gone
+  await new Promise((r) => setTimeout(r, 400));
   if (s.angle !== undefined) stage.setAngle(s.angle);
   if (s.door !== undefined) stage.door?.(s.door, { now: true }); // again: a drive-in opened it
   if (s.view) stage.look?.(s.view);
