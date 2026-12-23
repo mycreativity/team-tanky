@@ -8,6 +8,10 @@
 // rewards). Until the server has that, every welcome brings it again, so the ids that are done are also kept on the device: one that comes
 // back is not shown again, only `result.seen` is sent again.
 //
+// A rematch (#354): J09's two yeses take the battle straight to J07b, without J10. A result that gave nothing new is seen then; one with a new
+// rank, units or looks is kept `later` (also on the device, as the app may close in between): it comes when the player is back in the hangar,
+// the oldest first, from its J10c on. Leaving J09 the other way (Continue, back) tells the server that there is no rematch.
+//
 // When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battle stays in sight behind the card), or whenever the
 // hangar is up with nothing on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
 //
@@ -21,6 +25,7 @@ import { stepsOf } from './model.js';
 import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
 export const SEEN_KEY = 'tanky.results.done';
+export const LATER_KEY = 'tanky.results.later';
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
 export const FAST_MS = 50; // a dialog that answers within this did not open
@@ -28,15 +33,16 @@ export const FAST_MS = 50; // a dialog that answers within this did not open
 export function createResultFlow({
   store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, beside = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
 }) {
-  const done = new Set(read());
+  const done = new Set(read(SEEN_KEY));
+  const later_ = new Set(read(LATER_KEY)); // results whose new things wait for the hangar
   const memo = new Map(); // id -> {step: 'result' | index into stepsOf, pictured, counted}
   let open = null; // the id on screen
   let endedAt = -Infinity, endedId = null; // the last battle's own end: when, and its id
   let times = PLAIN, holding = 0; // what follows it when (endTimes); above 0 while the HQ still goes up
   let showing = null; // a Promise while a screen of ours is being opened
 
-  function read() { try { const v = JSON.parse(storage?.getItem(SEEN_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
-  function keep() { try { storage?.setItem(SEEN_KEY, JSON.stringify([...done].slice(-KEEP))); } catch { /* no storage: the server's seen is enough */ } }
+  function read(at) { try { const v = JSON.parse(storage?.getItem(at) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
+  function keep(at = SEEN_KEY, ids = done) { try { storage?.setItem(at, JSON.stringify([...ids].slice(-KEEP))); } catch { /* no storage: the server's seen is enough */ } }
 
   const results = () => store.get().results ?? [];
   const ours = () => router.stack.some((r) => r === 'result' || r === 'rewards');
@@ -54,7 +60,10 @@ export function createResultFlow({
   function check() {
     sweep();
     if (showing || (open && ours())) return;
-    const r = results().find((x) => x.id === open) ?? results().find((x) => x.id === current()) ?? results()[0]; // the battle on screen first
+    // what waits from before a rematch comes first, but only in a hangar with no battle; over a battle it never shows
+    const kept = !inBattle() && !store.get().battle ? results().find((x) => later_.has(x.id)) : null;
+    const list = results().filter((x) => !later_.has(x.id));
+    const r = kept ?? list.find((x) => x.id === open) ?? list.find((x) => x.id === current()) ?? list[0]; // the battle on screen first
     if (!r) { open = null; return; }
     if (inBattle() && holding) return; // ended() looks again then
     const fresh = inBattle() && now() - endedAt < ENDED_MS;
@@ -66,14 +75,26 @@ export function createResultFlow({
     open = r.id;
     const m = memo.get(r.id) ?? { step: 'result', pictured: false, counted: false };
     memo.set(r.id, m);
+    if (later_.has(r.id)) { // J09 and the count were passed by with the rematch: from the first new thing on
+      if (m.step === 'result') Object.assign(m, { step: 1, counted: true });
+      if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
+    }
     if (m.step === 'result') {
       showing = Promise.resolve();
       const answer = await router.dialog('result', { id: r.id, wait: fresh && !m.pictured ? times.picture - times.card : 0, flow: api });
       showing = null;
+      if (answer === 'rematch') return; // rematched() has seen to the result
       if (open !== r.id || done.has(r.id)) return;
+      if (answer === 'continue' && r.reason !== 'left' && r.reason !== 'server') actions.leaveRematch?.(r.id);
       if (answer !== 'continue') { m.pictured = true; queueMicrotask(check); return; } // taken away (back, the trip going home): put back
       if (!stepsOf(r).length) { finish(r.id); return; } // no rewards (a server before #270): the result alone
       m.step = 0;
+      if (results().some((x) => later_.has(x.id))) { // an older one first; this one then goes on at its J10
+        if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
+        open = null;
+        check();
+        return;
+      }
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; } // J07 under it (the trip kept it, #279): the hangar first
     }
     const t0 = now();
@@ -90,6 +111,7 @@ export function createResultFlow({
     done.add(id);
     keep();
     memo.delete(id);
+    if (later_.delete(id)) keep(LATER_KEY, later_);
     if (open === id) open = null;
     store.set({ results: results().filter((r) => r.id !== id) });
     actions.resultSeen?.(id);
@@ -132,6 +154,14 @@ export function createResultFlow({
     /** J09's Continue: the battle leaves the screen first (the 3 s of app.js are cut short). */
     leaveBattle() { if (inBattle()) toHangar(); },
     finish,
+    /** J09 of result `id` gives way to a rematch: no J10 now. */
+    rematched(id) {
+      const r = results().find((x) => x.id === id);
+      if (!r || done.has(id)) return;
+      memo.delete(id);
+      if (open === id) open = null;
+      if (stepsOf(r).length > 2) { later_.add(id); keep(LATER_KEY, later_); } else finish(id, null);
+    },
   };
   check(); // results the welcome brought before this was made: the app was closed after a battle
   return api;

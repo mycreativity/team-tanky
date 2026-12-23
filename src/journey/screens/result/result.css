@@ -9,12 +9,12 @@
 .rs-title { margin: 9px 0 0 -1px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 54px; line-height: 46px; letter-spacing: 0.01em; text-transform: uppercase; }
 .rs-title.rs-win { color: var(--accent); }
 .rs-line { margin: 7px 0 0; font-weight: 400; font-size: 13px; line-height: 16px; }
-.rs-table { margin-top: 11px; }
+.rs-table { margin-top: 9px; }
 .rs-head, .rs-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 88px; align-items: center; }
-.rs-head { padding-bottom: 7px; border-bottom: 1px solid var(--j-panel-line); }
-.rs-row { height: 31px; border-bottom: 1px solid var(--j-panel-line); }
+.rs-head { padding-bottom: 5px; border-bottom: 1px solid var(--j-panel-line); }
+.rs-row { height: 29px; border-bottom: 1px solid var(--j-panel-line); }
 .rs-row:last-child { border-bottom: 0; }
-.rs-who { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+.rs-who { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; padding-left: 6px; }
 .rs-portrait { display: block; width: 32px; height: 32px; border: 1.5px solid var(--enemy); border-radius: var(--radius-xs); overflow: hidden; background: var(--j-tile); }
 .rs-me .rs-portrait { border-color: var(--you); }
 .rs-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -23,6 +23,24 @@
 .rs-label { font-weight: 400; font-size: 14px; }
 .rs-row :is(.rs-me, .rs-foe) { text-align: right; font-weight: var(--weight-number); font-size: 15px; font-variant-numeric: tabular-nums; }
 .rs-row .rs-me { color: var(--you); }
-.rs-go { margin: 17px 0 15px; }
+/* #354: the score left of the portraits (J09a), the line and its bar in a place of their own, and two buttons side by side */
+.rs-head { align-items: end; }
+.rs-head > :first-child { align-self: end; min-width: 0; }
+.rs-tally { margin: 0; display: flex; align-items: baseline; gap: 7px; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 36px; line-height: 30px; }
+.rs-tally b { font-weight: inherit; }
+.rs-tally .rs-mine { color: var(--you); }
+.rs-tally i { font-style: normal; color: var(--j-dim); }
+.rs-tally small { margin-left: 6px; color: var(--j-dim); font-family: var(--font-body); font-weight: 400; line-height: 14px; font-size: 12px; }
+.rs-caption { margin: 3px 0 0; color: var(--j-dim); font-weight: 400; font-size: 12px; line-height: 12px; }
+.rs-ask { position: relative; height: 30px; }
+.rs-ask-line { margin: 0; padding-top: 8px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-number); font-size: 14px; line-height: 16px; }
+.rs-ask-line[data-state="wants"] { color: var(--j-good); }
+.rs-ask-line:is([data-state="gone"], [data-state="silent"]) { color: var(--j-dim); }
+.rs-bar { position: absolute; left: 0; right: 0; bottom: 2px; height: 3px; background: var(--j-tile-edge); }
+.rs-bar i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; animation: rs-run 20s linear forwards; }
+.is-reduced .rs-bar { display: none; } /* reduced motion: the line says it, nothing moves */
+@media (prefers-reduced-motion: reduce) { .rs-bar { display: none; } }
+@keyframes rs-run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.rs-go { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 15px; }
 .rs-go .plate-label { font-size: 26px; letter-spacing: 0.05em; }
-.rs-go .plate { --plate-h: 54px; width: 100%; }
+.rs-go .plate { --plate-h: 52px; width: 100%; min-width: 0; }

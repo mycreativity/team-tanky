@@ -3,9 +3,11 @@
 // each result once, also after the app was closed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resultView, lineOf, rewardsView, stepsOf, rankView, unitsView, looksView, short, clock } from '../src/journey/screens/result/model.js';
+import { resultView, lineOf, scoreView, rematchView, rewardsView, stepsOf, rankView, unitsView, looksView, short, clock } from '../src/journey/screens/result/model.js';
 import { createResultFlow, SEEN_KEY } from '../src/journey/screens/result/flow.js';
-import { createStore } from '../src/journey/store.js';
+import { createStore, followLink } from '../src/journey/store.js';
+import { createActions } from '../src/journey/actions.js';
+import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { STICKERS } from '../src/journey/data/looks.js';
 import { PLAIN, endTimes } from '../src/ui/battle_end.js';
 import { STATES } from '../src/journey/debug/states.js';
@@ -155,11 +157,12 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online', 
     async open(route, params) { opened.push([route, params]); stack = [...stack, route]; changed(); return true; },
     async home() { stack = ['hangar']; changed(); },
   };
-  const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); } };
+  const left = [];
+  const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); }, leaveRematch: (id) => { left.push(id); } };
   let clock = 1000;
   const timers = [], cards = [];
   const flow = createResultFlow({ store, router, actions, storage, beside: (...at) => cards.push(at), inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn, ms) => { timers.push({ fn, at: clock + ms }); } });
-  return { store, router, flow, seen, opened, cards, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
+  return { store, router, flow, seen, left, opened, cards, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
 }
 const tick = async () => { for (let i = 0; i < 10; i++) await null; };
 const memoryStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -441,4 +444,95 @@ test('the rewards pill (#342): worked out from the parts after the battle; nothi
   assert.equal(shortOffer(state), null, 'the store holds the total after the battle: payable');
   assert.match(shortOffer({ ...state, player: { ...player, parts: 100 } }).text, /: 200 short$/);
   assert.equal(shortOffer({ ...state, catalog: null, player: { ...player, parts: 100 } }), null, 'no catalog: no pill');
+});
+
+// --- the rematch and the score (#354) ---
+
+test('the score is shown from the first finished battle, mine first; draws apart and only when there are any', () => {
+  assert.equal(scoreView(undefined), null);
+  assert.equal(scoreView({ me: 0, foe: 0, draws: 0 }), null);
+  assert.deepEqual(scoreView({ me: 12, foe: 11, draws: 0 }, 'Kestrel_77'), { me: '12', foe: '11', draws: '', caption: 'Battles between you two', spoken: 'Battles between you two: you 12, Kestrel_77 11' });
+  assert.equal(scoreView({ me: 2, foe: 2, draws: 1 }).draws, '1 draw');
+  assert.equal(scoreView({ me: 0, foe: 0, draws: 2 }).draws, '2 draws');
+});
+
+test('J09\'s buttons and line in every state; nobody to play again when one left or the server ended it', () => {
+  const r = R('win', 'buildings');
+  const at = (state) => rematchView(r, state && { battle: r.id, state });
+  assert.deepEqual(at(null), { state: null, label: 'Rematch', disabled: false, yellow: false, line: '' });
+  assert.deepEqual(at('wants'), { state: 'wants', label: 'Rematch', disabled: false, yellow: true, line: 'Kestrel_77 wants a rematch' });
+  assert.deepEqual(at('asked'), { state: 'asked', label: 'Asked', disabled: true, yellow: false, line: 'Waiting for Kestrel_77' });
+  assert.equal(at('silent').line, 'No answer from Kestrel_77');
+  assert.equal(at('gone').line, 'Kestrel_77 is back in the hangar');
+  for (const s of ['silent', 'gone', 'lapsed', 'off']) assert.equal(at(s).disabled, true, s);
+  assert.equal(rematchView(r, { battle: 'another', state: 'wants' }).state, null);
+  for (const reason of ['left', 'server']) assert.equal(rematchView(R('draw', reason)).disabled, true, reason);
+});
+
+test('the rematch in the store: the yes shows at once and counts once; a push that is late, lost or from a server without it', async () => {
+  let t = 0;
+  const timers_ = [];
+  const link = createFakeLink();
+  const store = createStore({ initial: { conn: 'online' } });
+  followLink(store, link, { now: () => t });
+  const errors = [];
+  const actions = createActions({ store, link, onError: (e) => errors.push(e), now: () => t, setTimeout: (fn, ms) => timers_.push({ fn, at: t + ms }) });
+  const go = (to) => { t = to; for (const x of timers_.filter((y) => y.at <= t)) { timers_.splice(timers_.indexOf(x), 1); x.fn(); } };
+  link.answers['rematch.want'] = () => ({ ok: true, ms: 12000 });
+  const first = actions.rematch('b1');
+  assert.equal(store.get().rematch.state, 'asked');
+  assert.equal((await actions.rematch('b1')).error, 'busy', 'a double tap');
+  await first;
+  assert.equal(link.asked.filter((a) => a.do === 'rematch.want').length, 1);
+  assert.equal(store.get().rematch.until, 12000, 'the server\'s time');
+  link.say('rematch', { battle: 'b1', state: 'wants' });
+  assert.equal(store.get().rematch.state, 'asked', 'both said yes');
+  go(14000);
+  assert.equal(store.get().rematch.state, 'silent', 'no word from the server');
+  link.say('rematch', { battle: 'b2', state: 'wants' });
+  assert.equal(store.get().rematch.state, 'wants');
+  link.say('rematch', { battle: 'b2', state: 'silent' });
+  assert.equal(store.get().rematch.state, 'lapsed', 'their question went by');
+  link.say('rematch', { battle: 'b3', state: 'wants' });
+  link.say('welcome', { state: 'hub', results: [] });
+  assert.equal(store.get().rematch, null, 'the server says it again if it holds');
+  for (const [answer, state] of [['over', 'gone'], ['unknown-ask', 'off']]) {
+    link.answers['rematch.want'] = () => ({ ok: false, error: answer });
+    await actions.rematch(`b-${answer}`);
+    assert.equal(store.get().rematch.state, state);
+  }
+  link.answers['rematch.want'] = () => ({ ok: false, error: 'timeout' });
+  await actions.rematch('b4');
+  assert.equal(store.get().rematch, null, 'nothing was said: the button is back');
+  assert.deepEqual(errors, ['timeout']);
+});
+
+test('the flow: Continue says there is no rematch; a rematch skips J10, and what was new comes in the hangar first, also after a restart', async () => {
+  const news = R('win', 'buildings', { id: 'one', rewards: REWARDS({ ranks: [4] }) });
+  const storage = memoryStorage();
+  const plain = rig({ results: [R('win', 'buildings', { id: 'p', rewards: REWARDS() })], storage: memoryStorage() });
+  await tick();
+  plain.flow.rematched('p');
+  assert.deepEqual([plain.seen, plain.store.get().results.length], [['p'], 0], 'nothing new: seen at once');
+
+  const a = rig({ results: [news], storage });
+  await tick();
+  a.flow.rematched('one');
+  a.answer('rematch');
+  await tick();
+  assert.deepEqual([a.seen, a.store.get().results.length, a.opened.map(([route]) => route)], [[], 1, ['result']], 'kept, not shown');
+  assert.equal(a.left.length, 0);
+  // the app is closed in between: the welcome brings it again, and it starts at the rank, without J09
+  const two = R('loss', 'buildings', { id: 'two', rewards: REWARDS() });
+  const b = rig({ results: [news, two], storage });
+  await tick();
+  assert.deepEqual(b.opened.map((o) => [o[0], o[1].id]), [['rewards', 'one']]);
+  assert.equal(b.flow.memo('one').step, 1);
+  b.flow.finish('one', null);
+  b.answer(null);
+  await tick();
+  assert.deepEqual([b.opened.at(-1)[0], b.opened.at(-1)[1].id, b.seen], ['result', 'two', ['one']]);
+  b.answer('continue');
+  await tick();
+  assert.deepEqual(b.left, ['two']);
 });
