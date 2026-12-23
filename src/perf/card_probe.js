@@ -8,7 +8,7 @@
 // synchronous message). Chrome lets the page run ahead, so there it would wait for all frames under way: 0.18 s with a chip that cannot keep up. Without
 // it `behind` says the most: Chrome hears of a fence later, 1 to 2 is normal there, and with more the graphics are the brake.
 
-export const GIVE_UP = 9; // frames; a browser lets the chip be three behind, Chrome up to six
+export const GIVE_UP = 20; // frames; WebKit lets the chip be three behind, in Chrome it was eight at most
 
 export function createCardProbe(gl, { timed = false, now = () => globalThis.performance.now() } = {}) {
   let fence = null, frames = 0;

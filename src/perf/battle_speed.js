@@ -14,7 +14,7 @@ export const GAP_MS = 2000; // a longer gap is no frame: a tab that comes back
 export const STALL_MS = 100;
 export const UNDER_FPS = 29.5; // a second "under 30": a phone held at 30 by its vsync measures 29.9 to 30.1
 export const SLOWEST = 5;
-export const LOOK_MS = 500; // halfway each second one frame is looked at (card_probe.js): the chip has finished it before the second is over
+export const LOOK_MS = 200; // so far into each second one frame is looked at (card_probe.js): the chip has finished it before the second is over, also at 15 frames a second
 export const START_MS = 3000; // the first seconds of a battle on the page: kept apart, they stall while the last things load
 
 const r1 = (v) => Math.round(v * 10) / 10;

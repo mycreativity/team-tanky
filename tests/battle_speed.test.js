@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { START_MS, createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
+import { LOOK_MS, START_MS, createBattleSpeed, createSpeedSession } from '../src/perf/battle_speed.js';
 import { GIVE_UP, createCardProbe } from '../src/perf/card_probe.js';
 import { gpuOf, readDevice, refineDevice } from '../src/perf/device.js';
 import { cleanRecord, MAX_BYTES } from '../src/perf/speed_record.js';
@@ -256,10 +256,10 @@ test('a fence that is never reached is given up, and a lost context takes it alo
   assert.equal(probe.look(), true);
 });
 
-test('one look a second, halfway; a slow second shows its own look or none', () => {
+test('one look a second, early in it; a slow second shows its own look or none', () => {
   const s = createBattleSpeed();
   /** A second of 25 frames of 40 ms; `behind` comes in after frame `at` (0: never). */
-  const second = (t, ms, behind, at) => { for (let i = 1; i <= 25; i++) { s.frame(40, t, 130, 30, 9); if (ms >= 0 && s.wantsLook()) { assert.equal(i, 13); s.look(ms); } if (i === at) s.behind(behind); } };
+  const second = (t, ms, behind, at) => { for (let i = 1; i <= 25; i++) { s.frame(40, t, 130, 30, 9); if (ms >= 0 && s.wantsLook()) { assert.equal(i, LOOK_MS / 40); s.look(ms); } if (i === at) s.behind(behind); } };
   second(1, 12, 2, 16);
   second(2, -1);
   assert.equal(s.wantsLook(), false, 'a new second');
