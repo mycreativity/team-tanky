@@ -4,7 +4,7 @@
 //
 //   {id, points, rank?, units?, camos?, stickers?, parts?}
 //     id        fixed for ever: the server remembers by it which stops a player was paid (players.stops) and /admin keeps its numbers by it. Never
-//               reuse the id of a stop that was live. A new one is paid once to everybody who is past it already.
+//               reuse the id of a stop that was live. Who is past a new one already gets its units and looks, not its parts.
 //               The number in an id is where the stop once stood: #472 moved two (parts-1650, parts-7200) to make room for a camo
 //     points    rank points; two stops may share them. The order in this list does not matter
 //     rank      the rank's name for one of the big stops: the ranks' ids are 1, 2, ... in the order of their points here (ranks.js)

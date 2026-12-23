@@ -801,7 +801,7 @@ test('each room on the rules it started with: two versions side by side give wha
 });
 
 test('a battle nobody of its own has been connected to for 2 minutes gives up its place, but only to somebody in line: the longest empty first, a defeat for who walked away', async (t) => {
-  const env = await setup(t, { cap: 2 });
+  const lines = [], env = await setup(t, { cap: 2, gameLog: (g) => lines.push(g) });
   const [a, b, c, d, e] = await env.joinAll(NAMES);
   // The 10-minute tempo of #297 lets the computer finish an idle HQ inside this test's minutes: give the HQs health that outlasts them.
   const hqHp = RULES.structure.hq.hp;
@@ -819,6 +819,7 @@ test('a battle nobody of its own has been connected to for 2 minutes gives up it
     const [r] = (await env.join(name)).welcome.results;
     assert.deepEqual([r.id, r.outcome, r.reason], [pvp, 'loss', 'left'], name);
   }
+  assert.deepEqual(lines.map((g) => [g.battle, g.reason, g.winner]), [[pvp, 'abandoned', null]], 'in the game log too (#461)');
   await env.search(e, 'computer');
   await env.pass(ABANDONED + 5);
   assert.equal(last(e, 'search').state, 'busy', 'somebody is still in it: it stays');

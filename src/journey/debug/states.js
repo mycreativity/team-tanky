@@ -105,7 +105,7 @@ const looks = (state) => {
 };
 const lookCode = (params, over = {}) => { const state = online(player({ ...MARINE, ...over })); return { route: 'look', params, state, answers: looks(state), stage: { show: 'heavy', frame: 'look' } }; };
 
-// Buying a camo, and the insignia of a unit (#472, J05p to J05u): the Commander of the rank road, with all its points and deeds have given.
+// Buying a camo, and the insignia of a unit (#472, J05r to J05w): the Commander of the rank road, with all its points and deeds have given.
 const BUYER = (() => {
   const at = { rp: 2215, stats: { battles: 64, won: 34, destroyed: 980, parts: 5100 }, counts: { hqs: 3, wonWith: { buggy: 2 } } }, { stickers, camos } = rightsOf(at, REAL);
   return player({ ...COMMANDER, ...at, stickers, camos, sticker: 'wolf', camo: 'desert', units: KNOWN(['buggy', 'mortar', 'lynx', 'light', 'breaker', 'heavy']), loadout: row(['buggy', 'mortar', 'lynx', 'light', 'breaker', 'heavy']), lastParts: [86, 92, 95, 88, 89] });
@@ -283,12 +283,12 @@ export const STATES = {
   J05c: lookCode({ what: 'sticker', inspect: 'eagle' }),
   J05e: { ...lookCode({ what: 'camo', inspect: 'rust' }, { camo: 'desert' }), stage: { show: 'light' } }, // a locked camo on another unit (#322)
   J05g: { ...lookCode({ what: 'sticker', out: true }), stage: { show: 'heavy', frame: 'full' } }, // the panel slid out (#427)
-  J05p: buyCode({ what: 'camo', inspect: 'scrapyard' }), // #472: a camo for sale
-  J05q: buyCode({ what: 'camo', inspect: 'scrapyard' }, {}, { over: { route: 'unit_buy', params: { look: 'scrapyard' } } }),
-  J05r: buyCode({ what: 'camo', inspect: 'scrapyard' }, { parts: 240 }),
-  J05s: buyCode({ what: 'camo', inspect: 'galaxy' }),
-  J05t: buyCode({ what: 'camo' }, { parts: 640, camo: 'scrapyard', camos: [...BUYER.camos, 'scrapyard'] }),
-  J05u: buyCode({ what: 'sticker', inspect: 'roadhare' }, { camo: 'woodland' }),
+  J05r: buyCode({ what: 'camo', inspect: 'scrapyard' }), // #472: a camo for sale
+  J05s: buyCode({ what: 'camo', inspect: 'scrapyard' }, {}, { over: { route: 'unit_buy', params: { look: 'scrapyard' } } }),
+  J05t: buyCode({ what: 'camo', inspect: 'scrapyard' }, { parts: 240 }),
+  J05u: buyCode({ what: 'camo', inspect: 'galaxy' }),
+  J05v: buyCode({ what: 'camo' }, { parts: 640, camo: 'scrapyard', camos: [...BUYER.camos, 'scrapyard'] }),
+  J05w: buyCode({ what: 'sticker', inspect: 'roadhare' }, { camo: 'woodland' }),
   'J05c-won': lookCode({ what: 'sticker', inspect: 'paw' }), // a deed: 'Win 10 battles · 6 of 10'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };

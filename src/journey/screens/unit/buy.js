@@ -1,4 +1,4 @@
-// The question before the parts go (J04k, #277; `look`: a camo's, J05q, #472): what it costs and what is left. Opened by the unit page and Your look with router.dialog; it answers
+// The question before the parts go (J04k, #277; `look`: a camo's, J05s, #472): what it costs and what is left. Opened by the unit page and Your look with router.dialog; it answers
 // 'yes' or null (Cancel, a tap beside it, back). The page does the buying, so a second tap here can never buy twice: the first closes it.
 
 import { dialog, plate } from '../../ui/index.js';

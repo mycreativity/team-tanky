@@ -15,11 +15,13 @@ test('own looks first, then the locked ones in earn order; the count is real', (
   const v = view(state, { what: 'sticker' });
   assert.equal(v.count.have, 3);
   assert.equal(v.count.total, STICKERS.length);
-  assert.deepEqual(v.tiles.slice(0, 3).map((t) => t.id), STICKERS.filter((s) => player.stickers.includes(s.id)).map((s) => s.id));
+  assert.deepEqual(v.tiles.slice(0, 3).map((t) => t.id), ['anchor', 'skull', 'wolf'], 'the start, a deed of 10 battles, 820 rank points');
   assert.ok(v.tiles.slice(3).every((t) => t.locked));
   // the locked ones in the order in which they come, the road and the deeds together
   const when = v.tiles.slice(3).map((t) => lookAt(STICKERS.find((s) => s.id === t.id), catalogOf()));
   assert.deepEqual(when, [...when].sort((a, b) => a - b));
+  const moved = view({ ...state, catalog: { ...catalogOf(), stops: [{ id: 'eagle', points: 1 }] } }, { what: 'sticker' }).tiles;
+  assert.ok(moved.findIndex((t) => t.id === 'eagle') < moved.findIndex((t) => t.id === 'chevrons'), 'a stop that moves in /admin moves its look');
   assert.equal(v.tiles.length, STICKERS.length);
   assert.deepEqual(v.tiles.filter((t) => t.selected).map((t) => t.id), ['wolf']);
   assert.equal(v.head.name, 'Wolf');
@@ -40,7 +42,7 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
   const v = view(state, { what: 'sticker', inspect: 'eagle' });
   assert.equal(v.head.name, 'Eagle');
   assert.equal(v.head.locked, true);
-  assert.equal(v.head.line, 'Reach 7,600 rank points · 0 of 7,600');
+  assert.equal(v.head.line, 'On the rank road at 7\u00a0600 RP');
   assert.equal(v.preview, true);
   assert.equal(v.status, 'You keep wearing Wolf.');
   assert.deepEqual(v.look, { sticker: 'eagle', camo: 'woodland' }, 'the stage and the cards show the locked one, with the worn camo');
@@ -56,9 +58,9 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
 test('the words say where a look came from and how a locked one opens', () => {
   const by = (get) => STICKERS.concat(CAMOS).find((l) => Object.keys(l.get)[0] === get);
   assert.equal(earnedWords(by('start')), 'Yours from the start');
-  assert.match(earnedWords(STICKERS.find((s) => s.id === 'wolf')), /^Earned at 820 rank points$/);
-  assert.equal(earnedWords(CAMOS.find((c) => c.id === 'carbon')), 'Earned at the rank of Spy');
-  assert.equal(lockedWords(CAMOS.find((c) => c.id === 'carbon'), player), 'Opens at the rank of Spy');
+  assert.equal(earnedWords(STICKERS.find((s) => s.id === 'wolf')), 'Earned on the rank road, 820 RP');
+  assert.equal(earnedWords(CAMOS.find((c) => c.id === 'carbon')), 'Earned on the rank road, 8\u00a0000 RP');
+  assert.equal(lockedWords(CAMOS.find((c) => c.id === 'carbon'), player), 'On the rank road at 8\u00a0000 RP');
   const deed = by('won');
   if (deed) {
     assert.match(lockedWords(deed, player), / · 1 of /);
@@ -82,7 +84,7 @@ test('the stage preloads only the own, known stickers', () => {
   assert.deepEqual([veteran.length, veteran[0]], [12, 'dragon'], 'a veteran: the worn one first, never all 100');
 });
 
-// --- buying a camo (#472, J05p to J05t)
+// --- buying a camo (#472, J05r to J05v)
 
 const COMMANDER = { ...player, rev: 1, rank: 7, rp: 2215, parts: 1240, lastParts: [90, 90, 90], stickers: ['anchor', 'wolf'], counts: { hqs: 3, wonWith: { buggy: 2 } }, loadout: ['heavy', null, null, null, null, null], units: ['heavy'], news: {} };
 const at = (over = {}, extra = {}) => ({ player: { ...COMMANDER, ...over }, conn: 'online', catalog: catalogOf(), busy: null, ...extra });

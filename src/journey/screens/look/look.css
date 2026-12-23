@@ -19,7 +19,7 @@
 .look-status > span { padding: 0 8px; }
 .look-preview { background: var(--accent); color: var(--j-ink); font-weight: var(--weight-label); letter-spacing: 0.04em; text-transform: uppercase; }
 .look-preview[hidden] { display: none; }
-.look-screen .look-buy { right: calc(var(--look-panel) + 16px); bottom: calc(var(--look-foot) + 14px); pointer-events: auto; } /* J05p: over the cards; it slides out with the panel */
+.look-screen .look-buy { right: calc(var(--look-panel) + 16px); bottom: calc(var(--look-foot) + 14px); pointer-events: auto; } /* J05r: over the cards; it slides out with the panel */
 @media (max-width: 760px) { .look-screen .look-buy { bottom: calc(var(--look-foot) + 40px); } } /* no room beside the status line: above it */
 .look-units { left: 8px; right: calc(var(--look-panel) + 12px); bottom: 8px; height: var(--look-foot); display: grid; grid-template-columns: repeat(6, minmax(44px, 88px)); gap: 3px; pointer-events: auto; }
 .unit-card.place { width: 100%; height: 100%; }

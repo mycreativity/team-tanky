@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBuildMode } from '../src/ui/build_mode.js';
 import { BAR } from '../src/ui/placing.js';
+import { hallOffered } from '../src/journey/data/halls.js';
+import { tileName } from '../src/ui/names.js';
 
 let writes = 0; // every write to the stand-in page
 function fakeElement(tag) {
@@ -103,4 +105,23 @@ test('a frame in which nothing changes writes nothing to the page', () => {
   assert.deepEqual([p.get('build-hint').hidden, p.get('build-hint').textContent], [false, 'Not in your loadout'], 'a notice has the line at the top to itself');
   p.mode.update({ open: false, placing: 'plant', toolLine: 'Not in your loadout' });
   assert.equal(p.get('build-hint').hidden, true, 'never beside the placing');
+});
+
+test('J08ak: a hall that makes nothing of the loadout has no tile, also not in the online menu; one that stands keeps it (#453)', () => {
+  const p = page(), tile = (kind) => p.mode.sheet.children.find((c) => c.innerHTML.includes(`>${tileName(kind)}<`));
+  const show = (loadout, structures = []) => p.mode.update({ open: true, money: 1e6, offered: (k) => !k.startsWith('ext') || hallOffered(k, loadout, structures, 0) });
+  show(['buggy', 'light', 'mortar']);
+  assert.equal(tile('extTracked').hidden, true);
+  assert.equal(p.mode.sheet.children.filter((c) => !c.hidden).length, p.mode.sheet.children.length - 1, 'only that one');
+  const before = writes;
+  show(['buggy', 'light', 'mortar']);
+  assert.equal(writes, before, 'nothing is written twice');
+  show(['buggy', 'light', 'mortar'], [{ side: 1, kind: 'extTracked' }]);
+  assert.equal(tile('extTracked').hidden, true, 'the other side\'s hall says nothing');
+  show(['buggy', 'light', 'mortar'], [{ side: 0, kind: 'extTracked' }]);
+  assert.equal(tile('extTracked').hidden, false);
+  show(['heavy', null, null]);
+  assert.equal(tile('extWheeled').hidden, true);
+  show(null);
+  assert.ok(p.mode.sheet.children.every((c) => !c.hidden), 'without a loadout (the sandbox) both');
 });

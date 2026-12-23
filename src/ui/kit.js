@@ -304,6 +304,9 @@ function menus(root) {
   menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: '', levels: { hq: 1 } },
     { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'extTracked' ? 'hq' : null) });
   tip(box, 'unit:light', 470, 96);
+  box = stage(grid, 'HQ menu for a loadout without a unit on tracks (J08ak, #453): no tracked hall, the other tiles close up', 'dark');
+  menuIn(box, { money: 300000, rate: 2500, units: units(3, 0), menu: 'hq', status: '' },
+    { open: true, money: 300000, live: () => 0, missing: () => null, offered: (k) => k !== 'extTracked' });
   box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
   menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
     { open: true, money: 900000, live: (k) => (k === 'extWheeled' ? 99 : 0), missing: () => null });

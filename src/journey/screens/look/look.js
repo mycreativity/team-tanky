@@ -4,7 +4,7 @@
 // sent: it ends with a tap on an own one, another tab or leaving. The cards at the bottom are the units of the loadout in the look that is
 // shown (stage/cards.js); a tap puts that unit on the turntable. No Save button: back returns to the hangar. The tank turns by dragging.
 // The panel slides out on its handle or by a swipe (J05g, #427): the title, the line and the cards go too, a preview stays.
-// A camo for sale shows its price on the tile and, while it is looked at, the unit page's plate (J05p to J05t, #472): Buy asks first, waits for
+// A camo for sale shows its price on the tile and, while it is looked at, the unit page's plate (J05r to J05v, #472): Buy asks first, waits for
 // the server, and the army wears it at once; the store's `busy` makes a second tap send nothing.
 // The panel's parts are the first look's (J02b, first_look.css).
 
@@ -117,7 +117,7 @@ export default {
       draw(store.get());
     }
 
-    /** Buy: the question (J05q), then the server. As the unit page's (unit.js). */
+    /** Buy: the question (J05s), then the server. As the unit page's (unit.js). */
     async function purchase() {
       const camo = local.inspect;
       const did = (what) => { const r = buyTap(store.get(), { ...local, what: 'camo', inspect: camo }, what); if (r?.click) sounds.dull(); if (r?.say) toast(SAY[r.say]); return r; };

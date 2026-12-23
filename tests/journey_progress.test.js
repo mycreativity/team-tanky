@@ -98,9 +98,10 @@ test('leaving: no rank points, the parts from the damage stay; the other one win
 test('the computer by choice: parts, no rank points, no deeds; a stand-in is the same as a person', async (t) => {
   const s = await store(t);
   const chosen = await s.save(end('win'), 'computer');
+  assert.deepEqual([chosen.less, rewardOf(end('loss'), PROGRESS.rewards, 'computer').less, rewardOf(end('draw'), PROGRESS.rewards, 'computer').less], ['computer', 'computer', 'computer'], 'whatever the outcome');
   assert.deepEqual([chosen.rp, chosen.parts, (await s.read()).stats], [{ result: 0, score: 0 }, 90, { battles: 1, won: 0, destroyed: 0, parts: 90 }]);
   const person = await s.save(end('win'), 'person'), stand = await s.save(end('win'), 'stand-in');
-  assert.deepEqual([stand.rp, stand.parts], [person.rp, person.parts]);
+  assert.deepEqual([stand.rp, stand.parts, 'less' in stand, 'less' in person], [person.rp, person.parts, false, false]);
   assert.deepEqual(rewardOf(end('loss'), PROGRESS.rewards, 'stand-in'), rewardOf(end('loss'), PROGRESS.rewards, 'person'));
 });
 
@@ -425,18 +426,18 @@ test('the real server: /admin/api/progress publishes with the token, kept in the
   assert.deepEqual(TUNING.rewards, PROGRESS.rewards);
 });
 
-test('/admin Progress: a row for every number with its default and limits; the form makes a checked diff', async () => {
-  const { fieldsOf, diffOf } = await import('../src/admin/progress_section.js');
-  const groups = fieldsOf({ rewards: { partsPer: 25 } });
-  assert.deepEqual(groups.map((g) => g.group), ['rewards', 'points', 'parts', 'loop', 'opens', 'prices']);
-  const parts = groups[0].rows.find((r) => r.key === 'rewards.partsPer');
-  assert.deepEqual([parts.value, parts.def, parts.min], [25, 30, 1]);
-  const row = (g, key) => groups.find((x) => x.group === g).rows.find((r) => r.key === `${g}.${key}`);
-  assert.deepEqual([row('points', 'commander').label, row('points', 'swamp').label, row('parts', 'parts-2250').label], ['Commander', 'Swamp camo', 'Parts at 2 250']);
-  const opens = groups.find((g) => g.group === 'opens').rows;
-  assert.ok(opens.some((r) => r.key === 'opens.breaker' && r.choices.includes('demolisher')) && opens.every((r) => !r.later), 'every unit is a kind now (#179, #180, #246): none waits as later');
+test('/admin Progress: every number has a name, a value and limits; the form makes a checked diff', async () => {
+  const { between, diffOf, flatTuning, limitsOf, nameOf, paceOf, stopName } = await import('../src/admin/progress_values.js');
+  const all = flatTuning({ rewards: { partsPer: 25 } });
+  assert.deepEqual([all['rewards.partsPer'], flatTuning()['rewards.partsPer'], limitsOf('rewards.partsPer')[0]], [25, 30, 1]);
+  for (const k of Object.keys(all)) assert.ok((k.startsWith('opens.') ? stopName(all[k]) !== 'not opened' : Number.isFinite(all[k]) && limitsOf(k).length === 2) && !/undefined/.test(nameOf(k)), k);
+  assert.deepEqual([nameOf('points.commander'), nameOf('parts.parts-2250'), nameOf('points.swamp'), nameOf('opens.breaker'), nameOf('prices.breaker')], ['Commander: points', 'Parts at 2 250: parts', 'Swamp camo: points', 'Rhino: stop', 'Rhino: price']);
   assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 50 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });
   assert.ok(diffOf({ 'points.corporal': 30 }).problems.length);
+  assert.deepEqual(diffOf(flatTuning()), { diff: {}, problems: [] });
+  assert.match(paceOf(2000, flatTuning()), /^\d+ \/ 36 \/ \d+$/);
+  const counts = [{ rank: 1, n: 5 }, { rank: 2, n: 4 }, { rank: 3, n: 3 }, { rank: 15, n: 1 }];
+  assert.deepEqual([between('gunner', '', all, counts), between('gunner', 'corporal', all, counts), between('swamp', '', all, counts)], [{ n: 8, exact: true }, { n: 4, exact: true }, { n: 4, exact: false }]);
 });
 
 test('a publish that would leave a new player without units, or a draw worth more than a win, is refused', async () => {
@@ -460,10 +461,8 @@ test('damage that is no sane number gives nothing and never breaks the save', as
   assert.ok(Number.isSafeInteger((await s.read()).rp) && Number.isSafeInteger((await s.read()).stats.destroyed));
 });
 
-test('/admin Progress asks before a publish that moves a unit to another rank, and says it is never taken back', async () => {
-  const { opensMoved, OPENS_WARNING } = await import('../src/admin/progress_section.js');
+test('/admin Progress knows which units a publish moves to another rank', async () => {
+  const { opensMoved } = await import('../src/admin/progress_values.js');
   assert.deepEqual(opensMoved({}, { rewards: { win: 30 } }), []);
-  const moved = opensMoved({ opens: { artillery: 'corporal' } }, { opens: { artillery: 'rookie', heavy: '' } });
-  assert.deepEqual(moved, ['Bison: Sergeant -> none', 'Scorpion: Corporal -> Rookie']);
-  assert.match(OPENS_WARNING(moved), /NEVER takes a unit back/);
+  assert.deepEqual(opensMoved({ opens: { artillery: 'corporal' } }, { opens: { artillery: 'rookie', heavy: '' } }), [{ kind: 'heavy', from: 'sergeant', to: '' }, { kind: 'artillery', from: 'corporal', to: 'rookie' }]);
 });

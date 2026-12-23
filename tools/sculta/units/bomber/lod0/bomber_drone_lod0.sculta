@@ -1,41 +1,42 @@
 # The Condor's drone (#375) for the hub model: the shape and frame of lod1/bomber_drone.sculta. Round where that one has corners; the elevons are
 # pieces of their own behind a gap, the fins thin lenses, the cowl has a real intake with a lip, and the propeller's blades are twisted.
-p0_body = revolve([(0, -2.7), (0.2, -2.7), (0.245, -2.66), (0.365, -2.2), (0.41, -1.8), (0.443, -1.4), (0.478, -0.7), (0.502, 0), (0.518, 0.7), (0.52, 1.2), (0.5, 1.58), (0.455, 1.92), (0.39, 2.2), (0.31, 2.42), (0.22, 2.57), (0.12, 2.66), (0, 2.7)], segs=32) | rot(0, 90, 0) | smooth(50) | mat("p0_drone", color=(0.40, 0.43, 0.32))
-# the wing: stations at y 0.3, 0.8, 1.25, 3.0, 3.25; between 0.8 and 3.0 it stops 0.43 m before the trailing edge, where the elevons hang
+# Drawn on a grid of 5.8 x 6.6 m and brought to the size of a real one (#469): body, wing, fins and propeller each by its own scale().
+p0_body = revolve([(0, -2.7), (0.2, -2.7), (0.245, -2.66), (0.365, -2.2), (0.41, -1.8), (0.443, -1.4), (0.478, -0.7), (0.502, 0), (0.518, 0.7), (0.52, 1.2), (0.5, 1.58), (0.455, 1.92), (0.39, 2.2), (0.31, 2.42), (0.22, 2.57), (0.12, 2.66), (0, 2.7)], segs=32) | rot(0, 90, 0) | smooth(50) | scale(0.6, 0.5, 0.5) | mat("p0_drone", color=(0.40, 0.43, 0.32))
+# the wing: stations at y 0.3, 0.8, 1.25, 3.0, 3.25; between 0.8 and 3.0 it stops 0.43 (of this grid) before the trailing edge, where the elevons hang
 def rib(le, te, h) = [(le, 0), (le - 0.025 * (le - te), h * 0.5), (le - 0.12 * (le - te), h * 0.94), (le - 0.27 * (le - te), h), (le - 0.45 * (le - te), h * 0.9), (te, 0.012), (te, -0.012), (le - 0.45 * (le - te), -h * 0.7), (le - 0.2 * (le - te), -h * 0.8), (le - 0.025 * (le - te), -h * 0.42)]
 def ribcut(le, te, h, u, l) = [(le, 0), (le - 0.025 * (le - te), h * 0.5), (le - 0.12 * (le - te), h * 0.94), (le - 0.27 * (le - te), h), (le - 0.45 * (le - te), h * 0.9), (te + 0.435, u), (te + 0.435, -l), (le - 0.45 * (le - te), -h * 0.7), (le - 0.2 * (le - te), -h * 0.8), (le - 0.025 * (le - te), -h * 0.42)]
 def flap(te, u, l) = [(te + 0.42, 0), (te + 0.4, u * 0.94), (te, 0.012), (te, -0.012), (te + 0.4, -l * 0.94)]
-p0_wing_mid = loft([(-0.8, rib(0.771, -2.316, 0.193)), (-0.3, rib(1.35, -2.2, 0.24)), (0.3, rib(1.35, -2.2, 0.24)), (0.8, rib(0.771, -2.316, 0.193))]) | rot(90, 0, 0) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p0_wing_mid = loft([(-0.8, rib(0.771, -2.316, 0.193)), (-0.3, rib(1.35, -2.2, 0.24)), (0.3, rib(1.35, -2.2, 0.24)), (0.8, rib(0.771, -2.316, 0.193))]) | rot(90, 0, 0) | scale(0.6, 0.38, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
 _outer = loft([(0.795, ribcut(0.777, -2.315, 0.193, 0.052, 0.043)), (1.25, ribcut(0.25, -2.42, 0.15, 0.047, 0.04)), (3.005, ribcut(-1.637, -2.841, 0.0713, 0.04, 0.033))]) | rot(90, 0, 0) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
 _elevon = loft([(0.815, flap(-2.32, 0.052, 0.043)), (1.25, flap(-2.42, 0.047, 0.04)), (2.985, flap(-2.836, 0.04, 0.033))]) | rot(90, 0, 0) | mat("p0_drone", color=(0.40, 0.43, 0.32))
 _tip = loft([(3.0, rib(-1.631, -2.84, 0.0713)), (3.25, rib(-1.9, -2.9, 0.06))]) | rot(90, 0, 0) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
-p0_wing_r = _outer | mat("p0_drone2", color=(0.33, 0.37, 0.27))
-p0_wing_l = _outer | mirror(y) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
-p0_tip_r = _tip | mat("p0_drone2", color=(0.33, 0.37, 0.27))
-p0_tip_l = _tip | mirror(y) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
-p0_elevon_r = _elevon | mat("p0_drone", color=(0.40, 0.43, 0.32))
-p0_elevon_l = _elevon | mirror(y) | mat("p0_drone", color=(0.40, 0.43, 0.32))
+p0_wing_r = _outer | scale(0.6, 0.38, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p0_wing_l = _outer | mirror(y) | scale(0.6, 0.38, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p0_tip_r = _tip | scale(0.6, 0.38, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p0_tip_l = _tip | mirror(y) | scale(0.6, 0.38, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p0_elevon_r = _elevon | scale(0.6, 0.38, 0.5) | mat("p0_drone", color=(0.40, 0.43, 0.32))
+p0_elevon_l = _elevon | mirror(y) | scale(0.6, 0.38, 0.5) | mat("p0_drone", color=(0.40, 0.43, 0.32))
 # the elevons' push rods under a small fairing on the wing
-p5_horns = [box(0.3, 0.035, 0.035, at=(x, s * y, 0.066)) for (x, y, s) in [(-1.93, 1.2, 1), (-1.93, 1.2, -1), (-2.22, 2.4, 1), (-2.22, 2.4, -1)]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_horns = [box(0.3, 0.035, 0.035, at=(x, s * y, 0.066)) for (x, y, s) in [(-1.93, 1.2, 1), (-1.93, 1.2, -1), (-2.22, 2.4, 1), (-2.22, 2.4, -1)]] | scale(0.6, 0.38, 0.5) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
 # the fins: a thin lens in section; the player's colour on their tips
 def lens(a, b, t) = [(a, 0), (a - 0.15 * (a - b), t), (a - 0.5 * (a - b), t), (b, 0.008), (b, -0.008), (a - 0.5 * (a - b), -t), (a - 0.15 * (a - b), -t)]
-p0_fins = [loft([(-0.14, lens(-1.85, -2.95, 0.05)), (0.66, lens(-2.4, -3.03, 0.04))]) | move(0, s * 3.26, 0) for s in [1, -1]] | mat("p0_drone2", color=(0.33, 0.37, 0.27))
-p6_fin_tips = [loft([(0.66, lens(-2.4, -3.03, 0.043)), (0.9, lens(-2.55, -3.048, 0.034)), (0.95, lens(-2.62, -3.05, 0.02))]) | move(0, s * 3.26, 0) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p0_fins = [loft([(-0.14, lens(-1.85, -2.95, 0.05)), (0.66, lens(-2.4, -3.03, 0.04))]) | move(0, s * 3.26, 0) for s in [1, -1]] | scale(0.6, 0.38, 0.6) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p6_fin_tips = [loft([(0.66, lens(-2.4, -3.03, 0.043)), (0.9, lens(-2.55, -3.048, 0.034)), (0.95, lens(-2.62, -3.05, 0.02))]) | move(0, s * 3.26, 0) for s in [1, -1]] | scale(0.6, 0.38, 0.6) | mat("p6_accent", color=(0.31, 0.72, 0.96))
 # the engine's cowl: a rounded hump, its intake a dark mouth in a lip with two bars
 def hump(w, z0, z1) = [(-w, z0), (w, z0)] + [(w * cos(k * pi / 10), z0 + (0.45 + 0.55 * sin(k * pi / 10)) * (z1 - z0)) for k in range(11)]
-p0_cowl = loft([(-2.56, hump(0.1, 0.15, 0.32)), (-2.4, hump(0.16, 0.18, 0.42)), (-2.25, hump(0.188, 0.19, 0.49)), (-2.1, hump(0.21, 0.2, 0.55)), (-1.93, hump(0.226, 0.2, 0.592)), (-1.75, hump(0.235, 0.2, 0.62)), (-1.36, hump(0.225, 0.2, 0.645)), (-1.3, hump(0.205, 0.2, 0.63))]) | rot(90, 0, 90) | smooth(50) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
-p5_intake = loft([(-1.31, hump(0.17, 0.46, 0.6)), (-1.285, hump(0.17, 0.46, 0.6))]) | rot(90, 0, 90) | mat("p5_dark", color=(0.10, 0.11, 0.11))
-p5_intake_bars = [box(0.02, 0.016, 0.15, at=(-1.275, y, 0.53)) for y in [-0.06, 0.06]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
-p5_exhausts = [tube([(-2.0, s * 0.2, 0.36), (-2.12, s * 0.265, 0.37), (-2.45, s * 0.275, 0.37), (-2.56, s * 0.29, 0.39)], r=0.05, segs=10) for s in [1, -1]] | smooth(50) | mat("p5_rust", color=(0.36, 0.27, 0.21))
-p5_exhaust_mouths = [cyl(0.037, 0.012, segs=10, axis=x, at=(-2.561, s * 0.29, 0.39)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p0_cowl = loft([(-2.56, hump(0.1, 0.15, 0.32)), (-2.4, hump(0.16, 0.18, 0.42)), (-2.25, hump(0.188, 0.19, 0.49)), (-2.1, hump(0.21, 0.2, 0.55)), (-1.93, hump(0.226, 0.2, 0.592)), (-1.75, hump(0.235, 0.2, 0.62)), (-1.36, hump(0.225, 0.2, 0.645)), (-1.3, hump(0.205, 0.2, 0.63))]) | rot(90, 0, 90) | smooth(50) | scale(0.6, 0.5, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p5_intake = loft([(-1.31, hump(0.17, 0.46, 0.6)), (-1.285, hump(0.17, 0.46, 0.6))]) | rot(90, 0, 90) | scale(0.6, 0.5, 0.5) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_intake_bars = [box(0.02, 0.016, 0.15, at=(-1.275, y, 0.53)) for y in [-0.06, 0.06]] | scale(0.6, 0.5, 0.5) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_exhausts = [tube([(-2.0, s * 0.2, 0.36), (-2.12, s * 0.265, 0.37), (-2.45, s * 0.275, 0.37), (-2.56, s * 0.29, 0.39)], r=0.05, segs=10) for s in [1, -1]] | smooth(50) | scale(0.6, 0.5, 0.5) | mat("p5_rust", color=(0.36, 0.27, 0.21))
+p5_exhaust_mouths = [cyl(0.037, 0.012, segs=10, axis=x, at=(-2.561, s * 0.29, 0.39)) for s in [1, -1]] | scale(0.6, 0.5, 0.5) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 # on the back: a hatch with its grip, a fuel cap, a blade aerial; in the nose a small window
-p0_hatch = loft([(0.48, [(0.95, -0.17), (1.65, -0.17), (1.65, 0.17), (0.95, 0.17)]), (0.522, [(0.97, -0.13), (1.6, -0.13), (1.6, 0.13), (0.97, 0.13)])]) | mat("p0_drone", color=(0.40, 0.43, 0.32))
-p5_cap = cyl(0.06, 0.03, segs=12, at=(0.35, 0, 0.512)) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
-p5_aerial = extrude2d([(-0.62, 0.45), (-0.3, 0.45), (-0.52, 0.72), (-0.62, 0.72)], -0.012, 0.012) | rot(90, 0, 0) | mat("p5_dark", color=(0.10, 0.11, 0.11))
-p5_window = cyl(0.07, 0.03, segs=14, axis=x, rot=(0, 38, 0), at=(2.535, 0, -0.23)) | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p0_hatch = loft([(0.48, [(0.95, -0.17), (1.65, -0.17), (1.65, 0.17), (0.95, 0.17)]), (0.522, [(0.97, -0.13), (1.6, -0.13), (1.6, 0.13), (0.97, 0.13)])]) | scale(0.6, 0.5, 0.5) | mat("p0_drone", color=(0.40, 0.43, 0.32))
+p5_cap = cyl(0.06, 0.03, segs=12, at=(0.35, 0, 0.512)) | scale(0.6, 0.5, 0.5) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_aerial = extrude2d([(-0.62, 0.45), (-0.3, 0.45), (-0.52, 0.72), (-0.62, 0.72)], -0.012, 0.012) | rot(90, 0, 0) | scale(0.6, 0.5, 0.5) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_window = cyl(0.07, 0.03, segs=14, axis=x, rot=(0, 38, 0), at=(2.535, 0, -0.23)) | scale(0.6, 0.5, 0.5) | mat("p5_glass", color=(0.12, 0.15, 0.17))
 # the propeller: a spinner on its back plate, two blades that twist from 52 degrees at the root to 16 at the tip
-p5_hub = revolve([(0, 2.68), (0.175, 2.68), (0.175, 2.74), (0.165, 2.86), (0.135, 2.97), (0.08, 3.07), (0, 3.12)], segs=16) | rot(0, -90, 0) | smooth(50) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_hub = revolve([(0, 2.68), (0.175, 2.68), (0.175, 2.74), (0.165, 2.86), (0.135, 2.97), (0.08, 3.07), (0, 3.12)], segs=16) | rot(0, -90, 0) | smooth(50) | scale(0.6, 0.55, 0.55) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 def air(c, t, a) = [(u * c * sin(a) - v * t * cos(a), u * c * cos(a) + v * t * sin(a)) for (u, v) in [(-0.5, 0), (-0.25, -0.7), (0.15, -1), (0.5, 0), (0.15, 0.6), (-0.25, 0.4)]]
 _blade = loft([(0.1, air(0.1, 0.03, 52 * pi / 180)), (0.22, air(0.15, 0.022, 42 * pi / 180)), (0.38, air(0.17, 0.016, 29 * pi / 180)), (0.54, air(0.14, 0.011, 21 * pi / 180)), (0.65, air(0.07, 0.006, 16 * pi / 180))])
-p5_blade_l = _blade | rot(-90, 0, 0) | move(-2.87, 0, 0) | mat("p5_blade", color=(0.10, 0.11, 0.11))
-p5_blade_r = _blade | rot(90, 0, 0) | move(-2.87, 0, 0) | mat("p5_blade", color=(0.10, 0.11, 0.11))
+p5_blade_l = _blade | rot(-90, 0, 0) | move(-2.87, 0, 0) | scale(0.6, 0.55, 0.55) | mat("p5_blade", color=(0.10, 0.11, 0.11))
+p5_blade_r = _blade | rot(90, 0, 0) | move(-2.87, 0, 0) | scale(0.6, 0.55, 0.55) | mat("p5_blade", color=(0.10, 0.11, 0.11))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# More looks, and buying one for parts (#472): J05p to J05u, and the lists of J05a, J05b, J05c, J05e and J05f with 70 camos and 116 insignia.
+# More looks, and buying one for parts (#472): J05r to J05w, and the lists of J05a, J05b, J05c, J05e and J05f with 70 camos and 116 insignia.
 #
 #   python3 art/brand-v2/rank_road_453.py && python3 art/brand-v2/more_rewards_472.py
 #
@@ -98,8 +98,8 @@ def copy(start, name):
 
 # ====  the change  ====================================================================================================
 from rank_road_data import STOPS, RANKS, looks, deed_battles
-OWN = {'J05p': 'J05p · Look · a camo for sale', 'J05q': 'J05q · Look · buy a camo, are you sure', 'J05r': 'J05r · Look · a camo for sale, not enough parts',
-       'J05s': 'J05s · Look · a camo for sale from a later rank', 'J05t': 'J05t · Look · the camo just bought', 'J05u': 'J05u · Look · an insignia for winning with a unit'}
+OWN = {'J05r': 'J05r · Look · a camo for sale', 'J05s': 'J05s · Look · buy a camo, are you sure', 'J05t': 'J05t · Look · a camo for sale, not enough parts',
+       'J05u': 'J05u · Look · a camo for sale from a later rank', 'J05v': 'J05v · Look · the camo just bought', 'J05w': 'J05w · Look · an insignia for winning with a unit'}
 spaced = lambda n: f'{n:,}'.replace(',', ' ')
 LOCK = next(l for l in open(os.path.join(HERE, 'rank_road_453.py'), encoding='utf-8') if l.startswith('LOCK')).split("'")[1]
 AT = {(g[0], g[1]): s[0] for s in STOPS for g in s[1:] if g[0] in ('camo', 'insignia')}
@@ -187,29 +187,29 @@ for code, w, chosen, worn, line, scroll in (('J05a', 'insignia', 'wolf', 'wolf',
                                             ('J05c', 'insignia', 'eagle', 'wolf', EAGLE, None), ('J05e', 'camo', 'zebra', 'desert', 'Destroy 2 700 enemy units · 980 of 2 700', None)):
     R[code] = f = find(code + ' '); grid(f, w, chosen, worn, line, MARINE, scroll=scroll)
     old = get(f)['annotations'][0]['label'].split(' (#472)')[0]
-    note(f, old + ' (#472) 70 camos and 116 insignia. After your own come the camos you can buy now, the cheapest first, with their price in parts on the tile (J05p); a lock means that a rank, a stop of the road or a deed is still to come.')
+    note(f, old + ' (#472) 70 camos and 116 insignia. After your own come the camos you can buy now, the cheapest first, with their price in parts on the tile (J05r); a lock means that a rank, a stop of the road or a deed is still to come.')
 
 # ---- buying a look: as buying a unit (J04e to J04l)
 def shop(code, start, chosen, line, bought=()):
     R[code] = f = another(start, code); grid(f, 'camo', chosen, chosen if bought else 'desert', line, COMMANDER, bought); dress(f, chosen, 'wolf'); standing(f, 'Bison'); return f
-f = shop('J05p', 'J05e ', 'scrapyard', 'For sale for 600 parts'); buy = plate(f, 'buy', 'BUY · 600')
-note(f, "J05p · A camo that is for sale (#472): the tile shows the price instead of a lock. A tap shows it on the unit, the flag and the cards, as every look you do not have (J05e), and brings the Buy plate of the unit page (J04e), over the cards at the right; the panel takes the plate along when it slides out. Buy asks first (J05q). Only camos are for sale, for parts, never for money; a camo never makes an army stronger.")
-f = shop('J05q', 'J05e ', 'scrapyard', 'For sale for 600 parts'); plate(f, 'buy', 'BUY · 600')
+f = shop('J05r', 'J05e ', 'scrapyard', 'For sale for 600 parts'); buy = plate(f, 'buy', 'BUY · 600')
+note(f, "J05r · A camo that is for sale (#472): the tile shows the price instead of a lock. A tap shows it on the unit, the flag and the cards, as every look you do not have (J05e), and brings the Buy plate of the unit page (J04e), over the cards at the right; the panel takes the plate along when it slides out. Buy asks first (J05s). Only camos are for sale, for parts, never for money; a camo never makes an army stronger.")
+f = shop('J05s', 'J05e ', 'scrapyard', 'For sale for 600 parts'); plate(f, 'buy', 'BUY · 600')
 ask = find('J04k '); d0 = like(ask, 'Dimmed'); bring(d0, f, 0, 0); d = bring(like(ask, 'Dialog'), f, 202, 86, 'Dialog · BUY SCRAPYARD?')
 say(d, 'BUY THE', 'BUY SCRAPYARD?'); say(d, 'You keep', '600 parts. You keep 640. The Scrapyard camo is yours for good, and your whole army wears it at once.'); say(d, 'BUY ·', 'BUY · 600')
-note(f, 'J05q · The question of the unit page (J04k), for a camo: the price, what is left, and that it is yours for good. Buy: the plate waits for the server, a second tap sends nothing. Cancel: back to J05p, still looking at it.')
-f = shop('J05r', 'J05e ', 'scrapyard', '360 short: about 4 battles.'); plate(f, 'short', 'BUY · 600')
-note(f, "J05r · Too few parts, as J04l: the price stays readable, the plate is grey and gives a dull click, and the line under the name says how far it still is, counted with the last five battles.")
-f = shop('J05s', 'J05e ', 'galaxy', 'For sale for 2 000 parts, from Colonel'); plate(f, 'locked', 'OPENS AT COLONEL')
-note(f, 'J05s · A camo that is for sale from a later rank: its tile has a lock, the line says the price and the rank, and the plate says when, as J04i. It is not a button. You can look at it as long as you like.')
-f = shop('J05t', 'J05b ', 'scrapyard', 'Bought for 600 parts', bought=('scrapyard',))
-note(f, 'J05t · Just bought: a short clang, the plate goes, the tile stands with your own ones and the whole army wears it. Another tile of yours takes it off again; it stays yours.')
-f = R['J05u'] = another('J05c ', 'J05u'); grid(f, 'insignia', 'roadhare', 'wolf', 'Win 5 battles with the Hare · 2 of 5', COMMANDER); dress(f, 'woodland', 'roadhare')
-note(f, "J05u · An insignia of the game's own (#472): one for each unit, for winning 5 battles in which you built that unit; HQ down for destroying 10 enemy HQs (\"Destroy 10 enemy HQs · 3 of 10\"); Dry River for playing 100 battles. They cannot be bought. When one is earned it comes on J10d, one screen for all looks of that battle.")
-goto(buy, R['J05q'])
+note(f, 'J05s · The question of the unit page (J04k), for a camo: the price, what is left, and that it is yours for good. Buy: the plate waits for the server, a second tap sends nothing. Cancel: back to J05r, still looking at it.')
+f = shop('J05t', 'J05e ', 'scrapyard', '360 short: about 4 battles.'); plate(f, 'short', 'BUY · 600')
+note(f, "J05t · Too few parts, as J04l: the price stays readable, the plate is grey and gives a dull click, and the line under the name says how far it still is, counted with the last five battles.")
+f = shop('J05u', 'J05e ', 'galaxy', 'For sale for 2 000 parts, from Colonel'); plate(f, 'locked', 'OPENS AT COLONEL')
+note(f, 'J05u · A camo that is for sale from a later rank: its tile has a lock, the line says the price and the rank, and the plate says when, as J04i. It is not a button. You can look at it as long as you like.')
+f = shop('J05v', 'J05b ', 'scrapyard', 'Bought for 600 parts', bought=('scrapyard',))
+note(f, 'J05v · Just bought: a short clang, the plate goes, the tile stands with your own ones and the whole army wears it. Another tile of yours takes it off again; it stays yours.')
+f = R['J05w'] = another('J05c ', 'J05w'); grid(f, 'insignia', 'roadhare', 'wolf', 'Win 5 battles with the Hare · 2 of 5', COMMANDER); dress(f, 'woodland', 'roadhare')
+note(f, "J05w · An insignia of the game's own (#472): one for each unit, for winning 5 battles in which you built that unit; HQ down for destroying 10 enemy HQs (\"Destroy 10 enemy HQs · 3 of 10\"); Dry River for playing 100 battles. They cannot be bought. When one is earned it comes on J10d, one screen for all looks of that battle.")
+goto(buy, R['J05s'])
 for k in list(deep(d)):
-    if k['name'].startswith('Button · CANCEL'): goto(k['id'], R['J05p']); put(k['id'], name='Button · CANCEL → J05p')
-    elif k['name'].startswith('Button · BUY'): goto(k['id'], R['J05t']); put(k['id'], name='Button · BUY · 600 → J05t')
+    if k['name'].startswith('Button · CANCEL'): goto(k['id'], R['J05r']); put(k['id'], name='Button · CANCEL → J05r')
+    elif k['name'].startswith('Button · BUY'): goto(k['id'], R['J05v']); put(k['id'], name='Button · BUY · 600 → J05v')
 shown = R
 # ======================================================================================================================
 

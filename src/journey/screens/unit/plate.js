@@ -1,4 +1,4 @@
-// The one plate of something that is for sale: a unit (J04e to J04l) or a camo (J05p to J05s, #472). `b`: unit/model.js buttonOf. Style: unit.css .un-main.
+// The one plate of something that is for sale: a unit (J04e to J04l) or a camo (J05r to J05u, #472). `b`: unit/model.js buttonOf. Style: unit.css .un-main.
 
 import { h, plate } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';

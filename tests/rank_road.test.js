@@ -24,8 +24,7 @@ const at = (id) => STOPS.find((s) => s.id === id).points;
 
 // --- the table
 
-test('the road: 65 stops, 15 ranks, each id once, everything on it exists and stands there once', () => {
-  assert.equal(STOPS.length, 65);
+test('the road: 15 ranks, each id once, everything on it exists and stands there once', () => {
   assert.deepEqual(C.ranks.map((r) => r.points), [0, 40, 100, 350, 600, 900, 2000, 3500, 4500, 5500, 8000, 10000, 12000, 14500, 17000]);
   assert.deepEqual(RANKS.map((r) => r.name), ['Rookie', 'Gunner', 'Corporal', 'Sergeant', 'Demolisher', 'Marine', 'Commander', 'Lieutenant', 'Ace', 'Captain', 'Spy', 'Major', 'Colonel', 'Brigadier', 'General']);
   const once = (list) => { assert.equal(new Set(list).size, list.length); return [...list].sort(); };
@@ -66,7 +65,7 @@ test('a stop, a look or a unit is added by data alone: a unit on a small stop co
 test('the numbers of /admin: stops by id, the ranks rise, a small stop may stand anywhere', () => {
   assert.deepEqual(checkTuning({ points: { 'parts-20': 900 }, parts: { swamp: 40 }, loop: { step: 100 }, opens: { uav: 'gunner', bomber: '' } }).problems, []);
   for (const bad of [{ points: { gunner: 100 } }, { points: { rookie: 5 } }, { points: { nope: 5 } }, { opens: { uav: 'nope' } }, { opens: { uav: 5 } }, { parts: { swamp: -1 } }, { loop: { step: 0 } }, { rewards: { loss: 31 } }, { opens: { buggy: '', light: '', mortar: '' } }]) assert.ok(checkTuning(bad).problems.length, JSON.stringify(bad));
-  assert.equal(Object.keys(TUNING.points).length, 64);
+  assert.equal(Object.keys(TUNING.points).length, STOPS.length - 1, 'all but the start');
 });
 
 // --- the rates
@@ -127,7 +126,7 @@ test('two results at the same moment on two servers, and the same one twice: eve
   assert.equal((await later.read()).parts, 100);
 });
 
-test('a table changed in /admin: a stop that moves up behind a player is not paid again, one that comes down past him is paid once', async (t) => {
+test('a table changed in /admin: a stop that moves up behind a player is not paid again, one that comes down past him pays him nothing', async (t) => {
   const s = await store(await testDb(t));
   await s.go(160); // parts-20 and parts-150: 250
   const publish = async (diff) => { assert.ok((await s.progress.store.publish(diff)).version, JSON.stringify(diff)); return (await s.players.change(s.id)).player; };
@@ -139,15 +138,35 @@ test('a table changed in /admin: a stop that moves up behind a player is not pai
   now = await s.read();
   assert.ok(!('paidAhead' in now), 'normally absent');
   assert.equal((await publish({})).parts, 250);
-  let p = await publish({ points: { 'parts-530': 205 } });
-  assert.deepEqual([p.parts, p.roadNews.stops.at(-1), p.roadNews.parts], [450, 'parts-530', 200], 'outside a battle: news');
+  let p = await publish({ points: { 'parts-530': 205 } }); // he has 210
+  assert.deepEqual([p.parts, p.roadNews, p.stops.includes('parts-530')], [250, null, false], 'the parts are for who passes it');
+  p = await publish({ points: { 'parts-530': 230 } });
+  assert.equal((await s.save(end())).roadParts, 200, 'moved up again and passed: paid');
   p = await publish({});
   assert.equal(p.parts, 450);
   assert.equal((await publish({ parts: { 'parts-20': 5000 } })).parts, 450, 'a bigger prize is for who comes after');
   assert.equal((await publish({ opens: { breaker: 'gunner' } })).roadNews.units.at(-1), 'breaker');
 });
 
-test('what is counted for the deeds to come: fallen HQs and the units bought in a won battle; not the computer by choice, not a win that paid less', async (t) => {
+test('a release that adds stops and mixes the list: found by id; who is past a new one gets its look, not its parts', async (t) => {
+  const progress = createProgress();
+  let c = progress.catalog();
+  const players = createPlayers(await testDb(t), { catalog: () => c });
+  const { player: { id } } = await players.create({ token: 't'.repeat(24), name: 'Marten', setup: 'done' });
+  const before = (await players.change(id, (p) => { p.rp = 500; })).player;
+  const values = progressOf(), add = (sid, points, more) => ({ id: sid, points, rank: null, units: [], stickers: [], camos: [], parts: 0, ...more });
+  c = catalogOf({ ...values, stops: [add('new-look', 110, { camos: ['gold'], parts: 70 }), add('new-parts', 120, { parts: 900 }), ...values.stops.toReversed(), add('new-ahead', 505, { parts: 30, stickers: ['goldeagle'] })] });
+  assert.deepEqual(c.ranks, progress.catalog().ranks, 'the order of the list says nothing');
+  const { player: p, was } = await players.change(id);
+  assert.deepEqual([p.parts, p.stops, p.camos.includes('gold'), p.stickers.includes('goldeagle'), was.rank], [before.parts, before.stops, true, false, before.rank]);
+  assert.deepEqual(p.roadNews.camos.at(-1), 'gold');
+  const { got, player } = await players.change(id, (q) => { q.rp = 510; });
+  assert.deepEqual([got.stops, got.parts, player.stickers.includes('goldeagle')], [['new-ahead'], 30, true]);
+  c = catalogOf({ ...values, stops: [...values.stops, add('new-parts', 520, { parts: 900 })] });
+  assert.equal((await players.change(id, (q) => { q.rp = 525; })).got.parts, 900, 'moved up, and now passed');
+});
+
+test('what is counted for the deeds to come: fallen HQs and the units bought in a won battle; not the computer by choice, not a win that paid less; no page gets them', async (t) => {
   const db = await testDb(t), s = await store(db), results = createResults(s.players, { reward: s.progress.reward, finish: s.progress.finish });
   const save = (outcome, reason, more = {}, vs = 'person', units = ['light', 'buggy']) => { const r = end(outcome, 0, reason); return results.save({ player: s.id, side: 0, vs, play: { units }, result: { ...r, ...more, foe: { ...r.foe, ...more.foe } } }); };
   const hq = { foe: { buildingsLost: ['hq', 'extWheeled'] } };
@@ -162,9 +181,10 @@ test('what waits from before is not the reward of the next battle', async (t) =>
   const s = await store(await testDb(t));
   await s.go(500);
   await s.progress.store.publish({ points: { 'parts-1650': 300 } }); // published while the player was away or in a battle
+  await s.progress.store.publish({ opens: { breaker: 'swamp' } });
   const r = await s.save(end('win', 0));
-  assert.deepEqual([r.stops, r.roadParts, r.after.parts - r.before.parts], [['parts-530'], 200, 200]);
-  assert.deepEqual((await s.read()).roadNews.stops, ['parts-1650']);
+  assert.deepEqual([r.stops, r.roadParts, r.after.parts - r.before.parts, r.units], [['parts-530'], 200, 200, []]);
+  assert.equal((await s.read()).roadNews.units.at(-1), 'breaker');
 });
 
 test('after General: 200 parts every 300 points, without end, once, also when the step changes', async (t) => {
@@ -201,10 +221,10 @@ async function hangar(t) {
 test('the page: the road in the catalog, one message for what came outside a battle, gone when the page says seen', async (t) => {
   const { players, say } = await hangar(t), c = [];
   await say(c, hello('Marten'));
-  assert.deepEqual([c[0].catalog.stops.length, c[0].catalog.loop, c[0].catalog.ranks.length], [65, { from: 17000, step: 300, parts: 200 }, 15]);
+  assert.deepEqual([c[0].catalog.stops.length, c[0].catalog.loop, c[0].catalog.ranks.length], [STOPS.length, { from: 17000, step: 300, parts: 200 }, 15]);
   const { player } = await say(c, { type: 'ask', id: 1, do: 'player.create', name: 'Marten' });
   assert.deepEqual([player.units, player.loadout, player.loopAt, 'roadNews' in player], [['buggy', 'light', 'mortar'], ['buggy', 'light', 'mortar', null, null, null], 0, false]);
-  await players.db.query("UPDATE players SET rp = 45, stops = '[]'"); // as a player of before the road
+  await players.db.query("UPDATE players SET rp = 45, stops = '[]', road = -1"); // as a player of before the road
   const d = [];
   const news = (await say(d, hello('Marten'))).player.roadNews;
   assert.deepEqual(news, { stops: ['rookie', 'parts-20', 'gunner'], loops: 0, parts: 100, units: ['lynx'], stickers: [], camos: ['desert'] });
@@ -281,5 +301,5 @@ test('the HQ menu: only the halls that make something of the loadout, and those 
   assert.deepEqual(hallsShown(['buggy'], ['extTracked']), ['extWheeled', 'extTracked']);
   assert.deepEqual(hallsShown(null), ['extWheeled', 'extTracked']);
   assert.equal(rankOf(at('general'), C.ranks), RANKS.length);
-  assert.equal(PROGRESS.stops.length, 65);
+  assert.equal(PROGRESS.stops.length, STOPS.length);
 });

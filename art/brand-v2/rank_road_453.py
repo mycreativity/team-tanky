@@ -20,7 +20,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'images'))
 from rank_pictures import figure, portrait
-from rank_road_data import LOOP_PARTS, LOOP_STEP, MARKS, RANKS, RATES, STOPS, UNITS, deed_battles, looks
+from rank_road_data import node, LOOP_PARTS, LOOP_STEP, MARKS, RANKS, RATES, STOPS, UNITS, deed_battles, looks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.environ.get('FIGCRAFT_CLI', '/Applications/FigCraft.app/Contents/MacOS/figcraft-cli')
@@ -113,7 +113,8 @@ def jpeg(png, quality):
 # ====  the change  ====================================================================================================
 OWN = {'J05h': 'J05h · Rank road · on the way, a stop is near', 'J05i': 'J05i · Rank road · a new player', 'J05j': 'J05j · Rank road · a big unlock is near',
        'J05k': 'J05k · Rank road · General, the road without end', 'J05l': 'J05l · Rank road · a tap on a stop', 'J05m': 'J05m · Rank road · on 667 x 375',
-       'J05n': 'J05n · Rank road · all of it', 'J05o': 'J05o · Ranks · the fifteen marks', 'J08ak': 'J08ak · Battle · HQ selected, no unit on tracks in the loadout', 'J10e': 'J10e · Rewards · stops passed', 'J10f': 'J10f · Rewards · the road opens for a player who was here before'}
+       'J05n': 'J05n · Rank road · all of it', 'J05o': 'J05o · Ranks · the fifteen marks', 'J05p': 'J05p · Rank road · a tap on a unit that is open', 'J05q': 'J05q · Rank road · a tap on a look that is yours', 'J08ak': 'J08ak · Battle · HQ selected, no unit on tracks in the loadout', 'J10e': 'J10e · Rewards · stops passed', 'J10f': 'J10f · Rewards · the road opens for a player who was here before',
+       'J10g': 'J10g · Rewards · the other one left too soon', 'J10h': 'J10h · Rewards · against the computer you chose'}
 BONE, GREY, YELLOW, GREEN, INK = '#F1ECE2', '#A8A296', '#F5C400', '#7BD88F', '#101112'
 LINE = '#6B747C'                               # the rim of what is still locked
 LOCK = 'M2 5V3.5A3 3 0 0 1 8 3.5V5H9.2V12H0.8V5ZM3.4 5H6.6V3.5A1.6 1.6 0 0 0 3.4 3.5Z'
@@ -375,22 +376,36 @@ R['J05j'] = road_screen('J05j', 4430, 1980, note_text='J05j · A big unlock is n
 R['J05k'] = road_screen('J05k', 17420, 5310, loops=5, note_text=f'J05k · At General (#453) everything on the road is earned. The rail goes on: every {LOOP_STEP} rank points another {LOOP_PARTS} parts, without end. Passed loop stops are not kept on the screen: only the last one, and four to come.')
 R['J05m'] = road_screen('J05m', 2215, 1240, at=plan(2215, 3)[1] - 285, W=667, H=375, note_text='J05m · The rank road on the smallest screen, 667 x 375 (#453): the same sizes, less of the road in sight.')
 
-# ---- J05l: a tap on a stop
-f = R['J05l'] = screen('J05l', 2215, 1240)
-spots, me, end = plan(2215, 3); road(f, 2215, me - 844 * .36, 844, 3); goals(f, 2215, 844, 390)
-new('rectangle', f, 'Scrim · over the road', 0, 0, 844, 390, fill='#0A0B0C', opacity=.72)
-d = box(f, 'The stop', 132, 58, 580, 274, down('#4A5661', '#23292F'), 12, '#8B949C', 2, clip=True)
-new('rectangle', d, 'Window', 2, 2, 292, 270, fills=down('#D2D0C9', '#A5A49E')); picture(d, 'unit', 'howitzer', 14, 40, 268, 190, 'Unit · Heron')
-title(d, 'LIEUTENANT · RANK 8', 312, 18, 17, YELLOW); title(d, 'HERON', 312, 38, 44)
-type_line(d, 'howitzer', 312, 92)
-text(d, 'Fires over hills at what your units see, up to 95 m away. Breaks turrets and tanks that hold a line.', 312, 114, 13, BONE, w=250, lineHeight='140%')
-new('rectangle', d, 'Way · track', 312, 186, 248, 8, fill='#0E1012', stroke='#75808A', strokeWeight=1, strokeAlign='outside')
-new('rectangle', d, 'Way · done', 312, 186, 248 * 215 / 1500, 8, fill=YELLOW)
-text(d, '1 285 RP to go', 312, 200, 15, YELLOW, 700); text(d, 'opens at 3 500', 430, 202, 12, GREY, w=130, align='right')
-text(d, 'To unlock:', 312, 234, 13, BONE); coin(d, UNITS['howitzer'][4], 384, 231, 16, plus=False)
-picture(d, 'swatch', 'arctic', 476, 226, 28, 28, cornerRadius=4, cornerStyle='chamfer'); text(d, 'Arctic', 510, 234, 12)
-x = box(f, 'Button/Close', 662, 50, 52, 52, down('#4A5661', '#2A3138'), 9, '#C9D0D6', 2); new('vector', x, 'Icon', 18, 18, path='M0 0L16 16M16 0L0 16', strokes=[BONE], fills=[], strokeWeight=4)
-note(f, "J05l · A tap on a stop (#453): what it is, large, in the player's own camo and insignia; what it does, in one or two sentences; the rank points to go; its type, and the parts to unlock it. An earned unit has the button TO THE LOADOUT here, one for sale SEE THE UNIT (J04e), an earned camo or insignia SHOW MY LOOK (J05a, J05b). An insignia shows as the patch and on the side of a unit, a camo on the unit of the lift. A swipe left or right goes to the next stop. The cross, Back or a tap beside it closes it.")
+# ---- J05l, J05p, J05q: a tap on a stop
+SAYS = node("import { adviceOf } from 'ROOT/src/journey/data/advice.js'; console.log(JSON.stringify(Object.fromEntries(['howitzer', 'atgm'].map((k) => [k, adviceOf(k).how]))));")  # the unit page's own words (In the field)
+def dialog(code, head, name, art, button=None):
+    f = R[code] = screen(code, 2215, 1240)
+    spots, me, end = plan(2215, 3); road(f, 2215, me - 844 * .36, 844, 3); goals(f, 2215, 844, 390)
+    new('rectangle', f, 'Scrim · over the road', 0, 0, 844, 390, fill='#0A0B0C', opacity=.72)
+    d = box(f, 'The stop', 132, 58, 580, 274, down('#4A5661', '#23292F'), 12, '#8B949C', 2, clip=True)
+    new('rectangle', d, 'Window', 2, 2, 292, 270, fills=down('#D2D0C9', '#A5A49E')); picture(d, *art, 14, 40, 268, 190)
+    title(d, head, 312, 18, 17, YELLOW); title(d, name, 312, 38, 44)
+    if button:
+        b = box(d, f'Button · {button}', 312, 217, 248, 46, down('#FFD93B', '#E0B000'), 9); title(b, button.split(' →')[0], 0, 11, 18, INK, w=248, align='center')
+        text(d, 'Yours', 330, 182, 13, GREEN, 700); new('vector', d, 'Tick', 313, 185, path=TICK, strokes=[GREEN], fills=[], strokeWeight=2.4)
+    x = box(f, 'Button/Close', 662, 50, 52, 52, down('#4A5661', '#2A3138'), 9, '#C9D0D6', 2); new('vector', x, 'Icon', 18, 18, path='M0 0L16 16M16 0L0 16', strokes=[BONE], fills=[], strokeWeight=4)
+    return f, d
+def with_camo(d, camo, y): picture(d, 'swatch', camo, 476, y, 28, 28, cornerRadius=4, cornerStyle='chamfer'); text(d, NAMES['camo'][camo]['name'], 510, y + 8, 12)
+f, d = dialog('J05l', 'LIEUTENANT · RANK 8', 'HERON', ('unit', 'howitzer'))
+type_line(d, 'howitzer', 312, 92); text(d, SAYS['howitzer'], 312, 112, 13, BONE, w=250, lineHeight='140%')
+new('rectangle', d, 'Way · track', 312, 192, 248, 8, fill='#0E1012', stroke='#75808A', strokeWeight=1, strokeAlign='outside')
+new('rectangle', d, 'Way · done', 312, 192, 248 * 215 / 1500, 8, fill=YELLOW)
+text(d, '1 285 RP to go', 312, 205, 15, YELLOW, 700); text(d, 'opens at 3 500', 430, 207, 12, GREY, w=130, align='right')
+text(d, 'To unlock:', 312, 238, 13, BONE); coin(d, UNITS['howitzer'][4], 384, 235, 16, plus=False); with_camo(d, 'arctic', 230)
+note(f, "J05l · A tap on a stop (#453): what it is, large; its type; what the unit page says about it (In the field); the rank points to go, and the parts to unlock it or FREE, with the camo of the rank. An insignia shows as the patch, a camo on the Bison. A stop that is reached: J05p, J05q. A swipe left or right goes to the next stop; Rookie's three units have a page each. The cross, Back or a tap beside it closes it.")
+f, d = dialog('J05p', 'MARINE · RANK 6', 'VIPER', ('unit', 'atgm'), 'SEE THE VIPER → J04e')
+drop(kid(d, 'Yours'), kid(d, 'Tick'))
+type_line(d, 'atgm', 312, 92); text(d, SAYS['atgm'], 312, 112, 13, BONE, w=250, lineHeight='130%')
+text(d, 'To unlock:', 312, 193, 13, BONE); coin(d, UNITS['atgm'][4], 384, 190, 16, plus=False); with_camo(d, 'fleck', 185)
+note(f, 'J05p · J05l for a unit that is open but not bought (#453): no way to go any more; the yellow button leads to its page (J04e), where it is bought. A unit that is the player\'s says "Yours" with a tick in place of the price, and the button is TO THE LOADOUT (J04a).')
+f, d = dialog('J05q', 'ON THE ROAD AT 740 RP', 'SHADOW', ('camo', 'shadow'), 'SHOW MY LOOK → J05b')
+text(d, 'CAMO', 312, 92, 12, BONE, 700); text(d, 'Shown on all your units, to you and to the one you play against.', 312, 112, 13, BONE, w=250, lineHeight='140%')
+note(f, 'J05q · J05l for a camo or an insignia that is the player\'s (#453): "Yours" with a tick, and SHOW MY LOOK (J05b for a camo, J05a for an insignia). Parts that were paid have the tick and no button.')
 
 # ---- J05n: all of the road, in rows
 f = R['J05n'] = screen('J05n', 2215, 1240, 1688, 100)
@@ -475,7 +490,8 @@ def rewards(f, head, lines, before, after):
     def x_of(rp): (a, xa), (b, xb) = next((m, n) for m, n in zip(at, at[1:]) if rp <= n[0]); return xa + (xb - xa) * (rp - a) / (b - a)
     x0, x1 = x_of(before), x_of(after)
     new('rectangle', p, 'Rail', 20, 262, 446, 10, fill='#0E1012', stroke='#75808A', strokeWeight=1, strokeAlign='outside')
-    new('rectangle', p, 'Rail · before', 20, 262, max(1, x0 - 20), 10, fill=YELLOW); new('rectangle', p, 'Rail · this battle', x0, 262, max(2, x1 - x0), 10, fill=BONE)
+    new('rectangle', p, 'Rail · before', 20, 262, max(1, x0 - 20), 10, fill=YELLOW)
+    if x1 > x0: new('rectangle', p, 'Rail · this battle', x0, 262, max(2, x1 - x0), 10, fill=BONE)
     for (what, i), state, x, line in [(q[1], 'done', at[1][1], 'New') for q in passed] + [(nxt[1], 'far', at[-1][1], f'{spaced(nxt[0] - after)} RP to go')]:
         new('rectangle', p, 'Post', x - 3, 250, 6, 14, fill=YELLOW if state == 'done' else '#59636C')
         t = box(p, f'Stop · {i}', x - 40, 178, 80, 74, down('#3F4A54', '#22282E'), 10, GREEN if state == 'done' else LINE, 2.5 if state == 'done' else 1.6, clip=True)
@@ -499,6 +515,14 @@ right += 964; put(f, name=OWN['J10e'], interactions=[]); plate(f, 2297, 1598); r
 assert battle(True, 3240) == (82, 108) and battle(False, 900) == (29, 30)
 note(f, 'J10e · The count of J10a or J10b when the battle passed one or more small stops (#453): no screen of its own. Under the lines the piece of the road of this battle: the yellow rail grows by the white part, a stop that is passed gets its tick with one click of steel, and the next one stands beside it with the points to go. The parts of the stops are in the parts plate. Up to three passed stops stand side by side; more: "+4 more". A new rank follows on J10c. No stop passed: only the next one stands here (J10a, J10b). A tap on it opens the road (J05h).')
 
+# ---- J10g, J10h: why a battle gave less (one short line, in the place of the damage)
+f = R['J10g'] = beside(src10); right += 964; put(f, name=OWN['J10g'], interactions=[]); plate(f, 2229, 1254)
+rewards(f, 'YOU EARNED', [('Victory', 'they left too soon', '+10 RP'), ('Score', '420 damage', '+4 RP'), ('Parts', '420 damage', '+14')], 2215, 2229)
+note(f, 'J10g · J10a when the other one gave up before it was a real battle (#452, #453): less than 1 000 damage done and shorter than the least time. The win pays 10 rank points, and the word beside it says why: "they left too soon". Nothing else changes.')
+f = R['J10h'] = beside(src10); right += 964; put(f, name=OWN['J10h'], interactions=[]); plate(f, 2215, 1348)
+rewards(f, 'YOU EARNED', [('Victory', 'against the computer', 'No RP'), ('Parts', '3 240 damage', '+108')], 2215, 2215)
+note(f, 'J10h · J10a, or J10b after a defeat, for a battle against the computer the player chose (#453): parts only. The line says so: "against the computer · No RP". The piece of the road stands still, without a white part. Never for a computer that came by itself: that one counts, and is not told.')
+
 # ---- J10f: once, for a player who was here before the road
 f = R['J10f'] = beside(find('J10d'))
 right += 964; put(f, name=OWN['J10f'], interactions=[])
@@ -512,7 +536,7 @@ for k, i in enumerate(('grenade', 'bayonet')):
 for k, i in enumerate(('rust', 'shadow', 'splinter')):
     picture(q, 'camo', i, 16 + k * 194, 68, 180, 84, foot=True); text(q, f"{NAMES['camo'][i]['name']} camo", 16 + k * 194, 154, 12, w=180, align='center')
 b = next(k['id'] for k in kids(f) if k['name'].startswith('Button · SHOW MY LOOK')); put(b, name='Button · SEE THE ROAD → J05h'); put(next(k['id'] for k in kids(b) if get(k['id'])['type'] == 'TEXT'), characters='SEE THE ROAD')
-note(f, 'J10f · Once, at the first visit after the road came (#453), for a player who had rank points already: one screen with everything of the stops that were passed and was not owned yet, however many. Here a Commander with 2 215 points: 1 000 parts, two insignia and three camos; the others of the road were his already by a rank or a deed. More than fits: the last place says "+12 more". SEE THE ROAD opens J05h; Later: the hangar, with NEW on Change look. Never again after that.')
+note(f, 'J10f · Once, at the first visit after the road came (#453), for a player who had rank points already: one screen with everything of the stops that were passed and was not owned yet, however many. Here a Commander with 2 215 points: 1 000 parts, two insignia and three camos; the others of the road were his already by a rank or a deed. More than fits: the last place says "+12 more". SEE THE ROAD opens J05h; Later: the hangar, with NEW on Change look. When a unit he bought costs less now, the parts that came back are in the same number, and the line under "parts" says so: "500 came back: a unit costs less now". Never again after that.')
 
 # ---- the screens that showed ten ranks, the old start or an old price. Each change sets a value, so a second run changes nothing more.
 def words_of(f, swaps):
