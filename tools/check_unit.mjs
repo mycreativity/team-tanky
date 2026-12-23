@@ -295,7 +295,9 @@ function unitRows(tree, id, must, add) {
   add('sound', 'engine loops', loops.has(`engine_idle_${K.engine}`) && loops.has(`engine_drive_${K.engine}`) ? 'ok' : 'note', loops.has(`engine_idle_${K.engine}`) ? K.engine : `engine '${K.engine}' has no loop: it drives without a sound`, at('src/audio/soundscape.js', /engine_idle_light/));
 
   const B = m.brain, buys = Object.entries(B?.BUY_KIND ?? {}).find(([, k]) => k === id)?.[0], seen = (B?.OBSERVATION ?? []).map((o) => o.name);
-  must('computer', 'a buy action', !!buys && B.ACTIONS.includes(buys), at('src/sim/bot_brain.js', /export const BUY_KIND/), buys ?? 'the computer never buys it');
+  // The model is not used until it is retrained (#251); until then a rule buys what it has no action for: {type: 'buy', kind: '<id>'} in one of these.
+  const byRule = ['bot', 'bot_viper', 'bot_laser', 'bot_kestrel', 'bot_bomber', 'bot_radar'].find((f) => new RegExp(`type: 'buy', kind: '${id}'|return '${id}'`).test(tree.text(`src/sim/${f}.js`)));
+  must('computer', 'a buy action', (!!buys && B.ACTIONS.includes(buys)) || !!byRule, at('src/sim/bot_brain.js', /export const BUY_KIND/), buys ?? (byRule ? `by a rule in ${byRule}.js (text)` : 'the computer never buys it'));
   const inputs = buys ? ['own', 'afford'].map((w) => [`${w}_${id}`, `${w}_${buys.slice(4)}`]).filter((names) => !names.some((n) => seen.includes(n))).map((n) => n[0]) : ['own', 'afford'];
   must('computer', 'model inputs: how many it has, can it pay', !inputs.length, at('src/sim/bot_brain.js', /export const OBSERVATION/), inputs.join(', '));
   schemaRow(tree, add);
