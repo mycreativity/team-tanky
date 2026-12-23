@@ -1,5 +1,5 @@
 // The pages Logs and App crashes of the control room (#464), read from `logs` and `crashes`. Read only; a part of admin_numbers.js.
-import { EVENTS, LEVELS, PARTS, eventsWith, textOf } from './log_lines.js';
+import { EVENTS, LEVELS, PARTS, SENTENCE, sentencesWith, textOf } from './log_lines.js';
 import { KEEP_DAYS } from './log_book.js';
 
 export const LINES = 50, MOST = 5000; // lines on a page, and in a download
@@ -18,7 +18,7 @@ export function createTrace({ q, one, period, from }) {
     if (PARTS.includes(get('part'))) add('l.part = ?', get('part'));
     if (/^[\w. -]{1,64}$/.test(get('release'))) add('l.release = ?', get('release'));
     if (ask.battle) add('l.battle = ?', ask.battle);
-    if (ask.find) { params.push(eventsWith(ask.find), `${ask.find.replace(/[%_\\]/g, '\\$&')}%`); where.push(`(l.what = ANY($${params.length - 1}) OR l.battle LIKE $${params.length} OR l.data->>'code' ILIKE $${params.length} OR l.data->>'error' ILIKE $${params.length})`); }
+    if (ask.find) { params.push(sentencesWith(ask.find), `${ask.find.replace(/[%_\\]/g, '\\$&')}%`); where.push(`(${SENTENCE} = ANY($${params.length - 1}) OR l.battle LIKE $${params.length} OR l.data->>'code' ILIKE $${params.length} OR l.data->>'error' ILIKE $${params.length})`); }
     const all = where.join(' AND '), allParams = [...params];
     const level = LEVELS.includes(get('grade')) ? get('grade') : null;
     if (level) add(level === 'warning' ? "l.level <> 'info' AND ? = 'warning'" : 'l.level = ?', level);

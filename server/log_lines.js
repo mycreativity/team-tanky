@@ -87,5 +87,18 @@ export function textOf({ what, data }) {
   const tail = [data.error !== 'Error' && data.error, data.code].filter(Boolean).join(' ');
   return `${EVENTS[what][3](data)}${tail ? `: ${tail}` : ''}${data.times > 1 ? ` (${data.times} times)` : ''}`;
 }
-/** The events whose own words hold `text`: what a search in the log looks for. */
-export const eventsWith = (text) => { const t = text.toLowerCase(); return Object.keys(EVENTS).filter((what) => what.includes(t) || textOf({ what, data: {} }).toLowerCase().includes(t)); };
+/** The fields that choose the words of a sentence, and what they can hold. */
+const CHOICES = { reason: Object.keys(HOW), vs: ['person', 'stand-in', 'computer'], kind: Object.keys(KIND), sort: ['battle', 'hangar'], signal: ['SIGTERM', 'SIGINT'], winner: [0, 1] };
+const PICKS = Object.keys(CHOICES);
+/** The SQL of what tells the sentences of line `l` apart: its event and those fields. */
+export const SENTENCE = `concat_ws('|', l.what, ${PICKS.map((k) => `coalesce(l.data->>'${k}', '')`).join(', ')})`;
+/** The sentences (as SENTENCE) that hold `text`: what a search in the log looks for. The numbers in them are not searched. */
+export function sentencesWith(text) {
+  const t = text.toLowerCase(), out = [];
+  for (const [what, [, , fields]] of Object.entries(EVENTS)) {
+    let all = [{}];
+    for (const k of PICKS) if (fields.includes(k)) all = all.flatMap((d) => [d, ...CHOICES[k].map((v) => ({ ...d, [k]: v }))]);
+    for (const data of all) if (what.includes(t) || textOf({ what, data }).replaceAll('undefined', '').toLowerCase().includes(t)) out.push([what, ...PICKS.map((k) => data[k] ?? '')].join('|'));
+  }
+  return out;
+}

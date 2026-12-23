@@ -98,6 +98,8 @@ test('the page Logs: filters, a search in the words, the bars, one line with wha
   assert.equal((await texts('battle=b1')).length, 3);
   assert.equal((await texts('find=found+each')).length, 1);
   assert.deepEqual(await texts('find=listening'), ['Listening on port 80']);
+  assert.equal((await texts('find=hq+destroyed')).length, 1, 'the words that this line has, not only those every such line has');
+  assert.deepEqual([(await texts('find=player+left')).length, (await texts('find=side+1+won')).length, (await texts('find=side+2+won')).length], [0, 0, 1]);
   assert.equal((await texts('find=b2')).length, 1);
   assert.equal((await texts("find=%25'--")).length, 0);
   assert.equal((await texts(`before=${all.lines[2].id}`)).length, 2);
