@@ -28,7 +28,7 @@ test('every ending shows the right card and the right line', () => {
     ['loss', 'left', 'J09b', 'Defeat', 'You left the battle.', 'end-defeat'],
     ['draw', 'buildings', 'J09c', 'Draw', 'Both HQs fell in the same moment.', 'match-wide'],
     ['draw', 'time', 'J09c', 'Draw', 'Time is up. The damage is equal.', 'match-wide'],
-    ['draw', 'server', 'J09c', 'Draw', 'The server had to stop the battle. Your score still counts.', 'match-wide'],
+    ['draw', 'server', 'J09c', 'Draw', 'The server had to stop the battle. You keep what you earned.', 'match-wide'],
   ];
   for (const [outcome, reason, code, title, line, picture] of cases) {
     const v = resultView(R(outcome, reason));
@@ -39,7 +39,7 @@ test('every ending shows the right card and the right line', () => {
   }
   assert.equal(lineOf(R('loss', 'buildings', { foe: { name: 'K', ...N(20000, 1, 1) } })), 'Your HQ is gone. They did more damage, too.');
   assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, ['hq']) } })), 'Their HQ is gone.');
-  assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, []) } })), 'Their base is gone.');
+  assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, []) } })), 'Their HQ is gone.');
 });
 
 test('J09 has both sides\' numbers, as sent', () => {
@@ -496,9 +496,9 @@ test('the rematch in the store: the yes shows at once and counts once; a push th
   link.say('rematch', { battle: 'b3', state: 'wants' });
   link.say('welcome', { state: 'hub', results: [] });
   assert.equal(store.get().rematch, null, 'the server says it again if it holds');
-  for (const [answer, state] of [['over', 'gone'], ['unknown-ask', 'off']]) {
-    link.answers['rematch.want'] = () => ({ ok: false, error: answer });
-    await actions.rematch(`b-${answer}`);
+  for (const [answer, state, said] of [['over', 'off'], ['over', 'gone', 'gone'], ['unknown-ask', 'off']]) {
+    link.answers['rematch.want'] = () => ({ ok: false, error: answer, ...(said && { state: said }) });
+    await actions.rematch(`b-${answer}-${said}`);
     assert.equal(store.get().rematch.state, state);
   }
   link.answers['rematch.want'] = () => ({ ok: false, error: 'timeout' });
@@ -535,4 +535,45 @@ test('the flow: Continue says there is no rematch; a rematch skips J10, and what
   b.answer('continue');
   await tick();
   assert.deepEqual(b.left, ['two']);
+});
+
+test('a J09 that is put back (Back took it away) shows where the rematch stands and what is left of its bar', async () => {
+  const { default: result } = await import('../src/journey/screens/result/result.js');
+  const s = STATES.J09a, store = createStore({ initial: s.state });
+  store.set({ rematch: { battle: s.over.params.id, state: 'asked', until: performance.now() + 8000 } });
+  const sc = result.create({ store, params: { id: s.over.params.id, wait: 0 }, close() {} });
+  assert.match(sc.el.all('rs-ask-line')[0].textContent, /^Waiting for /);
+  const bar = sc.el.all('rs-bar')[0];
+  assert.equal(bar.hidden, false);
+  const delay = Number.parseFloat(bar.children[0].style.animationDelay); // 12 of the 20 s are gone
+  assert.ok(delay <= -12000 && delay > -12500, `${delay}`);
+  assert.equal(sc.back, undefined, 'the router never asks a dialog without keepsBack: Back closes it, and the flow puts it back');
+  sc.unmount();
+});
+
+test('J07b names only what the battle before gave; nothing at all when it gave nothing', async () => {
+  const { view } = await import('../src/journey/screens/versus/model.js');
+  const gain = (rematch) => view({ battle: { rematch, me: {}, foe: {}, level: 'valley_01', id: 'x' } }).gain;
+  assert.equal(gain({ rp: 25, parts: 124 }), '+25 RP \u00b7 +124 parts');
+  assert.equal(gain({ rp: 0, parts: 41 }), '+41 parts');
+  assert.equal(gain({ rp: 20, parts: 0 }), '+20 RP');
+  assert.equal(gain({ rp: 0, parts: 0 }), '');
+  assert.equal(gain({}), '');
+  assert.equal(gain(undefined), '');
+});
+
+test('Back on J09 after the trip went home under it: the J07 that was kept goes too, and the card is put back', async () => {
+  const r = { ...R('win', 'buildings'), rewards: REWARDS() };
+  const a = rig();
+  await a.router.open('versus'); // the J07 of the battle, still under J09 (the trip leaves it while the card is up)
+  a.store.set({ results: [r] });
+  a.flow.ended({ winner: 0, reason: 'buildings' });
+  a.setScene('battle');
+  a.later(endTimes(r).card);
+  await tick();
+  assert.equal(a.opened.at(-1)[0], 'result');
+  a.setScene('hangar'); // trip.home(): the battle is parked, the dialog stays
+  a.answer(null); // Back
+  await tick();
+  assert.deepEqual(a.router.stack, ['hangar', 'result']);
 });

@@ -66,14 +66,15 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     if (!asked(battle)) return answer; // a push was first
     if (answer.ok) { if (Number.isFinite(answer.ms)) waitFor(battle, answer.ms); return answer; }
     const lost = ['offline', 'timeout', 'server', 'maintenance'].includes(answer.error);
-    store.set({ rematch: lost ? (was?.battle === battle ? was : null) : { battle, state: answer.error === 'over' ? 'gone' : 'off' } }); // 'off': a server that knows no rematch
+    // 'over' says what the rematch came to, when the server still knows; else, and from a server that knows no rematch, 'off': dimmed, no line
+    store.set({ rematch: lost ? (was?.battle === battle ? was : null) : { battle, state: answer.state ?? 'off' } });
     if (lost) onError(answer.error, 'rematch.want');
     return answer;
   }
 
   return {
     rematch,
-    /** This player goes on without a rematch of `battle` (Continue, back); a yes of its own goes with it. */
+    /** This player goes on without a rematch of `battle` (Continue); a yes of its own goes with it. */
     leaveRematch: (battle) => ask('rematch.leave', { battle }),
     /** The whole row of six, null for a free place. */
     setLoadout: (loadout) => atOnce('loadout.set', { loadout }, () => ({ loadout })),

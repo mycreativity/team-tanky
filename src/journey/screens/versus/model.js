@@ -73,7 +73,7 @@ export function view({ battle, player = null, count = null }) {
     middle: count === null || count <= 0 ? 'VS' : String(Math.min(3, count)),
     counting: count !== null && count > 0,
     score: scoreView(battle?.score, battle?.foe?.name), // #354: not on a first battle against each other
-    gain: Number.isFinite(battle?.rematch?.rp) ? `+${grouped(battle.rematch.rp)} RP \u00b7 +${grouped(battle.rematch.parts ?? 0)} parts` : '', // J07b: what the battle before gave
+    gain: [[battle?.rematch?.rp, 'RP'], [battle?.rematch?.parts, 'parts']].filter(([v]) => v > 0).map(([v, what]) => `+${grouped(v)} ${what}`).join(' \u00b7 '), // J07b: what the battle before gave; nothing that is zero
     tip: tipOf(player?.loadout, battle?.id),
   };
 }

@@ -111,7 +111,7 @@ export function followLink(store, link, { now = () => performance.now() } = {}) 
     link.on('rematch', ({ battle, state }) => { // #354
       const was = store.get().rematch, mine = was?.battle === battle ? was.state : null;
       if (state === 'wants' && mine === 'asked') return; // both said yes: the battle is on its way
-      store.set({ rematch: { battle, state: state === 'silent' && mine !== 'asked' ? 'lapsed' : state } });
+      store.set({ rematch: { battle, state: state === 'silent' && mine !== 'asked' && mine !== 'silent' ? 'lapsed' : state } });
     }),
     link.on('result', (m) => {
       const { results, battle } = store.get();

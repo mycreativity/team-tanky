@@ -69,7 +69,7 @@ export function lineOf(r) {
   switch (key) {
     case 'win/buildings': {
       const words = gone(foe.buildingsLost);
-      if (!words.length) return 'Their base is gone.';
+      if (!words.length) return 'Their HQ is gone.';
       return `Their ${list(words)} ${words.length === 1 ? 'is' : 'are'} gone.`;
     }
     case 'win/time': return 'Time is up. Their HQ took more damage.';
@@ -79,7 +79,7 @@ export function lineOf(r) {
     case 'loss/left': return 'You left the battle.';
     case 'draw/buildings': return 'Both HQs fell in the same moment.';
     case 'draw/time': return 'Time is up. The damage is equal.';
-    case 'draw/server': return 'The server had to stop the battle. Your score still counts.';
+    case 'draw/server': return 'The server had to stop the battle. You keep what you earned.';
     default: return r.outcome === 'win' ? 'You won the battle.' : r.outcome === 'loss' ? 'You lost the battle.' : 'Nobody won the battle.';
   }
 }

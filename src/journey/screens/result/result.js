@@ -89,7 +89,6 @@ export default {
         params.flow?.beside?.(left / globalThis.innerWidth, right / globalThis.innerWidth);
         timer = setTimeout(() => { timer = 0; el.classList.add('is-pictured'); }, params.wait);
       },
-      back() { go(); return true; },
       unmount() { clearTimeout(timer); timer = 0; },
     };
   },

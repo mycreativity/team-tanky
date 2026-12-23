@@ -14,12 +14,12 @@
 .rs-head { padding-bottom: 5px; border-bottom: 1px solid var(--j-panel-line); }
 .rs-row { height: 29px; border-bottom: 1px solid var(--j-panel-line); }
 .rs-row:last-child { border-bottom: 0; }
-.rs-who { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; padding-left: 6px; }
+.rs-who { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
 .rs-portrait { display: block; width: 32px; height: 32px; border: 1.5px solid var(--enemy); border-radius: var(--radius-xs); overflow: hidden; background: var(--j-tile); }
 .rs-me .rs-portrait { border-color: var(--you); }
 .rs-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .rs-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-label); font-size: 12px; line-height: 12px; }
-.rs-me .rs-name { color: var(--you); }
+.rs-me .rs-name { margin-right: 6px; color: var(--you); } /* a 16-letter name fills its column: 6 px between it and "You" */
 .rs-label { font-weight: 400; font-size: 14px; }
 .rs-row :is(.rs-me, .rs-foe) { text-align: right; font-weight: var(--weight-number); font-size: 15px; font-variant-numeric: tabular-nums; }
 .rs-row .rs-me { color: var(--you); }

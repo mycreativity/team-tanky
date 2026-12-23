@@ -10,7 +10,7 @@
 //
 // A rematch (#354): J09's two yeses take the battle straight to J07b, without J10. A result that gave nothing new is seen then; one with a new
 // rank, units or looks is kept `later` (also on the device, as the app may close in between): it comes when the player is back in the hangar,
-// the oldest first, from its J10c on. Leaving J09 the other way (Continue, back) tells the server that there is no rematch.
+// the oldest first, from its J10c on. Continue on J09 tells the server that there is no rematch.
 //
 // When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battle stays in sight behind the card), or whenever the
 // hangar is up with nothing on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
@@ -86,7 +86,13 @@ export function createResultFlow({
       if (answer === 'rematch') return; // rematched() has seen to the result
       if (open !== r.id || done.has(r.id)) return;
       if (answer === 'continue' && r.reason !== 'left' && r.reason !== 'server') actions.leaveRematch?.(r.id);
-      if (answer !== 'continue') { m.pictured = true; queueMicrotask(check); return; } // taken away (back, the trip going home): put back
+      if (answer !== 'continue') { // taken away (back, the trip going home): put back
+        m.pictured = true;
+        // the J07 of a battle that is over, kept under the card (#279): without the card it would stand there, and back does nothing on it
+        if (!inBattle() && !store.get().battle && router.stack.includes('versus')) { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
+        queueMicrotask(check);
+        return;
+      }
       if (!stepsOf(r).length) { finish(r.id); return; } // no rewards (a server before #270): the result alone
       m.step = 0;
       if (results().some((x) => later_.has(x.id))) { // an older one first; this one then goes on at its J10
