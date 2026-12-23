@@ -162,6 +162,11 @@ export const RULES = {
   bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 4.6, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 5.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
     openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 4.12, diveRun: 24,
     hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
+  // The Vulture (issue #437; src/sim/airstrike.js; wiki Spec-2026-12-23-vulture-design): a bomber on request, no unit. A flight costs `cost`; the next may be sent `loadTime` s
+  // after the payment, the first at that match time. `leadTime` s after the order its first bomb lands, the last `straightTime` of them on a straight course, at `speed` m/s and
+  // `height` m up. `bombs` bombs, `gap` m apart, each let go `bombFall` s before it lands: `damage` at its centre (x the damage table's `bomb` row), falling in a straight line to nothing
+  // `blastRadius` m from a unit's edge, on friend (`splashFriendly`) and foe; the HQ takes `hqDamage` a bomb. Only a Mantis can shoot it down, with `hits` rockets; it falls for `fallTime` s.
+  airstrike: { cost: 250000, loadTime: 60, leadTime: 10, straightTime: 6, speed: 25, height: 35, bombs: 8, gap: 8, bombFall: 0.8, damage: 110, blastRadius: 8, splashFriendly: 1, hqDamage: 8, crater: 2.5, treeRadius: 5, hits: 3, fallTime: 2 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and

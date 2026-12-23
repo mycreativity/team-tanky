@@ -155,6 +155,8 @@ import { createKestrelBrain, kestrelBuy, kestrelSaves, kestrelStep } from './bot
 import { orderDrone } from './uav.js';
 import { bomberBuy, bomberDodge, bomberSaves, bomberSaw, bomberStep, createBomberBrain } from './bot_bomber.js';
 import { orderLaunch, orderLoad } from './bomber.js';
+import { createStrikeBrain, strikeDodge, strikeSaves, strikeStep } from './bot_airstrike.js';
+import { orderAirstrike } from './airstrike.js';
 
 const FLANK_SHARE = 0.67, FLANK_OFF = 0.33; // share of its strikes that go round the middle, and how far beside it (of the metres between the start points)
 const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
@@ -267,6 +269,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
   const kestrel = createKestrelBrain(); // the Kestrel's hand-written rules (issue #263, bot_kestrel.js) until #251
+  const vulture = createStrikeBrain(); // the Vulture's (issue #437, bot_airstrike.js)
   const condor = createBomberBrain(); // the Condor's hand-written rules (issue #375, bot_bomber.js)
   const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at, hurt}: where it comes down near the side's things, when it was seen, and its damage
   const aa = new Map(); // own Mantis id -> {sentAt, deployedAt}
@@ -383,6 +386,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
     const ducking = laserCover(laser, match, { side, mine, seenNow, usable, orders, max: MAX_ORDERS, notice: level.notice, rng }); // issue #349: out of a hot beam, before anything else
     for (const id of bomberDodge(condor, match, { side, mine, usable, orders, max: MAX_ORDERS, difficulty })) ducking.add(id); // issue #375: out of the way of a Condor's drone
+    if (match.flights?.length) for (const id of strikeDodge(vulture, match, { side, mine: mine.filter((t) => !ducking.has(t.id)), usable, orders, max: MAX_ORDERS, difficulty })) ducking.add(id); // issue #437: out of a Vulture's line
     const free = ducking.size ? mine.filter((t) => !ducking.has(t.id)) : mine;
     for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (!ducking.has(t.id) && toured.has(t.id)) scoutStep(match, t, seenNow, now); }
     beetleStep(match, free, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
@@ -422,6 +426,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const loads = orders.length;
     bomberStep(condor, match, { side, geo, mine, fighting, known, used, usable, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent, difficulty }); // issue #375: the Condor's place, launches and drones
     for (let i = loads; i < orders.length; i++) if (orders[i].type === 'load') spent += RULES.bomber.droneCost;
+    spent += strikeStep(vulture, match, { side, still: condor.still, known, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent, difficulty }); // issue #437: a Vulture
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
@@ -433,6 +438,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
       if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
+      if (!policy && d?.act === 'buy' && strikeSaves(vulture, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 })) d = null; // issue #437: for a Vulture
       if (!policy && d?.act === 'buy' && (kestrel.fight || seenNow.length) && kestrelSaves(match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 })) d = null; // issue #396: and for an empty rack
       macroAt = Math.max(macroAt + level.macro, now); macros++;
       const rule = !policy && heronRhino && (!d || d.act === 'buy') ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
@@ -1070,6 +1076,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'drone' ? orderDrone(match, bot.side, o)
       : o.type === 'launch' ? orderLaunch(match, bot.side, o)
+      : o.type === 'strike' ? orderAirstrike(match, bot.side, o)
       : o.type === 'load' ? orderLoad(match, bot.side, o.id) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;

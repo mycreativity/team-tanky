@@ -121,6 +121,7 @@ import { deploys, hasDrones, isBomber } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
 import { stepRail } from './bomber.js';
+import { firstStrikes } from './airstrike.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { updatePower } from './power.js';
@@ -176,6 +177,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     tanks: [], shells: [], craters: [], soot: [],
     scorch: [], // one mark {x, z, r} per destroyed unit, kept the whole match (issue #294; combat.js)
     drones: [], droneOrders: [[], []], // the Kestrels' drones in the air and each side's waiting drone orders (issue #263, uav.js)
+    flights: [], strikeAt: [0, 0], // the Vultures in the air, and from when each side may send its next (issue #437, airstrike.js)
     bombs: [], // destroyed loaded Condors still to explode, one a step (issue #375, bomber.js)
     // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
@@ -198,6 +200,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   initTrees(match); // the pines the Bison and shells may fell (trees.js)
   relabelRegions(nav); // and the felling kinds' regions
   match.loadouts = Object.freeze([0, 1].map((side) => normalLoadout(loadouts?.[side]))); // issue #271: per side the units it may buy, fixed at the start; null: every unit (loadout.js)
+  match.strikeAt = firstStrikes(match.loadouts);
   const hqs = startHq ? [0, 1].map((side) => placeStartHq(match, side)) : null;
   updatePower(match);
   const centre = islandCentre(level);

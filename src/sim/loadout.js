@@ -11,7 +11,7 @@
 //   - the first unit is the cheapest kind of the loadout with its building and level included: the unit's RULES.cost plus that.
 // The mark (the loadout screen marks a first unit from it): twice the start money (RULES.startMoney).
 
-import { KINDS } from './kinds.js';
+import { LOADOUT_TABLE as KINDS } from './kinds.js'; // the units and the strikes (#437)
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 
@@ -52,7 +52,7 @@ export function needsOf(loadout, { kinds = KINDS } = {}) {
   const need = new Map();
   for (const kind of loadout ?? []) {
     const k = kinds[kind];
-    if (!k?.level || k.buyAt === 'hq') continue;
+    if (!k?.level || !k.buyAt || k.buyAt === 'hq') continue; // a strike (#437) needs no building
     need.set(k.buyAt, 1);
   }
   const rank = (b) => (BUILDING_ORDER.includes(b) ? BUILDING_ORDER.indexOf(b) : BUILDING_ORDER.length);
@@ -108,16 +108,17 @@ export const botHeavyMax = (rank) => (rank <= 2 ? 0 : rank <= 4 ? 1 : rank <= 7 
  */
 export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RULES } = {}) {
   let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds));
+  if (pool.every((k) => kinds[k].strike)) pool = []; // never a computer with only a strike (#437): it could buy no unit
   if (!pool.length) {
     const cost = (k) => firstCostOf(k, { kinds, rules }) ?? Infinity;
-    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds)).sort((a, b) => cost(a) - cost(b));
+    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds) && !kinds[k].strike).sort((a, b) => cost(a) - cost(b));
     pool = [all.find((k) => kinds[k].gun === 'cannon' && kinds[k].level !== 'heavy') ?? all[0]];
   }
   if (seed !== null) { const rng = mulberry32(seed); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
   pool = [...pool.filter((k) => !kinds[k].ambush), ...pool.filter((k) => kinds[k].ambush)]; // the Viper (#262) only in a place nothing else takes: the trained bot cannot buy it yet (#251), only its hand rules (bot_viper.js)
   const fighter = (k) => kinds[k].gun === 'cannon';
   const core = pool.find((k) => fighter(k) && kinds[k].level !== 'heavy') ?? pool.find(fighter);
-  const out = core ? [core] : [];
+  const out = core ? [core] : pool.filter((k) => !kinds[k].strike).slice(0, 1);
   let heavies = core && kinds[core].level === 'heavy' ? 1 : 0;
   const cap = Math.max(botHeavyMax(rank), heavies);
   for (const k of pool) {
