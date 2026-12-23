@@ -23,7 +23,7 @@ NOTES = {}
 
 def rail(on, alerts=3, changes=0):
     out = [F(20, 22, 38, 38, [P(4, 4, 30, 30, os.path.join(ROOT, 'assets', 'icons', 'icon-192.png'))], name='Logo'),
-           H(66, 20, 'TEAM TANKY', 21), T(66, 43, 'Control room', 13, 'ink-2', lh=18)]
+           H(66, 20, 'WOLFRAM VALLEY', 21), T(66, 43, 'Control room', 13, 'ink-2', lh=18)]
     y = 88
     for group, items in NAV:
         out.append(T(24, y, group, 12, 'ink-3', 700, lh=16, spacing=1)); y += 24
@@ -538,13 +538,13 @@ def matrix():
     out += [T(180 + i * cw, 16, a, 13, 'ink' if a == 'Price' else 'ink-3', 700, w=cw - 16, align='right', lh=18) for i, (a, _) in enumerate(cols)]
     dps = lambda u: round(u['damage'] * (u.get('salvo') or 1) / u['reload'], 1) if u.get('reload') else 0
     for r, u in enumerate(sorted(UNITS, key=lambda u: u['cost'])):
-        y = 46 + r * 57; out += [row_line(y, CW), tile(20, y + 9, 58, 39, u['name']), T(90, y + 18, u['name'], 14, 'ink', 700, lh=20)]
+        y = 46 + r * 53; out += [row_line(y, CW), tile(20, y + 7, 58, 39, u['name']), T(90, y + 16, u['name'], 14, 'ink', 700, lh=20)]
         for i, (a, k) in enumerate(cols):
             v = dps(u) if k is None else u.get(k); ch = {('Jackal', None): 11.1, ('Jackal', 'hp'): 145, ('Jackal', 'reload'): .9, ('Bison', 'cost'): 200000}.get((u['name'], k))
             if k and not v: s = '-'
             else: s = f'{(ch or v) // 1000}K' if k == 'cost' else nice(ch or v) if v else '-'
             mx = max((dps(q) if k is None else q.get(k) or 0) for q in UNITS); x = 180 + i * cw
-            out.append(F(x, y + 7, cw - 8, 44, [T(0, 6, s, 14, 'accent' if ch else 'ink' if s != '-' else 'ink-3', 700, w=cw - 16, align='right', lh=20), v and hbar(cw - 16 - 72, 31, 72, (ch or v) / mx, 'accent' if ch else 'blue' if k else 'steel', 4)], 'accent-dim' if ch else None, 4, name=f'{u["name"]} · {a}'))
+            out.append(F(x, y + 5, cw - 8, 44, [T(0, 6, s, 14, 'accent' if ch else 'ink' if s != '-' else 'ink-3', 700, w=cw - 16, align='right', lh=20), v and hbar(cw - 16 - 72, 31, 72, (ch or v) / mx, 'accent' if ch else 'blue' if k else 'steel', 4)], 'accent-dim' if ch else None, 4, name=f'{u["name"]} · {a}'))
     return F(X, 108, CW, 800, out, 'panel', 10, 'line', 'Side by side')
 screen('A08c', 'Rules · side by side', 'rules', 'RULES', 'All units next to each other', [matrix(), tray()], 'New: all units in one table, sorted by any column, to judge balance at a glance. A tap on a number changes it in place. "A second" is damage times shots over reload, worked out by the page. Live values are the real ones of 23 December 2026, the yellow ones an example. Data: exists.', rright('Side by side'), changes=3)
 
@@ -719,3 +719,59 @@ screen('A14', 'Sounds', 'sounds', 'SOUNDS', '185 sounds, 172 of them in the game
     F(X, 812, CW, 184, [F(20, 24, 56, 56, [R(19, 18, 6, 20, 'dark', name='Pause'), R(31, 18, 6, 20, 'dark', name='Pause')], 'accent', 10, name='Pause'), T(94, 26, 'Jackal, long echo, variant 1', 17, 'ink', 700, lh=24), T(94, 52, 'shot_light_b1.m4a, effects channel', 14, 'ink-2', lh=20), wave(400, 24, 500, 56, 0, .4, 'edge'), M(916, 43, '0.8 / 2.0 s', 13, 'ink', w=110, align='center', lh=18), button(1048, 33, 'Stop all', 'plain', w=108),
         L(20, 104, CW - 20, 104), button(20, 126, 'Repeat', 'plain', 'loop'), T(146, 135, 'Volume, only for listening here', 14, 'ink-2', lh=20), R(360, 143, 160, 4, 'raised', 2, name='Volume'), R(360, 143, 120, 4, 'ink', 2, name='Volume'), O(480, 145, 8, 'ink'), T(560, 116, 'Source', 13, 'ink-3', 700, lh=18), T(560, 138, 'S20-48 A squad firing 37mm anti tank guns.wav', 14, 'accent', 600, lh=20), T(900, 138, 'by craigsmith, free to use (CC0 1.0)', 14, 'ink-2', lh=20)], 'panel', 10, 'accent', 'Playing')],
     'Variants of one sound sit on one line (today three lines). The bar below holds what belongs to the sound that plays: place, repeat, volume, file and source with its licence. Several sounds can still play at once; "Stop all" stops them. The names are shorter than in the catalogue; the full one is in the bar\'s hover. Data: exists; the waves are drawn from the files by the page.')
+
+# ---------------------------------------------------------------- P01 to P05 on a phone (#471): 390 x 844, under 900 px wide. One column; the rail is a menu
+PW, PH = 390, 844
+def pbar(title, count=0, open_=False):
+    return F(0, 0, PW, 56, [P(14, 14, 28, 28, os.path.join(ROOT, 'assets', 'icons', 'icon-192.png'), 'Logo'), H(54, 15, title, 24),
+        F(334, 6, 44, 44, [I('close' if open_ else 'menu', 11, 11, 22)], 'raised' if open_ else None, 7, name='Button · Menu', goto='P02' if open_ else 'P01'),
+        count and F(312, 18, 22, 20, [T(0, 2, str(count), 12, 'dark', 700, w=22, align='center', lh=16)], 'accent', 4, name='Count'), L(0, 55.5, PW, 55.5)], 'rail', name='Top bar')
+def pscreen(code, title, kids, note):
+    SHOWN[code], NOTES[code] = F(0, 0, PW, PH, kids, 'ground', name=f'{code} · {title}', clip=True), f'{code} · {note}'
+def pmenu():
+    out, y = [], 72
+    for group, items in NAV:
+        out.append(T(24, y, group, 12, 'ink-3', 700, lh=16, spacing=1)); y += 22
+        for k, (icon, label, _) in enumerate(items):
+            cur = icon == 'overview'; x = 12 + (k % 2) * 185
+            out.append(F(x, y + k // 2 * 52, 181, 48, [cur and R(0, 12, 3, 24, 'accent', name='Current'), I(icon, 14, 14, 20, 'accent' if cur else 'ink-2'), T(46, 13, label, 16, 'ink' if cur else 'ink-2', 700 if cur else 500, lh=22)], 'raised' if cur else 'panel', 7, name='Nav · ' + label))
+        y += math.ceil(len(items) / 2) * 52 + 18
+    return out + [L(20, 740, 370, 740), O(29, 767, 4, 'good'), T(42, 758, 'Server is up', 13, 'ink-2', lh=18), M(42, 778, 'live 26ff2ea', 12, 'ink-3', lh=16), button(270, 754, 'Sign out', h=44, w=100)]
+def pkpi(x, y, label, value, delta, tone, sub, w=175):
+    vw = width(value, 34, 800, 'Big Shoulders Display')
+    return F(x, y, w, 100, [T(14, 11, label, 13, 'ink-2', 600, lh=18), H(14, 32, value, 34), T(round(24 + vw), 47, delta, 13, tone, 700, lh=18), T(14, 74, sub, 13, 'ink-3', lh=18)], 'panel', 10, 'line', 'Number · ' + label)
+pscreen('P01', 'Phone · menu', [pbar('MENU', 0, True), *pmenu()], 'The rail as a menu over the page: two columns, 48 px high. The button top right opens and closes it; choosing a page closes it.')
+pscreen('P02', 'Phone · Overview', [pbar('OVERVIEW', 2), select(14, 68, 'Period', 'Last 30 days', 196), select(218, 68, 'Who', 'Two people', 158),
+    pkpi(14, 118, 'Active players', '298', '+38%', 'good', '214 are new'), pkpi(201, 118, 'Back within 7 days', '41%', '+6 pt', 'good', 'of new players'),
+    pkpi(14, 230, 'Battles', '1 284', '+52%', 'good', '43 per day'), pkpi(201, 230, 'Usual length', '8:42', '-0:31', 'ink-2', 'half last longer'),
+    F(14, 342, 362, 286, [T(16, 13, 'Active players per day', 16, 'ink', 700, lh=22), *legend(16, 40, [('Came back', 'blue'), ('New', 'teal')]),
+        Plot(50, 82, 296, 168, 0, 60, (0, 20, 40, 60)).bars(list(zip(back, new)), ('blue', 'teal')).below(['1 Dec', '8 Dec', '15 Dec', '22 Dec'], [a - .02 for a in DAT[1:]]).out], 'panel', 10, 'line', 'Card · Active players per day'),
+    F(14, 640, 362, 190, [T(16, 13, 'Needs your attention', 16, 'ink', 700, lh=22),
+        [F(16, 46 + i * 68, 330, 60, [R(0, 0, 4, 60, c, name='Tone'), T(16, 9, a, 14, 'ink', 700, lh=20), T(16, 31, b, 13, 'ink-2', lh=18), I('right', 300, 21, 18, 'ink-2')], 'raised', 6, name='Alert · ' + a) for i, (a, b, c) in enumerate([('Slower on the OnePlus 7', '57 to 49 fps since the Rank road', 'alert'), ('The Condor wins too often', '66% of the sides with it won', 'warn')])]], 'panel', 10, 'line', 'Card · Needs your attention')],
+    'Under 900 px everything is one column, the big numbers stay two next to each other. Charts are drawn for this width: the text stays 12 px, there are fewer names under them. Data: exists.')
+def prow(y, name, rank, pts, last, battles, won, phone, look=None):
+    h = 128 if look else 100
+    return F(14, y, 362, h, [P(14, 14, 44, 44, face(rank), 'Portrait', r=5), T(70, 13, name, 16, 'ink', 700, lh=22), T(70, 36, f'{rank}, {pts} points', 13, 'ink-2', lh=18), I('right', 330, 26, 18, 'ink-3'),
+        [[T(14 + i * 86, 63, a, 12, 'ink-3', lh=16), T(14 + i * 86, 78, b, 13, 'ink', 600, lh=18)] for i, (a, b) in enumerate([('Last played', last), ('Battles', battles), ('Won', won), ('Phone', phone)])], look and chip(14, 100, look, 'warn')], 'panel', 10, 'line', 'Player · ' + name)
+pscreen('P03', 'Phone · All players', [pbar('PLAYERS', 2), F(0, 56, PW, 54, [T(14 + dx, 17, a, 14, 'accent' if a == 'All players' else 'ink-2', 700, lh=20) for a, dx in (('Friends', 0), ('Looks', 74), ('All players', 136))] + [R(150, 48, width('All players', 14, 700), 3, 'accent', name='Current'), L(0, 53, PW, 53)], 'ground', name='Parts, slide sideways'),
+    field(14, 122, 362, 'Search a call sign', mono=False, h=44, hint=True, icon='search'), select(14, 176, 'Rank', 'All', 94), select(114, 176, 'Phone', 'All', 104), select(224, 176, 'Show', 'Everyone', 152),
+    prow(226, 'Saffier', 'Commander', '2 790', 'today 18:54', '199', '55%', 'iPhone'), prow(334, 'Wolfram', 'Captain', '6 120', 'today 18:53', '403', '61%', 'Android'),
+    prow(442, 'Ironmole', 'Lieutenant', '3 910', 'today 18:05', '225', '72%', 'Android', 'Wins unusually fast'), prow(578, 'Mistral', 'Commander', '2 210', 'today 17:58', '170', '50%', 'Android'), prow(686, 'Duinrat', 'Sergeant', '640', 'yesterday', '52', '47%', 'iPhone')],
+    'A table becomes one card a row: who it is on top, the other columns with their name under it. The parts of a page slide sideways. Data: exists.')
+def pval(y, name, why, key, val, new=None):
+    vals = sorted(u.get(key, 0) for u in UNITS if u.get(key)); lo, hi = vals[0], vals[-1]; at = lambda v: 16 + 190 * (v - lo) / ((hi - lo) or 1)
+    return F(0, y, 362, 104, [T(16, 10, name, 15, 'ink', 600, lh=20), T(16, 31, why, 13, 'ink-2', w=220, lh=18), field(258, 14, 88, str(new or val), 'accent' if new else None, h=44),
+        R(16, 78, 190, 4, 'raised', 2, name='Track'), [R(at(v) - 1, 74, 2, 12, 'ink-3', name='Other unit') for v in vals], O(at(val), 80, 6, 'ink', name='Live'), new and O(at(new), 80, 7, 'accent', name='Changed'),
+        new and T(258, 66, f'was {val}', 13, 'ink-2', lh=18), new and T(312, 66, 'Undo', 13, 'accent', 700, lh=18), L(16, 103.5, 346, 103.5)], name='Value · ' + name)
+J = BY['Jackal']
+pscreen('P04', 'Phone · Rules', [pbar('RULES', 1), chip(14, 70, 'Live: version 11', 'good', True), select(14, 104, 'Unit', 'Jackal, 1 changed', 362),
+    F(14, 154, 362, 116, [tile(14, 14, 132, 88, 'Jackal'), H(162, 16, 'JACKAL', 28), T(162, 52, f"Health {J['hp']}, range {J['range']} m", 13, 'ink-2', lh=18), T(162, 72, f"Price {J['cost'] // 1000}K", 13, 'ink-2', lh=18)], 'panel', 10, 'line', 'Unit'),
+    F(14, 282, 362, 460, [I('down', 14, 14, 18, 'ink-2'), T(42, 12, 'Shoot', 16, 'ink', 700, lh=22), chip(268, 12, '1 changed', 'accent'), L(16, 45, 346, 45),
+        pval(46, 'Damage', 'Hit points a hit takes away', 'damage', J['damage'], J['damage'] + 4), pval(150, 'Reload', 'Seconds between two shots', 'reload', J['reload']), pval(254, 'Range', 'How far it shoots', 'range', J['range']), pval(358, 'Aim', 'Share of the shots that hit', 'accuracy', J['accuracy'])], 'panel', 10, 'line', 'Values · Shoot'),
+    F(0, 746, PW, 98, [L(0, 0, PW, 0, 'accent'), T(14, 10, '1 value changed, only in this browser', 14, 'ink', 700, lh=20), button(14, 40, 'Undo', 'plain', h=44, w=82), button(104, 40, 'Test', 'plain', h=44, w=74), button(186, 40, 'Review and publish', 'go', h=44, w=190, goto='P05')], 'raised', name='Changes')],
+    'The list of units and groups is one select. A value stands under its name, the field on the right is 44 px high. The bar with changes stays at the bottom of the screen. Data: exists.')
+pscreen('P05', 'Phone · publish', [H(20, 24, 'PUBLISH 1 CHANGE', 30), T(20, 64, 'It becomes version 12, for every new battle. Running battles do not change.', 14, 'ink-2', w=350, lh=20),
+    F(20, 120, 350, 76, [tile(12, 14, 72, 48, 'Jackal'), T(98, 16, 'Jackal', 15, 'ink', 700, lh=20), T(98, 38, 'Damage', 13, 'ink-2', lh=18), T(200, 28, str(J['damage']), 14, 'ink-2', lh=20), I('right', 232, 30, 16, 'ink-2'), T(258, 28, str(J['damage'] + 4), 15, 'accent', 700, lh=20)], 'raised', 8, name='Change · Jackal'),
+    T(20, 218, 'Why?', 14, 'ink', 700, lh=20), T(64, 218, 'You read this back in the history', 14, 'ink-2', lh=20), F(20, 246, 350, 96, [T(14, 11, 'Loses too often against the Bison', 16, 'ink', lh=22)], 'field', 6, 'accent', 'Field · Why', sw=2),
+    button(20, 676, 'Publish now', 'go', h=48, w=350, goto='P04'), button(20, 732, 'Test first', 'plain', 'battles', h=48, w=171), button(199, 732, 'Back', 'plain', h=48, w=171, goto='P04')],
+    'A dialog fills the screen; the buttons are at the bottom, under the thumb. Text fields are 16 px, so the iPhone does not zoom in. Data: exists.')

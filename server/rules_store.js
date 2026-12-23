@@ -15,6 +15,8 @@ import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { checkDiff, isObj, migrateDiff } from '../src/sim/rules_diff.js';
 
 export const MAX_VERSIONS = 500;
+/** The 409 answer to a publish that was made on another version than the one that is live now (#462): it would undo what came in between. */
+export const NEWER = 'another version was published meanwhile: look at the changes again';
 /** The 409 answer to a publish without the current money scale (an admin page loaded before a money-scale change). */
 export const STALE_ADMIN = 'this admin page is out of date (the money scale changed): reload the admin page, check the numbers, then publish again';
 export const MAX_NOTE = 200;
@@ -35,7 +37,7 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
     const out = check(diff, defaults);
     return out.problems.length ? { error: out.problems[0] } : { diff: out.diff };
   };
-  let versions = [], loaded = !db, lastId = 0, timer = null, closed = false;
+  let versions = [], loaded = !db, lastId = 0, timer = null, closed = false, line = Promise.resolve();
 
   /** A stored row as a version, or null. */
   function toVersion(row) {
@@ -65,6 +67,29 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
     }
   }
 
+  async function add(diff, note, base) {
+    const checked = validate(diff);
+    if (checked.error) return { error: checked.error };
+    if (base !== null && base !== (versions.at(-1)?.id ?? 0)) return { error: NEWER };
+    const v = { id: ++lastId, time: new Date().toISOString(), note: typeof note === 'string' ? note.trim().slice(0, MAX_NOTE) : '', diff: checked.diff, moneyScale: MONEY_SCALE };
+    if (db) {
+      try {
+        if (!loaded) throw new Error('the history is not loaded yet');
+        v.id = await db.transaction(async () => {
+          const [{ id }] = await db.query('SELECT coalesce(max(id), 0) + 1 AS id FROM published WHERE kind = $1', [kind]);
+          await db.query('INSERT INTO published (kind, id, at, note, money_scale, diff) VALUES ($1, $2, $3, $4, $5, $6)', [kind, id, v.time, v.note, MONEY_SCALE, JSON.stringify(v.diff)]);
+          await db.query('DELETE FROM published WHERE kind = $1 AND id <= $2', [kind, id - MAX_VERSIONS]);
+          return id;
+        });
+      } catch (err) {
+        log(`${kind} history not saved: ${err.message}`);
+        return { error: 'the server could not save the version' };
+      }
+    }
+    versions = [...versions, v].sort((x, y) => x.id - y.id).slice(-MAX_VERSIONS); // two publishes at once may come back in any order
+    return { version: v };
+  }
+
   return {
     load,
     /** Whether current() is what was published, not only the defaults because the database was not there yet. */
@@ -72,27 +97,11 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
     versions: () => versions,
     /** The latest version, or null (the defaults). */
     current: () => versions.at(-1) ?? null,
-    /** Validates and stores a new version. Resolves {version} or {error}. */
-    async publish(diff, note = '') {
-      const checked = validate(diff);
-      if (checked.error) return { error: checked.error };
-      const v = { id: ++lastId, time: new Date().toISOString(), note: typeof note === 'string' ? note.trim().slice(0, MAX_NOTE) : '', diff: checked.diff, moneyScale: MONEY_SCALE };
-      if (db) {
-        try {
-          if (!loaded) throw new Error('the history is not loaded yet');
-          v.id = await db.transaction(async () => {
-            const [{ id }] = await db.query('SELECT coalesce(max(id), 0) + 1 AS id FROM published WHERE kind = $1', [kind]);
-            await db.query('INSERT INTO published (kind, id, at, note, money_scale, diff) VALUES ($1, $2, $3, $4, $5, $6)', [kind, id, v.time, v.note, MONEY_SCALE, JSON.stringify(v.diff)]);
-            await db.query('DELETE FROM published WHERE kind = $1 AND id <= $2', [kind, id - MAX_VERSIONS]);
-            return id;
-          });
-        } catch (err) {
-          log(`${kind} history not saved: ${err.message}`);
-          return { error: 'the server could not save the version' };
-        }
-      }
-      versions = [...versions, v].sort((x, y) => x.id - y.id).slice(-MAX_VERSIONS); // two publishes at once may come back in any order
-      return { version: v };
+    /** Validates and stores a new version. Resolves {version} or {error}. `base`: the id it was made on (0 the defaults), refused when another one is live; null: not asked. */
+    publish(diff, note = '', base = null) {
+      const one = line.then(() => add(diff, note, base)); // one at a time, so `base` is compared with what came just before
+      line = one.catch(() => {});
+      return one;
     },
     close() { closed = true; clearTimeout(timer); },
   };
@@ -105,7 +114,7 @@ export const tokenOk = (header, token) => !!token && typeof header === 'string' 
 
 /**
  * The HTTP side of /admin/api/rules: handles `req` and returns true when the path is ours.
- * GET: {enabled, current, history} (no token). POST {diff, note, moneyScale} with `Authorization: Bearer <token>`; a missing or
+ * GET: {enabled, current, history} (no token). POST {diff, note, moneyScale, base} with `Authorization: Bearer <token>`; a missing or
  * other moneyScale than MONEY_SCALE is refused with 409 (STALE_ADMIN), so an old admin tab never publishes old-scale prices.
  * `at` another path (the journey's progress: /admin/api/progress), `scaled` false: no money scale asked. `onPublish(version, req)`.
  */
@@ -144,8 +153,8 @@ export function handleRulesRequest(req, res, { store, token, onPublish = () => {
     if (!body || typeof body !== 'object') return reply(400, { error: 'expected {diff, note, moneyScale}' });
     // Issue #32: an admin tab opened before the money went x1000 sends no scale (or another one): its prices are 1000 times too low.
     if (scaled && body.moneyScale !== MONEY_SCALE) return reply(409, { error: STALE_ADMIN });
-    const out = await store.publish(body.diff, body.note);
-    if (out.error) return reply(out.error.startsWith('the server') ? 500 : 400, { error: out.error });
+    const out = await store.publish(body.diff, body.note, Number.isInteger(body.base) ? body.base : null);
+    if (out.error) return reply(out.error === NEWER ? 409 : out.error.startsWith('the server') ? 500 : 400, { error: out.error });
     onPublish(out.version, req);
     reply(200, { ok: true, version: out.version });
   });
