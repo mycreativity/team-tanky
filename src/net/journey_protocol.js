@@ -181,7 +181,7 @@ export function checkName(text) {
   return { name };
 }
 
-/** A name from before the journey (localStorage 'tanky.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
+/** A name from before the journey (localStorage 'wolfram.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
 export const nameFromProfile = (name) => String(name ?? '').trim().replace(/[\s-]+/g, '_');
 
 /** Whether `kind` can stand in a loadout: every kind of the game but the Mule, which always comes along. */

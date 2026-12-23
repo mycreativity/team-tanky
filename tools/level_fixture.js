@@ -171,7 +171,7 @@ export function levelFiles(level) {
   for (let i = 0; i < s.nx * s.nz; i++) rgb[i * 3] = s.data[i];
 
   const meta = {
-    format: 'team-tanky-level', version: 1, name: level.name,
+    format: 'wolfram-valley-level', version: 1, name: level.name,
     origin: [level.minX, level.minZ], size: [level.width, level.depth], sun: level.sun,
     height: { file: 'height.u16', cell: h.cell, nx: h.nx, nz: h.nz, min, step: STEP },
     ground: { files: ['ground_a.png', 'ground_b.png'], cell: g.cell, nx: g.nx, nz: g.nz, channels: [...GROUND] },

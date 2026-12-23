@@ -28,18 +28,18 @@ export const PICTURE_SIZE = [640, 360]; // CSS px at scale 1: twice the old star
 
 // Runs in the page after ready: hide everything but the island, draw once more, wait two frames.
 const HIDE = `(async () => {
-  tanky.setPanel(false);
+  wolfram.setPanel(false);
   const style = document.createElement('style'); // also what appears later (the opening banner)
   style.textContent = 'body *:not(#view) { visibility: hidden !important; }';
   document.head.append(style);
-  if (tanky.sandbox?.tanks?.group) tanky.sandbox.tanks.group.visible = false;
-  if (tanky.sandbox?.combat?.group) tanky.sandbox.combat.group.visible = false;
+  if (wolfram.sandbox?.tanks?.group) wolfram.sandbox.tanks.group.visible = false;
+  if (wolfram.sandbox?.combat?.group) wolfram.sandbox.combat.group.visible = false;
   const at = new URLSearchParams(location.search).get('view').split(',').map(Number);
-  tanky.rig.liftWidthCap(true); // wider than a player may zoom
-  tanky.rig.viewWidth = at[2]; tanky.rig.focus.x = at[0]; tanky.rig.focus.z = at[1];
-  tanky.rig.update();
+  wolfram.rig.liftWidthCap(true); // wider than a player may zoom
+  wolfram.rig.viewWidth = at[2]; wolfram.rig.focus.x = at[0]; wolfram.rig.focus.z = at[1];
+  wolfram.rig.update();
   (await import('/src/render/stage.js')).hazeUniforms.uFogAmt.value = 0; // no fog of war on a card
-  tanky.render();
+  wolfram.render();
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   return 'hidden';
 })()`;

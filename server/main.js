@@ -1,4 +1,4 @@
-// The Team Tanky server: one Node process that serves the game's files (server/static.js)
+// The Wolfram Valley server: one Node process that serves the game's files (server/static.js)
 // and runs the online match (server/lobby.js) for two players over a WebSocket at /ws, on
 // one HTTP port: PORT, default 80 (the container port Coolify maps to host port 3005).
 //
@@ -363,7 +363,7 @@ export async function startServer({
   });
   server.on('error', (err) => log(`http server error: ${err.message}`));
   const actual = server.address().port;
-  log(`team-tanky listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
+  log(`wolfram-valley listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
 
   return {
     port: actual,

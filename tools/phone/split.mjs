@@ -12,7 +12,7 @@ for (let i = 0; i < 240; i++) { await sleep(500); try { if (await ev('document.d
 await ev(`navigator.wakeLock.request('screen').then(() => 'lock', (e) => String(e))`).then((r) => console.error('wakelock', r));
 await sleep(3000);
 console.log(JSON.stringify(await ev(`(async () => {
-  const t = window.tanky; t.setPanel(false);
+  const t = window.wolfram; t.setPanel(false);
   const gl = t.renderer.getContext(), px = new Uint8Array(4);
   const draw = () => { t.effects ? t.effects.render() : t.renderer.render(t.scene, t.camera); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px); };
   const time = () => { for (let i = 0; i < 3; i++) draw(); const r = []; for (let k = 0; k < 3; k++) { const s = performance.now(); for (let i = 0; i < 6; i++) draw(); r.push((performance.now()-s)/6); } r.sort((a,b)=>a-b); return +r[1].toFixed(1); };

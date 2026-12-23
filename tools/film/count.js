@@ -6,7 +6,7 @@ const NX = 32, NY = 15, PITCH = Math.sin(50 * Math.PI / 180); // a wave lies on 
 
 export async function count() {
   const { KINDS } = await import('/src/render/combat_fx.js'), by = {};
-  const { renderer, scene, camera, effects, sandbox } = globalThis.tanky;
+  const { renderer, scene, camera, effects, sandbox } = globalThis.wolfram;
   const V = camera.matrixWorldInverse.elements, P = camera.projectionMatrix.elements, W = renderer.domElement.width, H = renderer.domElement.height;
   const grid = new Float64Array(NX * NY), cw = W / NX, ch = H / NY;
   let total = 0, film = 0, n = 0;

@@ -13,10 +13,10 @@ export const WORDS = {
 export const takenWords = (name) => `${name} is taken. How about one of these?`;
 const WAITING = new Set(['offline', 'timeout', 'maintenance']); // they are tried again when the connection is back
 
-/** A name from today's game ('tanky.profile'), in the form of the journey; null when there is none that fits. */
+/** A name from today's game ('wolfram.profile'), in the form of the journey; null when there is none that fits. */
 export function nameFromStorage(storage) {
   try {
-    const name = nameFromProfile(JSON.parse(storage?.getItem('tanky.profile') ?? 'null')?.name);
+    const name = nameFromProfile(JSON.parse(storage?.getItem('wolfram.profile') ?? 'null')?.name);
     return checkName(name).name ?? null;
   } catch { return null; }
 }

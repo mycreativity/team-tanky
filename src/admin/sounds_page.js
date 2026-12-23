@@ -3,7 +3,7 @@
 // this browser, not in the game), its id and its source.
 import { button, chip, esc, icon, nothing, whole } from './kit.js';
 
-const SOUNDS_KEY = 'tanky.admin.sounds'; // { vol: {id: 0..1}, loop: {id: true} }
+const SOUNDS_KEY = 'wolfram.admin.sounds'; // { vol: {id: 0..1}, loop: {id: true} }
 export const fmtTime = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '-:--');
 
 /** The catalogue entries that match `query` (every word, in name, id, file, use or source) and `mode` ('all', 'used', 'unused'). */

@@ -35,7 +35,7 @@ export function waitsForChip(rows) {
 
 /** The window's program, compiled once for each state of its source. */
 function build() {
-  const source = path.join(HERE, 'window.swift'), dir = path.join(os.tmpdir(), 'tanky-webkit');
+  const source = path.join(HERE, 'window.swift'), dir = path.join(os.tmpdir(), 'wolfram-webkit');
   const bin = path.join(dir, `window-${crypto.createHash('sha256').update(read('window.swift')).digest('hex').slice(0, 12)}`);
   if (fs.existsSync(bin)) return bin;
   fs.mkdirSync(dir, { recursive: true });
@@ -47,7 +47,7 @@ function build() {
 
 /** The page at `url` in a window of `width` x `height`, at the ratio of this screen; the same object as Chrome's page. */
 export async function openWebKit(name, url, { out, width, height, cold = 0 }) {
-  const bin = build(), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-webkit-page-')), script = path.join(tmp, 'page.js');
+  const bin = build(), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-webkit-page-')), script = path.join(tmp, 'page.js');
   fs.writeFileSync(script, pageScript({ cold }));
   const win = spawn(bin, [url, String(width), String(height), script], { stdio: ['pipe', 'pipe', 'inherit'] });
   const kill = () => win.kill();
@@ -96,7 +96,7 @@ export async function openWebKit(name, url, { out, width, height, cold = 0 }) {
       (e.closest('button, a, [role=button]') ?? e).dispatchEvent(new MouseEvent('click', { ...o, detail: 1 })); })()`),
     type: (text) => ev(`(() => { const i = document.activeElement, v = ${JSON.stringify(text)}; i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true, data: v, inputType: 'insertText' })); })()`),
     // the canvas alone: the panels of the page are not in the picture
-    grab: () => ev(`new Promise((ok) => { globalThis.__want = ok; globalThis.tanky?.render?.(); setTimeout(() => ok(null), 4000); })`)
+    grab: () => ev(`new Promise((ok) => { globalThis.__want = ok; globalThis.wolfram?.render?.(); setTimeout(() => ok(null), 4000); })`)
       .then((url) => url?.split(',')[1] ?? null, (e) => { console.log(`${name}: no picture: ${e.message.slice(0, 120)}`); return null; }),
     throttle: () => console.log(`--slow does not slow page ${name}: WebKit cannot be throttled`),
   });

@@ -10,7 +10,7 @@
 //
 // level.json
 //   {
-//     "format": "team-tanky-level", "version": 1, "name": "...",
+//     "format": "wolfram-valley-level", "version": 1, "name": "...",
 //     "origin": [minX, minZ], "size": [width, depth],        metres, width and depth > 0
 //     "sun": [x, y, z],                                      direction towards the sun
 //     "height": {"file": "height.u16", "cell": 0.5, "nx", "nz", "min", "step": 0.01},
@@ -70,7 +70,8 @@
 //
 // Every problem gives Error('Invalid level: <what and where>'), never half a world.
 
-export const LEVEL_FORMAT = 'team-tanky-level';
+export const LEVEL_FORMAT = 'wolfram-valley-level';
+const OLD_FORMAT = 'team-tanky-level'; // levels exported before the game's new name (#477); their files are never rewritten
 export const LEVEL_VERSION = 1;
 export const GROUND = ['grass', 'grass_dry', 'earth', 'path', 'mud', 'sand', 'sand_wet', 'rock'];
 export const GROUND_SPEED = { path: 9, earth: 8, grass: 7, grass_dry: 7, sand: 5, sand_wet: 5, mud: 2.5, rock: 0 };
@@ -168,7 +169,7 @@ export function parseLevelJson(text) {
     invalid(`level.json is not JSON (${e.message})`);
   }
   if (!isObject(meta)) invalid('level.json is not an object');
-  if (meta.format !== LEVEL_FORMAT) invalid(`format must be "${LEVEL_FORMAT}", not ${JSON.stringify(meta.format)}`);
+  if (meta.format !== LEVEL_FORMAT && meta.format !== OLD_FORMAT) invalid(`format must be "${LEVEL_FORMAT}", not ${JSON.stringify(meta.format)}`);
   if (meta.version !== LEVEL_VERSION) invalid(`version must be ${LEVEL_VERSION}, not ${JSON.stringify(meta.version)}`);
   if (typeof meta.name !== 'string') invalid('name must be a string');
   vector(meta.origin, 2, 'origin');

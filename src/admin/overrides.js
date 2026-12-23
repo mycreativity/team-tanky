@@ -7,7 +7,7 @@
 // Stored as {moneyScale, diff} (issue #32): a bare diff in storage was saved before the money went x1000, and loadDiff scales its
 // money amounts by 1000 (rules_diff.js migrateDiff), so an old local override never makes everything 1000 times cheaper.
 
-export const OVERRIDES_KEY = 'tanky.rules.diff';
+export const OVERRIDES_KEY = 'wolfram.rules.diff';
 
 /** A copy of `rules` to compare against later (take it before any override is applied). */
 export const snapshot = (rules) => structuredClone(rules);
