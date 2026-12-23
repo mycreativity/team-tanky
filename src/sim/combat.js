@@ -181,7 +181,7 @@ import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
 import { airborne, isAir, mayAim } from './air.js'; // air.js imports from here too: safe, both are only used inside functions
 import { bombOf, bombsBusy, railBusy, stepBombers } from './bomber.js'; // the Condor (issue #375): the same
-import { owlFor, radarBusy, rangeOf } from './radar.js'; // the Owl (issue #390): the same
+import { markOf, owlFor, radarBusy, rangeOf } from './radar.js'; // the Owl (issue #390): the same
 import { dronesBusy, rackBusy, stepDrones } from './uav.js'; // uav.js imports from here too: safe, both are only used inside functions
 
 /** Whether `id` is of something that stands still and is hit by every shell: a building. */
@@ -189,6 +189,7 @@ const isFixed = (id) => isBuildingId(id);
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
+const BLIND_RADIUS = 3; // metres: the body radius a scorch mark is drawn for when its size would tell the kind (landAtPlace)
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
 const MISS_CLEAR = 1; // metres beyond the target's body radius a miss lands at least
 const MISS_SPREAD = 5; // metres; a miss lands up to this much farther out
@@ -236,6 +237,7 @@ export function orderAttack(match, side, ids, targetId) {
   attackAngles(target, tanks);
   for (const t of tanks) {
     t.target = target.id; t.pick = null; t.home = null;
+    if (t.mark) t.mark = null; // a Viper's waiting shot at a contact (radar.js)
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
@@ -550,6 +552,12 @@ export function stepCombat(match) {
     if (!hasGun(t.kind)) { turnTurret(t, t.heading, rule.turretRate); continue; } // no gun: the turret follows the hull
     t.reload = Math.max(0, t.reload - SIM_DT);
     if (isAir(t.kind) && (!airborne(t) || t.homing || t.dry)) { turnTurret(t, t.heading, rule.turretRate); continue; } // issue #265: it fires only in the air, never on its way home
+    const mark = t.mark ? markOf(match, t) : null; // a Viper ordered to fire at a contact (issue #390, radar.js): at that place and nothing else
+    if (mark) {
+      const left = turnTurret(t, Math.atan2(mark.z - t.z, mark.x - t.x), rule.turretRate);
+      if (t.reload <= EPS && left <= AIM_TOLERANCE && ambushReady(match, t)) { arm(t, fireAtPlace(match, t, mark)); t.mark = null; }
+      continue;
+    }
     let aim = null, ordered = null, best = Infinity, part = null; // part: of a building in `aim` the part it fires at (issue #385), else null
     const beam = isBeam(t.kind);
     beamNear.length = 0;
@@ -645,11 +653,11 @@ export function stepCombat(match) {
 
   // The destroyed explode (see the header): no wreck, a scorch mark. Each event carries the unit's own stealth at its death, not enumerable (never sent, as a
   // hit's shooter): vision.js maskEvent tells the enemy of a set-up Viper's death only where it would have seen the Viper (issue #262).
-  const destroyedEvent = (t, by, bySide) => Object.defineProperties({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by }, { stealth: { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }, bySide: { value: bySide } }); // revealed by a shot: seen anywhere (null)
+  const destroyedEvent = (t, by, bySide) => Object.defineProperties({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, ...(by !== undefined && { by }) }, { stealth: { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }, bySide: { value: bySide } }); // revealed by a shot: seen anywhere (null)
   if (dead.length) {
-    for (const { tank: t, by, bySide } of dead) {
+    for (const { tank: t, by, bySide, blind } of dead) {
       events.push(destroyedEvent(t, by, bySide)); // bySide: only a Condor's blast sets it (bomber.js), not enumerable either
-      explode(match, t);
+      explode(match, t, blind);
       bombOf(match, t); // a loaded Condor blows up in one of the next steps (bomber.js)
       if (!isAir(t.kind)) cutWire(match, t); // a Viper's missile in the air misses (atgm.js)
       creditKill(match, by, t); // the last hit's shooter (rank.js, issue #169)
@@ -670,10 +678,11 @@ export function stepCombat(match) {
 /**
  * Destroyed unit `t` explodes (issue #294): its scorch mark {x, z, r} goes on match.scorch and the event {type: 'exploded', id, side, kind, x,
  * z, heading} with it, told as 'destroyed' is (vision.js maskEvent). Nothing blocks: the grid is not touched. The mark is the unit's
- * position and RULES.soot.factor x its kind's body radius, so a page that hears the event and one that joins later (the snapshot's scorch) draw the same mark.
+ * position and RULES.soot.factor x its kind's body radius (`blind`: the side that killed it at a contact without seeing it, landAtPlace), so a page that hears the event and one that joins later (the snapshot's scorch) draw the same mark.
  */
-export function explode(match, t) {
+export function explode(match, t, blind = undefined) {
   const mark = { x: t.x, z: t.z, r: RULES.soot.factor * bodyRadius(t) };
+  if (blind !== undefined) Object.defineProperty(mark, 'blind', { value: { side: blind, until: match.time + RULES.radar.turn, r: RULES.soot.factor * BLIND_RADIUS } }); // killed at a contact by `blind`, which does not see it: fog_memory.js
   const stealth = t.revealUntil > match.time ? null : stealthOfUnit(t);
   // Who died and how well hidden: not enumerable (never sent, a mark is [x, z, r]); the fog memory tells each side only the marks of deaths it saw (vision.js unitDeathSeen, issue #296).
   Object.defineProperties(mark, { side: { value: t.side }, kind: { value: t.kind }, stealth: { value: stealth } });
@@ -687,6 +696,7 @@ export function explode(match, t) {
 export { land as landShell }; // a Kestrel's drone ends its dive as a shell that lands (issue #263, uav.js)
 function land(match, s, dead) {
   if (s.wire) { const v = liveTank(match, s.shooter); if (v && v.wire === s.id) v.wire = null; } // a Viper's missile is down: its wire is free (atgm.js)
+  if (s.contact && !s.cut) { landAtPlace(match, s, dead); return; } // a Viper's missile at a contact (radar.js); one whose wire was cut is a plain miss
   landOne(match, s, dead);
   if (!(s.splash > 0)) return;
   const done = blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead, s.buildingShare ?? 1, s.weapon, s.friendly);
@@ -741,6 +751,33 @@ function nearestOnFootprint(b, x, z) {
   const c = Math.cos(b.heading), s = Math.sin(b.heading), dx = x - b.x, dz = z - b.z;
   const u = Math.max(-b.length / 2, Math.min(b.length / 2, dx * c + dz * s)), v = Math.max(-b.width / 2, Math.min(b.width / 2, -dx * s + dz * c));
   return { x: b.x + u * c - v * s, z: b.z + u * s + v * c };
+}
+
+/**
+ * A Viper's missile at a contact lands (issue #390, radar.js): it hits the enemy ground unit whose body covers the place now, the nearest one, for the damage of any Viper
+ * missile; nothing is drawn for it. The shooter's side must not learn more from it than from a miss: the ground is marked alike, hit or not, and while it does not see the unit its 'hit'
+ * reads as that miss (`unseen`, vision.js maskEvent). The kill has no `by`, so it gives no rank; its scorch mark is `blind` for that side (explode).
+ */
+function landAtPlace(match, s, dead) {
+  const { level, events } = match, { x, y, z } = s.to;
+  const water = sampleHeight(level, x, z) < WATER_LEVEL, miss = { type: 'miss', shell: s.id, x, y, z, water };
+  let t = null, td = Infinity;
+  for (const o of match.tanks) {
+    if (o.side === s.side || o.hp <= 0 || airborne(o) || (o.exit && !o.exit.arrived)) continue;
+    const d = Math.hypot(o.x - x, o.z - z);
+    if (d <= bodyRadius(o) && d < td) { t = o; td = d; }
+  }
+  if (t) {
+    const seen = seesTank(match, s.side, t), damage = s.damage * damageFactor(s.weapon, armourOf(t.kind)), dl = Math.hypot(x - s.from.x, z - s.from.z) || 1;
+    countDamage(match, s.side, t, damage);
+    t.hp -= damage;
+    events.push(Object.defineProperties({ type: 'hit', id: t.id, shell: s.id, x, y: y + HIT_HEIGHT, z, dx: (x - s.from.x) / dl, dz: (z - s.from.z) / dl, damage, hp: Math.max(0, t.hp) },
+      { shooter: { value: s.shooter }, unseen: { value: seen ? null : { side: s.side, as: miss } } }));
+    if (t.hp <= 0) dead.push({ tank: t, by: undefined, blind: seen ? undefined : s.side });
+  } else events.push(miss);
+  if (water) return;
+  match.craters.push({ x, z, r: s.crater });
+  events.push({ type: 'crater', x, z, r: s.crater });
 }
 
 function landOne(match, s, dead) {
@@ -829,6 +866,22 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
     if (left > 0) { shooter.burst = { left, target: target.id }; shooter.reload = salvoGapOf(shooter.kind); return shell; } // no jitter draw between the shots
     shooter.burst = null;
   }
+  setReload(match, shooter, rule);
+  return shell;
+}
+
+/**
+ * The Viper `shooter` fires its missile at the ground at `place` {x, z} (a contact, radar.js): no target, no hit chance, a high arc of contactArc x the distance. What it does is
+ * decided where it lands (landAtPlace), so nothing about this shot depends on what stands there. Returns the shell.
+ */
+function fireAtPlace(match, shooter, { x, z }) {
+  const { level } = match, rule = RULES[shooter.kind], g = sampleHeight(level, x, z);
+  const from = { ...muzzleSpot(shooter, shooter.turret, rule), y: sampleHeight(level, shooter.x, shooter.z) + rule.muzzleHeight }, to = { x, y: g < WATER_LEVEL ? 0 : g, z };
+  const arc = rule.contactArc * Math.hypot(x - from.x, z - from.z), flight = arcLength(from, to, arc) / rule.shellSpeed;
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit: false, shooter: shooter.id, target: null, damage: rule.damage, crater: rule.crater > 0 ? rule.crater : CRATER_RADIUS, arc, splash: 0, weapon: weaponOf(shooter.kind), side: shooter.side, missile: true, contact: true };
+  match.shells.push(shell);
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc });
+  if (revealTimeOf(shooter.kind) > 0) shooter.revealUntil = match.time + SIM_DT + revealTimeOf(shooter.kind);
   setReload(match, shooter, rule);
   return shell;
 }

@@ -8,12 +8,15 @@
 // that holds an enemy ground unit passes it, the side gets a contact (stepRadar): the place in whole metres and nothing else, no kind, no id, no health. None of a unit
 // the side sees (the page has it), of a set-up Viper (hidden: vision.js), of one in a door, of buildings and drones. match.radar[side] = {contacts: [{x, z, at}], last: Map of
 // unit id -> time of its last contact}, the contacts at most a turn old: what an order on a contact is checked against, never sent whole.
+// An order on a contact (orderContact) makes each selected Viper that can turn its launcher to that place and fire one missile at it (`t.mark`, combat.js fireAtPlace). Nothing
+// about it may tell what stands there: not the answer, not the shot, not how it lands (combat.js landAtPlace), not the kill.
 // Events, `side` (the Owl's) not enumerable, so it is never sent: {type: 'contact', x, z} for its own side; {type: 'radarSeen', x, z} for the other side only, the place of a
 // working Owl, once a turn. Neither goes to an onlooker, nor after the result (protocol.js encodeSnap). No match.rng draw.
 
 import { RULES } from './rules.js';
 import { isAir } from './air.js';
 import { isAmbush, isAntiAir, isRadar } from './kinds.js';
+import { wireLive } from './atgm.js';
 import { hqGap } from './hq.js';
 import { isBuildingId } from './structures.js';
 import { SIM_DT } from './drive.js';
@@ -163,4 +166,56 @@ export function rangeOf(match, shooter, target, owl = owlFor(match, shooter)) {
   const fixed = isBuildingId(target.id), r = RULES.radar.radius;
   if (fixed ? hqGap(target, owl.x, owl.z) > r : !within(target, owl, r)) return rule.range;
   return fixed || seesTank(match, shooter.side, target) ? Math.max(rule.range, rule.radarRange) : rule.range;
+}
+
+// ---- A missile at a contact
+
+const ROUNDING = 1; // metres: a contact is a rounded place, so one at the rim of a circle may lie a little outside it
+
+/** Whether the Viper `v` is set up and `c` lies inside its limits: null when it can reach it, else 'setup' | 'near' | 'far'. */
+function outOfReach(v, c) {
+  if (v.path || v.deploy !== 2 || !outside(v)) return 'setup';
+  const rule = RULES[v.kind], d = Math.hypot(c.x - v.x, c.z - v.z);
+  return d < rule.minRange ? 'near' : d > Math.max(rule.range, rule.radarRange) ? 'far' : null;
+}
+const covered = (radars, c) => radars.some((r) => within(r, c, r.r + ROUNDING));
+
+/**
+ * The `contacts` ({x, z}) that at least one of `vipers` can be ordered to fire at (loaded or not), `radars` the side's circles (radarsOf). Pure, and the same limits as
+ * orderContact: what a page shows for the selected Vipers is what the server takes.
+ */
+export const inReach = (contacts, vipers, radars) => contacts.filter((c) => covered(radars, c) && vipers.some((v) => isAmbush(v.kind) && outOfReach(v, c) === null));
+
+/**
+ * Orders the Vipers `ids` of `side` to fire a missile at the contact within contactReach m of (x, z), at most a turn old and inside a working radar circle. Each
+ * that can does (`t.mark`: combat.js fires once its launcher points there, at most contactWait s). {ok: true}, or {ok: false, reason}: 'ended' | 'invalid' (no Viper of the side,
+ * no place) | 'old' (no such contact) | when none of them can the reason of the nearest: 'setup' | 'near' | 'far' | 'reload'. The unit behind it never counts.
+ */
+export function orderContact(match, side, ids, x, z) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  if (!Array.isArray(ids) || !Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'invalid' };
+  const vipers = match.tanks.filter((t) => t.side === side && t.hp > 0 && isAmbush(t.kind) && ids.includes(t.id));
+  if (!vipers.length) return { ok: false, reason: 'invalid' };
+  const { turn, contactReach } = RULES.radar, radars = radarsOf(match, side);
+  let c = null, cd = contactReach + EPS;
+  for (const k of match.radar?.[side]?.contacts ?? []) {
+    const d = Math.hypot(k.x - x, k.z - z);
+    if (d <= cd && match.time - k.at <= turn + EPS && covered(radars, k)) { c = k; cd = d; }
+  }
+  if (!c) return { ok: false, reason: 'old' };
+  let nearest = null, nd = Infinity, any = false;
+  for (const v of vipers) {
+    const reason = outOfReach(v, c) ?? (v.reload > 1e-6 || wireLive(match, v) ? 'reload' : null), d = Math.hypot(c.x - v.x, c.z - v.z);
+    if (reason) { if (d < nd) { nearest = reason; nd = d; } continue; }
+    any = true;
+    v.target = null; v.attackAngle = null; v.chase = null; v.sight = null;
+    v.mark = { x: c.x, z: c.z, until: match.time + RULES[v.kind].contactWait };
+  }
+  return any ? { ok: true } : { ok: false, reason: nearest };
+}
+
+/** The place the Viper `t` still is to fire at, or null: the order ends after its wait, when it is not set up any more and when the Owl stops working. */
+export function markOf(match, t) {
+  if (t.mark && (match.time >= t.mark.until - EPS || t.deploy !== 2 || !workingOwl(match, t.side))) t.mark = null;
+  return t.mark ?? null;
 }

@@ -457,6 +457,7 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
 /** A move order ends an attack order. */
 function endOrders(match, t) {
   endAttack(t);
+  if (t.mark) t.mark = null; // a Viper: an order ends its waiting shot at a contact (radar.js, #390)
   if (isBomber(t.kind)) t.launch = null; // a Condor: an order cancels its waiting launch (#375)
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }

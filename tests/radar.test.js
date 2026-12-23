@@ -2,9 +2,10 @@
 import './helpers/old_opening.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beamAngle, beamPassed, radarsOf, stepRadar } from '../src/sim/radar.js';
+import { beamAngle, beamPassed, inReach, orderContact, radarsOf, stepRadar } from '../src/sim/radar.js';
 import { seesTank } from '../src/sim/vision.js';
-import { encodeSnap } from '../src/net/protocol.js';
+import { createKnown, encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { createFogMemory } from '../src/sim/fog_memory.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, isRadar, levelOf } from '../src/sim/kinds.js';
@@ -65,7 +66,7 @@ function field(units, { up = true, on = { level, nav }, seed = 5, combat = false
     if (up && ['radar', 'airdefence', 'atgm'].includes(t.kind)) { t.deploy = 2; t.unfold = 1; if (t.wantDeploy !== undefined) t.wantDeploy = true; }
   }
   m.events.length = 0;
-  return { m, t: m.tanks };
+  return { m, t: [...m.tanks] }; // t: also the ones that die
 }
 const run = (m, s) => { for (let i = 0; i < Math.round(s / SIM_DT); i++) stepMatch(m); };
 
@@ -199,4 +200,155 @@ test('after the result nothing of the radar is told any more, though there is no
   run(m, R.turn); m.result = { winner: 0, reason: 'base' };
   assert.deepEqual([tell(m, 1).map((e) => e.type), tell(m, 0).map((e) => e.type)], [['radarSeen'], ['contact']]);
   m.events.length = 0; for (let i = 0; i < 90; i++) { stepRadar(m); m.time += SIM_DT; } assert.deepEqual(m.events, []);
+});
+
+// ---- A missile at a contact (#401)
+
+RULES.chaseLeash = 0; // in these tests an idle unit stays where it stands
+const V = RULES.atgm;
+/** field() with combat on, after one turn of the beam; the Vipers of side 0 loaded. */
+function hunt(units, opts = {}) {
+  const f = field(units, { combat: true, ...opts });
+  run(f.m, R.turn + 0.1);
+  for (const t of f.t) if (t.kind === 'atgm' && t.side === 0) t.reload = 0;
+  f.m.events.length = 0;
+  return f;
+}
+const VIPER = ['atgm', 0, 100, 90];
+/** A contact of side 0 at (x, z), now: for a test about the shot, where the setting itself would show the unit. */
+const contactAt = (m, x, z) => { m.radar[0].contacts = [{ x, z, at: m.time }]; };
+const fired = (m) => m.events.filter((e) => e.type === 'shot' && !e.aa);
+
+test('an order on a contact: within 2 m of one of this side at most a turn old, else old; the distance counts to the contact', () => {
+  const { m, t: [, v, foe] } = hunt([OWL, VIPER, ['light', 1, 180, 90]]);
+  const go = (x, z, ids = [v.id], side = 0) => { const r = orderContact(m, side, ids, x, z); return r.ok ? 'ok' : r.reason; };
+  assert.equal(go(183, 90), 'old'); assert.equal(go(180, 90, [v.id], 1), 'invalid', 'not the other side\'s Viper');
+  assert.equal(go(180, 90, [m.tanks[0].id]), 'invalid', 'an Owl fires nothing'); assert.equal(go(NaN, 90), 'invalid'); assert.equal(go(180, 90, 'x'), 'invalid');
+  assert.equal(go(181.5, 91), 'ok'); assert.deepEqual([v.mark.x, v.mark.z], [180, 90], 'at the contact, not at the finger');
+  foe.x = 400; foe.prevX = 400; assert.equal(go(180, 90), 'ok', 'where the unit is now makes no difference');
+  run(m, R.turn + 0.2); assert.equal(go(180, 90), 'old', 'more than a turn later');
+  m.result = { winner: 0, reason: 'base' }; assert.equal(go(180, 90), 'ended');
+});
+
+test('refused only when none can, with the reason of the nearest: setup, reload, near, far', () => {
+  const reason = (units, change = () => {}) => { const f = hunt([OWL, ['light', 1, 180, 90], ...units]); contactAt(f.m, 180, 90); change(f.t.slice(2), f.m); const r = orderContact(f.m, 0, f.t.slice(2).map((t) => t.id), 180, 90); return r.ok ? 'ok' : r.reason; };
+  assert.equal(reason([VIPER], ([v]) => { v.deploy = 1; }), 'setup');
+  assert.equal(reason([VIPER], ([v]) => { v.reload = 3; }), 'reload');
+  assert.equal(reason([VIPER], ([v], m) => { m.shells.push({ id: 5 }); v.wire = 5; }), 'reload', 'its missile is still in the air');
+  assert.equal(reason([['atgm', 0, 170, 90]]), 'near'); assert.equal(reason([['atgm', 0, 89, 90]]), 'far');
+  assert.equal(reason([['atgm', 0, 89, 90], VIPER], ([, v]) => { v.reload = 3; }), 'reload', 'of the nearest');
+  assert.equal(reason([['atgm', 0, 170, 90], VIPER]), 'ok');
+});
+
+test('every selected Viper that can fires one missile, over a hill too, in a high arc to the place; the shot names no target and reveals it for 4 s', () => {
+  const { m, t: [, a, b, c] } = hunt([OWL, VIPER, ['atgm', 0, 100, 110], ['atgm', 0, 172, 100], ['heavy', 1, 180, 100]], { on: HILL });
+  contactAt(m, 180, 100); assert.ok(orderContact(m, 0, [a.id, b.id, c.id], 180, 100).ok);
+  run(m, 0.6);
+  assert.deepEqual(fired(m).map((e) => e.id), [a.id, b.id], 'the third stands too close');
+  for (const e of fired(m)) { assert.ok(!('target' in e)); assert.deepEqual([e.to.x, e.to.z], [180, 100]); assert.ok(Math.abs(e.arc - V.contactArc * Math.hypot(e.to.x - e.x, e.to.z - e.z)) < 1e-9); }
+  const s = m.shells[0]; assert.ok(s.missile && s.wire && s.contact && a.wire === s.id && s.target === null);
+  assert.ok(a.revealUntil > m.time + 3 && a.revealUntil <= m.time + 4); assert.equal(a.mark, null); assert.ok(a.reload > 9);
+});
+
+test('a unit that stands takes the damage of any missile; one that drove on is missed; one of its own side is not hit', () => {
+  const shoot = (units, change = () => {}) => { const f = hunt([OWL, VIPER, ...units]); contactAt(f.m, 180, 90); assert.ok(orderContact(f.m, 0, [f.t[1].id], 180, 90).ok); change(f); run(f.m, 5); return f; };
+  const stand = shoot([['heavy', 1, 180, 90]]); assert.equal(stand.t[2].hp, RULES.heavy.hp - 100);
+  const med = shoot([['light', 1, 180, 90]]); assert.equal(med.t[2].hp, RULES.light.hp - 50, 'the damage table as ever');
+  const drove = shoot([['light', 1, 180, 90]], ({ m, t }) => orderMove(m, 1, [t[2].id], 180, 130)); assert.equal(drove.t[2].hp, RULES.light.hp); assert.ok(drove.t[2].z > 95);
+  const own = shoot([['light', 1, 180, 90], ['light', 0, 180, 92]], ({ t }) => { t[2].x = t[2].prevX = 400; }); assert.equal(own.t[3].hp, RULES.light.hp);
+  const swap = shoot([['light', 1, 180, 90], ['mortar', 1, 178, 112]], ({ t }) => { t[2].x = t[2].prevX = 400; t[3].x = t[3].prevX = 180; t[3].z = t[3].prevZ = 91; }); assert.ok(swap.t[3].hp < RULES.mortar.hp, 'whoever stands there when it lands');
+});
+
+test('a Mantis under the flight can stop it, and the death of the Viper in flight drops it', () => {
+  let stopped = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const f = hunt([OWL, VIPER, ['light', 1, 180, 90], ['airdefence', 1, 180, 110]], { seed });
+    assert.ok(orderContact(f.m, 0, [f.t[1].id], 180, 90).ok); run(f.m, 5);
+    if (f.m.events.some((e) => e.type === 'intercept' && e.hit)) { stopped++; assert.equal(f.t[2].hp, RULES.light.hp); }
+  }
+  assert.ok(stopped > 0);
+  const { m, t: [, v, foe] } = hunt([OWL, VIPER, ['light', 1, 180, 90]]);
+  assert.ok(orderContact(m, 0, [v.id], 180, 90).ok); run(m, 1);
+  assert.equal(m.shells.length, 1);
+  for (let i = 0; i < 5; i++) m.tanks.push(createTank({ id: 700 + i, side: 1, kind: 'light', x: 88 + 6 * i, z: 66, heading: Math.PI / 2 })); // five Jackals beside it
+  v.hp = 0.1;
+  for (let i = 0; i < 60 && v.hp > 0; i++) { stepMatch(m); }
+  if (v.hp <= 0) { run(m, 3); assert.equal(foe.hp, RULES.light.hp, 'it fell short'); }
+  assert.ok(v.hp <= 0, 'the Viper was shot');
+});
+
+test('the waiting shot ends after 3 s, at a new order or when the Owl stops working; until then the Viper fires at nothing else', () => {
+  const wait = () => { const f = hunt([OWL, VIPER, ['light', 1, 180, 90], ['heavy', 1, 150, 90], ['airdefence', 0, 150, 120]]); f.t[1].reload = 0; f.t[1].turret = f.t[1].prevTurret = Math.PI; return f; }; // its launcher points away, a seen Bison stands in reach
+  const rate = V.turretRate;
+  try {
+    V.turretRate = 0.2;
+    const late = wait(); assert.ok(orderContact(late.m, 0, [late.t[1].id], 180, 90).ok); run(late.m, 2.9); assert.ok(late.t[1].mark); assert.deepEqual(fired(late.m), []);
+    run(late.m, 0.2); assert.equal(late.t[1].mark, null);
+    const owl = wait(); orderContact(owl.m, 0, [owl.t[1].id], 180, 90); orderMove(owl.m, 0, [owl.t[0].id], 100, 140); run(owl.m, 0.1); assert.equal(owl.t[1].mark, null);
+    const move = wait(); orderContact(move.m, 0, [move.t[1].id], 180, 90); orderMove(move.m, 0, [move.t[1].id], 80, 90); assert.equal(move.t[1].mark, null);
+    const att = wait(); orderContact(att.m, 0, [att.t[1].id], 180, 90); orderAttack(att.m, 0, [att.t[1].id], att.t[3].id); assert.equal(att.t[1].mark, null);
+    orderContact(att.m, 0, [att.t[1].id], 180, 90); assert.equal(att.t[1].target, null, 'and the other way round');
+  } finally { V.turretRate = rate; }
+  const full = wait(); orderContact(full.m, 0, [full.t[1].id], 180, 90); run(full.m, 2.9); assert.deepEqual(fired(full.m).map((e) => [e.to.x, e.to.z]), [[180, 90]], 'half a turn fits in the wait');
+});
+
+test('a kill at a contact gives no rank and names nobody, not even in the event itself', () => {
+  const { m, t: [, v, foe] } = hunt([OWL, VIPER, ['artillery', 1, 180, 90]]);
+  foe.hp = 1; assert.ok(orderContact(m, 0, [v.id], 180, 90).ok); run(m, 5);
+  assert.ok(foe.hp <= 0);
+  const d = m.events.filter((e) => e.type === 'destroyed'); assert.equal(d.length, 1); assert.ok(!('by' in d[0]));
+  assert.deepEqual([v.rank, v.killValue], [0, 0]); assert.ok(!m.events.some((e) => e.type === 'rank'));
+  const told = encodeSnap(m, m.events, 0, 0).events.map((e) => e.type); for (const k of ['destroyed', 'exploded', 'hit', 'crater', 'miss']) assert.ok(!told.includes(k), k);
+  assert.ok(encodeSnap(m, m.events, 0, 1).events.some((e) => e.type === 'destroyed'), 'its owner knows');
+});
+
+/** Everything side 0 is sent from the order until just before the beam comes round again, in a match where `after(foe, m)` happens right after the order. */
+function toldOf(units, place, after, { on } = {}) {
+  const { m, t } = hunt(units, { on }), mem = createFogMemory(0), known = createKnown(), out = [];
+  mem.update(m); encodeFull(m, 0, 'playing', 'x', mem, { known });
+  assert.ok(orderContact(m, 0, [t[1].id], place[0], place[1]).ok);
+  after(t[2], m);
+  const from = m.time, stats = [], pass = () => m.radar[0].contacts.some((c) => c.at > from + 1);
+  while (m.time < from + 6) {
+    stepMatch(m);
+    if (pass()) break; // the next look of the beam may differ: that is what it is for
+    mem.update(m); const ev = m.events.splice(0);
+    out.push(JSON.stringify(encodeSnap(m, ev, 0, 0, mem, known)), JSON.stringify(encodeFull(m, 0, 'playing', 'x', mem)));
+    if (m.time > from + 2.75) break;
+  }
+  return { out, foe: t[2], m };
+}
+
+test('the page learns nothing of what stood at the contact: hit, killed or driven off, all it is sent is the same until the beam comes round', () => {
+  const scenes = {
+    'in the fog': [[OWL, VIPER, ['light', 1, 180, 90]], [180, 90], [180, 130]], // 80 m: up to 70 m a Viper aims by itself at what it has a clear line to, seen or not, as it always did
+    'a Hare unseen on ground the side sees': [[OWL, ['atgm', 0, 100, 60], ['buggy', 1, 135, 100]], [135, 100], [190, 100]],
+  };
+  for (const [name, [units, place, away]] of Object.entries(scenes)) {
+    const stands = toldOf(units, place, () => {});
+    const killed = toldOf(units, place, (foe) => { foe.hp = 1; });
+    const drives = toldOf(units, place, (foe, m) => assert.ok(orderMove(m, 1, [foe.id], ...away).ok));
+    assert.ok(stands.foe.hp < RULES[stands.foe.kind].hp && stands.foe.hp > 0, `${name}: hit`); assert.ok(killed.foe.hp <= 0, `${name}: killed`); assert.equal(drives.foe.hp, RULES[drives.foe.kind].hp, `${name}: missed`);
+    assert.ok(stands.out.length > 100 && stands.out.some((s) => s.includes('"shot"')));
+    assert.deepEqual(killed.out, stands.out, `${name}: killed as hit`); assert.deepEqual(drives.out, stands.out, `${name}: missed as hit`);
+    if (name !== 'in the fog') assert.ok(stands.out.some((s) => s.includes('"miss"')), 'it sees the missile strike the ground');
+  }
+});
+
+test('the mark of a unit killed unseen on ground the side sees comes a turn later, and not in the size of its kind', () => {
+  const marks = (kind) => { const { m, t } = hunt([OWL, ['atgm', 0, 100, 60], [kind, 1, 135, 100]]), mem = createFogMemory(0); t[2].hp = 1; mem.update(m); orderContact(m, 0, [t[1].id], 135, 100); while (t[2].hp > 0) stepMatch(m); mem.update(m); const at = mem.scorch.length; run(m, R.turn + 1); mem.update(m); return [at, mem.scorch.map((c) => c.r), m.scorch[0].r]; };
+  const [now, later, real] = marks('buggy'); assert.equal(now, 0); assert.equal(later.length, 1); assert.notEqual(later[0], real);
+});
+
+test('inReach: the contacts a page shows for the selected Vipers are those orderContact takes', () => {
+  const { m, t } = hunt([OWL, VIPER, ['light', 1, 189, 90], ['light', 1, 192, 90], ['light', 1, 100, 170], ['light', 1, 208, 100], ['atgm', 0, 180, 100]]);
+  const list = m.radar[0].contacts = [[189, 90], [192, 90], [100, 170], [208, 100]].map(([x, z]) => ({ x, z, at: m.time })), mine = (vipers) => inReach(list, vipers, radarsOf(m, 0)).map((c) => `${c.x},${c.z}`).sort();
+  assert.equal(list.length, 4);
+  for (const v of [[t[1]], [t[6]], [t[1], t[6]]]) {
+    const ok = list.filter((c) => orderContact(m, 0, v.map((k) => k.id), c.x, c.z).ok).map((c) => `${c.x},${c.z}`).sort();
+    assert.deepEqual(mine(v), ok); assert.ok(ok.length > 0);
+  }
+  assert.deepEqual(mine([t[1]]), ['100,170', '189,90']);
+  t[1].reload = 5; assert.deepEqual(mine([t[1]]), ['100,170', '189,90'], 'while it reloads they stay (the page dims them)');
+  t[1].deploy = 1; assert.deepEqual(mine([t[1]]), []); assert.deepEqual(inReach(list, [t[6]], []), [], 'no working Owl');
 });
