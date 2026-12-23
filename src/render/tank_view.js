@@ -400,6 +400,13 @@ function tankParts(model, jib = false, kind = null) {
   return { hull: hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null, legs, rig, arm, radar };
 }
 
+/** The turret of `parts` with the gun that tilts by itself (the Scorpion's pod, the Fox's launcher) back on it, for the pieces of a destroyed unit. */
+function withJib({ top, jib, gunAt }) {
+  const gun = jib.clone().translate(gunAt.x, gunAt.y, gunAt.z), both = mergeGeometries([top, gun]);
+  gun.dispose();
+  return both ?? top;
+}
+
 /** Hull length and width (x and z extent of the hull mesh, tracks included). */
 function hullSize(parts, kind) {
   const g = parts.hull;
@@ -2157,7 +2164,7 @@ export function createTankView(stage, level, models, opts = {}) {
     /** The geometries of `kind`'s model, near level, with its vertex colours (the wreckage's pieces, wreckage_view.js): {hull, top, turretAt}; null for an unknown kind. */
     wreckParts(kind) {
       const k = kits.get(kind), p = k?.levels[0];
-      return p ? { hull: p.hull, top: p.top, turretAt: p.turretAt } : null;
+      return p ? { hull: p.hull, top: p.jib ? withJib(p) : p.top, turretAt: p.turretAt } : null;
     },
     dispose() {
       for (const t of tanks.values()) disposeTank(t);

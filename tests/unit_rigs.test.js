@@ -78,7 +78,7 @@ async function model(name) {
   gltf.scene.traverse((o) => { if (o.isMesh) parts.push({ name: o.name, geometry: o.geometry, matrix: o.matrixWorld.clone() }); });
   return { parts };
 }
-const models = new Map(await Promise.all(['howitzer', 'breaker'].flatMap((k) => matchModelNames(UNITS, k)).map(async (n) => [n, await model(n)])));
+const models = new Map(await Promise.all(['howitzer', 'breaker', 'artillery', 'raider'].flatMap((k) => matchModelNames(UNITS, k)).map(async (n) => [n, await model(n)])));
 
 function setup(kind) {
   const level = fixtureLevel();
@@ -151,4 +151,13 @@ test('Rhino in the view: six parts drawn; the ram lower when it pushes, higher i
   play(view, unit, 3);
   assert.equal(view.animating, false);
   view.dispose();
+});
+
+test('a destroyed Scorpion and Fox (#429) throw their launcher too: it is a mesh of its own, and the pieces of a wreck come from the turret', () => {
+  for (const kind of ['artillery', 'raider']) {
+    const { view } = setup(kind), of = (name) => models.get(`units/${kind}/${kind}_lod1`).parts.find((p) => p.name === name).geometry;
+    const count = (g) => (g.index ?? g.getAttribute('position')).count;
+    assert.equal(count(view.wreckParts(kind).top), count(of('turret')) + count(of('gun')), kind);
+    view.dispose();
+  }
 });
