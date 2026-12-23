@@ -620,7 +620,7 @@ LOOK_AT = {(g[0], g[1]): s[0] for s in STOPS for g in s[1:] if g[0] in ('camo', 
 def owned(w, x):
     if 'start' in x['get']: return True
     if (w, x['id']) in LOOK_AT: return LOOK_AT[w, x['id']] <= MARINE_RP
-    k, n = next(iter(x['get'].items())); return DEEDS[k] >= n
+    k, n = next(iter(x['get'].items())); return DEEDS.get(k, 0) >= n
 def when(w, x): return 0 if 'start' in x['get'] else LOOK_AT[w, x['id']] / A_BATTLE if (w, x['id']) in LOOK_AT else deed_battles(x['get'])
 def grid(f, w, chosen, worn, line, scroll=0):
     """The 5 wide list of the look screen, its header and its count."""
@@ -652,7 +652,7 @@ def grid(f, w, chosen, worn, line, scroll=0):
 ROAD_LOOK = 'A look of the road says its points: "Earned on the rank road, 820 RP" or "On the rank road at 7 600 RP"; a deed says its deed and how far it is ("Destroy 2 700 enemy units · 980 of 2 700"). Looks of a deed are not sold. Yours stand first, then the locked ones in the order in which a player who wins half the battles gets them. New looks and new stops join the list without a change here.'
 earned = lambda w, i: f"Earned on the rank road, {spaced(LOOK_AT[w, i])} RP"
 for code, w, chosen, worn, line, scroll in (('J05a', 'insignia', 'wolf', 'wolf', earned('insignia', 'wolf'), 0), ('J05b', 'camo', 'desert', 'desert', earned('camo', 'desert'), 0), ('J05f', 'camo', 'desert', 'desert', earned('camo', 'desert'), 0),
-                                            ('J05c', 'insignia', 'eagle', 'wolf', f"On the rank road at {spaced(LOOK_AT['insignia', 'eagle'])} RP", None), ('J05e', 'camo', 'zebra', 'desert', 'Destroy 2 700 enemy units · 980 of 2 700', 0)):
+                                            ('J05c', 'insignia', 'eagle', 'wolf', f"On the rank road at {spaced(LOOK_AT['insignia', 'eagle'])} RP", None), ('J05e', 'camo', 'zebra', 'desert', 'Destroy 2 700 enemy units · 980 of 2 700', None)):
     f = find(code + ' '); shown[code] = f
     if scroll is None: scroll = max(0, sorted(NAMES[w].values(), key=lambda x: (not owned(w, x), when(w, x))).index(NAMES[w][chosen]) // 5 - 2)
     grid(f, w, chosen, worn, line, scroll)

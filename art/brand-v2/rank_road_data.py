@@ -71,61 +71,61 @@ STOPS = [
     (820, ('insignia', 'wolf')),
     (900, ('unit', 'atgm'), ('camo', 'fleck')),
     (1050, ('insignia', 'bayonet')),
-    (1250, ('parts', 200)),
-    (1450, ('camo', 'dune')),
-    (1650, ('parts', 200)),
+    (1250, ('camo', 'drizzle')),
+    (1450, ('parts', 200)),
+    (1650, ('camo', 'dune')),
     (1850, ('insignia', 'scorpion')),
     (2000, ('unit', 'airdefence'), ('camo', 'splinter')),
     (2250, ('parts', 250)),
     (2550, ('insignia', 'tank')),
-    (2850, ('parts', 250)),
+    (2850, ('camo', 'arrowhead')),
     (3150, ('insignia', 'fist')),
     (3500, ('unit', 'howitzer'), ('camo', 'arctic')),
     (3700, ('insignia', 'map')),
-    (3950, ('parts', 250)),
+    (3950, ('camo', 'chart')),
     (4220, ('insignia', 'gunship')),
     (4500, ('unit', 'uav'), ('camo', 'glacier')),
     (4700, ('insignia', 'goggles')),
-    (4960, ('parts', 300)),
+    (4960, ('camo', 'fjord')),
     (5230, ('insignia', 'medal')),
     (5500, ('unit', 'radar'), ('camo', 'navy')),
     (5900, ('insignia', 'radar')),
-    (6350, ('parts', 500)),
-    (6800, ('camo', 'hive')),
-    (7200, ('parts', 500)),
+    (6350, ('camo', 'reptile')),
+    (6800, ('parts', 500)),
+    (7200, ('camo', 'hive')),
     (7600, ('insignia', 'eagle')),
     (8000, ('unit', 'bomber'), ('camo', 'carbon')),
     (8350, ('insignia', 'bat')),
-    (8750, ('parts', 400)),
+    (8750, ('camo', 'frostbite')),
     (9150, ('insignia', 'moonwolf')),
     (9550, ('parts', 400)),
     (10000, ('parts', 1000), ('camo', 'tiger')),
     (10400, ('insignia', 'laurel')),
-    (10800, ('parts', 400)),
-    (11200, ('camo', 'lava')),
-    (11600, ('insignia', 'lion')),
+    (10800, ('camo', 'thunder')),
+    (11200, ('insignia', 'lion')),
+    (11600, ('camo', 'lava')),
     (12000, ('unit', 'artillery'), ('camo', 'blood')),
     (12400, ('parts', 500)),
     (12800, ('insignia', 'knight')),
-    (13200, ('parts', 500)),
+    (13200, ('camo', 'magma')),
     (13650, ('insignia', 'phoenix')),
     (14050, ('parts', 500)),
     (14500, ('parts', 1500), ('camo', 'royal')),
     (14900, ('insignia', 'griffin')),
-    (15300, ('parts', 500)),
+    (15300, ('camo', 'ghostfire')),
     (15700, ('insignia', 'samurai')),
-    (16100, ('parts', 500)),
+    (16100, ('camo', 'onyx')),
     (16550, ('insignia', 'crown')),
     (17000, ('parts', 2000), ('camo', 'gold'), ('insignia', 'goldeagle')),
 ]
 LOOP_STEP, LOOP_PARTS = 300, 200  # after General: every 300 points 200 parts, without end
 RATES = {'win': 50, 'draw': 30, 'loss': 20, 'rpPer': 100, 'partsPer': 30, 'lossFrom': 100}  # lossFrom: damage below which a defeat gives no 20
 
-# The looks that are not on the road are earned with a deed, as now, and are not sold (owner, 23 December 2026). More things to hand out, and to buy with
-# parts, are an issue of their own: "More kinds of rewards to earn and to buy with parts".
+# The looks that are not on the road are earned with a deed, as now, and are not sold (owner, 23 December 2026). Ten camos of #472 stand on it, each in
+# place of parts; fifteen more are for sale for parts (src/journey/data/looks.js `price`).
 
 # Units in the making: the stop where each would come. Not in the pictures.
-LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Fox', 2850, '#429'), ('Porcupine', 3950, '#432'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
+LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Fox', 2850, '#429; Arrowhead moves one stop'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
 ANSWERS = [  # what a unit brings, and the units that answer it
     ('heavy', ['light', 'mortar', 'atgm']), ('breaker', ['light', 'mortar', 'lynx', 'buggy']), ('atgm', ['buggy', 'light', 'lynx']), ('mortar', ['buggy', 'lynx']), ('lynx', ['light']), ('laser', ['light']),
     ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('artillery', ['airdefence', 'buggy'])]
@@ -137,7 +137,7 @@ def looks():
     return json.loads(subprocess.check_output(['node', '-e', js]))
 def deed_battles(get):  # as looks.js counts them: half won, 17 units destroyed a battle
     k, n = next(iter(get.items()))
-    return {'battles': n, 'won': 2 * n, 'destroyed': n / 17}.get(k)
+    return {'battles': n, 'won': 2 * n, 'destroyed': n / 17, 'wonWith': 6 * n, 'hqs': 3 * n}.get(k, 1e6)  # #472: a unit's own deed about 30 battles, HQs a guess; a look for sale: last
 
 def main():
     if len(sys.argv) > 1:
@@ -173,7 +173,7 @@ def main():
             at = where(w, x['id'])
             if 'rank' in x['get']:
                 own(at is not None and at <= OLD_POINTS[next(k for k, v in OLD_ID.items() if v == x['get']['rank'])], f"{x['id']} opens later than now")
-            elif at and 'start' not in x['get']: own(round(n(at, .3)) <= deed_battles(x['get']), f"{x['id']} comes later on the road ({n(at, .3):.0f} battles) than its deed ({deed_battles(x['get']):.0f})")
+            elif at and 'start' not in x['get'] and 'road' not in x['get']: own(round(n(at, .3)) <= deed_battles(x['get']), f"{x['id']} comes later on the road ({n(at, .3):.0f} battles) than its deed ({deed_battles(x['get']):.0f})")
     kind = lambda s: 'rank' if s[0] in RANK_AT else s[1][0]
     for a, b in zip(STOPS, STOPS[1:]): own(kind(a) != kind(b), f'two of a kind in a row at {b[0]}')
     for s in STOPS:  # a unit that is given is worth at least as much in a battle as each one that could be bought before
@@ -222,7 +222,7 @@ def main():
     lp = n(LOOP_STEP, .5)
     print(f'\nloop: a stop every {lp:.1f} battles (50 %), {per(.5, parts) + LOOP_PARTS / lp:.0f} parts a battle')
     print('\nMOVED from deeds to the road'); 
-    for w in ('camo', 'insignia'): print(f'{w}:', ', '.join(f"{x['name']} (was {next(iter(x['get'].items()))[1]} {next(iter(x['get']))}, now {where(w, x['id'])} points)" for x in sorted((x for x in L[w] if where(w, x['id']) and 'rank' not in x['get'] and 'start' not in x['get']), key=lambda x: where(w, x['id']))))
+    for w in ('camo', 'insignia'): print(f'{w}:', ', '.join(f"{x['name']} (was {next(iter(x['get'].items()))[1]} {next(iter(x['get']))}, now {where(w, x['id'])} points)" for x in sorted((x for x in L[w] if where(w, x['id']) and not {'rank', 'start', 'road'} & set(x['get'])), key=lambda x: where(w, x['id']))))
     print(f"\ncamos: 1 start, {len(road['camo']) - 1} road, {len(L['camo']) - len(road['camo'])} deeds. insignia: 6 start, {len(road['insignia'])} road, {len(deeds)} deeds")
     if bad: sys.exit(1)
 
