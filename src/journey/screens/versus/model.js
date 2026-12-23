@@ -13,6 +13,7 @@ import { fill } from '../../data/advice.js';
 import { rankInfo } from '../../data/ranks.js';
 import { stickerOf } from '../../data/looks.js';
 import { battleLine } from '../search/model.js';
+import { grouped, scoreView } from '../result/model.js';
 
 /** Per unit kind (UNIT_KINDS): `{name}` its name, `{path}` a number of RULES. */
 export const TIPS = Object.freeze({
@@ -72,6 +73,8 @@ export function view({ battle, player = null, count = null }) {
     line: battleLine(battle?.level).toUpperCase(),
     middle: count === null || count <= 0 ? 'VS' : String(Math.min(3, count)),
     counting: count !== null && count > 0,
+    score: scoreView(battle?.score, battle?.foe?.name), // #354: not on a first battle against each other
+    gain: [[battle?.rematch?.rp, 'RP'], [battle?.rematch?.parts, 'parts']].filter(([v]) => v > 0).map(([v, what]) => `+${grouped(v)} ${what}`).join(' \u00b7 '), // J07b: what the battle before gave; nothing that is zero
     tip: tipOf(player?.loadout, battle?.id),
   };
 }

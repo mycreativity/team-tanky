@@ -1,0 +1,14 @@
+# The hangar's shell (#406): walls, gables, roof, the three bays, in the measures of the painted hall (src/journey/stage/frames.js).
+# X right, Y into the hall (the game's -Z), Z up, metres; the painted camera stood at (0, 0, 1.75). The hall runs x -7..22, y -8..33,
+# eaves 8.3, ridge 12.6 over x 7.5. The door is x 2..12, 7 high, in the wall at y 33. Materials name the surface (tools/blender/hangar.py).
+E_ = 8.3
+R_ = 12.6
+wall_back = extrude2d([(-7.3,0),(2,0),(2,7),(12,7),(12,0),(22.3,0),(22.3,E_),(7.5,R_),(-7.3,E_)], 0, 0.3) | rot(90,0,0) | move(0,33.3,0) | mat("wall", color=(0.42,0.46,0.5), roughness=0.9)
+wall_front = extrude2d([(-7.3,0),(22.3,0),(22.3,E_),(7.5,R_),(-7.3,E_)], 0, 0.3, holes=[[(1.5,4.3),(13.5,4.3),(13.5,6.3),(1.5,6.3)]]) | rot(90,0,0) | move(0,-8,0) | mat("wall", color=(0.42,0.46,0.5), roughness=0.9)
+wall_right = extrude2d([(-8,0),(7.6,0),(7.6,3.9),(12.8,3.9),(12.8,0),(14,0),(14,3.9),(20,3.9),(20,0),(20.9,0),(20.9,3.9),(26.4,3.9),(26.4,0),(33,0),(33,E_),(-8,E_)], 0, 0.3) | rot(90,0,90) | move(22,0,0) | mat("wall", color=(0.42,0.46,0.5), roughness=0.9)
+wall_left = extrude2d([(-8,0),(33,0),(33,E_),(-8,E_)], 0, 0.3, holes=[[(-3.2,5),(3.2,5),(3.2,7.2),(-3.2,7.2)],[(4.8,5),(11.2,5),(11.2,7.2),(4.8,7.2)],[(12.8,5),(19.2,5),(19.2,7.2),(12.8,7.2)],[(20.8,5),(27.2,5),(27.2,7.2),(20.8,7.2)]]) | rot(90,0,90) | move(-7.3,0,0) | mat("wall", color=(0.42,0.46,0.5), roughness=0.9)
+roof_a = extrude2d([(-7.6,E_-0.09),(7.5,R_),(7.5,R_+0.2),(-7.6,E_+0.11)], 0, 41.6) | rot(90,0,0) | move(0,33.3,0) | mat("roof", color=(0.4,0.45,0.5), roughness=0.7)
+roof_b = extrude2d([(22.6,E_-0.09),(22.6,E_+0.11),(7.5,R_+0.2),(7.5,R_)], 0, 41.6) | rot(90,0,0) | move(0,33.3,0) | mat("roof", color=(0.4,0.45,0.5), roughness=0.7)
+bay_backs = [box(0.2,5.8,4.1, at=(28.1,10.2,2.05)), box(0.2,6.6,4.1, at=(28.1,17,2.05)), box(0.2,6.1,4.1, at=(28.1,23.65,2.05))] | mat("bay", color=(0.3,0.34,0.38), roughness=0.9)
+bay_sides = [box(5.7,0.2,4.1, at=(25.15,y,2.05)) for y in [7.5,12.9,13.9,20.1,20.8,26.5]] | mat("bay", color=(0.3,0.34,0.38), roughness=0.9)
+bay_tops = [box(5.7,5.2,0.2, at=(25.15,10.2,4)), box(5.7,6,0.2, at=(25.15,17,4)), box(5.7,5.5,0.2, at=(25.15,23.65,4))] | mat("bay", color=(0.3,0.34,0.38), roughness=0.9)

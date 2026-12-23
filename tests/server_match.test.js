@@ -29,6 +29,9 @@ import { createOnlineView } from '../src/net/online_view.js';
 import { AFTERMATH } from '../src/sim/aftermath.js';
 import { hqMatch } from './helpers/hq.js';
 import { giveWorkshop } from './helpers/workshop.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
+import { canPlace, damageStructure, footprint, hqOf, structureMaxHp } from '../src/sim/structures.js';
+import { unitAt } from '../src/sim/air_trial.js';
 
 // A welcome without its `players` (issue #109: both seats' names and avatars, checked in tests/profile.test.js): the standing alone.
 const standing = (m) => { const { players, ...rest } = m; return rest; };
@@ -125,13 +128,13 @@ class Client {
   close() { this.ws.close(); }
 }
 
-/** Two players in a match: a (side 0) and b (side 1), both past their first full. */
-async function twoPlayers(server) {
+/** Two players in a match on `name`: a (side 0) and b (side 1), both past their first full. */
+async function twoPlayers(server, name = 'island_01') {
   const a = await Client.open(server.port);
   a.send({ type: 'hello' });
   const wa = await a.welcome('idle');
   a.send({ type: 'play' });
-  assert.deepEqual(standing(await a.welcome('waiting')), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01', protocol: PROTOCOL_VERSION });
+  assert.deepEqual(standing(await a.welcome('waiting')), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: name, protocol: PROTOCOL_VERSION });
   const b = await Client.open(server.port);
   b.send({ type: 'hello' });
   const wb = await b.welcome('idle');
@@ -1028,4 +1031,38 @@ test('buying online: the unit is queued and built; each page sees only its own m
   } finally {
     RULES.buildTime.light = oldTime;
   }
+});
+
+test('#400: a hall away from the HQ, on the level played: refused with the reason and no money taken where it may not stand; then it stands where the player put it, the other side sees it there, and it falls there', async () => {
+  const name = DEFAULT_LEVEL;
+  await withServer({ level: await loadLevelFromDisk(ROOT, name), levelName: name }, async (server) => {
+    const { a, b } = await twoPlayers(server, name), match = server.lobby.match, hq = hqOf(match, 0), kind = 'extTracked', dir = (hq.dir + 1) % 4; // its door sideways
+    const c = Math.cos(hq.heading), n = Math.sin(hq.heading), ahead = (d) => { const f = footprint(match.level, kind, hq.x + c * d - n * 6, hq.z + n * d + c * 6, dir); return { type: 'place', kind, x: f.x, z: f.z, dir }; };
+    const at = [22, 20, 18].map(ahead).find((p) => canPlace(match, 0, kind, p.x, p.z, dir).ok), money = 500000; // the furthest ahead that is free
+    match.money = [money, money]; // the start holds none in this file (helpers/old_opening.js)
+    assert.ok(at && Math.hypot(at.x - hq.x, at.z - hq.z) > 18, 'well away from the HQ');
+    const far = ahead(34);
+    a.send(far);
+    const { type, kind: k, ...where } = far;
+    assert.deepEqual(await a.next((m) => m.type === 'refused'), { type: 'refused', reason: 'far', place: k, ...where });
+    assert.ok(match.money[0] >= money && match.structures.length === 2, 'nothing built, nothing paid');
+    a.send(at);
+    const row = (m) => m.structures?.find((s) => s[1] === 0 && s[2] === kind), spot = (s) => [s[3], s[4], s[5]];
+    const seen = row(await a.snap(row, 'the hall on its own page'));
+    assert.deepEqual(spot(seen), [at.x, at.z, dir]);
+    assert.ok(match.money[0] < money, 'paid');
+    await b.snap(); await b.snap();
+    assert.ok(!b.msgs.some(row), 'the other side does not know of it: no unit of it is near');
+    unitAt(match, 1, 'light', at.x + c * 26, at.z + n * 26, hq.heading + Math.PI);
+    assert.deepEqual(spot(row(await b.snap(row, 'the hall on the other page'))), [at.x, at.z, dir], 'where the player put it');
+    const hall = match.structures.find((s) => s.kind === kind), hp = hq.hp;
+    damageStructure(match, hall, 40, null); // a shell on the hall that stands free is one on the base
+    assert.equal(hq.hp, hp - 40);
+    damageStructure(match, hall, structureMaxHp(hq), null);
+    const fall = (m) => m.events?.find((e) => e.type === 'destroyed' && e.id === hall.id);
+    const e = fall(await b.snap(fall, 'the fall of the hall, after its HQ', 8000));
+    assert.deepEqual([e.x, e.z], [at.x, at.z], 'it goes up where it stood');
+    assert.ok(hq.ruin && hall.ruin && match.result.winner === 1);
+    a.close(); b.close();
+  });
 });

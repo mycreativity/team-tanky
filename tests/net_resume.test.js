@@ -18,6 +18,7 @@ import { createFogMemory } from '../src/sim/fog_memory.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
+import { extensionSpot } from '../src/sim/structures.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
@@ -380,9 +381,10 @@ test('snaps send routes, structures, scorch and build queues only on a change, a
   const hq = hqOf(m, 0);
   env.run(60);
   const behind = (h, d) => ({ x: Math.round((h.x - Math.cos(h.heading) * d) / 2) * 2, z: Math.round((h.z - Math.sin(h.heading) * d) / 2) * 2 }); // #295: turrets stay by the HQ
-  env.lobby.message(a, { type: 'place', kind: 'extWheeled', x: hq.x, z: hq.z, dir: hq.dir }); // an extension goes to its spot on the HQ (#295)
+  env.lobby.message(a, { type: 'place', kind: 'extWheeled', ...extensionSpot(hq, 'extWheeled') }); // an extension against its HQ
   env.lobby.message(a, { type: 'place', kind: 'gunTurret', ...behind(hq, 18), dir: hq.dir });
-  env.lobby.message(b, { type: 'place', kind: 'extWheeled', x: 0, z: 0, dir: 0 });
+  const foe = hqOf(m, 1);
+  env.lobby.message(b, { type: 'place', kind: 'extWheeled', ...behind(foe, 18), dir: (foe.dir + 2) % 4 }); // and one that stands free (#400)
   env.run(300);
   assert.equal(m.structures.length, 5, 'the three buildings were placed');
   env.lobby.message(a, { type: 'buy', kind: 'light' });

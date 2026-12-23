@@ -43,7 +43,7 @@
 //   A room also sends the battle's own welcome (state 'playing' | 'ended', no `token`), full, snap and refused of protocol.js. The match id
 //   in `full` is the battle's id, so a hello with `resume.match` = `battle` goes straight back into it.
 // Person {name, rank, sticker, camo}   Running {id, level, side, foe: Person, looks?, elapsed}
-// Result {id, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', why?: 'hq'|'damage' (with 'time'), seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
+// Result {id, score?: Score, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', why?: 'hq'|'damage' (with 'time'), seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
 //        'left' with a win: the other one gave up. 'left' with a loss: gave up, or away 2 minutes when the battle had to make room. 'server' is always a 'draw': the server went down for an update, nobody lost.
 // Numbers {damage, destroyed, lost, shots, hits, buildingsLost: [kind], baseDamage, hq}   `damage`: health taken off enemy units and buildings
 //        `baseDamage`: hit points this side's HQ lost (what decides on time, why 'damage'); `hq`: it ever built an HQ (why 'hq':
@@ -75,6 +75,20 @@
 // Friend {id, name, rank, state: 'hangar'|'battle'|'away', seen: seconds ago, challenge: null | {state: 'ask'|'waiting', first, now, ago}}
 //        'ask': this player is to answer; 'waiting': the other one. first: the other one began it. now: the last yes still counts, so an answer
 //        starts the battle at once. ago: seconds since that yes
+// The asks and push of #354, the rematch (server/journey/manager.js). `battle`: the id of the Result.
+//   rematch.want   battle              -> {ms}: this player's yes counts for `ms` more (20 s from the first of the two). Again: the same yes.
+//                                         'over' {state?}: there is no rematch to say yes to (the other one went, one of them left the battle,
+//                                         the server ended it, it was never stored, ...); `state`: what it came to for this player, while the
+//                                         server still knows (as in the push). Both yes: `found`, without a search
+//   rematch.leave  battle              -> {}: this player goes on without one (Continue). result.seen says it too
+//   {type: 'rematch', battle, state: 'wants' | 'gone' | 'silent' | 'off'}   the other one wants one (again after a welcome) / went back to
+//                                         the hangar / there was no answer in time (to both) / this device's card has no rematch any more (this
+//                                         player left it, on another device or by being away; or it started elsewhere). How one closed is said
+//                                         again to a connection that was not there, at its hello or app.front. A battle that does not start
+//                                         after two yeses says `search` 'stopped', as a friend's: neither searches on
+// Score {me, foe, draws} (#354): the finished battles between this player and that opponent, mine first; not the ones the server ended.
+//   Result.score is the score after that battle. `found` has `score` when there was such a battle before, and after a rematch
+//   `rematch` {battle: the one before, rp?, parts? (what it gave), computer?: true, difficulty? (the computer the player chose)}.
 // Any ask can also end with 'no-player' (make one first), 'bad' (malformed: a wrong type, or a field that ask does not have, so nobody
 // can send points or parts along), 'unknown-ask', 'server' (the store failed; nothing changed); on the page also 'timeout' and 'offline'.
 
@@ -112,6 +126,8 @@ export const ASKS = {
   'battle.back': { need: { battle: isText } },
   'battle.giveUp': { need: { battle: isText } },
   'result.seen': { need: { battle: isText } }, // not `id`: that is the ask's own
+  'rematch.want': { need: { battle: isText } },
+  'rematch.leave': { need: { battle: isText } },
   'unit.buy': { need: { kind: isText } },
   'app.front': { need: { front: isYesNo } },
   'friends.get': {},

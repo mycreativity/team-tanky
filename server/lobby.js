@@ -62,7 +62,7 @@
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
 // story 09) the same, by orderBuild (paid and started at once, issue #294; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
-// An HQ extension (issue #295) is a placement too: orderBuild puts it at its fixed place on the HQ whatever x and z say.
+// An HQ extension (issue #295) is a placement as any other, against its HQ or free, a little away from it (issue #400); a page from before #400 only sends the first.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing and in the seconds after the result, one per seated connection, with the events

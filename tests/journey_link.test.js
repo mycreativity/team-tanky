@@ -301,3 +301,13 @@ test('a search for the computer goes on after a break with its difficulty (#302)
   const asks = env.ws.sent.filter((m) => m.type === 'ask' && m.do === 'search.start');
   assert.deepEqual([asks.at(-1).vs, asks.at(-1).difficulty], ['computer', 'hard']);
 });
+
+// #354: no PROTOCOL_VERSION bump. A page from before the rematch has no listener for the new push, and link.js is as it was.
+test('a push nobody listens for is dropped: no error, and the connection stays', () => {
+  const env = world();
+  env.up();
+  env.ws.get({ type: 'rematch', battle: 'b1', state: 'wants' });
+  assert.equal(env.link.conn, 'online');
+  assert.equal(env.sockets.length, 1);
+  assert.equal(env.ws.readyState, 1);
+});

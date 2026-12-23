@@ -190,7 +190,7 @@ import { keepStepping, stillAt } from './sim/stepping.js';
 import { aftermathBusy, shownTime, stepAftermath, told } from './sim/aftermath.js';
 import { fallAfter } from './ui/battle_end.js';
 import { doorWanted } from './sim/doors.js';
-import { finishedOf, isBuildingId } from './sim/structures.js';
+import { finishedOf, isExtension, isBuildingId } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createAirView } from './render/air_view.js';
@@ -198,7 +198,7 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, bombShake, createShake, felt, glidePoint, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
+import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE, bombShake } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -531,7 +531,7 @@ async function main() {
     markIn.side = side;
     markIn.ring = null;
     if (side === 0 || side === 1) {
-      if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar is a keep-out
+      if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar and the bar while placing are keep-outs
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
       markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events;
@@ -699,7 +699,7 @@ async function main() {
   // reduced motion the picture is there at once and nothing shakes.
   const shake = createShake(), shakeBy = { x: 0, y: 0 };
   const calm = () => params.get('reduced') === '1' || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let shaking = false, bound = null, fallen = null; // the HQ the view still has to go to; the one it went to, until the player moves the view
+  let shaking = false, bound = null, fallen = null; // the HQ the view still has to go to; the one it went to ({x, z, reach}), until the player moves the view
   function climax(beats, now) {
     const quiet = calm();
     let near = Infinity;
@@ -711,14 +711,15 @@ async function main() {
       if (b.big && !document.hidden) haptics.buzz('long');
     }
     if (!bound || pointersDown.size) return;
-    const at = glidePoint(bound, viewAxes(rig.yaw));
-    glideTo(at.x, at.z, glideWidth(rig.viewWidth), quiet ? 0 : glideSeconds(beats.at(-1).t));
-    fallen = bound; bound = null;
+    const { x, z, side } = bound, axes = viewAxes(rig.yaw), reach = glideReach(bound, (play.structures ?? []).filter((s) => s.side === side && isExtension(s.kind) && !s.ruin), axes); // its halls go up next
+    const at = glidePoint(bound, axes, 0, reach);
+    glideTo(at.x, at.z, glideWidth(rig.viewWidth, reach), quiet ? 0 : glideSeconds(beats.at(-1).t));
+    fallen = { x, z, reach }; bound = null;
   }
   /** The card of the result lies from `from` to `to` over the screen (shares of its width): the ruin burns on beside it. Only while the view is still where climax() took it. */
   function beside(from, to) {
     if (!fallen || pointersDown.size) return;
-    const width = glideWidth(rig.viewWidth), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width);
+    const width = glideWidth(rig.viewWidth, fallen.reach), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width, fallen.reach);
     glideTo(at.x, at.z, width, calm() ? 0 : GLIDE.seconds);
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
@@ -953,14 +954,15 @@ async function main() {
   };
 
   // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
-  // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
+  // be dragged in (inside the screen, clear of the HUD and of the bar with [Turn] [Cancel] [Build]).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  const PLACE_WORDS = '#build-title'; // a tap goes through it: only the reason beside the outline keeps clear of it, not the outline
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-bar', '#island', PLACE_WORDS], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
     get safe() { _safe.x1 = size.width - 24; _safe.y1 = size.height - 24; return _safe; },
-    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the options bar...): measured again every 400 ms, while placing. */
+    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the bar, the phone's camera island...): measured again every 400 ms, while placing. */
     get avoid() {
       const now = performance.now();
       if (now - avoidAt > 400 || avoidW !== size.width) {
@@ -968,8 +970,9 @@ async function main() {
         for (const sel of PLACE_AVOID) {
           const r = document.querySelector(sel)?.getBoundingClientRect();
           if (!r || r.width < 1 || r.height < 1) continue;
-          const a = _avoidPool[_avoid.length] ??= { x0: 0, y0: 0, x1: 0, y1: 0 };
+          const a = _avoidPool[_avoid.length] ??= { x0: 0, y0: 0, x1: 0, y1: 0, soft: false };
           a.x0 = r.left - 8; a.y0 = r.top - 8; a.x1 = r.right + 8; a.y1 = r.bottom + 8; // a thumb's room round it
+          a.soft = sel === PLACE_WORDS;
           _avoid.push(a);
         }
       }
@@ -983,7 +986,7 @@ async function main() {
     // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
     // the match's level (net/levels.js) starts without a tap on [Play].
     audio.unlock();
-    if (play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel], or on a launch's tick
+    if (play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [Build] or [Cancel], or on a launch's tick
     play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
     requestRender();
   }
@@ -1064,6 +1067,7 @@ async function main() {
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
         onTurn() { play.buildTurn(); requestRender(); },
+        onBar() { play.barChanged = true; }, // a keep-out of the edge markers came or went (markFrame)
       });
       play.powerHud = createPowerHud(controls.element); // the power readout (issue #294: power is a sum per side)
       play.env = placeEnv;

@@ -10,7 +10,7 @@ const TICK_MS = 250; // the clock's seconds; the box draws nothing else
 
 export default {
   route: 'search', kind: 'dialog', css: new URL('./search.css', import.meta.url).href,
-  create({ store, params = {}, close }) {
+  create({ store, stage = null, params = {}, close }) {
     const title = h('h2', { class: 'search-title', id: 'search-title' });
     const time = h('span', { class: 'search-clock', 'aria-hidden': 'true' });
     const line = h('p', { class: 'search-line' });
@@ -25,7 +25,7 @@ export default {
     const el = h('section', { class: 'search', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'search-title' }, box);
     if (params.still) el.classList.add('is-still');
     const began = performance.now();
-    let timer = 0, last = '';
+    let timer = 0, last = '', door = null; // the hangar's roller door: shut while the search runs, up when the opponent is there (#407)
     const tips = tipsOf(store.get().player?.loadout);
     const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -43,13 +43,14 @@ export default {
       busy.textContent = v.busy ?? '';
       busy.hidden = !v.busy;
       el.classList.toggle('is-found', v.found);
+      if (door !== !!v.found) { door = !!v.found; stage?.door?.(door, { now: !!params.still, hold: true }); }
     }
 
     return {
       el,
       mount() { draw(); if (!params.still) timer = setInterval(() => draw(), TICK_MS); },
       refresh: draw,
-      unmount() { clearInterval(timer); },
+      unmount() { clearInterval(timer); stage?.doorBack?.(); }, // the door as the player left it (under J07 app.js did it already, at once and without a sound)
     };
   },
 };
