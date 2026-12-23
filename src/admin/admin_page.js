@@ -1,5 +1,5 @@
 // /admin (also ?admin): the control room, a desktop page in place of the game (#462, design art/admin). One sign in for everything: the
-// server's ADMIN_TOKEN, kept in this browser under 'tanky.admin.token' or, without [Stay signed in], in this tab only. Every page is a
+// server's ADMIN_TOKEN, kept in this browser under 'wolfram.admin.token' or, without [Stay signed in], in this tab only. Every page is a
 // module with `open(ctx)`; the address after # says which one and what is chosen: #players/new?days=7. What the pages need is in `ctx`.
 import { ROOM_CSS } from './room_css.js';
 import { button, esc, failed, hrefOf, icon } from './kit.js';
@@ -17,7 +17,7 @@ import { releasesPage } from './releases_page.js';
 import { soundsPage } from './sounds_page.js';
 import { forgetRecords } from './records.js';
 
-export const TOKEN_KEY = 'tanky.admin.token';
+export const TOKEN_KEY = 'wolfram.admin.token';
 /** The rail: [group, [[id, name, page]]]. */
 export const PAGES = [
   ['Watch', [['overview', 'Overview', overviewPage], ['players', 'Players', playersPage], ['battles', 'Battles', battlesPage], ['balance', 'Balance', balancePage], ['speed', 'Speed', speedPage], ['alerts', 'Alerts', alertsPage]]],

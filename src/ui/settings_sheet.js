@@ -27,10 +27,10 @@ function el(tag, className, text) {
   return e;
 }
 
-/** J08h: the Developer row exists in a test build only: with ?debug, or on a device that asked for it (localStorage 'tanky.dev' = '1'). */
+/** J08h: the Developer row exists in a test build only: with ?debug, or on a device that asked for it (localStorage 'wolfram.dev' = '1'). */
 export function developerVisible(params, { storage = globalThis.localStorage } = {}) {
   let asked = false;
-  try { asked = storage?.getItem('tanky.dev') === '1'; } catch { /* private mode */ }
+  try { asked = storage?.getItem('wolfram.dev') === '1'; } catch { /* private mode */ }
   return params.has('debug') || asked;
 }
 
@@ -57,7 +57,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   close.setAttribute('aria-label', 'Close settings');
   head.append(el('h2', '', 'Settings'), close);
   const body = el('div', 'sheet-body');
-  const tabs = createTabs({ names: SETTINGS_TABS, key: 'tanky.tab.settings', label: 'Settings', body });
+  const tabs = createTabs({ names: SETTINGS_TABS, key: 'wolfram.tab.settings', label: 'Settings', body });
   head.append(tabs.list);
   const foot = el('div', 'sheet-foot'); // under every tab: what must be one tap away, whichever tab is open (Leave match)
   panel.append(head, body, foot);

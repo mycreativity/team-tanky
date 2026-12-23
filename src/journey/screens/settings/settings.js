@@ -13,7 +13,7 @@ import { TABS, rowsOf, versionLine, oldGameUrl, presetUrl } from './model.js';
 
 let version = null;
 const versionText = () => (version ??= fetch('version.txt', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.text() : 'dev')).catch(() => 'dev'));
-const TAB_KEY = 'tanky.tab.settings';
+const TAB_KEY = 'wolfram.tab.settings';
 
 export default {
   route: 'settings', kind: 'sheet', css: new URL('./settings.css', import.meta.url).href,

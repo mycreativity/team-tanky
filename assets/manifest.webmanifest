@@ -1,7 +1,7 @@
 {
-  "name": "Team Tanky",
-  "short_name": "Team Tanky",
-  "description": "A real-time tank game on an island arena. Play in your browser, against the computer or another player online.",
+  "name": "Wolfram Valley",
+  "short_name": "Wolfram Valley",
+  "description": "A real-time tank strategy game for your phone. Ten-minute battles against another player or the computer.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

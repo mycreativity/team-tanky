@@ -285,7 +285,7 @@ export const isTaken = (err) => err?.code === '23505';
  */
 export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
   const pool = new pg.Pool({
-    connectionString: url, max: POOL, connectionTimeoutMillis: CONNECT_MS, idleTimeoutMillis: 30000, keepAlive: true, application_name: 'team-tanky',
+    connectionString: url, max: POOL, connectionTimeoutMillis: CONNECT_MS, idleTimeoutMillis: 30000, keepAlive: true, application_name: 'wolfram-valley',
     statement_timeout: STATEMENT_MS, query_timeout: STATEMENT_MS + 1000, idle_in_transaction_session_timeout: 10000,
   });
   let say = log;

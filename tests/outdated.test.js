@@ -42,5 +42,5 @@ test('without storage (private mode) it reloads', () => {
   assert.equal(outdatedReload(null, 1_000_000), true);
   const throwing = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
   assert.equal(outdatedReload(throwing, 1_000_000), true);
-  assert.equal(OUTDATED_KEY, 'tanky.outdatedReload');
+  assert.equal(OUTDATED_KEY, 'wolfram.outdatedReload');
 });

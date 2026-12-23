@@ -107,7 +107,7 @@ export async function serveStatic(req, res, root) {
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
     };
-    if (ext === '.apk') headers['Content-Disposition'] = 'attachment; filename="team-tanky.apk"';
+    if (ext === '.apk') headers['Content-Disposition'] = 'attachment; filename="wolfram-valley.apk"';
     if (entry.gz) headers.Vary = 'Accept-Encoding';
     const gz = entry.gz && acceptsGzip(req.headers['accept-encoding']) ? await entry.gz : null;
     headers.ETag = gz ? gz.etag : entry.etag;

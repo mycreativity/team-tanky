@@ -3,7 +3,7 @@
 // (src/main.js) loads when it is first asked for, through host.js.
 //
 // In the address, for tests: &screen=J03a a made-up state (debug/states.js), without a server; &insets=T,R,B,L the unsafe edges in px;
-// &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.tankyJourney.
+// &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.wolframJourney.
 
 import { screen as trackScreen, trackBattles } from '../platform/analytics.js';
 import { createStore, followLink } from './store.js';
@@ -220,7 +220,7 @@ async function boot() {
   lost.set(store.get().conn);
   store.on((s) => s.conn, lost.set);
   notes.append(lost);
-  if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get trip() { return trip; }, get host() { return host ?? makeHost(); } };
+  if (code || params.has('debug')) window.wolframJourney = window.tankyJourney = { store, router, stage, link, actions, get trip() { return trip; }, get host() { return host ?? makeHost(); } };
 
   shown(); // the page has drawn: #loading shows J00a, or J00c below. The live update's ready() waits for no server
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
@@ -236,7 +236,7 @@ async function boot() {
   store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
   drawCards();
   if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now, not after the trip's 3 s
-  if (window.tankyJourney) window.tankyJourney.after = after; // ?debug
+  if (window.wolframJourney) window.wolframJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
@@ -255,7 +255,7 @@ async function boot() {
     followLinks((c) => friends.open(c)); // #412
     const invite = params.get('invite'); // the same without the app, for tests
     if (invite) { friends.open(invite); const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(history.state, '', url); }
-    if (window.tankyJourney) window.tankyJourney.friends = friends;
+    if (window.wolframJourney) window.wolframJourney.friends = friends;
   }
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
   if (!made) setTimeout(() => { // J10c's figure: this rank's and the next one's, again when the rank changes

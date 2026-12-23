@@ -4,12 +4,12 @@
 // so it never covers a tank the player has selected. The Owl's lines (hints.js `low`: J08t, J08ah) stay
 // low while there are targets, also over the Viper that is selected, and rise just over a target that
 // would lie under them. Motion is a CSS fade only; the DOM is written
-// when the hint changes. The seen list lives in localStorage['tanky.hints.seen'].
+// when the hint changes. The seen list lives in localStorage['wolfram.hints.seen'].
 
 import { createHints } from './hints.js';
 
-export const SEEN_KEY = 'tanky.hints.seen';
-export const HINTS_RESET_EVENT = 'tanky:hints-reset'; // the hangar's "Show hints again" (#274) while this page already has a battle
+export const SEEN_KEY = 'wolfram.hints.seen';
+export const HINTS_RESET_EVENT = 'wolfram:hints-reset'; // the hangar's "Show hints again" (#274) while this page already has a battle
 const AVOID_PX = 40; // clear space around a selected tank's centre
 const TARGET_PX = 22; // the same around a target's centre: its ring and a little
 const TOP_PX = 60; // a line does not rise further than this from the top edge: there the match's top bar is
