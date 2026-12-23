@@ -12,9 +12,11 @@ export const SEEN_KEY = 'tanky.hints.seen';
 export const HINTS_RESET_EVENT = 'tanky:hints-reset'; // the hangar's "Show hints again" (#274) while this page already has a battle
 const AVOID_PX = 40; // clear space around a selected tank's centre
 const TARGET_PX = 22; // the same around a target's centre: its ring and a little
+const TOP_PX = 60; // a line does not rise further than this from the top edge: there the match's top bar is
 const SETTLE = 60; // frames without a target under the low place before a risen line comes down again
 
-/** How many px the box `rect` {left, right, top, bottom} has to rise to lie clear of every one of the first `n` `targets` {x, y}. */
+/** How many px the box `rect` {left, right, top, bottom} has to rise to lie clear of every one of the first `n` `targets` {x, y}; never into the top bar, also
+ * when a whole column of them leaves no free place under it. */
 export function liftOver(rect, targets, n = targets.length) {
   let lift = 0;
   for (let again = true; again;) {
@@ -25,7 +27,7 @@ export function liftOver(rect, targets, n = targets.length) {
       lift = rect.bottom - y + TARGET_PX; again = true;
     }
   }
-  return lift;
+  return Math.min(lift, Math.max(0, rect.top - TOP_PX));
 }
 
 function readSeen(storage) {

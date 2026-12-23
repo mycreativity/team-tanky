@@ -543,4 +543,6 @@ test('a line of the Owl never lies on a target: it rises just over the ones unde
   assert.ok(clear(liftOver(line, one), one));
   assert.ok(clear(liftOver(line, chain), chain), 'the place over one target is not on the next');
   assert.equal(liftOver(line, chain, 0), 0, 'only the first n count');
+  const column = [300, 240, 180, 120, 60].map((y) => ({ x: 400, y }));
+  assert.equal(line.top - liftOver(line, column), 60, 'a whole column of them: it stops under the top bar');
 });
