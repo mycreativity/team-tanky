@@ -172,6 +172,49 @@ test('a unit in two circles gives one contact a turn', () => {
   assert.equal(turnOf(m, 30).length, 10);
 });
 
+/** The times (s) of the contacts side 0 gets of one enemy at `at(time)`, over `secs`, with the units `own`; `each(time, t)` changes them on the way. Only the beam runs. */
+function contactTimes(own, at, secs, { each = () => {}, phase = 0 } = {}) {
+  const { m, t } = field([...own, ['light', 1, at(0).x, at(0).z]]), u = t.at(-1), out = [];
+  m.time = Math.round(phase / SIM_DT) * SIM_DT;
+  for (let i = 1; i <= Math.round(secs / SIM_DT); i++) {
+    const p = at(i * SIM_DT); u.prevX = u.x; u.prevZ = u.z; u.x = p.x; u.z = p.z; each(i * SIM_DT, t);
+    m.events.length = 0; stepRadar(m); if (tell(m, 0).some((e) => e.type === 'contact')) out.push(i * SIM_DT);
+    m.time += SIM_DT;
+  }
+  return out;
+}
+const gapsOf = (times) => times.slice(1).map((v, i) => v - times[i]);
+/** Runs `f` with the eyes of side 0's radars shut, so that only the beam finds a unit close by. */
+function blindly(f) { const was = { ...RULES.vision }; try { for (const k of ['radar', 'airdefence', 'atgm']) RULES.vision[k] = 0; return f(); } finally { Object.assign(RULES.vision, was); } }
+
+test('a unit that stands gives a contact every 3 s to the step, also when a Mantis or a Viper beside it sets up or folds', () => blindly(() => {
+  const near = [];
+  for (const helper of ['airdefence', 'atgm']) for (let deg = 0; deg < 360; deg += 45) for (const r of [5, 20, 49]) for (let at = 6.1; at < 9; at += 0.7) for (const up of [true, false]) {
+    const place = { x: 160 + r * Math.cos((deg * Math.PI) / 180), z: 100 + r * Math.sin((deg * Math.PI) / 180) }; // inside the Owl's circle too
+    const g = gapsOf(contactTimes([OWL, [helper, 0, 160, 100]], () => place, 15, { each: (s, t) => { t[1].deploy = (s >= at) === up ? 2 : 3; } }));
+    assert.ok(g.length >= 3); for (const d of g) if (Math.abs(d - R.turn) > SIM_DT + 1e-6) near.push([helper, deg, r, at, up, d]);
+  }
+  assert.deepEqual(near.slice(0, 5), []);
+}));
+
+test('a unit that drives between the circles gives a contact each time the one beam comes round: never two in half a turn, none left out', () => blindly(() => {
+  let seed = 1, least = Infinity, most = 0, n = 0; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let k = 0; k < 300; k++) {
+    const x = 100 + (rnd() - 0.5) * 200, z = 100 + (rnd() - 0.5) * 200, a = rnd() * 7, speed = rnd() * 14, flip = 3 + rnd() * 6, phase = rnd() * 3, at = (s) => ({ x: x + Math.cos(a) * speed * s, z: z + Math.sin(a) * speed * s });
+    const far = (s) => Math.hypot(at(s).x - 100, at(s).z - 100); if ([...Array(121).keys()].some((i) => far(i / 10) < 40 || far(i / 10) > 109)) continue; // nearer than that the Owl sees it
+    const times = contactTimes([OWL, ['airdefence', 0, 160, 100], ['airdefence', 0, 60, 120], ['atgm', 0, 100, 40]], at, 12, { phase, each: (s, t) => { t[1].deploy = s < flip ? 2 : 3; t[3].deploy = s < flip ? 1 : 2; } });
+    n++; assert.ok(times[0] < 4.2, `found at ${times[0]}`); for (const d of gapsOf(times)) { least = Math.min(least, d); most = Math.max(most, d); }
+  }
+  assert.ok(n > 60, `${n} units`); assert.ok(least > 2.5 && most < 3.7, `${least} to ${most} s`);
+}));
+
+test('a unit that circles the Owl faster than its beam can never give two contacts within half a turn', () => blindly(() => {
+  for (const r of [2, 3, 4]) { // against the beam
+    const g = gapsOf(contactTimes([OWL], (s) => ({ x: 100 + r * Math.cos((-13 * s) / r), z: 100 + r * Math.sin((-13 * s) / r) }), 20));
+    assert.ok(g.length > 2); assert.ok(Math.min(...g) >= R.turn / 2 - SIM_DT, `${r} m: ${Math.min(...g)}`);
+  }
+}));
+
 test('a unit the side sees gives no contact; a stealthy one close by that it does not see does', () => {
   assert.deepEqual(turnOf(field([OWL, ['light', 1, 139, 100]]).m), [], 'seen: it is on the page itself');
   assert.deepEqual(turnOf(field([OWL, ['buggy', 1, 136, 100]]).m), ['136,100'], 'a Hare is seen within 0.8 x 40 m only');

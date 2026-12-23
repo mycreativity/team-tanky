@@ -4,8 +4,8 @@
 // An angle is a heading as everywhere in the sim: 0 along +x, growing towards +z, so (cos a, sin a) in (x, z).
 //
 // The rules (issue #401; the numbers are RULES.radar). An Owl works while it stands with its mast up (stepMast). While one works its side has circles (radarsOf):
-// its own, and round the deployed Mantises and the nearest set-up Vipers that stand inside its own. All beams turn alike. When the beam of the nearest circle
-// that holds an enemy ground unit passes it, the side gets a contact (stepRadar): the place in whole metres and nothing else, no kind, no id, no health. None of a unit
+// its own, and round the deployed Mantises and the nearest set-up Vipers that stand inside its own. There is one beam, round the Owl, and it serves all circles: when it
+// comes past an enemy ground unit that is in any of them, the side gets a contact (stepRadar), so a unit that goes from one circle into another keeps its moment in the turn. A contact is the place in whole metres and nothing else, no kind, no id, no health. None of a unit
 // the side sees (the page has it), of a set-up Viper (hidden: vision.js), of one in a door, of buildings and drones. match.radar[side] = {contacts: [{x, z, at}], last: Map of
 // unit id -> time of its last contact}, the contacts at most a turn old: what an order on a contact is checked against, never sent whole.
 // An order on a contact (orderContact) makes each selected Viper that can turn its launcher to that place and fire one missile at it (`t.mark`, combat.js fireAtPlace). Nothing
@@ -110,20 +110,13 @@ export function radarsOf(match, side) {
   return out;
 }
 
-/** The nearest of `radars` whose circle holds `t`, or null. */
-function radarOver(radars, t) {
-  let best = null, bd = Infinity;
-  for (const r of radars) {
-    const d = (r.x - t.x) ** 2 + (r.z - t.z) ** 2;
-    if (d <= r.r * r.r && d < bd) { best = r; bd = d; }
-  }
-  return best;
-}
+/** Whether `p` lies in one of the circles `radars`, `slack` metres wider. */
+const covered = (radars, p, slack = 0) => radars.some((r) => within(r, p, r.r + slack));
 
 const whole = (v) => Math.round(v) + 0; // never -0
 const news = (match, type, side, x, z) => match.events.push(Object.defineProperty({ type, x, z }, 'side', { value: side }));
 
-/** The beams of both sides in one step, after the tanks drove (match.js stepField; see the header). */
+/** The beam of each side's Owl in one step, after the tanks drove (match.js stepField; see the header). */
 export function stepRadar(match) {
   if (match.result) return;
   const { turn } = RULES.radar, now = match.time + SIM_DT;
@@ -138,9 +131,8 @@ export function stepRadar(match) {
     if (beamPassed(owl, { x: owl.x + 1, z: owl.z, prevX: owl.x + 1, prevZ: owl.z }, now, SIM_DT, turn)) news(match, 'radarSeen', side, whole(owl.x), whole(owl.z));
     for (const t of match.tanks) {
       if (t.side === side || isAir(t.kind) || !outside(t)) continue;
-      const r = radarOver(radars, t);
-      if (!r || !beamPassed(r, t, now, SIM_DT, turn)) continue;
-      if (now - (mem.last.get(t.id) ?? -Infinity) < turn / 2 - EPS) continue; // it drove from one circle into another
+      if (!covered(radars, t) || !beamPassed(owl, t, now, SIM_DT, turn)) continue;
+      if (now - (mem.last.get(t.id) ?? -Infinity) < turn / 2 - EPS) continue; // it drives round the Owl as fast as the beam (within some 6 m, unseen behind a rise)
       if (isAmbush(t.kind) && t.deploy === 2 && !(t.revealUntil > match.time)) continue; // hidden as it is for the eye
       if (seesTank(match, side, t)) continue;
       mem.last.set(t.id, now);
@@ -178,13 +170,12 @@ function outOfReach(v, c) {
   const rule = RULES[v.kind], d = Math.hypot(c.x - v.x, c.z - v.z);
   return d < rule.minRange ? 'near' : d > Math.max(rule.range, rule.radarRange) ? 'far' : null;
 }
-const covered = (radars, c) => radars.some((r) => within(r, c, r.r + ROUNDING));
 
 /**
  * The `contacts` ({x, z}) that at least one of `vipers` can be ordered to fire at (loaded or not), `radars` the side's circles (radarsOf). Pure, and the same limits as
  * orderContact: what a page shows for the selected Vipers is what the server takes.
  */
-export const inReach = (contacts, vipers, radars) => contacts.filter((c) => covered(radars, c) && vipers.some((v) => isAmbush(v.kind) && outOfReach(v, c) === null));
+export const inReach = (contacts, vipers, radars) => contacts.filter((c) => covered(radars, c, ROUNDING) && vipers.some((v) => isAmbush(v.kind) && outOfReach(v, c) === null));
 
 /**
  * Orders the Vipers `ids` of `side` to fire a missile at the contact within contactReach m of (x, z), at most a turn old and inside a working radar circle. Each
@@ -200,7 +191,7 @@ export function orderContact(match, side, ids, x, z) {
   let c = null, cd = contactReach + EPS;
   for (const k of match.radar?.[side]?.contacts ?? []) {
     const d = Math.hypot(k.x - x, k.z - z);
-    if (d <= cd && match.time - k.at <= turn + EPS && covered(radars, k)) { c = k; cd = d; }
+    if (d <= cd && match.time - k.at <= turn + EPS && covered(radars, k, ROUNDING)) { c = k; cd = d; }
   }
   if (!c) return { ok: false, reason: 'old' };
   let nearest = null, nd = Infinity, any = false;
