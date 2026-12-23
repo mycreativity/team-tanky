@@ -137,7 +137,8 @@ export const MIGRATIONS = [
    );
    CREATE INDEX challenges_b ON challenges (b);`,
   // #354: the score between a player and each opponent (server/journey/results.js). `foe`: a player's id for a person, the name key for one
-  // of the computer's people (an id has a '-' and a name never has, so the two cannot meet). Filled once from the results that are still
+  // of the computer's people, 'computer:' and the name key for the computer the player chose (an id has a '-' and a name never has '-' or
+  // ':', so none of the three can meet). Filled once from the results that are still
   // there: two people by the two rows of their battle, the computer by the name in them; a battle the server ended does not count, nor one
   // that both lost (both walked away: their two scores could not agree).
   `CREATE TABLE scores (
@@ -149,7 +150,7 @@ export const MIGRATIONS = [
      PRIMARY KEY (player, foe)
    );
    INSERT INTO scores (player, foe, won, lost, drawn)
-     SELECT r.player, coalesce(o.player, lower(r.foe)),
+     SELECT r.player, coalesce(o.player, CASE r.vs WHEN 'computer' THEN 'computer:' ELSE '' END || lower(r.foe)),
        count(*) FILTER (WHERE r.result->>'outcome' = 'win'),
        count(*) FILTER (WHERE r.result->>'outcome' = 'loss'),
        count(*) FILTER (WHERE r.result->>'outcome' = 'draw')

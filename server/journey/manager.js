@@ -45,7 +45,7 @@
 //   (`friends.front`): a locked one never gets into a battle, also not at zero: then it is
 //   held as before the countdown, which comes again. Not within DIRECT_GRACE: it falls through. Nobody searches on then: both hear 'stopped'.
 // Rematch (#354, `offers`). A battle with a winner or a draw, which nobody left and the server did not end, is offered again to the same two
-//   until one of them goes: rematch.leave (Continue, back), a search, another battle, no connection for AWAY seconds (REMATCH_KEEP at most). The
+//   until one of them goes: rematch.leave (Continue), a search, another battle, no connection for AWAY seconds (REMATCH_KEEP at most). The
 //   first yes counts for REMATCH_S seconds. Two yeses, both results stored (the score and what J07b says of them): a battle of the two at
 //   once, on direct()'s way, so both must really be there; when it does not start nobody searches on. One push tells the other side
 //   'wants', 'gone' or 'silent' (journey_protocol.js).
@@ -83,9 +83,10 @@ export const REMATCH_KEEP = 600; // seconds at most that a rematch is on offer w
 /**
  * The stand-in and a rematch (#354). Left alone it does one of three, counted from the moment the result is out: gone to the hangar (`leaves`,
  * after `leavesAt` s), asks first (`asks`, after `asksAt` s), or it waits and goes after `waits` s. Asked, it answers after `answers` s: yes
- * (`yes`), else it goes. [from, to] in seconds.
+ * (`yes`), or says nothing (`silent`), else it goes. [from, to] in seconds. `ready`: from a rematch's `found` until it is ready; both pages
+ * have the battle loaded then, and were ready in under 25 ms (measured at 1 x and 4 x slower), so what is left is their line to the server.
  */
-export const STAND_IN = { leaves: 0.2, leavesAt: [4, 10], asks: 0.2, asksAt: [4, 9], waits: [15, 40], answers: [1.5, 6], yes: 0.85 };
+export const STAND_IN = { leaves: 0.2, leavesAt: [4, 10], asks: 0.2, asksAt: [4, 9], waits: [15, 40], answers: [1.5, 6], yes: 0.85, silent: 0.05, ready: [0.05, 0.4] };
 export const COMPUTER_ANSWERS = [0.4, 1]; // the computer the player chose: yes, after this
 const NOT_IN_A_ROOM = new Set(['hello', 'play', 'playBot', 'rematch', 'profile']); // the lobby's own: who sits where is decided here
 const REASONS = { base: 'buildings', draw: 'buildings', damage: 'time', left: 'left' };
@@ -137,6 +138,9 @@ export function createManager({
   const lingering = new Map(); // battle -> its lobby: over, and still to be seen (see the header)
   const offers = new Map(); // battle id -> {id, vs, difficulty, seats: [2] {player, person, me, yes, score, rewards, act}, since, until, waiting, ready}
   const offerOf = new Map(); // player -> the rematch it can still say yes to
+  // player -> {id, state, until, told}: how its last rematch closed, as it is for this player, and the connections that heard it. Kept until the
+  // player's next offer, search or battle, REMATCH_KEEP after the offer at most: one for each player who was in a battle that lately.
+  const closed = new Map();
   const played = new Map(); // `${battle}|${player}` -> {side, level}: who was in which battle, also after it (#384); the newest PLAYED
   let unsaved = []; // [{entries, at}]: results the store did not take
   const saving = new Set(); // results on their way to the store
@@ -150,7 +154,9 @@ export function createManager({
   const seatOf = (b, player) => b.seats.find((s) => s.player === player);
   const foeOf = (b, seat) => b.seats[1 - seat.side];
   const running = (player) => { const b = battleOf.get(player); return b?.stage === 'running' ? b : null; };
-  const keyOf = (seat) => seat.player ?? seat.person.name.toLowerCase(); // as `scores.foe` (results.js)
+  // As `scores.foe` (results.js). The computer the player chose has a key of its own: J07 calls it the computer, so a stand-in of the same
+  // name must not carry its score.
+  const keyOf = (seat, vs) => seat.player ?? `${vs === 'computer' ? 'computer:' : ''}${seat.person.name.toLowerCase()}`;
   const runningOf = (b, player) => { const s = seatOf(b, player); return { id: b.id, level, side: s.side, foe: foeOf(b, s).person, looks: b.looks, elapsed: tenth(b.lobby.match.time) }; };
 
   // --- searching ---
@@ -164,13 +170,13 @@ export function createManager({
     const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s, again: s.again });
     const first = seat(a, side);
     const second = b ? seat(b, 1 - side)
-      : { player: null, side: 1 - side, person: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : botReady(random)) };
+      : { player: null, side: 1 - side, person: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : a.again ? between(STAND_IN.ready) : botReady(random)) };
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
     battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     if (direct) battle.direct = true;
     if (humans(battle).some((s) => s.again)) battle.rematch = true;
-    for (const s of humans(battle)) s.score = s.search.scores?.get(keyOf(foeOf(battle, s))); // #354: before showFound
+    for (const s of humans(battle)) s.score = s.search.scores?.get(keyOf(foeOf(battle, s), battle.vs)); // #354: before showFound
     for (const s of humans(battle)) for (const conn of s.conns) if (live.has(conn)) seen(s.player, conn); // a player made on this connection is not in liveOf yet
     for (const s of humans(battle)) { leftRematch(s.player); searches.delete(s.player); battleOf.set(s.player, battle); if (!direct) showFound(battle, s); }
     for (const s of humans(battle)) friends.moved(s.player);
@@ -368,26 +374,45 @@ export function createManager({
 
   const people = (o) => o.seats.filter((s) => s.player !== null);
   const computerOf = (o) => o.seats.find((s) => s.player === null);
-  const say = (player, battle, state) => push(player, { type: 'rematch', battle, state });
+  const say = (player, battle, state, except = null) => push(player, { type: 'rematch', battle, state }, except);
   const msLeft = (o) => Math.max(0, Math.round((o.since + REMATCH_S - now()) * 1000));
 
   function drop(o) {
     offers.delete(o.id);
     for (const s of people(o)) if (offerOf.get(s.player) === o) offerOf.delete(s.player);
   }
-  /** The rematch is off: both hear `state`, but `leaver`. */
-  function closeRematch(o, state, leaver = null) {
+  /**
+   * The rematch is off. Both hear `state`, but `leaver`, whose devices hear 'off' (not `from`, the one it left on). What it is to each is kept
+   * (closed): 'off' for the leaver, and for who was asked and said nothing.
+   */
+  function closeRematch(o, state, leaver = null, from = null) {
     drop(o);
-    for (const s of people(o)) if (s.player !== leaver) say(s.player, o.id, state);
+    for (const s of people(o)) {
+      const left = s.player === leaver;
+      say(s.player, o.id, left ? 'off' : state, left ? from : null);
+      if (now() < o.until) closed.set(s.player, { id: o.id, state: left || (state === 'silent' && !s.yes) ? 'off' : state, until: o.until, told: new Set(liveOf.get(s.player)) });
+    }
   }
-  function leftRematch(player) { const o = offerOf.get(player); if (o) closeRematch(o, 'gone', player); }
+  /** `player` has gone on to something else (on connection `from`): its offer closes, and what an older one came to is forgotten. */
+  function leftRematch(player, from = null) {
+    const o = offerOf.get(player);
+    if (o) closeRematch(o, 'gone', player, from);
+    closed.delete(player);
+  }
+  /** A connection that came, or came back to the front, after its player's rematch closed hears now what it came to. */
+  function tellClosed(player, conn) {
+    const m = closed.get(player);
+    if (!m || m.told.has(conn) || !live.has(conn)) return;
+    m.told.add(conn);
+    send(conn, { type: 'rematch', battle: m.id, state: m.state });
+  }
   /** `c` goes on without a rematch of battle `battle`. Not when its yes was said on another device that is still there. */
   function leave(c, battle) {
     const o = offerOf.get(c.id);
     if (!o || o.id !== battle) return;
     const { yes } = o.seats.find((s) => s.player === c.id);
     if (yes && yes.conn !== c.conn && live.has(yes.conn)) return;
-    closeRematch(o, 'gone', c.id);
+    closeRematch(o, 'gone', c.id, c.conn);
   }
 
   /** The offer of battle `b`, decided. It waits for the results of its players (stored()). */
@@ -420,10 +445,12 @@ export function createManager({
     tryRematch(o);
   }
 
-  /** The person asked: how the computer of the other seat answers, and when. */
+  /** The person asked: how the computer of the other seat answers, and when. Silent: it does nothing, and the 20 s say it (no earlier leaving). */
   function asked(o, c) {
     if (c.yes || !o.ready) return; // not ready: stored() comes here
-    c.act = o.vs === 'computer' ? { at: now() + between(COMPUTER_ANSWERS) } : { at: now() + between(STAND_IN.answers), goes: random() >= STAND_IN.yes };
+    if (o.vs === 'computer') { c.act = { at: now() + between(COMPUTER_ANSWERS) }; return; }
+    const at = now() + between(STAND_IN.answers), u = random();
+    c.act = u >= 1 - STAND_IN.silent ? null : { at, goes: u >= STAND_IN.yes };
   }
 
   /** Battle of rematch `o` when both said yes and both can play; on direct()'s way, without a search. */
@@ -436,13 +463,14 @@ export function createManager({
       conns.set(s, conn);
     }
     drop(o);
+    for (const s of people(o)) say(s.player, o.id, 'off', conns.get(s)); // the battle is on one device of each: the others' cards are done
     goOn((x) => conns.has(o.seats.find((s) => s.player === x.player)));
     const t = now(), bot = computerOf(o);
     const [a, b = null] = people(o).map((s) => {
       const foe = o.seats.find((x) => x !== s), { rp, parts } = s.rewards ?? {};
       return {
         player: s.player, conn: conns.get(s), me: s.me, vs: o.vs === 'computer' ? 'computer' : 'any', difficulty: o.difficulty, standIn: bot?.person, since: t, botAt: Infinity,
-        scores: new Map(s.score ? [[keyOf(foe), s.score]] : []),
+        scores: new Map(s.score ? [[keyOf(foe, o.vs), s.score]] : []),
         again: { battle: o.id, ...(rp && { rp: rp.result + rp.score, parts }), ...(o.vs === 'computer' && { computer: true, ...(o.difficulty && { difficulty: o.difficulty }) }) },
       };
     });
@@ -452,6 +480,7 @@ export function createManager({
 
   /** With tick(): who went away, what the computer does, and the two clocks of an offer. */
   function offered(t) {
+    for (const [player, m] of closed) if (t >= m.until) closed.delete(player);
     for (const o of [...offers.values()]) {
       if (offers.get(o.id) !== o) continue;
       const gone = people(o).find((s) => {
@@ -499,7 +528,7 @@ export function createManager({
         const foe = foeOf(b, s);
         entries.push({
           player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns], offer,
-          against: keyOf(foe), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
+          against: keyOf(foe, b.vs), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });
       }
@@ -597,7 +626,7 @@ export function createManager({
         return { after: () => showFound(b, s) };
       }
       goOn((x) => x.player === c.id);
-      leftRematch(c.id); // who searches has gone on
+      leftRematch(c.id, c.conn); // who searches has gone on
       const t = now();
       const s = searches.get(c.id) ?? { player: c.id, since: t, botAt: t + between(botAfter), place: 0 };
       if (s.conn && s.conn !== c.conn) stopped(s.conn);
@@ -632,7 +661,10 @@ export function createManager({
     async 'result.seen'(c, { battle }) { await results.seen(c.id, battle); return { after: () => leave(c, battle) }; }, // an app without a rematch left its card
     'rematch.want'(c, { battle }) {
       const o = offerOf.get(c.id);
-      if (!o || o.id !== battle || stopping) return { error: 'over' };
+      if (!o || o.id !== battle || stopping) {
+        const m = closed.get(c.id);
+        return { error: 'over', ...(m?.id === battle && { state: m.state }) };
+      }
       const s = o.seats.find((x) => x.player === c.id), first = !s.yes; // again: the same yes, from this connection now
       s.yes = { conn: c.conn };
       o.since ??= now();
@@ -695,6 +727,7 @@ export function createManager({
       if (b) looked(b);
       const o = player === null ? null : offerOf.get(player); // the other one asked while this page was away
       if (o && o.seats.some((x) => x.player !== player && x.yes) && !o.seats.find((x) => x.player === player).yes) send(conn, { type: 'rematch', battle: o.id, state: 'wants' });
+      if (player !== null) tellClosed(player, conn);
       if (resume && b?.id !== resume.match && player !== null && ![...unseen, ...[...saving, ...unsaved.flatMap((u) => u.entries)].filter((e) => e.player === player).map((e) => e.result)].some((r) => r.id === resume.match)) stopped(conn); // it waits for a battle that did not come
       if (!b || rooms.has(conn)) return;
       if (b.stage === 'running') { if (resume?.match === b.id) seat(b, player, conn, resume); return; }
@@ -703,6 +736,11 @@ export function createManager({
       s.conns.add(conn); // a reload, or another device: it is never left behind
       showFound(b, s, conn);
     },
+    /** Connection `conn` of `player` came to the front (app.front, friends.js). */
+    front: tellClosed,
+    /** What is held for rematches (a test). */
+    get rematches() { return { offers: offers.size, open: offerOf.size, closed: closed.size }; },
+
     close(conn) {
       live.delete(conn);
       for (const [player, conns] of liveOf) if (conns.delete(conn) && !conns.size) liveOf.delete(player);
@@ -747,6 +785,7 @@ export function createManager({
       lingering.clear();
       offers.clear();
       offerOf.clear();
+      closed.clear();
       for (const s of searches.values()) stopped(s.conn);
       searches.clear();
       const list = [];

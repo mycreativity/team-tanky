@@ -91,6 +91,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     if (on && !here(c.id)) saw(c.id); // also now: a server that goes down says no goodbye for anybody
     pages.get(c.id).set(c, on);
     count(c.id, was);
+    if (on) manager().front?.(c.id, c.conn); // a rematch that closed while the page was away (#354)
     const m = on && missed.get(c.id);
     if (m) { missed.delete(c.id); if (now() - m.at < YES && !m.told.has(c)) send(c.conn, m.news); }
     if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${err.message}`)));

@@ -77,12 +77,15 @@
 //        starts the battle at once. ago: seconds since that yes
 // The asks and push of #354, the rematch (server/journey/manager.js). `battle`: the id of the Result.
 //   rematch.want   battle              -> {ms}: this player's yes counts for `ms` more (20 s from the first of the two). Again: the same yes.
-//                                         'over': there is no rematch to say yes to (the other one went, one of them left the battle, the
-//                                         server ended it, it was never stored, ...). Both yes: `found`, without a search
-//   rematch.leave  battle              -> {}: this player goes on without one (Continue, back). result.seen says it too
-//   {type: 'rematch', battle, state: 'wants' | 'gone' | 'silent'}   the other one wants one (again after a welcome) / went back to the
-//                                         hangar / there was no answer in time (to both). A battle that does not start after two yeses
-//                                         says `search` 'stopped', as a friend's: neither searches on
+//                                         'over' {state?}: there is no rematch to say yes to (the other one went, one of them left the battle,
+//                                         the server ended it, it was never stored, ...); `state`: what it came to for this player, while the
+//                                         server still knows (as in the push). Both yes: `found`, without a search
+//   rematch.leave  battle              -> {}: this player goes on without one (Continue). result.seen says it too
+//   {type: 'rematch', battle, state: 'wants' | 'gone' | 'silent' | 'off'}   the other one wants one (again after a welcome) / went back to
+//                                         the hangar / there was no answer in time (to both) / this device's card has no rematch any more (this
+//                                         player left it, on another device or by being away; or it started elsewhere). How one closed is said
+//                                         again to a connection that was not there, at its hello or app.front. A battle that does not start
+//                                         after two yeses says `search` 'stopped', as a friend's: neither searches on
 // Score {me, foe, draws} (#354): the finished battles between this player and that opponent, mine first; not the ones the server ended.
 //   Result.score is the score after that battle. `found` has `score` when there was such a battle before, and after a rematch
 //   `rematch` {battle: the one before, rp?, parts? (what it gave), computer?: true, difficulty? (the computer the player chose)}.

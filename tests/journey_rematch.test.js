@@ -9,7 +9,7 @@ import { createJourney } from '../server/journey/index.js';
 import { createPlayers } from '../server/journey/players.js';
 import { MIGRATIONS } from '../server/db.js';
 import { cable, testDb, testSchema } from './helpers/db.js';
-import { AWAY, COUNTDOWN_MS, DIRECT_GRACE, REMATCH_S, STAND_IN } from '../server/journey/manager.js';
+import { AWAY, COUNTDOWN_MS, DIRECT_GRACE, REMATCH_KEEP, REMATCH_S, STAND_IN } from '../server/journey/manager.js';
 import { createBot } from '../src/sim/bot.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -148,10 +148,10 @@ test('the migration fills the scores once from the results that are there, under
   }
   await row('7', 'p-a', 'person', 'p-b', 'win'); // the other row is gone: who it was cannot be said
   await row('8', 'p-a', 'stand-in', 'Wren_9', 'win');
-  await row('9', 'p-a', 'computer', 'wren_9', 'loss');
+  await row('9', 'p-a', 'computer', 'wren_9', 'loss'); // the chosen computer: not the same score as the stand-in of that name
   await row('10', 'p-a', 'computer', 'Otter', 'draw', 'server');
   const scores = async (db) => db.query('SELECT player, foe, won, lost, drawn FROM scores ORDER BY player, foe');
-  const want = [{ player: 'p-a', foe: 'p-b', won: 2, lost: 1, drawn: 1 }, { player: 'p-a', foe: 'wren_9', won: 1, lost: 1, drawn: 0 }, { player: 'p-b', foe: 'p-a', won: 1, lost: 2, drawn: 1 }];
+  const want = [{ player: 'p-a', foe: 'computer:wren_9', won: 0, lost: 1, drawn: 0 }, { player: 'p-a', foe: 'p-b', won: 2, lost: 1, drawn: 1 }, { player: 'p-a', foe: 'wren_9', won: 1, lost: 0, drawn: 0 }, { player: 'p-b', foe: 'p-a', won: 1, lost: 2, drawn: 1 }];
   assert.deepEqual(await scores(schema.open()), want);
   assert.deepEqual(await scores(schema.open()), want, 'once');
 });
@@ -178,20 +178,96 @@ test('both tap Rematch: a new battle between the same two at once, without a sea
   assert.equal((await env.ask(a, 'rematch.want', { battle })).error, 'over', 'late: it is on');
 });
 
-test('both yes in the same moment: one battle', async (t) => {
+test('both yes in the same moment: one battle, and the offer is gone with it', async (t) => {
   const { env, a, b, battle } = await ended(t);
   env.send(a, 'rematch.want', { battle });
   env.send(b, 'rematch.want', { battle });
   env.send(a, 'rematch.want', { battle });
   await env.journey.settled();
   assert.deepEqual([all(a, 'found').length, all(b, 'found').length, inBattle(env)], [2, 2, 1]); // one before, one now
+  assert.deepEqual(env.m.rematches, { offers: 0, open: 0, closed: 0 });
+  await env.pass(REMATCH_S + 1); // an offer left behind would now say 'gone' or 'silent'
+  for (const c of [a, b]) assert.ok(!states(c).some((x) => x !== 'wants'), c.name);
 });
+
+test('two who sit on their card: the offer goes after REMATCH_KEEP, both hear gone, and nothing is kept', async (t) => {
+  const { env, a, b, battle } = await ended(t);
+  await env.pass(REMATCH_KEEP - 1);
+  assert.deepEqual([states(a), states(b), env.m.rematches], [[], [], { offers: 1, open: 2, closed: 0 }]);
+  await env.pass(2);
+  assert.deepEqual([states(a), states(b), env.m.rematches], [['gone'], ['gone'], { offers: 0, open: 0, closed: 0 }]);
+  const late = await env.ask(a, 'rematch.want', { battle });
+  assert.deepEqual([late.error, late.state], ['over', undefined]);
+});
+
+test('what a rematch came to is kept one for each player, until a search, a new offer or REMATCH_KEEP', async (t) => {
+  const { env, a, b, battle } = await ended(t);
+  await env.ask(a, 'rematch.want', { battle });
+  await env.pass(REMATCH_S + 1);
+  assert.deepEqual(env.m.rematches, { offers: 0, open: 0, closed: 2 });
+  const over = async (c) => (await env.ask(c, 'rematch.want', { battle })).state;
+  assert.deepEqual([await over(a), await over(b)], ['silent', 'off'], 'who asked, and who said nothing');
+  assert.equal((await env.ask(a, 'rematch.want', { battle: 'another' })).state, undefined);
+  await env.ask(a, 'search.start', { vs: 'any' });
+  assert.deepEqual([env.m.rematches.closed, await over(a)], [1, undefined]);
+  await env.ask(a, 'search.stop');
+  await env.pass(REMATCH_KEEP);
+  assert.equal(env.m.rematches.closed, 0);
+  // many battles, never more than one for each
+  for (let i = 0; i < 3; i++) {
+    const next = await env.fight(a, b);
+    await env.beat(next, a);
+    await env.ask(a, 'rematch.leave', { battle: next });
+    assert.deepEqual(env.m.rematches, { offers: 0, open: 0, closed: 2 });
+  }
+});
+
+test('Continue on one device dims the card of the other; a player who was away reads nothing untrue', async (t) => {
+  const { env, a, b, battle } = await ended(t);
+  const a2 = await env.join('Marten');
+  await env.ask(a, 'rematch.leave', { battle });
+  assert.deepEqual([states(a), states(a2), states(b)], [[], ['off'], ['gone']]);
+  const over = await env.ask(a2, 'rematch.want', { battle });
+  assert.deepEqual([over.error, over.state], ['over', 'off']);
+
+  // away for longer than AWAY after asking, the connection gone: told at the hello
+  let next = await env.fight(a, b);
+  await env.beat(next, a);
+  await env.ask(b, 'rematch.want', { battle: next });
+  env.drop(b);
+  env.drop(a2);
+  await env.pass(AWAY + 1);
+  assert.equal(states(a).at(-1), 'gone');
+  const b2 = await env.join('Raven', { keep: true });
+  assert.deepEqual(all(b2, 'rematch'), [{ type: 'rematch', battle: next, state: 'off' }], 'once, not at the hello and again at app.front');
+
+  // the app behind the lock screen, its connection alive: the push went to it
+  next = await env.fight(a, b2);
+  await env.beat(next, a);
+  await env.ask(b2, 'rematch.want', { battle: next });
+  await env.ask(b2, 'app.front', { front: false });
+  await env.pass(AWAY + 1);
+  assert.deepEqual([all(b2, 'rematch').at(-1).state, states(a).at(-1)], ['off', 'gone']);
+  // a connection that had no player at its hello hears it when it comes to the front
+  const had = all(b2, 'rematch').length;
+  await env.ask(b2, 'app.front', { front: true });
+  assert.equal(all(b2, 'rematch').length, had, 'it heard it already');
+});
+
+test('a second device whose card is open is done when the rematch starts on the first', async (t) => {
+  const { env, a, b, battle } = await ended(t);
+  const a2 = await env.join('Marten');
+  await env.ask(a, 'rematch.want', { battle });
+  await env.ask(b, 'rematch.want', { battle });
+  assert.deepEqual([states(a2), states(a)], [['off'], []]);
+});
+
 
 test('one taps and the other goes to the hangar: a line, and no battle', async (t) => {
   const { env, a, b, battle } = await ended(t);
   await env.ask(a, 'rematch.want', { battle });
   await env.ask(b, 'rematch.leave', { battle });
-  assert.deepEqual([states(a), states(b)], [['gone'], ['wants']]);
+  assert.deepEqual([states(a), states(b)], [['gone'], ['wants']]); // the device it left on hears nothing
   assert.equal((await env.ask(b, 'rematch.want', { battle })).error, 'over');
   assert.equal((await env.ask(a, 'rematch.want', { battle })).error, 'over');
   await env.pass(30);
@@ -322,7 +398,8 @@ test('the stand-in: asks and hears nothing: over after 20 seconds', async (t) =>
 });
 
 test('the stand-in: asked, it mostly says yes after 1.5 to 6 seconds, and now and then no', async (t) => {
-  for (const [roll, how] of [[0.05, 'yes'], [0.5, 'yes'], [STAND_IN.yes + 0.01, 'no'], [0.99, 'no']]) {
+  const silent = 1 - STAND_IN.silent;
+  for (const [roll, how] of [[0.05, 'yes'], [0.5, 'yes'], [STAND_IN.yes + 0.01, 'no'], [silent - 0.01, 'no'], [silent + 0.01, 'silent'], [0.99, 'silent']]) {
     const { env, a, battle } = await against(t, 0.8); // it waits
     env.roll = roll;
     await env.ask(a, 'rematch.want', { battle });
@@ -330,7 +407,27 @@ test('the stand-in: asked, it mostly says yes after 1.5 to 6 seconds, and now an
     await env.pass(STAND_IN.answers[0] - 0.3);
     assert.deepEqual([all(a, 'found').length, states(a)], [1, []], `${roll}: not at once`);
     await env.pass(STAND_IN.answers[1]);
-    assert.deepEqual([all(a, 'found').length, states(a)], how === 'yes' ? [2, []] : [1, ['gone']], `${roll}`);
+    assert.deepEqual([all(a, 'found').length, states(a)], how === 'yes' ? [2, []] : how === 'no' ? [1, ['gone']] : [1, []], `${roll}`);
+    if (how !== 'silent') continue;
+    await env.pass(REMATCH_S); // nothing from it: "No answer from ...", as from a person
+    assert.deepEqual(states(a), ['silent'], `${roll}`);
+  }
+});
+
+test('the stand-in is ready for a rematch about as fast as a page that has the battle loaded', async (t) => {
+  for (const roll of [0.01, 0.99]) {
+    const { env, a, battle } = await against(t, 0.8);
+    env.roll = 0.5;
+    await env.ask(a, 'rematch.want', { battle });
+    await env.pass(STAND_IN.answers[1]);
+    const next = env.m.battles[0];
+    env.roll = roll;
+    const bot = next.seats.find((s) => s.player === null);
+    assert.ok(bot.readyAt - next.foundAt <= STAND_IN.ready[1] + 1e-9, `${bot.readyAt} ${next.foundAt}`);
+    env.roll = null;
+    await env.ask(a, 'battle.ready', { battle: next.id });
+    await env.pass(0.5);
+    assert.notEqual(next.stage, 'found', 'the countdown runs');
   }
 });
 
@@ -339,6 +436,29 @@ test('the stand-in that waits goes in the end, as a person does', async (t) => {
   env.roll = null;
   await env.pass(STAND_IN.waits[1] + 0.5);
   assert.deepEqual(states(a), ['gone']);
+});
+
+test('a stand-in never carries the score of the chosen computer of the same name, nor the other way round', async (t) => {
+  for (const [first, then] of [['computer', 'any'], ['any', 'computer']]) {
+    const env = await setup(t);
+    const a = await env.join('Marten');
+    /** A battle whose computer has the same name each time: the pick with the same dice and nobody known yet. */
+    const meet = async (vs) => {
+      await env.players.db.query('DELETE FROM computers');
+      env.roll = 0.3;
+      const battle = await env.solo(a, vs);
+      env.roll = null;
+      return battle;
+    };
+    await env.beat(await meet(first), a);
+    const { name } = last(a, 'found').foe;
+    const other = await meet(then);
+    assert.equal(last(a, 'found').foe.name, name);
+    assert.ok(!('score' in last(a, 'found')), `${first} then ${then}`);
+    await env.beat(other, a);
+    await meet(first);
+    assert.deepEqual([last(a, 'found').foe.name, last(a, 'found').score], [name, { me: 1, foe: 0, draws: 0 }], `${first}: its own series goes on`);
+  }
 });
 
 test('the computer you chose says yes within a second, never asks first, stays, and plays the same difficulty', async (t) => {
@@ -373,6 +493,28 @@ test('nothing tells the stand-in from a person in a rematch: the same messages w
   const [person, computer] = [story(a, from[0]), story(solo, from[1])];
   assert.deepEqual(computer, person.slice(1), 'all but the question the other one asked first');
   for (const m of solo.got) assert.ok(!/"(bot|computer)"|stand.?in/i.test(JSON.stringify(m)));
+});
+
+// The page: what it shows when the server says how a rematch closed, or does not know.
+test('the page: over without a state is a dimmed Rematch without a line, never "back in the hangar"', async () => {
+  const { createStore, followLink } = await import('../src/journey/store.js');
+  const { createActions } = await import('../src/journey/actions.js');
+  const { rematchView } = await import('../src/journey/screens/result/model.js');
+  const r = { id: 'b1', foe: { name: 'Raven' } };
+  for (const [answer, line] of [[{ ok: false, error: 'over' }, ''], [{ ok: false, error: 'over', state: 'off' }, ''], [{ ok: false, error: 'over', state: 'gone' }, 'Raven is back in the hangar'], [{ ok: false, error: 'over', state: 'silent' }, 'No answer from Raven']]) {
+    const store = createStore();
+    store.set({ conn: 'online' });
+    await createActions({ store, link: { ask: async () => answer }, now: () => 0, setTimeout: () => {} }).rematch('b1');
+    const v = rematchView(r, store.get().rematch);
+    assert.deepEqual([v.disabled, v.line], [true, line], JSON.stringify(answer));
+  }
+  const on = {}, store = createStore();
+  followLink(store, { on: (type, fn) => { on[type] = fn; return () => {}; } });
+  for (const [was, push, line] of [['asked', 'off', ''], ['silent', 'silent', 'No answer from Raven'], ['wants', 'silent', ''], ['asked', 'silent', 'No answer from Raven']]) {
+    store.set({ rematch: { battle: 'b1', state: was } });
+    on.rematch({ battle: 'b1', state: push });
+    assert.equal(rematchView(r, store.get().rematch).line, line, `${was} then ${push}`);
+  }
 });
 
 // The page (store.js): the card's "asked" or "wants" must not still stand when the battle of the rematch ends and its card is built.
