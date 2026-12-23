@@ -1258,18 +1258,20 @@ async function main() {
           once: [...(battle?.once ?? []), ...bases.prewarmOnce()], // shells, explosions, smoke, wreckage, drones, every building as it rises, the HQ and its ruin
           lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
         });
-        stage.invalidateShadow(); // the cached sun map holds only the stand-ins now (prewarm.js drawOnce)
         prewarm.ms = performance.now() - t0; // the whole of it, the stand-ins and pieces too (the speed record's start.prepare)
       } catch (err) {
         console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+      } finally {
+        stage.invalidateShadow(); // the cached sun map holds only the stand-ins now (prewarm.js drawOnce), also when it failed halfway
       }
     }
     if (debug) window.tanky.prewarm = prewarm;
   };
   // #415: the stand-ins are made from the buildings' models; a journey battle wears the players' stickers, whose atlas
-  // would else go to the graphics card in its first frame. No frame is drawn while this waits (firstFrameOk).
-  await play?.structView?.ready;
-  if (host) stickers = await import('./render/battle_looks.js').then((m) => m.loadStickers()).catch(() => null);
+  // would else go to the graphics card in its first frame. No frame is drawn while this waits (firstFrameOk). A file that
+  // does not come holds the battle up for 4 seconds at most: what it is for is then made ready at its first use, as before.
+  const looks = host && import('./render/battle_looks.js').then((m) => m.loadStickers()).then((t) => { stickers = t; }, () => {});
+  await Promise.race([Promise.all([play?.structView?.ready, looks]), new Promise((late) => { setTimeout(late, 4000); })]);
   prepare();
   firstFrameOk = true;
   requestRender();

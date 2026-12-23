@@ -153,8 +153,8 @@ test('the page draws once what a battle shows later: every building as it rises,
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), page = read('main.js');
   assert.ok(page.includes('once: [...(battle?.once ?? []), ...bases.prewarmOnce()]'), 'main.js hands them to prewarmPrograms');
   assert.ok(['bases.prewarmTextures()', 'battle?.textures', 'play?.combat?.prewarmTextures'].every((t) => page.includes(`...(${t}`) || page.includes(`...${t}`)), 'with the textures they need');
-  assert.ok(/await play\?\.structView\?\.ready;[\s\S]{0,200}\n  prepare\(\);/.test(page), "once the buildings' models are there");
-  assert.ok(/prewarm = prewarmPrograms\([\s\S]{0,1600}stage\.invalidateShadow\(\);/.test(page), 'and the cached sun map is drawn again after it');
+  assert.ok(/\n  await Promise\.race\(\[Promise\.all\(\[play\?\.structView\?\.ready, looks\]\), [^\n]*setTimeout\(late, 4000\)[^\n]*\n  prepare\(\);/.test(page), "once the buildings' models and the stickers are there, and after 4 seconds without them");
+  assert.ok(/prewarm = prewarmPrograms\([\s\S]{0,1600}\} finally \{\n\s*stage\.invalidateShadow\(\);/.test(page), 'and the cached sun map is drawn again after it, also when it failed halfway');
   for (const f of ['main.js', 'net/online_game.js']) {
     const text = read(f), at = text.indexOf('\n    prewarm() {'), body = text.slice(at, text.indexOf('\n    },', at));
     assert.ok(at > 0, f);
