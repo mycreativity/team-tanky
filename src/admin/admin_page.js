@@ -86,7 +86,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
   const rules = snapshot(RULES);
   applyDiff(rules, defaults, loadDiff(storage));
 
-  document.title = 'team-tanky admin';
+  document.title = 'Wolfram Valley admin';
   // style.css fixes html and body to the screen with overflow hidden, user-select none and
   // overscroll-behavior none; the last one stopped the wheel from scrolling the page (found with a
   // real mouse wheel in Chrome). The page below fills the screen itself and its panes scroll on their own.
@@ -96,7 +96,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
   const root = document.body.appendChild(document.createElement('div'));
   root.className = 'adm rules-view';
   root.innerHTML = `<style>${CSS}</style>
-  <header class="top"><h1>team-tanky admin</h1><nav class="tabs" aria-label="Sections">${SECTIONS.map((x) => `<button class="tab" data-section="${x.id}" aria-current="${x.id === 'rules'}">${x.label}</button>`).join('')}</nav><span class="grow"></span><button class="snd-only" id="stopAll" title="Stop every sound that is playing">Stop all</button>
+  <header class="top"><h1>Wolfram Valley admin</h1><nav class="tabs" aria-label="Sections">${SECTIONS.map((x) => `<button class="tab" data-section="${x.id}" aria-current="${x.id === 'rules'}">${x.label}</button>`).join('')}</nav><span class="grow"></span><button class="snd-only" id="stopAll" title="Stop every sound that is playing">Stop all</button>
     <span class="pill off rules-only" id="status">checking server</span>
     <select class="rules-only" id="lvl" aria-label="Level for the test match"></select><button class="go rules-only" id="go">Test starten</button>
     <input class="rules-only" id="pnote" maxlength="200" placeholder="Note for this version (optional)" aria-label="Note"><button class="pub rules-only" id="pub">Publish</button>
@@ -280,10 +280,10 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
     root.classList.toggle('snd-view', snd); root.classList.toggle('dash-view', dsh); root.classList.toggle('prog-view', prg); root.classList.toggle('rules-view', !snd && !dsh && !prg);
     $('sounds').hidden = !snd; $('dash').hidden = !dsh; $('prog').hidden = !prg;
     for (const b of root.querySelectorAll('.tab')) b.setAttribute('aria-current', String(b.dataset.section === id));
-    if (snd) { sounds ??= createSoundsSection({ pane: $('sounds'), stopButton: $('stopAll'), storage, fetchFn }); document.title = 'team-tanky admin: Sounds'; }
-    else if (dsh) { if (dash) dash.refresh(); else dash = createDashboardSection({ pane: $('dash'), storage, tokenKey: TOKEN_KEY, fetchFn, ask }); sounds?.stopAll(); document.title = 'team-tanky admin: Dashboard'; }
-    else if (prg) { if (prog) prog.refresh(); else prog = createProgressSection({ pane: $('prog'), storage, tokenKey: TOKEN_KEY, fetchFn, ask }); sounds?.stopAll(); document.title = 'team-tanky admin: Progress'; }
-    else { sounds?.stopAll(); document.title = 'team-tanky admin'; }
+    if (snd) { sounds ??= createSoundsSection({ pane: $('sounds'), stopButton: $('stopAll'), storage, fetchFn }); document.title = 'Wolfram Valley admin: Sounds'; }
+    else if (dsh) { if (dash) dash.refresh(); else dash = createDashboardSection({ pane: $('dash'), storage, tokenKey: TOKEN_KEY, fetchFn, ask }); sounds?.stopAll(); document.title = 'Wolfram Valley admin: Dashboard'; }
+    else if (prg) { if (prog) prog.refresh(); else prog = createProgressSection({ pane: $('prog'), storage, tokenKey: TOKEN_KEY, fetchFn, ask }); sounds?.stopAll(); document.title = 'Wolfram Valley admin: Progress'; }
+    else { sounds?.stopAll(); document.title = 'Wolfram Valley admin'; }
     try { history.replaceState(null, '', id === 'rules' ? location.pathname + location.search : `${location.pathname}${location.search}#${id}`); } catch { /* no history */ }
   };
   for (const b of root.querySelectorAll('.tab')) b.onclick = () => open(b.dataset.section);

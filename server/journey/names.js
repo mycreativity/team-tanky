@@ -17,7 +17,7 @@ const WHOLE = [
   'ass', 'arse', 'cock', 'dick', 'cum', 'tit', 'tits', 'sex', 'anal', 'anus', 'rape', 'raper', 'fag', 'dyke', 'homo', 'kike', 'spic', 'chink', 'gook', 'coon',
   'paki', 'pedo', 'isis', 'kkk', 'ss', 'kys', 'twat', 'prick', 'kut', 'lul', 'hoer', 'pik', 'eikel', 'teef', 'slet', 'nsb', 'neger', 'jap', 'tering',
   // nobody is the game itself
-  'admin', 'administrator', 'moderator', 'mod', 'system', 'server', 'official', 'support', 'staff', 'teamtanky', 'tanky', 'developer', 'null', 'undefined',
+  'admin', 'administrator', 'moderator', 'mod', 'system', 'server', 'official', 'support', 'staff', 'wolframvalley', 'wolfram', 'teamtanky', 'tanky', 'developer', 'null', 'undefined',
 ];
 const REFUSED_NAMES = new Set(WHOLE);
 const LETTERS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };

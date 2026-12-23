@@ -21,26 +21,26 @@ const buttons = (html) => [...html.matchAll(/<a class="go( main)?" href="([^"]*)
 
 test('each device gets its own buttons', () => {
   assert.deepEqual([ANDROID, IPHONE, 'Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X)', LAPTOP, undefined].map(deviceOf), ['android', 'iphone', 'iphone', 'other', 'other']);
-  assert.deepEqual(buttons(page()), ['Install (main)', 'Open Team Tanky']);
-  assert.deepEqual(buttons(page({ device: 'iphone' })), ['Open Team Tanky (main)']);
+  assert.deepEqual(buttons(page()), ['Install (main)', 'Open Wolfram Valley']);
+  assert.deepEqual(buttons(page({ device: 'iphone' })), ['Open Wolfram Valley (main)']);
   assert.deepEqual(buttons(page({ device: 'other' })), []);
   assert.match(page({ device: 'iphone' }), /The iPhone app cannot be downloaded yet\./);
   assert.match(page({ device: 'other' }), /Open this link on your phone\./);
   const gone = page({ from: null, code: null });
   assert.match(gone, /This invite no longer works/);
-  assert.deepEqual(buttons(gone), ['Install (main)', 'Open Team Tanky'], 'the app is still offered');
+  assert.deepEqual(buttons(gone), ['Install (main)', 'Open Wolfram Valley'], 'the app is still offered');
 });
 
 test('Install gives the app of this version: one that knows the links', () => {
   const info = JSON.parse(fs.readFileSync(path.join(ROOT, 'downloads/app.json'), 'utf8')), gradle = fs.readFileSync(path.join(ROOT, 'app/android/app/build.gradle'), 'utf8');
   assert.deepEqual([info.versionCode, info.versionName], [Number(/versionCode (\d+)/.exec(gradle)[1]), /versionName "([^"]+)"/.exec(gradle)[1]]);
-  assert.equal(info.bytes, fs.statSync(path.join(ROOT, 'downloads/team-tanky.apk')).size);
+  assert.equal(info.bytes, fs.statSync(path.join(ROOT, 'downloads/wolfram-valley.apk')).size);
 });
 
-test('Open Team Tanky carries the code; on Android without the app it leads back to the page', () => {
-  assert.equal(openUrl('iphone', CODE, URL_), `teamtanky://i/${CODE}`);
-  assert.equal(openUrl('android', CODE, URL_), `intent://i/${CODE}#Intent;scheme=teamtanky;package=${APP_ID};S.browser_fallback_url=https%3A%2F%2Ftanky.test%2Fi%2F${CODE};end`);
-  assert.equal(openUrl('iphone', null, URL_), 'teamtanky://i');
+test('Open Wolfram Valley carries the code; on Android without the app it leads back to the page', () => {
+  assert.equal(openUrl('iphone', CODE, URL_), `wolframvalley://i/${CODE}`);
+  assert.equal(openUrl('android', CODE, URL_), `intent://i/${CODE}#Intent;scheme=wolframvalley;package=${APP_ID};S.browser_fallback_url=https%3A%2F%2Ftanky.test%2Fi%2F${CODE};end`);
+  assert.equal(openUrl('iphone', null, URL_), 'wolframvalley://i');
 });
 
 test('a name puts no markup in the page; no script, and every file it names is there', () => {
@@ -62,7 +62,7 @@ test('the server: the page, a wrong code, the limit, the file for app links; ope
   const before = await count(), ok = await get(`/i/${CODE}`, { headers: { 'x-forwarded-proto': 'https', host: 'tanky.test' } });
   assert.equal(ok.status, 200);
   assert.match(ok.body, /<h2>Marten<\/h2>/);
-  assert.match(ok.body, /<meta property="og:title" content="Marten challenges you in Team Tanky">/);
+  assert.match(ok.body, /<meta property="og:title" content="Marten challenges you in Wolfram Valley">/);
   assert.ok(ok.body.includes(`content="${URL_}"`));
   assert.ok(!ok.body.includes(sender), 'no id');
   assert.match(ok.headers['content-security-policy'], /default-src 'none'/);

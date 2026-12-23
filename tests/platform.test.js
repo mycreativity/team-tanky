@@ -22,7 +22,7 @@ test('a Capacitor that is not native counts as the browser', () => {
 test('in the app: the fixed server and its plugins', () => {
   assert.equal(isApp(inApp), true);
   assert.equal(serverBase(inApp), APP_SERVER);
-  assert.equal(gameSocketUrl({ protocol: 'https:', host: 'localhost' }, inApp), 'wss://team-tanky.home.mycreativity.nl/ws');
+  assert.equal(gameSocketUrl({ protocol: 'https:', host: 'localhost' }, inApp), 'wss://wolfram-valley.home.mycreativity.nl/ws');
   assert.equal(plugin('LiveUpdate', inApp), inApp.Capacitor.Plugins.LiveUpdate);
   assert.equal(plugin('Nope', inApp), null);
 });

@@ -30,8 +30,8 @@ function pngSize(buf) {
 }
 
 test('the manifest names the game and opens it as a landscape app', () => {
-  assert.equal(manifest.name, 'Team Tanky');
-  assert.equal(manifest.short_name, 'Team Tanky');
+  assert.equal(manifest.name, 'Wolfram Valley');
+  assert.equal(manifest.short_name, 'Wolfram Valley');
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.orientation, 'landscape');
@@ -61,8 +61,8 @@ test('the other icons have their sizes: favicon 32, apple-touch-icon 180 (opaque
 });
 
 test('index.html links the icons and the manifest and carries the brand name', () => {
-  assert.match(html, /<title>Team Tanky<\/title>/);
-  assert.match(html, /apple-mobile-web-app-title" content="Team Tanky"/);
+  assert.match(html, /<title>Wolfram Valley<\/title>/);
+  assert.match(html, /apple-mobile-web-app-title" content="Wolfram Valley"/);
   assert.match(html, /<meta name="theme-color" content="#101112"/);
   assert.match(html, /<meta name="description" content="[^"]{20,}"/);
   assert.match(html, /rel="manifest" href="\.\/assets\/manifest\.webmanifest"/);

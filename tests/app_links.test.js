@@ -14,7 +14,7 @@ test('the code of a link, and of nothing else', () => {
   assert.equal(codeOf(inviteUrl('abcDEF234567', shell())), 'abcDEF234567');
   assert.equal(codeOf(openUrl('iphone', 'abcDEF234567')), 'abcDEF234567');
   assert.equal(codeOf(`${APP_SERVER}/i/abcDEF234567?x=1`), 'abcDEF234567');
-  for (const url of [null, '', 'teamtanky://i', 'teamtanky://i/a', 'https://elsewhere.test/i/abcDEF234567', `${APP_SERVER}/x/abcDEF234567`, `${APP_SERVER}.evil.test/i/abcDEF234567`, 'teamtanky://i/abcDEF%22'])
+  for (const url of [null, '', 'wolframvalley://i', 'wolframvalley://i/a', 'https://elsewhere.test/i/abcDEF234567', `${APP_SERVER}/x/abcDEF234567`, `${APP_SERVER}.evil.test/i/abcDEF234567`, 'wolframvalley://i/abcDEF%22'])
     assert.equal(codeOf(url), null, String(url));
 });
 
@@ -22,7 +22,7 @@ test('every link the app is opened with is given on; an older shell and a page o
   const got = [];
   let say;
   followLinks((c) => got.push(c), shell({ addListener: (name, fn) => { assert.equal(name, 'appUrlOpen'); say = fn; return Promise.resolve({}); } }));
-  say({ url: 'teamtanky://i/abcDEF234567' }); say({ url: 'teamtanky://i' }); say({ url: 'teamtanky://i/abcDEF234567' });
+  say({ url: 'wolframvalley://i/abcDEF234567' }); say({ url: 'wolframvalley://i' }); say({ url: 'wolframvalley://i/abcDEF234567' });
   assert.deepEqual(got, ['abcDEF234567', 'abcDEF234567'], 'the same link again is a new challenge');
   followLinks(() => assert.fail(), shell());
   followLinks(() => assert.fail(), {});

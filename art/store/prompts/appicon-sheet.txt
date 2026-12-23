@@ -1,0 +1,13 @@
+A square sheet with four app icon concepts for a serious mobile tank strategy game set in one mountain valley, arranged in 2 columns and 2 rows, separated by flat pure magenta (#FF00FF) gutters with the same magenta as an outer margin. Every cell is a full-bleed square with sharp corners. Nothing crosses a gutter, and there is no magenta or pink inside a cell.
+
+All four share one style: bold painted game art with thick confident brush shapes, very strong contrast, a clear silhouette that still reads at the size of a thumbnail, few details. The colours are hazard yellow (#F5C400), near-black (#121212), and the blue-green steel of the tank in image 1. The tank in every cell has the exact shape of the modern main battle tank in image 1: long gun with a bore evacuator, angular wedge turret, side skirts. Take only the shape, colour and paint style of the tank from image 1, not its muddy background, its camera angle or the wrecks.
+
+Top left: the tank seen head-on and slightly from below, filling the lower two thirds of the square, gun pointing just past the viewer; behind it two steep near-black mountain ridges fall towards the centre and make a wide V of flat hazard-yellow sky.
+
+Top right: the tank in a dynamic three-quarter front view, hull cropped by the lower edge, gun pointing up to the left; behind it a flat hazard-yellow sky with one black jagged ridge line.
+
+Bottom left: a close-up of only the turret and the long gun from the side, the gun running from the right to the upper left corner, blue-green steel with a hard warm rim light, on a flat hazard-yellow ground with a low black ridge line.
+
+Bottom right: the tank head-on, driving out of a narrow dark valley between two black cliff walls that form a V; warm orange fire glow and dust behind it, the hazard-yellow light in the gap makes its outline stand out.
+
+The armour is blank and unmarked. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border, no rounded corners.
