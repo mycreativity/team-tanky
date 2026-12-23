@@ -308,7 +308,7 @@ export function createManager({
       const lobby = b.lobby = createLobby({
         createMatch: (lvl) => Object.assign(createMatch(lvl, { loadouts }), { looks }), createBot, now, log, send: (conn, msg) => roomSend(b, conn, msg), defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
         newMatchId: () => b.id, botWait: null, botProfile: bot && profileOf(bot), abandonTime: null, onEnd: (e) => { b.over ??= e; },
-        gameLog: ({ difficulty, ...record }) => gameLog({ ...record, ...(b.vs === 'computer' && difficulty && { difficulty }), mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
+        gameLog: ({ difficulty, ...record }) => gameLog({ ...record, battle: b.id, rules: rulesId(b.rules), ...(b.vs === 'computer' && difficulty && { difficulty }), mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
       });
       for (const seat of order) {
         for (const conn of seat.conns) { rooms.set(conn, { battle: b, seat, welcome: null }); enter(lobby, seat, conn); }
@@ -344,6 +344,8 @@ export function createManager({
     const person = seat?.person; // the computer's: what is open at its rank (results.js createComputers)
     return { sticker: person?.sticker, camo: person?.camo, camos: person ? CAMOS.filter((c) => lookMet(c, { rank: person.rank })).map((c) => c.id) : [] };
   }
+  /** The number of a published version ('<boot id>.<id>', main.js), 0 for the defaults; null when there is none. */
+  const rulesId = (v) => { const n = Number(`${v?.version ?? ''}`.split('.').at(-1) || NaN); return Number.isInteger(n) ? n : null; };
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
 
   /** Connection `conn` takes (or has) the player's seat. `resume`: its hello's, the stamps it still holds. */
@@ -528,6 +530,7 @@ export function createManager({
         const foe = foeOf(b, s);
         entries.push({
           player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns], offer,
+          play: { direct: !!b.direct, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since) }, // #460
           against: keyOf(foe, b.vs), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });

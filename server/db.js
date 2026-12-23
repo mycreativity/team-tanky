@@ -167,6 +167,47 @@ export const MIGRATIONS = [
      record jsonb NOT NULL
    );
    CREATE INDEX hangar_speeds_at ON hangar_speeds (at);`,
+  // #460: what the control room (/admin) counts. `plays`: one row per player per battle for as long as the player exists (`results` keeps
+  // the last 50; `rp`: the rank points after it, `points`: what it earned), filled once from the results that are still there. `player_days` and `day_counts`: server/tally.js. A battle in `games`
+  // now says which one it was and on what release and version of the rules it ran.
+  `CREATE TABLE plays (
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     battle text NOT NULL,
+     at timestamptz NOT NULL,
+     side smallint,
+     vs text NOT NULL,
+     outcome text NOT NULL,
+     reason text,
+     seconds integer NOT NULL,
+     waited integer,
+     direct boolean NOT NULL DEFAULT false,
+     rp integer,
+     points integer,
+     PRIMARY KEY (player, battle)
+   );
+   CREATE INDEX plays_at ON plays (at);
+   CREATE INDEX plays_battle ON plays (battle);
+   INSERT INTO plays (player, battle, at, vs, outcome, reason, seconds, rp, points)
+     SELECT player, battle, at, vs, coalesce(result->>'outcome', 'draw'), result->>'reason', coalesce(round((result->>'seconds')::numeric), 0),
+       (rewards->'after'->>'rp')::numeric, (rewards->'after'->>'rp')::numeric - (rewards->'before'->>'rp')::numeric FROM results;
+   CREATE TABLE player_days (
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     day date NOT NULL,
+     what text NOT NULL,
+     n integer NOT NULL,
+     PRIMARY KEY (player, day, what)
+   );
+   CREATE INDEX player_days_day ON player_days (day);
+   CREATE TABLE day_counts (
+     day date NOT NULL,
+     what text NOT NULL,
+     n integer NOT NULL,
+     PRIMARY KEY (day, what)
+   );
+   ALTER TABLE players ADD COLUMN invited_by text REFERENCES players (id) ON DELETE SET NULL;
+   CREATE INDEX players_invited_by ON players (invited_by);
+   ALTER TABLE games ADD COLUMN battle text, ADD COLUMN release text, ADD COLUMN rules integer;
+   CREATE INDEX games_battle ON games (battle);`,
 ];
 
 /** Whether `err` is a unique value that exists already. */
