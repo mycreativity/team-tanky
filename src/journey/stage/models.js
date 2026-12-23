@@ -10,6 +10,7 @@ import { loadKitModel, dropKitModel } from '../../render/props_view.js';
 import { loadTankMasks, loadTankDigits } from '../../render/tank_view.js';
 import { UNITS, modelName, maskName, DIGITS_HUB_NAME } from '../../render/model_files.js';
 import { atgmPose, HANGAR_STAND } from '../../render/atgm_pose.js';
+import { mastPose } from '../../render/radar_pose.js';
 import { uavPose } from '../../render/uav_pose.js';
 import { backFor } from './frames.js';
 
@@ -44,6 +45,17 @@ function digitsOf(lod) {
 const HELD = new Set(['airdefence', 'howitzer']);
 
 /**
+ * A model's parts as the hangar shows the unit: as in the file, but the Owl's antenna (#404) is tilted back round its pin as it is at work (the file
+ * has the mast up, the wings open and the antenna upright, to the front). New parts where they differ: the file's own are the battle's too.
+ */
+export function standing(kind, parts) {
+  const pin = kind === 'radar' && parts.find((p) => p.name === 'panel')?.matrix;
+  if (!pin) return parts;
+  const tilt = pin.clone().multiply(new THREE.Matrix4().makeRotationZ(mastPose(1).tilt)).multiply(pin.clone().invert());
+  return parts.map((p) => (/^(panel|wing_[lr])$/.test(p.name) ? { ...p, matrix: tilt.clone().multiply(p.matrix) } : p));
+}
+
+/**
  * Where the parts stand that the battle moves before a standing unit is ready: part -> matrix in the model's frame; the rest stand as the file holds
  * them. The Kestrel opens its rack by itself where it stands (sim/uav.js): both banks out, the four drones in them (uav_pose.js: unfold 1).
  */
@@ -68,18 +80,19 @@ function readyPose(kind, parts) {
 async function build(kind, lod) {
   const model = await loadKitModel(modelName(UNITS, kind, lod));
   if (!model) return null;
-  const find = (n) => model.parts.find((p) => p.name === n);
+  const parts = standing(kind, model.parts);
+  const find = (n) => parts.find((p) => p.name === n);
   const held = HELD.has(kind);
   const hull = find('hull'), turret = held ? undefined : find('turret'), gun = held ? undefined : find('gun');
   if (!hull) return null;
   const at = (p) => new THREE.Vector3().setFromMatrixPosition(p.matrix);
   const turretAt = turret ? at(turret) : new THREE.Vector3();
   const gunAt = gun ? at(gun).sub(turretAt) : new THREE.Vector3();
-  const posed = readyPose(kind, model.parts), matrixOf = (p) => posed.get(p) ?? p.matrix;
+  const posed = readyPose(kind, parts), matrixOf = (p) => posed.get(p) ?? p.matrix;
   const legs = [], riders = [];
   const offTurret = new THREE.Matrix4().makeTranslation(-turretAt.x, -turretAt.y, -turretAt.z);
   const viper = kind === 'atgm' ? ['arm', 'radar'] : []; // posed below
-  for (const p of model.parts) {
+  for (const p of parts) {
     if (p === hull || p === turret || p === gun || viper.includes(p.name)) continue;
     if (turret && p.above.includes('turret')) riders.push({ geometry: p.geometry, matrix: offTurret.clone().multiply(matrixOf(p)) });
     else legs.push({ geometry: p.geometry, matrix: matrixOf(p) });
@@ -96,7 +109,7 @@ async function build(kind, lod) {
   const xz = [];
   let foot = Infinity, top = -Infinity;
   const v = new THREE.Vector3();
-  for (const p of model.parts) {
+  for (const p of parts) {
     if (p.name === 'muzzle') continue;
     const pos = p.geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
@@ -167,8 +180,8 @@ export function shapeOf(kind) {
     const p = loadKitModel(modelName(UNITS, kind, 2)).then((m) => {
       if (!m) { if (shapes.get(kind) === p) shapes.delete(kind); return null; } // not kept: a later ask tries again
       const all = [];
-      const v = new THREE.Vector3(), posed = readyPose(kind, m.parts);
-      for (const p of m.parts) {
+      const v = new THREE.Vector3(), parts = standing(kind, m.parts), posed = readyPose(kind, parts);
+      for (const p of parts) {
         const pos = p.geometry.getAttribute('position'), index = p.geometry.getIndex();
         const n = index ? index.count : pos.count;
         for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(posed.get(p) ?? p.matrix); all.push(v.x, v.y, v.z); }

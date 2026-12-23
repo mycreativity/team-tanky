@@ -52,6 +52,10 @@ export function createFogMemory(side) {
   const tracks = { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
   let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity;
 
+  // A unit this side killed at a radar contact without seeing it (issue #390, combat.js landAtPlace): its mark waits for the next turn of the beam and has a size that tells no kind.
+  const blindTo = (c) => c.blind?.side === side;
+  const markOf = (c) => ({ x: c.x, z: c.z, r: blindTo(c) ? c.blind.r : c.r });
+
   function addStamp(src, i) {
     if ((tracks.count + 1) * STAMP_FLOATS > tracks.data.length) {
       const grown = new Float32Array(tracks.data.length * 2);
@@ -121,7 +125,7 @@ export function createFogMemory(side) {
       const seen = [];
       for (; scorchAt < (match.scorch ?? []).length; scorchAt++) {
         const c = match.scorch[scorchAt];
-        if (unitDeathSeen(match, side, c)) seen.push({ x: c.x, z: c.z, r: c.r }); else hiddenScorch.push(c);
+        if (unitDeathSeen(match, side, c)) seen.push(markOf(c)); else hiddenScorch.push(c);
       }
       if (seen.length) scorch = [...scorch, ...seen];
     }
@@ -171,8 +175,8 @@ export function createFogMemory(side) {
       if (hiddenScorch.length) {
         let k = 0; const seen = [];
         for (const c of hiddenScorch) {
-          if (!visibleTo(match, side, c.x, c.z)) { hiddenScorch[k++] = c; continue; }
-          seen.push({ x: c.x, z: c.z, r: c.r });
+          if (blindTo(c) && match.time < c.blind.until || !visibleTo(match, side, c.x, c.z)) { hiddenScorch[k++] = c; continue; }
+          seen.push(markOf(c));
         }
         hiddenScorch.length = k;
         if (seen.length) scorch = [...scorch, ...seen];

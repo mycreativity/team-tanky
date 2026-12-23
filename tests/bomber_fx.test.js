@@ -185,6 +185,9 @@ test('the sounds: a propeller while it is shown, a howl in the dive, the rail mo
   frame([truck({ deploy: 3, unfold: 0.8 })], []);
   assert.ok(live('bomber_rail').length === 1 && live('bomber_rail')[0].rate < up);
   frame([truck({ deploy: 2 })], []); assert.equal(live('bomber_rail').length, 0);
+  frame([truck({ kind: 'radar', deploy: 1, unfold: 0.2 })], []); // the Owl's mast (#390): the same motor, higher
+  assert.ok(live('bomber_rail').length === 1 && live('bomber_rail')[0].rate > up * 1.2);
+  frame([truck({ deploy: 2 })], []); assert.equal(live('bomber_rail').length, 0);
   frame([truck({ deploy: 2, aboard: 0 })], [drone()]); assert.deepEqual(plays, [['bomber_launch', 10]]);
   frame([truck({ deploy: 2, aboard: 0 })], [drone()], false); assert.equal(live('bomber_prop').length, 0, 'after the match');
 });

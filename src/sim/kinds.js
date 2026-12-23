@@ -53,6 +53,9 @@ export const KINDS = {
   // The Condor (issue #375; src/sim/bomber.js; wiki Spec-2026-12-22-condor-design): a truck with one large winged drone on a launch rail. No gun; `bomber`: the
   // rail comes up when it stands, the drone flies once to a place and explodes (weapon 'bomb'), a new one is bought with the strike button and loads wherever the truck is. At most two a side.
   bomber: { class: 'vehicle', armour: 'light', weapon: 'bomb', gun: null, buyAt: 'extWheeled', code: 16, engine: 'heavy', shot: null, bomber: true, max: 2 },
+  // The Owl (issue #390; src/sim/radar.js; wiki Spec-2026-12-22-radar-design): a light radar vehicle. No gun; `radar`: its mast comes up when it stands, then its beam
+  // turns and gives its side contacts, places without a name, of enemy ground units it does not see. At most one a side.
+  radar: { class: 'vehicle', armour: 'light', weapon: null, gun: null, buyAt: 'extWheeled', code: 17, engine: 'light', shot: null, radar: true, max: 1 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
@@ -101,6 +104,8 @@ export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 export const holdsPlace = (kind) => KINDS[kind]?.holds === true;
 /** True for the Condor (issue #375): it carries one large drone (bomber.js). */
 export const isBomber = (kind) => KINDS[kind]?.bomber === true;
+/** True for the Owl (issue #390): its radar finds what its side does not see (radar.js). */
+export const isRadar = (kind) => KINDS[kind]?.radar === true;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
@@ -113,6 +118,7 @@ const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medi
   uav: 'medium', // the Kestrel (#263): 200K
   laser: 'light', // the Gecko (#349): 60K
   bomber: 'medium', // the Condor (#375): 200K
+  radar: 'medium', // the Owl (#390): 180K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
 /** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for any other kind. */

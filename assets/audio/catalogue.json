@@ -1134,7 +1134,7 @@
     },
     {
       "id": "bomber.rail.a1",
-      "name": "Rail, Condor (loop): Hydraulic motor, synthesised",
+      "name": "Rail, Condor, and mast, Owl (loop): Hydraulic motor, synthesised",
       "group": "Combat",
       "category": "engine",
       "sound": "bomber_rail",
@@ -1651,6 +1651,24 @@
       "loop": false,
       "used": false,
       "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.contact.a1",
+      "name": "Radar contact, Owl: Soft radar ping, synthesised",
+      "group": "Interface cues",
+      "category": "ui_quiet",
+      "sound": "cue_contact",
+      "candidate": "a",
+      "file": "cue_contact_a1.m4a",
+      "duration": 0.67,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the Owl's radar finds something after a turn without (#390): a soft ping",
+        "cue \"contact\""
+      ],
       "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
     },
     {

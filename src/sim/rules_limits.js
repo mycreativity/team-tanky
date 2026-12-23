@@ -28,7 +28,7 @@ const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buil
 const NO_GUN = { min: 0, max: 0 }; // a unit without a gun (the Mantis, the Kestrel): its gun numbers stay exactly 0
 
 export const LIMITS = {
-  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav', 'bomber'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
+  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav', 'bomber', 'radar'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
   ...Object.fromEntries(Object.entries({ minRange: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
@@ -81,6 +81,11 @@ export const LIMITS = {
     openTime: NONNEG, foldTime: NONNEG, droneCost: NONNEG, loadTime: NONNEG, reachMin: NONNEG, reachMax: POS, routeMax: POS, flySpeed: POS, flyHeight: { min: 2, max: 60 }, launchHeight: NONNEG, diveRun: POS,
     hits: { min: 1, max: 20, integer: true }, mantisHits: { min: 1, max: 20, integer: true }, fallTime: NONNEG, bombDamage: NONNEG, blastRadius: POS, hqDamage: NONNEG, bombCrater: NONNEG, treeRadius: NONNEG, hideRun: NONNEG, warnTime: NONNEG }).map(([f, l]) => [`bomber.${f}`, l])),
   'cost.bomber': POS, 'buildTime.bomber': { min: 0.5 }, 'vision.bomber': NONNEG,
+  // The Owl (issue #390, radar.js): no gun; its mast and its beam.
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: NO_GUN, muzzleHeight: NO_GUN, crater: NO_GUN,
+    uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, splash: NO_GUN, splashShare: NO_GUN, splashFriendly: NO_GUN, size: SIZE, stealth: STEALTH, revealTime: NONNEG,
+    radius: POS, turn: { min: 0.5, max: 30 }, openTime: NONNEG, foldTime: NONNEG, contactReach: POS, helpers: { min: 0, max: 15, integer: true } }).map(([f, l]) => [`radar.${f}`, l])),
+  'cost.radar': POS, 'buildTime.radar': { min: 0.5 }, 'vision.radar': NONNEG, 'atgm.radarRange': POS, 'atgm.contactArc': { min: 0, max: 1 }, 'atgm.contactWait': NONNEG,
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
   'atgm.arc': { min: 0, max: 1 }, 'atgm.minRange': NONNEG, 'atgm.dodge': SHARE, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
   // The Gecko (issue #349, laser.js): its beam and its heat.

@@ -68,6 +68,8 @@ export function ambushBusy(match, t) {
 
 /** Whether the Viper `t` may fire now: set up, and no missile of its own in the air. */
 export const ambushReady = (match, t) => t.deploy === 2 && !wireLive(match, t);
+/** Whether the launcher of the Viper `t` cannot fire yet: it reloads, or its missile is still on the wire. */
+export const launcherBusy = (match, t) => t.reload > 1e-6 || wireLive(match, t);
 
 /** The weight of armour class `a` in a Viper's own pick (lower first): heavy, then medium; 0 for any other (it does not pick it). */
 export const AUTO_ARMOUR = Object.freeze({ heavy: 1, medium: 2 });
