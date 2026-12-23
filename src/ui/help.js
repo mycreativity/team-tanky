@@ -29,11 +29,11 @@ export const ROLE = {
 };
 export const STRUCTURE_ROLE = {
   hq: `Your main building, standing from the start: it gives ${RULES.power.hq} power and has a rocket launcher. Tap it to place buildings. Its extensions are part of it: one health, and they fall with it. It is never rebuilt: lose it and you lose the match.`,
-  extWheeled: `A small annex on your HQ's left that builds the wheeled units: Hare, Jackal, Beetle, Scorpion, Mantis and Kestrel. Bought from the HQ menu; uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
-  extTracked: `A small annex on your HQ's right that builds the tracked units: Gecko, Lynx, Viper, Bison, Heron and Rhino. Bought from the HQ menu; uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
-  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, the building finished last stops first. Place it within ${RULES.build.hqRadius} m of your HQ, not ahead of it.`,
-  gunTurret: `Gun turret: guards the ground around it. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
-  rocketTurret: `Rocket turret: long range, hits groups. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  extWheeled: `An extension of your HQ that builds the wheeled units: Hare, Jackal, Beetle, Scorpion, Mantis and Kestrel. Place it against the HQ or within ${RULES.build.hallRadius} m of it. Uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
+  extTracked: `An extension of your HQ that builds the tracked units: Gecko, Lynx, Viper, Bison, Heron and Rhino. Place it against the HQ or within ${RULES.build.hallRadius} m of it. Uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
+  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, the building finished last stops first. Place it within ${RULES.build.hqRadius} m of your HQ.`,
+  gunTurret: `Gun turret: guards the ground around it. Within ${RULES.build.hqRadius} m of your HQ. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  rocketTurret: `Rocket turret: long range, hits groups. Within ${RULES.build.hqRadius} m of your HQ. Uses ${RULES.power.use} power; without it, it does not fire.`,
   airbase: `Airbase (trial, sandbox only): home of one Dragonfly helicopter, bought here. It refuels it on the pad while it has power (uses ${RULES.power.use}).`,
 };
 const OPTION = {

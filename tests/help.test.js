@@ -141,3 +141,15 @@ test('#385: the help says that the extensions are part of the HQ: no health of t
   const base = HOW_TO_PLAY.find((c) => c.title === 'The base');
   assert.match(base.text, /extensions are part of it/);
 });
+
+test('#400: the help says that the player places every building, the extensions too, how near the HQ by the rules, and no rule that is gone (#309: also ahead of the HQ)', () => {
+  const near = (kind) => new RegExp(`within ${RULES.build[STRUCTURES[kind].near]} m of (your HQ|it)`, 'i');
+  for (const kind of ['extWheeled', 'extTracked', 'plant', 'gunTurret', 'rocketTurret']) {
+    assert.match(helpText(`structure:${kind}`), near(kind), kind);
+    assert.doesNotMatch(helpText(`structure:${kind}`), /\b(left|right)\b|ahead/, `${kind}: no fixed side`);
+  }
+  for (const kind of ['extWheeled', 'extTracked']) assert.match(helpText(`structure:${kind}`), /Place it against (your|the) HQ/, kind);
+  const card = (title) => HOW_TO_PLAY.find((c) => c.title === title).text;
+  assert.match(card('Your base'), /drag it or tap a spot.*Build/, 'how a building is placed (J08b)');
+  assert.match(card('Who makes what'), new RegExp(`extensions stand within ${RULES.build.hallRadius} m of your HQ, turrets and Plants within ${RULES.build.hqRadius} m`));
+});
