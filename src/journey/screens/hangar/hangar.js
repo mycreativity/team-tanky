@@ -83,7 +83,7 @@ export default {
       parts.figure = h('img', { class: 'hangar-figure', alt: '' });
       parts.figureTap = h('button', { type: 'button', class: 'hangar-figure-tap', 'aria-label': 'Profile', onclick: () => go('profile') }); // a real button: the stage's turnable() leaves it alone, a drag over it still turns the unit (#342)
       parts.pill = h('p', { class: 'j-short', role: 'status', hidden: true });
-      parts.look = plate({ label: 'Change look', size: 's', icon: glyph('brush', 20), onTap: () => go('look') });
+      parts.look = plate({ label: 'Change look', size: 's', seamless: true, icon: glyph('brush', 20), onTap: () => go('look') });
       const loadout = loadoutBay({ onTap: () => go('loadout') });
       parts.loadout = loadout.querySelector('.plate');
       parts.bay = battleBay({ onTap: () => go('battle') });
