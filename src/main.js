@@ -135,7 +135,7 @@ import {
 } from './render/quality.js';
 import { pageQuality, storePreset, storeAutoTextures, AUTO_TEXTURES_KEY } from './render/preset_choice.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
-import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
+import { createFarTries, loadGroundFar, wantsGroundFar } from './render/ground_far.js';
 import { createFrameCap, divisorFor, parseFramesParam } from './render/frame_cap.js';
 import { createSpeedSession } from './perf/battle_speed.js';
 import { readDevice, refineDevice } from './perf/device.js';
@@ -351,7 +351,8 @@ async function main() {
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far: wantsGroundFar(quality), groundShadow: stage.groundShadow });
   // The far bake (#213, render/ground_far.js) loads after the first frame, so a slow or stalled download never holds up
   // the start; until it is there (or for good, with a console note) the ground shader draws every zoom.
-  let farWhy = 'not loaded yet', farSide = null, farSerial = 0, farRetry = false; // farSide: the side whose bake is loaded or on its way
+  let farWhy = 'not loaded yet', farSide = null, farSerial = 0; // farSide: the side whose bake is loaded or on its way
+  const farTries = createFarTries();
   /**
    * The far bake of the view's side: a level with a turned camera has one bake per yaw (#221, groundFarFile), the page loads
    * only its own. Called after the first frame (the seat is not known online: side 0's view, which an onlooker keeps), and
@@ -391,7 +392,7 @@ async function main() {
       }
     } catch (err) {
       farWhy = err.message || String(err);
-      if (asked && mine === farSerial) { farSide = null; farRetry = true; } // a failed download: again at the next match start (turnView)
+      if (asked && mine === farSerial) { farSide = null; farTries.failed(); } // a failed download: again at the next match start
       console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
     }
   }
@@ -640,7 +641,7 @@ async function main() {
       terrain.setViewYaw(yaw);
     }
     // the bake of this yaw (only once the first one was asked for: after the first frame), or the one that failed to download
-    if (((turned && farSide !== null) || farRetry) && farWanted()) { farRetry = false; loadFar(); }
+    if (farWanted() && ((turned && farSide !== null) || farTries.again())) loadFar();
     if (turned) requestRender();
   }
   terrain.setViewYaw(rig.yaw);
@@ -829,7 +830,7 @@ async function main() {
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
-    if (!farRetry && farWanted()) loadFar(); // likewise; one that failed waits for the next match (#419)
+    if (farTries.may(play?.lobbyState === 'playing') && farWanted()) loadFar(); // likewise
     if (play) loadFilm(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
