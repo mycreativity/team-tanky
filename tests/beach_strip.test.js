@@ -126,12 +126,12 @@ test('island_03: no building on the beach: the placement spots of every structur
     for (const kind of Object.keys(STRUCTURES)) for (const side of [0, 1]) {
       out[`${kind}/${side}`] = lattice(level, step).filter((p) => [null, 'door'].includes(canPlace(m, side, kind, p.x, p.z, 0, { connect, strict }).reason)).map((p) => `${p.x},${p.z}`).join(' ');
     }
-    out.bot = [0, 1].map((side) => JSON.stringify(pickSite(m, side, 'plant', 'behind'))).join(' '); // #295: the extensions have a fixed spot; the Plant is sited
+    out.bot = [0, 1].map((side) => JSON.stringify(pickSite(m, side, 'plant', 'behind'))).join(' '); // the computer's extensions stand against the HQ (#295); the Plant is sited
     return out;
   };
   for (const [step, connect, strict] of [[6, false, false], [6, false, true], [40, true, false]]) {
     const now = spots(nav, step, connect, strict), was = spots(before, step, connect, strict);
     for (const k of Object.keys(was)) assert.equal(now[k], was[k], `${k} (strict ${strict}): the same spots as before the shore opened`);
-    for (const kind of Object.keys(STRUCTURES)) if ((step < 40 && !strict) || !STRUCTURES[kind].nearHq) assert.ok(was[`${kind}/0`].length > 0, `there are spots for the ${kind}`); // #295: the Plant and turrets keep to a small ring behind the HQ, which a 40 m lattice or the strict gap may leave empty
+    for (const kind of Object.keys(STRUCTURES)) if ((step < 40 && !strict) || !STRUCTURES[kind].near) assert.ok(was[`${kind}/0`].length > 0, `there are spots for the ${kind}`); // #295, #400: the Plant, the turrets and the extensions keep to a small ring round the HQ, which a 40 m lattice or the strict gap may leave empty
   }
 });

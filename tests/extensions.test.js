@@ -1,8 +1,8 @@
-// Issue #295: the HQ extensions. A wheeled ('extWheeled') and a tracked ('extTracked') annex stand flush against the HQ, the wheeled
-// one on its left and the tracked one on its right seen from the HQ's front (structures.js extensionSpot). One of each a side, bought
-// from the HQ menu (orderBuild at the spot), they rise by themselves and are part of the base from then on: no health of their own, they stand as long
+// Issue #295: the HQ extensions. A wheeled ('extWheeled') and a tracked ('extTracked') annex against the HQ, the wheeled
+// one on its left and the tracked one on its right seen from the HQ's front (structures.js extensionSpot), or free, a little away from it (issue #400,
+// tests/place_halls.test.js). One of each a side, bought from the HQ menu, they rise by themselves and are part of the base from then on: no health of their own, they stand as long
 // as the HQ does (issue #385, tests/one_base.test.js). Units drive out of their door; each has its own queue. When the HQ falls the queue is lost (no
-// refund), a unit already driving out keeps going. Without power the queue pauses. The Plant and the turrets stand by the HQ: within RULES.build.hqRadius and not ahead of its front.
+// refund), a unit already driving out keeps going. Without power the queue pauses. The Plant and the turrets stand by the HQ: within RULES.build.hqRadius.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadLevelFromDisk } from '../server/level_fs.js';
@@ -62,7 +62,7 @@ test('an extension is bought from the HQ: one of each a side, it rises by itself
   const m = fresh();
   for (const kind of ['extWheeled', 'extTracked']) {
     const money = m.money[0], at = extensionSpot(hqOf(m, 0), kind);
-    const r = orderBuild(m, 0, kind, at.x + 30, at.z + 30, 0); // the spot is fixed: what the page sends besides is not used
+    const r = orderBuild(m, 0, kind, at.x, at.z, at.dir);
     assert.ok(r.ok);
     const s = m.structures.find((k) => k.id === r.id);
     assert.deepEqual([s.x, s.z, s.dir], [at.x, at.z, at.dir]);
@@ -169,15 +169,14 @@ test('the HQ makes 2, a Plant 4, each extension and turret uses 1', () => {
   assert.equal(RULES.build.hqRadius, 40);
 });
 
-test('the Plant and the turrets stand by the HQ: not beyond hqRadius, not ahead of its front, not on an extension\'s place', () => {
+test('the Plant and the turrets stand by the HQ: not beyond hqRadius; where an extension could stand they may stand too (#400)', () => {
   const m = fresh(), hq = hqOf(m, 0);
   const at = (u, v) => { const c = Math.cos(hq.heading), n = Math.sin(hq.heading); return { x: hq.x + c * u - n * v, z: hq.z + n * u + c * v }; };
   for (const kind of ['plant', 'gunTurret', 'rocketTurret']) {
     const far = at(-10, 46);
     assert.equal(canPlace(m, 0, kind, far.x, far.z, hq.dir).reason, 'far', `${kind} beyond hqRadius`);
   }
-  const wing = extensionSpot(hq, 'extWheeled');
-  assert.equal(canPlace(m, 0, 'gunTurret', wing.x, wing.z, hq.dir).ok, false, 'the extension\'s place is kept free');
+  assert.equal(canPlace(m, 0, 'gunTurret', at(-1, -14).x, at(-1, -14).z, hq.dir).ok, true, 'nothing is kept free for an extension');
   const r = orderBuild(m, 0, 'gunTurret', at(-30, 0).x, at(-30, 0).z, hq.dir);
   assert.equal(r.reason === 'far', false, 'behind the HQ within reach is not refused for reach');
 });

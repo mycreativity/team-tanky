@@ -22,7 +22,7 @@ const saved = {};
 const REAL = { ...STRUCTURES }; // the game's own kinds, put back after each test
 
 beforeEach(() => {
-  for (const k of Object.keys(STRUCTURES)) if (k !== 'hq' && !STRUCTURES[k].extension) delete STRUCTURES[k]; // these tests bring their own kinds beside the HQ (its extensions' places stay kept, #295)
+  for (const k of Object.keys(STRUCTURES)) if (k !== 'hq' && !STRUCTURES[k].extension) delete STRUCTURES[k]; // these tests bring their own kinds beside the HQ and its extensions
   STRUCTURES.test = { ...TEST };
   saved.structure = RULES.structure; saved.build = { ...RULES.build }; saved.vision = { ...RULES.vision };
   RULES.structure = { hq: RULES.structure.hq, test: { hp: 400, cost: 100, buildTime: 10 } };
@@ -94,7 +94,9 @@ test('canPlace refuses steep or wet ground, a tank, another building and the gro
   assert.equal(why(145, 175), 'steep');
   assert.equal(why(120, 100), 'water');
   const hq = hqOf(m, 0);
-  assert.equal(why(hq.x + 14, hq.z - 5), 'door', 'in front of the bay door');
+  assert.equal(why(hq.x + 14, hq.z - 5), null, 'before the HQ\'s yard: nothing drives out of it (#400)');
+  const hall = giveBuilding(m, 0, 'extWheeled', hq.x, hq.z + 30, 0);
+  assert.equal(why(hall.x + 15, hall.z), 'door', 'in front of a hall\'s door');
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x: c.x + 3, z: c.z }));
   assert.equal(why(SPOT.x, SPOT.z), null, 'an own unit steps aside');
   m.tanks[0].side = 1;
@@ -422,6 +424,7 @@ function pageOf(m, side) {
 
 test('the page: canPlace for a building with doors works with an enemy building known (decoded structures have no `seen`)', () => {
   Object.assign(STRUCTURES, REAL);
+  RULES.build.hallRadius = 1000; // a hall anywhere: this is about its door
   const m = hqMatch(fixtureLevel(), buildNavGrid(fixtureLevel()), { seed: 1, hqs: false });
   giveHq(m, 0);
   const foe = giveBuilding(m, 1, 'hq', 250, 141);
@@ -431,7 +434,7 @@ test('the page: canPlace for a building with doors works with an enemy building 
   assert.equal(page.structures.some((s) => s.seen), false);
   for (const kind of ['hq', 'extWheeled']) {
     assert.equal(canPlace(page, 0, kind, 150, 141).ok, true, kind);
-    assert.equal(canPlace(page, 0, kind, foe.x - 20, foe.z, 0).reason, 'door', `${kind}: its door opens onto the known enemy HQ`);
+    assert.equal(canPlace(page, 0, kind, foe.x - 20, foe.z, 0).reason, kind === 'hq' ? null : 'door', `${kind}: its door opens onto the known enemy HQ (the HQ's own lets nobody out, #400)`);
     assert.deepEqual(canPlace(m, 0, kind, foe.x - 20, foe.z, 0), canPlace(page, 0, kind, foe.x - 20, foe.z, 0), 'the server says the same');
   }
 });
@@ -441,7 +444,8 @@ test('canPlace gives the server and the page the same answer everywhere round a 
   RULES.structure = saved.structure;
   const level = await loadLevelFromDisk(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'valley_01');
   const m = hqMatch(level, buildNavGrid(level), { seed: 1 });
-  const pine = level.props.filter((p) => p.blocks && isTreeKind(p.kind)).find((p) => canPlace(m, 1, 'extWheeled', p.x, p.z, 0).ok); // a kind with no HQ-reach rule: any free pine
+  RULES.build.hallRadius = 1000; // a hall anywhere: any free pine
+  const pine = level.props.filter((p) => p.blocks && isTreeKind(p.kind)).find((p) => canPlace(m, 1, 'extWheeled', p.x, p.z, 0).ok);
   const foe = giveBuilding(m, 1, 'gunTurret', pine.x, pine.z, 0), page = pageOf(m, 0);
   assert.ok(m.nav.felled.size > 0, 'it stands where trees stood');
   assert.ok(!page.structures.some((b) => b.id === foe.id), 'the page knows nothing of it');
@@ -457,6 +461,7 @@ test('canPlace gives the server and the page the same answer everywhere round a 
 
 test('startStructure: an unseen enemy building in front of its doors stops it as well', () => {
   Object.assign(STRUCTURES, REAL);
+  RULES.build.hallRadius = 1000; // a hall anywhere: this is about its door
   RULES.structure = saved.structure;
   const level = fixtureLevel();
   const m = hqMatch(level, buildNavGrid(level), { seed: 1, hqs: false });

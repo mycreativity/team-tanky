@@ -202,6 +202,7 @@ const E = {
   'structure.extTracked.ruinHeight': 'Metres the ruin of the tracked extension stands high: lower shots are stopped by it, higher ones pass over. Matches the model.',
   'vision.extTracked': 'Metres round a finished tracked extension that its side sees.',
   'build.hqRadius': 'Metres from the own HQ\'s centre within which a Plant or a turret may stand (its centre), also in front of it. Higher: a wider base.',
+  'build.hallRadius': 'Metres from the own HQ\'s centre within which its two extensions may stand (their centre). Against the HQ\'s wall it is 12, so 24 leaves about 12 between the walls. Higher: units start further forward, and the base is hit there too.',
   'structure.plant.hp': 'Health of a Plant. Higher: the power is harder to cut.',
   'structure.plant.cost': 'Price of a Plant. Higher: power, and so every further building, comes later.',
   'structure.plant.buildTime': 'Seconds a Plant takes to rise once placed. Higher: a longer window to raid it.',
