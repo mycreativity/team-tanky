@@ -1,4 +1,4 @@
-// Schema 7 (#452): ten ranks become fifteen, and the rank road begins. A migration (db.js MIGRATIONS), in the transaction of that. Everything it
+// Schema 10 (#452): ten ranks become fifteen, and the rank road begins. A migration (db.js MIGRATIONS), in the transaction of that. Everything it
 // needs of the game is written out here as it was on 23 December 2026: NEVER import the lists of now, they go on changing and this may not.
 //
 // What it does (wiki: Spec-2026-12-23-rank-road, 8 and 9):
@@ -12,7 +12,7 @@
 // and in one go (`road` -1: nothing was settled yet); the server shows it once (RoadNews).
 //
 // Twice does no harm: `published.ten` says that 4 and 5 were done, `players.early` that 1 to 3 were done for that player.
-// Back to schema 6: tools/db/undo_ranks_15.sql.
+// Back to schema 9: tools/db/undo_ranks_15.sql.
 
 /** The number of each of the ten ranks among the fifteen. */
 export const FROM_TEN = Object.freeze([1, 3, 4, 6, 7, 8, 10, 11, 13, 15]);

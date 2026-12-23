@@ -50,12 +50,14 @@ test('stored diff: a bad value is ignored, empty diff clears it', () => {
   assert.deepEqual(loadDiff(null), {});
 });
 
-test('the server does not read the overrides helper', () => {
+// what the hourly check of the alerts shares with the pages (#465): sums and rules, without a DOM or a storage
+const SHARED = ['fair', 'insights', 'speed_numbers', 'stand_out'];
+test('the server does not read the overrides helper, and of the control room only sums', () => {
   const importers = [];
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = `${dir}/${e.name}`;
-      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /(?:\bfrom|\bimport\s*\(?)\s*['"][^'"]*(?:\/admin\/|overrides\.js)/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, ''))) importers.push(p);
+      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /(?:\bfrom|\bimport\s*\(?)\s*['"][^'"]*(?:\/admin\/|overrides\.js)/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, '').replace(new RegExp(`(server/)?src/admin/(${SHARED.join('|')})\\.js`, 'g'), ''))) importers.push(p);
     }
   };
   walk(new URL('../server', import.meta.url).pathname);
