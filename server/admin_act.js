@@ -6,9 +6,11 @@ import { tokenOk } from './rules_store.js';
 const MAX_BODY = 8192;
 export const MAX_REASON = 200;
 
-/** `doers`: what -> async (args, {db, now}) => {error} or {subject, data, player?, answer?, after?}: `subject` what it was done to, `data` what changed, `after()` once it is stored. */
-export function createActs({ db, token, doers, now = Date.now, log = () => {} }) {
+/** `doers`: what -> async (args, {db, now}) => {error} or {subject, data, player?, answer?, after?}: `subject` what it was done to, `data` what changed, `after()` once it is stored.
+ * `asks`: what -> async () => answer, what changes nothing ("Check now"): no reason and no line. */
+export function createActs({ db, token, doers, asks = {}, now = Date.now, log = () => {} }) {
   async function act({ do: what, reason, ...args }) {
+    if (typeof what === 'string' && Object.hasOwn(asks, what)) return { status: 200, ...await asks[what](args) };
     if (typeof what !== 'string' || !Object.hasOwn(doers, what)) return { status: 400, error: 'no such action' };
     const why = typeof reason === 'string' ? reason.trim().slice(0, MAX_REASON) : '';
     if (!why) return { status: 400, error: 'say why' };
@@ -56,5 +58,7 @@ export async function mark({ subject, state = null, days = null, title = '' }, {
   const until = state === 'muted' ? new Date(now() + Math.min(365, Math.max(1, Math.round(Number(days)) || 7)) * DAY) : null;
   if (state) await db.query('INSERT INTO marks (subject, state, at, until) VALUES ($1, $2, $3, $4) ON CONFLICT (subject) DO UPDATE SET state = excluded.state, at = excluded.at, until = excluded.until', [subject, state, new Date(now()), until]);
   else await db.query('DELETE FROM marks WHERE subject = $1', [subject]);
+  if (state === 'solved') await db.query("UPDATE alerts SET closed = $2, how = 'solved' WHERE subject = $1 AND closed IS NULL", [subject, new Date(now())]);
+  if (!state) await db.query("UPDATE alerts SET closed = NULL, how = NULL WHERE id = (SELECT max(id) FROM alerts WHERE subject = $1 AND how = 'solved') AND NOT EXISTS (SELECT 1 FROM alerts WHERE subject = $1 AND closed IS NULL)", [subject]);
   return { subject, data: { state: state ?? 'open', title: String(title).slice(0, 120), ...(until && { until: until.toISOString() }) } };
 }

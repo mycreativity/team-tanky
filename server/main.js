@@ -68,6 +68,7 @@ import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
 import { createActs, mark } from './admin_act.js';
+import { createAlerts, setRules as setAlertRules } from './alerts.js';
 import { createAdminApi } from './admin_api.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
 import { createLogBook } from './log_book.js';
@@ -219,7 +220,7 @@ export async function startServer({
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random,
   db = null, adminToken = null, battles = {},
 } = {}) {
-  const release = releaseOf(root);
+  const databaseUrl = db?.url ?? null, release = releaseOf(root);
   const book = createLogBook(db, { release, log }); // #464: the log of the control room
   const plain = log;
   log = (text, what, fields) => { plain(text); if (what) book.note(what, fields); };
@@ -297,8 +298,10 @@ export async function startServer({
   const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v) => { published('progress')(v); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log, opened: () => tally.count('link.opened') }); // the page behind a link (#412)
-  const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null }) }); // #461
-  const acts = createActs({ db, token: store ? token : null, doers: { mark }, log }); // #464
+  const alerts = createAlerts({ db, url: databaseUrl, log }); // #465
+  const heard = (doer) => async (args, tools) => { const out = await doer(args, tools); return out.error ? out : { ...out, after: () => alerts.recount().catch(() => {}) }; };
+  const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null, alerts: alerts.count() }) }); // #461
+  const acts = createActs({ db, token: store ? token : null, doers: { mark: heard(mark), alerts: heard(setAlertRules) }, asks: { check: async () => ({ ok: await alerts.run() }) }, log }); // #464, #465
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`, 'server.failed', { err }); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (adminApi(req, res) || acts(req, res)) return;
@@ -364,6 +367,8 @@ export async function startServer({
   const stopBattles = journey.battles ? startLoop(journey.battles, { monotonic, guard }) : () => {};
 
   if (db) await Promise.all([store.load(), progress.store.load()]); // when that fails: tried again by itself, the game starts all the same
+  if (db && release !== 'dev') appCtx.manifest().then((m) => `app ${m.bundleId.slice(0, 7)}`, () => null).then((app) => db.query('INSERT INTO releases (id, at, app) VALUES ($1, now(), $2) ON CONFLICT (id) DO UPDATE SET app = excluded.app', [release, app])).catch((err) => log(`the release is not noted: ${err.message}`, 'database.lost', { err })); // #465
+  if (db) alerts.recount().catch(() => {});
   if (db) { pruneSpeeds(db, log); book.prune(); } // #384, #464; not awaited: the server listens either way
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -385,6 +390,7 @@ export async function startServer({
       clearInterval(heartbeat);
       store?.close();
       progress.store.close();
+      alerts.close();
       guard('stop', () => journey.battles?.stop()); // first of all: results are stored and sent before any socket closes
       await within(STORE_GRACE_MS, journey.settled());
       // 1001 'going away' first, so a client can tell a restart from a dropped network; who

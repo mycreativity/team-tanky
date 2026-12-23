@@ -165,7 +165,7 @@ export function drawBars(names, series, { w = 720, h = 280, most = 6, format = s
 }
 /** Lines over the same `names`; a value null leaves a hole. `series` [{tone, name, values}], `band` {low, high}, `floor` {at, text}, `scale` its marks. */
 export const lines = (names, series, o = {}) => plotted(o.h ?? 280, (w) => drawLines(names, series, { ...o, w }));
-export function drawLines(names, series, { w = 720, h = 280, most = 6, format = some, marks = [], band = null, floor = null, scale = null, area = false, open = 0, label = '' } = {}) {
+export function drawLines(names, series, { w = 720, h = 280, most = 6, format = some, marks = [], band = null, floor = null, scale = null, bandText = '', odd = null, area = false, open = 0, label = '' } = {}) {
   const all = [...series.flatMap((s) => s.values), ...(band ? band.high : [])].filter((v) => v !== null && v !== undefined);
   const p = plot(w, h, scale ?? ticks(Math.max(...all, 0)), format), x = (i) => (names.length < 2 ? (p.x0 + p.x1) / 2 : p.x0 + (p.x1 - p.x0) * i / (names.length - 1));
   const runs = (values) => { const out = [[]]; values.forEach((v, i) => { if (v === null || v === undefined) out.push([]); else out.at(-1).push([x(i), p.y(v)]); }); return out.filter((r) => r.length); };
@@ -173,6 +173,7 @@ export function drawLines(names, series, { w = 720, h = 280, most = 6, format = 
   let body = p.grid;
   if (open) body += `<rect class="open" x="${x(names.length - 1 - open)}" y="${p.top}" width="${x(names.length - 1) - x(names.length - 1 - open)}" height="${p.y0 - p.top}"/><text class="ax mid" x="${(x(names.length - 1) + x(names.length - 1 - open)) / 2}" y="${(p.y0 + p.top) / 2}">Not known yet</text>`;
   if (band) for (const [hi, lo] of runs(band.high).map((r, k) => [r, runs(band.low)[k]])) body += `<path class="band" d="${path(hi)}L${path([...lo].reverse()).slice(1)}Z"/>`;
+  if (band && bandText) body += `<text class="bandtext" x="${p.x0 + 8}" y="${p.y(band.high[0]) + 18}">${esc(bandText)}</text>`;
   if (floor) body += `<path class="floor" d="M${p.x0} ${p.y(floor.at)}H${p.x1}"/><text class="floortext" x="${p.x0 + 6}" y="${p.y(floor.at) + 16}">${esc(floor.text)}</text>`;
   for (const s of series) {
     for (const run of runs(s.values)) {
@@ -181,7 +182,7 @@ export function drawLines(names, series, { w = 720, h = 280, most = 6, format = 
     }
     const last = runs(s.values).at(-1)?.at(-1);
     if (last) body += `<circle class="end ${s.tone}" cx="${last[0]}" cy="${last[1]}" r="4.5"/>`;
-    s.values.forEach((v, i) => { if (v !== null && v !== undefined) body += `<circle class="hover ${s.tone}" cx="${x(i)}" cy="${p.y(v)}" r="7"><title>${esc(`${s.name ? `${s.name}, ` : ''}${names[i]}: ${format(v)}`)}</title></circle>`; });
+    s.values.forEach((v, i) => { if (odd && v !== null && v !== undefined && odd(v)) body += `<circle class="end amber" cx="${x(i)}" cy="${p.y(v)}" r="5"/>`; if (v !== null && v !== undefined) body += `<circle class="hover ${s.tone}" cx="${x(i)}" cy="${p.y(v)}" r="7"><title>${esc(`${s.name ? `${s.name}, ` : ''}${names[i]}: ${format(v)}`)}</title></circle>`; });
   }
   return svg(w, h, body + under(names, x, h - 6, most, w) + flags(marks, x, p.top, p.y0, w - 4), label);
 }

@@ -13,6 +13,7 @@ import { BATTLE, SECTIONS, kindsOf, valuesOf } from './rule_values.js';
 import { askPublish, byShare, changeBar, redo, showHistory } from './publish_dialog.js';
 
 const defaults = snapshot(RULES);
+export { defaults as DEFAULTS };
 const VALUES = valuesOf(defaults), BY = new Map(VALUES.map((v) => [v.key, v]));
 const get = (o, path) => path.reduce((a, k) => a?.[k], o);
 const flat = (diff) => numberPaths(diff ?? {}).map(([p, v]) => [p.join('.'), v]);
@@ -26,6 +27,10 @@ export function changedRules(storage, current) {
   const live = rulesWith(cleanOldDiff(current?.diff ?? {}, defaults).diff), a = on ? moved(rulesWith(mine), rulesWith(on), live) : rulesWith(mine);
   return VALUES.filter((v) => get(a, v.path) !== get(live, v.path)).length;
 }
+/** What differs between two sets of rules, for a list with from and to. */
+const listed = (list, a, b) => list.map((v) => ({ unit: v.unit, pic: v.unit ? unitPic(v.unit, 'm') : null, title: v.unit ? unitName(v.unit) : v.section, sub: v.name, from: text(v, get(a, v.path)), to: text(v, get(b, v.path)), by: byShare(get(a, v.path), get(b, v.path)) }));
+/** The same of two published diffs (the change log). */
+export function rulesChanges(was, to) { const a = rulesWith(was), b = rulesWith(to); return listed(VALUES.filter((v) => get(a, v.path) !== get(b, v.path)), a, b); }
 const putIn = (rules, path, n) => { let o = rules; for (const k of path.slice(0, -1)) o = o[k]; o[path.at(-1)] = n; };
 /** What `mine` changed on `on`, done on `live` instead: only the changes of this browser move along. */
 export function moved(mine, on, live) {
@@ -145,10 +150,12 @@ export function rulesPage(ctx) {
       if (id === 'pub') review();
     });
     $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(diffOf(rules, defaults), null, 2)); ctx.toast('Copied: what differs from the defaults'); } catch { ctx.toast('The browser refused to copy'); } };
-    $('hist').onclick = () => showHistory(wrap, { history: [...server.history], current: server.current?.id, lines: (v) => flat(v.diff).map(([k, n]) => `${BY.get(k)?.title ?? k}: ${BY.has(k) ? BY.get(k).def : '?'} > ${n}`), load: (v) => {
-      const o = cleanOldDiff(v.diff, defaults); bad = new Map(); setRules(rules, defaults, o.diff); keep(); repaint();
-      ctx.toast(`${v.id ? `Version ${v.id} is` : 'The defaults are'} in the form${o.left.length ? `; ${plural(o.left.length, 'old rule')} left out: ${o.left.join(', ')}` : ''}`);
-    } });
+    $('hist').onclick = () => showHistory(wrap, { history: [...server.history], current: server.current?.id, lines: (v) => flat(v.diff).map(([k, n]) => `${BY.get(k)?.title ?? k}: ${BY.has(k) ? BY.get(k).def : '?'} > ${n}`), load });
+  }
+  /** Puts version `v` in the form. */
+  function load(v) {
+    const o = cleanOldDiff(v.diff, defaults); bad = new Map(); setRules(rules, defaults, o.diff); keep(); repaint();
+    ctx.toast(`${v.id ? `Version ${v.id} is` : 'The defaults are'} in the form${o.left.length ? `; ${plural(o.left.length, 'old rule')} left out: ${o.left.join(', ')}` : ''}`);
   }
   const test = () => { saveDiff(storage, diffOf(rules, defaults), diffOf(live, defaults)); window.location.href = `${new URL('.', window.location.href).pathname}?sandbox&vsbot&level=${level}`; };
   async function review() {
@@ -159,7 +166,7 @@ export function rulesPage(ctx) {
     const c = changed(), base = server.current?.id ?? 0, next = (server.history[0]?.id ?? server.current?.id ?? 0) + 1;
     if (!c.length || bad.size) return;
     askPublish(wrap, { title: `Publish ${plural(c.length, 'change')}`, sub: `${c.length === 1 ? 'It becomes' : 'They become'} version ${next}, for every new battle. Running battles do not change.`, test,
-      changes: c.map((v) => ({ pic: v.unit ? unitPic(v.unit, 'm') : null, title: v.unit ? unitName(v.unit) : v.section, sub: v.name, from: text(v, was(v)), to: text(v, now(v)), by: byShare(was(v), now(v)) })),
+      changes: listed(c, live, rules),
       publish: async (note) => {
         const r = await ctx.call('/admin/api/rules', { method: 'POST', body: publishBody(diffOf(rules, defaults), note, base) });
         if (r.status === 409 && /meanwhile/.test(r.data?.error)) { review(); return null; }
@@ -180,5 +187,5 @@ export function rulesPage(ctx) {
     }
     show();
   }
-  refresh();
+  refresh().then(() => ctx.fromLog(() => server, load, review));
 }

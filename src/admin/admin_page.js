@@ -10,16 +10,19 @@ import { balancePage } from './balance_page.js';
 import { speedPage } from './speed_page.js';
 import { changedRules, rulesPage } from './rules_page.js';
 import { progressPage } from './progress_page.js';
+import { alertsPage } from './alerts_page.js';
+import { auditPage } from './audit_page.js';
 import { logsPage } from './logs_page.js';
+import { releasesPage } from './releases_page.js';
 import { soundsPage } from './sounds_page.js';
 import { forgetRecords } from './records.js';
 
 export const TOKEN_KEY = 'tanky.admin.token';
 /** The rail: [group, [[id, name, page]]]. */
 export const PAGES = [
-  ['Watch', [['overview', 'Overview', overviewPage], ['players', 'Players', playersPage], ['battles', 'Battles', battlesPage], ['balance', 'Balance', balancePage], ['speed', 'Speed', speedPage]]],
+  ['Watch', [['overview', 'Overview', overviewPage], ['players', 'Players', playersPage], ['battles', 'Battles', battlesPage], ['balance', 'Balance', balancePage], ['speed', 'Speed', speedPage], ['alerts', 'Alerts', alertsPage]]],
   ['Steer', [['rules', 'Rules', rulesPage], ['progress', 'Progress', progressPage]]],
-  ['Trace', [['logs', 'Logs', logsPage]]],
+  ['Trace', [['releases', 'Releases', releasesPage], ['logs', 'Logs', logsPage], ['audit', 'Change log', auditPage]]],
   ['Library', [['sounds', 'Sounds', soundsPage]]],
 ];
 const OLD = { dash: 'balance' }; // links from before #462
@@ -102,7 +105,7 @@ export function openAdminPage({ storage, section = null, fetchFn = (...a) => fet
     $('menu').onclick = () => menu(!root.classList.contains('menu'));
     $('nav').onclick = (e) => { if (e.target.closest('a')) menu(false); };
     $('out').onclick = () => { if (!mayLeave()) return; forget(); local = false; signIn(); };
-    const state = (r) => { const ok = r !== null; $('up').className = `dot${ok ? '' : ' off'}`; $('uptext').textContent = ok ? 'Server is up' : 'Server does not answer'; if (r?.release) $('live').textContent = `live ${r.release}`; };
+    const state = (r) => { const ok = r !== null; $('up').className = `dot${ok ? '' : ' off'}`; $('uptext').textContent = ok ? 'Server is up' : 'Server does not answer'; if (r?.release) $('live').textContent = `live ${r.release}`; if (Number.isInteger(r?.alerts)) count('alerts', r.alerts); };
     state(live ?? {});
     clearInterval(timer);
     if (!local) timer = setInterval(async () => { if (document.hidden) return; const r = await call('/admin/api/now'); if (r.status === 401 || !root.contains($('up'))) return; state(r.ok ? r.data : null); if (r.ok) ctx.onLive?.(r.data); }, 10000);
@@ -152,7 +155,14 @@ export function openAdminPage({ storage, section = null, fetchFn = (...a) => fet
       return null;
     };
     const set = (more) => hrefOf(route.part ? `${route.id}/${route.part}` : route.id, { ...Object.fromEntries(route.query), ...more });
-    leave = build({ ...ctx, route, wrap, draw, read, set, again: show, alive: () => mine === turn, live: (fn) => { ctx.onLive = fn; }, guard: (fn) => { ctx.unsaved = fn; } }) ?? null;
+    /** A version chosen in the change log (#rules?load=12&ask=1): `load(version)` puts it in the form, `ask`: with the question to publish it. Once. */
+    const fromLog = (server, load, review) => {
+      const id = route.query.get('load'), v = id === '0' ? { id: 0, diff: {} } : server().history.find((x) => String(x.id) === id);
+      if (id === null || mine !== turn) return;
+      history.replaceState(null, '', set({ load: '', ask: '' })); at = location.hash;
+      if (!v) toast('That version is not here any more'); else { load(v); if (route.query.get('ask')) review(); }
+    };
+    leave = build({ ...ctx, fromLog, route, wrap, draw, read, set, again: show, alive: () => mine === turn, live: (fn) => { ctx.onLive = fn; }, guard: (fn) => { ctx.unsaved = fn; } }) ?? null;
     if (leave?.then) leave = null; // an async page has nothing to clean up
   }
   root.addEventListener('change', (e) => { const key = e.target.dataset?.key; if (key && frame?.main.contains(e.target)) { const r = routeOf(location.hash); location.hash = hrefOf(r.part ? `${r.id}/${r.part}` : r.id, { ...Object.fromEntries(r.query), page: '', [key]: e.target.value }); } });

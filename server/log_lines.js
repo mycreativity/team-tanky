@@ -56,6 +56,7 @@ export const EVENTS = {
   'published.failed': ['error', 'rules', [...FAULT, 'kind'], (d) => `${KIND[d.kind]}: a version could not be saved`],
   'published.unread': ['error', 'rules', [...FAULT, 'kind'], (d) => `${KIND[d.kind]}: the versions could not be read, tried again`],
   'published.changed': ['warning', 'rules', ['kind', 'version'], (d) => `${KIND[d.kind]} version ${d.version} holds values the game no longer has`],
+  'alerts.failed': ['error', 'server', FAULT, () => 'The hourly check of the alerts did not work'],
   'admin.failed': ['error', 'server', [...FAULT, 'part'], () => 'A page of the control room could not be read'],
   'database.lost': ['error', 'database', FAULT, () => 'A connection was lost'],
   'database.schema': ['info', 'database', ['from', 'to'], (d) => `The tables went from version ${d.from} to ${d.to}`],

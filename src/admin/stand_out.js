@@ -26,24 +26,24 @@ export const FLOOR_FPS = 30; // the floor in words; a second counts under it fro
 const pct = (x) => `${Math.round(100 * x)}%`;
 const one = (x) => (Math.round(x * 10) / 10).toString();
 /** `title`: in a few words, `to`: the page of the control room that shows it. */
-const finding = (rank, size, text, title, to) => ({ weight: rank + Math.min(0.99, Math.max(0, size)), text, title, to });
+const finding = (rank, size, text, title, to, more = {}) => ({ weight: rank + Math.min(0.99, Math.max(0, size)), text, title, to, ...more });
 const model = (phone) => phone.replace(/^likely /, '').split(/, (?:iOS|iPadOS|Android|macOS|Windows|Linux)/)[0];
 /** A rule's answer: whether it had enough to judge anything, and what it found. */
 const answer = () => ({ judged: false, findings: [] });
 
 /** A phone with seconds under 30 fps, or whose HQ explosion runs under it. `where`: 'battles' | 'the hangar'. */
-export function floorRule(records, where) {
+export function floorRule(records, where, limit = UNDER_SHARE) {
   const out = answer();
   for (const p of byPhone(records)) {
     const u = p.under30;
     if (u && u.records >= MIN_PHONE_RECORDS && u.of >= MIN_PHONE_SECS) {
       out.judged = true;
       const share = u.n / u.of;
-      if (share > UNDER_SHARE) out.findings.push(finding(7, share, `${p.phone}: under ${FLOOR_FPS} fps in ${pct(share)} of the seconds of ${where}, ${Math.round(u.n)} of ${Math.round(u.of)} s, ${u.records} records.`, `Slow on the ${model(p.phone)}`, '#speed'));
+      if (share > limit) out.findings.push(finding(7, share, `${p.phone}: under ${FLOOR_FPS} fps in ${pct(share)} of the seconds of ${where}, ${Math.round(u.n)} of ${Math.round(u.of)} s, ${u.records} records.`, `Slow on the ${model(p.phone)}`, '#speed', { phone: p.phone }));
     }
     if (p.booms >= MIN_EXPLOSIONS) {
       out.judged = true;
-      if (p.boom < UNDER_FPS) out.findings.push(finding(6, 1 - p.boom / UNDER_FPS, `${p.phone}: a mean of ${one(p.boom)} fps while an HQ blows up (${p.booms} explosions).`, `Slow explosions on the ${model(p.phone)}`, '#speed'));
+      if (p.boom < UNDER_FPS) out.findings.push(finding(6, 1 - p.boom / UNDER_FPS, `${p.phone}: a mean of ${one(p.boom)} fps while an HQ blows up (${p.booms} explosions).`, `Slow explosions on the ${model(p.phone)}`, '#speed', { phone: p.phone }));
     }
   }
   return out;
@@ -53,7 +53,7 @@ export function floorRule(records, where) {
  * A phone that got slower after a new version. The newest versions that together hold MIN_SIDE_RECORDS records against the ones before
  * them that do; the same phone, and in battles the same level.
  */
-export function slowerRule(records, where, seen = firstSeen(records)) {
+export function slowerRule(records, where, seen = firstSeen(records), limit = DROP_FPS) {
   const out = answer();
   const groups = new Map();
   for (const r of records) { const k = r.level ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
@@ -70,8 +70,8 @@ export function slowerRule(records, where, seen = firstSeen(records)) {
       if (after.got.length < MIN_SIDE_RECORDS || before.got.length < MIN_SIDE_RECORDS) continue;
       out.judged = true;
       const a = summary(after.got).fps, b = summary(before.got).fps;
-      if (b - a >= DROP_FPS) {
-        out.findings.push(finding(5, (b - a) / b, `${p.phone}: slower since version ${after.names[0]}, a mean of ${one(a)} fps in ${where}${level ? ` on ${level}` : ''} against ${one(b)} before (${after.got.length} records against ${before.got.length}).`, `Slower on the ${model(p.phone)}`, '#speed'));
+      if (b - a >= limit) {
+        out.findings.push(finding(5, (b - a) / b, `${p.phone}: slower since version ${after.names[0]}, a mean of ${one(a)} fps in ${where}${level ? ` on ${level}` : ''} against ${one(b)} before (${after.got.length} records against ${before.got.length}).`, `Slower on the ${model(p.phone)}`, '#speed', { phone: p.phone }));
       }
     }
   }
@@ -87,38 +87,38 @@ export function quitRule(r) {
   return out;
 }
 
-export function sideRule(r) {
+export function sideRule(r, limit = SIDE_SHARE) {
   const out = answer();
   for (const [level, l] of Object.entries(r.winsByLevel)) {
     if (l.decided < MIN_DECIDED) continue;
     out.judged = true;
     const side = l.sides[0] >= l.sides[1] ? 0 : 1, share = l.sides[side] / l.decided;
-    if (share >= SIDE_SHARE) out.findings.push(finding(3, share, `On ${level} side ${side + 1} wins ${pct(share)} of the matches with a winner (${l.sides[side]} of ${l.decided}).`, `${level} is not fair`, `#battles?level=${level}`));
+    if (share >= limit) out.findings.push(finding(3, share, `On ${level} side ${side + 1} wins ${pct(share)} of the matches with a winner (${l.sides[side]} of ${l.decided}).`, `${level} is not fair`, `#battles?level=${level}`));
   }
   return out;
 }
 
-export function timeRule(r) {
+export function timeRule(r, limit = TIME_SHARE) {
   const out = answer();
   const time = r.reasons.damage ?? 0, done = time + (r.reasons.base ?? 0) + (r.reasons.draw ?? 0);
   if (done < MIN_TIMED_MATCHES) return out;
   out.judged = true;
-  if (time / done >= TIME_SHARE) out.findings.push(finding(2.5, time / done, `Most matches end on time, not with an HQ: ${time} of ${done} fought to the end (${pct(time / done)}).`, 'Most battles run out of time', '#battles/all?how=time'));
+  if (time / done >= limit) out.findings.push(finding(2.5, time / done, `Most matches end on time, not with an HQ: ${time} of ${done} fought to the end (${pct(time / done)}).`, 'Most battles run out of time', '#battles/all?how=time'));
   return out;
 }
 
-export function rareRule(r) {
+export function rareRule(r, limit = RARE_SHARE) {
   const out = answer();
   for (const u of r.units) {
     if (u.sides < MIN_UNIT_SIDES) continue;
     out.judged = true;
     const share = u.sidesBought / u.sides;
-    if (share < RARE_SHARE) out.findings.push(finding(1, 1 - share, `The ${u.name} is hardly bought: by ${u.sidesBought} of ${u.sides} sides (${pct(share)}, ${u.matches} matches). A side takes only 6 kinds into a battle.`, `The ${u.name} is hardly bought`, `#balance?unit=${u.kind}`));
+    if (share < limit) out.findings.push(finding(1, 1 - share, `The ${u.name} is hardly bought: by ${u.sidesBought} of ${u.sides} sides (${pct(share)}, ${u.matches} matches). A side takes only 6 kinds into a battle.`, `The ${u.name} is hardly bought`, `#balance?unit=${u.kind}`));
   }
   return out;
 }
 
-export function lossRule(r) {
+export function lossRule(r, limit = LOSS_MARGIN) {
   const out = answer();
   const all = r.units.reduce((a, u) => ({ lost: a.lost + u.lost, of: a.of + u.boughtKnownLost }), { lost: 0, of: 0 });
   for (const u of r.units) {
@@ -126,7 +126,7 @@ export function lossRule(r) {
     if (u.boughtKnownLost < MIN_LOSS_BOUGHT || u.sidesBought < MIN_LOSS_SIDES || rest < MIN_LOSS_BOUGHT) continue;
     out.judged = true;
     const share = u.lost / u.boughtKnownLost, others = (all.lost - u.lost) / rest;
-    if (share - others >= LOSS_MARGIN) out.findings.push(finding(2, share - others, `The ${u.name} is lost far more often than the rest: ${pct(share)} of those bought (${u.lost} of ${u.boughtKnownLost}, ${u.lostMatches} matches) against ${pct(others)}.`, `The ${u.name} is often lost`, `#balance?unit=${u.kind}`));
+    if (share - others >= limit) out.findings.push(finding(2, share - others, `The ${u.name} is lost far more often than the rest: ${pct(share)} of those bought (${u.lost} of ${u.boughtKnownLost}, ${u.lostMatches} matches) against ${pct(others)}.`, `The ${u.name} is often lost`, `#balance?unit=${u.kind}`));
   }
   return out;
 }

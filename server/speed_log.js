@@ -55,7 +55,7 @@ export const readSpeeds = async (db) => (db ? (await db.query('SELECT battle, si
 export const readHangarSpeeds = async (db) => (db ? (await db.query('SELECT at, record FROM hangar_speeds ORDER BY at DESC, id DESC LIMIT $1', [SHOWN]))
   .map(({ at, record }) => ({ time: at.toISOString(), ...record })) : []);
 
-const slim = ({ at, level, record }) => ({
+export const slimSpeed = ({ at, level, record }) => ({
   time: at.toISOString(), ...(level !== undefined && { level }), ...pick(record, ['v']),
   device: pick(record.device, ['system', 'version', 'browser', 'model', 'screenW', 'screenH', 'dpr']),
   speed: pick(record.speed, ['fps', 'secs', 'lowFps', 'under30']),
@@ -70,7 +70,7 @@ export async function readSummed(db) {
     db.query('SELECT at, level, record FROM speeds ORDER BY at DESC, battle, side LIMIT $1', [SUMMED]),
     db.query('SELECT at, record FROM hangar_speeds ORDER BY at DESC, id DESC LIMIT $1', [SUMMED]),
   ]);
-  return { all: all.map(slim), allHangar: allHangar.map(slim) };
+  return { all: all.map(slimSpeed), allHangar: allHangar.map(slimSpeed) };
 }
 
 /** GET /admin/api/speeds {speeds: [...], hangar: [...]} (?all: also {all, allHangar}), Bearer ADMIN_TOKEN like the game log. True when the path is ours. */

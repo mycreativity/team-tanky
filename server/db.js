@@ -249,6 +249,31 @@ export const MIGRATIONS = [
    );
    CREATE INDEX actions_at ON actions (at);
    CREATE INDEX actions_player ON actions (player) WHERE player IS NOT NULL;`,
+  // #465: what the hourly check found (server/alerts.js), what the owner set in the control room, when each release first ran,
+  // and the version its app says (src/perf/page_facts.js).
+  `CREATE TABLE alerts (
+     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     subject text NOT NULL,
+     rule text NOT NULL,
+     opened timestamptz NOT NULL,
+     seen timestamptz NOT NULL,
+     closed timestamptz,
+     how text CHECK (how IN ('solved', 'gone')),
+     data jsonb NOT NULL
+   );
+   CREATE UNIQUE INDEX alerts_open ON alerts (subject) WHERE closed IS NULL;
+   CREATE TABLE settings (
+     key text PRIMARY KEY,
+     at timestamptz NOT NULL,
+     value jsonb NOT NULL
+   );
+   CREATE TABLE releases (
+     id text PRIMARY KEY,
+     at timestamptz NOT NULL,
+     app text
+   );
+   CREATE INDEX games_ended ON games (ended);
+   INSERT INTO releases (id, at) SELECT release, min(ended) FROM games WHERE release IS NOT NULL AND release <> 'dev' AND ended IS NOT NULL GROUP BY release;`,
 ];
 
 /** Whether `err` is a unique value that exists already. */
@@ -315,7 +340,7 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
   }
 
   return {
-    ready,
+    ready, url,
     /** From now on `fn` hears what the database has to say (the log of the server, #464). */
     tell(fn) { say = fn; },
     async query(text, values) {

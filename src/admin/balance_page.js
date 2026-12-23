@@ -3,12 +3,12 @@ import { RULES } from '../sim/rules.js';
 import { cleanOldDiff } from '../sim/rules_diff.js';
 import { formatMoney } from '../ui/money_format.js';
 import { structureName, unitName } from '../ui/names.js';
+import { FAIR } from './fair.js';
 import { insights, newestLevel } from './insights.js';
 import { applyDiff, snapshot } from './overrides.js';
 import { MODE, levelsOf, readGames } from './records.js';
 import { MIN_JUDGE, PERIOD, WHO, button, card, chip, enough, esc, failed, few, message, meters, nothing, pick, plotted, plural, share, some, table, unitPic } from './kit.js';
 
-export const FAIR = [0.43, 0.57];
 const out = (u) => u.winSides >= MIN_JUDGE && (u.won / u.winSides < FAIR[0] || u.won / u.winSides > FAIR[1]);
 const mid = (xs) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
 

@@ -3,6 +3,7 @@
 // enough to judge. Days and weeks (from Monday) are the owner's (Europe/Amsterdam). Played = a row in `plays`; gone = GONE days without.
 // Nothing of `tokens`, and of `account` only whether there is one.
 import { rankOf } from '../src/journey/data/progress.js';
+import { createChanges } from './admin_changes.js';
 import { createTrace } from './admin_trace.js';
 import { dayOf } from './tally.js';
 
@@ -106,10 +107,11 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
   /** What was published and the first battle of each release, the newest first. */
   const changes = async (limit = 20) => q(`SELECT * FROM (
       SELECT kind, ${moment('at')} AS at, id::text AS id, note, (SELECT count(*) FROM jsonb_object_keys(diff))::int AS parts FROM published
-      UNION ALL SELECT 'release', ${moment('min(ended)')}, release, NULL, NULL FROM games WHERE release IS NOT NULL AND release <> 'dev' GROUP BY release) c ORDER BY at DESC LIMIT $1`, [limit]);
+      UNION ALL SELECT 'release', ${moment('at')}, id, NULL, NULL FROM releases) c ORDER BY at DESC LIMIT $1`, [limit]);
 
   const numbers = {
     ...createTrace({ q, one, period, from }),
+    ...createChanges({ q, one, now, release }),
 
     async overview(ask) {
       const p = period(ask.days);

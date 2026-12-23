@@ -5,6 +5,9 @@ import { createNumbers, askOf } from '../server/admin_numbers.js';
 import { catalogOf } from '../src/journey/data/progress.js';
 import { RULES } from '../src/sim/rules.js';
 import { numberPaths } from '../src/sim/rules_diff.js';
+import { alertsPage } from '../src/admin/alerts_page.js';
+import { auditPage } from '../src/admin/audit_page.js';
+import { releasesPage } from '../src/admin/releases_page.js';
 import { balancePage } from '../src/admin/balance_page.js';
 import { battlesPage } from '../src/admin/battles_page.js';
 import { change, clock, drawBars, drawLines, esc, hrefOf, share, ticks, when } from '../src/admin/kit.js';
@@ -22,14 +25,14 @@ import { testDb } from './helpers/db.js';
 
 globalThis.document ??= { activeElement: null }; // the search field of All players asks whether someone is typing in it
 const EVIL = '"><img src=x onerror=1>';
-const PAGES = { overview: overviewPage, players: playersPage, battles: battlesPage, balance: balancePage, speed: speedPage, logs: logsPage };
+const PAGES = { overview: overviewPage, players: playersPage, battles: battlesPage, balance: balancePage, speed: speedPage, logs: logsPage, alerts: alertsPage, audit: auditPage, releases: releasesPage };
 /** What the page at `hash` draws first, as HTML; `call(path)` answers for the server. */
 async function html(hash, call) {
   forgetRecords();
   const route = routeOf(hash);
   let out = null;
   const draw = (head, body) => { out ??= `${esc(head.title)} ${esc(head.sub)} ${head.right ?? ''} ${head.back ?? ''} ${body}`; return false; }; // false: the page stops there, as when another one was opened
-  const ctx = { route, draw, call, alive: () => true, live() {}, wrap: { querySelector: () => null, querySelectorAll: () => [] }, set: (more) => hrefOf(route.id, { ...Object.fromEntries(route.query), ...more }),
+  const ctx = { route, draw, call, alive: () => true, live() {}, count() {}, wrap: { querySelector: () => null, querySelectorAll: () => [] }, set: (more) => hrefOf(route.id, { ...Object.fromEntries(route.query), ...more }),
     read: async (path) => { const r = await call(path); return r.ok ? r.data : null; } };
   await PAGES[route.id](ctx);
   return out;
@@ -43,7 +46,7 @@ const server = (numbers, db) => async (path) => {
   const data = await numbers[part]({ ...askOf(url.searchParams), game: Number(url.searchParams.get('game')) || 0, battle: url.searchParams.get('battle'), search: url.searchParams });
   return data ? { ok: true, status: 200, data } : { ok: false, status: 404, data: null };
 };
-const HASHES = ['overview', 'players', 'players/new', 'players/leaving', 'players/friends', 'players/looks?show=all', 'players/all', 'battles?vs=all', 'battles/all?vs=all', 'balance?vs=all&level=all', 'speed', 'logs', 'logs?days=30&grade=warning&live=1', 'logs/crashes'];
+const HASHES = ['alerts', 'releases', 'releases?show=code&id=release:bbbbbbb', 'audit', 'audit?tab=rules&days=365', 'overview', 'players', 'players/new', 'players/leaving', 'players/friends', 'players/looks?show=all', 'players/all', 'battles?vs=all', 'battles/all?vs=all', 'balance?vs=all&level=all', 'speed', 'logs', 'logs?days=30&grade=warning&live=1', 'logs/crashes'];
 
 test('every page draws from the real answers, without a NaN; a name of a player or a level is never HTML', async (t) => {
   const { numbers, db, id } = await world(t, { evil: EVIL }), call = server(numbers, db);
