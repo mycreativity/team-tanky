@@ -110,8 +110,8 @@ def place(out, part, lod):
         ids = [geo.vert(q, int(p[1:])) for q in pos]
         for a, b, c in tris:
             n = (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]])
-            if tone == "face" and n.x < -0.5 * n.length:
-                continue  # the underside of the panel's face, inside its body: the shadow pass draws back faces, and 3 cm under the face it striped it
+            if tone == "face" and n.x < -0.5 * n.length or tone == "tray" and n.z < -0.5 * n.length:
+                continue  # the underside of a plate that lies on something: the shadow pass draws back faces, and 2 or 3 cm under the plate's top it striped it
             if n.length > 1e-7:
                 geo.tri(ids[a], ids[b], ids[c], TONES[tone], "smooth")
 
