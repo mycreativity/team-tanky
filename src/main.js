@@ -1249,7 +1249,7 @@ async function main() {
     unready = false;
     if (params.get('prewarm') !== 'off') {
       try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
-        const battle = play?.prewarm();
+        const t0 = performance.now(), battle = play?.prewarm();
         prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
           target: effects ? effects.sceneTarget : null,
           variants: terrain.prewarmVariants,
@@ -1259,6 +1259,7 @@ async function main() {
           lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
         });
         stage.invalidateShadow(); // the cached sun map holds only the stand-ins now (prewarm.js drawOnce)
+        prewarm.ms = performance.now() - t0; // the whole of it, the stand-ins and pieces too (the speed record's start.prepare)
       } catch (err) {
         console.warn(`shader prewarm failed: ${err?.message ?? err}`);
       }

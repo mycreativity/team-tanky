@@ -100,7 +100,7 @@ async function signUp(p, name) {
   await p.press('/start the game/i', 40000);
   await p.until(`document.querySelector('input')`, 10000, 'the name field');
   await sleep(400);
-  await p.ev(`document.querySelector('input').focus()`);
+  await p.ev(`(() => { const i = document.querySelector('input'); i.focus(); i.value = ''; })()`);
   await p.send('Input.insertText', { text: name });
   await sleep(900);
   await p.press('/^next$|continue/i');
@@ -259,7 +259,9 @@ try {
   await Promise.all(pages.map((p) => p.ev(`tanky.setPanel?.(false)`)));
   await sleep(opt.start ? 3000 : 5000); // the opening banner
   await pages[0].shot('start');
-  if (!opt.start) await play(pages, battle.lobby.match, battle.seats.find((s) => s.person.name === 'Marten').side);
+  const side = battle.seats.find((s) => s.person.name === 'Marten').side;
+  console.log(`page a plays side ${side}`); // the seat is drawn: compare pictures of runs with the same side
+  if (!opt.start) await play(pages, battle.lobby.match, side);
   const late = [];
   for (const p of pages) {
     const log = await p.ev('globalThis.__gpu');
