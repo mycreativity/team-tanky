@@ -134,6 +134,21 @@ test('a caster with instance colours has a stand-in with them in the shadow pass
   assert.deepEqual(proxies.map((o) => !!o.instanceColor).sort(), [false, true]);
 });
 
+test('each kind of caster that is cut by a plane casts once with a material of its own: three.js picks the pass\'s program at the first mesh of a material (#415)', () => {
+  const { scene, camera, ruin } = battle(), renderer = fakeRenderer(), material = new THREE.MeshLambertMaterial({ clippingPlanes: [new THREE.Plane()], clipShadows: true });
+  const plain = new THREE.BoxGeometry(), mapped = new THREE.BoxGeometry();
+  mapped.setAttribute('uv1', mapped.getAttribute('uv').clone());
+  for (const g of [plain, mapped]) { const m = new THREE.Mesh(g, material); m.castShadow = true; ruin.add(m); }
+  prewarmPrograms(renderer, scene, camera, { once: [ruin] });
+  const own = renderer.log.filter(([w]) => w === 'draw').flatMap(([, drawn]) => drawn).filter((o) => o.material !== material && o.material.clippingPlanes?.length);
+  assert.deepEqual(own.map((o) => o.geometry), [plain, mapped]);
+  assert.equal(new Set(own.map((o) => o.material)).size, 2);
+  const lit = fakeRenderer(), states = [];
+  prewarmPrograms(lit, scene, camera, { once: [ruin], lightStates: [{ apply: () => states.push('on'), restore: () => states.push('off') }] });
+  const again = lit.log.filter(([w]) => w === 'draw').flatMap(([, drawn]) => drawn).filter((o) => o.material !== material && o.material.clippingPlanes?.length);
+  assert.equal(new Set(again.map((o) => o.material)).size, 4, 'and one more per light state: without the movers\' shadow the pass has another program');
+});
+
 test('the page draws once what a battle shows later: every building as it rises, the HQ and its ruin, the pieces of every kind, the drones (#415)', () => {
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), page = read('main.js');
   assert.ok(page.includes('once: [...(battle?.once ?? []), ...bases.prewarmOnce()]'), 'main.js hands them to prewarmPrograms');

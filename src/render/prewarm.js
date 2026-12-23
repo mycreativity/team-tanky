@@ -31,6 +31,7 @@ import * as THREE from 'three';
 
 const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }; // as WebGLShadowMap
 const keep = []; // depth materials whose programs the shadow pass shares; never disposed
+const clipped = new Map(); // key -> the material of clipProxies, never disposed either
 
 /**
  * Makes the programs ready (header). `target`: the render target the scene is drawn into (null: the canvas);
@@ -71,11 +72,53 @@ export function prewarmPrograms(renderer, scene, camera, { target = null, varian
   for (const t of textures) renderer.initTexture(t);
   for (const p of renderer.info.programs ?? []) p.getUniforms(); // three.js: checks the program if nothing has yet
   if (once.length) {
-    const battle = lightStates.at(-1);
-    battle?.apply();
-    try { drawOnce(renderer, scene, camera, target, once); } finally { battle?.restore(); }
+    const states = [null, ...lightStates];
+    states.forEach((state, i) => {
+      const cut = renderer.shadowMap.enabled ? clipProxies(once, i) : null, last = i === states.length - 1;
+      if (!cut && !last) return;
+      state?.apply();
+      try {
+        // The shadow pass reads the light counts of the drawing before it, so those are set to this state first.
+        renderer.setRenderTarget(target);
+        renderer.compile(new THREE.Group(), camera, scene); // nothing to compile, the scene's lights are set up
+        renderer.setRenderTarget(previous);
+        if (cut) drawOnce(renderer, scene, camera, target, [cut]); // a light state at a time: a material keeps its first program
+        if (last) drawOnce(renderer, scene, camera, target, once);
+      } finally {
+        renderer.setRenderTarget(previous);
+        state?.restore();
+      }
+    });
   }
   return { ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
+}
+
+/**
+ * three.js keeps one depth material per material with a clipping plane, and picks its program at the first mesh that
+ * material casts with: a later mesh with other attributes may make another one, whenever it happens to be drawn first
+ * (the HQ, #415). So each kind of caster in `roots` gets a material of its own here, with it as the only mesh, and one per
+ * light state (`state`). null: none.
+ */
+function clipProxies(roots, state) {
+  const found = new Map();
+  for (const root of roots) root.traverse((o) => {
+    const m = o.material;
+    if (!o.isMesh || !o.castShadow || !m?.clipShadows || !m.clippingPlanes?.length) return;
+    const g = o.geometry.attributes;
+    const key = `${state}${m.side}${g.uv ? 'u' : ''}${g.uv1 ? 'v' : ''}${g.color ? 'c' : ''}`;
+    if (!found.has(key)) found.set(key, o);
+  });
+  if (!found.size) return null;
+  const group = new THREE.Group();
+  for (const [key, o] of found) {
+    if (!clipped.has(key)) clipped.set(key, new THREE.MeshBasicMaterial({ side: o.material.side, clipShadows: true, colorWrite: false, depthWrite: false }));
+    const material = clipped.get(key);
+    material.clippingPlanes = o.material.clippingPlanes;
+    const proxy = new THREE.Mesh(o.geometry, material);
+    proxy.castShadow = true;
+    group.add(proxy);
+  }
+  return group;
 }
 
 const ALONE = 31; // the layer on which nothing stands but what drawOnce draws

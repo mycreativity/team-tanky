@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+// Issue #415: does anything hang the first time it shows in a battle? Two pages (headless Chrome, 844 x 390 at ratio 2,
+// as a phone) play a real battle against each other on a server of this process, and one thing after another happens
+// for the first time: buildings rise, the outline, every unit, a selection, a fight, wrecks, a drone, the end of an HQ.
+//
+//   node tools/first_times.mjs [--preset medium|low] [--slow 4] [--start] [--root <checkout>] [--out shots/first-times]
+//
+// --slow: the pages' processor that many times slower; --start: only the first seconds of the battle (20 s, not 2 min);
+// --root: play another checkout, for a before and after. It needs the test database of the README (or TEST_DATABASE_URL).
+// Prints per stage the programs, textures and buffers that went to the graphics card in page `a` and its worst frame,
+// writes the same with call stacks to <out>/a.json and b.json, and pictures to <out>. Exit 1 when a shader program is
+// made in either page after the loading screen. Run it after adding a unit, a building or an effect.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { createRequire } from 'node:module';
+
+const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { values: opt } = parseArgs({ options: {
+  preset: { type: 'string', default: 'medium' }, slow: { type: 'string', default: '1' }, start: { type: 'boolean', default: false },
+  root: { type: 'string', default: HERE }, out: { type: 'string', default: path.join(HERE, 'shots/first-times') },
+} });
+const root = path.resolve(opt.root), out = path.resolve(opt.out), slow = Number(opt.slow);
+const DB = process.env.TEST_DATABASE_URL || 'postgres://postgres:test@127.0.0.1:55433/tanky_test';
+if (!new URL(DB).pathname.endsWith('_test')) throw new Error('TEST_DATABASE_URL must name a database that ends in _test: never the live one');
+const PHONE = { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenWidth: 844, screenHeight: 390, screenOrientation: { type: 'landscapePrimary', angle: 90 } };
+const KINDS_ON_SCREEN = 'button, [role=button], a';
+
+const from = (f) => import(pathToFileURL(path.join(root, f)).href), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { startServer } = await from('server/main.js'), { openDb } = await from('server/db.js'), { UNIT_KINDS: KINDS } = await from('src/sim/kinds.js');
+const S = await from('src/sim/structures.js'), { unitAt } = await from('src/sim/air_trial.js'), { orderDrone } = await from('src/sim/uav.js');
+const { fireShell } = await from('src/sim/combat.js'), { RULES } = await from('src/sim/rules.js'), { updatePower } = await from('src/sim/power.js'), { sampleHeight } = await from('src/world/level.js');
+const pg = createRequire(path.join(HERE, 'server/db.js'))('pg');
+
+const schema = `t_first_times_${process.pid}`;
+const admin = async (sql) => { const c = new pg.Client({ connectionString: DB }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
+
+/** A DevTools connection to `url`. */
+async function rpc(url) {
+  const ws = new WebSocket(url);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+  let id = 0;
+  const wait = new Map(), on = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { wait.get(m.id)?.(m); wait.delete(m.id); } else for (const f of on) f(m); };
+  return {
+    on: (f) => on.push(f),
+    send: (method, params = {}) => new Promise((ok, no) => { const i = ++id; wait.set(i, (m) => (m.error ? no(new Error(`${method}: ${m.error.message}`)) : ok(m.result))); ws.send(JSON.stringify({ id: i, method, params })); }),
+  };
+}
+
+/** A page of its own (own storage) with a phone's screen and touch, the recorder first (first_times_page.js). */
+async function openPage(browser, devtools, name, url) {
+  const { browserContextId } = await browser.send('Target.createBrowserContext');
+  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId, width: PHONE.width, height: PHONE.height });
+  const c = await rpc(`ws://127.0.0.1:${devtools}/devtools/page/${targetId}`), errors = [];
+  c.on((m) => {
+    if (m.method === 'Runtime.exceptionThrown') errors.push((m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300));
+  });
+  await c.send('Runtime.enable');
+  await c.send('Page.enable');
+  await c.send('Emulation.setDeviceMetricsOverride', PHONE);
+  await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const ev = async (expression) => {
+    const r = await c.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const touch = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const p = {
+    name, errors, ev, send: c.send,
+    async tap(x, y) { await touch('touchStart', [{ x, y }]); await sleep(50); await touch('touchEnd', []); },
+    /** The middle of the first button on screen whose label matches `re`, or null. */
+    find: (re) => ev(`(() => { const e = [...document.querySelectorAll('${KINDS_ON_SCREEN}')].find((k) => { const r = k.getBoundingClientRect(); return r.width > 4 && r.height > 4 && k.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && ${re}.test((k.getAttribute('aria-label') || k.textContent).trim()); }); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`),
+    async press(re, ms = 20000) {
+      for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(150)) { const at = await p.find(re); if (at) return p.tap(...at); }
+      throw new Error(`${name}: no button ${re} after ${ms} ms`);
+    },
+    async until(code, ms, what) {
+      for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(100)) { const v = await ev(code).catch(() => null); if (v) return v; }
+      await p.shot('stuck');
+      throw new Error(`${name}: waited ${ms} ms for ${what}`);
+    },
+    async shot(file) { const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 86 }); fs.writeFileSync(path.join(out, `${name}_${file}.jpg`), Buffer.from(r.data, 'base64')); },
+    /** The camera on (x, z), `w` metres wide. */
+    look: (x, z, w) => ev(`(() => { Object.assign(tanky.rig.focus, { x: ${x}, z: ${z} }); tanky.rig.viewWidth = ${w}; tanky.rig.update(); tanky.render(); })()`),
+    /** A tap on the point (x, y, z) of the world. */
+    async tapAt(x, y, z) { await p.tap(...await ev(`(() => { const c = tanky.camera, v = c.position.clone().set(${x}, ${y}, ${z}).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()`)); },
+  };
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(path.join(HERE, 'tools/first_times_page.js'), 'utf8') });
+  await c.send('Page.navigate', { url });
+  return p;
+}
+
+/** A new player: the first screens up to the hangar. */
+async function signUp(p, name) {
+  await p.press('/start the game/i', 40000);
+  await p.until(`document.querySelector('input')`, 10000, 'the name field');
+  await sleep(400);
+  await p.ev(`document.querySelector('input').focus()`);
+  await p.send('Input.insertText', { text: name });
+  await sleep(900);
+  await p.press('/^next$|continue/i');
+  await sleep(700);
+  await p.press('/hangar/i');
+  await sleep(900);
+}
+
+/** The battle: `m` the server's match, `side` page a's. Everything a battle can show for the first time, one thing after another. */
+async function play([a, b], m, side) {
+  const enemy = 1 - side, own = S.hqOf(m, side), mark = async (what) => { for (const p of [a, b]) await p.ev(`globalThis.__mark(${JSON.stringify(what)})`); };
+  /** Metres (ahead, across) of page a's HQ, in the world. */
+  const spot = (u, v) => ({ x: own.x + Math.cos(own.heading) * u - Math.sin(own.heading) * v, z: own.z + Math.sin(own.heading) * u + Math.cos(own.heading) * v });
+  const height = (x, z) => sampleHeight(m.level, x, z), fwd = own.heading;
+  const add = (who, kind, at, heading) => { const t = unitAt(m, who, kind, at.x, at.z, heading); t.hold = true; t.hp *= 50; return t; };
+  m.money = [9e9, 9e9];
+  m.tanks.length = 0; // nobody else on the field: only what this script does
+  for (const p of [a, b]) await p.look(spot(20, 0).x, spot(20, 0).z, 80);
+  await sleep(1500);
+  // one unit of each side stands by for the whole battle
+  await mark('own Jackal and an enemy Jackal');
+  const eye = add(side, 'light', spot(44, 14), fwd), spy = add(enemy, 'light', spot(60, -20), fwd + Math.PI);
+  await sleep(2500);
+  // every building: it rises, and is finished
+  const places = { plant: [0, 34], gunTurret: [26, 20], rocketTurret: [26, -20] };
+  for (const [kind, shape] of Object.entries(S.STRUCTURES)) {
+    if (kind === 'hq') continue;
+    let fp = null;
+    if (shape.extension) { const p = S.extensionSpot(own, kind); fp = p.squares ? p : S.footprint(m.level, kind, p.x, p.z, p.dir ?? own.dir ?? 0); }
+    const [u, v] = places[kind] ?? [-24, 0];
+    for (let r = 0; r < 14 && !fp; r++) for (let k = 0; k < 12 && !fp; k++) {
+      const q = spot(u + r * 3 * Math.cos(k * 0.52), v + r * 3 * Math.sin(k * 0.52));
+      if (S.canPlace(m, side, kind, q.x, q.z, own.dir ?? 0, { connect: false }).ok) fp = S.footprint(m.level, kind, q.x, q.z, own.dir ?? 0);
+    }
+    if (!fp) { console.log(`no place for ${kind}`); continue; }
+    await mark(`${kind} rises`);
+    S.addStructure(m, side, kind, fp, { cost: 0, buildTime: 2.4 });
+    await sleep(1500);
+    await mark(`${kind} is finished`);
+    await sleep(2300);
+    updatePower(m);
+  }
+  await mark('the HQ is tapped');
+  await a.tapAt(own.x, height(own.x, own.z) + 3, own.z);
+  await sleep(1500);
+  await a.shot('menu');
+  await mark('the outline of a building');
+  await a.press('/badger/i', 4000);
+  await sleep(2000);
+  await a.shot('outline');
+  await a.press('/cancel/i', 3000).catch(() => {});
+  await sleep(700);
+  // every kind of unit comes (the two that stand by are light ones)
+  const kinds = KINDS.filter((k) => k !== 'light'), mine = {}, theirs = {};
+  for (const [i, kind] of kinds.entries()) {
+    await mark(`own ${kind}`);
+    mine[kind] = add(side, kind, spot(24 + (i % 4) * 9, (Math.floor(i / 4) - 1) * 11), fwd);
+    await sleep(1100);
+  }
+  await a.shot('units');
+  await mark('a unit is tapped');
+  const tapped = mine.heavy;
+  await a.tapAt(tapped.x, height(tapped.x, tapped.z) + 1.3, tapped.z);
+  await sleep(1200);
+  await a.shot('selected');
+  await mark('it drives');
+  const to = spot(52, 4);
+  await a.tapAt(to.x, height(to.x, to.z), to.z);
+  await sleep(2500);
+  for (const [i, kind] of kinds.entries()) theirs[kind] = add(enemy, kind, spot(62 + (i % 4) * 8, (Math.floor(i / 4) - 1) * 11 + 4), fwd + Math.PI);
+  await mark('the enemies come, everybody shoots');
+  for (const p of [a, b]) await p.look(spot(48, 0).x, spot(48, 0).z, 95);
+  await sleep(9000);
+  await a.shot('fight');
+  await mark('hurt units smoke');
+  for (const t of [...Object.values(mine), ...Object.values(theirs)]) t.hp = 0.2 * RULES[t.kind].hp;
+  await sleep(400);
+  for (const [kind, t] of Object.entries(mine)) {
+    if (!m.tanks.includes(t)) continue;
+    await mark(`own ${kind} dies`);
+    t.hp = 0.01;
+    const dice = m.rng; // the shell that kills it does not miss
+    m.rng = () => 0;
+    const shell = fireShell(m, m.tanks.find((x) => x.side === enemy && x.kind === 'heavy') ?? spy, t);
+    m.rng = dice;
+    shell.flight = 0.02;
+    shell.t0 = m.time;
+    await sleep(900);
+  }
+  await a.shot('wrecks');
+  m.tanks = m.tanks.filter((t) => t === eye || t === spy);
+  await sleep(300);
+  add(side, 'uav', spot(20, 10), fwd);
+  await sleep(4000);
+  await mark('a drone goes');
+  orderDrone(m, side, { x: spy.x, z: spy.z, target: spy.id });
+  await sleep(9000);
+  await mark('no power');
+  for (const s of m.structures) if (s.side === side && s.kind === 'plant') S.damageStructure(m, s, 1e9, null);
+  await sleep(2500);
+  await mark('a building burns');
+  for (const s of m.structures) if (s.side === side && (s.kind === 'gunTurret' || s.kind === 'hq')) s.hp = 0.3 * S.structureMaxHp(s);
+  await sleep(2500);
+  await mark('the HQ falls');
+  S.damageStructure(m, own, 1e9, null);
+  await sleep(6500);
+  await a.shot('end');
+}
+
+/** One line per stage of a page's log, in the order they came; the first is the loading. */
+function stages(log) {
+  const rows = [];
+  let row = null;
+  const open = (name) => rows.push(row = { name, program: [], texture: [], buffer: [], frame: [] });
+  open('behind the loading screen');
+  for (const e of log) {
+    if (e.what === 'mark') open(e.name === 'battle' ? 'the battle comes on screen' : e.name);
+    else row[e.what].push(e);
+  }
+  return rows;
+}
+
+function print(rows) {
+  const mb = (list) => (list.reduce((n, e) => n + e.kb, 0) / 1024).toFixed(1);
+  console.log(`${'stage'.padEnd(38)}programs  textures MB  buffers MB  worst frame ms`);
+  for (const r of rows) console.log(`${r.name.slice(0, 37).padEnd(38)}${String(r.program.length).padStart(8)}${mb(r.texture).padStart(13)}${mb(r.buffer).padStart(12)}${Math.max(0, ...r.frame.map((e) => e.ms)).toFixed(1).padStart(16)}`);
+}
+
+fs.mkdirSync(out, { recursive: true });
+await admin(`CREATE SCHEMA ${schema}`);
+const db = openDb(`${DB}?options=${encodeURIComponent(`-c search_path=${schema}`)}`);
+const server = await startServer({ port: 0, host: '127.0.0.1', root, db, log: () => {} });
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-first-times-'));
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--mute-audio',
+  '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
+const gone = new Promise((r) => chrome.once('exit', r));
+process.on('exit', () => chrome.kill());
+let code = 0;
+try {
+  let devtools = null;
+  for (let i = 0; i < 100 && !devtools; i++) { await sleep(100); try { devtools = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').trim().split('\n'); } catch { /* not yet */ } }
+  const browser = await rpc(`ws://127.0.0.1:${devtools[0]}${devtools[1]}`);
+  const url = `http://127.0.0.1:${server.port}/?debug&preset=${opt.preset}`;
+  const pages = await Promise.all(['a', 'b'].map((name) => openPage(browser, devtools[0], name, url)));
+  await Promise.all(pages.map((p, i) => signUp(p, ['Marten', 'Raven'][i])));
+  if (slow > 1) for (const p of pages) await p.send('Emulation.setCPUThrottlingRate', { rate: slow });
+  await Promise.all(pages.map(async (p) => {
+    await p.until(`[...document.querySelectorAll('button')].some((b) => /into battle/i.test(b.getAttribute('aria-label') || b.textContent))`, 30000, 'the hangar');
+    for (let i = 0; i < 25; i++) { const at = await p.find('/into battle/i'); if (!at) break; await p.tap(...at); await sleep(1300); }
+  }));
+  let battle = null;
+  for (let i = 0; i < 400 && !battle; i++) { await sleep(100); battle = server.journey.battles.battles.find((x) => x.stage === 'running' && x.lobby?.match); }
+  if (!battle) throw new Error('no battle');
+  await Promise.all(pages.map((p) => p.until(`tanky.sandbox?.state === 'playing' && tanky.sandbox.structures.length > 0`, 60000 * slow, 'the battle')));
+  await Promise.all(pages.map((p) => p.ev(`tanky.setPanel?.(false)`)));
+  await sleep(opt.start ? 3000 : 5000); // the opening banner
+  await pages[0].shot('start');
+  if (!opt.start) await play(pages, battle.lobby.match, battle.seats.find((s) => s.person.name === 'Marten').side);
+  const late = [];
+  for (const p of pages) {
+    const log = await p.ev('globalThis.__gpu');
+    fs.writeFileSync(path.join(out, `${p.name}.json`), JSON.stringify(log));
+    const rows = stages(log);
+    if (p.name === 'a') { print(rows); console.log(`preparing took ${Math.round(await p.ev('tanky.prewarm?.ms ?? 0'))} ms`); }
+    if (rows.length < 2) throw new Error(`${p.name}: the battle never came on screen`);
+    for (const r of rows.slice(1)) for (const e of r.program) late.push(`${p.name}, ${r.name}: ${e.name} | ${e.by}`);
+    if (p.errors.length) { console.log(`${p.name} errors:`, [...new Set(p.errors)].slice(0, 8)); code = 1; }
+  }
+  if (late.length) { console.log(`FAIL: ${late.length} programs made after the loading screen\n  ${late.join('\n  ')}`); code = 1; } else console.log('ok: no program was made after the loading screen');
+} catch (err) {
+  console.error(err);
+  code = 1;
+}
+chrome.kill();
+await Promise.race([gone, sleep(3000)]);
+fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+await server.close().catch(() => {});
+await db.close?.();
+await admin(`DROP SCHEMA ${schema} CASCADE`);
+process.exit(code);
