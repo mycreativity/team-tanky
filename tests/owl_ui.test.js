@@ -70,8 +70,8 @@ test('the enemy\'s Owl shows in every case, also to a player without one, and do
   for (const [units, picked] of [[[], []], [[OWL(), VIPER()], []], [[OWL(), VIPER()], [2]], [[OWL(), VIPER({ deploy: 1 })], [2]]]) {
     const p = page(units, { picked }).frame(0, [seen]);
     assert.deepEqual(p.marks(MAST), [{ x: 40, z: 60, alpha: 1 }]);
-    p.frame(TURN + 0.2);
-    assert.equal(p.marks(MAST).length, 1, 'the next message may come a little late');
+    p.frame(TURN + 0.15);
+    assert.deepEqual(p.marks(MAST), [{ x: 40, z: 60, alpha: 1 }], 'it does not fade while it works, and the next message may come a little late');
     p.frame(0, [{ ...seen, x: 44 }]);
     assert.deepEqual(p.marks(MAST), [{ x: 44, z: 60, alpha: 1 }], 'one mark, at its new place');
     p.frame(TURN + 1);

@@ -22,7 +22,7 @@ export const CONTACT_PX = 24; // how far from a target a tap may be
 export const FRESH = 0.9; // share of its life in which a contact can be ordered at
 export const GONE_S = 0.6; // seconds after its end in which a tap there still means it
 const QUIET = 1.5; // turns without a contact before the next one pings: a whole turn, and a little for a unit that drives along with the beam
-const MAST_LATE = 0.5; // seconds an enemy's mast may come late before its mark is gone
+const MAST_LATE = 0.7, MAST_FADE = 0.5; // an enemy's mast stands until so many seconds after the next turn is due, and fades in the last of them
 export const TARGET = 0, MAST = 1, ORDER = 2; // the kinds of mark in `look`
 export const DIMMED = 0.4;
 
@@ -41,6 +41,8 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
 
   const put = (kind, x, z, alpha) => { const m = pool[look.count++] ??= { kind: 0, x: 0, z: 0, alpha: 0 }; m.kind = kind; m.x = x; m.z = z; m.alpha = alpha; };
   const left = (c, t, life) => Math.max(0, Math.min(1, 1 - (t - c.at) / life));
+
+  const stands = (m, t) => Math.max(0, Math.min(1, (m.at + RULES.radar.turn + MAST_LATE - t) / MAST_FADE));
 
   function reset() {
     heard = -Infinity;
@@ -103,13 +105,13 @@ export function createOwl({ level, send, busy = (v) => !!v.busy, cue = () => {},
       look.count = 0;
       for (const c of targets) { const a = left(c, t, turn) * (ready.has(c) ? 1 : DIMMED); if (a > 0) put(TARGET, c.x, c.z, a); }
       if (order) put(ORDER, order.x, order.z, 1);
-      for (const m of masts) put(MAST, m.x, m.z, left(m, t, turn + MAST_LATE));
+      for (const m of masts) put(MAST, m.x, m.z, stands(m, t));
 
       map.shown = mine; map.working = radars.length > 0; map.t = t; map.side = own; map.radars = radars;
       map.contacts.length = 0; map.masts.length = 0;
       if (mine) {
         for (const c of contacts) { const alpha = left(c, t, turn); if (alpha > 0) map.contacts.push({ x: c.x, z: c.z, alpha }); }
-        for (const m of masts) map.masts.push({ x: m.x, z: m.z, alpha: left(m, t, turn + MAST_LATE) });
+        for (const m of masts) map.masts.push({ x: m.x, z: m.z, alpha: stands(m, t) });
       }
     },
     /**

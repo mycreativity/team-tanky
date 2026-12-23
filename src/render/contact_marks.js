@@ -52,20 +52,20 @@ float wave(vec2 p, float r) { // the arc of 42 degrees above and below the right
 void main() {
   float d, w, fill = 0.0; // px from the line, half its weight
   vec3 ink = uInk;
+  float far = length(vPx), flat_ = length(vec2(dFdx(far), dFdy(far))) / max(fwidth(vPx.x), 1e-6); // a ring on the ground is lower than wide, its line keeps its weight all round
   if (vKind < 0.5) { // a target: a ring of 26 with a disc of 10 in it
-    float r = length(vPx);
-    d = min(abs(r - 12.1), max(0.0, r - 5.0) + 0.875);
-    w = 0.875;
-    fill = r < 12.1 ? 0.16 : 0.0;
+    w = 0.875 * flat_;
+    d = min(abs(far - 12.1), far - 5.0 + w);
+    fill = far < 12.1 ? 0.16 : 0.0;
   } else if (vKind < 1.5) { // the mast, in its box of 36 x 32 with the foot at (18, 28)
     vec2 p = vPx + vec2(18.0, 14.0);
     d = min(min(line(p, vec2(12.0, 28.0), vec2(18.0, 11.0)), line(p, vec2(18.0, 11.0), vec2(24.0, 28.0))), line(p, vec2(14.5, 21.0), vec2(21.5, 21.0)));
     d = min(d, min(wave(p - vec2(18.0, 11.0), 7.0), wave(p - vec2(18.0, 11.0), 12.5)));
-    d = min(d, max(0.0, length(p - vec2(18.0, 11.0)) - 3.0) + 1.25);
+    d = min(d, length(p - vec2(18.0, 11.0)) - 3.0 + 1.25);
     w = 1.25;
   } else { // the ring of an attack order
-    d = abs(length(vPx) - 19.5);
-    w = 1.5;
+    d = abs(far - 19.5);
+    w = 1.5 * flat_;
     ink = uOrder;
   }
   float px = max(fwidth(vPx.x), fwidth(vPx.y) * 0.5) * 0.75; // half a pixel of the screen, for a smooth edge
