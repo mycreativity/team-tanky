@@ -8,6 +8,7 @@ const ICONS = { // 24 x 24, strokes
   battles: 'M4 4L15 15M20 4L9 15M4 14L10 20M20 14L14 20M6 18L3.5 20.5M18 18L20.5 20.5', balance: 'M12 4V20M7 20H17M4 7H20M4 7L1.8 13H6.2ZM20 7L17.8 13H22.2Z',
   speed: 'M4 18A9 9 0 1 1 20 18M12 14L16.5 8.5', alerts: 'M12 3.5L22 20.5H2ZM12 10V14.5M12 17.3V17.5', rules: 'M4 6H12M17 6H20M4 12H6M11 12H20M4 18H13M18 18H20M14.5 3.7V8.3M8.5 9.7V14.3M15.5 15.7V20.3',
   progress: 'M4 20V15H9V10H14V5H20M16.5 2L20 5L16.5 8', releases: 'M12 2.5L20.5 7V17L12 21.5L3.5 17V7ZM3.5 7L12 11.5L20.5 7M12 11.5V21.5', audit: 'M12 7V12L15.5 14M4 12A8 8 0 1 0 6.5 6.2M4 3.5V7H7.5',
+  controls: 'M8 7H16A5 5 0 0 1 16 17H8A5 5 0 0 1 8 7ZM16 14.2A2.2 2.2 0 1 0 16 9.8A2.2 2.2 0 1 0 16 14.2', logs: 'M4 5H20M4 10H15M4 15H20M4 20H11',
   sounds: 'M4 9.5V14.5H7.5L12.5 18.5V5.5L7.5 9.5ZM16 9A4 4 0 0 1 16 15M18.5 6.5A8 8 0 0 1 18.5 17.5', search: 'M10.5 17A6.5 6.5 0 1 0 10.5 4A6.5 6.5 0 1 0 10.5 17M15.5 15.5L21 21',
   down: 'M6 9.5L12 15.5L18 9.5', right: 'M9.5 6L15.5 12L9.5 18', left: 'M14.5 6L8.5 12L14.5 18', check: 'M4.5 12.5L10 18L20 6.5', refresh: 'M19.5 12A7.5 7.5 0 1 1 17 6.4M17.5 2.5V6.8H13.2',
   undo: 'M8.5 4.5L4 9L8.5 13.5M4 9H14A5.5 5.5 0 0 1 14 20H9', copy: 'M8 8H20V20H8ZM16 8V4H4V16H8', lock: 'M5 11H19V20.5H5ZM8 11V7.5A4 4 0 0 1 16 7.5V11',
@@ -66,6 +67,14 @@ export const chip = (text, tone = '', dot = false) => `<span class="chip ${tone}
 export const few = (n, min = MIN_JUDGE) => (n < min ? ` ${chip('Few', 'warn')}` : '');
 export const unitPic = (kind, cls = '') => `<span class="unit ${cls}"><img src="assets/ui/units/${esc(kind)}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
 export const face = (portrait, cls = '') => `<img class="face ${cls}" src="${esc(portrait)}" alt="" loading="lazy">`;
+
+/** Gives `text` to the browser as a file. */
+export function saveFile(name, type, text) {
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type }));
+  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+/** Rows as the text of a .csv; what a spreadsheet would run as a formula stays text. */
+export const csv = (rows) => rows.map((r) => r.map((v) => { const t = String(v ?? '').replaceAll('"', '""'); return `"${/^[=+\-@\t\r]/.test(t) ? "'" : ''}${t}"`; }).join(',')).join('\r\n');
 
 // ---- blocks ----
 /** `body` is HTML; `title` and `sub` are text. */

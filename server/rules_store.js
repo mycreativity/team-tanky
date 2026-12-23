@@ -39,12 +39,12 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
 
   /** A stored row as a version, or null. */
   function toVersion(row) {
-    if (!isObj(row.diff)) { log(`${kind} history: version ${row.id} dropped (its diff is not an object)`); return null; }
+    if (!isObj(row.diff)) { log(`${kind} history: version ${row.id} dropped (its diff is not an object)`, 'published.changed', { kind, version: row.id }); return null; }
     const scale = row.money_scale;
     const raw = migrate ? migrateDiff(row.diff, scale) : row.diff; // also renames old leaves (rules_diff.js)
     if (migrate && scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(row.diff)) log(`${kind} history: version ${row.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in row.diff ? ' (its income override dropped: the default applies)' : ''}`);
     const { diff, problems } = check(raw, defaults);
-    if (problems.length) log(`${kind} history: version ${row.id}: stripped ${problems.join('; ')}`);
+    if (problems.length) log(`${kind} history: version ${row.id}: stripped ${problems.join('; ')}`, 'published.changed', { kind, version: row.id });
     return { id: row.id, time: row.at.toISOString(), note: row.note, diff, moneyScale: MONEY_SCALE };
   }
 
@@ -58,7 +58,7 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
       return true;
     } catch (err) {
       if (closed) return false;
-      log(`${kind} history not loaded: ${err.message}`);
+      log(`${kind} history not loaded: ${err.message}`, 'published.unread', { err, kind });
       timer = setTimeout(async () => { if (await load()) onLoad(); }, RETRY_MS);
       timer.unref();
       return false;
@@ -87,7 +87,7 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
             return id;
           });
         } catch (err) {
-          log(`${kind} history not saved: ${err.message}`);
+          log(`${kind} history not saved: ${err.message}`, 'published.failed', { err, kind });
           return { error: 'the server could not save the version' };
         }
       }

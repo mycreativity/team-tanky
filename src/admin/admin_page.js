@@ -10,6 +10,7 @@ import { balancePage } from './balance_page.js';
 import { speedPage } from './speed_page.js';
 import { changedRules, rulesPage } from './rules_page.js';
 import { progressPage } from './progress_page.js';
+import { logsPage } from './logs_page.js';
 import { soundsPage } from './sounds_page.js';
 import { forgetRecords } from './records.js';
 
@@ -18,6 +19,7 @@ export const TOKEN_KEY = 'tanky.admin.token';
 export const PAGES = [
   ['Watch', [['overview', 'Overview', overviewPage], ['players', 'Players', playersPage], ['battles', 'Battles', battlesPage], ['balance', 'Balance', balancePage], ['speed', 'Speed', speedPage]]],
   ['Steer', [['rules', 'Rules', rulesPage], ['progress', 'Progress', progressPage]]],
+  ['Trace', [['logs', 'Logs', logsPage]]],
   ['Library', [['sounds', 'Sounds', soundsPage]]],
 ];
 const OLD = { dash: 'balance' }; // links from before #462
@@ -112,7 +114,13 @@ export function openAdminPage({ storage, section = null, fetchFn = (...a) => fet
   function toast(text) { const el = root.querySelector('.toast'); if (!el) return; el.textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.textContent = ''; }, 4000); }
   const mayLeave = () => !ctx.unsaved?.() || window.confirm('What you changed here is not published and will be lost. Leave this page?');
 
-  const ctx = { storage, call, count, toast, go: (href) => { location.hash = href; }, local: () => local, fetchFn };
+  /** Does an action (server/admin_act.js) with its reason: null, or what went wrong. */
+  async function act(body) {
+    const r = await call('/admin/api/act', { method: 'POST', body: JSON.stringify(body) });
+    if (r.ok) { toast('Done. It is in the change log'); return null; }
+    return r.status ? `Not done: ${r.data?.error ?? `the server answered ${r.status}`}.` : 'Not done: the server did not answer.';
+  }
+  const ctx = { storage, call, act, count, toast, go: (href) => { location.hash = href; }, local: () => local, fetchFn };
   let shown = '';
   function show() {
     if (!frame?.main.isConnected) return;

@@ -47,3 +47,23 @@ export function showHistory(root, { history, current, lines, load }) {
 export const byShare = (from, to) => { if (!from) return ''; const p = Math.round(100 * (to - from) / from); return `${p > 0 ? '+' : ''}${p}%`; };
 /** The bar under a page with changes. */
 export const changeBar = ({ n, text, bad = '', right }) => `<div class="pub"${n ? '' : ' hidden'}><span class="n">${n}</span><div class="t"><b>${plural(n, 'value')} changed, only in this browser</b><p class="${bad ? 'bad' : ''}">${esc(bad || text)}</p></div>${right}</div>`;
+
+/** Asks why, and does it. `body` HTML of more fields; `word`: must be typed; `run(reason, form)` returns null when it is done, or what went wrong. */
+export function askWhy(root, { title, text, body = '', go = 'Do it', danger = false, word = '', run }) {
+  const el = dialog(root, `<form method="dialog"><div><h1>${esc(title)}</h1><p class="soft">${esc(text)}</p></div>${body}
+    <label><span><b>Why?</b> You read this back in the change log</span><textarea name="reason" maxlength="200" required></textarea></label>
+    ${word ? `<label>Type ${esc(word)} to go on<span class="field"><input name="word" autocomplete="off" class="mono"></span></label>` : ''}<p class="err" role="alert"></p>
+    <div class="acts"><span class="left"></span>${button('Back', { kind: 'quiet', attrs: 'data-close' })}<button class="btn ${danger ? 'danger' : 'go'}" type="submit">${esc(go)}</button></div></form>`, { label: title });
+  const form = el.querySelector('form'), b = form.querySelector('[type=submit]'), err = el.querySelector('.err');
+  const ready = () => { b.disabled = !form.elements.reason.value.trim() || (!!word && form.elements.word.value.trim().toUpperCase() !== word.toUpperCase()); };
+  form.oninput = ready; ready();
+  (form.querySelector('input, select') ?? form.elements.reason).focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (b.disabled) return;
+    b.disabled = true; err.textContent = '';
+    const wrong = await run(form.elements.reason.value.trim(), form);
+    if (wrong) { err.textContent = wrong; ready(); } else el.close();
+  };
+  return el;
+}

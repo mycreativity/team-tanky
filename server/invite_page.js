@@ -123,7 +123,7 @@ export function createInvitePage({ inviteFrom, addressOf, now, log = () => {}, o
       send(from ? 200 : 404, 'text/html; charset=utf-8', invitePage({ from: from || null, device: deviceOf(req.headers['user-agent']), code, url: `${proto}://${host}/i${code ? `/${code}` : ''}` }), {
         Vary: 'User-Agent', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       });
-    }).catch((err) => { log(`invite page: ${err.message}`); if (!res.headersSent) plain(503, 'Try again in a moment.', { 'Retry-After': '5' }); else res.destroy(); });
+    }).catch((err) => { log(`invite page: ${err.message}`, 'invite.failed', { err }); if (!res.headersSent) plain(503, 'Try again in a moment.', { 'Retry-After': '5' }); else res.destroy(); });
     return true;
   };
 }

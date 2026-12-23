@@ -29,6 +29,7 @@ import { applyMadeStage } from './stage/made.js';
 import { PIXEL_RATIO_CAP } from '../render/quality.js';
 import { createHangarSpeed } from '../perf/hangar_speed.js';
 import { createDeviceReader, pageVersion } from '../perf/page_facts.js';
+import { createCrashWatch } from '../perf/crash_watch.js';
 import { createCardProbe } from '../perf/card_probe.js';
 import { WEBKIT } from '../render/gpu_update.js';
 import { h, strip, createToast } from './ui/index.js';
@@ -83,6 +84,7 @@ function unlockOnFirstTap() {
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
 let friends = null; // friends.js (#399)
+let crash = null; // perf/crash_watch.js (#464)
 let after = null; // #281: the result and the rewards (screens/result/flow.js)
 
 // The app (platform/live_update.js). A bundle that never says it works is rolled back by the plugin, so that is said only once the first
@@ -179,6 +181,7 @@ async function boot() {
     followRules(store, link); // #277: the published rules in the hangar too
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
+    crash = watchCrashes(store);
   }
   const still = params.get('stage') === 'placeholder';
   if (!still && !host) { try { makeHost(); } catch (err) { console.warn('no renderer:', err); } } // the hangar draws with the battle's renderer (#272)
@@ -223,6 +226,7 @@ async function boot() {
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
+  crash?.hangar();
   let stopCards = () => {};
   const drawCards = () => { // every unit's picture in the look the player wears (#322), the loadout's first: a battle may start soon
     const { player } = store.get();
@@ -305,6 +309,24 @@ function hangarSpeed() {
   } catch (err) { console.warn('the hangar is not measured:', err); return null; }
 }
 
+/** What goes wrong on this page (#464): told in the hangar, never in or near a battle. */
+function watchCrashes(store) {
+  try {
+    const read = createDeviceReader(null), version = pageVersion();
+    let told = false;
+    const open = () => { if (!told && store.get().conn === 'online' && store.get().player) { told = true; link.ask('app.open'); } };
+    store.on((s) => `${s.conn}|${!!s.player}`, open);
+    open();
+    return createCrashWatch({
+      win: window, doc: document, canvas: document.getElementById('view'), storage, app: isApp(),
+      send: (report, battle) => link.ask('app.crash', { crash: report, ...(battle && { battle }) }),
+      free: () => (!trip || trip.phase === 'hangar') && html.dataset.scene !== 'battle' && store.get().conn === 'online' && !!store.get().player,
+      look: () => host?.battle?.look?.() ?? null,
+      about: () => ({ v: version(), preset: host?.page.preset.name, device: read(false) }),
+    });
+  } catch (err) { console.warn('crashes are not watched:', err); return null; }
+}
+
 function makeHost() {
   host = createHost({
     canvas: document.getElementById('view'), params, audio: audio(), // the one the first tap unlocked
@@ -352,6 +374,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     horn: () => playHorn(audio()),
     async fade() { if (!calmNow()) { fader.classList.add('is-on'); await wait(FADE_MS); } }, // J06 and its Cancel stay under it (trip.js)
     async versus(battle) {
+      crash?.battle(battle.id); // before the battle: in it nothing is stored
       friends?.hide();
       warmSteel(); // J08j's pictures, while the connection is there
       stage.doorBack?.({ now: true }); // under the fade: the roller door as the player left it, no sound under J07
@@ -366,6 +389,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     },
     home() {
       fader.classList.remove('is-on');
+      crash?.hangar();
       if (!after?.busy) router.home(); // the result and the rewards (#281) stay: the battle goes from under them
       if (!away) return;
       away = false;

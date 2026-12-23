@@ -16,6 +16,7 @@ export const LIMITS = {
   shared: { player: { burst: 10, per: 20 } }, // only counted (#460): on an allowance of its own, so that it never costs a player a link
   challenge: { player: { burst: 12, per: 5 }, address: { burst: 60, per: 1 } },
   write: { conn: { burst: 20, per: 0.3 } }, // a write waits for the disk, and the battles run in the same process
+  crash: { conn: { burst: 6, per: 60 }, address: { burst: 30, per: 60 } }, // a crash report (#464), and that the app was opened
   hangar: { conn: { burst: 6, per: 60 }, address: { burst: 60, per: 10 } }, // a speed record a visit to the hangar (#445): each is a new row
 };
 
@@ -45,7 +46,7 @@ export function toPlayer({ stickerColour, settings, ...player }) { return player
  * type and id. `c.id` is set by player.create. `changed` in it (taken off by server/journey/index.js) says that the player is new to its
  * other connections. `more`: {do: (c, args, tools) => answer} for the parts after #268.
  */
-export function createAnswers({ players, now, random = Math.random, limits = LIMITS, more = {} }) {
+export function createAnswers({ players, now, random = Math.random, limits = LIMITS, more = {}, note = () => {} }) {
   const limiter = createLimiter(now);
   const allowed = (c, what) => {
     const { conn, player, address } = limits[what];
@@ -76,6 +77,7 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
       if (!allowed(c, 'create')) return { error: 'rate' };
       const out = await players.create({ token: c.token, name: good?.name ?? await callSign(isFree, random), setup: good ? 'look' : 'name' });
       if (out.error === 'taken') return good ? taken(good.name) : { error: 'server' };
+      if (out.player) note('player.new');
       c.id = out.player?.id ?? await players.idOf(c.token); // 'exists': another connection with this token was first
       return { ...(out.error && { error: out.error }), player: toPlayer(await players.read(c.id)), changed: !out.error };
     },

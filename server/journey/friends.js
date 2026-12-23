@@ -38,7 +38,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   let line = Promise.resolve(); // the pushes, in order
   const lists = new Set(); // the friends.get answers on their way: a push that comes later waits for them, they not for each other
 
-  const later = (what, fn) => { line = track(Promise.all([line, ...lists]).then(fn).catch((err) => log(`friends: ${what}: ${err.message}`))); };
+  const later = (what, fn) => { line = track(Promise.all([line, ...lists]).then(fn).catch((err) => log(`friends: ${what}: ${err.message}`, 'friends.failed', { err }))); };
   const key = (player, friend) => `${player}|${friend}`;
   const frontOf = (player) => [...(pages.get(player) ?? [])].filter(([, front]) => front).map(([c]) => c);
   const here = (player) => frontOf(player).length > 0 || (since.has(player) && now() - since.get(player) < AWAY);
@@ -95,7 +95,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     if (on) manager().front?.(c.id, c.conn); // a rematch that closed while the page was away (#354)
     const m = on && missed.get(c.id);
     if (m) { missed.delete(c.id); if (now() - m.at < YES && !m.told.has(c)) send(c.conn, m.news); }
-    if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${err.message}`)));
+    if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${err.message}`, 'friends.failed', { err })));
   }
   function gone(player) {
     since.delete(player);
@@ -138,7 +138,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     const me = c.id, friend = out.friend.id;
     if (here(me) && !manager().inBattle(me)) yeses.set(key(me, friend), { player: me, friend, at: now(), c });
     let go = null;
-    try { go = await meet(me, friend); } catch (err) { log(`friends: ${err.message}`); } // the yes is kept: it stands as said, without a battle now
+    try { go = await meet(me, friend); } catch (err) { log(`friends: ${err.message}`, 'friends.failed', { err }); } // the yes is kept: it stands as said, without a battle now
     const state = go || manager().together(me, friend) ? 'battle' : manager().inBattle(friend) ? 'busy' : here(friend) ? 'asked' : 'told';
     return { ...out, state, after: () => showPair(me, friend) };
   }

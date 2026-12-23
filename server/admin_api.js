@@ -15,7 +15,7 @@ export function createAdminApi({ db, token, catalog, live, release = null, now =
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { return false; }
     const part = /^\/admin\/api\/(.+)$/.exec(url.pathname)?.[1];
-    if (part !== 'now' && !(part && Object.hasOwn(numbers, part)) && !(part && !db && /^(overview|players\/|battles\/)/.test(part))) return false;
+    if (part !== 'now' && !(part && Object.hasOwn(numbers, part)) && !(part && !db && /^(overview|players\/|battles\/|logs\/|crashes\/)/.test(part))) return false;
     const reply = (status, body) => { if (!res.headersSent && !res.destroyed) replyJson(req, res, status, body); };
     if (req.method !== 'GET') reply(405, { error: 'GET only' });
     else if (!token) reply(503, { error: 'the control room is closed: the server has no ADMIN_TOKEN of at least 32 characters' });
@@ -25,13 +25,13 @@ export function createAdminApi({ db, token, catalog, live, release = null, now =
     else if (waiting >= MAX_WAITING) reply(429, { error: 'too many questions at once' });
     else {
       const ask = askOf(url.searchParams), game = Number(url.searchParams.get('game')), battle = url.searchParams.get('battle');
-      Object.assign(ask, { game: Number.isInteger(game) && game > 0 && game < 2 ** 31 ? game : 0, battle: /^[\w-]{1,64}$/.test(battle ?? '') ? battle : null });
+      Object.assign(ask, { game: Number.isInteger(game) && game > 0 && game < 2 ** 31 ? game : 0, battle: /^[\w-]{1,64}$/.test(battle ?? '') ? battle : null, search: url.searchParams });
       waiting++;
       line = line.then(async () => {
         if (res.destroyed) return; // the page went on already
         const body = await numbers[part](ask);
         if (body) reply(200, body); else reply(404, { error: 'not there' });
-      }).catch((err) => { log(`admin numbers not read (${part}): ${err.code ?? err.message}`); reply(500, { error: 'these numbers could not be read' }); }).finally(() => { waiting--; });
+      }).catch((err) => { log(`admin numbers not read (${part}): ${err.code ?? err.message}`, 'admin.failed', { err, part }); reply(500, { error: 'these numbers could not be read' }); }).finally(() => { waiting--; });
     }
     return true;
   };

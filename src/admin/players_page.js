@@ -4,7 +4,7 @@ import { RANKS, rankInfo } from '../journey/data/ranks.js';
 import { unitName } from '../ui/names.js';
 import { pager } from './battles_page.js';
 import { marksOf } from './overview_page.js';
-import { MIN_JUDGE, PERIOD, PHONE, bars, button, card, chip, clock, dayName, daysOf, enough, esc, face, hrefOf, icon, kpi, legend, lines, message, meters, nothing, pairs, pick, plural, share, some, table, tabs, unitPic, when, whole } from './kit.js';
+import { MIN_JUDGE, PERIOD, PHONE, bars, button, card, chip, clock, dayName, daysOf, enough, esc, face, hrefOf, icon, kpi, legend, lines, message, meters, nothing, pairs, pick, plural, share, some, table, tabs, unitPic, when, whole, csv, saveFile } from './kit.js';
 
 const PARTS = [['', 'Growth', 'Who comes, who stays and how far they get'], ['new', 'New players', 'Who is new, how they came in and what their first battle did'], ['leaving', 'Leaving', 'How many stop, when they stop and what happened before'], ['friends', 'Friends', 'Who invites and who has friends'], ['looks', 'Looks', 'Which camos and insignia players wear'], ['all', 'All players', '']];
 const fact = (value, title, sub, tone = '') => `<div class="fact"><b>${esc(value)}</b><span><strong>${esc(title)}</strong><span class="${tone}">${esc(sub)}</span></span></div>`;
@@ -127,13 +127,11 @@ async function everybody(ctx) {
   if (typing !== null) { q.focus(); q.setSelectionRange(typing, typing); }
   q.oninput = () => { clearTimeout(find); find = setTimeout(() => { if (q.isConnected) location.hash = set({ find: q.value.trim(), page: '' }); }, 300); };
   wrap.querySelector('#csv').onclick = async (e) => { // the whole selection, page after page
-    const b = e.target.closest('button'), rows = [], cell = (v) => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replaceAll('"', '""')}"` : `"${t.replaceAll('"', '""')}"`; }; // a name that a spreadsheet would run as a formula stays text
+    const b = e.target.closest('button'), rows = [];
     b.disabled = true;
     const p = new URLSearchParams(params); p.set('size', 100);
     for (let i = 0; i * 100 < d.total; i++) { p.set('page', i); const r = await call(`/admin/api/players/all?${p}`); if (!ctx.alive()) return; if (!r.ok) { toast('The list could not be read'); b.disabled = false; return; } rows.push(...r.data.rows); }
-    const text = [['name', 'rank', 'points', 'last played', 'joined', 'battles', 'won', 'usual length (s)', 'phone'], ...rows.map((r) => [r.name, rankInfo(r.rank).name, r.rp, r.last, r.joined, r.battles, r.won, r.length === null ? '' : Math.round(r.length), r.phone])].map((r) => r.map(cell).join(',')).join('\n');
-    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-    a.href = url; a.download = 'players.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFile('players.csv', 'text/csv', csv([['name', 'rank', 'points', 'last played', 'joined', 'battles', 'won', 'usual length (s)', 'phone'], ...rows.map((r) => [r.name, rankInfo(r.rank).name, r.rp, r.last, r.joined, r.battles, r.won, r.length === null ? '' : Math.round(r.length), r.phone])]));
     b.disabled = false; toast(`${plural(rows.length, 'player')} in players.csv. It holds call signs: do not share it`);
   };
 }

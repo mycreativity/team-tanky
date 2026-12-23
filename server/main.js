@@ -67,12 +67,15 @@ import { createPlayers } from './journey/players.js';
 import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
+import { createActs, mark } from './admin_act.js';
 import { createAdminApi } from './admin_api.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
+import { createLogBook } from './log_book.js';
 import { createTally } from './tally.js';
 import { handleSpeedsRequest, pruneSpeeds } from './speed_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
+import { seal } from './seal.js';
 import { createRulesStore, handleRulesRequest, DEFAULTS, MIN_TOKEN_LENGTH } from './rules_store.js';
 import { RULES } from '../src/sim/rules.js';
 import { setRules } from '../src/sim/rules_diff.js';
@@ -176,7 +179,7 @@ export function createSend(log = () => {}) {
     try {
       text = JSON.stringify(msg);
     } catch (err) {
-      log(`send failed: ${err.message}`);
+      log(`send failed: ${err.message}`, 'server.send', { err });
       return false;
     }
     const bytes = isFull ? 0 : Buffer.byteLength(text);
@@ -194,7 +197,7 @@ export function createSend(log = () => {}) {
       return true;
     } catch (err) {
       done();
-      log(`send failed: ${err.message}`);
+      log(`send failed: ${err.message}`, 'server.send', { err });
       return false;
     }
   };
@@ -216,6 +219,11 @@ export async function startServer({
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random,
   db = null, adminToken = null, battles = {},
 } = {}) {
+  const release = releaseOf(root);
+  const book = createLogBook(db, { release, log }); // #464: the log of the control room
+  const plain = log;
+  log = (text, what, fields) => { plain(text); if (what) book.note(what, fields); };
+  db?.tell?.(log);
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
   const makeBot = (side, { difficulty } = {}) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0, difficulty });
@@ -259,7 +267,6 @@ export async function startServer({
   };
 
   const send = createSend(log);
-  const release = releaseOf(root);
   const gameLog = createGameLog(db, log, { release });
   const tally = createTally(db, { log }); // #460
   const lobby = createLobby({
@@ -270,7 +277,7 @@ export async function startServer({
     try {
       fn();
     } catch (err) {
-      log(`${what} failed: ${err && err.stack ? err.stack : err}`);
+      log(`${what} failed: ${err && err.stack ? err.stack : err}`, 'server.failed', { err });
     }
   };
 
@@ -278,22 +285,23 @@ export async function startServer({
   const progress = createProgress({ db, log });
   if (!db) log('THE PLAYER JOURNEY IS OFF, the rest of the game runs: there is no database (DATABASE_URL)');
   const players = db && createPlayers(db, { catalog: progress.catalog }); // #268; without it only the journey is off
-  const journey = createJourney({ progress, players, tally, ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
+  const journey = createJourney({ progress, players, tally, note: book.note, taken: () => book.on, seal: sealer(adminToken), ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
     battles: {
       createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
     } });
 
-  // Every publish is logged: what changed, the note, the time and the address it came from (#270).
-  const published = (what) => (v, req) => log(`${what} published: version ${v.id} at ${v.time} from ${addressOf(req)}: ${JSON.stringify(v.diff)}${v.note ? ` (note: ${JSON.stringify(v.note)})` : ''}`);
-  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: (v, req) => { published('rules')(v, req); journey.rulesPublished(); } }; // #277: the pages in a hangar get them at once
-  const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v, req) => { published('progress')(v, req); progress.published(); } };
+  // Every publish is logged: what changed, the note and the time (#270); not the address it came from: no personal information in a log (#464).
+  const published = (what) => (v) => log(`${what} published: version ${v.id} at ${v.time}: ${JSON.stringify(v.diff)}${v.note ? ` (note: ${JSON.stringify(v.note)})` : ''}`, 'published', { kind: what, version: v.id });
+  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: (v) => { published('rules')(v); journey.rulesPublished(); } }; // #277: the pages in a hangar get them at once
+  const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v) => { published('progress')(v); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log, opened: () => tally.count('link.opened') }); // the page behind a link (#412)
   const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null }) }); // #461
+  const acts = createActs({ db, token: store ? token : null, doers: { mark }, log }); // #464
   const server = http.createServer((req, res) => {
-    try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
-    if (adminApi(req, res)) return;
+    try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`, 'server.failed', { err }); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
+    if (adminApi(req, res) || acts(req, res)) return;
     if (handleGamesRequest(req, res, { db, token: store ? token : null })) return;
     if (handleSpeedsRequest(req, res, { db, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
@@ -309,7 +317,7 @@ export async function startServer({
     // Snaps and full states are deflated, with context takeover (ws_deflate.js).
     perMessageDeflate: { ...WS_DEFLATE },
   });
-  wss.on('error', (err) => log(`websocket server error: ${err.message}`));
+  wss.on('error', (err) => log(`websocket server error: ${err.message}`, 'server.failed', { err }));
   wss.on('connection', (ws, req) => {
     const conn = { ws, unsent: 0, fulls: 0 };
     const address = addressOf(req);
@@ -356,16 +364,17 @@ export async function startServer({
   const stopBattles = journey.battles ? startLoop(journey.battles, { monotonic, guard }) : () => {};
 
   if (db) await Promise.all([store.load(), progress.store.load()]); // when that fails: tried again by itself, the game starts all the same
-  if (db) pruneSpeeds(db, log); // #384; not awaited: the server listens either way
+  if (db) { pruneSpeeds(db, log); book.prune(); } // #384, #464; not awaited: the server listens either way
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => { server.off('error', reject); resolve(); });
   });
-  server.on('error', (err) => log(`http server error: ${err.message}`));
+  server.on('error', (err) => log(`http server error: ${err.message}`, 'server.failed', { err }));
   const actual = server.address().port;
-  log(`team-tanky listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
+  log(`team-tanky listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`, 'server.start', { port: actual });
 
   return {
+    log, // text, and a line for the log of the control room
     port: actual,
     lobby,
     journey,
@@ -394,10 +403,13 @@ export async function startServer({
       await new Promise((resolve) => wss.close(() => resolve()));
       server.closeAllConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
-      if (db) { await within(STORE_GRACE_MS, Promise.all([journey.settled(), tally.close(), db.settled()])); await within(CLOSE_GRACE_MS, db.close()); } // last: no message can come any more
+      if (db) { await within(STORE_GRACE_MS, Promise.all([journey.settled(), tally.close(), book.close(), db.settled()])); await within(CLOSE_GRACE_MS, db.close()); } // last: no message can come any more
     },
   };
 }
+
+/** seal(text): `text` that only who has the admin token can read (tools/open_results.mjs), or null without one. */
+const sealer = (token) => (text) => (token ? seal(text, token) : null);
 
 /** The commit this server runs (version.txt, made with the image), 7 characters; 'dev' on a laptop. */
 function releaseOf(root) {
@@ -436,7 +448,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const shutdown = (signal) => {
       if (closing) return;
       closing = true;
-      console.log(`${signal}: closing`);
+      server.log(`${signal}: closing`, 'server.stop', { signal });
       const force = setTimeout(() => process.exit(0), 9000); // Docker kills after 10 s
       force.unref();
       server.close().then(() => process.exit(0), () => process.exit(0));
