@@ -1,0 +1,8 @@
+# One of the Lynx's trailing arms for the hub model (#449), after tanks.py lynx_hull (from the wheel's axle to a pivot 0.45 ahead and
+# 0.25 up on the lower hull). One part at its own origin: the wheel's axle, X forward, Z up, the outer side towards +Y. An arm that
+# tapers to the wheel, a round pivot housing with a cap, a bump stop above it.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p1_arm = extrude2d([(-0.03, 0.05), (0.03, -0.05), (0.5, 0.17), (0.42, 0.33)], -0.035, 0.035) | rot(90, 0, 0)
+  | mat("p1_armsteel", color=(0.42, 0.43, 0.42), roughness=0.6)
+p1_pivot = cyl(0.095, 0.11, segs=12, axis=y, at=(0.45, 0.01, 0.25)) | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6) | smooth(40)
+p1_cap = cyl(0.05, 0.04, segs=8, axis=y, at=(0.45, 0.075, 0.25)) | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6)

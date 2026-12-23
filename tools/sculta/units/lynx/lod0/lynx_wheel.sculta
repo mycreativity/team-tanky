@@ -1,0 +1,12 @@
+# The Lynx's road wheel for the hub model (#449), after tanks.py (LYNX_ROAD_R 0.3, 0.3 wide). One part at its own origin, the
+# axle along Y, the outer face towards +Y. Tyre and dished steel disc are one turned shape, closed at the back: the Lynx has
+# no skirts, so the hangar's camera sees the far side's wheels from inside, under the belly (#441). tanks.py colours tyre
+# and disc by the distance from the axle, the edge at the rim's lip (0.78-0.8 r). A hub cap and five wheel nuts.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+a = 0.15
+p1_wheel = revolve([(0.0, -a), (0.3, -a), (0.3, a - 0.025), (0.28, a), (0.24, a), (0.234, a - 0.03), (0.13, a - 0.055), (0.0, a - 0.055)], segs=22) | rot(-90, 0, 0)
+  | mat("p1_roadwheel", color=(0.3, 0.3, 0.29), roughness=0.8) | smooth(40)
+p1_hub = revolve([(0.0, 0.0), (0.085, 0.0), (0.085, 0.045), (0.06, 0.065), (0.0, 0.065)], segs=10) | rot(-90, 0, 0) | move(0, a - 0.06, 0)
+  | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6) | smooth(40)
+_bolt = cyl(0.017, 0.03, segs=4, axis=y) | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6)
+bolts = inst(_bolt, at=[(0.128 * cos(i * 2 * pi / 5), a - 0.045, 0.128 * sin(i * 2 * pi / 5)) for i in range(5)])

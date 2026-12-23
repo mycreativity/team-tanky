@@ -1,0 +1,20 @@
+# The Lynx's stowage basket across the turret's bustle for the hub model (#449), after tanks.py LYNX_BASKET (0.38 deep, 1.36 wide, 0.36
+# high). One part at its own origin: the front edge's middle at the floor, the basket towards -X, Z up. An open frame: a floor,
+# posts, two thin rails and a thicker top rail; in it a rolled tarpaulin with two straps, a kit bag and an ammunition box.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+d = 0.38
+w = 0.68
+h = 0.36
+def bar_x(y, z, t) = box(d, t, t, at=(-d / 2, y, z))
+def bar_y(x, z, t) = box(t, 2 * w, t, at=(x, 0, z))
+def post(x, y) = box(0.02, 0.02, h, at=(x, y, h / 2))
+p5_floor = box(d, 2 * w, 0.02, at=(-d / 2, 0, 0)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_rails = [bar_y(-d + 0.01, 0.12, 0.016), bar_y(-d + 0.01, 0.24, 0.016)] | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_top = [bar_y(-d + 0.01, h, 0.034)] | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
+p5_posts = [post(-d + 0.01, -w + 0.01 + k * (2 * w - 0.02) / 8) for k in range(9)] + [post(-d * j / 3, y) for (j, y) in [(1, w - 0.01), (2, w - 0.01), (1, 0.01 - w), (2, 0.01 - w)]] | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_sides = [bar_x(y, z, 0.016) for (y, z) in [(w - 0.01, 0.12), (w - 0.01, 0.24), (0.01 - w, 0.12), (0.01 - w, 0.24)]] | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_sidetop = [bar_x(y, h, 0.034) for y in [w - 0.01, 0.01 - w]] | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
+p4_roll = cyl(0.12, 0.78, segs=12, axis=y, at=(-0.19, 0.22, 0.27)) | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9) | smooth(40)
+p5_straps = [cyl(0.126, 0.035, segs=12, axis=y, at=(-0.19, yy, 0.27)) for yy in [0.02, 0.42]] | mat("p5_dark", color=(0.05, 0.05, 0.05), roughness=0.9) | smooth(40)
+p4_bag = box(0.3, 0.72, 0.16, at=(-0.19, 0.22, 0.09)) | bevel(all, 0.04) | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9)
+p4_kit = box(0.28, 0.34, 0.3, at=(-0.19, -0.42, 0.17)) | bevel(all, 0.06) | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9)

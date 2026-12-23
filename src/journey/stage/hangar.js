@@ -678,7 +678,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     wake();
   }
 
-  // ---- the look (#275): the stickers' atlas (full colour on the plates that face up, the one-colour mark on the sides, as in the battle) and
+  // ---- the look (#275): the stickers' atlas (one on each side and at most one on top, as in the battle: tank_view.js STICKERS_AT) and
   // the sticker's own picture on the flag. Both change in the same frame: a tap only sets uniforms and draws the flag's canvas once the
   // picture is there; preload() fetches them before (the look screens, for every sticker the player has).
   let stickerId = null, lookAsk = 0;

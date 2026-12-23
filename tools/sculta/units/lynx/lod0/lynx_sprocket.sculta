@@ -1,0 +1,18 @@
+# The Lynx's rear drive sprocket for the hub model (#449), after tanks.py (LYNX_SPROCKET r 0.24, 0.3 wide). One part at its own
+# origin, the axle along Y, the outer face towards +Y. A ring of ten teeth (tips 0.275 out, into the track between the
+# links) on a drum, a plain disc on the inner side, a hub cap with five bolts.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+n = 10
+d = 360 / n
+def tooth(k) = [(0.2 * cos((k * d - 13) * pi / 180), 0.2 * sin((k * d - 13) * pi / 180)), (0.275 * cos((k * d - 5) * pi / 180), 0.275 * sin((k * d - 5) * pi / 180)), (0.275 * cos((k * d + 5) * pi / 180), 0.275 * sin((k * d + 5) * pi / 180)), (0.2 * cos((k * d + 13) * pi / 180), 0.2 * sin((k * d + 13) * pi / 180))]
+_star = tooth(0) + tooth(1) + tooth(2) + tooth(3) + tooth(4) + tooth(5) + tooth(6) + tooth(7) + tooth(8) + tooth(9)
+p1_ring = extrude2d(_star, 0.08, 0.14) | rot(-90, 0, 0)
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6)
+p1_inner = cyl(0.23, 0.06, segs=12, axis=y, at=(0, -0.12, 0))
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6)
+p1_drum = cyl(0.17, 0.2, segs=12, axis=y)
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6) | smooth(40)
+p1_hub = revolve([(0.0, 0.0), (0.1, 0.0), (0.1, 0.03), (0.07, 0.055), (0.0, 0.055)], segs=10) | rot(-90, 0, 0) | move(0, 0.13, 0)
+  | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6) | smooth(40)
+_bolt = cyl(0.016, 0.03, segs=4, axis=y) | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6)
+bolts = inst(_bolt, at=[(0.145 * cos(i * 2 * pi / 5 + 0.5), 0.145, 0.145 * sin(i * 2 * pi / 5 + 0.5)) for i in range(5)])
