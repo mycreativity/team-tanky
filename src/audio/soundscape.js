@@ -2,7 +2,7 @@
 // engine (engine.js loop handles). No DOM, no Three.js; the choices and the numbers are in
 // ambience.js (pure, tested). Tests drive it with a fake `audio` (tests/audio_soundscape.test.js).
 //
-// frame(time, focus, units, on) once per drawn frame (main.js, after the camera has moved):
+// frame(time, focus, units, on, inSight?) once per drawn frame (main.js, after the camera has moved):
 //   - the ambience (sea share, wind, bed) is recomputed only when the camera has moved: the
 //     focus by more than MOVE_M metres or the view width by more than a share of it; each bed's
 //     level glides to its new value (AMBIENCE_TAU seconds), so panning from the beach to the
@@ -11,13 +11,14 @@
 //     (two loops, idle and driving, crossfaded by speed; ambience.js createEngineSlots), and
 //     reserveVoices keeps that many of the one-shot slots for them.
 // `focus` {x, z, width, yaw?} is the camera's (camera_rig.js); `units` the live tanks {id, kind, x, z,
-// speed, mud, hp}; `on` false (no match, or the result is in) fades the engines out.
+// speed, mud, hp}; `inSight` {units, drones} what the side is shown (the Condors' sounds, #375); `on` false (no match, or the result is in) fades the engines out.
 // Without a tap (audio.unlock) or before the files are decoded the loops wait, so the
 // soundscape can be made at once.
 
 import { place } from './mix.js';
 import { seaShare, ambienceLevels, createEngineSlots } from './ambience.js';
 import { createBeamSounds } from './beam_sound.js';
+import { createBomberSounds } from './bomber_sound.js';
 import { hash2 } from '../sim/rng.js';
 import { KINDS } from '../sim/kinds.js';
 
@@ -45,6 +46,7 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
   const slots = createEngineSlots();
   const bound = slots.slots.map(() => ({ serial: 0, idle: null, drive: null }));
   const beams = createBeamSounds({ audio }); // the Geckos' (#349)
+  const bombers = createBomberSounds({ audio }); // the Condors' (#375)
   let fx = NaN, fz = NaN, fw = NaN;
   let lastEngines = -Infinity, reserved = -1;
   let lx = 0, lz = 0, lw = 1, lyaw = 0;
@@ -60,7 +62,7 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
     beds.bed.setGain(levels.bed, AMBIENCE_TAU);
   }
 
-  function engines(time, focus, units, on) {
+  function engines(time, focus, units, on, inSight) {
     if (time - lastEngines < ENGINE_MS) return;
     const dt = lastEngines === -Infinity ? ENGINE_MS / 1000 : (time - lastEngines) / 1000;
     lastEngines = time;
@@ -86,7 +88,8 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
       b.drive.setSpot(s.pan, s.cutoff, ENGINE_TAU);
     }
     beams.update(units, placeAt, on);
-    const used = slots.count + beams.count;
+    bombers.update(inSight, placeAt, on);
+    const used = slots.count + beams.count + bombers.count;
     if (used !== reserved) { reserved = used; audio.reserveVoices(reserved); }
   }
 
@@ -95,9 +98,9 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
     levels,
     /** True while an engine is still changing: keep calling frame() (main.js uses a timer once drawing stops). */
     get settling() { return slots.moving; },
-    frame(time, focus, units, on) {
+    frame(time, focus, units, on, inSight = null) {
       ambience(focus);
-      engines(time, focus, units, on);
+      engines(time, focus, units, on, inSight);
     },
     /** The ambience at once, for a focus (the sound board's beach / forest / plateau switch). */
     setFocus(focus) { fx = NaN; ambience(focus); },
@@ -107,11 +110,13 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
       for (const b of Object.values(beds)) b.setGain(0, AMBIENCE_TAU);
       for (const b of bound) { b.idle?.setGain(0, AMBIENCE_TAU); b.drive?.setGain(0, AMBIENCE_TAU); }
       beams.stop();
+      bombers.stop();
     },
     stop() {
       for (const b of Object.values(beds)) b.stop();
       for (const b of bound) { b.idle?.stop(); b.drive?.stop(); b.idle = b.drive = null; }
       beams.stop();
+      bombers.stop();
       audio.reserveVoices(0);
     },
   };

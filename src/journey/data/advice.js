@@ -4,7 +4,7 @@
 //
 // A number a text names is never typed: `{path}` is filled from RULES when the text is read, so a changed rule shows on the page by
 // itself. Paths: `heavy.range` (RULES.heavy.range), `vision.buggy`, `structure.rocketTurret.range`, `kinds.artillery.max` (KINDS).
-// `{path|count}` writes the number as a word ("One"). The one figure that is advice and no rule: the Scorpion's "60 m behind the front".
+// `{path|count}` writes the number as a word ("One"), `{path|money}` as a price ("100K"). The one figure that is advice and no rule: the Scorpion's "60 m behind the front".
 //
 // `holds`: what a text claims about the rules ("just further than a Badger turret"); tests/journey_unit.test.js checks each against RULES,
 // so a change that makes a text wrong fails there and the text is changed with it.
@@ -15,6 +15,7 @@
 
 import { RULES } from '../../sim/rules.js';
 import { KINDS } from '../../sim/kinds.js';
+import { formatPrice } from '../../ui/money_format.js';
 
 const levelKinds = (K) => Object.keys(K).filter((k) => K[k].level);
 const speed = (R, k) => R[k].speedFactor;
@@ -90,15 +91,29 @@ export const ADVICE = Object.freeze({
   uav: { // the Kestrel (#263; wiki Spec-2026-12-17-viper-and-kestrel-design), written for it in the same voice
     plus: 'Its drones look behind the front and dive on what they find.',
     minus: 'No gun, and a Mantis, a Hare or a Gecko can shoot its drones down.',
-    how: 'Park it behind your front. It strikes enemies within {uav.guardRange} m by itself. Tap Drone, then the ground: it scouts and attacks what it meets.',
+    how: 'Park it behind your front. Tap the button with the small drone, then an enemy: one dives on it. Or tap the ground: it scouts and attacks.',
     good: 'Jackals in front, so nothing reaches the truck.',
-    watch: 'A target that turns in time slips away. One new drone every {uav.makeTime} s, {uav.inAir} in the air at most.',
+    watch: 'A target that turns in time slips away. A new drone costs {uav.droneCost|money}, and a rack takes {uav.loadTime} s to load.',
     holds: [
       ['no gun', (R) => !(R.uav.range > 0)],
       ['a Mantis, a Hare or a Gecko can shoot its drones down', (R) => R.buggy.droneChance > 0 && R.buggy.droneReach > 0 && R.laser.droneReach > 0],
       ['strikes further than the truck sees', (R) => R.uav.strikeRange > R.vision.uav],
       ['a driving target can slip away', (R) => R.uav.diveTime > 0],
-      ['strikes by itself', (R) => R.uav.guardRange > 0],
+      ['drones are bought', (R) => R.uav.droneCost > 0],
+    ],
+  },
+  bomber: { // the Condor (#375; wiki Spec-2026-12-22-condor-design), written for it in the same voice
+    plus: 'One big blast that destroys what stands together.',
+    minus: 'One drone at a time; the next costs {bomber.droneCost|money} and takes {bomber.loadTime} s.',
+    how: 'Aim at a group or a turret that stands still, {bomber.reachMin} to {bomber.reachMax} m away. Pull sideways to bend the route round air defence.',
+    good: 'A Hare in front, to see where they stand.',
+    watch: 'It hurts your own units too. Moving units drive clear. Hares, Geckos and a Mantis shoot it down. A loaded truck explodes when it is hit.',
+    holds: [
+      ['no gun', (R) => !(R.bomber.range > 0)],
+      ['one blast destroys any medium unit in the middle of it', (R) => R.bomber.bombDamage * R.damageTable.bomb.medium >= Math.max(R.light.hp, R.lynx.hp, R.howitzer.hp, R.laser.hp)],
+      ['hurts your own units too', (R) => R.bomber.splashFriendly === 1],
+      ['reaches further than the truck sees', (R) => R.bomber.reachMax > R.vision.bomber],
+      ['Hares, Geckos and a Mantis shoot it down', (R) => R.buggy.droneReach > 0 && R.laser.droneReach > 0 && R.bomber.mantisHits > 0],
     ],
   },
   laser: { // the Gecko (#349; wiki Spec-2026-12-22-gecko-design), written for it in the same voice
@@ -203,7 +218,7 @@ export function fill(text, opts = {}) {
   const out = text.replace(/\{([\w.]+)(?:\|(\w+))?\}/g, (_, path, how) => {
     const v = valueAt(path, opts);
     if (!Number.isFinite(v)) { ok = false; return ''; }
-    return how === 'count' ? WORDS[v] ?? figure(v) : figure(v);
+    return how === 'count' ? WORDS[v] ?? figure(v) : how === 'money' ? formatPrice(v) : figure(v);
   });
   return ok ? out : null;
 }

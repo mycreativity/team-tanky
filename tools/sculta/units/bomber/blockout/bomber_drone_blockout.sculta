@@ -1,0 +1,10 @@
+# Block-out of the Condor's drone (#375): a delta wing with fins on its tips, 5.8 m long and 6.6 m wide, used once. Flies +X first.
+# Frame: Z up, metres, the body centred on the origin. The propeller is two blades here; in the air a dark see-through disc.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+p0_body = revolve([(0, -2.7), (0.26, -2.7), (0.42, -1.6), (0.5, 0.2), (0.52, 1.5), (0.4, 2.3), (0.2, 2.62), (0, 2.7)], segs=12) | rot(0, 90, 0) | move(0, 0, 0) | mat("p0_drone", color=(0.40, 0.43, 0.32))
+p0_wing = extrude2d([(1.5, 0), (-1.9, 3.25), (-2.9, 3.25), (-2.2, 0.4), (-2.2, -0.4), (-2.9, -3.25), (-1.9, -3.25)], -0.08, 0.08) | move(0, 0, 0) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p0_root = extrude2d([(1.7, 0), (-0.6, 1.25), (-2.0, 1.25), (-2.0, -1.25), (-0.6, -1.25)], -0.2, 0.2) | move(0, 0, 0) | mat("p0_drone", color=(0.40, 0.43, 0.32))
+p0_fins = [slab_y([(-1.85, -0.12), (-2.4, 0.72), (-3.03, 0.72), (-2.95, -0.12)], 3.2, 3.32), slab_y([(-1.85, -0.12), (-2.4, 0.72), (-3.03, 0.72), (-2.95, -0.12)], -3.32, -3.2)] | move(0, 0, 0) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p6_fin_tips = [slab_y([(-2.4, 0.72), (-2.55, 0.95), (-3.05, 0.95), (-3.03, 0.72)], 3.2, 3.32), slab_y([(-2.4, 0.72), (-2.55, 0.95), (-3.05, 0.95), (-3.03, 0.72)], -3.32, -3.2)] | move(0, 0, 0) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_prop = [cyl(0.16, 0.36, segs=8, axis=x, at=(-2.84, 0, 0)), box(0.07, 1.3, 0.16, at=(-2.94, 0, 0))] | move(0, 0, 0) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_engine = box(0.9, 0.4, 0.3, at=(-1.9, 0, 0.42)) | move(0, 0, 0) | mat("p5_steel", color=(0.28, 0.29, 0.30))

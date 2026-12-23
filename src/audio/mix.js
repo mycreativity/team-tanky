@@ -173,7 +173,9 @@ export function eventSound(events, k, kindOf, out) {
     case 'shot': { if (e.x === undefined && e.id === undefined) return false; /* a hidden shooter's shot has no muzzle to place it (#167) */ const kind = kindOf(e.id); out.name = `shot_${shotOf(kind) ?? 'light'}`; out.rate = STRUCTURE_SHOTS[kind]?.rate ?? 1; return true; } // a turret's gun a little higher (story 05)
     case 'hit': if (e.beam) return false; /* a Gecko's beam hums by itself (#349, soundscape.js) */ out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
     case 'droneShot': if (e.x === undefined) return false; out.name = 'shot_mg'; return true; // issue #263: a Hare's burst at a drone
-    case 'droneDown': out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
+    case 'droneDown': if (e.kind === 'bomber') { out.name = 'destroyed'; out.gain = 0.6; out.rate = 1.2; return true; } /* #375: it bursts into flames */ out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
+    case 'droneHit': out.name = 'hit_armour'; out.gain = 0.5; out.rate = 1.2; return true; // issue #375: a Condor's drone hit and still flying
+    case 'bombBlast': out.name = 'bomb_blast'; return true; // issue #375: its explosion, the deepest and loudest of any unit
     case 'deploy': out.name = 'deploy_servo'; out.rate = e.on === false ? DEPLOY_FOLD_RATE : 1; return true; // story 01: the Scorpion's legs and pod
     case 'destroyed': { // a unit's 'exploded' (#294, its scorch mark) comes with it and makes no sound of its own
       if (e.kind === 'hq') return false;

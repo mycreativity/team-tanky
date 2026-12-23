@@ -21,6 +21,7 @@ test('unit texts take their numbers from RULES', () => {
   const save = RULES.cost.light;
   RULES.cost.light = 123;
   try { assert.match(helpText('unit:light'), /Cost 123, hp \d+, range \d+ m/); } finally { RULES.cost.light = save; }
+  assert.match(helpText('unit:bomber'), new RegExp(`hp ${RULES.bomber.hp}, blast damage ${RULES.bomber.bombDamage}, speed`), 'the Condor (#375): the damage of its one blast');
   assert.doesNotMatch(helpText('unit:uav'), /damage/, 'no gun, no damage line');
 });
 

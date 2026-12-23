@@ -435,7 +435,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); it keeps its
 // markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = {}; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -479,7 +479,10 @@ const UAV = { wear: 0.6, accent: true, // kit/uav.py paint_mask.WEAR (0.055, 0.6
 // the Gecko (#349; tools/blender/kit/laser.py): its own kit
 const LASER = { wear: 0.6, accent: true,
   plates: { 'hull left': 0.2, 'hull right': 0.2 }, logos: { 'hull top': 0.4 } };
-for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER]]) {
+// the Condor (#375; tools/blender/kit/bomber.py): its own kit; nodes and poses in tests/bomber_pose.test.js
+const BOMBER = { wear: 0.6, accent: true,
+  plates: { 'hull left': 0.32, 'hull right': 0.32 }, logos: { 'hull top': 0.52 } };
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER], ['bomber', BOMBER]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
@@ -626,7 +629,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
     const shared = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     // #196: the hub model (HUB) carries the same plates on its own mask
-    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' || kind === 'atgm' || kind === 'laser' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
+    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' || kind === 'atgm' || kind === 'laser' || kind === 'bomber' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
     for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
@@ -733,7 +736,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
 // match, `<id>_lod0.glb` with its own 1024 x 1024 mask `<id>_lod0_mask.png`. The same nodes, pivots and
 // muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
 // position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
-const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 }, buggy: { tris: 10000 } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026), the Hare's (#376) 10 000 (20 December 2026)
+const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 }, buggy: { tris: 10000 }, bomber: { tris: 16000, camoOn: ['hull', 'drone'], parts: [0, 1, 4, 5, 6, 7] } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026), the Hare's (#376) 10 000 (20 December 2026)
 for (const [kind, spec] of Object.entries(HUB)) {
   const base = modelName(UNITS, kind, 1), name = modelName(UNITS, kind, 0);
 
@@ -758,7 +761,7 @@ for (const [kind, spec] of Object.entries(HUB)) {
         `${'xyz'[i]}: hub ${hub.min[i].toFixed(2)}..${hub.max[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}..${near.max[i].toFixed(2)}`);
     }
     assert.ok(Math.abs(hub.min[1]) < 1e-3, `${name}: base on y = 0 (${hub.min[1]})`);
-    for (const p of hub.parts) assert.ok([0, 1, 2, 3, 4, 5, ...(KINDS[kind].accent ? [6] : [])].includes(p), `${name}: _PART ${p}`);
+    for (const p of hub.parts) assert.ok((spec.parts ?? [0, 1, 2, 3, 4, 5, ...(KINDS[kind].accent ? [6] : [])]).includes(p), `${name}: _PART ${p}`);
   });
 
   test(`paint: ${maskName(UNITS, kind, 0)}.png is 1024 x 1024 opaque RGB, the hub model's painted faces fill it with the near model's camo, finer markings and wear`, async () => {
@@ -782,8 +785,8 @@ for (const [kind, spec] of Object.entries(HUB)) {
     for (const [z, c] of counts.entries()) assert.ok(c / n >= 0.15, `${name}: zone ${ZONES[z]} on ${(100 * c / n).toFixed(1)} %`);
     assert.ok(gDark / n > 0.01 && gLight > 0, `${name}: panel lines and a painted marking`);
     assert.ok(b / n >= 0.02 && b / n <= 0.4, `${name}: wear on ${(100 * b / n).toFixed(1)} %`);
-    // the camo of the near model: R through each model's UVs at 50 points on the hull and the turret
-    for (const node of ['hull', 'turret']) {
+    // the camo of the near model: R through each model's UVs at 50 points on the hull and the turret (the Condor, #375, kit/bomber.py HUB_LIMITS: its drone)
+    for (const node of spec.camoOn ?? ['hull', 'turret']) {
       const nt = nodeTriangles(base, node).filter((t) => PAINTED_PARTS.has(t.part));
       const ht = nodeTriangles(name, node).filter((t) => PAINTED_PARTS.has(t.part));
       const area = (t) => Math.hypot(...cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]))) / 2;

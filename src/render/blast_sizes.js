@@ -30,6 +30,7 @@ export const BLAST_SIZES = Object.freeze({
   heavy: size({ fire: 11, seconds: 2.4, thin: 1.5, rate: 1.04, films: BIG, beside: VEHICLE, wave: 22, rank: 6, throws: ['wreck', 1.25], pieces: 0.8, smoulder: 1.2 }),
   turret: size({ fire: 13, seconds: 2.7, thin: 1.6, rate: 0.95, films: BIG, wave: 26, rank: 7, throws: ['wreck', 1.4], pieces: 1.1, smoulder: 1.2 }),
   building: size({ fire: 18, seconds: 3.4, thin: 1.9, rate: 0.8, films: BIG, wave: 34, rank: 8, throws: ['wreck', 1.8], pieces: 1.6, smoulder: 1.6 }), // an extension, a Plant
+  bomb: size({ fire: 20.65, seconds: 3.5, thin: 2, rate: 0.72, films: BIG, rank: 9 }), // a Condor's drone (#375): bomber_fx.js has its flash, its column of smoke and its waves, which run out to the edge of its blast
   hq: size({ fire: 23.8, seconds: 4.6, thin: 2.4, rate: 0.62, films: BIG, wave: 96, rank: RANK.top }), // its big blast: hq_climax.js has where and when, and how large the small ones are beside it; combat_view.js blast() what they throw
 });
 

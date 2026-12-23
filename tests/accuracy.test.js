@@ -45,7 +45,7 @@ const SET = {
 };
 test('every kind has the values of #170 (the Heron, the Viper and the Rhino (#345) their own, the rest as before)', () => {
   for (const k of UNIT_KINDS) {
-    if (KINDS[k].antiAir || KINDS[k].drones) { assert.equal(RULES[k].size, 1, k); continue; }
+    if (KINDS[k].antiAir || KINDS[k].drones || KINDS[k].bomber) { assert.equal(RULES[k].size, 1, k); continue; }
     assert.deepEqual([RULES[k].accuracy, RULES[k].accuracyFalloff, RULES[k].moveFire, RULES[k].size], SET[k] ?? [0.95, 0.5, 1, 1], k);
   }
   const { m, a, b } = duel(20);

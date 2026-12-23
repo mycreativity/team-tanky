@@ -13,7 +13,7 @@ export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money i
  * or another rule's `cost` and `...Cost` (structure.plant.cost or mine.cost). Shares
  * and seconds (trees.fellCost) are not. Money amounts are whole numbers; a diff stored on the old scale is scaled by migrateDiff.
  */
-export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' || path === 'startMoney' || path === 'artillery.hqValue' || path === 'rank.hqValue' || /^cost\.\w+$/.test(path)
+export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' || path === 'startMoney' || path === 'artillery.hqValue' || path === 'rank.hqValue' || path === 'bomber.droneCost' || path === 'uav.droneCost' || /^cost\.\w+$/.test(path)
   || /^structure\.\w+\.\w*(cost|Cost)$/.test(path) || /^\w+\.cost$/.test(path);
 
 const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
@@ -28,7 +28,7 @@ const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buil
 const NO_GUN = { min: 0, max: 0 }; // a unit without a gun (the Mantis, the Kestrel): its gun numbers stay exactly 0
 
 export const LIMITS = {
-  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
+  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav', 'bomber'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
   ...Object.fromEntries(Object.entries({ minRange: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
@@ -70,11 +70,17 @@ export const LIMITS = {
   // The Kestrel (issue #263, uav.js): no gun; its rack and its drones.
   ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: NO_GUN, muzzleHeight: NO_GUN, crater: NO_GUN,
     uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, splash: NO_GUN, splashShare: NO_GUN, splashFriendly: NO_GUN, size: SIZE, stealth: STEALTH,
-    revealTime: NONNEG, openTime: NONNEG, foldTime: NONNEG, drones: { min: 1, max: 8, integer: true }, startDrones: { min: 0, max: 8, integer: true }, makeTime: POS, inAir: { min: 1, max: 4, integer: true },
+    revealTime: NONNEG, openTime: NONNEG, foldTime: NONNEG, drones: { min: 1, max: 8, integer: true }, startDrones: { min: 0, max: 8, integer: true }, droneCost: NONNEG, loadTime: NONNEG, inAir: { min: 1, max: 4, integer: true },
     launchHeight: NONNEG, flyHeight: { min: 2, max: 60 }, droneSight: NONNEG, watchRange: POS, watchSpeed: POS, hoverTime: NONNEG, strikeRange: POS, strikeSpeed: POS, diveTime: { min: 0.1, max: 10 },
     diveReach: NONNEG, loiterTime: NONNEG, hitSlack: NONNEG, strikeDamage: NONNEG, droneCrater: NONNEG,
-    climbTime: NONNEG, diveLead: NONNEG, guardRange: NONNEG, guardKeep: { min: 0, max: 8, integer: true } }).map(([f, l]) => [`uav.${f}`, l])),
+    climbTime: NONNEG, diveLead: NONNEG }).map(([f, l]) => [`uav.${f}`, l])),
   'cost.uav': POS, 'buildTime.uav': { min: 0.5 }, 'vision.uav': NONNEG, 'buggy.droneReach': NONNEG, 'buggy.droneChance': SHARE, 'buggy.droneReload': { min: 0.1 },
+  // The Condor (issue #375, bomber.js): no gun; its rail and its one large drone.
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: NO_GUN, muzzleHeight: NO_GUN, crater: NO_GUN,
+    uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, splash: NO_GUN, splashShare: NO_GUN, splashFriendly: SHARE, size: SIZE, stealth: STEALTH, revealTime: NONNEG,
+    openTime: NONNEG, foldTime: NONNEG, droneCost: NONNEG, loadTime: NONNEG, reachMin: NONNEG, reachMax: POS, routeMax: POS, flySpeed: POS, flyHeight: { min: 2, max: 60 }, launchHeight: NONNEG, diveRun: POS,
+    hits: { min: 1, max: 20, integer: true }, mantisHits: { min: 1, max: 20, integer: true }, fallTime: NONNEG, bombDamage: NONNEG, blastRadius: POS, hqDamage: NONNEG, bombCrater: NONNEG, treeRadius: NONNEG, hideRun: NONNEG, warnTime: NONNEG }).map(([f, l]) => [`bomber.${f}`, l])),
+  'cost.bomber': POS, 'buildTime.bomber': { min: 0.5 }, 'vision.bomber': NONNEG,
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
   'atgm.arc': { min: 0, max: 1 }, 'atgm.minRange': NONNEG, 'atgm.dodge': SHARE, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
   // The Gecko (issue #349, laser.js): its beam and its heat.

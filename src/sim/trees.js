@@ -232,10 +232,9 @@ export function shellFells(kind) {
 
 /**
  * A shell missed and landed on land at (x, z), flying along (fx, fz) (see the header); `fells`: its shooter's gun may
- * fell pines (shellFells). Returns the number of pines it knocked over (not counting their chains).
+ * fell pines (shellFells); `shellFell` the metres round the point (a Condor's blast: more, #375). Returns the number of pines it knocked over (not counting their chains).
  */
-export function fellNear(match, x, z, fx, fz, fells) {
-  const { shellFell } = RULES.trees;
+export function fellNear(match, x, z, fx, fz, fells, shellFell = RULES.trees.shellFell) {
   if (!match.fallen || shellFell <= 0 || !fells) return 0;
   const hit = [];
   for (const c of circlesNear(match.level, x, z, shellFell + 1)) {

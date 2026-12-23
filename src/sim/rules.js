@@ -117,19 +117,20 @@ export const RULES = {
     deployTime: 5, foldTime: 4, radius: 60, rockets: 4, rearm: 6, hitChance: 0.75, aaSpeed: 150, launchGap: 0.5, retryTime: 2 },
   // The Kestrel (issue #263; src/sim/uav.js; wiki Spec-2026-12-17-viper-and-kestrel-design): a drone truck, unarmed (range, damage, reload 0).
   // Standing, its rack opens by itself in `openTime` s; a route folds it first in `foldTime` s. It holds at most `drones` (it comes with `startDrones`)
-  // and makes one more every `makeTime` s while it has room (drones in the air count); at most `inAir` of its drones fly at once. A drone leaves the
+  // and makes none itself: with none aboard its side buys one for every empty place (a drone in the air keeps its place), `droneCost` each, all of them aboard
+  // `loadTime` s later, wherever the truck is and also while it drives (#396, loading.js). At most `inAir` of its drones fly at once. A drone leaves the
   // rack `launchHeight` m up and flies `flyHeight` m over the ground; while it flies it sees `droneSight` m round it for its side.
   // Watch: to a point at most `watchRange` m away at `watchSpeed` m/s, hovers there `hoverTime` s, flies back and lands in the rack again.
   // On its way out it first climbs almost straight up, in `climbTime` s (#338).
   // Strike: towards a seen target at most `strikeRange` m away at `strikeSpeed` m/s; `diveLead` m short of where it stood the drone dives in an arc, in
   // `diveTime` s, on the target if it stands within `diveReach` m of that place, else it circles up to `loiterTime` s and flies back. The dive hits when the target is still within its body radius
   // plus `hitSlack` m of the point it dived at: `strikeDamage` x the damage table's `drone` row. A drone that dives is spent.
-  // Guard (#339): standing with its rack open it strikes by itself at enemy units its side sees within `guardRange` m of it; `guardKeep` drones stay
-  // aboard for the player's orders. A watch drone attacks the first enemy unit it meets within `droneSight`. `guardRange` 0: neither, only orders.
+  // A drone leaves only on an order (#396: no guard any more). One sent to a place attacks the first enemy unit it meets within `droneSight`; one sent at a
+  // target attacks nothing else (#397).
   uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 4.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, revealTime: 0,
-    openTime: 2, foldTime: 1.5, drones: 4, startDrones: 4, makeTime: 25, inAir: 4, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
+    openTime: 2, foldTime: 1.5, drones: 4, startDrones: 4, droneCost: 25000, loadTime: 25, inAir: 4, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
     watchRange: 150, watchSpeed: 20, hoverTime: 60, strikeRange: 120, strikeSpeed: 18, diveTime: 1, diveReach: 20, loiterTime: 6, hitSlack: 1, strikeDamage: 40, droneCrater: 0.6,
-    climbTime: 1.2, diveLead: 14, guardRange: 60, guardKeep: 1 },
+    climbTime: 1.2, diveLead: 14 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter. Its gun numbers as a tank's (rockets from its belly: muzzleHeight 0,
   // the shell leaves at its flying height), plus: flySpeed m/s straight over everything, flyHeight metres over the ground, climbRate m/s up and down,
   // fuel seconds of flight in a full tank (hovering burns too), shotFuel seconds a rocket costs, refuelTime seconds to fill it from empty on its
@@ -151,6 +152,16 @@ export const RULES = {
   // Medium armour: against AP's 0.4 on light armour it would beat Jackals at equal money. Not used by a beam: shellSpeed, crater, the splash, accuracy, moveFire and salvo numbers.
   // It burns down an enemy drone within `droneReach` m by itself, after `droneTime` s of beam (laser.js droneInReach): 1.1 s, so one Gecko stops single drones and a volley of four gets through, and two stop the volley (tools/balance.mjs DRONE_CASES).
   laser: { hp: 60, speedFactor: 1.1, range: 30, droneReach: 30, droneTime: 1.1, damage: 16, beamStart: 4, rampTime: 4, tick: 0.25, heatTime: 8, reload: 4, shellSpeed: 100, bodyRadius: 2.1, turretRate: 3, muzzleForward: 0.93, muzzleHeight: 1.36, crater: 0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 1, accuracyFalloff: 0, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 1, stealth: 1 },
+  // The Condor (issue #375; src/sim/bomber.js; wiki Spec-2026-12-22-condor-design): a truck with one large winged drone, unarmed itself (range, damage, reload 0).
+  // Standing, its rail comes up by itself in `openTime` s; an order to drive lowers it first in `foldTime` s. The drone flies once, to a place `reachMin` to
+  // `reachMax` m away, over a route of at most `routeMax` m (straight, or with one bend), at `flySpeed` m/s over the ground and `flyHeight` m up; it dives over the last
+  // `diveRun` m. It explodes with `bombDamage` at the centre (x the damage table's `bomb` row), falling in a straight line to nothing `blastRadius` m from a unit's edge,
+  // on friend (`splashFriendly`) and foe; the HQ takes `hqDamage` however near. Single pines within `treeRadius` m fall. It takes `hits` hits to bring it down (a Hare's burst and `laser.droneTime` s of
+  // beam count 1, a Mantis rocket `mantisHits`); then it falls on for `fallTime` s and explodes there. The enemy is shown it where it sees the ground under it and in its last `warnTime` s, but
+  // never by that warning in its first `hideRun` m. A new drone costs `droneCost`, aboard `loadTime` s later, wherever the truck is and also while it drives.
+  bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 4.6, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 5.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
+    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 4.12, diveRun: 24,
+    hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -179,6 +190,7 @@ export const RULES = {
     // armour take less, so at equal money it wins at most half of its fights against any kind (its spec) and no longer beats Beetles 93-100 %.
     howitzer: { light: 0.5, medium: 1, heavy: 1.0, building: 1.5 },
     laser: { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
+    bomb: { light: 1, medium: 1, heavy: 1, building: 1.5 }, // the Condor's drone (#375); the HQ takes RULES.bomber.hqDamage instead
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },
@@ -249,12 +261,14 @@ export const RULES = {
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
     laser: 60000, // the Gecko (#349)
+    bomber: 200000, // the Condor (#375), one drone aboard; a new drone: bomber.droneCost
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 15, // live tanks plus queued units a side may have at most
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 5, heavy: 9, buggy: 3, mortar: 4, lynx: 5, artillery: 12, howitzer: 8, breaker: 13, airdefence: 9, dragonfly: 9, atgm: 5, // issue #297: 0.6 times the old times, whole seconds
     uav: 8, // the Kestrel (#263)
     laser: 3, // the Gecko (#349)
+    bomber: 8, // the Condor (#375)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   doorTime: 1, // seconds the garage door takes to open, and to close
@@ -264,6 +278,7 @@ export const RULES = {
     atgm: 50, // the Viper (#262)
     uav: 40, // the Kestrel (#263)
     laser: 50, // the Gecko (#349)
+    bomber: 40, // the Condor (#375); its drone sees nothing
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,

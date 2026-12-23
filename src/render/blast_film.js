@@ -22,7 +22,7 @@
 //   filmCell(film, age, out);               // which two pictures to mix at that age, and the part of the picture they cover
 
 export const FILMS = Object.freeze(['hq', 'fuel', 'cook', 'earth']); // the films a sheet can hold; a slot keeps its number here
-export const FILM_KIND = Object.freeze({ film: 0, wave: 1 });
+export const FILM_KIND = Object.freeze({ film: 0, wave: 1, flash: 2 }); // flash: a white glare turned to the camera (playFlash, #375)
 export const POOL_MAX = 96;
 
 /** Seconds of the simulation `film` lasts. */
@@ -58,7 +58,7 @@ function slot(pool, rank) {
   return i;
 }
 
-export const RANK = Object.freeze({ puff: 0, wave: 1, unit: 4, top: 9 }); // of a fire that goes on, of a ring of dust, of the least that is destroyed (below it: shells), of the HQ's; blast_sizes.js has the others
+export const RANK = Object.freeze({ puff: 0, wave: 1, unit: 4, top: 10 }); // of a fire that goes on, of a ring of dust, of the least that is destroyed (below it: shells), of the HQ's; blast_sizes.js has the others
 
 /**
  * An explosion at (x, z) on the ground at height `y`, `size` metres across a whole picture. `rate`: how fast the film runs (a big one slower: that is what makes
@@ -110,6 +110,9 @@ export function playBlast(pool, sheet, size, x, y, z, { scale = 1, part = -1, ra
   if (i >= 0 && size.wave) playWave(pool, x, y, z, size.wave * scale, WAVE_LIFE * size.fire, { alpha: 0.9, late });
   return i;
 }
+
+/** The white glare of a very big explosion (#375), `size` metres across, gone in `life` seconds: one flat picture, so no preset thins it or caps it as it does a soft disc. */
+export const playFlash = (pool, x, y, z, size, life, { alpha = 1 } = {}) => playFilm(pool, x, y, z, size, { life, alpha, over: true, kind: FILM_KIND.flash });
 
 /**
  * True when an explosion younger than `seconds` burns within `reach` metres of (x, z) that is as large as one of `fire` metres of fire, or larger: a shell that
@@ -163,10 +166,10 @@ export function filmsActive(pool, busy = false) {
 }
 export function clearFilms(pool) { pool.live.fill(0); pool.next = 0; }
 
-/** How much of picture `i` shows now, 0..1: a film comes in over `enter` seconds and fades over the last `fade` of its life, a wave thins as it runs out. */
+/** How much of picture `i` shows now, 0..1: a film comes in over `enter` seconds and fades over the last `fade` of its life, a wave and a flash thin as they run out. */
 export function filmAlpha(pool, i) {
   const left = Math.max(0, pool.life[i] - pool.age[i]);
-  if (pool.kind[i] === FILM_KIND.wave) return pool.alpha[i] * (left / pool.life[i]);
+  if (pool.kind[i] !== FILM_KIND.film) return pool.alpha[i] * (left / pool.life[i]);
   return pool.alpha[i] * (pool.fade[i] > 0 ? Math.min(1, left / pool.fade[i]) : 1) * (pool.enter[i] > 0 ? Math.min(1, pool.age[i] / pool.enter[i]) : 1);
 }
 
