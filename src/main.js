@@ -133,7 +133,7 @@ import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, makeGroundFarTexture, loadBlastFilm, makeBlastFilmTexture, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
-  formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP, PRESETS, zoomLimits,
+  formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP, PRESETS, zoomLimits, PIXEL_RATIO_START,
 } from './render/quality.js';
 import { pageQuality, storePreset, storeAutoTextures, AUTO_TEXTURES_KEY } from './render/preset_choice.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
@@ -321,7 +321,7 @@ async function main() {
   // With effects:on the MSAA of the effects target follows the ratio (effects.js resize), so the
   // controller skips a step that would only turn it on; with effects off the canvas MSAA is fixed.
   const resolution = createResolutionController({
-    devicePixelRatio: window.devicePixelRatio || 1, cap: PIXEL_RATIO_CAP[quality.resolution],
+    devicePixelRatio: window.devicePixelRatio || 1, cap: PIXEL_RATIO_CAP[quality.resolution], start: PIXEL_RATIO_START[preset.name],
     samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
     mayRaise: (ratio) => terrain.farSwitch.keepsAt(ratio / resolution.ratio), // never back to the slower ground by a raise alone (#213)
   });
@@ -329,6 +329,7 @@ async function main() {
     renderer: host?.renderer,
     sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, groundShadow: quality.groundShadow, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
+  stage.renderer.setPixelRatio(resolution.ratio); // where the preset starts (#444); the stage sized its shadow map by the cap
   // The compressed textures (#135) count only once this renderer took them: its own context has ASTC and a
   // test upload leaves no GL error. Otherwise (a context without the extension, a driver that refuses it,
   // out of memory) the JPG/PNG load now, before anything is made from the art, so the wear map, the ground,
