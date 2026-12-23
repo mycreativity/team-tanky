@@ -2,7 +2,7 @@
 """The images of the player journey (#267): assets/ui/journey/*.webp out of art/brand-v2/img and art/hub/img.
 
     python3 tools/images/journey_assets.py            all of them
-    python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, welded, stickers, camos, scenes
+    python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, welded, stickers, camos, scenes, road
 
 Sizes are what a screen shows at 3x. Nothing in art/ is written. Needs Pillow with webp and numpy.
 
@@ -219,7 +219,20 @@ def scenes():
         save(load(name).convert('RGB'), name, 72)
 
 
-SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portraits=portraits, stickers=stickers, camos=camos, scenes=scenes)
+def road():
+    """The rank road (#453): what it draws at 108 to 268 px wide, as files of its own, each loaded when its stop comes near. The units and the
+    Bison in every camo are the design's pictures (art/brand-v2/img/road); the rank figures to the waist, 324 wide."""
+    src = os.path.join(IMG, 'road')
+    os.makedirs(os.path.join(OUT, 'road'), exist_ok=True)
+    for f in sorted(os.listdir(src)):
+        im = Image.open(os.path.join(src, f))
+        save(fit(im, 440) if im.width > 440 and f.startswith('unit-') else im, 'road/' + f[:-5], 76)
+    for rank in RANKS:
+        im = figure(rank)
+        save(fit(im.crop((0, 0, im.width, round(im.width * 1.28))), 324), f'road/figure-{rank}', 76)
+
+
+SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portraits=portraits, stickers=stickers, camos=camos, scenes=scenes, road=road)
 for name in sys.argv[1:] or SETS:
     SETS[name]()
 total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
