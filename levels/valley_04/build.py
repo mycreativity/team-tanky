@@ -9,7 +9,7 @@ the crossings, the sheltered ground, the places for a Kestrel and a Viper, the l
 
     South, green     one strong point: in the west a spur of the valley's wall runs out into the field and breaks up into boulders, with a hollow
                      in its lee. The east is open grass with one clump of pines: nothing to hide behind, but a short, straight road to the ford;
-                     a low levee there keeps what stands far back from firing into the ford
+                     the river's own bank stands a little higher on either side of that road, and keeps what stands far back from firing into it
     North, desert    spread out, from place to place: a crescent dune in the west that vehicles can drive over, a rock by the river, and in the
                      east a ruined farm behind what is left of its earth wall. The west road runs under the dune's sand and comes out on its
                      other side, the east road goes the long way round the farm
@@ -110,8 +110,10 @@ SCREE_FANS = [(25.0, 139.5, 6.5), (38.5, 143.0, 5.0), (15.5, 146.0, 5.0), (30.5,
 CRAG_ROCK = 134  # of 255: the least rock in the spur, under grass and in the cracks (over 127 stops every unit)
 HOLLOW = [(19.0, 150.5, 2.0), (28.0, 151.5, 4.6), (38.0, 151.5, 6.0), (48.0, 152.5, 5.0)]  # its middle line with half its width
 HOLLOW_FLOOR, HOLLOW_BANK = 2.1, 0.22  # metres above the water level; metres its sides rise per metre
-LEVEE = [(143.0, 141.0, 0.0), (150.0, 138.0, 1.45), (158.0, 135.5, 1.55), (167.0, 132.5, 1.4), (176.0, 128.5, 0.95), (184.0, 124.0, 0.0)]  # the river's own bank in the east, as DUNE
-LEVEE_FACE = 0.16  # it takes the river out of sight for what stands far back in the open grass
+LEVEE = [(125.5, 140.0, 0.0), (128.5, 138.8, 0.6), (131.5, 137.9, 1.15), (134.5, 137.3, 1.1), (137.0, 137.8, 0.5), (139.0, 138.6, 0.0),  # the river's own bank on either
+         (142.5, 140.0, 0.0), (145.0, 138.5, 0.5), (148.0, 137.2, 1.05), (151.0, 136.2, 1.35), (154.0, 135.4, 1.15), (157.0, 134.6, 0.6), (160.0, 133.8, 0.0)]  # side of the east road, as DUNE
+LEVEE_FACE, LEVEE_ROUND = (0.2, 0.13), 2.5  # metres it falls per metre, to the river and to the field; how blunt its crest is. It takes the ford out of sight for what stands far back in
+# the open grass, and hides nobody. Its ends are long: a short one faces the south-west and gets no light. It stops at x 160: farther on it decided the fights at that ford
 SCREE = 2.2  # metres: how wide the strip of fallen stones lies at the spur's foot, on the hollow's side
 TRACKS = [  # where vehicles come in: from the cart track, and through the gap between the tip and the boulders
     [(50.0, 154.0), (42.0, 152.0), (32.0, 151.0)], [(58.5, 130.0), (54.5, 137.0), (53.5, 144.0), (49.0, 150.0)],
@@ -324,7 +326,8 @@ class World:
         dune = self.crest(DUNE, DUNE_FACE[1], DUNE_FACE[0], 0.4)
         self.dune = smoothstep(0.15, 0.9, dune)
         banks = np.max([self.crest(bank, FARM_BANK_FACE, FARM_BANK_FACE, 0.4) for bank in FARM_BANKS], axis=0)
-        levee = self.crest(LEVEE, LEVEE_FACE, LEVEE_FACE, 2.0)
+        levee = self.crest(LEVEE, *LEVEE_FACE, LEVEE_ROUND)
+        self.levee = smoothstep(0.25, 0.75, levee + 0.35 * self.noise("levee", 4.0, 3))  # where grass has taken it
         h = upper(h, level.height + np.maximum(np.maximum(dune, banks), levee), 0.5)
 
         tops, inside = (np.stack(a) for a in zip(*[self.block(*b) for b in SPUR]))
@@ -425,7 +428,10 @@ class World:
         street = smoothstep(5.2, 3.0, ways + 3.0 * n + 0.8 * rag) * smoothstep(20.0, 11.0, homes + 6.0 * n)
         self.swept = np.maximum(smoothstep(0.6, -0.4, yards + 0.6 * n + 1.3 * rag), 0.9 * smoothstep(1.0, 0.35, foot + 0.5 * n + 0.4 * rag))
         self.trod = np.max([street, smoothstep(2.6, 1.0, yards + 2.0 * n + 0.8 * rag), self.swept, 0.8 * self.tracks], axis=0) * smoothstep(0.0, 3.0, self.edge) * (1.0 - self.scree)
+        self.trod *= 1.0 - 0.9 * self.levee
 
+        self.level.paint_grid("grass", 0.9 * self.levee)
+        self.level.paint_grid("grass_dry", 0.55 * self.levee * smoothstep(-0.1, 0.2, self.noise("levee dry", 3.5, 2)))
         field = np.max([smoothstep(0.4, -0.3, self.to_rect(*f) + 0.4 * n) for f in FIELDS], axis=0)
         self.level.paint_grid("grass_dry", 2.5 * field)
         broken = self.scree * smoothstep(-0.25, 0.0, self.noise("scree", 2.4, 2))
