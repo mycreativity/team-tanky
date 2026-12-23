@@ -4,7 +4,7 @@
 // for the first time: buildings rise, the outline, every unit, a selection, a fight, wrecks, a drone, the end of an HQ.
 //
 //   node tools/first_times.mjs [--preset medium|low] [--slow 4] [--start] [--root <checkout>] [--out shots/first-times]
-//        [--webkit [--cold]]
+//        [--webkit [--cold] [--heavy]]
 //
 // --slow: the pages' processor that many times slower; --start: only the first seconds of the battle (20 s, not 2 min);
 // --root: play another checkout, for a before and after. It needs the test database of the README (or TEST_DATABASE_URL).
@@ -16,6 +16,9 @@
 // longest time it waited for the graphics process. --cold: shaders WebKit has never seen, as on a phone that sees them
 // for the first time; without it they may come from the store an earlier run filled. It is this laptop's processor and
 // Safari's version, not a phone's: compare two versions of the game with it. Its pictures hold the 3D view alone.
+// Per stage it prints the frames a second and how long the graphics process went on with each frame (#418).
+// --heavy: the battle at pixel ratio 5, every frame drawn, so that the chip is what holds the frames up, as on a phone.
+// Exit 1 when the graphics process then waits for the chip in some stage: see src/render/gpu_update.js.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,9 +33,10 @@ const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: opt } = parseArgs({ options: {
   preset: { type: 'string', default: 'medium' }, slow: { type: 'string', default: '1' }, start: { type: 'boolean', default: false },
   root: { type: 'string', default: HERE }, out: { type: 'string', default: path.join(HERE, 'shots/first-times') },
-  webkit: { type: 'boolean', default: false }, cold: { type: 'boolean', default: false },
+  webkit: { type: 'boolean', default: false }, cold: { type: 'boolean', default: false }, heavy: { type: 'boolean', default: false },
 } });
-const refused = opt.webkit ? webkitMissing() : opt.cold ? '--cold goes with --webkit: Chrome starts with an empty profile' : null;
+const refused = opt.webkit ? webkitMissing() : opt.cold ? '--cold goes with --webkit: Chrome starts with an empty profile'
+  : opt.heavy ? '--heavy goes with --webkit: Chrome does not wait for the chip' : null;
 if (refused) { console.log(refused); process.exit(2); } // before anything is made that would be left behind
 const root = path.resolve(opt.root), out = path.resolve(opt.out), slow = Number(opt.slow);
 const DB = process.env.TEST_DATABASE_URL || 'postgres://postgres:test@127.0.0.1:55433/tanky_test';
@@ -208,11 +212,14 @@ async function play([a, b], m, side) {
   await a.shot('end');
 }
 
+/** With --heavy, more than this many ms after each frame of a stage is waiting: 12 when it waited, under 1 since #418. */
+const WAITS = 3;
+
 /** One line per stage of a page's log, in the order they came; the first is the loading. */
 function stages(log) {
   const rows = [];
   let row = null;
-  const open = (name) => rows.push(row = { name, program: [], texture: [], buffer: [], frame: [], wait: [] });
+  const open = (name) => rows.push(row = { name, program: [], texture: [], buffer: [], frame: [], wait: [], busy: [] });
   open('behind the loading screen');
   for (const e of log) {
     if (e.what === 'mark') open(e.name === 'battle' ? 'the battle comes on screen' : e.name);
@@ -221,22 +228,28 @@ function stages(log) {
   return rows;
 }
 
-function print(rows) {
+const worst = (list) => list.reduce((n, e) => Math.max(n, e.ms), 0), mean = (list) => list.reduce((n, e) => n + e.ms, 0) / Math.max(1, list.length);
+
+function print(rows, webkit) {
   const mb = (list) => (list.reduce((n, e) => n + e.kb, 0) / 1024).toFixed(1);
-  console.log(`${'stage'.padEnd(38)}programs  textures MB  buffers MB  worst frame ms`);
-  for (const r of rows) console.log(`${r.name.slice(0, 37).padEnd(38)}${String(r.program.length).padStart(8)}${mb(r.texture).padStart(13)}${mb(r.buffer).padStart(12)}${Math.max(0, ...r.frame.map((e) => e.ms)).toFixed(1).padStart(16)}`);
+  console.log(`${'stage'.padEnd(38)}programs  textures MB  buffers MB  worst frame ms${webkit ? '  frames/s  graphics process ms, worst' : ''}`);
+  for (const r of rows) {
+    const rate = r.busy.length > 1 ? 1000 * (r.busy.length - 1) / (r.busy.at(-1).t - r.busy[0].t) : 0;
+    const after = webkit ? `${rate.toFixed(1).padStart(10)}${mean(r.busy).toFixed(2).padStart(14)}${worst(r.busy).toFixed(1).padStart(14)}` : '';
+    console.log(`${r.name.slice(0, 37).padEnd(38)}${String(r.program.length).padStart(8)}${mb(r.texture).padStart(13)}${mb(r.buffer).padStart(12)}${worst(r.frame).toFixed(1).padStart(16)}${after}`);
+  }
 }
 
-/** Where WebKit stands still: the most one frame (or one call between frames) waited for the graphics process. */
+/** Where WebKit stands still: the most one frame (or one call between frames) waited for the graphics process, with what that still had to do after the frame. */
 function printWait([loading, battle]) {
   const say = (row) => {
     const waits = new Map(); // by frame: several calls in one frame are one standstill
-    for (const w of row.wait) {
-      const frame = row.frame.find((f) => w.t >= f.t && w.t <= f.t + f.ms) ?? w, had = waits.get(frame) ?? { ms: 0, longest: w };
+    for (const w of [...row.wait, ...row.busy.filter((e) => e.ms >= 4).map((e) => ({ ...e, name: 'the work after the frame' }))]) {
+      const frame = row.frame.find((f) => w.t >= f.t && w.t <= f.t + f.ms + 1) ?? w, had = waits.get(frame) ?? { ms: 0, longest: w };
       waits.set(frame, { ms: had.ms + w.ms, longest: w.ms > had.longest.ms ? w : had.longest });
     }
-    const worst = [...waits.values()].sort((a, b) => b.ms - a.ms)[0];
-    return worst ? `${Math.round(worst.ms)} ms (${Math.round(worst.longest.ms)} of it in ${worst.longest.name})` : 'under 4 ms';
+    const most = [...waits.values()].sort((a, b) => b.ms - a.ms)[0];
+    return most ? `${Math.round(most.ms)} ms (${Math.round(most.longest.ms)} of it in ${most.longest.name})` : 'under 4 ms';
   };
   console.log(`longest wait for the graphics process as the battle came on screen: ${say(battle)}; behind the loading screen: ${say(loading)}`);
 }
@@ -276,15 +289,19 @@ try {
   await pages[0].shot('start');
   const side = battle.seats.find((s) => s.person.name === 'Marten').side;
   console.log(`page a plays side ${side}`); // the seat is drawn: compare pictures of runs with the same side
+  if (opt.heavy) await pages[0].ev(`(() => { const r = tanky.renderer, set = r.setPixelRatio.bind(r); r.setPixelRatio = () => set(5); // past what the game would choose
+    tanky.resolution.frame = () => null; tanky.frameCap.draw = () => true; r.setPixelRatio(); tanky.effects.resize(); tanky.render(); globalThis.__heavy = true; })()`);
   if (!opt.start) await play(pages, battle.lobby.match, side);
   const late = [];
   for (const p of pages) {
     const log = await p.ev('globalThis.__gpu');
     fs.writeFileSync(path.join(out, `${p.name}.json`), JSON.stringify(log));
     const rows = stages(log);
-    if (p.name === 'a') { print(rows); console.log(`preparing took ${Math.round(await p.ev('tanky.prewarm?.ms ?? 0'))} ms`); }
+    if (p.name === 'a') { print(rows, opt.webkit); console.log(`preparing took ${Math.round(await p.ev('tanky.prewarm?.ms ?? 0'))} ms`); }
     if (rows.length < 2) throw new Error(`${p.name}: the battle never came on screen`);
     if (p.name === 'a' && opt.webkit) printWait(rows);
+    const held = p.name === 'a' && opt.heavy ? rows.slice(1).filter((r) => r.busy.length >= 20 && mean(r.busy) > WAITS) : [];
+    if (held.length) { console.log(`FAIL: the graphics process waits for the chip in every frame (src/render/gpu_update.js): ${held.map((r) => `${r.name} ${mean(r.busy).toFixed(1)} ms`).join(', ')}`); code = 1; }
     for (const r of rows.slice(1)) for (const e of r.program) late.push(`${p.name}, ${r.name}: ${e.name} | ${e.by}`);
     if (p.errors.length) { console.log(`${p.name} errors:`, [...new Set(p.errors)].slice(0, 8)); code = 1; }
   }

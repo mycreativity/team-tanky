@@ -13,20 +13,36 @@ const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** The injected script, run in a page of stand-ins; what it did to them. */
 function inPage(options) {
   const told = [], sources = [];
+  const calls = [], gpu = { done: 0, error: 0, lost: false }; // what the graphics card was asked; how many frames the chip has finished
   class GL {
     createShader(type) { return { type }; }
     shaderSource(shader, code) { sources.push(code); }
+    drawElements() { calls.push('draw'); }
+    fenceSync() { calls.push('fence'); return { n: calls.filter((c) => c === 'fence').length }; }
+    getSyncParameter(fence) { return fence.n <= gpu.done ? 0x9119 : 0x9118; }
+    deleteSync() {}
+    flush() { calls.push('flush'); }
+    getError() { calls.push('error'); return gpu.error; }
+    isContextLost() { return gpu.lost; }
   }
+  class Canvas {
+    constructor(id) { this.id = id; }
+    addEventListener(type, f) { this[type] = f; }
+    getContext() { return this.gl ??= new GL(); }
+  }
+  const channel = { port1: {}, port2: { postMessage: () => {} } };
   const page = {
-    WebGL2RenderingContext: GL, performance, WeakMap, addEventListener: () => {}, console: { error: () => {} },
-    document: { addEventListener: () => {} }, MessageChannel: class { port1 = {}; port2 = { postMessage: () => {} }; },
+    WebGL2RenderingContext: GL, HTMLCanvasElement: Canvas, performance: { now: () => page.clock }, clock: 0, WeakMap, addEventListener: () => {}, console: { error: () => {} },
+    document: { addEventListener: () => {} }, MessageChannel: function () { return channel; },
     webkit: { messageHandlers: { error: { postMessage: (m) => told.push(m) } } },
   };
   page.window = page.globalThis = page;
   vm.runInNewContext(pageScript(options), page);
   const gl = new GL();
   for (const type of [0x8B31, 0x8B30]) gl.shaderSource(gl.createShader(type), 'void main() {}');
-  return { page, told, sources };
+  /** The next turn of the page's clock, `ms` later. */
+  const turn = (ms = 16) => { page.clock += ms; channel.port1.onmessage(); };
+  return { page, told, sources, calls, gpu, turn, Canvas };
 }
 
 test('the script for the page parses, takes over the frames and passes errors on', () => {
@@ -36,6 +52,44 @@ test('the script for the page parses, takes over the frames and passes errors on
   page.console.error('boom', 1);
   assert.deepEqual(told, ['boom 1']);
   assert.deepEqual(sources, ['void main() {}', 'void main() {}']); // warm: the game's shaders as they are
+});
+
+test('every frame of the battle goes to the chip at once, which is three frames behind at most', () => {
+  const { page, told, calls, gpu, turn, Canvas } = inPage();
+  const canvas = new Canvas('view'), gl = canvas.getContext('webgl2');
+  new Canvas('hangar').getContext('webgl2'); // another canvas is left alone
+  let drawn = 0;
+  const frame = () => { drawn++; gl.drawElements(); page.requestAnimationFrame(frame); };
+  page.requestAnimationFrame(frame);
+  turn();
+  assert.deepEqual(calls, ['draw', 'error', 'fence', 'flush']); // asked first: the fence would wait for the frame's work, unseen
+  for (let i = 0; i < 5; i++) turn();
+  assert.equal(drawn, 3); // the chip has finished none
+  gpu.done = 1;
+  for (let i = 0; i < 5; i++) turn();
+  assert.equal(drawn, 4);
+  gpu.done = 99;
+  turn();
+  assert.equal(drawn, 5);
+  turn(1);
+  assert.equal(drawn, 5); // 60 a second at most
+  page.__heavy = true;
+  turn(1);
+  assert.equal(drawn, 6);
+  assert.equal(page.__gpu.filter((e) => e.what === 'busy').length, 6); // for the table of first_times.mjs
+  assert.deepEqual(told, []);
+  gpu.error = 0x502;
+  turn();
+  assert.deepEqual(told, ['WebGL error 0x502']);
+  // a lost context takes its fences along: the page goes on
+  gpu.error = gpu.done = 0;
+  gpu.lost = true;
+  for (let i = 0; i < 5; i++) turn();
+  canvas.webglcontextlost();
+  gpu.lost = false;
+  drawn = 0;
+  for (let i = 0; i < 3; i++) turn();
+  assert.equal(drawn, 3);
 });
 
 test('cold puts the number of the run in every shader', () => {

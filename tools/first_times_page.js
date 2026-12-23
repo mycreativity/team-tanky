@@ -15,6 +15,8 @@
     .filter((s) => s && !/three|first_times/.test(s)).slice(0, 4).join(' < ');
   // webkit/page.js calls this for a call that held the page up
   globalThis.__wait = (name, t0, ms) => log.push({ t: +t0.toFixed(1), what: 'wait', name, ms, by: stack() });
+  // and this after every frame: how long the graphics process went on with it
+  globalThis.__busy = (t0, ms) => log.push({ t: +t0.toFixed(1), what: 'busy', ms: +ms.toFixed(2) });
   wrap('shaderSource', ([s, text]) => src.set(s, text));
   wrap('attachShader', ([p, s]) => { if (!parts.has(p)) parts.set(p, []); parts.get(p).push(s); });
   wrap('linkProgram', ([p]) => {
@@ -22,7 +24,7 @@
     const defines = [...new Set([...text.matchAll(/^\s*#define (\w+)/gm)].map((m) => m[1]).filter((d) => /^(USE_|DEPTH|FLIP|DOUBLE|SHADER_TYPE|NUM_CLIP)/.test(d)))];
     log.push({ t: now(), what: 'program', name: `${/#define SHADER_TYPE (\w+)/.exec(text)?.[1] ?? 'shader'} ${defines.join(' ')}`, by: stack() });
   });
-  wrap('bufferData', null, (a) => { const bytes = typeof a[1] === 'number' ? a[1] : a[1]?.byteLength ?? 0; if (bytes > 30000) log.push({ t: now(), what: 'buffer', kb: bytes / 1024, by: stack() }); });
+  wrap('bufferData', null, (a) => { const bytes = typeof a[1] === 'number' ? a[1] : a[4] ? a[4] * a[1].BYTES_PER_ELEMENT : a[1]?.byteLength ?? 0; if (bytes > 30000) log.push({ t: now(), what: 'buffer', kb: bytes / 1024, by: stack() }); });
   const texture = (kb) => (a) => { const k = kb(a); if (k > 60) log.push({ t: now(), what: 'texture', kb: k, by: stack() }); };
   wrap('texImage2D', null, texture((a) => (a.length >= 9 ? a[8]?.byteLength ?? a[3] * a[4] * 4 : (a[5]?.width ?? 0) * (a[5]?.height ?? 0) * 4) / 1024));
   wrap('texSubImage2D', null, texture((a) => (a.length >= 9 ? a[8]?.byteLength ?? a[4] * a[5] * 4 : (a[6]?.width ?? 0) * (a[6]?.height ?? 0) * 4) / 1024));
