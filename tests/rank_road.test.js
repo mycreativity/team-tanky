@@ -86,7 +86,7 @@ test('a win because the other one left: full from 1 000 damage or 3 minutes on, 
   assert.deepEqual([of(0, 5), of(999, 179)], [[10, 0, 0, 'left'], [10, 9, 33, 'left']]);
   assert.deepEqual([of(1000, 5), of(0, 180)], [[50, 10, 33, undefined], [50, 0, 0, undefined]]);
   assert.deepEqual([of(0, 5, 'buildings'), of(0, 5, 'time')], [[50, 0, 0, undefined], [50, 0, 0, undefined]]);
-  assert.deepEqual([of(300, 5, 'left', 'computer'), of(300, 5, 'left', 'stand-in')], [[0, 0, 10, undefined], [10, 3, 10, 'left']], 'the computer by choice gives no points at all');
+  assert.deepEqual([of(300, 5, 'left', 'computer'), of(300, 5, 'left', 'stand-in')], [[0, 0, 10, 'computer'], [10, 3, 10, 'left']], 'the computer by choice gives no points at all');
   assert.deepEqual(of(0, 5, 'left', 'person', { ...C.rewards, leftWin: 25, leftSeconds: 4 }), [50, 0, 0, undefined], 'the numbers of /admin');
   assert.ok(checkTuning({ rewards: { leftWin: 51 } }).problems.length);
 });

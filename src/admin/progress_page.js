@@ -8,6 +8,15 @@ import { button, card, chip, esc, face, icon, plural, unitPic, whole } from './k
 import { LOOP, REWARDS, SMALL, between, diffOf, flatTuning, isReal, limitsOf, nameOf, opensMoved, paceOf, pointsOf, rankAt, stopName } from './progress_values.js';
 import { askPublish, byShare, changeBar, dialog, redo, showHistory } from './publish_dialog.js';
 
+/** The values `keys` of two flat sets, for a list with from and to. */
+const listed = (keys, a, b) => keys.map((key) => {
+  const [group, k] = key.split('.'), stop = group === 'points' || group === 'parts', opens = group === 'opens', shown = opens ? stopName : whole;
+  return { pic: opens || group === 'prices' ? unitPic(k, 'm') : stop && rankAt(k) ? face(rankAt(k).portrait, 'm') : null, title: stop ? stopName(k) : group === 'rewards' ? 'A battle' : group === 'loop' ? 'After General' : unitName(k),
+    sub: { points: 'Points', parts: 'Parts', opens: 'Opens at', prices: 'Price in parts' }[group] ?? (REWARDS[k] ?? LOOP[k])[0], from: shown(a[key]), to: shown(b[key]), by: opens ? '' : byShare(a[key], b[key]) };
+});
+/** What differs between two published diffs (the change log). */
+export function progressChanges(was, to) { const a = flatTuning(was), b = flatTuning(to); return listed(Object.keys(b).filter((k) => a[k] !== b[k] && k in a), a, b); }
+
 export function progressPage(ctx) {
   const { wrap, draw } = ctx;
   let server = { online: false, enabled: false, current: null, history: [] }, live = flatTuning(), now = { ...live };
@@ -55,8 +64,10 @@ export function progressPage(ctx) {
     el.addEventListener('dragover', (e) => { const d = e.target.closest?.('.drop'); for (const x of el.querySelectorAll('.drop.over')) if (x !== d) x.classList.remove('over'); if (d) { e.preventDefault(); d.classList.add('over'); } });
     el.addEventListener('drop', (e) => { const d = e.target.closest?.('.drop'), k = e.dataTransfer.getData('text/plain'); if (!d || !kinds.includes(k)) return; e.preventDefault(); if (d.dataset.stop === undefined) { paint(); edit(k); } else { now[`opens.${k}`] = d.dataset.stop; paint(); } });
     $('bar').addEventListener('click', (e) => { const id = e.target.closest('button')?.id; if (id === 'undoall') { now = { ...live }; typed.clear(); paint(); } if (id === 'pub') review(); });
-    $('hist').onclick = () => showHistory(wrap, { history: server.history, current: server.current?.id, lines: (v) => { const all = flatTuning(v.diff), def = flatTuning(); return Object.keys(all).filter((k) => all[k] !== def[k]).map((k) => `${nameOf(k)}: ${def[k]} > ${all[k]}`); }, load: (v) => { now = flatTuning(v.diff); typed.clear(); paint(); ctx.toast(`${v.id ? `Version ${v.id} is` : 'The defaults are'} in the form`); } });
+    $('hist').onclick = () => showHistory(wrap, { history: server.history, current: server.current?.id, lines: (v) => { const all = flatTuning(v.diff), def = flatTuning(); return Object.keys(all).filter((k) => all[k] !== def[k]).map((k) => `${nameOf(k)}: ${def[k]} > ${all[k]}`); }, load });
   }
+  /** Puts version `v` in the form. */
+  function load(v) { now = flatTuning(v.diff); typed.clear(); paint(); ctx.toast(`${v.id ? `Version ${v.id} is` : 'The defaults are'} in the form`); }
   /** The stop and the price of one unit. */
   function edit(k) {
     const o = `opens.${k}`, p = `prices.${k}`, [min, max] = limitsOf(p);
@@ -87,7 +98,7 @@ export function progressPage(ctx) {
       if (r.ok) extra = given.map((m) => { const { n, exact } = between(m.to, m.from, now, r.data.ranks); return `<p>${n ? `${exact ? '' : 'At most '}${plural(n, 'player')} ${n === 1 ? 'is' : 'are'} far enough for it. They get the ${esc(unitName(m.kind))} at once.` : `Nobody is far enough for it now. Who gets there keeps the ${esc(unitName(m.kind))} for good.`}</p>`; }).join('');
     }
     askPublish(wrap, { title: `Publish ${plural(c.length, 'change')}`, sub: 'It counts from the next battle. Nobody loses what they have.', extra,
-      changes: c.map((key) => { const [group, k] = key.split('.'), stop = group === 'points' || group === 'parts'; return { pic: group === 'opens' || group === 'prices' ? unitPic(k, 'm') : stop && rankAt(k) ? face(rankAt(k).portrait, 'm') : null, title: stop ? stopName(k) : group === 'rewards' ? 'A battle' : group === 'loop' ? 'After General' : unitName(k), sub: { points: 'Points', parts: 'Parts', opens: 'Opens at', prices: 'Price in parts' }[group] ?? (REWARDS[k] ?? LOOP[k])[0], from: group === 'opens' ? stopName(live[key]) : whole(live[key]), to: group === 'opens' ? stopName(now[key]) : whole(now[key]), by: group === 'opens' ? '' : byShare(live[key], now[key]) }; }),
+      changes: listed(c, live, now),
       gift: given.length ? { title: 'This gives units away for good', text: 'A unit that a player has got can never be taken back.', word: unitName(given[0].kind).toUpperCase() } : null,
       publish: async (note) => {
         const r = await ctx.call('/admin/api/progress', { method: 'POST', body: JSON.stringify({ diff, note, base }) });
@@ -105,6 +116,6 @@ export function progressPage(ctx) {
     if (server.online) { const mine = changed().map((k) => [k, now[k]]); live = flatTuning(server.current?.diff ?? {}); now = { ...live, ...Object.fromEntries(mine) }; }
     show();
   }
-  refresh();
+  refresh().then(() => ctx.fromLog(() => server, load, review));
   return () => ctx.count('progress', 0);
 }

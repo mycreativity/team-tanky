@@ -1325,6 +1325,8 @@ async function main() {
     /** One frame while parked, under the journey's J07 (#279): the battle's view with its shadow maps, so that the first frame of the battle is not late. */
     warm() { unready ||= late; late = false; this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); },
     beside,
+    /** The battle as a crash report wants it (#464): asked only when something went wrong. */
+    look: () => (play ? { t: play.matchTime ?? 0, units: play.units?.length ?? 0 } : null),
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
       speed?.flush(); // #384: a battle that was left, or looked at after its end

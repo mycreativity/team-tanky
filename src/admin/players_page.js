@@ -4,7 +4,8 @@ import { RANKS, rankInfo } from '../journey/data/ranks.js';
 import { unitName } from '../ui/names.js';
 import { pager } from './battles_page.js';
 import { marksOf } from './overview_page.js';
-import { MIN_JUDGE, PERIOD, PHONE, bars, button, card, chip, clock, dayName, daysOf, enough, esc, face, hrefOf, icon, kpi, legend, lines, message, meters, nothing, pairs, pick, plural, share, some, table, tabs, unitPic, when, whole } from './kit.js';
+import { MIN_JUDGE, PERIOD, PHONE, bars, button, card, chip, clock, dayName, daysOf, enough, esc, face, hrefOf, icon, kpi, legend, lines, message, meters, nothing, pairs, pick, plural, share, some, table, tabs, unitPic, when, whole, csv, saveFile } from './kit.js';
+import { askWhy } from './publish_dialog.js';
 
 const PARTS = [['', 'Growth', 'Who comes, who stays and how far they get'], ['new', 'New players', 'Who is new, how they came in and what their first battle did'], ['leaving', 'Leaving', 'How many stop, when they stop and what happened before'], ['friends', 'Friends', 'Who invites and who has friends'], ['looks', 'Looks', 'Which camos and insignia players wear'], ['all', 'All players', '']];
 const fact = (value, title, sub, tone = '') => `<div class="fact"><b>${esc(value)}</b><span><strong>${esc(title)}</strong><span class="${tone}">${esc(sub)}</span></span></div>`;
@@ -127,15 +128,33 @@ async function everybody(ctx) {
   q.oninput = () => { clearTimeout(find); find = setTimeout(() => { if (q.isConnected) location.hash = set({ find: q.value.trim(), page: '' }); }, 300); };
   if (field) { q.value = typed; q.focus(); q.setSelectionRange(typing, typing); if (typed.trim() !== (query.get('find') ?? '')) q.oninput(); }
   wrap.querySelector('#csv').onclick = async (e) => { // the whole selection, page after page
-    const b = e.target.closest('button'), rows = [], cell = (v) => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replaceAll('"', '""')}"` : `"${t.replaceAll('"', '""')}"`; }; // a name that a spreadsheet would run as a formula stays text
+    const b = e.target.closest('button'), rows = [];
     b.disabled = true;
     const p = new URLSearchParams(params); p.set('size', 100);
     for (let i = 0; i * 100 < d.total; i++) { p.set('page', i); const r = await call(`/admin/api/players/all?${p}`); if (!ctx.alive()) return; if (!r.ok) { toast('The list could not be read'); b.disabled = false; return; } rows.push(...r.data.rows); }
-    const text = [['name', 'rank', 'points', 'last played', 'joined', 'battles', 'battles counted', 'won of those', 'usual length (s)', 'phone'], ...rows.map((r) => [r.name, rankInfo(r.rank).name, r.rp, r.last, r.joined, r.battles, r.kept, r.won, r.length === null ? '' : Math.round(r.length), r.phone])].map((r) => r.map(cell).join(',')).join('\n');
-    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-    a.href = url; a.download = 'players.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFile('players.csv', 'text/csv', csv([['name', 'rank', 'points', 'last played', 'joined', 'battles', 'battles counted', 'won of those', 'usual length (s)', 'phone'], ...rows.map((r) => [r.name, rankInfo(r.rank).name, r.rp, r.last, r.joined, r.battles, r.kept, r.won, r.length === null ? '' : Math.round(r.length), r.phone])]));
     b.disabled = false; toast(`${plural(rows.length, 'player')} in players.csv. It holds call signs: do not share it`);
   };
+}
+
+/** What the owner can do for one player: [id, icon, name, what it says under it]. */
+const DOES = [
+  ['points', 'progress', 'Correct rank points or parts', (p) => `Now ${whole(p.rp)} points and ${whole(p.parts ?? 0)} parts`],
+  ['name', 'person', 'Change the call sign', () => 'When a name is not acceptable'],
+  ['download', 'download', 'Download everything about this player', () => 'For a privacy request'],
+  ['pause', 'lock', (p) => (p.paused ? 'End the pause' : 'Pause this player'), (p) => (p.paused ? `Not in battles with people until ${when(p.paused, { time: true })}` : 'Not in battles with people until a date')],
+  ['delete', 'close', 'Delete this player', () => 'Cannot be undone'],
+];
+/** Asks why, with what the action needs, and does it. */
+function does({ wrap, act, again, go }, id, p, ranks) {
+  const ask = (o, args, then = again) => askWhy(wrap, { ...o, run: async (reason, form) => { let got = null; const wrong = await act({ do: `player.${id}`, reason, player: p.id, ...args(form) }, (d) => { got = d; }); if (!wrong) then(got); return wrong; } });
+  const number = (name, label, n, most = 1000000) => `<label>${label}<span>${whole(n)} now; it can only go up</span><input class="num" type="number" name="${name}" min="${n}" max="${most}" step="1" value="${n}" required></label>`;
+  if (id === 'points') ask({ title: 'Correct points or parts', text: `${p.name} keeps everything. The stops of the rank road up to the new points give their units, looks and parts at once, the parts on top of what you fill in. That cannot be taken back.`, body: number('rp', 'Rank points', p.rp, p.rp + ranks.at(-1)) + number('parts', 'Parts', p.parts ?? 0), go: 'Correct it' }, (f) => ({ rp: Number(f.elements.rp.value), parts: Number(f.elements.parts.value) }));
+  if (id === 'name') ask({ title: 'Change the call sign', text: `${p.name} sees the new name at once, and so does everybody else.`, body: '<label>New call sign<span>2 to 16 letters, digits or _</span><input name="name" maxlength="16" autocomplete="off" required></label>', go: 'Change it' }, (f) => ({ name: f.elements.name.value }));
+  if (id === 'download') ask({ title: 'Download everything', text: 'One file with all that is kept about this player, and nothing of others. It also has what you did for this player and the reasons you wrote: read it before you send it, and only to the player.', go: 'Download' }, () => ({}), (d) => saveFile(`player-${p.name}.json`, 'application/json', JSON.stringify(d.file, null, 2)));
+  if (id === 'pause' && p.paused) ask({ title: 'End the pause', text: `${p.name} meets people again from the next search.`, go: 'End it' }, () => ({ days: null }));
+  else if (id === 'pause') ask({ title: 'Pause this player', text: `${p.name} gets the computer as opponent, and no battles with friends. A battle that runs is played to its end. The player is not told.`, body: '<label>For how many days<span>1 to 365</span><input class="num" type="number" name="days" min="1" max="365" step="1" value="7" required></label>', go: 'Pause' }, (f) => ({ days: Number(f.elements.days.value) }));
+  if (id === 'delete') ask({ title: `Delete ${p.name}`, text: 'The rank, the units, the friends and the battles of this player are gone for good, and the name goes out of the change log. On the same phone the player begins again as a new one.', word: p.name, danger: true, go: 'Delete for good' }, () => ({}), () => go('#players/all'));
 }
 
 async function onePlayer(ctx) {
@@ -148,9 +167,11 @@ async function onePlayer(ctx) {
   const all = line.length ? daysOf(line[0].day, line.at(-1).day) : []; let rp = null;
   const at = new Map(line.map((l) => [l.day, l.rp])), values = all.map((x) => (rp = at.get(x) ?? rp));
   const outcome = { win: ['Won', 'good'], loss: ['Lost', 'bad'], draw: ['Draw', 'soft'] };
-  draw({ title: p.name, back, pic: portrait(p.rank, 'l'), sub: `${info.name}, ${plural(p.rp, 'point')}${next ? `, ${whole(next - p.rp)} to ${rankInfo(p.rank + 1).name}` : ''}. ${plural(p.parts ?? 0, 'part')}. Joined ${when(p.joined)}, played ${own.last ? when(own.last) : 'never'}. ${p.signed ? 'Signed in' : 'Not signed in'}, ${plural(p.friends, 'friend')}${p.inviter ? `, invited by ${p.inviter}` : ''}` },
+  if (!draw({ title: p.name, back, pic: portrait(p.rank, 'l'), sub: `${info.name}, ${plural(p.rp, 'point')}${next ? `, ${whole(next - p.rp)} to ${rankInfo(p.rank + 1).name}` : ''}. ${plural(p.parts ?? 0, 'part')}. Joined ${when(p.joined)}, played ${own.last ? when(own.last) : 'never'}. ${p.signed ? 'Signed in' : 'Not signed in'}, ${plural(p.friends, 'friend')}${p.inviter ? `, invited by ${p.inviter}` : ''}${p.paused ? `. Paused until ${when(p.paused, { time: true })}` : ''}` },
     `<div class="kpis five">${small('Battles', whole(p.battles), `${some(p.battles / Math.max(1, p.span))} a day`)}${small('Won', share(of(own, 'won')), `usual ${share(of(usual, 'won'))}`)}${small('Usual length', clock(own.length), `usual ${clock(usual.length)}`)}${small('Left early', share(of(own, 'walked')), `usual ${share(of(usual, 'walked'))}`)}${small('Speed', speed.n ? `${Math.round(speed.fps)} fps` : '-', speed.model ?? speed.phone ?? 'not measured')}</div>
     <div class="grid"><div class="s8">${card('Rank points', 'After the last battle of each day', values.length > 1 ? lines(all.map(dayName), [{ name: 'Points', tone: 'blue', values }], { area: true, h: 280, label: 'Rank points per day' }) : nothing('One day of battles is no line yet'))}</div>
     <div class="s4">${card('Takes into battle', units.length ? `Share of the last ${plural(units[0].of, 'battle')}` : '', units.length ? meters(units.slice(0, 6).map((u) => ({ pic: unitPic(u.id), label: unitName(u.id), n: u.n, of: u.of, value: share(u) }))) : nothing('Nothing yet'))}</div>
-    <div class="s12">${card('Last battles', '', last.length ? table([['Ended'], ['Result'], ['How'], ['Length', 'r'], ['Against'], ['Points', 'r']], last.map((b) => ({ href: hrefOf('battles/all', { battle: b.battle, vs: 'all', player: p.id, days: 365 }), cells: [esc(when(b.at)), `<b class="${outcome[b.outcome]?.[1] ?? ''}">${outcome[b.outcome]?.[0] ?? '-'}</b>`, REASON[b.reason] ?? '-', `<b>${clock(b.seconds)}</b>`, esc(b.foe ?? (b.vs === 'person' ? 'A player who is gone' : 'Computer')), b.points === null ? '-' : `<b>${signed(b.points)}</b>`] }))) : nothing('No battle yet'), { right: last.length ? `<a class="link" href="${esc(hrefOf('battles/all', { player: p.id, vs: 'all', days: 365 }))}">All battles</a>` : '' })}</div></div>`);
+    <div class="s8">${card('Last battles', '', last.length ? table([['Ended'], ['Result'], ['How'], ['Length', 'r'], ['Against'], ['Points', 'r']], last.map((b) => ({ href: hrefOf('battles/all', { battle: b.battle, vs: 'all', player: p.id, days: 365 }), cells: [esc(when(b.at)), `<b class="${outcome[b.outcome]?.[1] ?? ''}">${outcome[b.outcome]?.[0] ?? '-'}</b>`, REASON[b.reason] ?? '-', `<b>${clock(b.seconds)}</b>`, esc(b.foe ?? (b.vs === 'person' ? 'A player who is gone' : 'Computer')), b.points === null ? '-' : `<b>${signed(b.points)}</b>`] }))) : nothing('No battle yet'), { right: last.length ? `<a class="link" href="${esc(hrefOf('battles/all', { player: p.id, vs: 'all', days: 365 }))}">All battles</a>` : '' })}</div>
+    <div class="s4">${card('Actions', 'Every action asks for a reason and is kept', `<ul class="does">${DOES.map(([id, ic, name, sub]) => `<li><button type="button" data-does="${id}"${id === 'delete' ? ' class="last"' : ''}>${icon(ic, 22)}<span><b>${esc(typeof name === 'function' ? name(p) : name)}</b><small>${esc(sub(p))}</small></span>${icon('right', 18)}</button></li>`).join('')}</ul>`)}</div></div>`)) return;
+  for (const b of ctx.wrap.querySelectorAll('[data-does]')) b.onclick = () => does(ctx, b.dataset.does, p, ranks);
 }

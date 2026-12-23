@@ -68,6 +68,30 @@ test('three free names for a taken one, also for a name of 16 letters and when m
   for (let i = 0; i < 3000; i++) { const n = await callSign((x) => !seen.has(x)); assert.ok(checkName(n).name); seen.add(n); } // more than the 24 x 90 of profile.js
 });
 
+test('a call sign the game gives is never one it refuses (#482): every one there is, and those with more digits when they are taken', async () => {
+  const signs = 24, mid = (i, of) => (i + 0.5) / of, queue = (draws) => () => draws.shift() ?? Math.random(); // refused: on to the next draws
+  const ok = (name) => assert.equal(judge(name).name, name, `${name} is refused`);
+  const all = new Set();
+  for (let s = 0; s < signs; s++) for (let k = 0; k < 90; k++) {
+    const name = await callSign((n) => { ok(n); return true; }, queue([mid(s, signs), mid(k, 90), 0]));
+    ok(name);
+    if (/_\d\d$/.test(name)) all.add(name);
+  }
+  assert.equal(new Set([...all].map((n) => n.split('_')[0])).size, signs, 'every word of profile.js');
+  assert.equal(all.size, signs * 89, 'every number but 55');
+  // after 20 tries two digits more: every ending that is refused
+  let bad = 0;
+  for (let k = 0; k < 90; k++) for (let d = 0; d < 100; d++) {
+    if (!refused(`Kestrel_${10 + k}${d}`)) continue;
+    bad++;
+    let asked = 0;
+    const draws = [...Array.from({ length: 20 }, () => [0, 0, 0]).flat(), 0, mid(k, 90), 0, mid(d, 100)];
+    ok(await callSign((n) => { ok(n); return asked++ >= 20; }, queue(draws)));
+    assert.equal(draws.length, 0);
+  }
+  assert.ok(bad > 0, 'there are such endings');
+});
+
 // --- the welcome and making a player ---
 
 test('a hello makes no player; the first Start does, without or with a name', async (t) => {

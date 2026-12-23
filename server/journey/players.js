@@ -48,7 +48,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       sticker: r.sticker, camo: r.camo, stickerColour: r.sticker_colour, settings: r.settings,
       stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)),
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
-      lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account,
+      lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account, paused: r.paused_until?.getTime() ?? null, // #466; written by player_acts.js, never here
       stops: r.stops, loopAt: r.loop_at, road: r.road, early: r.early, roadNews: r.road_news,
       counts: { hqs: 0, wonWith: {}, ...r.counts },
       ...(ahead.length && { paidAhead: ahead }), // paid, and moved up behind the player since (/admin): the road page shows them as had
@@ -65,7 +65,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     const passed = right.stops.filter((s) => !p.stops.includes(s.id) && (!s.parts || s.points > p.road));
     p.stops.push(...passed.map((s) => s.id));
     p.loopAt = loop.loopAt;
-    p.road = p.rp;
+    p.road = Math.max(p.road, p.rp); // points go down only by hand in the database: then nothing is taken back, and nothing paid again
     const due = passed.reduce((n, s) => n + (s.parts ?? 0), 0) + loop.n * c.loop.parts, parts = Math.max(0, Math.min(due, MOST_PARTS - Math.max(p.parts, p.stats.parts)));
     p.parts += parts;
     p.stats.parts += parts;
@@ -119,10 +119,10 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
    * The one way to change a player. `fn(p)` gets the player as it is stored now and changes it in place (it may be async); when it returns
    * {error: ...} (or anything with `error`) nothing is written and that is the answer. Then the road and the deeds give what they open (settle) and
    * all of it is written at once. What was open to the player before `fn` already (the road came or changed since) is given first and told apart
-   * (roadNews), so it is never shown as the reward of a battle. Resolves {player, changed, was: the player just before `fn`, got: what the
+   * (roadNews), so it is never shown as the reward of a battle; with `news` what `fn` brought goes there too (it was no battle). Resolves {player, changed, was: the player just before `fn`, got: what the
    * road gave after it (settle)}, {error} or {error: 'no-player'}; rejects when the store fails, and then nothing has changed.
    */
-  const change = (id, fn = () => {}) => db.transaction(async () => {
+  const change = (id, fn = () => {}, { news = false } = {}) => db.transaction(async () => {
     const stored = await read(id);
     if (!stored) return { error: 'no-player' };
     const p = structuredClone(stored);
@@ -131,6 +131,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     const answer = await fn(p);
     if (answer?.error) return answer;
     const got = settle(p);
+    if (news) tell(p, was, got);
     p.lastParts = p.lastParts.slice(-LAST_PARTS);
     demand(p, was);
     const changed = JSON.stringify(p) !== JSON.stringify(stored);

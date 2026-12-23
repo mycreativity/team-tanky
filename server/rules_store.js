@@ -2,7 +2,7 @@
 // every publish is a version {id, time, note, diff} in the table `published` (server/db.js, #333), an append-only list;
 // a revert is a new version holding an old diff. The lobby applies the latest to every NEW match.
 // The versions are kept in memory too, so the game never waits for the database: load() reads them, and is tried again until it worked.
-// The oldest versions beyond MAX_VERSIONS are dropped so GET /admin/api/rules stays small.
+// Only the newest MAX_VERSIONS are in memory, so GET /admin/api/rules stays small; the table keeps all of them: it is the change log (#465).
 // On load, paths a stored version no longer allows are stripped (logged), not the version.
 // Money scale (issue #32): every version is stored with `moneyScale` (RULES' MONEY_SCALE). A version without it was published before the
 // money went x1000: on load its money amounts are multiplied by 1000 (rules_diff.js migrateDiff, logged) and it gets the marker, so an
@@ -41,12 +41,12 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
 
   /** A stored row as a version, or null. */
   function toVersion(row) {
-    if (!isObj(row.diff)) { log(`${kind} history: version ${row.id} dropped (its diff is not an object)`); return null; }
+    if (!isObj(row.diff)) { log(`${kind} history: version ${row.id} dropped (its diff is not an object)`, 'published.changed', { kind, version: row.id }); return null; }
     const scale = row.money_scale;
     const raw = migrate ? migrateDiff(row.diff, scale) : row.diff; // also renames old leaves (rules_diff.js)
     if (migrate && scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(row.diff)) log(`${kind} history: version ${row.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in row.diff ? ' (its income override dropped: the default applies)' : ''}`);
     const { diff, problems } = check(raw, defaults);
-    if (problems.length) log(`${kind} history: version ${row.id}: stripped ${problems.join('; ')}`);
+    if (problems.length) log(`${kind} history: version ${row.id}: stripped ${problems.join('; ')}`, 'published.changed', { kind, version: row.id });
     return { id: row.id, time: row.at.toISOString(), note: row.note, diff, moneyScale: MONEY_SCALE };
   }
 
@@ -54,13 +54,13 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
   async function load() {
     if (loaded) return true;
     try {
-      const rows = await db.query('SELECT id, at, note, money_scale, diff FROM published WHERE kind = $1 ORDER BY id', [kind]);
+      const rows = (await db.query('SELECT id, at, note, money_scale, diff FROM published WHERE kind = $1 ORDER BY id DESC LIMIT $2', [kind, MAX_VERSIONS])).reverse();
       versions = rows.map(toVersion).filter(Boolean);
       loaded = true;
       return true;
     } catch (err) {
       if (closed) return false;
-      log(`${kind} history not loaded: ${err.message}`);
+      log(`${kind} history not loaded: ${err.message}`, 'published.unread', { err, kind });
       timer = setTimeout(async () => { if (await load()) onLoad(); }, RETRY_MS);
       timer.unref();
       return false;
@@ -78,11 +78,10 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
         v.id = await db.transaction(async () => {
           const [{ id }] = await db.query('SELECT coalesce(max(id), 0) + 1 AS id FROM published WHERE kind = $1', [kind]);
           await db.query('INSERT INTO published (kind, id, at, note, money_scale, diff) VALUES ($1, $2, $3, $4, $5, $6)', [kind, id, v.time, v.note, MONEY_SCALE, JSON.stringify(v.diff)]);
-          await db.query('DELETE FROM published WHERE kind = $1 AND id <= $2', [kind, id - MAX_VERSIONS]);
           return id;
         });
       } catch (err) {
-        log(`${kind} history not saved: ${err.message}`);
+        log(`${kind} history not saved: ${err.message}`, 'published.failed', { err, kind });
         return { error: 'the server could not save the version' };
       }
     }

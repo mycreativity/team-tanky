@@ -13,6 +13,7 @@ import { TUNING, catalogOf, checkTuning, progressOf, rankOf, tuningOf, unitFrom 
 import { RANKS } from '../src/journey/data/ranks.js';
 import { testSchema } from './helpers/db.js';
 
+const NINE = MIGRATIONS.indexOf(ranks15); // the schemas before it, with the control room of #464 to #466
 const TEN = ['Rookie', 'Corporal', 'Sergeant', 'Marine', 'Commander', 'Lieutenant', 'Captain', 'Spy', 'Colonel', 'General'];
 const OLD_POINTS = [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000];
 const START = ['buggy', 'mortar', 'lynx', 'light', 'laser'], SOLD = ['heavy', 'howitzer', 'airdefence', 'atgm', 'uav', 'bomber', 'radar'];
@@ -20,9 +21,9 @@ const SIX = ['anchor', 'mountain', 'bolt', 'star', 'crosshair', 'shield'];
 const RANK_LOOKS = { 2: ['chevrons', 'desert'], 3: ['binoculars', 'snow'], 4: ['wolf', 'swamp'], 5: ['scorpion'], 6: ['fist'], 7: ['medal', 'shadow'], 8: ['eagle'], 9: ['lion'], 10: ['crown'] };
 const isCamo = (id) => ['desert', 'snow', 'swamp', 'shadow', 'woodland'].includes(id);
 
-/** A database of schema 6 with `rows` [{rp, battles, won, destroyed, parts, units (besides what the rank gives), looks, unsettled}], one player each: p0, p1, ... */
+/** A database of schema 9 with `rows` [{rp, battles, won, destroyed, parts, units (besides what the rank gives), looks, unsettled}], one player each: p0, p1, ... */
 async function before(place, rows, points = OLD_POINTS) {
-  const db = place.open({ migrations: MIGRATIONS.slice(0, 6) });
+  const db = place.open({ migrations: MIGRATIONS.slice(0, NINE) });
   for (const [i, r] of rows.entries()) {
     const rank = points.findLastIndex((p) => p <= r.rp) + 1;
     const units = [...START, ...(rank >= 5 ? ['artillery', 'breaker'] : []), ...r.units ?? []];
@@ -142,19 +143,40 @@ test('every stored rank gets its new number, what was published is translated, a
   await db.transaction(async () => { await ranks15({ query: async (sql, values) => ({ rows: await db.query(sql, values) }) }); });
   assert.equal(await all(db), once, 'again: nothing');
 
-  // and back to schema 6
+  // and back to schema 9
   const sql = fs.readFileSync(new URL('../tools/db/undo_ranks_15.sql', import.meta.url), 'utf8');
   await db.query("INSERT INTO published VALUES ('progress', 3, now(), 'on the road', 1000, '{}')");
   await db.transaction(() => db.query(sql));
   const strip = (s) => JSON.parse(s).slice(0, 3);
-  const six = place.open({ migrations: MIGRATIONS.slice(0, 6) });
-  assert.deepEqual(strip(await all(six)), strip(then));
-  const parts = (await six.query("SELECT parts FROM players WHERE id = 'p0'"))[0].parts;
+  const nine = place.open({ migrations: MIGRATIONS.slice(0, NINE) });
+  assert.deepEqual(strip(await all(nine)), strip(then));
+  const parts = (await nine.query("SELECT parts FROM players WHERE id = 'p0'"))[0].parts;
   assert.equal(parts, p.parts, 'what was paid stays');
-  await six.query("UPDATE players SET parts = 1 WHERE id = 'p1'");
+  await nine.query("UPDATE players SET parts = 1 WHERE id = 'p1'");
   const again = place.open();
   await createPlayers(again, { catalog: progress.catalog }).change('p0');
   assert.equal((await again.query("SELECT parts FROM players WHERE id = 'p0'"))[0].parts, parts, 'forward again: nobody is paid twice');
+});
+
+test('the tables of the control room stay as they are, there and back; the numbers of the schemas', async (t) => {
+  assert.deepEqual([NINE, MIGRATIONS.length], [9, 10], 'a schema that came in between: the numbers in tools/db/undo_ranks_15.sql too');
+  const place = await testSchema(t), db = await before(place, [{ rp: 500 }]);
+  await db.query("UPDATE players SET paused_until = '2030-01-01'");
+  await db.query("INSERT INTO logs (at, level, part, what, release, data) VALUES (now(), 'info', 'player', 'player.rank', 'abc', '{\"rank\": 4}')");
+  await db.query("INSERT INTO crashes (at, cause, record) VALUES (now(), 'gpu', '{\"n\": 1}')");
+  await db.query("INSERT INTO marks VALUES ('crash:gpu', 'solved', now(), null)");
+  await db.query("INSERT INTO actions (at, what, subject, player, reason, data) VALUES (now(), 'player.points', 'player', 'p0', 'why', '{\"rp\": {\"from\": 4, \"to\": 500}}')");
+  await db.query("INSERT INTO alerts (subject, rule, opened, seen, data) VALUES ('alert:x', 'x', now(), now(), '{}')");
+  await db.query("INSERT INTO settings VALUES ('controls', now(), '{\"rank\": 4}')");
+  await db.query("INSERT INTO releases VALUES ('abc', now(), '1.0')");
+  const room = async (x) => JSON.stringify([await x.query('SELECT paused_until FROM players'), ...await Promise.all(['logs', 'crashes', 'marks', 'actions', 'alerts', 'settings', 'releases'].map((n) => x.query(`SELECT * FROM ${n}`)))]);
+  const had = await room(db), now = place.open();
+  assert.equal(await room(now), had);
+  assert.equal((await now.query('SELECT version FROM schema_version'))[0].version, 10);
+  await now.transaction(() => now.query(fs.readFileSync(new URL('../tools/db/undo_ranks_15.sql', import.meta.url), 'utf8')));
+  const back = place.open({ migrations: MIGRATIONS.slice(0, NINE) });
+  assert.equal(await room(back), had);
+  assert.equal((await back.query('SELECT version FROM schema_version'))[0].version, 9);
 });
 
 test('what the deeds to come count is filled for the past: fallen HQs from the battles, units from the logs that name their battle', async (t) => {
@@ -174,13 +196,13 @@ test('what the deeds to come count is filled for the past: fallen HQs from the b
   assert.deepEqual((await players.read('p1')).counts, { hqs: 0, wonWith: {} });
 });
 
-test('a change that fails half way leaves schema 6 as it was', async (t) => {
+test('a change that fails half way leaves schema 9 as it was', async (t) => {
   const place = await testSchema(t), old = await before(place, [{ rp: 500 }]);
   await old.query("INSERT INTO computers VALUES ('c', 'c', 4, 'anchor', 'woodland')");
-  const broken = place.open({ migrations: [...MIGRATIONS.slice(0, 6), async (client) => { await ranks15(client); throw new Error('cut'); }] });
+  const broken = place.open({ migrations: [...MIGRATIONS.slice(0, NINE), async (client) => { await ranks15(client); throw new Error('cut'); }] });
   await assert.rejects(broken.ready(), /cut/);
   assert.equal((await old.query('SELECT rank FROM computers'))[0].rank, 4);
-  assert.equal((await old.query('SELECT version FROM schema_version'))[0].version, 6);
+  assert.equal((await old.query('SELECT version FROM schema_version'))[0].version, NINE);
 });
 
 test('published numbers in the words of the road: nothing published is nothing, odd ones do no harm, and the result is one /admin takes', () => {
