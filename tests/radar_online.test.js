@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
+import { seesTank } from '../src/sim/vision.js';
 import { UNITS, matchModelNames } from '../src/render/model_files.js';
 import { createKnown, encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -186,4 +187,24 @@ test('a Viper\'s page is told that its launcher is busy, once when it fires and 
   assert.equal(told.filter((v, i) => i && v !== told[i - 1]).length + (told[0] ? 1 : 0), 2, 'busy, then loaded');
   assert.ok(sent.filter(Boolean).length <= 2, `its route went out ${sent.filter(Boolean).length} times: not with every message`);
   for (const p of pages) assert.doesNotMatch(JSON.stringify(encodeFull(m, p.seat).tanks), /busy/);
+});
+
+test('a Viper after a target that left the sight of its side: its route tells only that the launcher is busy, and the page says so too (#402)', () => {
+  const m = field(0, 0), viper = Object.assign(createTank({ id: 520, side: 0, kind: 'atgm', x: 90, z: 90, heading: 0 }), { deploy: 2, unfold: 1, reload: 5 });
+  const foe = createTank({ id: 521, side: 1, kind: 'light', x: 235, z: 185, heading: 0 });
+  m.tanks.push(viper, foe);
+  stepMatch(m); drainEvents(m);
+  assert.ok(!seesTank(m, 0, foe), 'in the fog');
+  const nothing = { dest: null, path: null, target: null, sight: null };
+  const chases = { 'it lives in the fog': () => { viper.target = 521; }, 'pinned: it may be dead': () => { foe.hp = 0; viper.target = 521; viper.lost = { id: 521, x: 200, z: 150 }; } };
+  for (const [name, chase] of Object.entries(chases)) {
+    chase();
+    for (const [reload, extra] of [[5, { busy: 1 }], [0, {}]]) {
+      viper.reload = reload;
+      const full = wire(encodeFull(m, 0)), view = createOnlineView();
+      assert.deepEqual(full.routes[520], { ...nothing, ...extra }, `${name}, ${reload} s to load`);
+      view.applyFull(full, 0);
+      assert.equal(view.frame(0.2).units.find((u) => u.id === 520).busy, reload > 0 || undefined, name);
+    }
+  }
 });
