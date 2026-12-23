@@ -370,9 +370,10 @@ test('the server refused for money the page still thought it had: the reason sta
 });
 
 /** What the page is told, as ui/build_mode.js would show it. */
-function fakeMode(size = { w: 120, h: 26 }) {
+/** The page's part of placing (ui/build_mode.js); `safe`: the phone's edges [right, bottom] that the bar's own edge takes in. */
+function fakeMode(size = { w: 120, h: 26 }, safe = [0, 0]) {
   const seen = { kind: null, ok: null, reason: null, at: null, tone: null, order: [] };
-  return { seen, setPlacement(kind, ok) { seen.kind = kind; seen.ok = kind ? ok : null; seen.order.push('bar'); }, reasonSize: () => size, setReason(p, text, tone) { seen.at = p && { ...p }; seen.reason = p ? text : null; seen.tone = p ? tone : null; } };
+  return { seen, barSize: () => ({ w: barWidth(seen.kind) + safe[0], h: BAR.h + safe[1] }), setPlacement(kind, ok) { seen.kind = kind; seen.ok = kind ? ok : null; seen.order.push('bar'); }, reasonSize: () => size, setReason(p, text, tone) { seen.at = p && { ...p }; seen.reason = p ? text : null; seen.tone = p ? tone : null; } };
 }
 
 test('the page while placing: the kind and whether it fits go to the bar, the reason beside the outline; all of it goes with the placing', () => {
@@ -419,6 +420,13 @@ test('after [Build] or [Cancel] a tap where the bar stood is swallowed for 400 m
     assert.equal(s2.swallows(W - w - 30, H - 37, 5100), false, 'beside the bar it is a tap');
     assert.equal(s2.swallows(W - 50, H - 100, 5100), false, 'above it too');
   }
+  // a phone with a camera island and a home line: the bar keeps clear of them, so it reaches further into the screen
+  const { placing, base } = setup(), screen = createPlaceScreen(placing, null);
+  placing.start('gunTurret', base.x + 20, base.z, 0, 0);
+  screen.frame(0, envAt(base.x + 20, base.z), fakeMode(undefined, [59, 21]));
+  screen.ended(5000);
+  assert.equal(screen.swallows(W - 59 - 174 + 10, H - 21 - 74 + 10, 5100), true, 'on the top left of [Cancel]');
+  assert.equal(screen.swallows(W - 59 - 174 - 30, H - 50, 5100), false, 'beside it');
 });
 
 test('what a place says: nothing when it fits, a refusal of the power calmly (#294), any other in rust', () => {

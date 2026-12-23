@@ -17,11 +17,15 @@ const NO_RECTS = Object.freeze([]);
  */
 export function createPlaceScreen(placing, structView) {
   const chip = { x: 0, y: 0, side: -1 }, view = { x0: EDGE, y0: EDGE, x1: 0, y1: 0 };
-  let shown = null, screen = null; // the kind whose bar is on the screen, and that screen
+  let shown = null, screen = null, dom = null; // the kind whose bar is on the screen, that screen, and the DOM part that shows it
   let endedAt = -Infinity, goneX = 0, goneY = 0; // when placing ended, and the top left of the bar that went
   return {
-    /** Placing ended (confirmed, cancelled, left) at clock `now` ms (performance.now): remember where the bar stood. */
-    ended(now) { if (shown && screen) { endedAt = now; goneX = screen.width - barWidth(shown) - THUMB; goneY = screen.height - BAR.h - THUMB; } },
+    /** Placing ended (confirmed, cancelled, left) at clock `now` ms (performance.now): remember where the bar stood, with the phone's safe edges that it keeps clear of (barSize). Before placing.stop(). */
+    ended(now) {
+      if (!shown || !screen) return;
+      const { w, h } = dom?.barSize() ?? { w: barWidth(shown), h: BAR.h };
+      endedAt = now; goneX = screen.width - w - THUMB; goneY = screen.height - h - THUMB;
+    },
     /** Whether a tap at (x, y) at `now` ms falls on the place of the bar that has just gone, in the bottom right corner (then the page ignores it). */
     swallows: (x, y, now) => now - endedAt < SWALLOW_MS && x >= goneX && y >= goneY,
     /** One frame at clock `t` seconds; `env` the screen (null without one: no squares' lines, no reason); `buildMode` the DOM (or null). */
@@ -32,6 +36,7 @@ export function createPlaceScreen(placing, structView) {
       }
       placing.tick(t);
       if (placing.kind !== shown) { shown = placing.kind; chip.side = -1; }
+      dom = buildMode;
       buildMode?.setPlacement(shown, placing.result.ok); // first: the outline is kept clear of the bar where it stands (env.avoid measures it)
       let squarePx = 99, said = false;
       if (env) {

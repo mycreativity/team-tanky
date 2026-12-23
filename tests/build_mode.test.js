@@ -51,6 +51,8 @@ test('a turret has no Turn; the sizes of the bar are the ones the page reckons w
   p.mode.setPlacement('extTracked', true);
   assert.equal(p.get('build-turn').hidden, false);
   assert.deepEqual([p.get('build-bar').style['--place-side'], p.get('build-bar').style['--place-build']], [`${BAR.side}px`, `${BAR.build}px`]);
+  Object.assign(p.get('build-bar'), { offsetWidth: 299, offsetHeight: 95 });
+  assert.deepEqual(p.mode.barSize(), { w: 299, h: 95 }, 'as it lies on the screen, with the phone\'s safe edges in it');
 });
 
 test('where it does not fit Build is grey, and a tap on it still answers (the refused cue)', () => {

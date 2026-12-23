@@ -152,6 +152,8 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
       }
       if (kind && ok !== shown.ok) { shown.ok = ok; okBtn.setAttribute('aria-disabled', String(!ok)); okBtn.dataset.state = ok ? 'ready' : 'refused'; }
     },
+    /** How much {w, h} (CSS px) of the bottom right corner the bar covers now: on a phone with a camera island or a home line its own edge is wider there (style.css). */
+    barSize: () => ({ w: bar.offsetWidth, h: bar.offsetHeight }),
     /** The size {w, h} (CSS px) of the chip with `text` in it: read from the page the first time a reason is said, so that its place can be chosen before it shows. */
     reasonSize(text) {
       let size = sizes.get(text);

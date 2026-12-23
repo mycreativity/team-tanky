@@ -41,7 +41,7 @@ function setup(remembered = null, side = 0) {
 const screenOver = (cx, cz) => ({ width: 852, height: 393, safe: { x0: 24, y0: 24, x1: 828, y1: 369 }, project(x, y, z, out) { out.x = (x - cx) * 8 + 426; out.y = (z - cz) * 8 + 196; return true; }, ground: (x, y) => ({ x: (x - 426) / 8 + cx, z: (y - 196) / 8 + cz }) });
 function fakeMode() {
   const seen = { kind: null, ok: null, reason: null };
-  return { seen, update() {}, setPlacement(kind, ok) { seen.kind = kind; seen.ok = kind ? ok : null; }, reasonSize: () => ({ w: 120, h: 26 }), setReason(p, text) { seen.reason = p ? text : null; } };
+  return { seen, update() {}, barSize: () => ({ w: 240, h: 74 }), setPlacement(kind, ok) { seen.kind = kind; seen.ok = kind ? ok : null; }, reasonSize: () => ({ w: 120, h: 26 }), setReason(p, text) { seen.reason = p ? text : null; } };
 }
 const hallOf = (match, kind) => match.structures.find((k) => k.kind === kind);
 
