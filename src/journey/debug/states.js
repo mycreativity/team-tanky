@@ -5,6 +5,7 @@
 
 import { isKind } from '../../sim/kinds.js';
 import { STICKERS, CAMOS, looksAtRank } from '../data/looks.js';
+import { PROGRESS, firstLoadout, progressOf, tuningOf } from '../data/progress.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
@@ -99,6 +100,7 @@ const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
 const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
 // the unit page walks every kind that is for sale: the Viper, the Kestrel and the Condor (#262, #263, #375) too, so journey_check measures their pages
 const UNIT_CATALOG = freeze({ ...LOADOUT_CATALOG, prices: { ...LOADOUT_CATALOG.prices, atgm: 1000, uav: 1000, bomber: 600, laser: 600, raider: 600 } }); // the Gecko and the Fox (#429) are free in the game; a price here only puts them on the page, so journey_check.mjs measures their words
+const gameState = (over = {}, progress = PROGRESS) => online(player({ units: PROGRESS.ranks[0].units, loadout: firstLoadout(PROGRESS.ranks[0].units), ...over }), { catalog: freeze({ ...CATALOG, ...progress, ranks: progress.ranks.map((r) => ({ ...r, stickers: [], camos: [] })) }) });
 const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: UNIT_CATALOG, conn });
 const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
 const buys = (state) => {
@@ -216,6 +218,10 @@ export const STATES = {
   J04d: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(FULL_ROW) }),
   J04m: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'mortar' }, state: atRank5(FULL_ROW) }),
   J04n: withSaves({ route: 'loadout', params: { units: CROWD.units }, state: CROWD.state }),
+  // The loadout with the game's own ranks and prices and a new player of it (#429): the Fox is theirs from the start, but not in the first loadout; in it; and as it would be for sale (a price set in /admin).
+  'J04a-game': withSaves({ route: 'loadout', params: { units: [] }, state: gameState() }),
+  'J04a-game-in': withSaves({ route: 'loadout', params: { units: [] }, state: gameState({ loadout: [...firstLoadout(PROGRESS.ranks[0].units).slice(0, 5), 'raider'] }) }),
+  'J04a-game-price': withSaves({ route: 'loadout', params: { units: [] }, state: gameState({ parts: 640, units: PROGRESS.ranks[0].units.filter((k) => k !== 'raider') }, progressOf(tuningOf({ prices: { raider: 600 } }))) }),
   S2: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }), // with &insets=0,59,21,59
 
   // The profile (#278). J05d: Commander, 2 215 points; the others are the edges of the bar.
