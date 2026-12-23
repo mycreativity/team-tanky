@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# The Vulture, a bomber on request (#437): J08ad to J08ag.
+# The Vulture, a bomber on request (#437): J08ad to J08ag. And every strike button 48 x 48 in place of 64 x 64, on the Condor's and the Owl's screens too.
+# After condor_375.py or owl_390.py, run this one again: they make the buttons at the old size.
 #
 #   python3 art/brand-v2/airstrike_437.py
 #
@@ -100,8 +101,9 @@ for name in OWN.values():                      # what an earlier run made goes f
     drop(*[k['id'] for k in kids(page) if k['name'] == name])
 
 DARK, PALE, GREY, YELLOW, RED = '#1C1F22', '#F1ECE2', '#8A857C', '#F5C400', '#F05A44'
-BW, GAP, TOP, EDGE = 64, 12, 92, 12            # the strike column (condor_375.py)
-LOW = TOP + BW + GAP                           # its lower place
+BW, GAP, TOP, EDGE = 48, 8, 92, 12             # the strike column: three places, the last ends at 252 px
+LOW, LAST = TOP + BW + GAP, TOP + 2 * (BW + GAP)
+WAS, WAS_LOW = 64, 168                         # condor_375.py's size and its lower place
 PXM, KY = 844 / 200, 0.766                     # the picture is 200 m wide, ground circles squashed (condor_375.py)
 LONG, WIDE, BOMBS, STEP = 72, 16, 8, 8         # metres: the strip with its blasts; its bombs
 
@@ -147,12 +149,12 @@ def button(parent, x, y, state='ready', far=0.5):
     grey, armed = state in ('short', 'loading'), state == 'armed'
     f = new('frame', parent, f'Strike · Vulture · {state}', x, y, BW, BW, fill='#1C1F22E6', clip=True, cornerRadius=6, cornerStyle='chamfer',
             stroke=YELLOW if armed else '#50575E', strokeWeight=3 if armed else 1, strokeAlign='inside')
-    vulture(f, BW / 2, 24, 38 / 44, GREY if grey else PALE)
+    vulture(f, BW / 2, 17, 28 / 44, GREY if grey else PALE)
     if state == 'loading':
-        new('rectangle', f, 'Bar track', 9, 48, 46, 6, fill='#4A4F54')
-        new('rectangle', f, 'Bar', 9, 48, 46 * far, 6, fill=YELLOW)
+        new('rectangle', f, 'Bar track', 7, 36, 34, 5, fill='#4A4F54')
+        new('rectangle', f, 'Bar', 7, 36, 34 * far, 5, fill=YELLOW)
     else:
-        new('text', f, 'Price', 0, 42, BW, text='250K', fontFamily='Chivo', fontWeight=700, fontSize=14, fill=RED if state == 'short' else YELLOW, textAlign='center', textAutoResize='height')
+        new('text', f, 'Price', 0, 30, BW, text='250K', fontFamily='Chivo', fontWeight=700, fontSize=12, fill=RED if state == 'short' else YELLOW, textAlign='center', textAutoResize='height')
     return f
 
 def strip(parent, start, deg, metres=LONG, col=YELLOW):
@@ -176,6 +178,25 @@ def deep(i, said):
     if n.get('characters', n.get('text')) == said or (n.get('type') == 'text' and n.get('name') == said): return i
     return next((d for d in (deep(k['id'], said) for k in n.get('children', [])) if d), None)
 
+def smaller(parent):
+    """Every strike button of condor_375.py right below `parent` at the new size and place, and the line beside it. True when one changed; one that is small already stays."""
+    done = False
+    for k in kids(parent):
+        if not k['name'].startswith('Strike ·'): continue
+        b = get(k['id'])
+        if round(b['width']) != WAS: continue
+        low = 'Condor' in k['name']
+        one('transform.scale', ids=[k['id']], factor=BW / WAS)
+        put(k['id'], x=b['x'] + WAS - BW, y=b['y'] - (WAS_LOW - LOW if low else 0), strokeWeight=3 if 'armed' in k['name'] else 1)
+        for t in kids(k['id']):
+            if t['name'] in ('Price', 'Number'): put(t['id'], fontSize=12, x=0, y=30, width=BW)
+        for t in kids(parent):
+            if t['name'] != 'Reason': continue
+            q = get(t['id'])
+            if abs(q['y'] - b['y'] - 24) < 2: put(t['id'], x=q['x'] + WAS - BW, y=q['y'] - 8 - (WAS_LOW - LOW if low else 0))
+        done = True
+    return done
+
 def battle(name):
     """J08n without everything of the Condor's plan; its bottom bar stays."""
     f = copy('J08n · Battle', name)
@@ -187,6 +208,20 @@ def battle(name):
 def goto(i, dest):
     put(i, interactions=[{'trigger': {'type': 'onClick'}, 'actions': [{'type': 'navigate', 'dest': dest}], 'transition': {'type': 'dissolve'}, 'duration_ms': 150, 'easing': 'easeOut'}])
 
+# ---- the buttons that are there already
+changed = {}
+for k in kids(page):
+    if not k['name'].startswith('J08'): continue
+    hit = smaller(k['id'])
+    for p in kids(k['id']):
+        if p['name'].startswith('State ·'): hit = smaller(p['id']) or hit
+    if hit or k['name'][:5].rstrip(' ·') in ('J08l', 'J08m', 'J08n', 'J08o', 'J08q', 'J08r', 'J08u'): changed[k['name'].split(' ')[0]] = k['id']
+for code, i in changed.items():
+    a = (get(i).get('annotations') or [{}])[0].get('label', '')
+    b = a.replace('Each is 64 x 64 px, 12 px from the safe right edge; the upper at 92 px from the top, the lower at 168 px', 'Each is 48 x 48 px (#437; first 64), 12 px from the safe right edge; the upper at 92 px from the top, the lower at 148 px')
+    b = b.replace('The column ends 232 px from the top;', 'The column ends 196 px from the top, with the Vulture 252 px (J08ag);')
+    if b != a: note(i, b)
+
 RIGHT = 844 - EDGE - BW
 START, DEG = (330, 262), -24                   # where the finger went down, and the way it was drawn
 
@@ -197,7 +232,7 @@ at = strip(ad, START, DEG)
 fx, fy = at(50, 0)
 glow(new('ellipse', ad, 'Finger', fx - 22, fy - 22, 44, 44, fill='#F1ECE233', stroke=PALE, strokeWeight=2))
 bad = button(ad, RIGHT, TOP, 'armed')
-line(ad, 'Hint', 'Drag the way it must fly', RIGHT - 10, TOP + 24)
+line(ad, 'Hint', 'Drag the way it must fly', RIGHT - 10, TOP + 16)
 
 # ---- J08ae: the strip lies there
 ae = battle(OWN['J08ae'])
@@ -232,12 +267,12 @@ for i, caption in enumerate(panels):
     b = one('image.place', path=IMG + '/match-wide.jpg', parent=p, x=PW - 844, y=-76, width=844, height=390, mode='fill')['id']
     put(b, name='Background', x=PW - 844, y=-76, width=844, height=390)
     bx, by = PW - EDGE - BW, TOP - 76
-    say = lambda s, left=bx: line(p, 'Reason', s, left - 10, by + 24)
+    say = lambda s, left=bx: line(p, 'Reason', s, left - 10, by + 16)
     if i == 0: button(p, bx, by)
     if i == 1: button(p, bx, by, 'short'); say('Not enough money')
     if i == 2: button(p, bx, by, 'loading', 0.6); say('Ready in 24 s')
     if i == 3: strip(p, (40, 150), -14, col='#D9483B'); button(p, bx, by, 'armed'); say('Your side must see the middle')
-    if i == 4: borrow(drone, p, bx, by); borrow(condor, p, bx, LOW - 76); button(p, bx - BW - GAP, LOW - 76)
+    if i == 4: borrow(drone, p, bx, by); borrow(condor, p, bx, LOW - 76); button(p, bx, LAST - 76)
     if i == 5: strip(p, (30, 160), -10); button(p, bx, by, 'loading', 0.12)
     if i in (6, 7):
         a = math.radians(66)                   # nose up in the icon: this way it flies as the strip of J08ad
@@ -249,15 +284,15 @@ for i, caption in enumerate(panels):
 
 # ---- J08ag: the smallest screen with all three
 ag = copy('J08q · Battle', OWN['J08ag'])
-button(ag, 667 - EDGE - 2 * BW - GAP, LOW, 'loading', 14 / 60)   # the clock says 9:46
+button(ag, 667 - EDGE - BW, LAST, 'loading', 14 / 60)   # the clock says 9:46
 
 goto(bad, find('J08l · Battle')); goto(bae, find('J08l · Battle')); goto(cancel, find('J08l · Battle')); goto(send, find('J08l · Battle'))
 note(ad, "J08ad · The Vulture's button tapped (#437): it is armed (yellow ring) and nothing is paid. The button is there from the start of the battle when the Vulture is in the loadout. Press where the strip begins and drag the way the bomber must fly: the strip turns with the finger. Its length is fixed, 72 x 16 m with the blasts; the dots are the 8 bombs, the arrow the way it flies. While the button is armed one finger draws; two fingers still move and zoom the camera. A strip that would leave the field moves inwards. A second tap on the button puts it away.")
 note(ae, "J08ae · The finger is up: the strip lies there. A new press and drag replaces it. Tick: 250K is paid and the bomber comes; the first bomb falls 10 s later and there is no calling it back. Cross, or a tap on the button: stop, nothing is paid. Only your own side sees the strip, until the last bomb.")
-note(af, "J08af · Every state of the Vulture's button, without words. Ready and armed show the price of a flight. Too little money: grey, the price red. Loading: grey with a bar, 60 s from the payment, and from 0:00 to 1:00 for the first flight. What a tap says stands in one line beside it. The middle of the strip must be a place your side sees, or an enemy building it has seen; else the strip is red and Send says why. Its place is fixed for the whole battle: the place in the column of the Kestrel (upper) or the Condor (lower) when that one is not in the loadout, the upper one first; with both, left of the Condor (5). The opponent sees the aircraft and its shadow from the request on, also over the fog, and hears it; never the strip (7).")
-note(ag, "J08ag · The smallest screen, 667 x 375, with a build bar open and all three strike weapons in the loadout. The Vulture stands left of the Condor, so nothing reaches the bar at 272 px.")
+note(af, "J08af · Every state of the Vulture's button, without words. Ready and armed show the price of a flight. Too little money: grey, the price red. Loading: grey with a bar, 60 s from the payment, and from 0:00 to 1:00 for the first flight. What a tap says stands in one line beside it. The middle of the strip must be a place your side sees, or an enemy building it has seen; else the strip is red and Send says why. It is 48 x 48 px as the others and has a place of its own, the third in the column at 204 px from the top; without a Kestrel and a Condor in the loadout it stands in the upper one (5). The opponent sees the aircraft and its shadow from the request on, also over the fog, and hears it; never the strip (7).")
+note(ag, "J08ag · The smallest screen, 667 x 375, with a build bar open and all three strike weapons in the loadout. The column ends at 252 px, 20 px above the bar's name line at 272 px.")
 
-shown = {'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag}
+shown = {**changed, 'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag}
 # ======================================================================================================================
 
 tool('save_file', path=FILE)
