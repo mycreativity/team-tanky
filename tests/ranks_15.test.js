@@ -11,6 +11,7 @@ import { createAnswers, toPlayer } from '../server/journey/ask.js';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
 import { TUNING, catalogOf, checkTuning, progressOf, rankOf, tuningOf, unitFrom } from '../src/journey/data/progress.js';
 import { RANKS } from '../src/journey/data/ranks.js';
+import { mulberry32 } from '../src/sim/rng.js';
 import { testSchema } from './helpers/db.js';
 
 const NINE = MIGRATIONS.indexOf(ranks15); // the schemas before it, with the control room of #464 to #466
@@ -214,7 +215,41 @@ test('published numbers in the words of the road: nothing published is nothing, 
     const old = { 1: 0, 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000, ...diff.points }, { ranks } = catalogOf(progressOf(tuningOf(checked.diff)));
     for (let r = 1; r <= 10; r++) assert.equal(rankOf(old[r], ranks), FROM_TEN[r - 1], `rank ${r} keeps its points`);
   }
-  assert.ok(toRoad({ points: { 2: 1, 3: 2, 4: 3 } }), 'no room for a rank between: it is skipped, nothing breaks');
   assert.equal(TUNING.prices.heavy, 500);
   assert.equal(STICKERS.length, 100);
+});
+
+test('whatever was published on the ten ranks becomes a road that /admin takes, with the three first units free at the first stop, and nobody falls', () => {
+  const random = mulberry32(452), upTo = (n) => Math.floor(random() * n), junk = [null, -1, 1.5, 'x', 1e12, {}, 99];
+  const check = (diff) => {
+    const road = toRoad(diff), { problems } = checkTuning(road), c = catalogOf(progressOf(tuningOf(road))), what = JSON.stringify(diff);
+    assert.deepEqual(problems, [], what);
+    for (const k of ['buggy', 'light', 'mortar']) assert.ok(c.stops.find((s) => s.id === 'rookie').units.includes(k) && !c.prices[k], `${k}: ${what}`);
+    return c.ranks;
+  };
+  check({ opens: { buggy: 4, light: 0, mortar: 2 } });
+  check({ prices: { buggy: 10, light: 20, mortar: 30 }, opens: { lynx: 0 } });
+  for (const bad of [null, 5, [], 'x', { points: null }, { opens: { heavy: 99 } }, { points: { 10: 1e7 } }]) check(bad);
+  const close = check({ points: { 2: 100, 3: 101, 4: 102, 5: 103, 6: 104, 7: 105, 8: 106, 9: 107, 10: 108 } });
+  assert.deepEqual([0, 100, 101, 102, 103, 104, 105, 106, 107, 108].map((rp, i) => rankOf(rp, close) >= FROM_TEN[i]), Array(10).fill(true), 'one point apart: nobody falls');
+  check({ points: { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 10: 9 } }); // no room below: only that it is a road
+  for (let i = 0; i < 3000; i++) {
+    let p = 14; // room for the five new ones below
+    const gap = [2, 5, 400, 1e5][i % 4], points = Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => [r, p += 1 + upTo(gap)])), diff = { points, rewards: {}, prices: {}, opens: {} };
+    for (const k of ['win', 'draw', 'rpPer', 'partsPer']) if (random() < 0.4) diff.rewards[k] = upTo(1001);
+    for (const k of [...START, ...SOLD, 'artillery', 'breaker']) { if (random() < 0.3) diff.prices[k] = upTo(2000); if (random() < 0.3) diff.opens[k] = upTo(11); }
+    const ranks = check(diff);
+    for (const [r, at] of Object.entries(points)) assert.ok(rankOf(at, ranks) >= FROM_TEN[r - 1], `rank ${r}: ${JSON.stringify(points)}`);
+    if (i % 5 === 0) { for (const of of Object.values(diff)) for (const k of Object.keys(of)) if (random() < 0.3) of[k] = junk[upTo(junk.length)]; check(diff); }
+  }
+});
+
+test('published with a price on the first units: after the change a new player can be made', async (t) => {
+  const place = await testSchema(t), old = await before(place, [{ rp: 10, parts: 5 }]);
+  await old.query("INSERT INTO published VALUES ('progress', 1, now(), '', 1000, $1)", [{ prices: { buggy: 10, light: 20, mortar: 30 } }]);
+  const db = place.open(), progress = createProgress({ db });
+  assert.ok(await progress.store.load());
+  const players = store(db, progress), { player } = await players.create({ token: 'x'.repeat(24), name: 'Fresh', setup: 'done' });
+  assert.deepEqual(player.units, ['buggy', 'light', 'mortar']);
+  assert.equal((await db.query("SELECT parts FROM players WHERE id = 'p0'"))[0].parts, 5, 'and nothing back for what everybody got free');
 });
