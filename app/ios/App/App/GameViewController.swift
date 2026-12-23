@@ -7,6 +7,6 @@ import Capacitor
 // here) returns the SystemBars plugin's hideHomeIndicator, which capacitor.config.json's
 // SystemBars "hidden": true sets. Added here: the first swipe from a screen edge only reveals the
 // indicator instead of leaving the app.
-class TankyViewController: CAPBridgeViewController {
+class GameViewController: CAPBridgeViewController {
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 }

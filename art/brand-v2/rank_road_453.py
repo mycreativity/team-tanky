@@ -710,6 +710,30 @@ drop(*[k['id'] for k in kids(f) if k['name'] in ('Screen · J05h', 'J05h', 'The 
 i = one('image.place', data=base64.b64encode(jpeg(base64.b64decode(one('file.export', ids=[R['J05h']], format='png', scale=1)['data']), 84)).decode(), parent=f, name='Screen · J05h', x=1080, y=718, width=211, height=98, mode='fill')['id']; goto(i, R['J05h'])
 new('text', f, 'J05h', 1080, 820, text='J05h', fontFamily='Chivo', fontWeight=700, fontSize=11, fill=YELLOW); new('text', f, 'The rank road', 1114, 820, text='The rank road', fontFamily='Chivo', fontWeight=400, fontSize=11, fill=BONE)
 
+# ---- the page Ranks: a sheet for each of the fifteen, in the order of the ladder. What a rank gives stands on the road only.
+SHEET = {'Rookie': 'A worn field shirt and a padded helmet. Every player starts here.', 'Gunner': 'Bare arms, ear protection and a shell to carry.', 'Corporal': 'Overalls tied at the waist, a red scarf and a heavy wrench.', 'Sergeant': 'Knows the crew by name. The beard is allowed.',
+         'Demolisher': 'A padded bomb suit, goggles up, the detonator in hand.', 'Marine': 'Wild card: face paint, a full pack, no uniform rules.', 'Commander': 'Eye patch, field vest, arms crossed.', 'Lieutenant': 'A clean jacket, a scarf and a map. From here on the clothes get neat.',
+         'Ace': 'A yellow scarf, goggles up and a quick salute.', 'Captain': 'A long coat, a field phone at the ear.', 'Spy': 'Wild card: nobody knows how this one got here.', 'Major': 'Round glasses and a tube full of maps. Thinks first.',
+         'Colonel': 'Dress jacket, polished belt, not a crease.', 'Brigadier': 'A cream dress jacket and pearls, the green coat over one arm.', 'General': 'Full dress uniform. There is nothing above this.'}
+sheets = next(p['id'] for p in one('page.list') if p['name'].endswith('· Ranks')); one('page.select', id=sheets)
+def b64(im, kind, **how): out = io.BytesIO(); im.save(out, kind, **how); return base64.b64encode(out.getvalue()).decode()
+for n, (who, rp) in enumerate(RANKS):
+    have = {k['name']: k['id'] for k in kids(sheets)}; name = f'Rank · {who}'
+    if name not in have:                                            # a copy of the Corporal's sheet, with this one's pictures
+        have[name] = one('edit.duplicate', ids=[have['Rank · Corporal']], dx=0, dy=0, map=True)['map'][str(have['Rank · Corporal'])]; put(have[name], name=name)
+        for k in kids(have[name]):
+            if k['name'].startswith('Avatar ·'): one('image.replace', ids=[k['id']], data=b64(portrait(who.lower()), 'JPEG', quality=90)); put(k['id'], name=f'Avatar · {who}')
+            if k['name'].startswith('Figure ·'):
+                im = figure(who.lower()); g = get(k['id']); w = round(g['height'] * im.width / im.height)
+                one('image.replace', ids=[k['id']], data=b64(im, 'WEBP', quality=88, alpha_quality=95)); put(k['id'], name=f'Figure · {who}', x=g['x'] + (g['width'] - w) / 2, width=w)
+    f = have[name]; put(f, x=n % 5 * 600, y=n // 5 * 660); after = f'Next: {RANKS[n + 1][0]} at {spaced(RANKS[n + 1][1])} RP' if n < 14 else 'The highest rank'
+    lines = sorted((k['id'] for k in kids(f) if k['type'] == 'TEXT'), key=lambda i: get(i)['y'])     # rank, name, from, next, sizes, a word about him
+    for i, s in zip(lines, (f'RANK {n + 1}', who.upper(), f'From {spaced(rp)} RP', after, None, SHEET[who]), strict=True):
+        if s: put(i, characters=s, name=s)
+if args.out:                                                        # for a look, not a screen
+    open(os.path.join(SHOTS, 'ranks.png'), 'wb').write(base64.b64decode(one('file.export', ids=[k['id'] for k in kids(sheets)], format='png', scale=.6)['data']))
+one('page.select', id=page)
+
 shown = {**shown, **R, 'J05d': src05, 'J10c': find('J10c'), 'J10d': find('J10d')}
 # ======================================================================================================================
 

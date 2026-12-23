@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-impostor-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-impostor-'));
 const chrome = spawn(CHROME, [
   '--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
   '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=400,400', 'about:blank',

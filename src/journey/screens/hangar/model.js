@@ -6,7 +6,7 @@ import { view as profileView } from '../profile/model.js';
 import { asking } from '../../friends.js';
 import { shortOffer } from '../unit/model.js';
 
-export const TURNTABLE_KEY = 'tanky.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
+export const TURNTABLE_KEY = 'wolfram.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
 export const PARKED_MAX = 5; // the bays that show (J03a)
 const DEFAULT_UNIT = 'light'; // the Jackal: a new player's first unit on the turntable
 

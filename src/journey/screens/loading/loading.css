@@ -3,7 +3,7 @@
 html[data-journey] #loading { background: var(--glass-solid); gap: 0; animation: none; padding-bottom: 28px; } /* the stack sits 5 px above the middle, as the pictures do */
 html[data-journey] #loading > * { order: 5; }
 html[data-journey] #loading-mark { order: 0; width: 58px; height: 58px; }
-html[data-journey] #loading-title { order: 1; margin-top: 16px; font-size: 64px; letter-spacing: 0.04em; }
+html[data-journey] #loading-title { order: 1; margin-top: 16px; font-size: 54px; letter-spacing: 0.03em; }
 html[data-journey] #loading-head { order: 2; margin: 13px 0 0; color: var(--accent); font: var(--weight-label) 13px/1.2 var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-journey] #loading-head:empty { display: none; }
 html[data-journey] #loading-bar { order: 3; width: 300px; height: 8px; margin-top: 10px; padding: 1px; background: var(--j-track); border-radius: var(--radius-xs); }

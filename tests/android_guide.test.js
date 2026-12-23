@@ -33,8 +33,8 @@ test('Play in the browser is remembered and the guide stays away', () => {
   const storage = memory();
   assert.equal(androidChoice(storage), null);
   rememberBrowserChoice(storage);
-  assert.equal(storage.getItem('tanky.androidChoice'), 'browser');
-  assert.equal(ANDROID_CHOICE_KEY, 'tanky.androidChoice');
+  assert.equal(storage.getItem('wolfram.androidChoice'), 'browser');
+  assert.equal(ANDROID_CHOICE_KEY, 'wolfram.androidChoice');
   assert.equal(androidChoice(storage), 'browser');
   assert.equal(shouldShowAndroidGuide({ userAgent: PIXEL, isApp: false, storage }), false);
   forgetChoice(storage);
@@ -42,7 +42,7 @@ test('Play in the browser is remembered and the guide stays away', () => {
 });
 
 test('another stored value is no choice', () => {
-  assert.equal(androidChoice(memory({ 'tanky.androidChoice': 'app' })), null);
+  assert.equal(androidChoice(memory({ 'wolfram.androidChoice': 'app' })), null);
 });
 
 test('missing or throwing storage means no choice and no crash', () => {

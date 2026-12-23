@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AGAIN_MS, ANSWER_MS, createStrikeButtons } from '../src/ui/strike_buttons.js';
 import { createKestrel } from '../src/ui/kestrel.js';
+import { createSelection } from '../src/input/selection.js';
 
 let writes = 0; // every write to the fake page after it was built
 function fakeElement(tag) {
@@ -220,4 +221,32 @@ test('the page is written to only when a value changes', () => {
   writes = 0;
   for (let i = 1; i <= 600; i++) c.strikes.update('second', loading(20 - i / 60)); // ten seconds of loading
   assert.ok(writes <= 10 * 3, `the bar, the title and the label once a second: ${writes}`);
+});
+
+test('aiming deselects (#457): arming any button of the column, a third one too, clears the selection; a grey tap and putting it away do not', () => {
+  globalThis.document = { createElement: fakeElement };
+  const parent = fakeElement('div'), selection = createSelection();
+  const buttons = ['drone', 'condor', 'vulture'].map((id, place) => ({ id, name: id, icon: '<svg></svg>', place, waits: 'Aboard' })); // the Vulture: made up, no code of its own
+  const strikes = createStrikeButtons(parent, { buttons, deselect: () => selection.clear() });
+  const tap = (id) => parent.children.find((e) => e.id === `strike-${id}`).fire('click');
+  for (const { id } of buttons) {
+    strikes.update(id, loading(12));
+    selection.set([1, 2]);
+    tap(id);
+    assert.deepEqual(selection.ids(), [1, 2], `${id}: a grey button leaves the selection alone`);
+    strikes.update(id, {});
+    tap(id);
+    assert.deepEqual([strikes.armed, selection.ids()], [id, []], `${id}: armed, nothing selected`);
+    selection.set([3]); // a box while aiming
+    tap(id);
+    assert.deepEqual([strikes.armed, selection.ids()], [null, [3]], `${id}: putting it away clears nothing`);
+    selection.clear();
+    tap(id); strikes.disarm();
+    assert.deepEqual(selection.ids(), [], 'the old selection does not come back');
+  }
+  selection.set([1]);
+  tap('drone');
+  selection.set([2]);
+  tap('vulture');
+  assert.deepEqual([strikes.armed, selection.ids()], ['vulture', []], 'from one armed button to another');
 });

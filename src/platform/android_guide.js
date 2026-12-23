@@ -3,7 +3,7 @@
 // Android browsers see the guide before the start screen until they pick [Play in the browser];
 // that pick is kept on the device. The app (isApp) and every other browser never see it.
 
-export const ANDROID_CHOICE_KEY = 'tanky.androidChoice';
+export const ANDROID_CHOICE_KEY = 'wolfram.androidChoice';
 
 export function isAndroidBrowser(userAgent) {
   return typeof userAgent === 'string' && /Android/i.test(userAgent);

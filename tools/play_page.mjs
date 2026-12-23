@@ -24,9 +24,9 @@ export function playPage({ name, out, errors, ev, tap, type, grab, throttle, opa
     },
     async shot(file) { const jpg = await grab(); if (jpg) fs.writeFileSync(path.join(out, `${name}_${file}.jpg`), Buffer.from(jpg, 'base64')); },
     /** The camera on (x, z), `w` metres wide. */
-    look: (x, z, w) => ev(`(() => { Object.assign(tanky.rig.focus, { x: ${x}, z: ${z} }); tanky.rig.viewWidth = ${w}; tanky.rig.update(); tanky.render(); })()`),
+    look: (x, z, w) => ev(`(() => { Object.assign(wolfram.rig.focus, { x: ${x}, z: ${z} }); wolfram.rig.viewWidth = ${w}; wolfram.rig.update(); wolfram.render(); })()`),
     /** A tap on the point (x, y, z) of the world. */
-    async tapAt(x, y, z) { await p.tap(...await ev(`(() => { const c = tanky.camera, v = c.position.clone().set(${x}, ${y}, ${z}).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()`)); },
+    async tapAt(x, y, z) { await p.tap(...await ev(`(() => { const c = wolfram.camera, v = c.position.clone().set(${x}, ${y}, ${z}).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()`)); },
   };
   return p;
 }

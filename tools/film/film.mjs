@@ -2,6 +2,7 @@
 // Films the game frame by frame in a headless Chrome and counts what the frames cost (Node only, no packages; ffmpeg for --mp4).
 //   node tools/film/film.mjs <scene.js> <out dir> [options]
 //   node tools/film/film.mjs hq_falls.js shots/hq --mp4 shots/hq.mp4
+//   node tools/film/film.mjs real_battle.js shots/store --size 800,450 --scale 2.4 --hud   (1920 x 1080 for a store, #478)
 //   node tools/film/film.mjs hq_falls.js shots/count --every 0 --count -0.2,1,2,3,4,5,6 --query preset=low --view 105,51,75
 //
 // The page runs on a clock of its own: every frame is drawn for exactly the next 1/30 s, with the same random numbers. So a film does not depend on how fast or
@@ -17,7 +18,7 @@
 // --count t,t,…   at these moments (seconds): how often the see-through effects paint the whole screen (`layers`), the most over one spot (`most`), the part of the
 //                 explosions in it (`film`), draw calls and triangles; to <out dir>/count.json. Rule 12 of AGENTS.md: layers are what a phone feels, so compare those
 //                 with the game before the change. Milliseconds of a laptop say little about a phone and are not counted here.
-// --mp4 <file>    also makes a film of the pictures; --scale 2: pixels per CSS pixel of the 844 x 390 screen
+// --mp4 <file>    also makes a film of the pictures; --scale 2: pixels per CSS pixel of the screen; --size 844,390: the screen; --hud: with the buttons and bars of the game
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -27,9 +28,10 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const FPS = 30, WIDTH = 844, HEIGHT = 390;
+const FPS = 30;
 const args = process.argv.slice(2);
 const opt = (name, otherwise) => { const i = args.indexOf(`--${name}`); return i < 0 ? otherwise : args.splice(i, 2)[1]; };
+const [WIDTH, HEIGHT] = opt('size', '844,390').split(',').map(Number), hud = args.includes('--hud') && args.splice(args.indexOf('--hud'), 1).length > 0;
 const root = path.resolve(opt('root', path.join(HERE, '..', '..')));
 const query = opt('query', 'preset=medium'), view = opt('view', ''), scale = Number(opt('scale', 2));
 const before = Number(opt('before', 3)), seconds = Number(opt('seconds', 6)), from = Number(opt('from', -0.5)), every = Number(opt('every', 1));
@@ -54,7 +56,7 @@ const server = http.createServer((req, res) => {
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 
 // ---- a Chrome of our own, spoken to over the DevTools protocol (as tools/screenshot.mjs)
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-film-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-film-'));
 const chrome = spawn(CHROME, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', `--window-size=${WIDTH},${HEIGHT}`, 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
@@ -108,7 +110,7 @@ try {
   if (state !== 'ready') { console.error('the page is', state || 'not ready', errors); await stop(1); }
   await sleep(2500); // the textures, the far models and the film itself come after the first frame
   const at = view ? view.split(',').map(Number) : await run(`import('/__film/scene.js').then((s) => s.view)`);
-  await run(`(() => { tanky.setPanel?.(false); for (const e of document.querySelectorAll('#hud, .side-switch, #sides')) e.hidden = true; Object.assign(tanky.rig.focus, { x: ${at[0]}, z: ${at[1]} }); tanky.rig.viewWidth = ${at[2]}; tanky.rig.update(); tanky.render(); })()`);
+  await run(`(() => { wolfram.setPanel?.(false); for (const e of document.querySelectorAll('${hud ? '#hud, .side-switch, #side-switch, #sides' : '#hud, .side-switch, #sides'}')) e.hidden = true; Object.assign(wolfram.rig.focus, { x: ${at[0]}, z: ${at[1]} }); wolfram.rig.viewWidth = ${at[2]}; wolfram.rig.update(); wolfram.render(); })()`);
   await sleep(800);
   await run('__film.on()'); // the clock stands still while the scene is made
   console.log(await run(`import('/__film/scene.js').then((s) => s.setup())`) ?? '');
@@ -116,7 +118,7 @@ try {
   let n = 0;
   const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 })).data, 'base64'));
   const step = async (moment) => {
-    await run(`tanky.render(); __film.step(${1000 / FPS})`);
+    await run(`wolfram.render(); __film.step(${1000 / FPS})`);
     const due = (list) => list.find((t) => Math.abs(t - moment) < 0.5 / FPS);
     if (due(count) !== undefined) { counts.push({ at: +moment.toFixed(2), ...(await run(`import('/__film/count.js').then((c) => c.count())`)) }); console.log(JSON.stringify(counts.at(-1))); }
     if (keep.length) { if (due(keep) !== undefined) await picture(`t_${due(keep).toFixed(2)}.jpg`); }
