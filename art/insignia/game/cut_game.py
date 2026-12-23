@@ -27,6 +27,14 @@ def rows(sheet):
     return out
 
 
+def fill(c):
+    """Close the holes inside the figure: the keying took two light patches of the rhino's back for a rim. The colour is still there."""
+    from scipy import ndimage
+    import numpy as np
+    a = np.array(c); a[ndimage.binary_fill_holes(a[..., 3] > 127), 3] = 255
+    return Image.fromarray(a)
+
+
 if __name__ == '__main__':
     ids = list(PICK)
     if sys.argv[1] == 'refs':
@@ -43,4 +51,4 @@ if __name__ == '__main__':
         for n in (0, 1):
             cells = [c for r in rows(f'game-stencil-{n + 1}') for c in r]
             assert len(cells) == 8, len(cells)
-            for i, c in zip(ids[n * 8:], cells): c.save(os.path.join(HERE, f'stencil-{i}.png'))
+            for i, c in zip(ids[n * 8:], cells): (fill(c) if i == 'ironhorn' else c).save(os.path.join(HERE, f'stencil-{i}.png'))

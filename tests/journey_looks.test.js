@@ -15,7 +15,7 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { CAMOS, STICKERS, CLASH, CLEAR, battleLooks, camoDistance, fileNumber, knownLook, lookMet, stickerCells } from '../src/journey/data/looks.js';
+import { CAMOS, NEW_CAMOS, CAMO_SHAPES, STICKERS, camoOf, CLASH, CLEAR, battleLooks, camoDistance, fileNumber, knownLook, lookMet, stickerCells } from '../src/journey/data/looks.js';
 import { PROGRESS } from '../src/journey/data/progress.js';
 import { STICKER_GRID } from '../src/ui/logos.js';
 import { register } from 'node:module';
@@ -63,6 +63,19 @@ test('the clash rule: only the same camo or a near twin clashes; the camo shown 
   // every new player has woodland only: two of them still differ
   const [x, y] = battleLooks([{ sticker: 'anchor', camo: 'woodland' }, { sticker: 'anchor', camo: 'woodland' }]);
   assert.notEqual(x.camo, y.camo);
+});
+
+test('the camos of #472, not in the game yet: a name, number and known shape of their own, no twin of any other, and nobody can get one', () => {
+  const all = [...CAMOS, ...NEW_CAMOS];
+  for (const key of ['id', 'name', 'file']) assert.equal(new Set(all.map((c) => c[key])).size, all.length, key);
+  for (const c of NEW_CAMOS) {
+    assert.ok(CAMO_SHAPES.indexOf(c.shape) > 0, c.id);
+    assert.equal(c.tones.length, 3, c.id);
+    assert.equal(camoOf(c.id), c, 'the hangar and a battle can show it');
+    assert.equal(c.get, undefined, 'no rule opens it');
+    assert.ok(!STICKERS.some((s) => s.name === c.name), `${c.name}: also an insignia`);
+    for (const o of all) if (o !== c) assert.ok(camoDistance(c.id, o.id) >= CLASH, `${c.id} / ${o.id}`);
+  }
 });
 
 test('the second cue: a changed side\'s side plates show the side\'s own one-colour emblem; the colour sticker stays', async () => {

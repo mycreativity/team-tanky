@@ -590,7 +590,7 @@ vec3 lookShaped(vec3 p) {
   float n, w = 0.0;
   vec2 cut = vec2(${LOOK_SPLIT[0]}, ${LOOK_SPLIT[1]}), side = p.xy;
   if (uLookShape > 10.5) { // the drawn shapes: the face's own two directions, by the axis it faces most
-    vec3 to = abs(cross(dFdx(p), dFdy(p)));
+    vec3 to = abs(cross(dFdx(p), dFdy(p))) * vec3(1.0, 1.25, 1.12); // weighed, so that a bevel of 45 degrees does not waver between two
     side = to.x > max(to.y, to.z) ? p.zy : to.y > to.z ? p.xz : p.xy;
   }
   if (uLookShape < 1.5) {
