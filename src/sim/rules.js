@@ -194,7 +194,7 @@ export const RULES = {
     howitzer: { light: 0.5, medium: 1, heavy: 1.0, building: 1.5 },
     laser: { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
     bomb: { light: 1, medium: 1, heavy: 1, building: 1.5 }, // the Condor's drone (#375); the HQ takes RULES.bomber.hqDamage instead
-    rocket: { light: 1, medium: 0.8, heavy: 1.5, building: 0.75 }, // the Fox (#429): a hunter of Bisons, weak against buildings
+    rocket: { light: 1, medium: 0.75, heavy: 1.5, building: 0.75 }, // the Fox (#429): a hunter of Bisons. medium 0.75: at 0.8 three that stood still beat two Jackals too often
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },

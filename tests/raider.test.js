@@ -40,7 +40,7 @@ test('the Fox: a light raider of the wheeled extension, its own weapon row, no l
   assert.deepEqual([K.buyAt, K.level, K.armour, K.weapon, K.code, K.max], ['extWheeled', 'light', 'light', 'rocket', 18, undefined]);
   assert.deepEqual([RULES.cost.raider, RULES.buildTime.raider, R.hp, R.speedFactor, RULES.vision.raider, R.range], [70000, 4, 60, 1.45, 60, 40]);
   assert.deepEqual([R.salvo, R.salvoGap, R.damage, R.reload, R.splash, R.splashShare, R.revealTime], [6, 0.12, 8, 10, 2, 0.3, 0]);
-  assert.deepEqual(RULES.damageTable.rocket, { light: 1, medium: 0.8, heavy: 1.5, building: 0.75 });
+  assert.deepEqual(RULES.damageTable.rocket, { light: 1, medium: 0.75, heavy: 1.5, building: 0.75 });
   assert.deepEqual(UNIT_KINDS.filter(hasTubes), ['raider']);
   assert.ok(R.speedFactor < RULES.buggy.speedFactor && R.speedFactor > RULES.light.speedFactor, 'between the Hare and the Jackal');
 });
@@ -55,7 +55,7 @@ test('six rockets in under a second, then nothing for ten seconds, counted from 
 });
 
 test('the damage of one burst on each armour, when every rocket hits', () => {
-  for (const [kind, want] of [['heavy', 72], ['light', 38.4], ['buggy', 48]]) {
+  for (const [kind, want] of [['heavy', 72], ['light', 36], ['buggy', 48]]) {
     const { m, foes } = field([{ kind, x: 120, z: 100 }]);
     m.rng = () => 0; // the lowest draw: every rocket hits
     run(m, 4);
