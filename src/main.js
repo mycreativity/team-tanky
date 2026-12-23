@@ -202,15 +202,16 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { BUSY, EMBERS, DRIFT, driftAt, emberSpots, frameWait, widerFor, worstPlace } from './render/result_view.js';
-import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE, bombShake } from './render/hq_climax.js';
+import { BUSY, EMBERS, emberSpots, frameWait } from './render/result_view.js';
+import { createGlide, createResultCamera } from './render/result_camera.js';
+import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, GLIDE, bombShake } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
 import { createVoice } from './audio/voice.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
-import { createAwareness, glideAt, GLIDE_S, pointInView } from './ui/awareness.js';
+import { createAwareness, pointInView } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createSmallMap } from './ui/small_map.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
@@ -706,13 +707,10 @@ async function main() {
   // demand and the sea's run at ANIM_FPS, and their gaps say nothing about speed.
   const pointersDown = new Set();
   let wheelUntil = 0;
-  // A tap on an edge marker glides the camera there (ui/awareness.js glideAt); a pan or a zoom stops it.
-  const glide = { on: false, x0: 0, z0: 0, x1: 0, z1: 0, w0: 0, w1: null, t0: 0, dur: GLIDE_S }, glideAtOut = { x: 0, z: 0 };
+  // A tap on an edge marker glides the camera there (render/result_camera.js createGlide); a pan or a zoom stops it.
+  const glide = createGlide(rig);
   function glideTo(x, z, width = null, dur = null) {
-    Object.assign(glide, {
-      on: true, x0: rig.focus.x, z0: rig.focus.z, x1: x, z1: z, w0: rig.viewWidth, w1: width, t0: performance.now() / 1000,
-      dur: dur ?? GLIDE_S,
-    });
+    glide.to(x, z, width, dur, performance.now() / 1000);
     requestRender();
   }
   // An HQ that goes up (render/hq_climax.js, #355): its blasts come out of base_view.js one by one. The camera glides there; with a finger on the
@@ -739,40 +737,30 @@ async function main() {
   }
   // The result stands over the battlefield until the player goes on (render/result_view.js, #454): the view goes to what was destroyed, beside the card, moves on
   // very slowly, and less and less is drawn. The view is not the player's any more: the card covers it.
-  let ended = null; // {t: seconds it has been drawn (a page that is put away stands still, and goes on where it was), at: of the last frame (ms), x, z, reach, width, share, moved: how far the slow movement is, burning}
+  const resultCamera = createResultCamera(rig, glide);
+  let ended = null; // {t: seconds it has been drawn (a page that is put away stands still, and goes on where it was), at: of the last frame (ms), burning}
   /** The result's card lies from `from` to `to` over the screen (shares of its width): said when it comes, and again when the screen has turned. */
   function beside(from, to) {
-    const first = !ended, share = besideCard(from, to);
+    const first = !ended;
     if (first) {
       const marks = play.marks, ruins = marks.structures.filter((s) => s.ruin);
       const hq = fallen ?? ruins.filter((s) => s.kind === 'hq').map((s) => ({ x: s.x, z: s.z, reach: 0 })).sort((a, b) => Math.hypot(a.x - rig.focus.x, a.z - rig.focus.z) - Math.hypot(b.x - rig.focus.x, b.z - rig.focus.z))[0];
-      const worst = hq ? null : worstPlace({ ruins, scorch: marks.scorch, craters: marks.craters }, rig.focus);
-      const at = hq ?? { ...(worst ?? { x: rig.focus.x, z: rig.focus.z }), reach: 1 }; // reach 1: in the middle of the height, there is no tall fire to leave room for
-      ended = { t: 0, at: performance.now(), x: at.x, z: at.z, reach: at.reach, width: glideWidth(rig.viewWidth, hq ? at.reach : 0), share, moved: 0, burning: true };
+      const worst = resultCamera.open(from, to, hq, { ruins, scorch: marks.scorch, craters: marks.craters });
+      ended = { t: 0, at: performance.now(), burning: true };
       play.combat.embers(true, worst ? emberSpots({ ruins, scorch: marks.scorch }, worst) : []);
       document.documentElement.dataset.battle = 'over'; // journey.css: the battle's own interface goes
-    }
-    ended.share = share; ended.wider = widerFor(to);
+    } else resultCamera.turn(from, to);
     bound = null;
-    const { x, z, width } = resultView();
-    glideTo(x, z, width, calm() || !first ? 0 : GLIDE.seconds);
-  }
-  /** Where the view stands behind the result: {x, z, width}. */
-  function resultView() {
-    const axes = viewAxes(rig.yaw), k = ended.moved, width = ended.width * ended.wider * (1 - DRIFT.closer * k), at = glidePoint(ended, axes, ended.share * width, ended.reach);
-    return { x: at.x + (axes.rx * DRIFT.right + axes.fx * DRIFT.ahead) * k, z: at.z + (axes.rz * DRIFT.right + axes.fz * DRIFT.ahead) * k, width };
+    resultCamera.glide(calm() || !first ? 0 : GLIDE.seconds, performance.now() / 1000);
+    requestRender();
   }
   /** One frame behind the result: the slow movement once the glide is there, and the fires burn out in time. */
   function resultFrame() {
     const at0 = performance.now(), t = ended.t += Math.min(0.25, (at0 - ended.at) / 1000);
     ended.at = at0;
     if (ended.burning && t >= EMBERS) { ended.burning = false; play.combat.embers(false); soundscape.quiet(); }
-    if (glide.on || calm()) return;
-    ended.moved = driftAt(t - GLIDE.seconds);
-    const at = resultView();
-    rig.focus.x = at.x; rig.focus.z = at.z; rig.viewWidth = at.width;
+    if (!glide.on && !calm()) resultCamera.drift(t);
   }
-  // ?sandbox adds: a tank moves, or an order's ring is still fading.
   const continuous = () => (ended && ended.t > BUSY ? panelOpen || glide.on : inMotion());
   const inMotion = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
@@ -861,15 +849,7 @@ async function main() {
     const frameMs = drawnContinuously && lastFrameAt ? time - lastFrameAt : 0;
     if (frameMs) frameTime(frameMs, time);
     lastFrameAt = drawnContinuously ? time : 0;
-    if (glide.on) {
-      const t = performance.now() / 1000;
-      if (glideAt(glide, t, glideAtOut)) glide.on = false;
-      rig.focus.x = glideAtOut.x; rig.focus.z = glideAtOut.z;
-      if (glide.w1 !== null) { // the same ease-out as glideAt, for the width
-        const k = glide.dur > 0 ? Math.min(1, Math.max(0, (t - glide.t0) / glide.dur)) : 1;
-        rig.viewWidth = glide.w0 + (glide.w1 - glide.w0) * (1 - (1 - k) ** 3);
-      }
-    }
+    glide.step(performance.now() / 1000);
     if (ended) resultFrame();
     rig.update();
     shaking = shake.at(time / 1000, shakeBy);
@@ -911,7 +891,7 @@ async function main() {
       chainAt = time;
       requestRender(); // keep drawing every frame while rendering continuously (the frame cap above may skip some)
     } else if (ended) {
-      const wait = frameWait(ended.t, (ended.moved === 1 || calm()) && !play.ambient?.()); // null: the canvas keeps this picture
+      const wait = frameWait(ended.t, (resultCamera.rested || calm()) && !play.ambient?.()); // null: the canvas keeps this picture
       if (wait !== null && !seaTimer) seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, Math.max(0, wait - (performance.now() - began) - 6)); // 6 ms early: just before the screen's own moment, or it is one refresh late
     } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
@@ -1367,6 +1347,7 @@ async function main() {
     park() {
       speed?.flush(); // #384: a battle that was left, or looked at after its end
       bound = fallen = ended = null;
+      resultCamera.close();
       delete document.documentElement.dataset.battle;
       play.combat.embers(false);
       clearInterval(soundTimer); soundTimer = 0;

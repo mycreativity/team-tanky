@@ -32,9 +32,10 @@ const MOST = 160; // marks of a kind that are looked at, the newest: enough for 
 
 /**
  * The place with the most destruction: {x, z}, the weighted middle of what lies within REACH of the best mark; null on an untouched field. The same marks give the
- * same place; of two as bad, the one nearer to `focus`. Each list [{x, z}].
+ * same place; of two as bad, the one nearer to `focus`. Each list [{x, z}]. `seen(x, z)`: whether the view can show a place there beside the card; one it cannot show
+ * does not count (null when there is no other).
  */
-export function worstPlace({ ruins = [], scorch = [], craters = [] }, focus) {
+export function worstPlace({ ruins = [], scorch = [], craters = [] }, focus, seen = () => true) {
   const marks = [];
   for (const [list, w] of [[ruins, WEIGHT.ruin], [scorch, WEIGHT.scorch], [craters, WEIGHT.crater]]) for (const m of list.slice(-MOST)) marks.push({ x: m.x, z: m.z, w });
   let best = null, most = 0, near = Infinity;
@@ -48,7 +49,7 @@ export function worstPlace({ ruins = [], scorch = [], craters = [] }, focus) {
       sum += w; x += w * b.x; z += w * b.z;
     }
     const far = Math.hypot(a.x - focus.x, a.z - focus.z);
-    if (sum > most + 1e-9 || (sum > most - 1e-9 && far < near)) { most = sum; near = far; best = { x: x / sum, z: z / sum, w: a.w }; }
+    if ((sum > most + 1e-9 || (sum > most - 1e-9 && far < near)) && seen(x / sum, z / sum)) { most = sum; near = far; best = { x: x / sum, z: z / sum, w: a.w }; }
   }
   return best && { x: best.x, z: best.z };
 }
