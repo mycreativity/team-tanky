@@ -42,7 +42,10 @@ const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
 const TABLE_HALL = { x: HALL.x, y: HALL.y + 1.5, z: HALL.z, w: 7, d: 10 }; // the lamps over the lift, and the floods beside it
-const HALL_WAIT = 3000; // ms a drive-in waits for a hall that is slow to load, at the most
+const SCENE_WAIT = 15000; // ms the painted picture stays over a hangar that is slow to load, at the most (#426)
+const FINE_WAIT = 8000; // ms a drive-in waits for the unit's hub model (lod0), at the most; then its match model comes
+const LIFT_WAIT = 1500; // the same at the bottom of the lift
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const DOOR_FIRST = 850; // ms the roller door has before a unit drives in under it
 const DOOR_KEY = 'tanky.door'; // '0': the player shut the roller door
 const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
@@ -253,7 +256,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     copy.material.uniforms.uTex.value = target.texture;
     renderer.render(copyScene, copyCamera);
     frames++;
-    if (still.style.visibility !== 'hidden' && hall.parts.shell) still.style.visibility = 'hidden'; // the canvas has the hall now
   }
 
   function tick(now) {
@@ -309,7 +311,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (fading.length) {
       fading = fading.filter((f) => {
         const k = Math.min(1, (now - f.at) / FADE_MS);
-        fadeOf(f.unit).value = f.from * (1 - k); // from where it was: a fade that is cut short does not pop
+        if (!f.stay) fadeOf(f.unit).value = f.from * (1 - k); // from where it was: a fade that is cut short does not pop
         if (k < 1) { moving = true; return true; }
         unitPose.remove(f.unit.group); f.unit.dispose(); dirtyShadow = true; return false; // its shadow goes with it
       });
@@ -368,6 +370,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     unitPose.position.set(0, 0, 0); // whatever moved it (a drive-in), the next unit stands in the middle
     unitPose.rotation.set(0, 0, 0);
     unitSpin.rotation.y = rad(-90);
+    for (const f of fading.splice(0)) { unitPose.remove(f.unit.group); f.unit.dispose(); }
     if (!current) return;
     dropShadow?.(); dropShadow = null;
     unitPose.remove(current.unit.group);
@@ -376,8 +379,12 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     dirtyShadow = true;
   }
 
-  /** The best model there is now for `kind`: lod0 when asked and there, else lod1; null when neither loads. Upgrades later by itself. */
-  async function modelFor(kind, lod0) {
+  /**
+   * The best model there is now for `kind`: lod0 when asked and there, else lod1; null when neither loads. Upgrades later by itself.
+   * `wait`: so many ms the lod0 has for itself, so that nothing has to be exchanged in sight (#426).
+   */
+  async function modelFor(kind, lod0, wait = 0) {
+    if (lod0 && wait) { const fine = await Promise.race([load(kind, 0), pause(wait)]); if (fine) return fine; }
     const [one, zero] = [load(kind, 1), lod0 ? load(kind, 0) : Promise.resolve(null)];
     const first = await Promise.race([zero.then((m) => m ?? one), one.then((m) => (m ? m : zero))]);
     return first ?? (await zero) ?? (await one);
@@ -391,15 +398,16 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   }
   let pendingUpgrade = null;
   function swapTo(model) {
-    const turret = current.unit.turret?.rotation.y ?? 0, old = current.unit, fade = fadeOf(old).value;
-    const pose = [unitPose.position.clone(), unitPose.rotation.clone(), unitSpin.rotation.y];
-    clearTable();
-    unitPose.position.copy(pose[0]); unitPose.rotation.copy(pose[1]); unitSpin.rotation.y = pose[2];
+    // the finer model comes in over the other one, which goes when it is hidden: no jump (#426)
+    const turret = current.unit.turret?.rotation.y ?? 0, old = current.unit, at = performance.now();
+    dropShadow?.(); dropShadow = null;
+    fading.push({ unit: old, at, from: fadeOf(old).value, stay: true });
+    current = null;
     upgrading = true;
-    const u = place(model.kind, model, fade);
+    const u = place(model.kind, model, 0);
     upgrading = false;
     if (u.turret) u.turret.rotation.y = turret;
-    if (fadeIn?.unit === old) fadeIn.unit = u;
+    fadeIn = { unit: u, at, from: 0 };
     wake();
   }
   const fadeOf = (unit) => unit.material.userData.own.uFade;
@@ -419,12 +427,12 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (by === 'lift' && current && !reduced) { startLift(w); return; }
       if (by === 'lift' && current && reduced) { crossFade(w); return; }
       if (by === 'drive' && !reduced) { startDrive(w); return; }
-      stand(w);
+      standsNow = stand(w);
     });
   }
 
   async function stand(w) {
-    const model = await modelFor(w.kind, w.lod0);
+    const model = await modelFor(w.kind, w.lod0, isOpen ? 0 : FINE_WAIT); // under the painted picture there is time for the finest
     if (wanted !== w) return;
     clearTable();
     move = null;
@@ -507,7 +515,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const m = move;
     if (!w) { if (current) { m.phase = 'up'; m.at = performance.now(); } return; } // nothing asked: back up with what stands there
     m.waiting = true;
-    const model = await modelFor(w.kind, w.lod0);
+    const model = await modelFor(w.kind, w.lod0, LIFT_WAIT);
     if (move !== m) return;
     if (wanted !== w) { atBottom(); return; } // another tap while it loaded
     m.waiting = false;
@@ -523,7 +531,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // The drive-in (J03d): from the door down the middle lane, braking onto the turntable; the buttons work all the time.
   async function startDrive(w) {
-    const [model] = await Promise.all([modelFor(w.kind, w.lod0), Promise.race([hall.ready, new Promise((ok) => setTimeout(ok, HALL_WAIT))])]); // it drives into a hall, not into a gap
+    clearTable(); // after a battle the unit still stood there: it is on its way now
+    wake();
+    // Everything in the picture is there before it starts (#426): its hub model with its paint and its shadow, the hall, the parked units.
+    const [model] = await Promise.all([modelFor(w.kind, w.lod0, FINE_WAIT), opened, Promise.race([shape(w.kind), pause(FINE_WAIT)])]);
     if (wanted !== w) return;
     clearTable();
     if (!model) { missing(w); return; }
@@ -533,13 +544,14 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (doorHeld && !doorWant) { turretDeg = standing(frameName).turret; finish(w, 'done'); wanted = null; emit('ready', w.kind); if (w.lod0 && model.lod !== 0) upgrade(w.kind, current.unit); wake(); return; } // a search shut the door meanwhile (#407): it stands there
     const shut = doorOpen < 0.5; // it waits outside until the roller door is high enough
     if (shut) doorTo(true);
-    move = { by: 'drive', at: performance.now() + (shut ? DOOR_FIRST : 0), shut, w, kind: w.kind };
+    move = { by: 'drive', at: performance.now() + (shut ? DOOR_FIRST : 0), shut, w, kind: w.kind, fresh: 2 };
     sound.drive(w.kind);
     wake();
   }
   const drive = {};
   function advanceDrive(now) {
     const m = move;
+    if (m.fresh && held === null) { m.fresh--; m.at = now + (m.shut ? DOOR_FIRST : 0); } // its pictures go to the graphics card in the first frame: the clock starts after that
     driveAt(now - m.at, 0, drive);
     // the lane runs from the door (-z) to the lift, straight on
     // unitSpin turns the unit to face the camera: its +x is the way to the camera, its -z the camera's right
@@ -651,22 +663,34 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const loadImage = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
   flag.setSticker(null);
 
+  // ---- the painted picture stays over the canvas until all of the hangar is there (#426): the hall, the stickers, the flag, the parked
+  // units, and a unit that stands (one that drives in comes after it). Then it goes in one soft change.
+  let isOpen = false, lookSet = null, parkedSet = null, standsNow = null;
+  const opened = Promise.race([(async () => {
+    await hall.ready; await atlas;
+    for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
+    await standsNow;
+  })().catch(() => {}), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; wake(); });
+  opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
+
   // ---- the cards (#322)
   const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended });
   const resumed = []; // who waits for the renderer while the battle has it
   const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
-  function cards(kinds, wanted, fn) {
+  function cards(kinds, worn, fn) {
     let stopped = false;
     (async () => {
+      await opened; // what is in sight has the line for itself (#426)
       for (const kind of kinds.filter(isKind)) {
-        let src = cardsOf.has(kind, wanted);
+        let src = cardsOf.has(kind, worn);
         if (!src) {
+          while (wanted && !stopped) await nextFrame(); // a unit on its way in too
           await load(kind, 1); // before the frame it is drawn in
           do {
             do await nextFrame(); while (move?.by === 'drive' && !stopped); // the drive-in keeps its frames for itself
             while (suspended && !stopped) await new Promise((done) => resumed.push(done));
             if (stopped) return;
-            src = await cardsOf.draw(kind, wanted);
+            src = await cardsOf.draw(kind, worn);
           } while (!src && suspended); // the battle took the renderer just before it: again when it is back
         }
         if (stopped) return;
@@ -798,7 +822,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   claim();
 
   const stage = {
-    show, skip, turnable, unitAt, setParked, setLook, preloadStickers, cards, on,
+    show, skip, turnable, unitAt, preloadStickers, cards, on, opened,
+    setParked: (list) => (parkedSet = setParked(list)),
+    setLook: (l) => (lookSet = setLook(l)),
     setAngle(deg) { speed = climb = 0; glideAt = -1; cam = keep({ ...(camTo ?? cam), az: home.az - deg }, frameName, home, size); emit('angle', angleOf()); wake(); },
     /** Debug and made-up screens: the camera straight to a view {az, el, dist}, or only a part of it. */
     look(v) { speed = climb = 0; glideAt = -1; cam = keep({ ...camTo, ...v }, frameName, home, size); touchedAt = performance.now(); wake(); },
@@ -851,7 +877,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       for (const l of shadowLights) { l.shadow.map?.dispose(); l.shadow.map = null; }
       tableShadow.release(); parkedShadow.release();
       // the lod0 models go; the one on the turntable comes back as lod1 until its lod0 is fetched again from the HTTP cache
-      if (current?.lod === 0) { const kind = current.kind; clearTable(); load(kind, 1).then((m) => { if (m && !current) place(kind, m); }); }
+      if (current?.lod === 0) { const kind = current.kind; clearTable(); load(kind, 1).then((m) => { if (m && !current && !wanted) place(kind, m); }); }
       dropAllLod0();
     },
     resume() {

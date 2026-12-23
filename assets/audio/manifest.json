@@ -181,6 +181,58 @@
       "priority": true
     },
     {
+      "name": "bomb_blast",
+      "files": [
+        "bomb_blast_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 1,
+      "priority": true
+    },
+    {
+      "name": "bomber_launch",
+      "files": [
+        "bomber_launch_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.75
+    },
+    {
+      "name": "bomber_rail",
+      "files": [
+        "bomber_rail_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.8,
+      "loop": true
+    },
+    {
+      "name": "bomber_prop",
+      "files": [
+        "bomber_prop_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.6,
+      "loop": true
+    },
+    {
+      "name": "bomber_howl",
+      "files": [
+        "bomber_howl_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.7,
+      "loop": true
+    },
+    {
+      "name": "bomber_loaded",
+      "files": [
+        "bomber_loaded_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.55
+    },
+    {
       "name": "sea",
       "files": [
         "sea_b1.m4a"

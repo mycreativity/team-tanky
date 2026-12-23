@@ -1,13 +1,13 @@
-// The sandbox's buildings (ui/sandbox_build.js): ?sandbox&vsbot plays by the online rules: the HQ menu, a card, a spot, [✓] places a
-// building on the page's own match; an HQ extension's card orders it at once at its spot on the HQ (#295), its units unlock once it
-// stands; the fog hides an unseen enemy building.
+// The sandbox's buildings (ui/sandbox_build.js): ?sandbox&vsbot plays by the online rules: the HQ menu, a tile, a spot, [Build] places a
+// building on the page's own match. An HQ extension too (#400): its outline starts against the HQ, so its tile and [Build] put it where it
+// always stood; its units unlock once it stands; the fog hides an unseen enemy building.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
-import { canPlace, damageStructure, extensionSpot, structureMaxHp } from '../src/sim/structures.js';
+import { EXTENSIONS, canPlace, damageStructure, extensionSpot, structureMaxHp } from '../src/sim/structures.js';
 import { RULES } from '../src/sim/rules.js';
 
 const RULES_COST = (kind) => RULES.structure[kind].cost;
@@ -15,7 +15,7 @@ import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { hqMatch, hqOf, killHq, link, orderPlace } from './helpers/hq.js';
+import { beside, giveBuilding, hqMatch, hqOf, killHq, link, orderPlace } from './helpers/hq.js';
 
 /** A spot by side 0's HQ where `kind` fits (canPlace), facing the HQ's way. */
 function nearHq(match, kind) {
@@ -27,17 +27,141 @@ function nearHq(match, kind) {
   throw new Error(`no room for ${kind}`);
 }
 
-function setup(remembered = null) {
+function setup(remembered = null, side = 0) {
   const level = fixtureLevel();
   const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const fired = [], views = [];
   const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, setPlacement() {}, reset() {} };
   const selected = new Set(), selection = { count: () => selected.size, has: (id) => selected.has(id), clear() { selected.clear(); } };
-  const b = createSandboxBuild({ level, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
+  const b = createSandboxBuild({ level, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => side, wake() {}, selection, showSelection() {}, remembered });
   return { match, b, fired, views, selected };
 }
 
-test('sandbox: the HQ menu and the wheeled extension\'s card order it at once at its spot (#295); the Jackal unlocks when it stands', () => {
+/** The screen of 852 x 393 seen straight from above, 8 px a metre, with (cx, cz) in the middle; and what the page is told of a placing (ui/build_mode.js). */
+const screenOver = (cx, cz) => ({ width: 852, height: 393, safe: { x0: 24, y0: 24, x1: 828, y1: 369 }, project(x, y, z, out) { out.x = (x - cx) * 8 + 426; out.y = (z - cz) * 8 + 196; return true; }, ground: (x, y) => ({ x: (x - 426) / 8 + cx, z: (y - 196) / 8 + cz }) });
+function fakeMode() {
+  const seen = { kind: null, ok: null, reason: null };
+  return { seen, update() {}, barSize: () => ({ w: 240, h: 74 }), setPlacement(kind, ok) { seen.kind = kind; seen.ok = kind ? ok : null; }, reasonSize: () => ({ w: 120, h: 26 }), setReason(p, text) { seen.reason = p ? text : null; } };
+}
+const hallOf = (match, kind) => match.structures.find((k) => k.kind === kind);
+
+test('sandbox: the tile and then [Build] puts a hall where it always stood, against the HQ: one tap more than it was (#400); either hall, either side', () => {
+  for (const side of [0, 1]) for (const kind of EXTENSIONS) {
+    const { match, b, fired } = setup(null, side), at = extensionSpot(hqOf(match, side), kind);
+    match.money[side] = 1000000;
+    b.env = screenOver(at.x, at.z);
+    b.frame(0.1, null);
+    b.openMenu('hq');
+    b.pick(kind);
+    assert.deepEqual([b.placing, fired.at(-1), match.money[side], hallOf(match, kind)], [kind, 'button', 1000000, undefined], 'the first tap: the outline, nothing is built or paid');
+    const mode = fakeMode();
+    b.frame(0.1, mode);
+    assert.equal(b.menu(), null, 'the tiles made room for the bar');
+    assert.deepEqual([b.ghost.x, b.ghost.z, b.ghost.dir], [at.x, at.z, at.dir], 'the outline stands against the HQ');
+    assert.deepEqual([mode.seen.kind, mode.seen.ok, mode.seen.reason], [kind, true, null]);
+    assert.ok(b.confirm().ok);
+    const s = hallOf(match, kind);
+    assert.deepEqual([s.x, s.z, s.dir, fired.at(-1), b.placing], [at.x, at.z, at.dir, 'move', null], 'the second tap: it stands there, rising');
+    assert.equal(match.money[side], 1000000 - RULES_COST(kind), 'paid once');
+    b.frame(0.1, mode);
+    assert.deepEqual([mode.seen.kind, mode.seen.reason], [null, null], 'and the bar is gone');
+  }
+});
+
+test('sandbox: that also holds with the map moved away while the HQ\'s menu was open: the outline does not come along', () => {
+  const { match, b } = setup(), at = extensionSpot(hqOf(match, 0), 'extTracked');
+  match.money[0] = 1000000;
+  b.env = screenOver(at.x + 120, at.z);
+  b.frame(0.1, null);
+  b.pick('extTracked');
+  for (let i = 0; i < 10; i++) b.frame(0.1, fakeMode());
+  assert.ok(b.confirm().ok);
+  assert.deepEqual([hallOf(match, 'extTracked').x, hallOf(match, 'extTracked').z], [at.x, at.z]);
+});
+
+test('sandbox: a hall is dragged, tapped and turned like a Plant, and stands where its outline was; a turret is dragged and tapped, it does not turn', () => {
+  for (const kind of ['extWheeled', 'plant', 'gunTurret']) {
+    const { match, b } = setup(), hq = hqOf(match, 0), env = screenOver(hq.x, hq.z), px = (p) => { const o = {}; env.project(p.x, 0, p.z, o); return o; };
+    match.money[0] = 1000000;
+    b.env = env;
+    b.frame(0.1, null);
+    b.pick(kind);
+    b.frame(0.1, null);
+    const from = b.ghost, to = beside(hq, -2, 20), grab = px(from);
+    assert.equal(b.placeDown(grab.x + 200, grab.y + 150), false, `${kind}: beside the outline the map moves`);
+    assert.equal(b.placeDown(grab.x, grab.y), true, `${kind}: on it the outline is held`);
+    b.placeMove(px(to).x, px(to).y);
+    b.placeUp();
+    assert.ok(Math.hypot(b.ghost.x - to.x, b.ghost.z - to.z) <= 1.5, `${kind}: dragged there`);
+    const spot = beside(hq, -20, -2);
+    assert.equal(b.tapPlace(spot), true, 'the tap is used');
+    assert.ok(Math.hypot(b.ghost.x - spot.x, b.ghost.z - spot.z) <= 1.5, `${kind}: tapped there`);
+    b.turn();
+    assert.equal(b.ghost.dir, kind === 'gunTurret' ? from.dir : (from.dir + 1) % 4, `${kind}: turned`);
+    const at = b.ghost, r = b.confirm();
+    assert.ok(r.ok, `${kind}: ${r.reason}`);
+    const s = hallOf(match, kind);
+    assert.deepEqual([s.x, s.z, s.dir], [at.x, at.z, at.dir], `${kind}: built where its outline was`);
+  }
+});
+
+test('sandbox: a hall too far from the HQ is refused at once, one an enemy drives under at [Build]: with the reason, still placing, nothing paid', () => {
+  const { match, b, fired } = setup(), hq = hqOf(match, 0), mode = fakeMode();
+  match.money[0] = 1000000;
+  b.env = screenOver(hq.x, hq.z);
+  b.frame(0.1, null);
+  b.pick('extWheeled');
+  b.tapPlace(beside(hq, 30));
+  b.frame(0.1, mode);
+  assert.deepEqual([mode.seen.ok, mode.seen.reason], [false, 'Too far from your HQ'], '[Build] is grey and the reason stands beside the outline');
+  assert.deepEqual([b.confirm().reason, fired.at(-1), b.placing, match.money[0]], ['far', 'refused', 'extWheeled', 1000000]);
+  const at = extensionSpot(hq, 'extWheeled');
+  b.placeAt(at.x, at.z, at.dir);
+  b.frame(0.1, mode);
+  assert.deepEqual([mode.seen.ok, mode.seen.reason], [true, null]);
+  const foe = createTank({ id: match.nextId++, side: 1, kind: 'light', x: at.x, z: at.z });
+  match.tanks.push(foe);
+  assert.deepEqual([b.confirm().ok, fired.at(-1), b.placing, match.money[0]], [false, 'refused', 'extWheeled', 1000000]);
+  b.frame(0.1, mode);
+  assert.deepEqual([mode.seen.ok, mode.seen.reason, b.ghost.x], [false, 'A unit is in the way', at.x], 'the outline stays where it was');
+  match.tanks.splice(match.tanks.indexOf(foe), 1);
+  assert.ok(b.confirm().ok, 'it drove on: now it is built');
+});
+
+test('sandbox: with a Plant in its place, or an enemy on it, the outline of a hall starts on the nearest place where it fits, to the enemy', () => {
+  for (const what of ['plant', 'enemy']) {
+    const { match, b } = setup(), hq = hqOf(match, 0), at = extensionSpot(hq, 'extWheeled');
+    match.money[0] = 1000000;
+    if (what === 'plant') giveBuilding(match, 0, 'plant', at.x, at.z);
+    else match.tanks.push(createTank({ id: match.nextId++, side: 1, kind: 'light', x: at.x, z: at.z }));
+    b.frame(0.1, null);
+    b.pick('extWheeled');
+    assert.ok(Math.hypot(b.ghost.x - at.x, b.ghost.z - at.z) > 1, what);
+    assert.equal(b.ghost.dir, hq.dir);
+    assert.ok(b.confirm().ok, `${what}: [Build] at once builds it there`);
+  }
+});
+
+test('sandbox: the match ends while a hall is being placed: the outline and the bar go, nothing is built or paid', () => {
+  const { match, b } = setup(), mode = fakeMode(), hq = hqOf(match, 0);
+  match.money[0] = 1000000;
+  b.env = screenOver(hq.x, hq.z);
+  b.frame(0.1, null);
+  b.pick('extTracked');
+  b.frame(0.1, mode);
+  assert.equal(mode.seen.kind, 'extTracked');
+  killHq(match, 1);
+  stepMatch(match);
+  assert.ok(match.result);
+  const paid = match.money[0];
+  assert.equal(b.confirm().ok, false, '[Build] in the very frame of the last blow');
+  b.frame(0.1, mode);
+  assert.deepEqual([b.placing, b.ghost, mode.seen.kind, mode.seen.reason], [null, null, null, null]);
+  assert.equal(b.confirm(), null);
+  assert.deepEqual([hallOf(match, 'extTracked'), match.money[0]], [undefined, paid]);
+});
+
+test('sandbox: a hall is placed once, its units unlock when it stands (#295); the menus follow the building', () => {
   const { match, b, fired } = setup();
   match.money[0] = 1000000;
   assert.equal(b.lockedBuy('light'), true, 'the Jackal is locked');
@@ -46,12 +170,8 @@ test('sandbox: the HQ menu and the wheeled extension\'s card order it at once at
   assert.ok(b.tapOwn((k) => k.kind === 'hq', false), 'a tap on the own HQ is used');
   assert.equal(b.menu(), 'hq', 'and opens its menu');
   b.pick('extWheeled');
-  assert.equal(b.placing, null, 'no placement mode: its place is fixed');
-  assert.deepEqual(fired.slice(-1), ['move']);
-  const ws = () => match.structures.find((k) => k.kind === 'extWheeled');
-  const at = extensionSpot(hqOf(match, 0), 'extWheeled');
-  assert.deepEqual([ws().x, ws().z, ws().dir], [at.x, at.z, at.dir], 'at its spot against the HQ, rising');
-  assert.equal(match.money[0], 1000000 - RULES_COST('extWheeled'), 'paid');
+  assert.ok(b.confirm().ok);
+  const ws = () => hallOf(match, 'extWheeled');
   assert.equal(b.levels().extWheeled, 0, 'still rising');
   b.pick('extWheeled');
   assert.deepEqual(fired.slice(-1), ['refused'], 'one of each');
@@ -104,23 +224,10 @@ test('sandbox: the halls stand until they go up after the HQ, then their ruins a
   assert.equal(match.structures.filter((k) => k.kind === 'extWheeled').length, 1, 'and nothing is bought on them');
 });
 
-test('sandbox: an extension refused for an enemy unit on its spot says why in the build sheet (#295)', () => {
-  const { match, b, fired } = setup();
-  match.money[0] = 1000000;
-  const at = extensionSpot(hqOf(match, 0), 'extWheeled');
-  match.tanks.push(createTank({ id: match.nextId++, side: 1, kind: 'light', x: at.x, z: at.z }));
-  stepMatch(match);
-  b.frame(0.1, null);
-  b.pick('extWheeled');
-  assert.deepEqual(fired.slice(-1), ['refused']);
-  assert.equal(b.line, 'A unit is in the way');
-  assert.ok(!match.structures.some((k) => k.kind === 'extWheeled'));
-});
-
 test('sandbox: the build sheet is open while the HQ menu is (#294), and has no HQ, Mule or cable', () => {
   const { b } = setup();
   const seen = [];
-  const sheet = { update(o) { seen.push(o); }, setPlacement() {}, setHintSpot() {} };
+  const sheet = { update(o) { seen.push(o); }, setPlacement() {}, setReason() {} };
   b.frame(0.1, sheet);
   assert.equal(seen.at(-1).open, false);
   b.openMenu('hq');
@@ -223,7 +330,7 @@ test('sandbox: an enemy building shows its last-seen hp, not the live one (#173,
 test('sandbox: an own building that is rising shows its progress bar (#173; no upgrades since #295), a hall its progress alone (#385)', () => {
   const { match, b } = setup();
   match.money[0] = 1000000;
-  const at = nearHq(match, 'plant'), r = orderPlace(match, 0, 'plant', at.x, at.z, at.dir), hall = giveWorkshop(match, 0);
+  const hall = giveWorkshop(match, 0), at = nearHq(match, 'plant'), r = orderPlace(match, 0, 'plant', at.x, at.z, at.dir); // the hall first: a Plant may stand in its place since #400
   assert.ok(r.ok, r.reason);
   const plant = match.structures.find((k) => k.id === r.id);
   plant.built = 0.4; plant.hp = structureMaxHp(plant) * 0.4;
@@ -236,7 +343,7 @@ test('sandbox: an own building that is rising shows its progress bar (#173; no u
   assert.deepEqual([got.get('extWheeled').progress, got.get('extWheeled').bar], [0.4, false], 'no bar of health: it has none of its own');
 });
 
-test('sandbox placing (#235): the outline is there at the pick, a tap on a bad spot moves it, [turn] turns it, [OK] there pays nothing', () => {
+test('sandbox placing (#235): the outline is there at the pick, a tap on a bad spot moves it, [Turn] turns it, [Build] there pays nothing', () => {
   const { match, b, fired } = setup();
   match.money[0] = 1000000;
   b.pick('plant');
@@ -257,21 +364,20 @@ test('sandbox placing (#235): the outline is there at the pick, a tap on a bad s
   assert.equal(b.ghost, null);
 });
 
-test('sandbox placing (#235): the second tap of a double tap on [OK] does not reach the map', () => {
-  const { match, b } = setup();
-  match.money[0] = 1000000;
-  const env = { width: 852, height: 393, safe: { x0: 24, y0: 24, x1: 828, y1: 369 }, project(x, y, z, out) { out.x = (x - 100) * 8 + 426; out.y = (z - 150) * 8 + 196; return true; }, ground() { return null; } };
-  b.env = env;
-  b.pick('plant');
-  const h = pickSite(match, 0, 'plant');
-  b.placeAt(h.x, h.z, 0);
-  const dock = []; // the dock as the page's DOM shows it
-  const buildMode = { update() {}, setPlacement(p) { if (p) dock.push(p); }, setHintSpot() {} };
-  b.frame(0.1, buildMode);
-  assert.ok(dock.length, 'the dock was shown');
-  const p = dock.at(-1), t0 = performance.now();
-  b.confirm();
-  assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 100), true, 'a tap on the dock\'s place just after [OK]');
-  assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 600), false, 'later it is a tap');
-  assert.equal(b.placeSwallow(5, 5, t0 + 100), false, 'elsewhere it is a tap');
+test('sandbox placing (#235): the second tap of a double tap on [Build] or [Cancel] does not reach the map', () => {
+  for (const end of ['confirm', 'cancel']) {
+    const { match, b } = setup();
+    match.money[0] = 1000000;
+    b.env = screenOver(100, 150);
+    b.pick('plant');
+    const h = pickSite(match, 0, 'plant');
+    b.placeAt(h.x, h.z, 0);
+    b.frame(0.1, fakeMode());
+    const t0 = performance.now();
+    b[end]();
+    assert.equal(b.placing, null);
+    assert.equal(b.placeSwallow(790, 356, t0 + 100), true, 'a tap where the bar was, just after');
+    assert.equal(b.placeSwallow(790, 356, t0 + 600), false, 'later it is a tap');
+    assert.equal(b.placeSwallow(5, 5, t0 + 100), false, 'elsewhere it is a tap');
+  }
 });

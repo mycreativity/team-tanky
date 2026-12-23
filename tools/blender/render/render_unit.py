@@ -69,9 +69,10 @@ def parse():
     ap.add_argument("--tyaw", type=float, default=-72.0, help="hangar: heading of the nose in degrees (0 = +X)")
     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
     ap.add_argument("--unfold", type=float, default=0.0, help="the Viper (atgm, #262): its arm up 0..1 (atgm_pose.js), the launcher riding on it; "
-                    "the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js); the Owl (radar, #404): its mast up 0..1 (radar_pose.js)")
+                    "the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js); the Condor (bomber, #375): its rail up 0..1 (bomber_pose.js); "
+                    "the Owl (radar, #404): its mast up 0..1 (radar_pose.js)")
     ap.add_argument("--haze", type=float, default=0.10, help="hangar: share of the plate's cool haze over the unit")
-    ap.add_argument("--aboard", type=int, default=4, help="the Kestrel (uav, #263): drones in the rack 0..4 (drone_N shows while N <= this)")
+    ap.add_argument("--aboard", type=int, default=4, help="the Kestrel (uav, #263): drones in the rack 0..4 (drone_N shows while N <= this); the Condor (bomber, #375): 0 for the empty truck")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     a = ap.parse_args(argv)
     a.shots = [s for s in a.shots.split(",") if s]
@@ -426,6 +427,7 @@ def _ease(k, a, b):
     return t * t * (3 - 2 * t)
 
 
+RAIL_OPEN, RAIL_HINGE, RAM_FOOT, RAM_REACH = math.radians(30), (-4.1, 1.5), (-1.7, 1.5), 3.9  # the Condor's (#375): twins of tools/blender/kit/bomber.py and src/render/bomber_pose.js
 UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/uav.py OPEN and src/render/uav_pose.js
 
 
@@ -453,6 +455,14 @@ def set_pose(turret_deg, gun_deg):
         objs["turret"].rotation_mode = "XYZ"; objs["turret"].rotation_euler = (0, -TILT * _ease(ARGS.unfold, 0.0, 0.85), math.radians(turret_deg) * _ease(ARGS.unfold, 0.85, 1.0))
         if "radar" in objs:
             objs["radar"].rotation_mode = "XYZ"; objs["radar"].rotation_euler = (0, math.radians(72) * _ease(ARGS.unfold, 0.1, 0.7), 0.6 * _ease(ARGS.unfold, 0.85, 1.0))
+        return
+    if "ram_rod" in objs:  # the Condor: the rail up by --unfold, the rams with it; --aboard 0 leaves the drone out
+        a = RAIL_OPEN * min(1.0, max(0.0, ARGS.unfold))
+        x, z = RAIL_HINGE[0] + RAM_REACH * math.cos(a), RAIL_HINGE[1] + RAM_REACH * math.sin(a)
+        for name, turn in (("rail", a), ("ram_cylinder", math.atan2(z - RAM_FOOT[1], x - RAM_FOOT[0])), ("ram_rod", math.atan2(z - RAM_FOOT[1], x - RAM_FOOT[0]))):
+            objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = (0, -turn, 0)
+        objs["ram_rod"].location = (x, 0, z)
+        objs["drone"].hide_render = ARGS.aboard < 1
         return
     if "bank_l" in objs:  # the Kestrel: both banks out by --unfold (glTF import keeps the node axes: + about X lifts the left bank's top outward only negated)
         a = UAV_OPEN * min(1.0, max(0.0, ARGS.unfold))

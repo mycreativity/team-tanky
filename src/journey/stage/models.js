@@ -65,6 +65,8 @@ async function build(kind, lod) {
   const turretAt = turret ? at(turret) : new THREE.Vector3();
   const gunAt = gun ? at(gun).sub(turretAt) : new THREE.Vector3();
   const legs = parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, matrix: p.matrix }));
+  // the Condor (#375) stands complete: its rail lies flat, the drone on it, the rams under it, as the file holds them (bomber_pose.js: unfold 0, aboard 1)
+  if (kind === 'bomber') for (const name of ['rail', 'drone', 'ram_cylinder', 'ram_rod']) { const p = find(name); if (p) legs.push({ geometry: p.geometry, matrix: p.matrix }); }
   let stand = null; // {yaw, tilt} of a turret that stands raised: the Viper's launcher box (#326), with its arm and radar as it holds them
   if (kind === 'atgm' && turret) {
     const p = atgmPose({ unfold: HANGAR_STAND.unfold });

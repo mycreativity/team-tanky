@@ -13,6 +13,7 @@ import { fill } from '../../data/advice.js';
 import { rankInfo } from '../../data/ranks.js';
 import { stickerOf } from '../../data/looks.js';
 import { battleLine } from '../search/model.js';
+import { grouped, scoreView } from '../result/model.js';
 
 /** Per unit kind (UNIT_KINDS): `{name}` its name, `{path}` a number of RULES. */
 export const TIPS = Object.freeze({
@@ -25,6 +26,7 @@ export const TIPS = Object.freeze({
   airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
   atgm: 'A {name} fires only after standing still {atgm.setupTime} s, then hides. Park it where Bisons will come and leave it.', // issue #262
   uav: 'A {name} sends drones up to {uav.strikeRange} m away, and they attack what they meet. Park the truck behind the front.', // issue #263
+  bomber: 'A {name} flies to a place {bomber.reachMin} to {bomber.reachMax} m away and blows up what stands there. Aim where enemies stand together.', // issue #375
   laser: 'A {name} burns harder the longer it stays on one target, for {laser.heatTime} s at a time. Pick a Hare or a Beetle and stay on it.', // issue #349
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
   breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
@@ -71,6 +73,8 @@ export function view({ battle, player = null, count = null }) {
     line: battleLine(battle?.level).toUpperCase(),
     middle: count === null || count <= 0 ? 'VS' : String(Math.min(3, count)),
     counting: count !== null && count > 0,
+    score: scoreView(battle?.score, battle?.foe?.name), // #354: not on a first battle against each other
+    gain: [[battle?.rematch?.rp, 'RP'], [battle?.rematch?.parts, 'parts']].filter(([v]) => v > 0).map(([v, what]) => `+${grouped(v)} ${what}`).join(' \u00b7 '), // J07b: what the battle before gave; nothing that is zero
     tip: tipOf(player?.loadout, battle?.id),
   };
 }

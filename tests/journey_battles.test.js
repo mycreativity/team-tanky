@@ -428,6 +428,7 @@ test('over while away: the result comes with every welcome until it was seen; in
 test('the result: outcome, reason and the numbers of both sides; a page that loses its room gets an end', async (t) => {
   const env = await setup(t);
   const a = await env.join('Marten'), b = await env.join('Raven');
+  const score = [0, 0, 0];
   for (const [result, outcome, reason] of [[(s) => ({ winner: s, reason: 'base' }), 'win', 'buildings'], [(s) => ({ winner: 1 - s, reason: 'damage' }), 'loss', 'time'],
     [() => ({ winner: null, reason: 'draw' }), 'draw', 'buildings'], [() => ({ winner: null, reason: 'damage' }), 'draw', 'time']]) {
     const battle = await env.fight(a, b);
@@ -443,6 +444,7 @@ test('the result: outcome, reason and the numbers of both sides; a page that los
       type: 'result', id: battle, outcome, reason, ...(reason === 'time' && { why: 'damage' }), seconds: r.seconds,
       me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [], baseDamage: 300, hq: true },
       foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], baseDamage: 700, hq: true },
+      score: { me: score[0] += outcome === 'win', foe: score[1] += outcome === 'loss', draws: score[2] += outcome === 'draw' }, // #354
     });
     assert.equal(last(b, 'result').outcome, { win: 'loss', loss: 'win', draw: 'draw' }[outcome]);
     assert.equal(last(a, 'welcome').state, 'ended');

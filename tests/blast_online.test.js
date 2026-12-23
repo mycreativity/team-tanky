@@ -128,5 +128,5 @@ test('both pages hand the combat view what this rests on: the kinds before the e
   assert.ok(/createSceneSync\(\{[^}]*\bkinds\b/.test(online), 'online: the kinds are the scene sync\'s to fill');
   assert.ok(!/kinds\.(set|clear)\(/.test(online), 'and nobody else does');
   assert.ok(/combat\.update\(.*, f\.drones\);/.test(online), 'online: the drones of the frame');
-  assert.ok(/combat\.update\(.*, flying\);/.test(sandbox) && /const flying = match\.drones\?\.length \? dronesShown\(.*\) : NO_DRONES;/.test(sandbox), 'the sandbox: only those that fly now');
+  assert.ok(/combat\.update\(.*, rest \? null : droneList\);/.test(sandbox) && /\n +dronesShown\(match, .*, droneList, dronePool, visibleTo\);/.test(sandbox), 'the sandbox: only those that fly now');
 });

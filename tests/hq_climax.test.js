@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { BLAST_SIZES } from '../src/render/blast_sizes.js';
-import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, besideCard, createShake, felt, firesOf, glidePoint, glideSeconds, glideWidth } from '../src/render/hq_climax.js';
+import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, besideCard, createShake, felt, firesOf, glidePoint, glideReach, glideSeconds, glideWidth } from '../src/render/hq_climax.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createCameraRig } = await import('../src/render/camera_rig.js');
 const { viewAxes } = await import('../src/render/view_yaw.js');
 const THREE = await import('three');
+import { RULES } from '../src/sim/rules.js';
+import { extensionSpot } from '../src/sim/structures.js';
 const HQ = { x: 100, z: 60, heading: Math.PI / 2 };
 
 test('small blasts run along the HQ, then one big one takes it; no two look alike', () => {
@@ -46,7 +48,7 @@ test('the ruin burns from the big blast on, on top of its pile, wherever the HQ 
 });
 
 test('the view keeps its width when it shows the whole blast, looks past the HQ, and a blast is felt less the further away it is', () => {
-  assert.deepEqual([40, 90, 200].map(glideWidth), [GLIDE.min, 90, GLIDE.max]);
+  assert.deepEqual([40, 90, 200].map((w) => glideWidth(w)), [GLIDE.min, 90, GLIDE.max]);
   const big = BLAST_SIZES.hq.fire / JSON.parse(readFileSync(new URL('../assets/effects/explosion.json', import.meta.url))).films.hq.fire; // metres across its whole picture
   assert.ok(big > 40 && GLIDE.min * (390 / 844) > big * 0.7, 'the fire fits under the top of a phone screen');
   for (const yaw of [0, Math.PI, -Math.PI / 2]) { // whichever way the player looks, the HQ stands lower on the screen, on its middle line
@@ -60,6 +62,30 @@ test('the view keeps its width when it shows the whole blast, looks past the HQ,
   assert.equal(at(40), 1, 'at the edge of the picture still whole');
   assert.ok(at(90) < 1 && at(90) > 0 && at(100) < at(90));
   assert.equal(at(200), 0);
+});
+
+test('#400: a hall may stand up to 24 m from the HQ, and goes up in the picture wherever that is; the fire of the HQ is cut no more than without it', () => {
+  const RISES = 30, reach = RULES.build.hallRadius; // metres: how high the HQ's fire stands
+  for (const [w, h] of [[844, 390], [667, 375]]) for (const yaw of [0, Math.PI, -Math.PI / 2]) {
+    const axes = viewAxes(yaw), hq = { x: 200, z: 200 }, rig = createCameraRig(w / h, { minX: 0, minZ: 0, maxX: 400, maxZ: 400 }, { yaw });
+    const look = (halls, zoom = 60) => { const k = glideReach(hq, halls, axes); Object.assign(rig.focus, glidePoint(hq, axes, 0, k)); rig.viewWidth = glideWidth(zoom, k); rig.update(); return k; };
+    const at = (x, y, z) => new THREE.Vector3(x, y, z).project(rig.camera), top = () => at(hq.x, RISES, hq.z).y;
+    assert.equal(look([]), 0);
+    const plain = top(), focus = { ...rig.focus }, width = rig.viewWidth;
+    const dir = Math.round(Math.atan2(axes.fz, axes.fx) / (Math.PI / 2)); // the HQ's front, up the screen
+    for (const d of [dir, dir + 2]) { // the own HQ and the enemy's, the halls against them: the view of #355
+      assert.equal(look(['extWheeled', 'extTracked'].map((kind) => extensionSpot({ ...hq, dir: d }, kind))), 0);
+      assert.deepEqual([{ ...rig.focus }, rig.viewWidth], [focus, width]);
+    }
+    for (let a = 0; a < 360; a += 5) {
+      const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180), hall = { x: hq.x + reach * (u * axes.fx + v * axes.rx), z: hq.z + reach * (u * axes.fz + v * axes.rz) };
+      const k = look([hall]), p = at(hall.x, 3, hall.z), say = `${w} x ${h}, looking ${yaw.toFixed(1)}, a hall at ${a} degrees`;
+      assert.ok(Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.95, `${say}: at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`);
+      assert.ok(top() < plain + 0.05, `${say}: the fire stands at ${top().toFixed(2)}, without halls at ${plain.toFixed(2)}`);
+      if (u >= 0) assert.equal(k, 0, `${say}: behind the HQ, as before`);
+      assert.ok(rig.viewWidth <= GLIDE.max);
+    }
+  }
 });
 
 test('the shake: up to its share of the width, dying out in SHAKE.seconds; a small blast does not calm the big one', () => {
@@ -107,6 +133,7 @@ test('the card of the result comes: the ruin moves to the middle of the side the
   const share = besideCard(from, to);
   assert.ok(Math.abs(0.5 + share - (to + 1) / 2) < 1e-9, `at ${0.5 + share} of the width`);
   assert.ok(Math.abs(0.5 + besideCard(1 - to, 1 - from) - (1 - (to + 1) / 2)) < 1e-9, 'a card on the right: the other way round');
+  assert.ok(Math.abs(0.5 + besideCard(29 / 667, 447 / 667) - (1 + 447 / 667) / 2) < 1e-9, 'also on the smallest phone, where a third of the width is free (#425)');
   assert.equal(besideCard(0.2, 0.8), 0, 'a card in the middle leaves no side: the view stays');
   assert.equal(besideCard(NaN, NaN), 0, 'no card measured');
   for (const yaw of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {

@@ -1,32 +1,38 @@
-// Placing a building (#235): the model and the touch of it, with no DOM and no Three.js (tests/placing.test.js).
+// Placing a building (#235; the HQ extensions too since #400): the model and the touch of it, with no DOM and no Three.js (tests/placing.test.js).
 //
-// The outline exists from the moment a card is picked (start), on whole 2 m squares (structures.js footprint), with
-// canPlace's answer ({ok, reason, cells}). It moves by aim() (a ground point: a tap, a drag), turns by turn(), and is
+// The outline exists from the moment a tile is tapped (start, at the place outlineStart gives), on whole 2 m squares (structures.js
+// footprint), with canPlace's answer ({ok, reason, cells}). It moves by aim() (a ground point: a tap, a drag), turns by turn(), and is
 // kept on the screen (keepInView). One flow for the sandbox and the online page: each holds one createPlacing and gives
 // it `check(kind, x, z, dir, connect)` (canPlace on the match, or on the page's copy of the grid).
 //
+// A hall's outline starts against the HQ, where it was always built, and holds that place until the player has seen or moved it: with the
+// map somewhere else [Build] at once still puts it there. Every other outline comes into view by itself.
+//
 // Cost: the cheap check (connect: false, 0.03 to 0.2 ms) runs when the squares under the outline change, never per
-// frame; the full check (the 'cut' test, 2 to 5 ms) runs once when the outline has rested SETTLE_S, and for [OK]. A frame
+// frame; the full check (the 'cut' test, 2 to 5 ms) runs once when the outline has rested SETTLE_S, and for [Build]. A frame
 // in which nothing moves does no work and makes no garbage (tick, keepInView).
 //
 // The grab: a finger carries the outline by the point it was grabbed at, as a mouse does, at every size, and it does not move
 // until the finger does (#363: a small one used to jump up above the fingertip).
+//
+// The buttons do not stand here but in a bar at the bottom right (design J08b, ui/build_mode.js); beside the outline stands only the reason
+// it is refused for (chipAt).
 
 import { sampleHeight } from '../world/level.js';
-import { SQUARE, STRUCTURES, footprint } from '../sim/structures.js';
+import { SQUARE, STRUCTURES, extensionPlace, extensionSpot, footprint, frontDir, hqOf, isExtension } from '../sim/structures.js';
+import { baseOf } from '../sim/match.js';
 import { RULES } from '../sim/rules.js';
-import { formatPrice } from './money_format.js';
 
 export const SETTLE_S = 0.15; // seconds an outline must rest before the full check
 const GRAB_MIN_PX = 32; // radius of the grab area round the outline's centre, so a small one can be hit with a thumb
-const NEAR_PX = 330; // the dock keeps its place while the outline is within this reach of it
+const AHEAD = 24; // metres in front of the HQ (or the start point) the outline of anything but a hall first appears
 
 /** One short line for every refusal (canPlace's, and the order's). */
 export const REASONS = {
   kind: 'Cannot be built here',
   edge: 'Too close to the map edge',
   start: 'Too close to the enemy start',
-  far: 'Too far from your HQ', // issue #295: RULES.build.hqRadius
+  far: 'Too far from your HQ', // RULES.build.hqRadius (issue #295), for a hall hallRadius (issue #400)
   water: 'Too wet to build on',
   steep: 'Too steep',
   blocked: 'Rocks or trees in the way',
@@ -51,8 +57,22 @@ export const TURNABLE = (kind) => !!STRUCTURES[kind] && STRUCTURES[kind].group !
 /** A number for what an order's refusal depends on: bit 0 money enough, 1 room under the cap, 2 unlocked (`syncRefusal`). */
 export const orderState = (moneyOk, roomOk, unlocked) => (moneyOk ? 1 : 0) | (roomOk ? 2 : 0) | (unlocked ? 4 : 0);
 
-/** The dock beside the outline: a chip with the reason on top, [turn] [cancel] [OK] under it. CSS px (style.css #build-dock). */
-export const DOCK = { button: 48, gap: 8, w: 208, h: 92 };
+/** The bar at the bottom right (design J08b), CSS px: [Turn] and [Cancel] `side` square, [Build] `build` wide, `gap` between them, `pad` round them (its line included). ui/build_mode.js makes it. */
+export const BAR = { side: 62, build: 96, gap: 4, pad: 6, h: 74 };
+/** How wide the bar is for a `kind`: without [Turn] for one that does not turn. */
+export const barWidth = (kind) => 2 * BAR.pad + (TURNABLE(kind) ? 2 : 1) * (BAR.side + BAR.gap) + BAR.build;
+
+/**
+ * Where the outline of a `kind` first appears for `side`: {x, z, dir, hold}, its front to the enemy. `match` is the match or the page's picture of it (what canPlace reads).
+ * A hall: against the HQ, or the nearest place where it fits when something stands there (structures.js extensionPlace); against the HQ after all when it fits nowhere, to show
+ * why. `hold`: it stays there until the player has seen or moved it (start). Anything else: AHEAD metres in front of the HQ, or of the start point without one.
+ */
+export function outlineStart(match, side, kind) {
+  const hq = hqOf(match, side);
+  if (hq && isExtension(kind)) return { ...(extensionPlace(match, side, kind) ?? extensionSpot(hq, kind)), hold: true };
+  const at = hq ?? baseOf(match.level, side), dir = frontDir(match.level, side), h = dir * Math.PI / 2;
+  return { x: at.x + Math.cos(h) * AHEAD, z: at.z + Math.sin(h) * AHEAD, dir, hold: false };
+}
 
 /**
  * The centres a building of `kind` may have for canPlace's 'edge' rule (the same arithmetic as structures.js: the centre must lie
@@ -68,46 +88,45 @@ export function edgeLimits(level, kind) {
 const NONE = Object.freeze({ ok: true, reason: null, cells: Object.freeze([]) });
 const _a = { x: 0, y: 0 };
 
-/** The overlap area of the dock at (x, y) and `box`. */
-const overlap = (x, y, b) => Math.max(0, Math.min(x + DOCK.w, b.x1) - Math.max(x, b.x0)) * Math.max(0, Math.min(y + DOCK.h, b.y1) - Math.max(y, b.y0));
+const CHIP_GAP = 8; // px between the outline's box and the reason
+/** The area that a chip of w x h px at (x, y) has in common with the rectangle `b`. */
+const overlap = (x, y, w, h, b) => Math.max(0, Math.min(x + w, b.x1) - Math.max(x, b.x0)) * Math.max(0, Math.min(y + h, b.y1) - Math.max(y, b.y0));
 
 /**
- * Where the dock goes (the top left, CSS px, into `out`): on the screen, in `view.safe`, and clear of `box` (the outline's
- * box on the screen) when there is room: beside it first (right, left, below, above), else a corner. It stays where it is
- * (`prev`) for as long as that is clear and within reach, so it does not chase a dragged outline.
+ * Where the reason goes, a chip of `size` {w, h} px: into `out` {x, y, side} (its top left, CSS px). Against `box` (the outline's box on the screen), on the side it had
+ * (`out.side`; -1: none yet) for as long as that is free, else the first free one of right, left, above and below; inside `view`, and clear of what is on the screen
+ * (`avoid`: [{x0, y0, x1, y1}]). With no side free: the same sides again, moved up or down past what is in the way there; else where it covers the least.
  */
-export function dockAt(view, box, prev, out = { x: 0, y: 0 }) {
-  const s = view.safe, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
-  const clampX = (x) => Math.max(s.x0, Math.min(s.x1 - DOCK.w, x)), clampY = (y) => Math.max(s.y0, Math.min(s.y1 - DOCK.h, y));
-  if (prev && overlap(prev.x, prev.y, box) === 0 && Math.hypot(prev.x + DOCK.w / 2 - cx, prev.y + DOCK.h / 2 - cy) < NEAR_PX) { out.x = prev.x; out.y = prev.y; return out; }
+export function chipAt(view, box, size, avoid, out) {
+  const { w, h } = size, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, had = out.side;
   let best = Infinity;
-  for (let i = 0; i < 8; i++) {
-    let x, y;
-    if (i === 0) { x = box.x1 + 8; y = cy - DOCK.h / 2; } else if (i === 1) { x = box.x0 - 8 - DOCK.w; y = cy - DOCK.h / 2; } else if (i === 2) { x = cx - DOCK.w / 2; y = box.y1 + 8; } else if (i === 3) { x = cx - DOCK.w / 2; y = box.y0 - 8 - DOCK.h; } else if (i === 4) { x = s.x1; y = s.y1; } else if (i === 5) { x = s.x0; y = s.y1; } else if (i === 6) { x = s.x1; y = s.y0; } else { x = s.x0; y = s.y0; }
-    x = clampX(x); y = clampY(y);
-    const o = overlap(x, y, box);
-    if (o < best) { best = o; out.x = x; out.y = y; if (o === 0) break; }
+  for (let i = 0; i < 10 && best > 0; i++) {
+    const past = i > 4, side = i % 5 ? (i % 5) - 1 : had;
+    if (side < 0 || (i % 5 && side === had)) continue;
+    const x = Math.max(view.x0, Math.min(view.x1 - w, side === 0 ? box.x1 + CHIP_GAP : side === 1 ? box.x0 - CHIP_GAP - w : cx - w / 2));
+    let y = Math.max(view.y0, Math.min(view.y1 - h, side === 2 ? box.y0 - CHIP_GAP - h : side === 3 ? box.y1 + CHIP_GAP : cy - h / 2));
+    if (past) for (let k = 0; k < avoid.length; k++) { const r = avoid[k]; if (overlap(x, y, w, h, r) > 0) y = r.y0 - view.y0 > view.y1 - r.y1 ? r.y0 - h : r.y1; } // to the roomier side
+    let covers = overlap(x, y, w, h, box);
+    for (let k = 0; k < avoid.length; k++) covers += overlap(x, y, w, h, avoid[k]);
+    if (covers < best) { best = covers; out.x = x; out.y = y; out.side = side; }
   }
   return out;
 }
 
 /**
- * @param {{level, check(kind, x, z, dir, whole) -> {ok, reason, cells}, cost?(kind) -> number}} o
+ * @param {{level, check(kind, x, z, dir, whole) -> {ok, reason, cells}}} o
  */
-export function createPlacing({ level, check, cost = () => 0 }) {
+export function createPlacing({ level, check }) {
   let kind = null, rawX = 0, rawZ = 0, dir = 0, fp = null, result = NONE, settled = true;
   let asked = null, askedState = 0; // the answer before an order's refusal was put over it, and the state (money, cap...) that refusal came from
   let revision = 0, changedAt = 0, now = 0, drag = null;
   const pts = new Float64Array(16), _p = { x: 0, y: 0 }, view = { x0: 0, y0: 0, x1: 0, y1: 0, squarePx: 0 };
   const model = { fp: null, kind: null, cells: NONE.cells, limits: null }; // what placement_view.js draws; the same object, rewritten on a change
-  let touched = false; // the player has dragged or tapped in this placing: the hint line has done its job
-  let note = ''; // the price
+  let held = false; // it stays at the place it started at, in view or not, until the player has seen it there or has moved it
   /** The place's answer. */
   function ask(whole) {
     asked = null;
     result = check(kind, fp.x, fp.z, fp.dir, whole);
-    const price = cost(kind);
-    note = price > 0 ? formatPrice(price) : 'Free';
   }
   const bump = () => { revision++; model.fp = fp; model.kind = kind; model.cells = result.cells; model.limits = kind && !result.ok && result.reason === 'edge' ? edgeLimits(level, kind) : null; };
 
@@ -156,7 +175,7 @@ export function createPlacing({ level, check, cost = () => 0 }) {
     return !(pos && neg);
   };
   const groundCentre = (env, out) => env.project(fp.x, sampleHeight(level, fp.x, fp.z), fp.z, out);
-  /** The point into the safe area, and out of what is really on the screen there (`env.avoid`: [{x0, y0, x1, y1}], the buttons, the HUD): pushed out by the nearest side. */
+  /** The point into the safe area, and out of what is really on the screen there (`env.avoid`: [{x0, y0, x1, y1, soft}], the buttons, the HUD; not what is `soft`, words a tap goes through): pushed out by the nearest side. */
   const clampTo = (env, o) => {
     const s = env.safe, av = env.avoid;
     for (let pass = 0; pass < 3; pass++) {
@@ -164,7 +183,7 @@ export function createPlacing({ level, check, cost = () => 0 }) {
       let moved = false;
       if (av) for (let i = 0; i < av.length; i++) {
         const r = av[i];
-        if (o.x <= r.x0 || o.x >= r.x1 || o.y <= r.y0 || o.y >= r.y1) continue;
+        if (r.soft || o.x <= r.x0 || o.x >= r.x1 || o.y <= r.y0 || o.y >= r.y1) continue;
         // the nearest side that is still inside the safe area (a button on the edge is passed on its inner side)
         const l = r.x0 >= s.x0 ? o.x - r.x0 : Infinity, rt = r.x1 <= s.x1 ? r.x1 - o.x : Infinity, u = r.y0 >= s.y0 ? o.y - r.y0 : Infinity, d = r.y1 <= s.y1 ? r.y1 - o.y : Infinity, m = Math.min(l, rt, u, d);
         if (m === Infinity) continue;
@@ -177,7 +196,7 @@ export function createPlacing({ level, check, cost = () => 0 }) {
     }
     return o;
   };
-  const under = (env, o) => { const av = env.avoid; if (av) for (let i = 0; i < av.length; i++) { const r = av[i]; if (o.x > r.x0 && o.x < r.x1 && o.y > r.y0 && o.y < r.y1) return true; } return false; };
+  const under = (env, o) => { const av = env.avoid; if (av) for (let i = 0; i < av.length; i++) { const r = av[i]; if (!r.soft && o.x > r.x0 && o.x < r.x1 && o.y > r.y0 && o.y < r.y1) return true; } return false; };
 
   const api = {
     get level() { return level; },
@@ -191,21 +210,17 @@ export function createPlacing({ level, check, cost = () => 0 }) {
     get revision() { return revision; },
     /** The short line for what is in the way ('' when nothing is). */
     get text() { return result.ok ? '' : reasonText(result.reason); },
-    /** What it costs: '100K'. */
-    get note() { return note; },
-    /** How the dock's line looks: 'refused', 'calm' (no power: nothing is wrong with the place) or 'price'. */
-    get tone() { return result.ok ? 'price' : result.reason === 'power' ? 'calm' : 'refused'; },
+    /** How that line looks: 'refused', or 'calm' (no power: nothing is wrong with the place). */
+    get tone() { return result.reason === 'power' ? 'calm' : 'refused'; },
     get dragging() { return drag !== null; },
-    /** True once the player has dragged or tapped in this placing (the hint line goes then). */
-    get touched() { return touched; },
     /** {fp, kind, cells, limits}: what the ground view draws (one object, rewritten when `revision` changes). */
     get model() { return model; },
     /** The outline's box on the screen as of the last measure() or down(). */
     get box() { return view; },
 
-    /** A card was picked: the outline at (x, z) with its front to `d`; `t` the clock in seconds. */
-    start(k, x, z, d = 0, t = 0) {
-      kind = k; rawX = x; rawZ = z; dir = d; fp = null; drag = null; now = t; touched = false;
+    /** A tile was tapped: the outline at (x, z) with its front to `d` (outlineStart); `t` the clock in seconds; `hold`: it stays there, also out of view, until the player has seen or moved it. */
+    start(k, x, z, d = 0, t = 0, hold = false) {
+      kind = k; rawX = x; rawZ = z; dir = d; fp = null; drag = null; now = t; held = hold;
       refresh();
       settle(); // the first answer is a full one
     },
@@ -214,7 +229,7 @@ export function createPlacing({ level, check, cost = () => 0 }) {
     /** The outline goes to the ground point (x, z) (snapped to squares); true when it changed squares. */
     aim(x, z) { if (!kind) return false; rawX = x; rawZ = z; return refresh(); },
     /** The same for a tap of the player's. */
-    tapAim(x, z) { touched = true; return api.aim(x, z); },
+    tapAim(x, z) { held = false; return api.aim(x, z); },
     /** A quarter turn (the squares follow, about the same centre); false for a kind that does not turn. */
     turn() {
       if (!kind || !TURNABLE(kind)) return false;
@@ -227,7 +242,7 @@ export function createPlacing({ level, check, cost = () => 0 }) {
     set(x, z, d) { if (!kind) return false; rawX = x; rawZ = z; dir = ((d % 4) + 4) % 4; fp = null; refresh(); settle(); return true; },
     /** Once per frame: the full check when the outline has rested. `t` the clock in seconds. */
     tick(t) { now = t; if (kind && !settled && !drag && t - changedAt >= SETTLE_S) settle(); },
-    /** [OK]: a fresh full check, then whether the outline may be sent. */
+    /** [Build]: a fresh full check, then whether the outline may be sent. */
     confirmable() {
       if (!kind) return false;
       ask(true);
@@ -238,20 +253,24 @@ export function createPlacing({ level, check, cost = () => 0 }) {
     refused(reason, state = 0) { if (kind) { asked ??= result; askedState = state; result = { ok: false, reason, cells: result.cells }; bump(); } },
     /**
      * Once per frame with a number that stands for what an order's refusal depends on (orderState: money enough, room under the cap,
-     * unlocked): when it differs from the state the refusal came in, the refusal goes and the squares' own answer is back.
+     * unlocked): when one of those is solved, the refusal goes and the squares' own answer is back. One that only now is missing is what the server knew before the page did.
      */
-    syncRefusal(state) { if (asked && state !== askedState) { result = asked; asked = null; bump(); } },
+    syncRefusal(state) {
+      if (!asked) return;
+      if (state & ~askedState) { result = asked; asked = null; bump(); } else askedState = state;
+    },
     /** The squares or the units under the outline may have changed (the page's grid is new): the check again. */
     recheck() { if (kind && fp) { ask(false); settled = false; changedAt = now; bump(); } },
 
     /** The outline's box on the screen into `box`; false when it cannot be projected. */
     measure(env) { return fp ? project(env) : false; },
 
-    /** The outline is kept on the screen: when its centre has left the safe area it is pulled back to its edge. True when it moved. */
+    /** The outline is kept on the screen: when its centre has left the safe area it is pulled back to its edge, unless it holds the place it started at. True when it moved. */
     keepInView(env) {
       if (!kind || drag || !groundCentre(env, _a)) return false;
       const s = env.safe;
-      if (_a.x >= s.x0 && _a.x <= s.x1 && _a.y >= s.y0 && _a.y <= s.y1 && !under(env, _a)) return false;
+      if (_a.x >= s.x0 && _a.x <= s.x1 && _a.y >= s.y0 && _a.y <= s.y1 && !under(env, _a)) { held = false; return false; }
+      if (held) return false;
       clampTo(env, _a);
       const g = env.ground(_a.x, _a.y);
       return g ? api.aim(g.x, g.z) : false;
@@ -264,7 +283,7 @@ export function createPlacing({ level, check, cost = () => 0 }) {
         || inQuad(0, 1, 2, 3, x, y) || inQuad(4, 5, 6, 7, x, y)
         || inQuad(0, 1, 5, 4, x, y) || inQuad(1, 2, 6, 5, x, y) || inQuad(2, 3, 7, 6, x, y) || inQuad(3, 0, 4, 7, x, y);
       if (!hit) return false;
-      touched = true;
+      held = false;
       drag = { gx: _a.x - x, gy: _a.y - y };
       return true;
     },

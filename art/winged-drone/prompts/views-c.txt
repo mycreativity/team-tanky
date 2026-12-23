@@ -1,0 +1,19 @@
+A 16:9 concept sheet for a game artist: one single design of a military launch truck and its winged drone, shown in six states and views, for a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells. It is the same truck and the same drone in every cell.
+
+Image 1 is the truck: take its low, flat eight-wheeled chassis, its small low cab at the front, its long flat deck, its camouflage paint, and also the rendering style, the warm light and the plain pale warm-grey background. Do not take its drone.
+Image 2 is the drone: take its exact shape and paint, a broad flat delta wing with a thick rounded body blended into the middle, one small upright fin on each wing tip, and one pusher propeller at the back.
+Image 3 shows the launch rail: take only its long steel double rail that tilts up on hydraulic rams, with its hinge at the rear of the deck. Do not take its truck or its drone.
+
+The design: the steel launch rail is as long as the truck's deck and is hinged at the rear end of the deck. While the truck drives, the rail lies flat in the deck and the drone lies level on it, nose toward the cab, its wide wings sticking out past both sides of the truck. To launch, the truck stands still and the front end of the rail tilts up over the cab to about 30 degrees, with the drone on it, its nose pointing up and forward over the cab. The truck carries no gun and no other weapon. Plain blank unmarked panels, dusty tyres, bare worn steel on the rail. The drone has no cockpit and no windows.
+
+The cells, in reading order:
+1. Driving, three-quarter view from the front left, looking down at about 35 degrees: the rail flat, the drone lying level on the deck.
+2. Ready to launch, the same three-quarter view from the front left: the rail tilted up over the cab with the drone on it.
+3. The launch, the same three-quarter view from the front left: the drone has just left the tilted rail and flies a little above and ahead of the cab, with a short puff of pale smoke behind it, the rail empty.
+4. Empty, on its way back, the same three-quarter view from the front left: no drone, the bare steel rail lying flat in the long open deck.
+5. Driving, seen straight from above, the front of the truck pointing to the left: the full triangle of the drone's wings over the long narrow truck.
+6. Ready to launch, seen straight from the left side: the rail tilted up over the cab, hinged at the rear, with the drone on it.
+
+In every cell the vehicle is centred, whole and at the same scale, with its soft shadow on the ground, and both wing tips fit inside the cell. The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no people, no watermark, no interface, no border.

@@ -113,9 +113,10 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
 import { addStructure, finishedOf, footprint, frontDir, hqOf, stepStructures, structureMaxHp } from './structures.js';
-import { deploys, hasDrones } from './kinds.js';
+import { deploys, hasDrones, isBomber } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
+import { stepRail } from './bomber.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { updatePower } from './power.js';
@@ -169,7 +170,8 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     trial: trial === true, // issue #265: the kinds on trial (the Dragonfly and its Airbase, air.js) are for sale; only the ?sandbox page sets it
     tanks: [], shells: [], craters: [], soot: [],
     scorch: [], // one mark {x, z, r} per destroyed unit, kept the whole match (issue #294; combat.js)
-    drones: [], droneOrders: [null, null], // the Kestrels' drones in the air and each side's waiting drone order (issue #263, uav.js)
+    drones: [], droneOrders: [[], []], // the Kestrels' drones in the air and each side's waiting drone orders (issue #263, uav.js)
+    bombs: [], // destroyed loaded Condors still to explode, one a step (issue #375, bomber.js)
     // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
     power: null, // who gets power (src/sim/power.js)
@@ -414,7 +416,7 @@ function makeRoom(match, building) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && !t.launch && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -453,6 +455,7 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
 /** A move order ends an attack order. */
 function endOrders(match, t) {
   endAttack(t);
+  if (isBomber(t.kind)) t.launch = null; // a Condor: an order cancels its waiting launch (#375)
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }
 
@@ -503,6 +506,7 @@ export function stepField(match) {
     if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (hasDrones(t.kind) && stepRack(match, t)) continue; // the Kestrel's rack opens while it stands and folds before it drives (issue #263, uav.js)
+    if (isBomber(t.kind) && stepRail(match, t)) continue; // the Condor's rail comes up while it stands loaded and goes down before it drives (issue #375, bomber.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
     const speedFactor = RULES[t.kind].speedFactor * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
@@ -532,7 +536,8 @@ export function stepField(match) {
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
-  if ((idle.deploy && !hasDrones(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
+  if (idle.launch) return; // a Condor about to launch stays where it is (#375)
+  if ((idle.deploy && !hasDrones(idle.kind) && !isBomber(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
   const nav = match.nav;

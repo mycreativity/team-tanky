@@ -34,6 +34,34 @@ function gone(kinds = []) {
   return known.map(structureName);
 }
 
+/**
+ * The score between the two (journey_protocol.js Score) as J09 and J07 show it: mine first, draws apart and only when there are any. Null
+ * before the first finished battle. `spoken`: what a screen reader says.
+ */
+export function scoreView(score, foe = '') {
+  const [me, them, draws] = [score?.me, score?.foe, score?.draws].map((v) => Math.max(0, Math.round(Number(v) || 0)));
+  if (!(me || them || draws)) return null;
+  const drawn = draws ? `${grouped(draws)} ${draws === 1 ? 'draw' : 'draws'}` : '';
+  return { me: grouped(me), foe: grouped(them), draws: drawn, caption: 'Battles between you two', spoken: `Battles between you two: you ${me}, ${foe || 'the other one'} ${them}${drawn ? `, ${drawn}` : ''}` };
+}
+
+const ASK_LINES = { wants: (n) => `${n} wants a rematch`, asked: (n) => `Waiting for ${n}`, silent: (n) => `No answer from ${n}`, gone: (n) => `${n} is back in the hangar` };
+
+/**
+ * J09's two buttons and the line above them (J09a, J09d to J09f) for result `r` and the store's `rematch`. Nobody to play again when one of the
+ * two left or the server ended the battle: Rematch is dimmed from the start.
+ */
+export function rematchView(r, rematch = null) {
+  const state = r.reason === 'left' || r.reason === 'server' ? 'off' : rematch?.battle === r.id ? rematch.state : null;
+  return {
+    state,
+    label: state === 'asked' ? 'Asked' : 'Rematch',
+    disabled: state !== null && state !== 'wants',
+    yellow: state === 'wants', // Rematch takes Continue's yellow; neither moves
+    line: ASK_LINES[state]?.(r.foe?.name ?? '') ?? '',
+  };
+}
+
 /** The line under the title of J09, for every ending (the plan's decision 8 for a defeat on time). */
 export function lineOf(r) {
   const me = r.me ?? {}, foe = r.foe ?? {};
@@ -41,7 +69,7 @@ export function lineOf(r) {
   switch (key) {
     case 'win/buildings': {
       const words = gone(foe.buildingsLost);
-      if (!words.length) return 'Their base is gone.';
+      if (!words.length) return 'Their HQ is gone.';
       return `Their ${list(words)} ${words.length === 1 ? 'is' : 'are'} gone.`;
     }
     case 'win/time': return 'Time is up. Their HQ took more damage.';
@@ -51,7 +79,7 @@ export function lineOf(r) {
     case 'loss/left': return 'You left the battle.';
     case 'draw/buildings': return 'Both HQs fell in the same moment.';
     case 'draw/time': return 'Time is up. The damage is equal.';
-    case 'draw/server': return 'The server had to stop the battle. Your score still counts.';
+    case 'draw/server': return 'The server had to stop the battle. You keep what you earned.';
     default: return r.outcome === 'win' ? 'You won the battle.' : r.outcome === 'loss' ? 'You lost the battle.' : 'Nobody won the battle.';
   }
 }
@@ -69,6 +97,7 @@ export function resultView(r, player = null) {
     code: { win: 'J09a', loss: 'J09b', draw: 'J09c' }[outcome],
     outcome, title: TITLES[outcome], line: lineOf({ ...r, outcome }), picture: PICTURES[outcome],
     after: `Battle result \u00b7 after ${clock(r.seconds)}`,
+    score: scoreView(r.score, r.foe?.name),
     me: { name: 'You', portrait: rankInfo(myRank).portrait },
     foe: { name: r.foe?.name ?? '', portrait: rankInfo(r.foe?.rank ?? 1).portrait },
     rows: [

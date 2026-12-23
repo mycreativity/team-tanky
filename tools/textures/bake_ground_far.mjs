@@ -79,7 +79,7 @@ async function serve() {
 /** Headless Chrome with the bake page open; {evaluate(expression), close()}. */
 async function openPage(url) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-bake-'));
-  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(CHROME, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
   const exited = new Promise((r) => chrome.once('exit', r));
   const close = async () => { chrome.kill(); await Promise.race([exited, new Promise((r) => setTimeout(r, 5000))]); fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); };
   process.on('exit', () => { if (chrome.exitCode === null) chrome.kill(); });

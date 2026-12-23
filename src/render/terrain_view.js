@@ -911,9 +911,12 @@ function wearAlbedo(painted) {
       vec2 out2 = -vec2(wearAt(wp + e.xy).g - wearAt(wp - e.xy).g, wearAt(wp + e.yx).g - wearAt(wp - e.yx).g);
       float ol = length(out2);
       vec2 dir = ol > 1e-4 ? out2 / ol : vec2(0.0);
+      // The floor of a wide crater (a Condor's, #375) is flat in G: there is no direction there, so what goes by it fades out instead of stopping at a texel's edge.
+      float leans = smoothstep(0.004, 0.05, ol);
       // Radial streaks: a noise on a circle around the crater (by direction only, no seam),
       // shifted per crater by the slow noise.
       float streak = tNoise(dir * 2.3 + vec2(vary * 9.0, 3.0)) * 0.6 + tNoise(dir * 5.2 + vec2(11.0, vary * 5.0)) * 0.4;
+      streak = mix(0.5, streak, leans);
       vec3 ground = diffuseColor.rgb;
       // Thrown clods (about 0.3 m) on the rim and the apron, sparser outwards; faded out
       // before they would shrink to specks.
@@ -940,7 +943,7 @@ function wearAlbedo(painted) {
       if (ol > 1e-4) {
         float dh = (craterHeight(cd + 0.03) - craterHeight(cd - 0.03)) / 0.06;
         dh *= mix(1.0, (0.35 + 1.1 * lump) * (0.35 + 0.9 * streak), smoothstep(0.8, 0.95, cd)); // a lumpy, broken rim, not an even bead
-        vec2 grad = dir * dh * ${CRATER_RELIEF.toFixed(2)} * zoomed;
+        vec2 grad = dir * dh * leans * ${CRATER_RELIEF.toFixed(2)} * zoomed;
         terrainN = normalize(terrainN - vec3(grad.x, 0.0, grad.y));
       }
       // The bowl's own shadow: p the pixel (in radii from the centre), the line from it
@@ -949,7 +952,7 @@ function wearAlbedo(painted) {
       if (cd < 1.0) {
         float sl = max(length(uSunDir.xz), 1e-3);
         vec2 sd = uSunDir.xz / sl;
-        vec2 p = dir * cd;
+        vec2 p = dir * cd * leans;
         float ps = dot(p, sd);
         float t = -ps + sqrt(max(ps * ps - dot(p, p) + 1.0, 0.0));
         float rise = craterHeight(1.0) - craterHeight(cd);

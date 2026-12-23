@@ -116,7 +116,7 @@
 // stays; it moves on only when the spot moved more than AA_MOVE m and no shell came for AA_QUIET s, and an enemy gun within ARTY_FLEE m sends it home. While
 // the side has a Scorpion or a Beetle, a seen enemy Mantis gets an attack order from up to AA_HUNT of its fast units (Hare, Jackal, Lynx) within ARTY_HUNT_R m.
 // The Kestrel (issue #263) is not in the mix either: bot_kestrel.js buys it, places its truck behind the front, sends its drones
-// (orders of type 'drone').
+// (orders of type 'drone'). The Condor (issue #375) the same: bot_bomber.js buys it, launches it and gets its units out of the way of an enemy one.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -151,8 +151,10 @@ import { canSee } from './sight.js';
 import { STRUCTURES, finishedOf, hqOf, isBuildingId, liveStructure, sightBoxes } from './structures.js';
 import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
 import { addBuildings, aimScorer, bestAim } from './artillery.js';
-import { createKestrelBrain, kestrelBuy, kestrelStep } from './bot_kestrel.js';
+import { createKestrelBrain, kestrelBuy, kestrelSaves, kestrelStep } from './bot_kestrel.js';
 import { orderDrone } from './uav.js';
+import { bomberBuy, bomberDodge, bomberSaves, bomberSaw, bomberStep, createBomberBrain } from './bot_bomber.js';
+import { orderLaunch, orderLoad } from './bomber.js';
 
 const FLANK_SHARE = 0.67, FLANK_OFF = 0.33; // share of its strikes that go round the middle, and how far beside it (of the metres between the start points)
 const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
@@ -265,6 +267,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
   const kestrel = createKestrelBrain(); // the Kestrel's hand-written rules (issue #263, bot_kestrel.js) until #251
+  const condor = createBomberBrain(); // the Condor's hand-written rules (issue #375, bot_bomber.js)
   const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at, hurt}: where it comes down near the side's things, when it was seen, and its damage
   const aa = new Map(); // own Mantis id -> {sentAt, deployedAt}
 
@@ -361,6 +364,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their death
     // (an 'exploded' unit leaves nothing: it is gone from match.tanks) or a sight of them back in their bay.
     for (const e of seenNow) lastSeen.set(e.id, e);
+    bomberSaw(condor, seenNow, now); // what stands together (issue #375)
     viperSaw(viper, seenNow); // the Bisons it has seen: two make it buy Vipers (issue #262)
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const [id, e] of lastSeen) if (!match.tanks.some((t) => t.id === id && t.hp > 0) && visibleTo(match, side, e.x, e.z)) lastSeen.delete(id); // gone, and nothing where it was
@@ -378,6 +382,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     if (now < defendUntil && hqHurtAt === now) defendUntil = now + DEFEND_FOR; // a defence goes on while the base is being hit
 
     const ducking = laserCover(laser, match, { side, mine, seenNow, usable, orders, max: MAX_ORDERS, notice: level.notice, rng }); // issue #349: out of a hot beam, before anything else
+    for (const id of bomberDodge(condor, match, { side, mine, usable, orders, max: MAX_ORDERS, difficulty })) ducking.add(id); // issue #375: out of the way of a Condor's drone
     const free = ducking.size ? mine.filter((t) => !ducking.has(t.id)) : mine;
     for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (!ducking.has(t.id) && toured.has(t.id)) scoutStep(match, t, seenNow, now); }
     beetleStep(match, free, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
@@ -407,10 +412,16 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
     }
 
-    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
+    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
-    kestrelStep(kestrel, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max: MAX_ORDERS }); // issue #263: the Kestrel's place and drones
+    const before = orders.length;
+    kestrelStep(kestrel, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent }); // issues #263, #396: the Kestrel's place, its drones and new ones
+    for (let i = before; i < orders.length; i++) if (orders[i].type === 'load') spent += orders[i].cost;
+
+    const loads = orders.length;
+    bomberStep(condor, match, { side, geo, mine, fighting, known, used, usable, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent, difficulty }); // issue #375: the Condor's place, launches and drones
+    for (let i = loads; i < orders.length; i++) if (orders[i].type === 'load') spent += RULES.bomber.droneCost;
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
@@ -421,6 +432,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       let d = policy ? policy(f) : macroDecide(f, level);
       savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
+      if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
+      if (!policy && d?.act === 'buy' && (kestrel.fight || seenNow.length) && kestrelSaves(match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 })) d = null; // issue #396: and for an empty rack
       macroAt = Math.max(macroAt + level.macro, now); macros++;
       const rule = !policy && heronRhino && (!d || d.act === 'buy') ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
       lastAction = rule ? `buy_${rule}` : !d ? 'wait' : d.act === 'buy' ? `buy_${d.kind}` : d.act;
@@ -1055,7 +1068,9 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'buy' ? orderBuy(match, bot.side, o.kind)
       : o.type === 'place' ? orderBuild(match, bot.side, o.kind, o.x, o.z, o.dir) // a site from bot_build.js
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
-      : o.type === 'drone' ? orderDrone(match, bot.side, o) : orderAttack(match, bot.side, o.ids, o.target);
+      : o.type === 'drone' ? orderDrone(match, bot.side, o)
+      : o.type === 'launch' ? orderLaunch(match, bot.side, o)
+      : o.type === 'load' ? orderLoad(match, bot.side, o.id) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);

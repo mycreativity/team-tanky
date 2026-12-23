@@ -110,10 +110,12 @@ import { RADAR_TURN as VIPER_RADAR_TURN, atgmPose, emptyPose as emptyAtgmPose } 
 import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, stepRig } from './unit_rigs.js';
 import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { buildUav, poseUav, uavGeometries, uavParts } from './uav_view.js';
+import { bomberGeometries, bomberParts, buildBomber, poseBomber } from './bomber_view.js';
 import { buildRadar, poseRadar, radarGeometries, radarParts } from './radar_view.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
+import { HOVER_R } from '../sim/uav.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
@@ -159,6 +161,7 @@ export const STICKERS_AT = {
   airdefence: [['hull', [3.82, 1.62, 1.40], [0, 0, 1], 0.84], ['hull', [5.41, 2.11, -0.48], slope(20), 0.87]],
   atgm: [['hull', [-0.90, 0.82, 1.35], [0, 0, 1], 0.6], ['hull', [-2.54, 0.85, 0], [-1, 0, 0], 0.54]],
   uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
+  bomber: [['hull', [3.42, 1.03, 1.42], [0, 0, 1], 0.54], ['hull', [3.42, 2.07, 0], slope(89), 0.72]],
   radar: [['hull', [1.2, 1.238, 0], slope(87), 0.5]], // the Owl (#404): the deck's front cover; not 90: a normal straight up has no side to read from
   laser: [['hull', [-0.30, 0.73, 1.105], [0, 0, 1], 0.3], ['hull', [1.35, 0.789, -0.10], slope(69.3), 0.55]],
 };
@@ -186,6 +189,8 @@ const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
+const LOST_RADIUS = 2; // metres, as a light unit's body: the dashed ring where a drone goes for an enemy out of sight
+const PLACE_MARK = { fill: 0.2, halfPx: 1.3, color: '#f5c400', edge: '#101112', edgePx: 1.4, edgeAlpha: 0.3 }; // where a Kestrel's drone was sent (#397, design J08r): a Condor's blast circle (condor_marks.js), as wide as the drone's own circle
 const RANGE_RING = { minPx: 0, halfPx: 1.1, alpha: 0.6, minHalfPx: 1.2, minAlpha: 0.85, dashes: 36, gap: 0.45, seg: 20, maxSeg: 160, dashPts: 3, gapPts: 2 }; // #172: a selected shooter's max ring (yellow, solid) and min ring (red, dashed); `seg`: metres per ring segment on a big ring, at most `maxSeg` round a circle
 const RING_SEGMENTS = 40;
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
@@ -199,7 +204,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 9.2, W: 2.9, H: 1.6, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
@@ -210,6 +215,7 @@ export function tankModelNames(lod3 = LOD3) {
 const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
   'laser', // the Gecko (#349)
+  'bomber', // the Condor (#375)
   'radar', // the Owl (#404)
 ];
 export function tankMaskNames() {
@@ -371,6 +377,11 @@ function tankParts(model, jib = false, kind = null) {
   if (uav) {
     const hull = model.parts.find((p) => p.name === 'hull');
     return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], uav };
+  }
+  const bomber = bomberParts(model); // the Condor (#375): its launch rail, the drone on it and the two rams, posed by bomber_view.js
+  if (bomber) {
+    const hull = model.parts.find((p) => p.name === 'hull');
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], bomber };
   }
   const owl = radarParts(model); // the Owl (#404): its mast, turntable and panel, posed by radar_view.js
   if (owl) {
@@ -1155,6 +1166,16 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       }
       for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
     },
+    /** A filled disc of `radius` metres that follows the ground at every point, on a slope too (fillDisc hangs from its centre): a Condor's blast (#375). */
+    disc(x, z, radius, hex, alpha, rings = 6, seg = 48) {
+      if (verts + (rings + 1) * (seg + 1) > capacity) return;
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace), base = verts, per = seg + 1;
+      for (let k = 0; k <= rings; k++) for (let j = 0; j <= seg; j++) {
+        const a = (j / seg) * Math.PI * 2, r = (radius * k) / rings;
+        vertex(x + Math.cos(a) * r, z + Math.sin(a) * r, 0, 0, 0, 0, 0, 2, rgb, alpha);
+      }
+      for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
     /** #172: a selected shooter's range rings round (x, z): `max` metres solid in the selection yellow, `min` metres (when > 0) dashed red. No allocation. */
     rangeRings(x, z, max, min) {
       if (max > 0) builder.ring(x, z, max, RANGE_RING.minPx, RANGE_RING.halfPx, MARK, RANGE_RING.alpha);
@@ -1421,6 +1442,8 @@ export function createTankView(stage, level, models, opts = {}) {
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
+  let aims = []; // showAims
+  const placeRing = Array.from({ length: 48 }, () => ({ x: 0, z: 0 })); // of drawAim, reused
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   // ---- Pools (issue #131): the tanks are drawn instanced
@@ -1549,6 +1572,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (parts.rig) list.push(...rigGeometries(parts.rig));
     if (parts.aa) list.push(...airDefenceGeometries(parts.aa));
     if (parts.uav) list.push(...uavGeometries(parts.uav));
+    if (parts.bomber) list.push(...bomberGeometries(parts.bomber));
     if (parts.owl) list.push(...radarGeometries(parts.owl));
     return list;
   }
@@ -1571,6 +1595,8 @@ export function createTankView(stage, level, models, opts = {}) {
     return look;
   }
   for (const kind of KINDS) for (const side of [0, 1]) lookFor(kind, kits.get(kind), side);
+  // What drone_view.js needs to draw a Condor's drone in the air as it lay on its truck (#375): the kind's material and the drawn ground.
+  stage.unitLook = { materialOf: (kind, side) => lookFor(kind, kits.get(kind), side).material, terrain: opts.terrain?.uniforms ?? null };
   // Pack at every render with its camera; update only packs itself without the hook (repack).
   const renderHook = stage.onRender?.((camera) => packAll(camera)) ?? null;
   const repack = () => { if (!renderHook) packAll(); };
@@ -1651,11 +1677,11 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const pods = [], legs = [], rigs = [], aa = [], arms = [], uavs = [], radars = [];
+    const pods = [], legs = [], rigs = [], aa = [], arms = [], uavs = [], bombers = [], radars = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
-      let top = null; // the Mantis and the Kestrel have no turret
+      let top = null; // the Mantis, the Kestrel and the Condor have no turret
       if (parts.top) {
         top = new THREE.Mesh(parts.top, hiddenMaterial); // turret and gun, turning about the turret node
         top.position.copy(parts.turretAt);
@@ -1691,6 +1717,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (parts.rig) rigs.push(buildRig(parts.rig, hull, top, nodes, hiddenMaterial));
       if (parts.aa) aa.push(buildAirDefence(parts.aa, hull, nodes, hiddenMaterial));
       if (parts.uav) uavs.push(buildUav(parts.uav, hull, nodes, hiddenMaterial));
+      if (parts.bomber) bombers.push(buildBomber(parts.bomber, hull, nodes, hiddenMaterial));
       if (parts.owl) radars.push(buildRadar(parts.owl, hull, nodes, hiddenMaterial));
       meshes.push(...nodes);
       if (top) pivots.push(top);
@@ -1709,7 +1736,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, pods, legs, rigs, rig: rigs.length ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, radars, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, pods, legs, rigs, rig: rigs.length ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, bombers, radars, meshes, size: kit.size,
       radius: RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
@@ -1778,6 +1805,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
+      if (t.bombers.length && poseBomber(t, unfoldOf(u), u.aboard)) working = true; // the Condor (#375): its rail, the rams and the drone on it
       if (t.radars.length && poseRadar(t, unfoldOf(u), pose.heading, time)) working = true; // the Owl (#404): its mast and the turning panel
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       t.drawn.set(pose.x, pose.y, pose.z);
@@ -1944,6 +1972,26 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
+  /** The ring of an attack order round (x, z), a body of `radius` m: solid while its side sees it, else dashed. */
+  function attackRing(m, x, z, radius, seen) {
+    const r = radius + ATTACK_RING.margin;
+    if (seen) { m.ring(x, z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha); return; }
+    const step = (Math.PI * 2) / ATTACK_RING.dashes;
+    for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(x, z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
+  }
+  /** What a Kestrel's drone is at (showAims): the attack ring on its enemy, or where the drone goes for one out of sight; a circle at a place. */
+  function drawAim(m, a) {
+    if (a.target === null) {
+      m.disc(a.x, a.z, HOVER_R, PLACE_MARK.color, PLACE_MARK.fill, 2, 32);
+      for (let k = 0; k < placeRing.length; k++) { const p = placeRing[k], w = ((k + 1) / placeRing.length) * Math.PI * 2; p.x = a.x + Math.cos(w) * HOVER_R; p.z = a.z + Math.sin(w) * HOVER_R; }
+      m.line(a.x + HOVER_R, a.z, placeRing, PLACE_MARK.halfPx + PLACE_MARK.edgePx, PLACE_MARK.edge, PLACE_MARK.edgeAlpha);
+      m.line(a.x + HOVER_R, a.z, placeRing, PLACE_MARK.halfPx, PLACE_MARK.color, 1);
+      return;
+    }
+    const t = a.seen && !a.building ? tanks.get(a.target) : null;
+    if (t) attackRing(m, t.drawn.x, t.drawn.z, t.radius, true); else attackRing(m, a.x, a.z, a.building ? a.r : LOST_RADIUS, a.seen);
+  }
+
   function drawGround() {
     if (blobs) {
       let i = 0;
@@ -1979,15 +2027,11 @@ export function createTankView(stage, level, models, opts = {}) {
       m.fillDisc(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, MARK, SELECT_RING.fill);
       m.ring(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, SELECT_RING.halfPx, MARK, SELECT_RING.alpha);
     }
+    for (const a of aims) drawAim(m, a);
     for (let i = 0; i < attackCount; i++) {
       const a = attacks[i], t = tanks.get(a.target);
       if (!t || !selection.has(a.id)) continue;
-      const r = t.radius + ATTACK_RING.margin;
-      if (a.sight !== false) m.ring(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha);
-      else {
-        const step = (Math.PI * 2) / ATTACK_RING.dashes;
-        for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
-      }
+      attackRing(m, t.drawn.x, t.drawn.z, t.radius, a.sight !== false);
     }
     for (const o of orders) {
       const spec = orderSpec(o);
@@ -2095,6 +2139,8 @@ export function createTankView(stage, level, models, opts = {}) {
         routeCount++;
       }
     },
+    /** What the own Kestrels' drones are at (ui/kestrel.js `aims`): drawn from the next update on, the list as it then is. */
+    showAims(list) { aims = list; },
     /** Feedback for an accepted attack order: a short amber ring on tank `id`, following it, or round a building: `round` {x, z, r} (input/selection.js ringOf). */
     showTarget(id, round = null) {
       if (!round && !tanks.has(id)) return;

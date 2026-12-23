@@ -136,6 +136,28 @@ export const MIGRATIONS = [
      CHECK (a < b)
    );
    CREATE INDEX challenges_b ON challenges (b);`,
+  // #354: the score between a player and each opponent (server/journey/results.js). `foe`: a player's id for a person, the name key for one
+  // of the computer's people, 'computer:' and the name key for the computer the player chose (an id has a '-' and a name never has '-' or
+  // ':', so none of the three can meet). Filled once from the results that are still
+  // there: two people by the two rows of their battle, the computer by the name in them; a battle the server ended does not count, nor one
+  // that both lost (both walked away: their two scores could not agree).
+  `CREATE TABLE scores (
+     player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     foe text NOT NULL,
+     won integer NOT NULL DEFAULT 0,
+     lost integer NOT NULL DEFAULT 0,
+     drawn integer NOT NULL DEFAULT 0,
+     PRIMARY KEY (player, foe)
+   );
+   INSERT INTO scores (player, foe, won, lost, drawn)
+     SELECT r.player, coalesce(o.player, CASE r.vs WHEN 'computer' THEN 'computer:' ELSE '' END || lower(r.foe)),
+       count(*) FILTER (WHERE r.result->>'outcome' = 'win'),
+       count(*) FILTER (WHERE r.result->>'outcome' = 'loss'),
+       count(*) FILTER (WHERE r.result->>'outcome' = 'draw')
+     FROM results r LEFT JOIN results o ON r.vs = 'person' AND o.battle = r.battle AND o.player <> r.player
+     WHERE r.result->>'reason' IS DISTINCT FROM 'server' AND (r.vs <> 'person' OR o.player IS NOT NULL)
+       AND NOT coalesce(r.result->>'outcome' = 'loss' AND o.result->>'outcome' = 'loss', false)
+     GROUP BY 1, 2;`,
 ];
 
 /** Whether `err` is a unique value that exists already. */

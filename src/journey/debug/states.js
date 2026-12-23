@@ -79,6 +79,9 @@ const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 const KESTREL = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'woodland' };
 const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: COMMANDER.sticker, camo: COMMANDER.camo };
 const VERSUS = { id: 'J07', level: 'valley_04', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
+// The rematch (#354): the score between the two, on J07 and on the card; J07b: what the battle before gave.
+const EVEN = { me: 2, foe: 2, draws: 0 };
+const LONG_NAMES = { me: { ...MARTEN, name: 'Marten_Steenweg1' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 10 } };
 const RUNNING = { id: 'J03f', level: 'valley_04', side: 0, foe: KESTREL, elapsed: 600 - 372 }; // 6:12 to go (a 10-minute match)
 
 // Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
@@ -94,8 +97,8 @@ const lookCode = (params, over = {}) => { const state = online(player({ ...MARIN
 // `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
 const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
-// the unit page walks every kind that is for sale: the Viper and the Kestrel (#262, #263) too, so journey_check measures their pages
-const UNIT_CATALOG = freeze({ ...LOADOUT_CATALOG, prices: { ...LOADOUT_CATALOG.prices, atgm: 1000, uav: 1000 } });
+// the unit page walks every kind that is for sale: the Viper, the Kestrel and the Condor (#262, #263, #375) too, so journey_check measures their pages
+const UNIT_CATALOG = freeze({ ...LOADOUT_CATALOG, prices: { ...LOADOUT_CATALOG.prices, atgm: 1000, uav: 1000, bomber: 600 } });
 const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: UNIT_CATALOG, conn });
 const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
 const buys = (state) => {
@@ -118,6 +121,8 @@ const LOSS = fight('b-loss', 'loss', 'buildings', 548, numbers(6100, 5, 9, ['hq'
   { rp: { result: 0, score: 2 }, parts: 61, damage: 6100, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2217, rank: 5, parts: 1301 }, ranks: [], units: [], stickers: [], camos: [] });
 const DRAW = fight('b-draw', 'draw', 'buildings', 800, numbers(9600, 10, 10, ['hq']), numbers(9200, 10, 10, ['hq']),
   { rp: { result: 10, score: 3 }, parts: 96, damage: 9600, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2228, rank: 5, parts: 1336 }, ranks: [], units: [], stickers: [], camos: [] });
+const SCORED_WIN = freeze({ ...WIN, score: { me: 3, foe: 2, draws: 0 } });
+const LONG_WIN = freeze({ ...WIN, score: { me: 12, foe: 11, draws: 2 }, foe: { ...WIN.foe, name: 'WWWWWWWWWWWWWWWW' } }); // the longest name there is
 const MARINE_UP = fight('b-marine', 'win', 'time', 900, numbers(4200, 9, 4), numbers(3100, 4, 9),
   { rp: { result: 20, score: 4 }, parts: 42, damage: 4200, before: { rp: 880, rank: 3, parts: 560 }, after: { rp: 904, rank: 4, parts: 602 }, ranks: [4], units: [], stickers: ['wolf'], camos: ['swamp'] });
 const TWO_UP = fight('b-two', 'win', 'buildings', 640, numbers(26000, 22, 6), numbers(9000, 6, 22, ['hq']),
@@ -125,7 +130,9 @@ const TWO_UP = fight('b-two', 'win', 'buildings', 640, numbers(26000, 22, 6), nu
 const COMMANDER_UP = fight('b-commander', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq']),
   { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'breaker'], stickers: [], camos: [] });
 const as = (r, over) => freeze({ ...r, ...over });
-const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r] }), over: { route: 'result', params: { id: r.id } } });
+/** J09 with result `r`; `rematch` as the store has it (J09d to J09f): `left` of an asked one holds the bar still. */
+const REMATCHES = { 'rematch.want': () => ({ ok: true, ms: 20000 }) };
+const ended = (r, p = COMMANDER, rematch = null) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r], ...(rematch && { rematch: { battle: r.id, ...rematch } }) }), over: { route: 'result', params: { id: r.id } }, answers: REMATCHES });
 const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
 
@@ -147,9 +154,16 @@ export const STATES = {
   J11f: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'remove', name: 'Kestrel_77' } } },
   'J11f-link': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'renew' } } },
   'J03b-asked': { route: 'hangar', state: online(COMMANDER, { friends: [FRIENDS[0], friend('f7', 'Heron', 2, 'hangar', { challenge: asks() })] }) },
-  J09a: ended(WIN),
-  J09b: ended(LOSS),
-  J09c: ended(DRAW),
+  J09a: ended(SCORED_WIN),
+  J09b: ended(as(LOSS, { score: { me: 2, foe: 3, draws: 0 } })),
+  J09c: ended(as(DRAW, { score: { me: 2, foe: 2, draws: 1 } })),
+  J09d: ended(SCORED_WIN, COMMANDER, { state: 'wants' }),
+  J09e: ended(SCORED_WIN, COMMANDER, { state: 'asked', left: 14000 }),
+  J09f: ended(SCORED_WIN, COMMANDER, { state: 'gone' }),
+  'J09-silent': ended(SCORED_WIN, COMMANDER, { state: 'silent' }),
+  'J09d-long': ended(LONG_WIN, COMMANDER, { state: 'wants' }),
+  'J09e-long': ended(LONG_WIN, COMMANDER, { state: 'asked', left: 9000 }),
+  'J09f-long': ended(LONG_WIN, COMMANDER, { state: 'gone' }),
   'J09a-time': ended(as(WIN, { reason: 'time', seconds: 900 })),
   'J09a-left': ended(as(WIN, { reason: 'left', seconds: 214 })),
   'J09a-one': ended(as(WIN, { foe: { ...WIN.foe, buildingsLost: ['hq'] } })), // the HQ alone
@@ -171,10 +185,13 @@ export const STATES = {
   J06: { route: 'hangar', state: online(COMMANDER, { search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR, door: false } },
   'J06-busy': { route: 'hangar', state: online(COMMANDER, { search: { state: 'busy', place: 2, elapsed: 31, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 31 } } },
   'J06-found': { route: 'hangar', state: online(COMMANDER, { battle: { ...VERSUS, phase: 'found' } }), over: { route: 'search', params: { still: true, elapsed: 12 } } },
-  J07: { route: 'versus', params: { still: true, progress: 0.58, battle: VERSUS }, state: online(COMMANDER) },
+  J07: { route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, score: EVEN } }, state: online(COMMANDER) },
+  'J07-first': { route: 'versus', params: { still: true, progress: 0.58, battle: VERSUS }, state: online(COMMANDER) }, // the first battle against each other
+  J07b: { route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, score: { me: 3, foe: 2, draws: 0 }, rematch: { battle: 'b-win', rp: 25, parts: 124 } } }, state: online(COMMANDER) },
+  'J07b-long': { route: 'versus', params: { still: true, progress: 0.2, battle: { ...VERSUS, ...LONG_NAMES, score: { me: 12, foe: 11, draws: 3 }, rematch: { battle: 'b-win', rp: 130, parts: 1240 } } }, state: online(COMMANDER) },
   'J07-computer': { route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, vs: 'computer' } }, state: online(COMMANDER) }, // Fight the AI (#283)
   'J07-count': { route: 'versus', params: { still: true, progress: 1, count: 2, battle: VERSUS }, state: online(COMMANDER) },
-  'J07-long': { route: 'versus', params: { still: true, progress: 0.2, battle: { ...VERSUS, me: { ...MARTEN, name: 'Marten_Steenweg1' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 10 } } }, state: online(COMMANDER) },
+  'J07-long': { route: 'versus', params: { still: true, progress: 0.2, battle: { ...VERSUS, ...LONG_NAMES, score: { me: 12, foe: 11, draws: 1 } } }, state: online(COMMANDER) },
   J03f: { route: 'hangar', state: online(COMMANDER), over: { route: 'running', params: { still: true, battle: RUNNING } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   'J03f-giveup': { route: 'hangar', state: online(COMMANDER), over: { route: 'running', params: { mode: 'giveup' } } },
 

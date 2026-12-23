@@ -7,14 +7,21 @@
 //   drones.update(list, wallTime);                    // list: [{x, y, z, heading, side, dive}], every frame; wallTime in seconds
 //   drones.dispose();
 //
+// (`dive` of a Condor's goes below 0 while it climbs: its nose is up, bomber_drone_view.js.)
+//
 // `heading` is the sim's (0 along +x, turning towards +z, as a tank's); `dive` 0..1 is how far a drone is in its dive: the nose follows
 // the arc (uav.js legAt), down to DIVE at the end. A gentle bob and roll keep a hovering drone alive; it is a look only (the sim's y stays where the sim put it).
+// A record with `kind: 'bomber'` is a Condor's (#375): one large delta with a propeller and a shadow on the ground, drawn by bomber_drone_view.js
+// from the same list; every other record is a Kestrel's.
 // The mesh grows (doubling) when more drones fly than it holds; a missing model draws nothing and warns once.
 
 import * as THREE from 'three';
 import { sideAccent } from './tank_view.js';
+import { BOMBER_DRONE_MODEL, createBomberDrones } from './bomber_drone_view.js';
 
 export const DRONE_MODEL = 'units/uav/uav_drone';
+/** Every model this view draws: main.js loads them. */
+export const DRONE_MODELS = Object.freeze([DRONE_MODEL, BOMBER_DRONE_MODEL]);
 export const DIVE = (60 * Math.PI) / 180; // rad: the nose down at dive 1
 const START = 8; // instances at first
 const BOB = 0.22, BOB_RATE = 2.1; // metres up and down, rad/s
@@ -56,6 +63,8 @@ export function createDroneView(stage, models, opts = {}) {
   const material = droneMaterial();
   const m = new THREE.Matrix4();
   let mesh = null, cap = 0;
+  const bomberModel = models.get(BOMBER_DRONE_MODEL), bombers = bomberModel ? createBomberDrones(stage, bomberModel) : null;
+  const small = []; // the Kestrels' of this frame, reused
 
   function grow(need) {
     let n = Math.max(START, cap);
@@ -75,16 +84,21 @@ export function createDroneView(stage, models, opts = {}) {
   }
 
   return {
-    /** For prewarm.js (#415): the mesh of the drones, made now with none in it, so that the first drone finds its program. null without the model. */
-    prewarm() {
-      if (geometry && !mesh) grow(1);
-      return mesh;
-    },
     get mesh() { return mesh; },
     /** True while a drone flies: its hover moves every frame. */
-    get animating() { return !!mesh && mesh.count > 0; },
-    update(list, wallTime) {
+    get animating() { return (!!mesh && mesh.count > 0) || (bombers?.flying ?? 0) > 0; },
+    get bombers() { return bombers; },
+    /** For prewarm.js `once` (#359, #415): everything it draws later, made now, so that the first drone of a battle holds no frame. */
+    prewarm() {
+      if (geometry && !mesh) { grow(START); mesh.visible = false; }
+      return [mesh, ...(bombers ? [...bombers.bodies, bombers.discs, bombers.shadows] : [])].filter(Boolean);
+    },
+    update(all, wallTime) {
+      bombers?.update(all, wallTime);
       if (!geometry) return;
+      small.length = 0;
+      for (const d of all) if (d.kind !== 'bomber') small.push(d);
+      const list = small;
       if (list.length > cap) grow(list.length);
       if (!mesh) { if (!list.length) return; grow(list.length); }
       const colors = mesh.geometry.getAttribute('sideColor');
@@ -100,6 +114,7 @@ export function createDroneView(stage, models, opts = {}) {
       colors.needsUpdate = true;
     },
     dispose() {
+      bombers?.dispose();
       if (mesh) { stage.scene.remove(mesh); mesh.geometry.dispose(); mesh.dispose(); mesh = null; }
       geometry?.dispose();
       material.dispose();

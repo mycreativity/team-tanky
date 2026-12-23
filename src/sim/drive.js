@@ -42,7 +42,7 @@
 //     above WET_MUD; nothing lowers it in this step.
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
 //     TURN_STAMP rad. The log has no maximum and never expires. A stamp is STAMP_FLOATS
-//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (kinds.js code, bits 0-3)
+//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (kinds.js code, bits 0-3, its fifth bit in 64: stampFlags, stampCode)
 //     plus STAMP_PIVOT (16) when it was made turning on the spot, plus STAMP_SIDE1 (32) when a side-1 tank made it (issue #167:
 //     the fog memory tests an enemy stamp at its kind's stealth; protocol.js strips the bit, it never goes on the wire). The view
 //     draws the tracks from it alone (src/render/wear_stamp.js), so it needs the kind (track gauge) and the pivot.
@@ -134,7 +134,11 @@ const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
 const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
 export const STAMP_FLOATS = 5; // x, z, heading, wet, flags (see the header)
-export const KIND_CODE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.code])); // a stamp's flags & 15
+export const KIND_CODE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.code])); // stampCode of a stamp's flags
+/** The bits of a stamp's flags that hold kind code `code` (0..31): bits 0-3, and the fifth bit in 64 (#375: 16 and 32 were taken). */
+export const stampFlags = (code) => (code & 15) | ((code & 16) << 2);
+/** The kind code in a stamp's `flags`, whatever else they hold (stampFlags' inverse; the same as before for a code up to 15). */
+export const stampCode = (flags) => (flags & 15) | ((flags & 64) >> 2);
 export const STAMP_PIVOT = 16; // a stamp's flags bit: made turning on the spot
 export const STAMP_SIDE1 = 32; // a stamp's flags bit: made by a side-1 tank (#167; the fog memory only, stripped from the wire)
 
@@ -190,13 +194,14 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     haltedAt: null, // match time of the last order given up (set by the match)
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
-    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to back up at least, the last step was refused; seconds without progress
+    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to keep to it at least, the last step was refused; seconds without progress
     dodging: false, // it steered past others in its last step: it lets go of the bends of its route near it (#351)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
     ...(KINDS[kind]?.deploys && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }),
-    ...(KINDS[kind]?.drones && { deploy: 0, unfold: 0, aboard: RULES[kind].startDrones, make: RULES[kind].makeTime, revealUntil: -Infinity }), // the Kestrel (issue #263, uav.js): its rack (as the Scorpion's legs), drones aboard, seconds to the next
+    ...(KINDS[kind]?.drones && { deploy: 0, unfold: 0, aboard: RULES[kind].startDrones, load: 0, coming: 0, revealUntil: -Infinity }), // the Kestrel (issue #263, uav.js): its rack (as the Scorpion's legs), drones aboard, seconds of a paid loading left and what it brings (loading.js)
+    ...(KINDS[kind]?.bomber && { deploy: 0, unfold: 0, aboard: 1, load: 0, launch: null, revealUntil: -Infinity }), // the Condor (issue #375, bomber.js): its rail, its drone, the loading, a waiting launch
     ...(KINDS[kind]?.antiAir && { rockets: RULES[kind].rockets, rearm: RULES[kind].rearm, aaGap: 0 }), // the Mantis (issue #246, airdefence.js): rockets ready, seconds to the next, seconds to its next launch // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
     ...(KINDS[kind]?.beam && { beam: null, heat: 0, hot: false, revealUntil: -Infinity }), // the Gecko (issue #349, laser.js): its beam and its heat
     ...(KINDS[kind]?.ambush && { deploy: 0, unfold: 0, wire: null, revealUntil: -Infinity }), // the Viper (issue #262, atgm.js): its set-up, its missile in the air
@@ -364,7 +369,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (radius && !waiting) {
     const gear = chooseGear(tank, stranded ? target : tank.path[0], diff, radius, stranded, nav);
     if (gear.reverse !== tank.reverse) {
-      if (tank.speed === 0) { tank.reverse = gear.reverse; tank.gearRun = 0; tank.backRun = tank.jammed && gear.reverse ? 0.6 * radius : 0; tank.jammed = false; } else shift = true;
+      if (tank.speed === 0) { tank.reverse = gear.reverse; tank.gearRun = 0; tank.backRun = tank.jammed ? 0.6 * radius : 0; tank.jammed = false; } else shift = true;
     }
     if (gear.tail) diff = wrapAngle(diff + Math.PI);
   }
@@ -468,6 +473,7 @@ function chooseGear(tank, p, diff, radius, stranded, nav) {
   const tail = (from) => err > from && !inside && ((last && d2 < (2.5 * radius) ** 2) || !roomToTurn(nav, tank, p, radius));
   if (!tank.reverse) {
     if (tank.jammed) GEAR.reverse = !inFrontOf(tank)?.path || tank.held > WHEEL_WAIT; // a unit on its way gets a moment to clear off, a parked one or a wall does not
+    else if (tank.gearRun < tank.backRun) GEAR.reverse = false; // it backed into something: on for a bit first, or it backs into it again at once, for good (#400)
     else if (tail(TAIL_FIRST)) GEAR.reverse = GEAR.tail = true;
     else GEAR.reverse = tank.gearRun >= 1 && Math.abs(diff) > 0.35 && err > 0.35 && inside;
     return GEAR;
@@ -572,7 +578,7 @@ export function brakeDistance(speed, kind) {
 /** Arrived, or the order is over: no path, standing still. */
 function stop(tank) {
   tank.path = null; tank.speed = 0; tank.held = 0; tank.blocker = null; tank.stranded = null;
-  tank.reverse = false; tank.gearRun = 1; tank.jammed = false; tank.stallPath = null; tank.stallDest = null;
+  tank.reverse = false; tank.gearRun = 1; tank.backRun = 0; tank.jammed = false; tank.stallPath = null; tank.stallDest = null;
 }
 
 /** Gives up the order: stops and forgets the destination. Returns true (stepDrive's "halted"). */
@@ -829,13 +835,13 @@ function leaveTracks(nav, tank, tracks, moved, turn) {
       // The stamp lies where the tank passed the spacing mark, `back` metres behind it.
       const back = tank.reverse ? -tank.odometer : tank.odometer;
       const x = tank.x - Math.cos(tank.heading) * back, z = tank.z - Math.sin(tank.heading) * back;
-      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + (tank.side === 1 ? STAMP_SIDE1 : 0));
+      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, stampFlags(KIND_CODE[tank.kind] ?? 0) + (tank.side === 1 ? STAMP_SIDE1 : 0));
     }
   } else if (turn !== 0) {
     tank.turnOdometer += Math.abs(turn);
     while (tank.turnOdometer >= TURN_STAMP) {
       tank.turnOdometer -= TURN_STAMP;
-      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + STAMP_PIVOT + (tank.side === 1 ? STAMP_SIDE1 : 0));
+      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0, stampFlags(KIND_CODE[tank.kind] ?? 0) + STAMP_PIVOT + (tank.side === 1 ? STAMP_SIDE1 : 0));
     }
   }
 }

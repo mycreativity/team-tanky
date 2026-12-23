@@ -281,7 +281,7 @@ function match(root) {
 }
 
 function menus(root) {
-  const s = section(root, 'Building menus, placement and tooltips', 'Stories 15, 09 and 18: the HQ and HQ extension menus with every buy and build state, the placement line with its two round buttons, the long-press tooltip.');
+  const s = section(root, 'Building menus, placement and tooltips', 'Stories 15, 09 and 18: the HQ and HQ extension menus with every buy and build state, the bar and the lines while a building is placed, the long-press tooltip.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const menuIn = (box, args, build = null) => {
@@ -315,10 +315,11 @@ function menus(root) {
     build: { extWheeled: { queue: ['buggy', 'buggy'], left: RULES.buildTime.buggy * 0.8, ready: [] } }, options: [] });
   box = stage(grid, 'Tracked extension menu: locked (no tracked extension), the queue full', 'dark');
   menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'extTracked', levels: { extTracked: 0 }, status: '', options: [] });
-  for (const ground of ['light', 'dark']) {
-    box = stage(grid, `Placement: the line, [turn] [cancel] [build here] and the reason beside the outline, the squares and the selection marks (${ground} ground)`, ground);
-    const { mode } = menuIn(box, { money: 300000, rate: 2500, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });
-    mode.setPlacement({ x: 440, y: 120 }, 'Too steep', false, 'plant');
+  for (const [ground, kind, reason] of [['light', 'extWheeled', 'Too far from your HQ'], ['dark', 'gunTurret', '']]) {
+    box = stage(grid, `Placing (J08b), ${reason ? 'refused: [Build] grey, the reason beside the outline' : 'it fits; a turret has no [Turn]'}; the squares and the selection marks (${ground} ground)`, ground);
+    const { mode } = menuIn(box, { money: 300000, rate: 2500, units: units(2, 0), menu: null }, { open: false, placing: kind });
+    mode.setPlacement(kind, !reason);
+    mode.setReason({ x: 440, y: 120 }, reason);
     box.append(el('div', 'kit-marks', `
       <span class="kit-square"></span><span class="kit-square"></span><span class="kit-square kit-square-no"></span>
       <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));
