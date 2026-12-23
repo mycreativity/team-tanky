@@ -1,3 +1,4 @@
+# HISTORY: the first size (#375). The owner found it far too big; #469 made the truck 5.9 x 2.5 m and the drone 3.5 x 2.5 m. The models in use: ../lod0 to ../lod3.
 # Block-out of the Condor, id bomber (#375): a low 8-wheeled truck with one large winged drone on a launch rail. 9.0 x 2.9 m, the wings 6.6 m wide.
 # Frame: Z up, metres, the ground at z = 0, centred on the origin, the front +X. Drawn as it drives: ANG 0, the rail flat in the deck. Launch: ANG 30.
 # Movers: rail (about Y at its hinge at the rear of the deck, 0 to 30 degrees); drone rides on the rail and leaves it; two lifting rams carry the rail on a cross beam and slide out with it (the owner, 22 December 2026); wheel pairs 1 and 2 steer.

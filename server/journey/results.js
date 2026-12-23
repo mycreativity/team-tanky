@@ -42,7 +42,7 @@ export function createResults(players, { now = Date.now, reward = null, finish =
       await db.query('INSERT INTO plays (player, battle, at, side, vs, outcome, reason, seconds, waited, direct, rp, points) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING',
         [player, result.id, new Date(now()), side ?? null, vs, result.outcome, result.reason ?? null, Math.round(result.seconds ?? 0), play.waited ?? null, !!play.direct, out.player.rp, out.player.rp - out.was.rp]);
       await db.query('RELEASE SAVEPOINT play');
-    } catch (err) { await db.query('ROLLBACK TO SAVEPOINT play'); log(`a battle is not counted: ${err.code ?? err.message}`); }
+    } catch (err) { await db.query('ROLLBACK TO SAVEPOINT play'); log(`a battle is not counted: ${err.code ?? err.message}`, 'result.uncounted', { err, battle: result.id }); }
   }
   const toResult = (row) => ({ ...row.result, ...(row.rewards && { rewards: row.rewards }) });
 

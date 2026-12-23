@@ -6,7 +6,7 @@ import { tokenOk } from './rules_store.js';
  * version, 0: the defaults) in it, and the server's `release`, get columns of their own (#460). */
 export function createGameLog(db, log = console.log, { release = null } = {}) {
   if (!db) return () => {};
-  return ({ battle = null, rules = null, ...record }) => { db.query('INSERT INTO games (ended, record, battle, release, rules) VALUES ($1, $2, $3, $4, $5)', [record.ended ?? null, JSON.stringify(record), battle, release, rules]).catch((err) => log(`game log write failed: ${err.message}`)); };
+  return ({ battle = null, rules = null, ...record }) => { db.query('INSERT INTO games (ended, record, battle, release, rules) VALUES ($1, $2, $3, $4, $5)', [record.ended ?? null, JSON.stringify(record), battle, release, rules]).catch((err) => log(`game log write failed: ${err.message}`, 'battle.log', { err, battle })); };
 }
 
 export const MAX_GAMES = 5000;

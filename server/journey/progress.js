@@ -79,7 +79,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
   };
 
   /** After a publish in /admin: every listener gets the new catalog. */
-  function published() { const c = catalog(); for (const fn of listeners) { try { fn(c); } catch (err) { log(`progress: after a publish: ${err.message}`); } } }
+  function published() { const c = catalog(); for (const fn of listeners) { try { fn(c); } catch (err) { log(`progress: after a publish: ${err.message}`, 'journey.failed', { err }); } } }
 
   return {
     store, catalog, rates, reward, finish, asks, published,

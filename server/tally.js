@@ -33,7 +33,7 @@ export function createTally(db, { now = Date.now, log = () => {}, every = EVERY_
     const rows = [...map.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
     try { await db.query(sql, columns.map((c) => rows.map(([, r]) => r[c]))); } catch (err) {
       for (const [key, row] of rows) add(back(), key, row);
-      log(`counts not stored yet: ${err.code ?? 'no connection'}`);
+      log(`counts not stored yet: ${err.code ?? 'no connection'}`, 'counts.waits', { err });
     }
   }
 
@@ -48,7 +48,7 @@ export function createTally(db, { now = Date.now, log = () => {}, every = EVERY_
         ON CONFLICT (player, day, what) DO UPDATE SET n = player_days.n + excluded.n`, ['player', 'day', 'what', 'n'], () => mine);
       await write(b, `INSERT INTO day_counts (day, what, n) SELECT * FROM unnest($1::date[], $2::text[], $3::int[])
         ON CONFLICT (day, what) DO UPDATE SET n = day_counts.n + excluded.n`, ['day', 'what', 'n'], () => all);
-      if (dropped) { log(`${dropped} counts dropped: too many were waiting`); dropped = 0; }
+      if (dropped) { log(`${dropped} counts dropped: too many were waiting`, 'counts.dropped', { n: dropped }); dropped = 0; }
     })();
     try { await busy; } finally { busy = null; }
   }
