@@ -9,6 +9,7 @@ import { DEFAULT_LEVEL, LEVELS, RETIRED_LEVELS } from '../src/net/levels.js';
 import { baseDistance, baseGroundRange } from '../src/world/level.js';
 import { buildNavGrid, cellIndex, regionAt, speedAt } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
+import { LIMITS } from '../src/sim/rules_limits.js';
 import { SIM_DT, bodyRadius, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, homeRegion, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
@@ -255,6 +256,13 @@ test('a hall that would shut in the HQ, a unit or the way out of the other hall 
   let m = walled(yard);
   assert.equal(gapWidth(m, 19, 0), 6, 'six squares');
   no(m, 'extWheeled', beside(hqOf(m, 0), 19, 0), 0, 'the HQ shut in');
+  // Nor does its outline start there: with a turret on its place against the HQ that way out is the nearest ground it fits on.
+  const hq = hqOf(m, 0), spot = extensionSpot(hq, 'extWheeled'), turret = beside(hq, -1, -14), wayOut = beside(hq, 15, 0), away = (p) => Math.hypot(p.x - spot.x, p.z - spot.z);
+  assert.ok(orderBuild(m, 0, 'gunTurret', turret.x, turret.z, 0).ok);
+  no(m, 'extWheeled', wayOut, 0, 'the HQ shut in, from nearer by');
+  const start = extensionPlace(m, 0, 'extWheeled');
+  assert.ok(away(start) > away(wayOut), 'past the nearer one');
+  assert.ok(canPlace(m, 0, 'extWheeled', start.x, start.z, start.dir).ok, 'where [Build] at once builds it');
   // A corner of rock with one way in, beside the HQ: empty it may be closed, with a unit in it not.
   const corner = [[-24, 14, 12, 18], [12, 14, 16, 60], [-24, 52, 16, 56], [-28, 14, -24, 23.5], [-28, 40.5, -24, 60]];
   m = walled(corner);
@@ -365,7 +373,7 @@ test('the last free place is found, and with none left there is no place', () =>
   assert.ok(left.some((f) => f.x === got.x && f.z === got.z), 'one of the places that are left');
   assert.ok(orderBuild(m, 0, kind, got.x, got.z, got.dir).ok, 'and a hall can be built on it');
   const none = fresh();
-  RULES.build.hallRadius = 13; // only the place beside the HQ is near enough
+  RULES.build.hallRadius = LIMITS['build.hallRadius'].min; // as low as /admin lets it go: only the place beside the HQ is near enough
   try {
     const p = beside(hqOf(none, 0), -1, 14);
     assert.ok(orderBuild(none, 0, 'gunTurret', p.x, p.z, dir).ok);
