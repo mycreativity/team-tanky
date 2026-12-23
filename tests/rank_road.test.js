@@ -70,10 +70,12 @@ test('the numbers of /admin: stops by id, the ranks rise, a small stop may stand
 
 // --- the rates
 
-test('a battle: 50, 30 and 20, a point for every 100 damage; a defeat pays its 20 from 100 damage on', () => {
+test('a battle: 50, 30 and 20, a point for every 100 damage; a draw and a defeat pay their 30 and 20 from 100 damage on', () => {
   const rp = (outcome, damage, reason = 'buildings', vs = 'person') => { const r = rewardOf({ outcome, reason, me: { damage } }, C.rewards, vs).rp; return [r.result, r.score]; };
-  assert.deepEqual([rp('win', 3200), rp('draw', 250), rp('loss', 1000), rp('loss', 100), rp('loss', 99), rp('loss', 0)], [[50, 32], [30, 2], [20, 10], [20, 1], [0, 0], [0, 0]]);
+  assert.deepEqual([rp('win', 3200), rp('draw', 250), rp('draw', 100), rp('draw', 99), rp('draw', 0), rp('loss', 1000), rp('loss', 100), rp('loss', 99), rp('loss', 0)], [[50, 32], [30, 2], [30, 1], [0, 0], [0, 0], [20, 10], [20, 1], [0, 0], [0, 0]]);
   assert.deepEqual(rp('loss', 5000, 'left'), [0, 0], 'gave up: nothing');
+  const at = (outcome, damage, rates) => rewardOf({ outcome, reason: 'time', me: { damage } }, { ...C.rewards, ...rates }, 'person').rp;
+  assert.deepEqual([at('draw', 60, { payFrom: 200, rpPer: 50 }), at('draw', 60, { payFrom: 50 }).result, at('loss', 60, { payFrom: 50 }).result], [{ result: 0, score: 1 }, 30, 20], 'under it only the score; one number of /admin for both');
   assert.deepEqual([rp('win', 5000, 'buildings', 'computer'), rp('loss', 5000, 'buildings', 'computer')], [[0, 0], [0, 0]]);
   assert.deepEqual(rp('draw', 500, 'server'), [0, 5]);
   const pace = [0.3, 0.5, 0.7].map((share) => battlesTo(17000, C.rewards, share));
@@ -208,6 +210,23 @@ test('after General: 200 parts every 300 points, without end, once, also when th
   assert.deepEqual([loopStops(17000, 0, C.loop), loopStops(16000, 0, C.loop), loopStops(17900, 17300, C.loop)], [{ n: 0, loopAt: 0 }, { n: 0, loopAt: 0 }, { n: 2, loopAt: 17900 }]);
 });
 
+test('General lowered in /admin: who is past it already gets nothing for the points he had, and every 300 points from then on', async (t) => {
+  const s = await store(await testDb(t));
+  await s.go(16950);
+  const { parts } = await s.read();
+  await s.progress.store.publish({ points: Object.fromEntries(['captain', 'spy', 'major', 'colonel', 'brigadier', 'general'].map((id, i) => [id, 5500 + i * 1400])) }); // General at 12 500
+  const now = (await s.players.change(s.id)).player;
+  assert.deepEqual([now.rank, now.parts, now.loopAt], [15, parts, 16700], 'was 14 stops of 200');
+  const one = await s.save(end()); // 17 000: the next stop, at 12 500 + 15 x 300
+  assert.deepEqual([one.loops, one.roadParts], [1, 200]);
+  assert.deepEqual([await s.save(end()), await s.save(end())].map((r) => r.loops), [0, 0]);
+  await s.go(17300);
+  assert.equal((await s.read()).parts, parts + 400);
+  const every = []; // one battle at a time past General: each stop once, none lost
+  for (let rp = 17000, at = 0, road = 17000; rp < 18000; rp += 50) { const l = loopStops(rp, at, C.loop, road); if (l.n) every.push(rp); at = l.loopAt; road = rp; }
+  assert.deepEqual(every, [17300, 17600, 17900]);
+});
+
 // --- what a page gets
 
 const hello = (name, over = {}) => ({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, ranks: 15, token: `secret_token_of_${name}`.padEnd(24, 'x'), ...over });
@@ -234,6 +253,20 @@ test('the page: the road in the catalog, one message for what came outside a bat
   assert.equal((await say(e, { type: 'ask', id: 2, do: 'news.seen', what: 'road' })).player.roadNews, undefined);
 });
 
+test('a player of before the road: its page gets a catalog with its own rights, at the hello and after a change in /admin', async (t) => {
+  const { progress, players, journey, say } = await hangar(t), a = [], b = [];
+  await say(a, hello('Marten')); await say(a, { type: 'ask', id: 1, do: 'player.create', name: 'Marten' });
+  await say(b, hello('Raven')); await say(b, { type: 'ask', id: 1, do: 'player.create', name: 'Raven' });
+  await players.db.query(`UPDATE players SET early = '{"atgm": 0, "artillery": 2000}' WHERE name = 'Marten'`);
+  const opens = (c) => { const m = c.findLast((x) => x.catalog).catalog; return [m.opens.atgm, m.ranks.find((r) => r.units.includes('artillery')).id]; };
+  const again = [], other = [];
+  await say(again, hello('Marten')); await say(other, hello('Raven'));
+  assert.deepEqual([opens(again), opens(other)], [[1, 7], [6, 13]]);
+  await progress.store.publish({ prices: { uav: 700 } });
+  progress.published(); await journey.settled();
+  assert.deepEqual([again.at(-1).type === 'catalog' || again.some((m) => m.catalog?.prices.uav === 700), opens(again), opens(other)], [true, [1, 7], [6, 13]]);
+});
+
 test('an older app: ten ranks in all it is told, no road, everything it earns', async (t) => {
   const { progress, players, journey, say } = await hangar(t), old = [], page = [];
   await say(old, hello('Marten', { ranks: undefined }));
@@ -258,6 +291,7 @@ test('an older app: ten ranks in all it is told, no road, everything it earns', 
 test('an older app: opponents, friends and results in ten ranks; the points of a defeat are no victory; the ranks of units are left alone', () => {
   assert.deepEqual(RANKS.map((r) => oldRank(r.id)), [1, 1, 2, 3, 3, 4, 5, 6, 6, 7, 8, 8, 9, 9, 10]);
   assert.equal(forOldApp({ type: 'found', me: { rank: 15 }, foe: { rank: 5 } }).foe.rank, 3);
+  assert.deepEqual(forOldApp({ type: 'friend', friend: { id: 'x', rank: 14 } }).friend, { id: 'x', rank: 9 }, 'a friend that changed');
   assert.deepEqual(forOldApp({ type: 'answer', friends: [{ id: 'x', rank: 14 }] }).friends, [{ id: 'x', rank: 9 }]);
   const rewards = { rp: { result: 20, score: 7 }, parts: 20, before: { rank: 1 }, after: { rank: 3 }, ranks: [2, 3], units: ['lynx'], stops: ['gunner'], loops: 0, roadParts: 100 };
   const out = forOldApp({ type: 'result', id: 'b', outcome: 'loss', foe: { rank: 12 }, rewards });

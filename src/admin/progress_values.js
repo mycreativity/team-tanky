@@ -8,7 +8,7 @@ import { isKind } from '../sim/kinds.js';
 import { unitName } from '../ui/names.js';
 
 export const REWARDS = {
-  win: ['Win', 'rank points'], draw: ['Draw', 'rank points'], loss: ['Defeat', 'rank points'], lossFrom: ['A defeat pays from', 'damage'],
+  win: ['Win', 'rank points'], draw: ['Draw', 'rank points'], loss: ['Defeat', 'rank points'], payFrom: ['A draw or defeat pays from', 'damage'],
   leftWin: ['Win, the other left at once', 'rank points'], leftDamage: ['A full win from', 'damage'], leftSeconds: ['or from', 'seconds'],
   rpPer: ['Damage for 1 point', 'damage'], partsPer: ['Damage for 1 part', 'damage'],
 };

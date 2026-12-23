@@ -42,6 +42,9 @@ const LOOKS = [
 /** The stop of each of the ten ranks. */
 const STOP_OF = ['rookie', 'corporal', 'sergeant', 'marine', 'commander', 'lieutenant', 'captain', 'spy', 'colonel', 'general'];
 const NEW_RANKS = ['gunner', 'demolisher', 'ace', 'major', 'brigadier'];
+const LADDER = ['gunner', 'corporal', 'sergeant', 'demolisher', 'marine', 'commander', 'lieutenant', 'ace', 'captain', 'spy', 'major', 'colonel', 'brigadier', 'general']; // rising; before them the Rookie, at 0
+const FIRST_UNITS = ['buggy', 'light', 'mortar']; // what a new player gets: at the first stop and free, whatever was published
+const MOST = 1e7; // points
 const PRICES = { ...TEN.prices, heavy: 500 };
 const ROAD = {
   'parts-20': 20, gunner: 40, chevrons: 70, corporal: 100, 'parts-150': 150, shell: 200, swamp: 260, binoculars: 310, sergeant: 350, 'parts-410': 410, cannons: 470, 'parts-530': 530,
@@ -53,10 +56,15 @@ const ROAD = {
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** What a server of the ten ranks took: [least, most]. */
+const TOOK = { 'rewards.win': [0, 1000], 'rewards.draw': [0, 1000], rewards: [1, 1e7], points: [1, 1e7], opens: [0, 10], prices: [0, 1e6] };
 /** The numbers of `diff` that a server of the ten ranks would have used, over its defaults. */
 function tenOf(diff) {
   const t = structuredClone(TEN);
-  for (const [group, values] of Object.entries(isObj(diff) ? diff : {})) if (Object.hasOwn(t, group) && isObj(values)) for (const [k, v] of Object.entries(values)) if (Object.hasOwn(t[group], k) && Number.isInteger(v)) t[group][k] = v;
+  for (const [group, values] of Object.entries(isObj(diff) ? diff : {})) if (Object.hasOwn(t, group) && isObj(values)) for (const [k, v] of Object.entries(values)) {
+    const [min, max] = TOOK[`${group}.${k}`] ?? TOOK[group];
+    if (Object.hasOwn(t[group], k) && Number.isInteger(v) && v >= min && v <= max) t[group][k] = v;
+  }
   return t;
 }
 /** The rank points of rank `id` of the ten. */
@@ -66,6 +74,9 @@ const pointsAt = (ten, id) => (id <= 1 ? 0 : ten.points[id] ?? Infinity);
  * What was published for the ten ranks, `diff`, in the words of the road. A rank's points go to the same rank; the stops and the new ranks between
  * two of the ten move along in proportion. The rates of the rank points were changed against a slower pace: they keep their ratio to the
  * default of then (a win at 25 in place of 20 becomes 63 in place of 50). Prices, damage a part and the rank that opens a unit are taken over.
+ * It is always a road that /admin takes (checkTuning of now): the three units of a new player stay at the first stop and free, as the Lynx and the
+ * Gecko are no longer there to be given; and ranks that lie too close for the new ones between them get room by moving the lower ones down, so
+ * nobody falls in rank (up only when there is no room below).
  */
 export function toRoad(diff) {
   const ten = tenOf(diff), out = {};
@@ -79,10 +90,12 @@ export function toRoad(diff) {
     Object.assign(out.rewards ??= {}, { win, draw, loss: Math.min(20, draw), ...(win < 10 && { leftWin: win }) });
   }
   for (const k of Object.keys(TEN.prices)) {
+    if (FIRST_UNITS.includes(k)) continue;
     if (has('prices', k)) set('prices', k, ten.prices[k]);
     if (has('opens', k)) set('opens', k, STOP_OF[ten.opens[k] - 1] ?? '');
   }
   if (Object.keys(TEN.points).some((id) => has('points', id))) {
+    const at = {};
     for (const [stop, p] of Object.entries(ROAD)) {
       let id = 10;
       while (id > 1 && pointsAt(TEN, id) > p) id--;
@@ -93,9 +106,11 @@ export function toRoad(diff) {
         to = a + Math.round(((p - from) * (b - a)) / (pointsAt(TEN, id + 1) - from));
         if (NEW_RANKS.includes(stop)) to = Math.max(a + 1, Math.min(b - 1, to));
       }
-      to = Math.max(1, to);
-      if (to !== p) set('points', stop, to);
+      at[stop] = Math.max(1, Math.min(MOST, to));
     }
+    for (let i = LADDER.length - 2; i >= 0; i--) at[LADDER[i]] = Math.max(1, Math.min(at[LADDER[i]], at[LADDER[i + 1]] - 1));
+    for (let i = 1; i < LADDER.length; i++) at[LADDER[i]] = Math.max(at[LADDER[i]], at[LADDER[i - 1]] + 1);
+    for (const [stop, p] of Object.entries(ROAD)) if (at[stop] !== p) set('points', stop, at[stop]);
   }
   return out;
 }
@@ -120,8 +135,8 @@ export async function ranks15(client) {
         CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(x.b) = 'object' THEN x.b ELSE '{}' END) AS u (kind, n)
         WHERE r.outcome = 'win' AND (r.reason IS DISTINCT FROM 'left' OR r.seconds >= 180) AND u.n NOT IN ('0', 'null')),
       won AS (SELECT player, jsonb_object_agg(kind, n) AS w FROM (SELECT player, kind, count(*) AS n FROM bought GROUP BY player, kind) k GROUP BY player)
-    UPDATE players p SET counts = jsonb_build_object('hqs', coalesce((SELECT n FROM fell WHERE player = p.id), 0), 'wonWith', coalesce((SELECT w FROM won WHERE player = p.id), '{}'))
-      WHERE p.counts IS NULL`);
+    UPDATE players p SET counts = jsonb_build_object('hqs', coalesce(fell.n, 0), 'wonWith', coalesce(won.w, '{}'))
+      FROM players x LEFT JOIN fell ON fell.player = x.id LEFT JOIN won ON won.player = x.id WHERE x.id = p.id AND p.counts IS NULL`);
 
   // 1. what was open already
   const rights = LOOKS.map(([what, id, by, need]) => (by === 'rank' ? [what, id, 'rp', pointsAt(ten, need)] : [what, id, by, need]));
@@ -136,8 +151,8 @@ export async function ranks15(client) {
       FROM (SELECT player, bool_or(what = 'unit') AS unit, bool_or(what <> 'unit') AS look FROM fresh GROUP BY player) f WHERE p.id = f.player`,
   [0, 1, 2, 3].map((k) => rights.map((r) => r[k])));
 
-  // 3. parts back for a unit that costs less now
-  const cheaper = Object.keys(TEN.prices).map((k) => [k, ten.prices[k] - (road.prices?.[k] ?? PRICES[k])]).filter(([, less]) => less > 0);
+  // 3. parts back for a unit that costs less now; not for the first three: whoever began before they had a price got them free
+  const cheaper = Object.keys(TEN.prices).filter((k) => !FIRST_UNITS.includes(k)).map((k) => [k, ten.prices[k] - (road.prices?.[k] ?? PRICES[k])]).filter(([, less]) => less > 0);
   await q(`UPDATE players p SET parts = least(p.parts::bigint + b.back, greatest(p.parts, 2000000000)),
       road_news = coalesce(p.road_news, '{"stops": [], "loops": 0, "parts": 0, "units": [], "stickers": [], "camos": []}') || jsonb_build_object('back', b.back)
     FROM (SELECT o.player, sum(c.less) AS back FROM owned o JOIN unnest($1::text[], $2::bigint[]) AS c (kind, less) ON o.what = 'unit' AND o.id = c.kind GROUP BY o.player) b
@@ -152,11 +167,11 @@ export async function ranks15(client) {
   const number = (x) => `CASE WHEN jsonb_typeof(${x}) = 'number' AND (${x})::numeric IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10) THEN to_jsonb(('{${FROM_TEN.join(',')}}'::int[])[(${x})::numeric::int]) ELSE ${x} END`;
   const put = (at, path) => `coalesce(jsonb_set(${at}, '{${path.join(',')}}', ${number(`${path.reduce((x, k) => `${x}->'${k}'`, 'r')}`)}, false), ${at})`;
   await q(`UPDATE computers SET rank = ('{${FROM_TEN.join(',')}}'::int[])[rank] WHERE rank BETWEEN 1 AND 10`);
-  await q(`UPDATE results SET result = (SELECT ${put('r', ['foe', 'rank'])} FROM (SELECT result AS r) x)`);
-  await q(`UPDATE results SET rewards = (SELECT ${put(put('r', ['before', 'rank']), ['after', 'rank'])} FROM (SELECT rewards AS r) x) WHERE jsonb_typeof(rewards) = 'object'`);
-  await q(`UPDATE results SET rewards = jsonb_set(rewards, '{ranks}', (SELECT jsonb_agg(${number('e.v')} ORDER BY e.n) FROM jsonb_array_elements(rewards->'ranks') WITH ORDINALITY AS e (v, n)))
-    WHERE CASE WHEN jsonb_typeof(rewards->'ranks') = 'array' THEN jsonb_array_length(rewards->'ranks') > 0 ELSE false END`);
+  // one UPDATE for all of it: every row is written once
+  const list = `CASE WHEN jsonb_typeof(r->'ranks') = 'array' THEN (SELECT coalesce(jsonb_agg(${number('e.v')} ORDER BY e.n), '[]') FROM jsonb_array_elements(r->'ranks') WITH ORDINALITY AS e (v, n)) ELSE r->'ranks' END`;
+  await q(`UPDATE results SET result = (SELECT ${put('r', ['foe', 'rank'])} FROM (SELECT result AS r) x),
+    rewards = CASE WHEN jsonb_typeof(rewards) = 'object' THEN (SELECT coalesce(jsonb_set(o, '{ranks}', l, false), o) FROM (SELECT ${put(put('r', ['before', 'rank']), ['after', 'rank'])} AS o, ${list} AS l FROM (SELECT rewards AS r) x) y) ELSE rewards END`);
 
   // 5. what /admin published
-  for (const v of versions) await q("UPDATE published SET ten = diff, diff = $2 WHERE kind = 'progress' AND id = $1", [v.id, JSON.stringify(isObj(v.diff) ? toRoad(v.diff) : v.diff)]);
+  for (const v of versions) await q("UPDATE published SET ten = diff, diff = $2 WHERE kind = 'progress' AND id = $1", [v.id, JSON.stringify(toRoad(v.diff))]);
 }
