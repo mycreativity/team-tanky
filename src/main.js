@@ -198,7 +198,7 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { BUSY, EMBERS, DRIFT, driftAt, emberSpots, frameWait, worstPlace } from './render/result_view.js';
+import { BUSY, EMBERS, DRIFT, driftAt, emberSpots, frameWait, widerFor, worstPlace } from './render/result_view.js';
 import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE, bombShake } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
@@ -734,14 +734,14 @@ async function main() {
       play.combat.embers(true, worst ? emberSpots({ ruins, scorch: marks.scorch }, worst) : []);
       document.documentElement.dataset.battle = 'over'; // journey.css: the battle's own interface goes
     }
-    ended.share = share;
+    ended.share = share; ended.wider = widerFor(to);
     bound = null;
     const { x, z, width } = resultView();
     glideTo(x, z, width, calm() || !first ? 0 : GLIDE.seconds);
   }
   /** Where the view stands behind the result: {x, z, width}. */
   function resultView() {
-    const axes = viewAxes(rig.yaw), k = ended.moved, width = ended.width * (1 - DRIFT.closer * k), at = glidePoint(ended, axes, ended.share * width, ended.reach);
+    const axes = viewAxes(rig.yaw), k = ended.moved, width = ended.width * ended.wider * (1 - DRIFT.closer * k), at = glidePoint(ended, axes, ended.share * width, ended.reach);
     return { x: at.x + (axes.rx * DRIFT.right + axes.fx * DRIFT.ahead) * k, z: at.z + (axes.rz * DRIFT.right + axes.fz * DRIFT.ahead) * k, width };
   }
   /** One frame behind the result: the slow movement once the glide is there, and the fires burn out in time. */
@@ -835,7 +835,7 @@ async function main() {
       return;
     }
     speed?.begin();
-    const began = speed ? performance.now() : 0; // after begin(), which may wait for the graphics card
+    const began = performance.now(); // after begin(), which may wait for the graphics card
     chainAt = 0; // set again below when this frame asks for the next at once
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count

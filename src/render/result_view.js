@@ -22,6 +22,10 @@ export function driftAt(t) {
   return k * k * (3 - 2 * k);
 }
 
+const ROOM = 0.46; // the free share of the screen beside the card on a phone of 844 x 390, for which the view's width was chosen
+/** How much wider the view stands when less than that is free (`to`: where the card ends, 0 to 1), so that an HQ is seen whole beside it on a small phone too. */
+export const widerFor = (to) => Math.min(1.3, Math.max(1, ROOM / Math.max(0.01, 1 - to)));
+
 const WEIGHT = { ruin: 4, scorch: 1, crater: 0.15 }; // a building that is gone, a unit, a shell's hole
 const REACH = 26; // metres round a place that count as in the picture beside the card
 const MOST = 160; // marks of a kind that are looked at, the newest: enough for any battle, and never more than a blink

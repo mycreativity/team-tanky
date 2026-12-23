@@ -1,7 +1,7 @@
 // The battlefield behind the result (#454, src/render/result_view.js): the place the view shows, its slow movement, and what is still drawn.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BUSY, EMBERS, HOLD, FPS, DRIFT, driftAt, emberSpots, frameWait, worstPlace } from '../src/render/result_view.js';
+import { BUSY, EMBERS, HOLD, FPS, DRIFT, driftAt, emberSpots, frameWait, widerFor, worstPlace } from '../src/render/result_view.js';
 import { AFTERMATH } from '../src/sim/aftermath.js';
 import { KEEP_AT, createFires } from '../src/render/blast_fires.js';
 import { PLUME, flameStrength } from '../src/render/combat_fx.js';
@@ -55,4 +55,10 @@ test('a fire behind the result burns on as strong as it was, and burns out when 
   fires.keep = false;
   for (let i = 0; i < 20 * PLUME.burn; i++) fires.step(0.05);
   assert.equal(gone.length, 2);
+});
+
+test('on a small phone the view stands wider, so that the HQ fits beside the card', () => {
+  assert.equal(widerFor(447 / 844), 1, '844 x 390, as drawn');
+  assert.ok(widerFor(396 / 667) > 1.1 && widerFor(396 / 667) < 1.2, '667 x 375');
+  assert.ok(widerFor(1) <= 1.3, 'never further than that');
 });
