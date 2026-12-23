@@ -8,6 +8,8 @@ import { KINDS, UNIT_KINDS, hasTubes } from '../src/sim/kinds.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
+import { tooCloseText } from '../src/ui/hints.js';
+import { rangeRings } from '../src/render/range_rings.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { encodeSnap, decodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -15,7 +17,7 @@ import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
 const nav = buildNavGrid(level);
-const R = RULES.raider;
+const R = RULES.raider, LEASH = RULES.chaseLeash;
 
 /** A match with a Fox of side 0 at (100, 100) and enemies [{kind, x, z}] of side 1 that hold their fire; the HQs far away. */
 function field(enemies = [], seed = 5) {
@@ -38,7 +40,7 @@ const shotsOf = (events, id = 500) => events.filter((e) => e.type === 'shot' && 
 test('the Fox: a light raider of the wheeled extension, its own weapon row, no limit on how many', () => {
   const K = KINDS.raider;
   assert.deepEqual([K.buyAt, K.level, K.armour, K.weapon, K.code, K.max], ['extWheeled', 'light', 'light', 'rocket', 18, undefined]);
-  assert.deepEqual([RULES.cost.raider, RULES.buildTime.raider, R.hp, R.speedFactor, RULES.vision.raider, R.range], [70000, 4, 60, 1.45, 60, 40]);
+  assert.deepEqual([RULES.cost.raider, RULES.buildTime.raider, R.hp, R.speedFactor, RULES.vision.raider, R.minRange, R.range], [70000, 4, 60, 1.45, 60, 12, 40]);
   assert.deepEqual([R.salvo, R.salvoGap, R.damage, R.reload, R.splash, R.splashShare, R.revealTime], [6, 0.12, 8, 10, 2, 0.3, 0]);
   assert.deepEqual(RULES.damageTable.rocket, { light: 1, medium: 0.75, heavy: 1.5, building: 0.75 });
   assert.deepEqual(UNIT_KINDS.filter(hasTubes), ['raider']);
@@ -125,4 +127,38 @@ test('both players see the rockets in it, a remembered one shows them as last se
   foes[0].x = foes[0].prevX = 300; // and nobody looks at where it stood (seen empty, the memory would go)
   memory.update(m);
   assert.equal(memory.ghosts.find((g) => g.id === f.id)?.aboard, 0);
+});
+
+test('it fires from 12 to 40 m: nothing just inside or just outside, by itself or on an order', () => {
+  for (const order of [false, true]) for (const [d, fires] of [[R.minRange - 0.3, false], [R.minRange + 0.3, true], [R.range - 0.3, true], [R.range + 0.5, false]]) {
+    const { m, f, foes } = field([{ kind: 'heavy', x: 100 + d, z: 100 }]);
+    RULES.chaseLeash = 0; // it stays where it is: only the distance counts
+    if (order) orderAttack(m, 0, [f.id], foes[0].id);
+    const shots = shotsOf(run(m, 1, () => f.x !== 100)); // an order from too far off makes it drive
+    RULES.chaseLeash = LEASH;
+    assert.equal(shots.length > 0, fires, `${d} m${order ? ', ordered' : ''}`);
+  }
+});
+
+test('an enemy inside the minimum is left for one in reach; with an order on it too', () => {
+  for (const order of [false, true]) {
+    const { m, f, foes } = field([{ kind: 'buggy', x: 106, z: 100 }, { kind: 'heavy', x: 125, z: 106 }]);
+    if (order) orderAttack(m, 0, [f.id], foes[0].id);
+    const shots = shotsOf(run(m, 3));
+    assert.equal(shots.length, R.salvo); assert.ok(shots.every((s) => s.target === foes[1].id), 'all at the Bison');
+  }
+});
+
+test('a burst stops when its target comes inside the minimum, and the full reload starts', () => {
+  const { m, f, foes } = field([{ kind: 'heavy', x: 125, z: 100 }]);
+  run(m, 4, () => f.burst?.left === 3);
+  foes[0].x = foes[0].prevX = 108;
+  assert.equal(shotsOf(run(m, 1)).length, 0);
+  assert.equal(f.burst, null); assert.ok(f.reload > 7, `${f.reload} s`);
+});
+
+test('the player sees the minimum as on a Beetle: the inner ring and the refusal of an order', () => {
+  assert.deepEqual(rangeRings('raider'), { max: 40, min: 12, foot: false });
+  assert.equal(tooCloseText([1], { x: 5, z: 0 }, [{ id: 1, kind: 'raider', x: 0, z: 0 }]), `Too close: Fox cannot fire inside ${R.minRange} m`);
+  assert.equal(tooCloseText([1], { x: 20, z: 0 }, [{ id: 1, kind: 'raider', x: 0, z: 0 }]), null);
 });

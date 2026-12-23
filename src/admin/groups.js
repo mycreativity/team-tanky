@@ -429,6 +429,7 @@ const BOMBER = {
 const RAIDER = {
   hp: `Health of the ${U.raider}. Two Bison shells destroy it.`,
   range: `How far the ${U.raider}'s rockets reach, in metres. A little past a ${U.light} (35), short of a ${U.lynx} (48) and a ${U.heavy} (55).`,
+  minRange: `Metres round the ${U.raider} inside which it cannot fire, by itself or on an order; a burst stops when its target comes that near. Higher: easier to rush; 0: it may fire at its own feet.`,
   damage: `Health one rocket takes off the target, times the rocket row of the damage table. One burst is salvo times this. Higher: a ${U.heavy} falls in fewer bursts.`,
   reload: `Seconds after the last rocket of a burst until the ${U.raider} fires again; a burst that is cut off costs them too. Higher: it must stay away longer; lower: standing still pays.`,
   salvo: 'Rockets in one burst. Higher: more damage at once, and more shells for the phone to draw (64 at most).',

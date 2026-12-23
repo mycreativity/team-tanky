@@ -83,3 +83,12 @@ test('it keeps off Hares, Geckos and Lynxes, loaded or not', () => {
   assert.equal(ask([see(9, 'lynx', 45, 0), see(7, 'heavy', 30, 0)]).orders[0].type, 'attack', 'but takes a Bison in its reach first');
   assert.equal(ask([see(8, 'light', 45, 0)]).orders.length, 0, 'a Jackal is left to the other rules');
 });
+
+test('loaded it keeps out of its own minimum: another target in reach first, else it makes room', () => {
+  const near = see(7, 'heavy', 9, 0), far = see(8, 'atgm', 30, 0);
+  const [o] = ask([near]).orders;
+  assert.equal(o?.type, 'move', 'nothing else to fire at'); assert.ok(o.x < -20, `away from it: ${o.x}`);
+  assert.deepEqual(ask([near, far]).orders.map((q) => [q.type, q.target]), [['attack', 8]], 'the Viper in reach, not the nearer Bison');
+  assert.equal(ask([see(7, 'heavy', RULES.raider.minRange + 5, 0)]).orders[0].type, 'attack');
+  assert.equal(ask([near], { reload: 0.05, burst: { left: 3, target: 8 } }).orders.some((q) => q.type === 'move'), false, 'not in the middle of a burst');
+});

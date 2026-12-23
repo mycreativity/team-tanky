@@ -84,7 +84,7 @@ export const LIMITS = {
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
   'atgm.arc': { min: 0, max: 1 }, 'atgm.minRange': NONNEG, 'atgm.dodge': SHARE, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
   // The Fox (issue #429): its gun numbers as a tank's, plus the point its launcher turns about.
-  'raider.muzzlePivot': { min: -10, max: 10 }, 'cost.raider': POS, 'buildTime.raider': { min: 0.5 }, 'vision.raider': NONNEG,
+  'raider.minRange': NONNEG, 'raider.muzzlePivot': { min: -10, max: 10 }, 'cost.raider': POS, 'buildTime.raider': { min: 0.5 }, 'vision.raider': NONNEG,
   // The Gecko (issue #349, laser.js): its beam and its heat.
   'laser.droneReach': NONNEG, 'laser.droneTime': NONNEG, 'laser.beamStart': NONNEG, 'laser.rampTime': NONNEG, 'laser.tick': { min: 0.05, max: 1 }, 'laser.heatTime': { min: 0.5 }, 'cost.laser': POS, 'buildTime.laser': { min: 0.5 }, 'vision.laser': NONNEG,
   ...Object.fromEntries(['easy', 'normal', 'hard'].flatMap((d) => Object.entries({ firstStrike: { min: 0, max: 600 }, think: { min: 0.2, max: 10 }, macro: { min: 0.5, max: 20 }, groupFirst: { min: 2, max: 15, integer: true },
