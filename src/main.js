@@ -211,6 +211,7 @@ import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S, pointInView } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
+import { createSmallMap } from './ui/small_map.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
 import { enemyInView, groundEvent, tooCloseText } from './ui/hints.js';
 import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks } from './ui/moments.js';
@@ -517,7 +518,7 @@ async function main() {
   // fire or lost, and your selected tanks, when out of view.
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
-  let marks = null;
+  let marks = null, smallMap = null;
   const viewProj = new THREE.Matrix4();
   const alertVP = new THREE.Matrix4();
   /** True when the world point is on screen (the attack alert, #280 J08f, is for an attack outside the view). */
@@ -543,6 +544,13 @@ async function main() {
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
     marks.update(awareness.markers, awareness.update(markIn), side);
+  }
+  // The small map of an own Owl (ui/small_map.js, #390): from the last frame's units, buildings and radar.
+  const mapIn = { side: 0, owl: null, units: null, seen: null, structures: null, corners: null };
+  const screenCorners = () => [[0, 0], [size.width, 0], [size.width, size.height], [0, size.height]].map(([x, y]) => rig.focusPlanePoint(x, y, size.width, size.height)).filter(Boolean);
+  function smallMapFrame(time) {
+    mapIn.owl = play.owl.map; mapIn.side = play.owl.map.side; mapIn.units = play.units; mapIn.seen = play.isSeen ?? null; mapIn.structures = play.structures; // online the units are only those the side sees
+    if (smallMap.update(mapIn, time, screenCorners)) play.barChanged = true; // it came or went: a keep-out of the edge markers
   }
   // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
   const NO_STRUCTURES = Object.freeze([]);
@@ -835,6 +843,7 @@ async function main() {
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
+    if (smallMap) smallMapFrame(time);
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
@@ -961,7 +970,7 @@ async function main() {
   // be dragged in (inside the screen, clear of the HUD and of the bar with [Turn] [Cancel] [Build]).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
   const PLACE_WORDS = '#build-title'; // a tap goes through it: only the reason beside the outline keeps clear of it, not the outline
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-bar', '#island', PLACE_WORDS], _avoid = [], _avoidPool = [];
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#small-map', '#side-switch', '#hud', '#money', '#build-bar', '#island', PLACE_WORDS], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
@@ -1123,6 +1132,7 @@ async function main() {
     play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
+    smallMap = createSmallMap({ level, name: levelName, onTap: (x, z) => glideTo(x, z) });
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
   canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
@@ -1601,7 +1611,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   /** What the side sees now under `id`: a unit, or a building it knows. */
   const seenFoe = (id) => { if (isBuildingId(id)) { const k = build.known.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } const t = match.tanks.find((u) => u.id === id && u.hp > 0); return t && seesTank(match, side, t) ? t : undefined; };
   const play = {
-    condor, kestrel, owl,
+    condor, kestrel, owl, isSeen,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     get match() { return match; },
     get nav() { return nav; },

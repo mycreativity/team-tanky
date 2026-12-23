@@ -29,6 +29,11 @@ export function levelPicture(name) {
   return `assets/levels/${name}.jpg`;
 }
 
+/** The ground of the small map (ui/small_map.js), the level's field straight from above in a few flat tones (tools/level_pictures.mjs --map). */
+export function levelMapPicture(name) {
+  return `assets/levels/${name}_map.jpg`;
+}
+
 /** The LEVELS entry of `name`, or null. */
 export function levelOf(name) {
   return LEVELS.find((l) => l.name === name) ?? null;
