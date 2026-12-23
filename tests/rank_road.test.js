@@ -208,6 +208,23 @@ test('after General: 200 parts every 300 points, without end, once, also when th
   assert.deepEqual([loopStops(17000, 0, C.loop), loopStops(16000, 0, C.loop), loopStops(17900, 17300, C.loop)], [{ n: 0, loopAt: 0 }, { n: 0, loopAt: 0 }, { n: 2, loopAt: 17900 }]);
 });
 
+test('General lowered in /admin: who is past it already gets nothing for the points he had, and every 300 points from then on', async (t) => {
+  const s = await store(await testDb(t));
+  await s.go(16950);
+  const { parts } = await s.read();
+  await s.progress.store.publish({ points: Object.fromEntries(['captain', 'spy', 'major', 'colonel', 'brigadier', 'general'].map((id, i) => [id, 5500 + i * 1400])) }); // General at 12 500
+  const now = (await s.players.change(s.id)).player;
+  assert.deepEqual([now.rank, now.parts, now.loopAt], [15, parts, 16700], 'was 14 stops of 200');
+  const one = await s.save(end()); // 17 000: the next stop, at 12 500 + 15 x 300
+  assert.deepEqual([one.loops, one.roadParts], [1, 200]);
+  assert.deepEqual([await s.save(end()), await s.save(end())].map((r) => r.loops), [0, 0]);
+  await s.go(17300);
+  assert.equal((await s.read()).parts, parts + 400);
+  const every = []; // one battle at a time past General: each stop once, none lost
+  for (let rp = 17000, at = 0, road = 17000; rp < 18000; rp += 50) { const l = loopStops(rp, at, C.loop, road); if (l.n) every.push(rp); at = l.loopAt; road = rp; }
+  assert.deepEqual(every, [17300, 17600, 17900]);
+});
+
 // --- what a page gets
 
 const hello = (name, over = {}) => ({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, ranks: 15, token: `secret_token_of_${name}`.padEnd(24, 'x'), ...over });

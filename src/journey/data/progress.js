@@ -148,12 +148,13 @@ export function earned({ rp, stats, early = null }, catalog) {
 export const looksOfRank = (list, rank, catalog) => catalog.stops.filter((s) => s.points <= (catalog.ranks.find((r) => r.id === rank)?.points ?? 0)).flatMap((s) => s[list] ?? []);
 
 /**
- * The stops without end that `rp` has passed since `loopAt`, the points of the last one that was paid (0: none yet): {n, loopAt}. Counted from
- * there, so another step in /admin never pays the same rank points twice.
+ * The stops without end that `rp` has passed since `loopAt`, the points of the last one it passed (0: none yet): {n, loopAt}. They stand every
+ * `step` from there, or from General, so another step in /admin never pays the same rank points twice. Those at or below `road`, up to where the player was
+ * settled before (-1: nowhere yet), are not paid: they came there by a change in /admin (General lowered), as with a stop of the table.
  */
-export function loopStops(rp, loopAt, loop) {
-  const from = Math.max(loop.from, loopAt), n = rp > from ? Math.floor((rp - from) / loop.step) : 0;
-  return { n, loopAt: n ? from + n * loop.step : loopAt };
+export function loopStops(rp, loopAt, loop, road = -1) {
+  const from = Math.max(loop.from, loopAt), upTo = (points) => (points > from ? Math.floor((points - from) / loop.step) : 0), all = upTo(rp);
+  return { n: Math.max(0, all - upTo(road)), loopAt: all ? from + all * loop.step : loopAt };
 }
 
 /** The mean damage of a side that won and one that lost: 13 and 24 real battles, December 2026 (Spec-2026-12-23-rank-road, 2). */
