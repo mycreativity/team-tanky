@@ -19,7 +19,8 @@ export function webkitMissing(platform = process.platform, env = process.env) {
 
 /** What runs in the page before its own code: the clock first, then the recorder, which keeps the clock's frames. */
 export function pageScript({ cold = 0 } = {}) {
-  return `const options = ${JSON.stringify({ cold })};\n${read('page.js')}\n${read('../first_times_page.js')}`;
+  // in a block: `options` must not be a name of the page's own
+  return `{ const options = ${JSON.stringify({ cold })};\n${read('page.js')} }\n${read('../first_times_page.js')}`;
 }
 
 /** The window's program, compiled once for each state of its source. */
