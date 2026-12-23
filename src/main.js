@@ -190,7 +190,7 @@ import { keepStepping, stillAt } from './sim/stepping.js';
 import { aftermathBusy, shownTime, stepAftermath, told } from './sim/aftermath.js';
 import { fallAfter } from './ui/battle_end.js';
 import { doorWanted } from './sim/doors.js';
-import { finishedOf, isBuildingId, isExtension } from './sim/structures.js';
+import { finishedOf, isExtension, isBuildingId } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createAirView } from './render/air_view.js';
@@ -198,7 +198,7 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, bombShake, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
+import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE, bombShake } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -986,7 +986,7 @@ async function main() {
     // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
     // the match's level (net/levels.js) starts without a tap on [Play].
     audio.unlock();
-    if (play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel], or on a launch's tick
+    if (play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [Build] or [Cancel], or on a launch's tick
     play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
     requestRender();
   }

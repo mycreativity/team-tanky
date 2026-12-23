@@ -255,3 +255,23 @@ test('a question over a search: what came of it is there to wait for; a battle f
   late.flow.check();
   assert.equal(late.dialogs.length, 2, 'again after the battle');
 });
+
+test('the link was sent (#434): the hangar with a word, once the app is back on the screen; elsewhere only the word', async () => {
+  const env = rig();
+  let home = 0;
+  env.router.home = () => { home++; env.router.current = { route: 'hangar' }; };
+  await env.welcome();
+  env.router.current = { route: 'friends' };
+  env.flow.shared();
+  assert.deepEqual([home, env.toasts], [1, ['Invite sent. You will be notified when your friend is in.']]);
+  env.router.current = { route: 'friends' };
+  env.flow.front(false); // in the chat app
+  env.flow.shared();
+  assert.deepEqual([home, env.toasts.length], [2, 1]);
+  env.flow.front(true);
+  env.flow.front(false); env.flow.front(true);
+  assert.equal(env.toasts.length, 2, 'said once');
+  env.router.current = { route: 'challenge' };
+  env.flow.shared();
+  assert.deepEqual([home, env.toasts.length], [2, 3]);
+});

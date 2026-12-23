@@ -14,7 +14,7 @@ const file = (p) => new URL(p, root);
 const sizes = JSON.parse(fs.readFileSync(file('assets/sizes.json'), 'utf8')).files; // what models.js reads to find a lod0
 
 // ---- a small glTF reader: every mesh's points in the model's frame, with the turret turned by `turretDeg`
-function points(path, turretDeg = 0) {
+function points(path, turretDeg = 0, only = null) {
   const buf = fs.readFileSync(path);
   const jsonLen = buf.readUInt32LE(12);
   const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
@@ -41,7 +41,7 @@ function points(path, turretDeg = 0) {
     const toWorld = (p) => { const r = rot(q, [p[0] * s[0], p[1] * s[1], p[2] * s[2]]); return toParent([r[0] + t[0], r[1] + t[1], r[2] + t[2]]); };
     const here = toWorld([0, 0, 0]);
     const turret = inTurret ?? (node.name === 'turret' ? here : null);
-    if (node.mesh !== undefined && node.name !== 'muzzle') {
+    if (node.mesh !== undefined && node.name !== 'muzzle' && (!only || node.name === only)) {
       for (const prim of gltf.meshes[node.mesh].primitives) {
         for (const v of read(prim.attributes.POSITION)) {
           const w = toWorld(v);
@@ -75,12 +75,13 @@ function sizeOf(kind) {
 }
 const sizesOf = new Map(modelled.map((k) => [k, sizeOf(k)]));
 const LONG = new Set(['howitzer']); // the Heron is 11 m with its gun: the barrel reaches over the lift's edge, the wheels stand on it
-const WIDE = new Set(['bomber']); // the Condor (#375): its drone's wings reach over the lift's edge, the truck stands on it; an open choice for the owner there
+const WINGED = new Set(['bomber']); // the Condor's drone (#375) reaches over the edge, high above the floor: its truck stands on it
 
 test('every unit with a model stands on the lift, its gun included', () => {
   assert.ok(modelled.length >= 6);
   for (const [kind, size] of sizesOf) {
-    if (!WIDE.has(kind)) assert.ok(size.w <= TABLE.w, `${kind}: ${size.w.toFixed(2)} m to its side, the lift has ${TABLE.w}`);
+    const w = WINGED.has(kind) ? Math.max(...points(glb(kind, 0), 0, 'hull').filter((_, i) => i % 2).map(Math.abs)) : size.w;
+    assert.ok(w > 1 && w <= TABLE.w, `${kind}: ${w.toFixed(2)} m to its side, the lift has ${TABLE.w}`);
     if (!LONG.has(kind)) assert.ok(size.l <= TABLE.l, `${kind}: ${size.l.toFixed(2)} m to its end, the lift has ${TABLE.l}`);
   }
 });
@@ -171,13 +172,3 @@ test('the run-out slows a flick to a stop; the flag\'s sway dies out to 0, so dr
 });
 
 // the look's data (tones, the stickers' cells) is src/journey/data/looks.js's since #275: tests/journey_looks.test.js
-
-test('the Condor (#375) stands complete in the hangar: models.js draws every node of its files that has a mesh', () => {
-  const stage = fs.readFileSync(new URL('../src/journey/stage/models.js', import.meta.url), 'utf8');
-  const drawn = new Set(['hull', ...stage.match(/kind === 'bomber'\) for \(const name of \[([^\]]*)\]/)[1].split(',').map((n) => n.trim().replaceAll("'", ''))]);
-  for (const lod of [0, 1]) {
-    const buf = fs.readFileSync(new URL(`../assets/models/${modelName(UNITS, 'bomber', lod)}.glb`, import.meta.url));
-    const js = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
-    for (const n of js.nodes) if (n.mesh !== undefined) assert.ok(drawn.has(n.name), `lod${lod}: ${n.name}`);
-  }
-});

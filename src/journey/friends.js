@@ -9,6 +9,7 @@
 //   flow.check()       the question (J11c), when there is one and the page is free: never over a battle, a result or another question. It may take
 //                      the place of J06: the search goes on, and app.js brings J06 back when `flow.asked` (what came of the question) is there
 //   flow.hide()        a found battle takes the screen: the question goes unanswered and comes again after it
+//   flow.shared()      the player sent the link (J11e, 12): back to the hangar with a word, said once the app is on the screen again
 //   flow.challenge(friend), answer(friend, yes), remove(friend), renew(), link()      for the screens; each says what came of it
 //
 // A question comes once for every yes of the friend, also over a restart of the app (kept on the device). Put away without an answer it stays in
@@ -31,6 +32,7 @@ export const SAY = {
   'no-invite': () => 'This invite no longer works.',
   full: () => 'One of you has no room for more friends.',
   over: () => 'That challenge is over.',
+  sent: () => 'Invite sent. You will be notified when your friend is in.',
 };
 
 /** How many friends wait for an answer: the number on the people button. */
@@ -38,6 +40,7 @@ export const asking = (friends) => (friends ?? []).filter((f) => f.challenge?.st
 
 export function createFriendsFlow({ store, link, router, toast, free, onError = () => {}, storage = null, now = () => performance.now(), wall = Date.now, wait = setTimeout }) {
   let shown = true; // the app is on the screen
+  let sent = false; // the link was sent, and the player is not back in the app yet
   let told = null; // what the server knows of that, on this connection
   const seen = new Map(putBefore()); // friend -> when (wall clock) the yes was that the question has been put for
   let card = null; // the friend the question is open for
@@ -119,6 +122,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
     front(on) {
       if (shown === !!on) return;
       shown = !!on;
+      if (shown && sent) { sent = false; say('sent'); }
       if (online()) { told = shown; link.ask('app.front', { front: shown }); }
       use(); // a link that brought the app back: after the server knows that the player is there
     },
@@ -136,6 +140,10 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
     async remove(friend) { const a = await link.ask('friend.remove', { friend: friend.id }); if (!a.ok) onError(a.error); return a; },
     async renew() { const a = await link.ask('invite.renew'); if (!a.ok) onError(a.error); return a; },
     link: () => link.ask('invite.link'),
+    shared() {
+      if (router.current?.route === 'friends') router.home(); // else the player, or a question, went on already
+      if (shown) say('sent'); else sent = true;
+    },
     hide() {
       if (!card) return;
       seen.delete(card);
