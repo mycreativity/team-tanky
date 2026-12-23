@@ -151,3 +151,4 @@
 @keyframes road-next { from { opacity: 0.3; transform: translateX(24px); } }
 @keyframes road-prev { from { opacity: 0.3; transform: translateX(-24px); } }
 @media (prefers-reduced-motion: reduce) { .road-sheet { animation: none; } }
+@media (max-width: 620px) { .road-card { zoom: 0.92; } }

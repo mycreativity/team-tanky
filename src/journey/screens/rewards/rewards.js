@@ -1,23 +1,21 @@
-// The rewards (J10a after a victory, J10b after a defeat or a draw, J10c a new rank, J10d new units; #281, #305): a dialog over the hangar, which
+// The rewards (J10a after a victory, J10b after a defeat or a draw, J10c a new rank and what it brings, J10d a deed's looks; #281, #305, #453): a dialog over the hangar, which
 // stays in sight (its turntable and its buttons too) behind a dimmed backdrop. Closing it is the result seen (flow.finish).
 // J10a/b: the lines come in one by one (200 ms each), the parts count up in the plate top right, then the bar fills; a tap skips to the end.
 // They have no button of their own (the owner, #382): the X and Back close them at once, a tap on the backdrop once the count is over, and
-// then the hangar's Into battle is there. What is new comes first, by itself or when they are closed: each new rank (J10c, in order), the new
-// units and looks (J10d); after the last of those comes the hangar. With reduced motion everything is there at once.
+// then the hangar's Into battle is there. The bar is the piece of the rank road of this battle, with the stops it passed (J10e) and the next one; a tap
+// on it opens the road. What is new comes first, by itself or when they are closed: the new rank with its units and looks (J10c), then the looks of a
+// deed (J10d); after the last of those comes the hangar. With reduced motion everything is there at once.
 // Every number is the server's (result/model.js); the flow (result/flow.js) keeps the step, so a dialog that is put back starts there.
 
-import { h, plate, panel, partsPlate, lookTile, iconButton } from '../../ui/index.js';
-import { rewardsView, rankView, unitsView, looksView, stepsOf } from '../result/model.js';
-import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
-import { icon } from '../../../ui/icons.js';
-import { unitPicture } from '../../../ui/unit_pictures.js';
+import { h, plate, panel, partsPlate, iconButton, grouped } from '../../ui/index.js';
+import { rewardsView, rankView, looksView, stepsOf } from '../result/model.js';
+import { img, giftPicture, typeLine, priceTag, mark } from '../road/parts.js';
 import { createRewardSounds } from './sounds.js';
 import { shortOffer } from '../unit/model.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
 
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
 const ease = (t) => 1 - (1 - t) ** 3;
 
 export default {
@@ -30,7 +28,7 @@ export default {
     const steps = stepsOf(r);
     let at = typeof memo.step === 'number' ? memo.step : Math.max(0, steps.indexOf(params.step ?? 'count'));
     let counted = memo.counted || at > 0;
-    let frame = 0, timer = 0, gone = false, unitShown = false, away = false;
+    let frame = 0, timer = 0, gone = false, away = false;
     const sounds = createRewardSounds(sound);
 
     const el = h('section', { class: 'rewards', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rewards' });
@@ -47,7 +45,15 @@ export default {
     const lines = v.lines.map((l) => h('div', { class: `rw-line rw-${l.id}` }, h('span', { class: 'rw-label' }, l.label), h('span', { class: 'rw-note' }, l.note), h('span', { class: 'rw-value' }, l.value)));
     const old = h('i', { class: 'rw-old' }), fresh = h('i', { class: 'rw-new' });
     const rankName = h('span', { class: 'rw-rank-name' }), nextLine = h('span', { class: 'rw-next' });
-    const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Rank points to the next rank', 'aria-valuemin': 0, 'aria-valuemax': 100 }, old, fresh);
+    const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Your way on the rank road', 'aria-valuemin': 0, 'aria-valuemax': 100 }, old, fresh);
+    const tiles = v.road.tiles.map((t) => {
+      const g = t.gift, el = h('span', { class: `rw-stop is-${t.state}`, style: `left:${t.x}px` }, h('i', { class: 'rw-post' }),
+        h('span', { class: 'j-cut rw-tile' }, g && giftPicture(g, `is-${g.what}`), g?.what === 'parts' && h('b', {}, `+${grouped(g.parts)}`), mark('far')),
+        h('span', { class: 'rw-stop-words' }, h('b', {}, t.head), h('span', {}, t.line)));
+      return el;
+    });
+    const road = h('button', { type: 'button', class: `rw-road${v.road.tiles.length > 2 ? ' is-many' : ''}`, 'aria-label': `On your road: ${v.road.tiles.map((t) => `${t.head}, ${t.line}`).join('. ')}`, onclick: (e) => { e.stopPropagation(); toRoad(); } },
+      h('span', { class: 'rw-road-head' }, 'On your road'), v.road.more ? h('span', { class: 'rw-road-more' }, `+${v.road.more} more`) : null, ...tiles, bar);
     const x = iconButton({ name: 'close', label: 'Close', onTap: next });
     x.classList.add('rw-close');
     const earned = h('div', { class: 'rw-earned' },
@@ -56,7 +62,7 @@ export default {
         h('h1', { class: 'rw-title' }, v.title),
         h('div', { class: 'rw-lines' }, ...lines, v.nothing ? h('p', { class: 'rw-nothing' }, v.nothing) : null),
         h('div', { class: 'rw-rank' }, rankName, nextLine),
-        bar));
+        road));
     // ---- J10c and J10d: made when their step comes
     const pane = h('div', { class: 'rw-pane' });
     const counter = h('div', { class: 'rw-count' }, parts, pill);
@@ -76,7 +82,17 @@ export default {
     const backdrop = h('div', { class: 'rw-backdrop', onclick: () => { if (counted) next(); else done(); } });
     el.append(backdrop, h('div', { class: 'j-safe' }, counter, earned, pane));
 
-    const setBar = (to) => { old.style.transform = `scaleX(${v.bar.from})`; fresh.style.left = `${v.bar.from * 100}%`; fresh.style.transform = `scaleX(${Math.max(0, to - v.bar.from) / Math.max(1e-6, 1 - v.bar.from)})`; };
+    /** The rail up to `to`; a stop the white part comes past gets its tick, with one click of steel (`quiet`: without). */
+    const setBar = (to, quiet = false) => {
+      const { from, passedAt } = v.road;
+      old.style.transform = `scaleX(${from})`; fresh.style.left = `${from * 100}%`; fresh.style.transform = `scaleX(${Math.max(0, to - from) / Math.max(1e-6, 1 - from)})`;
+      passedAt.forEach((at, k) => {
+        if (to < at || tiles[k].classList.contains('is-in')) return;
+        tiles[k].classList.add('is-in');
+        tiles[k].querySelector?.('.road-mark')?.replaceWith(mark('done'));
+        if (!quiet) sounds.click();
+      });
+    };
     const step = () => steps[at];
 
     function draw() {
@@ -86,24 +102,23 @@ export default {
       earned.hidden = !onEarned;
       backdrop.hidden = !onEarned;
       pane.hidden = onEarned;
-      el.dataset.code = onEarned ? v.code : s === 'units' || s === 'looks' ? 'J10d' : 'J10c';
-      if (onEarned) drawEarned(); else if (s === 'units') drawUnits(); else if (s === 'looks') drawLooks(); else drawRank(Number(s.slice(5)));
-      if (s !== 'units') unitBack();
+      el.dataset.code = onEarned ? v.code : s === 'looks' ? 'J10d' : 'J10c';
+      if (onEarned) drawEarned(); else if (s === 'looks') drawLooks(); else drawRank(Number(s.slice(5)));
     }
 
     function drawEarned() {
       v = step() === 'done' ? final : during;
       rankName.textContent = v.rankLine;
       nextLine.textContent = v.toNext;
-      bar.setAttribute('aria-valuenow', String(Math.round(v.bar.to * 100)));
-      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.bar.to); if (pill) pill.hidden = false; return; }
+      bar.setAttribute('aria-valuenow', String(Math.round(v.road.to * 100)));
+      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.road.to, true); if (pill) pill.hidden = false; return; }
       count();
     }
 
     /** The count: lines, then parts, then the bar; requestAnimationFrame only while something moves. */
     function count() {
       if (calm()) { done(); return; }
-      setBar(v.bar.from);
+      setBar(v.road.from, true);
       parts.set(v.parts.from);
       const t0 = performance.now();
       const linesEnd = lines.length * LINE_MS, partsEnd = linesEnd + PARTS_MS, end = partsEnd + BAR_MS;
@@ -115,7 +130,7 @@ export default {
         const p = Math.min(1, Math.max(0, (e - linesEnd) / PARTS_MS));
         parts.set(Math.round(v.parts.from + (v.parts.to - v.parts.from) * ease(p)));
         const b = Math.min(1, Math.max(0, (e - partsEnd) / BAR_MS));
-        setBar(v.bar.from + (v.bar.to - v.bar.from) * ease(b));
+        setBar(v.road.from + (v.road.to - v.road.from) * ease(b));
         if (e >= end) { done(); return; }
         frame = requestAnimationFrame(tick);
       };
@@ -129,12 +144,12 @@ export default {
       memo.counted = true;
       for (const l of lines) l.classList.add('is-in');
       parts.set(v.parts.to);
-      setBar(v.bar.to);
+      setBar(v.road.to);
       if (pill) pill.hidden = false;
       if (more()) timer = setTimeout(() => { timer = 0; next(); }, NEXT_MS); // J10c or J10d comes by itself
     }
 
-    /** Something new is still to come after this step: a rank (J10c), units or looks (J10d). */
+    /** Something new is still to come after this step: a rank (J10c), or a deed's looks (J10d). */
     function more() { return at < steps.length - 2; }
 
     /** On to what is new; after the last of it, or when there is nothing new, the hangar: J10a does not come back (#382). */
@@ -148,68 +163,52 @@ export default {
       draw();
     }
 
+    /** One new thing as a card: a unit with its type and price, a camo on the Bison, an insignia, the parts. */
+    const card = (g, small) => h('div', { class: `rw-card is-${g.what}` },
+      h('span', { class: 'rw-card-picture' }, giftPicture(g)),
+      h('span', { class: 'rw-card-words' }, h('b', {}, g.what === 'parts' ? `+${grouped(g.parts)}` : g.name), g.what === 'unit' && priceTag(g.price),
+        g.what === 'unit' ? typeLine(small ? { ...g, level: '' } : g) : h('small', {}, { camo: 'Camo', sticker: 'Insignia', parts: 'Parts' }[g.what])));
+    const go = (b) => { next(); openOver(b.route, b.news, b.params); };
+
     function drawRank(id) {
-      const k = rankView(r, id, store.get().catalog);
-      const buttons = more() || !k.looks.length
-        ? [plate({ label: more() ? 'Next' : 'Continue', tone: 'yellow', size: 'l', onTap: next })]
-        : [plate({ label: 'Later', size: 'l', onTap: next }), plate({ label: 'Show my look', tone: 'yellow', size: 'l', onTap: () => { next(); openOver('look', 'look'); } })];
+      const k = rankView(r, id, store.get().catalog, state0.player), small = k.gifts.length + (k.more ? 1 : 0) > 2;
       pane.replaceChildren(
         h('img', { class: 'rw-was', alt: '', src: k.before }), h('img', { class: 'rw-now', alt: '', src: k.figure }),
         h('div', { class: 'rw-text rw-rank-text' },
           h('p', { class: 'rw-kicker' }, k.rank), h('h1', { class: 'rw-big' }, k.name), h('p', { class: 'rw-say' }, k.line),
-          k.looks.length ? h('div', { class: 'rw-also' }, h('p', { class: 'rw-also-head' }, 'Also new'),
-            h('div', { class: 'rw-looks' }, ...k.looks.map((x) => lookTile({ what: x.what, name: x.name, src: x.src, disabled: true })), h('span', { class: 'rw-looks-line' }, k.looksLine))) : null),
-        h('div', { class: 'rw-buttons rw-buttons-wide' }, ...buttons));
+          k.gifts.length ? h('p', { class: 'rw-also-head' }, 'New with this rank') : null,
+          h('div', { class: `rw-cards${small ? ' is-tight' : ''}` }, ...k.gifts.map((g) => card(g, small)), k.more ? h('div', { class: 'rw-card is-more' }, `+${k.more} more`) : null)),
+        h('div', { class: 'rw-buttons rw-buttons-wide' }, ...(k.button
+          ? [plate({ label: 'Later', size: 'l', onTap: next }), plate({ label: k.button.label, tone: 'yellow', size: 'l', onTap: () => go(k.button) })]
+          : [plate({ label: more() ? 'Next' : 'Continue', tone: 'yellow', size: 'l', onTap: next })])));
       pane.classList.toggle('is-calm', calm());
       sounds.drum(); // the new figure steps into the light
     }
 
-    /** J10d for the looks of a deed (no new rank): what earned them, the looks, Later or Show my look. */
+    /** J10d for the looks of a deed: what the player did, the looks side by side, Later or Show my look. */
     function drawLooks() {
-      const k = looksView(r);
+      const k = looksView(r), many = k.looks.length > 3;
       pane.replaceChildren(
-        h('div', { class: 'rw-text rw-units-text rw-deed-text' },
-          h('p', { class: 'rw-kicker' }, k.kicker), h('h1', { class: 'rw-big rw-big-units' }, k.title), h('p', { class: 'rw-say' }, k.text),
-          h('div', { class: 'rw-looks rw-deed-looks' }, ...k.looks.map((x) => h('span', { class: 'rw-deed-look' },
-            lookTile({ what: x.what, name: x.name, src: x.src, disabled: true }), h('span', { class: 'rw-looks-line' }, x.name))),
-            k.more ? h('span', { class: 'rw-looks-line' }, `and ${k.more} more`) : null)),
+        h('div', { class: 'rw-text rw-deed-text' },
+          h('p', { class: 'rw-kicker' }, k.kicker), h('h1', { class: 'rw-big rw-big-deed' }, k.title), h('p', { class: 'rw-say' }, k.text[0], h('br'), k.text[1]),
+          h('div', { class: `rw-deeds${many ? ' is-many' : ''}` }, ...k.looks.map((g) => h('span', { class: `rw-deed is-${g.what}` }, img(g.src, 'rw-deed-picture'), h('span', { class: 'rw-deed-words' }, h('b', {}, g.name), !many && h('small', {}, g.what === 'camo' ? 'Camo' : 'Insignia')))))),
         h('div', { class: 'rw-buttons rw-buttons-wide' },
           plate({ label: 'Later', size: 'l', onTap: next }),
-          plate({ label: 'Show my look', tone: 'yellow', size: 'l', onTap: () => { next(); openOver('look', 'look'); } })));
+          plate({ label: 'Show my look', tone: 'yellow', size: 'l', onTap: () => go({ route: 'look', news: 'look' }) })));
       pane.classList.toggle('is-calm', calm());
     }
 
-    function drawUnits() {
-      const u = unitsView(r, params.units ?? []);
-      pane.replaceChildren(
-        h('div', { class: 'rw-text rw-units-text' },
-          h('p', { class: 'rw-kicker' }, u.rank), h('h1', { class: 'rw-big rw-big-units' }, u.title), h('p', { class: 'rw-say' }, u.text),
-          h('div', { class: 'rw-units' }, ...u.units.map((x) => h('div', { class: 'rw-unit' },
-            h('span', { class: 'rw-unit-picture' }, x.src ? h('img', { src: unitPicture(x.kind), 'data-unit': x.kind, alt: '' }) : h('span', { class: 'rw-unit-blank j-icon', 'aria-hidden': 'true', html: icon('unit', 34) })),
-            h('span', { class: 'rw-unit-words' }, h('span', { class: 'rw-unit-name' }, x.name), h('span', { class: 'rw-unit-role' }, x.role)))))),
-        h('div', { class: 'rw-buttons rw-buttons-wide' },
-          plate({ label: 'Later', size: 'l', onTap: next }),
-          plate({ label: 'To the loadout', tone: 'yellow', size: 'l', onTap: () => { next(); openOver('loadout', 'loadout'); } })));
-      if (u.show && stage && !unitShown) {
-        unitShown = true;
-        stage.frame('unit');
-        stage.show(u.show, { by: calm() ? 'stand' : 'lift' });
-      }
+    /** The road, over the hangar: a tap on the piece of it. What is new comes first. */
+    function toRoad() {
+      if (more()) { next(); return; }
+      finish();
+      router.open('road');
     }
 
-    /** The hangar's own unit back on the turntable after J10d. */
-    function unitBack() {
-      if (!unitShown) return;
-      unitShown = false;
-      stage?.frame('hub');
-      const p = store.get().player;
-      if (p) stage?.show(stageOf(p, last()).kind, { by: 'stand' });
-    }
-
-    /** The look or the loadout, over the hangar, or over this screen when more is new: back comes to that. NEW goes when it is open, as from the hangar. */
-    function openOver(route, news) {
+    /** The unit, the look or the loadout, over the hangar, or over this screen when more is new: back comes to that. NEW goes when it is open, as from the hangar. */
+    function openOver(route, news, over = {}) {
       away = true;
-      router.open(route).then((ok) => { if (ok && store.get().player?.news?.[news]) actions?.seen?.(news); });
+      router.open(route, over).then((ok) => { if (ok && news && store.get().player?.news?.[news]) actions?.seen?.(news); });
     }
 
     /** The result is seen (here and on the server) and the dialog goes; the router puts the hangar back on its own. */
@@ -219,7 +218,7 @@ export default {
     }
 
     // a tap anywhere during the count skips to its end (the X and the backdrop handle their own tap)
-    el.addEventListener('pointerdown', (e) => { if (step() === 'count' && !counted && !e.target.closest?.('.rw-close, .rw-backdrop')) done(); });
+    el.addEventListener('pointerdown', (e) => { if (step() === 'count' && !counted && !e.target.closest?.('.rw-close, .rw-backdrop, .rw-road')) done(); });
 
     return {
       el,
@@ -236,7 +235,7 @@ export default {
       refresh() { // back from the look or the loadout: the hangar's frame again
         if (!away) return;
         away = false;
-        stage?.frame(step() === 'units' ? 'unit' : 'hub');
+        stage?.frame('hub');
         stage?.quiet(false);
       },
       back() {
@@ -244,7 +243,7 @@ export default {
         flow?.finish(params.id, null); // seen; the router takes this dialog away itself (false), so no second step in the history
         return false;
       },
-      unmount() { gone = true; watch?.disconnect(); cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; unitBack(); },
+      unmount() { gone = true; watch?.disconnect(); cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; },
       get step() { return step(); },
       get plate() { return parts; },
     };

@@ -82,6 +82,8 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     setLook: (look) => atOnce('look.set', look, () => look),
     /** The NEW badge of 'loadout' or 'look' is seen. */
     seen: (what) => (store.get().player?.news?.[what] ? atOnce('news.seen', { what }, (p) => ({ news: { ...p.news, [what]: false } })) : Promise.resolve({ ok: true })),
+    /** What the rank road gave outside a battle is shown (J10f, #453): gone here at once; the server lets go of it, or says it again at the next welcome. */
+    roadSeen: () => (store.get().player?.roadNews ? atOnce('news.seen', { what: 'road' }, () => ({ roadNews: undefined })) : Promise.resolve({ ok: true })),
     createPlayer: (name) => waiting('player', 'player.create', name === undefined ? {} : { name }),
     checkName: (name) => ask('name.check', { name }),
     setName: (name) => waiting('name', 'name.set', { name }),

@@ -14,7 +14,7 @@ export const coin = (size = 16) => { const el = img(COIN, 'road-coin'); el.width
 /** The picture of a gift (road/model.js): the unit, the Bison in the camo, the patch, the coin. */
 export const giftPicture = (g, cls = '') => (g.what === 'unit' ? img(g.src, `road-art ${cls}`, unitPicture(g.kind)) : g.what === 'camo' ? img(g.big, `road-art ${cls}`, g.src) : g.what === 'sticker' ? img(g.src, `road-art road-pin ${cls}`) : img(COIN, `road-art ${cls}`));
 /** "MEDIUM · HOWITZER" behind the bars of the level. */
-export const typeLine = (g) => h('span', { class: 'road-type' }, levelBars(g.bars), `${g.level} \u00b7 ${g.role}`);
+export const typeLine = (g) => h('span', { class: 'road-type' }, levelBars(g.bars), g.level ? `${g.level} \u00b7 ${g.role}` : g.role);
 /** What it costs to unlock: the coin and the parts, or FREE. */
 export const priceTag = (n, size = 14) => (n > 0 ? h('span', { class: 'road-price', 'aria-label': `${grouped(n)} parts to unlock` }, coin(size + 2), grouped(n)) : h('span', { class: 'road-price road-free' }, 'Free'));
 const TICK = '<svg viewBox="0 0 11 10" width="11" height="10" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 5L4.2 8.2L10 1.6"/></svg>';

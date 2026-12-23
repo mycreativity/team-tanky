@@ -103,8 +103,8 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 
 /* A sheet over the hangar: the scrim covers everything of the hangar's own, the buttons and the figure too (J03e). */
 .has-sheet .hangar { visibility: hidden; }
-/* J10c and J10d over the hangar (#308): the rewards dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
-.j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"])) .hangar { visibility: hidden; }
+/* J10c, J10d and J10f over the hangar (#308): the dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
+.j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="looks"])) .hangar, .j-screens:has(~ .j-over .road-news) .hangar { visibility: hidden; }
 /* J10a and b: the rewards' counting plate (and its "short" line) stands on the hangar's own, so it is there once (#382). The hangar's buttons
    stay in sight behind the backdrop, Into battle too: the rewards are closed first (the owner, 22 December 2026). */
 .j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar .hangar-player :is(.parts-plate, .j-short) { visibility: hidden; }

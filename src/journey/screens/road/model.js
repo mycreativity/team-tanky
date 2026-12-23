@@ -34,6 +34,15 @@ function givesOf(stop, prices) {
   ];
 }
 
+/** What the big stops of the ranks `ids` give together: [{what, ...}], the units first. */
+export function giftsOfRanks(catalog, ids) {
+  const c = roadOf(catalog), all = c.stops.filter((s) => ids.includes(s.rank)).flatMap((s) => givesOf(s, c.prices ?? {}));
+  return ['unit', 'camo', 'sticker', 'parts'].flatMap((what) => all.filter((g) => g.what === what));
+}
+/** A look as a gift, by its id; null for one this page does not know. */
+export const lookGift = (what, id) => { const g = what === 'camo' ? camoOf(id) : lookOf(STICKERS, id); return g && { what, ...g }; };
+export const unitGift = (kind, catalog) => (isKind(kind) ? { what: 'unit', ...unitOf(kind, roadOf(catalog).prices ?? {}) } : null);
+
 /** The words for one gift: '+250 parts', 'Heron', 'Wolf insignia', 'Dune camo'. */
 export const giftWords = (g) => (g.what === 'parts' ? `+${grouped(g.parts)} parts` : g.what === 'unit' ? g.name : `${g.name} ${g.what === 'camo' ? 'camo' : 'insignia'}`);
 
@@ -159,4 +168,13 @@ export function piece(catalog, before, after, player, { most = 3, stops = null }
   const gone = p.items.filter((i) => !i.big && (stops ? stops.includes(i.key) || (i.loop && i.points > before && i.points <= after) : i.points > before && i.points <= after));
   const start = Math.max(0, ...p.items.filter((i) => i.points <= before).map((i) => i.points));
   return { passed: gone.slice(-most), more: Math.max(0, gone.length - most), next: p.next, start, from: before, to: after };
+}
+
+const PINS = 2, BIG = 3;
+/** J10f: what the road gave outside a battle ({parts, back?, units, stickers, camos}), as one screen shows it: {parts, back, pins: [2], big: [3], more}. */
+export function newsView(news, catalog) {
+  const gifts = [...(news.units ?? []).map((k) => unitGift(k, catalog)), ...(news.camos ?? []).map((id) => lookGift('camo', id))].filter(Boolean);
+  const pins = (news.stickers ?? []).map((id) => lookGift('sticker', id)).filter(Boolean), rest = [...gifts, ...pins.slice(PINS)];
+  const big = rest.length > BIG ? rest.slice(0, BIG - 1) : rest;
+  return { parts: (news.parts ?? 0) + (news.back ?? 0), back: news.back ?? 0, pins: pins.slice(0, PINS), big, more: rest.length - big.length };
 }
