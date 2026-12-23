@@ -189,7 +189,7 @@ Insights from the three logs (`games`, `speeds`, `hangar_speeds`), in three part
 | Rule | Speaks when | Least |
 |---|---|---|
 | Speed under 30 fps (battles, hangar) | more than 1 % of the drawn seconds of a phone are under 30 | 3 records and 60 s of that phone |
-| HQ explosion | a phone's mean while an HQ blows up is under 30 fps | 3 explosions |
+| HQ explosion | a phone's mean while an HQ blows up is under 30 fps (29.5, as everywhere) | 3 explosions |
 | Slower after a version | the newest versions have a mean at least 5 fps under the ones before; same phone, and in battles the same level | 3 records on each side |
 | Matches left | 30 % or more were left by one player or both | 10 matches |
 | Ended on time | 60 % or more of those fought to the end ran out of time | 10 of those |

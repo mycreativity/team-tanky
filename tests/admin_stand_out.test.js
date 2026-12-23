@@ -90,13 +90,14 @@ test('a unit hardly bought: under 10% of 20 sides of people that could; retired 
 });
 
 test('a unit lost far more often: 20 points over the rest, from 20 bought by 10 sides', () => {
-  const at = (lostHeavy, n = 10, perSide = 2) => R.lossRule(of(many(n, () => game({ sides: [side('human', { heavy: perSide, light: 5 }, { heavy: lostHeavy, light: 1 }), side('human', {})] }))));
+  // whole units: each of `n` matches has one side with `bought` Bisons of which `lost` are lost, and 5 Jackals of which 1 is lost
+  const at = (lost, bought = 5, n = 10) => R.lossRule(of(many(n, () => game({ sides: [side('human', { heavy: bought, light: 5 }, { heavy: lost, light: 1 }), side('human', {})] }))));
   const bison = (x) => x.findings.filter((f) => /Bison/.test(f.text)).length;
-  assert.equal(bison(at(0.75)), 0, '37.5% against 20%');
-  assert.equal(bison(at(1)), 1, '50% against 20%');
+  assert.equal(bison(at(2)), 1, '40% against 20%: at the limit');
+  assert.equal(bison(at(3, 8)), 0, '37.5% against 20%');
   assert.match(at(0).findings[0].text, /The Jackal is lost .* 20% of those bought \(10 of 50, 10 matches\) against 0%/);
-  assert.equal(bison(at(5, 9, 5)), 0, '9 sides');
-  assert.equal(at(1.5, 10, 1).findings.length, 0, '10 bought');
+  assert.equal(bison(at(5, 5, 9)), 0, '9 sides');
+  assert.equal(bison(at(1, 1)), 0, '10 bought');
 });
 
 test('at most six, the worst first; a phone under 30 before a unit', () => {

@@ -65,6 +65,7 @@ export function insights(games, { mode = null, level = null, days: period = null
     built: Object.create(null), buildingsLost: 0, turretKills: 0, // placed buildings (story 09); older records have none
     extension: { human: { at: null, n: 0 }, bot: { at: null, n: 0 } }, // issue #295: median match seconds of the first HQ extension finished (null: none)
     perSide: [], // #295: no salvage or repair since #294
+    extensionMatches: list.filter((g) => Array.isArray(g.sides) && g.sides.some((s) => s?.player !== 'bot' && Number.isFinite(s?.extensionAt))).length, // the matches behind extension.human
     humanVsBot: { matches: 0, humanWins: 0, botWins: 0, draws: 0 },
     units: units(list),
     perDay: [], // `dayCount` entries oldest first: {day: 'YYYY-MM-DD', count}

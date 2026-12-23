@@ -29,6 +29,11 @@ test('a share shows what it rests on, and under five matches it is marked; no re
   assert.match(html, /Every figure in this table rests on fewer than 5 matches/, 'the unit table says it once');
   assert.match(html, /100% <small>\(2 of 2\)<\/small><\/td>/);
   assert.match(html, /50% <small>\(2 of 4\)<\/small>/, 'lost of those bought');
+  assert.match(html, /\(2 sides in 1 matches\)<\/span>|\(2 sides in 1 matches\) <em class="few">/);
+  const three = renderBattles(insights([GAME, GAME, GAME], { now: NOW }));
+  assert.match(three, /\(6 sides in 3 matches\) <em class="few">too few to judge/, 'the extension tile rests on matches, not on sides');
+  const versions = renderSpeed({ battles: [SPEED], hangar: [], latest: [], latestHangar: [] });
+  assert.match(versions, /<td>v1<\/td><td>2026-12-07<\/td><td class="num">1 <em class="few">too few to judge/, 'a version with few records');
   const five = renderBattles(insights(Array.from({ length: 5 }, () => GAME), { now: NOW }));
   assert.match(five, /100% <small>\(10 of 10\)<\/small><\/td>/, 'five matches are enough');
   assert.ok(!html.includes('Marten') && !html.includes('player-secret'));
@@ -141,5 +146,9 @@ test('players load no file of the Dashboard: no static import of src/admin but o
   assert.ok(seen.size > 50, `${seen.size} files`);
   assert.deepEqual([...seen].filter((f) => f.startsWith('src/admin/')), ['src/admin/overrides.js']);
   assert.ok(!/src\/admin\//.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
+  // nor by import() at run time: outside src/admin only main.js names the folder, for the /admin page and overrides.js
+  const namers = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).map((f) => `src/${f}`)
+    .filter((f) => f.endsWith('.js') && !f.startsWith('src/admin/') && /['"`][^'"`\n]*admin\/[^'"`\n]*\.js['"`]/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+  assert.deepEqual(namers, ['src/main.js']);
   assert.deepEqual((await listBundleFiles(ROOT)).filter((f) => f.startsWith('src/admin/')), ['src/admin/overrides.js']);
 });

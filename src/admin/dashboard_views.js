@@ -70,7 +70,7 @@ export function renderBattles(r) {
   const money = r.perSide.map((s, i) => `side ${i + 1} ${s.spent === null ? '-' : formatMoney(s.spent)} on units, ${s.buildSpent === null ? '-' : formatMoney(s.buildSpent)} on buildings`).join('; ');
   return `${head}<div class="tiles">${tile(r.total, `matches${few(r.total)}`)}
     ${tile(secs(r.duration.median), `median length; average ${secs(r.duration.avg)} (${r.duration.n} matches)${few(r.duration.n)}`)}
-    ${tile(secs(ext.at), `first HQ extension of a player, median (${ext.n} sides)${few(ext.n)}`)}
+    ${tile(secs(ext.at), `first HQ extension of a player, median (${ext.n} sides in ${r.extensionMatches} matches)${few(r.extensionMatches)}`)}
     ${hv.matches ? tile(pct(hv.humanWins, hv.matches), `players win against the computer (${hv.humanWins} of ${hv.matches}, ${hv.draws} without a winner)${few(hv.matches)}`) : ''}</div>
   <h3>Matches per day</h3>${perDay(r.perDay)}
   <div class="cols"><section><h3>How they ended</h3>${bars(reasons.map(([k, n]) => [REASONS[k] ?? k, n, share(n, r.total)]), r.total)}</section>
@@ -90,7 +90,7 @@ function versions(p, what) {
   const shown = p.versions.slice(-VERSIONS_SHOWN), cut = p.versions.length - shown.length;
   const rows = shown.map((v, i) => {
     const before = p.versions[cut + i - 1]?.fps, d = before == null || v.fps === null ? null : Math.round((v.fps - before) * 10) / 10;
-    return `<tr><td>${esc(v.v)}</td><td>${esc(v.first.slice(0, 10))}</td><td class="num">${v.n}</td>${fpsCell(v.fps)}<td>${meter(v.fps)}</td>
+    return `<tr><td>${esc(v.v)}</td><td>${esc(v.first.slice(0, 10))}</td><td class="num">${v.n}${few(v.n)}</td>${fpsCell(v.fps)}<td>${meter(v.fps)}</td>
       <td class="num">${d === null ? '-' : `${d > 0 ? '+' : ''}${d}`}</td>${fpsCell(v.lowFps)}<td class="num">${underText(v.under30)}</td>${what === 'battles' ? `<td class="num">${one(v.boom)}</td>` : ''}</tr>`;
   });
   return `<h4>${esc(p.phone)}: ${what}</h4>${cut ? msg(`${cut} older versions not shown.`) : ''}${table(['Version', 'First seen', 'Records', 'Mean fps', '0 to 60, mark at 30', 'Change', 'Slowest second', 'Seconds under 30', ...(what === 'battles' ? ['HQ explosion fps'] : [])], rows)}`;
