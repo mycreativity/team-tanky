@@ -97,8 +97,11 @@ ${buttons ? `<nav>${buttons}</nav>` : ''}
 
 const assetLinks = JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: APP_ID, sha256_cert_fingerprints: APP_KEYS } }]);
 
+/** Who fetches a link to show a preview of it in a chat: not somebody who opened it. */
+const PREVIEW = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|skype|curl|wget/i;
+
 /** `inviteFrom(code)` async {name, rank} | null; `addressOf(req)`; `now()` seconds. The handler answers whether the request was its own. */
-export function createInvitePage({ inviteFrom, addressOf, now, log = () => {} }) {
+export function createInvitePage({ inviteFrom, addressOf, now, log = () => {}, opened = () => {} }) {
   const limiter = createLimiter(now);
   return function handle(req, res) {
     let url;
@@ -116,6 +119,7 @@ export function createInvitePage({ inviteFrom, addressOf, now, log = () => {} })
     const code = CODE.test(m[1] ?? '') ? m[1] : null, host = /^[\w.:[\]-]+$/.test(req.headers.host ?? '') ? req.headers.host : 'localhost';
     const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     Promise.resolve(code && inviteFrom(code)).then((from) => {
+      if (from && req.method === 'GET' && !PREVIEW.test(req.headers['user-agent'] ?? '')) opened(); // #460: only a number
       send(from ? 200 : 404, 'text/html; charset=utf-8', invitePage({ from: from || null, device: deviceOf(req.headers['user-agent']), code, url: `${proto}://${host}/i${code ? `/${code}` : ''}` }), {
         Vary: 'User-Agent', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       });

@@ -2,10 +2,11 @@
 import zlib from 'node:zlib';
 import { tokenOk } from './rules_store.js';
 
-/** A writer for lobby's `gameLog`: stores `record` in `db` (null: nowhere). The match does not wait for it. */
-export function createGameLog(db, log = console.log) {
+/** A writer for lobby's `gameLog`: stores `record` in `db` (null: nowhere). The match does not wait for it. `battle` and `rules` (the published
+ * version, 0: the defaults) in it, and the server's `release`, get columns of their own (#460). */
+export function createGameLog(db, log = console.log, { release = null } = {}) {
   if (!db) return () => {};
-  return (record) => { db.query('INSERT INTO games (ended, record) VALUES ($1, $2)', [record.ended ?? null, JSON.stringify(record)]).catch((err) => log(`game log write failed: ${err.message}`)); };
+  return ({ battle = null, rules = null, ...record }) => { db.query('INSERT INTO games (ended, record, battle, release, rules) VALUES ($1, $2, $3, $4, $5)', [record.ended ?? null, JSON.stringify(record), battle, release, rules]).catch((err) => log(`game log write failed: ${err.message}`)); };
 }
 
 export const MAX_GAMES = 5000;

@@ -141,6 +141,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
     async renew() { const a = await link.ask('invite.renew'); if (!a.ok) onError(a.error); return a; },
     link: () => link.ask('invite.link'),
     shared() {
+      link.ask('invite.shared'); // only counted (#460)
       if (router.current?.route === 'friends') router.home(); // else the player, or a question, went on already
       if (shown) say('sent'); else sent = true;
     },
