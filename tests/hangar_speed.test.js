@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOK_MS } from '../src/perf/battle_speed.js';
-import { createHangarSpeed, OPEN_MS } from '../src/perf/hangar_speed.js';
+import { createFrameChain, createHangarSpeed, OPEN_MS } from '../src/perf/hangar_speed.js';
 import { cleanHangarRecord, MAX_BYTES, MAX_TEXT } from '../src/perf/speed_record.js';
 import { createDeviceReader } from '../src/perf/page_facts.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
@@ -154,4 +154,48 @@ test('the device is read once; the graphics chip only when it is asked for', () 
   assert.deepEqual([asked, first.gpu, first.system], [0, undefined, 'Android']);
   assert.equal(read(), first);
   assert.deepEqual([first.gpu, read().gpu, asked], ['Adreno (TM) 640', 'Adreno (TM) 640', 1]);
+});
+
+const move = (t, ...samples) => ({ timeStamp: t, ...(samples.length && { getCoalescedEvents: () => samples.map((timeStamp) => ({ timeStamp })) }) });
+
+test('a frame time is known only when the frame before was drawn back to back: the loop asked for it, or a finger kept moving', () => {
+  const c = createFrameChain();
+  const frame = (now, goesOn = false) => { const ms = c.ms(now); c.drawn(now, goesOn); return ms; };
+  assert.equal(frame(1000, true), 0, 'the first frame after a rest');
+  assert.equal(frame(1016, true), 16);
+  assert.equal(frame(1032), 16, 'the last one of a movement');
+  assert.equal(frame(2000), 0, 'woken after a rest');
+
+  // a finger: the first movement of a touch is no frame time, however soon after its start; then one a frame while it keeps moving
+  c.touch();
+  c.moved(move(3000));
+  assert.equal(frame(3010), 0, 'the rest before the touch is not a frame of 1010 ms');
+  c.moved(move(3008));
+  assert.equal(frame(3026), 16);
+  c.touch(); // lifted and down again at once
+  c.moved(move(3100));
+  assert.equal(frame(3110), 0);
+
+  // a slow finger (samples 40 ms apart) sets the frame rate itself
+  c.moved(move(3140));
+  assert.equal(frame(3150), 0);
+  c.moved(move(3180));
+  assert.equal(frame(3190), 0);
+
+  // a slow phone: one event a frame that stands for the samples in it
+  c.moved(move(3200, 3192, 3200));
+  frame(3240);
+  c.moved(move(3250, 3208, 3225, 3250));
+  assert.equal(frame(3300), 60);
+
+  // held still, then on: the first movement after the pause does not count, though more come before the frame
+  c.moved(move(4000));
+  c.moved(move(4008));
+  assert.equal(frame(4016), 0);
+  c.moved(move(4016));
+  assert.equal(frame(4032), 16);
+
+  c.moved(move(4024));
+  c.cut(); // put away, a battle, a failed frame
+  assert.equal(frame(4048), 0);
 });

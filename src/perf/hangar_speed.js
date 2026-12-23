@@ -10,6 +10,36 @@ import { UNIT_KINDS } from '../sim/kinds.js';
 
 export const OPEN_MS = 3000; // the first seconds after the hall opened: kept apart, and in no other stretch
 export const MIN_MS = 1000; // a visit with less counted gives no record
+export const SAMPLE_MS = 25; // a finger that keeps moving is sampled every 8 to 17 ms; with more between two samples it set the frame rate itself
+
+/**
+ * Which frames of the hangar have a frame time: those drawn back to back with the one before, because the loop asked for them itself
+ * or because a finger kept moving (a drag draws one frame a movement). Event and frame times may be far apart, so the two are not
+ * compared: only the finger's samples with each other.
+ */
+export function createFrameChain() {
+  let at = 0, chained = false; // the frame before (0: none that counts), and whether the loop asked for the next
+  let sampled = -Infinity, stirred = 0; // the finger's last sample; since the frame before: 1 it kept moving, -1 it began or had paused
+  return {
+    /** A finger (or two) goes down: the movement to come follows on nothing. */
+    touch() { sampled = -Infinity; },
+    /** The pointer or wheel event of a movement; one event may stand for several samples. */
+    moved(e) {
+      stirred ||= (e.getCoalescedEvents?.()[0]?.timeStamp || e.timeStamp) - sampled < SAMPLE_MS ? 1 : -1;
+      sampled = e.timeStamp;
+    },
+    /** The ms of the frame now being drawn at `now`; 0 when it is not known. */
+    ms(now) {
+      const known = at && (chained || stirred === 1) ? now - at : 0;
+      stirred = 0;
+      return known;
+    },
+    /** That frame is drawn; `goesOn`: the loop asked for the next. */
+    drawn(now, goesOn) { at = now; chained = goesOn; },
+    /** A rest that is none of the above: put away, a battle, a frame that failed. */
+    cut() { at = stirred = 0; chained = false; },
+  };
+}
 
 /**
  *   send(record)

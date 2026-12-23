@@ -36,10 +36,10 @@ import { createFloorShadow } from './shadow.js';
 import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
 import { createHallSound } from './hall_sound.js';
 import { createCards } from './cards.js';
+import { createFrameChain } from '../../perf/hangar_speed.js';
 import { askPrograms, rehearse, only } from './programs.js';
 import { h } from '../ui/dom.js';
 
-const DRAG_MS = 50; // a finger that moved so soon after the frame before has not rested (the speed log, #445)
 const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
@@ -203,13 +203,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // ---- drawing
   let raf = 0, dirtyShadow = true, parkedDirty = true;
   function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
-  // #445, the speed log: a frame time is known only when the frame before was drawn back to back with this one: the loop asked for this
-  // one itself, or a finger that keeps moving did (a drag draws by wake(), one frame a movement).
-  let drawnAt = 0, chained = false, movedAt = 0; // the frame before (0: none that counts), whether the loop asked for the next, the first movement since
-  const breakChain = () => { drawnAt = movedAt = 0; chained = false; };
+  const chain = createFrameChain(); // #445, the speed log: which of these frames have a frame time
   const logView = () => ({ ratio, drawW: target?.width ?? Math.round(width * ratio), drawH: target?.height ?? Math.round(height * ratio), reduced });
   function flushLog() { try { log?.flush(logView()); } catch (err) { console.warn('hangar: the speed record:', err); } }
-  const onHidden = () => { if (!document.hidden) return; breakChain(); flushLog(); };
+  const onHidden = () => { if (!document.hidden) return; chain.cut(); flushLog(); };
   if (log) globalThis.document?.addEventListener?.('visibilitychange', onHidden);
   function smoothTarget(w, hgt) {
     const t = new THREE.WebGLRenderTarget(w, hgt, { samples: 4, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -299,23 +296,21 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (counts) {
       log.begin();
       began = performance.now(); // after begin(), which may wait for the graphics card
-      if (drawnAt && (chained || (movedAt && movedAt - drawnAt < DRAG_MS))) ms = now - drawnAt;
+      ms = chain.ms(now);
       stretch = move || doorMove ? 'arrive' : dragging || speed || climb ? 'turn' : 'rest'; // as it stands before the update ends a movement
     }
-    movedAt = 0;
     try {
       moving = update(held === null ? now : held.now, dt) && held === null;
       if (isOpen) render(); // before that the painted picture is over it
     } catch (err) { // a lost context or a bad frame: no loop of errors; the next wake() draws again
       console.warn('hangar: a frame failed', err);
-      breakChain();
+      chain.cut();
       return;
     }
     const goesOn = moving && !quietOn;
     if (goesOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
-    if (!counts) { breakChain(); return; }
-    drawnAt = now;
-    chained = goesOn;
+    if (!counts) { chain.cut(); return; }
+    chain.drawn(now, goesOn);
     log.frame(now, ms, stretch, frameName, current?.kind, parkedRoot.visible ? parkedUnits.length : 0, performance.now() - began);
     if (!goesOn && !dragging) log.rest(now);
   }
@@ -799,8 +794,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const offAngle = onAngle ? on('angle', onAngle) : () => {};
     const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     /** Degrees round and up, and how much closer; in the middle of a glide the glide goes on, from and to views moved as much. */
-    const go = (round, up = 0, closer = 1, at = 0) => { // `at`: when the finger (or the wheel) moved
-      movedAt ||= at;
+    const go = (round, up = 0, closer = 1) => {
       const moved = (v) => ({ ...v, az: v.az + round, el: v.el + up, dist: v.dist / closer });
       cam = keep(moved(cam), frameName, home, size);
       if (glideAt >= 0) { camFrom = moved(camFrom); camTo = keep(moved(camTo), frameName, home, size); }
@@ -816,6 +810,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       sound.unlock?.();
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       lastT = e.timeStamp; vx = vy = 0; speed = climb = 0; dragging = true;
+      chain.touch();
       if (fingers.size === 2) apart = spread();
       try { target_.setPointerCapture?.(e.pointerId); } catch { /* a pointer that is gone already */ }
     };
@@ -824,9 +819,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (!f || move) return;
       const dx = e.clientX - f.x, dy = e.clientY - f.y, dtm = Math.max(1, e.timeStamp - lastT);
       f.x = e.clientX; f.y = e.clientY; lastT = e.timeStamp;
-      const at = e.getCoalescedEvents?.()[0]?.timeStamp || e.timeStamp; // the first of the movements this event stands for
-      if (fingers.size === 2) { const now = spread(); if (now > 0 && apart > 0) go(0, 0, now / apart, at); apart = now; vx = vy = 0; return; }
-      go(-dx * ROUND_PER_PX, dy * UP_PER_PX, 1, at);
+      chain.moved(e);
+      if (fingers.size === 2) { const now = spread(); if (now > 0 && apart > 0) go(0, 0, now / apart); apart = now; vx = vy = 0; return; }
+      go(-dx * ROUND_PER_PX, dy * UP_PER_PX);
       vx = 0.6 * vx - 0.4 * dx * ROUND_PER_PX / dtm; vy = 0.6 * vy + 0.4 * dy * UP_PER_PX / dtm;
     };
     const up = (e) => {
@@ -838,7 +833,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       speed = slow ? 0 : vx; climb = slow ? 0 : vy;
       wake();
     };
-    const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002), e.timeStamp); };
+    const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); chain.moved(e); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); };
     const touch = target_.style.touchAction;
     target_.style.touchAction = 'none'; // a finger moves the camera; the page does not scroll or zoom under it
     const all = [['pointerdown', down], ['pointermove', moveH], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['wheel', wheel]];
@@ -954,7 +949,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       suspended = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
-      breakChain();
+      chain.cut();
       flushLog(); // the visit is over (#445)
       if (move?.by === 'drive') endDrive();
       sound.quiet();
