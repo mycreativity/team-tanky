@@ -151,6 +151,12 @@ export function createUnitSymbols(makeView, { avoid = null } = {}) {
         view.put(shown++, _box.left, _box.top, SHAPE_AT[u.kind], u.side === 1 ? 1 : 0);
       }
     },
+    /** For prewarm.js (#418): one symbol nobody can see, drawn while the page loads; WebKit prepares a program at its first drawing. */
+    prewarm() {
+      if (!view) return;
+      view.put(0, 0, 0, 0, 0);
+      view.draw(1, 0);
+    },
     /** Puts this frame's symbols on the canvas, over the finished frame. */
     render() { if (shown) view.draw(shown, alpha * MAX_OPACITY); },
   };

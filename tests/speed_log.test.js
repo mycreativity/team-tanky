@@ -97,5 +97,9 @@ test('the table in /admin: the likely iPhone, red under 30, every text escaped',
   assert.ok(!html.includes('<img') && html.includes('&#60;img'));
   assert.equal(html.match(/class="num slow"/g).length, 1); // the explosion at 25; the mean of 41.2 is not
   assert.ok(html.includes('9.5 ms of it the page&#39;s own work') && html.includes('34 units, 31 ms of it the page&#39;s own work'), 'what is slow: the script or the graphics chip');
+  assert.ok(!html.includes('graphics process'), 'an older page did not look at that');
+  const waits = renderSpeeds([{ battle: 'x', side: 0, speed: { fps: 40, p50: 24, work: 4, card: 12.1, behind: 2.9 }, slow: [{ t: 60, fps: 26, view: 90, units: 9, work: 5, card: 0, behind: 3 }] }]);
+  assert.ok(waits.includes('4 ms of it the page&#39;s own work, the graphics process 12.1 ms more, the chip done 2.9 frames later;'));
+  assert.ok(waits.includes('9 units, 5 ms of it the page&#39;s own work, the graphics process 0 ms more, the chip done 3 frames later'));
   assert.match(renderSpeeds([]), /No battle measured yet/);
 });

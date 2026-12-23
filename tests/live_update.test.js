@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import {
-  decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId,
+  decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId, runningBundle,
   needsRestart, STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT, IOS_SWITCH_KEY,
 } from '../src/platform/live_update.js';
 import { showUpdateNotice, UPDATE_NOTICE_ID } from '../src/platform/update_notice.js';
@@ -134,6 +134,16 @@ test('ownBundleId: first 16 hex of the SHA-256 of the manifest text, the same as
   assert.equal(id, m.bundleId);
   assert.deepEqual(urls, ['./capawesome-live-update-manifest.json']);
   assert.equal(await ownBundleId({ fetchText: async () => { throw new Error('404'); }, digest }), null);
+});
+
+test('runningBundle: which files the app runs, for the speed log (#422): what the plugin says, else its own manifest, else nothing; never in a browser', async () => {
+  const manifest = '[{"href":"index.html"}]', own = await ownBundleId({ fetchText: async () => manifest, digest });
+  assert.equal(await runningBundle(fakeApp(fakeLiveUpdate({ current: 'a'.repeat(16) }), { manifest })), 'a'.repeat(16), 'a downloaded bundle, whose manifest can be stale');
+  assert.equal(await runningBundle(fakeApp(fakeLiveUpdate(), { manifest })), own, 'the built-in bundle');
+  assert.equal(await runningBundle(fakeApp(fakeLiveUpdate())), null, 'the built-in bundle, and no manifest');
+  assert.equal(await runningBundle(fakeApp({ getCurrentBundle: async () => { throw new Error('no'); } }, { manifest })), own);
+  assert.equal(await runningBundle({ ...fakeApp(undefined), crypto: undefined }), null, 'nor without the plugin or crypto');
+  assert.equal(await runningBundle({ fetch: () => { throw new Error('asked'); } }), null);
 });
 
 test('canSwitchNow: only outside a match', () => {

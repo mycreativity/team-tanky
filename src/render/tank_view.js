@@ -124,6 +124,7 @@ import { UNITS, modelName, maskName, matchModelNames, LOD3, DIGITS_NAME, EMBLEMS
 import { camoTones, groundTones, lidTone } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
 import { createSlots, createPack, lodLevel, lodLevels, createCasterSelect } from './tank_instances.js';
+import { inTurn } from './gpu_update.js';
 import { TANK_SHADOW_CAP } from './quality.js';
 
 export const KINDS = UNIT_KINDS;
@@ -1037,9 +1038,9 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
     return a;
   });
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(capacity * 3), 3)); // unused, three.js wants one
-  const index = new Uint32Array(capacity * 3);
-  const indexAttr = new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage);
-  geometry.setIndex(indexAttr);
+  const index = new Uint16Array(capacity * 3); // capacity: 65535 at most
+  const indexes = inTurn(() => new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage)); // new marks every frame while something is selected (gpu_update.js)
+  geometry.setIndex(indexes.now);
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   const u = terrainUniforms;
   const material = new THREE.ShaderMaterial({
@@ -1206,9 +1207,9 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       // Upload only what was written (the buffers hold `capacity` vertices), nothing without marks.
       if (verts > 0) {
         for (const a of attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, verts * 4); a.needsUpdate = true; }
-        indexAttr.clearUpdateRanges();
-        indexAttr.addUpdateRange(0, tris * 3);
-        indexAttr.needsUpdate = true;
+        geometry.setIndex(indexes.changed());
+        geometry.index.clearUpdateRanges();
+        geometry.index.addUpdateRange(0, tris * 3);
       }
       geometry.setDrawRange(0, tris * 3);
       mesh.visible = tris > 0;
@@ -1459,18 +1460,22 @@ export function createTankView(stage, level, models, opts = {}) {
   const POOL_START = 8; // a pool's first capacity; doubled when a frame needs more
   const sootSlots = createSlots();
   const sootMap = { value: null };
-  let sootData = null;
+  let sootData = null, soots = null; // its texels, and the texture in turn (gpu_update.js)
   function sootTexture(rows) {
     const data = new Float32Array(SOOT_MAX * 4 * rows);
     if (sootData) data.set(sootData);
     sootData = data;
-    const tex = new THREE.DataTexture(data, SOOT_MAX, rows, THREE.RGBAFormat, THREE.FloatType);
-    tex.minFilter = tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    sootMap.value?.dispose();
-    sootMap.value = tex;
+    dropSoot();
+    soots = inTurn(() => {
+      const tex = new THREE.DataTexture(data, SOOT_MAX, rows, THREE.RGBAFormat, THREE.FloatType);
+      tex.minFilter = tex.magFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      return tex;
+    });
+    sootChanged();
   }
+  const sootChanged = () => { sootMap.value = soots.changed(); };
+  const dropSoot = () => { for (const tex of soots?.all ?? []) tex.dispose(); };
   sootTexture(SOOT_ROWS);
   function sootRow() {
     const row = sootSlots.alloc();
@@ -1480,7 +1485,7 @@ export function createTankView(stage, level, models, opts = {}) {
   function freeSootRow(row) {
     if (row < 0) return;
     sootData.fill(0, row * SOOT_MAX * 4, (row + 1) * SOOT_MAX * 4);
-    sootMap.value.needsUpdate = true;
+    sootChanged();
     sootSlots.free(row);
   }
 
@@ -1868,7 +1873,7 @@ export function createTankView(stage, level, models, opts = {}) {
     sootData[o + 1] = onTop ? 0.6 + 0.3 * rand() : c.y + 0.1 + 0.5 * rand();
     sootData[o + 2] = c.z - d.z * k * 0.8;
     sootData[o + 3] = onTop ? -r : r;
-    sootMap.value.needsUpdate = true;
+    sootChanged();
     t.sootN++;
   }
   let recoilUntil = 0; // wall time (s) until which a Beetle's recoil dip runs (animating)
@@ -1898,7 +1903,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (!t) return;
     if (t.sootRow >= 0) {
       for (let i = 0; i < SOOT_MAX; i++) sootData[(t.sootRow * SOOT_MAX + i) * 4 + 3] = 0;
-      sootMap.value.needsUpdate = true;
+      sootChanged();
     }
     t.sootN = 0;
   }
@@ -2074,6 +2079,18 @@ export function createTankView(stage, level, models, opts = {}) {
       warmRoot ??= new THREE.Group();
       return warmRoot;
     },
+    /**
+     * For prewarm.js (#418), what it draws once: the pools of one kind and side at every distance, with their shadows and
+     * outlines (the other units are drawn with the same programs), the spots under the units, the marks of a selection.
+     */
+    prewarmOnce() {
+      const own = lookOf.get(`${KINDS[0]}|0`).levels.flat().flatMap((p) => [p, p.caster, p.outline]).filter(Boolean);
+      return [...new Set(own.map((p) => p.mesh)), blobs?.mesh, marks?.mesh].filter(Boolean);
+    },
+    /** Every kind of unit there is: what a battle prepares for all, whatever the opponent has (#415). */
+    kinds: KINDS,
+    /** For prewarm.js (#415): the mask of every kind, the digits and the emblems, to go to the graphics card while the page loads. */
+    prewarmTextures() { return [...[...kits.values()].map((k) => k.mask), digits, emblems].filter(Boolean); },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);
@@ -2136,7 +2153,7 @@ export function createTankView(stage, level, models, opts = {}) {
       renderHook?.();
       for (const p of pools) { group.remove(p.mesh); p.mesh.dispose(); p.geometry.dispose(); }
       for (const look of lookOf.values()) look.material.dispose();
-      silhouette?.dispose(); hiddenMaterial.dispose(); sootMap.value?.dispose();
+      silhouette?.dispose(); hiddenMaterial.dispose(); dropSoot();
       for (const o of [marks?.mesh, blobs?.mesh]) if (o) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
     },
   };

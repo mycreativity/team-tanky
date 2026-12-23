@@ -782,6 +782,8 @@ export function createCombatView(stage, level, opts = {}) {
     },
     /** The film of the explosions has loaded: {texture, meta} (textures.js loadBlastFilm, makeBlastFilmTexture). */
     setFilm(sheet) { films.setSheet(sheet); },
+    /** The wreckage of every kind of unit, cut now (#415; wreckage_view.js prewarm): what prewarm.js draws once. */
+    prewarmPieces(kinds) { return wreckage.prewarm(kinds); },
     /** What the first explosion needs on the graphics card (prewarm.js). */
     get prewarmTextures() { return films.textures; },
     /** True while an explosion plays from the film or its pieces fly: the page draws every frame for it. */

@@ -96,11 +96,11 @@ const flat = (n) => {
   return [n, { parts: [{ geometry: g, matrix: new THREE.Matrix4() }] }];
 };
 test('for the preparation behind the loading screen (#359) both kinds of drone are there before the first one flies, hidden, and made once', () => {
-  const s = new THREE.Scene(), view = createDroneView({ scene: s }, new Map([flat(DRONE_MODEL), flat(BOMBER_DRONE_MODEL)])), parts = view.prewarmParts();
+  const s = new THREE.Scene(), view = createDroneView({ scene: s }, new Map([flat(DRONE_MODEL), flat(BOMBER_DRONE_MODEL)])), parts = view.prewarm();
   assert.deepEqual(parts, [view.mesh, ...view.bombers.bodies, view.bombers.discs]);
   assert.ok(parts.every((o) => o.parent === s && !o.visible) && !view.animating);
-  assert.deepEqual(view.prewarmParts(), parts);
-  assert.deepEqual(createDroneView({ scene: s }, new Map()).prewarmParts(), [], 'no models');
+  assert.deepEqual(view.prewarm(), parts);
+  assert.deepEqual(createDroneView({ scene: s }, new Map()).prewarm(), [], 'no models');
 });
 
 test('in the air: a Kestrel\'s and a Condor\'s drone from one list, each with its own model; a disc per Condor drone; gone when they are', () => {

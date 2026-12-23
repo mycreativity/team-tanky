@@ -20,11 +20,15 @@ function systemOf(ua, touch) {
   return [/Linux/.test(ua) ? 'Linux' : 'other'];
 }
 
-/** Safari froze the system in its user agent at iOS 18; from 26 on its own version says which iOS it is. */
+/**
+ * WebKit froze the system in its user agent at iOS 18.6 and 18.7. From 26 on Safari's own version says which iOS it is; in
+ * the app nothing does: '18.7+' is 18.7 or any newer one (#420).
+ */
 function iosVersion(ua) {
   const safari = match(ua, /Version\/([\d.]+)/);
   if (safari && Number(safari.split('.')[0]) >= 26) return safari;
-  return dotted(match(ua, /OS ([\d_]+) like/) ?? safari);
+  const told = dotted(match(ua, /OS ([\d_]+) like/));
+  return !safari && /^18\.[67]/.test(told) ? `${told}+` : told ?? safari;
 }
 
 const BROWSERS = [['Edge', /(?:EdgiOS|EdgA|Edg)\/(\d+)/], ['Samsung Internet', /SamsungBrowser\/(\d+)/], ['Opera', /(?:OPR|OPiOS)\/(\d+)/],
