@@ -350,7 +350,8 @@ def unseen(geo, lod):
                 skip.add(i)
             continue
         under = n.z < -0.45
-        if thin or under and (low < 0.9 or _plain(a, b, c)):
+        small = (b - a).cross(c - a).length / 2 < 0.03  # a sliver of a long side shows the camo as much as the rest of that side
+        if thin and (small or _plain(a, b, c)) or under and (low < 0.9 or _plain(a, b, c)):
             skip.add(i)
     geo.mask_skip = skip
 
@@ -472,7 +473,7 @@ def buy_picture(cam):
     if ground is not None:
         ground.hide_render = True
     objs = objects(1, ((1.0, 1.0, 1.0),) + tanks.NEUTRAL_SIDE[1:], "u_")
-    pose(objs, 1.0, -25.0)
+    pose(objs, 1.0, 42.0)
     objs["hull"].rotation_euler.z = math.radians(212)
     for o in objs.values():
         if o.type == "MESH":

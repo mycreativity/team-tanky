@@ -2111,6 +2111,7 @@ export function createTankView(stage, level, models, opts = {}) {
     /** The geometries of `kind`'s model, near level, with its vertex colours (the wreckage's pieces, wreckage_view.js): {hull, top, turretAt}; null for an unknown kind. */
     wreckParts(kind) {
       const k = kits.get(kind), p = k?.levels[0];
+      if (p?.owl) return { hull: p.hull, top: p.owl.pieces.at(-1).geometry, turretAt: new THREE.Vector3(0, 2, 0) }; // the Owl (#404) throws its panel, from between folded and up
       return p ? { hull: p.hull, top: p.top, turretAt: p.turretAt } : null;
     },
     dispose() {

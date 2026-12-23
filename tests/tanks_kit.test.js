@@ -435,7 +435,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); it keeps its
 // markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'radar']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = {}; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -479,7 +479,10 @@ const UAV = { wear: 0.6, accent: true, // kit/uav.py paint_mask.WEAR (0.055, 0.6
 // the Gecko (#349; tools/blender/kit/laser.py): its own kit
 const LASER = { wear: 0.6, accent: true,
   plates: { 'hull left': 0.2, 'hull right': 0.2 }, logos: { 'hull top': 0.4 } };
-for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER]]) {
+// the Owl (#404; tools/blender/kit/radar.py): its own kit, here before its rules (#401); its nodes and poses in tests/radar_pose.test.js
+const RADAR = { wear: 0.6, accent: true,
+  plates: { 'hull left': 0.2, 'hull right': 0.2, 'hull top': 0.3 }, logos: { 'hull top': 0.4 } };
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV], ['laser', LASER], ['radar', RADAR]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
