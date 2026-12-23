@@ -76,11 +76,8 @@ test('issue #32: a local override saved on the old money scale loads x1000 (its 
 test('issue #32 R1: every publish of the admin page (Publish, Revert to this, Revert to defaults) sends the money scale', () => {
   assert.deepEqual(JSON.parse(publishBody({ cost: { light: 120000 } }, 'n')), { diff: { cost: { light: 120000 } }, note: 'n', moneyScale: MONEY_SCALE });
   assert.deepEqual(JSON.parse(publishBody({}, 'Revert to defaults')), { diff: {}, note: 'Revert to defaults', moneyScale: MONEY_SCALE });
-  // The three buttons share one publish(), and that is the page's only POST: its body is publishBody.
-  const src = readFileSync(new URL('../src/admin/admin_page.js', import.meta.url), 'utf8');
+  // Going back is publishing what [History] puts in the form, so the page has one POST: its body is publishBody.
+  const src = readFileSync(new URL('../src/admin/rules_page.js', import.meta.url), 'utf8');
   assert.equal((src.match(/method: 'POST'/g) ?? []).length, 1);
-  assert.match(src, /method: 'POST'[^\n]*body: publishBody\(diff, text\)/);
-  assert.match(src, /\$\('rev0'\)\.onclick = \(\) => publish\(/);
-  assert.match(src, /'Revert to this'[\s\S]*?publish\(o\.diff/);
-  assert.match(src, /\$\('pub'\)\.onclick[\s\S]*?publish\(local\(\)/);
+  assert.match(src, /method: 'POST'[^\n]*body: publishBody\(diffOf\(rules, defaults\), note\)/);
 });

@@ -2,6 +2,7 @@
 // holds more than one connection, so a result is stored at once all the same. A share is sent as {n, of}: the page decides whether that is
 // enough to judge. Days and weeks (from Monday) are the owner's (Europe/Amsterdam). Played = a row in `plays`; gone = GONE days without.
 // Nothing of `tokens`, and of `account` only whether there is one.
+import { rankOf } from '../src/journey/data/progress.js';
 import { dayOf } from './tally.js';
 
 export const GONE = 14, QUIET = 7; // days without a battle
@@ -17,7 +18,8 @@ const day = (at) => `(${at} AT TIME ZONE ${ZONE})::date`;
 const from = (date) => `(${date}::date::timestamp AT TIME ZONE ${ZONE})`; // the moment a day begins
 const week = (at) => `date_trunc('week', ${at} AT TIME ZONE ${ZONE})::date`;
 const moment = (at) => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
-const HOW = `CASE WHEN g.record->>'reason' = 'time' THEN 'time' WHEN g.record->>'reason' = 'buildings' THEN 'hq' ELSE 'left' END`;
+// `reason` in games.record is the match's own word (src/sim/result.js, lobby.js): base, draw (both HQs), damage (the clock), left, abandoned. In `plays` it is the journey's: buildings, time, left
+const HOW = `CASE WHEN g.record->>'reason' = 'damage' THEN 'time' WHEN g.record->>'reason' IN ('base', 'draw') THEN 'hq' ELSE 'left' END`;
 const LENGTH = "(g.record->>'duration')::float8";
 const median = (x) => `percentile_cont(0.5) WITHIN GROUP (ORDER BY ${x})`;
 const PHONE = `CASE s.record->'device'->>'system' WHEN 'iOS' THEN 'iPhone' WHEN 'iPadOS' THEN 'iPad' WHEN 'Android' THEN 'Android' ELSE 'Computer' END`;
@@ -224,6 +226,11 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
       };
     },
 
+    /** How many players there are of each rank, also who never came back: who a new rank for a unit reaches (the Progress page). */
+    async 'players/ranks'() {
+      return { ranks: await q('SELECT greatest(width_bucket(rp, $1::int[]), 1) AS rank, count(*)::int AS n FROM players GROUP BY 1 ORDER BY 1', [points()]) };
+    },
+
     async 'players/looks'(ask) {
       const p = period(30);
       const base = `w AS (SELECT p.id, p.sticker, p.camo FROM players p WHERE ($1::int IS NULL OR greatest(width_bucket(p.rp, $2::int[]), 1) = $1)
@@ -309,8 +316,9 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
 
     /** One battle by its number in `games` (?page=) or its code (?player= is not it): `ask.game`. */
     async 'battles/one'(ask) {
-      const g = await one(`SELECT g.id, g.battle, g.release, g.rules, g.record, ${HOW} AS how, ${NAMES} AS names FROM games g WHERE ${ask.battle ? 'g.battle = $1' : 'g.id = $1'}`, [ask.battle ?? ask.game]);
+      const g = await one(`SELECT g.id, g.battle, ${moment('g.ended')} AS at, g.release, g.rules, g.record, ${HOW} AS how, ${NAMES} AS names FROM games g WHERE ${ask.battle ? 'g.battle = $1' : 'g.id = $1'}`, [ask.battle ?? ask.game]);
       if (!g) return null;
+      for (const p of Object.values(g.names)) p.rank = rankOf(p.rp, catalog().ranks);
       return { ...g, speeds: g.battle ? await q("SELECT side, fps, under30, record->'slow' AS slow, record->'device'->>'model' AS model FROM speeds WHERE battle = $1 ORDER BY side", [g.battle]) : [] };
     },
   };
