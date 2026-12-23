@@ -142,12 +142,13 @@ _unseen = base.unseen
 
 
 def unseen(geo, lod):
-    """As the Viper's, but the launcher keeps its texels: its paint is dark by itself, which there counts as deep in the shade, and its lid,
-    stencil and bolts were lost."""
+    """As the Viper's, but the launcher and the tail with its grille keep their texels: its paint is dark by itself, which there counts as deep in the shade, and the lid,
+    the stencil, the bolts and the grille were lost."""
     _unseen(geo, lod)
     for i in list(geo.mask_skip):
         a, b, c = (geo.v[k] for k in geo.f[i])
-        if int(round(geo.part[geo.f[i][0]])) == 2 and (b - a).cross(c - a).length > 0.06 and paint_mask._face_normal(geo, i).z > -0.45:
+        n, part = paint_mask._face_normal(geo, i), int(round(geo.part[geo.f[i][0]]))
+        if (part == 2 or part == 0 and n.x < -0.9) and (b - a).cross(c - a).length > 0.06 and n.z > -0.45:
             geo.mask_skip.discard(i)
 
 
