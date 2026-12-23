@@ -18,7 +18,7 @@ export const BUILDINGS = 'buildings';
  * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `ext_wheeled`, `turret_gun`); the kit's
  * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal).
  */
-export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['heavy', 'light', 'buggy', 'mortar', 'lynx', 'artillery', 'airdefence', 'breaker', 'howitzer', 'atgm', 'uav', 'laser']), [BUILDINGS]: Object.freeze(['plant', 'turret_gun', 'turret_rocket', 'base_hq', 'ext_wheeled', 'ext_tracked']) });
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['heavy', 'light', 'buggy', 'mortar', 'lynx', 'artillery', 'airdefence', 'breaker', 'howitzer', 'atgm', 'uav', 'laser', 'radar']), [BUILDINGS]: Object.freeze(['plant', 'turret_gun', 'turret_rocket', 'base_hq', 'ext_wheeled', 'ext_tracked']) });
 /**
  * Models that stay on disk and in the kit (its LOD3 and RUINS still list them) but that the game no longer loads: the Mule (`salvage`, #294), the
  * repair bay (#294), the Workshop and the Tank Works (#295, replaced by the HQ extensions). tests/model_files.test.js counts them with LOD3.

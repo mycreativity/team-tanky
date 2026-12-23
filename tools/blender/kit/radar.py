@@ -141,6 +141,8 @@ def cull(geo, node, reach=0.4):
 
 NONE_G, LINE_G, SLAT_G, BOLT_G, EDGE_G = paint_mask.NONE_G, paint_mask.LINE_G, paint_mask.SLAT_G, paint_mask.BOLT_G, paint_mask.EDGE_G
 PALE_G = 205  # worn white stencil marks
+DEEP_G, SEAM_G = 30, 36  # gaps between plates: about 0.45 and 0.7 of the paint (tank_view.js HAZARD_G starts there), so they read at 50 m on a phone
+DIRT_G = 56  # soot and dust in the paint
 
 
 def _rect(u, v, u0, u1, v0, v1, w):
@@ -192,7 +194,7 @@ def _marks(p, n, part, texel):
             if abs(max(abs(u) - 0.92, abs(y) - 0.55)) < w * 0.7:
                 return PALE_G
             if math.hypot(abs(u) - 1.38, abs(y) - 0.71) < 0.05:
-                return SLAT_G
+                return DEEP_G
             return _tread(u, y, texel)
         if top and z < 1.05:  # the pocket's floor: ribs across, bolts round the well
             r = math.hypot(u, y)
@@ -200,44 +202,49 @@ def _marks(p, n, part, texel):
                 return BOLT_G if r > 0.36 and abs(((math.degrees(math.atan2(y, u)) + 15) % 30) - 15) < 4 else NONE_G
             return EDGE_G if abs(abs(u) - 0.52) < w * 0.6 or abs(abs(y) - 0.2) < w * 0.5 else NONE_G
         if not top and 1.0 < z < 1.24:  # its walls: a cable run
-            return LINE_G if abs(z - 1.16) < w * 0.6 else NONE_G
+            return SEAM_G if abs(z - 1.16) < w * 0.6 else NONE_G
         return NONE_G
     if part != 0:
         return NONE_G
     if top and x > 1.6 and z > 0.95 and abs(y) < 0.98:  # the nose: a service hatch on its left half, a seam and bolts over its whole width
         if _rect(x, y, 1.76, 2.2, 0.3, 0.84, w):
-            return LINE_G
+            return SEAM_G
         if _row(y, x, 0.36, 0.78, 4, 1.81, b) or _row(y, x, 0.36, 0.78, 4, 2.15, b):
             return BOLT_G
         if abs(x - 2.32) < w / 2:
-            return LINE_G
+            return SEAM_G
         if _row(y, x, -0.9, 0.9, 13, 2.37, b):
             return BOLT_G
         return NONE_G
     if n.z > 0.5 and x < -1.5 and z > 0.95 and abs(y) < 0.98:  # the rear slope: the cooler's grille on its right half
         if -0.86 < y < -0.12 and -2.1 < x < -1.68:
             if _rect(x, y, -2.1, -1.68, -0.86, -0.12, w):
-                return LINE_G
-            return SLAT_G if ((y + 0.86) / 0.082) % 1.0 < 0.5 else NONE_G
+                return SEAM_G
+            return DEEP_G if ((y + 0.86) / 0.082) % 1.0 < 0.5 else NONE_G
         if abs(x + 2.15) < w / 2:
-            return LINE_G
+            return SEAM_G
         return NONE_G
     if side and z < 1.0 and abs(y) < 0.8:  # the tub between the wheels: plates and bolts
         if any(abs(x - k) < w / 2 for k in (-0.71, 0.71)):
-            return LINE_G
+            return SEAM_G
         if _row(x, z, -1.9, 1.9, 20, 0.95, b):
             return BOLT_G
         return NONE_G
     if n.z > 0.5 and abs(y) > 0.96:  # the mudguards: seams between their lengths, bolts at the seams
         k = min((-1.42, -0.71, 0.0, 0.71, 1.42), key=lambda q: abs(x - q))
         if abs(x - k) < w / 2:
-            return LINE_G
+            return SEAM_G
         if abs(abs(x - k) - 0.06) < b and abs(abs(y) - 1.13) < b:
             return BOLT_G
         return NONE_G
     if n.x > 0.6 and z < 1.0 and x > 2.2:  # the front plate
         return PALE_G if _stencil(y, z, -0.17, 0.92, 0.06, (3, 2)) else NONE_G
     return NONE_G
+
+
+def _dirt(y, z):
+    """True where rain has drawn dirt down the panel: narrow upright streaks, more of them towards the lower edge."""
+    return kit.vnoise(Vector((y * 7.0, 0.5, z * 0.9)), 1.0, 41) > 0.74 + 0.12 * z
 
 
 def _panel_marks(u, y, z, n, w, b):
@@ -247,27 +254,29 @@ def _panel_marks(u, y, z, n, w, b):
         if ay < 1.28 and az < 0.61:
             du, dv = abs(y / 0.32 - round(y / 0.32)) * 0.32, abs((z + 0.61) / 0.305 - round((z + 0.61) / 0.305)) * 0.305
             if min(1.28 - ay, 0.61 - az) < w:
-                return LINE_G
+                return DEEP_G
             if du < w / 2 or dv < w / 2:
-                return LINE_G if round(y / 0.32) % 4 == 0 and du < w / 2 else 88  # every fourth seam is deeper
-            return NONE_G if (math.floor(y / 0.32) + math.floor((z + 0.61) / 0.305)) % 3 else 116  # a module or two of another batch
+                return DEEP_G if round(y / 0.32) % 4 == 0 and du < w / 2 else SEAM_G  # every fourth seam is deeper
+            if _dirt(y, z):
+                return DIRT_G
+            return NONE_G if (3 * math.floor(y / 0.32) + 5 * math.floor((z + 0.61) / 0.305)) % 7 else 84  # a few modules of another batch
         if _row(y, az, -1.3, 1.3, 14, 0.675, b) or _row(z, ay, -0.55, 0.55, 6, 1.35, b):
             return BOLT_G
         return NONE_G
     if n.x < -0.6:  # the back: stiffening ribs, bolts, a stencil
         if any(abs(ay - k) < w / 2 for k in (0.18, 0.9)) or az < w / 2 and ay > 0.9:
-            return LINE_G
+            return SEAM_G
         if _row(y, az, -1.3, 1.3, 12, 0.66, b):
             return BOLT_G
         if _stencil(-y, z, 0.96, 0.3, 0.09, (2, 3)):
             return PALE_G
-        return NONE_G
+        return DIRT_G if _dirt(y + 5.0, z) else NONE_G
     if abs(n.y) > 0.6 or abs(n.z) > 0.6:  # its narrow sides: a seam along the middle, slats at the ends
         v = z if abs(n.y) > 0.6 else y
         if abs(n.y) > 0.6 and az < 0.36:
-            return SLAT_G if 0.24 < u < 0.56 and (v / 0.09) % 1.0 < 0.45 else NONE_G
+            return DEEP_G if 0.24 < u < 0.56 and (v / 0.09) % 1.0 < 0.45 else NONE_G
         if abs(u - 0.4) < w / 2:
-            return LINE_G
+            return SEAM_G
         return BOLT_G if abs(abs(u - 0.4) - 0.12) < b and abs(v / 0.24 - round(v / 0.24)) * 0.24 < b else NONE_G
     return NONE_G
 
@@ -279,6 +288,11 @@ paint_mask.WEAR[KIND] = (0.055, 0.6)
 # ---------------------------------------------------------------------------
 # Building a level
 # ---------------------------------------------------------------------------
+
+
+def _outside(n, c):
+    """True when a tube's face looks up or away from the mast's middle."""
+    return n.z > 0.5 or n.z > -0.5 and n.x * (c.x - MAST_X) + n.y * c.y > 0.0
 
 
 def plates(geos, lod):
@@ -307,6 +321,8 @@ def build(lod):
         place(out, part, lod)
     for node, g in out.items():
         cull(g, node)
+        if lod > 1 and node.startswith("mast_"):  # from 80 m on no one looks into the 15 mm between two tubes
+            paint_mask.keep_faces(g, [i for i, f in enumerate(g.f) if _outside(paint_mask._face_normal(g, i), (g.v[f[0]] + g.v[f[1]] + g.v[f[2]]) / 3.0)])
     plates(out, lod)
     # occlusion per mover: the hull alone, so its recess is lit as it is with the mast up (folded, the panel covers it); each tube alone
     kit.finalize([out["hull"]], 0.0, 0.9)

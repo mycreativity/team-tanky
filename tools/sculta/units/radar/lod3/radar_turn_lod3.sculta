@@ -1,0 +1,4 @@
+# The Owl (id radar, #404), far model: the turntable on the mast, one block. Frame as radar_hull; the pin is at (MX, 0, PZ).
+MX = 0.03
+PZ = 3.286
+p5_turn = box(0.26, 0.28, 0.047, at=(MX, 0, PZ - 0.0735)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

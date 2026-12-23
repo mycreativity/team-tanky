@@ -1,0 +1,9 @@
+# The Owl (id radar, #404), far model: the telescope, made from lod1/radar_mast.sculta: closed tubes, no rims. The tones name the nodes.
+MX = 0.03
+STEP = 0.5415
+TOP = 1.02
+def barrel(k, r, i, segs) = pipe(r, i, 0.66, segs=segs) | move(MX, 0, TOP + k * STEP - 0.33)
+p5_tube_1 = barrel(1, 0.26, 0.24, 8) | mat("p5_tube1", color=(0.28, 0.29, 0.30))
+p5_tube_2 = barrel(2, 0.215, 0.2, 8) | mat("p5_tube2", color=(0.36, 0.37, 0.38))
+p5_tube_3 = barrel(3, 0.18, 0.165, 7) | mat("p5_tube3", color=(0.28, 0.29, 0.30))
+p5_tube_4 = cyl(0.14, 0.66, segs=6, at=(MX, 0, TOP + 4 * STEP - 0.33)) | mat("p5_tube4", color=(0.36, 0.37, 0.38))
