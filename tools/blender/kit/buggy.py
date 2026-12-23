@@ -49,7 +49,8 @@ def wheel_shader(c):
         x = min(WHEEL_X, key=lambda w: abs(w - p.x))
         d, dust = math.hypot(p.x - x, p.z - WHEEL_R) / WHEEL_R, 0.45 * (1.0 - kit.smooth(0.1, 0.75, p.z))
         flat = abs(c.fn.y)
-    tone = kit.hexc("#6d7159") if d < 0.61 and (flat < 0.995 or d < 0.56) else kit.hexc("#34322f")
+    back = p.x >= -1.72 and c.fn.y * p.y < -0.995 * abs(p.y)  # the inner side: all rubber (#441)
+    tone = kit.hexc("#6d7159") if d < 0.61 and (flat < 0.995 or d < 0.56) and not back else kit.hexc("#34322f")
     return kit.mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
 
 
@@ -75,7 +76,7 @@ def build(lod):
     for node in NODES:
         g = out[node] = kit.Geo()
         base.place(g, node, lod)
-        base.cull(g, node)
+        base.cull(g, node, backs=lod == 0)
     plates(out, lod)
     kit.finalize([out["hull"]], 0.0, 1.2)
     kit.finalize([out["turret"], out["gun"]], None, 0.6)

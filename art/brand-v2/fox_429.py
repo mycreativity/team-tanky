@@ -8,7 +8,7 @@
 # the other branch's .figcraft and run it again. It removes its own frame first, touches no other frame, and writes
 # screens/J04p.jpg and figcraft/prototype.html. Nothing new is drawn: the panel is J04f's, the tiles are J04a's and J08d's.
 #   --file F.figcraft   edit another copy      --out DIR   write the picture and prototype.html there instead
-# img/fox-blockout.png is the block-out (tools/sculta/units/raider/blockout), a stand-in until the owner approves the shape
+# img/fox-blockout.webp is the block-out (tools/sculta/units/raider/blockout), a stand-in until the owner approves the shape
 # and the model has its own unit card (src/journey/stage/cards.js).
 import argparse, base64, io, json, os, re, subprocess, sys
 
@@ -108,7 +108,7 @@ def say(i, old, s):
 
 def fox_picture(window):
     k = next(k['id'] for k in kids(window) if k['name'].startswith('Picture'))
-    data = base64.b64encode(open(os.path.join(HERE, 'img', 'fox-blockout.png'), 'rb').read()).decode()
+    data = base64.b64encode(open(os.path.join(HERE, 'img', 'fox-blockout.webp'), 'rb').read()).decode()
     assert one('image.replace', ids=[k], data=data)['changed']
     put(k, name='Picture · Fox (stand-in: the block-out)')
 
