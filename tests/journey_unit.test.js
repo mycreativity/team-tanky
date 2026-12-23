@@ -90,7 +90,7 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.equal(num('bomber', 'damage').bar, part(250 / cycle / (RULES.heavy.damage / RULES.heavy.reload)), 'per second as every bar: a drone over the least time between two');
   assert.deepEqual([num('uav', 'damage').value, num('uav', 'range').value], ['40 a drone', '120 m'], 'the Kestrel (#263)');
   assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / ((RULES.uav.loadTime + RULES.uav.strikeRange / RULES.uav.strikeSpeed) / 4) / (RULES.heavy.damage / RULES.heavy.reload)), 1], 'a full rack loaded and flown, over its four drones (#396); further than any gun');
-  assert.deepEqual(numbersOf('radar').map((r) => r.value), ['70', 'none', '110 m, by radar', '25 km/h', '40 m'], 'the Owl (#390, J04q)');
+  assert.deepEqual(numbersOf('radar').map((r) => r.value), ['70', 'none', '120 m, by radar', '25 km/h', '40 m'], 'the Owl (#390, J04q)');
   assert.deepEqual([num('radar', 'damage').bar, num('radar', 'range').bar], [0, 1], 'no damage at all; a full bar for its radar');
   assert.equal(buildingLine({ kind: 'radar' }), 'Wheeled extension \u00b7 180K \u00b7 7 s');
   for (const k of levelled) for (const id of ['damage', 'range']) assert.doesNotMatch(num(k, id).value, /^0 /, `${k}: ${id} is not nothing`);

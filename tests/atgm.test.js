@@ -375,10 +375,10 @@ function reach85({ owl = { x: 100, z: 110 }, seen = true, foe = 'heavy', at = 18
 const firesAt = ({ m, v }, s = 2) => { m.events.length = 0; run(m, s); return shots(m, v.id).map((e) => e.target); };
 
 test('with a working Owl a set-up Viper fires at 85 m by itself, at what its side sees inside the Owl\'s own circle', () => {
-  const a = reach85(); assert.equal(rangeOf(a.m, a.v, a.foe), 90); assert.deepEqual(firesAt(a), [a.foe.id]);
+  const a = reach85(); assert.equal(rangeOf(a.m, a.v, a.foe), 100); assert.deepEqual(firesAt(a), [a.foe.id]);
   const hidden = reach85({ seen: false }); assert.equal(rangeOf(hidden.m, hidden.v, hidden.foe), 70); assert.deepEqual(firesAt(hidden), [], 'its side does not see it, though the Viper has a clear line');
   const out = reach85({ owl: { x: 60, z: 100 } }); assert.deepEqual(firesAt(out), [], 'outside the Owl\'s own circle (the Viper\'s own small radar does not count)');
-  const far = reach85({ at: 192 }); assert.deepEqual(firesAt(far), [], '92 m');
+  const far = reach85({ at: 202 }); assert.deepEqual(firesAt(far), [], '102 m');
   const none = reach85({ owl: null }); assert.deepEqual(firesAt(none), []);
   const near = reach85({ at: 165, seen: false }); assert.deepEqual(firesAt(near), [near.foe.id], 'up to 70 m a clear line is enough, as before');
 });
@@ -393,15 +393,15 @@ test('not once the Owl folds or dies, nor while the Viper itself is not set up; 
   assert.ok(orderAttack(b.m, 0, [b.v.id], t.id).ok); assert.deepEqual(firesAt(b), [t.id]);
 });
 
-test('an Owl makes no shot more accurate: the chance falls on from 70 to 90 m as it does up to 70', () => {
+test('an Owl makes no shot more accurate: the chance falls on from 70 to 100 m as it does up to 70', () => {
   const p = (d, owl) => { const { m, v, foe } = reach85({ owl, at: 100 + d }); return hitChance(m, v, foe); };
   const o = { x: 100, z: 110 };
   assert.equal(p(60, o), p(60, null));
-  assert.ok(Math.abs((p(70, o) - p(80, o)) - (p(60, o) - p(70, o))) < 1e-9 && p(80, o) > p(89, o));
+  assert.ok(Math.abs((p(70, o) - p(80, o)) - (p(60, o) - p(70, o))) < 1e-9 && p(80, o) > p(99, o));
 });
 
 test('a page may sleep while a Viper has nothing in reach, not while an Owl gives it the reach (matchBusy)', () => {
   const none = reach85({ owl: null }); for (const t of none.m.tanks) if (t.kind === 'airdefence') t.turret = t.heading + Math.PI;
   assert.equal(effectiveRange(none.m, none.v, none.foe), 70);
-  const a = reach85(); assert.equal(effectiveRange(a.m, a.v, a.foe), 90); assert.ok(matchBusy(a.m));
+  const a = reach85(); assert.equal(effectiveRange(a.m, a.v, a.foe), 100); assert.ok(matchBusy(a.m));
 });

@@ -76,8 +76,8 @@ test('the Owl: a light, unarmed medium unit of the wheeled extension with the nu
   assert.ok(isRadar('radar') && !isRadar('bomber'));
   const { armour, weapon, gun, buyAt, code, max } = KINDS.radar;
   assert.deepEqual([armour, weapon, gun, buyAt, code, max, levelOf('radar')], ['light', null, null, 'extWheeled', 17, 1, 'medium']);
-  assert.deepEqual([RULES.cost.radar, RULES.buildTime.radar, RULES.vision.radar, R.hp, R.speedFactor, R.radius, R.turn, R.openTime, R.foldTime, R.contactReach, R.helpers], [180000, 7, 40, 70, 1, 110, 3, 4, 2, 2, 2]);
-  assert.deepEqual([RULES.atgm.radarRange, RULES.atgm.contactArc, RULES.atgm.range], [90, 0.25, 70]);
+  assert.deepEqual([RULES.cost.radar, RULES.buildTime.radar, RULES.vision.radar, R.hp, R.speedFactor, R.radius, R.turn, R.openTime, R.foldTime, R.contactReach, R.helpers], [180000, 7, 40, 70, 1, 120, 3, 4, 2, 2, 2]);
+  assert.deepEqual([RULES.atgm.radarRange, RULES.atgm.contactArc, RULES.atgm.range], [100, 0.25, 70]);
 });
 
 test('standing, its mast is up after 4 s; an order to drive starts it moving only 2 s later', () => {
@@ -128,9 +128,9 @@ const tell = (m, side, events = m.events) => encodeSnap(m, events, 0, side).even
 function turnOf(m, s = R.turn) { m.events.length = 0; run(m, s); const out = tell(m, 0).filter((e) => e.type === 'contact').map((e) => `${e.x},${e.z}`); m.events.length = 0; return out; }
 const OWL = ['radar', 0, 100, 100];
 
-test('every enemy ground unit within 110 m gives one contact a turn, also behind a hill; one at 111 m none', () => {
-  for (const kind of ['light', 'heavy', 'artillery', 'radar']) assert.deepEqual(turnOf(field([OWL, [kind, 1, 209.9, 100]]).m), ['210,100'], kind);
-  assert.deepEqual(turnOf(field([OWL, ['light', 1, 211, 100]]).m), []);
+test('every enemy ground unit within 120 m gives one contact a turn, also behind a hill; one at 121 m none', () => {
+  for (const kind of ['light', 'heavy', 'artillery', 'radar']) assert.deepEqual(turnOf(field([OWL, [kind, 1, 219.9, 100]]).m), ['220,100'], kind);
+  assert.deepEqual(turnOf(field([OWL, ['light', 1, 221, 100]]).m), []);
   assert.deepEqual(turnOf(field([OWL, ['light', 1, 160, 100]], { on: HILL }).m), ['160,100'], 'behind the ridge');
   const { m } = field([OWL, ['light', 1, 180, 100], ['light', 0, 175, 160]]);
   m.tanks[2].hp = 0; assert.equal(turnOf(m, 5 * R.turn).length, 5, 'one a turn');
@@ -167,11 +167,11 @@ test('a deployed Mantis adds 60 m and a set-up Viper 70 m, only inside the Owl\'
   const at = (units) => turnOf(field(units).m);
   assert.deepEqual(at([OWL, ['airdefence', 0, 200, 100], ['light', 1, 259, 100]]), ['259,100']);
   assert.deepEqual(at([OWL, ['airdefence', 0, 200, 100], ['light', 1, 261, 100]]), []);
-  assert.deepEqual(at([OWL, ['airdefence', 0, 211, 100], ['light', 1, 261, 100]]), [], 'the Mantis stands outside');
+  assert.deepEqual(at([OWL, ['airdefence', 0, 221, 100], ['light', 1, 271, 100]]), [], 'the Mantis stands outside');
   assert.deepEqual(at([OWL, ['atgm', 0, 200, 100], ['light', 1, 269, 100]]), ['269,100']);
   assert.deepEqual(at([['atgm', 0, 200, 100], ['light', 1, 269, 100]]), [], 'no Owl, no radar');
   const { m, t } = field([OWL, ['atgm', 0, 205, 100], ['atgm', 0, 100, 150], ['atgm', 0, 100, 60], ['airdefence', 0, 100, 120], ['airdefence', 0, 100, 130]]);
-  assert.deepEqual(radarsOf(m, 0).map((r) => [r.id, r.r, r.own]), [[t[0].id, 110, true], [t[4].id, 60, false], [t[5].id, 60, false], [t[3].id, 70, false], [t[2].id, 70, false]], 'every Mantis, the two nearest Vipers');
+  assert.deepEqual(radarsOf(m, 0).map((r) => [r.id, r.r, r.own]), [[t[0].id, 120, true], [t[4].id, 60, false], [t[5].id, 60, false], [t[3].id, 70, false], [t[2].id, 70, false]], 'every Mantis, the two nearest Vipers');
   t[3].deploy = 3; assert.deepEqual(radarsOf(m, 0).filter((r) => r.r === 70).map((r) => r.id), [t[2].id, t[1].id], 'one that folds makes room for the next');
   assert.deepEqual(radarsOf({ tanks: m.tanks }, 0).length, 5, 'a page has only the units');
 });
@@ -283,7 +283,7 @@ test('an order on a contact: within 2 m of one of this side at most a turn old, 
 });
 
 test('a contact at the very rim of a circle can be ordered though its rounded place lies outside; one whose circle is gone cannot', () => {
-  const rim = Math.PI / 5, x = 100 + 109.9 * Math.cos(rim), z = 100 + 109.9 * Math.sin(rim), at = { x: Math.round(x), z: Math.round(z) };
+  const rim = 0.6, x = 100 + 119.9 * Math.cos(rim), z = 100 + 119.9 * Math.sin(rim), at = { x: Math.round(x), z: Math.round(z) };
   assert.ok(Math.hypot(at.x - 100, at.z - 100) > R.radius, 'rounded outward');
   const { m, t: [, v] } = hunt([OWL, ['atgm', 0, 110, 130], ['light', 1, x, z]]);
   assert.ok(m.radar[0].contacts.some((c) => c.x === at.x && c.z === at.z)); assert.equal(inReach([at], [v], radarsOf(m, 0)).length, 1); assert.deepEqual(orderContact(m, 0, [v.id], at.x, at.z), { ok: true });
@@ -296,8 +296,8 @@ test('refused only when none can, with the reason of the nearest: setup, reload,
   assert.equal(reason([VIPER], ([v]) => { v.deploy = 1; }), 'setup');
   assert.equal(reason([VIPER], ([v]) => { v.reload = 3; }), 'reload');
   assert.equal(reason([VIPER], ([v], m) => { m.shells.push({ id: 5 }); v.wire = 5; }), 'reload', 'its missile is still in the air');
-  assert.equal(reason([['atgm', 0, 170, 90]]), 'near'); assert.equal(reason([['atgm', 0, 89, 90]]), 'far');
-  assert.equal(reason([['atgm', 0, 89, 90], VIPER], ([, v]) => { v.reload = 3; }), 'reload', 'of the nearest');
+  assert.equal(reason([['atgm', 0, 170, 90]]), 'near'); assert.equal(reason([['atgm', 0, 79, 90]]), 'far');
+  assert.equal(reason([['atgm', 0, 79, 90], VIPER], ([, v]) => { v.reload = 3; }), 'reload', 'of the nearest');
   assert.equal(reason([['atgm', 0, 170, 90], VIPER]), 'ok');
 });
 
@@ -469,8 +469,8 @@ test('the mark of a unit killed unseen on ground the side sees comes a turn late
 });
 
 test('inReach: the contacts a page shows for the selected Vipers are those orderContact takes', () => {
-  const { m, t } = hunt([OWL, VIPER, ['light', 1, 189, 90], ['light', 1, 192, 90], ['light', 1, 100, 170], ['light', 1, 208, 100], ['atgm', 0, 180, 100]]);
-  const list = m.radar[0].contacts = [[189, 90], [192, 90], [100, 170], [208, 100]].map(([x, z]) => ({ x, z, at: m.time })), mine = (vipers) => inReach(list, vipers, radarsOf(m, 0)).map((c) => `${c.x},${c.z}`).sort();
+  const { m, t } = hunt([OWL, VIPER, ['light', 1, 189, 90], ['light', 1, 202, 90], ['light', 1, 100, 170], ['light', 1, 208, 100], ['atgm', 0, 180, 100]]);
+  const list = m.radar[0].contacts = [[189, 90], [202, 90], [100, 170], [208, 100]].map(([x, z]) => ({ x, z, at: m.time })), mine = (vipers) => inReach(list, vipers, radarsOf(m, 0)).map((c) => `${c.x},${c.z}`).sort();
   assert.equal(list.length, 4);
   for (const v of [[t[1]], [t[6]], [t[1], t[6]]]) {
     const ok = list.filter((c) => orderContact(m, 0, v.map((k) => k.id), c.x, c.z).ok).map((c) => `${c.x},${c.z}`).sort();
