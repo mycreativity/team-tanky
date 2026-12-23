@@ -51,7 +51,7 @@ const FINE_WAIT = 8000; // ms a drive-in waits for the unit's hub model (lod0), 
 const LIFT_WAIT = 1500; // the same at the bottom of the lift
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const DOOR_FIRST = 850; // ms the roller door has before a unit drives in under it
-const DOOR_KEY = 'tanky.door'; // '0': the player shut the roller door
+const DOOR_KEY = 'wolfram.door'; // '0': the player shut the roller door
 const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;

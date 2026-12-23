@@ -21,6 +21,16 @@ export function newestLevel(games) {
   return level;
 }
 
+/** Per building: {kind, sides, sidesBuilt} over the sides of people whose record lists it. */
+function buildings(list) {
+  const out = new Map();
+  for (const g of list) for (const s of Array.isArray(g.sides) ? g.sides.slice(0, 2) : []) {
+    if (!s || typeof s !== 'object' || s.player === 'bot') continue;
+    for (const [kind, n] of Object.entries(obj(s.built))) if (Number.isFinite(n)) { if (!out.has(kind)) out.set(kind, { kind, sides: 0, sidesBuilt: 0 }); const b = out.get(kind); b.sides++; if (n > 0) b.sidesBuilt++; }
+  }
+  return [...out.values()].sort((a, b) => b.sidesBuilt / b.sides - a.sidesBuilt / a.sides);
+}
+
 const unit = () => ({ bought: 0, matches: 0, sides: 0, sidesBought: 0, boughtMatches: 0, boughtKnownLost: 0, lost: 0, lostMatches: 0, winSides: 0, won: 0, winMatches: 0 });
 
 /**
@@ -67,7 +77,7 @@ export function insights(games, { mode = null, level = null, days: period = null
     perSide: [], // #295: no salvage or repair since #294
     extensionMatches: list.filter((g) => Array.isArray(g.sides) && g.sides.some((s) => s?.player !== 'bot' && Number.isFinite(s?.extensionAt))).length, // the matches behind extension.human
     humanVsBot: { matches: 0, humanWins: 0, botWins: 0, draws: 0 },
-    units: units(list),
+    units: units(list), buildings: buildings(list),
     perDay: [], // `dayCount` entries oldest first: {day: 'YYYY-MM-DD', count}
   };
   const days = new Map();

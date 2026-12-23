@@ -1,6 +1,6 @@
 ---
 name: figcraft-design
-description: Use when changing Team Tanky's FigCraft design (art/brand-v2, the .figcraft file, a picture in art/brand-v2/screens, a J-code such as J08ab), before any UX change in the game (AGENTS.md rule 13), when a merge conflicts on team-tanky-brand-v2.figcraft or prototype.html, or when two branches or laptops change the design at the same time.
+description: Use when changing Wolfram Valley's FigCraft design (art/brand-v2, the .figcraft file, a picture in art/brand-v2/screens, a J-code such as J08ab), before any UX change in the game (AGENTS.md rule 13), when a merge conflicts on team-tanky-brand-v2.figcraft or prototype.html, or when two branches or laptops change the design at the same time.
 ---
 
 # Change the FigCraft design

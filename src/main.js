@@ -3,7 +3,7 @@
 //
 // Without ?sandbox the page is the online duel (net/online_game.js): the game server (server/main.js,
 // WebSocket /ws on the page's own host) runs the match, and this page draws its snapshots and sends
-// the orders. The player journey (src/journey, #266) imports it for a battle and lends it `tankyHost`;
+// the orders. The player journey (src/journey, #266) imports it for a battle and lends it `wolframHost`;
 // since #283 there is no start screen of its own: index.html opens it directly only for the tool
 // pages below and for ?journey=0, a page that watches the island (?bot=now: a seat against the
 // computer). The camera starts at the player's own base; there is no side switch.
@@ -46,22 +46,22 @@
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
 //   ?debug                  open the debug panel at load (draw calls, triangles, pixel ratio, presets, quality layers;
-//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setMoney / buy / hurt / state,
+//                           with ?sandbox also wolfram.sandbox.place / order / attack / fight / skip / setMoney / buy / hurt / state,
 //                           test hooks that drive the duel;
 //                           the menu sheet's Developer row opens and closes it at any time, without ?debug;
 //                           ?debug also shows the frame-rate readout);
-//                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
+//                           also puts window.wolfram = {renderer, scene, camera, level, terrain, decals, props,
 //                           detail, stage, rig, water, effects, render, quality, preset, resolution, ...} for the
-//                           console; tanky.feedFrames(ms, n) feeds n frame times to the adaptive resolution
+//                           console; wolfram.feedFrames(ms, n) feeds n frame times to the adaptive resolution
 //                           (a test hook: the same path as real frames)
-//                           and tanky.audio the sound: tanky.audio.voices (one-shots playing) and
-//                           tanky.audio.play(name, {x, z}) to play any sound of the manifest
+//                           and wolfram.audio the sound: wolfram.audio.voices (one-shots playing) and
+//                           wolfram.audio.play(name, {x, z}) to play any sound of the manifest
 //                           (shot_light, shot_heavy, hit_armour, hit_wreck, miss_land, miss_water, destroyed)
-//                           tanky.hints (first-match hints: event('select' | 'move' | 'attack' | 'refused' | 'selectMany'),
-//                           reset()) and tanky.howToPlay.open() reach hint and card states for screenshots;
-//                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
-//                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
-//                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//                           wolfram.hints (first-match hints: event('select' | 'move' | 'attack' | 'refused' | 'selectMany'),
+//                           reset()) and wolfram.howToPlay.open() reach hint and card states for screenshots;
+//                           wolfram.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
+//                           'selected') at a world point, wolfram.awareness.glideTo(x, z) glides the camera
+//                           wolfram.moments.state the match moments' {banner, line, seq} (ui/moments.js)
 //   ?sandbox&dragonfly      the sandbox from the Dragonfly trial scene (issue #265, sim/air_trial.js): Airbases, a
 //                           Dragonfly on its pad and an enemy base; any ?sandbox sells the trial kinds, online never
 //   ?camera=behind          with ?debug: the level as if its level.json said "camera": "behind" (#226), and
@@ -202,14 +202,16 @@ import { DRONE_MODELS, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE, bombShake } from './render/hq_climax.js';
+import { BUSY, EMBERS, emberSpots, frameWait } from './render/result_view.js';
+import { createGlide, createResultCamera } from './render/result_camera.js';
+import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, GLIDE, bombShake } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
 import { createVoice } from './audio/voice.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
-import { createAwareness, glideAt, GLIDE_S, pointInView } from './ui/awareness.js';
+import { createAwareness, pointInView } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createSmallMap } from './ui/small_map.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
@@ -238,10 +240,10 @@ const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
-const { phone, preset, quality, autoPinned, autoTextures } = globalThis.tankyHost?.page ?? pageQuality(params); // render/preset_choice.js
+const { phone, preset, quality, autoPinned, autoTextures } = globalThis.wolframHost?.page ?? pageQuality(params); // render/preset_choice.js
 // The player journey (#267, src/journey/host.js) runs the battle in its own page: set before this module is imported, it lends the
 // renderer, the sound, the socket and the loading bar, starts the battle itself and parks it between two battles. null: the game of always.
-const host = globalThis.tankyHost ?? null;
+const host = globalThis.wolframHost ?? null;
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
@@ -275,7 +277,7 @@ async function main() {
   if (params.has('admin') || params.has('sounds') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
-    openAdminPage({ storage: defaultStorage(), section: params.has('sounds') ? 'sounds' : location.hash.slice(1) || 'rules' }); // #sounds, #dash, #progress (#270)
+    openAdminPage({ storage: defaultStorage(), section: params.has('sounds') ? 'sounds' : null }); // the pages: #overview, #rules, ... (#462)
     return;
   }
   // The whole level is loaded and checked before anything is drawn: never half a world.
@@ -575,8 +577,9 @@ async function main() {
     battleLog.update(events, logCtx, size);
   }
   function soundFrame(time) {
+    if (ended && !ended.burning) return; // the last fire behind the result is out: silence
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth; soundFocus.yaw = rig.yaw;
-    const units = play?.engineUnits;
+    const units = ended && ended.t > BUSY ? null : play?.engineUnits; // the server says nothing any more: no engine runs on behind the result
     soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units, play?.inSight);
     if (soundscape.settling && !soundTimer) soundTimer = setInterval(() => soundFrame(performance.now()), 50);
     else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
@@ -672,7 +675,7 @@ async function main() {
     if (turned) requestRender();
   }
   terrain.setViewYaw(rig.yaw);
-  if (sandbox) { // whoever switches the side (the West / East switch, tanky.sandbox.setSide): the view turns with it
+  if (sandbox) { // whoever switches the side (the West / East switch, wolfram.sandbox.setSide): the view turns with it
     const setSide = play.setSide;
     play.setSide = (side) => { setSide(side); turnView(side); };
   }
@@ -704,13 +707,10 @@ async function main() {
   // demand and the sea's run at ANIM_FPS, and their gaps say nothing about speed.
   const pointersDown = new Set();
   let wheelUntil = 0;
-  // A tap on an edge marker glides the camera there (ui/awareness.js glideAt); a pan or a zoom stops it.
-  const glide = { on: false, x0: 0, z0: 0, x1: 0, z1: 0, w0: 0, w1: null, t0: 0, dur: GLIDE_S }, glideAtOut = { x: 0, z: 0 };
+  // A tap on an edge marker glides the camera there (render/result_camera.js createGlide); a pan or a zoom stops it.
+  const glide = createGlide(rig);
   function glideTo(x, z, width = null, dur = null) {
-    Object.assign(glide, {
-      on: true, x0: rig.focus.x, z0: rig.focus.z, x1: x, z1: z, w0: rig.viewWidth, w1: width, t0: performance.now() / 1000,
-      dur: dur ?? GLIDE_S,
-    });
+    glide.to(x, z, width, dur, performance.now() / 1000);
     requestRender();
   }
   // An HQ that goes up (render/hq_climax.js, #355): its blasts come out of base_view.js one by one. The camera glides there; with a finger on the
@@ -735,14 +735,34 @@ async function main() {
     glideTo(at.x, at.z, glideWidth(rig.viewWidth, reach), quiet ? 0 : glideSeconds(beats.at(-1).t));
     fallen = { x, z, reach }; bound = null;
   }
-  /** The card of the result lies from `from` to `to` over the screen (shares of its width): the ruin burns on beside it. Only while the view is still where climax() took it. */
+  // The result stands over the battlefield until the player goes on (render/result_view.js, #454): the view goes to what was destroyed, beside the card, moves on
+  // very slowly, and less and less is drawn. The view is not the player's any more: the card covers it.
+  const resultCamera = createResultCamera(rig, glide);
+  let ended = null; // {t: seconds it has been drawn (a page that is put away stands still, and goes on where it was), at: of the last frame (ms), burning}
+  /** The result's card lies from `from` to `to` over the screen (shares of its width): said when it comes, and again when the screen has turned. */
   function beside(from, to) {
-    if (!fallen || pointersDown.size) return;
-    const width = glideWidth(rig.viewWidth, fallen.reach), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width, fallen.reach);
-    glideTo(at.x, at.z, width, calm() ? 0 : GLIDE.seconds);
+    const first = !ended;
+    if (first) {
+      const marks = play.marks, ruins = marks.structures.filter((s) => s.ruin);
+      const hq = fallen ?? ruins.filter((s) => s.kind === 'hq').map((s) => ({ x: s.x, z: s.z, reach: 0 })).sort((a, b) => Math.hypot(a.x - rig.focus.x, a.z - rig.focus.z) - Math.hypot(b.x - rig.focus.x, b.z - rig.focus.z))[0];
+      const worst = resultCamera.open(from, to, hq, { ruins, scorch: marks.scorch, craters: marks.craters });
+      ended = { t: 0, at: performance.now(), burning: true };
+      play.combat.embers(true, worst ? emberSpots({ ruins, scorch: marks.scorch }, worst) : []);
+      document.documentElement.dataset.battle = 'over'; // journey.css: the battle's own interface goes
+    } else resultCamera.turn(from, to);
+    bound = null;
+    resultCamera.glide(calm() || !first ? 0 : GLIDE.seconds, performance.now() / 1000);
+    requestRender();
   }
-  // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
+  /** One frame behind the result: the slow movement once the glide is there, and the fires burn out in time. */
+  function resultFrame() {
+    const at0 = performance.now(), t = ended.t += Math.min(0.25, (at0 - ended.at) / 1000);
+    ended.at = at0;
+    if (ended.burning && t >= EMBERS) { ended.burning = false; play.combat.embers(false); soundscape.quiet(); }
+    if (!glide.on && !calm()) resultCamera.drift(t);
+  }
+  const continuous = () => (ended && ended.t > BUSY ? panelOpen || glide.on : inMotion());
+  const inMotion = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
@@ -822,22 +842,15 @@ async function main() {
       return;
     }
     speed?.begin();
-    const began = speed ? performance.now() : 0; // after begin(), which may wait for the graphics card
+    const began = performance.now(); // after begin(), which may wait for the graphics card
     chainAt = 0; // set again below when this frame asks for the next at once
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
     const frameMs = drawnContinuously && lastFrameAt ? time - lastFrameAt : 0;
     if (frameMs) frameTime(frameMs, time);
     lastFrameAt = drawnContinuously ? time : 0;
-    if (glide.on) {
-      const t = performance.now() / 1000;
-      if (glideAt(glide, t, glideAtOut)) glide.on = false;
-      rig.focus.x = glideAtOut.x; rig.focus.z = glideAtOut.z;
-      if (glide.w1 !== null) { // the same ease-out as glideAt, for the width
-        const k = glide.dur > 0 ? Math.min(1, Math.max(0, (t - glide.t0) / glide.dur)) : 1;
-        rig.viewWidth = glide.w0 + (glide.w1 - glide.w0) * (1 - (1 - k) ** 3);
-      }
-    }
+    glide.step(performance.now() / 1000);
+    if (ended) resultFrame();
     rig.update();
     shaking = shake.at(time / 1000, shakeBy);
     if (shaking) rig.nudge(shakeBy.x, shakeBy.y);
@@ -855,9 +868,9 @@ async function main() {
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
     draw();
-    play?.symbols?.render(); // over the finished frame
+    if (!ended) play?.symbols?.render(); // over the finished frame
     speed?.tick(time, play.battleId ?? null, play.battleResult, frameMs, play.matchTime, rig.viewWidth, play.units.length, resolution.ratio, play.lobbyState === 'playing', performance.now() - began); // #384
-    if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
+    if (debug && !window.wolfram.firstFrameAt) window.wolfram.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
@@ -877,6 +890,9 @@ async function main() {
     if (drawnContinuously) {
       chainAt = time;
       requestRender(); // keep drawing every frame while rendering continuously (the frame cap above may skip some)
+    } else if (ended) {
+      const wait = frameWait(ended.t, (resultCamera.rested || calm()) && !play.ambient?.()); // null: the canvas keeps this picture
+      if (wait !== null && !seaTimer) seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, Math.max(0, wait - (performance.now() - began) - 6)); // 6 ms early: just before the screen's own moment, or it is one refresh late
     } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
       // (not continuous(): these frames feed no adaptive-resolution samples).
@@ -1002,11 +1018,13 @@ async function main() {
       requestRender();
     },
     onPan(dx, dy) {
+      if (ended) return; // a finger that was down when the card came
       glide.on = false; fallen = null;
       rig.panByPixels(dx, dy, size.width, size.height);
       requestRender();
     },
     onZoom(factor, x, y) {
+      if (ended) return;
       glide.on = false; fallen = null;
       rig.zoomAt(factor, groundPoint(x, y));
       requestRender();
@@ -1077,6 +1095,7 @@ async function main() {
     // The strike buttons at the right edge (ui/strike_buttons.js, issue #378): [Drone] while the side has a Kestrel; the play's tap asks them first.
     if (play.drone) play.strikes = createStrikeButtons(controls.element, {
       buttons: [play.kestrel.strike, play.condor.strike],
+      deselect: () => play.deselect(), // aiming: the units and an own building, so the next tap is the weapon's (#457)
       onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused(id, short) { audio.unlock(); cues.fire('refused'); if (short) cues.voice?.say('funds_low'); requestRender(); },
     });
@@ -1251,10 +1270,10 @@ async function main() {
   if (debug) setPanel(true);
 
   if (debug) {
-    window.tanky = {
+    window.wolfram = window.tanky = { // the old name for branches and tools from before #477
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, bases, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
-      gestures, // issue #265: tanky.gestures.pointerDown / pointerUp drive a real tap (the screenshots of the Dragonfly trial)
+      gestures, // issue #265: wolfram.gestures.pointerDown / pointerUp drive a real tap (the screenshots of the Dragonfly trial)
       frameCap, // #117: frameCap.hz (the measured display rate, 0 until known), frameCap.divisor (draws every n-th display frame)
       cues, // cues.fire(name): any interface cue (sound and haptic)
       hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
@@ -1263,7 +1282,7 @@ async function main() {
         inject(kind, x, z, seconds) { awareness.inject(kind, x, z, performance.now() / 1000, seconds); requestRender(); },
       },
       // the match moments (ui/moments.js): moments.state the model's last {banner, line, seq}; the opening banner,
-      // turn lines and end card come from the match itself (sandbox: tanky.sandbox.rematch / place / skip / setSide)
+      // turn lines and end card come from the match itself (sandbox: wolfram.sandbox.rematch / place / skip / setSide)
       moments: { get state() { return play.hud?.moments ?? null; }, alert: (x, z, o) => { play.hud?.alert(x, z, o); requestRender(); } },
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
@@ -1297,7 +1316,7 @@ async function main() {
         stage.invalidateShadow(); // the cached sun map holds only the stand-ins now (prewarm.js drawOnce), also when it failed halfway
       }
     }
-    if (debug) window.tanky.prewarm = prewarm;
+    if (debug) window.wolfram.prewarm = prewarm;
   };
   // #415: the stand-ins are made from the buildings' models; a journey battle wears the players' stickers, whose atlas
   // would else go to the graphics card in its first frame. No frame is drawn while this waits (firstFrameOk). A file that
@@ -1324,10 +1343,15 @@ async function main() {
     /** One frame while parked, under the journey's J07 (#279): the battle's view with its shadow maps, so that the first frame of the battle is not late. */
     warm() { unready ||= late; late = false; this.enter(); rig.update(); lookAround(); draw(); speed?.readDevice(); },
     beside,
+    /** The battle as a crash report wants it (#464): asked only when something went wrong. */
+    look: () => (play ? { t: play.matchTime ?? 0, units: play.units?.length ?? 0 } : null),
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
       speed?.flush(); // #384: a battle that was left, or looked at after its end
-      bound = fallen = null;
+      bound = fallen = ended = null;
+      resultCamera.close();
+      delete document.documentElement.dataset.battle;
+      play.combat.embers(false);
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
       sheet.close();
@@ -1518,7 +1542,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
   // A duel steps until its result and the seconds after it; a match in mode 'sandbox' (not what ?sandbox starts any
-  // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
+  // more, kept for tests through wolfram) while a tank moves, with a safety net (sim/stepping.js).
   // First-match hints (ui/hints.js): on while the duel runs; the model is fed once per frame.
   let hinting = false;
   const hintSelect = (ids) => { if (ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
@@ -1892,12 +1916,18 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       else kestrel.refused(result.reason); // beside the button (#378)
       return result;
     },
+    /** Nothing selected: no unit, no own building (a strike button is armed, #457). */
+    deselect() {
+      build.openMenu(null);
+      selection.clear();
+      showSelection();
+    },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {
       const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
       if (ids) { build.openMenu(null); showSelection(); cues.select(ids.select); hintSelect(ids.select); } // a box closes the building menu (story 15)
     },
-    /** A buy button (and tanky.sandbox.buy(kind, side)): the side buys a tank of `kind`; orderBuy's result. */
+    /** A buy button (and wolfram.sandbox.buy(kind, side)): the side buys a tank of `kind`; orderBuy's result. */
     buy(kind, s = side) {
       if (s === side && build.lockedBuy(kind)) return { ok: false, reason: 'locked' }; // story 06: the way to the unlock
       const result = orderBuy(match, s, kind);
@@ -1937,7 +1967,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       selection.clear();
       showSelection();
     },
-    /** Debug (?debug, tanky.sandbox): moves the side's live tanks to a block around (x, z), at rest. */
+    /** Debug (?debug, wolfram.sandbox): moves the side's live tanks to a block around (x, z), at rest. */
     place(s, x, z, facing = 0) {
       const ts = live(s);
       const slots = groupSlots(nav, regionAt(nav, x, z), x, z, ts.length, facing, 8.2);

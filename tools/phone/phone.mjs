@@ -30,7 +30,7 @@ async function load(q) {
 }
 
 const MEASURE = `(async () => {
-  const t = window.tanky; if (!t) return 'needs ?debug';
+  const t = window.wolfram; if (!t) return 'needs ?debug';
   t.setPanel && t.setPanel(false);
   const gl = t.renderer.getContext(), px = new Uint8Array(4);
   const draw = () => { if (t.effects) t.effects.render(); else t.renderer.render(t.scene, t.camera); };
@@ -49,7 +49,7 @@ const MEASURE = `(async () => {
     preset: t.preset?.name, q: JSON.stringify(t.quality) };
 })()`;
 
-const INFO = `(() => { const gl = window.tanky.renderer.getContext(); const d = gl.getExtension('WEBGL_debug_renderer_info');
+const INFO = `(() => { const gl = window.wolfram.renderer.getContext(); const d = gl.getExtension('WEBGL_debug_renderer_info');
   return { vendor: d && gl.getParameter(d.UNMASKED_VENDOR_WEBGL), renderer: d && gl.getParameter(d.UNMASKED_RENDERER_WEBGL),
     version: gl.getParameter(gl.VERSION), glsl: gl.getParameter(gl.SHADING_LANGUAGE_VERSION), maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE),
     maxArrayLayers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS), maxSamples: gl.getParameter(gl.MAX_SAMPLES),

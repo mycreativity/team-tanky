@@ -1,4 +1,4 @@
-# The Condor's two rams (#375), near, the lower part: the node ram_cylinder, both sides in one, lying flat. It turns about y at its feet
-# (-1.7, 0, 1.5); the rod (bomber_ram_rod) slides out of it along its axis.
-p0_barrels = cyl(0.165, 1.24, segs=10, axis=x, at=[(-1.08, 0.66, 1.5), (-1.08, -0.66, 1.5)]) | mat("p0_ram", color=(0.35, 0.39, 0.29))
-p5_collars = cyl(0.185, 0.12, segs=10, axis=x, at=[(-0.48, 0.66, 1.5), (-0.48, -0.66, 1.5)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# The Condor's two rams (#375, #469), near, the lower part: the node ram_cylinder, both sides in one, lying flat. It turns about y at its feet
+# (-1.0, 0, 1.35); the rod (bomber_ram_rod) slides out of it along its axis.
+p0_barrels = cyl(0.12, 0.8, segs=10, axis=x, at=[(-0.6, 0.55, 1.35), (-0.6, -0.55, 1.35)]) | mat("p0_ram", color=(0.35, 0.39, 0.29))
+p5_collars = cyl(0.138, 0.08, segs=10, axis=x, at=[(-0.22, 0.55, 1.35), (-0.22, -0.55, 1.35)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))

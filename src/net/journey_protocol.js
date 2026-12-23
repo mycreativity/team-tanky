@@ -34,6 +34,9 @@
 //                                         (not in that battle, or from before the server started), 'bad', 'rate'. The page reads no answer
 // The ask of #445 (server/speed_log.js):
 //   hangar.speed   speed               -> {}: how fast the hangar ran in one visit of this page; 'bad', 'rate'. The page reads no answer
+// The asks of #464 (server/crash_log.js); the page reads no answer:
+//   app.open                           -> {}: the app was opened; only counted
+//   app.crash      crash, battle?      -> {}: what went wrong (src/perf/crash_record.js); 'bad', 'rate'
 // The pushes of #269:
 //   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
 //                                         a search.stop: another device took it over, or the server goes down
@@ -64,6 +67,7 @@
 //   friends.get                        -> friends: [Friend]
 //   invite.link                        -> code: this player's link, the same every time
 //   invite.renew                       -> code: the one before stops working. 'rate'
+//   invite.shared                      -> {}: the player's link went to the share sheet, only counted (#460)
 //   invite.open    code                -> friend: {id, name, rank}, fresh: were they no friends yet, state. Friends, and a yes as challenge.send.
 //                                         'no-invite', 'own', 'setup' (a name and a look first), 'full', 'in-battle', 'rate'
 //   friend.remove  friend              -> {}. That player cannot use this one's link any more
@@ -135,12 +139,15 @@ export const ASKS = {
   'friends.get': {},
   'invite.link': {},
   'invite.renew': {},
+  'invite.shared': {},
   'invite.open': { need: { code: isText } },
   'friend.remove': { need: { friend: isText } },
   'challenge.send': { need: { friend: isText } },
   'challenge.answer': { need: { friend: isText, yes: isYesNo } },
   'battle.speed': { need: { battle: isText, speed: isObject } }, // #384: what of it is kept: src/perf/speed_record.js
   'hangar.speed': { need: { speed: isObject } }, // #445: the same, of a visit to the hangar
+  'app.open': {}, // #464
+  'app.crash': { need: { crash: isObject }, may: { battle: isText } }, // what of it is kept: src/perf/crash_record.js
 };
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */
@@ -179,7 +186,7 @@ export function checkName(text) {
   return { name };
 }
 
-/** A name from before the journey (localStorage 'tanky.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
+/** A name from before the journey (localStorage 'wolfram.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
 export const nameFromProfile = (name) => String(name ?? '').trim().replace(/[\s-]+/g, '_');
 
 /** Whether `kind` can stand in a loadout: every kind of the game but the Mule, which always comes along. */

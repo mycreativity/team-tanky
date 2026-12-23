@@ -13,7 +13,7 @@ the sky, the sun, the ground, the cameras and depth of field.
 Files follow the #197 convention (tools/blender/kit/model_files.py, wiki Art-Model-Files):
   assets/models/<group>/<id>/<id>_lod<N>.glb   and   <id>_lod<N>_mask.png (lod2 and lod3 use lod1's mask)
   assets/models/units/_shared/digits_lod0.png (lod0) / digits_lod1.png (lod1, lod2), emblems.png
-Nothing is ever written into assets/; the default output folder is <tmp>/team-tanky-render/<id>_lod<N>.
+Nothing is ever written into assets/; the default output folder is <tmp>/wolfram-valley-render/<id>_lod<N>.
 
 Modes
   sky      outdoor Cycles render: Nishita sky, sun, procedural ground. Shots: hero, side, low, rear, top, game and the
@@ -109,7 +109,7 @@ SIDE, NUMBER, LOD = ARGS.side, ARGS.number, ARGS.lod
 # `tank_heavy` is the kit's name for the unit `heavy`; a building keeps its id (`tank_works` is a folder, not a unit kind)
 IDENT = MF.unit_id(ARGS.unit) if ARGS.group == MF.UNITS else ARGS.unit
 SAMPLES, RES = ARGS.samples, list(ARGS.res)
-OUT = ARGS.out or os.path.join(tempfile.gettempdir(), "team-tanky-render", "%s_lod%d" % (IDENT, LOD))
+OUT = ARGS.out or os.path.join(tempfile.gettempdir(), "wolfram-valley-render", "%s_lod%d" % (IDENT, LOD))
 if os.path.abspath(OUT).startswith(os.path.join(ROOT, "assets") + os.sep):
     die("--out must not be inside assets/")
 
@@ -427,7 +427,7 @@ def _ease(k, a, b):
     return t * t * (3 - 2 * t)
 
 
-RAIL_OPEN, RAIL_HINGE, RAM_FOOT, RAM_REACH = math.radians(30), (-4.1, 1.5), (-1.7, 1.5), 3.9  # the Condor's (#375): twins of tools/blender/kit/bomber.py and src/render/bomber_pose.js
+RAIL_OPEN, RAIL_HINGE, RAM_FOOT, RAM_REACH = math.radians(30), (-2.55, 1.35), (-1.0, 1.35), 2.5  # the Condor's (#375, #469): twins of tools/blender/kit/bomber.py and src/render/bomber_pose.js
 UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/uav.py OPEN and src/render/uav_pose.js
 
 

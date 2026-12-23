@@ -369,7 +369,7 @@ test('the real server: /admin/api/progress publishes with the token, kept in the
   const pushed = await b.next((m) => m.type === 'catalog');
   assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 1000, howitzer: 600, artillery: 1000, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }]);
   assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for parts');
-  assert.ok(logs.some((l) => /^progress published: version 1 at \S+ from 127\.0\.0\.1: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
+  assert.ok(logs.some((l) => /^progress published: version 1 at \S+: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
   assert.ok(!logs.join('\n').includes(ADMIN), 'never the token');
   assert.equal((await request(server.port, 'GET', '/admin/api/rules')).json.history.length, 0, 'the battle rules are apart');
 
@@ -386,14 +386,12 @@ test('the real server: /admin/api/progress publishes with the token, kept in the
   assert.deepEqual(TUNING.rewards, PROGRESS.rewards);
 });
 
-test('/admin Progress: a row for every number with its default and limits; the form makes a checked diff', async () => {
-  const { fieldsOf, diffOf } = await import('../src/admin/progress_section.js');
-  const groups = fieldsOf({ rewards: { partsPer: 25 } });
-  assert.deepEqual(groups.map((g) => g.group), ['rewards', 'points', 'opens', 'prices']);
-  const parts = groups[0].rows.find((r) => r.key === 'rewards.partsPer');
-  assert.deepEqual([parts.value, parts.def, parts.min], [25, 30, 1]);
-  assert.equal(groups[1].rows[3].label, 'Commander (rank 5)');
-  assert.ok(groups[2].rows.some((r) => r.key === 'opens.breaker') && groups[2].rows.every((r) => !r.later), 'every unit is a kind now (#179, #180, #246): none waits as later');
+test('/admin Progress: every number has a name, a value and limits; the form makes a checked diff', async () => {
+  const { diffOf, flatTuning, limitsOf, nameOf } = await import('../src/admin/progress_values.js');
+  const all = flatTuning({ rewards: { partsPer: 25 } });
+  assert.deepEqual([all['rewards.partsPer'], flatTuning()['rewards.partsPer'], limitsOf('rewards.partsPer')[0]], [25, 30, 1]);
+  for (const k of Object.keys(all)) assert.ok(Number.isFinite(all[k]) && limitsOf(k).length === 2 && !/undefined/.test(nameOf(k)), k);
+  assert.deepEqual([nameOf('points.5'), nameOf('opens.breaker'), nameOf('prices.breaker')], ['Commander: points', 'Rhino: rank', 'Rhino: price']);
   assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 20 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });
   assert.ok(diffOf({ 'points.3': 50 }).problems.length);
 });
@@ -420,10 +418,8 @@ test('damage that is no sane number gives nothing and never breaks the save', as
   assert.ok(Number.isSafeInteger((await s.read()).rp) && Number.isSafeInteger((await s.read()).stats.destroyed));
 });
 
-test('/admin Progress asks before a publish that moves a unit to another rank, and says it is never taken back', async () => {
-  const { opensMoved, OPENS_WARNING } = await import('../src/admin/progress_section.js');
+test('/admin Progress knows which units a publish moves to another rank', async () => {
+  const { opensMoved } = await import('../src/admin/progress_values.js');
   assert.deepEqual(opensMoved({}, { rewards: { win: 30 } }), []);
-  const moved = opensMoved({ opens: { artillery: 3 } }, { opens: { artillery: 1, heavy: 0 } });
-  assert.deepEqual(moved, ['Scorpion: rank 3 -> 1', 'Bison: rank 1 -> none']);
-  assert.match(OPENS_WARNING(moved), /NEVER takes a unit back/);
+  assert.deepEqual(opensMoved({ opens: { artillery: 3 } }, { opens: { artillery: 1, heavy: 0 } }), [{ kind: 'artillery', from: 3, to: 1 }, { kind: 'heavy', from: 1, to: 0 }]);
 });

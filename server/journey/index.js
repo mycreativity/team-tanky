@@ -11,14 +11,17 @@
 // The token is the player's secret: it goes only to the connection that sent it (or got it as a new one), in its own welcome, and into
 // no log line. Other players get a Person {name, rank, sticker, camo} (person()), never a Player.
 
+import { errorText } from '../log_lines.js';
 import crypto from 'node:crypto';
 import { HUB, MAINTENANCE, parseJourneyMessage } from '../../src/net/journey_protocol.js';
 import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
 import { createFriends } from './friends.js';
+import { NO_TALLY } from '../tally.js';
 import { createManager } from './manager.js';
 import { createComputers, createResults } from './results.js';
+import { crashAsks } from '../crash_log.js';
 import { speedAsks } from '../speed_log.js';
 
 const MIN_TOKEN = 18; // what today's lobby makes (108 random bits); a shorter one could be guessed, so it never gets a player
@@ -43,27 +46,29 @@ export function addressOf(req) {
  * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward` for a test. `progress` (#270, progress.js createProgress):
  * (`ready()`: false while what was published is not read yet; nobody is let in on the default ladder, as nothing it opens is taken back)
  * the catalog, the rewards of a battle, unit.buy, and the push 'catalog' after a change in /admin; without it the defaults and no rewards.
+ * `tally` (server/tally.js, #460) counts visits, links and challenges for /admin. `log(text, what, fields)` and `note(what, fields)`: with a line for its
+ * log (server/log_book.js, #464); `seal`: manager.js. `taken()`: whether crash reports are taken now (the logs are on).
  */
 export function createJourney({
   progress = null, players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
-  limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null,
+  limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null, tally = NO_TALLY, note = () => {}, seal, taken = () => true,
 }) {
   const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome}
   const work = new Set(); // promises not done yet
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
-    send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
-    results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
+    send, log, note, seal, now, wall, random, rates: progress?.rates, catalog, ...battles, players,
+    results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random }),
     push, changed: (player) => pushPlayer(toPlayer(player)),
     friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (...a) => friends.fell(...a), tick: () => friends.tick() },
   });
-  const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, open: (conn) => conns.has(conn), log }); // #393
-  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...friends?.asks, ...speedAsks({ db: players.db, played: manager?.played ?? (() => null), log }), ...progress?.asks, ...more } });
+  const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, tally, open: (conn) => conns.has(conn), log }); // #393
+  const answer = players && createAnswers({ players, now, random, limits, note, more: { ...manager?.asks, ...friends?.asks, ...speedAsks({ db: players.db, played: manager?.played ?? (() => null), log, note }), ...crashAsks({ db: players.db, played: manager?.played ?? (() => null), log, taken, count: tally.count }), ...progress?.asks, ...more } });
   // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
   progress?.onChange((c) => {
     for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });
     for (const id of new Set([...conns.values()].filter((x) => !x.off && x.id !== null).map((x) => x.id))) {
-      track(players.change(id).then((out) => { if (out.changed) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${err.message}`)));
+      track(players.change(id).then((out) => { if (out.changed) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${errorText(err)}`, 'journey.failed', { err })));
     }
   });
 
@@ -75,7 +80,7 @@ export function createJourney({
   const pushPlayer = (player, except) => { manager?.refresh(player); push(player.id, { type: 'player', player }, except); };
 
   /** What comes after an answer or a welcome has gone out: a failure must not reach take(), or the lobby would get the message. */
-  function safely(what, fn) { try { fn(); } catch (err) { log(`journey: after ${what}: ${err.message}`); } }
+  function safely(what, fn) { try { fn(); } catch (err) { log(`journey: after ${what}: ${errorText(err)}`, 'journey.failed', { err }); } }
 
   async function welcome(conn, c, resume = null) {
     let player = null, battle = null, results = [];
@@ -95,11 +100,12 @@ export function createJourney({
         c.off = true;
         c.id = player = battle = null;
         results = [];
-        log(`journey: a hello failed: ${err.message}`);
+        log(`journey: a hello failed: ${errorText(err)}`, 'hello.failed', { err });
       }
     }
     const held = c.held;
     c.held = null;
+    if (c.id !== null && !c.off) tally.visit(c.id); // #460
     if (!conns.has(conn)) return; // gone meanwhile
     const info = rules();
     send(conn, {
@@ -117,7 +123,7 @@ export function createJourney({
     if (c.off) out = { error: 'server' };
     else {
       try { out = await answer(c, msg); } catch (err) {
-        log(`journey: ${msg.do} failed: ${err.message}`);
+        log(`journey: ${msg.do} failed: ${errorText(err)}`, 'ask.failed', { err, ask: msg.do });
         out = { error: 'server' };
       }
     }
@@ -128,7 +134,7 @@ export function createJourney({
   }
 
   /** Does `fn` after everything `c` said before. */
-  function inLine(c, fn) { c.line = track(c.line.then(fn).catch((err) => log(`journey: ${err.stack ?? err}`))); }
+  function inLine(c, fn) { c.line = track(c.line.then(fn).catch((err) => log(`journey: ${errorText(err)}`, 'journey.failed', { err }))); }
 
   return {
     /** The text of a message: true when it was for the journey. Only a connection that the lobby has had no message of comes here. */
@@ -151,10 +157,24 @@ export function createJourney({
     /** The battles (manager.js), or null. */
     battles: manager,
     push,
+    /** The owner changed player `id` in the control room (#466): every page of it shows it. */
+    changed: (id) => track(players.read(id).then((p) => { if (p) pushPlayer(toPlayer(p)); }).catch((err) => log(`journey: after a correction: ${errorText(err)}`, 'journey.failed', { err }))),
+    /** Player `id` was deleted, `friendIds` had it as a friend: its pages begin again as new ones. */
+    gone(id, friendIds) {
+      for (const f of friendIds) push(f, { type: 'friend', gone: id });
+      for (const [conn, c] of conns) if (c.id === id) { friends?.close(c); inLine(c, () => welcome(conn, c)); }
+      manager?.forget(id);
+    },
     /** When everything said so far is answered, and every result stored or given up for now. */
     async settled() { while (work.size || manager?.busy) { await Promise.all([...work]); await manager?.settled(); } },
     /** {name, rank} of who sent the invite link with this code, or null (#412). */
     inviteFrom: async (code) => (friends ? friends.inviteFrom(code) : null),
+    /** Who is here at this moment, for the control room (#461): counted from memory. `playing`: with a battle that runs. */
+    live() {
+      const here = new Set([...conns.values()].map((c) => c.id).filter(Boolean)), size = manager?.size;
+      const playing = new Set((manager?.battles ?? []).filter((b) => b.stage === 'running').flatMap((b) => b.seats.map((s) => s.player)).filter((p) => here.has(p)));
+      return { online: here.size, playing: playing.size, searching: size?.searches ?? 0, battles: size?.battles ?? 0, longest: Math.round(manager?.longest ?? 0) };
+    },
     /** Whether player `id` has a connection. */
     online: (id) => [...conns.values()].some((c) => c.id === id),
     players,

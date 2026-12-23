@@ -1,6 +1,6 @@
 ---
 name: generate-images
-description: Use when generating any image for Team Tanky with an image model (key art, backgrounds, textures, avatars, app icon or logo concepts, end-screen art), through OpenRouter's Nano Banana. Covers the rules the owner set (layers, no text, sheets, modest resolution, self-review before every paid call, cost log, never overwrite or delete), the scripts in tools/images, and the model's known habits.
+description: Use when generating any image for Wolfram Valley with an image model (key art, backgrounds, textures, avatars, app icon or logo concepts, end-screen art), through OpenRouter's Nano Banana. Covers the rules the owner set (layers, no text, sheets, modest resolution, self-review before every paid call, cost log, never overwrite or delete), the scripts in tools/images, and the model's known habits.
 ---
 
 # Generate images

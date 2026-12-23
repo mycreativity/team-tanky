@@ -73,9 +73,12 @@ export function byVersion(records, seen = firstSeen(records)) {
 /** The phone model of a record. iOS says "18.7+" (18.7 or later) in one place and "18.7" in another: one phone, so the + goes. */
 export const phoneName = (device = {}) => deviceName({ ...device, ...(typeof device.version === 'string' && { version: device.version.replace(/\+$/, '') }) });
 
-/** Per phone model, the most records first: [{phone, records, ...summary, versions, waits}]. `seen`: firstSeen of all records. */
-export function byPhone(records, seen = firstSeen(records)) {
-  return [...groupBy(records, (r) => phoneName(r.device))]
+/** Only the model, for a chart: "iPhone 14 Pro, 15 or 16", "GM1913"; without one the system. */
+export const shortPhone = (device = {}) => { const m = deviceName(device).split(/, (?:iOS|iPadOS|Android|macOS|Windows|Linux|\?)/)[0].replace(/^likely /, ''); return m.startsWith(`${device.system ?? '?'} `) ? `${device.system ?? 'Unknown'}, ${device.browser ?? 'app'}` : m; };
+
+/** Per phone model, the most records first: [{phone, records, ...summary, versions, waits}]. `seen`: firstSeen of all records; `name`: what makes one phone. */
+export function byPhone(records, seen = firstSeen(records), name = phoneName) {
+  return [...groupBy(records, (r) => name(r.device))]
     .map(([phone, list]) => ({ phone, records: list, ...summary(list), versions: byVersion(list, seen), waits: waits(list) }))
     .sort((a, b) => b.n - a.n || (a.phone < b.phone ? -1 : 1));
 }

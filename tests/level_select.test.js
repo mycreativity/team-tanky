@@ -512,7 +512,7 @@ test('server: an old page on island_03, island_04 or valley_01 to valley_03 that
       await until(() => a.moved.length, 'asked to move, no error'); // the welcome of the valley is not shown by the old page: it moves
       assert.deepEqual([server.lobby.state, server.lobby.level], ['waiting', 'valley_04'], `a Play naming ${old} gives the valley`);
       assert.deepEqual(a.moved, ['valley_04']);
-      const token = a.storage.get('tanky.token');
+      const token = a.storage.get('wolfram.token');
       a.client.close();
       // the page reloaded on the valley (client.js carries the token): its hello names the valley, no second move
       const gotMsgs = [], gotMoves = [];

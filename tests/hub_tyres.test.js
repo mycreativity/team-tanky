@@ -18,7 +18,7 @@ const WHEELS = {
   buggy: row([1.22, -1.18], 0.48, 0.9),
   airdefence: [...row([4.5, 3.2, 0.7, -0.55], 0.55, 1.22), ...row([-3.3, -4.35], 0.45, 1.03, 'trailer', [-1.2, 0.9])],
   lynx: row([1.6, 0.7, -0.2, -1.1], 0.395, 1.07, 'hull', [0, 0], 0.3), // tracked, without skirts (#449): tanks.py LYNX_ROAD
-  bomber: row([2.3, 0.95, -2, -3.35], 0.6, 1.18),
+  bomber: row([0.85, -1.08, -2.2], 0.54, 1.02),
   // the Lynx's gear, moved back 0.33 (atgm.py GEAR_DX): road wheels, idler, sprocket; `deep`: the rays start between the arms and the wheels
   atgm: [...row([1.27, 0.37, -0.53, -1.43], 0.395, 1.07, 'hull', [0, 0], 0.3), ...row([2.02], 0.55, 1.07, 'hull', [0, 0], 0.18),
     ...row([-2.16], 0.62, 1.07, 'hull', [0, 0], 0.24)].map((w) => ({ ...w, deep: 0.18 })),

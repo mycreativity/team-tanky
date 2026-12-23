@@ -161,8 +161,8 @@ export const RULES = {
   // on friend (`splashFriendly`) and foe; the HQ takes `hqDamage` however near. Single pines within `treeRadius` m fall. It takes `hits` hits to bring it down (a Hare's burst and `laser.droneTime` s of
   // beam count 1, a Mantis rocket `mantisHits`); then it falls on for `fallTime` s and explodes there. The enemy is shown it where it sees the ground under it and in its last `warnTime` s, but
   // never by that warning in its first `hideRun` m. A new drone costs `droneCost`, aboard `loadTime` s later, wherever the truck is and also while it drives.
-  bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 4.6, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 5.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
-    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 4.12, diveRun: 24,
+  bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 2.95, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 4, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
+    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 2.89, diveRun: 24,
     hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
   // The Owl (issue #390; src/sim/radar.js; wiki Spec-2026-12-22-radar-design): a light radar vehicle, unarmed (range, damage, reload 0). Standing, its mast comes up by
   // itself in `openTime` s; an order to drive lowers it first in `foldTime` s. With the mast up its beam goes round once every `turn` s and finds every enemy ground

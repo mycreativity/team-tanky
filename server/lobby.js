@@ -348,7 +348,7 @@ export function createLobby({
         })),
       });
     } catch (err) {
-      log(`game log failed: ${err && err.message ? err.message : err}`);
+      log(`game log failed: ${err && err.message ? err.message : err}`, 'battle.log', { err });
     }
   }
 
@@ -414,7 +414,7 @@ export function createLobby({
       if (recent.length >= OUTDATED_CLOSES) return; // it stays old after three reloads: left on 'full'
       if (!outdatedCloses.has(c.token) && outdatedCloses.size >= OUTDATED_MAX) outdatedCloses.clear();
       outdatedCloses.set(c.token, [...recent, t]);
-      log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): welcomed, then closed with 1001 so it reloads`);
+      log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): welcomed, then closed with 1001 so it reloads`, 'page.old', { protocol: v });
       closeConn(conn);
       return;
     }
@@ -656,7 +656,7 @@ export function createLobby({
           driver.step(match, { busy: ordered });
         } catch (err) {
           driver = null;
-          log(`bot stopped: ${err && err.stack ? err.stack : err}`);
+          log(`bot stopped: ${err && err.stack ? err.stack : err}`, 'battle.bot', { err });
         }
       }
       if (!match.result) {
@@ -705,6 +705,8 @@ export function createLobby({
     /** Whether the new match waits for pages to move to its level (the level-change hold). */
     get held() { return holdUntil !== null; },
     get match() { return match; },
+    /** One line in the game log for a match that its owner ends before it is over (journey/manager.js makeRoom). */
+    logAbandoned() { if (state === 'playing' && match) logMatch('abandoned'); },
     /** The running match's name in its full states (null without a match). */
     get matchId() { return matchId; },
     /** [side 0, side 1] fog memories of the match (story 14; for tests). */

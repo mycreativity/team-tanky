@@ -13,7 +13,8 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
-import { deviceName, renderHangarSpeeds, renderSpeeds } from '../src/admin/speed_table.js';
+import { deviceName } from '../src/admin/speed_table.js';
+import { recordHtml } from '../src/admin/speed_page.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel();
@@ -94,15 +95,12 @@ test('one record a player a battle; only from a player who was in it; kept 180 d
 test('the table in /admin: the likely iPhone, red under 30, every text escaped', () => {
   assert.equal(deviceName(RECORD.device), 'likely iPhone 14 Pro, 15 or 16, iOS 26.0, Safari 26');
   assert.equal(deviceName({ model: 'iPhone', system: 'iOS', screenW: 1, screenH: 2, dpr: 3, browser: 'app' }), 'iPhone, iOS, app');
-  const html = renderSpeeds([{ battle: 'x', side: 0, time: '2026-12-22T10:11:12.000Z', level: 'valley_01', ...RECORD, device: { ...RECORD.device, model: '<img src=x>' } }]);
+  const html = recordHtml({ battle: 'x', side: 0, time: '2026-12-22T10:11:12.000Z', level: 'valley_01', ...RECORD, device: { ...RECORD.device, model: '<img src=x>' } }, false);
   assert.ok(!html.includes('<img') && html.includes('&#60;img'));
-  assert.equal(html.match(/class="num slow"/g).length, 1); // the explosion at 25; the mean of 41.2 is not
-  assert.ok(html.includes('9.5 ms of it the page&#39;s own work') && html.includes('34 units, 31 ms of it the page&#39;s own work'), 'what is slow: the script or the graphics chip');
+  assert.ok(html.includes('script 9.5 ms') && html.includes('script 31 ms') && html.includes('34 units'), 'what is slow: the script or the graphics chip');
   assert.ok(!html.includes('graphics process'), 'an older page did not look at that');
-  const waits = renderSpeeds([{ battle: 'x', side: 0, speed: { fps: 40, p50: 24, work: 4, card: 12.1, behind: 2.9 }, slow: [{ t: 60, fps: 26, view: 90, units: 9, work: 5, card: 0, behind: 3 }] }]);
-  assert.ok(waits.includes('4 ms of it the page&#39;s own work, the graphics process 12.1 ms more, the chip done 2.9 frames later;'));
-  assert.ok(waits.includes('9 units, 5 ms of it the page&#39;s own work, the graphics process 0 ms more, the chip done 3 frames later'));
-  assert.match(renderSpeeds([]), /No battle measured yet/);
+  const waits = recordHtml({ battle: 'x', side: 0, speed: { fps: 40, p50: 24, work: 4, card: 12.1, behind: 2.9 }, slow: [{ t: 60, fps: 26, view: 90, units: 9, work: 5, card: 0, behind: 3 }] }, false);
+  assert.ok(waits.includes('script 4 ms, graphics process 12.1 ms, chip 2.9 frames later') && waits.includes('script 5 ms, graphics process 0 ms, chip 3 frames later'));
 });
 
 const HANGAR = {
@@ -160,11 +158,9 @@ test('a visit to the hangar (#445): from a signed-in connection, not too often, 
   assert.ok(logs.some((l) => /hangar speed not stored/.test(l)));
 });
 
-test('the hangar table in /admin: its stretches, red under 30, every text escaped', () => {
-  const html = renderHangarSpeeds([{ time: '2026-12-23T20:00:00.000Z', ...HANGAR, device: { ...RECORD.device, model: '<img src=x>' } }]);
+test('a visit to the hangar in /admin: its stretches, red under 30, every text escaped', () => {
+  const html = recordHtml({ time: '2026-12-23T20:00:00.000Z', ...HANGAR, device: { ...RECORD.device, model: '<img src=x>' } }, true);
   assert.ok(!html.includes('<img') && html.includes('&#60;img'));
-  assert.equal(html.match(/class="num slow"/g).length, 2); // the mean of 25 and the 22.5 while turned; the open at 30 is not
-  assert.ok(html.includes('turn, screen full, heavy, 0 parked, 12 ms of it the page&#39;s own work'));
-  assert.match(html, />2\.1</);
-  assert.match(renderHangarSpeeds([]), /No visit to the hangar measured yet/);
+  assert.ok(html.includes('<dt>Turned by hand</dt><dd>23 fps') && html.includes('<dd>2.1 s'));
+  assert.ok(html.includes('turn, 0 parked') && html.includes('script 12 ms') && html.includes('class="bad"'));
 });

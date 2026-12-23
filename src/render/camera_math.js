@@ -42,6 +42,16 @@ export function focusRange(lo, hi, toLo, toHi) {
   return [mid, mid];
 }
 
+const UNDER_CARD = 3; // metres of the field that stay under the card too: its rim is rough and stands higher than the ground in front of it
+/**
+ * The least metres between the focus and the field's edge on the screen's left (below 0: the focus is past it) at which that edge stays, on every row, under a card
+ * that covers `covered` of the screen's width from the left. The view is `width` metres across on its middle row, `near` and `far` times that on its bottom and top row.
+ */
+export function coveredRoom(covered, width, near, far) {
+  const past = (covered - 0.5) * width;
+  return UNDER_CARD - past * (past > 0 ? near : far);
+}
+
 /**
  * The part of the view that comes within one metre below the camera, seen from above: every
  * ray of the view has gone down a metre before it leaves the disc `ahead` metres in front of

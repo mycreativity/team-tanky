@@ -12,7 +12,7 @@
 // rank, units or looks is kept `later` (also on the device, as the app may close in between): it comes when the player is back in the hangar,
 // the oldest first, from its J10c on. Continue on J09 tells the server that there is no rematch.
 //
-// When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battle stays in sight behind the card), or whenever the
+// When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battlefield stays behind the card, #454), or whenever the
 // hangar is up with nothing on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
 //
 //   const after = createResultFlow({store, router, actions, storage, inBattle, current, toHangar, beside})
@@ -24,8 +24,8 @@
 import { stepsOf } from './model.js';
 import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
-export const SEEN_KEY = 'tanky.results.done';
-export const LATER_KEY = 'tanky.results.later';
+export const SEEN_KEY = 'wolfram.results.done';
+export const LATER_KEY = 'wolfram.results.later';
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
 export const FAST_MS = 50; // a dialog that answers within this did not open
@@ -35,7 +35,7 @@ export function createResultFlow({
 }) {
   const done = new Set(read(SEEN_KEY));
   const later_ = new Set(read(LATER_KEY)); // results whose new things wait for the hangar
-  const memo = new Map(); // id -> {step: 'result' | index into stepsOf, pictured, counted}
+  const memo = new Map(); // id -> {step: 'result' | index into stepsOf, field: J09 stood over its battlefield, counted}
   let open = null; // the id on screen
   let endedAt = -Infinity, endedId = null; // the last battle's own end: when, and its id
   let times = PLAIN, holding = 0; // what follows it when (endTimes); above 0 while the HQ still goes up
@@ -66,14 +66,14 @@ export function createResultFlow({
     const r = kept ?? list.find((x) => x.id === open) ?? list.find((x) => x.id === current()) ?? list[0]; // the battle on screen first
     if (!r) { open = null; return; }
     if (inBattle() && holding) return; // ended() looks again then
-    const fresh = inBattle() && now() - endedAt < ENDED_MS;
+    const fresh = inBattle() && (now() - endedAt < ENDED_MS || (r.id === current() && !!memo.get(r.id)?.field)); // put back over its battlefield, however long it was open
     if (!(fresh || (!inBattle() && idle()))) return;
     show(r, fresh);
   }
 
   async function show(r, fresh) {
     open = r.id;
-    const m = memo.get(r.id) ?? { step: 'result', pictured: false, counted: false };
+    const m = memo.get(r.id) ?? { step: 'result', field: false, counted: false };
     memo.set(r.id, m);
     if (later_.has(r.id)) { // J09 and the count were passed by with the rematch: from the first new thing on
       if (m.step === 'result') Object.assign(m, { step: 1, counted: true });
@@ -81,13 +81,15 @@ export function createResultFlow({
     }
     if (m.step === 'result') {
       showing = Promise.resolve();
-      const answer = await router.dialog('result', { id: r.id, wait: fresh && !m.pictured ? times.picture - times.card : 0, flow: api });
+      m.field = fresh;
+      const t0 = now();
+      const answer = await router.dialog('result', { id: r.id, field: fresh, flow: api });
       showing = null;
       if (answer === 'rematch') return; // rematched() has seen to the result
       if (open !== r.id || done.has(r.id)) return;
       if (answer === 'continue' && r.reason !== 'left' && r.reason !== 'server') actions.leaveRematch?.(r.id);
       if (answer !== 'continue') { // taken away (back, the trip going home): put back
-        m.pictured = true;
+        if (now() - t0 < FAST_MS) { m.field = false; return; } // it could not be built: no second try at once; over a battle the trip leads to the hangar
         // the J07 of a battle that is over, kept under the card (#279): without the card it would stand there, and back does nothing on it
         if (!inBattle() && !store.get().battle && router.stack.at(-1) === 'versus') { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
         queueMicrotask(check);
@@ -155,9 +157,9 @@ export function createResultFlow({
     get busy() { return !!open; },
     /** What the screens keep about a result, so one that is put back starts where it was. */
     memo: (id) => memo.get(id) ?? null,
-    /** J09 came over the battle and covers the screen from `from` to `to` (shares of its width): the battle shows the ruin beside it (#355). */
+    /** J09 stands over the battle and covers the screen from `from` to `to` (shares of its width): the battle shows what was destroyed beside it (#355, #454). */
     beside(from, to) { if (inBattle()) beside(from, to); },
-    /** J09's Continue: the battle leaves the screen first (the 3 s of app.js are cut short). */
+    /** J09's Continue: the battle leaves the screen first. */
     leaveBattle() { if (inBattle()) toHangar(); },
     finish,
     /** J09 of result `id` gives way to a rematch: no J10 now. */

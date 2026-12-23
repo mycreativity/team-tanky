@@ -1,4 +1,4 @@
-"""Writes the game's mark and app icons (issue #105) from the B mark in lib/skin.mjs: the traced silhouette of app icon
+"""Writes the game's mark, icon.svg and the favicon (issue #105) from the B mark in lib/skin.mjs: the traced silhouette of app icon
 concept 2 in black on a hazard-yellow tile with small chamfers. Run from the repository root: python3 art/brand-v2/make_game_marks.py"""
 import re, math
 from PIL import Image, ImageDraw
@@ -19,9 +19,9 @@ def svg_mark(x=0, y=0, s=64):
     # the tank runs off the tile's right edge (the turret is cropped, as in the concept): clip it to the tile
     return f'<clipPath id="t"><polygon points="{tile}"/></clipPath><polygon points="{tile}" fill="{YELLOW}"/><path clip-path="url(#t)" fill="{INK}" d="{d}"/>'
 
-open('assets/ui/mark.svg', 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><title>Team Tanky</title>{svg_mark()}</svg>\n')
+open('assets/ui/mark.svg', 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><title>Wolfram Valley</title>{svg_mark()}</svg>\n')
 open('assets/icons/icon.svg', 'w').write(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180"><title>Team Tanky</title>'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180"><title>Wolfram Valley</title>'
     '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#33373c"/><stop offset="1" stop-color="#1b1d20"/></linearGradient></defs>'
     f'<rect width="180" height="180" rx="40" fill="url(#g)"/>{svg_mark(22, 22, 136)}</svg>\n')
 
@@ -50,10 +50,7 @@ def raster(size, *, bg=True, scale=0.76, rounded=False, alpha=True):
     im = im.resize((size, size), Image.LANCZOS)
     return im if alpha else im.convert('RGB')
 
-raster(192).save('assets/icons/icon-192.png', optimize=True)
-raster(512).save('assets/icons/icon-512.png', optimize=True)
-raster(512, scale=0.6).save('assets/icons/icon-maskable-512.png', optimize=True)  # the safe zone: a circle of 80 %
-raster(180, alpha=False).save('assets/icons/apple-touch-icon.png', optimize=True)
+# the phone icons (192, 512, maskable, apple-touch) are a painted picture since #474: tools/images/app_icon.py
 raster(32, bg=False, scale=1).save('assets/icons/favicon-32.png', optimize=True)
 raster(512, rounded=True).save('art/brand-v2/out/app-icon-preview.png')
 print('ok')

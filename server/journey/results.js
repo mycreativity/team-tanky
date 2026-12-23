@@ -33,8 +33,17 @@ export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker,
  * (null: the ones of now). `finish(rewards, was, player)` then adds what the change opened (the player before and after it, ranks and
  * deeds settled), in the same transaction.
  */
-export function createResults(players, { now = Date.now, reward = null, finish = null } = {}) {
+export function createResults(players, { now = Date.now, reward = null, finish = null, log = () => {} } = {}) {
   const { db } = players;
+  /** The battle for the control room (#460), in the transaction of the result: exactly once. When it fails the result is stored all the same. */
+  async function keepPlay({ player, side, vs, result, play, out }) {
+    await db.query('SAVEPOINT play');
+    try {
+      await db.query('INSERT INTO plays (player, battle, at, side, vs, outcome, reason, seconds, waited, direct, rp, points) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING',
+        [player, result.id, new Date(now()), side ?? null, vs, result.outcome, result.reason ?? null, Math.round(result.seconds ?? 0), play.waited ?? null, !!play.direct, out.player.rp, out.player.rp - out.was.rp]);
+      await db.query('RELEASE SAVEPOINT play');
+    } catch (err) { await db.query('ROLLBACK TO SAVEPOINT play'); log(`a battle is not counted: ${err.code ?? err.message}`, 'result.uncounted', { err, battle: result.id }); }
+  }
   const toResult = (row) => ({ ...row.result, ...(row.rewards && { rewards: row.rewards }) });
 
   return {
@@ -43,7 +52,7 @@ export function createResults(players, { now = Date.now, reward = null, finish =
      * is no such player. `against` is the opponent in `scores`; the battle counts unless `counts` is false (the server ended it, or nobody
      * stayed), and the result carries the score as it is after it.
      */
-    save: ({ player, side, vs, result, rates = null, against = null, counts = true }) => db.transaction(async () => {
+    save: ({ player, side, vs, result, rates = null, against = null, counts = true, play = {} }) => db.transaction(async () => {
       const [had] = await db.query('SELECT result, rewards FROM results WHERE player = $1 AND battle = $2', [player, result.id]);
       if (had) return { result: toResult(had), changed: false };
       let rewards = null;
@@ -62,6 +71,7 @@ export function createResults(players, { now = Date.now, reward = null, finish =
       }
       await db.query('INSERT INTO results (battle, player, at, vs, foe, result, rewards) VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [result.id, player, new Date(now()), vs, result.foe.name, JSON.stringify(result), rewards && JSON.stringify(rewards)]);
+      await keepPlay({ player, side, vs, result, play, out });
       await db.query(`DELETE FROM results WHERE player = $1 AND seen IS NOT NULL AND battle NOT IN
         (SELECT battle FROM results WHERE player = $1 AND seen IS NOT NULL ORDER BY at DESC, battle LIMIT ${KEEP_SEEN})`, [player]);
       return { result: toResult({ result, rewards }), changed: out.changed, player: out.player };

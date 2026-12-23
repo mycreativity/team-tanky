@@ -21,7 +21,7 @@
 //   link.ask(do, args)   Promise of the answer {ok: true, ...} | {ok: false, error, ...}; never rejects ('timeout', 'offline')
 //   link.on(type, fn)    'conn' (fn(conn)) and every message by its type: 'welcome', 'player', 'catalog', 'search', 'found', 'countdown', 'result'
 
-const KEY = 'tanky.player';
+const KEY = 'wolfram.player';
 
 const isNumber = Number.isFinite, isText = (v) => typeof v === 'string', isList = (v) => Array.isArray(v) && v.every(isText);
 const hasAll = (o, keys, is) => !!o && typeof o === 'object' && keys.every((k) => is(o[k]));
