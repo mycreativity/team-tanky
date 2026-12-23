@@ -230,7 +230,7 @@ A visit to the hangar gives a record of its own in the table `hangar_speeds`, ke
 
 ### Database
 
-Everything the server keeps is in PostgreSQL (#333, `server/db.js`): players, results, the game log, and the rules and progress numbers published in `/admin`. It writes no files. `DATABASE_URL` says where, for example `postgres://user:password@host:5432/team_tanky`.
+Everything the server keeps is in PostgreSQL (#333, `server/db.js`): players, results, the game log, and the rules and progress numbers published in `/admin`. It writes no files. `DATABASE_URL` says where, for example `postgres://user:password@host:5432/wolfram_valley`.
 
 - **Without `DATABASE_URL`** the battle game runs (`?journey=0`), but the player journey, the game log and publishing are off. To run the whole game without jarvis, use the test container (see Tests): `DATABASE_URL=postgres://postgres:test@127.0.0.1:55433/postgres node server/main.js`.
 - **On your laptop with the database on jarvis:** `tools/dev.sh` (an SSH tunnel and the server, on http://localhost:8080; `PORT` for another port). It is the same database as the game on jarvis: a new migration changes it there too, and that game shows "Back in a moment" until the same version is deployed.

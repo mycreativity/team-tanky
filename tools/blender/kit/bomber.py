@@ -1,7 +1,7 @@
 """The Condor (unit id bomber, #375): the truck with one large winged drone on a launch rail, from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/bomber.py -- \\
-        [--no-render] [--hub] [--save-blend shots/blend/bomber/NN-<step>.blend]
+        [--no-render] [--hub | --match] [--save-blend shots/blend/bomber/NN-<step>.blend]
 
 A module of its own beside tanks.py, in the way of uav.py (whose helpers it shares). Sculta makes the shapes, per level in
 tools/sculta/units/bomber/lod<N>/ (lod2 and lod3: <part>_lod<N>): bomber_hull (the truck), bomber_rail (the launch rail with its saddles and
@@ -11,11 +11,11 @@ their UVs, the node tree and the export: assets/models/units/bomber/bomber_lod1.
 512 px mask, assets/ui/units/bomber.png, and the flying drone bomber_drone.glb: the near drone without its propeller's blades, on the same
 place of the same mask, so it keeps its colours when it leaves the rail (src/render/drone_view.js draws it, with a disc for the propeller).
 The hub model bomber_lod0.glb (the hangar's, with a 1024 px mask of its own) has the same nodes, pivots and outer box, from the parts in lod0/:
-there the eight wheels are a part of their own (bomber_wheel) and the lamps and hooks come from units/_shared/lod0. `--hub` builds it alone and
-leaves the match files as they are.
+there the six wheels are a part of their own (bomber_wheel) and the lamps and hooks come from units/_shared/lod0. `--hub` builds it alone and
+leaves the match files as they are; `--match` the other way round (the two can run at the same time).
 
 Nodes (NODES: name -> parent, pivot). How they move: src/render/bomber_pose.js, whose numbers are the twins of those here.
-    hull                the truck; its eight wheels stand still in it, as on every other truck in the game
+    hull                the truck; its six wheels stand still in it, as on every other truck in the game
       rail              about y at the hinge at the rear of the deck: 0 flat, OPEN (30 degrees) the front up
         drone           the drone in its saddles; not drawn once it has left
       ram_cylinder      both rams' lower halves, about y at their feet
@@ -47,15 +47,15 @@ TRUCK_LIMITS, DRONE_LIMITS = (13000, 4000, 1600, 700), (3000, 800, 350, 150)  # 
 
 # ---- the nodes and the pose (twins of src/render/bomber_pose.js; tests/bomber_pose.test.js keeps them equal) ----
 OPEN = math.radians(30)
-HINGE = (-4.1, 0.0, 1.5)  # the rail's hinge
-FOOT = (-1.7, 0.0, 1.5)  # the rams' feet
-REACH = 3.9  # from the hinge to the cross beam along the rail
-DRONE_AT = (-0.45, 0.0, 2.42)  # the drone's middle, the rail flat
-PROP = (-2.92, 0.65)  # the propeller in the drone's frame: x of its disc, its radius
+HINGE = (-2.55, 0.0, 1.35)  # the rail's hinge
+FOOT = (-1.0, 0.0, 1.35)  # the rams' feet
+REACH = 2.5  # from the hinge to the cross beam along the rail
+DRONE_AT = (-0.5, 0.0, 1.95)  # the drone's middle, the rail flat
+PROP = (-1.752, 0.36)  # the propeller in the drone's frame: x of its disc, its radius
 HEAD = (HINGE[0] + REACH, 0.0, HINGE[2])
 NODES = {"hull": (None, (0.0, 0.0, 0.0)), "rail": ("hull", HINGE), "drone": ("rail", DRONE_AT), "ram_cylinder": ("hull", FOOT), "ram_rod": ("hull", HEAD)}
 
-WHEELS = [(x, 0.6, 0.6) for x in (2.3, 0.95, -2.0, -3.35)]  # x, height, radius
+WHEELS = [(x, 0.54, 0.54) for x in (0.85, -1.08, -2.2)]  # x, height, radius
 
 
 def wheel_shader(c):
@@ -67,7 +67,8 @@ def wheel_shader(c):
     return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
 
 
-WHEEL_Y = 1.18
+WHEEL_Y = 1.02
+WHEEL_SCALE = 0.9  # the hub model's wheel part has a radius of 0.6 m
 
 
 def wheel_tone(tone, dust, lo=0.5):
@@ -115,7 +116,7 @@ def place(geo, part, lod, at=(0.0, 0.0, 0.0)):
 
 
 def wheels(geo):
-    """The hub model's eight wheels, without the faces inside them: the blocks' and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre."""
+    """The hub model's six wheels, without the faces inside them: the blocks' and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre."""
     for mat, pos, tris in tanks.sculta_part("%s_wheel_lod0" % ID, os.path.join(PARTS, "lod0")):
         tone = mat.partition("_")[2]
         keep = []
@@ -133,7 +134,7 @@ def wheels(geo):
                 keep.append((a, b, c))
         for x, z, _r in WHEELS:
             for s in (1, -1):
-                ids = [geo.vert(Vector((x + s * q.x, s * (WHEEL_Y + q.y), z + q.z)), 1) for q in pos]
+                ids = [geo.vert(Vector((x + s * WHEEL_SCALE * q.x, s * (WHEEL_Y + WHEEL_SCALE * q.y), z + WHEEL_SCALE * q.z)), 1) for q in pos]
                 for a, b, c in keep:
                     geo.tri(ids[a], ids[b], ids[c], TONES[tone], "smooth")
 
@@ -141,16 +142,16 @@ def wheels(geo):
 def shared_parts(geo):
     """The hub model's fittings from units/_shared/lod0: tow hooks in front and behind, the rear lamps."""
     for s in (1, -1):
-        tanks.hub_part(geo, "tow_hook", (4.6, s * 0.72, 0.68), hide=(-1.0, 0.0, 0.0), unit=tanks.SHARED)
-        tanks.hub_part(geo, "tow_hook", (-4.4, s * 0.55, 0.94), tanks._FACE_BACK, hide=(1.0, 0.0, 0.0), unit=tanks.SHARED)
-        tanks.hub_part(geo, "rear_lamp", (-4.44, s * 1.2, 1.2), tanks._FACE_BACK, hide=(1.0, 0.0, 0.0), unit=tanks.SHARED)
+        tanks.hub_part(geo, "tow_hook", (2.935, s * 0.62, 0.61), hide=(-1.0, 0.0, 0.0), unit=tanks.SHARED)
+        tanks.hub_part(geo, "tow_hook", (-2.81, s * 0.47, 0.9), tanks._FACE_BACK, hide=(1.0, 0.0, 0.0), unit=tanks.SHARED)
+        tanks.hub_part(geo, "rear_lamp", (-2.84, s * 1.03, 1.26), tanks._FACE_BACK, hide=(1.0, 0.0, 0.0), unit=tanks.SHARED)
 
 
 def plates(geos, lod):
     """The two-digit number on both cab doors, the side's logo on the cab's roof."""
     for s in (1, -1):
-        tanks.number_plate(geos["hull"], (3.42, s * 1.423, 1.1), (0, s, 0), 0.32, 0, TONES["army"])
-    tanks.logo_plate(geos["hull"], (3.42, 0, 2.076), (0, 0, 1), 0.52, 0, TONES["army"], right=(0, -1, 0))
+        tanks.number_plate(geos["hull"], (1.837, s * 1.224, 0.99), (0, s, 0), 0.32, 0, TONES["army"])
+    tanks.logo_plate(geos["hull"], (1.837, 0, 1.869), (0, 0, 1), 0.52, 0, TONES["army"], right=(0, -1, 0))
 
 
 # ---------------------------------------------------------------------------
@@ -163,7 +164,7 @@ _rect, _row, _stencil, _tread = uav._rect, uav._row, uav._stencil, uav._tread
 
 
 def _drone_marks(x, y, z, top, w, b, hub=False):
-    """The drone's skin, in its own frame: seams, the elevons' hinge lines, hatches; no letters, no signs."""
+    """The drone's skin, on the grid its part is drawn on (_marks brings it there; 5.8 x 6.6 m): seams, the elevons' hinge lines, hatches; no letters, no signs."""
     ay = abs(y)
     if ay < 0.55:  # the body: rings where its sections join, a hatch on the back
         if any(abs(x - s) < w / 2 for s in (1.95, 0.75, -0.9)):
@@ -203,22 +204,25 @@ def _marks(p, n, part, texel):
     side, top, front = abs(n.y) > 0.6, n.z > 0.7, n.x > 0.6
     ay = abs(y)
     if part == 7:
-        if z < 1.4:  # the deck's floor: plates with tread, a dark scuffed hatch round the rams' feet
-            if any(abs(x - s) < w / 2 for s in (1.7, 0.3, -2.3, -3.6)) or _rect(x, ay, -2.15, -0.1, 0.44, 0.99, w):
+        if z < 1.25:  # the deck's floor: plates with tread, a dark scuffed hatch round the rams' feet
+            if any(abs(x - s) < w / 2 for s in (0.95, 0.15, -1.5, -2.2)) or _rect(x, ay, -1.3, 0.05, 0.36, 0.84, w):
                 return LINE_G
             return _tread(x, y, texel)
-        if side and 1.5 < z < 1.7:  # the rail's web: stiffeners
+        if side and 1.35 < z < 1.52:  # the rail's web: stiffeners
             if hub:
-                return BOLT_G if _row(x, z, -3.7, 2.2, 28, 1.6, b) else NONE_G
-            return LINE_G if abs((x + 4.02) / 0.8 - round((x + 4.02) / 0.8)) * 0.8 < 0.03 + w / 2 else NONE_G
-        if top and _row(x, ay, -3.8, 2.2, 21, 0.4, b):
+                return BOLT_G if _row(x, z, -2.35, 1.05, 18, 1.43, b) else NONE_G
+            return LINE_G if abs((x + 2.5) / 0.6 - round((x + 2.5) / 0.6)) * 0.6 < 0.03 + w / 2 else NONE_G
+        if top and _row(x, ay, -2.4, 1.05, 14, 0.29, b):
             return BOLT_G
         return NONE_G
     if part != 0:
         return NONE_G
-    if x < 2.3 and z > 1.88:
-        return _drone_marks(x - DRONE_AT[0], y, z - DRONE_AT[2], n.z > 0.2, w, b, hub)
-    if x > 2.945:  # the cab
+    if x < 1.3 and z > 1.6:  # the drone, on its part's own grid: the scales in bomber_drone.sculta (#469)
+        across = 0.5 if ay < 0.27 else 0.38
+        return _drone_marks((x - DRONE_AT[0]) / 0.6, y / across, (z - DRONE_AT[2]) / 0.5, n.z > 0.2, w / 0.55, b / 0.55, hub)
+    if x > 1.395:  # the cab, on its part's own grid: the scales in bomber_hull.sculta (#469)
+        x, y, z, w, b = (x - 1.4) / 0.93 + 2.95, y / 0.86, z / 0.9, w / 0.9, b / 0.9
+        ay = abs(y)
         if side:
             if _rect(x, z, 3.04, 3.84, 0.84, 1.99, w):  # the door
                 return LINE_G
@@ -244,14 +248,14 @@ def _marks(p, n, part, texel):
             if _rect(y, z, -1.21, 1.21, 1.42, 1.98, w):
                 return EDGE_G
         return NONE_G
-    if side and ay > 1.3:  # the deck's outer sides: panels, bolts, a small stencil
-        if any(abs(x - s) < w / 2 for s in (2.55, 0.45, -1.5, -3.85)):
+    if side and ay > 1.12:  # the deck's outer sides: panels, bolts, a small stencil
+        if any(abs(x - s) < w / 2 for s in (1.15, 0.08, -0.5, -1.64, -2.62)):
             return LINE_G
-        if _row(x, z, -4.3, 2.7, 24, 1.56, b):
+        if _row(x, z, -2.75, 1.25, 16, 1.4, b):
             return BOLT_G
-        if _stencil(x if y < 0 else -x, z, -1.2 if y < 0 else 0.0, 1.12, 0.08, (3, 2, 4)):
+        if _stencil(x if y < 0 else -x, z, -1.55 if y < 0 else 0.6, 1.23, 0.06, (3, 2, 4)):
             return PALE_G
-    if n.x < -0.6 and x < -4.3 and _row(y, z, -1.3, 1.3, 9, 1.42, b):
+    if n.x < -0.6 and x < -2.75 and _row(y, z, -1.12, 1.12, 9, 1.28, b):
         return BOLT_G
     return NONE_G
 
@@ -304,7 +308,7 @@ def build(lod):
     if lod != 1:  # the edges between the body's sides and rings are no real edges, so no chipped paint on them (near has none either)
         g = out["drone"]
         for i, f in enumerate(g.f):
-            if g.nmode[i] != "plate" and max(abs(g.v[k].y) for k in f) < 0.6:
+            if g.nmode[i] != "plate" and max(abs(g.v[k].y) for k in f) < 0.3:
                 g.nmode[i] = "soft"
     for g in out.values():
         tanks.unjitter(g, every=True)
@@ -458,14 +462,14 @@ def clearances(lod, step=2.0):
     def about(at, a):
         return Matrix.Translation(Vector(at)) @ Matrix.Rotation(-a, 4, "Y") @ Matrix.Translation(-Vector(at))
 
-    bad, hull = [], {"all": tree("hull", Matrix()), "no_hinge": tree("hull", Matrix(), lambda c: not (c.x < -3.7 and abs(c.y) < 0.7)),
-                     "no_feet": tree("hull", Matrix(), lambda c: not (abs(c.x - FOOT[0]) < 0.3 and 0.4 < abs(c.y) < 1.0 and c.z > 1.3))}
+    bad, hull = [], {"all": tree("hull", Matrix()), "no_hinge": tree("hull", Matrix(), lambda c: not (c.x < -2.25 and abs(c.y) < 0.6)),
+                     "no_feet": tree("hull", Matrix(), lambda c: not (abs(c.x - FOOT[0]) < 0.25 and 0.35 < abs(c.y) < 0.85 and c.z > 1.171))}
     for k in range(int(round(math.degrees(OPEN) / step)) + 1):
         a = math.radians(k * step)
         r, head = ram(a)
         rail, cyl = about(HINGE, a), about(FOOT, r)
         rod = Matrix.Translation(head) @ Matrix.Rotation(-r, 4, "Y") @ Matrix.Translation(-Vector(HEAD))
-        off_beam = lambda c: abs(c.x - HEAD[0]) > 0.2 or c.z > 1.7  # noqa: E731
+        off_beam = lambda c: abs(c.x - HEAD[0]) > 0.16 or c.z > 1.53  # noqa: E731
         pairs = {"drone/hull": (tree("drone", rail), hull["all"]), "rail/hull": (tree("rail", rail), hull["no_hinge"]),
                  "cylinder/hull": (tree("ram_cylinder", cyl), hull["no_feet"]), "rod/hull": (tree("ram_rod", rod), hull["no_feet"]),
                  "cylinder/rail": (tree("ram_cylinder", cyl), tree("rail", rail)), "rod/rail": (tree("ram_rod", rod), tree("rail", rail, off_beam)),
@@ -545,7 +549,7 @@ def save_blend(path, lods):
 
 def main():
     cam = kit.setup_scene()
-    lods = levels() + ([0] if has_hub() else [])
+    lods = levels() + ([0] if has_hub() and "--match" not in kit.ARGS else [])
     if "--hub" in kit.ARGS:  # only the hub model: the match models, the drone's file and the picture stay as they are
         lods = [0]
     else:

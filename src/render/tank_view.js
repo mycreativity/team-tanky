@@ -166,7 +166,7 @@ export const STICKERS_AT = {
   airdefence: [['hull', [4.85, 1.65, 1.42], lean(0, 1), 0.5]], // its roof is all hatches
   atgm: [['hull', [-0.95, 0.87, 1.35], lean(0, 1), 0.36]], // open on top
   uav: [['hull', [2.33, 1.36, 1.20], lean(0, 1), 0.34], ['hull', [2.25, 2.50, 0.35], TOP, 0.4]],
-  bomber: [['hull', [3.32, 1.17, 1.42], lean(0, 1), 0.36], ['hull', [3.37, 2.07, 0], TOP, 0.42]],
+  bomber: [['hull', [1.744, 1.053, 1.221], lean(0, 1), 0.31], ['hull', [1.79, 1.863, 0], TOP, 0.37]],
   radar: [['hull', [1.2, 1.238, 0], TOP, 0.4]], // the Owl (#404): the deck's front cover only; its sides slope at 45 degrees over the wheels, with no clean flat 0.25 m
   raider: [['turret', [0.80, 0.02, 0.49], lean(0, 1), 0.38], ['turret', [0.695, 0.339, 0], TOP, 0.38]], // the launcher's sides and lid (in the launcher's own frame: its `gun` is a mesh of its own)
   laser: [['hull', [-0.10, 0.69, 1.11], lean(0, 1), 0.25]],
@@ -211,7 +211,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 9.2, W: 2.9, H: 1.6, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, raider: { L: 3.94, W: 2.48, H: 1.1, gun: 0.91 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 5.9, W: 2.5, H: 1.45, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, raider: { L: 3.94, W: 2.48, H: 1.1, gun: 0.91 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {

@@ -195,6 +195,11 @@ test('play now within two minutes: straight to a battle, whatever the ranks, and
   env.m.battles[0].lobby.match.result = { winner: 0, reason: 'base' }; env.m.step(); await env.journey.settled();
   for (const c of [a, b]) assert.equal(count(c, 'result'), 1);
   assert.equal(last(a, 'friend').friend.state, 'hangar', 'free again');
+  for (const c of [a, b]) await env.ask(c, 'rematch.want', { battle: id });
+  const again = await env.start(a, b);
+  assert.notEqual(again, id);
+  env.m.battles[0].lobby.match.result = { winner: 1, reason: 'base' }; env.m.step(); await env.journey.settled();
+  assert.deepEqual((await env.db.query('SELECT count(*)::int AS n, bool_and(direct) AS direct FROM plays'))[0], { n: 4, direct: true }, 'their rematch is of friends too (#461)');
 });
 
 test('play now later than two minutes: the challenger is asked first', async (t) => {

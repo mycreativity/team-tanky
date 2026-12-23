@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { DRONE_AT, FOOT, HINGE, OPEN, REACH, bomberPose, emptyPose } from '../src/render/bomber_pose.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
+import { RAIL_AT } from '../src/sim/bomber.js';
+import { RULES } from '../src/sim/rules.js';
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { BOMBER_DIVE, BOMBER_DRONE_MODEL, PROP, SHADOW, bomberDroneMatrix, shadowOf } = await import('../src/render/bomber_drone_view.js');
@@ -14,7 +16,7 @@ const { bomberGeometries, bomberParts, buildBomber, poseBomber } = await import(
 const kit = readFileSync(new URL('../tools/blender/kit/bomber.py', import.meta.url), 'utf8');
 const near = (a, b, why, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${why}: ${a}, not ${b}`);
 const tuple = (name) => kit.match(new RegExp(`^${name} = \\(([^)]*)\\)`, 'm'))[1].split(',').map(Number);
-const RODS = 1.4, BARREL = 1.24; // m: tools/sculta/units/bomber/*/bomber_ram_rod, bomber_ram_cylinder
+const RODS = 0.9, BARREL = 0.8; // m: tools/sculta/units/bomber/*/bomber_ram_rod, bomber_ram_cylinder
 
 test('the kit has the same numbers', () => {
   near(Number(kit.match(/^OPEN = math\.radians\((\d+)\)/m)[1]), (OPEN * 180) / Math.PI, 'OPEN', 1e-6);
@@ -40,7 +42,7 @@ test('the rams stay on the cross beam and in their cylinders over the whole way'
     const p = bomberPose({ unfold: i / 60 });
     near(FOOT[0] + p.length * Math.cos(p.ram), HINGE[0] + REACH * Math.cos(p.rail), 'head x'); near(FOOT[1] + p.length * Math.sin(p.ram), HINGE[1] + REACH * Math.sin(p.rail), 'head y');
     const tail = p.length - RODS; // where the rod ends inside, from the foot
-    assert.ok(tail >= 0 && BARREL - tail >= 0.4, `${((p.rail * 180) / Math.PI).toFixed(1)} degrees: ${(BARREL - tail).toFixed(2)} m of the rod in the cylinder`);
+    assert.ok(tail >= 0 && BARREL - tail >= BARREL / 3, `${((p.rail * 180) / Math.PI).toFixed(1)} degrees: ${(BARREL - tail).toFixed(2)} m of the rod in the cylinder`);
   }
 });
 
@@ -83,7 +85,7 @@ test('the pieces in the view: the drone rides on the rail and is switched off on
   assert.ok(world(rig.drone).distanceTo(new THREE.Vector3(...at.drone)) < 1e-9, 'flat: where the model has it');
   assert.equal(poseBomber(t, 0.5, 1), true, 'moving: a frame is wanted');
   assert.equal(poseBomber(t, 1, 1), false);
-  assert.ok(world(rig.drone).y > DRONE_AT[1] + 1.5, 'the front goes up, the drone with it');
+  assert.ok(world(rig.drone).y > DRONE_AT[1] + 0.9, 'the front goes up, the drone with it');
   assert.ok(world(rig.ram_rod).distanceTo(new THREE.Vector3(HINGE[0] + REACH * Math.cos(OPEN), HINGE[1] + REACH * Math.sin(OPEN), 0)) < 1e-9);
   assert.equal(rig.drone.userData.off, false);
   poseBomber(t, 1, 0);
@@ -137,4 +139,20 @@ test('the flying drone stands at its own origin: the propeller, the shadow and t
   assert.deepEqual([n.translation ?? [0, 0, 0], n.rotation ?? [0, 0, 0, 1], n.scale ?? [1, 1, 1]], [[0, 0, 0], [0, 0, 0, 1], [1, 1, 1]]);
   assert.ok(a.min[1] < 0 && a.max[1] > 0, 'its body is about the origin'); near(a.min[2], -a.max[2], 'both wings', 1e-3);
   assert.ok(Math.abs(a.min[0] - PROP.x) < 0.4, 'the disc is at its tail');
+});
+
+test('its size beside a tank (#469): the drone a Shahed-136\'s 3.5 x 2.5 m, about half a Bison\'s hull; the truck shorter than that hull', () => {
+  const box = (js, name) => { const n = js.nodes.find((k) => k.name === name), a = js.accessors[js.meshes[n.mesh].primitives[0].attributes.POSITION]; return a.max.map((v, k) => v - a.min[k]); };
+  const tank = box(read(modelName(UNITS, 'heavy', 1)), 'hull');
+  for (const lod of [0, 1, 2, 3]) {
+    const js = read(modelName(UNITS, 'bomber', lod)), drone = box(js, 'drone'), hull = box(js, 'hull');
+    near(drone[0], 3.5, `lod${lod} long`, 0.1); near(drone[2], 2.5, `lod${lod} wide`, 0.1);
+    assert.ok(drone[0] < 0.52 * tank[0] && hull[0] < 0.87 * tank[0], `lod${lod}: ${drone[0]} and ${hull[0]} m beside ${tank[0]} m`);
+  }
+});
+
+test('the drone leaves the rail from where it lies on it, raised (#469)', () => {
+  const p = bomberPose({ unfold: 1 }), x = DRONE_AT[0] - HINGE[0], y = DRONE_AT[1] - HINGE[1];
+  near(HINGE[0] + x * Math.cos(p.rail) - y * Math.sin(p.rail), RAIL_AT, 'along', 0.02);
+  near(HINGE[1] + x * Math.sin(p.rail) + y * Math.cos(p.rail), RULES.bomber.launchHeight, 'up', 0.02);
 });
