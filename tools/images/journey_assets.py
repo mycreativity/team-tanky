@@ -20,6 +20,8 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from rank_pictures import FINALS, NEW, figure, portrait
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 IMG = os.path.join(ROOT, 'art', 'brand-v2', 'img')
 OUT = os.path.join(ROOT, 'assets', 'ui', 'journey')
@@ -27,13 +29,8 @@ PLATE_H = 216  # px: 72 px at 3x, the highest plate ([Into battle])
 PITCH = 134  # px in the source between two bolts of the middle
 MID = 8  # px of even middle in a file
 
-RANKS = {  # id: (figure, portrait); the order and the names are src/journey/data/ranks.js
-    'rookie': ('rookie-final-c', 'rookie-avatar-l-2'), 'corporal': ('corporal-final', 'ranks-ladder-1'),
-    'sergeant': ('sergeant-final', 'ranks-ladder-2'), 'marine': ('marine-final', 'ranks-special-1'),
-    'commander': ('commander-final-d', 'commander-avatar-l-2'), 'lieutenant': ('lieutenant-final', 'ranks-ladder-3'),
-    'captain': ('captain-final', 'ranks-ladder-6'), 'spy': ('spy-final', 'ranks-special-2'),
-    'colonel': ('colonel-final', 'ranks-special-3'), 'general': ('general-final', 'ranks-special-4'),
-}
+# The ranks in the game: src/journey/data/ranks.js. The five of rank_pictures.NEW come with #452: take RANKS = list(FINALS) then.
+RANKS = [r for r in FINALS if r not in NEW]
 # colour: source, the clean middle (x from, to), its bolts (top, bottom: x, y), the ends (left cut, right cut)
 PLATES = {
     'steel': dict(src='plate-steel-b', clean=(382, 782), bolts=((582, 22), (582, 255)), ends=dict(s=(249, 914), m=(249, 782), l=(382, 782))),
@@ -197,16 +194,13 @@ def welded():
 
 
 def figures():
-    for rank, (figure, _) in RANKS.items():
-        im = load(figure).convert('RGBA')
-        save(im if im.width <= 610 else fit(im, 610), f'figure-{rank}', 80)
+    for rank in RANKS:
+        save(figure(rank), f'figure-{rank}', 80)
 
 
 def portraits():
-    for rank, (_, portrait) in RANKS.items():
-        im = load(portrait).convert('RGB')
-        s = min(im.size)
-        save(fit(im.crop(((im.width - s) // 2, 0, (im.width + s) // 2, s)), 168), f'portrait-{rank}', 80)
+    for rank in RANKS:
+        save(fit(portrait(rank), 168), f'portrait-{rank}', 80)
 
 
 def stickers():
