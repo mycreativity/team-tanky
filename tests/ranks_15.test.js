@@ -180,6 +180,26 @@ test('the tables of the control room stay as they are, there and back; the numbe
   assert.equal((await back.query('SELECT version FROM schema_version'))[0].version, 9);
 });
 
+test('the way back: each of the fifteen ranks becomes one of the ten, a new one that below it; forward again gives nothing back twice', async (t) => {
+  const place = await testSchema(t), old = await before(place, [{ rp: 500, units: ['heavy'], parts: 7 }]);
+  const db = place.open();
+  assert.equal((await db.query('SELECT parts FROM players'))[0].parts, 507, 'the Bison costs 500 less');
+  for (let r = 1; r <= 15; r++) {
+    await db.query("INSERT INTO computers VALUES ($1, $1, $2, 'anchor', 'woodland')", [`c${r}`, r]);
+    await db.query("INSERT INTO results VALUES ($1, 'p0', now(), 'person', 'x', $2, $3)", [`b${r}`, { foe: { rank: r } }, { before: { rank: r }, after: { rank: r }, ranks: [r] }]);
+  }
+  await db.transaction(() => db.query(fs.readFileSync(new URL('../tools/db/undo_ranks_15.sql', import.meta.url), 'utf8')));
+  const TEN_OF = [1, 1, 2, 3, 3, 4, 5, 6, 6, 7, 8, 8, 9, 9, 10], fresh = [2, 5, 9, 12, 14];
+  for (let r = 1; r <= 15; r++) {
+    const want = TEN_OF[r - 1];
+    assert.equal((await old.query('SELECT rank FROM computers WHERE name = $1', [`c${r}`]))[0].rank, want, `rank ${r}`);
+    const [{ result, rewards }] = await old.query('SELECT result, rewards FROM results WHERE battle = $1', [`b${r}`]);
+    assert.deepEqual([result, rewards], [{ foe: { rank: want } }, { before: { rank: want }, after: { rank: want }, ranks: fresh.includes(r) ? [] : [want] }], `rank ${r}`);
+  }
+  const again = place.open();
+  assert.equal((await again.query('SELECT parts FROM players'))[0].parts, 507, 'once');
+});
+
 test('what the deeds to come count is filled for the past: fallen HQs from the battles, units from the logs that name their battle', async (t) => {
   const place = await testSchema(t), old = await before(place, [{ rp: 500 }, { rp: 10 }]);
   const play = (battle, side, vs, outcome, reason, seconds = 400) => old.query("INSERT INTO plays (player, battle, at, side, vs, outcome, reason, seconds) VALUES ('p0', $1, now(), $2, $3, $4, $5, $6)", [battle, side, vs, outcome, reason, seconds]);

@@ -251,6 +251,20 @@ test('the page: the road in the catalog, one message for what came outside a bat
   assert.equal((await say(e, { type: 'ask', id: 2, do: 'news.seen', what: 'road' })).player.roadNews, undefined);
 });
 
+test('a player of before the road: its page gets a catalog with its own rights, at the hello and after a change in /admin', async (t) => {
+  const { progress, players, journey, say } = await hangar(t), a = [], b = [];
+  await say(a, hello('Marten')); await say(a, { type: 'ask', id: 1, do: 'player.create', name: 'Marten' });
+  await say(b, hello('Raven')); await say(b, { type: 'ask', id: 1, do: 'player.create', name: 'Raven' });
+  await players.db.query(`UPDATE players SET early = '{"atgm": 0, "artillery": 2000}' WHERE name = 'Marten'`);
+  const opens = (c) => { const m = c.findLast((x) => x.catalog).catalog; return [m.opens.atgm, m.ranks.find((r) => r.units.includes('artillery')).id]; };
+  const again = [], other = [];
+  await say(again, hello('Marten')); await say(other, hello('Raven'));
+  assert.deepEqual([opens(again), opens(other)], [[1, 7], [6, 13]]);
+  await progress.store.publish({ prices: { uav: 700 } });
+  progress.published(); await journey.settled();
+  assert.deepEqual([again.at(-1).type === 'catalog' || again.some((m) => m.catalog?.prices.uav === 700), opens(again), opens(other)], [true, [1, 7], [6, 13]]);
+});
+
 test('an older app: ten ranks in all it is told, no road, everything it earns', async (t) => {
   const { progress, players, journey, say } = await hangar(t), old = [], page = [];
   await say(old, hello('Marten', { ranks: undefined }));
@@ -275,6 +289,7 @@ test('an older app: ten ranks in all it is told, no road, everything it earns', 
 test('an older app: opponents, friends and results in ten ranks; the points of a defeat are no victory; the ranks of units are left alone', () => {
   assert.deepEqual(RANKS.map((r) => oldRank(r.id)), [1, 1, 2, 3, 3, 4, 5, 6, 6, 7, 8, 8, 9, 9, 10]);
   assert.equal(forOldApp({ type: 'found', me: { rank: 15 }, foe: { rank: 5 } }).foe.rank, 3);
+  assert.deepEqual(forOldApp({ type: 'friend', friend: { id: 'x', rank: 14 } }).friend, { id: 'x', rank: 9 }, 'a friend that changed');
   assert.deepEqual(forOldApp({ type: 'answer', friends: [{ id: 'x', rank: 14 }] }).friends, [{ id: 'x', rank: 9 }]);
   const rewards = { rp: { result: 20, score: 7 }, parts: 20, before: { rank: 1 }, after: { rank: 3 }, ranks: [2, 3], units: ['lynx'], stops: ['gunner'], loops: 0, roadParts: 100 };
   const out = forOldApp({ type: 'result', id: 'b', outcome: 'loss', foe: { rank: 12 }, rewards });

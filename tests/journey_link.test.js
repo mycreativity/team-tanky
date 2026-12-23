@@ -104,10 +104,10 @@ function world(opts = {}) {
   return env;
 }
 
-test('the hello says journey: 1; no answer in 8 seconds is a timeout, and a dead socket is replaced', async () => {
+test('the hello says journey: 1 and how many ranks the page knows; no answer in 8 seconds is a timeout, and a dead socket is replaced', async () => {
   const env = world();
   env.up();
-  assert.deepEqual([env.ws.sent[0].type, env.ws.sent[0].journey], ['hello', 1]);
+  assert.deepEqual([env.ws.sent[0].type, env.ws.sent[0].journey, env.ws.sent[0].ranks], ['hello', 1, 15], 'without `ranks` the server tells it of ten (#452)');
   const first = env.link.ask('player.get');
   env.pass(8000);
   assert.deepEqual(await first, { ok: false, error: 'timeout' });
