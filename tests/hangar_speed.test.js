@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { LOOK_MS } from '../src/perf/battle_speed.js';
 import { createFrameChain, createHangarSpeed, OPEN_MS } from '../src/perf/hangar_speed.js';
 import { cleanHangarRecord, MAX_BYTES, MAX_TEXT } from '../src/perf/speed_record.js';
+import { createCardProbe } from '../src/perf/card_probe.js';
 import { createDeviceReader } from '../src/perf/page_facts.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { QUALITY_LAYERS } from '../src/render/quality.js';
@@ -154,6 +155,20 @@ test('the device is read once; the graphics chip only when it is asked for', () 
   assert.deepEqual([asked, first.gpu, first.system], [0, undefined, 'Android']);
   assert.equal(read(), first);
   assert.deepEqual([first.gpu, read().gpu, asked], ['Adreno (TM) 640', 'Adreno (TM) 640', 1]);
+});
+
+test('a visit that ends with a look still open does not end the looks of the page', () => {
+  let fences = 0, deleted = 0;
+  const gl = { isContextLost: () => false, fenceSync: () => ({ n: ++fences }), deleteSync: () => { deleted++; }, flush() {}, getSyncParameter: () => 1, SYNC_STATUS: 1, SIGNALED: 1, SYNC_GPU_COMMANDS_COMPLETE: 2 };
+  const p = page(createCardProbe(gl));
+  p.run(Math.ceil(LOOK_MS / 20), 20); // the look falls in the last frame before the rest
+  assert.equal(fences, 1);
+  p.flush();
+  assert.equal(deleted, 1);
+  p.run(100, 20);
+  p.flush();
+  assert.ok(fences > 1, `${fences} looks`);
+  assert.equal(p.sent.at(-1).speed.behind, 1);
 });
 
 const move = (t, ...samples) => ({ timeStamp: t, ...(samples.length && { getCoalescedEvents: () => samples.map((timeStamp) => ({ timeStamp })) }) });

@@ -1,10 +1,10 @@
-// The speed record of a visit to the hangar (#445). Pure, as battle_speed.js, which it takes the stretches from.
+// The speed record of a visit to the hangar (#445). Pure; its stretches of frames are stretch.js's, as the battle's.
 //
 // The stage (journey/stage/hangar.js) calls begin() and frame() round every frame it draws; `ms` is the time since the frame before
 // only when both were drawn back to back, else 0: the hangar draws only while something moves, and a rest is no slow frame.
 // A visit ends with flush(): when the hangar gives the canvas to a battle, and when the page is put away. A visit with less than a
 // second of such frames gives no record.
-import { createBattleSpeed, createLooker } from './battle_speed.js';
+import { createBattleSpeed, createLooker } from './stretch.js';
 import { HANGAR_SCREENS, HANGAR_STRETCHES } from './speed_record.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 

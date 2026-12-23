@@ -26,6 +26,8 @@ export function createCardProbe(gl, { timed = false, now = () => globalThis.perf
       fence = null;
       return done ? frames : 0;
     },
+    /** Nobody waits for the look that is open any more. */
+    drop() { if (fence && !gl.isContextLost()) gl.deleteSync(fence); fence = null; },
     /** Looks at the frame just drawn. False while the look before it is open, or without a context. */
     look() {
       if (fence || gl.isContextLost()) return false;
