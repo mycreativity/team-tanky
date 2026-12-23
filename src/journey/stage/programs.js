@@ -2,7 +2,8 @@
 // until the graphics process has it, and only then the next one begins: 1.5 s in three frames in a WebKit that has not seen them
 // before (on a laptop). Asked for together they are made side by side, while the hall's files still load, and no frame waits.
 // The graphics card then makes a pipeline of each at its first drawing, 40 ms more, and there the page does wait: so every thing is
-// drawn once where nobody sees it, one a turn, whichever has its programs first.
+// drawn once where nobody sees it, one a turn, whichever has its programs first. With shaders that were kept from an earlier visit
+// that is a matter of a few ms, and more and more of them go together.
 //
 //   askPrograms(renderer, [{root, camera, target, lights}])     they are being made; nothing is drawn, what is hidden counts too
 //   await rehearse(renderer, [{programs, draw}], going)         `programs`: what askPrograms gave; `draw` draws the thing, alone:
@@ -12,7 +13,7 @@
 
 const TURN = 4; // ms between two looks
 const PATIENCE = 8000; // ms, at the most: then whoever draws waits, as without all this
-const BEHIND = 3; // steps the graphics card may be behind: its answer comes 4 ms late, and a page that is not held up by it (Chrome) should not give it all of them at once
+const QUICK = 10; // ms: a turn that took no longer had nothing to make
 const turn = () => new Promise((done) => setTimeout(done, TURN));
 /** The page's turn, without that wait. */
 const blink = () => new Promise((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); done(); }; port2.postMessage(0); });
@@ -34,20 +35,30 @@ export function askPrograms(renderer, jobs) {
   return [...all].filter(Boolean);
 }
 
-/** Every step's `draw` once, each in a turn of its own and as soon as its `programs` are there, until none is left or `going()` says no. */
+/**
+ * Every step's `draw` once, as soon as its `programs` are there, until none is left or `going()` says no. One a turn, and the next when the
+ * graphics card has done it; after a quick turn twice as many.
+ */
 export async function rehearse(renderer, steps, going = () => true) {
-  const gl = renderer.getContext?.(), left = [...steps], until = performance.now() + PATIENCE, behind = []; // a fence after each step
-  const on = () => going() && performance.now() < until;
-  while (left.length && on()) {
-    const next = left.findIndex((s) => s.programs.every((p) => p.isReady()));
-    if (next < 0) { await turn(); continue; }
-    const was = renderer.getRenderTarget();
-    try { left.splice(next, 1)[0].draw(); } finally { renderer.setRenderTarget(was); } // a program is made for what is drawn into: a target that stayed would ask for all of them again
-    if (gl?.fenceSync) { behind.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush(); } // WebKit answers when the graphics process has done the step: that is the wait
-    await blink();
-    while (behind.length > BEHIND && on()) if (gl.isContextLost() || gl.getSyncParameter(behind[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(behind.shift()); else await turn();
+  const left = [...steps], until = performance.now() + PATIENCE;
+  for (let most = 1; left.length && going() && performance.now() < until;) {
+    const t0 = performance.now(), was = renderer.getRenderTarget();
+    let n = 0;
+    for (let next; n < most && (next = left.findIndex((s) => s.programs.every((p) => p.isReady()))) >= 0; n++) {
+      try { left.splice(next, 1)[0].draw(); } finally { renderer.setRenderTarget(was); } // a program is made for what is drawn into: a target that stayed would ask for all of them again
+    }
+    if (n) await finished(renderer.getContext?.(), until); else await turn();
+    if (n) most = performance.now() - t0 < QUICK ? most * 2 : 1;
   }
-  for (const fence of behind) gl.deleteSync(fence);
+}
+
+/** Resolves when the graphics card has done all it was asked, or at `until`. WebKit answers fenceSync() only when it is through: that is the wait there. */
+async function finished(gl, until) {
+  if (!gl?.fenceSync || gl.isContextLost()) return;
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  for (let looks = 0; looks === 0 || (!gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until); looks++) await (looks < 4 ? blink() : turn());
+  gl.deleteSync(fence);
 }
 
 /** Shows `thing` alone: all of it, also what is hidden or out of sight, with what it is part of and the lights of `scene`. Returns what puts everything back. */

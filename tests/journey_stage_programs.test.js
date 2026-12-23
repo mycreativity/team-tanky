@@ -63,23 +63,22 @@ test('rehearse: whichever has its programs first is drawn first, nothing before 
   assert.equal(r.target, null);
 });
 
-test('rehearse: the graphics card is three steps behind at most; it stops when it is told to; a lost context has nothing to wait for', async () => {
-  const r = fakeRenderer(), drawn = [], gl = { SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3, done: 0, lost: false, fences: [], fenceSync() { gl.fences.push(gl.fences.length); return gl.lost ? null : gl.fences.at(-1); }, deleteSync(f) { delete gl.fences[f]; }, flush() {}, isContextLost: () => gl.lost, getSyncParameter: (f) => (f < gl.done ? 3 : 0) };
-  r.getContext = () => gl;
-  const step = (name) => ({ programs: [], draw: () => drawn.push(name) }), names = [...'abcdefgh'];
-  const done = rehearse(r, names.map(step), () => drawn.length < 7);
-  await turns(3);
-  assert.deepEqual(drawn, [...'abcd'], 'the card has done none of them');
-  gl.done = 2;
-  await turns(3);
-  assert.deepEqual(drawn, [...'abcdef']);
-  gl.done = 99;
-  await done;
-  assert.deepEqual(drawn, [...'abcdefg'], 'told to stop after seven');
-  assert.equal(Object.keys(gl.fences).length, 0, 'no fence stays');
-  drawn.length = 0; gl.lost = true; gl.done = 0;
-  await rehearse(r, names.map(step));
-  assert.deepEqual(drawn, names);
+test('rehearse: one a turn while the graphics card has something to make, twice as many after a quick one; it stops when it is told to; a lost context has nothing to wait for', async () => {
+  const real = performance.now, clock = { t: 0 }; // each look at the graphics card takes 5 ms on it
+  Object.defineProperty(performance, 'now', { value: () => clock.t, configurable: true });
+  try {
+    const r = fakeRenderer(), turnsOf = [], names = [...'abcdefgh'], step = (name) => ({ programs: [], draw() { turnsOf[turnsOf.length - 1] += name; } });
+    const gl = { SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3, takes: 0, lost: false, open: 0, since: 0, fenceSync() { gl.open++; gl.since = clock.t; turnsOf.push(''); return {}; }, deleteSync() { gl.open--; }, flush() {}, isContextLost: () => gl.lost,
+      getSyncParameter() { clock.t += 5; return clock.t - gl.since >= gl.takes ? gl.SIGNALED : 0; } };
+    r.getContext = () => gl;
+    const play = async (takes, ...more) => { gl.takes = takes; turnsOf.splice(0, Infinity, ''); await rehearse(r, names.map(step), ...more); assert.equal(gl.open, 0, 'no fence stays'); return turnsOf.filter(Boolean); };
+    assert.deepEqual(await play(25), names, 'every one has the graphics card for itself');
+    assert.deepEqual(await play(5), ['a', 'bc', 'defg', 'h']);
+    let asked = 0;
+    assert.deepEqual(await play(25, () => asked++ < 3), ['a', 'b', 'c'], 'told to stop after three');
+    gl.lost = true;
+    assert.equal((await play(1e9)).join(''), 'abcdefgh');
+  } finally { Object.defineProperty(performance, 'now', { value: real, configurable: true }); }
 });
 
 test('only: one thing with what it is part of and the lights; then all is as it was', () => {

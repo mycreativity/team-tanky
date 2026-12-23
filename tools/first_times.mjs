@@ -2,6 +2,7 @@
 // Issue #415: does anything hang the first time it shows in a battle? Two pages (headless Chrome, 844 x 390 at ratio 2,
 // as a phone) play a real battle against each other on a server of this process, and one thing after another happens
 // for the first time: buildings rise, the outline, every unit, a selection, a fight, wrecks, a drone, the end of an HQ.
+// Before it page `a` has every unit in the hangar once, from each of its views (#416).
 //
 //   node tools/first_times.mjs [--preset medium|low] [--slow 4] [--start] [--root <checkout>] [--out shots/first-times]
 //        [--webkit [--cold] [--heavy]]
@@ -10,7 +11,8 @@
 // --root: play another checkout, for a before and after. It needs the test database of the README (or TEST_DATABASE_URL).
 // Prints per stage the programs, textures and buffers that went to the graphics card in page `a` and its worst frame,
 // writes the same with call stacks to <out>/a.json and b.json, and pictures to <out>. Exit 1 when a shader program is
-// made in either page after the loading screen. Run it after adding a unit, a building or an effect.
+// made in either page after the loading screen, or by the hangar after it opened. Run it after adding a unit, a
+// building or an effect, and after a change to the hangar.
 //
 // --webkit (#417, macOS with swiftc): page `a` in a WebKit window (tools/webkit), the engine of the iPhone app, and the
 // longest time it waited for the graphics process. --cold: shaders WebKit has never seen, as on a phone that sees them
@@ -108,6 +110,24 @@ async function signUp(p, name) {
   await sleep(700);
   await p.press('/hangar/i');
   await sleep(900);
+}
+
+/** Page `p` in the hangar: every unit stands there once, and the camera takes each of its views (#416). */
+async function throughHangar(p) {
+  await p.until(`document.querySelector('.stage-hangar.is-gone') && tankyJourney.stage.kind && !tankyJourney.stage.busy`, 40000, 'the hangar with its unit');
+  await p.ev(`(async () => {
+    const s = tankyJourney.stage, was = s.kind, drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    for (const kind of ${JSON.stringify(KINDS)}) { await s.show(kind, { by: 'stand' }); await drawn(); }
+    for (const view of ['unit', 'look', 'full', 'hub']) { s.frame(view, { now: true }); await drawn(); }
+    await s.show(was, { by: 'stand' });
+    return 1;
+  })()`);
+}
+
+/** The programs the hangar (src/journey/stage) made after it had opened; null when it never opened. */
+function lateInHangar(log) {
+  const opened = log.findIndex((e) => e.what === 'hangar'), battle = log.findIndex((e) => e.what === 'mark' && e.name === 'battle');
+  return opened < 0 ? null : log.slice(opened, battle < 0 ? undefined : battle).filter((e) => e.what === 'program' && /@(hangar|hall|flag|shadow|cards|programs)\.js/.test(e.by));
 }
 
 /** The battle: `m` the server's match, `side` page a's. Everything a battle can show for the first time, one thing after another. */
@@ -234,7 +254,7 @@ function stages(log) {
   open('behind the loading screen');
   for (const e of log) {
     if (e.what === 'mark') open(e.name === 'battle' ? 'the battle comes on screen' : e.name);
-    else row[e.what].push(e);
+    else row[e.what]?.push(e);
   }
   return rows;
 }
@@ -286,6 +306,7 @@ try {
     ? (webkit = await openWebKit(name, url, { out, width: PHONE.width, height: PHONE.height, cold }))
     : openPage(browser, devtools[0], name, url))));
   await Promise.all(pages.map((p, i) => signUp(p, ['Marten', 'Raven'][i])));
+  await throughHangar(pages[0]);
   if (slow > 1) for (const p of pages) await p.throttle(slow);
   await Promise.all(pages.map(async (p) => {
     await p.until(`[...document.querySelectorAll('button')].some((b) => /into battle/i.test(b.getAttribute('aria-label') || b.textContent))`, 30000, 'the hangar');
@@ -314,6 +335,8 @@ try {
     if (p.name === 'a' && opt.webkit && rows.slice(1).every((r) => !r.busy.length)) { console.log('FAIL: no frame of the battle was measured'); code = 1; }
     const held = p.name === 'a' && opt.heavy ? waitsForChip(rows.slice(1)) : [];
     if (held.length) { console.log(`FAIL: the graphics process waits for the chip (src/render/gpu_update.js):\n  ${held.map((r) => `${r.name}: ${r.mean.toFixed(1)} ms a frame, ${r.long} frames of 8 ms or more`).join('\n  ')}`); code = 1; }
+    const hangar = p.name === 'a' ? lateInHangar(log) : [];
+    if (!hangar || hangar.length) { console.log(hangar ? `FAIL: the hangar made ${hangar.length} programs after it had opened (src/journey/stage/programs.js)\n  ${hangar.map((e) => `${e.name} | ${e.by}`).join('\n  ')}` : 'FAIL: the hangar never opened'); code = 1; } else if (p.name === 'a') console.log('ok: the hangar made no program after it had opened');
     for (const r of rows.slice(1)) for (const e of r.program) late.push(`${p.name}, ${r.name}: ${e.name} | ${e.by}`);
     if (p.errors.length) { console.log(`${p.name} errors:`, [...new Set(p.errors)].slice(0, 8)); code = 1; }
   }
