@@ -1077,6 +1077,7 @@ async function main() {
     // The strike buttons at the right edge (ui/strike_buttons.js, issue #378): [Drone] while the side has a Kestrel; the play's tap asks them first.
     if (play.drone) play.strikes = createStrikeButtons(controls.element, {
       buttons: [play.kestrel.strike, play.condor.strike],
+      deselect: () => play.deselect(), // aiming: the units and an own building, so the next tap is the weapon's (#457)
       onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused(id, short) { audio.unlock(); cues.fire('refused'); if (short) cues.voice?.say('funds_low'); requestRender(); },
     });
@@ -1891,6 +1892,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake();
       else kestrel.refused(result.reason); // beside the button (#378)
       return result;
+    },
+    /** Nothing selected: no unit, no own building (a strike button is armed, #457). */
+    deselect() {
+      build.openMenu(null);
+      selection.clear();
+      showSelection();
     },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {
