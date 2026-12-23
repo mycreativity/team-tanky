@@ -88,6 +88,11 @@ export function createDroneView(stage, models, opts = {}) {
     /** True while a drone flies: its hover moves every frame. */
     get animating() { return (!!mesh && mesh.count > 0) || (bombers?.flying ?? 0) > 0; },
     get bombers() { return bombers; },
+    /** For prewarm.js `once` (#359): everything it draws later, made now, so that the first drone of a battle holds no frame. */
+    prewarmParts() {
+      if (geometry && !mesh) { grow(START); mesh.visible = false; }
+      return [mesh, ...(bombers ? [...bombers.bodies, bombers.discs, bombers.shadows] : [])].filter(Boolean);
+    },
     update(all, wallTime) {
       bombers?.update(all, wallTime);
       if (!geometry) return;

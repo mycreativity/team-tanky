@@ -1257,7 +1257,7 @@ async function main() {
           variants: terrain.prewarmVariants,
           roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
           textures: [...bases.prewarmTextures(), ...(play?.structView?.prewarmTextures() ?? []), ...(play?.combat?.prewarmTextures ?? [])],
-          once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
+          once: [play?.combat?.group, bases.prewarmRoot(), ...(play?.prewarmParts ?? [])].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin, the drones
           lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
         });
       } catch (err) {
@@ -1557,6 +1557,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get match() { return match; },
     get nav() { return nav; },
     tanks, structView, selection, wear, spray, combat,
+    /** For prewarm.js `once`: what a battle draws later, besides the combat view's: the drones, a Condor's marks (#375). */
+    get prewarmParts() { return [...drones.prewarmParts(), condorMarks.group]; },
     hud: null,
     bars: null,
     symbols: null, // the unit symbols when zoomed out (main.js sets them, #260)

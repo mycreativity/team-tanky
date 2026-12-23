@@ -587,6 +587,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     condor, kestrel,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     tanks, structView, selection, view, client, combat,
+    /** For prewarm.js `once`: what a battle draws later, besides the combat view's: the drones, a Condor's marks (#375). */
+    get prewarmParts() { return [...drones.prewarmParts(), condorMarks.group]; },
     /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
     get hud() { return hud; },
     set hud(h) { hud = h; showLobby(); },

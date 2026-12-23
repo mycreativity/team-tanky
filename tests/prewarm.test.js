@@ -116,6 +116,6 @@ test('after a lost WebGL context the page makes everything ready once more, when
 
 test('the page has the explosions, the flying pieces, the smoke, the shells and the ruin of an HQ drawn that way', () => {
   const page = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.ok(/once: \[play\?\.combat\?\.group, bases\.prewarmRoot\(\)\]\.filter\(Boolean\)/.test(page), 'main.js hands them to prewarmPrograms');
+  assert.ok(/once: \[play\?\.combat\?\.group, bases\.prewarmRoot\(\), \.\.\.\(play\?\.prewarmParts \?\? \[\]\)\]\.filter\(Boolean\)/.test(page), 'main.js hands them to prewarmPrograms');
   assert.ok(['bases.prewarmTextures()', 'play?.combat?.prewarmTextures', 'play?.structView?.prewarmTextures()'].every((t) => page.includes(`...(${t}`) || page.includes(`...${t}`)), 'with the textures they need');
 });
