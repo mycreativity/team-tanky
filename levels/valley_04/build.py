@@ -170,6 +170,7 @@ STONE, OCHRE = (0.95, 0.85, 0.70), (1.15, 0.78, 0.45)  # the rocks of the south 
 GROUND_COLORS = {"sand": "#dcb06a", "sand_wet": "#e6ca94", "rock": "#b09a7a"}
 GROUND_CONTRAST = {"sand_wet": 0.16, "rock": 0.45}  # sand_wet's texture is long straight strokes: only a hint of them on the silt
 RIM_ROCK = (155, 130)  # of 255: the rock in the wall on the desert's side, the rest is sand; it wanders between these (over 127 stops every unit)
+GREEN = (148.0, 211.0, 15.0, 12.0)  # x, z and half axes: grass here, where earth_patches() laid a bare patch like a worm beside the HQ
 SAND = 0.571  # mix(): the light at which ground of 7 m/s looks like pure sand
 DUNES = 19.0  # metres from crest to crest of the painted dunes, more or less: dunes()
 WIND = (-0.62, 0.78)  # the way the wind blows over the desert: the ripples lie across it
@@ -381,6 +382,7 @@ class World:
     def paint(self):
         level = self.level
         lf.earth_patches(level, seed=3574, cover=0.05, dry=0.14)
+        level.paint_grid("grass", smoothstep(1.25, 0.85, np.hypot((self.X - GREEN[0]) / GREEN[2], (self.Z - GREEN[1]) / GREEN[3])))
         level.paint_grid("grass_dry", 0.5 * smoothstep(0.1, 0.26, self.noise("meadows", 44.0, 3)) * smoothstep(-0.25, 0.1, self.noise("meadow strokes", 5.0, 2)))
         level.paint_grid("grass", 0.8 * smoothstep(0.0, 0.24, self.noise("fresh", 34.0, 2)))
         for hq, front in ((HQ_SOUTH, -13.0), (HQ_NORTH, 13.0)):  # the yards: packed earth round the HQ, fraying out, driven light in front of it
