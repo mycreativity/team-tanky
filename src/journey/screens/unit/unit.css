@@ -8,20 +8,8 @@
 .un-turn:active { cursor: grabbing; }
 .un-back { top: 6px; left: var(--un-l); } /* always in sight, over whatever slides (#427) */
 
-/* The panel's handle (#427): 28 x 76 px of the panel's glass on the middle of its edge, 44 px wide for a finger. J04o: the panel goes out to
-   the right with the plate beside it, the handle to the edge of the screen. */
-.un-handle { --un-out: calc(var(--un-beside) - 9px); right: var(--un-out); top: calc(50% - 38px); width: 44px; height: 76px; margin: 0; padding: 0; border: 0; background: none; color: var(--on-glass); cursor: pointer; touch-action: none; transition: translate var(--j-move); }
-.un-handle .un-handle-face { --cut: 8px; position: absolute; inset: 0 0 0 auto; width: 28px; display: grid; place-items: center; }
-.un-handle .un-chevron { transition: rotate var(--j-move); }
-.un-panel { touch-action: pan-y; }
-.unit :is(.un-panel, .un-main, .un-short) { transition: translate var(--j-move), visibility 0s; }
-.unit.is-out :is(.un-panel, .un-main, .un-short) { translate: calc(var(--un-beside) + var(--safe-r) + 260px) 0; visibility: hidden; transition: translate var(--j-move), visibility 0s 240ms; }
-/* the hint has its place on the page with the panel */
+/* the hint has its place on the page with the panel; the handle and the sliding are the kit's (ui.css, #427) */
 .unit.is-out .un-hint { visibility: hidden; }
-.unit.is-out .un-handle { translate: var(--un-out) 0; }
-.unit.is-out .un-handle .un-chevron { rotate: 180deg; }
-:is(.is-reduced .unit, .unit.is-still) :is(.un-panel, .un-main, .un-short, .un-handle, .un-chevron) { transition: none; }
-@media (prefers-reduced-motion: reduce) { .unit :is(.un-panel, .un-main, .un-short, .un-handle, .un-chevron) { transition: none; } }
 
 /* J04l: how far it still is, at the top left of the panel */
 .un-short { --cut: 8px; --line: 1.5px; --fill: var(--j-tile-foot); --edge: var(--accent); top: 8px; right: var(--un-beside); width: 250px; height: 33px; margin: 0; display: grid; place-items: center; padding: 0 12px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; white-space: nowrap; }

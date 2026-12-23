@@ -2,6 +2,7 @@
 // the window, no timer. A small stand-in for the DOM is enough: the screens only build elements and add listeners.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.listeners = new Map(); this.style = { setProperty() {}, removeProperty() {} }; this.dataset = {}; this.hidden = false; this.parent = null; this._cls = new Set(); this.textContent = ''; this.innerHTML = ''; }
@@ -60,7 +61,10 @@ const { default: hangar } = await import('../src/journey/screens/hangar/hangar.j
 const { default: settings } = await import('../src/journey/screens/settings/settings.js');
 const { default: howto } = await import('../src/journey/screens/howto/howto.js');
 const { default: unit } = await import('../src/journey/screens/unit/unit.js');
+const { default: look } = await import('../src/journey/screens/look/look.js');
 const { default: search } = await import('../src/journey/screens/search/search.js');
+
+globalThis.requestAnimationFrame ??= () => 1; // Your look measures its grid once it is on screen: nothing is on screen here
 
 function rig(code = 'J03b') {
   const store = createStore({ initial: STATES[code].state });
@@ -70,19 +74,19 @@ function rig(code = 'J03b') {
   const calls = [];
   const offs = { made: 0, called: 0 }; // on() and turnable() hand back an off(): each must be called by unmount
   const off = () => { offs.made++; let done = false; return () => { if (!done) { done = true; offs.called++; } }; };
-  const stage = new Proxy({}, { get: (_, k) => (...a) => { calls.push(k); return k === 'on' || k === 'turnable' ? off() : Promise.resolve('done'); } });
+  const stage = new Proxy({}, { get: (_, k) => (...a) => { calls.push(k); return k === 'on' || k === 'turnable' || k === 'cards' ? off() : Promise.resolve('done'); } });
   const ctx = { store, stage, actions: { seen() {}, setLoadout: async () => ({ ok: true }), buy: async () => ({ ok: true }) }, router: { open: async () => true, back() {}, dialog: async () => null, stack: ['hangar'] }, toast() {}, battle() {}, close() {}, params: STATES[code].params ?? {} };
   return { store, ctx, subs: () => subs, calls, offs };
 }
 
-for (const [name, module, code] of [['hangar', hangar], ['settings', settings], ['how to play', howto], ['the unit page', unit, 'J04g']]) {
+for (const [name, module, code] of [['hangar', hangar], ['settings', settings], ['how to play', howto], ['the unit page', unit, 'J04g'], ['Your look', look, 'J05a']]) {
   test(`${name}: opened and closed 20 times leaves no listener, subscription or timer behind`, () => {
     const r = rig(code);
     const cycle = () => {
       const screen = module.create(r.ctx);
       doc.body.append(screen.el);
       screen.mount?.(r.ctx.params);
-      if (module === unit) for (let i = 0; i < 30; i++) find(screen.el, 'un-handle').click(); // the panel out and in
+      if (module === unit || module === look) for (let i = 0; i < 30; i++) find(screen.el, 'j-handle').click(); // the panel out and in
       screen.refresh?.(r.store.get());
       screen.refresh?.(r.store.get());
       screen.unmount?.();
@@ -140,7 +144,7 @@ test('the unit page: Back and the handle are its only buttons; the panel slides 
   walk(screen.el);
   const tabs = find(screen.el, 'un-tabs').children;
   assert.equal(all.filter((b) => !tabs.includes(b)).length, 2, 'Back and the handle');
-  const handle = find(screen.el, 'un-handle'), box = find(screen.el, 'un-panel');
+  const handle = find(screen.el, 'j-handle'), box = find(screen.el, 'un-panel');
   const back = find(screen.el, 'un-back').children.find((x) => x.tag === 'button');
   const isOut = () => screen.el.classList.contains('is-out');
   assert.deepEqual([isOut(), screen.frame(), frames.length], [false, 'unit', 0]);
@@ -158,6 +162,37 @@ test('the unit page: Back and the handle are its only buttons; the panel slides 
   swipe(handle, -60);
   assert.equal(isOut(), false);
   assert.deepEqual(frames, ['full', 'unit', 'full', 'unit']);
+  screen.unmount();
+  screen.el.remove();
+});
+
+test('what goes with a sliding panel has class names of its own: one of journey.css hid the title of Your look (#427)', () => {
+  const css = readFileSync(new URL('../src/journey/journey.css', import.meta.url), 'utf8');
+  for (const name of ['j-slide', 'j-goes', 'j-handle']) assert.ok(!new RegExp(`\\.${name}\\b`).test(css), name);
+});
+
+test('Your look: the panel slides out like the unit page\'s, Back stays, and a preview is still there after it (#427)', () => {
+  const r = rig('J05c');
+  const frames = [];
+  const { stage } = r.ctx;
+  let left = 0;
+  r.ctx.router.back = () => { left++; };
+  r.ctx.stage = new Proxy(stage, { get: (t, k) => (k === 'frame' ? (name) => frames.push(name) : t[k]) });
+  const screen = look.create(r.ctx);
+  doc.body.append(screen.el);
+  screen.mount(r.ctx.params);
+  const gone = ['look-panel', 'look-title', 'look-status', 'look-units'].map((c) => find(screen.el, c));
+  const line = find(screen.el, 'look-line').textContent;
+  assert.deepEqual([screen.frame(), frames.length, ...gone.map((x) => !!x.inert)], ['look', 0, false, false, false, false]);
+  const handle = find(screen.el, 'j-handle');
+  handle.click();
+  assert.deepEqual([screen.frame(), handle.getAttribute('aria-label'), ...gone.map((x) => x.inert)], ['full', 'Show the looks', true, true, true, true]);
+  find(screen.el, 'look-back').children.find((x) => x.tag === 'button').click();
+  assert.equal(left, 1, 'Back leaves the screen, also with the panel out');
+  handle.click();
+  assert.deepEqual([screen.frame(), ...gone.map((x) => x.inert)], ['look', false, false, false, false]);
+  assert.equal(find(screen.el, 'look-line').textContent, line, 'the locked look is still the one looked at');
+  assert.deepEqual(frames, ['full', 'look']);
   screen.unmount();
   screen.el.remove();
 });

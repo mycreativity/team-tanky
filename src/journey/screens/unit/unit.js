@@ -6,7 +6,7 @@
 //
 // Buying waits for the server (actions.buy): the store's `busy` makes a second tap send nothing. Bought: a clang, and the plate goes.
 
-import { h, plate, iconButton, panel, tabs as tabBar, levelBars } from '../../ui/index.js';
+import { h, plate, iconButton, panel, tabs as tabBar, levelBars, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { isKind } from '../../../sim/kinds.js';
 import { unitTable } from '../loadout/model.js';
@@ -14,7 +14,6 @@ import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { view, tap, afterBuy, SAY, TABS } from './model.js';
 import { createUnitSounds } from './sounds.js';
 
-const SWIPE = 32; // px sideways that slide the panel
 const picture = (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null);
 const small = (name, size) => h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, size) });
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
@@ -33,10 +32,9 @@ export default {
     const offs = [];
     let key = '', mainKey = '', shownKind = null;
     let gone = false; // unmounted: a purchase still on its way draws and sounds nothing any more
-    let out = false; // J04o: the panel is slid out of the picture
 
     // ---- the elements, made once
-    const short = h('p', { class: 'un-short', role: 'status', hidden: true });
+    const short = h('p', { class: 'un-short j-slide', role: 'status', hidden: true });
     const name = h('h1', { class: 'un-name' });
     const badge = h('span', { class: 'un-badge' }, small('check', 14), 'In loadout');
     const draft = h('span', { class: 'un-draft' }, 'Draft');
@@ -45,14 +43,16 @@ export default {
     tabEl.classList.add('un-tabs');
     const body = h('div', { class: 'un-body' });
     const box = panel({ tone: 'glass', class: 'j-side un-panel' }, tabEl, h('header', { class: 'un-head' }, name, badge, draft), kindLine, body);
-    const main = h('div', { class: 'un-main' });
+    const main = h('div', { class: 'un-main j-slide' });
     const hint = h('p', { class: 'un-hint', 'aria-hidden': 'true' });
     const turn = h('div', { class: 'un-turn', 'aria-label': 'Drag to look round the unit' });
-    const handle = h('button', { type: 'button', class: 'un-handle', onclick: () => slide(!out) }, h('span', { class: 'j-panel un-handle-face', 'aria-hidden': 'true' }, chevron('next', 23)));
-    const el = h('section', { class: 'unit', 'aria-label': 'Unit' }, turn, hint,
+    const el = h('section', { class: 'unit', 'aria-label': 'Unit' });
+    // J04o: the panel and the plate slid out of the picture, the unit in the middle
+    const side = slidePanel({ el, box, also: [main, short], words: ['Hide the numbers', 'Show the numbers'], onSlide: (out) => stage?.frame?.(out ? 'full' : 'unit') });
+    el.append(turn, hint,
       h('div', { class: 'j-safe' },
         h('div', { class: 'un-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
-        short, main, handle, box));
+        short, main, side.handle, box));
 
     function go(what) {
       const state = store.get();
@@ -141,31 +141,6 @@ export default {
 
     /** The hint has done its work once the player looked round (J04g): it stays away for as long as this page is open. */
     const looked = () => hint.classList.add('is-gone');
-    /** J04o: the panel and the plate slide out to the right, the handle to the edge of the screen; and back. */
-    function slide(on) {
-      const was = out;
-      out = on;
-      el.classList.toggle('is-out', on);
-      for (const x of [box, main, short]) x.inert = on;
-      handle.setAttribute('aria-expanded', String(!on));
-      handle.setAttribute('aria-label', on ? 'Show the numbers' : 'Hide the numbers');
-      if (on !== was) stage?.frame?.(on ? 'full' : 'unit');
-    }
-    /** A swipe that begins on `x` slides the panel its way; the click that ends it does nothing more. */
-    function swipes(x) {
-      let from = null, swiped = false;
-      x.addEventListener('pointerdown', (e) => { from = { id: e.pointerId, x: e.clientX, y: e.clientY }; swiped = false; });
-      x.addEventListener('pointermove', (e) => {
-        if (from?.id !== e.pointerId) return;
-        const dx = e.clientX - from.x, dy = e.clientY - from.y;
-        if (Math.abs(dx) < SWIPE || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
-        from = null; swiped = true;
-        if ((dx > 0) !== out) slide(dx > 0);
-      });
-      for (const end of ['pointerup', 'pointercancel']) x.addEventListener(end, () => { from = null; });
-      x.addEventListener('click', (e) => { if (swiped) { swiped = false; e.preventDefault(); e.stopPropagation(); } }, true);
-    }
-    swipes(box); swipes(handle);
     turn.addEventListener('dblclick', () => stage?.home?.()); // back to the first view
 
     const moving = (on) => hint.classList.toggle('is-moving', on); // no hint while the lift moves (J04h): from the stage's 'loading' to its 'ready'
@@ -180,10 +155,10 @@ export default {
         const off = stage?.turnable?.(turn, { onAngle: looked });
         if (typeof off === 'function') offs.push(off);
         if (params.looked) looked(); // made-up states (J04g)
-        slide(!!params.out); // J04o
+        side.slide(!!params.out); // J04o
       },
       refresh(state) { draw(state); },
-      frame: () => (out ? 'full' : 'unit'),
+      frame: () => (side.out ? 'full' : 'unit'),
       unmount() {
         gone = true;
         sized?.disconnect();

@@ -3,9 +3,10 @@
 // error puts the old one back with a toast and asks the server again). A locked one is shown in the same way, as a preview that is never
 // sent: it ends with a tap on an own one, another tab or leaving. The cards at the bottom are the units of the loadout in the look that is
 // shown (stage/cards.js); a tap puts that unit on the turntable. No Save button: back returns to the hangar. The tank turns by dragging.
+// The panel slides out on its handle or by a swipe (J05g, #427): the title, the line and the cards go too, a preview stays.
 // The panel's parts are the first look's (J02b, first_look.css).
 
-import { h, iconButton, panel, tabs, lookTile, unitCard } from '../../ui/index.js';
+import { h, iconButton, panel, tabs, lookTile, unitCard, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { unitPicture } from '../../../ui/unit_pictures.js';
 import { view, tap, TABS, stickersToPreload } from './model.js';
@@ -22,17 +23,19 @@ export default {
     const name = h('h2', { class: 'look-name' }), count = h('span', { class: 'look-count' }), line = h('p', { class: 'look-line' });
     const tab = tabs({ items: TABS, selected: 'sticker', label: 'What to change', onChange(id) { local.what = id; local.inspect = null; grid.scrollTop = 0; draw(store.get()); } });
     const mark = h('span', { class: 'look-preview' }, 'Preview'), words = h('span');
-    const status = h('p', { class: 'look-status', role: 'status' }, mark, words);
-    const units = h('div', { class: 'look-units', role: 'group', 'aria-label': 'The units of your loadout' });
+    const status = h('p', { class: 'look-status j-goes', role: 'status' }, mark, words);
+    const units = h('div', { class: 'look-units j-goes', role: 'group', 'aria-label': 'The units of your loadout' });
     const bar = h('div', { class: 'look-bar', 'aria-hidden': 'true', hidden: true }, h('i')); // the scroll indicator
     const turn = h('div', { class: 'look-turn', 'aria-hidden': 'true' });
-    const el = h('section', { class: 'first-look look-screen', 'aria-label': 'Your look' },
-      turn,
+    const title = h('h1', { class: 'look-title j-goes' }, 'Your look');
+    const box = panel({ tone: 'glass', class: 'j-side look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, grid, bar);
+    const el = h('section', { class: 'first-look look-screen', 'aria-label': 'Your look' });
+    const side = slidePanel({ el, box, also: [title, status, units], words: ['Hide the looks', 'Show the looks'], onSlide: (out) => stage?.frame?.(out ? 'full' : 'look') });
+    el.append(turn,
       h('div', { class: 'j-safe' },
         h('div', { class: 'look-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
-        h('h1', { class: 'look-title' }, 'Your look'),
-        panel({ tone: 'glass', class: 'j-side look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, grid, bar),
-        status, units));
+        title, status, units, side.handle, box));
+    turn.addEventListener('dblclick', () => stage?.home?.()); // back to the first view, as on the unit page
     let key = '', unitsKey = '', lookKey = '';
     let stopCards = () => {};
     const off = [];
@@ -129,10 +132,12 @@ export default {
         off.push(stage?.on?.('ready', (kind) => { if (kind !== local.kind) { local.kind = kind; draw(store.get()); } }) ?? (() => {})); // the card of what stands there
         off.push(stage?.turnable?.(turn, {}) ?? (() => {}));
         off.push(store.on((s) => (s.player?.stickers ?? []).join(), () => stage?.preloadStickers?.(stickersToPreload(store.get().player))));
+        side.slide(!!params.out); // J05g
         actions.seen?.('look'); // the NEW badge of Change look
         draw(store.get());
       },
       refresh: draw,
+      frame: () => (side.out ? 'full' : 'look'),
       unmount() {
         mounted = false;
         stopCards();
