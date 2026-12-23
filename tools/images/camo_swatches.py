@@ -3,6 +3,8 @@ src/render/tank_view.js lookShaped (the shapes of looks.js CAMO_SHAPES; flames a
 Then `python3 tools/images/journey_assets.py camos` makes the webp. The camos without a shape are camo-woodland.png in their tones.
 
     python3 tools/images/camo_swatches.py
+
+camo_wide.py (#456) draws the same shapes larger, for the versus screen.
 """
 import os, re
 import numpy as np
@@ -17,9 +19,9 @@ def noise(x, y, z):
     L = lambda a, b, t: a + (b - a) * t
     c = lambda dx, dy, dz: h3(ix + dx, iy + dy, iz + dz)
     return L(L(L(c(0,0,0), c(1,0,0), fx), L(c(0,1,0), c(1,1,0), fx), fy), L(L(c(0,0,1), c(1,0,1), fx), L(c(0,1,1), c(1,1,1), fx), fy), fz)
-N, M = 192, 3.0
-y, x = np.mgrid[0:N, 0:N] * (M / N); y = M - y; z = np.zeros_like(x)
-def shape(name):
+def shape(name, x, y, z):
+    """The tone (0, 1, 2) of the camo shape `name` at the points x, y, z (metres)."""
+    along = (x - (x.min() + x.max()) / 2) * 3 / (x.max() - x.min())  # -1.5 to 1.5 over the picture, for the shapes that run along a whole unit
     if name == 'digital':
         s = 1.6
         qx, qy, qz = [(np.floor(a / 0.15) + 0.5) * 0.15 * s for a in (x, y, z)]
@@ -67,7 +69,7 @@ def shape(name):
     elif name == 'rain':
         cx = np.floor(x / 0.13); n = np.where(h3(cx + 5, np.floor(y / 0.55 + h3(cx, z + 3, z) * 3) + 5, z + 5) < 0.24, 0.9, noise(x * 0.9, y * 0.9, z)); cut = (0.52, 0.8)
     elif name == 'flames':
-        u = y * 1.35 + noise(x * 0.7, y * 0.7, z) * 0.8; n = 0.5 + (x - M / 2) * 0.32 + (np.abs(u - np.floor(u) - 0.5) - 0.25) * 1.7; cut = (0.5, 1.05)
+        u = y * 1.35 + noise(x * 0.7, y * 0.7, z) * 0.8; n = 0.5 + along * 0.32 + (np.abs(u - np.floor(u) - 0.5) - 0.25) * 1.7; cut = (0.5, 1.05)
     elif name == 'scrap':
         qy = y / 0.75; row = np.floor(qy); qx = x / 1.15 + h3(row, z + 2, z + 5); fx, fy = np.abs(qx - np.floor(qx) - 0.5), np.abs(qy - row - 0.5)
         n = np.where(np.maximum(fx + 0.022, fy) > 0.462, 0.9, np.where(h3(np.floor(qx), row, z + 6) < 0.55, 0.2, 0.6)); cut = (0.5, 0.8)
@@ -91,7 +93,7 @@ def shape(name):
         n = np.where(np.sqrt(np.abs(fx)) + np.sqrt(np.abs(fy)) < 0.3 + 0.32 * h3(cx, cy, z + 5), 0.9, noise(x * 0.8, y * 0.8, z) * 0.75); cut = (0.42, 0.8)
     elif name == 'fade':
         bx, by = np.floor(x / 0.21), np.floor(y / 0.21)
-        n = 0.56 - (x - M / 2) * 0.14 + (h3(bx + 7, by + 7, z + 7) - 0.5) * 0.62 + (noise(bx * 0.4, by * 0.4, z) - 0.5) * 0.5; cut = (0.44, 0.78)
+        n = 0.56 - along * 0.14 + (h3(bx + 7, by + 7, z + 7) - 0.5) * 0.62 + (noise(bx * 0.4, by * 0.4, z) - 0.5) * 0.5; cut = (0.44, 0.78)
     else:  # dazzle
         cx = np.floor((x * 0.82 + y * 0.31 + z * 0.48) * 0.55); cy = np.floor((-x * 0.46 + y * 0.62 + z * 0.86) * 0.65); cz = np.floor((x * 0.21 - y * 0.88 + z * 0.42) * 0.45)
         h = h3(cx + 3, cy + 3, cz + 3); a = h * 6.2832
@@ -101,8 +103,14 @@ def shape(name):
 hexrgb = lambda h: [int(h[i:i + 2], 16) for i in (1, 3, 5)]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 looks = open(os.path.join(ROOT, 'src', 'journey', 'data', 'looks.js')).read()
-for m in re.finditer(r"(?:'camo-(\d+)\.webp'|next\('\w+', '[^']+', (\d+)), \{[^}]*\}, \[([^\]]*)\], '(\w+)'", looks):
-    num, tones, name = int(m[1] or m[2]), re.findall(r"'(#[0-9a-f]{6})'", m[3]), m[4]
-    k = shape(name); pal = np.array([hexrgb(t) for t in tones], np.uint8)
-    Image.fromarray(pal[k]).save(os.path.join(ROOT, 'art', 'brand-v2', 'img', f'camo-{num}.jpg'), quality=92)
-    print(f'camo-{num}', name, [round(float((k == i).mean()), 2) for i in range(3)])
+CAMOS = [(int(m[2]), m[1], re.findall(r'#[0-9a-f]{6}', m[3]), m[4]) for m in  # number, id, tones, shape (None: the mask's bands)
+         re.finditer(r"look\('(\w+)', '[^']*', 'camo-(\d+)\.webp', \{[^}]*\}, \[([^\]]*)\](?:, '(\w+)')?", looks)]
+def paint(tones, zone): return np.array([hexrgb(t) for t in tones], np.uint8)[zone]
+if __name__ == '__main__':
+    N, M = 192, 3.0
+    y, x = np.mgrid[0:N, 0:N] * (M / N); y = M - y; z = np.zeros_like(x)
+    for num, _, tones, name in CAMOS:
+        if not name: continue
+        k = shape(name, x, y, z)
+        Image.fromarray(paint(tones, k)).save(os.path.join(ROOT, 'art', 'brand-v2', 'img', f'camo-{num}.jpg'), quality=92)
+        print(f'camo-{num}', name, [round(float((k == i).mean()), 2) for i in range(3)])
