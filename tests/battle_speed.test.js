@@ -178,6 +178,8 @@ test('the device: an iPhone in Safari and in the app, Android in Chrome and in t
   assert.deepEqual(readDevice(env), { app: false, system: 'iOS', version: '26.0', model: 'iPhone', browser: 'Safari 26', cores: 6, screenW: 393, screenH: 852, winW: 852, winH: 393, dpr: 3, safe: [0, 59, 21, 59] });
   const app = readDevice({ ...env, app: true, platform: 'ios', nav: { userAgent: APPVIEW } });
   assert.deepEqual([app.browser, app.system, app.version, app.app], ['app', 'iOS', '18.5', true]);
+  const newer = readDevice({ ...env, app: true, platform: 'ios', nav: { userAgent: APPVIEW.replace('18_5', '18_7') } }); // an iPhone 16 with iOS 27.2.1 (#420)
+  assert.equal(newer.version, '18.7+');
   const nav = { userAgent: ANDROID, deviceMemory: 8, userAgentData: { getHighEntropyValues: async () => ({ model: 'Pixel 7', platformVersion: '14.0.0' }) } };
   const chrome = readDevice({ nav });
   assert.deepEqual([chrome.system, chrome.version, chrome.model, chrome.browser, chrome.memory], ['Android', '10', undefined, 'Chrome 139', 8]);
