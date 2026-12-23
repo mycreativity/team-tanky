@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STICKERS, CAMOS, stickerOf, lookProgress, lookMet } from '../src/journey/data/looks.js';
-import { battlesTo, catalogOf, rankOf, earned } from '../src/journey/data/progress.js';
+import { catalogOf, lookAt, rankOf, earned } from '../src/journey/data/progress.js';
 import { stopOfLook } from '../src/journey/data/road.js';
 import { parseJourneyMessage, checkName, nameFromProfile, loadoutError } from '../src/net/journey_protocol.js';
 import { cleanName, randomProfile } from '../src/net/profile.js';
-import { isKind } from '../src/sim/kinds.js';
+import { UNIT_KINDS, isKind } from '../src/sim/kinds.js';
 
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
@@ -34,11 +34,27 @@ test('what the design fixes: six stickers and one camo at the start; Desert at G
 
 test('the deeds are in the order of earning (the road has its own), and something opens regularly', () => {
   // A player who wins half and destroys 17 units a battle; the points of the road at the pace of #453.
-  const { rewards } = catalogOf(), at = (l) => (l.get.start ? 0 : l.get.road ? battlesTo((stopOfLook('stickers', l.id) ?? stopOfLook('camos', l.id)).points, rewards, 0.5) : l.get.won ? l.get.won * 2 : l.get.battles ?? l.get.destroyed / 17);
-  for (const list of [STICKERS, CAMOS]) { const of = list.filter((l) => !l.get.road); for (let i = 1; i < of.length; i++) assert.ok(at(of[i]) >= at(of[i - 1]), of[i].id); }
+  const at = (l) => lookAt(l, catalogOf());
+  for (const list of [STICKERS, CAMOS]) { const of = list.filter((l) => l.get.start || l.get.battles || l.get.won || l.get.destroyed); for (let i = 1; i < of.length; i++) assert.ok(at(of[i]) >= at(of[i - 1]), of[i].id); }
   const all = [...STICKERS, ...CAMOS].map(at).sort((a, b) => a - b);
   for (let i = 1; i < all.length; i++) if (all[i] < 100) assert.ok(all[i] - all[i - 1] <= 25, `nothing opens between battle ${all[i - 1]} and ${all[i]}`);
-  assert.ok(all.at(-1) > 1000);
+  const deeds = [...STICKERS, ...CAMOS].filter((l) => l.get.battles || l.get.won || l.get.destroyed).map(at);
+  assert.equal(Math.round(Math.max(...deeds)), 1000, 'the last deed at about 1000 battles (#472)');
+});
+
+test('the looks of #472: ten camos on the road and fifteen for sale from Sergeant on; an insignia for winning with each unit, HQ down and Dry River', () => {
+  const sale = CAMOS.filter((c) => c.get.price), counted = STICKERS.filter((s) => s.get.wonWith);
+  assert.deepEqual(['drizzle', 'arrowhead', 'chart', 'fjord', 'reptile', 'frostbite', 'thunder', 'magma', 'ghostfire', 'onyx'].map((id) => stopOfLook('camos', id).points), [1250, 2850, 3950, 4960, 6350, 8750, 10800, 13200, 15300, 16100]);
+  assert.deepEqual([sale.length, sale.reduce((n, c) => n + c.get.price, 0), Math.min(...sale.map((c) => c.get.from))], [15, 21100, 4]);
+  assert.ok(STICKERS.every((s) => !s.get.price), 'only camos are for sale');
+  assert.deepEqual(counted.map((s) => s.get.kind).sort(), [...UNIT_KINDS].sort(), 'every unit once');
+  const most = { rp: 1e6, stats: { battles: 1e6, won: 1e6, destroyed: 1e6 }, counts: { hqs: 1e6, wonWith: Object.fromEntries(UNIT_KINDS.map((k) => [k, 1e6])) } };
+  const all = earned(most, catalogOf());
+  assert.deepEqual([all.stickers.length, all.camos.length], [116, 55], 'what is for sale is never given');
+  const one = earned({ rp: 0, stats: {}, counts: { hqs: 9, wonWith: { buggy: 5, light: 4 } } }, catalogOf()).stickers;
+  assert.ok(one.includes('roadhare') && !one.includes('flanker') && !one.includes('hqdown'));
+  assert.deepEqual(lookProgress(stickerOf('roadhare'), { counts: { hqs: 0, wonWith: { buggy: 2 } } }), { what: 'wonWith', have: 2, need: 5 });
+  assert.deepEqual(lookProgress(stickerOf('hqdown'), {}), { what: 'hqs', have: 0, need: 10 }, 'a player kept by an older app has no counts');
 });
 
 test('the progress of a look: "6 of 10"', () => {

@@ -1,14 +1,15 @@
-// The question before the parts go (J04k, #277): what it costs and what is left. Opened by the unit page with router.dialog; it answers
+// The question before the parts go (J04k, #277; `look`: a camo's, J05q, #472): what it costs and what is left. Opened by the unit page and Your look with router.dialog; it answers
 // 'yes' or null (Cancel, a tap beside it, back). The page does the buying, so a second tap here can never buy twice: the first closes it.
 
 import { dialog, plate } from '../../ui/index.js';
 import { question } from './model.js';
+import { question as aboutLook } from '../look/model.js';
 import { unitTable } from '../loadout/model.js';
 
 export default {
   route: 'unit_buy', kind: 'dialog', css: new URL('./unit.css', import.meta.url).href,
   create({ store, params = {}, close }) {
-    const q = question(store.get(), params.kind, unitTable(params.units ?? []));
+    const q = params.look ? aboutLook(store.get(), params.look) : question(store.get(), params.kind, unitTable(params.units ?? []));
     let done = false;
     const answer = (a) => { if (done) return; done = true; close(a); };
     const el = q

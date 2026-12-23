@@ -12,10 +12,11 @@
 // end is reported twice or after a restart). reward() adds rank points, parts and the stats; finish() then writes what that opened, taken
 // from the player before and after the change, so it can never differ from what the player really got.
 //
-// unit.buy: the price check and the payment are one players.change, which is one transaction with the write lock taken before the
+// unit.buy, and look.buy for a camo (#472): the price check and the payment are one players.change, which is one transaction with the write lock taken before the
 // read (server/db.js): two taps, two devices or two server processes never pay twice and never go below zero.
 
 import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf, unitFrom } from '../../src/journey/data/progress.js';
+import { camoOf } from '../../src/journey/data/looks.js';
 import { isKind } from '../../src/sim/kinds.js';
 import { createRulesStore } from '../rules_store.js';
 
@@ -60,7 +61,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
     return { ...rewards, before: at(was), after: at(player), ranks, units: fresh('units'), stickers: fresh('stickers'), camos: fresh('camos'), stops: got.stops, loops: got.loops, roadParts: got.parts };
   }
 
-  /** The ask unit.buy (ask.js `more`). */
+  /** The asks unit.buy and look.buy (ask.js `more`). */
   const asks = {
     'unit.buy': async (c, { kind }, { change, players, toPlayer }) => {
       if (!isKind(kind)) return { error: 'unknown' };
@@ -75,6 +76,23 @@ export function createProgress({ db = null, log = () => {} } = {}) {
         return null;
       });
       return out.error === 'owned' ? { ...out, player: toPlayer(await players.read(c.id)) } : out; // asked twice: the first one bought it
+    },
+    // A camo with a price in looks.js. The army wears it at once; a second ask changes nothing, also not what is worn by then.
+    'look.buy': async (c, { camo }, { change, players, toPlayer }) => {
+      const look = camoOf(camo);
+      if (!look) return { error: 'unknown' };
+      const out = await change(c, (p) => {
+        if (p.camos.includes(camo)) return { error: 'owned' };
+        const { price, from } = look.get;
+        if (!(price > 0)) return { error: 'locked' };
+        if (p.rank < from) return { error: 'locked', rank: from };
+        if (p.parts < price) return { error: 'parts', missing: price - p.parts, price };
+        p.parts -= price;
+        p.camos.push(camo);
+        p.camo = camo;
+        return null;
+      });
+      return out.error === 'owned' ? { ...out, player: toPlayer(await players.read(c.id)) } : out;
     },
   };
 

@@ -62,7 +62,7 @@ import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
-import { battleLooks } from '../../src/journey/data/looks.js';
+import { CAMOS, battleLooks, knownTo } from '../../src/journey/data/looks.js';
 import { everHq, isExtension } from '../../src/sim/structures.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
@@ -128,6 +128,7 @@ export function numbersOf(match, side) {
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, gameLog = () => {},
+  camosOf = () => CAMOS.length, // (player): how many camos its pages know
   friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
   rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
 }) {
@@ -172,7 +173,7 @@ export function createManager({
     const second = b ? seat(b, 1 - side)
       : { player: null, side: 1 - side, person: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : a.again ? between(STAND_IN.ready) : botReady(random)) };
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
-    battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
+    battle.looks = looksOf(battle); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     if (direct) battle.direct = true;
     if (humans(battle).some((s) => s.again)) battle.rematch = true;
@@ -302,7 +303,7 @@ export function createManager({
     while (played.size > PLAYED) played.delete(played.keys().next().value);
     const away = new Map(order.map((s) => [s, {}]));
     const loadouts = b.loadouts = [0, 1].map((side) => loadoutOf(b, b.seats.find((s) => s.side === side))); // #271: fixed from here on
-    const looks = b.looks ??= battleLooks([0, 1].map((side) => lookOf(b.seats.find((s) => s.side === side)))); // #275: fixed at found (found() above), after the clash rule
+    const looks = b.looks ??= looksOf(b); // #275: fixed at found (found() above), after the clash rule
     const enter = (lobby, seat, conn) => { lobby.open(conn); lobby.message(conn, { type: 'hello', token: seat.token, level, profile: profileOf(seat) }); };
     inRoom(b, () => {
       const lobby = b.lobby = createLobby({
@@ -344,6 +345,8 @@ export function createManager({
     const person = seat?.person; // the computer's: what is open at its rank (results.js createComputers)
     return { sticker: person?.sticker, camo: person?.camo, camos: person ? looksOfRank('camos', person.rank, catalog()) : [] };
   }
+  /** The looks of battle `b` by side, after the clash rule: only camos that the pages of both players know. */
+  const looksOf = (b) => { const known = Math.min(CAMOS.length, ...humans(b).map((s) => camosOf(s.player))); return battleLooks([0, 1].map((side) => knownTo(lookOf(b.seats.find((s) => s.side === side)), known))); };
   /** The number of a published version ('<boot id>.<id>', main.js), 0 for the defaults; null when there is none. */
   const rulesId = (v) => { const n = Number(`${v?.version ?? ''}`.split('.').at(-1) || NaN); return Number.isInteger(n) ? n : null; };
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });

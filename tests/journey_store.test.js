@@ -128,8 +128,8 @@ test('a kept player that misses a field a screen reads is dropped', async (t) =>
   const real = JSON.parse(JSON.stringify(toPlayer((await players.create({ token: 'a_token_for_this_test', name: 'Marten', setup: 'look' })).player)));
   const kept = (p) => { const storage = memory(); storage.setItem('wolfram.player', JSON.stringify(p)); return createStore({ storage }).get().player; };
   for (const p of [real, ROOKIE, COMMANDER]) { assert.ok(isPlayer(p)); assert.deepEqual(kept(p), JSON.parse(JSON.stringify(p))); }
-  // One kept by the app of before #452 has no loopAt: no screen reads it.
-  for (const field of Object.keys(real).filter((f) => f !== 'loopAt')) { const { [field]: gone, ...rest } = real; assert.equal(kept(rest), null, `without ${field}`); }
+  // One kept by the app of before #452 has no loopAt, which no screen reads, and no counts (#472), which count as 0.
+  for (const field of Object.keys(real).filter((f) => !['loopAt', 'counts'].includes(f))) { const { [field]: gone, ...rest } = real; assert.equal(kept(rest), null, `without ${field}`); }
   for (const wrong of [{ loadout: ['light'] }, { news: {} }, { stats: { battles: 1 } }, { rank: '5' }, { units: null }]) assert.equal(kept({ ...real, ...wrong }), null, JSON.stringify(wrong));
   for (const p of [null, 5, 'x', []]) assert.equal(kept(p), null);
 });

@@ -170,6 +170,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
 export function connectGame({
   url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, onOutdated, level = null, onLevel, token: carried = null, resume: held = null,
   ranks = 0, // #452: how many ranks the journey's page knows
+  camos = 0, // #472: and how many camos
   journey = false, // #267: the page runs the player journey; the hello says so and the server answers as for one
   onOther, // (msg) => void: every message type this file does not know (the journey's, src/net/journey_protocol.js)
   profile = () => null, // issue #109: the player's {name, avatar} (src/ui/profile_store.js), sent in every hello
@@ -216,7 +217,7 @@ export function connectGame({
       let have = null;
       try { have = held?.() ?? null; } catch { /* no cursor: every stamp again */ }
       if (have) hello.resume = { match: have.match, log: have.log, count: have.count };
-      if (journey) { hello.journey = 1; hello.ranks = ranks; }
+      if (journey) { hello.journey = 1; hello.ranks = ranks; hello.camos = camos; }
       const p = profile();
       if (p) hello.profile = p;
       sock.send(JSON.stringify(hello));

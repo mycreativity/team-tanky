@@ -38,7 +38,7 @@ export function createLimiter(now, max = 20000) {
 }
 
 /** The player as the page gets it (journey_protocol.js Player): what is kept but not used on any screen yet stays here. */
-export function toPlayer({ stickerColour, settings, stops, early, counts, roadNews, ...player }) { return { ...player, ...(roadNews && { roadNews }) }; }
+export function toPlayer({ stickerColour, settings, stops, early, roadNews, ...player }) { return { ...player, ...(roadNews && { roadNews }) }; }
 
 /**
  * answer(c, msg): carries out (async) a parsed ask of connection `c` {id: the player's id or null, token, address} and returns the answer without

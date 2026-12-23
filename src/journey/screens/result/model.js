@@ -208,13 +208,14 @@ export function unitsView(r, extra = []) {
   };
 }
 
-const DEED = { battles: (n) => `${grouped(n)} battles played`, won: (n) => `${grouped(n)} ${n === 1 ? 'victory' : 'victories'}`, destroyed: (n) => `${grouped(n)} units destroyed` };
+const DEED = { battles: (n) => `${grouped(n)} battles played`, won: (n) => `${grouped(n)} ${n === 1 ? 'victory' : 'victories'}`, destroyed: (n) => `${grouped(n)} units destroyed`,
+  wonWith: (n, look) => `${grouped(n)} ${n === 1 ? 'victory' : 'victories'} with the ${unitName(look.get.kind)}`, hqs: (n) => `${grouped(n)} ${n === 1 ? 'enemy HQ' : 'enemy HQs'} destroyed` };
 /** At most this many looks show on J10d: a veteran's first battle after the 100 insignia (#330) opens dozens at once; the rest is "and N more". */
 export const LOOKS_SHOWN = 8;
 /** J10d for looks a deed gave (no new rank): what earned them, the looks (at most LOOKS_SHOWN, `more` the rest), and Show my look. */
 export function looksView(r) {
   const found = deedLooks(r?.rewards);
-  const deeds = [...new Set(found.map(({ look }) => { const [k] = Object.keys(look.get); return DEED[k]?.(look.get[k]) ?? ''; }).filter(Boolean))].slice(-3);
+  const deeds = [...new Set(found.map(({ look }) => { const [k] = Object.keys(look.get); return DEED[k]?.(look.get[k], look) ?? ''; }).filter(Boolean))].slice(-3);
   const one = found.length === 1 ? found[0] : null;
   const own = found.filter((x) => x.what === 'sticker'), camos = found.filter((x) => x.what === 'camo');
   const c = Math.max(Math.min(camos.length, LOOKS_SHOWN / 2), LOOKS_SHOWN - own.length); // too many: the last earned of both kinds, not the first insignia only

@@ -24,7 +24,7 @@
 // again and set the numbers in /admin; the pace beside each stop there is battlesTo().
 
 import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
-import { STICKERS, CAMOS, lookMet } from './looks.js';
+import { STICKERS, CAMOS, lookMet, roadPoints } from './looks.js';
 import { LOOP, STOPS } from './road.js';
 import { RANKS } from './ranks.js';
 
@@ -132,11 +132,11 @@ export function unitFrom(kind, catalog, early = null) {
   return Math.min(stop?.points ?? Infinity, early?.[kind] ?? Infinity);
 }
 
-/** Everything a player with these rank points, stats and early rights has a right to: {rank, stops: the ones passed, units, stickers, camos}. What was bought is not in it. */
-export function earned({ rp, stats, early = null }, catalog) {
+/** Everything a player with these rank points, stats, counts and early rights has a right to: {rank, stops: the ones passed, units, stickers, camos}. What was bought is not in it. */
+export function earned({ rp, stats, counts, early = null }, catalog) {
   const passed = catalog.stops.filter((s) => s.points <= rp), open = Object.keys(early ?? {}).filter((k) => isKind(k) && early[k] <= rp);
   const all = (list) => passed.flatMap((s) => s[list] ?? []);
-  const deeds = (looks) => looks.filter((l) => !l.get.road && lookMet(l, { stats })).map((l) => l.id);
+  const deeds = (looks) => looks.filter((l) => !l.get.road && lookMet(l, { stats, counts })).map((l) => l.id);
   return {
     rank: rankOf(rp, catalog.ranks), stops: passed,
     units: [...new Set([...all('units'), ...open])].filter((k) => !catalog.prices[k]),
@@ -163,6 +163,18 @@ export function battlesTo(points, rewards, share) {
   const one = (what) => { const r = rewardOf({ outcome: what, reason: 'buildings', me: { damage: MEASURED[what] } }, rewards, 'person').rp; return r.result + r.score; };
   const mean = share * one('win') + (1 - share) * one('loss');
   return mean > 0 ? Math.round(points / mean) : Infinity;
+}
+
+/**
+ * About after how many battles look `look` can be had by a player who wins half of them, destroys 17 units in each, builds a unit in every third win and
+ * sees an HQ fall in every third battle: the order of the look screen. A look for sale: when its rank comes. Compare only; nothing is given by it.
+ */
+export function lookAt(look, catalog) {
+  const [what] = Object.keys(look.get), n = look.get[what], top = catalog.ranks.at(-1).points, a = top / battlesTo(top, catalog.rewards, 0.5);
+  if (what === 'start') return 0;
+  if (what === 'road') return roadPoints(look, catalog.stops) / a;
+  if (what === 'price') return (catalog.ranks.find((r) => r.id === look.get.from) ?? catalog.ranks.at(-1)).points / a;
+  return n * { battles: 1, won: 2, destroyed: 1 / 17, wonWith: 6, hqs: 3 }[what];
 }
 
 /** A count from a battle as a whole number from 0 to MAX_COUNT: anything else (NaN, Infinity, a negative) is 0. */

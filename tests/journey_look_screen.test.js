@@ -2,7 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
-import { view, tap, stickersToPreload, earnedWords, lockedWords, SAVED } from '../src/journey/screens/look/model.js';
+import { catalogOf, lookAt } from '../src/journey/data/progress.js';
+import { createStore } from '../src/journey/store.js';
+import { createActions } from '../src/journey/actions.js';
+import { createFakeLink } from '../src/journey/debug/fake_link.js';
+import { view, tap, buyTap, question, stickersToPreload, earnedWords, lockedWords, SAVED } from '../src/journey/screens/look/model.js';
 
 const player = { rank: 4, sticker: 'wolf', camo: 'woodland', stickers: ['anchor', 'wolf', 'skull'], camos: ['woodland', 'desert'], stats: { battles: 3, won: 1, destroyed: 5 } };
 const state = { player, conn: 'online' };
@@ -13,8 +17,9 @@ test('own looks first, then the locked ones in earn order; the count is real', (
   assert.equal(v.count.total, STICKERS.length);
   assert.deepEqual(v.tiles.slice(0, 3).map((t) => t.id), STICKERS.filter((s) => player.stickers.includes(s.id)).map((s) => s.id));
   assert.ok(v.tiles.slice(3).every((t) => t.locked));
-  // the locked ones keep the data's order, which is the order in which they are earned (looks.js)
-  assert.deepEqual(v.tiles.slice(3).map((t) => t.id), STICKERS.filter((s) => !player.stickers.includes(s.id)).map((s) => s.id));
+  // the locked ones in the order in which they come, the road and the deeds together
+  const when = v.tiles.slice(3).map((t) => lookAt(STICKERS.find((s) => s.id === t.id), catalogOf()));
+  assert.deepEqual(when, [...when].sort((a, b) => a - b));
   assert.equal(v.tiles.length, STICKERS.length);
   assert.deepEqual(v.tiles.filter((t) => t.selected).map((t) => t.id), ['wolf']);
   assert.equal(v.head.name, 'Wolf');
@@ -75,4 +80,56 @@ test('the stage preloads only the own, known stickers', () => {
   assert.deepEqual(stickersToPreload(null), []);
   const veteran = stickersToPreload({ sticker: 'dragon', stickers: STICKERS.map((s) => s.id) });
   assert.deepEqual([veteran.length, veteran[0]], [12, 'dragon'], 'a veteran: the worn one first, never all 100');
+});
+
+// --- buying a camo (#472, J05p to J05t)
+
+const COMMANDER = { ...player, rev: 1, rank: 7, rp: 2215, parts: 1240, lastParts: [90, 90, 90], stickers: ['anchor', 'wolf'], counts: { hqs: 3, wonWith: { buggy: 2 } }, loadout: ['heavy', null, null, null, null, null], units: ['heavy'], news: {} };
+const at = (over = {}, extra = {}) => ({ player: { ...COMMANDER, ...over }, conn: 'online', catalog: catalogOf(), busy: null, ...extra });
+const looking = (inspect) => ({ what: 'camo', inspect, kind: 'heavy' });
+
+test('a camo for sale: yours, then what can be bought with its price, then the locked ones; the header and the plate say how', () => {
+  const v = view(at(), looking('scrapyard'));
+  assert.deepEqual(v.tiles.slice(0, 6).map((t) => [t.id, t.price, t.locked]), [['woodland', null, false], ['desert', null, false], ['drybed', 400, false], ['scrapyard', 600, false], ['burnt', 600, false], ['snow', null, true]]);
+  assert.deepEqual([v.head.line, v.sale.mode, v.sale.label, v.preview], ['For sale for 600 parts', 'buy', 'Buy · 600', true]);
+  const short = view(at({ parts: 240 }), looking('scrapyard'));
+  assert.deepEqual([short.head.line, short.sale.mode, short.sale.off], ['360 short: about 4 battles.', 'short', true]);
+  const later = view(at(), looking('galaxy'));
+  assert.deepEqual([later.head.line, later.sale.mode, later.sale.label], ['For sale for 2\u00a0000 parts, from Colonel', 'locked', 'Opens at Colonel']);
+  assert.equal(later.tiles.find((t) => t.id === 'galaxy').locked, true);
+  const own = view(at({ camos: ['woodland', 'desert', 'scrapyard'], camo: 'scrapyard' }), looking('scrapyard'));
+  assert.deepEqual([own.head.line, own.sale, own.preview], ['Bought for 600 parts', null, false]);
+  assert.equal(view(at(), looking('zebra')).sale, null, 'a deed is not for sale');
+  assert.equal(view(at(), { what: 'camo', inspect: null }).sale, null);
+});
+
+test('the question and the taps are the unit page\'s: once, not without a connection, and dull when there are too few parts', () => {
+  assert.deepEqual(question(at(), 'scrapyard'), { title: 'Buy Scrapyard?', text: '600 parts. You keep 640. The Scrapyard camo is yours for good, and your whole army wears it at once.', label: 'Buy · 600' });
+  for (const id of ['galaxy', 'zebra', 'woodland', 'wolf', 'nope']) assert.equal(question(at(), id), null, id);
+  assert.equal(question(at({ parts: 599 }), 'scrapyard'), null);
+  assert.deepEqual(buyTap(at(), looking('scrapyard'), { button: 'main' }), { ask: 'unit_buy' });
+  assert.deepEqual(buyTap(at(), looking('scrapyard'), { buy: 'yes' }), { buy: 'scrapyard' });
+  assert.deepEqual(buyTap(at({ parts: 0 }), looking('scrapyard'), { button: 'main' }), { click: 'dull' });
+  assert.deepEqual(buyTap(at({}, { conn: 'offline' }), looking('scrapyard'), { button: 'main' }), { click: 'dull', say: 'offline' });
+  assert.equal(buyTap(at({}, { busy: 'buy:scrapyard' }), looking('scrapyard'), { buy: 'yes' }), null);
+  assert.equal(buyTap(at(), looking('galaxy'), { button: 'main' }), null);
+  assert.equal(buyTap(at(), looking(null), { button: 'main' }), null);
+});
+
+test('two taps send one look.buy', async () => {
+  let release;
+  const link = createFakeLink({ 'look.buy': () => new Promise((r) => { release = () => r({ ok: true, player: { ...COMMANDER, rev: 2, parts: 640, camo: 'scrapyard', camos: [...COMMANDER.camos, 'scrapyard'] } }); }) });
+  const store = createStore({ initial: at() }), actions = createActions({ store, link });
+  const first = actions.buyLook('scrapyard');
+  assert.deepEqual(await actions.buyLook('scrapyard'), { ok: false, error: 'busy' });
+  release();
+  assert.equal((await first).ok, true);
+  assert.deepEqual(link.asked.map((a) => [a.do, a.args?.camo ?? a.camo]), [['look.buy', 'scrapyard']]);
+  assert.deepEqual([store.get().player.parts, store.get().player.camo], [640, 'scrapyard']);
+});
+
+test('the words of the deeds of #472', () => {
+  const hare = STICKERS.find((s) => s.id === 'roadhare'), hq = STICKERS.find((s) => s.id === 'hqdown');
+  assert.deepEqual([lockedWords(hare, COMMANDER), lockedWords(hq, COMMANDER)], ['Win 5 battles with the Hare · 2 of 5', 'Destroy 10 enemy HQs · 3 of 10']);
+  assert.deepEqual([earnedWords(hare), earnedWords(hq)], ['Earned for winning 5 battles with the Hare', 'Earned for destroying 10 enemy HQs']);
 });

@@ -11,7 +11,8 @@
 // The lists are in the order of before the rank road (#330, #331): that of a player who won half of the battles. The road looks now come
 // sooner, in the order of road.js; the deeds are where they were. The comments of the deeds give the battle they open at for a player who wins
 // half and destroys 17 units in each: 17 a side is what #270 measured (wiki: Spec-2026-12-17-player-journey, "Rates, measured").
-// Units destroyed against the computer by choice do not count.
+// Units destroyed against the computer by choice do not count. #472 drew the deeds past 300 battles closer together, in the same order: the last one
+// asks 1000 battles in place of 2500, and none asks more than it did.
 
 import { STOPS, stopOfLook } from './road.js';
 
@@ -68,63 +69,63 @@ export const STICKERS = Object.freeze([
   look('periscope', 'Periscope', 'sticker-53.webp', { destroyed: 4700 }), // 276
   look('bayonet', 'Bayonet', 'sticker-54.webp', { road: true }),
   look('shark', 'Shark', 'sticker-15.webp', { won: 150 }), // 300
-  look('bison', 'Bison', 'sticker-55.webp', { won: 158 }), // 316
-  look('rocket', 'Rocket', 'sticker-56.webp', { destroyed: 5500 }), // 324
-  look('cobra', 'Cobra', 'sticker-16.webp', { destroyed: 5800 }), // 341
+  look('bison', 'Bison', 'sticker-55.webp', { won: 155 }), // 310
+  look('rocket', 'Rocket', 'sticker-56.webp', { destroyed: 5300 }), // 312
+  look('cobra', 'Cobra', 'sticker-16.webp', { destroyed: 5400 }), // 318
   look('map', 'Battle map', 'sticker-57.webp', { road: true }),
   look('medal', 'Medal', 'sticker-58.webp', { road: true }),
-  look('crocodile', 'Crocodile', 'sticker-59.webp', { won: 192 }), // 384
-  look('rhino', 'Rhino', 'sticker-19.webp', { won: 200 }), // 400
+  look('crocodile', 'Crocodile', 'sticker-59.webp', { won: 165 }), // 330
+  look('rhino', 'Rhino', 'sticker-19.webp', { won: 166 }), // 332
   look('radar', 'Radar', 'sticker-60.webp', { road: true }),
-  look('trident', 'Trident', 'sticker-61.webp', { battles: 430 }), // 430
+  look('trident', 'Trident', 'sticker-61.webp', { battles: 340 }), // 340
   look('tank', 'Tank', 'sticker-22.webp', { road: true }),
-  look('howitzer', 'Howitzer', 'sticker-62.webp', { won: 235 }), // 470
-  look('barracuda', 'Barracuda', 'sticker-63.webp', { destroyed: 8350 }), // 491
-  look('parachute', 'Parachute', 'sticker-64.webp', { battles: 510 }), // 510
+  look('howitzer', 'Howitzer', 'sticker-62.webp', { won: 175 }), // 350
+  look('barracuda', 'Barracuda', 'sticker-63.webp', { destroyed: 6100 }), // 359
+  look('parachute', 'Parachute', 'sticker-64.webp', { battles: 370 }), // 370
   look('eagle', 'Eagle', 'sticker-14.webp', { road: true }),
-  look('grizzly', 'Grizzly', 'sticker-65.webp', { won: 275 }), // 550
-  look('searchlight', 'Searchlight', 'sticker-66.webp', { destroyed: 9700 }), // 571
-  look('vulture', 'Vulture', 'sticker-67.webp', { battles: 585 }), // 585
-  look('mammoth', 'Mammoth', 'sticker-27.webp', { won: 300 }), // 600
-  look('hedgehog', 'Hedgehog', 'sticker-68.webp', { won: 310 }), // 620
-  look('ram', 'Ram', 'sticker-69.webp', { destroyed: 10800 }), // 635
+  look('grizzly', 'Grizzly', 'sticker-65.webp', { won: 190 }), // 380
+  look('searchlight', 'Searchlight', 'sticker-66.webp', { destroyed: 6600 }), // 388
+  look('vulture', 'Vulture', 'sticker-67.webp', { battles: 390 }), // 390
+  look('mammoth', 'Mammoth', 'sticker-27.webp', { won: 200 }), // 400
+  look('hedgehog', 'Hedgehog', 'sticker-68.webp', { won: 201 }), // 402
+  look('ram', 'Ram', 'sticker-69.webp', { destroyed: 6900 }), // 406
   look('moonwolf', 'Night wolf', 'sticker-29.webp', { road: true }),
-  look('flaregun', 'Flare gun', 'sticker-70.webp', { battles: 670 }), // 670
+  look('flaregun', 'Flare gun', 'sticker-70.webp', { battles: 420 }), // 420
   look('bat', 'Bat', 'sticker-71.webp', { road: true }),
-  look('ammo', 'Ammo belt', 'sticker-72.webp', { destroyed: 12050 }), // 709
-  look('heavytank', 'Heavy tank', 'sticker-73.webp', { battles: 730 }), // 730
-  look('kraken', 'Kraken', 'sticker-28.webp', { destroyed: 12750 }), // 750
+  look('ammo', 'Ammo belt', 'sticker-72.webp', { destroyed: 7300 }), // 429
+  look('heavytank', 'Heavy tank', 'sticker-73.webp', { battles: 440 }), // 440
+  look('kraken', 'Kraken', 'sticker-28.webp', { destroyed: 7500 }), // 441
   look('goggles', 'Goggles', 'sticker-74.webp', { road: true }),
-  look('swordshield', 'Sword and shield', 'sticker-75.webp', { destroyed: 13350 }), // 785
+  look('swordshield', 'Sword and shield', 'sticker-75.webp', { destroyed: 7700 }), // 453
   look('lion', 'Lion', 'sticker-30.webp', { road: true }),
-  look('dozer', 'Dozer', 'sticker-76.webp', { battles: 820 }), // 820
-  look('wolverine', 'Wolverine', 'sticker-77.webp', { won: 420 }), // 840
-  look('buggy', 'Buggy', 'sticker-78.webp', { destroyed: 14600 }), // 859
-  look('spearhead', 'Spearhead', 'sticker-79.webp', { battles: 880 }), // 880
+  look('dozer', 'Dozer', 'sticker-76.webp', { battles: 470 }), // 470
+  look('wolverine', 'Wolverine', 'sticker-77.webp', { won: 236 }), // 472
+  look('buggy', 'Buggy', 'sticker-78.webp', { destroyed: 8100 }), // 476
+  look('spearhead', 'Spearhead', 'sticker-79.webp', { battles: 480 }), // 480
   look('laurel', 'Laurel', 'sticker-80.webp', { road: true }),
-  look('stag', 'Stag', 'sticker-81.webp', { destroyed: 15650 }), // 921
+  look('stag', 'Stag', 'sticker-81.webp', { destroyed: 8500 }), // 500
   look('gunship', 'Gunship', 'sticker-82.webp', { road: true }),
-  look('lynx', 'Lynx', 'sticker-83.webp', { won: 488 }), // 976
+  look('lynx', 'Lynx', 'sticker-83.webp', { won: 260 }), // 520
   look('phoenix', 'Phoenix', 'sticker-26.webp', { road: true }),
-  look('missile', 'Missile', 'sticker-84.webp', { destroyed: 17500 }), // 1029
-  look('sabretooth', 'Sabre-tooth', 'sticker-85.webp', { battles: 1060 }), // 1060
-  look('anvil', 'Anvil', 'sticker-86.webp', { won: 550 }), // 1100
+  look('missile', 'Missile', 'sticker-84.webp', { destroyed: 9000 }), // 529
+  look('sabretooth', 'Sabre-tooth', 'sticker-85.webp', { battles: 540 }), // 540
+  look('anvil', 'Anvil', 'sticker-86.webp', { won: 275 }), // 550
   look('crown', 'Crown', 'sticker-12.webp', { road: true }),
-  look('warhorse', 'Warhorse', 'sticker-87.webp', { destroyed: 19900 }), // 1171
-  look('blast', 'Blast', 'sticker-88.webp', { battles: 1200 }), // 1200
-  look('axes', 'Battle axes', 'sticker-89.webp', { won: 625 }), // 1250
+  look('warhorse', 'Warhorse', 'sticker-87.webp', { destroyed: 9800 }), // 576
+  look('blast', 'Blast', 'sticker-88.webp', { battles: 590 }), // 590
+  look('axes', 'Battle axes', 'sticker-89.webp', { won: 300 }), // 600
   look('knight', 'Knight', 'sticker-90.webp', { road: true }),
-  look('spartan', 'Spartan', 'sticker-91.webp', { battles: 1350 }), // 1350
+  look('spartan', 'Spartan', 'sticker-91.webp', { battles: 630 }), // 630
   look('samurai', 'Samurai', 'sticker-92.webp', { road: true }),
-  look('boar', 'Boar', 'sticker-93.webp', { destroyed: 24650 }), // 1450
-  look('dragon', 'Dragon', 'sticker-25.webp', { won: 750 }), // 1500
+  look('boar', 'Boar', 'sticker-93.webp', { destroyed: 11300 }), // 665
+  look('dragon', 'Dragon', 'sticker-25.webp', { won: 340 }), // 680
   look('griffin', 'Griffin', 'sticker-94.webp', { road: true }),
   look('goldeagle', 'Golden eagle', 'sticker-95.webp', { road: true }),
-  look('goldsword', 'Golden sword', 'sticker-96.webp', { destroyed: 30600 }), // 1800
-  look('warlord', 'Warlord', 'sticker-97.webp', { battles: 1900 }), // 1900
-  look('titan', 'Titan', 'sticker-98.webp', { won: 1000 }), // 2000
-  look('valkyrie', 'Valkyrie', 'sticker-99.webp', { destroyed: 38250 }), // 2250
-  look('goldtank', 'Golden tank', 'sticker-100.webp', { battles: 2500 }), // 2500
+  look('goldsword', 'Golden sword', 'sticker-96.webp', { destroyed: 13200 }), // 776
+  look('warlord', 'Warlord', 'sticker-97.webp', { battles: 810 }), // 810
+  look('titan', 'Titan', 'sticker-98.webp', { won: 420 }), // 840
+  look('valkyrie', 'Valkyrie', 'sticker-99.webp', { destroyed: 15600 }), // 918
+  look('goldtank', 'Golden tank', 'sticker-100.webp', { battles: 1000 }), // 1000
   // #472: of this game itself: one for each unit, and the enemy HQ (Dry River, the valley, stands above at 100 battles)
   look('roadhare', 'Road hare', 'sticker-101.webp', { wonWith: 5, kind: 'buggy' }),
   look('flanker', 'Flanker', 'sticker-102.webp', { wonWith: 5, kind: 'light' }),
@@ -165,30 +166,30 @@ export const CAMOS = Object.freeze([
   look('toxic', 'Toxic', 'camo-19.webp', { won: 125 }, ['#c8e01e', '#2b2f12', '#7a8a10'], 'tiger'), // 250 (#313)
   look('hive', 'Hive', 'camo-33.webp', { road: true }, ['#c08418', '#3a2a10', '#f0d060'], 'hex'), // #331
   look('crimson', 'Crimson', 'camo-14.webp', { battles: 300 }, ['#7a2e28', '#4a2522', '#1d1515'], 'splinter'), // 300 (#311)
-  look('brick', 'Brick', 'camo-34.webp', { destroyed: 5600 }, ['#8a2e22', '#d8c8b0', '#3a1a14'], 'urban'), // 330 (#331)
+  look('brick', 'Brick', 'camo-34.webp', { destroyed: 5300 }, ['#8a2e22', '#d8c8b0', '#3a1a14'], 'urban'), // 312 (#331)
   look('shadow', 'Shadow', 'camo-8.webp', { road: true }, ['#2c3033', '#3f4346', '#1a1d1e']),
-  look('leopard', 'Leopard', 'camo-35.webp', { battles: 380 }, ['#d2a860', '#7a5230', '#141010'], 'leopard'), // 380 (#331)
+  look('leopard', 'Leopard', 'camo-35.webp', { battles: 330 }, ['#d2a860', '#7a5230', '#141010'], 'leopard'), // 330 (#331)
   look('navy', 'Navy', 'camo-36.webp', { road: true }, ['#1d2b45', '#d8dde2', '#5a6f8f'], 'dazzle'), // #331
-  look('panther', 'Pink panther', 'camo-20.webp', { destroyed: 7600 }, ['#e05a9b', '#9e2f69', '#2a1420'], 'splinter'), // 450 (#313)
-  look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 8500 }, ['#aeb097', '#6f7c61', '#43503e']), // 500
+  look('panther', 'Pink panther', 'camo-20.webp', { destroyed: 5900 }, ['#e05a9b', '#9e2f69', '#2a1420'], 'splinter'), // 347 (#313)
+  look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 6200 }, ['#aeb097', '#6f7c61', '#43503e']), // 365
   look('carbon', 'Carbon', 'camo-37.webp', { road: true }, ['#1e1f21', '#3c3e40', '#b0b4b8'], 'hex'), // #331
-  look('dazzle', 'Dazzle', 'camo-21.webp', { battles: 600 }, ['#e8e2d0', '#2b2b2b', '#b5452f'], 'dazzle'), // 600 (#313)
-  look('reef', 'Reef', 'camo-38.webp', { battles: 650 }, ['#1f9aa0', '#0c3c4c', '#f0b060'], 'ripple'), // 650 (#331)
-  look('savanna', 'Savanna', 'camo-10.webp', { won: 350 }, ['#b9a17b', '#7c816a', '#514638']), // 700
-  look('snowleopard', 'Snow leopard', 'camo-39.webp', { won: 375 }, ['#e0d8c4', '#8a7a60', '#1a1612'], 'leopard'), // 750 (#331)
-  look('neon', 'Neon', 'camo-22.webp', { won: 400 }, ['#1b1b22', '#39ff14', '#0e7a0a'], 'digital'), // 800 (#313)
-  look('mars', 'Mars', 'camo-40.webp', { destroyed: 14450 }, ['#c25a28', '#6a1e10', '#f0a050'], 'digital'), // 850 (#331)
-  look('forest', 'Forest', 'camo-11.webp', { battles: 900 }, ['#57614d', '#aca88f', '#282f27']), // 900
+  look('dazzle', 'Dazzle', 'camo-21.webp', { battles: 400 }, ['#e8e2d0', '#2b2b2b', '#b5452f'], 'dazzle'), // 400 (#313)
+  look('reef', 'Reef', 'camo-38.webp', { battles: 410 }, ['#1f9aa0', '#0c3c4c', '#f0b060'], 'ripple'), // 410 (#331)
+  look('savanna', 'Savanna', 'camo-10.webp', { won: 215 }, ['#b9a17b', '#7c816a', '#514638']), // 430
+  look('snowleopard', 'Snow leopard', 'camo-39.webp', { won: 220 }, ['#e0d8c4', '#8a7a60', '#1a1612'], 'leopard'), // 440 (#331)
+  look('neon', 'Neon', 'camo-22.webp', { won: 230 }, ['#1b1b22', '#39ff14', '#0e7a0a'], 'digital'), // 460 (#313)
+  look('mars', 'Mars', 'camo-40.webp', { destroyed: 8100 }, ['#c25a28', '#6a1e10', '#f0a050'], 'digital'), // 476 (#331)
+  look('forest', 'Forest', 'camo-11.webp', { battles: 490 }, ['#57614d', '#aca88f', '#282f27']), // 490
   look('lava', 'Lava', 'camo-23.webp', { road: true }, ['#1c1412', '#ff5a1f', '#ffb347'], 'tiger'), // #313
   look('glacier', 'Glacier', 'camo-41.webp', { road: true }, ['#6ab0d8', '#d8eef8', '#1e4a68'], 'splinter'), // #331
-  look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 19000 }, ['#7a8595', '#465465', '#c5ccd5']), // 1125
-  look('wasp', 'Wasp', 'camo-42.webp', { won: 600 }, ['#f0c818', '#141414', '#5a4a10'], 'tiger'), // 1200 (#331)
+  look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 9500 }, ['#7a8595', '#465465', '#c5ccd5']), // 559
+  look('wasp', 'Wasp', 'camo-42.webp', { won: 295 }, ['#f0c818', '#141414', '#5a4a10'], 'tiger'), // 590 (#331)
   look('tiger', 'Tiger', 'camo-15.webp', { road: true }, ['#c27a2c', '#d9c08a', '#231c17'], 'tiger'), // #311
-  look('violet', 'Violet', 'camo-43.webp', { destroyed: 23800 }, ['#4b2a6b', '#8a5ac8', '#1a0f26'], 'digital'), // 1400 (#331)
+  look('violet', 'Violet', 'camo-43.webp', { destroyed: 11000 }, ['#4b2a6b', '#8a5ac8', '#1a0f26'], 'digital'), // 647 (#331)
   look('royal', 'Royal', 'camo-24.webp', { road: true }, ['#2a2f7a', '#d9b44a', '#12153a'], 'dazzle'), // #313
   look('blood', 'Blood', 'camo-44.webp', { road: true }, ['#5a0f14', '#1a0a0c', '#a0202a'], 'tiger'), // #331
   look('gold', 'Gold', 'camo-25.webp', { road: true }, ['#c9a23a', '#8a6a1e', '#f0d77a'], 'splinter'), // #313
-  look('sunset', 'Sunset', 'camo-45.webp', { won: 1200 }, ['#5a2a6a', '#f07a2a', '#f2d26a'], 'dazzle'), // 2400 (#331)
+  look('sunset', 'Sunset', 'camo-45.webp', { won: 485 }, ['#5a2a6a', '#f07a2a', '#f2d26a'], 'dazzle'), // 970 (#331)
   // #472: 25 more, from sober to special; ten on the rank road, fifteen for sale
   look('drybed', 'Dry bed', 'camo-46.webp', { price: 400, from: 4 }, ['#cd9b6f', '#d59e6a', '#4e250d'], 'cracked'),
   look('drizzle', 'Drizzle', 'camo-47.webp', { road: true }, ['#4e554a', '#9e978f', '#b5b4a5'], 'rain'), // at 1250
@@ -231,12 +232,17 @@ export function roadPoints(look, stops = STOPS) {
   return stop ? (stops.find((s) => s.id === stop.id) ?? stop).points : null;
 }
 
-/** {what, have, need} of a look's rule for a player's rank points `rp` and `stats` {battles, won, destroyed} ("6 of 10"); a start look needs nothing. */
-export function lookProgress(look, { rp = 0, stats = {} }, stops = STOPS) {
+/**
+ * {what, have, need} of a look's rule for a player's rank points `rp`, `stats` {battles, won, destroyed} and `counts` {hqs, wonWith: {kind: n}}
+ * ("6 of 10"); a start look needs nothing, one that is for sale is never met by playing.
+ */
+export function lookProgress(look, { rp = 0, stats = {}, counts = {} }, stops = STOPS) {
   const [what] = Object.keys(look.get);
   if (what === 'start') return { what, have: 0, need: 0 };
   if (what === 'road') return { what, have: rp, need: roadPoints(look, stops) ?? Infinity };
-  return { what, have: stats[what] ?? 0, need: look.get[what] };
+  if (what === 'price') return { what, have: 0, need: Infinity };
+  if (what === 'wonWith') return { what, have: counts?.wonWith?.[look.get.kind] ?? 0, need: look.get.wonWith };
+  return { what, have: (what === 'hqs' ? counts?.hqs : stats[what]) ?? 0, need: look.get[what] };
 }
 
 /** Whether the rule of `look` is met. (What a player has is `player.stickers` and `player.camos`: those never close again.) */
@@ -296,6 +302,19 @@ const TONES = new Map([...camos.values()].map((c) => [c.id, c.tones.map(lab)]));
 export function camoDistance(a, b) {
   const p = TONES.get(camoOf(a)?.id ?? CAMOS[0].id), q = TONES.get(camoOf(b)?.id ?? CAMOS[0].id);
   return p.reduce((sum, t, k) => sum + CAMO_AREA[k] * Math.hypot(t[0] - q[k][0], t[1] - q[k][1], t[2] - q[k][2]), 0);
+}
+
+/** How many camos an app from before #472 knows: the first ones of CAMOS. New ones go at the end, so a number says which ones a page has. */
+export const CAMOS_BEFORE = 45;
+/**
+ * The look {sticker, camo, camos} for a battle in which a page knows only the first `known` camos (an app that has not renewed itself yet): a newer
+ * camo is the nearest of those, so both screens show the same and the clash rule below holds. The same object when nothing changes.
+ */
+export function knownTo(l, known = CAMOS.length) {
+  const ids = CAMOS.slice(0, known).map((c) => c.id);
+  if (!l.camo || known >= CAMOS.length) return l;
+  const camo = ids.includes(l.camo) || !camoOf(l.camo) ? l.camo : [...ids].sort((x, y) => camoDistance(x, l.camo) - camoDistance(y, l.camo))[0];
+  return { ...l, camo, camos: l.camos?.filter((id) => ids.includes(id)) };
 }
 
 /** A look as a battle shows it: known ids only. */

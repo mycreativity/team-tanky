@@ -14,6 +14,7 @@
 import crypto from 'node:crypto';
 import { HUB, MAINTENANCE, parseJourneyMessage } from '../../src/net/journey_protocol.js';
 import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js';
+import { CAMOS, CAMOS_BEFORE } from '../../src/journey/data/looks.js';
 import { RANK_COUNT, catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
 import { createFriends } from './friends.js';
@@ -51,7 +52,7 @@ export function createJourney({
   progress = null, players = null, send: sendTo, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
   limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null, tally = NO_TALLY,
 }) {
-  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome, ten: an app from when there were ten ranks, early: its player's rights from before the road (views.js)}
+  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome, ten: an app from when there were ten ranks, early: its player's rights from before the road (views.js), camos: how many camos it knows}
   const work = new Set(); // promises not done yet
   const send = (conn, message) => sendTo(conn, conns.get(conn)?.ten ? forOldApp(message) : message);
   const catalogOfPage = (c, all = catalog()) => catalogFor(all, { early: c.early, old: c.ten }); // #452
@@ -59,7 +60,7 @@ export function createJourney({
   const manager = players && battles && createManager({
     send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random }),
-    push, changed: (player) => pushPlayer(toPlayer(player)),
+    push, changed: (player) => pushPlayer(toPlayer(player)), camosOf: (id) => Math.min(...[...conns.values()].filter((c) => c.id === id).map((c) => c.camos), CAMOS.length),
     friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (...a) => friends.fell(...a), tick: () => friends.tick() },
   });
   const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, tally, open: (conn) => conns.has(conn), log }); // #393
@@ -144,7 +145,7 @@ export function createJourney({
       let c = conns.get(conn);
       if (!c) {
         if (msg?.type !== 'hello') return false;
-        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, ten: !(msg.ranks >= RANK_COUNT), early: null, line: Promise.resolve(), held: null };
+        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, ten: !(msg.ranks >= RANK_COUNT), early: null, camos: Math.max(CAMOS_BEFORE, msg.camos ?? 0), line: Promise.resolve(), held: null };
         conns.set(conn, c);
         inLine(c, () => welcome(conn, c, msg.resume ?? null));
       } else if (msg?.type === 'hello') inLine(c, () => welcome(conn, c)); // known already: its standing again, as in the lobby

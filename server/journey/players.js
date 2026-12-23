@@ -10,9 +10,8 @@
 // moves down past a player is paid at the player's next change. What a player gets like that, outside a battle, waits in `roadNews` until
 // the page has shown it (news.seen 'road'). `early`: the rights of who played before the road (server/ranks_15.js).
 //
-// `counts` {hqs: enemy HQs that fell, wonWith: {kind: battles won in which it bought this unit}}: nothing reads them yet, they count for the deeds
-// of #472 from the release of the road on. As the other deeds: not against the computer by choice; a win that paid less (progress.js
-// rewardOf `less`) is not one. No page gets them (ask.js toPlayer).
+// `counts` {hqs: enemy HQs that fell, wonWith: {kind: battles won in which it bought this unit}}: for the deeds of #472 (looks.js `hqs`, `wonWith`).
+// As the other deeds: not against the computer by choice; a win that paid less (progress.js rewardOf `less`) is not one.
 //
 // A token is a player's secret: only its hash is kept.
 

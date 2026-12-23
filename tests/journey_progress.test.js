@@ -118,7 +118,7 @@ test('two ranks in one battle, and Colonel: the units are given once, for good, 
   const s = await store(t);
   await s.set((p) => { p.rp = 340; });
   const two = await s.save(end('win'), 'person', { ...PROGRESS.rewards, win: 1000 });
-  assert.deepEqual([two.ranks, two.stickers, two.camos], [[4, 5, 6], ['wolf', 'cannons', 'grenade', 'bayonet'], ['fleck', 'city', 'rust', 'shadow']]);
+  assert.deepEqual([two.ranks, two.stickers, two.camos], [[4, 5, 6], ['wolf', 'cannons', 'grenade', 'bayonet'], ['fleck', 'city', 'rust', 'shadow', 'drizzle']]);
   await s.set((p) => { p.rp = 11990; p.news.loadout = false; });
   const cmd = await s.save(end('win'));
   assert.deepEqual([cmd.ranks, cmd.units], [[13], ['artillery']]);
@@ -311,6 +311,38 @@ test('buys at the same moment from separate servers: one unit for the parts of o
   assert.equal((await players.read(id)).parts, 0);
 });
 
+test('look.buy (#472): from its rank on, with enough parts, not owned, worn at once; paid once from separate servers', async (t) => {
+  const place = await testSchema(t), players = createPlayers(place.open()), servers = Array.from({ length: 3 }, () => buyer(place.open()));
+  const { id } = (await players.create({ token: 'secret_token_camo_buyer_', name: 'Painter', setup: 'done' })).player;
+  const ask = (camo, s = servers[0]) => s({ id, token: 'x', address: '' }, { do: 'look.buy', args: { camo } });
+  const set = (fn) => players.change(id, fn);
+  assert.deepEqual(await ask('scrapyard'), { error: 'locked', rank: 7 });
+  assert.deepEqual([await ask('zebra'), await ask('drizzle'), await ask('nope')], [{ error: 'locked' }, { error: 'locked' }, { error: 'unknown' }], 'a deed and a look of the road are never sold');
+  assert.equal((await ask('woodland')).error, 'owned');
+  await set((p) => { p.rp = 2000; });
+  await set((p) => { p.parts = 599; });
+  assert.deepEqual(await ask('scrapyard'), { error: 'parts', missing: 1, price: 600 });
+  await set((p) => { p.parts = 1240; });
+  const got = await Promise.all([...servers, ...servers, ...servers].map((s) => ask('scrapyard', s)));
+  assert.equal(got.filter((g) => !g.error).length, 1, JSON.stringify(got.map((g) => g.error)));
+  assert.ok(got.filter((g) => g.error).every((g) => g.error === 'owned' && g.player.parts === 640));
+  const p = await players.read(id);
+  assert.deepEqual([p.parts, p.camo, p.camos.filter((c) => c === 'scrapyard').length, p.stats.parts >= 0], [640, 'scrapyard', 1, true]);
+  await set((q) => { q.camo = 'woodland'; });
+  assert.equal((await ask('scrapyard')).player.camo, 'woodland', 'an ask that comes again changes nothing');
+  await set((q) => { q.parts = 700; });
+  assert.deepEqual((await Promise.all(['burnt', 'drybed'].map((c, k) => ask(c, servers[k])))).map((g) => g.error ?? 'ok').sort(), ['ok', 'parts'], 'two camos for the parts of one');
+});
+
+test('the insignia of #472 come with their battle: a fifth win with the Hare, the tenth HQ; a chosen computer does not count', async (t) => {
+  const s = await store(t);
+  await s.set((p) => { p.counts = { hqs: 9, wonWith: { buggy: 4 } }; });
+  const won = () => ({ ...end('win'), foe: { ...end('win').foe, buildingsLost: ['hq'] } });
+  const save = async (result, vs) => (await s.results.save({ player: s.id, side: 0, vs, result, rates: null, play: { units: ['buggy'] } })).result.rewards;
+  assert.deepEqual((await save(won(), 'computer')).stickers.filter((x) => ['roadhare', 'hqdown'].includes(x)), []);
+  assert.deepEqual((await save(won(), 'person')).stickers.filter((x) => ['roadhare', 'hqdown'].includes(x)).sort(), ['hqdown', 'roadhare']);
+});
+
 test('one result stored by two servers at the same moment: the rewards once', async (t) => {
   const place = await testSchema(t), one = await store(t, place.open()), two = await store(t, place.open());
   for (let i = 1; i <= 10; i++) {
@@ -400,7 +432,7 @@ test('/admin Progress: a row for every number with its default and limits; the f
   const parts = groups[0].rows.find((r) => r.key === 'rewards.partsPer');
   assert.deepEqual([parts.value, parts.def, parts.min], [25, 30, 1]);
   const row = (g, key) => groups.find((x) => x.group === g).rows.find((r) => r.key === `${g}.${key}`);
-  assert.deepEqual([row('points', 'commander').label, row('points', 'swamp').label, row('parts', 'parts-1250').label], ['Commander', 'Swamp camo', 'Parts at 1 250']);
+  assert.deepEqual([row('points', 'commander').label, row('points', 'swamp').label, row('parts', 'parts-2250').label], ['Commander', 'Swamp camo', 'Parts at 2 250']);
   const opens = groups.find((g) => g.group === 'opens').rows;
   assert.ok(opens.some((r) => r.key === 'opens.breaker' && r.choices.includes('demolisher')) && opens.every((r) => !r.later), 'every unit is a kind now (#179, #180, #246): none waits as later');
   assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 50 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });

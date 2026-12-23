@@ -95,8 +95,10 @@ test('a deed\'s look (the Flame after five battles, no new rank) gets its own J1
   const v = looksView(veteran); // a veteran's first battle after the 100 insignia (#330): dozens at once
   assert.deepEqual([v.looks.length, v.more], [8, 32]);
   assert.ok(v.kicker.split(' \u00b7 ').length <= 3, 'at most three deeds named');
-  const both40 = looksView(R('win', 'left', { rewards: REWARDS({ stickers: STICKERS.filter((s) => !s.get.start && !s.get.road).map((s) => s.id), camos: ['ocean', 'jungle', 'ice'] }) }));
+  const both40 = looksView(R('win', 'left', { rewards: REWARDS({ stickers: STICKERS.filter((s) => s.get.battles || s.get.won || s.get.destroyed).map((s) => s.id), camos: ['ocean', 'jungle', 'ice'] }) }));
   assert.deepEqual([both40.looks.length, both40.looks.slice(-3).map((x) => x.id), both40.looks[4].id], [8, ['ocean', 'jungle', 'ice'], 'goldtank'], 'the last earned of both kinds');
+  const units = looksView(R('win', 'buildings', { rewards: REWARDS({ stickers: ['roadhare', 'flanker', 'hqdown'] }) })); // #472: several at once stay one screen
+  assert.deepEqual([units.kicker, units.title, units.looks.length], ['5 victories with the Hare · 5 victories with the Jackal · 10 enemy HQs destroyed', 'New looks', 3]);
 });
 
 test('J10a/b: the lines, the bar and the plate are the server\'s numbers', () => {

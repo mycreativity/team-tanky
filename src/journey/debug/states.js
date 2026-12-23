@@ -4,8 +4,8 @@
 // The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Mantis does not exist yet.
 
 import { isKind } from '../../sim/kinds.js';
-import { STICKERS, battleLooks } from '../data/looks.js';
-import { catalogOf } from '../data/progress.js';
+import { STICKERS, battleLooks, camoOf } from '../data/looks.js';
+import { catalogOf, earned as rightsOf } from '../data/progress.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
@@ -96,8 +96,21 @@ const MARINE = player({
   ...COMMANDER, rp: 950, rank: 6, sticker: 'wolf', camo: 'woodland', stickers: [...START_STICKERS, 'skull', 'wolf'], camos: ['woodland', 'desert', 'snow', 'city', 'swamp'],
   stats: { battles: 4, won: 6, destroyed: 210, parts: 3100 },
 });
-const looks = (state) => { let p = state.player; return { 'look.set': (part) => { p = { ...p, rev: p.rev + 1, ...part }; return { ok: true, player: p }; } }; };
+const looks = (state) => {
+  let p = state.player;
+  return {
+    'look.set': (part) => { p = { ...p, rev: p.rev + 1, ...part }; return { ok: true, player: p }; },
+    'look.buy': ({ camo }) => { p = { ...p, rev: p.rev + 1, parts: p.parts - camoOf(camo).get.price, camos: [...p.camos, camo], camo }; return { ok: true, player: p }; },
+  };
+};
 const lookCode = (params, over = {}) => { const state = online(player({ ...MARINE, ...over })); return { route: 'look', params, state, answers: looks(state), stage: { show: 'heavy', frame: 'look' } }; };
+
+// Buying a camo, and the insignia of a unit (#472, J05p to J05u): the Commander of the rank road, with all its points and deeds have given.
+const BUYER = (() => {
+  const at = { rp: 2215, stats: { battles: 64, won: 34, destroyed: 980, parts: 5100 }, counts: { hqs: 3, wonWith: { buggy: 2 } } }, { stickers, camos } = rightsOf(at, REAL);
+  return player({ ...COMMANDER, ...at, stickers, camos, sticker: 'wolf', camo: 'desert', units: KNOWN(['buggy', 'mortar', 'lynx', 'light', 'breaker', 'heavy']), loadout: row(['buggy', 'mortar', 'lynx', 'light', 'breaker', 'heavy']), lastParts: [86, 92, 95, 88, 89] });
+})();
+const buyCode = (params, over = {}, extra = {}) => { const state = online(player({ ...BUYER, ...over }), { catalog: REAL }); return { route: 'look', params, state, answers: looks(state), stage: { show: 'heavy', frame: 'look' }, ...extra }; };
 
 // The unit page (#277). The new player of J04a about ten battles later (rank 3), with the units of the design's row of nine, all kinds now.
 // `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
@@ -270,6 +283,12 @@ export const STATES = {
   J05c: lookCode({ what: 'sticker', inspect: 'eagle' }),
   J05e: { ...lookCode({ what: 'camo', inspect: 'rust' }, { camo: 'desert' }), stage: { show: 'light' } }, // a locked camo on another unit (#322)
   J05g: { ...lookCode({ what: 'sticker', out: true }), stage: { show: 'heavy', frame: 'full' } }, // the panel slid out (#427)
+  J05p: buyCode({ what: 'camo', inspect: 'scrapyard' }), // #472: a camo for sale
+  J05q: buyCode({ what: 'camo', inspect: 'scrapyard' }, {}, { over: { route: 'unit_buy', params: { look: 'scrapyard' } } }),
+  J05r: buyCode({ what: 'camo', inspect: 'scrapyard' }, { parts: 240 }),
+  J05s: buyCode({ what: 'camo', inspect: 'galaxy' }),
+  J05t: buyCode({ what: 'camo' }, { parts: 640, camo: 'scrapyard', camos: [...BUYER.camos, 'scrapyard'] }),
+  J05u: buyCode({ what: 'sticker', inspect: 'roadhare' }, { camo: 'woodland' }),
   'J05c-won': lookCode({ what: 'sticker', inspect: 'paw' }), // a deed: 'Win 10 battles · 6 of 10'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };

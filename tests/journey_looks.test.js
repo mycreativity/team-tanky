@@ -15,8 +15,9 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { CAMOS, CAMO_SHAPES, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, lookMet, stickerCells } from '../src/journey/data/looks.js';
+import { CAMOS, CAMOS_BEFORE, CAMO_SHAPES, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, knownTo, stickerCells } from '../src/journey/data/looks.js';
 import { RANK_COUNT, catalogOf, looksOfRank } from '../src/journey/data/progress.js';
+import { stopOfLook } from '../src/journey/data/road.js';
 import { STICKER_GRID } from '../src/ui/logos.js';
 import { register } from 'node:module';
 
@@ -49,7 +50,7 @@ test('the clash rule (#275, #456): only the same camo or a near twin clashes; th
   assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the ${ids.length * (ids.length - 1) / 2} pairs clash, not half: ${pairs}`);
   const look = (camo, camos) => ({ sticker: 'wolf', camo, camos });
   const clearOf = (id) => ids.filter((c) => camoDistance(c, id) >= CLEAR), dull = (id) => ids.filter((c) => camoDistance(c, id) < CLEAR);
-  assert.ok(LENT.every((id) => { const c = CAMOS.find((x) => x.id === id); return !c.shape && (c.get.start || c.get.rank <= 3); }), 'lent: the plain camos of the first ranks, nothing special');
+  assert.ok(LENT.every((id) => { const c = CAMOS.find((x) => x.id === id); return !c.shape && stopOfLook('camos', id).points <= 100; }), 'lent: the plain camos of the first ranks, nothing special');
   for (const a of ids) for (const b of ids) {
     const far = camoDistance(a, b) >= CLASH, clearA = clearOf(a), clearB = clearOf(b);
     const cases = { // side 0's camos, side 1's: what each has besides the one it wears
@@ -242,4 +243,17 @@ test('protocol: `looks` goes to both seats and onlookers alike; a match without 
   for (const side of [0, 1, null]) assert.deepEqual(encodeFull(match, side).looks, match.looks);
   match.looks[1].mark = false;
   assert.deepEqual(encodeFull(match, 0).looks[1], { sticker: 'eagle', camo: 'snow' }, 'no mark: no field');
+});
+
+test('an app from before #472 is shown no camo it does not have: the nearest one it knows, and the two sides stay apart', () => {
+  const old = new Set(CAMOS.slice(0, CAMOS_BEFORE).map((c) => c.id));
+  assert.ok(old.has('sunset') && !old.has('drybed'), 'new camos go at the end of the list');
+  const mine = { sticker: 'wolf', camo: 'galaxy', camos: ['woodland', 'galaxy', 'desert'] };
+  assert.equal(knownTo(mine), mine);
+  assert.deepEqual(knownTo(mine, CAMOS_BEFORE).camos, ['woodland', 'desert']);
+  for (const c of CAMOS) {
+    const got = knownTo({ sticker: 'wolf', camo: c.id, camos: [c.id] }, CAMOS_BEFORE);
+    assert.ok(old.has(got.camo) && (!old.has(c.id) || got.camo === c.id), `${c.id}: ${got.camo}`);
+    for (const other of ['woodland', got.camo]) { const [a, b] = battleLooks([got, { sticker: 'wolf', camo: other, camos: [other] }]); assert.ok(camoDistance(a.camo, b.camo) >= CLASH && old.has(a.camo) && old.has(b.camo), c.id); }
+  }
 });

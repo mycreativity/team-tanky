@@ -1,6 +1,6 @@
 // The tiles of the loadout and the look (#267). The words and the states come from the screens' models; these only draw. Style: ui.css.
 
-import { h, cx, glyph, levelBars } from './dom.js';
+import { h, cx, glyph, levelBars, grouped } from './dom.js';
 import { badge } from './steel.js';
 import { icon } from '../../ui/icons.js';
 import { unitPicture } from '../../ui/unit_pictures.js';
@@ -41,6 +41,6 @@ export const unitCard = ({ name, src, selected = false, onTap = null }) => h('bu
 }, h('span', { class: 'tile-body' }, picture(src), h('span', { class: 'tile-words' }, h('span', { class: 'tile-name' }, name))));
 
 /** A sticker or a camo: 48 x 48. what 'sticker' | 'camo'. A locked one can be tapped: the screen says how to get it. */
-export const lookTile = ({ what = 'sticker', name, src, selected = false, locked = false, isNew = false, disabled = false, onTap = null, state = '' }) => h('button', {
-  type: 'button', class: cx('look-tile', `look-${what}`, selected && 'is-selected', locked && 'is-locked', state), disabled, 'aria-pressed': String(selected), 'aria-label': locked ? `${name}, locked` : name, onclick: onTap,
-}, h('span', { class: 'tile-body' }, h('img', { src, alt: '', draggable: 'false', loading: 'lazy' })), locked && h('span', { class: 'look-lock' }, small('lock', 14)), isNew && badge());
+export const lookTile = ({ what = 'sticker', name, src, selected = false, locked = false, price = null, isNew = false, disabled = false, onTap = null, state = '' }) => h('button', {
+  type: 'button', class: cx('look-tile', `look-${what}`, selected && 'is-selected', locked && 'is-locked', state), disabled, 'aria-pressed': String(selected), 'aria-label': locked ? `${name}, locked` : price ? `${name}, ${price} parts` : name, onclick: onTap,
+}, h('span', { class: 'tile-body' }, h('img', { src, alt: '', draggable: 'false', loading: 'lazy' })), locked && h('span', { class: 'look-lock' }, small('lock', 14)), price && h('span', { class: 'look-price' }, grouped(price)), isNew && badge());
