@@ -216,11 +216,11 @@ test('after a reload a tap before the history is back waits for it; a history th
   router.start('hangar'); router.open('unit'); await settle();
   assert.deepEqual(router.stack, ['hangar', 'unit']);
   assert.equal(history.at, 1);
-  const stiff = { state: { tanky: 3 }, pushState() {}, replaceState(s) { this.state = s; }, go() {}, back() {} };
+  const stiff = { state: { wolfram: 3 }, pushState() {}, replaceState(s) { this.state = s; }, go() {}, back() {} };
   const other = createRouter({ history: createPageHistory(stiff, () => {}, { waitMs: 10 }), load: async (route) => ({ route, create: () => ({ el: route }) }), view: { add() {}, show() {}, hide() {}, remove() {} } });
   await other.start('hangar');
   assert.equal(await other.open('unit'), true);
-  assert.deepEqual(stiff.state, { tanky: 0 });
+  assert.deepEqual(stiff.state, { wolfram: 0 });
 });
 
 test('back while a screen still loads: it never shows; files that cannot be had leave no step', async () => {
@@ -352,5 +352,5 @@ test('a step that never comes holds the hangar up for a second at most', async (
   router.home();
   assert.equal(await Promise.race([router.open('loadout'), new Promise((r) => setTimeout(r, 200, 'dead'))]), true);
   assert.deepEqual(router.stack, ['hangar', 'loadout']);
-  assert.equal(history.state.tanky, 1);
+  assert.equal(history.state.wolfram, 1);
 });

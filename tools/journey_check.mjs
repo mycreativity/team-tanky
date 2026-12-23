@@ -50,7 +50,7 @@ if (!only || tools) {
     const t = run(`tool-${query.replace('&', '-')}`, query, '1280,800', probe);
     const own = query === 'kit' ? [] : t?.files ?? []; // ?kit has its Journey section (the plan, section 10)
     const admin = query === 'sounds' || query === 'admin'; // the balance page: no data-state, its own title (src/admin/admin_page.js)
-    const shown = admin ? t?.title?.startsWith('team-tanky admin') : t?.state === 'ready'; // a blank page passes neither
+    const shown = admin ? t?.title?.startsWith('Wolfram Valley admin') : t?.state === 'ready'; // a blank page passes neither
     if (t) report(`?${query}`, [...own, ...(t.journey ? ['data-journey is set'] : []), ...(shown ? [] : [`not shown: state ${t.state}, title ${t.title}`])], `the battle page or tool, ${admin ? `title ${t.title}` : `state ${t.state}`}${query === 'kit' ? '' : ', no journey file'}`);
   }
 }

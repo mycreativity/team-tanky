@@ -15,7 +15,7 @@ export default {
       h('div', { class: 'start-shade' }),
       h('div', { class: 'j-safe' },
         h('img', { class: 'start-mark', src: 'assets/ui/mark.svg', alt: '', width: 58, height: 58 }),
-        h('h1', { class: 'start-title' }, 'Team ', h('span', {}, 'Tanky')),
+        h('h1', { class: 'start-title' }, 'Wolfram ', h('span', {}, 'Valley')),
         h('p', { class: 'start-line' }, 'Steel, smoke and one valley.'),
         h('p', { class: 'start-hint' }, SIGN_IN ? 'Play right away or sign in to load your progress' : 'Play right away'),
         h('div', { class: 'start-go' }, go),

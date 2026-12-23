@@ -1,5 +1,5 @@
 {
-  "name": "team-tanky-app",
+  "name": "wolfram-valley-app",
   "private": true,
   "type": "module",
   "description": "The Android and iOS apps: a Capacitor shell around the game's browser files, updated live from the server.",

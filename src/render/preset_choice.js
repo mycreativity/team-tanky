@@ -3,8 +3,8 @@
 
 import { choosePreset, isPhone, isWeakGpu, parseAutoStep, parseQuality, pinsTextures, PRESETS } from './quality.js';
 
-const PRESET_KEY = 'tanky.preset'; // localStorage
-export const AUTO_TEXTURES_KEY = 'tanky.autoTextures'; // localStorage: the textures level the automatic downgrade settled on (preset 'auto' only)
+const PRESET_KEY = 'wolfram.preset'; // localStorage
+export const AUTO_TEXTURES_KEY = 'wolfram.autoTextures'; // localStorage: the textures level the automatic downgrade settled on (preset 'auto' only)
 
 /** {phone, preset, quality, autoPinned, autoTextures} for a page with `params`. */
 export function pageQuality(params) {
