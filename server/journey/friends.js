@@ -91,6 +91,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     if (on && !here(c.id)) saw(c.id); // also now: a server that goes down says no goodbye for anybody
     pages.get(c.id).set(c, on);
     count(c.id, was);
+    if (on) manager().front?.(c.id, c.conn); // a rematch that closed while the page was away (#354)
     const m = on && missed.get(c.id);
     if (m) { missed.delete(c.id); if (now() - m.at < YES && !m.told.has(c)) send(c.conn, m.news); }
     if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${err.message}`)));
@@ -110,11 +111,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
    * players on nothing waits, so two yeses in the same moment make one battle.
    */
   async function meet(a, b) {
-    const me = await Promise.all([players.read(a), players.read(b)]);
+    const [me, scores] = await Promise.all([Promise.all([players.read(a), players.read(b)]), Promise.all([manager().scoresOf(a), manager().scoresOf(b)])]);
     if (!me[0] || !me[1] || !alive(a, b) || !alive(b, a)) return null;
     const seats = [[a, b], [b, a]].map(([player, friend], i) => {
       const open = frontOf(player), { c } = yeses.get(key(player, friend));
-      return { player, me: me[i], conn: (open.includes(c) ? c : open.at(-1))?.conn ?? null };
+      return { player, me: me[i], scores: scores[i], conn: (open.includes(c) ? c : open.at(-1))?.conn ?? null };
     });
     const go = seats.every((s) => s.conn) ? manager().direct(...seats) : null;
     if (go) { takeBack(a, b); takeBack(b, a); track(Promise.resolve().then(go)); }

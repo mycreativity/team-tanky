@@ -3,9 +3,11 @@
 // each result once, also after the app was closed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resultView, lineOf, rewardsView, stepsOf, rankView, unitsView, looksView, short, clock } from '../src/journey/screens/result/model.js';
+import { resultView, lineOf, scoreView, rematchView, rewardsView, stepsOf, rankView, unitsView, looksView, short, clock } from '../src/journey/screens/result/model.js';
 import { createResultFlow, SEEN_KEY } from '../src/journey/screens/result/flow.js';
-import { createStore } from '../src/journey/store.js';
+import { createStore, followLink } from '../src/journey/store.js';
+import { createActions } from '../src/journey/actions.js';
+import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { STICKERS } from '../src/journey/data/looks.js';
 import { PLAIN, endTimes } from '../src/ui/battle_end.js';
 import { STATES } from '../src/journey/debug/states.js';
@@ -26,7 +28,7 @@ test('every ending shows the right card and the right line', () => {
     ['loss', 'left', 'J09b', 'Defeat', 'You left the battle.', 'end-defeat'],
     ['draw', 'buildings', 'J09c', 'Draw', 'Both HQs fell in the same moment.', 'match-wide'],
     ['draw', 'time', 'J09c', 'Draw', 'Time is up. The damage is equal.', 'match-wide'],
-    ['draw', 'server', 'J09c', 'Draw', 'The server had to stop the battle. Your score still counts.', 'match-wide'],
+    ['draw', 'server', 'J09c', 'Draw', 'The server had to stop the battle. You keep what you earned.', 'match-wide'],
   ];
   for (const [outcome, reason, code, title, line, picture] of cases) {
     const v = resultView(R(outcome, reason));
@@ -37,7 +39,7 @@ test('every ending shows the right card and the right line', () => {
   }
   assert.equal(lineOf(R('loss', 'buildings', { foe: { name: 'K', ...N(20000, 1, 1) } })), 'Your HQ is gone. They did more damage, too.');
   assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, ['hq']) } })), 'Their HQ is gone.');
-  assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, []) } })), 'Their base is gone.');
+  assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, []) } })), 'Their HQ is gone.');
 });
 
 test('J09 has both sides\' numbers, as sent', () => {
@@ -155,11 +157,12 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online', 
     async open(route, params) { opened.push([route, params]); stack = [...stack, route]; changed(); return true; },
     async home() { stack = ['hangar']; changed(); },
   };
-  const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); } };
+  const left = [];
+  const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); }, leaveRematch: (id) => { left.push(id); } };
   let clock = 1000;
   const timers = [], cards = [];
   const flow = createResultFlow({ store, router, actions, storage, beside: (...at) => cards.push(at), inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn, ms) => { timers.push({ fn, at: clock + ms }); } });
-  return { store, router, flow, seen, opened, cards, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
+  return { store, router, flow, seen, left, opened, cards, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
 }
 const tick = async () => { for (let i = 0; i < 10; i++) await null; };
 const memoryStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -303,7 +306,9 @@ class El {
   replaceChildren(...c) { this.children = []; this.append(...c); }
   all(cls, out = []) { for (const c of this.children) { if (c.cls?.has(cls)) out.push(c); c.all?.(cls, out); } return out; }
   querySelectorAll() { return []; }
-  getBoundingClientRect() { return { left: 29, right: 447 }; }
+  contains(o) { return o === this || this.children.some((c) => c.contains?.(o)); }
+  focus() {}
+  getBoundingClientRect() { return { left: 0, right: 0 }; }
 }
 const timers = new Set();
 Object.assign(globalThis, {
@@ -433,6 +438,29 @@ test('opened and closed 20 times, the count running and J09 waiting for its pict
   globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
 });
 
+test('the card tells the battle where it lies when it comes in sight, once: the router puts it in the page hidden, without a size (#425)', async (t) => {
+  const { default: result } = await import('../src/journey/screens/result/result.js');
+  const { createView } = await import('../src/journey/view.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.innerWidth = 844;
+  const s = STATES.J09a, store = createStore({ initial: s.state }), layer = new El('div'), told = [];
+  const view = createView({ root: Object.assign(new El('div'), { querySelector: () => layer, contains: () => true, ownerDocument: document, parentElement: null }), store });
+  const open = (wait) => {
+    const screen = result.create({ store, params: { id: s.over.params.id, wait, flow: { beside: (...at) => told.push(at) } }, close() {} });
+    screen.el.all('rs-card')[0].getBoundingClientRect = () => (screen.el.hidden ? { left: 0, right: 0 } : { left: 29, right: 447 });
+    const entry = { kind: 'dialog', module: result, screen };
+    view.add(entry); screen.mount(); // as router.js build()
+    assert.equal(told.length, 0, 'hidden: nothing to tell yet');
+    view.show(entry, true); // ... and arrange()
+    screen.refresh(store.get());
+    screen.unmount();
+    return told.splice(0);
+  };
+  assert.deepEqual(open(2000), [[29 / 844, 447 / 844]], 'the ruin burns beside the card');
+  assert.deepEqual(open(0), [], 'the picture is there at once: no battle in sight');
+  delete globalThis.innerWidth;
+});
+
 test('the rewards pill (#342): worked out from the parts after the battle; nothing without a catalog', async () => {
   const { shortOffer } = await import('../src/journey/screens/unit/model.js');
   const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { mortar: 300 }, opens: {} };
@@ -441,4 +469,136 @@ test('the rewards pill (#342): worked out from the parts after the battle; nothi
   assert.equal(shortOffer(state), null, 'the store holds the total after the battle: payable');
   assert.match(shortOffer({ ...state, player: { ...player, parts: 100 } }).text, /: 200 short$/);
   assert.equal(shortOffer({ ...state, catalog: null, player: { ...player, parts: 100 } }), null, 'no catalog: no pill');
+});
+
+// --- the rematch and the score (#354) ---
+
+test('the score is shown from the first finished battle, mine first; draws apart and only when there are any', () => {
+  assert.equal(scoreView(undefined), null);
+  assert.equal(scoreView({ me: 0, foe: 0, draws: 0 }), null);
+  assert.deepEqual(scoreView({ me: 12, foe: 11, draws: 0 }, 'Kestrel_77'), { me: '12', foe: '11', draws: '', caption: 'Battles between you two', spoken: 'Battles between you two: you 12, Kestrel_77 11' });
+  assert.equal(scoreView({ me: 2, foe: 2, draws: 1 }).draws, '1 draw');
+  assert.equal(scoreView({ me: 0, foe: 0, draws: 2 }).draws, '2 draws');
+});
+
+test('J09\'s buttons and line in every state; nobody to play again when one left or the server ended it', () => {
+  const r = R('win', 'buildings');
+  const at = (state) => rematchView(r, state && { battle: r.id, state });
+  assert.deepEqual(at(null), { state: null, label: 'Rematch', disabled: false, yellow: false, line: '' });
+  assert.deepEqual(at('wants'), { state: 'wants', label: 'Rematch', disabled: false, yellow: true, line: 'Kestrel_77 wants a rematch' });
+  assert.deepEqual(at('asked'), { state: 'asked', label: 'Asked', disabled: true, yellow: false, line: 'Waiting for Kestrel_77' });
+  assert.equal(at('silent').line, 'No answer from Kestrel_77');
+  assert.equal(at('gone').line, 'Kestrel_77 is back in the hangar');
+  for (const s of ['silent', 'gone', 'lapsed', 'off']) assert.equal(at(s).disabled, true, s);
+  assert.equal(rematchView(r, { battle: 'another', state: 'wants' }).state, null);
+  for (const reason of ['left', 'server']) assert.equal(rematchView(R('draw', reason)).disabled, true, reason);
+});
+
+test('the rematch in the store: the yes shows at once and counts once; a push that is late, lost or from a server without it', async () => {
+  let t = 0;
+  const timers_ = [];
+  const link = createFakeLink();
+  const store = createStore({ initial: { conn: 'online' } });
+  followLink(store, link, { now: () => t });
+  const errors = [];
+  const actions = createActions({ store, link, onError: (e) => errors.push(e), now: () => t, setTimeout: (fn, ms) => timers_.push({ fn, at: t + ms }) });
+  const go = (to) => { t = to; for (const x of timers_.filter((y) => y.at <= t)) { timers_.splice(timers_.indexOf(x), 1); x.fn(); } };
+  link.answers['rematch.want'] = () => ({ ok: true, ms: 12000 });
+  const first = actions.rematch('b1');
+  assert.equal(store.get().rematch.state, 'asked');
+  assert.equal((await actions.rematch('b1')).error, 'busy', 'a double tap');
+  await first;
+  assert.equal(link.asked.filter((a) => a.do === 'rematch.want').length, 1);
+  assert.equal(store.get().rematch.until, 12000, 'the server\'s time');
+  link.say('rematch', { battle: 'b1', state: 'wants' });
+  assert.equal(store.get().rematch.state, 'asked', 'both said yes');
+  go(14000);
+  assert.equal(store.get().rematch.state, 'silent', 'no word from the server');
+  link.say('rematch', { battle: 'b2', state: 'wants' });
+  assert.equal(store.get().rematch.state, 'wants');
+  link.say('rematch', { battle: 'b2', state: 'silent' });
+  assert.equal(store.get().rematch.state, 'lapsed', 'their question went by');
+  link.say('rematch', { battle: 'b3', state: 'wants' });
+  link.say('welcome', { state: 'hub', results: [] });
+  assert.equal(store.get().rematch, null, 'the server says it again if it holds');
+  for (const [answer, state, said] of [['over', 'off'], ['over', 'gone', 'gone'], ['unknown-ask', 'off']]) {
+    link.answers['rematch.want'] = () => ({ ok: false, error: answer, ...(said && { state: said }) });
+    await actions.rematch(`b-${answer}-${said}`);
+    assert.equal(store.get().rematch.state, state);
+  }
+  link.answers['rematch.want'] = () => ({ ok: false, error: 'timeout' });
+  await actions.rematch('b4');
+  assert.equal(store.get().rematch, null, 'nothing was said: the button is back');
+  assert.deepEqual(errors, ['timeout']);
+});
+
+test('the flow: Continue says there is no rematch; a rematch skips J10, and what was new comes in the hangar first, also after a restart', async () => {
+  const news = R('win', 'buildings', { id: 'one', rewards: REWARDS({ ranks: [4] }) });
+  const storage = memoryStorage();
+  const plain = rig({ results: [R('win', 'buildings', { id: 'p', rewards: REWARDS() })], storage: memoryStorage() });
+  await tick();
+  plain.flow.rematched('p');
+  assert.deepEqual([plain.seen, plain.store.get().results.length], [['p'], 0], 'nothing new: seen at once');
+
+  const a = rig({ results: [news], storage });
+  await tick();
+  a.flow.rematched('one');
+  a.answer('rematch');
+  await tick();
+  assert.deepEqual([a.seen, a.store.get().results.length, a.opened.map(([route]) => route)], [[], 1, ['result']], 'kept, not shown');
+  assert.equal(a.left.length, 0);
+  // the app is closed in between: the welcome brings it again, and it starts at the rank, without J09
+  const two = R('loss', 'buildings', { id: 'two', rewards: REWARDS() });
+  const b = rig({ results: [news, two], storage });
+  await tick();
+  assert.deepEqual(b.opened.map((o) => [o[0], o[1].id]), [['rewards', 'one']]);
+  assert.equal(b.flow.memo('one').step, 1);
+  b.flow.finish('one', null);
+  b.answer(null);
+  await tick();
+  assert.deepEqual([b.opened.at(-1)[0], b.opened.at(-1)[1].id, b.seen], ['result', 'two', ['one']]);
+  b.answer('continue');
+  await tick();
+  assert.deepEqual(b.left, ['two']);
+});
+
+test('a J09 that is put back (Back took it away) shows where the rematch stands and what is left of its bar', async () => {
+  const { default: result } = await import('../src/journey/screens/result/result.js');
+  const s = STATES.J09a, store = createStore({ initial: s.state });
+  store.set({ rematch: { battle: s.over.params.id, state: 'asked', until: performance.now() + 8000 } });
+  const sc = result.create({ store, params: { id: s.over.params.id, wait: 0 }, close() {} });
+  assert.match(sc.el.all('rs-ask-line')[0].textContent, /^Waiting for /);
+  const bar = sc.el.all('rs-bar')[0];
+  assert.equal(bar.hidden, false);
+  const delay = Number.parseFloat(bar.children[0].style.animationDelay); // 12 of the 20 s are gone
+  assert.ok(delay <= -12000 && delay > -12500, `${delay}`);
+  assert.equal(sc.back, undefined, 'the router never asks a dialog without keepsBack: Back closes it, and the flow puts it back');
+  sc.unmount();
+});
+
+test('J07b names only what the battle before gave; nothing at all when it gave nothing', async () => {
+  const { view } = await import('../src/journey/screens/versus/model.js');
+  const gain = (rematch) => view({ battle: { rematch, me: {}, foe: {}, level: 'valley_01', id: 'x' } }).gain;
+  assert.equal(gain({ rp: 25, parts: 124 }), '+25 RP \u00b7 +124 parts');
+  assert.equal(gain({ rp: 0, parts: 41 }), '+41 parts');
+  assert.equal(gain({ rp: 20, parts: 0 }), '+20 RP');
+  assert.equal(gain({ rp: 0, parts: 0 }), '');
+  assert.equal(gain({}), '');
+  assert.equal(gain(undefined), '');
+});
+
+test('Back on J09 after the trip went home under it: the J07 that was kept goes too, and the card is put back', async () => {
+  const r = { ...R('win', 'buildings'), rewards: REWARDS() };
+  const a = rig();
+  await a.router.open('versus'); // the J07 of the battle, still under J09 (the trip leaves it while the card is up)
+  a.store.set({ results: [r] });
+  a.flow.ended({ winner: 0, reason: 'buildings' });
+  a.setScene('battle');
+  a.later(endTimes(r).card);
+  await tick();
+  assert.equal(a.opened.at(-1)[0], 'result');
+  a.setScene('hangar'); // trip.home(): the battle is parked, the dialog stays
+  a.answer(null); // Back
+  await tick();
+  assert.deepEqual(a.router.stack, ['hangar', 'result']);
 });

@@ -63,6 +63,22 @@ test('nose against a wall, and in a dead end, it backs out', () => {
   }
 });
 
+test('with its tail to a wall, in the lane between two buildings, it rolls on before it backs up again: it is not caught there (#400)', () => {
+  const lane = (x, z) => (x > X - 20 && x < X && z > Z - 12 && z < Z + 4) || (x > X + 4 && x < X + 16 && z > Z - 18 && z < Z - 4); // the HQ, and a hall 4 m from it
+  let n = 0;
+  for (const kind of WHEELED) for (const heading of [35, 45, 55, 65]) for (const dz of [-4, 0, 4]) {
+    const nav = fresh(), t = createTank({ id: 1, side: 0, kind, x: X + 0.2, z: Z + dz, heading: (heading * Math.PI) / 180 });
+    wall(nav, lane);
+    const goal = planRoute(nav, t, X - 10, Z - 60);
+    assert.ok(goal.ok);
+    let i = 0;
+    for (; t.path && i < 30 * 30; i++) stepDrive(nav, t, RULES[kind].speedFactor, [], createTrackLog());
+    assert.ok(!t.path && Math.hypot(t.x - goal.dest.x, t.z - goal.dest.z) < 1, `${kind} heading ${heading} at ${dz}: after ${(i / 30).toFixed(0)} s at (${(t.x - X).toFixed(1)}, ${(t.z - Z).toFixed(1)})`);
+    n++;
+  }
+  assert.ok(n >= 60);
+});
+
 test('with a parked unit against its nose it backs up and drives round it', () => {
   const nav = fresh();
   for (const kind of WHEELED) for (const side of [0, 0.4, -0.4]) {

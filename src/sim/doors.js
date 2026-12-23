@@ -18,6 +18,8 @@ export const EXTENSION_DOORS = [
 ];
 /** The door list of each structure kind with doors. */
 export const DOORS_OF = { hq: DOORS, extWheeled: EXTENSION_DOORS, extTracked: EXTENSION_DOORS };
+/** The doors of structure kind `kind` that units drive out of, whose way out a building may not close (structures.js canPlace): not the HQ's, its extensions make every unit since #295 (#400). */
+export const exitsOf = (kind) => (kind === 'hq' ? [] : DOORS_OF[kind] ?? []);
 /** The index of the door `name` of structure kind `kind`. */
 export const doorIndex = (kind, name) => DOORS_OF[kind].findIndex((d) => d.name === name);
 

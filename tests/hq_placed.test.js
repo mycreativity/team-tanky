@@ -100,8 +100,9 @@ test('canPlace: not within 100 m of the enemy\'s start for the HQ; other kinds a
 
 test('canPlace: a door that opens onto ground no unit can drive refuses, turned round it fits', () => {
   const l = fixtureLevel({ cliffs: [{ x0: 180, z0: 100, x1: 190, z1: 180 }] }), m = fresh(l);
-  assert.equal(canPlace(m, 0, 'hq', 168, 140, 0).reason, 'door');
-  assert.ok(canPlace(m, 0, 'hq', 168, 140, 2).ok);
+  assert.equal(canPlace(m, 0, 'extWheeled', 168, 140, 0).reason, 'door');
+  assert.ok(canPlace(m, 0, 'extWheeled', 168, 140, 2).ok);
+  assert.ok(canPlace(m, 0, 'hq', 168, 140, 0).ok, 'nothing drives out of an HQ (#400)');
 });
 
 test('the clock: the damage of the whole match counts, no more than the HQ had; a turret does not count', () => {
@@ -120,7 +121,7 @@ test('the clock: the damage of the whole match counts, no more than the HQ had; 
 test('same seed and orders: the same match twice, with buildings placed, units bought and a building felled', () => {
   const play = () => {
     const m = fresh(level(), { seed: 11, startHq: true });
-    for (const side of [0, 1]) { m.money[side] = 1e6; assert.ok(orderPlace(m, side, 'extWheeled', ...near(m, side, -10, side ? -30 : 30), frontDir(m.level, side)).ok); }
+    for (const side of [0, 1]) { m.money[side] = 1e6; assert.ok(orderPlace(m, side, 'extWheeled', ...near(m, side, 0, side ? -20 : 20), frontDir(m.level, side)).ok); }
     const ev = run(m, RULES.structure.extWheeled.buildTime + 1);
     for (const side of [0, 1]) { assert.ok(orderBuy(m, side, 'light').ok); assert.ok(orderBuy(m, side, 'buggy').ok); }
     ev.push(...run(m, 25));

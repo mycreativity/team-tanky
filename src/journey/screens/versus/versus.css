@@ -10,7 +10,7 @@
 .versus .j-safe { display: flex; flex-direction: column; align-items: center; text-align: center; text-shadow: var(--j-words-steel); }
 .vs-line { margin: 23px 0 0; min-height: 16px; font-weight: var(--weight-label); font-size: 12px; line-height: 16px; letter-spacing: 0.03em; }
 .vs-middle { margin-top: 70px; height: 70px; display: grid; place-items: center; color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 80px; line-height: 0.68; letter-spacing: -0.02em; transform: scaleX(0.8); } /* the design's VS is narrower than the face */
-.vs-people { display: flex; justify-content: space-between; width: 352px; margin-top: 30px; }
+.vs-people { position: relative; display: flex; justify-content: space-between; width: 352px; margin-top: 30px; }
 .vs-person { display: grid; gap: 0; min-width: 0; max-width: 170px; }
 .vs-person.is-own { justify-items: start; text-align: left; }
 .vs-person.is-foe { justify-items: end; text-align: right; }
@@ -23,6 +23,17 @@
 .vs-name { margin-top: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 25.5px; line-height: 1; letter-spacing: 0.035em; text-transform: uppercase; }
 .vs-rank { margin-top: 3px; font-size: var(--text-m); line-height: 1.1; }
 .is-own .vs-rank { color: var(--you); }
+/* #354: the score between the two, in the gap under VS; what the battle before gave hangs under your rank and moves nothing (J07b) */
+.vs-score { position: absolute; top: -16px; left: 50%; translate: -50% 0; width: max-content; }
+.vs-score p { margin: 0; }
+.vs-tally { display: flex; justify-content: center; gap: 9px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 36px; line-height: 36px; }
+.vs-tally b { font-weight: inherit; }
+.vs-tally .vs-mine { color: var(--you); }
+.vs-tally i { font-style: normal; }
+.vs-caption { font-size: 12px; line-height: 14px; }
+.vs-draws { color: var(--on-glass-dim); font-size: 11px; line-height: 13px; }
+.vs-person.is-own { position: relative; }
+.vs-gain { position: absolute; top: 100%; left: 0; white-space: nowrap; color: var(--accent); font-weight: var(--weight-number); font-size: 12px; line-height: 15px; }
 .vs-load { width: 400px; margin-top: 17px; }
 .vs-load .j-progress { height: 12px; border-color: var(--j-bay-line); background: var(--j-tile-edge); border-radius: var(--radius-xs); }
 .vs-load .j-progress i { transition: transform 180ms linear; }

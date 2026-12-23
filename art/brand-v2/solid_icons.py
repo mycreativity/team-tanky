@@ -79,6 +79,10 @@ ICONS = {
   'rack': rect(2, 19.5, 20, 2.5) + ''.join(rect(x, 8, 4, 9) + poly([(x, 8), (x + 2, 3), (x + 4, 8)]) + poly([(x - 1.2, 18.5), (x, 15), (x + 4, 15), (x + 5.2, 18.5)]) for x in (3, 10, 17)),
   # the game's own (src/ui/icons.js): a tick, the two tank kinds, the plateau with its flag, the rotate-your-phone picture
   'check': bar(4, 12.5, 9.5, 18, 3.4) + bar(9.5, 18, 20.5, 6.5, 3.4),
+  # the bar while a building is placed (#400, J08b), in the design's thinner line, 2.4 px at 20 px: the tick on [Build] ('check' is the hangar's,
+  # heavier because it is drawn at 12 to 14 px) and Turn, a quarter turn to the right ('rotate' is the picture of the phone)
+  'tick': poly([(2.58, 13.26), (9.4, 20.08), (21.46, 6.97), (19.34, 5.03), (9.32, 15.92), (4.62, 11.22)]),
+  'turn': ring(12.15, 12.63, 5.76, 8.64, 17, 315) + rect(15.86, 2.73, 2.88, 7.5) + rect(11.24, 7.35, 7.5, 2.88),
   'tankLight': poly([(2.5, 14.5), (21.5, 14.5), (19, 19.5), (5, 19.5)]) + poly([(6.5, 13.5), (7.5, 10.5), (14.5, 10.5), (15.5, 13.5)]) + rect(14.5, 11.2, 7, 1.7),
   'tankHeavy': poly([(1, 14.5), (23, 14.5), (20, 20.5), (4, 20.5)]) + poly([(4.5, 13.5), (6, 8.5), (16, 8.5), (17.5, 13.5)]) + rect(16, 9.6, 7.5, 2.2),
   'plateau': poly([(1.5, 21), (6, 13), (18, 13), (22.5, 21)]) + rect(11, 3.5, 2, 9.5) + poly([(13, 3.5), (19.5, 5.9), (13, 8.3)]),

@@ -1,5 +1,10 @@
 // Results of battles and the people the computer plays as (#269), in the database of the player store (server/db.js).
 //
+// The score between a player and an opponent (#354, table `scores`) is counted in the transaction that stores the result, so exactly once,
+// also when a store is tried again. It is the player's own row: won, lost and drawn against a person's id or the name of one of the
+// computer's people ('computer:' before it for the computer the player chose, which J07 names as such: a stand-in of that name must not
+// carry its score). The computer is counted like a person: a score that is missing would give the stand-in away.
+//
 // A result is stored with each player at the end of the battle and goes out with every welcome until the page says it was seen
 // ('result.seen'), so a closed app or a restart loses none. It is made exactly once: save() first looks whether this player has this
 // battle already, and the look, the change to the player (`reward`, #270) and the row are one transaction.
@@ -14,6 +19,9 @@ import { personaName } from './names.js';
 export const KEEP_SEEN = 50; // results a player has seen that stay in the file
 export const PER_RANK = 12; // computer people per rank before they only come back
 export const GROW = 0.08, RELOOK = 0.03; // the chance, each time one comes back, of a rank up and of another look
+
+/** The score of one row of `scores` as the page gets it (journey_protocol.js Score): mine first. */
+const toScore = (r) => ({ me: r.won, foe: r.lost, draws: r.drawn });
 
 /** What another player may see of a player. */
 export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
@@ -30,20 +38,36 @@ export function createResults(players, { now = Date.now, reward = null, finish =
   const toResult = (row) => ({ ...row.result, ...(row.rewards && { rewards: row.rewards }) });
 
   return {
-    /** Stores `result` (a Result without rewards) with `player`: {result, changed: the player changed, player: as it is then}; null when there is no such player. */
-    save: ({ player, side, vs, result, rates = null }) => db.transaction(async () => {
+    /**
+     * Stores `result` (a Result without rewards) with `player`: {result, changed: the player changed, player: as it is then}; null when there
+     * is no such player. `against` is the opponent in `scores`; the battle counts unless `counts` is false (the server ended it, or nobody
+     * stayed), and the result carries the score as it is after it.
+     */
+    save: ({ player, side, vs, result, rates = null, against = null, counts = true }) => db.transaction(async () => {
       const [had] = await db.query('SELECT result, rewards FROM results WHERE player = $1 AND battle = $2', [player, result.id]);
       if (had) return { result: toResult(had), changed: false };
       let rewards = null;
       const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates }) ?? null; });
       if (out.error) return null;
       if (rewards && finish) rewards = finish(rewards, out.was, out.player);
+      if (against !== null) {
+        const one = (outcome) => (result.outcome === outcome ? 1 : 0);
+        if (counts && result.reason !== 'server') {
+          await db.query(`INSERT INTO scores (player, foe, won, lost, drawn) VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (player, foe) DO UPDATE SET won = scores.won + excluded.won, lost = scores.lost + excluded.lost, drawn = scores.drawn + excluded.drawn`,
+          [player, against, one('win'), one('loss'), one('draw')]);
+        }
+        const [row] = await db.query('SELECT won, lost, drawn FROM scores WHERE player = $1 AND foe = $2', [player, against]);
+        if (row) result = { ...result, score: toScore(row) };
+      }
       await db.query('INSERT INTO results (battle, player, at, vs, foe, result, rewards) VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [result.id, player, new Date(now()), vs, result.foe.name, JSON.stringify(result), rewards && JSON.stringify(rewards)]);
       await db.query(`DELETE FROM results WHERE player = $1 AND seen IS NOT NULL AND battle NOT IN
         (SELECT battle FROM results WHERE player = $1 AND seen IS NOT NULL ORDER BY at DESC, battle LIMIT ${KEEP_SEEN})`, [player]);
       return { result: toResult({ result, rewards }), changed: out.changed, player: out.player };
     }),
+    /** The scores of `player` by opponent (a Map, `scores.foe` -> Score): what `found` says of the battles before it. */
+    scores: async (player) => new Map((await db.query('SELECT foe, won, lost, drawn FROM scores WHERE player = $1', [player])).map((r) => [r.foe, toScore(r)])),
     /** The results this player has not seen yet, the oldest first. */
     unseen: async (player) => (await db.query('SELECT result, rewards FROM results WHERE player = $1 AND seen IS NULL ORDER BY at, battle', [player])).map(toResult),
     async seen(player, battle) { await db.query('UPDATE results SET seen = $1 WHERE player = $2 AND battle = $3 AND seen IS NULL', [new Date(now()), player, battle]); },

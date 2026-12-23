@@ -516,3 +516,28 @@ test('Fight the AI sends the difficulty picked (#302); an unknown one and a sear
     assert.deepEqual(w.link.asked[0], { do: 'search.start', args: want });
   }
 });
+
+test('a rematch (#354): from the battle that just ended, or from the hangar, straight into J07b; the computer by choice stays that; one that falls through is the hangar', async () => {
+  const again = (id, over = {}) => ({ ...found(id), score: { me: 1, foe: 0, draws: 0 }, rematch: { battle: 'b1', rp: 25, parts: 124, ...over } });
+  for (const wait of [0, AFTER + 10]) { // J09 over the battle, or the trip already home with J09 still up
+    const w = setup({ built: true });
+    w.trip.search();
+    w.link.say('found', found());
+    w.pass(HORN_MS); await tick();
+    w.link.say('room', { state: 'playing' });
+    w.link.say('result', WON);
+    w.pass(wait);
+    w.log.length = 0;
+    w.link.say('found', again('b2', { computer: true }));
+    await tick();
+    assert.deepEqual(w.log.filter((l) => l !== 'preload'), wait ? ['J07 Kestrel_77', 'start'] : ['park', 'J07 Kestrel_77', 'start']);
+    assert.equal(w.trip.phase, 'found');
+    const v = versusView({ battle: w.trip.battle, player: ROOKIE });
+    assert.deepEqual([v.score.me, v.score.foe, v.gain, v.foe.rank], ['1', '0', '+25 RP \u00b7 +124 parts', COMPUTER]);
+    w.pass(AFTER + 10);
+    assert.equal(w.trip.phase, 'found', 'the old end takes nothing away');
+    w.link.say('search', { state: 'stopped', elapsed: 0 });
+    assert.equal(w.trip.phase, 'hangar');
+    assert.equal(w.store.get().battle, null);
+  }
+});
