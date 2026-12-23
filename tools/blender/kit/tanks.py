@@ -42,7 +42,7 @@ Output (assets/models/units/<id>/, only these files are written; <id>_lod1.glb i
     <id>_lod1_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
     CAMO_KINDS, the Mule's paint by place), G markings, B wear; the number and logo plates come
     from TEXCOORD_1), next to its GLBs, one mask for lod1 and lod2; the kinds in MASKED (every kind)
-    heavy_lod0.glb, light_lod0.glb and their _mask.png (#196, #198): the Bison's and the Jackal's hub level of detail (HUB_KINDS), for the screens
+    heavy_lod0.glb, light_lod0.glb, lynx_lod0.glb and their _mask.png (#196, #198, #449): the Bison's, the Jackal's and the Lynx's hub level of detail (HUB_KINDS), for the screens
     before a match, where the tank is about 800 px wide on a turning camera: the same nodes, pivots, muzzle, plates and
     box as the near model (within 5 %: tow hooks, lamps and exhausts stand a little proud), more detail (see "Hub" below), at most HUB_LIMITS triangles, and its own 1024 x 1024 mask
     (paint_mask.HUB_REGION: the hub model alone; the near model's camo, finer markings, paint_mask.HUB_MARKS). Built,
@@ -225,6 +225,13 @@ Shape language:
            sides, a bolt row along the fenders. Far: the hull loft without two rings, plain belts, every wheel an 8-sided
            disc (face only), no arms or lamps; the same turret loft, a box mantlet, the basket a box with the bag on it; a
            two-step 6-sided gun; the same plates.
+           Hub (#449): the near model's hull and turret lofts, mantlet and plates, and Sculta's parts (tools/sculta/units/lynx/lod0/
+           and the shared ones): road wheels of 22 sides closed at the back (no skirts: the far side is seen from inside), a
+           toothed sprocket, a spoked idler, three return rollers a side, single track links, trailing arms with their pivots;
+           on the sloped sides a stowage box and tools (left), the exhaust and a tow cable (right); headlamps with guards, tow
+           hooks, two spare links on the nose, a towing eye at the rear, mud flaps, the driver's hatch and vision blocks; on the turret a cupola with vision blocks, the
+           loader's hatch, the sight, three smoke dischargers a side, the basket with its stowage;
+           an 18-sided gun open at the muzzle. Its mask: paint_mask._lynx_hub_marks.
 
 The script is deterministic: fixed seeds, sorted iteration, nothing depends on time; running it
 twice gives byte-identical files.
@@ -268,9 +275,9 @@ def unit_glb(name):
 
 
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_mortar", "tank_lynx", "tank_artillery"]
-HUB_KINDS = ["tank_light", "tank_heavy"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
+HUB_KINDS = ["tank_light", "tank_heavy", "tank_lynx"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
 HUB_DIGITS_SCALE = 4  # #196: units/_shared/digits_lod0.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
-HUB_LIMITS = {"tank_heavy": 16000, "tank_light": 14000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: the Bison 16 000, was 12 000; 20 Dec 2026: the Jackal 14 000)
+HUB_LIMITS = {"tank_heavy": 16000, "tank_light": 14000, "tank_lynx": 14000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: the Bison 16 000, was 12 000; 20 Dec 2026: the Jackal 14 000; #449: the Lynx as the Jackal)
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
 LOD3_KINDS = [k for k in KINDS if mf.has_lod3(mf.UNITS, mf.unit_id(k))]  # #238: kinds with a third match level, `_far3` (its limit: model_files.py LOD3)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
@@ -682,6 +689,7 @@ HUB_TONES = {
     "roadwheel": wheel_shader(WHEEL_DISC),  # each road wheel's copy gets its own road_wheel_shader (tyre and disc by radius)
     "steel": metal(METAL), "steellight": metal(METAL_LIGHT), "grille": metal(GRILLE), "dark": metal(CAGE),
     "glass": glow(GLASS), "lamp": glow(LAMP), "rearlamp": glow(REAR_LAMP),
+    "armsteel": metal(METAL_LIGHT, ao_lo=0.7), "rust": metal(hexc("#5b463a")),  # #449: the Lynx's suspension arms, its exhaust
 }
 _SCULTA = {}
 _Y_UP_TO_Z_UP = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
@@ -887,18 +895,10 @@ HEAVY_LINK_PITCH = 0.33  # the track's pitch (the near model's pads'); the hub's
 _FACE_BACK = Matrix.Rotation(math.pi, 3, "Z")  # a Sculta part facing +X (or +Y) turned to face -X (-Y)
 
 
-def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY_SPROCKET, track_y=HEAVY_TRACK_Y, track_w=HEAVY_TRACK_W, pitch=HEAVY_LINK_PITCH):
-    """#196: the hub model's running gear, both sides: seven road wheels (Sculta road_wheel: the tyre and the dished
-    disc coloured by road_wheel_shader, a hub with bolts), the front idler with spokes, the toothed rear sprocket, and
-    the track as single links (Sculta track_link: a shoe and a guide horn) all round the near model's belt path, one every
-    pitch (HEAVY_LINK_PITCH, stretched to fit the path a whole number of times), each square to the run. Another unit's gear
-    (the Viper on the Lynx's, #326: atgm.py): its own circles, track and pitch, the same parts scaled to them."""
-    wide = track_w / HEAVY_TRACK_W
-
-    def fit(r, own):  # a wheel part of radius `own` scaled to r
-        return (r / own, wide, r / own)
-
-    path = convex_path([idler, sprocket] + road, TAU / 24)
+def track_places(circles, pitch):
+    """Where the single links of a hub track lie: ([(middle, 3 x 3 Matrix)], step), all round the belt path about `circles`, one
+    every `pitch` stretched to `step`, so that a whole number fits. A link's X runs along the track, Y across, Z outward."""
+    path = convex_path(circles, TAU / 24)
     pts = [Vector((x, 0.0, z)) for x, z in path]
     n = len(pts)
     area = sum(pts[i].x * pts[(i + 1) % n].z - pts[(i + 1) % n].x * pts[i].z for i in range(n))
@@ -917,6 +917,30 @@ def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY
             i += 1
         return pts[i] + (pts[(i + 1) % n] - pts[i]) * (d / seg[i])
 
+    out_ = []
+    for k in range(links):
+        # the link spans the chord between the path's points half a pitch either side of its middle: on a bend
+        # it cuts the corner, as a real link does, and its ground face never dips below the ground
+        a, b = at_length(k * step), at_length((k + 1) * step)
+        t = (b - a).normalized()
+        out = Vector((t.z, 0.0, -t.x)) * turn  # the run's outward normal in the side plane
+        # the link's X along the run, Y across, Z outward (Y x Z: always right-handed)
+        out_.append(((a + b) / 2, Matrix(((out.z, 0.0, out.x), (0.0, 1.0, 0.0), (-out.x, 0.0, out.z)))))
+    return out_, step
+
+
+def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY_SPROCKET, track_y=HEAVY_TRACK_Y, track_w=HEAVY_TRACK_W, pitch=HEAVY_LINK_PITCH):
+    """#196: the hub model's running gear, both sides: seven road wheels (Sculta road_wheel: the tyre and the dished
+    disc coloured by road_wheel_shader, a hub with bolts), the front idler with spokes, the toothed rear sprocket, and
+    the track as single links (Sculta track_link: a shoe and a guide horn) all round the near model's belt path, one every
+    pitch (HEAVY_LINK_PITCH, stretched to fit the path a whole number of times), each square to the run. Another unit's gear
+    (the Viper on the Lynx's, #326: atgm.py): its own circles, track and pitch, the same parts scaled to them."""
+    wide = track_w / HEAVY_TRACK_W
+
+    def fit(r, own):  # a wheel part of radius `own` scaled to r
+        return (r / own, wide, r / own)
+
+    places, step = track_places([idler, sprocket] + road, pitch)
     for side in (1, -1):
         y = side * track_y
         face = None if side > 0 else _FACE_BACK
@@ -928,15 +952,7 @@ def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY
         hub_part(g, "idler", (x, y, z), face, fit(r, HEAVY_IDLER[2]), hide=inward)
         x, z, r = sprocket
         hub_part(g, "sprocket", (x, y, z), face, fit(r, HEAVY_SPROCKET[2]), hide=inward)
-        for k in range(links):
-            # the link spans the chord between the path's points half a pitch either side of its middle: on a bend
-            # it cuts the corner, as a real link does, and its ground face never dips below the ground
-            a, b = at_length(k * step), at_length((k + 1) * step)
-            t = (b - a).normalized()
-            out = Vector((t.z, 0.0, -t.x)) * turn  # the run's outward normal in the side plane
-            p = (a + b) / 2
-            # the link's X along the run, Y across, Z outward (Y x Z: always right-handed)
-            m = Matrix(((out.z, 0.0, out.x), (0.0, 1.0, 0.0), (-out.x, 0.0, out.z)))
+        for p, m in places:
             hub_part(g, "track_link", (p.x, y, p.z), m, scale=(step / HEAVY_LINK_PITCH, wide, 1.0), hide=inward)
 
 
@@ -2064,38 +2080,45 @@ def lynx_hull_sections(far):
     return sections, {0, 1, 2, 3, 4, 7, 10, 11, 12, 13}
 
 
-def lynx_hull(s, far, mid=False):
-    """`mid` (#252, medium): the near hull; belts without pads, wheels as discs, one rod for each suspension arm, boxes for the lamps."""
+def lynx_hull(s, far, mid=False, hub=False):
+    """`mid` (#252, medium): the near hull; belts without pads, wheels as discs, one rod for each suspension arm, boxes for the lamps.
+    `hub` (#449): the near hull and plates with Sculta's running gear and fittings (lynx_hub_running_gear, lynx_hub_hull_fittings)."""
     g = Geo()
     pt = paint()
     dx = LYNX_DX
     sections, crease = lynx_hull_sections(far)
     loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3), crease=crease)
-    # the tracks: a narrow belt round the wheels, open to the side (no skirts: the wheels, the arms and the belly's height
-    # show); links on the run below the fenders
-    circles = [LYNX_IDLER, LYNX_SPROCKET] + LYNX_ROAD
-    if far or mid:
-        drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
-        circles = [(x, z - drop, r) for x, z, r in circles]
-    path = convex_path(circles, TAU / (6 if far else 8 if mid else 10))
-    for side in (1, -1):
-        y = side * LYNX_TRACK_Y
-        shapes.track_run(g, path, LYNX_TRACK_W, 0.28, P_TRACK, track_shader, links=not (far or mid), y=y, pads_below=0.5)
-        ax = Vector((0.0, side, 0.0))
-        idler, sprocket, road = circles[0], circles[1], circles[2:]
-        for x, z, r in road:  # far, medium: each wheel just its outer face, a disc (8 sides far, 10 medium)
-            shapes.wheel(g, (x, y, z), ax, r, 0.3, 8 if far else 10 if mid else LYNX_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, METAL_LIGHT),
-                         rim=0.78, hub=0.3, face_only=far or mid)
-        x, z, r = idler
-        shapes.wheel(g, (x, y, z), ax, r, 0.3, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far or mid)
-        x, z, r = sprocket
-        shapes.wheel(g, (x, y, z), ax, r, 0.3, 8, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far or mid)
+    if hub:
+        lynx_hub_running_gear(g)
+    else:
+        # the tracks: a narrow belt round the wheels, open to the side (no skirts: the wheels, the arms and the belly's height
+        # show); links on the run below the fenders
+        circles = [LYNX_IDLER, LYNX_SPROCKET] + LYNX_ROAD
+        if far or mid:
+            drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
+            circles = [(x, z - drop, r) for x, z, r in circles]
+        path = convex_path(circles, TAU / (6 if far else 8 if mid else 10))
+        for side in (1, -1):
+            y = side * LYNX_TRACK_Y
+            shapes.track_run(g, path, LYNX_TRACK_W, 0.28, P_TRACK, track_shader, links=not (far or mid), y=y, pads_below=0.5)
+            ax = Vector((0.0, side, 0.0))
+            idler, sprocket, road = circles[0], circles[1], circles[2:]
+            for x, z, r in road:  # far, medium: each wheel just its outer face, a disc (8 sides far, 10 medium)
+                shapes.wheel(g, (x, y, z), ax, r, 0.3, 8 if far else 10 if mid else LYNX_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, METAL_LIGHT),
+                             rim=0.78, hub=0.3, face_only=far or mid)
+            x, z, r = idler
+            shapes.wheel(g, (x, y, z), ax, r, 0.3, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far or mid)
+            x, z, r = sprocket
+            shapes.wheel(g, (x, y, z), ax, r, 0.3, 8, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far or mid)
     # #111: the tactical number big on the glacis (read from the rear, facing up for the game camera) and on the rear plate
     gx = 1.88
     nrm = (LYNX_GLACIS[0][1] - LYNX_GLACIS[1][1], 0.0, LYNX_GLACIS[1][0] - LYNX_GLACIS[0][0])
     number_plate(g, (dx + gx, 0.0, lynx_glacis_z(gx)), nrm, 0.42, P_HULL, pt, right=(0.0, -1.0, 0.0))
     number_plate(g, (dx + (-2.4 if far else -2.46), 0.0, 0.94), (-1.0, 0.0, 0.0), 0.26, P_HULL, pt)  # far: no rear chamfer ring
     if far:
+        return g
+    if hub:
+        lynx_hub_hull_fittings(g, s["deck"])
         return g
     # the suspension: a trailing arm (light steel, so it shows against the dark lower hull) from a pivot on the lower hull,
     # ahead of each road wheel, back down to its hub (the sheet's arms, seen between the wheels), a dark pivot boss
@@ -2118,9 +2141,93 @@ def lynx_hull(s, far, mid=False):
     return g
 
 
-def lynx_turret(s, far, ring_p, mid=False):
+LYNX_LINK_PITCH = 0.22  # the hub track's pitch (tools/sculta/units/lynx/lod0/lynx_link)
+_MIRROR_Y = Matrix.Diagonal((1.0, -1.0, 1.0))  # a Sculta part made for the left side (outer face +Y), for the right one
+
+
+def lynx_hub_running_gear(g):
+    """#449: the hub model's running gear, both sides, on the near model's circles. Closed parts: the Lynx has no skirts and a high
+    belly, so the far side's wheels and links are seen from inside. Left out are only faces that lie on another part or on
+    the ground, and the guide horns of the top run, which hides them under the fender."""
+    places, step = track_places([LYNX_IDLER, LYNX_SPROCKET] + LYNX_ROAD, LYNX_LINK_PITCH)
+
+    def on_wheel(p, n):  # the backs of the hub cap and the nuts
+        return n.y < -0.9 and p.y > 0.0
+
+    def on_sprocket(p, n):  # the backs of the drum, the hub cap and the bolts (not the toothed ring's, y 0.08)
+        return n.y < -0.9 and p.y > -0.11 and abs(p.y - 0.08) > 0.005
+
+    def on_link(top, ground):
+        def drop(p, n):
+            if abs(p.y) < 0.04 and p.z < 0.012:  # the horn: its foot, and all of it on the top run
+                return top or n.z > 0.9
+            return n.y < -0.9 and p.y > 0.15 or ground and n.z > 0.9 and p.z > 0.09
+        return drop
+
+    (xi, zi, ri), (xs, zs, rs) = LYNX_IDLER, LYNX_SPROCKET
+    for side in (1, -1):
+        y = side * LYNX_TRACK_Y
+        face = None if side > 0 else _FACE_BACK
+        for x, z, r in LYNX_ROAD:
+            hub_part(g, "lynx_wheel", (x, y, z), face, tones={"roadwheel": road_wheel_shader(x, z, r, WHEEL_DISC, edge=(0.785, 0.795))},
+                     unit="lynx", drop=on_wheel)
+            hub_part(g, "lynx_arm", (x, side * LYNX_ARM_Y, z), None if side > 0 else _MIRROR_Y, unit="lynx")
+        hub_part(g, "lynx_idler", (xi, y, zi), face, unit="lynx", drop=lambda p, n: n.y < -0.9 and p.y > -0.05)
+        hub_part(g, "lynx_sprocket", (xs, y, zs), face, unit="lynx", drop=on_sprocket)
+        for x in (0.9, 0.0, -0.9):  # the return rollers, between the road wheels, under the top run
+            x += LYNX_DX
+            z = zs + rs + (zi + ri - zs - rs) * (x - xs) / (xi - xs) - 0.07
+            hub_part(g, "lynx_roller", (x, y, z), face, unit="lynx", drop=lambda p, n: n.y < -0.9 and p.y > 0.0)
+        for p, m in places:
+            hub_part(g, "lynx_link", (p.x, y, p.z), m if side > 0 else m @ _FACE_BACK, scale=(step / LYNX_LINK_PITCH, 1.0, 1.0), unit="lynx",
+                     drop=on_link(top=m[2][2] > 0.95, ground=p.z < LYNX_BELT_Z + 0.001))
+
+
+LYNX_HUB_ANTENNA = (0.12 + 1.3) / 1.67  # the shared antenna (1.67 m) scaled to the near whip's height
+
+
+def lynx_slope(x, side):
+    """(at, rot) of a Sculta part on the upper hull's sloped side at hull-relative x: its X along the hull, Y up the slope, Z out."""
+    (ya, za), (yb, zb) = (1.32, 1.04), (1.1, 1.27)  # lynx_hull_sections: the fender's edge, the deck's chamfer
+    k = math.hypot(ya - yb, zb - za)
+    up, out = Vector((0.0, side * (yb - ya) / k, (zb - za) / k)), Vector((0.0, side * (zb - za) / k, (ya - yb) / k))
+    return (LYNX_DX + x, side * (ya + yb) / 2, (za + zb) / 2), Matrix(((1.0, 0.0, 0.0), (0.0, up.y, out.y), (0.0, up.z, out.z)))
+
+
+def lynx_hub_hull_fittings(g, deck):
+    """#449: the hub model's fittings on the hull (Sculta parts). The two sides differ: a stowage box and tools on the left, the exhaust
+    and a tow cable on the right. All of it lies under the turret's sweep (z 1.34)."""
+    dx, down, fore, aft = LYNX_DX, (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
+
+    def on_slope(p, n):
+        return n.z < -0.9 and p.z < 0.02
+
+    for name, x, side in (("lynx_bin", -1.55, 1), ("lynx_tools", 0.05, 1), ("lynx_exhaust", -1.7, -1), ("lynx_cable", -0.2, -1)):
+        at, rot = lynx_slope(x, side)
+        hub_part(g, name, at, rot, unit="lynx", drop=on_slope)
+    for side in (1, -1):
+        hub_part(g, "headlamp", (dx + 2.3, side * 1.17, 0.895), scale=0.85, hide=down, unit=SHARED)
+        hub_part(g, "rear_lamp", (dx - 2.46, side * 0.98, 1.12), _FACE_BACK, scale=0.85, hide=fore, unit=SHARED)
+        hub_part(g, "tow_hook", (dx + 2.5, side * 0.6, 0.84), scale=0.85, hide=aft, unit=SHARED)
+        hub_part(g, "tow_hook", (dx - 2.46, side * 0.7, 0.66), _FACE_BACK, scale=0.75, hide=fore, unit=SHARED)
+        hub_part(g, "lynx_flap", (dx - 2.44, side * LYNX_TRACK_Y, 0.98), unit="lynx")
+        # two spare links on the nose plate, their ground side out
+        hub_part(g, "lynx_link", (dx + 2.5, side * 0.22, 0.84), Matrix(((0.0, 0.0, 1.0), (0.0, -1.0, 0.0), (1.0, 0.0, 0.0))), scale=(0.85, 1.0, 0.7),
+                 unit="lynx", drop=lambda p, n: p.z < 0.005 and n.z < 0.9)
+    hub_part(g, "tow_eye", (dx - 2.46, 0.0, 0.7), _FACE_BACK, scale=0.75, hide=fore, unit=SHARED)  # the towing eye under the rear number
+    # the driver's hatch, on the place of the near model's painted one, in the glacis' plane
+    (xa, za), (xb, zb) = LYNX_GLACIS
+    k = math.hypot(xb - xa, zb - za)
+    c, sn = (xb - xa) / k, (za - zb) / k
+    hub_part(g, "lynx_driver", (dx + 1.68, -0.64, lynx_glacis_z(1.68)), Matrix(((c, 0.0, sn), (0.0, 1.0, 0.0), (-sn, 0.0, c))), unit="lynx",
+             drop=lambda p, n: n.z < -0.9)
+    hub_part(g, "lynx_vision", (dx + 1.27, -0.64, deck), hide=down, unit="lynx")  # his periscopes on the deck's front edge, clear of the glacis' sticker
+
+
+def lynx_turret(s, far, ring_p, mid=False, hub=False):
     """The Bison's turret smaller (wedge_turret_shell at 0.6 x 0.62): low, the same wedge face; a mantlet; a commander's
-    cupola and a loader's hatch, a sight; a mesh basket on the rear with one bag in it; one whip antenna."""
+    cupola and a loader's hatch, a sight; a mesh basket on the rear with one bag in it; one whip antenna. `hub` (#449): the same shell, mantlet and plates,
+    the rest Sculta's parts on the near model's places."""
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
@@ -2132,6 +2239,20 @@ def lynx_turret(s, far, ring_p, mid=False):
         box_at(g, (gun_p.x + 0.07, 0.0, gun_p.z), (0.36, 0.42, 0.3), P_TURRET, pt)
     else:
         shapes.bevel_box(g, (gun_p.x + 0.07, 0.0, gun_p.z), (0.36, 0.42, 0.3), P_TURRET, pt, bevel=0.05)
+    if hub:
+        logo_plate(g, (tx - 0.76, -0.06, z1), UP, 0.6, P_TURRET, pt, right=(0.0, -1.0, 0.0))
+        wedge_side_logos(g, tx, outline, z0, z1, b, -0.12, z0 + 0.3, 0.34, pt)
+        down = (0.0, 0.0, -1.0)
+        hub_part(g, "lynx_mantlet", (gun_p.x + 0.25, 0.0, gun_p.z), hide=(-1.0, 0.0, 0.0), unit="lynx")
+        hub_part(g, "lynx_basket", (tx + LYNX_BASKET[0], 0.0, z0 + LYNX_BASKET[3]), unit="lynx")
+        hub_part(g, "lynx_cupola", (tx - 0.22, 0.32, z1), hide=down, unit="lynx")
+        hub_part(g, "lynx_hatch", (tx - 0.22, -0.32, z1), hide=down, unit="lynx")
+        hub_part(g, "lynx_sight", (tx + 0.3, 0.5, z1), hide=down, unit="lynx")
+        hub_part(g, "antenna", (tx - 0.86, 0.56, z1), scale=(0.85, 0.85, LYNX_HUB_ANTENNA), hide=down, unit=SHARED)
+        for side in (1, -1):  # the part's X out of the side, -Y to the front; behind them the side stays clear for a look's sticker (tank_view.js STICKERS_AT)
+            hub_part(g, "lynx_smoke", (tx + 0.33, side * 0.795, z0 + 0.36), Matrix(((0.0, -1.0, 0.0), (side, 0.0, 0.0), (0.0, 0.0, 1.0))),
+                     hide=(0.0, -side, 0.0), unit="lynx")
+        return g
     # the mesh basket across the bustle: a floor, dark mesh walls (back and sides) and lighter top rails, open at the top;
     # one canvas bag in it, standing a little above the rails
     xa, xb, hw, zf, zr = LYNX_BASKET
@@ -2176,9 +2297,9 @@ def lynx_turret(s, far, ring_p, mid=False):
     return g  # the hatch rims are painted in the mask (paint_mask._lynx_marks)
 
 
-def lynx_gun(s, far, gun_p, mid=False):
+def lynx_gun(s, far, gun_p, mid=False, hub=False):
     """A slim medium gun: a tapered root out of the mantlet, a thin barrel (about 0.6 of the Bison's), a fume extractor past
-    half way and a collar at the muzzle."""
+    half way and a collar at the muzzle. `hub` (#449): 18-sided, two clamps round the barrel, the collar open round a dark bore."""
     g = Geo()
     pt = paint(grime=0.0, ao_lo=0.55)
     z = gun_p.z
@@ -2188,10 +2309,27 @@ def lynx_gun(s, far, gun_p, mid=False):
         shapes.tube(g, (x0, 0.0, z), (x0 + 0.42, 0.0, z), 0.1, 6, P_GUN, pt)
         shapes.tube(g, (x0 + 0.42, 0.0, z), (tip, 0.0, z), 0.075, 6, P_GUN, pt)
         return g
-    n = 8 if mid else 10
+    n = 8 if mid else 18 if hub else 10
 
     def rings(x_r):
         return [[Vector((x, math.cos(TAU * i / n) * r, z + math.sin(TAU * i / n) * r)) for i in range(n)] for x, r in x_r]
+
+    if hub:
+        fume = x0 + (tip - x0) * 0.55
+        bore = 0.045  # the muzzle point is the bore's centre
+        for x_r in ([(x0 + 0.2, 0.115), (x0 + 0.34, 0.1), (x0 + 0.45, 0.075), (x0 + 0.46, 0.068), (tip - 0.15, 0.068)],
+                    [(x0 + 0.72, 0.068), (x0 + 0.725, 0.082), (x0 + 0.765, 0.082), (x0 + 0.77, 0.068)],  # a clamp round the sleeve
+                    [(fume - 0.2, 0.068), (fume - 0.13, 0.1), (fume + 0.13, 0.1), (fume + 0.2, 0.068)],
+                    [(tip - 0.5, 0.068), (tip - 0.495, 0.08), (tip - 0.46, 0.08), (tip - 0.455, 0.068)],
+                    [(tip - 0.16, 0.068), (tip - 0.14, 0.086), (tip, 0.086), (tip, bore)]):
+            shapes.loft(g, rings(x_r), P_GUN, pt, close_ends=False, crease=set())
+        # the bore's wall, seen from inside, and its floor: dark metal, not paint (the mask's wear would make them light)
+        strip(g, rings([(tip, bore), (tip - 0.12, bore)]), P_METAL, metal(CAGE), lambda m: 2 * m - Vector((m.x, 0.0, z)), close=True, nmode="round")
+        floor, dark = rings([(tip - 0.12, bore)])[0], hexc("#0e0f0f")
+        ids, mid = [g.vert(p, P_METAL) for p in floor], g.vert((tip - 0.12, 0.0, z), P_METAL)
+        for i in range(n):
+            g.tri(ids[i], ids[(i + 1) % n], mid, metal(dark), "flat", outward=Vector((1.0, 0.0, 0.0)))
+        return g
 
     shapes.loft(g, rings([(x0, 0.115), (x0 + 0.34, 0.1), (x0 + 0.45, 0.075)]), P_GUN, pt, crease=set())
     shapes.tube(g, (x0 + 0.43, 0.0, z), (tip, 0.0, z), 0.068, n, P_GUN, pt)

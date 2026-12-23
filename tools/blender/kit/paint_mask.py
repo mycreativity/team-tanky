@@ -1177,7 +1177,54 @@ def _light_hub_marks(p, n, part, texel):
     return _light_marks(p, n, part, texel, fine=True)
 
 
-HUB_MARKS = {"tank_heavy": _heavy_hub_marks, "tank_light": _light_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
+def _lynx_hub_marks(p, n, part, texel):
+    """The Lynx's hub model's G (#449), at 1024 px: the near model's markings (_lynx_marks) on the same places in the hub's tones, the
+    grilles' slats twice as many; the driver's hatch and the turret's are modelled, so no outlines there. And what the near mask has
+    no room for: a bolted panel round each engine grille, welds where the deck meets the glacis and down the turret's sides, bolts
+    along the glacis' front seam, the rear plate's edges, a bolt ring round both roof hatches."""
+    x, y, z = p.x - LYNX_DX, p.y, p.z  # hull-relative x
+    for centre, size, pitch, axis, facing in LYNX_GRILLES:
+        g = grille(p, n, centre, size, pitch / 2, axis, facing, texel)
+        if g is not None:
+            return g
+    g = None
+    if part == 0 and n.z > 0.9 and abs(z - LYNX_DECK) < 0.01:  # the deck
+        g = _first(_hub_seam(x + 2.36, texel) if x < -2.3 else None, _hub_seam(x - 1.2, texel), _hub_seam(y, texel) if -2.33 < x < -1.45 else None)
+        if g is None and x < -1.4:  # the panel round each engine grille (y 0.5, 0.75 x 0.55), its bolts between seam and grille
+            lx, ly = x + 1.95, abs(y) - 0.5
+            g = _first(_hub_seam(max(abs(lx) - 0.47, abs(ly) - 0.36), texel, -1),
+                       _hub_bolt(_along(lx, 0.0, 0.14), abs(ly) - 0.318, texel) if abs(lx) < 0.45 else None)
+    elif part == 0 and n.z > 0.9 and n.x > 0.1 and 1.45 < x < 2.3:  # the glacis
+        g = _hub_seam(x - 2.18, texel) if abs(y) < 1.02 else None
+        if g is None and abs(y) < 0.98:
+            g = _hub_bolt(_along(y, 0.0, 0.14), x - 2.235, texel)
+        if g is None and _chevron(x - 1.9, y - 0.68, half=0.22, depth=0.13):
+            g = SIGN_G
+    elif part == 0 and n.z > 0.7 and n.x > 0.05 and 1.33 < x < 1.45:  # the chamfer to the glacis
+        g = _hub_weld(x - 1.39, texel)
+    elif part == 0 and n.x < -0.9 and x < -2.45:  # the rear plate: bolts down its edges, an access door under the number plate
+        g = _first(_hub_bolt(abs(y) - 0.72, _along(z, 0.7, 0.1), texel) if z < 1.0 else None,
+                   _hub_seam(max(abs(y) - 0.26, abs(z - 0.93) - 0.17), texel, -1))
+    elif part == 0 and abs(n.y) > 0.6 and n.z > 0.3:  # the upper hull's sloped sides
+        g = _first(_hub_seam(x + 0.85, texel), _hub_seam(x - 1.02, texel))
+        if g is None and 1.2 < x < 1.7 and 1.1 < z < 1.2:  # a stencil
+            k = int((x - 1.2) / 0.06)
+            if k % 2 == 0 or k == 5:
+                g = STENCIL_G
+    elif part == 0 and abs(n.y) > 0.9 and abs(abs(y) - 1.32) < 0.01:  # the fenders' edges
+        g = _hub_bolt(_along(x, -2.3, 0.18), z - 1.01, texel)
+    elif part == 2:
+        if n.z > 0.9 and abs(z - 1.94) < 0.01:  # the roof (tanks.SPECS tank_lynx: deck + turret_h): a bolt ring round each hatch
+            for hy, r, m in ((0.32, 0.268, 14), (-0.32, 0.228, 12)):
+                dx, dy = p.x + 0.22, y - hy
+                a = math.atan2(dy, dx)
+                g = g or _hub_bolt(_along(a, math.pi / m, math.tau / m) * r, math.hypot(dx, dy) - r, texel)
+        elif abs(n.z) < 0.5 and abs(y) > 0.7 and 1.42 < z < 1.86:  # the long sides: a weld at the plate join
+            g = _hub_weld(p.x + 0.38, texel)
+    return NONE_G if g is None else g
+
+
+HUB_MARKS = {"tank_heavy": _heavy_hub_marks, "tank_light": _light_hub_marks, "tank_lynx": _lynx_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
 MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, 
          "tank_mortar": _mortar_marks, "tank_lynx": _lynx_marks, "tank_artillery": _arty_marks}
 

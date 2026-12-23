@@ -1,0 +1,13 @@
+# The Lynx's front idler for the hub model (#449), after tanks.py (LYNX_IDLER r 0.18, 0.3 wide). One part at its own origin, the
+# axle along Y, the outer face towards +Y. A steel rim on five spokes round a hub, open between the spokes, a plain disc
+# behind them that closes it.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+r = 0.18
+p1_rim = revolve([(r - 0.035, 0.0), (r, 0.0), (r, 0.14), (r - 0.01, 0.15), (r - 0.035, 0.15), (r - 0.035, 0.0)], segs=18) | rot(-90, 0, 0)
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6) | smooth(40)
+p1_disc = cyl(r, 0.16, segs=14, axis=y, at=(0, -0.07, 0))
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6)
+_spoke = box(0.12, 0.04, 0.045) | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6)
+spokes = inst(_spoke, at=[(0.095 * cos(i * 2 * pi / 5), 0.09, 0.095 * sin(i * 2 * pi / 5)) for i in range(5)], rot=[(0, -i * 72, 0) for i in range(5)])
+p1_hub = revolve([(0.0, 0.0), (0.055, 0.0), (0.055, 0.14), (0.035, 0.16), (0.0, 0.16)], segs=10) | rot(-90, 0, 0)
+  | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6) | smooth(40)

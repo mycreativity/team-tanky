@@ -8,6 +8,7 @@ import { LIGHT_PARS } from './materials.js';
 
 const CLOTH = '#27384a'; // the design's navy (art/brand-v2/img/flag-anchor.png)
 const TEX = [768, 512];
+const STICKER = 0.72; // the sticker's height, of the cloth's (#450: 15 % smaller than it was)
 
 const VERTEX = /* glsl */ `
 uniform float uSway, uTime;
@@ -76,8 +77,8 @@ export function createFlag({ light }) {
       ctx.fillStyle = colour;
       ctx.fillRect(0, 0, TEX[0], TEX[1]);
       if (img) {
-        const h = TEX[1] * 0.85, w = h * (img.width / img.height);
-        ctx.drawImage(img, (TEX[0] - w) / 2, TEX[1] * 0.075, w, h);
+        const h = TEX[1] * STICKER, w = h * (img.width / img.height);
+        ctx.drawImage(img, (TEX[0] - w) / 2, (TEX[1] - h) / 2, w, h);
       }
       map.needsUpdate = true;
       asked++;
