@@ -2,13 +2,14 @@
 // place (0 above 1), so one that comes or goes never moves another. A button shows while its side has such a unit, without words, and changes its
 // state in place:
 //   ready     the icon, with a number or none. A tap arms it (one at a time) and the next tap on the map is its own; a second tap puts it away.
+//             Arming deselects (deselect(), #457): the next tap is the weapon's, no order to a unit. Nothing else does, and the old selection does not return.
 //   empty     grey, with the price of the next: a tap buys it (the button's buy()); red with too little money, and a tap says so.
 //   loading   grey, with a bar that fills. A tap says how long, or buys for a second empty unit (`more`).
 //   waiting   grey with nothing under it: nothing to buy or to wait for; a tap says why.
 // What a tap says stands in a line beside the button. The page is written to only when a value changes, a loading button once a second: the bar is
 // then sent to where it will be a second later and CSS moves it there. The accessible name (aria-label) carries the number, the price or the seconds.
 //
-//   const strikes = createStrikeButtons(controls, { buttons: [kestrel.strike, condor.strike], onArm(id), onRefused(id, state) });
+//   const strikes = createStrikeButtons(controls, { buttons: [kestrel.strike, condor.strike], deselect(), onArm(id), onRefused(id, state) });
 //   strikes.update(id, state);   // every frame: null (hidden) or {count} | {price, short} | {seconds, total, more, short} | {reason}, all with
 //                                // `loads`, how many are loading. True when it came or went.
 //   strikes.tap(at);             // a tap on the map: true when a button was armed and took it (`at` goes to its tap(), which returns
@@ -64,11 +65,12 @@ const whole = (s) => Math.max(1, Math.ceil(s - 1e-6));
 /**
  * @param {HTMLElement} parent the controls element
  * @param {{buttons: {id, name, icon, place: 0|1, title?, armedTitle?, waits?, buys?, tap?(at): boolean|void, onArm?(on): void, buy?(): boolean}[],
- *   onArm?(id: string|null): void, onRefused?(id: string, short: boolean): void}} opts
+ *   deselect?(): void, onArm?(id: string|null): void, onRefused?(id: string, short: boolean): void}} opts
+ *   deselect: a button was armed, any of them: the page drops what is selected
  *   waits: what the seconds are for ("Next drone"); buys: what the price is for ("Buy a new drone"); buy(): orders one, false when that could not be sent;
  *   onRefused: a tap that did nothing, `short` for want of money
  */
-export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefused = () => {}, now = () => performance.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
+export function createStrikeButtons(parent, { buttons, deselect = () => {}, onArm = () => {}, onRefused = () => {}, now = () => performance.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
   const slots = new Map();
   let armed = null, said = null, timer = null;
   const line = document.createElement('div');
@@ -114,7 +116,7 @@ export function createStrikeButtons(parent, { buttons, onArm = () => {}, onRefus
     const was = armed;
     armed = id;
     if (was !== null) show(slots.get(was), false);
-    if (id !== null) show(slots.get(id), true);
+    if (id !== null) { deselect(); show(slots.get(id), true); }
     onArm(id);
   }
   /** A tap on a grey button. */
