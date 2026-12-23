@@ -486,9 +486,14 @@ export function createOnline(level, stage, terrain, models, wear, {
   /** The ids of the felled pines that are down at the view's time `f.t` (their fall of RULES.trees.fallTime is over). */
   const fallenIds = (f) => (f.felled ?? []).filter((e) => e.t + RULES.trees.fallTime <= f.t).map((e) => e.id);
 
+  /** The page's own grid for canPlace, built once (prewarm, so that the first outline does not wait for it). */
+  function placeGrid() {
+    if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
+  }
+
   /** While placing: the page's grid in step with the known buildings, for canPlace. */
   function placementFrame(f) {
-    if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
+    placeGrid();
     placeMatch.structures = structures; placeMatch.tanks = units;
     const down = fallenIds(f); // the pines felled by tanks and shells that are down (issue #33): their ground is open
     const key = structures.map((k) => k.id).join() + '|' + down.join();
@@ -561,6 +566,17 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   const play = {
     tanks, structView, selection, view, client, combat,
+    /**
+     * What the loading screen makes ready for a battle (#415; main.js prepare, once structView.ready has settled): `once` and
+     * `textures` are prewarm.js's, for every kind of unit and building there is; the placing grid is built now too.
+     */
+    prewarm() {
+      placeGrid();
+      return {
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), drones.prewarm(), ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
+      };
+    },
     /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
     get hud() { return hud; },
     set hud(h) { hud = h; showLobby(); },

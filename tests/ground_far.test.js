@@ -10,7 +10,7 @@ import path from 'node:path';
 import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseTktx } from '../src/render/astc_container.js';
-import { FAR_SWITCH, createFarSwitch, groundFarFile, loadGroundFar, wantsGroundFar } from '../src/render/ground_far.js';
+import { FAR_SWITCH, createFarSwitch, createFarTries, groundFarFile, loadGroundFar, wantsGroundFar } from '../src/render/ground_far.js';
 import { createResolutionController, ratioSteps, WINDOW, SETTLE, HOLD_MS } from '../src/render/adaptive_resolution.js';
 import { msaaSamples } from '../src/render/effects_maps.js';
 import { PRESETS, parseQuality } from '../src/render/quality.js';
@@ -263,4 +263,26 @@ test('a bake that does not fit the level (origin, size or texel) is refused befo
   await assert.rejects(loadGroundFar('valley_01', { level: { ...level, minZ: level.minZ + 1 }, fetchFn }), /does not fit valley_01/);
   assert.deepEqual(asked.map((u) => u.split('.').pop()), ['json']);
   assert.ok((await loadGroundFar('valley_01', { level, fetchFn: server() })).compressed.width === meta.width, 'a fitting bake loads');
+});
+
+test('a distant ground that failed to load is asked for again when the next match starts, not in every frame (#419)', () => {
+  const tries = createFarTries(), frames = (n, playing) => Array.from({ length: n }, () => tries.may(playing)).filter(Boolean).length;
+  assert.equal(frames(1, false), 1); // the start screen: main.js asks as soon as it wants one
+  assert.equal(frames(1, true), 1);
+  tries.failed();
+  assert.equal(frames(600, true), 0); // the rest of the match
+  assert.equal(frames(100, false), 0); // the end card
+  assert.equal(frames(1, true), 1); // a rematch, from the same seat
+  tries.failed();
+  assert.equal(frames(600, true), 0);
+  assert.equal(tries.again(), true); // the view turns to the other side: that side's file has not failed
+  assert.equal(tries.again(), false);
+  assert.equal(frames(1, true), 1);
+});
+
+test('main.js asks for the distant ground by those tries, in the frame and when the view turns', () => {
+  const main = read('src/main.js').toString();
+  assert.match(main, /if \(farTries\.may\(play\?\.lobbyState === 'playing'\) && farWanted\(\)\) loadFar\(\);/);
+  assert.match(main, /if \(farWanted\(\) && \(\(turned && farSide !== null\) \|\| farTries\.again\(\)\)\) loadFar\(\);/);
+  assert.match(main, /farSide = null; farTries\.failed\(\);/);
 });
