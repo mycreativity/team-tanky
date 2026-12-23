@@ -33,7 +33,7 @@ const ADMIN = 'a'.repeat(40);
 
 test('the defaults: the ladder of the wiki, the Bison for parts, the Scorpion at Commander, rates from the measurement', async () => {
   assert.deepEqual(PROGRESS.ranks.map((r) => r.points), [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000]);
-  assert.deepEqual(PROGRESS.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light', 'laser']);
+  assert.deepEqual(PROGRESS.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light', 'laser', 'raider']); // the Fox (#429): free, but not in the first loadout
   assert.deepEqual(PROGRESS.ranks[4].units, ['artillery', 'breaker']);
   assert.deepEqual(PROGRESS.prices, { heavy: 1000, howitzer: 600, airdefence: 600, atgm: 600, uav: 600, bomber: 600 }); // the Viper (#262): the Heron's price // the Kestrel (#263)
   assert.deepEqual(PROGRESS.rewards, { win: 20, draw: 10, rpPer: 900, partsPer: 30 });
@@ -399,14 +399,14 @@ test('/admin Progress: a row for every number with its default and limits; the f
 });
 
 test('a publish that would leave a new player without units, or a draw worth more than a win, is refused', async () => {
-  const none = checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0 } });
+  const none = checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0, raider: 0 } });
   assert.match(none.problems.join(), /rank 1 must give at least one unit/);
-  assert.match(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0, mantis: 1 } }).problems.join(), /rank 1/, 'a unit that is no kind yet does not count');
-  assert.match(checkTuning({ opens: { buggy: 2, mortar: 2, lynx: 2, laser: 2 }, prices: { light: 100 } }).problems.join(), /rank 1/, 'one for sale is no loadout');
+  assert.match(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0, raider: 0, mantis: 1 } }).problems.join(), /rank 1/, 'a unit that is no kind yet does not count');
+  assert.match(checkTuning({ opens: { buggy: 2, mortar: 2, lynx: 2, laser: 2, raider: 2 }, prices: { light: 100 } }).problems.join(), /rank 1/, 'one for sale is no loadout');
   assert.deepEqual(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0 } }).problems, []);
   assert.match(checkTuning({ rewards: { draw: 30 } }).problems.join(), /draw must be at most/);
   const store = createProgress();
-  assert.match((await store.store.publish({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0 } })).error, /rank 1/);
+  assert.match((await store.store.publish({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0, raider: 0 } })).error, /rank 1/);
 });
 
 test('damage that is no sane number gives nothing and never breaks the save', async (t) => {

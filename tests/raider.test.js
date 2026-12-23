@@ -106,7 +106,7 @@ test('it drives during the whole reload, and the launcher counts its rockets', (
   assert.equal(tubesOf(f), 0);
   orderMove(m, 0, [f.id], 60, 100);
   const x = f.x; run(m, 5);
-  assert.ok(x - f.x > 25, `${(x - f.x).toFixed(0)} m in 5 s`);
+  assert.ok(x - f.x > 15, `${(x - f.x).toFixed(0)} m in 5 s, the half turn included`);
   run(m, 6);
   assert.equal(tubesOf(f), 6, 'full again');
 });

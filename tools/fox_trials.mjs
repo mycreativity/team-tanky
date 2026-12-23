@@ -1,16 +1,20 @@
 // The Fox's trial fights (issue #429; wiki Spec-2026-12-23-fox-design, "Trial fights to pass"), in the real sim, seeded, half of them with the sides changed over:
-//   node tools/fox_trials.mjs [stand|money|badgers|hq|all] [seeds, default 40]
+//   node tools/fox_trials.mjs [stand|money|badgers|hq|volley|all] [seeds, default 40]
 //   stand    three Foxes (210K) against two Jackals, one Bison and two Lynxes: standing still, and driving away while they reload
 //   money    900K of Foxes against 900K of each other kind (duel_matrix.mjs duel)
 //   badgers  600K of Foxes against four Badgers (duel_matrix.mjs badgerTrial), and Jackals to compare
 //   hq       three Foxes from 50 m at an HQ with only its launcher on the live level, and two Jackals to compare
+//   volley   not a fight: many Foxes that fire at the same moment. The shells in flight, how many the page can draw at once (TRACER_MAX), and the bytes a second to
+//            one player, raw and deflated as the server does (ws_deflate.js: one stream), over the busiest second; other kinds to compare
 
+import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { buildNavGrid, nearestDrivable } from '../src/world/navgrid.js';
-import { createTank } from '../src/sim/drive.js';
+import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { hqOf } from '../src/sim/structures.js';
+import { encodeSnap } from '../src/net/protocol.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { RULES } from '../src/sim/rules.js';
 import { DEFAULT_LEVEL } from '../src/net/levels.js';
@@ -68,6 +72,28 @@ export function atHq(arena, kind, n, seed) {
   return { hq: Math.max(0, e.hp) / full, left: mine().length };
 }
 
+/** `n` of `kind`, loaded, at 38 m (or just inside their range) from four Bisons that neither move, fire nor die, for 14 s: {shells: most in flight, over: seconds with more than `drawn`, raw, wire: bytes in the busiest second}. */
+export function volley(arena, kind, n, drawn, seed = 1) {
+  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed }), c = arena.spots[0], far = Math.min(38, RULES[kind].range - 2);
+  m.tanks = [];
+  for (let i = 0; i < 4; i++) { const t = createTank({ id: m.nextId++, side: 1, kind: 'heavy', x: c.x + (i % 2) * 8, z: c.z + (i >> 1) * 8 }); t.hp = 1e6; t.reload = 1e9; m.tanks.push(t); }
+  for (let i = 0; i < n; i++) { const a = (i / n) * 2 * Math.PI, x = c.x + 4 + Math.cos(a) * far, z = c.z + 4 + Math.sin(a) * far; m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z, heading: a + Math.PI })); }
+  const pack = zlib.createDeflateRaw({ memLevel: 8 }), sizes = [];
+  let shells = 0, over = 0, out = 0;
+  pack.on('data', (b) => { out += b.length; });
+  const send = async (text) => { const was = out; pack.write(text); await new Promise((r) => { pack.flush(zlib.constants.Z_SYNC_FLUSH, r); }); return out - was; };
+  return (async () => {
+    while (m.time < 14) {
+      stepMatch(m);
+      const text = JSON.stringify(encodeSnap(m, drainEvents(m), 0, 0));
+      sizes.push([text.length, await send(text)]);
+      shells = Math.max(shells, m.shells.length); if (m.shells.length > drawn) over += SIM_DT;
+    }
+    const a = Math.round(1 / SIM_DT), busiest = (k) => Math.max(...sizes.slice(0, -a).map((_, i) => sizes.slice(i, i + a).reduce((s, x) => s + x[k], 0)));
+    return { shells, over, raw: busiest(0), wire: busiest(1), quiet: sizes.slice(-a).reduce((s, x) => s + x[1], 0) };
+  })();
+}
+
 const of = (n, kind) => Array(n).fill(kind);
 const pct = (n, all) => Math.round((100 * n) / all);
 
@@ -93,6 +119,10 @@ async function main([what = 'all', count = '40']) {
       const r = seeds.map((s) => atHq(arena, kind, n, s)), keeps = Math.round((100 * r.reduce((a, x) => a + x.hq, 0)) / r.length), goal = kind === FOX ? keeps >= 75 : null;
       say(`${n} ${NAME[kind]} at an HQ with only its launcher, ${DEFAULT_LEVEL}`, `it keeps ${keeps} %, ${(r.reduce((a, x) => a + x.left, 0) / r.length).toFixed(1)} left`, goal === null ? '' : 'at least 75 %', goal);
     }
+  }
+  if (on('volley')) for (const [kind, n] of [[FOX, 5], [FOX, 10], [FOX, 15], ['light', 15], ['buggy', 15], ['lynx', 15]]) {
+    const drawn = 64, r = await volley(field, kind, n, drawn); // TRACER_MAX of src/render/combat_view.js (that file needs a browser)
+    say(`${n} ${NAME[kind]} firing together`, `at most ${r.shells} shells in flight, ${Math.max(0, r.shells - drawn)} of them not drawn (over ${drawn} for ${r.over.toFixed(2)} s in 14 s); busiest second ${(r.raw / 1000).toFixed(0)} kB raw, ${(r.wire / 1000).toFixed(1)} kB on the wire`);
   }
   console.log(`${seeds.length} fights each; RULES.raider hp ${RULES[FOX].hp}, damage ${RULES[FOX].salvo} x ${RULES[FOX].damage}, reload ${RULES[FOX].reload}`);
 }
