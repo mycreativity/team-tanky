@@ -169,6 +169,24 @@ test('a corner of its route inside its turning circle: with room a bend forward,
   }
 });
 
+test('on a bend it keeps its route: no planning again, and it arrives, also when it may rarely plan (#470)', () => {
+  let bends = 0, plans = 0;
+  for (const kind of WHEELED) for (const [dx, dz] of [[-15, 18], [-8, 25], [0, 18]]) {
+    const R = RULES[kind].turnRadius, nav = fresh();
+    wall(nav, (x, z) => x < X + 0.6 * R && x > X - 15 && z > Z + 0.6 * R + 1 && z < Z + 0.6 * R + 3);
+    const t = createTank({ id: 1, side: 0, kind, x: X, z: Z });
+    assert.ok(planRoute(nav, t, X + dx, Z + dz).ok);
+    let path = t.path, last = null, i = 0, gaveUp = false;
+    for (; t.path && i < 1800; i++) {
+      gaveUp = stepDrive(nav, t, RULES[kind].speedFactor, [], createTrackLog(), () => i % 15 === 0) || gaveUp; // one search in 15 steps, as in a crowded match
+      if (t.bend && t.bend !== last) { bends++; last = t.bend; }
+      if (t.path && t.path !== path) { plans++; path = t.path; }
+    }
+    assert.ok(!t.path && !gaveUp && Math.hypot(t.x - X - dx, t.z - Z - dz) < 1.5, `${kind} ${dx}, ${dz}: it arrives`);
+  }
+  assert.ok(bends >= WHEELED.length && plans <= 2, `${bends} bends, planned again ${plans} times`); // planning only when a bend is cut short; dropping points too early planned on every step
+});
+
 test('out of its hall on the level played: it drives off forwards, whichever way it is sent (#470)', async () => {
   const level = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, DEFAULT_LEVEL);
   let runs = 0, backed = 0;

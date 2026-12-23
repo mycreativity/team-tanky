@@ -344,8 +344,12 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
       }
     }
     if (!waiting) {
-      dropPassedPoints(nav, tank, fells);
-      target = pickTarget(nav, tank, fells);
+      if (tank.bend && tank.bend.path !== tank.path) tank.bend = null; // a new order or route
+      if (tank.bend) target = tank.path[tank.bend.at]; // out of sight until it is round: no reason to plan again
+      else {
+        dropPassedPoints(nav, tank, fells);
+        target = pickTarget(nav, tank, fells);
+      }
       if (!target) {
         // Lost sight of the path (the ground changed): plan again from here.
         if (mayPlan && !mayPlan(tank)) waiting = true;
@@ -374,11 +378,15 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   const want = Math.atan2(target.z - tank.z, target.x - tank.x);
   const accel = RULES[tank.kind].accel, maxTurn = RULES[tank.kind].turnRate * SIM_DT, radius = RULES[tank.kind].turnRadius ?? 0;
   let diff = wrapAngle(want - tank.heading), shift = false; // shift: brake for a gear change
-  if (tank.bend && (waiting || stranded || avoiding || tank.jammed || tank.reverse || tank.bend.path !== tank.path)) tank.bend = null;
+  if (tank.bend && (waiting || stranded || avoiding || tank.jammed || tank.reverse)) tank.bend = null;
   if (tank.bend) diff = tank.bend.run > 0 ? 0 : tank.bend.turn * Math.min(tank.bend.sweep, STOP_ERROR);
   else if (radius && !waiting) {
     let gear = chooseGear(tank, stranded ? target : tank.path[0], diff, radius, stranded, nav);
-    if (gear.reverse && !tank.reverse && !tank.jammed && !stranded && !avoiding && (tank.bend = planBend(nav, tank, radius, left))) {
+    if (gear.reverse && !tank.reverse && !tank.jammed && !stranded && !avoiding && left >= BEND_WAY * radius) {
+      if (others.grid) gatherNear(tank, r, others, Math.max(nearRadius, (BEND_RUN + 2 * BEND_WIDE) * radius + GAP + maxReach + NEAR_SLACK), ignores); // every body the bend can come near
+      tank.bend = planBend(nav, tank, radius, left);
+    }
+    if (tank.bend) {
       gear = FORWARD;
       diff = tank.bend.run > 0 ? 0 : tank.bend.turn * Math.min(tank.bend.sweep, STOP_ERROR);
     }
@@ -399,6 +407,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
   if (radius) wanted = ground * (tank.reverse ? WHEEL_BACK : Math.max(WHEEL_CREEP, 1 - error / WHEEL_ERROR));
   if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * accel * (radius ? Math.max(left, WHEEL_ARRIVE) : left)));
+  if (tank.bend) wanted = Math.min(wanted, RULES[tank.kind].turnRate * BEND_WIDE * radius); // faster it would swing wider than the bend it planned
   if (waiting || shift) wanted = 0;
   // ... and braking in time for others ahead along the nose.
   let heldBy = false;
@@ -436,7 +445,9 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
       if (moved > 0) {
         tank.turret = wrapAngle(tank.turret + turn); tank.gearRun += moved;
         const b = tank.bend;
-        if (b && (b.run > 0 ? (b.run -= moved) <= 0 && b.sweep <= 0 : (b.sweep -= Math.abs(turn)) <= 1e-6)) tank.bend = null; // driven: on along the route
+        if (b && (b.run > 0 ? (b.run -= moved) <= 0 && b.sweep <= 0 : (b.sweep -= Math.abs(turn)) <= 1e-6)) { // driven: on along the route, from the point it now looks at
+          tank.path.splice(0, b.at); tank.bend = null;
+        }
       } else { tank.heading = was; turn = 0; tank.jammed = true; }
     }
   }
@@ -479,12 +490,12 @@ const GEAR = { reverse: false, tail: false }, FORWARD = Object.freeze({ reverse:
 /**
  * A bend forward for a wheeled tank that would back up (#470): straight on for `run` metres, then `sweep` radians round to `turn` (1: heading up), until it
  * looks along the straight line to one of the next points of its path. The shortest over drivable ground and clear of every standing body, or null: no room,
- * or a long way round. The points before that one are dropped from the path. {run, turn, sweep, path}
+ * or a long way round. `at` is that point's place in `path`: the points before it are dropped once the bend is
+ * driven, not sooner, so a bend broken off leaves the route as it was. {run, turn, sweep, at, path}
  */
 function planBend(nav, tank, radius, left) {
-  if (left < BEND_WAY * radius) return null;
   const r = BEND_WIDE * radius, h = tank.heading, c = Math.cos(h), n = Math.sin(h), path = tank.path;
-  let best = null, bestWay = left + BEND_EXTRA * radius, bestAt = 0, skipped = Math.hypot(path[0].x - tank.x, path[0].z - tank.z);
+  let best = null, bestWay = left + BEND_EXTRA * radius, skipped = Math.hypot(path[0].x - tank.x, path[0].z - tank.z);
   for (let k = 0; k < Math.min(3, path.length); k++) {
     if (k) skipped += Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z);
     const p = path[k], rest = left - skipped;
@@ -497,11 +508,10 @@ function planBend(nav, tank, radius, left) {
         const line = Math.sqrt(d2 - r * r), sweep = turnOf(turn * (Math.atan2(dz, dx) + turn * Math.atan2(r, line) - h));
         const way = run + r * sweep + line + rest;
         if (way >= bestWay || !roomRound(nav, tank, q, h, turn, r, sweep, p)) continue;
-        best = { run, turn, sweep, path }; bestWay = way; bestAt = k;
+        best = { run, turn, sweep, at: k, path }; bestWay = way;
       }
     }
   }
-  if (best && bestAt) path.splice(0, bestAt);
   return best;
 }
 
@@ -529,7 +539,7 @@ function roomAlong(nav, tank, a, b) {
     if (o.path) continue; // on its way: the speed cap and the steering look after it
     const u = Math.min(1, Math.max(0, ((o.x - a.x) * dx + (o.z - a.z) * dz) / l2)), ex = o.x - a.x - dx * u, ez = o.z - a.z - dz * u;
     const R = nearReach[k] + GAP;
-    if (ex * ex + ez * ez < R * R && (o.x - tank.x) * dx + (o.z - tank.z) * dz > 0) return false;
+    if (ex * ex + ez * ez < R * R && (o.x - a.x) * dx + (o.z - a.z) * dz > 0) return false;
   }
   return true;
 }
