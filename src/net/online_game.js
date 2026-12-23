@@ -65,7 +65,7 @@
 //   syncCraters adds the ones made while away.
 // - Scorch (issue #294: a destroyed unit leaves no wreck): combat.syncScorch(the snapshot's whole list) after every full state and
 //   whenever it grows (online_view.js createSceneSync); the 'exploded' event stamps it as it happens.
-// - Building (issue #294): the HQ stands from the start; a tap on it opens the build sheet (menu 'hq'). [OK] sends {type: 'place',
+// - Building (issue #294): the HQ stands from the start; a tap on it opens the build sheet (menu 'hq'). [Build] sends {type: 'place',
 //   kind, x, z, dir}: the server pays and starts it at once, and it rises by itself.
 // - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
 //   hud.update({time: t, side, players, result, hq, hqHit}) with `time` the elapsed match time, `hq` the
@@ -75,8 +75,8 @@
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
 // - Health bars: unitBarInto(unit, out) decides which tanks get one (damaged, or ranked: issue #169), as in the sandbox.
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
-// - The HQ extensions (issue #295): the buy panel gets the own queues by building (build) and which of them stand (levels); a tap on an
-//   extension's card in the HQ menu sends {type: 'place'} at its fixed place (structures.js extensionSpot) at once, no placement mode. The HQ
+// - The HQ extensions (issue #295): the buy panel gets the own queues by building (build) and which of them stand (levels). They are placed as any
+//   building (issue #400), only their outline starts against the HQ (ui/placing.js outlineStart). The HQ
 //   menu's line is the power sum and what stopped (options_bar.js hqStatus). An extension's door rolls from doorWanted's per-building flags.
 
 import * as THREE from 'three';
@@ -111,11 +111,11 @@ import { hqLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
 import { networkOf } from '../sim/power.js';
-import { createPlacing, orderState, reasonText } from '../ui/placing.js';
+import { createPlacing, orderState, outlineStart } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
 import { MAX_IDS, DIFFICULTIES } from './protocol.js';
-import { STRUCTURES, capCount, canPlace, capOf, extensionSpot, finishedOf, frontDir, hqOf, isBuildingId, isExtension, placeTerms, syncPlacementGrid } from '../sim/structures.js';
+import { STRUCTURES, capCount, canPlace, capOf, finishedOf, isExtension, placeTerms, syncPlacementGrid, isBuildingId } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto, missingFor } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
@@ -133,7 +133,6 @@ const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
-const AHEAD = 24; // metres in front of the own HQ (or the start point) the outline first appears, as the sandbox's (#294)
 const NO_SHAPE = { length: 8, width: 8, height: 4 }; // a kind this page does not know (an older page): drawn as a box of this size
 
 const CLIENT_DEFAULTS = RULES_DEFAULTS; // taken once, before any published diff changes RULES (createOnline may run again; the journey's hangar may have applied one first)
@@ -192,7 +191,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let structures = [];
   let selStructure = null, wantKind = null, penv = null; // wantKind: a card picked, the outline starts in the next frame (it needs the page's grid); penv: the screen (main.js)
   let placeMatch = null; // set below
-  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect }), cost: (kind) => costOf(kind) });
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect }) });
   const placeScreen = createPlaceScreen(spot, structView);
   let gridKey = null, pristine = null, gridChanged = false;
   placeMatch = { level, nav: null, structures: [], tanks: [] }; // what canPlace reads on the page (it runs no match)
@@ -424,8 +423,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     onRefused(msg) {
       if (msg.place) { // a placement the server refused: placement mode again, the outline where it stood, with the reason
         cues?.fire('refused');
-        if (isExtension(msg.place)) { flash(reasonText(msg.reason)); requestRender(); return; } // its place is fixed: no outline, the reason in the build sheet (#295)
-        if (STRUCTURES[msg.place] && placeMatch.nav) { spot.start(msg.place, msg.x, msg.z, msg.dir, nowS()); spot.refused(msg.reason, stateNow()); }
+        if (STRUCTURES[msg.place] && placeMatch.nav) { spot.start(msg.place, msg.x, msg.z, msg.dir, nowS(), isExtension(msg.place)); spot.refused(msg.reason, stateNow()); }
         requestRender();
         return;
       }
@@ -673,30 +671,24 @@ export function createOnline(level, stage, terrain, models, wear, {
       requestRender();
     },
     powerHud: null, // the power readout (main.js sets it: ui/mule_hud.js createPowerHud)
-    /** A card: placement mode for `kind` when it can be had now, else the refused cue. */
+    /** A tile of the HQ's menu: placement mode for `kind` (every kind, the extensions too: #400) when it can be had now, else the refused cue. */
     buildPick(kind) {
       if (!seated() || state !== 'playing' || result) return;
       if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind), costOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      if (isExtension(kind)) { // issue #295: bought straight from the HQ menu, at its fixed place on the HQ
-        const hq = own('hq'), at = hq && extensionSpot(hq, kind), sent = !!at && client.send({ type: 'place', kind, x: at.x, z: at.z, dir: at.dir });
-        cues?.fire(sent ? 'move' : 'refused');
-        requestRender();
-        return;
-      }
       wantKind = kind; selStructure = null;
       cues?.fire('button');
       requestRender();
     },
-    /** [✓]: sends the placement; the server's refusal brings placement mode back (onRefused). */
+    /** [Build]: sends the placement; the server's refusal brings placement mode back (onRefused). */
     buildConfirm() {
       if (!spot.active) return;
-      if (!spot.confirmable()) { cues?.fire('refused'); requestRender(); return; } // the full check; its reason is on the dock
+      if (!spot.confirmable()) { cues?.fire('refused'); requestRender(); return; } // the full check; its reason stands beside the outline
       const sent = client.send({ type: 'place', kind: spot.kind, x: spot.fp.x, z: spot.fp.z, dir: spot.fp.dir });
       cues?.fire(sent ? 'move' : 'refused');
       if (sent) leavePlacement(); else spot.refused('offline', stateNow());
       requestRender();
     },
-    /** [turn] and the R key: a quarter turn. */
+    /** [Turn] and the R key: a quarter turn. */
     buildTurn() { if (spot.turn()) cues?.fire('button'); requestRender(); },
     /** The screen for placing (ui/placing.js env), set by main.js. */
     set env(e) { penv = e; },
@@ -704,9 +696,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     placeDown(x, y) { return !!penv && spot.down(x, y, penv); },
     placeMove(x, y) { if (penv) { spot.move(x, y, penv); requestRender(); } },
     placeUp() { spot.up(); },
-    /** [✗]: placement mode ends, no cost. */
+    /** [Cancel]: placement mode ends, no cost. */
     buildCancel() { leavePlacement(); requestRender(); },
-    /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
+    /** A tap at (x, y) at `now` ms that falls on the place of the bar that has just gone is not a tap on the map (true: ignore it). */
     placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
     get events() { return events; },
     /** #384, for the speed record: the battle on screen for this seat (also after its result), and its result; else null. */
@@ -781,9 +773,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (!canBuild) selStructure = null;
       if (spot.active || wantKind) {
         placementFrame(f);
-        if (wantKind) { // a card was picked: the outline starts a little in front of the own HQ, the front to the enemy
-          const dir = frontDir(level, side), h = dir * Math.PI / 2, at = hqOf(known, side) ?? baseOf(level, side);
-          spot.start(wantKind, at.x + Math.cos(h) * AHEAD, at.z + Math.sin(h) * AHEAD, dir, nowS());
+        if (wantKind) { // a tile was tapped: the outline appears
+          const at = outlineStart(placeMatch, side, wantKind);
+          spot.start(wantKind, at.x, at.z, at.dir, nowS(), at.hold);
           wantKind = null;
         }
       }
@@ -792,7 +784,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(nowS(), penv, play.buildMode);
       const shownMenu = menu();
-      play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
+      play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       kestrel.frame(units, canBuild ? side : null, f.orders, f.aimed, f.ghosts, seenFoe);

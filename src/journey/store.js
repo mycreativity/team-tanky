@@ -8,6 +8,8 @@
 //   search    null | {state: 'searching' | 'busy', elapsed, at}: `at` is this page's clock when it came
 //   battle    null | {phase: 'found' | 'countdown' | 'running', id, ...}: 'countdown' has `endsAt`
 //   results   the results not seen yet, oldest first
+//   rematch   null | {battle, state: 'asked' | 'wants' | 'gone' | 'silent' | 'lapsed' | 'off', until?}: the rematch of one result (#354). 'asked':
+//             this player's yes, counting until `until` (this page's clock); 'lapsed': the other one's went by unanswered; 'off': no rematch
 //   friends   null (not known yet) | the player's friends (friends.js, #399)
 //   busy      null | the name of the action that waits for the server ('name', 'buy:heavy', 'search')
 //
@@ -41,7 +43,7 @@ export function createStore({ storage = null, initial = {} } = {}) {
   let lastId = 0;
   const listeners = new Set();
   const shown = () => (base ? Object.freeze(changes.reduce((p, c) => ({ ...p, ...c.apply(p) }), base)) : null);
-  let state = Object.freeze({ conn: 'connecting', catalog: null, search: null, battle: null, results: [], friends: null, busy: null, ...initial, player: shown() });
+  let state = Object.freeze({ conn: 'connecting', catalog: null, search: null, battle: null, results: [], rematch: null, friends: null, busy: null, ...initial, player: shown() });
 
   function set(patch) {
     state = Object.freeze({ ...state, ...patch });
@@ -96,14 +98,20 @@ export function followLink(store, link, { now = () => performance.now() } = {}) 
       if (m.state === 'maintenance') { store.set({ conn: 'maintenance' }); return; } // says nothing about the player: never J01 on it
       store.setPlayer(m.player ?? null);
       store.set({ conn: 'online', catalog: m.catalog ?? store.get().catalog, battle: m.battle ? { ...m.battle, phase: 'running' } : null, results: m.results ?? [], search: null });
+      if (store.get().rematch?.state === 'wants') store.set({ rematch: null }); // the server says it again after the welcome, if it still holds (#354)
     }),
     link.on('player', (m) => store.setPlayer(m.player)),
     link.on('catalog', (m) => { if (!(m.catalog?.rev < store.get().catalog?.rev)) store.set({ catalog: m.catalog }); }), // an older one that comes late: kept out (#270)
     link.on('search', (m) => store.set({ search: m.state === 'stopped' ? null : { state: m.state, elapsed: m.elapsed ?? 0, at: now() } })),
-    link.on('found', ({ type, battle, ...rest }) => store.set({ search: null, battle: { ...rest, id: battle, phase: 'found' } })),
+    link.on('found', ({ type, battle, ...rest }) => store.set({ search: null, battle: { ...rest, id: battle, phase: 'found' }, ...(rest.rematch && { rematch: null }) })), // #354: that offer is done
     link.on('countdown', (m) => {
       const b = store.get().battle;
       if (b?.id === m.battle) store.set({ battle: { ...b, phase: 'countdown', endsAt: now() + m.ms } });
+    }),
+    link.on('rematch', ({ battle, state }) => { // #354
+      const was = store.get().rematch, mine = was?.battle === battle ? was.state : null;
+      if (state === 'wants' && mine === 'asked') return; // both said yes: the battle is on its way
+      store.set({ rematch: { battle, state: state === 'silent' && mine !== 'asked' && mine !== 'silent' ? 'lapsed' : state } });
     }),
     link.on('result', (m) => {
       const { results, battle } = store.get();

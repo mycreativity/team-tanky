@@ -27,15 +27,16 @@ import { swapBases } from '../tools/balance.mjs';
 RULES.power.hq = REAL_HQ_POWER; // helpers/hq.js raises it for its staged tests: these duels are the real game
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-let level, swapped;
+let level, swapped, nav, navSwapped;
 before(async () => {
   level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
   swapped = swapBases(level);
+  nav = buildNavGrid(level); navSwapped = buildNavGrid(swapped);
 });
 
-/** One duel on `lvl`, on a grid of its own (a match leaves its buildings in it: with one grid for all, the south won 40 % and not 46 %, #375), with seed `seed`, the difficulties `diffs` by side index. Returns {match, events, drivers, bots, firstShot, buys}. */
-function duel(lvl, seed, diffs = ['normal', 'normal']) {
-  const match = createMatch(lvl, buildNavGrid(lvl), { mode: 'duel', seed });
+/** One duel on `lvl` with seed `seed`, the difficulties `diffs` by side index, on a copy of `grid` (a match changes its grid: what the last duel built would stand in the way of this one's, #400). Returns {match, events, drivers, bots, firstShot, buys}. */
+function duel(lvl, grid, seed, diffs = ['normal', 'normal']) {
+  const match = createMatch(lvl, structuredClone(grid), { mode: 'duel', seed });
   const bots = [0, 1].map((s) => createBot(s, { seed: seed * 31 + s, difficulty: diffs[s] }));
   const drivers = bots.map((b) => createBotDriver(b));
   const events = [], buys = [[], []];
@@ -71,9 +72,9 @@ const N = 48; // seeds each way round: 96 duels (about 35 s); the 45 to 55 % ban
 
 test(`bot against bot on the level played, ${N} seeds each way round: every duel ends by an HQ kill or at 10:00, valid orders, no base or side favoured`, () => {
   const byBase = { S: 0, N: 0 }, bySide = [0, 0], reasons = {}, shots = [];
-  for (const lvl of [level, swapped]) {
+  for (const [lvl, grid] of [[level, nav], [swapped, navSwapped]]) {
     for (let seed = 1; seed <= N; seed++) {
-      const { match, drivers, firstShot, buys } = duel(lvl, seed);
+      const { match, drivers, firstShot, buys } = duel(lvl, grid, seed);
       const name = `${lvl === swapped ? 'swapped' : 'as built'} seed ${seed}`;
       assert.ok(match.result, `${name} ends`);
       const { winner, reason } = match.result;
@@ -101,10 +102,10 @@ test(`bot against bot on the level played, ${N} seeds each way round: every duel
 
 test('hard beats easy clearly (hard on either side and either base, 48 duels)', () => {
   const wins = { hard: 0, easy: 0 };
-  for (const lvl of [level, swapped]) {
+  for (const [lvl, grid] of [[level, nav], [swapped, navSwapped]]) {
     for (let seed = 1; seed <= 12; seed++) {
       for (const diffs of [['hard', 'easy'], ['easy', 'hard']]) {
-        const { match } = duel(lvl, 100 + seed, diffs);
+        const { match } = duel(lvl, grid, 100 + seed, diffs);
         if (match.result.winner !== null) wins[diffs[match.result.winner]]++;
       }
     }
@@ -115,7 +116,7 @@ test('hard beats easy clearly (hard on either side and either base, 48 duels)', 
 
 test('deterministic on the level played: the same seeds give the same match (300 s)', () => {
   const run = () => {
-    const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 5 });
+    const match = createMatch(level, structuredClone(nav), { mode: 'duel', seed: 5 });
     const bots = [0, 1].map((s) => createBot(s, { seed: 5 * 31 + s })), drivers = bots.map((b) => createBotDriver(b)), acts = [];
     while (!match.result && match.time < 300) {
       for (const d of drivers) d.step(match);
@@ -130,7 +131,7 @@ test('deterministic on the level played: the same seeds give the same match (300
 });
 
 test('a loadout whose buying mix is made only by the tracked extension opens with it at once (#298)', () => {
-  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 2, loadouts: [['lynx', 'atgm'], ['heavy', 'uav']] });
+  const match = createMatch(level, structuredClone(nav), { mode: 'duel', seed: 2, loadouts: [['lynx', 'atgm'], ['heavy', 'uav']] });
   const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 2 * 31 + s })));
   const first = [null, null], placed = [[], []];
   while (match.time < 60) {
@@ -145,7 +146,7 @@ test('a loadout whose buying mix is made only by the tracked extension opens wit
 });
 
 test('the difficulties differ visibly: easy thinks and decides less often and attacks in smaller groups than hard', () => {
-  const { bots, events, match } = duel(level, 3, ['easy', 'hard']);
+  const { bots, events, match } = duel(level, nav, 3, ['easy', 'hard']);
   const [easy, hard] = bots, t = match.time;
   assert.ok(easy.decisions / t < 0.6 * hard.decisions / t, `thinks per second: easy ${(easy.decisions / t).toFixed(2)}, hard ${(hard.decisions / t).toFixed(2)}`);
   assert.ok(easy.macros < 0.5 * hard.macros, `macro decisions: easy ${easy.macros}, hard ${hard.macros}`);
@@ -155,7 +156,7 @@ test('the difficulties differ visibly: easy thinks and decides less often and at
 });
 
 test('the HQ extensions (#295, #298): the wheeled one at once at its spot, tracked units only once the tracked one stands, no upgrades', () => {
-  const { match, events, buys } = duel(level, 8);
+  const { match, events, buys } = duel(level, nav, 8);
   for (const side of [0, 1]) {
     const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'extWheeled');
     assert.ok(placed && placed.time <= 5, `side ${side} buys its wheeled extension at the start (${placed?.time} s)`);

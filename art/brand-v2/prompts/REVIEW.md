@@ -145,3 +145,9 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Prediction: the same faces at the Rookie's size. Likely drift: the spy's coat cut off at the knees; the white gloves or hair take a pink tint; the rope crosses the frame's edge; a holster on the marine.
 - Guards: as for the Sergeant; hands and the lower half described per person.
 - Result: all six as predicted: the right faces, full length, no badges, no weapons, no pink in the gloves. The final ladder uses cell 6 of ranks-ladder-sheet for the Captain and ranks-special-sheet for the Marine, Spy, Colonel and General.
+
+## hangar-outside (#406)
+
+- Call: 21:9, 1K, one reference (`art/hub/img/hangar-4.jpg`: only the seaside through the door and the painting style).
+- Predicted: a bright, soft coast with a level horizon in the middle, islands on it, an empty concrete plain below. It stands 120 m behind the modelled door as a backdrop, seen through a 10 m opening, so only parts of it show at a time.
+- Guarded against: the hangar itself coming along from the reference ("take only"), a tilted or low horizon (the 3D camera needs it level and in the middle), ships and flags, too much contrast behind the units.

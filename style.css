@@ -27,6 +27,7 @@
   --on-glass: #f1ece2;                      /* all text on steel: bone */
   --on-glass-rgb: 241, 236, 226;
   --on-glass-dim: rgba(241, 236, 226, 0.72); /* second-rank text */
+  --on-glass-2: #a8a296;                    /* the design's second-rank text on a tile (J08b: "90°" under Turn) */
   --scrim: rgba(10, 11, 12, 0.62);          /* the dimmed island behind a sheet */
   --scrim-light: rgba(10, 11, 12, 0.35);    /* behind the end card: the field stays readable */
   --shadow-rgb: 0, 0, 0;
@@ -63,6 +64,7 @@
     --outline: inset 0 0 0 1.5px rgba(241, 236, 226, 0.4);  /* a secondary button's edge */
   --shadow-sticker: 0 2px 6px rgba(0, 0, 0, 0.45);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);            /* the one text straight on the island: a status beside its buttons */
+  --text-shadow-title: 0 1px 3px rgba(0, 0, 0, 0.95);     /* a name straight on the island (J08b: what is being placed) */
   --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7);  /* HUD words with no panel: the selection's line, the alert line */
   --icon-shadow-hud: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
   /* the HUD's docks (issue #106): flush with the screen edge, the plate's gradient, a dark rim on the inner sides */
@@ -84,6 +86,7 @@
   --weight-body: 500;
   --weight-label: 700;
   --weight-display: 800;
+  --weight-title: 900;            /* the name of what is being placed (J08b) */
   --weight-number: 600;
   --weight-strong: 600;           /* the selection's line beside the bottom dock */
   --track-label: 0.1em;           /* small capitals labels */
@@ -103,6 +106,7 @@
   --text-tile-label: 9px;         /* a word on a 46 px tile, a lock reason */
   --text-banner: 24px;
   --text-title: 26px;             /* a sheet's title */
+  --text-place: 30px;             /* the name of what is being placed (J08b) */
   --text-result: 44px;            /* the end card's title */
   --text-wordmark: 54px;
   --text-wordmark-s: 40px;
@@ -908,31 +912,89 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #buy-note { font-size: var(--text-s); }
 /* Online: money and the building menu only while this player's match is playing, as [Box]. */
 html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line) { display: none; }
-/* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15), the
-   placement line above the buttons, and the two round buttons beside the ghost. */
-#build-sheet[hidden], #build-hint[hidden], #build-dock[hidden] { display: none; }
+/* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15). A notice has the line at the top. */
+:is(#build-sheet, #build-hint, #build-bar, #build-title, #build-reason)[hidden] { display: none; }
 #build-hint {
   position: absolute;
   left: 50%;
-  top: var(--under-line); /* #235: at the top, so the outline and its squares in the middle of the screen stay clear */
+  top: var(--under-line);
   transform: translateX(-50%);
   pointer-events: none;
 }
-/* #235: the dock beside the outline (ui/placing.js dockAt puts it clear of the outline): the reason, then three buttons of --dock-button (48 px, over the 44 px thumb target), right-aligned. */
-#build-hint.hint-bottom { top: auto; bottom: calc(max(max(var(--edge), var(--safe-b)) + var(--control), var(--dock-h)) + var(--space-3)); } /* where the outline is not */
-#build-dock { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); height: 92px; }
-#build-dock .build-reason { box-sizing: border-box; max-width: 100%; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); border-left: 3px solid var(--place-rust); background: var(--glass); color: var(--on-glass); font: var(--weight-body) var(--text-s)/1.3 var(--font-body); }
-#build-dock .build-reason:is([data-tone="price"], [data-tone="calm"]) { border-left-color: transparent; font-variant-numeric: tabular-nums; } /* #234: the price with its cable, and "no power": nothing is wrong with the place */
-#build-dock .build-buttons { display: flex; gap: var(--space-3); }
-#build-dock .build-reason[hidden], #controls #build-dock .build-buttons button[hidden] { display: none; }
-#controls #build-dock button { display: flex; align-items: center; justify-content: center; width: var(--dock-button); height: var(--dock-button); min-width: 0; padding: 0; border-radius: var(--radius-round); corner-shape: round; }
-#controls #build-dock .build-turn, #controls #build-dock .build-cancel { box-shadow: var(--outline); }
-#controls #build-dock .build-ok { background: var(--accent); box-shadow: var(--accent-glow); color: var(--glass-solid); }
-#controls #build-dock .build-ok:active { background: var(--accent-press); }
-#controls #build-dock .build-ok[data-state="refused"] { opacity: 0.5; }
-html[data-lobby]:not([data-lobby="playing"]) #build-sheet,
-html[data-lobby]:not([data-lobby="playing"]) #build-hint,
-html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
+/* Placing one (design J08b, #400), the same for every building. Where the tiles were, flush in the corner, the bar of 240 x 74 px: [Turn] and [Cancel] 62 px square, [Build]
+   96 x 62 (ui/placing.js BAR gives the sizes), a picture above a word, placed as the design draws them. At the bottom left its name and what to do, straight on the island, and
+   beside the outline only the reason the place is refused for (ui/placing.js chipAt). So nothing stands over the base. */
+#build-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 4px;
+  padding: 5px calc(5px + var(--safe-r)) calc(5px + var(--safe-b)) 5px;
+  border: 1px solid var(--panel-border);
+  background: var(--glass);
+  pointer-events: auto; /* a tap between two buttons never moves the outline behind the bar */
+  animation: kit-fade var(--enter) both;
+}
+#controls #build-bar button {
+  position: relative;
+  flex: none;
+  width: var(--place-side);
+  height: var(--place-side);
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-tile);
+  background: rgba(var(--glass-rgb), 0.9);
+  color: var(--on-glass);
+  font: var(--weight-label) 12px/14px var(--font-body);
+  text-transform: uppercase;
+}
+#controls #build-bar button[hidden] { display: none; }
+#controls #build-bar button:active { background: color-mix(in srgb, var(--on-glass) 26%, var(--glass-solid)); }
+#controls #build-bar .build-ok { width: var(--place-build); background: var(--accent); color: var(--glass-solid); }
+#controls #build-bar .build-ok:active { background: var(--accent-press); }
+#controls #build-bar .build-ok[data-state="refused"] { background: rgba(var(--on-glass-rgb), 0.14); color: var(--on-glass-dim); } /* grey, as every main button that cannot be used now; a tap still answers */
+#build-bar :is(.icon, .place-word, .place-quarter) { position: absolute; left: 0; right: 0; margin: 0 auto; pointer-events: none; }
+#build-bar .build-turn .icon { top: 9px; left: 1px; }
+#build-bar .build-cancel .icon { top: 11.5px; }
+#build-bar .build-ok .icon { top: 12px; }
+#build-bar .place-word { top: 34px; }
+#build-bar .place-quarter { top: 46.5px; color: var(--on-glass-2); }
+#build-title {
+  position: absolute;
+  left: calc(16px + var(--safe-l));
+  bottom: max(14px, var(--safe-b));
+  max-width: calc(100% - 240px - 2 * 16px - var(--safe-l) - var(--safe-r)); /* beside the bar; on a very narrow screen the line wraps */
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--on-glass);
+  text-shadow: var(--text-shadow-title);
+  pointer-events: none;
+  animation: kit-fade var(--enter) both;
+}
+#build-title .build-what { font: var(--weight-title) var(--text-place)/36px var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; white-space: nowrap; }
+#build-title .build-how { font: var(--weight-label) 13.5px/16px var(--font-body); }
+#controls:has(#side-switch) #build-title { bottom: calc(max(var(--edge), var(--safe-b)) + var(--control) + var(--space-3)); } /* the sandbox: above its West / East switch */
+#build-reason {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: var(--space-1) var(--space-3);
+  border-left: 3px solid var(--place-rust);
+  border-radius: var(--radius-s);
+  background: var(--glass);
+  color: var(--on-glass);
+  font: var(--weight-body) var(--text-s)/1.3 var(--font-body);
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform; /* it goes along with the outline under a drag: moved by the compositor, not painted again */
+}
+#build-reason[data-tone="calm"] { border-left-color: transparent; } /* "no power": nothing is wrong with the place */
+/* The bottom edge is the placing's then: no battle log under its name, no tiles or line of a selection under its bar (the Host's hint: below, at #hint). */
+html:has(#build-bar:not([hidden])) #battle-log, #controls:has(#build-bar:not([hidden])) :is(#options, .context-status) { display: none; }
+html[data-lobby]:not([data-lobby="playing"]) :is(#build-sheet, #build-hint, #build-bar, #build-title, #build-reason) { display: none; }
 
 /* ---- The match HUD (ui/match_hud.js): the top dock's plate (see the menu button above). Left to right: your side (a slot for
    the avatar and name of issue #109, the force count beside the name), your bar, the clock, the enemy's bar
@@ -1387,8 +1449,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 /* The opening banner (3 s) has the middle of the screen to itself: the hint line waits for it, and fades in after. */
 html:has(#match-moments:not([hidden]) .match-banner.on) #hint { visibility: hidden; opacity: 0; transition: none; }
 #hint[data-hint="noRoute"] { box-shadow: inset 0 0 0 1.5px var(--alert); }
-/* While a building is being placed its own line speaks: one bubble at a time. */
-html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; transition: none; }
+/* While a building is being placed its own words speak, and so does a notice: one voice at a time. */
+html:has(:is(#build-hint, #build-bar):not([hidden])) #hint { visibility: hidden; opacity: 0; transition: none; }
 
 /* ---- How to play (ui/how_to_play.js, issue #107): the whole screen, its cards straight on the dimmed island, in
    two tabs (Controls, Tanks). The head (title, tabs, close, the goal) stays; the cards scroll under it when

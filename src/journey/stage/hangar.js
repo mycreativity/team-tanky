@@ -1,33 +1,36 @@
-// The live hangar behind the screens (#272): the painted hall (assets/ui/journey/hangar.webp) with the units, the turntable and the
-// flag in 3D in front of it, through the camera the picture was painted with (frames.js). The interface is the one of
+// The live hangar behind the screens (#272; a real hall since #405): the modelled hall (hall.js) with the units, the lift, the roller door and
+// the flag. The camera goes round the unit on the lift (camera.js); the unit itself stands still. The interface is the one of
 // stage/placeholder.js and the plan's section 4:
 //
 //   show(kind, {by: 'stand' | 'drive' | 'lift', lod0})   Promise 'done' | 'replaced' | 'missing'; never throws
 //   skip()                          ends a drive-in or a lift now
-//   unitAt(clientX, clientY)        {kind, where: 'turntable' | 'parked'} of the unit under that point (#343), or null
-//   turnable(el, {onAngle(deg)})    drag on `el` turns the unit, with a run-out; returns off()
-//   setAngle(deg), setLook({sticker, camo}), setParked([kind | null]), setFlag(on)
+//   unitAt(clientX, clientY)        {kind, where: 'turntable' | 'parked'} of the unit under that point (#343), {where: 'door'}, or null
+//   turnable(el, {onAngle(deg)})    a drag on `el` takes the camera round and up or down, two fingers or the wheel closer, with a run-out; returns off()
+//   setAngle(deg), home(), setLook({sticker, camo}), setParked([kind | null]), setFlag(on)      home: back to the frame's first view
+//   door(open, {now, hold})         the roller door, true or false (hold: a search has it, until doorBack()); without an argument the other way; on('door', fn(open)) says where it goes
 //   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
 //   cards([kind], {sticker, camo}, fn(kind, src))   the units' card pictures in that look (cards.js), one a frame; returns stop()
-//   frame('hub' | 'unit' | 'look' | 'first' | 'dim', {now})   glides 250 ms (now: no glide); the parked units only in hub and dim
-//   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
+//   frame('hub' | 'unit' | 'full' | 'look' | 'first' | 'dim', {now})   the camera glides there (now: no glide); the parked units and the equipment only in hub and dim
+//   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle' | 'door', fn), kind, busy
 //
-// Drawing: only while something moves (a drive-in, the lift, a turn and its run-out, a glide, the flag settling); then one last frame and
-// nothing until the next change. The page's one renderer (host.js) is the battle's too: whoever comes on screen sets what both use
+// Drawing: only while something moves (a drive-in, the lift, the door, the camera and its run-out, the flag settling); then one last frame
+// and nothing until the next change. Only the full screen goes on: there the camera strolls round the unit until a finger takes it.
+// The page's one renderer (host.js) is the battle's too: whoever comes on screen sets what both use
 // (resume() here, enter() there). The hangar draws into a target of its own with 4 x MSAA (the canvas has none with effects:on) and copies
 // it to the canvas; its tank materials have their own uniforms, so nothing the battle set is read and nothing of it is written.
 //
 // Debug (?screen=...&debug, tests): hold(ms) stops the clock of the running drive-in or lift at `ms`, for the pictures of J03d and J04h.
 
 import * as THREE from 'three';
-import { UNIT_KINDS, KINDS, isKind } from '../../sim/kinds.js';
+import { KINDS, isKind } from '../../sim/kinds.js';
 import { stickerOf, stickerCells, camoOf, camoShape, CAMOS } from '../data/looks.js';
 import { lidTone } from '../../render/camo_tones.js';
 import { STICKERS_FILE } from '../../ui/logos.js';
-import { PLATE, FOCAL, EYE, YAW, PITCH, TABLE, BAYS, frameRect, standing } from './frames.js';
-import { driveAt, liftDown, liftUp, runOut, swayAt, ease, DRIVE, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
-import { createLightUniforms, createLookUniforms, unitMaterial } from './materials.js';
-import { createTurntable } from './turntable.js';
+import { TABLE, BAYS, FLAG, standing } from './frames.js';
+import { firstView, keep, eyeOf, between, REACH, ROUND_PER_PX, UP_PER_PX, STROLL } from './camera.js';
+import { driveAt, liftDown, liftUp, runOut, swayAt, doorAt, ease, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
+import { createLightUniforms, createLookUniforms, unitMaterial, setDoor, HALL } from './materials.js';
+import { createHall, DOOR_BOX } from './hall.js';
 import { createFlag } from './flag.js';
 import { createFloorShadow } from './shadow.js';
 import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
@@ -37,9 +40,14 @@ import { h } from '../ui/dom.js';
 
 const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
-const DRAG_DEG_PER_PX = 0.5;
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
-const TABLE_HALL = { x: TABLE.x + 3, y: 11.5, z: TABLE.z - 6, w: 6, d: 10 };
+const TABLE_HALL = { x: HALL.x, y: HALL.y + 1.5, z: HALL.z, w: 7, d: 10 }; // the lamps over the lift, and the floods beside it
+const SCENE_WAIT = 15000; // ms the painted picture stays over a hangar that is slow to load, at the most (#426)
+const FINE_WAIT = 8000; // ms a drive-in waits for the unit's hub model (lod0), at the most; then its match model comes
+const LIFT_WAIT = 1500; // the same at the bottom of the lift
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const DOOR_FIRST = 850; // ms the roller door has before a unit drives in under it
+const DOOR_KEY = 'tanky.door'; // '0': the player shut the roller door
 const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;
@@ -69,6 +77,13 @@ function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new
   return { group, turret, material, model, dispose() { material.dispose(); } };
 }
 
+/** What the camera must know of a model: half its length and width round the place it stands on, and its height (m). */
+function sizeOf(model) {
+  let l = 0, w = 0;
+  for (let i = 0; model.xz && i < model.xz.length; i += 2) { l = Math.max(l, Math.abs(model.xz[i] - model.back)); w = Math.max(w, Math.abs(model.xz[i + 1])); }
+  return { l: l || 3, w: w || 1.6, h: model.height || 2.4 };
+}
+
 /** The camo's tones and shape (#313) and the sticker's cells into the look's uniforms; what is not given stays. */
 function wear(look, { sticker, camo }) {
   if (camo !== undefined && camo !== null) {
@@ -82,7 +97,7 @@ function wear(look, { sticker, camo }) {
 }
 
 /** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). */
-export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf }) {
+export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf, hall: hallFile = null, fine = true }) {
   if (!renderer) throw new Error('hangar: no renderer');
   // reduced motion: forced (&reduced=1) or the system's setting, followed when it changes
   const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -97,59 +112,27 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- the scene
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(2 * Math.atan(PLATE.h / 2 / FOCAL) * 180 / Math.PI, PLATE.w / PLATE.h, 0.2, 300);
-  camera.position.set(0, EYE, 0);
-  camera.rotation.order = 'YXZ';
-  camera.rotation.set(PITCH, -YAW, 0);
-  camera.updateMatrixWorld();
-  camera.updateProjectionMatrix();
-  const plateMatrix = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const camera = new THREE.PerspectiveCamera(45, 844 / 390, 0.15, 160);
 
   const light = createLightUniforms();
   const look = createLookUniforms();
   const glow = { value: new THREE.Vector3() };
 
   const loader = new THREE.TextureLoader();
-  const plate = loader.load(HANGAR, () => { blurOf(plate.image); wake(); });
-  plate.colorSpace = THREE.SRGBColorSpace;
-  plate.minFilter = THREE.LinearFilter;
-  plate.generateMipmaps = false;
-  const blurCanvas = document.createElement('canvas');
-  [blurCanvas.width, blurCanvas.height] = [99, 42];
-  const blur = new THREE.CanvasTexture(blurCanvas);
-  blur.colorSpace = THREE.SRGBColorSpace;
-  function blurOf(img) { // the picture's broad light without its detail (render_unit.py turn_floor's blur)
-    const c = blurCanvas.getContext('2d');
-    c.filter = 'blur(1px)';
-    c.drawImage(img, 0, 0, blurCanvas.width, blurCanvas.height);
-    blur.needsUpdate = true;
-  }
-
   const tableShadow = createFloorShadow([TABLE.x - 12, TABLE.z - 9, 24]);
   const parkedShadow = createFloorShadow([6, -30, 30]);
   // the parked units show in the hub's frames only: the pictures of J04 and J05 have empty bays; they fade with the frame's glide
   const PARKED_IN = new Set(['hub', 'dim']);
   const parkedFade = { value: 1 };
-  let parkedFrom = 1;
+  let parkedAt = -1, parkedFrom = 1;
   const occ = { texture: tableShadow.texture, rect: tableShadow.rect, parked: parkedShadow.texture, parkedRect: parkedShadow.rect, parkedK: parkedFade };
-  const table = createTurntable({ light, floor: { plate, blur, occ, plateMatrix } });
-  scene.add(table.root);
+  const hall = createHall({ light, occ, load: hallFile, fine, onChange: () => { renderer.compile?.(scene, camera); wake(); } });
+  scene.add(hall.root);
   const flag = createFlag({ light });
   scene.add(flag.group);
 
-  // The background: the picture's cut over the whole screen, behind everything.
-  const background = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { uPlate: { value: plate }, uCut: { value: new THREE.Vector4(0, 0, 1, 1) } },
-    vertexShader: 'uniform vec4 uCut; varying vec2 vUv; void main() { vUv = uCut.xy + uv * uCut.zw; gl_Position = vec4(position.xy, 1.0, 1.0); }',
-    fragmentShader: 'uniform sampler2D uPlate; varying vec2 vUv; void main() { gl_FragColor = texture2D(uPlate, vUv);\n#include <colorspace_fragment>\n}',
-    depthTest: false, depthWrite: false,
-  }));
-  background.frustumCulled = false;
-  background.renderOrder = -10;
-  scene.add(background);
-
-  // Self-shadows of the unit on the turntable: the door from behind, the hall from above (lights that only cast; materials.js reads them).
-  const shadowLights = [[7, 3.5, -33, 0.6], [TABLE_HALL.x, TABLE_HALL.y, TABLE_HALL.z, 2.5]].map(([x, y, z, radius]) => {
+  // Self-shadows of the unit on the turntable: the door from behind, the lamps from above, a little from the left front (lights that only cast; materials.js reads them).
+  const shadowLights = [[7, 3.5, -33, 0.6], [TABLE.x - 3.2, 10.5, TABLE.z + 3.4, 2.5]].map(([x, y, z, radius]) => {
     const l = new THREE.DirectionalLight(0xffffff, 0);
     l.position.set(x, y, z);
     l.target.position.set(TABLE.x, 1, TABLE.z);
@@ -165,8 +148,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   });
 
   // ---- the units
-  const unitRoot = new THREE.Group(); // turns with the platform
-  const unitSpin = new THREE.Group(); // the unit's own angle on the platform (a drive-in ends at its standing angle with the disc at rest)
+  const unitRoot = new THREE.Group(); // goes down with the lift
+  const unitSpin = new THREE.Group(); // the model's x is the way it drives: its nose to the player
   const unitPose = new THREE.Group(); // drive-in offset, pitch
   unitRoot.position.set(TABLE.x, TABLE.top, TABLE.z);
   unitRoot.add(unitSpin);
@@ -178,19 +161,22 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // ---- state
   let width = 1, height = 1, ratio = 1;
   let target = null;
-  let frameName = 'hub', rect = frameRect('hub', 844 / 390), rectFrom = rect, rectTo = rect, glideAt = -1;
+  let frameName = 'hub', size = null, home = firstView('hub'), cam = home, camFrom = home, camTo = home, glideAt = -1;
   let current = null; // {kind, unit, lod, back}
   let fading = [], fadeIn = null; // reduced motion: the units going away [{unit, at, from}], the one coming {unit, at}
-  let angle = 0, discOffset = 0, angleTo = null, turretDeg = 0, speed = 0, dragging = false;
+  let turretDeg = 0, speed = 0, climb = 0, dragging = false, touchedAt = 0; // speed, climb: the camera's run-out, degrees per ms round and up
+  let doorOpen = 0, doorMove = null, doorWant = false; // 0 shut .. 1 open; doorMove {at, from, to}
   let move = null; // {by: 'drive' | 'lift', at, kind, ...}
   let wanted = null; // {kind, opts, resolve, seq}
   let seq = 0;
   let quietOn = false, suspended = false, flagOn = true, swayFrom = -1e9;
   let lastNow = performance.now(), held = null;
-  const listeners = { loading: new Set(), ready: new Set(), angle: new Set() };
+  const listeners = { loading: new Set(), ready: new Set(), angle: new Set(), door: new Set() };
   const emit = (name, v) => listeners[name]?.forEach((fn) => { try { fn(v); } catch (err) { console.warn(err); } });
   const sound = createHallSound(audio);
   const busy = () => move !== null;
+  const angleOf = () => home.az - cam.az; // degrees the unit seems turned to the right since the first view
+  const strolls = () => frameName === 'full' && !reduced && !quietOn;
 
   keepLod0(() => new Set([current?.kind, wanted?.kind].filter(Boolean)));
 
@@ -211,11 +197,19 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       target.texture.internalFormat = 'RGBA8';
       target.isXRRenderTarget = true; // as render/effects.js: compiled as for the canvas, the bytes are the canvas's
     }
-    rect = rectTo = frameRect(frameName, width / height);
-    parkedFade.value = PARKED_IN.has(frameName) ? 1 : 0;
+    aim({ now: true, stay: true }); // a turned phone keeps the player's view
+    parkedFade.value = PARKED_IN.has(frameName) ? 1 : 0; parkedAt = -1;
     parkedRoot.visible = parkedFade.value > 0;
-    glideAt = -1;
     wake();
+  }
+  /** The frame's first view for this screen and the unit that stands there; the camera glides to it. `stay`: only what is new of the unit counts, the player's own view stays. */
+  function aim({ now = false, stay = false } = {}) {
+    const was = home;
+    home = firstView(frameName, { width, height, size });
+    const view = glideAt >= 0 ? camTo : cam; // in the middle of a glide: where it goes, not where it happens to be
+    const next = stay ? keep({ ...view, dist: view.dist * home.dist / was.dist, ty: home.ty, tan: home.tan, at: home.at }, frameName, home, size) : home;
+    speed = climb = 0;
+    if (now || reduced || quietOn) { cam = camTo = next; glideAt = -1; } else { camFrom = cam; camTo = next; glideAt = performance.now(); }
   }
   const copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: { uTex: { value: null } },
@@ -232,21 +226,29 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     renderer.setRenderTarget(null);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false; // the camera moves far more often than what casts: drawn again only then (render())
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0x101112, 1);
     resize();
   }
 
-  function setCut(r) {
-    camera.setViewOffset(PLATE.w, PLATE.h, r[0], r[1], r[2], r[3]);
-    background.material.uniforms.uCut.value.set(r[0] / PLATE.w, 1 - (r[1] + r[3]) / PLATE.h, r[2] / PLATE.w, r[3] / PLATE.h);
+  function setCamera(v) {
+    const [x, y, z] = eyeOf(v);
+    camera.position.set(x, y, z);
+    camera.lookAt(TABLE.x, v.ty, TABLE.z);
+    camera.fov = 2 * Math.atan(v.tan) * 180 / Math.PI;
+    camera.aspect = width / height;
+    camera.setViewOffset(width, height, (0.5 - v.at[0]) * width, (0.5 - v.at[1]) * height, width, height); // the unit stands where the screen has room for it
+    camera.updateMatrixWorld();
+    flag.group.visible = flagOn && z > FLAG.z + 4; // from behind the unit the cloth would hang before the eye
+    hall.state.height.value = height * ratio;
   }
 
   let frames = 0;
   function render() {
-    setCut(rect);
-    if (dirtyShadow) { tableShadow.draw(renderer); dirtyShadow = false; }
+    setCamera(cam);
+    if (dirtyShadow) { tableShadow.draw(renderer); renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     if (parkedDirty) { parkedShadow.draw(renderer); parkedDirty = false; }
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
@@ -254,7 +256,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     copy.material.uniforms.uTex.value = target.texture;
     renderer.render(copyScene, copyCamera);
     frames++;
-    if (still.style.visibility !== 'hidden' && plate.image) still.style.visibility = 'hidden'; // the canvas has the picture now
   }
 
   function tick(now) {
@@ -270,7 +271,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       console.warn('hangar: a frame failed', err);
       return;
     }
-    if (moving && !quietOn) raf = requestAnimationFrame(tick);
+    if (moving && !quietOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
   }
 
   /** Advances everything to `now`; true while something still moves. */
@@ -278,27 +279,41 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     let moving = false;
     if (glideAt >= 0) {
       const k = quietOn || reduced ? 1 : Math.min(1, (now - glideAt) / GLIDE_MS), e = ease(k);
-      rect = rectFrom.map((v, i) => v + (rectTo[i] - v) * e);
-      parkedFade.value = parkedFrom + ((PARKED_IN.has(frameName) ? 1 : 0) - parkedFrom) * e;
-      parkedRoot.visible = parkedFade.value > 0.001;
+      cam = between(camFrom, camTo, e);
       if (k >= 1) glideAt = -1; else moving = true;
     }
-    // the turn: a drag, its run-out, or a glide to a set angle
-    if (!dragging && speed !== 0) {
-      const [d, s] = runOut(speed, dt);
-      angle += d; speed = s; moving = true; emit('angle', angle); dirtyShadow = true;
-    } else if (angleTo !== null) {
-      const diff = angleTo - angle;
-      if (Math.abs(diff) < 0.05 || reduced || quietOn) { angle = angleTo; angleTo = null; } else { angle += diff * Math.min(1, dt / 70); moving = true; }
-      dirtyShadow = true;
+    if (parkedAt >= 0) { // a clock of its own: a finger may take the camera while the hall empties
+      const k = quietOn || reduced ? 1 : Math.min(1, (now - parkedAt) / GLIDE_MS);
+      parkedFade.value = parkedFrom + ((PARKED_IN.has(frameName) ? 1 : 0) - parkedFrom) * ease(k);
+      parkedRoot.visible = parkedFade.value > 0.001;
+      if (k >= 1) parkedAt = -1; else moving = true;
+    }
+    // the camera after a drag: its run-out; in the full screen it strolls on by itself
+    if (!dragging && glideAt < 0 && (speed !== 0 || climb !== 0) && dt <= 0) moving = true; // no time went by yet: the run-out is still to come
+    else if (!dragging && glideAt < 0 && (speed !== 0 || climb !== 0)) {
+      const [round, s] = runOut(speed, dt), [up, c] = runOut(climb, dt);
+      const was = cam;
+      cam = keep({ ...cam, az: cam.az + round, el: cam.el + up }, frameName, home, size);
+      speed = cam.az === was.az ? 0 : s; climb = cam.el === was.el ? 0 : c; // at its end it stops
+      moving = true; emit('angle', angleOf());
+    } else if (!dragging && glideAt < 0 && strolls()) {
+      const k = ease((now - touchedAt - STROLL.after) / STROLL.ease);
+      if (k > 0) cam = keep({ ...cam, az: cam.az + STROLL.speed * k * dt / 1000 }, frameName, home, size);
+      moving = true;
+    }
+    if (doorMove) {
+      const d = doorAt(now - doorMove.at, doorMove.from, doorMove.to);
+      doorOpen = d.open;
+      if (d.done || reduced || quietOn) { doorOpen = doorMove.to; doorMove = null; sound.door?.('end'); } else moving = true;
+      setDoor(light, doorOpen);
     }
     if (move) moving = advance(now) || moving;
     if (fading.length) {
       fading = fading.filter((f) => {
         const k = Math.min(1, (now - f.at) / FADE_MS);
-        fadeOf(f.unit).value = f.from * (1 - k); // from where it was: a fade that is cut short does not pop
+        if (!f.stay) fadeOf(f.unit).value = f.from * (1 - k); // from where it was: a fade that is cut short does not pop
         if (k < 1) { moving = true; return true; }
-        unitPose.remove(f.unit.group); f.unit.dispose(); return false;
+        unitPose.remove(f.unit.group); f.unit.dispose(); dirtyShadow = true; return false; // its shadow goes with it
       });
     }
     if (fadeIn) {
@@ -315,23 +330,25 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const sway = reduced || !flagOn ? 0 : swayAt(now - swayFrom);
     flag.sway(sway, now / 1000);
     if (sway > 0) moving = true;
-    table.set(move?.by === 'drive' ? 0 : rad(angle - discOffset), move?.depth ?? 0);
-    unitRoot.rotation.y = rad(move?.by === 'drive' ? 0 : angle);
-    unitRoot.position.y = TABLE.top - (move?.depth ?? 0);
+    const depth = Math.max(0, move?.depth ?? 0);
+    unitRoot.position.y = TABLE.top - depth;
+    hall.set({ door: doorOpen, lift: depth, gear: parkedFade.value });
     return moving;
   }
 
   // ---- showing units
+  let upgrading = false; // the same unit in a finer model: the player's view stays
   function place(kind, model, fade = 1) {
     const unit = makeUnit(model, { look, light, glow, fade: { value: fade } });
     const back = model.back;
     unit.group.position.x = -back;
     unit.group.rotation.y = 0;
     unitPose.add(unit.group);
-    const pose = standing(frameName, back);
-    turretDeg = pose.turret;
+    turretDeg = standing(frameName).turret;
     if (unit.turret) unit.turret.rotation.y = rad(turretDeg);
     current = { kind, unit, lod: model.lod, back };
+    const other = sizeOf(model);
+    if (!size || JSON.stringify(other) !== JSON.stringify(size)) { const first = !size; size = other; if (home.dist !== firstView(frameName, { width, height, size }).dist) aim({ now: first, stay: !first && upgrading }); }
     unitSpin.rotation.y = rad(-90);
     shadowFor(unit, kind);
     dirtyShadow = true;
@@ -353,6 +370,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     unitPose.position.set(0, 0, 0); // whatever moved it (a drive-in), the next unit stands in the middle
     unitPose.rotation.set(0, 0, 0);
     unitSpin.rotation.y = rad(-90);
+    for (const f of fading.splice(0)) { unitPose.remove(f.unit.group); f.unit.dispose(); }
     if (!current) return;
     dropShadow?.(); dropShadow = null;
     unitPose.remove(current.unit.group);
@@ -361,8 +379,12 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     dirtyShadow = true;
   }
 
-  /** The best model there is now for `kind`: lod0 when asked and there, else lod1; null when neither loads. Upgrades later by itself. */
-  async function modelFor(kind, lod0) {
+  /**
+   * The best model there is now for `kind`: lod0 when asked and there, else lod1; null when neither loads. Upgrades later by itself.
+   * `wait`: so many ms the lod0 has for itself, so that nothing has to be exchanged in sight (#426).
+   */
+  async function modelFor(kind, lod0, wait = 0) {
+    if (lod0 && wait) { const fine = await Promise.race([load(kind, 0), pause(wait)]); if (fine) return fine; }
     const [one, zero] = [load(kind, 1), lod0 ? load(kind, 0) : Promise.resolve(null)];
     const first = await Promise.race([zero.then((m) => m ?? one), one.then((m) => (m ? m : zero))]);
     return first ?? (await zero) ?? (await one);
@@ -376,13 +398,16 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   }
   let pendingUpgrade = null;
   function swapTo(model) {
-    const turret = current.unit.turret?.rotation.y ?? 0, old = current.unit, fade = fadeOf(old).value;
-    const pose = [unitPose.position.clone(), unitPose.rotation.clone(), unitSpin.rotation.y];
-    clearTable();
-    unitPose.position.copy(pose[0]); unitPose.rotation.copy(pose[1]); unitSpin.rotation.y = pose[2];
-    const u = place(model.kind, model, fade);
+    // the finer model comes in over the other one, which goes when it is hidden: no jump (#426)
+    const turret = current.unit.turret?.rotation.y ?? 0, old = current.unit, at = performance.now();
+    dropShadow?.(); dropShadow = null;
+    fading.push({ unit: old, at, from: fadeOf(old).value, stay: true });
+    current = null;
+    upgrading = true;
+    const u = place(model.kind, model, 0);
+    upgrading = false;
     if (u.turret) u.turret.rotation.y = turret;
-    if (fadeIn?.unit === old) fadeIn.unit = u;
+    fadeIn = { unit: u, at, from: 0 };
     wake();
   }
   const fadeOf = (unit) => unit.material.userData.own.uFade;
@@ -402,20 +427,18 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (by === 'lift' && current && !reduced) { startLift(w); return; }
       if (by === 'lift' && current && reduced) { crossFade(w); return; }
       if (by === 'drive' && !reduced) { startDrive(w); return; }
-      stand(w);
+      standsNow = stand(w);
     });
   }
 
   async function stand(w) {
-    const model = await modelFor(w.kind, w.lod0);
+    const model = await modelFor(w.kind, w.lod0, isOpen ? 0 : FINE_WAIT); // under the painted picture there is time for the finest
     if (wanted !== w) return;
     clearTable();
     move = null;
     if (!model) { missing(w); return; }
     glowTo(0);
     place(w.kind, model);
-    angle = standing(frameName, model.back).spin;
-    discOffset = 0;
     wanted = null;
     w.resolve('done');
     emit('ready', w.kind);
@@ -440,7 +463,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (old) { dropShadow?.(); dropShadow = null; fading.push({ unit: old.unit, at, from: fadeOf(old.unit).value }); current = null; }
     place(w.kind, model, old ? 0 : 1);
     if (old) fadeIn = { unit: current.unit, at, from: 0 };
-    angle = standing(frameName, model.back).spin;
     wanted = null;
     w.resolve('done');
     emit('ready', w.kind);
@@ -478,7 +500,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       dirtyShadow = true;
       if (u.done) {
         move = null;
-        table.set(rad(angle - discOffset), 0);
         const w = m.w;
         if (w && wanted === w) { wanted = null; w.resolve('done'); emit('ready', w.kind); }
         sound.lift('top');
@@ -494,7 +515,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const m = move;
     if (!w) { if (current) { m.phase = 'up'; m.at = performance.now(); } return; } // nothing asked: back up with what stands there
     m.waiting = true;
-    const model = await modelFor(w.kind, w.lod0);
+    const model = await modelFor(w.kind, w.lod0, LIFT_WAIT);
     if (move !== m) return;
     if (wanted !== w) { atBottom(); return; } // another tap while it loaded
     m.waiting = false;
@@ -502,8 +523,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (!model) { glowTo(1); m.waiting = true; wanted = null; w.resolve('missing'); return; }
     glowTo(0);
     place(w.kind, model);
-    angle = standing(frameName, model.back).spin; // the new unit comes up at the front angle
-    discOffset = 0;
+    if (glideAt < 0) aim(); // the new unit comes up before the first view
     m.phase = 'up'; m.at = performance.now(); m.w = w;
     if (w.lod0 && model.lod !== 0) upgrade(w.kind, current.unit);
     wake();
@@ -511,30 +531,35 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // The drive-in (J03d): from the door down the middle lane, braking onto the turntable; the buttons work all the time.
   async function startDrive(w) {
-    const model = await modelFor(w.kind, w.lod0);
+    clearTable(); // after a battle the unit still stood there: it is on its way now
+    wake();
+    // Everything in the picture is there before it starts (#426): its hub model with its paint and its shadow, the hall, the parked units.
+    const [model] = await Promise.all([modelFor(w.kind, w.lod0, FINE_WAIT), opened, Promise.race([shape(w.kind), pause(FINE_WAIT)])]);
     if (wanted !== w) return;
     clearTable();
     if (!model) { missing(w); return; }
-    const pose = standing('hub', model.back);
     place(w.kind, model);
-    angle = 0;
     turretDeg = -8;
     if (current.unit.turret) current.unit.turret.rotation.y = rad(turretDeg);
-    move = { by: 'drive', at: performance.now(), turn: rad(pose.spin), pose, w, kind: w.kind };
+    if (doorHeld && !doorWant) { turretDeg = standing(frameName).turret; finish(w, 'done'); wanted = null; emit('ready', w.kind); if (w.lod0 && model.lod !== 0) upgrade(w.kind, current.unit); wake(); return; } // a search shut the door meanwhile (#407): it stands there
+    const shut = doorOpen < 0.5; // it waits outside until the roller door is high enough
+    if (shut) doorTo(true);
+    move = { by: 'drive', at: performance.now() + (shut ? DOOR_FIRST : 0), shut, w, kind: w.kind, fresh: 2 };
     sound.drive(w.kind);
     wake();
   }
   const drive = {};
   function advanceDrive(now) {
     const m = move;
-    driveAt(now - m.at, m.turn, drive);
-    // the lane runs from the door (-z) to the turntable; spin 0 faces +z
+    if (m.fresh && held === null) { m.fresh--; m.at = now + (m.shut ? DOOR_FIRST : 0); } // its pictures go to the graphics card in the first frame: the clock starts after that
+    driveAt(now - m.at, 0, drive);
+    // the lane runs from the door (-z) to the lift, straight on
     // unitSpin turns the unit to face the camera: its +x is the way to the camera, its -z the camera's right
     unitPose.position.set(-drive.left, 0, -drive.side);
     unitPose.rotation.set(0, drive.heading, -drive.pitch);
-    const fade = Math.min(1, (now - m.at) / 140);
+    const fade = m.shut ? 1 : Math.min(1, Math.max(0, (now - m.at) / 140));
     current.unit.material.userData.own.uFade.value = fade;
-    sound.driving(drive, now - m.at);
+    sound.driving(drive, Math.max(0, now - m.at));
     dirtyShadow = true;
     if (drive.done) { endDrive(); return true; }
     return true;
@@ -546,11 +571,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     unitPose.position.set(0, 0, 0);
     unitPose.rotation.set(0, 0, 0);
     if (current) current.unit.material.userData.own.uFade.value = 1;
-    angle = m.pose.spin;
-    discOffset = m.pose.spin; // the disc stays at rest: the unit came in at its standing angle
-    turretDeg = m.pose.turret;
+    turretDeg = standing(frameName).turret;
     unitSpin.rotation.y = rad(-90);
     dirtyShadow = true;
+    if (!doorKept()) doorTo(false); // it rolls down again behind the unit
     if (takeover) { sound.skip(); return; } // the show that took over answers; this one was told 'replaced'
     sound.arrived();
     if (m.w && wanted === m.w) { wanted = null; m.w.resolve('done'); emit('ready', m.kind); }
@@ -565,10 +589,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     wake();
   }
 
-  // ---- parked units (bays 1 to 4, back to front), standing still: lod1
+  // ---- parked units (frames.js BAYS), standing still: lod1
   let parkedList = [], parkedUnits = [];
   async function setParked(list) {
-    const want = (list ?? []).slice(0, 4);
+    const want = (list ?? []).slice(0, BAYS.length);
     if (want.join() === parkedList.join()) return;
     parkedList = want;
     const models = await Promise.all(want.map((k) => (isKind(k) ? load(k, 1) : null)));
@@ -639,22 +663,34 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const loadImage = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
   flag.setSticker(null);
 
+  // ---- the painted picture stays over the canvas until all of the hangar is there (#426): the hall, the stickers, the flag, the parked
+  // units, and a unit that stands (one that drives in comes after it). Then it goes in one soft change.
+  let isOpen = false, lookSet = null, parkedSet = null, standsNow = null;
+  const opened = Promise.race([(async () => {
+    await hall.ready; await atlas;
+    for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
+    await standsNow;
+  })().catch(() => {}), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; wake(); });
+  opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
+
   // ---- the cards (#322)
   const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended });
   const resumed = []; // who waits for the renderer while the battle has it
   const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
-  function cards(kinds, wanted, fn) {
+  function cards(kinds, worn, fn) {
     let stopped = false;
     (async () => {
+      await opened; // what is in sight has the line for itself (#426)
       for (const kind of kinds.filter(isKind)) {
-        let src = cardsOf.has(kind, wanted);
+        let src = cardsOf.has(kind, worn);
         if (!src) {
+          while (wanted && !stopped) await nextFrame(); // a unit on its way in too
           await load(kind, 1); // before the frame it is drawn in
           do {
             do await nextFrame(); while (move?.by === 'drive' && !stopped); // the drive-in keeps its frames for itself
             while (suspended && !stopped) await new Promise((done) => resumed.push(done));
             if (stopped) return;
-            src = await cardsOf.draw(kind, wanted);
+            src = await cardsOf.draw(kind, worn);
           } while (!src && suspended); // the battle took the renderer just before it: again when it is back
         }
         if (stopped) return;
@@ -664,14 +700,16 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     return () => { stopped = true; };
   }
 
-  // ---- which unit is under a finger (#343): each unit's box through the full plate's projection, cut like the picture is (setCut), padded for a
-  // thumb; the one nearest the camera wins where boxes overlap. Null while the stage hides (battle) or is not shown.
+  // ---- which unit is under a finger (#343): each unit's box through the camera, padded for a thumb; the one nearest the eye wins
+  // where boxes overlap. No unit: the roller door. Null while the stage hides (battle) or is not shown.
   const PAD = 14, corner = new THREE.Vector3(), box = new THREE.Box3();
   function unitAt(x, y) {
     const r = el.getBoundingClientRect();
     if (suspended || !r.width || !r.height) return null;
-    const px = rect[0] + (x - r.left) / r.width * rect[2], py = rect[1] + (y - r.top) / r.height * rect[3]; // the point on the plate
-    const k = r.width / rect[2]; // client px per plate px
+    setCamera(cam);
+    const px = x - r.left, py = y - r.top;
+    /** A corner on the screen (px), or null behind the eye. */
+    const onScreen = (v) => { const ahead = v.clone().applyMatrix4(camera.matrixWorldInverse).z; if (ahead > -0.2) return null; v.project(camera); return [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height]; };
     let best = null;
     const test = (group, kind, where) => {
       if (!group || !kind || (where === 'parked' && !parkedRoot.visible)) return;
@@ -685,64 +723,93 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
         for (let i = 0; i < 8; i++) {
           corner.set(i & 1 ? g.max.x : g.min.x, i & 2 ? g.max.y : g.min.y, i & 4 ? g.max.z : g.min.z).applyMatrix4(m.matrixWorld);
           box.expandByPoint(corner);
-          corner.applyMatrix4(plateMatrix);
-          const cx = (corner.x + 1) / 2 * PLATE.w, cy = (1 - corner.y) / 2 * PLATE.h;
+          const at = onScreen(corner);
+          if (!at) continue;
+          const [cx, cy] = at;
           x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
         }
       });
       if (box.isEmpty()) return;
-      const pad = PAD / k;
+      const pad = PAD;
       if (px < x0 - pad || px > x1 + pad || py < y0 - pad || py > y1 + pad) return;
       const d = box.getCenter(corner).distanceTo(camera.position);
       if (!best || d < best.d) best = { kind, where, d };
     };
     test(current?.unit?.group, current?.kind, 'turntable');
     for (const u of parkedUnits) test(u.group, u.kind, 'parked');
-    return best && { kind: best.kind, where: best.where };
+    if (best) return { kind: best.kind, where: best.where };
+    const { x0, x1, y0, y1, z } = DOOR_BOX, ends = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([a, b]) => onScreen(corner.set(a, b, z).clone()));
+    if (camera.position.z < z || ends.some((e) => !e)) return null;
+    const xs = ends.map((e) => e[0]), ys = ends.map((e) => e[1]);
+    return px >= Math.min(...xs) && px <= Math.max(...xs) && py >= Math.min(...ys) && py <= Math.max(...ys) ? { where: 'door' } : null;
   }
 
-  // ---- turning by hand
+  // ---- the roller door
+  const doorKept = () => { try { return globalThis.localStorage?.getItem(DOOR_KEY) !== '0'; } catch { return true; } }; // as the player left it; open for a new one
+  let doorHeld = false; // a search has the door (door(open, {hold}) until doorBack()): a drive-in leaves it as it is
+  function doorTo(open, { now = false } = {}) {
+    if (doorWant === !!open && doorMove && !now) return; // on its way there already
+    doorWant = !!open;
+    const to = doorWant ? 1 : 0;
+    emit('door', doorWant);
+    if (now || reduced || suspended || quietOn) { doorMove = null; doorOpen = to; setDoor(light, to); dirtyShadow = true; } else if (doorOpen !== to || doorMove) { doorMove = { at: performance.now(), from: doorOpen, to }; sound.door?.(doorWant ? 'up' : 'down'); }
+    wake();
+  }
+
+  // ---- the camera by hand: one finger goes round and up or down, two come closer; the wheel too
   function turnable(target_, { onAngle } = {}) {
-    let last = null, lastT = 0, v = 0, id = null;
+    const fingers = new Map(); // id -> {x, y}
+    let lastT = 0, vx = 0, vy = 0, apart = 0;
     const offAngle = onAngle ? on('angle', onAngle) : () => {};
+    const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    /** Degrees round and up, and how much closer; in the middle of a glide the glide goes on, from and to views moved as much. */
+    const go = (round, up = 0, closer = 1) => {
+      const moved = (v) => ({ ...v, az: v.az + round, el: v.el + up, dist: v.dist / closer });
+      cam = keep(moved(cam), frameName, home, size);
+      if (glideAt >= 0) { camFrom = moved(camFrom); camTo = keep(moved(camTo), frameName, home, size); }
+      emit('angle', angleOf());
+      wake();
+    };
     const down = (e) => {
-      if (id !== null) return;
-      skip();
+      if (e.isPrimary && fingers.size) { fingers.clear(); dragging = false; } // the first finger of a new touch: one whose end was never told (a dialog came over it) is gone
+      if (fingers.size > 1) return;
       const control = e.target?.closest?.('button, a, input, [role="button"]');
       if (control && control !== target_ && target_.contains(control)) return; // the buttons over the hangar stay buttons
+      if (!fingers.size) skip();
       sound.unlock?.();
-      id = e.pointerId; last = e.clientX; lastT = e.timeStamp; v = 0; speed = 0; angleTo = null; dragging = true;
-      try { target_.setPointerCapture?.(id); } catch { /* a pointer that is gone already */ }
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      lastT = e.timeStamp; vx = vy = 0; speed = climb = 0; dragging = true;
+      if (fingers.size === 2) apart = spread();
+      try { target_.setPointerCapture?.(e.pointerId); } catch { /* a pointer that is gone already */ }
     };
     const moveH = (e) => {
-      if (e.pointerId !== id || move) return;
-      const dx = e.clientX - last, dtm = Math.max(1, e.timeStamp - lastT);
-      angle += dx * DRAG_DEG_PER_PX;
-      v = 0.6 * v + 0.4 * (dx * DRAG_DEG_PER_PX / dtm);
-      last = e.clientX; lastT = e.timeStamp;
-      dirtyShadow = true;
-      emit('angle', angle);
-      wake();
+      const f = fingers.get(e.pointerId);
+      if (!f || move) return;
+      const dx = e.clientX - f.x, dy = e.clientY - f.y, dtm = Math.max(1, e.timeStamp - lastT);
+      f.x = e.clientX; f.y = e.clientY; lastT = e.timeStamp;
+      if (fingers.size === 2) { const now = spread(); if (now > 0 && apart > 0) go(0, 0, now / apart); apart = now; vx = vy = 0; return; }
+      go(-dx * ROUND_PER_PX, dy * UP_PER_PX);
+      vx = 0.6 * vx - 0.4 * dx * ROUND_PER_PX / dtm; vy = 0.6 * vy + 0.4 * dy * UP_PER_PX / dtm;
     };
     const up = (e) => {
-      if (e.pointerId !== id) return;
-      id = null; dragging = false;
-      speed = reduced || e.timeStamp - lastT > 80 ? 0 : v;
+      if (!fingers.delete(e.pointerId)) return;
+      if (fingers.size) { vx = vy = 0; return; }
+      dragging = false;
+      touchedAt = performance.now();
+      const slow = reduced || e.timeStamp - lastT > 80;
+      speed = slow ? 0 : vx; climb = slow ? 0 : vy;
       wake();
     };
+    const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); };
     const touch = target_.style.touchAction;
-    target_.style.touchAction = 'none'; // a finger turns the unit; the page does not scroll or zoom under it
-    target_.addEventListener('pointerdown', down);
-    target_.addEventListener('pointermove', moveH);
-    target_.addEventListener('pointerup', up);
-    target_.addEventListener('pointercancel', up);
+    target_.style.touchAction = 'none'; // a finger moves the camera; the page does not scroll or zoom under it
+    const all = [['pointerdown', down], ['pointermove', moveH], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['wheel', wheel]];
+    for (const [t, fn] of all) target_.addEventListener(t, fn, t === 'wheel' ? { passive: false } : undefined);
     return () => {
       offAngle();
+      if (fingers.size) { fingers.clear(); dragging = false; }
       target_.style.touchAction = touch;
-      target_.removeEventListener('pointerdown', down);
-      target_.removeEventListener('pointermove', moveH);
-      target_.removeEventListener('pointerup', up);
-      target_.removeEventListener('pointercancel', up);
+      for (const [t, fn] of all) target_.removeEventListener(t, fn);
     };
   }
 
@@ -750,22 +817,40 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   const onResize = () => { if (!suspended) resize(); };
   addEventListener('resize', onResize);
+  doorWant = doorKept();
+  setDoor(light, doorOpen);
   claim();
 
   const stage = {
-    show, skip, turnable, unitAt, setParked, setLook, preloadStickers, cards, on,
-    setAngle(deg) { angleTo = null; speed = 0; angle = deg; dirtyShadow = true; emit('angle', angle); wake(); },
-    setFlag(v) { flagOn = !!v; flag.group.visible = flagOn; wake(); },
+    show, skip, turnable, unitAt, preloadStickers, cards, on, opened,
+    setParked: (list) => (parkedSet = setParked(list)),
+    setLook: (l) => (lookSet = setLook(l)),
+    setAngle(deg) { speed = climb = 0; glideAt = -1; cam = keep({ ...(camTo ?? cam), az: home.az - deg }, frameName, home, size); emit('angle', angleOf()); wake(); },
+    /** Debug and made-up screens: the camera straight to a view {az, el, dist}, or only a part of it. */
+    look(v) { speed = climb = 0; glideAt = -1; cam = keep({ ...camTo, ...v }, frameName, home, size); touchedAt = performance.now(); wake(); },
+    home() { touchedAt = performance.now(); aim(); emit('angle', 0); wake(); },
+    door(open, o) {
+      if (open === undefined) { open = !doorWant; try { globalThis.localStorage?.setItem(DOOR_KEY, open ? '1' : '0'); } catch { /* only this visit then */ } } // the player's own choice is kept
+      if (o?.hold !== undefined) doorHeld = !!o.hold;
+      if (!open && move?.by === 'drive') skip(); // it stands inside: nothing drives through a door on its way down
+      doorTo(open, o);
+    },
+    /** The door as the player left it: after a search that shut it. */
+    doorBack(o) { doorHeld = false; if (doorWant !== doorKept()) doorTo(doorKept(), o); },
+    get doorOpen() { return doorWant; },
+    setFlag(v) { flagOn = !!v; wake(); },
     frame(name, { now = false } = {}) {
       if (name === frameName && glideAt < 0) return;
       frameName = name;
       el.dataset.frame = name;
-      rectFrom = rect; rectTo = frameRect(name, width / height); glideAt = performance.now(); parkedFrom = parkedFade.value;
-      if (now) { // no glide: the next frame stands there
-        rect = rectTo; glideAt = -1;
+      parkedFrom = parkedFade.value; parkedAt = performance.now();
+      touchedAt = performance.now();
+      if (name === 'full' && !now) { const at = cam; aim(); camTo = keep({ ...home, az: at.az, el: at.el }, name, home, size); } else aim({ now }); // the full screen opens from where the player stood
+      if (now || reduced || quietOn) { // no glide: the next frame stands there
+        cam = camTo; glideAt = parkedAt = -1;
         parkedFade.value = PARKED_IN.has(name) ? 1 : 0; parkedRoot.visible = parkedFade.value > 0;
       }
-      if (current && !move) { const p = standing(name, current.back); angleTo = p.spin; turretDeg = p.turret; }
+      if (current && !move) turretDeg = standing(name).turret;
       wake();
     },
     preload(kinds) {
@@ -787,10 +872,12 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       el.hidden = true;
       target?.dispose(); target = null;
       // the GPU memory of the shadows goes too: the lights' maps (three makes them again) and the floor's targets (drawn again on resume)
+      renderer.shadowMap.autoUpdate = true; // the battle has its own way with it
+      hall.release();
       for (const l of shadowLights) { l.shadow.map?.dispose(); l.shadow.map = null; }
       tableShadow.release(); parkedShadow.release();
       // the lod0 models go; the one on the turntable comes back as lod1 until its lod0 is fetched again from the HTTP cache
-      if (current?.lod === 0) { const kind = current.kind; clearTable(); load(kind, 1).then((m) => { if (m && !current) place(kind, m); }); }
+      if (current?.lod === 0) { const kind = current.kind; clearTable(); load(kind, 1).then((m) => { if (m && !current && !wanted) place(kind, m); }); }
       dropAllLod0();
     },
     resume() {
@@ -798,6 +885,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       suspended = false;
       el.hidden = false;
       claim();
+      aim({ now: true });
+      doorHeld = false;
+      doorTo(doorKept(), { now: true }); // after a battle it is as the player left it
       for (const go of resumed.splice(0)) go();
       if (current && current.lod !== 0) upgrade(current.kind, current.unit);
       dirtyShadow = parkedDirty = true;
@@ -812,7 +902,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       wake();
     },
     /** For tests and measurements. */
-    debug: { tableShadow, parkedShadow, get frames() { return frames; }, get rect() { return rect.slice(); }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angle; }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); }, get pose() { return [...unitPose.position.toArray(), unitPose.rotation.x, unitPose.rotation.y, unitPose.rotation.z]; }, get fade() { return current ? fadeOf(current.unit).value : null; }, get fades() { return fading.map((f) => fadeOf(f.unit).value); } },
+    debug: { tableShadow, parkedShadow, get frames() { return frames; }, hall, camera, get view() { return { ...cam, eye: eyeOf(cam) }; }, get home() { return home; }, get size() { return size; }, get door() { return doorOpen; }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angleOf(); }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); }, get pose() { return [...unitPose.position.toArray(), unitPose.rotation.x, unitPose.rotation.y, unitPose.rotation.z]; }, get fade() { return current ? fadeOf(current.unit).value : null; }, get fades() { return fading.map((f) => fadeOf(f.unit).value); } },
     get kind() { return current?.kind ?? null; },
     get busy() { return busy(); },
     dispose() {
@@ -820,10 +910,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       motionQuery?.removeEventListener?.('change', onMotion);
       stage.suspend();
       clearTable();
-      table.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose();
+      hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose();
       el.remove();
     },
   };
-  void UNIT_KINDS; void DRIVE;
+  hall.ready.then((ok) => { if (ok && doorWant && doorOpen === 0 && !doorMove) doorTo(true, { now: true }); }); // it stands as the player left it
   return stage;
 }

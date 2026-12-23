@@ -215,9 +215,10 @@ export const RULES = {
   wreckage: { sinkTime: 30, pieces: 4 }, // #296: the pieces a destroyed unit leaves (client only, they block nothing): seconds they take to sink into the ground, and how many (3 to 5)
   // Placed buildings (story 09; src/sim/structures.js): the HQ and a Plant at least `enemyStart` metres from the enemy's start point, every building `minGap` metres
   // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
-  // A Plant and a turret stand with their centre within `hqRadius` metres of the own HQ's centre and no part nearer the enemy than the HQ's front edge (issue #295).
+  // A Plant and a turret stand with their centre within `hqRadius` metres of the own HQ's centre (issue #295), an HQ extension within `hallRadius` (issue #400: its place
+  // against the HQ's wall lies 12 m from it, so there are at most about 12 m between the two).
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>; the HQ extensions have no `hp` (issue #385, `structure` below).
-  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, hqRadius: 40 },
+  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, hqRadius: 40, hallRadius: 24 },
   // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
   // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
@@ -229,8 +230,8 @@ export const RULES = {
   // The HQ (issue #294): placed by the game at the side's base site when the match starts (match.js placeStartHq), never bought or rebuilt.
   // Destroying it wins the duel (result.js). Its launcher: hq.defence below. `hp` is the health of the whole base: the HQ and its extensions are one target (issue #385).
   // The HQ extensions (issue #295; structures.js extensionSpot): `extWheeled` builds the wheeled units, `extTracked` the tracked ones (kinds.js buyAt).
-  // One of each a side, bought from the HQ menu; each stands at its fixed place on the HQ's flank and rises by itself over buildTime. No `hp`: a hit on one is a hit on
-  // the HQ, and they go up with it (structures.js HALLS_FALL).
+  // One of each a side, bought from the HQ menu; the player places it against the HQ's flank or free, within `build.hallRadius` of it (issue #400), and it rises by itself
+  // over buildTime. No `hp`: a hit on one is a hit on the HQ, wherever it stands, and they go up with it (structures.js HALLS_FALL).
   // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,
   // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
   // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).

@@ -56,6 +56,7 @@ ICONS = {
   'settings': gear(12, 12, 10, 7.6, 8, 3.2),
   'fullscreen': poly([(3, 3), (10, 3), (10, 6), (6, 6), (6, 10), (3, 10)]) + poly([(21, 3), (21, 10), (18, 10), (18, 6), (14, 6), (14, 3)])
               + poly([(21, 21), (14, 21), (14, 18), (18, 18), (18, 14), (21, 14)]) + poly([(3, 21), (3, 14), (6, 14), (6, 18), (10, 18), (10, 21)]),
+  'rollerDoor': rect(2, 3, 20, 3.5) + rect(3.5, 7.5, 2.5, 13.5) + rect(18, 7.5, 2.5, 13.5) + rect(7, 7.5, 10, 2) + rect(7, 10.5, 10, 2) + poly([(10.8, 21), (10.8, 18), (8.6, 18), (12, 14), (15.4, 18), (13.2, 18), (13.2, 21)]),  # the hangar's roller door going up (#408)
   'clock': circle(12, 12, 9.5) + poly([(11, 6), (13, 6), (13, 11.4), (16.8, 13.6), (15.8, 15.3), (11, 12.6)]),
   'supply': rect(2.5, 4, 19, 4) + rect(3.5, 9, 17, 11) + rect(9, 11.5, 6, 2.2),
   # money: a stack of three coins seen from the side, one coin face-on beside it with a struck rim
@@ -63,6 +64,7 @@ ICONS = {
   'unit': poly([(1.5, 14), (22.5, 14), (19.5, 19.5), (4.5, 19.5)]) + poly([(5.5, 13), (6.5, 9.5), (15, 9.5), (15.5, 13)]) + rect(15, 10.6, 7.5, 1.8),
   'sound': poly([(3, 9), (7, 9), (12.5, 4.5), (12.5, 19.5), (7, 15), (3, 15)]) + ring(12.5, 12, 4.2, 6.2, -45, 45) + ring(12.5, 12, 7.6, 9.6, -50, 50),
   'target': ring(12, 12, 5.2, 7.6, 0, 360) + rect(10.8, 1.5, 2.4, 5) + rect(10.8, 17.5, 2.4, 5) + rect(1.5, 10.8, 5, 2.4) + rect(17.5, 10.8, 5, 2.4) + circle(12, 12, 2),
+  'next': poly([(8.2, 3), (18, 12), (8.2, 21), (5.6, 18.3), (12.4, 12), (5.6, 5.7)]),  # a chevron to the right (#280: the attack alert says a tap goes somewhere)
   'alert': poly([(12, 2), (23, 21.5), (1, 21.5)]) + rect(10.8, 8.5, 2.4, 7) + rect(10.8, 17, 2.4, 2.4),
   'repair': W,
   'auto': ring(12, 12, 6, 9, -40, 250) + poly([(12 + 7.5 * math.cos(math.radians(-40)) + 3.6, 12 + 7.5 * math.sin(math.radians(-40)) + 2.4),
@@ -77,6 +79,10 @@ ICONS = {
   'rack': rect(2, 19.5, 20, 2.5) + ''.join(rect(x, 8, 4, 9) + poly([(x, 8), (x + 2, 3), (x + 4, 8)]) + poly([(x - 1.2, 18.5), (x, 15), (x + 4, 15), (x + 5.2, 18.5)]) for x in (3, 10, 17)),
   # the game's own (src/ui/icons.js): a tick, the two tank kinds, the plateau with its flag, the rotate-your-phone picture
   'check': bar(4, 12.5, 9.5, 18, 3.4) + bar(9.5, 18, 20.5, 6.5, 3.4),
+  # the bar while a building is placed (#400, J08b), in the design's thinner line, 2.4 px at 20 px: the tick on [Build] ('check' is the hangar's,
+  # heavier because it is drawn at 12 to 14 px) and Turn, a quarter turn to the right ('rotate' is the picture of the phone)
+  'tick': poly([(2.58, 13.26), (9.4, 20.08), (21.46, 6.97), (19.34, 5.03), (9.32, 15.92), (4.62, 11.22)]),
+  'turn': ring(12.15, 12.63, 5.76, 8.64, 17, 315) + rect(15.86, 2.73, 2.88, 7.5) + rect(11.24, 7.35, 7.5, 2.88),
   'tankLight': poly([(2.5, 14.5), (21.5, 14.5), (19, 19.5), (5, 19.5)]) + poly([(6.5, 13.5), (7.5, 10.5), (14.5, 10.5), (15.5, 13.5)]) + rect(14.5, 11.2, 7, 1.7),
   'tankHeavy': poly([(1, 14.5), (23, 14.5), (20, 20.5), (4, 20.5)]) + poly([(4.5, 13.5), (6, 8.5), (16, 8.5), (17.5, 13.5)]) + rect(16, 9.6, 7.5, 2.2),
   'plateau': poly([(1.5, 21), (6, 13), (18, 13), (22.5, 21)]) + rect(11, 3.5, 2, 9.5) + poly([(13, 3.5), (19.5, 5.9), (13, 8.3)]),

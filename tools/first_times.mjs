@@ -146,6 +146,8 @@ async function play([a, b], m, side) {
     updatePower(m);
   }
   await mark('the HQ is tapped');
+  await a.look(spot(8, 0).x, spot(8, 0).z, 80); // on valley_04 its middle was below the screen
+  await sleep(700);
   await a.tapAt(own.x, height(own.x, own.z) + 3, own.z);
   await sleep(1500);
   await a.shot('menu');

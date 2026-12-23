@@ -29,7 +29,8 @@
 //   {type: 'place', kind, x, z, dir}  the sender's side builds a building of `kind` (a structures.js STRUCTURES kind, never the HQ)
 //                                  at (x, z), its front `dir` quarter turns (0..3) from +x (src/sim/structures.js orderBuild; snapped
 //                                  to the 2 m squares): paid at once, it rises by itself (issue #294). An HQ extension ('extWheeled',
-//                                  'extTracked', issue #295) goes to its fixed place on the HQ whatever x, z and dir say.
+//                                  'extTracked', issue #295) too, against its HQ or free (issue #400); a page from before #400 only
+//                                  knows the place against the HQ, which is still a place as any other: no new PROTOCOL_VERSION.
 //                                  Buildings are never repaired: there is no message for it
 //   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
 //   {type: 'drone', target?, x?, z?, ids?}  issue #263: a Kestrel's drone strikes the enemy `target`, or (no target) watches the point (x, z);
