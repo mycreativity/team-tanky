@@ -163,8 +163,9 @@ export const RULES = {
     openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 4.12, diveRun: 24,
     hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
   // The Fox (issue #429; wiki Spec-2026-12-23-fox-design): `salvo` straight rockets in one burst, then `reload` s in which it can only drive away. A burst that is cut
-  // off costs the full reload too (as every burst). Its launcher turns about a point `muzzlePivot` m behind the middle; the muzzle numbers are the block-out's.
-  raider: { hp: 60, speedFactor: 1.45, range: 40, minRange: 12, damage: 8, reload: 10, shellSpeed: 60, bodyRadius: 2, turretRate: 2, muzzleForward: 0.91, muzzlePivot: -1.01, muzzleHeight: 1.9, crater: 0.4, uphillK: 1.4, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, turnRadius: 3, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.8, accuracyFalloff: 0.4, moveFire: 0.6, size: 0.9, salvo: 6, salvoGap: 0.12, revealTime: 0, stealth: 1 },
+  // off costs the full reload too (as every burst). Its launcher turns about a point `muzzlePivot` m behind the middle and comes up in `liftTime` s before a burst (combat.js
+  // stepLift); the muzzle numbers are the model's, launcher up (render/raider_pose.js).
+  raider: { hp: 60, speedFactor: 1.45, range: 40, minRange: 12, damage: 8, reload: 10, liftTime: 0.25, shellSpeed: 60, bodyRadius: 2, turretRate: 2, muzzleForward: 0.91, muzzlePivot: -1.01, muzzleHeight: 1.9, crater: 0.4, uphillK: 1.4, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, turnRadius: 3, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.8, accuracyFalloff: 0.4, moveFire: 0.6, size: 0.9, salvo: 6, salvoGap: 0.12, revealTime: 0, stealth: 1 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and

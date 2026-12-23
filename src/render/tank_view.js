@@ -107,15 +107,16 @@ import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { RADAR_TURN as VIPER_RADAR_TURN, atgmPose, emptyPose as emptyAtgmPose } from './atgm_pose.js';
+import { liftOf } from './raider_pose.js';
 import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, stepRig } from './unit_rigs.js';
 import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { buildUav, poseUav, uavGeometries, uavParts } from './uav_view.js';
 import { bomberGeometries, bomberParts, buildBomber, poseBomber } from './bomber_view.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../world/level.js';
-import { RULES, bodyRadiusOf } from '../sim/rules.js';
+import { RULES, bodyRadiusOf, tubesOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { HOVER_R } from '../sim/uav.js';
-import { UNIT_KINDS } from '../sim/kinds.js';
+import { UNIT_KINDS, hasTubes } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
@@ -140,7 +141,7 @@ const SKY_FADE_HEIGHT = 6; // as props_view.js
 const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.75 };
 // The burnt-out look (uChar; the ruins of base_view.js and structure_view.js): soot and burnt-off rust colours (linear albedo,
 // over the vertex colours) and the ash on the top faces. Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
-const POD_KINDS = new Set(['artillery']); // kinds whose `gun` node is a mesh of its own (the Scorpion's pod)
+const POD_KINDS = new Set(['artillery', 'raider']); // kinds whose `gun` node is a mesh of its own (the Scorpion's pod, the Fox's launcher)
 // A look's sticker large on the unit (#316): per kind up to STICKER_BOXES boxes it is projected in, measured on the lod1 models (the largest
 // square that fits whole on one flat, painted, unhidden face; lod0 has the same frames). Each: the node ('hull' or 'turret', so it turns with
 // it), the square's centre on that face [x, y, z] (x forward, y up, z right, in the node's frame), the face's outward normal, the square's side
@@ -214,6 +215,7 @@ const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 
   'uav', // the Kestrel (#263)
   'laser', // the Gecko (#349)
   'bomber', // the Condor (#375)
+  'raider', // the Fox (#429)
 ];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
@@ -429,7 +431,7 @@ uniform vec2 uMud;  // band height (m), darkness at the ground (a single mesh; a
 #ifdef USE_INSTANCING
 attribute vec4 aTankBake;  // ground y under the tank, sun-clear height (m), bake sun, bake sky
 attribute vec4 aTankLook;  // mud darkness, char, fade, memory
-attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), heat of the wings (0..1, a Gecko's: _part 8)
+attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), heat of the wings (0..1, a Gecko's: _part 8) or the rockets left (0..6, a Fox's: _part 11 to 16)
 #else
 uniform vec4 uBake; // ground y under the tank, sun-clear height (m), bake sun, bake sky
 uniform float uChar, uFade, uMemory, uNumber;
@@ -475,6 +477,7 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankMarked = part == 7.0 ? 1.0 : 0.0;
     #ifdef USE_INSTANCING
       if (part == 8.0) vTankMarked = -aTankPlate.w; // the Gecko's cooling wings (#349): minus their heat
+      if (part > 10.5 && part - 10.0 > aTankPlate.w + 0.5) transformed = vec3(0.0); // a Fox's fired rocket (#429): its triangles fold into one point, so the rockets need no draw of their own
     #endif
     vTankUv = uv;
     #ifdef USE_UV1
@@ -1408,6 +1411,10 @@ export function createTankView(stage, level, models, opts = {}) {
     const names = matchModelNames(UNITS, kind, opts.lod3 ?? LOD3);
     let levels = names.map((n) => tankParts(models?.get(n), own, kind));
     let mask = models?.get(maskName(UNITS, kind, 1)) ?? null; // loadTankMasks, in the same map
+    for (let i = 1; i < levels.length; i++) if (!levels[i] && levels[i - 1]) { // a farther level that is not there (a model still being made): the nearer one, not boxes
+      console.warn(`tanks: model ${names[i]} is not available; ${names[i - 1]} is drawn instead`);
+      levels[i] = levels[i - 1];
+    }
     const missing = levels.findIndex((p) => !p);
     if (missing >= 0) {
       console.warn(`tanks: model ${names[missing]} is not available; ${kind} tanks are drawn as boxes`);
@@ -1674,7 +1681,7 @@ export function createTankView(stage, level, models, opts = {}) {
         hull.add(top);
         nodes.push(top);
       }
-      if (parts.jib && unit.kind === 'artillery') { // the Scorpion's launcher pod, pitching about its rear end (story 01)
+      if (parts.jib && POD_KINDS.has(unit.kind)) { // the Scorpion's launcher pod (story 01) and the Fox's box (#429), pitching about the rear end
         const pod = new THREE.Mesh(parts.jib, hiddenMaterial);
         pod.position.copy(parts.gunAt);
         top.add(pod);
@@ -1727,6 +1734,7 @@ export function createTankView(stage, level, models, opts = {}) {
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
       bakeV: [0, 0, 1, 1], mud: 0, char: 0, fade: 1, memory: 0, heat: 0,
+      tubes: hasTubes(unit.kind), // the Fox (#429): `heat` then holds the rockets left
       number: kit.mask && digits ? plateNumber(unit) : -1,
       logoOn: 1,
       sootRow: sootRow(),
@@ -1780,7 +1788,8 @@ export function createTankView(stage, level, models, opts = {}) {
       t.lod.quaternion.copy(_q).multiply(_qy);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
       t.lod.visible = !(u.exit && (u.exit.hid & 1));
-      if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
+      if (t.tubes) { const lift = liftOf(unfoldOf(u)); for (const pod of t.pods) pod.rotation.z = lift; t.heat = u.aboard ?? tubesOf(u); } // the Fox (#429): its launcher comes up to fire; the rockets left (sent as `aboard`, the sim's own unit counts them)
+      else if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
       if (t.arms.length) poseAtgm(t, unfoldOf(u), -(pose.turret - pose.heading), wall - t.launchAt, dt); // the Viper's arm and launcher (#262)
       if (t.rig) { // the Heron's and the Rhino's moving parts (unit_rigs.js); before t.drawn moves on: its speed is from the drawn positions
         const step = Math.hypot(pose.x - t.drawn.x, pose.z - t.drawn.z), speed = dt > 0 && step < 5 ? step / dt : 0; // (a jump of 5 m is a new place, not a drive)
@@ -1803,8 +1812,10 @@ export function createTankView(stage, level, models, opts = {}) {
       t.mud = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.fade = fadeOf ? fadeOf(u.id) : 1;
       t.memory = u.memory ? 1 : 0;
-      t.heat = u.heat ?? 0; // a Gecko's (#349)
-      if (t.heat > 0) working = true;
+      if (!t.tubes) { // a Gecko's (#349)
+        t.heat = u.heat ?? 0;
+        if (t.heat > 0) working = true;
+      }
       t.sky = b.sky;
     }
     if (tanks.size !== seen.size) for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }

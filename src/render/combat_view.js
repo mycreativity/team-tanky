@@ -72,7 +72,8 @@ import {
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
 import { createBomberFx } from './bomber_fx.js';
-import { armourOf, isAmbush, shotOf } from '../sim/kinds.js';
+import { armourOf, hasTubes, isAmbush, shotOf } from '../sim/kinds.js';
+import { createTubes, tubeTip } from './raider_pose.js';
 
 export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
@@ -429,10 +430,13 @@ export function createCombatView(stage, level, opts = {}) {
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
   const shooterOf = (id) => (isBuildingId(id) ? kindOf(id) : null); // the building kind that fired
+  const tubes = createTubes(); // the Foxes' rockets, each from its own tube (#429)
+  const foxTip = (shooter, shell, time, from, to) => tubeTip(tubes.rocketOf(shooter, shell, time), to.x - from.x, to.z - from.z, RULES.raider);
   const tipOf = (sh) => {
-    if (!isBuildingId(sh.shooter)) return null;
+    const fox = hasTubes(kindOf(sh.shooter));
+    if (!fox && !isBuildingId(sh.shooter)) return null;
     let t = tips.get(sh.id);
-    if (t === undefined) { t = barrelTip(sh, shooterOf(sh.shooter)); tips.set(sh.id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); }
+    if (t === undefined) { t = fox ? foxTip(sh.shooter, sh.id, sh.t0, sh.from, sh.to) : barrelTip(sh, shooterOf(sh.shooter)); tips.set(sh.id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); }
     return t;
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
@@ -574,7 +578,7 @@ export function createCombatView(stage, level, opts = {}) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
           }
-          const tip = e.to ? barrelTip(e, shooterOf(e.id)) : null; // the flash and smoke at the barrel tip, along the shot from there
+          const tip = !e.to ? null : hasTubes(kindOf(e.id)) && e.x !== undefined ? foxTip(e.id, e.shell, lastNow, e, e.to) : barrelTip(e, shooterOf(e.id)); // the flash and smoke at the barrel tip, along the shot from there
           emitShotEvent(fx, e, kindOf(e.id), tip, groundAt, Math.random); // a Beetle's: the mortar flame and puff (#143); a Scorpion's: its backblast too
           break;
         }
@@ -809,7 +813,7 @@ export function createCombatView(stage, level, opts = {}) {
       bigShells.clear();
       firedBy.clear();
       droneIds.clear();
-      tips.clear();
+      tips.clear(); tubes.clear();
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a burnt-out spot smokes or a hurt tank smokes (the page keeps drawing). */
