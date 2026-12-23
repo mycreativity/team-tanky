@@ -1,7 +1,7 @@
 // The Condor's drones in the air (issue #375), drawn by drone_view.js for its records with `kind: 'bomber'`: the delta itself, its propeller as a
 // see-through disc and its shadow on the ground.
 //
-// The delta: assets/models/units/bomber/bomber_drone.glb (tools/blender/kit/bomber.py export_drone), 5.8 m long, 6.6 m wide, nose +x, y up, the
+// The delta: assets/models/units/bomber/bomber_drone.glb (tools/blender/kit/bomber.py export_drone), 3.5 m long, 2.5 m wide (a real one's size, #469), nose +x, y up, the
 // origin in its body. It has the near truck's mask and texture places, and is drawn with the truck's own material (stage.unitLook, tank_view.js),
 // so it keeps its camouflage, its side's look and the player's colour on its fins when it leaves the rail, and needs no shader of its own.
 // The shadow: a soft dark delta straight under it on the drawn ground, wider and darker as it dives: the warning. It is drawn on every preset.
@@ -14,11 +14,11 @@ import { TERRAIN_GLSL } from './terrain_view.js';
 
 export const BOMBER_DRONE_MODEL = 'units/bomber/bomber_drone';
 export const BOMBER_DIVE = (55 * Math.PI) / 180; // rad: the nose down at dive 1
-export const PROP = Object.freeze({ x: -2.92, radius: 0.65 }); // the disc in the drone's frame, m: the twin of bomber.py PROP
+export const PROP = Object.freeze({ x: -1.752, radius: 0.36 }); // the disc in the drone's frame, m: the twin of bomber.py PROP
 const ROOM = 8; // drones a mesh holds; doubled when more fly
 const ROLL = 0.035, ROLL_RATE = 0.9; // rad, rad/s: a heavy thing, it hardly rocks
 const SPIN = 23; // rad/s of the two blades' blur: fast, and not in step with a frame
-export const SHADOW = Object.freeze({ dark: [0.42, 0.72], size: [1.1, 1.5], soft: [0.55, 0.25] }); // at dive 0 and 1: darkness, size against the drone, the edge's blur (m)
+export const SHADOW = Object.freeze({ dark: [0.42, 0.72], size: [1.5, 2.2], soft: [0.55, 0.25] }); // at dive 0 and 1: darkness, size against the drone (well over life size: it is the warning, #469), the edge's blur (m)
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v || 0));
 const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
@@ -54,7 +54,7 @@ function discGeometry() {
   return g;
 }
 
-// The shadow's outline is the drone's: |across| against the wing's two edges, and the body as an ellipse (tools/sculta/units/bomber).
+// The shadow's outline is the drone's: |across| against the wing's two edges, on the grid its part is drawn on (tools/sculta/units/bomber: x 0.6, across 0.38), and the body as an ellipse.
 const SHADOW_VERTEX = /* glsl */ `
 attribute vec4 aAt;   // x, z, heading, darkness
 attribute vec2 aLook; // size, blur (m)
@@ -73,16 +73,16 @@ const SHADOW_FRAGMENT = /* glsl */ `
 varying vec2 vQ;
 varying vec2 vLook;
 void main() {
-  float side = abs(vQ.y);
-  float wing = min(min((1.5 - 1.046 * side - vQ.x) * 0.69, vQ.x + 2.2 + 0.24 * side), 3.3 - side);
-  float body = (1.0 - length(vec2(vQ.x / 2.75, vQ.y / 0.52))) * 0.52;
+  float x = vQ.x / 0.6, side = abs(vQ.y) / 0.38;
+  float wing = min(min((1.5 - 1.046 * side - x) * 0.31, (x + 2.2 + 0.24 * side) * 0.6), (3.3 - side) * 0.38);
+  float body = (1.0 - length(vec2(vQ.x / 1.65, vQ.y / 0.26))) * 0.26;
   float a = smoothstep(-vLook.y, vLook.y, max(wing, body));
   gl_FragColor = vec4(vec3(1.0 - vLook.x * a), 1.0);
 }
 `;
 
 function createShadows(u) {
-  const plane = new THREE.PlaneGeometry(8, 8.6, 16, 16);
+  const plane = new THREE.PlaneGeometry(5, 3.7, 16, 16);
   plane.rotateX(-Math.PI / 2);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', plane.getAttribute('position'));

@@ -15,7 +15,7 @@ const WHEELS = {
   buggy: row([1.22, -1.18], 0.48, 0.9),
   airdefence: [...row([4.5, 3.2, 0.7, -0.55], 0.55, 1.22), ...row([-3.3, -4.35], 0.45, 1.03, 'trailer', [-1.2, 0.9])],
   lynx: row([1.6, 0.7, -0.2, -1.1], 0.395, 1.07, 'hull', [0, 0], 0.3), // tracked, without skirts (#449): tanks.py LYNX_ROAD
-  bomber: row([2.3, 0.95, -2, -3.35], 0.6, 1.18),
+  bomber: row([0.85, -1.08, -2.2], 0.54, 1.02),
 };
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
