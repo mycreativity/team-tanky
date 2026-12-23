@@ -374,3 +374,15 @@ test('nothing tells the stand-in from a person in a rematch: the same messages w
   assert.deepEqual(computer, person.slice(1), 'all but the question the other one asked first');
   for (const m of solo.got) assert.ok(!/"(bot|computer)"|stand.?in/i.test(JSON.stringify(m)));
 });
+
+// The page (store.js): the card's "asked" or "wants" must not still stand when the battle of the rematch ends and its card is built.
+test('a rematch that is found closes the offer on the page', async () => {
+  const { createStore, followLink } = await import('../src/journey/store.js');
+  const on = {};
+  const store = createStore({ initial: { rematch: { battle: 'b1', state: 'asked' } } });
+  followLink(store, { on: (type, fn) => { on[type] = fn; return () => {}; } });
+  on.found({ type: 'found', battle: 'b2' }); // any other battle leaves it
+  assert.equal(store.get().rematch.state, 'asked');
+  on.found({ type: 'found', battle: 'b2', rematch: true });
+  assert.equal(store.get().rematch, null);
+});

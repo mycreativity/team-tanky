@@ -103,7 +103,7 @@ export function followLink(store, link, { now = () => performance.now() } = {}) 
     link.on('player', (m) => store.setPlayer(m.player)),
     link.on('catalog', (m) => { if (!(m.catalog?.rev < store.get().catalog?.rev)) store.set({ catalog: m.catalog }); }), // an older one that comes late: kept out (#270)
     link.on('search', (m) => store.set({ search: m.state === 'stopped' ? null : { state: m.state, elapsed: m.elapsed ?? 0, at: now() } })),
-    link.on('found', ({ type, battle, ...rest }) => store.set({ search: null, battle: { ...rest, id: battle, phase: 'found' } })),
+    link.on('found', ({ type, battle, ...rest }) => store.set({ search: null, battle: { ...rest, id: battle, phase: 'found' }, ...(rest.rematch && { rematch: null }) })), // #354: that offer is done
     link.on('countdown', (m) => {
       const b = store.get().battle;
       if (b?.id === m.battle) store.set({ battle: { ...b, phase: 'countdown', endsAt: now() + m.ms } });

@@ -337,6 +337,7 @@ function makeTrip({ root, store, stage, router, toast }) {
       friends?.hide();
       warmSteel(); // J08j's pictures, while the connection is there
       if (top() === 'search') router.back(); // J06 goes (it answers null: J07 is shown, so that is no Cancel)
+      if (router.stack.includes('versus')) await router.home(); // a rematch (#354): the J07 of the battle that was stayed under J09
       // A step above the hangar, not in its place: back on J07 comes to versus.js back(), which keeps the step, so back does nothing here
       // (at depth 0 the browser's back would leave the page). router.home() takes it away with the battle.
       await router.open('versus', { battle, progress: () => trip.progress() });
