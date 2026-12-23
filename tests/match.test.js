@@ -238,13 +238,55 @@ test('two groups meeting head on at a bridge: no overlap, no endless wait (a kno
   // streams jam on it. The tanks in the jam give up their orders after 8 s rather than wait
   // with a path; head-on meetings in a choke are a documented limit (combat settles them).
   // How a jam ends hangs on millimetres, and on the processor: x86 and ARM round differently. So several starts, not one that
-  // happens to end well. In a few, tanks of one side that stand still go on asking each other to give way after the 120 s
-  // (#430: in 3 % of 240 starts on ARM and 11 % on x86; before #400 in 5 % and 13 %).
+  // happens to end well. In every one, every tank has stopped after the 120 s: stuck tanks do not ask each other to give way
+  // for ever (#430).
   const STARTS = 12, runs = [];
   for (let k = 0; k < STARTS; k++) runs.push(headOn(bridgeLevel, { x: 190 + k * 0.1, z: 108.5 }, { x: 330, z: 96.5 }, { x: BRIDGE.x + 58, z: BRIDGE.z + 4 }, { x: BRIDGE.x - 60, z: BRIDGE.z + 12 }, [0, 1]));
-  const busy = runs.filter((r) => r.busy > 0).length;
-  console.log(`# opposing groups on the bridge: ${runs.map((r) => r.arrived).join(', ')} of 16 arrived; in ${busy} of ${STARTS} starts someone still had an order`);
-  assert.ok(busy <= 5, `${busy} of ${STARTS} jams did not come to rest in 120 s`);
+  console.log(`# opposing groups on the bridge: ${runs.map((r) => r.arrived).join(', ')} of 16 arrived`);
+  assert.deepEqual(runs.map((r) => r.busy), runs.map(() => 0), 'every tank has stopped');
+});
+
+/**
+ * A tank that cannot give way: idle on the single-file deck, an enemy (which never yields) before it and a friend behind it that
+ * is ordered on again and again. step() runs one step and returns the seconds of rest when the idle tank gave up in it.
+ */
+function stuckOnDeck() {
+  const m = matchWith(narrowLevel, [
+    { side: 0, kind: 'heavy', x: 240, z: 141 },
+    { side: 1, kind: 'heavy', x: 247.6, z: 141 },
+    { side: 0, kind: 'heavy', x: 232.4, z: 141 },
+  ], { combat: false });
+  const [idle, , mover] = m.tanks, asked = [], gaveUp = [];
+  const step = () => {
+    if (!mover.path) orderMove(m, 0, [mover.id], 295, 141);
+    const had = !!idle.path;
+    stepMatch(m);
+    if (!had && idle.path) asked.push(m.time);
+    if (had && !idle.path) { gaveUp.push(m.time); return idle.restUntil - m.time; }
+    return null;
+  };
+  const nextRest = () => {
+    for (let i = 0; i < 90 * 30; i++) { const rest = step(); if (rest !== null) return Math.round(rest); }
+    assert.fail('the idle tank was not asked again');
+  };
+  return { m, idle, asked, gaveUp, nextRest };
+}
+
+test('a tank that fails to give way is rested longer each time, up to a minute, and is still asked again (#430)', () => {
+  const { asked, gaveUp, nextRest } = stuckOnDeck();
+  const rests = Array.from({ length: 7 }, nextRest);
+  assert.deepEqual(rests, [3, 6, 12, 24, 48, 60, 60]);
+  for (let i = 1; i < asked.length; i++) assert.ok(asked[i] - gaveUp[i - 1] >= rests[i - 1] - 0.1, `asked ${(asked[i] - gaveUp[i - 1]).toFixed(1)} s after failing, rest ${rests[i - 1]}`);
+});
+
+test('the rest starts at 3 s again once the tank has moved, not after a shuffle on the spot (#430)', () => {
+  const { m, nextRest } = stuckOnDeck();
+  const shift = (dx) => { for (const t of m.tanks) { t.x += dx; t.path = t.dest = null; t.speed = 0; t.held = 0; } };
+  assert.deepEqual([nextRest(), nextRest(), nextRest()], [3, 6, 12]);
+  shift(-3); // a few metres: the same spot
+  assert.equal(nextRest(), 24);
+  shift(12); // 9 m past where it first failed
+  assert.equal(nextRest(), 3);
 });
 
 test('an idle friendly tank in the way does not stop a moving one', () => {

@@ -107,3 +107,24 @@ test('a tracked unit still turns on the spot', () => {
   for (let i = 0; i < 20; i++) stepDrive(nav, t, 1, [], createTrackLog());
   assert.ok(Math.abs(t.heading) > 0.5 && t.x === X && t.z === Z);
 });
+
+test('shut in before and behind it keeps its gear, and backs out once the way behind opens (#430)', () => {
+  const nav = fresh();
+  for (const kind of WHEELED) {
+    const parked = (id, ahead) => {
+      const o = createTank({ id, side: 0, kind: 'heavy', x: X, z: Z });
+      o.x = X + ahead * (bodyRadius(o) + RULES[kind].bodyRadius + 0.1);
+      return o;
+    };
+    const t = createTank({ id: 1, side: 0, kind, x: X, z: Z }), others = [parked(2, 1), parked(3, -1)], tracks = createTrackLog();
+    const step = () => { if (!t.path) assert.ok(planRoute(nav, t, X + 30, Z).ok); stepDrive(nav, t, RULES[kind].speedFactor, others, tracks); };
+    for (let i = 0; i < 2 * 30; i++) step(); // into the unit before it, and settled
+    let shifts = 0;
+    for (let i = 0, gear = t.reverse; i < 4 * 30; i++, gear = t.reverse) { step(); if (t.reverse !== gear) shifts++; }
+    assert.equal(shifts, 0, `${kind}: ${shifts} gear changes while shut in`);
+    others.pop();
+    let back = 0;
+    for (let i = 0, x = t.x; i < 3 * 30; i++) { step(); back = Math.max(back, x - t.x); } // then it drives round the one before it
+    assert.ok(back > 1, `${kind}: backed out ${back.toFixed(1)} m`);
+  }
+});

@@ -13,7 +13,7 @@
 //     and never on the spot. In a bend it keeps at least WHEEL_CREEP of its speed. `reverse` is its gear (chooseGear): it
 //     backs up, its nose swinging towards its way, when its next waypoint lies inside its turning circle or something
 //     stands before its nose; it drives tail first to a destination close behind it, or out of a lane too narrow to turn in. It stands still before it changes
-//     gear. `speed` stays positive: travelOf gives the direction it moves in. It has also arrived when it passes
+//     gear. Jammed, it backs up only with room behind (roomInGear), so shut in before and behind (#430) it rests in forward (stranded: in its gear). `speed` stays positive: travelOf gives the direction it moves in. It has also arrived when it passes
 //     its destination within WHEEL_ARRIVE metres, and gives up after WHEEL_STALL seconds without coming HELD_PROGRESS nearer.
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
 //     kind's, see rules.js) times its uphill factor (uphillAt: the grade along its heading,
@@ -165,6 +165,7 @@ export const WHEEL_ARRIVE = 3 * ARRIVE; // metres; the same slack as combat.js s
 const WHEEL_STALL = 20; // seconds without coming nearer
 const WHEEL_DETOUR = 25; // metres a new route must be longer than the nearest it came, to count as a detour and not as circling
 const WHEEL_HELD = 0.2; // a held wheeled tank that rolls counts this share of the time: backing up to get round others takes it longer
+const GEAR_ROOM = 0.1; // metres a jammed wheeled unit needs the other way to shift into that gear (#430)
 const WHEEL_WAIT = 0.7; // seconds held by a unit on its way before a wheeled one backs up to get round it
 const TAIL_FIRST = 2.2; // rad off the nose: a destination this far behind it, within 2.5 turning radii, is driven to tail first
 const NEAR_SLACK = 1; // metres added to every radius gatherNear is asked for (rounding)
@@ -469,12 +470,17 @@ function chooseGear(tank, p, diff, radius, stranded, nav) {
   const dx = p.x - tank.x, dz = p.z - tank.z, d2 = dx * dx + dz * dz;
   const err = Math.abs(wrapAngle(Math.atan2(dz, dx) - tank.heading));
   GEAR.tail = false;
-  if (stranded) { GEAR.reverse = GEAR.tail = tank.jammed && tank.speed === 0 ? !tank.reverse : err > Math.PI / 2; return GEAR; }
+  if (stranded) {
+    GEAR.reverse = GEAR.tail = !(tank.jammed && tank.speed === 0) ? err > Math.PI / 2
+      : roomInGear(nav, tank, !tank.reverse, true) ? !tank.reverse : tank.reverse;
+    return GEAR;
+  }
   const beside = 2 * Math.sqrt(d2) * Math.sin(err); // the point lies inside the circle of radius r when d2 < r * beside
   const last = tank.path.length === 1, inside = d2 < radius * beside;
   const tail = (from) => err > from && !inside && ((last && d2 < (2.5 * radius) ** 2) || !roomToTurn(nav, tank, p, radius));
   if (!tank.reverse) {
-    if (tank.jammed) GEAR.reverse = !inFrontOf(tank)?.path || tank.held > WHEEL_WAIT; // a unit on its way gets a moment to clear off, a parked one or a wall does not
+    // Jammed: a unit on its way gets a moment to clear off, a parked one or a wall does not. Not into a gear with no room.
+    if (tank.jammed) GEAR.reverse = (!inFrontOf(tank)?.path || tank.held > WHEEL_WAIT) && roomInGear(nav, tank, true);
     else if (tank.gearRun < tank.backRun) GEAR.reverse = false; // it backed into something: on for a bit first, or it backs into it again at once, for good (#400)
     else if (tail(TAIL_FIRST)) GEAR.reverse = GEAR.tail = true;
     else GEAR.reverse = tank.gearRun >= 1 && Math.abs(diff) > 0.35 && err > 0.35 && inside;
@@ -485,6 +491,15 @@ function chooseGear(tank, p, diff, radius, stranded, nav) {
   GEAR.reverse = tank.gearRun < tank.backRun
     || (tank.gearRun < 1.5 * radius && Math.abs(diff) > 0.3 && !(err < 1 && d2 >= 1.15 * radius * beside));
   return GEAR;
+}
+
+/** True when the tank could move off in that gear: no body within GEAR_ROOM beyond GAP, and drivable ground (stranded: any). */
+function roomInGear(nav, tank, reverse, stranded = false) {
+  const was = tank.reverse, ahead = aheadBody;
+  tank.reverse = reverse;
+  const free = freeAhead(tank), dir = travelOf(tank);
+  tank.reverse = was; aheadBody = ahead;
+  return free > GAP + GEAR_ROOM && (stranded || speedAt(nav, tank.x + Math.cos(dir) * GEAR_ROOM, tank.z + Math.sin(dir) * GEAR_ROOM) > 0);
 }
 
 /** The body right before the tank the way it drives, or null. */
