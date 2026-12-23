@@ -200,6 +200,18 @@ async function play([a, b], m, side) {
   await mark('a drone goes');
   orderDrone(m, side, { x: spy.x, z: spy.z, target: spy.id });
   await sleep(9000);
+  if (KINDS.includes('bomber')) { // the Condor (#375): its plan, its winged drone and the blast; an older --root has none
+    const { orderLaunch } = await from('src/sim/bomber.js');
+    add(side, 'bomber', spot(-4, -34), fwd);
+    await sleep(6000); // its rail goes up
+    await mark('a Condor launches');
+    const sent = orderLaunch(m, side, { target: spy.id });
+    if (!sent.ok) throw new Error(`the Condor did not launch: ${sent.reason}`);
+    await sleep(3000);
+    await a.shot('condor');
+    await mark('its drone strikes');
+    await sleep(9000);
+  }
   await mark('no power');
   for (const s of m.structures) if (s.side === side && s.kind === 'plant') S.damageStructure(m, s, 1e9, null);
   await sleep(2500);
