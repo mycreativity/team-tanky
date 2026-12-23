@@ -522,7 +522,7 @@ async function main() {
     hintsView.place();
   }
   // Battle awareness (ui/awareness.js, ui/edge_markers.js): markers on the screen's edge for your tanks under
-  // fire or lost, and your selected tanks, when out of view.
+  // fire or lost, your selected tanks, and the Condor's trucks while its button is armed (#446), when out of view.
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
   let marks = null, smallMap = null;
@@ -534,7 +534,7 @@ async function main() {
     return pointInView(alertVP.elements, x, sampleHeight(level, x, z), z);
   }
   const markIn = {
-    now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id),
+    now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id) || play.condor.pointsAt(id), // and the trucks of an armed [Condor] (J08ai)
     matrix: viewProj.elements, width: 0, height: 0, ring: null, keepouts: null, keepCount: 0,
   };
   function markFrame() {

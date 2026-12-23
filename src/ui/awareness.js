@@ -8,7 +8,8 @@
 //               seconds and pulses once per hit; one spot, so a barrage is one marker
 //   'lost'      one of your tanks destroyed (a 'destroyed' event of your side): where it died,
 //               for LOSS_LINGER seconds
-//   'selected'  each selected tank of yours (a quiet marker, so you can find what you order)
+//   'selected'  each selected tank of yours (a quiet marker, so you can find what you order), and each truck an armed [Condor] could
+//               launch from (issue #446, ui/condor.js pointsAt): `selected(id)` says which
 // A tank gives one source only: under fire beats selected. Enemy tanks give none: this is not
 // a radar for hunting the enemy (there is fog of war: the markers never point at enemies, seen or not).
 //

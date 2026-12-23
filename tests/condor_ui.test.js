@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SENT_S, createCondor, emptyTruck, keepBend } from '../src/ui/condor.js';
+import { createAwareness } from '../src/ui/awareness.js';
 import { RULES } from '../src/sim/rules.js';
 import { routeLength } from '../src/sim/bomber.js';
 import { createTank } from '../src/sim/drive.js';
@@ -13,6 +14,10 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createOnlineView } from '../src/net/online_view.js';
+import { register } from 'node:module';
+
+register('./helpers/three_loader.mjs', import.meta.url);
+const { CAPACITY, createCondorMarks } = await import('../src/render/condor_marks.js');
 
 const truck = (id, x, z, o = {}) => ({ id, side: 0, kind: 'bomber', x, z, heading: 0, hp: 100, aboard: 1, load: 0, launch: null, path: null, speed: 0, ...o });
 const { reachMin: NEAR, reachMax: FAR } = RULES.bomber, MID = (NEAR + FAR) / 2; // tunable: no metres typed here
@@ -132,7 +137,7 @@ test('refusals: out of reach, too near, not seen; it stays armed and an earlier 
 
 test('the line: a drag bends it, clamped at the longest route; the handle stays on the line; elsewhere the page pans', () => {
   const p = page([truck(1, 0, 0)]);
-  p.arm(); p.tap(80, 0);
+  p.arm(); p.tap(MID, 0);
   assert.equal(p.c.down(160, 200), false, 'beside the line: 50 m off');
   assert.equal(p.c.down(120, 21), true, 'within 22 px of the line');
   p.c.move(120, 27);
@@ -156,7 +161,7 @@ test('the line: a drag bends it, clamped at the longest route; the handle stays 
 
 test('a short tap on the line is a tap; a hold, the handle or a lost pointer is not', () => {
   const p = page([truck(1, 0, 0)]);
-  p.arm(); p.tap(80, 0);
+  p.arm(); p.tap(MID, 0);
   assert.equal(p.c.down(280, 0, 0), true); assert.equal(p.c.up(120), true);
   p.c.down(280, 0, 0); assert.equal(p.c.up(900), false);
   p.c.down(280, 0, 0); assert.equal(p.c.up(100, true), false);
@@ -166,6 +171,54 @@ test('a short tap on the line is a tap; a hold, the handle or a lost pointer is 
   const h = p.c.look.handle;
   p.c.down(h.x * PX, h.z * PX, 0); assert.equal(p.c.up(100), false);
   assert.equal(p.c.holding, false);
+});
+
+/** A page's screen: 200 x 100 m round (x, z) from straight above, 800 x 400 px (as tests/awareness.test.js), and the markers on its edge. */
+function edge(p) {
+  const a = createAwareness(), m = (x, z) => { const k = new Array(16).fill(0); k[0] = 1 / 100; k[12] = -x / 100; k[9] = -1 / 50; k[13] = z / 50; k[15] = 1; return k; };
+  let now = 0;
+  return (x = 0, z = 0, events = [], picked = () => false) => {
+    const n = a.update({ now: now += 0.1, side: 0, units: p.units, events, selected: (id) => picked(id) || p.c.pointsAt(id), matrix: m(x, z), width: 800, height: 400, ring: { left: 30, top: 30, right: 770, bottom: 370 } });
+    return a.markers.slice(0, n).map((k) => [k.kind, k.key, k.count]);
+  };
+}
+
+test('J08ai: armed, each loaded truck outside the view has the edge marker; with a target only the one that goes; none without', () => {
+  const p = page([truck(1, 0, 0), truck(2, 0, 200), truck(3, 0, -200, { aboard: 0 }), truck(4, 0, 220, { aboard: 0, load: 5 }), truck(5, 300, 0, { side: 1 })]), at = edge(p);
+  const AWAY = [400, 0]; // a view with none of them in it
+  assert.deepEqual(at(...AWAY), [], 'not armed');
+  p.arm();
+  assert.deepEqual(at(...AWAY).map((k) => k[1]).sort(), [1, 2], 'the loaded ones; none for an empty one, one that loads or the enemy\'s');
+  assert.deepEqual(at(0, 0), [['selected', 2, 1]], 'none for one in view');
+  p.tap(MID, 0);
+  assert.equal(p.c.plan.truck, 1);
+  assert.deepEqual(at(...AWAY), [['selected', 1, 1]], 'the one that goes');
+  p.c.strike.tap({ x: 0, y: 0, units: [], side: 0, screenOf: () => null, ground: { x: 0, z: 200 + MID } }); p.frame();
+  assert.deepEqual([p.c.plan.truck, at(...AWAY)], [2, [['selected', 2, 1]]], 'another target, another truck');
+  assert.deepEqual(at(...AWAY, [{ type: 'hit', id: 2, side: 0 }]), [['hit', 2, 1]], 'under fire comes first, one marker a truck');
+  p.c.cancel(); p.frame();
+  assert.equal(at(...AWAY).filter((k) => k[0] === 'selected').length, 0, 'cancelled');
+  p.arm(); p.tap(MID, 0); p.c.confirm(); p.frame();
+  assert.equal(p.c.pointsAt(1) || p.c.pointsAt(2), false, 'launched');
+});
+
+test('J08ai: the marker goes with its truck: dead, or its drone away', () => {
+  const p = page([truck(1, 0, 0), truck(2, 0, 20)]);
+  p.arm(); p.tap(MID, 0);
+  p.units[0].hp = 0; p.frame();
+  assert.deepEqual([p.c.pointsAt(1), p.c.pointsAt(2)], [false, true], 'the next truck takes over, and its marker with it');
+  p.units[1].aboard = 0; p.frame();
+  assert.equal(p.c.pointsAt(2), false);
+  const q = page([truck(1, 0, 0, { side: 1 })]); q.side = 1; q.frame(); q.arm();
+  assert.equal(q.c.pointsAt(1), true, 'side 1 the same');
+});
+
+test('the marks have room for both trucks\' rings and every blast, and for the longest route', () => {
+  const u = new Proxy({}, { get: () => ({ value: null }) }), marks = createCondorMarks({ heights: null }, u), mesh = marks.group.children[0];
+  const drawn = (look) => { marks.update({ rev: Math.random(), dim: false, rings: [], route: null, handle: null, target: null, marks: [], ...look }); return mesh.geometry.drawRange.count; };
+  const ring = drawn({ rings: [{ x: 0, z: 0 }] }), blast = drawn({ marks: [{ x: 0, z: 0 }] }), four = Array.from({ length: 4 }, (_, i) => ({ x: i * 9, z: 0 }));
+  assert.ok(ring > 0 && blast > 0);
+  assert.equal(drawn({ rings: four.slice(0, 2), marks: four }), 2 * ring + 4 * blast, `nothing left out of ${CAPACITY} vertices`);
 });
 
 test('another target keeps the bend only while it lies on the way', () => {
