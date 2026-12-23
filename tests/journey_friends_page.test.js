@@ -172,7 +172,7 @@ test('sharing: the sheet, closed without a word, else a copy', async () => {
   const g = (navigator) => ({ location: { origin: 'http://x' }, navigator });
   let got;
   assert.equal(await shareLink('abc', g({ share: async (o) => { got = o; } })), 'shared');
-  assert.deepEqual([got.url, got.text], ['http://x/i/abc', 'Play Team Tanky with me']);
+  assert.deepEqual([got.url, got.text], ['http://x/i/abc', 'Play Wolfram Valley with me']);
   assert.equal(await shareLink('abc', g({ share: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })) })), 'closed');
   assert.equal(await shareLink('abc', g({ clipboard: { writeText: async (t) => { got = t; } } })), 'copied');
   assert.equal(got, 'http://x/i/abc');

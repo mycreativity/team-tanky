@@ -169,21 +169,21 @@ test('ai/: only the bot\'s model and schema are served (story 12), not the train
 });
 
 test('the Android app download (#119): APK type, attachment, never gzipped, ETag; app.json beside it', async () => {
-  const apk = await get('/downloads/team-tanky.apk', { 'Accept-Encoding': 'gzip' });
+  const apk = await get('/downloads/wolfram-valley.apk', { 'Accept-Encoding': 'gzip' });
   assert.equal(apk.status, 200);
   assert.equal(apk.headers['content-type'], 'application/vnd.android.package-archive');
-  assert.equal(apk.headers['content-disposition'], 'attachment; filename="team-tanky.apk"');
+  assert.equal(apk.headers['content-disposition'], 'attachment; filename="wolfram-valley.apk"');
   assert.equal(apk.headers['content-encoding'], undefined);
-  assert.equal(apk.headers['content-length'], String(fs.statSync(path.join(ROOT, 'downloads/team-tanky.apk')).size));
+  assert.equal(apk.headers['content-length'], String(fs.statSync(path.join(ROOT, 'downloads/wolfram-valley.apk')).size));
   assert.equal(apk.body.subarray(0, 2).toString('latin1'), 'PK'); // a zip
   // above 8 MB the tag is weak and built from size and mtime: the 43 MB file is never read whole into memory
-  const st = fs.statSync(path.join(ROOT, 'downloads/team-tanky.apk'));
+  const st = fs.statSync(path.join(ROOT, 'downloads/wolfram-valley.apk'));
   assert.equal(apk.headers.etag, `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`);
-  const again = await get('/downloads/team-tanky.apk', { 'If-None-Match': apk.headers.etag });
+  const again = await get('/downloads/wolfram-valley.apk', { 'If-None-Match': apk.headers.etag });
   assert.equal(again.status, 304);
-  const head = await get('/downloads/team-tanky.apk', {}, 'HEAD');
+  const head = await get('/downloads/wolfram-valley.apk', {}, 'HEAD');
   assert.equal(head.status, 200);
-  assert.equal(head.headers['content-disposition'], 'attachment; filename="team-tanky.apk"');
+  assert.equal(head.headers['content-disposition'], 'attachment; filename="wolfram-valley.apk"');
 
   const info = await get('/downloads/app.json');
   assert.equal(info.status, 200);

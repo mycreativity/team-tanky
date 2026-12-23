@@ -2,7 +2,7 @@
 // ones, at most once a minute (sessionStorage), so a stale cache cannot reload in a loop. Within that minute it is not left
 // silent: a visible line "New version" with a [Reload] button stays up (it catches taps; nothing else is in the way).
 
-export const OUTDATED_KEY = 'tanky.outdatedReload';
+export const OUTDATED_KEY = 'wolfram.outdatedReload';
 export const OUTDATED_RELOAD_MS = 60000;
 export const NOTICE_ID = 'new-version';
 

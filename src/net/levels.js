@@ -2,7 +2,7 @@
 // start), the protocol (a Play's `level` must be one of them) and the Play overlay (a choice
 // row only when there are two or more). The one level is valley_04 (#388, owner, 23 December
 // 2026); island_01 to island_04 and valley_01 to valley_03 left the game (their folders stay in levels/), so any other
-// level a Play, a hello or a stored 'tanky.level' names is not one of them and falls back to
+// level a Play, a hello or a stored 'wolfram.level' names is not one of them and falls back to
 // DEFAULT_LEVEL, with no error. Today's lobby (server/lobby.js, the battle page alone) starts the
 // match on the level its first player asks for; the journey's battles are on DEFAULT_LEVEL.
 // Pure, no browser or Node APIs.
@@ -22,7 +22,7 @@ export const LEVELS = [
 export const DEFAULT_LEVEL = 'valley_04'; // Small
 /** Levels that left the choice (#221, #293, #357, #388): their folders stay, but only a sandbox or debug page opens them by ?level. */
 export const RETIRED_LEVELS = ['island_01', 'island_02', 'island_03', 'island_04', 'valley_01', 'valley_02', 'valley_03'];
-export const LEVEL_KEY = 'tanky.level';
+export const LEVEL_KEY = 'wolfram.level';
 
 /** The level's picture from above (tools/level_pictures.mjs), as a page-relative address. */
 export function levelPicture(name) {

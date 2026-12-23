@@ -2,7 +2,7 @@
 // JSON messages of src/net/protocol.js.
 //
 // - On every (re)connect the first message is {type: 'hello', token}, with the player's token
-//   from localStorage['tanky.token'] (absent on a first visit); the token in each welcome is
+//   from localStorage['wolfram.token'] (absent on a first visit); the token in each welcome is
 //   stored there. Both are wrapped in try/catch: a private window or blocked storage only
 //   means the player gets a new identity on every visit.
 // - A lost connection is retried after a backoff: 0.5 s, doubling up to 5 s (backoffDelay); it
@@ -52,7 +52,7 @@
 
 import { PROTOCOL_VERSION } from './protocol.js';
 
-export const TOKEN_KEY = 'tanky.token';
+export const TOKEN_KEY = 'wolfram.token';
 export const BACKOFF_FIRST = 0.5; // seconds
 export const BACKOFF_MAX = 5; // seconds
 const TOKEN = /^[A-Za-z0-9_-]{8,64}$/;

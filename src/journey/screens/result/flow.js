@@ -24,8 +24,8 @@
 import { stepsOf } from './model.js';
 import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
-export const SEEN_KEY = 'tanky.results.done';
-export const LATER_KEY = 'tanky.results.later';
+export const SEEN_KEY = 'wolfram.results.done';
+export const LATER_KEY = 'wolfram.results.later';
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
 export const FAST_MS = 50; // a dialog that answers within this did not open

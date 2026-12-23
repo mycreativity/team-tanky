@@ -6,10 +6,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Team Tanky" />
+  <meta name="apple-mobile-web-app-title" content="Wolfram Valley" />
   <meta name="theme-color" content="#101112" />
-  <meta name="description" content="Team Tanky: a real-time tank game in a valley arena. Play in your browser, against the computer or another player online." />
-  <title>Team Tanky</title>
+  <meta name="description" content="Wolfram Valley: a real-time tank strategy game for your phone. Ten-minute battles against another player or the computer." />
+  <title>Wolfram Valley</title>
   <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml" />
   <link rel="icon" href="./assets/icons/favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
@@ -19,6 +19,18 @@
   <link rel="preload" href="./assets/fonts/Chivo-VF.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="./style.css" />
   <link rel="stylesheet" href="./src/ui/battle_steel.css" />
+  <script>
+    // Once (#477): what this device kept under the game's old name moves to the new one. The old keys stay, for a page that rolls back.
+    try {
+      if (!localStorage.getItem('wolfram.moved')) {
+        for (const old of Object.keys(localStorage).filter((k) => k.startsWith('tanky.'))) {
+          const key = 'wolfram.' + old.slice(6);
+          if (localStorage.getItem(key) === null) localStorage.setItem(key, localStorage.getItem(old));
+        }
+        localStorage.setItem('wolfram.moved', '1');
+      }
+    } catch { /* no storage */ }
+  </script>
   <script type="importmap">
   {
     "imports": {
@@ -32,7 +44,7 @@
   <!-- The loading screen: in the page itself so it shows before any script has loaded (src/ui/loading_screen.js). -->
   <div id="loading" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <img id="loading-mark" src="./assets/ui/mark.svg" alt="" width="72" height="72" />
-    <h1 id="loading-title">Team <span class="wordmark-accent">Tanky</span></h1>
+    <h1 id="loading-title">Wolfram <span class="wordmark-accent">Valley</span></h1>
     <div id="loading-bar"><div id="loading-fill"></div></div>
     <p id="loading-line">Building the arena…</p>
     <p id="loading-aside" aria-hidden="true">Steel, smoke and one valley.</p>
@@ -110,7 +122,7 @@
       './src/level/load_progress.js',
     ];
     import('./src/ui/island.js').then((m) => m.followIsland()).catch(console.error); // the side of the phone's camera island (#324)
-    const KEY = 'tanky.journey';
+    const KEY = 'wolfram.journey';
     const params = new URLSearchParams(location.search);
     const asked = params.get('journey');
     const on = asked === '1' || (asked !== '0' && JOURNEY_DEFAULT);

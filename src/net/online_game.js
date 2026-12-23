@@ -923,6 +923,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       cues?.fire(ok ? 'buy' : 'refused');
       if (bought === 'short') cues?.voice?.say('funds_low'); // not enough money (the other refusals explain themselves on the button)
     },
+    /** Nothing selected: no unit, no own building (a strike button is armed, #457). Local only: orders given go on. */
+    deselect() {
+      selStructure = null;
+      selection.clear();
+      showSelection();
+    },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it (local only). */
     box(r, project) {
       if (!seated() || state !== 'playing') return;

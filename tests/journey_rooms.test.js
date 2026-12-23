@@ -65,13 +65,13 @@ test('two pages: search, found, countdown, the battle, a lost connection, the re
   const [fa, fb] = await Promise.all(pages.map((p) => p.next('found')));
   assert.equal(fa.battle, fb.battle);
   for (const p of pages) p.battle();
-  const secret = pages[0].storage.getItem('tanky.token');
+  const secret = pages[0].storage.getItem('wolfram.token');
   await Promise.all(pages.map((p) => p.link.ask('battle.ready', { battle: fa.battle })));
   const starts = await Promise.all(pages.map(async (p) => { await p.next('countdown'); const full = await p.next('full'); return [full, Date.now()]; }));
   assert.ok(Math.abs(starts[0][1] - starts[1][1]) < 200, 'both start together');
   assert.deepEqual(starts.map(([f]) => [f.match, f.side]), [[fa.battle, fa.side], [fb.battle, fb.side]]);
   await pages[0].next('snap');
-  assert.equal(pages[0].storage.getItem('tanky.token'), secret, 'the player\'s own token stays');
+  assert.equal(pages[0].storage.getItem('wolfram.token'), secret, 'the player\'s own token stays');
 
   const res = await fetch(`http://127.0.0.1:${server.port}/load.json`);
   assert.deepEqual([res.status, res.headers.get('content-type'), res.headers.get('cache-control')], [200, 'application/json', 'no-store']);

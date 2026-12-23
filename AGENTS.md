@@ -1,6 +1,8 @@
 # AGENTS.md
 
-Instructions for every agent working on Team Tanky. The full version is the wiki page [Way of working](https://git.home.mycreativity.nl/mycreativity/team-tanky/wiki/Way-of-Working); read it before your first task.
+Instructions for every agent working on Wolfram Valley. The full version is the wiki page [Way of working](https://git.home.mycreativity.nl/mycreativity/team-tanky/wiki/Way-of-Working); read it before your first task.
+
+**The game was called Team Tanky until 23 December 2026 (#473).** Write Wolfram Valley in everything new. The old name still works where branches from before need it: `window.tanky`, `tankyJourney`, `tankyHost`, the old address. It stays in the name of the repository on Forgejo (the owner still has to rename it there, #476; use `mycreativity/team-tanky` until then, and after it that address redirects), the FigCraft file, the test database (`tanky-pgtest`, `tanky_test`), the local folder `~/team-tanky` and the exported levels. A new storage key starts with `wolfram.`; an old `tanky.` key is copied once (index.html).
 
 ## Where everything is
 
@@ -15,7 +17,7 @@ Instructions for every agent working on Team Tanky. The full version is the wiki
 | API | `https://git.home.mycreativity.nl/api/v1/repos/mycreativity/team-tanky`, token in `~/.config/forgejo/claude-token` (never print it) |
 | Forgejo MCP | The `forgejo` MCP server (user scope, every project): repo, issue, label, PR, branch and file tools for this instance (no wiki, board or job-log tools). Setup and re-install: wiki.home.mycreativity.nl, page `agents` (Access). `tools/forgejo/issue.sh` still works |
 
-GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues are turned off.
+GitHub (`github.com/mycreativity/wolfram-valley`) is a read-only mirror. Its issues are turned off.
 
 ## Rules
 
@@ -30,7 +32,7 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
    - the server tests need the local PostgreSQL container (README, Tests; `podman start tanky-pgtest`);
    - run the full `npm test` once, on the merged result in your worktree, right before you push `main`;
    - merge several finished branches together when you can, so one run covers them;
-   - after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash (a newer push to `main` cancels the older run; the newest push's own run deploys it; if that deploy failed, `deploy.yml` catches up every 12 hours, or ask the owner to run it by hand).
+   - after the push, check that `https://wolfram-valley.home.mycreativity.nl/version.txt` shows the new hash (a newer push to `main` cancels the older run; the newest push's own run deploys it; if that deploy failed, `deploy.yml` catches up every 12 hours, or ask the owner to run it by hand).
 8. **Docs go in the wiki**, not in this repository. Specs, plans, task files, research, reviews and measurements are wiki pages. Name a page by its kind: `Spec-`, `Plan-`, `Stories-<group>-`, `Polish-`, `Art-`, `Research-`, `Review-`. A page that is no longer true gets a banner at the top that says what replaced it.
 9. **Language:** the owner talks with Claude in Dutch. Everything written down is in English: code, names, commits, issues, wiki pages.
 10. **Stop only your own processes.** Kill a process you started by its PID (`node server/main.js & pid=$!` … `kill $pid`) or by its port (`lsof -ti:8142 | xargs kill`). Never use `pkill`/`killall` with a broad pattern, and never put an option after the pattern: on macOS `pkill -f "node server/main.js" -n` reads `-n` as a second pattern and killed every VS Code window (#153).
