@@ -13,7 +13,7 @@ Wolfram Valley is een realtime strategiegame, gemaakt voor je telefoon. Geen tim
 
 Wat koop je als eerste? Een goedkope Hare om de rivierbedding te verkennen? Twee Jackals om toe te slaan voordat de ander klaar is? Of wacht je, spaar je door en rol je binnen met Bisons? Jouw geld blijft komen, dat van de ander ook. Wie het slimmer uitgeeft, wint.
 
-VEERTIEN UNITS, ELK MET EEN EIGEN TAAK
+VIJFTIEN UNITS, ELK MET EEN EIGEN TAAK
 • Gevechtstanks die bomen omver rijden en recht op de vijand af gaan
 • Artillerie die van achter een heuvel raakt, zolang een van je units het doel ziet
 • Drones die je zelf op pad stuurt, en de Mantis die granaten en raketten uit de lucht schiet
@@ -43,7 +43,7 @@ Tot in de vallei, commandant.
 ## Release notes (500)
 De eerste bèta van Wolfram Valley!
 • Gevechten 1 tegen 1 van hooguit tien minuten
-• 14 units, van snelle verkenners tot raketartillerie
+• 15 units, van snelle verkenners tot raketartillerie
 • Je eigen hangar met 45 camo's
 • Rangen van Rookie tot General
 • Daag vrienden uit met een link

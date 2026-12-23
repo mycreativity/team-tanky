@@ -434,7 +434,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
-      const fit = fighting.filter((t) => !mem.get(t.id).lastStand && !hasTubes(t.kind)).length; // a last stand holds at home, and so do the Foxes (#429)
+      const fit = fighting.filter((t) => !mem.get(t.id).lastStand).length; // a last stand holds at home
       const f = macroFacts(match, { ws, combat, fighting, fit, scouts, known, foes, foeGuns, home, foeHq, now, ready });
       f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
       let d = policy ? policy(f) : macroDecide(f, level);
@@ -488,8 +488,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     lookAtPower(match, side, told);
     const plant = striking ? plantGoal(match, side, told) : null;
     if (plant) strikeTarget = plant.id; // what feeds its base first (issue #237)
-    for (const t of fighting) if (hasTubes(t.kind)) { const m = mem.get(t.id); if (m.role !== 'hold') Object.assign(m, { role: 'hold', goal: null, fails: 0 }); } // the Foxes (#429) do not strike
-    const byHome = fighting.filter((t) => !hasTubes(t.kind)).sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
+    const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
     byHome.forEach((t, i) => {
       const m = mem.get(t.id);
       const role = striking && i >= GUARD ? 'strike' : 'hold';
