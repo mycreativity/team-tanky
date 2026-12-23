@@ -8,8 +8,8 @@
 # the other branch's .figcraft and run it again. It removes its own frame first, touches no other frame, and writes
 # screens/J04p.jpg and figcraft/prototype.html. Nothing new is drawn: the panel is J04f's, the tiles are J04a's and J08d's.
 #   --file F.figcraft   edit another copy      --out DIR   write the picture and prototype.html there instead
-# img/fox-blockout.webp is the block-out (tools/sculta/units/raider/blockout), a stand-in until the owner approves the shape
-# and the model has its own unit card (src/journey/stage/cards.js).
+# img/fox-blockout.webp is the block-out of the shape the owner approved on 23 December 2026 (tools/sculta/units/raider/blockout),
+# a stand-in until the model is made and has its own unit card (src/journey/stage/cards.js).
 import argparse, base64, io, json, os, re, subprocess, sys
 
 from PIL import Image
@@ -115,7 +115,7 @@ def fox_picture(window):
 NB = '\u00a0'
 HOW = 'Fire all six rockets at a Bison or a Viper, then drive away. It drives while it reloads.'
 GOOD = 'A Hare in front, to find a Bison or a Viper on its own.'
-WATCH = f'Nothing to fire for 10{NB}s after a burst, so never stay. Hares, Geckos and Lynxes beat it.'
+WATCH = f'Cannot fire at an enemy closer than 12{NB}m. Nothing to fire for 10{NB}s after a burst, so never stay. Hares, Geckos and Lynxes beat it.'
 
 above = get(find('J04o · Unit'))['absoluteBounds']   # in the column of the unit's screens, under its last one
 sheet = one('node.create', type='frame', name=OWN, x=above['x'], y=above['y'] + 460, width=844, height=430,
@@ -126,7 +126,7 @@ field = find('J04f · Unit')
 text('Caption', '1 · Unit page, in the field (J04f)', 16, 14, color='#A8A296', weight=700)
 panel = copy(kid(field, 'Panel (glass) · Bison · field'), 'Panel (glass) · Fox · field', 16, 40)
 say(panel, 'BISON', 'FOX')
-say(panel, 'HEAVY · BATTLE TANK', 'LIGHT · HIT AND RUN')
+say(panel, 'HEAVY · BATTLE TANK', 'LIGHT · STRIKER')
 bars = kids(kid(panel, 'Level'))
 for b in bars[1:]: put(b['id'], fill='#5A6066')
 texts = [k for k in kids(panel) if k['type'].lower() == 'text']
@@ -148,7 +148,7 @@ heron = next(i for i in one('node.find', name='Tile/Unit · Heron', type='frame'
 tile = copy(heron, 'Tile/Unit · Fox', X2, 40)
 fox_picture(kid(tile, 'Window'))
 say(tile, 'HERON', 'FOX')
-say(tile, 'BUY 600', 'HIT AND RUN')
+say(tile, 'BUY 600', 'STRIKER')   # "HIT AND RUN" ran to both edges of the tile
 place = copy(kid(kid(loadout, 'Loadout · six places'), 'Place 1 · Hare'), 'Place 6 · Fox', X2 + 110, 40)
 PLACE_LAYERS = kids(place)
 def deep(i, test):
@@ -192,13 +192,21 @@ def words(rows, x, y, w):
 text('Caption', '4 · The other words', X2, 150, color='#A8A296', weight=700)
 words([
     ('STRONG POINT (unit page, numbers)', 'Six rockets in one burst, best against Bisons and Vipers.'),
-    ('WEAK POINT', f'Then nothing to fire for 10{NB}s.'),
+    ('WEAK POINT', f'Then nothing to fire for 10{NB}s. Cannot fire closer than 12{NB}m.'),
+    ('RANGE (unit page, numbers)', f'12–40{NB}m'),
     ('TIP (before a battle, J07)', f'A Fox fires 6 rockets, then reloads for 10{NB}s. Hit a Bison, drive away, and come back loaded.'),
-    ('HOLDING ITS TILE (battle)', f'Hit and run: six straight rockets in one burst, up to 40{NB}m, then 10{NB}s in which it can only drive. Good against Bisons and Vipers. Hares, Geckos and Lynxes beat it, and Jackals when it stays. Built at the wheeled extension.'),
+    ('HOLDING ITS TILE (battle)', f'Hit and run: six straight rockets in one burst, at 12 to 40{NB}m, never closer, then 10{NB}s in which it can only drive. Good against Bisons and Vipers. Hares, Geckos and Lynxes beat it, and Jackals when it stays. Built at the wheeled extension.'),
 ], X2, 176, 490)
 
 if get(sheet).get('annotations'): one('annotation.remove', id=sheet)
-one('annotation.add', id=sheet, category='custom-1', label="J04p · Not a screen: what the Fox (#429) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units, after the Beetle. The picture on the tiles is the block-out, a stand-in until its model is made. Every number comes from RULES: when one changes, the text follows. The symbol is a turn-back arrow: it goes there and comes back.")
+one('annotation.add', id=sheet, category='custom-1', label="J04p · Not a screen: what the Fox (#429) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units, after the Beetle. The picture on the tiles is the block-out of the approved shape, a stand-in until its model is made. It has a smallest distance, 12 m: in the words here, and in the battle as the red ring the Scorpion and the Viper already have. Every number comes from RULES: when one changes, the text follows. The symbol is a turn-back arrow: it goes there and comes back.")
+# A screen on top of another one is invisible in `info`: stop before the file is saved.
+boxes = {k['id']: (k['name'], get(k['id'])['absoluteBounds']) for k in kids(screens_page)}
+a = boxes[sheet][1]
+for j, (other, b) in boxes.items():
+    if j != sheet and a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width'] and a['y'] < b['y'] + b['height'] and b['y'] < a['y'] + a['height']:
+        sys.exit(f'"{OWN}" lies on "{other}": move it; nothing was saved')
+
 tool('save_file', path=FILE)
 def jpeg(png, quality):
     out = io.BytesIO()
