@@ -258,12 +258,13 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * 28: kept for the Condor (#375), on its own branch when 29 was written.
  * 29 (#385): the HQ and its halls are one base with one health. A hall's `hp` in the structure tuple is now the share of it that stands (0..1). A page of 27
  * reads it as hit points and draws an empty bar and smoke on every hall.
- * 30 (#375): the Condor, a new kind `bomber` (track code 16: a fifth bit in the stamp's flags, the damage row `bomb`), its `aboard` on the tank tuple, `load` and
- * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. (#396, #397, before 30 went live:) a Kestrel's `load` and `empty`
- * instead of `make`, what an own drone was sent at in its tuple, the field `orders`. A page of 29 has no KINDS or RULES for it and breaks on its units.
+ * 30 (#388): the game is played on valley_04; as with 27, an app with an older bundle has no files of that level and reloads.
+ * 31 (#375): the Condor, a new kind `bomber` (track code 16: a fifth bit in the stamp's flags, the damage row `bomb`), its `aboard` on the tank tuple, `load` and
+ * `launch` in its route, the longer drone tuple, the orders 'launch' and 'load' and their refusals. (#396, #397, before 31 went live:) a Kestrel's `load` and `empty`
+ * instead of `make`, what an own drone was sent at in its tuple, the field `orders`. A page of 30 has no KINDS or RULES for it and breaks on its units.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 30;
+export const PROTOCOL_VERSION = 31;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

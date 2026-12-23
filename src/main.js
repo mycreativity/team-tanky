@@ -1029,7 +1029,7 @@ async function main() {
   if (play) {
     const controls = createHud({
       onBox(held) { gestures.setBoxHeld(held); },
-      sideLabels: sideNames(level), // West / East, or South / North on valley_02 and valley_03 (#293)
+      sideLabels: sideNames(level), // West / East, or South / North on valley_02 to valley_04 (#293)
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
