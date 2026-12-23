@@ -20,7 +20,7 @@
 .vs-insignia.is-own { left: calc(var(--edge) + var(--patch)); }
 .vs-insignia.is-foe { right: calc(var(--edge) + var(--patch)); }
 .vs-line { position: absolute; top: calc(10px + var(--safe-t)); inset-inline: 0; text-align: center; font-weight: var(--weight-label); font-size: 12px; line-height: 16px; letter-spacing: 0.03em; }
-.vs-middle { position: absolute; top: calc(92px + var(--drop)); left: 50%; translate: -50% 0; color: var(--accent); font-family: var(--font-display); font-weight: 900; font-size: var(--vs); line-height: 0.8; letter-spacing: -0.02em; transform: scaleX(0.84); text-shadow: var(--j-army-vs); }
+.vs-middle { position: absolute; top: calc(99px + var(--drop)); left: 50%; translate: -50% 0; color: var(--accent); font-family: var(--font-display); font-weight: 900; font-size: var(--vs); line-height: 0.8; letter-spacing: -0.02em; text-shadow: var(--j-army-vs); }
 .vs-band { position: absolute; top: calc(210px + var(--drop)); inset-inline: calc(var(--edge) + var(--band)); height: 62px; background: var(--j-army-band); border: solid var(--you); border-width: 0 0 0 6px; }
 .vs-band::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 6px; background: var(--on-glass); }
 .vs-band.is-tall { height: 74px; }
