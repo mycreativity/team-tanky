@@ -20,7 +20,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from rank_pictures import FINALS, NEW, figure, portrait
+from rank_pictures import FINALS, figure, portrait
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 IMG = os.path.join(ROOT, 'art', 'brand-v2', 'img')
@@ -29,8 +29,7 @@ PLATE_H = 216  # px: 72 px at 3x, the highest plate ([Into battle])
 PITCH = 134  # px in the source between two bolts of the middle
 MID = 8  # px of even middle in a file
 
-# The ranks in the game: src/journey/data/ranks.js. The five of rank_pictures.NEW come with #452: take RANKS = list(FINALS) then.
-RANKS = [r for r in FINALS if r not in NEW]
+RANKS = list(FINALS)  # the ranks in the game: src/journey/data/ranks.js
 # colour: source, the clean middle (x from, to), its bolts (top, bottom: x, y), the ends (left cut, right cut)
 PLATES = {
     'steel': dict(src='plate-steel-b', clean=(382, 782), bolts=((582, 22), (582, 255)), ends=dict(s=(249, 914), m=(249, 782), l=(382, 782))),
