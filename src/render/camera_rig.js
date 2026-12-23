@@ -4,6 +4,9 @@
 // the width in metres of what is in view at the focus height, and the yaw, which only
 // setYaw() changes (the played side does, never a gesture).
 //
+// Behind the result of a battle (#454, result_camera.js) a card covers the screen from the left up to `covered`: the focus may then go
+// further to that side, as long as the field's edge stays under the card. Beyond the edge lies a strip of bare ground and then nothing.
+//
 // Limits: viewWidth from MIN_VIEW_WIDTH (or opts.minViewWidth) to whatever shows all of
 // `bounds` at the current aspect ratio, but never more than opts.maxViewWidth (a phone: 350 m,
 // quality.js ZOOM_LIMITS); the focus stays inside `focusBounds` (the bounding rectangle of the
@@ -28,7 +31,7 @@
 // the near plane, let alone the camera inside it.
 
 import * as THREE from 'three';
-import { focusBlend, focusRange, cameraClearance, clearanceDisc, nearPlane, solveDistance } from './camera_math.js';
+import { coveredRoom, focusBlend, focusRange, cameraClearance, clearanceDisc, nearPlane, solveDistance } from './camera_math.js';
 import { viewAxes } from './view_yaw.js';
 
 const VFOV = 30; // degrees
@@ -89,6 +92,8 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     camera,
     focus: { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 }, // the overview focus
     viewWidth: DEFAULT_VIEW_WIDTH,
+    /** The share of the screen's width, from the left, that a card covers: 0 in a battle. */
+    covered: 0,
     get maxViewWidth() { return maxViewWidth; },
     /** The way the camera looks, radians (view_yaw.js): camera.rotation.y. */
     get yaw() { return yaw; },
@@ -200,27 +205,47 @@ export function createCameraRig(aspect, bounds, opts = {}) {
       return { x: origin.x + dir.x * t, y: focusY, z: origin.z + dir.z * t };
     },
 
+    /**
+     * Where the ground at (x, z) comes on the screen when the view is sent to `to` ({x, z, width}), within the limits: {u, v}, shares of its width and
+     * height from the top left. The camera does not move, and the clearance is not counted.
+     */
+    landsAt(x, z, to) {
+      const width = clamp(to.width, minWidth, maxViewWidth), f = within(to.x, to.z, width), d = width / widthPerDistance();
+      const dx = x - f.x, dz = z - f.z, right = dx * axes.rx + dz * axes.rz, ahead = dx * axes.fx + dz * axes.fz;
+      const up = ground ? ground.height(x, z, 0) - focusHeightAt(f.x, f.z, width) : 0, depth = d + ahead * COS_T - up * SIN_T;
+      return { u: 0.5 + right / (depth * widthPerDistance()), v: 0.5 - (ahead * SIN_T + up * COS_T) / (depth * 2 * TAN_HALF_VFOV) };
+    },
+
     /** Applies the limits and moves the camera. */
     update() {
       rig.viewWidth = clamp(rig.viewWidth, minWidth, maxViewWidth);
-      if (overhang) {
-        const reached = groundReach(rig.viewDistance());
-        const half = rig.viewWidth / 2 - overhang.side, ahead = reached.ahead - overhang.ahead, behind = reached.behind - overhang.behind;
-        // Towards the lower and the higher end of each axis: half the width across the screen, the reach along the view.
-        const reach = (f) => (Math.abs(f) < 0.5 ? [half, half] : f > 0 ? [behind, ahead] : [ahead, behind]);
-        const [x0, x1] = focusRange(fb.minX, fb.maxX, ...reach(axes.fx));
-        const [z0, z1] = focusRange(fb.minZ, fb.maxZ, ...reach(axes.fz));
-        rig.focus.x = clamp(rig.focus.x, x0, x1);
-        rig.focus.z = clamp(rig.focus.z, z0, z1);
-      } else {
-        rig.focus.x = clamp(rig.focus.x, fb.minX, fb.maxX);
-        rig.focus.z = clamp(rig.focus.z, fb.minZ, fb.maxZ);
-      }
+      const at = within(rig.focus.x, rig.focus.z, rig.viewWidth);
+      rig.focus.x = at.x; rig.focus.z = at.z;
       focusY = focusHeightAt(rig.focus.x, rig.focus.z, rig.viewWidth);
       liftedDistance = clearDistance(rig.viewDistance());
       placeCamera(liftedDistance, focusY);
     },
   };
+
+  /** The focus nearest to (x, z) that the limits allow for a view `width` metres across: {x, z}. */
+  function within(x, z, width) {
+    let xs = [fb.minX, fb.maxX], zs = [fb.minZ, fb.maxZ];
+    const d = width / widthPerDistance(), reached = groundReach(d);
+    if (overhang) {
+      const half = width / 2 - overhang.side, ahead = reached.ahead - overhang.ahead, behind = reached.behind - overhang.behind;
+      // Towards the lower and the higher end of each axis: half the width across the screen, the reach along the view.
+      const reach = (f) => (Math.abs(f) < 0.5 ? [half, half] : f > 0 ? [behind, ahead] : [ahead, behind]);
+      xs = focusRange(...xs, ...reach(axes.fx));
+      zs = focusRange(...zs, ...reach(axes.fz));
+    }
+    if (rig.covered > 0) {
+      const room = coveredRoom(rig.covered, width, 1 - (reached.behind * COS_T) / d, 1 + (reached.ahead * COS_T) / d);
+      const wider = ([from, to], lo, hi, r) => (Math.abs(r) < 0.5 ? [from, to] : r > 0 ? [Math.min(from, lo + room), to] : [from, Math.max(to, hi - room)]);
+      xs = wider(xs, fb.minX, fb.maxX, axes.rx);
+      zs = wider(zs, fb.minZ, fb.maxZ, axes.rz);
+    }
+    return { x: clamp(x, ...xs), z: clamp(z, ...zs) };
+  }
 
   /**
    * The distance along the view axis at which the camera keeps clear (see the header): at

@@ -23,6 +23,7 @@ import { pageHistory } from '../platform/page_history.js';
 import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
 import { createResultFlow } from './screens/result/flow.js';
+import { view as versusView, picturesOf } from './screens/versus/model.js';
 import { turntableUnit, arrival, TURNTABLE_KEY } from './screens/hangar/model.js';
 import { pickStage } from './stage/index.js';
 import { applyMadeStage } from './stage/made.js';
@@ -235,7 +236,7 @@ async function boot() {
   };
   store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
   drawCards();
-  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now, not after the trip's 3 s
+  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now
   if (window.wolframJourney) window.wolframJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
@@ -359,6 +360,7 @@ function makeTrip({ root, store, stage, router, toast }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let away = false; // the stage gave the canvas to the battle
   let lost = null; // J08j over J07 (ui/lost_connection.js, the battle's own rules), made when first needed
+  let met = []; // held until J07 goes, so that the browser keeps them
   const top = () => router.current?.route;
   const ui = {
     /** J06. A friend's question (J11c) takes its place while the search goes on; after it J06 is back, unless the search is over or became a battle. */
@@ -372,6 +374,8 @@ function makeTrip({ root, store, stage, router, toast }) {
     },
     closeSearch() { fader.classList.remove('is-on'); if (top() === 'search') router.back(); },
     horn: () => playHorn(audio()),
+    /** J07's pictures (both camos, figures and insignia, #456), asked for during the horn. Nothing waits for them: a half shows its camo's base tone until then. */
+    meet(battle) { met = picturesOf(versusView({ battle, player: store.get().player })).map((src) => Object.assign(new Image(), { src })); },
     async fade() { if (!calmNow()) { fader.classList.add('is-on'); await wait(FADE_MS); } }, // J06 and its Cancel stay under it (trip.js)
     async versus(battle) {
       crash?.battle(battle.id); // before the battle: in it nothing is stored
@@ -388,6 +392,7 @@ function makeTrip({ root, store, stage, router, toast }) {
       fader.classList.remove('is-on');
     },
     home() {
+      met = [];
       fader.classList.remove('is-on');
       crash?.hangar();
       if (!after?.busy) router.home(); // the result and the rewards (#281) stay: the battle goes from under them
@@ -400,6 +405,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     closeRunning() { if (top() === 'running') router.back({ force: true }); }, // J03f keeps a player's back (#283), not ours
     giveUp: () => router.dialog('running', { mode: 'giveup' }).then((yes) => yes === true),
     say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.'),
+    resultUp: () => top() === 'result' && !!router.current.screen, // J09 over the battlefield (#454)
     inHangar: () => router.stack.length === 1 && top() === 'hangar',
     lost(on) {
       if (!on && !lost) return;
