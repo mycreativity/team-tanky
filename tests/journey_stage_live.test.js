@@ -479,30 +479,34 @@ function programRenderer() {
   const kindOf = (m) => [m.type, m.side, m.vertexColors, m.depthPacking, m.vertexShader, m.fragmentShader, JSON.stringify(m.defines), m.customProgramCacheKey(), r.target === null || !!r.target.isXRRenderTarget].join('|');
   const program = (m) => { const k = kindOf(m); if (!r.made.has(k)) r.made.set(k, { isReady: () => r.linked }); return r.made.get(k); };
   const r = {
-    made: new Map(), linked: false, draws: [], late: [], target: null, domElement: new El('canvas'), shadowMap: {},
+    made: new Map(), linked: false, asks: 0, draws: [], late: [], target: null, domElement: new El('canvas'), shadowMap: {},
     readRenderTargetPixels: (t, x, y, w, h, bytes) => bytes.fill(255), getClearColor: (c) => c, getClearAlpha: () => 1,
     getRenderTarget: () => r.target, setRenderTarget(t) { r.target = t; },
-    compile(root) { const all = new Set(); root.traverse((o) => { if (o.material) { all.add(o.material); program(o.material); } }); return all; },
+    compile(root) { r.asks++; const all = new Set(); root.traverse((o) => { if (o.material) { all.add(o.material); program(o.material); } }); return all; },
     properties: { get: (m) => ({ currentProgram: program(m) }) },
     render(scene) {
       const seen = [];
       scene.traverseVisible((o) => { if (o.material) seen.push(o); });
       for (const o of seen) { if (!r.made.has(kindOf(o.material))) r.late.push(o.material.type); program(o.material); }
-      r.draws.push({ scene, seen, shades: !!r.shadowMap.needsUpdate });
+      r.draws.push({ scene, seen, shades: !!r.shadowMap.needsUpdate, small: r.target?.width === 1 });
       r.shadowMap.needsUpdate = false;
     },
   };
   return new Proxy(r, { get: (o, k) => (k in o ? o[k] : noop) });
 }
 
+const PARTS = ['floor', 'shell', 'steel', 'gear', 'curtain', 'platform', 'rim', 'shaft', 'glow'];
+/** The hall's model once `files` is there. */
+const hallAfter = (files) => async () => { await files; const scene = new THREE.Group(); for (const name of PARTS) scene.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)), { name })); return { scene }; };
+const real = () => new Promise((ok) => { setTimeout(ok, 15); }); // rehearse() looks again after some real time
+
 test('the first picture: nothing is drawn while a file or a program is on its way, then each thing once under the painted picture, and no program is made later (#416)', async () => {
-  const image = globalThis.Image, r = programRenderer(), parts = ['floor', 'shell', 'steel', 'gear', 'curtain', 'platform', 'rim', 'shaft', 'glow'];
+  const image = globalThis.Image, r = programRenderer(), parts = PARTS;
   globalThis.Image = class { width = 4; height = 4; set src(_) { queueMicrotask(() => this.onload()); } };
   globalThis.ImageData ??= class {}; El.prototype.toDataURL ??= () => 'data:card';
-  const real = () => new Promise((ok) => { setTimeout(ok, 15); }); // rehearse() looks again after some real time
   let filesIn; const files = new Promise((ok) => { filesIn = ok; });
   try {
-    const { stage } = stageWith({ renderer: r, hall: async () => { await files; const scene = new THREE.Group(); for (const name of parts) scene.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)), { name })); return { scene }; } });
+    const { stage } = stageWith({ renderer: r, hall: hallAfter(files) });
     const { scene, hall } = stage.debug;
     stage.setParked([B]);
     stage.show(A, { by: 'drive' });
@@ -520,6 +524,8 @@ test('the first picture: nothing is drawn while a file or a program is on its wa
     for (const name of [...parts, 'outside', 'halos']) assert.deepEqual(before.filter((d) => d.seen.includes(hall.parts[name])).map((d) => d.seen.length), [1], `${name}: once, alone`);
     assert.ok(before.length >= parts.length + 5, 'a unit, its shade, the flag and the parked unit too');
     assert.deepEqual(before.filter((d) => d.shades).map((d) => d.seen.length), [1], "the lights' shadow maps once, before a card can be the first to draw them");
+    const rehearsed = r.draws.findLastIndex((d) => d.small);
+    assert.ok(r.draws.slice(rehearsed + 1, first).filter((d) => d.seen[0]?.material.uniforms?.uStep).length >= 3 * 3, "the floor's shadow once in the rehearsal, besides the two of the first picture (three blurs each)");
     assert.deepEqual([hall.parts.shaft.visible, hall.parts.outside.visible, hall.parts.floor.frustumCulled], [false, stage.debug.door > 0, true], 'and all is as it was: no shaft while the lift is up, the view only through an open door');
     assert.ok(r.draws[first].seen.every((o) => scene.getObjectById(o.id)), 'no stand-in stays');
     await run(6000); // it drives in
@@ -534,5 +540,56 @@ test('the first picture: nothing is drawn while a file or a program is on its wa
     assert.deepEqual([r.late, r.made.size], [[], asked], 'nothing was made at a drawing, or for a target nobody draws into');
     stop();
     stage.dispose();
+  } finally { globalThis.Image = image; }
+});
+
+test('a hangar that took longer than its wait opens, and what was not drawn before is not drawn between the pictures (#416)', async () => {
+  const image = globalThis.Image, wait = globalThis.setTimeout, r = programRenderer();
+  globalThis.Image = class { width = 4; height = 4; set src(_) { queueMicrotask(() => this.onload()); } };
+  let over; globalThis.setTimeout = (fn, ms, ...x) => { if (ms === 15000) { over = fn; return 0; } return wait(fn, ms, ...x); };
+  try {
+    const { stage } = stageWith({ renderer: r, hall: hallAfter(Promise.resolve()) });
+    stage.show(A, { by: 'stand' });
+    for (let i = 0; i < 4; i++) { await run(100); await real(); }
+    assert.deepEqual([stage.debug.frames, r.draws.length], [0, 0], 'the programs are not there');
+    over();
+    await run(100);
+    assert.ok(stage.debug.frames > 0, 'it opens');
+    r.linked = true;
+    for (let i = 0; i < 4; i++) { await real(); await run(50); }
+    assert.equal(r.draws.filter((d) => d.small).length, 0, 'no rehearsal in sight');
+    stage.dispose();
+  } finally { globalThis.Image = image; globalThis.setTimeout = wait; }
+});
+
+test('a battle that comes during the first picture: nothing is drawn or asked for with its renderer, and the hangar is there afterwards (#416)', async () => {
+  const image = globalThis.Image, r = programRenderer();
+  let pictures; globalThis.Image = class { width = 4; height = 4; set src(_) { pictures.then(() => this.onload()); } };
+  try {
+    for (const early of [true, false]) { // before the files, or while the programs are made
+      Object.assign(r, { linked: false, draws: [], sent: 0, initTexture: () => { r.sent++; } });
+      let filesIn; const files = pictures = new Promise((ok) => { filesIn = ok; });
+      const { stage } = stageWith({ renderer: r, hall: hallAfter(files) });
+      stage.show(A, { by: 'stand' });
+      await run(100);
+      const placed = r.asks;
+      stage.show(B, { by: 'stand' });
+      await run(100);
+      assert.ok(r.asks > placed, 'a unit that comes: its programs are asked for');
+      if (!early) { filesIn(); for (let i = 0; i < 4; i++) { await run(50); await real(); } }
+      stage.suspend();
+      const asks = r.asks;
+      if (early) filesIn();
+      r.linked = true;
+      stage.show(C, { by: 'stand' });
+      for (let i = 0; i < 4; i++) { await run(50); await real(); }
+      assert.equal(stage.kind, C);
+      assert.equal(r.sent > 0, !early, 'its pictures go to the graphics card only while the hangar has it');
+      assert.deepEqual([r.draws.length, r.asks], [0, asks], early ? 'before the files' : 'while the programs are made');
+      stage.resume();
+      await run(200);
+      assert.ok(stage.debug.frames > 0, 'after the battle it is drawn');
+      stage.dispose();
+    }
   } finally { globalThis.Image = image; }
 });

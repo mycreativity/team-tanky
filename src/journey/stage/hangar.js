@@ -835,7 +835,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // units, and a unit that stands (one that drives in comes after it). Then it goes in one soft change.
   // Until then no frame is drawn, so none waits for a shader (#416): all programs, a unit's too, are asked for now and are made while the
   // files load. Then everything that may come in the picture is drawn once under the painted one (firstDrawings), because the page waits
-  // for the graphics card at a first drawing too.
+  // for the graphics card at a first drawing too. A hangar that opens before that is done (after SCENE_WAIT, or a battle came between) draws
+  // each thing for the first time in sight, as it did before #416.
   let isOpen = false, lookSet = null, parkedSet = null, standsNow = null;
   const anyUnit = standInUnit({ look, light, glow }); // kept: with it the units' programs stay, whatever unit goes
   const anyShade = new THREE.Mesh(anyUnit.geometry, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: anyUnit.material.side })); // a unit as WebGLShadowMap draws it
@@ -870,7 +871,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     await hall.ready; await atlas;
     for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
     await standsNow;
-    if (!suspended) await rehearse(renderer, firstDrawings(), () => !suspended);
+    const going = () => !suspended && !isOpen; // open already: it took longer than SCENE_WAIT, and now a player looks
+    if (going()) await rehearse(renderer, firstDrawings(), going);
   })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose(); wake(); });
   opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
 

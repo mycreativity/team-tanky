@@ -36,8 +36,8 @@ export function askPrograms(renderer, jobs) {
 }
 
 /**
- * Every step's `draw` once, as soon as its `programs` are there, until none is left or `going()` says no. One a turn, and the next when the
- * graphics card has done it; after a quick turn twice as many.
+ * Every step's `draw` once, as soon as its `programs` are there, until none is left, `going()` says no or PATIENCE is over. One a turn, and
+ * the next when the graphics card has done it; after a quick turn twice as many.
  */
 export async function rehearse(renderer, steps, going = () => true) {
   const left = [...steps], until = performance.now() + PATIENCE;
