@@ -24,14 +24,14 @@ export const PROGRESS_CSS = `
 `;
 
 const GROUPS = {
-  rewards: { title: 'Rewards of a battle', why: 'Measured on 37 real battles (December 2026): the winner does about 3 200 damage, the loser about 1 000. When the battle changes, measure again and set damage a part and damage a rank point here.' },
+  rewards: { title: 'Rewards of a battle', why: 'Measured on 37 real battles (December 2026): the winner does about 3 200 damage, the loser about 1 000. When the battle changes, measure again and set damage a part and damage a rank point here. When the other player gives up before it was a battle, the win pays less: so two friends cannot give up in turns for full wins.' },
   points: { title: 'The rank road: rank points of each stop', why: 'Behind each: the battles it takes a player who wins 30, 50 and 70 % of them, by the numbers in this form. A stop is paid once: one that moves up is not paid again to who was past it, one that comes down is paid at once to everybody who is past it now. The rank follows the points of now; what a stop gave stays.' },
   parts: { title: 'The rank road: parts of each stop', why: 'On top of the unit and the looks of the stop. Another number counts for who has yet to pass it.' },
   loop: { title: 'After the highest rank', why: 'Parts for every so many rank points, without end.' },
   opens: { title: 'Stop that opens a unit', why: 'Free when the unit has no price, for sale from that stop on when it has one. Given once and for good, never put in the loadout by itself. Who played before the rank road keeps what was open then.' },
   prices: { title: 'Price in parts', why: '0: not for sale. A unit a player owns stays when its price or rank changes.' },
 };
-const LABELS = { win: 'Win: rank points', draw: 'Draw: rank points', loss: 'Defeat: rank points', lossFrom: 'Damage from which a defeat gives them', step: 'Rank points between two stops', parts: 'Parts of each', rpPer: 'Damage for one score point', partsPer: 'Damage for one part' };
+const LABELS = { win: 'Win: rank points', draw: 'Draw: rank points', loss: 'Defeat: rank points', lossFrom: 'Damage from which a defeat gives them', leftWin: 'Win because the other left at once: rank points', leftDamage: 'Such a win is a full one from this damage by the winner', leftSeconds: '... or from this many seconds', step: 'Rank points between two stops', parts: 'Parts of each', rpPer: 'Damage for one score point', partsPer: 'Damage for one part' };
 
 const NAMES = new Map([...STICKERS, ...CAMOS].map((l) => [l.id, l.name]));
 const plain = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');

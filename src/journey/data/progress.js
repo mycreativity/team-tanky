@@ -2,13 +2,14 @@
 // by the page and the server. The server decides: it sends its values as `catalog` (the welcome, and the push 'catalog' after a change in
 // /admin) and the screens read only that; these are the defaults it starts from. What stands on the road is data of its own: road.js.
 //   Catalog {rev, stops: [{id, points, rank?, units?, stickers?, camos?, parts?}], loop: {from, step, parts}, ranks: [{id, points, units, stickers, camos}],
-//            prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, loss, lossFrom, rpPer, partsPer}}
+//            prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, loss, lossFrom, leftWin, leftDamage, leftSeconds, rpPer, partsPer}}
 //     stops           the road, by points; a list that is empty is left out. `rank`: the rank's id on the big stops. `units` with a price are for
 //                     sale from that stop on, the others are given (never put in the loadout by themselves)
 //     loop            after the highest rank: `parts` at from + step, from + 2 x step, ... without end
 //     ranks           the big stops alone. ranks[].units: given by that rank at the latest (a unit of a small stop counts for the rank after it)
 //     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought at the latest (1: at once)
-//     rewards         `win`, `draw`, `loss`: rank points for the result, `loss` only from `lossFrom` damage on; `rpPer` and `partsPer`: damage
+//     rewards         `win`, `draw`, `loss`: rank points for the result, `loss` only from `lossFrom` damage on; `leftWin` in place of `win` when the
+//                     other one left before it was a battle: under `leftDamage` damage by the winner and under `leftSeconds` seconds; `rpPer` and `partsPer`: damage
 //                     done for one rank point and one part
 // A catalog names only kinds the game has (src/sim/kinds.js); a unit of the road that is no kind yet comes in by itself once it is one.
 //
@@ -38,7 +39,7 @@ const STOP_IDS = STOPS.map((s) => s.id);
 const rankId = new Map(RANKS.map((r) => [r.stop, r.id]));
 
 export const TUNING = Object.freeze({
-  rewards: { win: 50, draw: 30, loss: 20, lossFrom: 100, rpPer: 100, partsPer: 30 },
+  rewards: { win: 50, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 500, leftSeconds: 180, rpPer: 100, partsPer: 30 },
   points: Object.fromEntries(STOPS.filter((s) => s !== START).map((s) => [s.id, s.points])),
   parts: Object.fromEntries(STOPS.map((s) => [s.id, s.parts ?? 0])),
   loop: { ...LOOP },
@@ -47,7 +48,7 @@ export const TUNING = Object.freeze({
 });
 
 /** The limits of each part of TUNING: [min, max], whole numbers. `opens` has none: the id of a stop, or ''. */
-export const TUNING_LIMITS = { 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], 'rewards.lossFrom': [0, 1e7], rewards: [0, 1000], points: [1, 1e7], parts: [0, 1e6], 'loop.step': [1, 1e7], 'loop.parts': [0, 1e6], prices: [0, 1e6] };
+export const TUNING_LIMITS = { 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], 'rewards.lossFrom': [0, 1e7], 'rewards.leftDamage': [0, 1e7], 'rewards.leftSeconds': [0, 3600], rewards: [0, 1000], points: [1, 1e7], parts: [0, 1e6], 'loop.step': [1, 1e7], 'loop.parts': [0, 1e6], prices: [0, 1e6] };
 
 /** The defaults with `diff` (a checked one: checkTuning) laid over them. */
 export function tuningOf(diff = {}) {
@@ -92,6 +93,7 @@ export function checkTuning(diff, defaults = TUNING) {
   const merged = tuningOf(out), points = merged.points;
   for (const [i, r] of RANKS.entries()) if (i > 1 && points[r.stop] <= points[RANKS[i - 1].stop]) problems.push(`points.${r.stop} must be more than points.${RANKS[i - 1].stop}`);
   if (merged.rewards.draw > merged.rewards.win) problems.push('rewards.draw must be at most rewards.win');
+  if (merged.rewards.leftWin > merged.rewards.win) problems.push('rewards.leftWin must be at most rewards.win');
   if (merged.rewards.loss > merged.rewards.draw) problems.push('rewards.loss must be at most rewards.draw');
   // A new player gets the units of the first stop as its loadout: without one, no player could be made (players.js create).
   if (!KINDS.some((k) => merged.opens[k] === START.id && !merged.prices[k] && isKind(k))) problems.push('opens: the first stop must give at least one unit of the game for free (a new player\'s loadout)');
@@ -168,14 +170,17 @@ export const MAX_COUNT = 1e7;
 const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, MAX_COUNT)) : 0);
 
 /**
- * The rewards of one battle for one player (#270), as plain numbers: {rp: {result, score}, parts, damage, counts}. `result` is a Result
+ * The rewards of one battle for one player (#270), as plain numbers: {rp: {result, score}, parts, damage, less?, counts}. `result` is a Result
  * (src/net/journey_protocol.js), `rates` the catalog's `rewards` of when the battle began, `vs` 'person' | 'stand-in' | 'computer'.
  *   - parts: every battle, from the damage done (floor(damage / partsPer)); also when the player left or the server went down
  *   - rank points: `win` for a win, `draw` for a draw, `loss` for a defeat with at least `lossFrom` damage done (#452: standing still pays
  *     nothing), plus floor(damage / rpPer) as the score; never for the computer by choice, and
  *     none at all for a player who left (gave up, or away when the battle had to make room); a draw because the server went down gives
  *     the score points but not the draw points; a stand-in counts as a person
- *   - counts for the stats: every battle; `won` and `destroyed` not for the computer by choice (deeds open stickers and camos)
+ *   - a win because the other one left pays `leftWin` when it was no battle yet (#452): less than `leftDamage` damage done and shorter than
+ *     `leftSeconds`; so two friends cannot give up in turns for a full win. `less`: 'left' says that this is why it was less
+ *   - counts for the stats: every battle; `won` and `destroyed` not for the computer by choice (deeds open stickers and camos).
+ *     `hq`: the other HQ fell; `real`: a win that paid in full (players.js counts)
  */
 export function rewardOf(result, rates, vs) {
   const damage = count(result.me?.damage);
@@ -183,12 +188,15 @@ export function rewardOf(result, rates, vs) {
   const chosen = vs === 'computer', left = result.reason === 'left' && result.outcome === 'loss';
   const ranked = !chosen && !left;
   const loss = damage >= (rates.lossFrom ?? 0) ? rates.loss ?? 0 : 0;
-  const points = result.reason === 'server' ? 0 : { win: rates.win, draw: rates.draw, loss }[result.outcome] ?? 0;
+  const short = result.reason === 'left' && result.outcome === 'win' && damage < (rates.leftDamage ?? 0) && !(result.seconds >= (rates.leftSeconds ?? 0));
+  const win = short ? Math.min(rates.win, rates.leftWin ?? rates.win) : rates.win;
+  const points = result.reason === 'server' ? 0 : { win, draw: rates.draw, loss }[result.outcome] ?? 0;
   return {
     rp: { result: ranked ? points : 0, score: ranked ? Math.floor(damage / Math.max(1, rates.rpPer)) : 0 },
     parts,
     damage,
-    counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, destroyed: chosen ? 0 : count(result.me?.destroyed) },
+    ...(ranked && win < rates.win && { less: 'left' }),
+    counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, real: !chosen && result.outcome === 'win' && !short, hq: !chosen && !!result.foe?.buildingsLost?.includes('hq'), destroyed: chosen ? 0 : count(result.me?.destroyed) },
   };
 }
 

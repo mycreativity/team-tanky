@@ -10,6 +10,10 @@
 // moves down past a player is paid at the player's next change. What a player gets like that, outside a battle, waits in `roadNews` until
 // the page has shown it (news.seen 'road'). `early`: the rights of who played before the road (server/ranks_15.js).
 //
+// `counts` {hqs: enemy HQs that fell, wonWith: {kind: battles won in which it bought this unit}}: nothing reads them yet, they count for the deeds
+// of #472 from the release of the road on. As the other deeds: not against the computer by choice; a win that paid less (progress.js
+// rewardOf `less`) is not one. No page gets them (ask.js toPlayer).
+//
 // A token is a player's secret: only its hash is kept.
 
 import crypto from 'node:crypto';
@@ -36,7 +40,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     if (!r) return null;
     const own = { unit: [], sticker: [], camo: [] };
     for (const [what, thing] of r.own) own[what].push(thing);
-    const c = catalog();
+    const c = catalog(), ahead = c.stops.filter((s) => s.points > r.rp && r.stops.includes(s.id)).map((s) => s.id);
     return {
       rev: r.rev, id: r.id, name: r.name, setup: r.setup, rp: r.rp, rank: rankOf(r.rp, c.ranks), parts: r.parts,
       units: order(own.unit, c.stops.flatMap((s) => s.units ?? [])), loadout: r.loadout,
@@ -45,6 +49,8 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
       lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account,
       stops: r.stops, loopAt: r.loop_at, early: r.early, roadNews: r.road_news,
+      counts: { hqs: 0, wonWith: {}, ...r.counts },
+      ...(ahead.length && { paidAhead: ahead }), // paid, and moved up behind the player since (/admin): the road page shows them as had
     };
   }
 
@@ -80,7 +86,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
   /** A mistake in the server's own code must not reach the file: throws, and the transaction is rolled back. */
   function demand(p, was) {
     const whole = (n) => Number.isSafeInteger(n) && n >= 0;
-    if (![p.rp, p.parts, p.stats.battles, p.stats.won, p.stats.destroyed, p.stats.parts, ...p.lastParts].every(whole)) throw new Error('a number of the player is not a whole number from 0');
+    if (![p.rp, p.parts, p.stats.battles, p.stats.won, p.stats.destroyed, p.stats.parts, ...p.lastParts, p.counts.hqs, ...Object.values(p.counts.wonWith)].every(whole)) throw new Error('a number of the player is not a whole number from 0');
     if (was && p.rp < was.rp) throw new Error('rank points never go down');
     if (was && (p.loopAt < was.loopAt || was.stops.some((id) => !p.stops.includes(id)))) throw new Error('a stop that was paid stays paid');
     if (was && ['units', 'stickers', 'camos'].some((l) => was[l].some((id) => !p[l].includes(id)))) throw new Error('a player never loses what it has');
@@ -101,9 +107,9 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     const at = new Date(now());
     await db.query(`UPDATE players SET rev = rev + 1, name = $2, name_key = $3, setup = $4, rp = $5, parts = $6, loadout = $7, sticker = $8, camo = $9, sticker_colour = $10,
       settings = $11, battles = $12, won = $13, destroyed = $14, parts_earned = $15, last_parts = $16, news_loadout = $17, news_look = $18, account = $19, changed = $20,
-      stops = $21, loop_at = $22, road_news = $23 WHERE id = $1`,
+      stops = $21, loop_at = $22, road_news = $23, counts = $24 WHERE id = $1`,
     [p.id, p.name, keyOf(p.name), p.setup, p.rp, p.parts, JSON.stringify(p.loadout), p.sticker, p.camo, p.stickerColour, JSON.stringify(p.settings), p.stats.battles, p.stats.won,
-      p.stats.destroyed, p.stats.parts, JSON.stringify(p.lastParts), p.news.loadout, p.news.look, p.account, at, JSON.stringify(p.stops), p.loopAt, p.roadNews && JSON.stringify(p.roadNews)]);
+      p.stats.destroyed, p.stats.parts, JSON.stringify(p.lastParts), p.news.loadout, p.news.look, p.account, at, JSON.stringify(p.stops), p.loopAt, p.roadNews && JSON.stringify(p.roadNews), JSON.stringify(p.counts)]);
     await own(p, was, at);
   }
 
@@ -140,7 +146,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
         if ((await db.query('SELECT 1 FROM tokens WHERE hash = $1', [hash])).length) return { error: 'exists' };
         if (await idByName(name) !== null) return { error: 'taken' };
         const at = new Date(now());
-        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, early: null };
+        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, early: null, counts: { hqs: 0, wonWith: {} } };
         settle(p, { news: false });
         p.loadout = Array.from({ length: LOADOUT_PLACES }, (_, i) => p.units[i] ?? null);
         [p.sticker] = p.stickers;

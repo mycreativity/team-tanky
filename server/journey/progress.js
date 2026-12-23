@@ -37,7 +37,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
   const rates = () => ({ ...catalog().rewards });
 
   /** results.js `reward`: adds the battle's rank points, parts and stats to `p`; returns the start of the Result's rewards. */
-  function reward(p, result, { vs, rates: at = null }) {
+  function reward(p, result, { vs, rates: at = null, units = [] }) {
     const r = rewardOf(result, at ?? rates(), vs);
     p.rp += r.rp.result + r.rp.score;
     p.parts += r.parts;
@@ -46,7 +46,9 @@ export function createProgress({ db = null, log = () => {} } = {}) {
     p.stats.destroyed += r.counts.destroyed;
     p.stats.parts += r.parts;
     p.lastParts.push(r.parts);
-    return { rp: r.rp, parts: r.parts, damage: r.damage };
+    if (r.counts.hq) p.counts.hqs += 1;
+    if (r.counts.real) for (const k of units) p.counts.wonWith[k] = (p.counts.wonWith[k] ?? 0) + 1;
+    return { rp: r.rp, parts: r.parts, damage: r.damage, ...(r.less && { less: r.less }) };
   }
 
   /** results.js `finish`: the rewards with what they opened, from the player before (`was`) and after the change. */

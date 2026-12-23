@@ -6,6 +6,7 @@
 //   2. `early`: from how many rank points each unit is open to who is here already, given or for sale, as it was;
 //   3. who has a unit that costs less from now on gets the difference back (the Bison: 500);
 //   4. every rank that is stored as a number goes from 1..10 to 1..15: the computer's people, and the results (they are shown again);
+//   6. `counts`, for the deeds of #472: enemy HQs that fell, from `plays`; battles won with a unit, from the game log as far as it names the battle (#460);
 //   5. what /admin published on the ten ranks is written in the words of the road; the original stays beside it (`ten`).
 // Rank points stay. The stops a player is past are not paid here but at its next hello (journey/players.js change), by the table of that moment
 // and in one go; the server shows it once (RoadNews).
@@ -75,7 +76,7 @@ export function toRoad(diff) {
   if (has('rewards', 'rpPer')) set('rewards', 'rpPer', Math.max(1, Math.round(r.rpPer / 9)));
   if (has('rewards', 'win') || has('rewards', 'draw')) {
     const win = Math.min(1000, Math.round(r.win * 2.5)), draw = Math.min(win, r.draw * 3);
-    Object.assign(out.rewards ??= {}, { win, draw, loss: Math.min(20, draw) });
+    Object.assign(out.rewards ??= {}, { win, draw, loss: Math.min(20, draw), ...(win < 10 && { leftWin: win }) });
   }
   for (const k of Object.keys(TEN.prices)) {
     if (has('prices', k)) set('prices', k, ten.prices[k]);
@@ -103,13 +104,24 @@ export function toRoad(diff) {
 export async function ranks15(client) {
   const q = async (sql, values) => (await client.query(sql, values)).rows;
   await q(`ALTER TABLE players ADD COLUMN IF NOT EXISTS stops jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS loop_at integer NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS early jsonb, ADD COLUMN IF NOT EXISTS road_news jsonb`);
+    ADD COLUMN IF NOT EXISTS early jsonb, ADD COLUMN IF NOT EXISTS road_news jsonb, ADD COLUMN IF NOT EXISTS counts jsonb`);
   const [{ done }] = await q("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'published' AND column_name = 'ten') AS done");
   if (!done) await q('ALTER TABLE published ADD COLUMN ten jsonb');
 
   // what counted until now: the newest version
   const versions = await q("SELECT id, diff, ten FROM published WHERE kind = 'progress' ORDER BY id");
   const last = versions.at(-1), ten = tenOf(last?.ten ?? last?.diff), road = toRoad(last?.ten ?? last?.diff);
+
+  // 6. what is counted from now on, for the past; not against the computer by choice, and no win by a leaver before 3 minutes
+  await q(`WITH real AS (SELECT * FROM plays WHERE vs <> 'computer'),
+      fell AS (SELECT player, count(*) AS n FROM real WHERE outcome IN ('win', 'draw') AND reason = 'buildings' GROUP BY player),
+      bought AS (SELECT DISTINCT r.player, r.battle, u.kind FROM real r JOIN games g ON g.battle = r.battle
+        CROSS JOIN LATERAL (SELECT g.record->'sides'->(r.side::int)->'bought' AS b) x
+        CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(x.b) = 'object' THEN x.b ELSE '{}' END) AS u (kind, n)
+        WHERE r.outcome = 'win' AND (r.reason IS DISTINCT FROM 'left' OR r.seconds >= 180) AND u.n NOT IN ('0', 'null')),
+      won AS (SELECT player, jsonb_object_agg(kind, n) AS w FROM (SELECT player, kind, count(*) AS n FROM bought GROUP BY player, kind) k GROUP BY player)
+    UPDATE players p SET counts = jsonb_build_object('hqs', coalesce((SELECT n FROM fell WHERE player = p.id), 0), 'wonWith', coalesce((SELECT w FROM won WHERE player = p.id), '{}'))
+      WHERE p.counts IS NULL`);
 
   // 1. what was open already
   const rights = LOOKS.map(([what, id, by, need]) => (by === 'rank' ? [what, id, 'rp', pointsAt(ten, need)] : [what, id, by, need]));

@@ -12,8 +12,10 @@
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
 //         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
-//         loopAt, roadNews?: RoadNews}
+//         loopAt, paidAhead?: [id], roadNews?: RoadNews}
 //   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
+//   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
+//         they are not paid again
 //   RoadNews {stops: [id], loops, parts, units: [kind], stickers: [id], camos: [id], back?: parts}: what the rank road gave outside a battle and this
 //         player has not been shown (the road came, or changed): the stops passed, how many without end, their parts together (in `parts`
 //         already), and only the units and looks the player did not have. `back`: parts given back because a unit it bought costs less now.
@@ -65,7 +67,8 @@
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
 //        units, stickers, camos: [id] new, stops: [id] of the rank road passed (a rank's too), loops: how many without end, roadParts: what those
-//        stops gave (#452; in after.parts, not in `parts`)}. The units are the player's at once and are not put in the loadout.
+//        stops gave (#452; in after.parts, not in `parts`), less?: 'left': the win paid rewards.leftWin of the catalog, because the other one left before
+//        it was a battle}. The units are the player's at once and are not put in the loadout.
 // The asks and pushes of #393 (server/journey/friends.js). `friend`: a player's id, which only friends get.
 //   app.front      front: bool         -> {}. The app is on the screen, or went to the back. After every welcome with a player, and at each
 //                                         change: without it this player counts as away and is never put into a battle by a friend

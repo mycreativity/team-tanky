@@ -68,7 +68,7 @@ export function createJourney({
   progress?.onChange((c) => {
     for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: catalogOfPage(x, c) });
     for (const id of new Set([...conns.values()].filter((x) => !x.off && x.id !== null).map((x) => x.id))) {
-      track(players.change(id).then((out) => { if (out.changed) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${err.message}`)));
+      track(players.change(id).then((out) => { if (out.changed || out.player?.paidAhead) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${err.message}`)));
     }
   });
 

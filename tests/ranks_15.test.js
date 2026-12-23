@@ -157,6 +157,23 @@ test('every stored rank gets its new number, what was published is translated, a
   assert.equal((await again.query("SELECT parts FROM players WHERE id = 'p0'"))[0].parts, parts, 'forward again: nobody is paid twice');
 });
 
+test('what the deeds to come count is filled for the past: fallen HQs from the battles, units from the logs that name their battle', async (t) => {
+  const place = await testSchema(t), old = await before(place, [{ rp: 500 }, { rp: 10 }]);
+  const play = (battle, side, vs, outcome, reason, seconds = 400) => old.query("INSERT INTO plays (player, battle, at, side, vs, outcome, reason, seconds) VALUES ('p0', $1, now(), $2, $3, $4, $5, $6)", [battle, side, vs, outcome, reason, seconds]);
+  const game = (battle, record) => old.query('INSERT INTO games (ended, record, battle) VALUES (now(), $1, $2)', [JSON.stringify(record), battle]);
+  const sides = [{ bought: { light: 3, heavy: 0 } }, { bought: { lynx: 1, light: 1 } }];
+  await play('a', 0, 'person', 'win', 'buildings'); await game('a', { sides });
+  await play('b', 1, 'stand-in', 'win', 'time'); await game('b', { sides });
+  await play('c', 0, 'person', 'draw', 'buildings'); await game('c', { sides });
+  await play('d', 0, 'computer', 'win', 'buildings'); await game('d', { sides });
+  await play('e', 0, 'person', 'win', 'left', 20); await game('e', { sides });
+  await play('f', null, 'person', 'win', 'buildings'); // before #460: no side, no log that names it
+  await play('g', 0, 'person', 'win', 'left'); await game('g', { sides: 'odd' }); await game(null, {});
+  const db = place.open(), players = store(db);
+  assert.deepEqual((await players.read('p0')).counts, { hqs: 3, wonWith: { light: 2, lynx: 1 } });
+  assert.deepEqual((await players.read('p1')).counts, { hqs: 0, wonWith: {} });
+});
+
 test('a change that fails half way leaves schema 6 as it was', async (t) => {
   const place = await testSchema(t), old = await before(place, [{ rp: 500 }]);
   await old.query("INSERT INTO computers VALUES ('c', 'c', 4, 'anchor', 'woodland')");

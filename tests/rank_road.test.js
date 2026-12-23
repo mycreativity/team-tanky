@@ -13,6 +13,7 @@ import { createPlayers } from '../server/journey/players.js';
 import { createProgress } from '../server/journey/progress.js';
 import { RANK_SPREAD, createComputers, createResults, highest } from '../server/journey/results.js';
 import { botUnits } from '../server/journey/manager.js';
+import { toPlayer } from '../server/journey/ask.js';
 import { catalogFor, forOldApp, oldRank } from '../server/journey/views.js';
 import { botHeavyMax } from '../src/sim/loadout.js';
 import { KINDS } from '../src/sim/kinds.js';
@@ -80,6 +81,17 @@ test('a battle: 50, 30 and 20, a point for every 100 damage; a defeat pays its 2
   assert.ok(Math.abs(pace[0] - 379) < 12 && Math.abs(pace[1] - 307) < 10 && Math.abs(pace[2] - 258) < 10, `General after ${pace}`);
 });
 
+test('a win because the other one left: full from 500 damage or 3 minutes on, else 10 and a word why; the fallen HQ and the clock pay as before', () => {
+  const won = (damage, seconds, reason = 'left', vs = 'person', rates = C.rewards) => rewardOf({ outcome: 'win', reason, seconds, me: { damage } }, rates, vs);
+  const of = (...a) => { const r = won(...a); return [r.rp.result, r.rp.score, r.parts, r.less]; };
+  assert.deepEqual([of(0, 5), of(499, 179)], [[10, 0, 0, 'left'], [10, 4, 16, 'left']]);
+  assert.deepEqual([of(500, 5), of(0, 180)], [[50, 5, 16, undefined], [50, 0, 0, undefined]]);
+  assert.deepEqual([of(0, 5, 'buildings'), of(0, 5, 'time')], [[50, 0, 0, undefined], [50, 0, 0, undefined]]);
+  assert.deepEqual([of(300, 5, 'left', 'computer'), of(300, 5, 'left', 'stand-in')], [[0, 0, 10, undefined], [10, 3, 10, 'left']], 'the computer by choice gives no points at all');
+  assert.deepEqual(of(0, 5, 'left', 'person', { ...C.rewards, leftWin: 25, leftSeconds: 4 }), [50, 0, 0, undefined], 'the numbers of /admin');
+  assert.ok(checkTuning({ rewards: { leftWin: 51 } }).problems.length);
+});
+
 // --- paid once
 
 let n = 0;
@@ -120,7 +132,12 @@ test('a table changed in /admin: a stop that moves up behind a player is not pai
   await s.go(160); // parts-20 and parts-150: 250
   const publish = async (diff) => { assert.ok((await s.progress.store.publish(diff)).version, JSON.stringify(diff)); return (await s.players.change(s.id)).player; };
   assert.equal((await publish({ points: { 'parts-150': 170 } })).parts, 250);
+  let now = await s.read();
+  assert.deepEqual([now.rp, now.paidAhead], [160, ['parts-150']], 'paid, but above the points now: the page is told');
+  assert.deepEqual(toPlayer(now).paidAhead, ['parts-150']);
   assert.equal((await s.save(end())).roadParts, 0, 'passed a second time');
+  now = await s.read();
+  assert.ok(!('paidAhead' in now), 'normally absent');
   assert.equal((await publish({})).parts, 250);
   let p = await publish({ points: { 'parts-530': 205 } });
   assert.deepEqual([p.parts, p.roadNews.stops.at(-1), p.roadNews.parts], [450, 'parts-530', 200], 'outside a battle: news');
@@ -128,6 +145,17 @@ test('a table changed in /admin: a stop that moves up behind a player is not pai
   assert.equal(p.parts, 450);
   assert.equal((await publish({ parts: { 'parts-20': 5000 } })).parts, 450, 'a bigger prize is for who comes after');
   assert.equal((await publish({ opens: { breaker: 'gunner' } })).roadNews.units.at(-1), 'breaker');
+});
+
+test('what is counted for the deeds to come: fallen HQs and the units bought in a won battle; not the computer by choice, not a win that paid less; no page gets them', async (t) => {
+  const db = await testDb(t), s = await store(db), results = createResults(s.players, { reward: s.progress.reward, finish: s.progress.finish });
+  const save = (outcome, reason, more = {}, vs = 'person', units = ['light', 'buggy']) => { const r = end(outcome, 0, reason); return results.save({ player: s.id, side: 0, vs, play: { units }, result: { ...r, ...more, foe: { ...r.foe, ...more.foe } } }); };
+  const hq = { foe: { buildingsLost: ['hq', 'extWheeled'] } };
+  await save('win', 'buildings', hq); await save('win', 'time', {}, 'stand-in', ['light']); await save('draw', 'buildings', hq);
+  await save('loss', 'buildings'); await save('win', 'left', { seconds: 20 }); await save('win', 'buildings', hq, 'computer');
+  const p = await s.read();
+  assert.deepEqual(p.counts, { hqs: 2, wonWith: { light: 2, buggy: 1 } });
+  assert.ok(!('counts' in toPlayer(p)));
 });
 
 test('what waits from before is not the reward of the next battle', async (t) => {
