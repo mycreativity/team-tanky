@@ -25,9 +25,9 @@ const insignia = (v) => v.sticker && h('img', { class: `vs-insignia ${side(v)}`,
 const person = (v, gain = '') => h('div', { class: `vs-person ${side(v)}` },
   h('strong', { class: cx('vs-name', [...v.name].length > LONG && 'is-long') }, v.name), h('span', { class: 'vs-rank' }, v.rank), gain && h('span', { class: 'vs-gain' }, gain));
 
-/** Sixteen wide letters (WWWW...) do not fit at any one size: such a name is made as small as it needs, never cut off. */
+/** Wide letters (WWWW..., MAXIMUS_2010 on a small phone) do not fit at any one size: such a name is made as small as it needs, never cut off. */
 function fitNames(el) {
-  for (const n of el.querySelectorAll('.vs-name.is-long')) {
+  for (const n of el.querySelectorAll('.vs-name')) {
     n.style.removeProperty('--fit');
     if (n.scrollWidth > n.clientWidth) n.style.setProperty('--fit', String(Math.floor((n.clientWidth / n.scrollWidth) * 98) / 100));
   }

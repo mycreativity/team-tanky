@@ -28,7 +28,7 @@
 .vs-person.is-own { left: 10px; }
 .vs-person.is-foe { right: 16px; text-align: right; }
 .vs-name, .vs-rank, .vs-gain { display: block; white-space: nowrap; }
-.vs-name { overflow: hidden; text-overflow: ellipsis; font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name); line-height: 32px; letter-spacing: 0.03em; text-transform: uppercase; }
+.vs-name { overflow: hidden; text-overflow: ellipsis; font-family: var(--font-display); font-weight: var(--weight-display); font-size: calc(var(--name) * var(--fit, 1)); line-height: 32px; letter-spacing: 0.03em; text-transform: uppercase; }
 .vs-name.is-long { font-size: calc(var(--name-long) * var(--fit, 1)); letter-spacing: 0.01em; } /* --fit: versus.js, a name that is still too wide */
 .vs-rank { font-weight: 600; font-size: 14px; line-height: 17px; }
 .is-own .vs-rank { color: var(--you); }
