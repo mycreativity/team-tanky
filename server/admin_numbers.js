@@ -110,7 +110,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
       UNION ALL SELECT 'release', ${moment('at')}, id, NULL, NULL FROM releases) c ORDER BY at DESC LIMIT $1`, [limit]);
 
   const numbers = {
-    ...createTrace({ q, one, period, from }),
+    ...createTrace({ q, one, period, from, now }),
     ...createChanges({ q, one, now, release }),
 
     async overview(ask) {

@@ -35,8 +35,8 @@ export function rowsOf(d) {
   rows.push(['Ended with an HQ', share(part(b, 'hq')), share(part(a, 'hq')), change(part(a, 'hq'), part(b, 'hq'), { points: true }), of(d.perDay, (x) => of5(x, 'hq'))]);
   rows.push(['Left early', share(part(b, 'left')), share(part(a, 'left')), change(part(a, 'left'), part(b, 'left'), { points: true, better: -1 }), of(d.perDay, (x) => of5(x, 'left'))]);
   rows.push(['Back the next day', share(b.back), share(a.back), change(a.back, b.back, { points: true }), of(d.backs, (x) => (x.of >= 5 ? x.n / x.of : null))]);
-  const rate = (s) => s.errors / Math.max(s.days, 1 / 24), e = Math.round((rate(a) - rate(b)) * 10) / 10, faults = new Map(d.faults.map((x) => [x.day, x.n]));
-  rows.push(['Server errors a day', some(rate(b)), a.days ? some(rate(a)) : '-', a.days ? [`${e > 0 ? '+' : ''}${some(e)}`, Math.abs(e) < 1 ? '' : e < 0 ? 'good' : 'bad'] : null, days.map((x) => faults.get(x) ?? 0)]);
+  const rate = (s) => s.errors / Math.max(s.days, 1 / 24), e = a.errors === null || b.errors === null || !a.days ? null : Math.round((rate(a) - rate(b)) * 10) / 10, faults = new Map(d.faults.map((x) => [x.day, x.n]));
+  rows.push(['Server errors a day', b.errors === null ? '-' : some(rate(b)), a.days && a.errors !== null ? some(rate(a)) : '-', e !== null ? [`${e > 0 ? '+' : ''}${some(e)}`, Math.abs(e) < 1 ? '' : e < 0 ? 'good' : 'bad'] : null, days.map((x) => faults.get(x) ?? (x <= dayOf(d.kept) ? null : 0))]);
   return { rows, at: Math.max(0, days.indexOf(dayOf(d.at))) };
 }
 

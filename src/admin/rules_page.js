@@ -152,10 +152,13 @@ export function rulesPage(ctx) {
     $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(diffOf(rules, defaults), null, 2)); ctx.toast('Copied: what differs from the defaults'); } catch { ctx.toast('The browser refused to copy'); } };
     $('hist').onclick = () => showHistory(wrap, { history: [...server.history], current: server.current?.id, lines: (v) => flat(v.diff).map(([k, n]) => `${BY.get(k)?.title ?? k}: ${BY.has(k) ? BY.get(k).def : '?'} > ${n}`), load });
   }
-  /** Puts version `v` in the form. */
+  /** Puts version `v` in the form; false when there are changes that the owner wants to keep. */
   function load(v) {
+    const own = changed().length;
+    if (own && !window.confirm(`${plural(own, 'change')} of yours in the form ${own === 1 ? 'is' : 'are'} not published and will be lost. Go on?`)) return false;
     const o = cleanOldDiff(v.diff, defaults); bad = new Map(); setRules(rules, defaults, o.diff); keep(); repaint();
     ctx.toast(`${v.id ? `Version ${v.id} is` : 'The defaults are'} in the form${o.left.length ? `; ${plural(o.left.length, 'old rule')} left out: ${o.left.join(', ')}` : ''}`);
+    return true;
   }
   const test = () => { saveDiff(storage, diffOf(rules, defaults), diffOf(live, defaults)); window.location.href = `${new URL('.', window.location.href).pathname}?sandbox&vsbot&level=${level}`; };
   async function review() {

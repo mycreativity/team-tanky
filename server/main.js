@@ -66,12 +66,13 @@ import { addressOf, createJourney } from './journey/index.js';
 import { createPlayers } from './journey/players.js';
 import { openDb } from './db.js';
 import { createProgress } from './journey/progress.js';
-import { CAP } from './journey/manager.js';
+import { BOT_AFTER, CAP } from './journey/manager.js';
 import { createActs, mark } from './admin_act.js';
 import { createPlayerActs } from './journey/player_acts.js';
 import { createAlerts, setRules as setAlertRules } from './alerts.js';
 import { createAdminApi } from './admin_api.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
+import { WAIT_MORE, createControls } from './controls.js';
 import { createLogBook } from './log_book.js';
 import { createTally } from './tally.js';
 import { handleSpeedsRequest, pruneSpeeds } from './speed_log.js';
@@ -300,9 +301,12 @@ export async function startServer({
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log, opened: () => tally.count('link.opened') }); // the page behind a link (#412)
   const alerts = createAlerts({ db, url: databaseUrl, log }); // #465
+  // #467: what the owner switches in /admin. The start values are those of the environment (BATTLE_CAP) and the code.
+  const controls = createControls({ db, log, start: { wait: (battles?.botAfter ?? BOT_AFTER)[0], cap: Number.isFinite(battles?.cap) ? battles.cap : null, logs: true },
+    apply: (own) => { journey.battles?.tune({ wait: own.wait && [own.wait, own.wait + WAIT_MORE], most: own.cap === undefined ? 0 : own.cap ?? Infinity }); book.on = own.logs ?? true; } });
   const heard = (doer) => async (args, tools) => { const out = await doer(args, tools); return out.error ? out : { ...out, after: () => alerts.recount().catch(() => {}) }; };
-  const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null, alerts: alerts.count() }) }); // #461
-  const acts = createActs({ db, token: store ? token : null, doers: { mark: heard(mark), alerts: heard(setAlertRules), ...(players && createPlayerActs({ players, journey: () => journey })) }, asks: { check: async () => ({ ok: await alerts.run() }) }, log }); // #464, #465
+  const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null, alerts: alerts.count(), controls: controls.values }) }); // #461
+  const acts = createActs({ db, token: store ? token : null, doers: { mark: heard(mark), alerts: heard(setAlertRules), control: controls.set, ...(players && createPlayerActs({ players, journey: () => journey })) }, asks: { check: async () => ({ ok: await alerts.run() }) }, log }); // #464, #465
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`, 'server.failed', { err }); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (adminApi(req, res) || acts(req, res)) return;
@@ -367,8 +371,15 @@ export async function startServer({
   }, { monotonic, guard });
   const stopBattles = journey.battles ? startLoop(journey.battles, { monotonic, guard }) : () => {};
 
-  if (db) await Promise.all([store.load(), progress.store.load()]); // when that fails: tried again by itself, the game starts all the same
-  if (db && release !== 'dev') appCtx.manifest().then((m) => `app ${m.bundleId.slice(0, 7)}`, () => null).then((app) => db.query('INSERT INTO releases (id, at, app) VALUES ($1, now(), $2) ON CONFLICT (id) DO UPDATE SET app = excluded.app', [release, app])).catch((err) => log(`the release is not noted: ${err.message}`, 'database.lost', { err })); // #465
+  if (db) await Promise.all([store.load(), progress.store.load(), controls.load()]); // when that fails: tried again by itself, the game starts all the same
+  const started = new Date();
+  let noting = null; // the row of this release (#465), tried again until the database is there
+  const noteRelease = async () => {
+    const app = await appCtx.manifest().then((m) => `app ${m.bundleId.slice(0, 7)}`, () => null);
+    try { await db.query('INSERT INTO releases (id, at, app) VALUES ($1, $3, $2) ON CONFLICT (id) DO UPDATE SET app = excluded.app', [release, app, started]); } catch { if (!stopped) { noting = setTimeout(noteRelease, 10000); noting.unref(); } }
+  };
+  let stopped = false;
+  if (db && release !== 'dev') noteRelease();
   if (db) alerts.recount().catch(() => {});
   if (db) { pruneSpeeds(db, log); book.prune(); } // #384, #464; not awaited: the server listens either way
   await new Promise((resolve, reject) => {
@@ -392,6 +403,8 @@ export async function startServer({
       store?.close();
       progress.store.close();
       alerts.close();
+      controls.close();
+      stopped = true; clearTimeout(noting);
       guard('stop', () => journey.battles?.stop()); // first of all: results are stored and sent before any socket closes
       await within(STORE_GRACE_MS, journey.settled());
       // 1001 'going away' first, so a client can tell a restart from a dropped network; who

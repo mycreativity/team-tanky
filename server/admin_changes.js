@@ -1,6 +1,7 @@
 // What was changed and what it did (#465): the pages Alerts, Releases and Change log. Read only, like admin_numbers.js. A change is a release of
 // the code (`releases`), a version of the values (`published`) or something the owner did in the control room (`actions`).
 import { DAYS, RULES, rulesOf, settingOf } from './alerts.js';
+import { KEEP_DAYS } from './log_book.js';
 import { slimGame } from './game_log.js';
 import { notesOf } from './release_notes.js';
 
@@ -83,12 +84,12 @@ export function createChanges({ q, one, now, release }) {
         WHERE p.day >= ($1::timestamptz AT TIME ZONE 'Europe/Amsterdam')::date AND p.day < ($2::timestamptz AT TIME ZONE 'Europe/Amsterdam')::date AND p.day < ($3::timestamptz AT TIME ZONE 'Europe/Amsterdam')::date - 1`; // of whom the next day is over
       const errors = "SELECT coalesce(sum(coalesce((data->>'times')::int, 1)), 0)::int AS n FROM logs WHERE level = 'error' AND at >= $1 AND at < $2";
       const phones = "SELECT record->'device' AS device, avg(fps)::float8 AS fps, count(fps)::int AS n FROM speeds WHERE at >= $1 AND at < $2 GROUP BY 1";
-      const sides = [];
-      for (const [a, b] of windows) sides.push({ days: (b - a) / 86400000, ...(await one(`SELECT ${sums('$1', '$2')} AS s`, [a, b])).s, back: await one(back, [a, b, new Date(t)]), errors: (await one(errors, [a, b])).n, phones: await q(phones, [a, b]) });
+      const sides = [], kept = new Date(t - KEEP_DAYS * 86400000); // older log lines are removed: not known, and not 0
+      for (const [a, b] of windows) sides.push({ days: (b - a) / 86400000, ...(await one(`SELECT ${sums('$1', '$2')} AS s`, [a, b])).s, back: await one(back, [a, b, new Date(t)]), errors: a < kept ? null : (await one(errors, [a, b])).n, phones: await q(phones, [a, b]) });
       const first = new Date(c.at.getTime() - 10 * 86400000), last = new Date(Math.min(t, c.at.getTime() + 4 * 86400000)), per = (at) => `(${at} AT TIME ZONE 'Europe/Amsterdam')::date::text`;
       const next = c.kind === 'release' && await one('SELECT id, at FROM releases WHERE at > $1 ORDER BY at LIMIT 1', [c.at]), was = c.kind === 'release' && await one('SELECT id FROM releases WHERE at < $1 ORDER BY at DESC LIMIT 1', [c.at]);
       return {
-        kind: c.kind, id: c.id, at: iso(c.at), note: c.note, parts: c.parts, before: sides[0], after: sides[1], other: other ? { kind: other.kind, id: other.id, at: iso(other.at) } : null,
+        kept: iso(kept), kind: c.kind, id: c.id, at: iso(c.at), note: c.note, parts: c.parts, before: sides[0], after: sides[1], other: other ? { kind: other.kind, id: other.id, at: iso(other.at) } : null,
         first: iso(first), last: iso(last),
         perDay: await q(`SELECT ${per('g.ended')} AS day, count(*)::int AS n, count(*) FILTER (WHERE ${HQ})::int AS hq, count(*) FILTER (WHERE ${LEFT})::int AS left, percentile_cont(0.5) WITHIN GROUP (ORDER BY (g.record->>'duration')::float8) AS length FROM games g WHERE g.ended >= $1 AND g.ended < $2 GROUP BY 1 ORDER BY 1`, [first, last]),
         speeds: await q(`SELECT ${per('at')} AS day, record->'device' AS device, avg(fps)::float8 AS fps, count(fps)::int AS n FROM speeds WHERE at >= $1 AND at < $2 GROUP BY 1, 2 ORDER BY 1`, [first, last]),
@@ -101,6 +102,12 @@ export function createChanges({ q, one, now, release }) {
           notes: was ? await notesOf(was.id, c.id) : null,
         }),
       };
+    },
+
+    /** The versions the players had in their last measured battle of the last 7 days, the newest release first (#467). */
+    async 'controls/all'() {
+      return { versions: await q(`SELECT r.id, count(*)::int AS n FROM (SELECT DISTINCT ON (p.player) s.record->>'v' AS v FROM speeds s JOIN plays p USING (battle, side) WHERE s.at >= $1 AND s.record->>'v' IS NOT NULL ORDER BY p.player, s.at DESC) x
+        LEFT JOIN LATERAL (SELECT id, at FROM releases WHERE id = x.v OR app = x.v ORDER BY at DESC LIMIT 1) r ON true GROUP BY r.id, r.at ORDER BY r.at DESC NULLS LAST LIMIT 8`, [new Date(now() - 7 * 86400000)]) };
     },
 
     /** The change log: everything, the newest first. */

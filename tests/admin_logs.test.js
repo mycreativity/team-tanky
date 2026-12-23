@@ -5,7 +5,7 @@ import { createNumbers, askOf } from '../server/admin_numbers.js';
 import { createActs, mark } from '../server/admin_act.js';
 import { crashAsks } from '../server/crash_log.js';
 import { createLogBook } from '../server/log_book.js';
-import { EVENTS, FIELDS, LEVELS, faultOf, lineOf, textOf } from '../server/log_lines.js';
+import { EVENTS, FIELDS, LEVELS, faultOf, lineOf, textOf, errorText } from '../server/log_lines.js';
 import { open, seal } from '../server/seal.js';
 import { causeOf, cleanCrash, placesOf } from '../src/perf/crash_record.js';
 import { createCrashWatch } from '../src/perf/crash_watch.js';
@@ -197,4 +197,15 @@ test('an action needs a reason and leaves one line in the change log; one that i
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].what, rows[0].reason, rows[0].data.state], ['mark', 'new phones first', 'muted']);
   assert.equal((await db.query('SELECT 1 FROM marks')).length, 1);
+});
+
+test('review of #464: a report that cannot go yet waits for the server, and an error on the console has no message', () => {
+  const p = fakePage();
+  p.watch.hangar(); p.fire('error', { error: new TypeError('x') });
+  p.run(); p.run();
+  assert.equal(p.sent.length, 0, 'not signed in yet');
+  p.free = true; p.run();
+  assert.equal(p.sent.length, 1);
+  assert.equal(p.timers.length, 0, 'and then no timer is left');
+  assert.equal(errorText(Object.assign(new Error(`invalid input "${SECRET}"`), { code: '22P02' })).includes(SECRET), false);
 });

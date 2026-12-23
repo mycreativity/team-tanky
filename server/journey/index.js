@@ -11,6 +11,7 @@
 // The token is the player's secret: it goes only to the connection that sent it (or got it as a new one), in its own welcome, and into
 // no log line. Other players get a Person {name, rank, sticker, camo} (person()), never a Player.
 
+import { errorText } from '../log_lines.js';
 import crypto from 'node:crypto';
 import { HUB, MAINTENANCE, parseJourneyMessage } from '../../src/net/journey_protocol.js';
 import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js';
@@ -67,7 +68,7 @@ export function createJourney({
   progress?.onChange((c) => {
     for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });
     for (const id of new Set([...conns.values()].filter((x) => !x.off && x.id !== null).map((x) => x.id))) {
-      track(players.change(id).then((out) => { if (out.changed) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${err.message}`, 'journey.failed', { err })));
+      track(players.change(id).then((out) => { if (out.changed) pushPlayer(toPlayer(out.player)); }).catch((err) => log(`journey: after a new catalog: ${errorText(err)}`, 'journey.failed', { err })));
     }
   });
 
@@ -79,7 +80,7 @@ export function createJourney({
   const pushPlayer = (player, except) => { manager?.refresh(player); push(player.id, { type: 'player', player }, except); };
 
   /** What comes after an answer or a welcome has gone out: a failure must not reach take(), or the lobby would get the message. */
-  function safely(what, fn) { try { fn(); } catch (err) { log(`journey: after ${what}: ${err.message}`, 'journey.failed', { err }); } }
+  function safely(what, fn) { try { fn(); } catch (err) { log(`journey: after ${what}: ${errorText(err)}`, 'journey.failed', { err }); } }
 
   async function welcome(conn, c, resume = null) {
     let player = null, battle = null, results = [];
@@ -99,7 +100,7 @@ export function createJourney({
         c.off = true;
         c.id = player = battle = null;
         results = [];
-        log(`journey: a hello failed: ${err.message}`, 'hello.failed', { err });
+        log(`journey: a hello failed: ${errorText(err)}`, 'hello.failed', { err });
       }
     }
     const held = c.held;
@@ -122,7 +123,7 @@ export function createJourney({
     if (c.off) out = { error: 'server' };
     else {
       try { out = await answer(c, msg); } catch (err) {
-        log(`journey: ${msg.do} failed: ${err.message}`, 'ask.failed', { err, ask: msg.do });
+        log(`journey: ${msg.do} failed: ${errorText(err)}`, 'ask.failed', { err, ask: msg.do });
         out = { error: 'server' };
       }
     }
@@ -133,7 +134,7 @@ export function createJourney({
   }
 
   /** Does `fn` after everything `c` said before. */
-  function inLine(c, fn) { c.line = track(c.line.then(fn).catch((err) => log(`journey: ${err.stack ?? err}`, 'journey.failed', { err }))); }
+  function inLine(c, fn) { c.line = track(c.line.then(fn).catch((err) => log(`journey: ${errorText(err)}`, 'journey.failed', { err }))); }
 
   return {
     /** The text of a message: true when it was for the journey. Only a connection that the lobby has had no message of comes here. */
@@ -157,7 +158,7 @@ export function createJourney({
     battles: manager,
     push,
     /** The owner changed player `id` in the control room (#466): every page of it shows it. */
-    changed: (id) => track(players.read(id).then((p) => { if (p) pushPlayer(toPlayer(p)); }).catch((err) => log(`journey: after a correction: ${err.message}`, 'journey.failed', { err }))),
+    changed: (id) => track(players.read(id).then((p) => { if (p) pushPlayer(toPlayer(p)); }).catch((err) => log(`journey: after a correction: ${errorText(err)}`, 'journey.failed', { err }))),
     /** Player `id` was deleted, `friendIds` had it as a friend: its pages begin again as new ones. */
     gone(id, friendIds) {
       for (const f of friendIds) push(f, { type: 'friend', gone: id });

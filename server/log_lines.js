@@ -74,6 +74,9 @@ export function faultOf(err) {
   return { error: Object.hasOwn(FIELDS, 'error') && FIELDS.error(err?.name) ? err.name : 'Error', code: typeof err?.code === 'string' ? err.code : undefined, place };
 }
 
+/** An error for the console, without its message: that can repeat what a player typed or a value the database refused. */
+export const errorText = (err) => { const f = faultOf(err); return `${f.code ?? f.error}${f.place ? ` at ${f.place}` : ''}`; };
+
 /** The line that is kept of `what` with `more` {battle, err, ...fields}: {level, part, what, battle, data}, or null for no known event. A field that is not listed, or holds something else, is left out. */
 export function lineOf(what, { battle = null, err = null, ...fields } = {}) {
   if (!Object.hasOwn(EVENTS, what)) return null;

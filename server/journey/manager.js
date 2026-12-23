@@ -55,6 +55,7 @@
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
+import { errorText } from '../log_lines.js';
 import { DIFFICULTIES } from '../../src/net/protocol.js';
 import crypto from 'node:crypto';
 import { createLobby, LEVEL_GRACE } from '../lobby.js';
@@ -201,8 +202,8 @@ export function createManager({
     picks = track(picks.then(async () => {
       const not = [...battles.values(), ...offers.values()].flatMap((b) => b.seats.map((x) => x.person.name)).concat([...searches.values()].flatMap((x) => x.standIn?.name ?? []));
       s.standIn = await computers.pick({ rank: s.rank, not });
-    }).catch((err) => { s.pickAt = now() + SAVE_AGAIN; log(`no computer opponent yet: ${err.message}`, 'search.failed', { err }); }).then(() => { s.picking = false; if (s.standIn) match(); })
-      .catch((err) => log(`the search failed: ${err.stack ?? err}`, 'search.failed', { err })));
+    }).catch((err) => { s.pickAt = now() + SAVE_AGAIN; log(`no computer opponent yet: ${errorText(err)}`, 'search.failed', { err }); }).then(() => { s.picking = false; if (s.standIn) match(); })
+      .catch((err) => log(`the search failed: ${errorText(err)}`, 'search.failed', { err })));
   }
 
   /** Looks for opponents for everybody in the line, the longest waiting first. */
@@ -568,7 +569,7 @@ export function createManager({
   }
 
   /** Stores results on the side, all of them in one transaction, and then sends them. */
-  const save = (entries) => { if (entries.length) track(store(entries).catch((err) => log(`after a result: ${err.stack ?? err}`, 'journey.failed', { err }))); };
+  const save = (entries) => { if (entries.length) track(store(entries).catch((err) => log(`after a result: ${errorText(err)}`, 'journey.failed', { err }))); };
   async function store(entries) {
     let saved;
     for (const e of entries) saving.add(e);
@@ -698,7 +699,7 @@ export function createManager({
   };
 
   /** The scores of `player` by opponent; none when the store fails: a `found` without them is still a `found`. */
-  const scoresOf = (player) => results.scores(player).catch((err) => { log(`no scores: ${err.message}`); return new Map(); });
+  const scoresOf = (player) => results.scores(player).catch((err) => { log(`no scores: ${errorText(err)}`); return new Map(); });
 
   return {
     asks,
@@ -732,6 +733,8 @@ export function createManager({
     },
     /** What the welcome says: Running or null. */
     battleOf: (player) => { const b = running(player); return b ? runningOf(b, player) : null; },
+    /** Other values from now on (controls.js): a search that runs keeps the moment it got. */
+    tune({ wait, most }) { if (wait) botAfter = wait; if (most) cap = most; },
     /** The side and level of `player` in battle `id`, running or over (since the server started), else null. */
     played: (player, id) => played.get(`${id}|${player}`) ?? null,
     async resultsOf(player) {

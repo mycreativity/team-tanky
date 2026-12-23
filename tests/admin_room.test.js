@@ -19,13 +19,14 @@ import { routeOf } from '../src/admin/admin_page.js';
 import { SECTIONS, BATTLE, kindsOf, valuesOf } from '../src/admin/rule_values.js';
 import { crashTitle, logsPage } from '../src/admin/logs_page.js';
 import { changedRules, moved, perSecond, place } from '../src/admin/rules_page.js';
+import { controlsPage } from '../src/admin/controls_page.js';
 import { speedPage } from '../src/admin/speed_page.js';
 import { TODAY, world } from './helpers/admin_world.js';
 import { testDb } from './helpers/db.js';
 
 globalThis.document ??= { activeElement: null }; // the search field of All players asks whether someone is typing in it
 const EVIL = '"><img src=x onerror=1>';
-const PAGES = { overview: overviewPage, players: playersPage, battles: battlesPage, balance: balancePage, speed: speedPage, logs: logsPage, alerts: alertsPage, audit: auditPage, releases: releasesPage };
+const PAGES = { overview: overviewPage, players: playersPage, battles: battlesPage, balance: balancePage, speed: speedPage, logs: logsPage, alerts: alertsPage, audit: auditPage, releases: releasesPage, controls: controlsPage };
 /** What the page at `hash` draws first, as HTML; `call(path)` answers for the server. */
 async function html(hash, call) {
   forgetRecords();
@@ -42,11 +43,12 @@ const server = (numbers, db) => async (path) => {
   const url = new URL(path, 'http://x'), part = url.pathname.replace('/admin/api/', '');
   if (part === 'games') return { ok: true, status: 200, data: { games: (await db.query('SELECT record, ended FROM games ORDER BY id')).map((g) => ({ ...g.record, ended: new Date().toISOString() })) } };
   if (part === 'speeds') { const all = (await db.query('SELECT at, level, record FROM speeds')).map((s) => ({ ...s.record, level: s.level, v: EVIL, time: new Date().toISOString() })); return { ok: true, status: 200, data: { speeds: all, hangar: all, all, allHangar: all } }; }
+  if (part === 'now') return { ok: true, status: 200, data: { online: 2, searching: 1, battles: 1, longest: 61, release: 'bbbbbbb', controls: { wait: 15, cap: null, logs: true } } };
   if (part === 'rules') return { ok: true, status: 200, data: { enabled: true, current: null, history: [] } };
   const data = await numbers[part]({ ...askOf(url.searchParams), game: Number(url.searchParams.get('game')) || 0, battle: url.searchParams.get('battle'), search: url.searchParams });
   return data ? { ok: true, status: 200, data } : { ok: false, status: 404, data: null };
 };
-const HASHES = ['alerts', 'releases', 'releases?show=code&id=release:bbbbbbb', 'audit', 'audit?tab=rules&days=365', 'overview', 'players', 'players/new', 'players/leaving', 'players/friends', 'players/looks?show=all', 'players/all', 'battles?vs=all', 'battles/all?vs=all', 'balance?vs=all&level=all', 'speed', 'logs', 'logs?days=30&grade=warning&live=1', 'logs/crashes'];
+const HASHES = ['controls', 'alerts', 'releases', 'releases?show=code&id=release:bbbbbbb', 'audit', 'audit?tab=rules&days=365', 'overview', 'players', 'players/new', 'players/leaving', 'players/friends', 'players/looks?show=all', 'players/all', 'battles?vs=all', 'battles/all?vs=all', 'balance?vs=all&level=all', 'speed', 'logs', 'logs?days=30&grade=warning&live=1', 'logs/crashes'];
 
 test('every page draws from the real answers, without a NaN; a name of a player or a level is never HTML', async (t) => {
   const { numbers, db, id } = await world(t, { evil: EVIL }), call = server(numbers, db);

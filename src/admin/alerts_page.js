@@ -19,8 +19,8 @@ export function lineHtml(l, changes) {
 function detail(a, changes) {
   return `<header><div><h2>${esc(a.title)}</h2><p>${esc(a.line?.what ?? a.text)}</p></div><a class="iconbtn onlyphone" href="#alerts" aria-label="Back to the list">${icon('close', 20)}</a></header>${a.line ? lineHtml(a.line, changes) : ''}
     <h3>What we know</h3><ul class="know">${[a.line ? a.text : null, ...a.facts].filter(Boolean).map((f) => `<li>${esc(f)}</li>`).join('') || '<li>Nothing more than this.</li>'}</ul>
-    <div class="acts line"><a class="btn go" href="${esc(a.to)}">${GO[a.rule === 'fewer' ? '' : a.area] ?? 'Open Players'}</a>${a.area === 'Logs' ? '' : `<a class="btn" href="#logs?days=7">${icon('logs', 18)}See the logs</a>`}
-      ${a.until || a.closed ? a.how === 'gone' ? '' : button(a.until ? 'Listen again' : 'Open it again', { attrs: 'data-mark="" data-days=""' }) : `${button('Mute for a week', { attrs: 'data-mark="muted"' })}<span class="left"></span>${button('Solved', { ic: 'check', attrs: 'data-mark="solved"' })}`}</div>`;
+    <div class="acts line"><a class="btn go" href="${esc(a.to)}">${a.count ? `See the ${plural(a.count, 'battle')}` : GO[a.rule === 'fewer' ? '' : a.area] ?? 'Open Players'}</a>${a.area === 'Logs' ? '' : `<a class="btn" href="#logs?days=7">${icon('logs', 18)}See the logs</a>`}
+      ${a.until || a.closed ? a.how === 'gone' && !a.until ? '' : button(a.until ? 'Listen again' : 'Open it again', { attrs: 'data-mark="" data-days=""' }) : `${button('Mute for a week', { attrs: 'data-mark="muted"' })}<span class="left"></span>${button('Solved', { ic: 'check', attrs: 'data-mark="solved"' })}`}</div>`;
 }
 
 export async function alertsPage({ draw, route, read, wrap, act, call, again, toast, count, set, alive }) {

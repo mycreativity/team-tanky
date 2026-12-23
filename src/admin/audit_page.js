@@ -10,12 +10,15 @@ const TABS = [['', 'Everything'], ['rules', 'Rules'], ['progress', 'Progress'], 
 const ICON = { rules: 'rules', progress: 'progress', release: 'releases', mark: 'alerts', alerts: 'alerts', control: 'controls', player: 'players' };
 const day = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short' }).format(new Date(iso));
 
+const CONTROL = { wait: 'Computer steps in', cap: 'Most battles at once', logs: 'Logs and crash reports' };
+const controlText = (k, v) => (k === 'wait' ? `after ${v} s` : k === 'cap' ? (v === null ? 'no limit' : String(v)) : v ? 'on' : 'off');
 /** A line in words: [title, what stands on the right]. */
 export function wordsOf(l) {
   const d = l.data ?? {};
   if (['release', 'rules', 'progress'].includes(l.kind)) return [nameOf(l), l.kind === 'release' ? l.id : plural(l.parts ?? 0, 'value')];
   if (l.what === 'mark') return [`${l.subject.startsWith('crash:') ? 'Crash' : 'Alert'} ${d.state === 'open' ? 'opened again' : d.state}: ${d.title || l.subject}`, d.until ? `until ${day(d.until)}` : ''];
   if (l.what === 'alerts') { const n = Object.keys(d.rules ?? {}).length; return ['Limits of the alerts', plural(n, 'rule')]; }
+  if (l.what === 'control') { const [k, v] = Object.entries(d)[0] ?? []; return [k ? `${CONTROL[k] ?? k}: ${controlText(k, v.to)}` : 'Controls', '']; }
   if (l.what?.startsWith('player.')) {
     const [name, right] = { 'player.points': ['Points or parts corrected', d.rp && d.rp.from !== d.rp.to ? `${whole(d.rp.from)} to ${whole(d.rp.to)}` : d.parts ? `${whole(d.parts.from)} to ${whole(d.parts.to)} parts` : ''], 'player.name': ['Call sign changed', ''], 'player.download': ['Everything downloaded', ''], 'player.pause': [d.until?.to ? 'Paused' : 'Pause ended', d.until?.to ? `until ${day(d.until.to)}` : ''], 'player.delete': ['Player deleted', ''] }[l.what] ?? [l.what, ''];
     return [l.what === 'player.delete' ? name : `${name}: ${l.name ?? 'a deleted player'}`, right];
@@ -27,6 +30,7 @@ export function partsOf(l) {
   const d = l.data ?? {}, say = (r) => (r.on ? `at ${r.limit}` : 'off'), amount = (n) => (typeof n === 'number' ? whole(n) : /^\d{4}-/.test(n ?? '') ? when(n, { time: true }) : n ?? '-');
   if (l.what === 'alerts') return Object.entries(d.rules ?? {}).map(([id, r]) => [id, say(r.from), say(r.to)]);
   if (l.what?.startsWith('player.')) return Object.entries(d).filter(([, v]) => v && v.from !== v.to).map(([k, v]) => [{ rp: 'Rank points', parts: 'Parts', name: 'Call sign', until: 'Paused until' }[k] ?? k, amount(v.from), amount(v.to)]);
+  if (l.what === 'control') return Object.entries(d).map(([k, v]) => [CONTROL[k] ?? k, controlText(k, v.from), controlText(k, v.to)]);
   return [];
 }
 const diffs = (list) => (list.length ? `<ul class="diffs tall">${list.map((c) => `<li>${c.pic ?? '<span></span>'}<span><b>${esc(c.title)}</b><small>${esc(c.sub)}</small></span><span class="soft">${esc(c.from)}</span>${icon('right', 16)}<span class="to">${esc(c.to)}</span><span class="d">${esc(c.by)}</span></li>`).join('')}</ul>` : '<p class="soft">No value is different from the version before it.</p>');

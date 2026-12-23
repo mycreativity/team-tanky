@@ -10,7 +10,7 @@ const BROKE = "(c.record->>'where' = 'battle' AND (c.record->>'kind' = 'closed' 
 const SYSTEM = { iPhone: 'iOS', iPad: 'iPadOS', Android: 'Android' };
 
 /** `q`, `one`, `period`, `from`: those of admin_numbers.js. */
-export function createTrace({ q, one, period, from }) {
+export function createTrace({ q, one, period, from, now }) {
   const daysOf = (n) => (STEP[n] ? n : n > 7 ? 30 : 7);
   function logs(ask) {
     const p = period(daysOf(ask.days)), params = [p.first, p.end], where = [`l.at >= ${from('$1')} AND l.at < ${from('$2')}`], get = (k) => ask.search?.get(k) ?? '';
@@ -69,8 +69,9 @@ export function createTrace({ q, one, period, from }) {
         SELECT x.cause, count(*)::int AS n, count(*) FILTER (WHERE x.broke)::int AS broke, max(x.at) AS last, f.at AS first, f.release AS since, h.device, m.state, m.at AS marked,
           (array_agg(x.record ORDER BY x.at DESC))[1] AS record, (array_agg(x.battle ORDER BY x.at DESC) FILTER (WHERE x.battle IS NOT NULL))[1:20] AS battles
         FROM x JOIN first f USING (cause) JOIN phone h USING (cause) LEFT JOIN marks m ON m.subject = 'crash:' || x.cause WHERE x.now GROUP BY x.cause, f.at, f.release, h.device, m.state, m.at ORDER BY n DESC, last DESC LIMIT 50`, params);
+      if (Date.parse(p.before) < now() - (KEEP_DAYS + 1) * 86400000) { sums.before = null; sums.badBefore = null; opens.before = 0; } // those reports are removed: nothing to compare with
       return {
-        ...sums, opens, solved: (await one("SELECT count(*)::int AS n FROM marks WHERE subject LIKE 'crash:%' AND state = 'solved' AND at >= " + from('$1'), [p.first])).n,
+        ...sums, opens, marks: await q(`SELECT id, (at AT TIME ZONE 'Europe/Amsterdam')::date::text AS day FROM releases WHERE at >= ${from('$1')} ORDER BY at`, [p.first]), solved: (await one("SELECT count(*)::int AS n FROM marks WHERE subject LIKE 'crash:%' AND state = 'solved' AND at >= " + from('$1'), [p.first])).n,
         battles: (await one(`SELECT count(*)::int AS n FROM games WHERE ended >= ${from('$1')} AND ended < ${from('$2')}`, [p.first, p.end])).n,
         kinds: kinds.map((k) => ({ ...k, last: iso(k.last), first: iso(k.first), marked: k.marked && iso(k.marked), solved: k.state === 'solved' && k.last <= k.marked })),
         days: await q(`WITH ${base} SELECT to_char(d, 'YYYY-MM-DD') AS day, count(x.id) FILTER (WHERE x.record->>'kind' = 'picture')::int AS picture, count(x.id) FILTER (WHERE x.record->>'kind' = 'closed')::int AS closed,

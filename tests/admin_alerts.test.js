@@ -169,3 +169,23 @@ test('"Check now" needs no reason and leaves no line; the rest does', async (t) 
   assert.deepEqual([await post({ do: 'check' }), await post({ do: 'mark', subject: 'alert:x:y' }), ran], [200, 400, 1]);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM actions'))[0].n, 0);
 });
+
+test('review of #465: a phone that is slower on two levels gives two alerts, not the milder one alone', () => {
+  const device = { system: 'Android', model: 'OnePlus 7', screenW: 412, screenH: 892, dpr: 2.6 }, records = [];
+  for (const [level, was, is] of [['valley_04', 58, 40], ['valley_03', 50, 44]]) for (let i = 0; i < 6; i++) records.push({ time: before(i < 3 ? 6 - i * 0.1 : 1 - (i - 3) * 0.1), v: i < 3 ? 'aaaaaaa' : 'bbbbbbb', level, device, speed: { fps: i < 3 ? was : is, secs: 100 }, battle: `${level}${i}` });
+  const found = only(judge({ ...NONE, battles: records }, { ...ALL, slower: { on: true, limit: 5 } }), 'slower');
+  assert.equal(found.length, 2);
+  assert.equal(new Set(found.map((f) => f.subject)).size, 2);
+  for (const f of found) assert.match(f.subject, /^(crash|alert):[\w|/. :-]{1,200}$/, 'it can be marked');
+});
+
+test('review of #465: what is removed after 30 days is not known, and not zero', async (t) => {
+  const db = await testDb(t), numbers = createNumbers(db, { catalog: () => catalogOf(), now: () => NOW });
+  await db.query("INSERT INTO releases (id, at) VALUES ('aaaaaaa', $1), ('bbbbbbb', $2)", [new Date(NOW - 29 * DAY), new Date(NOW - 5 * DAY)]);
+  const old = await asking(numbers, 'releases/one', 'id=release:aaaaaaa'), young = await asking(numbers, 'releases/one', 'id=release:bbbbbbb');
+  assert.deepEqual([old.before.errors, old.after.errors, young.before.errors, young.after.errors], [null, 0, 0, 0]);
+  await db.query("INSERT INTO day_counts (day, what, n) VALUES ($1::date, 'app.open', 100)", [new Date(NOW - 45 * DAY)]);
+  const month = await asking(numbers, 'crashes/all', 'days=30'), week = await asking(numbers, 'crashes/all', 'days=7');
+  assert.deepEqual([month.before, month.badBefore, month.opens.before, week.before], [null, null, 0, 0]);
+  assert.deepEqual(week.marks.map((m) => m.id), ['bbbbbbb']);
+});

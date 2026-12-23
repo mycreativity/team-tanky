@@ -71,7 +71,7 @@ export function slowerRule(records, where, seen = firstSeen(records), limit = DR
       out.judged = true;
       const a = summary(after.got).fps, b = summary(before.got).fps;
       if (b - a >= limit) {
-        out.findings.push(finding(5, (b - a) / b, `${p.phone}: slower since version ${after.names[0]}, a mean of ${one(a)} fps in ${where}${level ? ` on ${level}` : ''} against ${one(b)} before (${after.got.length} records against ${before.got.length}).`, `Slower on the ${model(p.phone)}`, '#speed', { phone: p.phone }));
+        out.findings.push(finding(5, (b - a) / b, `${p.phone}: slower since version ${after.names[0]}, a mean of ${one(a)} fps in ${where}${level ? ` on ${level}` : ''} against ${one(b)} before (${after.got.length} records against ${before.got.length}).`, `Slower on the ${model(p.phone)}`, '#speed', { phone: p.phone, level }));
       }
     }
   }

@@ -15,7 +15,7 @@ export function createAdminApi({ db, token, catalog, live, release = null, now =
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { return false; }
     const part = /^\/admin\/api\/(.+)$/.exec(url.pathname)?.[1];
-    if (part !== 'now' && !(part && Object.hasOwn(numbers, part)) && !(part && !db && /^(overview|players\/|battles\/|logs\/|crashes\/|alerts\/|changes\/|releases\/)/.test(part))) return false;
+    if (part !== 'now' && !(part && Object.hasOwn(numbers, part)) && !(part && !db && /^(overview|players\/|battles\/|logs\/|crashes\/|alerts\/|controls\/|changes\/|releases\/)/.test(part))) return false;
     const reply = (status, body) => { if (!res.headersSent && !res.destroyed) replyJson(req, res, status, body); };
     if (req.method !== 'GET') reply(405, { error: 'GET only' });
     else if (!token) reply(503, { error: 'the control room is closed: the server has no ADMIN_TOKEN of at least 32 characters' });

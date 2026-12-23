@@ -99,7 +99,7 @@ export function judge(d, rules) {
   const speedLine = (records, phone) => { const p = byPhone(records, seen).find((x) => x.phone === phone), of = Map.groupBy(p?.records ?? [], (r) => dayOf(Date.parse(r.time))); return days.map((x) => { const v = (of.get(x) ?? []).map((r) => r.speed?.fps).filter(Number.isFinite); return v.length ? Math.round(mean(v) * 10) / 10 : null; }); };
   const speed = (rule, records, where) => (f) => {
     const w = waits(byPhone(records, seen).find((x) => x.phone === f.phone)?.records ?? []), most = [['chip', 'the graphics chip'], ['script', 'the script of the game'], ['process', 'the graphics process']].sort((a, b) => w[b[0]] - w[a[0]])[0];
-    add(rule, `${where} ${f.title}`, f.title, short(f), { tone: 'red', to: '#speed', facts: w.total && w[most[0]] ? [`${w[most[0]]} of its ${w.total} slow seconds waited for ${most[1]}.`] : [], line: { days, values: speedLine(records, f.phone), low: 30, high: null, bad: 'low', unit: 'fps', what: 'Frames a second, per day' } });
+    add(rule, `${where} ${f.level ? `${f.level} ` : ''}${f.title.split(' on the ')[0]} ${f.phone}`, f.title, short(f), { tone: 'red', to: '#speed', facts: w.total && w[most[0]] ? [`${w[most[0]]} of its ${w.total} slow seconds waited for ${most[1]}.`] : [], line: { days, values: speedLine(records, f.phone), low: 30, high: null, bad: 'low', unit: 'fps', what: 'Frames a second, per day' } });
   };
   for (const [records, where] of [[d.battles, 'battles'], [d.hangar, 'the hangar']]) {
     if (on('slower')) slowerRule(records, where, seen, limit('slower')).findings.forEach(speed('slower', records, where));

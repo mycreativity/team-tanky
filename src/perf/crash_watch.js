@@ -32,7 +32,8 @@ export function createCrashWatch({ win = globalThis, doc = globalThis.document, 
     soon();
     return crash;
   }
-  function soon() { if (timer === null && free()) timer = later(() => { timer = null; flush(); }, WAIT_MS); }
+  /** Tries again until it may go, but never sets a timer in a battle. */
+  function soon() { if (timer === null && where !== 'battle') timer = later(() => { timer = null; flush(); if (waiting.length) soon(); }, WAIT_MS); }
   function flush() {
     if (!waiting.length || !free()) return;
     for (const c of waiting.splice(0)) {
