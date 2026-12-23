@@ -446,7 +446,7 @@ export async function openKitPage() {
   document.body.append(root);
   if (new URLSearchParams(location.search).get('kit') !== 'journey') for (const part of [tokens, icons, buttons, match, menus, endCards, sheets]) part(root);
   await (await import('../journey/ui/kit_page.js')).addJourneyKit(root); // the screens outside the battle (#267); ?kit=journey shows only them
-  for (const key of ['tanky.tab.settings', 'tanky.tab.debug', 'tanky.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
+  for (const key of ['wolfram.tab.settings', 'wolfram.tab.debug', 'wolfram.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
   document.activeElement?.blur?.();
   scrollTo(0, 0);
   await document.fonts?.ready;

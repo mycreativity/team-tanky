@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create an issue on Forgejo (mycreativity/team-tanky). Its status label says where the task stands.
+# Create an issue on Forgejo (mycreativity/wolfram-valley). Its status label says where the task stands.
 #
 #   tools/forgejo/issue.sh "<title>" <body.md> "<label>,<label>,..."
 #   e.g. tools/forgejo/issue.sh "Story 20: Night battles" /tmp/body.md "story,enhancement,model: Opus 5.5,status: queued,render"
@@ -8,7 +8,7 @@
 # Auth: the token in ~/.config/forgejo/claude-token, or else git's credential helper. The token is never printed.
 set -euo pipefail
 title=${1:?title}; body_file=${2:?body file}; labels=${3:-}
-API=https://git.home.mycreativity.nl/api/v1/repos/mycreativity/team-tanky
+API=https://git.home.mycreativity.nl/api/v1/repos/mycreativity/wolfram-valley
 
 auth=()
 if [[ -r ~/.config/forgejo/claude-token ]]; then

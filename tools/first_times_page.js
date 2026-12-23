@@ -34,7 +34,7 @@
   const raf = window.requestAnimationFrame.bind(window);
   let battle = false, hangar = false;
   window.requestAnimationFrame = (f) => raf((at) => {
-    if (!battle && globalThis.tanky?.sandbox?.state === 'playing') { battle = true; globalThis.__mark('battle'); }
+    if (!battle && globalThis.wolfram?.sandbox?.state === 'playing') { battle = true; globalThis.__mark('battle'); }
     if (!hangar && document.querySelector?.('.stage-hangar.is-gone')) { hangar = true; log.push({ t: now(), what: 'hangar' }); }
     const t0 = performance.now();
     f(at);

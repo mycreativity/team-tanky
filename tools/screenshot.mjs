@@ -12,7 +12,7 @@
 //
 // --eval "<js>"  run this (awaited) after ready, print its JSON result, then take the picture
 // --time         time 5 x 60 renders (gl.finish by a 1-pixel read-back; needs ?debug for
-//                window.tanky) and print the median ms per render
+//                window.wolfram) and print the median ms per render
 // --scale <n>    device pixel ratio of the emulated screen (default 1)
 // --full         the whole page, however long (a page that scrolls, such as ?kit)
 // --phone        emulate a phone in landscape: 844 x 390 CSS px (unless a size is given), device
@@ -58,7 +58,7 @@ const file = path.isAbsolute(out) ? out : path.join(ROOT, 'shots', path.basename
 fs.mkdirSync(path.dirname(file), { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = profileArg ? path.resolve(profileArg) : fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-shot-'));
+const profile = profileArg ? path.resolve(profileArg) : fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-shot-'));
 if (profileArg) {
   fs.mkdirSync(profile, { recursive: true });
   fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true }); // a stale one would point at a dead Chrome
@@ -147,7 +147,7 @@ async function run() {
   await evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
   if (evalCode) console.log('eval:', JSON.stringify(await evaluate(evalCode)));
   if (time) {
-    console.log('ms per render:', await evaluate(`(() => { const t = window.tanky; if (!t) return 'needs ?debug';
+    console.log('ms per render:', await evaluate(`(() => { const t = window.wolfram; if (!t) return 'needs ?debug';
       const gl = t.renderer.getContext(), px = new Uint8Array(4);
       const one = () => { t.renderer.render(t.scene, t.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
       for (let i = 0; i < 20; i++) one();

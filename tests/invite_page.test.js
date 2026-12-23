@@ -15,7 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ANDROID = 'Mozilla/5.0 (Linux; Android 12; GM1903) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 Version/26.2 Mobile/15E148 Safari/604.1';
 const LAPTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0 Safari/537.36';
-const CODE = 'abcDEF234567', URL_ = `https://tanky.test/i/${CODE}`;
+const CODE = 'abcDEF234567', URL_ = `https://wolfram.test/i/${CODE}`;
 const page = (over = {}) => invitePage({ from: { name: 'Marten', rank: 5 }, device: 'android', code: CODE, url: URL_, ...over });
 const buttons = (html) => [...html.matchAll(/<a class="go( main)?" href="([^"]*)">([^<]*)</g)].map((m) => `${m[3]}${m[1] ? ' (main)' : ''}`);
 
@@ -39,7 +39,7 @@ test('Install gives the app of this version: one that knows the links', () => {
 
 test('Open Wolfram Valley carries the code; on Android without the app it leads back to the page', () => {
   assert.equal(openUrl('iphone', CODE, URL_), `wolframvalley://i/${CODE}`);
-  assert.equal(openUrl('android', CODE, URL_), `intent://i/${CODE}#Intent;scheme=wolframvalley;package=${APP_ID};S.browser_fallback_url=https%3A%2F%2Ftanky.test%2Fi%2F${CODE};end`);
+  assert.equal(openUrl('android', CODE, URL_), `intent://i/${CODE}#Intent;scheme=wolframvalley;package=${APP_ID};S.browser_fallback_url=https%3A%2F%2Fwolfram.test%2Fi%2F${CODE};end`);
   assert.equal(openUrl('iphone', null, URL_), 'wolframvalley://i');
 });
 
@@ -59,7 +59,7 @@ test('the server: the page, a wrong code, the limit, the file for app links; ope
     http.request({ port: server.port, host: '127.0.0.1', path: url, method, headers: { 'user-agent': agent, ...headers } }, (res) => { let body = ''; res.on('data', (d) => { body += d; }); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body })); }).on('error', reject).end();
   });
   const count = async () => (await db.query('SELECT (SELECT count(*) FROM friends)::int AS f, (SELECT count(*) FROM challenges)::int AS c, (SELECT count(*) FROM players)::int AS p', []))[0];
-  const before = await count(), ok = await get(`/i/${CODE}`, { headers: { 'x-forwarded-proto': 'https', host: 'tanky.test' } });
+  const before = await count(), ok = await get(`/i/${CODE}`, { headers: { 'x-forwarded-proto': 'https', host: 'wolfram.test' } });
   assert.equal(ok.status, 200);
   assert.match(ok.body, /<h2>Marten<\/h2>/);
   assert.match(ok.body, /<meta property="og:title" content="Marten challenges you in Wolfram Valley">/);

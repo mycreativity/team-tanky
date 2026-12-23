@@ -54,7 +54,7 @@ const server = http.createServer((req, res) => {
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 
 // ---- a Chrome of our own, spoken to over the DevTools protocol (as tools/screenshot.mjs)
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-film-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-film-'));
 const chrome = spawn(CHROME, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', `--window-size=${WIDTH},${HEIGHT}`, 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
@@ -108,7 +108,7 @@ try {
   if (state !== 'ready') { console.error('the page is', state || 'not ready', errors); await stop(1); }
   await sleep(2500); // the textures, the far models and the film itself come after the first frame
   const at = view ? view.split(',').map(Number) : await run(`import('/__film/scene.js').then((s) => s.view)`);
-  await run(`(() => { tanky.setPanel?.(false); for (const e of document.querySelectorAll('#hud, .side-switch, #sides')) e.hidden = true; Object.assign(tanky.rig.focus, { x: ${at[0]}, z: ${at[1]} }); tanky.rig.viewWidth = ${at[2]}; tanky.rig.update(); tanky.render(); })()`);
+  await run(`(() => { wolfram.setPanel?.(false); for (const e of document.querySelectorAll('#hud, .side-switch, #sides')) e.hidden = true; Object.assign(wolfram.rig.focus, { x: ${at[0]}, z: ${at[1]} }); wolfram.rig.viewWidth = ${at[2]}; wolfram.rig.update(); wolfram.render(); })()`);
   await sleep(800);
   await run('__film.on()'); // the clock stands still while the scene is made
   console.log(await run(`import('/__film/scene.js').then((s) => s.setup())`) ?? '');
@@ -116,7 +116,7 @@ try {
   let n = 0;
   const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 })).data, 'base64'));
   const step = async (moment) => {
-    await run(`tanky.render(); __film.step(${1000 / FPS})`);
+    await run(`wolfram.render(); __film.step(${1000 / FPS})`);
     const due = (list) => list.find((t) => Math.abs(t - moment) < 0.5 / FPS);
     if (due(count) !== undefined) { counts.push({ at: +moment.toFixed(2), ...(await run(`import('/__film/count.js').then((c) => c.count())`)) }); console.log(JSON.stringify(counts.at(-1))); }
     if (keep.length) { if (due(keep) !== undefined) await picture(`t_${due(keep).toFixed(2)}.jpg`); }

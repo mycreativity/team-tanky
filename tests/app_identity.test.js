@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { serveStatic } from '../server/static.js';
 
@@ -88,4 +89,21 @@ test('the server serves the manifest and the icons with the right content types'
     assert.equal(r.headers.get('content-type'), type, p);
   }
   assert.deepEqual(await (await get('/assets/manifest.webmanifest')).json(), manifest);
+});
+
+test('#477: what a device kept under the old name moves once; what it already has under the new name wins', () => {
+  const code = /<script>\n([\s\S]*?)<\/script>/.exec(html)[1];
+  const page = (kept) => { // Object.keys of a real Storage gives its keys
+    const s = Object.create({ getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; }, setItem(k, v) { this[k] = String(v); } });
+    return Object.assign(s, kept);
+  };
+  const s = page({ 'tanky.token': 'secret', 'tanky.settings': '{"sound":0.2}', 'wolfram.settings': '{"sound":1}', other: 'x' });
+  vm.runInNewContext(code, { localStorage: s });
+  assert.equal(s['wolfram.token'], 'secret');
+  assert.equal(s['wolfram.settings'], '{"sound":1}');
+  assert.equal(s['tanky.token'], 'secret', 'the old one stays');
+  delete s['wolfram.token']; // signed out
+  vm.runInNewContext(code, { localStorage: s });
+  assert.equal(s['wolfram.token'], undefined, 'it does not come back');
+  assert.doesNotThrow(() => vm.runInNewContext(code, {}), 'no storage');
 });

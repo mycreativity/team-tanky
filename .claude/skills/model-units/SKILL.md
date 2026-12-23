@@ -1,6 +1,6 @@
 ---
 name: model-units
-description: Use when modelling, detailing or changing any 3D model for Team Tanky (a unit or tank, a building, a turret, a detail part, a new level of detail such as a hub LOD0), or when rendering one for the owner.
+description: Use when modelling, detailing or changing any 3D model for Wolfram Valley (a unit or tank, a building, a turret, a detail part, a new level of detail such as a hub LOD0), or when rendering one for the owner.
 ---
 
 # Model units and buildings

@@ -204,7 +204,7 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
  */
 export function createEffects(renderer, scene, camera, quality, opts = {}) {
   if (THREE.REVISION !== PINNED_REVISION) {
-    console.warn(`effects: three.js r${THREE.REVISION}, but the render-target colour handling was checked on r${PINNED_REVISION}; run tanky.effects.checkColour() with ?debug`);
+    console.warn(`effects: three.js r${THREE.REVISION}, but the render-target colour handling was checked on r${PINNED_REVISION}; run wolfram.effects.checkColour() with ?debug`);
   }
   const size = new THREE.Vector2();
   renderer.getDrawingBufferSize(size);

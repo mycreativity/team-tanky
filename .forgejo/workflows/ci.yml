@@ -1,4 +1,4 @@
-# CI/CD for Team Tanky on Forgejo (git.home.mycreativity.nl), run by the forgejo-runner on jarvis.
+# CI/CD for Wolfram Valley on Forgejo (git.home.mycreativity.nl), run by the forgejo-runner on jarvis.
 #
 # test:   `npm ci` (ws and pg) and `npm test` on every push to main, and on demand
 #         (workflow_dispatch) for any branch. Feature branches start no run when pushed (#185): with several
@@ -7,7 +7,7 @@
 #         working, the full `npm test` once on the merged result before the push to main.
 # deploy: only on a push to main, and only after `test` passed. It asks Coolify to deploy
 #         exactly the tested commit, so a red build never reaches
-#         https://team-tanky.home.mycreativity.nl.
+#         https://wolfram-valley.home.mycreativity.nl.
 #
 # Why deploy works this way, and not with a Forgejo webhook as the other Coolify apps do:
 # a webhook fires on the push itself, before any test has run. Instead, this job sends Coolify

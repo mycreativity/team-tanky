@@ -14,6 +14,7 @@ test('the code of a link, and of nothing else', () => {
   assert.equal(codeOf(inviteUrl('abcDEF234567', shell())), 'abcDEF234567');
   assert.equal(codeOf(openUrl('iphone', 'abcDEF234567')), 'abcDEF234567');
   assert.equal(codeOf(`${APP_SERVER}/i/abcDEF234567?x=1`), 'abcDEF234567');
+  assert.equal(codeOf('teamtanky://i/abcDEF234567'), 'abcDEF234567', 'the app from before the new name (#475)');
   for (const url of [null, '', 'wolframvalley://i', 'wolframvalley://i/a', 'https://elsewhere.test/i/abcDEF234567', `${APP_SERVER}/x/abcDEF234567`, `${APP_SERVER}.evil.test/i/abcDEF234567`, 'wolframvalley://i/abcDEF%22'])
     assert.equal(codeOf(url), null, String(url));
 });

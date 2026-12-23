@@ -55,7 +55,7 @@ const shared = createAnalytics();
 export const screen = shared.screen;
 export const event = shared.event;
 
-const KEY = 'tanky.analytics';
+const KEY = 'wolfram.analytics';
 const KEEP = 20;
 
 /** battle-start / battle-end, once per battle id. The record {mode, ended} lives in sessionStorage, so a reload neither sends the start

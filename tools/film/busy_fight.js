@@ -5,7 +5,7 @@
 export const view = [105, 158, 75];
 const SIDE = ['heavy', 'lynx', 'buggy', 'light', 'heavy', 'lynx', 'light', 'breaker', 'lynx', 'heavy', 'mortar', 'atgm', 'howitzer', 'laser', 'mortar']; // three rows of five, the first in front
 const DIE = [2, 7, 0, 5, 3, 11, 9, 13]; // who dies, by place in SIDE: light, heavy and medium armour in turn
-const GAP = 0.5, m = globalThis.tanky.sandbox.match, places = [];
+const GAP = 0.5, m = globalThis.wolfram.sandbox.match, places = [];
 
 export async function setup() {
   const { unitAt } = await import('/src/sim/air_trial.js'), { mulberry32 } = await import('/src/sim/rng.js');

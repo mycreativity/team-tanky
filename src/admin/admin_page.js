@@ -3,7 +3,7 @@
 // online matches. Built by walking the RULES defaults (a new number appears by itself; its group and
 // explanation are in groups.js). The changes live in localStorage as a diff (overrides.js); only the
 // offline match (?sandbox) applies them locally. [Publish] POSTs the diff to /admin/api/rules (token in
-// localStorage 'tanky.admin.token', asked once); the history of versions comes from GET /admin/api/rules.
+// localStorage 'wolfram.admin.token', asked once); the history of versions comes from GET /admin/api/rules.
 import { RULES } from '../sim/rules.js';
 import { LEVELS, DEFAULT_LEVEL } from '../net/levels.js';
 import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff, publishBody } from './overrides.js';
@@ -19,7 +19,7 @@ import { createProgressSection, PROGRESS_CSS } from './progress_section.js';
 // (`aside.hist`) while it is current; a new section (Sounds) adds an entry here and its own builder.
 export const SECTIONS = [{ id: 'rules', label: 'Rules' }, { id: 'sounds', label: 'Sounds' }, { id: 'dash', label: 'Dashboard' }, { id: 'progress', label: 'Progress' }]; // Progress: the player journey's ranks, prices and rewards (#270)
 
-export const TOKEN_KEY = 'tanky.admin.token';
+export const TOKEN_KEY = 'wolfram.admin.token';
 
 /** The changed numbers of a diff as [dotted path, value], sorted. */
 export const flat = (diff) => numberPaths(diff).map(([p, v]) => [p.join('.'), v]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
