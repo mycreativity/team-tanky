@@ -60,6 +60,7 @@ base.TONES.update({
     "army": tanks.paint(grime=0.2, ao_lo=0.74), "army2": tanks.paint(tone=kit.mul3(tanks.NEUTRAL, 0.92), grime=0.12, ao_lo=0.7),
     "box": tanks.paint(tone=kit.mul3(tanks.NEUTRAL, 1.4), grime=0.0, ao_lo=0.8),  # the launcher box: the camo, lighter, so that from far the big shape reads first (told from the Hare)
     "tip": tanks.metal(kit.hexc("#94281c"), 0.75),  # a worn military red (owner, 23 December 2026), the same for both sides
+    "tip2": lambda c: kit.mul3(kit.hexc("#94281c"), 1.25), "tip3": lambda c: kit.mul3(kit.hexc("#94281c"), 1.6),  # medium, far: a few triangles without the baked shade, which made the red vanish from 130 m on
 })
 base.lynx_gear = lambda geo, lod: None  # wheels of its own, in the hull's part
 
@@ -75,7 +76,7 @@ def place(geo, node, lod, rockets):
         ids = [geo.vert(p, k) for p in pos]
         for a, b, c in tris:
             if (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]]).length > 1e-7:
-                geo.tri(ids[a], ids[b], ids[c], base.TONES[tone], "smooth")
+                geo.tri(ids[a], ids[b], ids[c], base.TONES["tip%d" % lod if tone == "tip" and lod > 1 else tone], "smooth")
 
 
 def join(geo, other):
