@@ -829,7 +829,7 @@ async function main() {
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
-    if (farWanted()) loadFar(); // likewise
+    if (!farRetry && farWanted()) loadFar(); // likewise; one that failed waits for the next match (#419)
     if (play) loadFilm(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
