@@ -8,6 +8,7 @@ import { KINDS, UNIT_KINDS, hasTubes } from '../src/sim/kinds.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
+import { checkDiff } from '../src/sim/rules_diff.js';
 import { tooCloseText } from '../src/ui/hints.js';
 import { rangeRings } from '../src/render/range_rings.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
@@ -161,4 +162,9 @@ test('the player sees the minimum as on a Beetle: the inner ring and the refusal
   assert.deepEqual(rangeRings('raider'), { max: 40, min: 12, foot: false });
   assert.equal(tooCloseText([1], { x: 5, z: 0 }, [{ id: 1, kind: 'raider', x: 0, z: 0 }]), `Too close: Fox cannot fire inside ${R.minRange} m`);
   assert.equal(tooCloseText([1], { x: 20, z: 0 }, [{ id: 1, kind: 'raider', x: 0, z: 0 }]), null);
+});
+
+test('/admin cannot set the minimum at or above the maximum', () => {
+  assert.deepEqual(checkDiff({ raider: { minRange: 40 } }, RULES).problems, ['raider.minRange must be less than raider.range']);
+  assert.deepEqual(checkDiff({ raider: { minRange: 8, range: 35 } }, RULES).problems, []);
 });

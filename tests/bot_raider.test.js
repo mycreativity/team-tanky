@@ -88,6 +88,9 @@ test('loaded it keeps out of its own minimum: another target in reach first, els
   const near = see(7, 'heavy', 9, 0), far = see(8, 'atgm', 30, 0);
   const [o] = ask([near]).orders;
   assert.equal(o?.type, 'move', 'nothing else to fire at'); assert.ok(o.x < -20, `away from it: ${o.x}`);
+  const beside = ask([see(9, 'light', 9, 0)]).orders[0];
+  assert.equal(beside?.type, 'move', 'also from an enemy it does not hunt'); assert.ok(beside.x < 0);
+  assert.deepEqual(ask([see(9, 'light', 9, 0), far]).orders.map((q) => [q.type, q.target]), [['attack', 8]]);
   assert.deepEqual(ask([near, far]).orders.map((q) => [q.type, q.target]), [['attack', 8]], 'the Viper in reach, not the nearer Bison');
   assert.equal(ask([see(7, 'heavy', RULES.raider.minRange + 5, 0)]).orders[0].type, 'attack');
   assert.equal(ask([near], { reload: 0.05, burst: { left: 3, target: 8 } }).orders.some((q) => q.type === 'move'), false, 'not in the middle of a burst');

@@ -3,7 +3,7 @@
 //   - Buy: with a finished wheeled extension it keeps GROUP Foxes while it saw a Bison or a Viper in the last FORGET s.
 //     bot_macro.js MIX 0: nothing else buys them.
 //   - Fight (raiderStep), in this order: empty, it drives away from the nearest enemy gun that can nearly reach it, until it is almost loaded (on easy it stands);
-//     a target in its reach is attacked, first one it can hit (not inside RULES.raider.minRange); with only one that is too near it makes room; it keeps off Hares, Geckos and Lynxes; a target within HUNT m is attacked. Else bot.js's other rules drive it.
+//     a target in its reach is attacked, first one it can hit (not inside RULES.raider.minRange); with an enemy that is too near and no such target it makes room; it keeps off Hares, Geckos and Lynxes; a target within HUNT m is attacked. Else bot.js's other rules drive it.
 
 import { RULES } from './rules.js';
 import { hasTubes } from './kinds.js';
@@ -62,9 +62,9 @@ export function raiderStep(match, { geo, fighting, seenNow, used, usable, orders
       continue;
     }
     const target = nearest((e) => TARGETS.has(e.kind) && dist(e, t) <= HUNT), foe = nearest((e) => BEATS_IT.has(e.kind) && dist(e, t) <= KEEP_OFF);
-    const near = target && !t.burst && dist(target, t) < RULES.raider.minRange + ROOM, other = near ? nearest((e) => TARGETS.has(e.kind) && dist(e, t) >= RULES.raider.minRange + ROOM && dist(e, t) <= RULES.raider.range) : null;
+    const near = t.burst ? null : nearest((e) => dist(e, t) < RULES.raider.minRange + ROOM), other = near ? nearest((e) => TARGETS.has(e.kind) && dist(e, t) >= RULES.raider.minRange + ROOM && dist(e, t) <= RULES.raider.range) : null;
     if (other) attack(other);
-    else if (near) leave(target, 'raider-room');
+    else if (near) leave(near, 'raider-room');
     else if (target && (!foe || dist(target, t) <= RULES.raider.range)) attack(target);
     else if (foe) leave(foe, 'raider-keep-off');
   }
