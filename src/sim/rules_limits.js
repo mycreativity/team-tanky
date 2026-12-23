@@ -28,7 +28,7 @@ const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buil
 const NO_GUN = { min: 0, max: 0 }; // a unit without a gun (the Mantis, the Kestrel): its gun numbers stay exactly 0
 
 export const LIMITS = {
-  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav', 'bomber'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
+  ...Object.fromEntries(['light', 'buggy', 'mortar', 'artillery', 'airdefence', 'uav', 'bomber', 'raider'].map((k) => [`${k}.turnRadius`, { min: 1, max: 20 }])), // the wheeled kinds (#350)
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
   ...Object.fromEntries(Object.entries({ minRange: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
@@ -83,6 +83,8 @@ export const LIMITS = {
   'cost.bomber': POS, 'buildTime.bomber': { min: 0.5 }, 'vision.bomber': NONNEG,
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
   'atgm.arc': { min: 0, max: 1 }, 'atgm.minRange': NONNEG, 'atgm.dodge': SHARE, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
+  // The Fox (issue #429): its gun numbers as a tank's, plus the point its launcher turns about.
+  'raider.muzzlePivot': { min: -10, max: 10 }, 'cost.raider': POS, 'buildTime.raider': { min: 0.5 }, 'vision.raider': NONNEG,
   // The Gecko (issue #349, laser.js): its beam and its heat.
   'laser.droneReach': NONNEG, 'laser.droneTime': NONNEG, 'laser.beamStart': NONNEG, 'laser.rampTime': NONNEG, 'laser.tick': { min: 0.05, max: 1 }, 'laser.heatTime': { min: 0.5 }, 'cost.laser': POS, 'buildTime.laser': { min: 0.5 }, 'vision.laser': NONNEG,
   ...Object.fromEntries(['easy', 'normal', 'hard'].flatMap((d) => Object.entries({ firstStrike: { min: 0, max: 600 }, think: { min: 0.2, max: 10 }, macro: { min: 0.5, max: 20 }, groupFirst: { min: 2, max: 15, integer: true },

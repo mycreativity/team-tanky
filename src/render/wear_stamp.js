@@ -92,14 +92,14 @@ export const KIND_NAMES = []; // by the stamp's stampCode (drive.js KIND_CODE): 
 KIND_NAMES[0] = 'unknown';
 for (const [k, v] of Object.entries(KINDS)) KIND_NAMES[v.code] = k;
 // The Condor's (#375) rows are from its block-out (9.0 x 2.9 m, eight wheels) until its model is measured.
-export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, buggy: 0.9, mortar: 1.02, lynx: 1.07, artillery: 1.25, howitzer: 1.38, breaker: 1.52, airdefence: 1.22, atgm: 1.07, uav: 1.04, laser: 0.88, bomber: 1.18 }; // metres, stamp to band centre (the Beetle: its tyres' centre line, tanks.py MORT_WHEEL_Y; the Lynx: LYNX_TRACK_Y; the Heron and the Rhino: measured on their lod1 tracks, #179/#180)
-export const BAND = { unknown: 0.64, light: 0.5, heavy: 1.02, buggy: 0.36, mortar: 0.45, lynx: 0.62, artillery: 0.5, howitzer: 1.06, breaker: 1.16, airdefence: 0.5, atgm: 0.56, uav: 0.44, laser: 0.52, bomber: 0.5 }; // metres, band width (#352: about 1.45 times a tracked kind's belt, the Heron's twice; a wheeled kind its tyres, the Jackal's eight included)
+export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, buggy: 0.9, mortar: 1.02, lynx: 1.07, artillery: 1.25, howitzer: 1.38, breaker: 1.52, airdefence: 1.22, atgm: 1.07, uav: 1.04, laser: 0.88, bomber: 1.18, raider: 1.04 }; // metres, stamp to band centre (the Beetle: its tyres' centre line, tanks.py MORT_WHEEL_Y; the Lynx: LYNX_TRACK_Y; the Heron and the Rhino: measured on their lod1 tracks, #179/#180)
+export const BAND = { unknown: 0.64, light: 0.5, heavy: 1.02, buggy: 0.36, mortar: 0.45, lynx: 0.62, artillery: 0.5, howitzer: 1.06, breaker: 1.16, airdefence: 0.5, atgm: 0.56, uav: 0.44, laser: 0.52, bomber: 0.5, raider: 0.38 }; // metres, band width (#352: about 1.45 times a tracked kind's belt, the Heron's twice; a wheeled kind its tyres, the Jackal's eight included)
 // How deep a kind presses into the ground (#352: its weight, and tyres less than tracks), 0.3 the faintest that still draws to 1.
 // PRESS_HALF: the band's half width at press 0.3 and at 1, near enough for every kind: the shader reads the width back from the depth.
-export const PRESS = { unknown: 0.6, light: 0.45, heavy: 0.9, buggy: 0.3, mortar: 0.4, lynx: 0.6, artillery: 0.5, howitzer: 0.95, breaker: 1, airdefence: 0.5, atgm: 0.55, uav: 0.42, laser: 0.52, bomber: 0.5 };
+export const PRESS = { unknown: 0.6, light: 0.45, heavy: 0.9, buggy: 0.3, mortar: 0.4, lynx: 0.6, artillery: 0.5, howitzer: 0.95, breaker: 1, airdefence: 0.5, atgm: 0.55, uav: 0.42, laser: 0.52, bomber: 0.5, raider: 0.35 };
 export const PRESS_HALF = [0.17, 0.57];
-export const WEAR_AMOUNT = { buggy: 0.6, artillery: 0.8, airdefence: 0.8, uav: 0.8, bomber: 0.8 }; // a light car presses mud less: its wet share (default 1)
-export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, buggy: 3.36, mortar: 4.6, lynx: 4.7, artillery: 5.6, howitzer: 7.3, breaker: 7.2, airdefence: 6.2, atgm: 4.7, uav: 6.2, laser: 3.9, bomber: 6.9 }; // metres, a track's length on the ground (the wheeled kinds: wheelbase plus a tyre's diameter; the Lynx: its belt, sprocket to idler)
+export const WEAR_AMOUNT = { buggy: 0.6, artillery: 0.8, airdefence: 0.8, uav: 0.8, bomber: 0.8, raider: 0.7 }; // a light car presses mud less: its wet share (default 1)
+export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, buggy: 3.36, mortar: 4.6, lynx: 4.7, artillery: 5.6, howitzer: 7.3, breaker: 7.2, airdefence: 6.2, atgm: 4.7, uav: 6.2, laser: 3.9, bomber: 6.9, raider: 3.7 }; // metres, a track's length on the ground (the wheeled kinds: wheelbase plus a tyre's diameter; the Lynx: its belt, sprocket to idler)
 
 // G = 255 inside `core` radii, falling linearly to 0 at `outer` (past the rim the apron of
 // thrown earth and its clods, which the shader fades out before `outer`).

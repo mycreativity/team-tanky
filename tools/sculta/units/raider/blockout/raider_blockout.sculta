@@ -1,8 +1,9 @@
-# Block-out of the Fox, id raider (#429), second shape: a low, fully closed armoured wedge that reads as unmanned (owner, 23 December 2026: no buggy, no
-# vehicle in which you could not see people; the first shape, an open-wheeled buggy, is in the history: b5b9753c). New unit.
+# Block-out of the Fox, id raider (#429), second shape: a low, fully closed armoured wedge. New unit.
+# Owner, 23 December 2026: no buggy, because it is open and you would have to show the people; a closed vehicle with a crew is fine. That this one has no cab is a
+# choice for the outline (a cab would bring it close to the Hare). The first shape, the open buggy, is in the history only: b5b9753c.
 # Frame: Z up, metres, the ground at z = 0, centred on the origin, the front +X, +Y left.
 # The idea: a knife-edged wedge that is highest under the launcher, four armoured arches at its corners that cover the upper half of the wheels (an arrowhead plate ties the front two together), and a flat
-# slab of six tubes lying across the back. No cabin, no glass: one dark sensor slit in the nose. Four wheels: the Owl has six and the Jackal eight.
+# slab of six tubes lying across the back. One dark sensor slit in the nose. Four wheels: the Owl has six and the Jackal eight.
 # Movers: turret (about Z at (-0.85, 0), the turntable) > gun (tilts about Y at (-0.85, 0, 1.40); drawn at 12 degrees) > rocket_1..6 (hidden when fired).
 
 # ---- four wheels, the upper half inside the arches ----
