@@ -21,6 +21,7 @@
 //   tips     after the third single selection of the match
 //   tooClose "Too close: Viper cannot fire inside 15 m" (#346): not in the list and never saved as seen: an attack order on a target
 //            inside the minimum range of an ordered unit (tooCloseText; event 'tooClose' with the line) shows it for 4 s over every other hint
+//   line     the same place and time for another refusal in words: "Reloading", "Contact lost" (a tap on a radar contact, #390)
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
 // Events: 'select' (one tank selected), 'selectMany' ([Box], a double tap), 'move', 'attack', 'refused',
@@ -158,7 +159,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     textOf(id) { return id === 'tooClose' && closeText ? closeText : HINTS[id].text; },
     event(name, text = '') {
       if (!running) return;
-      if (name === 'tooClose') { // a refusal in words, not a first-match hint: while hints are off it is dropped, and it is never saved as seen
+      if (name === 'tooClose' || name === 'line') { // a refusal in words, not a first-match hint: while hints are off it is dropped, and it is never saved as seen
         if (!text || !enabled()) return;
         const again = current === 'tooClose' && closeText !== text;
         closeText = text; shown.tooClose = 0;
@@ -205,6 +206,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       evaluate();
     },
     remaining() { return HINT_ORDER.length - done.size; },
+    /** Whether frame() has something to do: a hint may still come, or a line is on the screen and must go again. */
+    get busy() { return done.size < HINT_ORDER.length || !!current; },
     seenIds() { return [...done]; },
   };
   for (const id of HINT_ORDER) shown[id] = 0;

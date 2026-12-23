@@ -179,6 +179,10 @@ import { createKestrel } from './ui/kestrel.js';
 import { createCondor } from './ui/condor.js';
 import { createLaunchDock } from './ui/launch_dock.js';
 import { createCondorMarks } from './render/condor_marks.js';
+import { createContactMarks } from './render/contact_marks.js';
+import { createOwl } from './ui/owl.js';
+import { orderContact } from './sim/radar.js';
+import { launcherBusy } from './sim/atgm.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createPowerHud } from './ui/mule_hud.js';
 import { createOpening, createPowerSampler } from './ui/mule_ui.js';
@@ -1465,6 +1469,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
   stage.scene.add(condorMarks.group);
+  const contactMarks = createContactMarks(level); // what an Owl's radar finds, and the enemy's Owl (#390)
+  stage.scene.add(contactMarks.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the HQ extensions of #295): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
@@ -1520,7 +1526,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   function hintFrame(now, view) {
     const on = !match.result;
     if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
-    if (on && hints.remaining() > 0) {
+    if (on && hints.busy) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
       const g = opening.update({ units: match.tanks, structures: build.known, side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq) });
@@ -1587,10 +1593,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
   });
   tanks.showAims(kestrel.aims);
+  // The Owl's contacts, the order on one and what the small map shows (#390, ui/owl.js), as online.
+  const owl = createOwl({
+    level, send(ids, x, z) { const r = orderContact(match, side, ids, x, z); if (r.ok) wake(); return r; }, busy: (v) => launcherBusy(match, v), cue: (name) => cues.fire(name), say: (text) => hints.event('line', text),
+  });
+  tanks.setReach(owl.reachOf);
   /** What the side sees now under `id`: a unit, or a building it knows. */
   const seenFoe = (id) => { if (isBuildingId(id)) { const k = build.known.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } const t = match.tanks.find((u) => u.id === id && u.hp > 0); return t && seesTank(match, side, t) ? t : undefined; };
   const play = {
-    condor, kestrel,
+    condor, kestrel, owl,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     get match() { return match; },
     get nav() { return nav; },
@@ -1598,7 +1609,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** As online_game.js prewarm (#415). */
     prewarm() {
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
         textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },
@@ -1705,6 +1716,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
       dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo);
       kestrel.frame(match.tanks, match.result ? null : side, waitingOf(match, side), droneList, memory.ghosts, seenFoe);
+      owl.frame({ units: match.tanks, side: match.result ? null : side, events: play.events, t: match.time - (1 - alpha) * SIM_DT, selected: selection.has });
+      contactMarks.update(owl.look);
       tanks.update(drawn, alpha, view, match.time - (1 - alpha) * SIM_DT);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.strikes) {
@@ -1784,6 +1797,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       clock = createClock(stepBot);
       selection.clear();
       showSelection();
+      owl.reset();
       wear.clear();
       combat.reset();
       scorchShown = -1; combat.syncScorch(memory.scorch);
@@ -1818,8 +1832,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result && this.strikes?.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), ground, lost })) return; // an armed strike button's tap (#378)
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost });
+      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost, contact: owl.contactAt(x, y, project) });
       if (!r) return;
+      if (r.contact) owl.fire(r.contact); // selected Vipers: a missile at what the radar found (#390)
       if (r.lost) { kestrel.lostTap(r.lost); return; } // selected Kestrels only: the tap meant that enemy
       if (r.select) { showSelection(); cues.select(r.select); hintSelect(r.select); }
       if (r.move) {

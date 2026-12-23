@@ -9,7 +9,7 @@ import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { UNITS, matchModelNames } from '../src/render/model_files.js';
-import { encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { createKnown, encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
@@ -161,4 +161,29 @@ test('an Owl remembered under the fog stands still: its panel keeps the directio
   assert.equal(d.view.animating, false, 'and asks for no frames');
   assert.ok(apart(d.panel([owl], 1, 41), (TAU * 41) / TURN) < 1e-5, 'in sight again it turns');
   d.view.dispose();
+});
+
+test('a Viper\'s page is told that its launcher is busy, once when it fires and once when it is loaded; nobody else is told', () => {
+  const m = field(0, 0), viper = Object.assign(createTank({ id: 520, side: 0, kind: 'atgm', x: 90, z: 90, heading: 0 }), { deploy: 2, unfold: 1, reload: 0 });
+  m.tanks.push(viper);
+  const pages = [0, 1, null].map((seat) => { const view = createOnlineView(), known = createKnown(); view.applyFull(wire(encodeFull(m, seat)), 0); return { seat, view, known }; });
+  const sent = [];
+  const round = (now) => {
+    for (const p of pages) {
+      const msg = wire(encodeSnap(m, [], 0, p.seat, null, p.known));
+      if (p.seat === 0) sent.push(!!msg.routesChanged?.[520] || !!msg.routes?.[520]);
+      else assert.doesNotMatch(JSON.stringify(msg), /busy/, `seat ${p.seat}`);
+      p.view.applySnap(msg, now);
+    }
+    return pages[0].view.frame(now + 0.2).units.find((u) => u.id === 520).busy;
+  };
+  let now = 1;
+  const step = () => { stepMatch(m); drainEvents(m); return round(now += SIM_DT); };
+  for (let i = 0; i < 12; i++) step();
+  assert.equal(step(), undefined, 'loaded');
+  viper.reload = 1; sent.length = 0;
+  const told = []; for (let i = 0; i < 45; i++) { viper.reload = Math.max(0, viper.reload - SIM_DT); told.push(!!step()); } // this match has no combat: its launcher is loaded by hand
+  assert.equal(told.filter((v, i) => i && v !== told[i - 1]).length + (told[0] ? 1 : 0), 2, 'busy, then loaded');
+  assert.ok(sent.filter(Boolean).length <= 2, `its route went out ${sent.filter(Boolean).length} times: not with every message`);
+  for (const p of pages) assert.doesNotMatch(JSON.stringify(encodeFull(m, p.seat).tanks), /busy/);
 });

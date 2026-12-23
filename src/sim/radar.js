@@ -16,7 +16,7 @@
 import { RULES } from './rules.js';
 import { isAir } from './air.js';
 import { isAmbush, isAntiAir, isRadar } from './kinds.js';
-import { wireLive } from './atgm.js';
+import { launcherBusy } from './atgm.js';
 import { hqGap } from './hq.js';
 import { isBuildingId } from './structures.js';
 import { SIM_DT } from './drive.js';
@@ -196,7 +196,7 @@ export function orderContact(match, side, ids, x, z) {
   if (!c) return { ok: false, reason: 'old' };
   let nearest = null, nd = Infinity, any = false;
   for (const v of vipers) {
-    const reason = outOfReach(v, c) ?? (v.reload > 1e-6 || wireLive(match, v) ? 'reload' : null), d = Math.hypot(c.x - v.x, c.z - v.z);
+    const reason = outOfReach(v, c) ?? (launcherBusy(match, v) ? 'reload' : null), d = Math.hypot(c.x - v.x, c.z - v.z);
     if (reason) { if (d < nd) { nearest = reason; nd = d; } continue; }
     any = true;
     v.target = null; v.attackAngle = null; v.chase = null; v.sight = null;

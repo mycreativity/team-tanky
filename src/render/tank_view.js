@@ -1443,6 +1443,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
   let aims = []; // showAims
+  let reachOf = null; // setReach
   const placeRing = Array.from({ length: 48 }, () => ({ x: 0, z: 0 })); // of drawAim, reused
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
@@ -2053,7 +2054,7 @@ export function createTankView(stage, level, models, opts = {}) {
       const t = tanks.get(id);
       if (!t) continue;
       rangeRings(t.kind, _rr); // how far it fires, and how near it can not
-      m.rangeRings(t.drawn.x, t.drawn.z, _rr.max, _rr.min);
+      m.rangeRings(t.drawn.x, t.drawn.z, Math.max(_rr.max, reachOf?.(id) ?? 0), _rr.min);
     }
     m.end();
   }
@@ -2141,6 +2142,8 @@ export function createTankView(stage, level, models, opts = {}) {
     },
     /** What the own Kestrels' drones are at (ui/kestrel.js `aims`): drawn from the next update on, the list as it then is. */
     showAims(list) { aims = list; },
+    /** fn(id) -> metres: the reach a unit has with help (a Viper under an Owl, ui/owl.js reachOf), for its range ring; 0 none. */
+    setReach(fn) { reachOf = fn; },
     /** Feedback for an accepted attack order: a short amber ring on tank `id`, following it, or round a building: `round` {x, z, r} (input/selection.js ringOf). */
     showTarget(id, round = null) {
       if (!round && !tanks.has(id)) return;

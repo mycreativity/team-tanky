@@ -52,6 +52,9 @@ export const launchRefusal = (reason) => ({ drones: 'No Condor with a drone', ne
 /** Why new drones were not loaded (issues #375 and #396, loading.js orderLoad's reasons). */
 export const loadRefusal = (reason) => ({ loaded: 'It has a drone already', flying: 'All drones are in the air', money: 'Not enough money', offline: 'Not connected' })[reason] ?? 'That cannot be done';
 
+/** Why a missile at a radar contact was refused (issue #390, radar.js orderContact's reasons), for the line on screen; '' for what a tap cannot bring about. */
+export const contactRefusal = (reason) => ({ reload: 'Reloading', old: 'Contact lost' })[reason] ?? '';
+
 // Strong / weak against (issue #164): derived from RULES.damageTable, never typed. An armour class reads as its units (Hare, Beetle, ...).
 const ARMOUR_WORD = { light: 'light', medium: 'medium', heavy: 'heavy' };
 const armourText = (a, names) => (a === 'building' ? 'buildings' : `${ARMOUR_WORD[a]} armour${names ? ` (${UNIT_KINDS.filter((k) => KINDS[k].armour === a).map((k) => UNIT_NAMES[k]).join(', ')})` : ''}`);

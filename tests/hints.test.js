@@ -432,3 +432,14 @@ test('the too-close line is dropped while hints are off or no match is played (#
   on = true; h.refresh();
   assert.notEqual(h.current, 'tooClose', 'and it does not come back when they are turned on');
 });
+
+test('a refusal in words (a tap on a radar contact, #390) shows at once and goes again, also for a player who has seen every hint', () => {
+  const h = createHints({ seen: [...HINT_ORDER] });
+  h.start();
+  assert.equal(h.busy, false, 'nothing to do');
+  h.event('line', 'Reloading');
+  assert.deepEqual([h.busy, h.textOf(h.current)], [true, 'Reloading']);
+  let at = 0;
+  while (h.busy && at < 10000) h.frame(at += 200, 1, false, 5);
+  assert.ok(at > 3000 && at < 5000, `gone after ${at} ms`);
+});
