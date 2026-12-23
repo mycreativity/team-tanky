@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
 import { ICON_NAMES, icon } from '../src/ui/icons.js';
+import { ICON_NAMES as ROOM_ICONS } from '../src/admin/kit.js';
 
 const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const rootAt = css.indexOf(':root {');
@@ -176,11 +177,11 @@ test('the kit\'s stages repeat the short-screen rules, so a stage shows what a p
   }
 });
 
-test('every icon the code asks for by name is in the set (icons.js is written by art/brand-v2/make_game_icons.mjs)', () => {
+test('every icon the code asks for by name is in the set (icons.js is written by art/brand-v2/make_game_icons.mjs; the control room has its own in src/admin/kit.js)', () => {
   const files = fs.readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js') && !f.endsWith('icons.js'));
   const missing = [];
   let asked = 0;
-  for (const f of files) for (const m of fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').matchAll(/(?<![\w.])icon\('(\w+)'/g)) { asked++; if (!ICON_NAMES.includes(m[1])) missing.push(`${f}: ${m[1]}`); }
+  for (const f of files) for (const m of fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').matchAll(/(?<![\w.])icon\('(\w+)'/g)) { asked++; if (!(f.startsWith('admin/') ? ROOM_ICONS : ICON_NAMES).includes(m[1])) missing.push(`${f}: ${m[1]}`); }
   assert.ok(asked >= 10, `${asked} found`);
   assert.deepEqual(missing, []);
 });

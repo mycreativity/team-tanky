@@ -15,6 +15,7 @@ const ICONS = { // 24 x 24, strokes
   menu: 'M4 6.5H20M4 12H20M4 17.5H20', close: 'M6 6L18 18M18 6L6 18', computer: 'M4 5H20V16H4ZM9 20H15M12 16V20', person: 'M12 11A3.5 3.5 0 1 0 12 4A3.5 3.5 0 1 0 12 11M5 20.5C5 16 8 14 12 14S19 16 19 20.5',
   play: 'M8 5L19 12L8 19Z', pause: 'M8 5V19M16 5V19',
 };
+export const ICON_NAMES = Object.keys(ICONS);
 export const icon = (name, size = 20, cls = '') => `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 
 // ---- numbers in words ----
