@@ -184,13 +184,15 @@ function defaults(g) {
   };
 }
 
-/** Which files this app runs, for the speed log (#422): their id, as /app/latest.json has the server's. Null outside the app, or when neither the app's manifest nor the plugin tells. */
+/** Which files this app runs, for the speed log (#422): their id, as /app/latest.json has the server's. The plugin knows a downloaded bundle, the app's own manifest the built-in one. Null outside the app, or when neither tells. */
 export async function runningBundle(g = globalThis) {
   if (!isApp(g)) return null;
+  try {
+    const { bundleId } = await plugin('LiveUpdate', g).getCurrentBundle();
+    if (bundleId) return bundleId;
+  } catch { /* its manifest, then */ }
   const { fetchText, digest } = defaults(g);
-  const own = await ownBundleId({ fetchText, digest });
-  if (own) return own;
-  try { return (await plugin('LiveUpdate', g).getCurrentBundle()).bundleId ?? null; } catch { return null; }
+  return ownBundleId({ fetchText, digest });
 }
 
 /** ready(), then one check (shared with any caller while it runs); null when ready() or the check failed. */

@@ -136,12 +136,12 @@ test('ownBundleId: first 16 hex of the SHA-256 of the manifest text, the same as
   assert.equal(await ownBundleId({ fetchText: async () => { throw new Error('404'); }, digest }), null);
 });
 
-test('runningBundle: which files the app runs, for the speed log (#422): its own manifest, else the plugin, else nothing; never in a browser', async () => {
+test('runningBundle: which files the app runs, for the speed log (#422): what the plugin says, else its own manifest, else nothing; never in a browser', async () => {
   const manifest = '[{"href":"index.html"}]', own = await ownBundleId({ fetchText: async () => manifest, digest });
-  assert.equal(await runningBundle(fakeApp(fakeLiveUpdate({ current: 'a'.repeat(16) }), { manifest })), own);
-  assert.equal(await runningBundle(fakeApp(fakeLiveUpdate({ current: 'a'.repeat(16) }))), 'a'.repeat(16), 'its manifest cannot be read');
+  assert.equal(await runningBundle(fakeApp(fakeLiveUpdate({ current: 'a'.repeat(16) }), { manifest })), 'a'.repeat(16), 'a downloaded bundle, whose manifest can be stale');
+  assert.equal(await runningBundle(fakeApp(fakeLiveUpdate(), { manifest })), own, 'the built-in bundle');
   assert.equal(await runningBundle(fakeApp(fakeLiveUpdate())), null, 'the built-in bundle, and no manifest');
-  assert.equal(await runningBundle(fakeApp({ getCurrentBundle: async () => { throw new Error('no'); } })), null);
+  assert.equal(await runningBundle(fakeApp({ getCurrentBundle: async () => { throw new Error('no'); } }, { manifest })), own);
   assert.equal(await runningBundle({ ...fakeApp(undefined), crypto: undefined }), null, 'nor without the plugin or crypto');
   assert.equal(await runningBundle({ fetch: () => { throw new Error('asked'); } }), null);
 });
