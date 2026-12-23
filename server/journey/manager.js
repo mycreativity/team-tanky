@@ -44,6 +44,14 @@
 //   both must be there (`friends.here`), and the countdown only comes when both have loaded and both phones in it show the app at that moment
 //   (`friends.front`): a locked one never gets into a battle, also not at zero: then it is
 //   held as before the countdown, which comes again. Not within DIRECT_GRACE: it falls through. Nobody searches on then: both hear 'stopped'.
+// Rematch (#354, `offers`). A battle with a winner or a draw, which nobody left and the server did not end, is offered again to the same two
+//   until one of them goes: rematch.leave (Continue, back), a search, another battle, no connection for AWAY seconds (REMATCH_KEEP at most). The
+//   first yes counts for REMATCH_S seconds. Two yeses, both results stored (the score and what J07b says of them): a battle of the two at
+//   once, on direct()'s way, so both must really be there; when it does not start nobody searches on. One push tells the other side
+//   'wants', 'gone' or 'silent' (journey_protocol.js).
+//   The stand-in answers as a person would (STAND_IN) with the same messages: NOTHING here may tell the page it is the computer. The computer
+//   the player chose says yes within a second and never asks first.
+// The score (#354) goes with `found`: what a player has against this opponent, read when the search began, only when they finished a battle.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -70,6 +78,15 @@ const PLAYED = 4000; // seats remembered after their battle, for its speed recor
 export const LOAD_WINDOW = 300; // seconds of step times kept for /load.json
 export const CAP = Infinity; // battles at once when nothing says otherwise: no cap (owner, #367); BATTLE_CAP sets one, see the README
 const SAVE_AGAIN = 1; // seconds between two tries to store a result
+export const REMATCH_S = 20; // seconds a first yes to a rematch waits for the other one (#354)
+export const REMATCH_KEEP = 600; // seconds at most that a rematch is on offer while both sit on their card
+/**
+ * The stand-in and a rematch (#354). Left alone it does one of three, counted from the moment the result is out: gone to the hangar (`leaves`,
+ * after `leavesAt` s), asks first (`asks`, after `asksAt` s), or it waits and goes after `waits` s. Asked, it answers after `answers` s: yes
+ * (`yes`), else it goes. [from, to] in seconds.
+ */
+export const STAND_IN = { leaves: 0.2, leavesAt: [4, 10], asks: 0.2, asksAt: [4, 9], waits: [15, 40], answers: [1.5, 6], yes: 0.85 };
+export const COMPUTER_ANSWERS = [0.4, 1]; // the computer the player chose: yes, after this
 const NOT_IN_A_ROOM = new Set(['hello', 'play', 'playBot', 'rematch', 'profile']); // the lobby's own: who sits where is decided here
 const REASONS = { base: 'buildings', draw: 'buildings', damage: 'time', left: 'left' };
 
@@ -118,6 +135,8 @@ export function createManager({
   const battleOf = new Map(); // player -> battle
   const rooms = new Map(); // conn -> {battle, seat, welcome: the room's last one to it}
   const lingering = new Map(); // battle -> its lobby: over, and still to be seen (see the header)
+  const offers = new Map(); // battle id -> {id, vs, difficulty, seats: [2] {player, person, me, yes, score, rewards, act}, since, until, waiting, ready}
+  const offerOf = new Map(); // player -> the rematch it can still say yes to
   const played = new Map(); // `${battle}|${player}` -> {side, level}: who was in which battle, also after it (#384); the newest PLAYED
   let unsaved = []; // [{entries, at}]: results the store did not take
   const saving = new Set(); // results on their way to the store
@@ -131,6 +150,7 @@ export function createManager({
   const seatOf = (b, player) => b.seats.find((s) => s.player === player);
   const foeOf = (b, seat) => b.seats[1 - seat.side];
   const running = (player) => { const b = battleOf.get(player); return b?.stage === 'running' ? b : null; };
+  const keyOf = (seat) => seat.player ?? seat.person.name.toLowerCase(); // as `scores.foe` (results.js)
   const runningOf = (b, player) => { const s = seatOf(b, player); return { id: b.id, level, side: s.side, foe: foeOf(b, s).person, looks: b.looks, elapsed: tenth(b.lobby.match.time) }; };
 
   // --- searching ---
@@ -141,7 +161,7 @@ export function createManager({
   function found(a, b, direct = false) {
     const t = now();
     const side = random() < 0.5 ? 0 : 1; // of the first
-    const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s });
+    const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s, again: s.again });
     const first = seat(a, side);
     const second = b ? seat(b, 1 - side)
       : { player: null, side: 1 - side, person: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : botReady(random)) };
@@ -149,14 +169,17 @@ export function createManager({
     battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     if (direct) battle.direct = true;
-    for (const s of humans(battle)) { searches.delete(s.player); battleOf.set(s.player, battle); if (!direct) showFound(battle, s); }
+    if (humans(battle).some((s) => s.again)) battle.rematch = true;
+    for (const s of humans(battle)) s.score = s.search.scores?.get(keyOf(foeOf(battle, s))); // #354: before showFound
+    for (const s of humans(battle)) for (const conn of s.conns) if (live.has(conn)) seen(s.player, conn); // a player made on this connection is not in liveOf yet
+    for (const s of humans(battle)) { leftRematch(s.player); searches.delete(s.player); battleOf.set(s.player, battle); if (!direct) showFound(battle, s); }
     for (const s of humans(battle)) friends.moved(s.player);
     return battle;
   }
 
   function showFound(b, seat, only = null) {
     for (const conn of only ? [only] : seat.conns) {
-      send(conn, { type: 'found', battle: b.id, level, side: seat.side, me: seat.person, foe: foeOf(b, seat).person, looks: b.looks });
+      send(conn, { type: 'found', battle: b.id, level, side: seat.side, me: seat.person, foe: foeOf(b, seat).person, looks: b.looks, ...(seat.score && { score: seat.score }), ...(seat.again && { rematch: seat.again }) });
       if (b.stage === 'countdown') send(conn, { type: 'countdown', battle: b.id, ms: Math.max(0, Math.round((b.zeroAt - now()) * 1000)) });
     }
   }
@@ -166,7 +189,7 @@ export function createManager({
     if (s.picking || now() < (s.pickAt ?? 0)) return;
     s.picking = true;
     picks = track(picks.then(async () => {
-      const not = [...battles.values()].flatMap((b) => b.seats.map((x) => x.person.name)).concat([...searches.values()].flatMap((x) => x.standIn?.name ?? []));
+      const not = [...battles.values(), ...offers.values()].flatMap((b) => b.seats.map((x) => x.person.name)).concat([...searches.values()].flatMap((x) => x.standIn?.name ?? []));
       s.standIn = await computers.pick({ rank: s.rank, not });
     }).catch((err) => { s.pickAt = now() + SAVE_AGAIN; log(`no computer opponent yet: ${err.message}`); }).then(() => { s.picking = false; if (s.standIn) match(); })
       .catch((err) => log(`the search failed: ${err.stack ?? err}`)));
@@ -237,7 +260,7 @@ export function createManager({
       tell(again);
     }
     for (const s of humans(b)) friends.moved(s.player);
-    if (b.direct && !stopping) friends.fell(b.seats, leaver, b.id);
+    if (b.direct && !b.rematch && !stopping) friends.fell(b.seats, leaver, b.id); // a rematch that does not start says nothing: both are in the hangar
   }
 
   // --- rooms ---
@@ -291,7 +314,7 @@ export function createManager({
     });
     b.emptySince = null;
     looked(b);
-    if (b.direct && battles.has(b.id)) friends.began(b.seats);
+    if (b.direct && battles.has(b.id) && humans(b).length === 2) friends.began(b.seats);
   }
   /**
    * The loadout `seat` brings to battle `b` (see the header), as the match keeps it (normalLoadout). Never an empty one: a saved loadout that
@@ -341,6 +364,120 @@ export function createManager({
     });
   }
 
+  // --- a rematch (#354) ---
+
+  const people = (o) => o.seats.filter((s) => s.player !== null);
+  const computerOf = (o) => o.seats.find((s) => s.player === null);
+  const say = (player, battle, state) => push(player, { type: 'rematch', battle, state });
+  const msLeft = (o) => Math.max(0, Math.round((o.since + REMATCH_S - now()) * 1000));
+
+  function drop(o) {
+    offers.delete(o.id);
+    for (const s of people(o)) if (offerOf.get(s.player) === o) offerOf.delete(s.player);
+  }
+  /** The rematch is off: both hear `state`, but `leaver`. */
+  function closeRematch(o, state, leaver = null) {
+    drop(o);
+    for (const s of people(o)) if (s.player !== leaver) say(s.player, o.id, state);
+  }
+  function leftRematch(player) { const o = offerOf.get(player); if (o) closeRematch(o, 'gone', player); }
+  /** `c` goes on without a rematch of battle `battle`. Not when its yes was said on another device that is still there. */
+  function leave(c, battle) {
+    const o = offerOf.get(c.id);
+    if (!o || o.id !== battle) return;
+    const { yes } = o.seats.find((s) => s.player === c.id);
+    if (yes && yes.conn !== c.conn && live.has(yes.conn)) return;
+    closeRematch(o, 'gone', c.id);
+  }
+
+  /** The offer of battle `b`, decided. It waits for the results of its players (stored()). */
+  function offerRematch(b) {
+    const o = {
+      id: b.id, vs: b.vs, difficulty: b.difficulty, since: null, until: now() + REMATCH_KEEP, waiting: humans(b).length, ready: false,
+      seats: b.seats.map((s) => ({ player: s.player, person: s.person, me: s.me, yes: null, goneAt: null })),
+    };
+    for (const s of people(o)) { leftRematch(s.player); offerOf.set(s.player, o); }
+    offers.set(o.id, o);
+    return o;
+  }
+
+  /** The result of `player` is in the store: what it says goes with the rematch. With both, the stand-in's clock starts. */
+  function stored(o, player, done) {
+    if (offers.get(o.id) !== o) return;
+    if (!done) { closeRematch(o, 'gone', player); return; } // the player is gone
+    const s = o.seats.find((x) => x.player === player);
+    Object.assign(s, { score: done.result.score, rewards: done.result.rewards, me: done.player ?? s.me });
+    if (--o.waiting) return;
+    o.ready = true;
+    const c = computerOf(o);
+    if (c) {
+      if (people(o)[0].yes) asked(o, c);
+      else if (o.vs !== 'computer') {
+        const u = random(), at = (range) => now() + between(range);
+        c.act = u < STAND_IN.leaves ? { at: at(STAND_IN.leavesAt), goes: true } : u < STAND_IN.leaves + STAND_IN.asks ? { at: at(STAND_IN.asksAt) } : { at: at(STAND_IN.waits), goes: true };
+      }
+    }
+    tryRematch(o);
+  }
+
+  /** The person asked: how the computer of the other seat answers, and when. */
+  function asked(o, c) {
+    if (c.yes || !o.ready) return; // not ready: stored() comes here
+    c.act = o.vs === 'computer' ? { at: now() + between(COMPUTER_ANSWERS) } : { at: now() + between(STAND_IN.answers), goes: random() >= STAND_IN.yes };
+  }
+
+  /** Battle of rematch `o` when both said yes and both can play; on direct()'s way, without a search. */
+  function tryRematch(o) {
+    if (stopping || !o.ready || offers.get(o.id) !== o || !o.seats.every((s) => s.yes)) return;
+    const conns = new Map();
+    for (const s of people(o)) {
+      const conn = [s.yes.conn, ...(liveOf.get(s.player) ?? [])].find((x) => live.has(x) && friends.front(s.player, new Set([x])));
+      if (!conn || !friends.here(s.player) || battleOf.has(s.player)) { closeRematch(o, 'gone', s.player); return; }
+      conns.set(s, conn);
+    }
+    drop(o);
+    goOn((x) => conns.has(o.seats.find((s) => s.player === x.player)));
+    const t = now(), bot = computerOf(o);
+    const [a, b = null] = people(o).map((s) => {
+      const foe = o.seats.find((x) => x !== s), { rp, parts } = s.rewards ?? {};
+      return {
+        player: s.player, conn: conns.get(s), me: s.me, vs: o.vs === 'computer' ? 'computer' : 'any', difficulty: o.difficulty, standIn: bot?.person, since: t, botAt: Infinity,
+        scores: new Map(s.score ? [[keyOf(foe), s.score]] : []),
+        again: { battle: o.id, ...(rp && { rp: rp.result + rp.score, parts }), ...(o.vs === 'computer' && { computer: true, ...(o.difficulty && { difficulty: o.difficulty }) }) },
+      };
+    });
+    const battle = found(a, b, true);
+    for (const s of humans(battle)) showFound(battle, s);
+  }
+
+  /** With tick(): who went away, what the computer does, and the two clocks of an offer. */
+  function offered(t) {
+    for (const o of [...offers.values()]) {
+      if (offers.get(o.id) !== o) continue;
+      const gone = people(o).find((s) => {
+        if (s.yes) return !friends.here(s.player); // a phone behind its lock screen is not played with
+        if (liveOf.has(s.player)) { s.goneAt = null; return false; }
+        s.goneAt ??= t;
+        return t - s.goneAt >= AWAY;
+      });
+      if (gone) { closeRematch(o, 'gone', gone.player); continue; }
+      const c = computerOf(o);
+      if (c?.act && t >= c.act.at) {
+        const { goes } = c.act;
+        c.act = null;
+        if (goes) { closeRematch(o, 'gone'); continue; }
+        c.yes = {};
+        o.since ??= t;
+        const [other] = people(o);
+        if (!other.yes) say(other.player, o.id, 'wants');
+        tryRematch(o);
+        if (offers.get(o.id) !== o) continue;
+      }
+      if (o.since !== null && t - o.since >= REMATCH_S - 1e-6) closeRematch(o, 'silent');
+      else if (t >= o.until) closeRematch(o, 'gone');
+    }
+  }
+
   // --- the end ---
 
   /** Ends the battles in `list` (b.over: what is known of the end; no winner and nobody left: the server's doing, no defeat). */
@@ -351,6 +488,7 @@ export function createManager({
       const { match: m, result: r, left, walked = null } = b.over;
       const winner = r ? r.winner : left !== null ? 1 - left : null;
       const reason = left !== null || walked ? 'left' : r ? REASONS[r.reason] ?? 'buildings' : 'server';
+      const offer = m && r && left === null && !walked ? offerRematch(b) : null; // #354: nothing to offer when one left or the server ended it
       for (const s of humans(b)) {
         for (const conn of s.conns) {
           const w = rooms.get(conn)?.welcome;
@@ -360,7 +498,8 @@ export function createManager({
         if (!m) { for (const conn of s.conns) stopped(conn); continue; } // it never began
         const foe = foeOf(b, s);
         entries.push({
-          player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns],
+          player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns], offer,
+          against: keyOf(foe), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });
       }
@@ -397,25 +536,30 @@ export function createManager({
     try { saved = await players.transaction(async () => { const out = []; for (const e of entries) out.push(await results.save(e)); return out; }); } catch (err) {
       for (const e of entries) saving.delete(e);
       log(`THE RESULT OF ${entries.map((e) => e.result.id).join(', ')} IS NOT STORED YET: ${err.message}`);
-      if (stopping) log(`lost unless put back by hand: ${JSON.stringify(entries.map(({ player, side, vs, rates: at, result }) => ({ player, side, vs, rates: at, result })))}`);
+      if (stopping) log(`lost unless put back by hand: ${JSON.stringify(entries.map(({ player, side, vs, rates: at, result, against, counts }) => ({ player, side, vs, rates: at, result, against, counts })))}`);
       if (entries.length > 1) { for (const e of entries) await store([e]); return; } // one bad one must not keep back the others
       unsaved.push({ entries, at: now() });
       return;
     }
     for (const e of entries) saving.delete(e);
     saved.forEach((done, i) => {
-      if (!done) return; // the player is gone
-      push(entries[i].player, { type: 'result', ...done.result }); // every device of the player that is online, in the battle or not
-      if (done.changed) changed(done.player);
+      const { player, offer } = entries[i];
+      if (done) { // else the player is gone
+        push(player, { type: 'result', ...done.result }); // every device of the player that is online, in the battle or not
+        if (done.changed) changed(done.player);
+      }
+      if (offer) stored(offer, player, done); // after the result: a yes of the computer comes behind the card
     });
   }
   const live = new Set(); // the connections the journey has now
   const liveOf = new Map(); // player -> the connections of that player the journey has now, hangar ones too
+  function seen(player, conn) { if (!liveOf.has(player)) liveOf.set(player, new Set()); liveOf.get(player).add(conn); }
   const load = createLoad(Math.round(LOAD_WINDOW * 30) + 300); // 30 steps a second, and room for a loop that catches up
 
   function tick() {
     const t = now();
     friends.tick();
+    offered(t);
     for (const [player, s] of searches) if (!s.conn && t - s.goneAt >= AWAY) searches.delete(player);
     for (const b of [...battles.values()]) {
       if (b.stage === 'found' && b.direct && !humans(b).every((s) => friends.here(s.player))) undo(b);
@@ -442,7 +586,7 @@ export function createManager({
   /** The asks of #269 (ask.js `more`). `after` runs when the answer has been sent. */
   const asks = {
     async 'search.start'(c, { vs, difficulty }) {
-      const me = await players.read(c.id);
+      const [me, scores] = await Promise.all([players.read(c.id), scoresOf(c.id)]);
       if (stopping || !live.has(c.conn)) return { error: 'restarting' }; // or the connection went meanwhile
       const b = battleOf.get(c.id);
       if (b?.stage === 'running') return { error: 'in-battle', battle: runningOf(b, c.id) };
@@ -453,10 +597,11 @@ export function createManager({
         return { after: () => showFound(b, s) };
       }
       goOn((x) => x.player === c.id);
+      leftRematch(c.id); // who searches has gone on
       const t = now();
       const s = searches.get(c.id) ?? { player: c.id, since: t, botAt: t + between(botAfter), place: 0 };
       if (s.conn && s.conn !== c.conn) stopped(s.conn);
-      Object.assign(s, { conn: c.conn, goneAt: null, vs, difficulty: vs === 'computer' && DIFFICULTIES.includes(difficulty) ? difficulty : undefined, rank: me.rank, me: s.me?.rev > me.rev ? s.me : me }); // refresh() may have been first
+      Object.assign(s, { conn: c.conn, goneAt: null, scores, vs, difficulty: vs === 'computer' && DIFFICULTIES.includes(difficulty) ? difficulty : undefined, rank: me.rank, me: s.me?.rev > me.rev ? s.me : me }); // refresh() may have been first
       searches.set(c.id, s);
       return { after: () => { tell(s); match(); } };
     },
@@ -484,11 +629,32 @@ export function createManager({
       const b = own(c, battle, 'running');
       return b ? { after: () => { if (b.lobby) giveUp(b, c.id); } } : { error: 'over' };
     },
-    async 'result.seen'(c, { battle }) { await results.seen(c.id, battle); return {}; },
+    async 'result.seen'(c, { battle }) { await results.seen(c.id, battle); return { after: () => leave(c, battle) }; }, // an app without a rematch left its card
+    'rematch.want'(c, { battle }) {
+      const o = offerOf.get(c.id);
+      if (!o || o.id !== battle || stopping) return { error: 'over' };
+      const s = o.seats.find((x) => x.player === c.id), first = !s.yes; // again: the same yes, from this connection now
+      s.yes = { conn: c.conn };
+      o.since ??= now();
+      return {
+        ms: msLeft(o),
+        after: () => {
+          if (offers.get(o.id) !== o) return;
+          const other = o.seats.find((x) => x !== s);
+          if (first && !other.yes) { if (other.player === null) asked(o, other); else say(other.player, o.id, 'wants'); }
+          tryRematch(o);
+        },
+      };
+    },
+    'rematch.leave'(c, { battle }) { return { after: () => leave(c, battle) }; },
   };
+
+  /** The scores of `player` by opponent; none when the store fails: a `found` without them is still a `found`. */
+  const scoresOf = (player) => results.scores(player).catch((err) => { log(`no scores: ${err.message}`); return new Map(); });
 
   return {
     asks,
+    scoresOf,
     /** Whether `player` is in a battle, from found to its end. */
     inBattle: (player) => battleOf.has(player),
     /** Whether `a` and `b` are in the same one. */
@@ -524,9 +690,11 @@ export function createManager({
     /** A connection of `player` (or null: none yet), after its welcome with `unseen` results. */
     hello(conn, player, resume = null, unseen = []) {
       live.add(conn);
-      if (player !== null) { if (!liveOf.has(player)) liveOf.set(player, new Set()); liveOf.get(player).add(conn); }
+      if (player !== null) seen(player, conn);
       const b = player === null ? null : battleOf.get(player);
       if (b) looked(b);
+      const o = player === null ? null : offerOf.get(player); // the other one asked while this page was away
+      if (o && o.seats.some((x) => x.player !== player && x.yes) && !o.seats.find((x) => x.player === player).yes) send(conn, { type: 'rematch', battle: o.id, state: 'wants' });
       if (resume && b?.id !== resume.match && player !== null && ![...unseen, ...[...saving, ...unsaved.flatMap((u) => u.entries)].filter((e) => e.player === player).map((e) => e.result)].some((r) => r.id === resume.match)) stopped(conn); // it waits for a battle that did not come
       if (!b || rooms.has(conn)) return;
       if (b.stage === 'running') { if (resume?.match === b.id) seat(b, player, conn, resume); return; }
@@ -577,6 +745,8 @@ export function createManager({
       if (stopping) return;
       stopping = true;
       lingering.clear();
+      offers.clear();
+      offerOf.clear();
       for (const s of searches.values()) stopped(s.conn);
       searches.clear();
       const list = [];

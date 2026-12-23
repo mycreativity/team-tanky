@@ -110,11 +110,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
    * players on nothing waits, so two yeses in the same moment make one battle.
    */
   async function meet(a, b) {
-    const me = await Promise.all([players.read(a), players.read(b)]);
+    const [me, scores] = await Promise.all([Promise.all([players.read(a), players.read(b)]), Promise.all([manager().scoresOf(a), manager().scoresOf(b)])]);
     if (!me[0] || !me[1] || !alive(a, b) || !alive(b, a)) return null;
     const seats = [[a, b], [b, a]].map(([player, friend], i) => {
       const open = frontOf(player), { c } = yeses.get(key(player, friend));
-      return { player, me: me[i], conn: (open.includes(c) ? c : open.at(-1))?.conn ?? null };
+      return { player, me: me[i], scores: scores[i], conn: (open.includes(c) ? c : open.at(-1))?.conn ?? null };
     });
     const go = seats.every((s) => s.conn) ? manager().direct(...seats) : null;
     if (go) { takeBack(a, b); takeBack(b, a); track(Promise.resolve().then(go)); }
