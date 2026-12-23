@@ -142,7 +142,7 @@ import { createFrameCap, divisorFor, parseFramesParam } from './render/frame_cap
 import { createSpeedSession } from './perf/battle_speed.js';
 import { createCardProbe } from './perf/card_probe.js';
 import { WEBKIT } from './render/gpu_update.js';
-import { readDevice, refineDevice } from './perf/device.js';
+import { createDeviceReader, pageVersion } from './perf/page_facts.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
@@ -218,7 +218,7 @@ import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel, DEFAULT_LEVEL } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
-import { runningBundle, startLiveUpdates } from './platform/live_update.js';
+import { startLiveUpdates } from './platform/live_update.js';
 import { showUpdateNotice } from './platform/update_notice.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
@@ -884,33 +884,15 @@ async function main() {
 
   /** #384: the speed records of this page's battles (perf/battle_speed.js), sent through the journey. */
   function speedRecorder() {
-    let version; // the commit; the app has no version.txt, there it is the id of its files (#422)
-    (isApp() ? runningBundle().then((id) => id && `app ${id.slice(0, 7)}`)
-      : fetch('version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => (/^[0-9a-f]{7,40}\s*$/.test(t) ? t.slice(0, 7) : 'dev'))
-    ).then((v) => { version = v ?? undefined; }).catch(() => {});
-    const safe = () => {
-      const probe = document.body.appendChild(document.createElement('div'));
-      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
-      const s = getComputedStyle(probe), edges = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map((v) => parseFloat(v) || 0);
-      probe.remove();
-      return edges;
-    };
+    const version = pageVersion(), read = createDeviceReader(stage.renderer.getContext());
     let device = null;
-    const readOnce = () => {
-      if (!device) {
-        device = readDevice({
-          app: isApp(), platform: isApp() ? globalThis.Capacitor?.getPlatform?.() ?? null : null, nav: navigator, screen: window.screen,
-          width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1, gl: stage.renderer.getContext(), safe,
-        });
-        refineDevice(device, navigator); // the Android model comes a moment later, long before the record is sent
-      }
-    };
+    const readOnce = () => { device ??= read(); };
     const setup = () => {
       readOnce();
       return { prepare: prewarm?.ms, device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
     const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.screenHz), divisor: frameCap.forced ? frameCap.divisor : divisorFor(frameCap.screenHz), reduced: calm() });
-    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version, probe: createCardProbe(stage.renderer.getContext(), { timed: WEBKIT }) });
+    const session = createSpeedSession({ setup, finish, send: host.onSpeed, version, probe: createCardProbe(stage.renderer.getContext(), { timed: WEBKIT }) });
     // Put away: what there is goes now, and the time until the next frame is no frame time.
     document.addEventListener('visibilitychange', () => { if (document.hidden) { lastFrameAt = 0; session.flush(); } });
     session.readDevice = readOnce; // warm(): asking the graphics card waits for what it has still to do, up to 30 ms in a battle's first frame (#415)

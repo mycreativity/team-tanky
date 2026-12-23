@@ -27,6 +27,10 @@ import { turntableUnit, arrival, TURNTABLE_KEY } from './screens/hangar/model.js
 import { pickStage } from './stage/index.js';
 import { applyMadeStage } from './stage/made.js';
 import { PIXEL_RATIO_CAP } from '../render/quality.js';
+import { createHangarSpeed } from '../perf/hangar_speed.js';
+import { createDeviceReader, pageVersion } from '../perf/page_facts.js';
+import { createCardProbe } from '../perf/card_probe.js';
+import { WEBKIT } from '../render/gpu_update.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
 import { createOpening } from './screens/loading/loading.js';
@@ -183,6 +187,7 @@ async function boot() {
     renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1', // the system's setting the stage follows itself
     fine: !host || host.page.quality.textures === 'high', // the hall's pictures at full size
     maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
+    speed: host && !made && !still ? hangarSpeed() : null,
   });
   const actions = createActions({ store, link, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.') });
   opening.step('hangar');
@@ -286,6 +291,18 @@ function madeLoading(l) {
   else if (l.mode === 'ask') opening.ask(l.bytes);
   else opening.offline(l.conn, { seconds: l.seconds, still: true });
   html.dataset.state = 'ready';
+}
+
+/** The speed records of this page's visits to the hangar (#445, perf/hangar_speed.js); they go as the battles' do, any answer will do. */
+function hangarSpeed() {
+  try {
+    const gl = host.renderer.getContext(), { preset, quality } = host.page;
+    return createHangarSpeed({
+      send: (speed) => link.ask('hangar.speed', { speed }), version: pageVersion(), device: createDeviceReader(gl),
+      display: () => ({ preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } }),
+      probe: createCardProbe(gl, { timed: WEBKIT }),
+    });
+  } catch (err) { console.warn('the hangar is not measured:', err); return null; }
 }
 
 function makeHost() {

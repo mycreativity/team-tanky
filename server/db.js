@@ -158,6 +158,15 @@ export const MIGRATIONS = [
      WHERE r.result->>'reason' IS DISTINCT FROM 'server' AND (r.vs <> 'person' OR o.player IS NOT NULL)
        AND NOT coalesce(r.result->>'outcome' = 'loss' AND o.result->>'outcome' = 'loss', false)
      GROUP BY 1, 2;`,
+  // #445: how fast the hangar ran on each phone, one row a visit (server/speed_log.js). No battle, no player: nothing to tie it to one.
+  `CREATE TABLE hangar_speeds (
+     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     at timestamptz NOT NULL,
+     fps real,
+     open_fps real,
+     record jsonb NOT NULL
+   );
+   CREATE INDEX hangar_speeds_at ON hangar_speeds (at);`,
 ];
 
 /** Whether `err` is a unique value that exists already. */

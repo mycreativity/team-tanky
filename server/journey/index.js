@@ -58,7 +58,7 @@ export function createJourney({
     friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => friends.moved(p), began: (seats) => friends.began(seats), fell: (...a) => friends.fell(...a), tick: () => friends.tick() },
   });
   const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, open: (conn) => conns.has(conn), log }); // #393
-  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...friends?.asks, ...(manager && speedAsks({ db: players.db, played: manager.played, log })), ...progress?.asks, ...more } });
+  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...friends?.asks, ...speedAsks({ db: players.db, played: manager?.played ?? (() => null), log }), ...progress?.asks, ...more } });
   // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
   progress?.onChange((c) => {
     for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });

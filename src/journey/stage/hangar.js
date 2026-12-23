@@ -39,6 +39,7 @@ import { createCards } from './cards.js';
 import { askPrograms, rehearse, only } from './programs.js';
 import { h } from '../ui/dom.js';
 
+const DRAG_MS = 50; // a finger that moved so soon after the frame before has not rested (the speed log, #445)
 const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
@@ -111,9 +112,10 @@ function wear(look, { sticker, camo }) {
   if (cells) { look.uEmblem.value = cells.mono; look.uSticker.value = cells.colour; }
 }
 
-/** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). */
-export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf, hall: hallFile = null, fine = true }) {
+/** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). `speed`: perf/hangar_speed.js, or null. */
+export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf, hall: hallFile = null, fine = true, speed: log = null }) {
   if (!renderer) throw new Error('hangar: no renderer');
+  const made = performance.now();
   // reduced motion: forced (&reduced=1) or the system's setting, followed when it changes
   const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   let reduced = !!forceReduced || !!motionQuery?.matches;
@@ -201,6 +203,14 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // ---- drawing
   let raf = 0, dirtyShadow = true, parkedDirty = true;
   function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
+  // #445, the speed log: a frame time is known only when the frame before was drawn back to back with this one: the loop asked for this
+  // one itself, or a finger that keeps moving did (a drag draws by wake(), one frame a movement).
+  let drawnAt = 0, chained = false, movedAt = 0; // the frame before (0: none that counts), whether the loop asked for the next, the first movement since
+  const breakChain = () => { drawnAt = movedAt = 0; chained = false; };
+  const logView = () => ({ ratio, drawW: target?.width ?? Math.round(width * ratio), drawH: target?.height ?? Math.round(height * ratio), reduced });
+  function flushLog() { try { log?.flush(logView()); } catch (err) { console.warn('hangar: the speed record:', err); } }
+  const onHidden = () => { if (!document.hidden) return; breakChain(); flushLog(); };
+  if (log) globalThis.document?.addEventListener?.('visibilitychange', onHidden);
   function smoothTarget(w, hgt) {
     const t = new THREE.WebGLRenderTarget(w, hgt, { samples: 4, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.texture.colorSpace = THREE.SRGBColorSpace;
@@ -284,15 +294,30 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (suspended) return;
     const dt = Math.max(0, Math.min(64, now - lastNow));
     lastNow = now;
-    let moving = false;
+    let moving = false, began = 0, ms = 0, stretch = 'rest';
+    const counts = log !== null && isOpen && held === null && !quietOn;
+    if (counts) {
+      log.begin();
+      began = performance.now(); // after begin(), which may wait for the graphics card
+      if (drawnAt && (chained || (movedAt && movedAt - drawnAt < DRAG_MS))) ms = now - drawnAt;
+      stretch = move || doorMove ? 'arrive' : dragging || speed || climb ? 'turn' : 'rest'; // as it stands before the update ends a movement
+    }
+    movedAt = 0;
     try {
       moving = update(held === null ? now : held.now, dt) && held === null;
       if (isOpen) render(); // before that the painted picture is over it
     } catch (err) { // a lost context or a bad frame: no loop of errors; the next wake() draws again
       console.warn('hangar: a frame failed', err);
+      breakChain();
       return;
     }
-    if (moving && !quietOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
+    const goesOn = moving && !quietOn;
+    if (goesOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
+    if (!counts) { breakChain(); return; }
+    drawnAt = now;
+    chained = goesOn;
+    log.frame(now, ms, stretch, frameName, current?.kind, parkedRoot.visible ? parkedUnits.length : 0, performance.now() - began);
+    if (!goesOn && !dragging) log.rest(now);
   }
 
   /** Advances everything to `now`; true while something still moves. */
@@ -774,7 +799,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const offAngle = onAngle ? on('angle', onAngle) : () => {};
     const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     /** Degrees round and up, and how much closer; in the middle of a glide the glide goes on, from and to views moved as much. */
-    const go = (round, up = 0, closer = 1) => {
+    const go = (round, up = 0, closer = 1, at = 0) => { // `at`: when the finger (or the wheel) moved
+      movedAt ||= at;
       const moved = (v) => ({ ...v, az: v.az + round, el: v.el + up, dist: v.dist / closer });
       cam = keep(moved(cam), frameName, home, size);
       if (glideAt >= 0) { camFrom = moved(camFrom); camTo = keep(moved(camTo), frameName, home, size); }
@@ -798,8 +824,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (!f || move) return;
       const dx = e.clientX - f.x, dy = e.clientY - f.y, dtm = Math.max(1, e.timeStamp - lastT);
       f.x = e.clientX; f.y = e.clientY; lastT = e.timeStamp;
-      if (fingers.size === 2) { const now = spread(); if (now > 0 && apart > 0) go(0, 0, now / apart); apart = now; vx = vy = 0; return; }
-      go(-dx * ROUND_PER_PX, dy * UP_PER_PX);
+      const at = e.getCoalescedEvents?.()[0]?.timeStamp || e.timeStamp; // the first of the movements this event stands for
+      if (fingers.size === 2) { const now = spread(); if (now > 0 && apart > 0) go(0, 0, now / apart, at); apart = now; vx = vy = 0; return; }
+      go(-dx * ROUND_PER_PX, dy * UP_PER_PX, 1, at);
       vx = 0.6 * vx - 0.4 * dx * ROUND_PER_PX / dtm; vy = 0.6 * vy + 0.4 * dy * UP_PER_PX / dtm;
     };
     const up = (e) => {
@@ -811,7 +838,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       speed = slow ? 0 : vx; climb = slow ? 0 : vy;
       wake();
     };
-    const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); };
+    const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002), e.timeStamp); };
     const touch = target_.style.touchAction;
     target_.style.touchAction = 'none'; // a finger moves the camera; the page does not scroll or zoom under it
     const all = [['pointerdown', down], ['pointermove', moveH], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['wheel', wheel]];
@@ -874,7 +901,11 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     await standsNow;
     const going = () => !suspended && !isOpen; // open already: it took longer than SCENE_WAIT, and now a player looks
     if (going()) await rehearse(renderer, firstDrawings(), going);
-  })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose(); wake(); });
+  })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => {
+    isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose();
+    if (!suspended) log?.opened(performance.now(), performance.now() - made); // a battle came first: nobody saw it open
+    wake();
+  });
   opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
 
   const stage = {
@@ -923,6 +954,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       suspended = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      breakChain();
+      flushLog(); // the visit is over (#445)
       if (move?.by === 'drive') endDrive();
       sound.quiet();
       el.hidden = true;
@@ -965,6 +998,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       removeEventListener('resize', onResize);
       motionQuery?.removeEventListener?.('change', onMotion);
       stage.suspend();
+      if (log) globalThis.document?.removeEventListener?.('visibilitychange', onHidden);
       clearTable();
       hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose(); anyUnit.material.dispose(); anyShade.material.dispose();
       el.remove();

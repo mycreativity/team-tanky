@@ -3,7 +3,7 @@
 import { formatMoney } from '../ui/money_format.js';
 import { insights } from './insights.js';
 import { structureName } from '../ui/names.js';
-import { renderSpeeds, SPEED_CSS } from './speed_table.js';
+import { renderHangarSpeeds, renderSpeeds, SPEED_CSS } from './speed_table.js';
 
 export const DASH_CSS = `
 .adm .dash{max-width:1100px}
@@ -89,12 +89,16 @@ export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...
   }
   // #384: its own request, after the games: when it fails the rest of the Dashboard stands. The mode and level filters are not for it.
   async function speeds(n, token) {
-    let html = '<p class="dash-msg">The speed records could not be read.</p>';
+    let html = '<p class="dash-msg">The speed records could not be read.</p>', hangar = '';
     try {
       const r = await fetchFn('/admin/api/speeds', { headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok) html = renderSpeeds((await r.json()).speeds ?? []);
+      if (r.ok) {
+        const got = await r.json();
+        html = renderSpeeds(got.speeds ?? []);
+        hangar = `<h2>Speed of the hangar (the latest visits)</h2>${renderHangarSpeeds(got.hangar ?? [])}`;
+      }
     } catch { /* said above */ }
-    if (n === seq) $('dspeed').innerHTML = `<h2>Speed (the latest battles)</h2>${html}`;
+    if (n === seq) $('dspeed').innerHTML = `<h2>Speed (the latest battles)</h2>${html}${hangar}`;
   }
   $('dref').onclick = refresh;
   $('dmode').onchange = $('dlvl').onchange = draw;

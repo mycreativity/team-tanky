@@ -89,6 +89,43 @@ export function createBattleSpeed() {
 }
 
 /**
+ * The look at the graphics (card_probe.js) for a session of frames, the battle's and the hangar's (#445). One look a second of drawn
+ * time of `stretch`; `part`, when given, is a second stretch the same look counts for.
+ */
+export function createLooker(probe) {
+  let looked = null, also = null; // the stretches of the frame the probe has looked at, until the chip has finished that frame
+  let behind = 0; // that it has, found as this frame started: how many frames later
+  let skip = false; // this frame's time has the look in it
+
+  return {
+    /** As a drawn frame starts, before anything is drawn (card_probe.js `behind`). */
+    begin() { behind = looked ? probe.before() : 0; },
+    /** What begin() found, for the frame now drawn; `known` false: it came after a pause, so it is not known how long it took. */
+    after(known = false) {
+      if (behind) {
+        if (known) { looked.behind(behind); also?.behind(behind); }
+        looked = also = null;
+        behind = 0;
+      }
+    },
+    /** One frame of `stretch` (and of `part`), and the look at it when it is time for one. */
+    frame(stretch, part, ms, t, view, units, work) {
+      this.after(true);
+      if (skip) skip = false;
+      else { stretch.frame(ms, t, view, units, work); part?.frame(ms, t, view, units, work); }
+      if (!probe || !stretch.wantsLook() || !probe.look()) return;
+      stretch.look(probe.wait);
+      part?.look(probe.wait);
+      looked = stretch;
+      also = part;
+      skip = probe.wait >= 0;
+    },
+    /** The stretches are gone: what was looked at counts for nothing. */
+    drop() { looked = also = null; behind = 0; skip = false; },
+  };
+}
+
+/**
  * The records of a page's battles.
  *   setup()   once a battle, when it is first seen: {display, device, prepare}; the first two may be filled in later (device.js); `prepare`: speed_record.js
  *   finish()  at each send: what of the display is read then; gets the last pixel ratio
@@ -98,19 +135,7 @@ export function createBattleSpeed() {
  */
 export function createSpeedSession({ setup, finish, send, version = () => undefined, later = (fn, ms) => globalThis.setTimeout(fn, ms), probe = null }) {
   let now = null; // the battle it follows: {id, since, start, main, boom, at, until, dirty, low, last, first}
-  let looked = null; // the stretch of the frame the probe has looked at, until the chip has finished that frame
-  let behind = 0; // that it has, found as this frame started: how many frames later
-  let skip = false; // this frame's time has the look in it
-
-  /** One frame of a stretch, and the look at it when it is time for one. */
-  function count(stretch, ms, matchT, view, units, work) {
-    if (skip) skip = false;
-    else stretch.frame(ms, matchT, view, units, work);
-    if (!probe || !stretch.wantsLook() || !probe.look()) return;
-    stretch.look(probe.wait);
-    looked = stretch;
-    skip = probe.wait >= 0;
-  }
+  const looker = createLooker(probe);
 
   function flush() {
     if (!now?.dirty) return;
@@ -128,18 +153,14 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
   return {
     flush,
     /** As a drawn frame starts, before anything is drawn (card_probe.js `behind`). */
-    begin() { behind = looked ? probe.before() : 0; },
+    begin() { looker.begin(); },
     /**
      * After a drawn frame. `id`: the battle on screen, null without one; `result`: null while it runs; `ms`: the time since the
      * frame before when both were drawn back to back, else 0; `time` ms on the clock of requestAnimationFrame; `running`: the
      * battle is still being played (without a result, only then does a frame count); `work`: frame().
      */
     tick(time, id, result, ms, matchT, view, units, ratio, running = true, work = 0) {
-      if (behind) {
-        if (ms > 0) looked.behind(behind); // after a pause it is not known
-        looked = null;
-        behind = 0;
-      }
+      looker.after(ms > 0);
       if (id === null) { flush(); return; }
       if (now === null || now.id !== id) {
         flush();
@@ -150,7 +171,7 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
         now.until = null;
         if (!(ms > 0) || !running) return; // over for this page without a result here: it left the battle
         if (time - now.since < START_MS) now.start.frame(ms, matchT, view, units, work);
-        else count(now.main, ms, matchT, view, units, work);
+        else looker.frame(now.main, null, ms, matchT, view, units, work);
       } else {
         if (now.until === null) {
           now.until = fallAfter(result) === null ? time : time + AFTERMATH.seconds * 1000;
@@ -159,7 +180,7 @@ export function createSpeedSession({ setup, finish, send, version = () => undefi
         }
         if (time >= now.until) { flush(); return; }
         if (!(ms > 0)) return;
-        count(now.boom, ms, matchT, view, units, work);
+        looker.frame(now.boom, null, ms, matchT, view, units, work);
       }
       now.dirty = true;
       now.last = ratio;
