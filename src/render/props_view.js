@@ -205,7 +205,9 @@ export function loadKitModel(name) {
           g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
         }
         g.computeBoundingSphere();
-        parts.push({ name: o.name, geometry: g, matrix: o.matrixWorld.clone() });
+        const above = []; // the names of the nodes it hangs under: what rides on a turret turns with it in the hangar (#440)
+        for (let n = o.parent; n; n = n.parent) above.push(n.name);
+        parts.push({ name: o.name, geometry: g, matrix: o.matrixWorld.clone(), above });
       });
       return { name, parts };
     }).catch((err) => {

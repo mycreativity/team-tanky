@@ -1,5 +1,5 @@
-// What the hangar draws of a unit's file (src/journey/stage/models.js), loaded as the page loads it: the Mantis (#394) is complete,
-// every mesh of its file at its place, as folded as it drives.
+// What the hangar draws of a unit's file (src/journey/stage/models.js and hangar.js makeUnit), loaded as the page loads it: every mesh of every
+// unit's file is on the stage, once (#394, #440), at its place as the unit stands ready.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,48 +9,81 @@ import { readGlb } from './helpers/glb.js';
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { UNITS, modelName } = await import('../src/render/model_files.js');
+const { UNIT_KINDS, KINDS } = await import('../src/sim/kinds.js');
 
 // the page's fetch, from the files. sizes.json lists the models only: a mask or the digits would need a browser's images
 const root = new URL('../', import.meta.url);
+const listed = Object.keys(JSON.parse(readFileSync(new URL('assets/sizes.json', root), 'utf8')).files).filter((f) => f.endsWith('.glb'));
 globalThis.self ??= globalThis; // GLTFLoader
-globalThis.fetch = async (url) => {
-  const body = readFileSync(new URL(String(url), root));
-  if (!String(url).endsWith('sizes.json')) return new Response(body);
-  return Response.json({ files: Object.fromEntries(Object.entries(JSON.parse(body).files).filter(([f]) => f.endsWith('.glb'))) });
-};
+globalThis.fetch = async (url) => (String(url).endsWith('sizes.json')
+  ? Response.json({ files: Object.fromEntries(listed.map((f) => [f, 1])) })
+  : new Response(readFileSync(new URL(String(url), root))));
 const { loadUnit } = await import('../src/journey/stage/models.js');
+const { makeUnit } = await import('../src/journey/stage/hangar.js');
+const { createLightUniforms, createLookUniforms } = await import('../src/journey/stage/materials.js');
+const { loadKitModel } = await import('../src/render/props_view.js');
+const { atgmPose, HANGAR_STAND } = await import('../src/render/atgm_pose.js');
 
-/** [{name, triangles, matrix}] of the file's meshes, each matrix in the model's frame. */
-function inFile(name) {
-  const { json } = readGlb(name), out = [];
-  const walk = (i, parent) => {
-    const n = json.nodes[i];
-    const m = parent.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(...n.translation ?? [0, 0, 0]), new THREE.Quaternion(...n.rotation ?? [0, 0, 0, 1]), new THREE.Vector3(...n.scale ?? [1, 1, 1])));
-    if (n.mesh !== undefined) out.push({ name: n.name, triangles: json.meshes[n.mesh].primitives.reduce((s, p) => s + json.accessors[p.indices].count / 3, 0), matrix: m });
-    for (const c of n.children ?? []) walk(c, m);
-  };
-  for (const i of json.scenes[json.scene ?? 0].nodes) walk(i, new THREE.Matrix4());
-  return out;
+const MOVED = { uav: /^(bank|drone)_/, atgm: /^(arm|radar|turret|gun)$/ }; // stand otherwise than the file holds them
+const stage = () => ({ look: createLookUniforms(), light: createLightUniforms() });
+/** The unit as makeUnit builds it, with its meshes by geometry; world matrices in the model's frame. */
+function onStage(model) {
+  const unit = makeUnit(model, stage()), meshes = [];
+  const update = () => { unit.group.position.y = model.foot; unit.group.updateMatrixWorld(true); }; // makeUnit stands it on its foot
+  unit.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  update();
+  return { unit, meshes, update, of: (part) => meshes.filter((m) => m.geometry === part.geometry) };
+}
+const same = (a, b) => a.elements.every((e, k) => Math.abs(e - b.elements[k]) < 1e-5);
+
+const players = UNIT_KINDS.filter((k) => KINDS[k].model !== false);
+for (const kind of players) for (const lod of [0, 1]) {
+  const name = modelName(UNITS, kind, lod);
+  if (!listed.includes(`assets/models/${name}.glb`)) continue;
+  test(`${kind} lod${lod}: every mesh of the file is on the stage, once`, async () => {
+    const model = await loadUnit(kind, lod);
+    assert.ok(model, 'it loads');
+    const { parts } = await loadKitModel(name), { meshes, of, unit } = onStage(model);
+    const { json } = readGlb(name);
+    assert.equal(parts.length, json.nodes.filter((n) => n.mesh !== undefined).length, 'the loader drops no node');
+    for (const part of parts) {
+      assert.equal(of(part).length, 1, `${part.name} is drawn once`);
+      if (!MOVED[kind]?.test(part.name)) assert.ok(same(of(part)[0].matrixWorld, part.matrix), `${part.name} is at its place`);
+      assert.equal(of(part)[0].material, unit.material, `${part.name} has the unit's material`);
+    }
+    assert.equal(meshes.length, parts.length, 'and nothing else');
+  });
 }
 
-/** The meshes hangar.js makeUnit makes of a model: [{geometry, matrix}]. */
-function drawn(m) {
-  const at = (v) => new THREE.Matrix4().setPosition(v);
-  return [{ geometry: m.hull, matrix: m.hullMatrix },
-    ...(m.turret ? [{ geometry: m.turret, matrix: at(m.turretAt) }, ...(m.gun ? [{ geometry: m.gun, matrix: at(m.turretAt.clone().add(m.gunAt)) }] : [])] : []),
-    ...m.legs];
-}
+const part = async (kind, name) => (await loadKitModel(modelName(UNITS, kind, 1))).parts.find((p) => p.name === name);
 
-for (const lod of [0, 1]) test(`the Mantis stands complete on the stage, lod${lod}`, async () => {
-  const model = await loadUnit('airdefence', lod);
-  const meshes = drawn(model), file = inFile(modelName(UNITS, 'airdefence', lod));
-  assert.equal(file.length, 17, 'the truck, the trailer with its legs and feet, the launcher and the radar');
-  for (const part of file) {
-    const i = meshes.findIndex((d) => d.geometry.getIndex().count / 3 === part.triangles && d.matrix.elements.every((e, k) => Math.abs(e - part.matrix.elements[k]) < 1e-5));
-    assert.ok(i >= 0, `${part.name} is missing, or not at its place`);
-    meshes.splice(i, 1);
+test("the Rhino's barrel turns with its turret, its ram stays on the hull", async () => {
+  const { unit, of, update } = onStage(await loadUnit('breaker', 1));
+  const [barrel, gun, blade] = await Promise.all(['barrel', 'gun', 'blade'].map((n) => part('breaker', n)));
+  const where = (p) => of(p)[0].matrixWorld.clone(), was = [where(barrel), where(gun), where(blade)];
+  unit.turret.rotation.y = -0.25;
+  update();
+  assert.ok(!same(where(barrel), was[0]), 'the barrel turned');
+  assert.ok(same(where(barrel).premultiply(where(gun).invert()), was[0].clone().premultiply(was[1].clone().invert())), 'with the gun');
+  assert.ok(same(where(blade), was[2]));
+});
+
+test('a turret that is held where it stands has none to turn: the folded Mantis, the Heron with its gun in the travel lock', async () => {
+  for (const kind of ['airdefence', 'howitzer']) assert.equal((await loadUnit(kind, 1)).turret, null, kind);
+});
+
+test('the Kestrel stands with its rack open and four drones in it (sim/uav.js opens it where it stands)', async () => {
+  const { of } = onStage(await loadUnit('uav', 1));
+  for (const [name, way] of [['bank_l', -1], ['bank_r', 1]]) {
+    const bank = await part('uav', name), open = new THREE.Euler().setFromRotationMatrix(of(bank)[0].matrixWorld);
+    assert.ok(Math.abs(open.x - way * 76 * Math.PI / 180) < 1e-5, `${name} ${open.x}`);
   }
-  assert.equal(meshes.length, 0, 'nothing twice');
-  // a folded Mantis's launcher never turns (airdefence_pose.js: `aim` is 0): the stage turns a model's turret, so it has none
-  assert.equal(model.turret, null);
+});
+
+test("the Viper's arm, radar and launcher stand raised, as before", async () => {
+  const { of } = onStage(await loadUnit('atgm', 1)), p = atgmPose({ unfold: HANGAR_STAND.unfold });
+  for (const name of ['arm', 'radar']) {
+    const it = await part('atgm', name);
+    assert.ok(same(of(it)[0].matrixWorld, it.matrix.clone().multiply(new THREE.Matrix4().makeRotationZ(p[name].z))), name);
+  }
 });

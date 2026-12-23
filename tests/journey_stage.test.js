@@ -75,6 +75,7 @@ const sizesOf = new Map(modelled.map((k) => [k, sizeOf(k)]));
 const LONG = new Set(['howitzer', 'airdefence']); // 11 m: the Heron's barrel, the Mantis's bumper and trailer's end (#394) reach over the lift's edge, the wheels stand on it
 const WINGED = new Set(['bomber']); // the Condor's drone (#375) reaches over the edge, high above the floor: its truck stands on it
 
+// (the sizes here are the file's: the Kestrel's open wings reach 2.62 m to the side, 0.15 m over the lift's edge, high above the floor, #440)
 test('every unit with a model stands on the lift, its gun included', () => {
   assert.ok(modelled.length >= 6);
   for (const [kind, size] of sizesOf) {
