@@ -26,6 +26,15 @@ test('colours and fonts of the journey come from tokens', () => {
   }
 });
 
+test('no rule gives a custom property twice: the second would win everywhere (#428)', () => {
+  for (const f of ['style.css', ...files.filter((n) => n.endsWith('.css'))]) {
+    for (const [, body] of bare(read(f)).matchAll(/\{([^{}]*)\}/g)) {
+      const names = [...body.matchAll(/(?:^|;)\s*(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]);
+      assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], f);
+    }
+  }
+});
+
 test('an iPhone does not make the text bigger by itself', () => {
   const page = bare(read('style.css')).match(/html,\s*body\s*\{([^}]*)\}/)[1];
   assert.match(page, /-webkit-text-size-adjust:\s*100%/);

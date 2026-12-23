@@ -8,7 +8,6 @@ import { h, plate, iconButton, partsPlate, unitTile, place, panel, levelBars } f
 import { isKind } from '../../../sim/kinds.js';
 import { TURNTABLE_KEY } from '../hangar/model.js';
 import { view, tap, unitTable, SAY } from './model.js';
-import { takePlace } from './ask.js';
 
 const HOLD_MS = 500; // holding a tile opens the detail page
 const MOVED = 8; // px: a finger that moved this far is a scroll, not a hold
@@ -186,7 +185,7 @@ export default {
     return {
       el,
       mount() { resize?.observe(board); fit(); draw(store.get()); },
-      refresh(state) { const k = takePlace(); if (k) local = { chosen: null, pending: k }; fit(); draw(state); }, // the unit page asked for a place (J04m)
+      refresh(state) { fit(); draw(state); },
       back() { if (local.pending || local.chosen) { local = { chosen: null, pending: null }; draw(store.get()); return true; } return false; }, // first let go of what is picked
       unmount() { stop(); resize?.disconnect(); for (const kind of [...flying.keys()]) land(kind); for (const f of off.splice(0)) f(); },
     };

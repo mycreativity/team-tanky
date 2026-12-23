@@ -1,6 +1,7 @@
 // tools/first_times.mjs puts this in the page before anything else runs: it notes every shader program, texture and buffer
 // that goes to the graphics card, the page's own time in every animation frame, and the marks of the script. The first
-// frame of the battle sets the mark 'battle': all before it happened behind a loading screen.
+// frame of the battle sets the mark 'battle': all before it happened behind a loading screen. 'hangar' is noted when the
+// painted picture over the hangar goes (#416): from then on the player sees what the graphics card has to wait for.
 (() => {
   Error.stackTraceLimit = 60;
   const P = WebGL2RenderingContext.prototype, log = globalThis.__gpu = [], src = new WeakMap(), parts = new WeakMap();
@@ -31,9 +32,10 @@
   wrap('compressedTexImage2D', null, texture((a) => (a[6]?.byteLength ?? 0) / 1024));
   wrap('compressedTexSubImage2D', null, texture((a) => (a[7]?.byteLength ?? 0) / 1024));
   const raf = window.requestAnimationFrame.bind(window);
-  let battle = false;
+  let battle = false, hangar = false;
   window.requestAnimationFrame = (f) => raf((at) => {
     if (!battle && globalThis.tanky?.sandbox?.state === 'playing') { battle = true; globalThis.__mark('battle'); }
+    if (!hangar && document.querySelector?.('.stage-hangar.is-gone')) { hangar = true; log.push({ t: now(), what: 'hangar' }); }
     const t0 = performance.now();
     f(at);
     const ms = performance.now() - t0;

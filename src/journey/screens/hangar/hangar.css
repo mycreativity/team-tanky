@@ -9,6 +9,8 @@
 .hangar-player .j-short[hidden] { display: none; }
 .hangar-figure-tap { position: absolute; left: max(2px, calc(24px - var(--safe-l))); top: 10.5%; width: 209px; height: 66%; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; } /* over the figure's body: a tap opens the profile (#342) */
 .hangar-look { left: 0; bottom: 0; }
+.hangar-look .plate { width: 186px; }
+.hangar-look .plate-face { justify-content: flex-start; padding: 0 0 0 27px; gap: 6px; } /* between the patch and the bullet hole (#436) */
 .hangar-loadout { right: 292px; bottom: 0; z-index: 1; } /* its plate against the battle bay's floor, the weld over both (#319) */
 .hangar-battle { right: 0; bottom: 0; }
 .hangar .hangar-none { inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-shadow: var(--j-words-steel); }

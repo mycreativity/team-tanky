@@ -2,9 +2,11 @@
 // group has its paint (<group>_albedo) and two light maps, `base` (skylights, windows, lamps, floods) and `door` (the day through the
 // open roller door), added by how far the door is open. Nine draw calls with everything on.
 //
-//   const hall = createHall({light, occ, onChange, fine})      fine: the pictures at full size (the laptop), else at most 1024 px
+//   const hall = createHall({light, occ, onChange, onPicture, fine})      fine: the pictures at full size (the laptop), else at most 1024 px
 //   hall.root, hall.ready (Promise), hall.set({door, lift, gear, time})      door 0..1 open; lift: m the platform is down; gear 0..1: the hub's equipment
 //   hall.release()     the GPU gives back its share for a battle; the next frame uploads it again
+//   hall.standIns      wears every material of the hall before its files are there, for their programs (programs.js, #416)
+//   onPicture(texture) a picture of the hall has come, each in a turn of its own: it can go to the graphics card
 //
 // The floor takes the units' soft shadows (shadow.js, `occ`) and, a little, the daylight's mirror image: the door shines in the concrete.
 // Outside the door is a painting (assets/models/hangar/outside.webp) looked at by direction, so its horizon stays level at the eye's height.
@@ -24,10 +26,11 @@ const TONE = /* glsl */ `
 vec3 hallTone(vec3 c) { c *= uExposure; return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); }
 `;
 
-function hallMaterial({ maps, tops, light, occ, state, kind }) {
+function hallMaterial({ maps, light, occ, state, kind }) {
   return new THREE.ShaderMaterial({
+    side: kind === 'curtain' || kind === 'rim' ? THREE.DoubleSide : THREE.FrontSide,
     uniforms: {
-      ...light, uAlbedo: maps.albedo, uBase: maps.base, uDay: maps.door, uTops: { value: new THREE.Vector2(...tops) }, uDoor: state.door, uGear: state.gear, uExposure: state.exposure,
+      ...light, uAlbedo: maps.albedo, uBase: maps.base, uDay: maps.door, uTops: { value: new THREE.Vector2(1, 1) }, uDoor: state.door, uGear: state.gear, uExposure: state.exposure,
       ...(kind === 'floor' && { uGearShade: maps.gear, uFloor: { value: new THREE.Vector4(...FLOOR) } }),
       ...((kind === 'floor' || kind === 'platform' || kind === 'rim') && { uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uParkedK: occ.parkedK }),
     },
@@ -142,7 +145,10 @@ async function sized(src, most) {
   return createImageBitmap(image, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k), resizeQuality: 'high' });
 }
 
-export function createHall({ light, occ, onChange = () => {}, load = null, fine = true }) {
+/** What a mesh of hall.glb has that counts for its program (three.js: colours of three parts, no second uv); a test compares it with the file. */
+export const HALL_BARE = { color: 3 };
+
+export function createHall({ light, occ, onChange = () => {}, onPicture = () => {}, load = null, fine = true }) {
   const root = new THREE.Group();
   const state = { door: { value: 0 }, gear: { value: 1 }, exposure: { value: 1 }, height: { value: 390 }, pulse: { value: 0 } };
   const textures = [], parts = {};
@@ -156,35 +162,43 @@ export function createHall({ light, occ, onChange = () => {}, load = null, fine 
     return { value: t, name };
   };
   const picture = async (u) => { u.value.image = await sized(`${DIR}${u.name}.webp`, fine || u.name === 'outside' ? 2048 : 1024); // the view stays an <img>: WebGL does not turn an ImageBitmap over (flipY)
-    u.value.needsUpdate = true; };
+    u.value.needsUpdate = true;
+    if (!gone) onPicture(u.value); };
+
+  // The materials are there before the files, and `standIns` wears them: their programs are made while the files load (#416).
+  const maps = {};
+  for (const g of new Set(Object.values(GROUPS))) maps[g] = { albedo: texture(`${g}_albedo`, true), base: texture(`${g}_base`), door: texture(`${g}_door`) };
+  maps.floor.gear = texture('floor_gear');
+  const outside = texture('outside', true);
+  outside.value.flipY = true;
+  const worn = Object.fromEntries(Object.entries(GROUPS).map(([kind, g]) => [kind, hallMaterial({ maps: maps[g], light, occ, state, kind })]));
+  const plain = new THREE.MeshBasicMaterial({ vertexColors: true }); // what glows, and whatever has no group
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(90, 40), outsideMaterial(outside.value, state));
+  far.position.set(7, 12, -46);
+  const lamps = halos(state);
+  const bare = new THREE.BufferGeometry();
+  for (const [name, size] of Object.entries(HALL_BARE)) bare.setAttribute(name, new THREE.BufferAttribute(new Float32Array(size), size));
+  const standIns = new THREE.Group();
+  standIns.add(...[...Object.values(worn), plain].map((m) => new THREE.Mesh(bare, m)), far.clone(), lamps.clone());
 
   const read = load ?? (() => new GLTFLoader().loadAsync(`${DIR}hall.glb`));
   const ready = (async () => {
     const file = read(); // the model and its pictures at the same time (#426)
-    const maps = {};
-    for (const g of new Set(Object.values(GROUPS))) maps[g] = { albedo: texture(`${g}_albedo`, true), base: texture(`${g}_base`), door: texture(`${g}_door`) };
-    maps.floor.gear = texture('floor_gear');
-    const outside = texture('outside', true);
-    outside.value.flipY = true;
     const [gltf] = await Promise.all([file, ...[...Object.values(maps).flatMap((m) => Object.values(m)), outside].map(picture)]);
     if (!gltf || gone) return false;
     const tops = gltf.scene.userData.tops ?? {};
     for (const mesh of [...gltf.scene.children]) {
       const group = GROUPS[mesh.name];
-      const material = group ? hallMaterial({ maps: maps[group], tops: [tops[`${group}_base`] ?? 1, tops[`${group}_door`] ?? 1], light, occ, state, kind: mesh.name })
-        : new THREE.MeshBasicMaterial({ vertexColors: true });
-      mesh.material = material;
-      if (mesh.name === 'curtain' || mesh.name === 'rim') material.side = THREE.DoubleSide;
+      mesh.material = worn[mesh.name] ?? plain;
+      if (group) mesh.material.uniforms.uTops.value.set(tops[`${group}_base`] ?? 1, tops[`${group}_door`] ?? 1);
       mesh.castShadow = mesh.receiveShadow = false;
       mesh.userData.y = mesh.position.y;
       parts[mesh.name] = mesh;
       root.add(mesh);
     }
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(90, 40), outsideMaterial(outside.value, state));
-    far.position.set(7, 12, -46);
     parts.outside = far;
-    parts.halos = halos(state);
-    root.add(far, parts.halos);
+    parts.halos = lamps;
+    root.add(far, lamps);
     root.traverse((o) => { if (o !== root) { o.matrixAutoUpdate = true; } });
     apply();
     onChange();
@@ -203,11 +217,11 @@ export function createHall({ light, occ, onChange = () => {}, load = null, fine 
     if (parts.gear) parts.gear.visible = now.gear > 0.001;
   }
   return {
-    root, ready, parts, state,
+    root, ready, parts, state, standIns,
     set(next) { Object.assign(now, next); apply(); },
     /** Frees the hall's textures and meshes on the GPU; three uploads them again when they are drawn next. */
     release() { for (const t of textures) t.dispose(); root.traverse((o) => o.geometry?.dispose()); },
-    dispose() { gone = true; this.release(); root.traverse((o) => o.material?.dispose?.()); },
+    dispose() { gone = true; this.release(); for (const m of [...Object.values(worn), plain, far.material, lamps.material]) m.dispose(); },
   };
 }
 export const DOOR_BOX = { x0: DOOR.x0 - 0.6, x1: DOOR.x1 + 0.6, y0: 0, y1: DOOR.y1 + 0.9, z: DOOR.z + 0.4 }; // where a tap finds the roller door
