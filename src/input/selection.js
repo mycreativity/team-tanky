@@ -28,7 +28,7 @@
 //   selection ({select: []}). The first tap stays a plain tap (with a selection it has sent the move: waiting for a second
 //   tap would delay every move order). A tap on a unit, or a box, starts over.
 // - A radar contact (#390, `contact`: the target ui/owl.js finds under the finger), no unit there and a Viper selected: {contact: {ids: the Vipers, ...}}. The other selected units take the
-//   tap as a plain drive; the Vipers never do, also one the target is out of reach for: it would leave its ambush.
+//   tap as a plain drive; the Vipers never do, also one the target is out of reach for: it would leave its ambush. A lost one (`state` 'lost') orders nothing at all.
 // - The selection keeps only live tanks of the side tapping (pruned at every tap).
 
 import { hasGun } from '../sim/combat.js';
@@ -152,7 +152,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       const vipers = contact ? selected.filter((id) => isAmbush(live.find((u) => u.id === id)?.kind)) : [];
       if (vipers.length) {
         lastGround = null;
-        const rest = ground ? selected.filter((id) => !vipers.includes(id)) : [];
+        const rest = ground && contact.state !== 'lost' ? selected.filter((id) => !vipers.includes(id)) : [];
         return { contact: { ids: vipers, x: contact.x, z: contact.z, state: contact.state }, ...(rest.length && { move: { ids: rest, x: ground.x, z: ground.z } }) };
       }
       const double = lastGround && now - lastGround.now <= doubleTapMs && Math.hypot(x - lastGround.x, y - lastGround.y) <= GROUND_DOUBLE_PX;

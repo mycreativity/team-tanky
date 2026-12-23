@@ -95,14 +95,82 @@ test('a tap within 24 px of a target orders at that contact, once; the ring stay
 
 test('the ring of an order goes with its time, with the selection and with a drive', () => {
   const start = () => { const p = page([OWL(), VIPER()], { picked: [2] }).frame(0, HOLDS); p.tap(150, 100); assert.equal(p.marks(ORDER).length, 1); return p; };
-  let p = start(); p.frame(RULES.atgm.contactWait + 0.1); assert.equal(p.marks(ORDER).length, 0);
+  let p = start(); p.frame(RULES.atgm.contactWait + 0.1); assert.equal(p.marks(ORDER).length, 1, 'a missile fired at the last moment is still on its way to this page');
+  p.frame(0.6); assert.deepEqual([p.marks(ORDER), p.log.said], [[], ['Contact lost']], 'its time ran out and nothing was fired');
   p = start(); p.pick(); assert.equal(p.marks(ORDER).length, 0);
   p = start(); p.units = [OWL(), VIPER({ path: [{ x: 1, z: 1 }] })]; p.frame(); assert.equal(p.marks(ORDER).length, 0);
+  p.frame(4); assert.deepEqual(p.log.said, [], 'the player sent it away: nothing to say');
+});
+
+test('the ring with more Vipers (#402): there while one of them still has the order to fire, gone with the Owl\'s work', () => {
+  const start = (picked = [2, 3, 4], targetOf4 = null) => {
+    const p = page([OWL(), VIPER(), unit(3, 'atgm', 130, 100, up), unit(4, 'atgm', 100, 130, { ...up, target: targetOf4 }), unit(5, 'atgm', 150, 90, up)], { picked }).frame(0, HOLDS);
+    p.tap(150, 100);
+    return { p, by: (id) => p.units.find((u) => u.id === id), ring: () => { p.frame(0.1); return p.marks(ORDER).length; } };
+  };
+  let { p, by, ring } = start();
+  assert.equal(ring(), 1);
+  by(2).busy = true; assert.equal(ring(), 1, 'one fired, two still turn their launchers');
+  by(3).hp = 0; assert.equal(ring(), 1);
+  by(4).target = 9; assert.equal(ring(), 0, 'the last one got an attack order instead');
+  p.frame(4); assert.deepEqual(p.log.said, []);
+  ({ p, by, ring } = start());
+  by(2).busy = true; assert.equal(ring(), 1);
+  p.frame(4); assert.deepEqual([p.marks(ORDER), p.log.said], [[], []], 'a missile went: the order was not for nothing');
+  ({ p, by, ring } = start());
+  by(1).deploy = 3; assert.equal(ring(), 0, 'the Owl folds: the server drops the order');
+  ({ p, by, ring } = start());
+  by(1).hp = 0; assert.equal(ring(), 0);
+  ({ p, by, ring } = start([5]));
+  assert.deepEqual([p.log.sent, ring()], [[], 0], '10 m off: no target for it, so no order');
+  ({ p, by, ring } = start([2, 5]));
+  by(2).busy = true; assert.equal(ring(), 0, 'the one too near never took it');
+  ({ p, by, ring } = start([4], 7));
+  assert.equal(ring(), 1, 'the target it had before is still in the page until the server answers');
+  by(4).target = null; assert.equal(ring(), 1);
+  by(4).target = 7; assert.equal(ring(), 0);
+});
+
+test('a target that goes under the finger (#402): whatever made it go, a tap there says "Contact lost" and orders nothing; after that it is a drive', () => {
+  const start = (more = []) => page([OWL(), VIPER(), ...more], { picked: [2, 3] }).frame(0, HOLDS).frame(0.5);
+  const goes = {
+    'the Owl folds': (p) => { p.units[0] = unit(1, 'radar', 100, 100, { deploy: 3, unfold: 0.9 }); },
+    'the Owl dies': (p) => { p.units[0].hp = 0; },
+    'the Owl is no longer sent': (p) => { p.units.shift(); },
+  };
+  for (const [name, change] of Object.entries(goes)) {
+    for (const wait of [0, GONE_S - 0.05]) {
+      const p = start([unit(3, 'buggy', 90, 120)]); change(p); p.frame().frame(wait);
+      assert.equal(p.marks(TARGET).length, 0, name);
+      assert.deepEqual(p.tap(150, 100, 10), { contact: { ids: [2], x: 150, z: 100, state: 'lost' } }, `${name}, ${wait} s: no drive, not for the Hare either`);
+      assert.deepEqual([p.log.said, p.log.sent], [['Contact lost'], []]);
+      assert.ok(p.tap(150, 100, 25, 1e6).move, 'beside it the ground is the ground');
+    }
+    const p = start(); change(p); p.frame().frame(GONE_S + 0.05);
+    assert.ok(p.tap(150, 100).move, `${name}: a drive there on purpose`);
+  }
+  const mantis = page([OWL(), unit(2, 'atgm', 130, 110, up), unit(4, 'airdefence', 180, 130, up)], { picked: [2] }).frame(0, [contact(195, 165)]); // 115 m from the Owl, 38 from the Mantis, 85 from the Viper
+  assert.equal(mantis.marks(TARGET).length, 1);
+  mantis.units[2].deploy = 0; mantis.frame(); assert.equal(mantis.marks(TARGET).length, 0);
+  assert.equal(mantis.tap(195, 165).contact.state, 'lost', 'the Mantis packs up, and its circle with it');
+  const newer = start(); newer.frame(TURN - 0.5).frame(0.1, [contact(154, 100)]);
+  assert.deepEqual([newer.tap(150, 100).contact.x, newer.log.sent.length], [154, 1], 'a new one close by: the tap goes to that');
+  const away = start(); away.units[0].hp = 0; away.units[1].path = [{ x: 1, z: 1 }]; away.frame();
+  assert.ok(away.tap(150, 100).move, 'a Viper that drives has no ambush to leave');
+});
+
+test('a tap that sends nothing leaves the order before it alone', () => {
+  const p = page([OWL(), VIPER()], { picked: [2] }).frame(0, [contact(150, 100), contact(100, 150)]).frame(FRESH * TURN - 0.1);
+  p.tap(150, 100); p.frame(0.2);
+  p.tap(100, 150, 0, 1e6);
+  assert.deepEqual([p.log.said, p.marks(ORDER)], [['Contact lost'], [{ x: 150, z: 100, alpha: 1 }]]);
 });
 
 test('a target can be ordered at in the first nine tenths of its life; then, and a moment after, "Contact lost"', () => {
-  for (const [age, state] of [[FRESH * TURN - 0.01, 'ready'], [FRESH * TURN + 0.01, 'lost'], [TURN + GONE_S - 0.01, 'lost'], [TURN + GONE_S + 0.01, undefined]]) {
-    const p = page([OWL(), VIPER()], { picked: [2] }).frame(0, HOLDS).frame(age);
+  for (const [age, state] of [[FRESH * TURN - 0.01, 'ready'], [FRESH * TURN + 0.01, 'lost'], [TURN + GONE_S - 0.05, 'lost'], [TURN + GONE_S + 0.05, undefined]]) {
+    const p = page([OWL(), VIPER()], { picked: [2] }).frame(0, HOLDS), end = p.t + age;
+    while (end - p.t > 0.02) p.frame(0.02);
+    p.frame(end - p.t);
     const r = p.tap(150, 100);
     assert.equal(r.contact?.state, state, `${age} s`);
     assert.equal(!!r.move, state === undefined, `${age} s: a tap on a lost contact never sends the Viper out of its ambush`);
