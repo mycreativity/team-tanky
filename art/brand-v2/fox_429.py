@@ -8,8 +8,7 @@
 # the other branch's .figcraft and run it again. It removes its own frame first, touches no other frame, and writes
 # screens/J04p.jpg and figcraft/prototype.html. Nothing new is drawn: the panel is J04f's, the tiles are J04a's and J08d's.
 #   --file F.figcraft   edit another copy      --out DIR   write the picture and prototype.html there instead
-# img/fox-blockout.webp is the block-out of the shape the owner approved on 23 December 2026 (tools/sculta/units/raider/blockout),
-# a stand-in until the model is made and has its own unit card (src/journey/stage/cards.js).
+# img/fox-card.webp is the unit's own card as the game draws it from the model (src/journey/stage/cards.js), in the anchor and Woodland.
 import argparse, base64, io, json, os, re, subprocess, sys
 
 from PIL import Image
@@ -108,9 +107,9 @@ def say(i, old, s):
 
 def fox_picture(window):
     k = next(k['id'] for k in kids(window) if k['name'].startswith('Picture'))
-    data = base64.b64encode(open(os.path.join(HERE, 'img', 'fox-blockout.webp'), 'rb').read()).decode()
+    data = base64.b64encode(open(os.path.join(HERE, 'img', 'fox-card.webp'), 'rb').read()).decode()
     assert one('image.replace', ids=[k], data=data)['changed']
-    put(k, name='Picture · Fox (stand-in: the block-out)')
+    put(k, name='Picture · Fox')
 
 NB = '\u00a0'
 HOW = 'Fire all six rockets at a Bison or a Viper, then drive away. It drives while it reloads.'
@@ -199,7 +198,7 @@ words([
 ], X2, 176, 490)
 
 if get(sheet).get('annotations'): one('annotation.remove', id=sheet)
-one('annotation.add', id=sheet, category='custom-1', label="J04p · Not a screen: what the Fox (#429) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units, after the Beetle. The picture on the tiles is the block-out of the approved shape, a stand-in until its model is made. It has a smallest distance, 12 m: in the words here, and in the battle as the red ring the Scorpion and the Viper already have. Every number comes from RULES: when one changes, the text follows. The symbol is a turn-back arrow: it goes there and comes back.")
+one('annotation.add', id=sheet, category='custom-1', label="J04p · Not a screen: what the Fox (#429) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units, after the Beetle. The picture on the tiles is its own card, as the game draws it from the model. It has a smallest distance, 12 m: in the words here, and in the battle as the red ring the Scorpion and the Viper already have. Every number comes from RULES: when one changes, the text follows. The symbol is a turn-back arrow: it goes there and comes back.")
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
 boxes = {k['id']: (k['name'], get(k['id'])['absoluteBounds']) for k in kids(screens_page)}
 a = boxes[sheet][1]

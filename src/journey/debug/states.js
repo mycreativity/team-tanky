@@ -200,6 +200,9 @@ export const STATES = {
   J04g: unitCode('mortar', BOUGHT, { tab: 'field', looked: true }, { stage: { show: 'mortar', view: { az: 135, el: 18 } } }), // looked round: seen from behind, the hint gone (#408)
   J04o: unitCode('heavy', {}, { out: true }), // the panel slid out (#427): the camera strolls
   'J04o-rear': unitCode('heavy', {}, { out: true }, { stage: { show: 'heavy', view: { az: 150, el: 16 } } }),
+  J04p: unitCode('raider', BOUGHT, { tab: 'field' }), // the Fox (#429): its words; the design's J04p is a sheet, its panel is this one
+  'J04p-out': unitCode('raider', {}, { out: true }),
+  'J04p-rear': unitCode('raider', {}, { out: true }, { stage: { show: 'raider', view: { az: 150, el: 16 } } }),
   J04h: unitCode('mortar', BOUGHT, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
   J04i: unitCode('artillery', { parts: 0 }),
   J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },
