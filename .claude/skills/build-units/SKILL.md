@@ -105,7 +105,7 @@ The owner gets: the six pictures, one realistic render of the near model, and th
 - **A building without a gun is drawn as a Workshop**, with its scaffold and rocket rack, until `make()` in `src/render/structure_view.js` has a branch for it.
 - **Only `base`, `lvl2` and `head` cast a building's shadow.** Another tall node must be added there.
 - **After any asset change:** `node tools/write_sizes.mjs`.
-- **Nothing for the first time in a battle** (#415): after a new unit, building or effect, `node tools/first_times.mjs` (2 min, needs the test database) must end with exit code 0; a new building or kind is covered by itself, something made lazily by a view of its own is not (that view needs a `prewarm()`).
+- **Nothing for the first time in a battle** (#415): after a new unit, building or effect, `node tools/first_times.mjs` (2 min, needs the test database) must end with exit code 0; a new building or kind is covered by itself, something made lazily by a view of its own is not (that view needs a `prewarm()`). Then `node tools/first_times.mjs --webkit --cold`, the engine of the iPhone app (#417): it must end with 0 too.
 
 ## Last step: the report
 

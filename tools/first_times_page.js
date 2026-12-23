@@ -10,8 +10,11 @@
     const was = P[name];
     P[name] = function (...a) { before?.(a); const r = was.apply(this, a); after?.(a); return r; };
   };
-  const stack = () => new Error().stack.split('\n').slice(2).map((l) => (/at (?:async )?([\w$.<>]+)? ?\(?.*\/([\w.]+:\d+)/.exec(l) ?? []).slice(1).join('@'))
+  // a frame is `at name (url:line:column)` in Chrome and `name@url:line:column` in WebKit
+  const stack = () => new Error().stack.split('\n').slice(2).map((l) => (/^\s*(?:at (?:async )?)?([\w$.<>]+)?(?: ?\(|@| )?.*\/([\w.]+:\d+)/.exec(l) ?? []).slice(1).join('@'))
     .filter((s) => s && !/three|first_times/.test(s)).slice(0, 4).join(' < ');
+  // webkit/page.js calls this for a call that held the page up
+  globalThis.__wait = (name, t0, ms) => log.push({ t: +t0.toFixed(1), what: 'wait', name, ms, by: stack() });
   wrap('shaderSource', ([s, text]) => src.set(s, text));
   wrap('attachShader', ([p, s]) => { if (!parts.has(p)) parts.set(p, []); parts.get(p).push(s); });
   wrap('linkProgram', ([p]) => {

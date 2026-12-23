@@ -4,12 +4,18 @@
 // for the first time: buildings rise, the outline, every unit, a selection, a fight, wrecks, a drone, the end of an HQ.
 //
 //   node tools/first_times.mjs [--preset medium|low] [--slow 4] [--start] [--root <checkout>] [--out shots/first-times]
+//        [--webkit [--cold]]
 //
 // --slow: the pages' processor that many times slower; --start: only the first seconds of the battle (20 s, not 2 min);
 // --root: play another checkout, for a before and after. It needs the test database of the README (or TEST_DATABASE_URL).
 // Prints per stage the programs, textures and buffers that went to the graphics card in page `a` and its worst frame,
 // writes the same with call stacks to <out>/a.json and b.json, and pictures to <out>. Exit 1 when a shader program is
 // made in either page after the loading screen. Run it after adding a unit, a building or an effect.
+//
+// --webkit (#417, macOS with swiftc): page `a` in a WebKit window (tools/webkit), the engine of the iPhone app, and the
+// longest time it waited for the graphics process. --cold: shaders WebKit has never seen, as on a phone that sees them
+// for the first time; without it they may come from the store an earlier run filled. It is this laptop's processor and
+// Safari's version, not a phone's: compare two versions of the game with it. Its pictures hold the 3D view alone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,19 +23,23 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
+import { playPage, sleep } from './play_page.mjs';
+import { openWebKit, webkitMissing } from './webkit/window.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: opt } = parseArgs({ options: {
   preset: { type: 'string', default: 'medium' }, slow: { type: 'string', default: '1' }, start: { type: 'boolean', default: false },
   root: { type: 'string', default: HERE }, out: { type: 'string', default: path.join(HERE, 'shots/first-times') },
+  webkit: { type: 'boolean', default: false }, cold: { type: 'boolean', default: false },
 } });
+const refused = opt.webkit ? webkitMissing() : opt.cold ? '--cold goes with --webkit: Chrome starts with an empty profile' : null;
+if (refused) { console.log(refused); process.exit(2); } // before anything is made that would be left behind
 const root = path.resolve(opt.root), out = path.resolve(opt.out), slow = Number(opt.slow);
 const DB = process.env.TEST_DATABASE_URL || 'postgres://postgres:test@127.0.0.1:55433/tanky_test';
 if (!new URL(DB).pathname.endsWith('_test')) throw new Error('TEST_DATABASE_URL must name a database that ends in _test: never the live one');
 const PHONE = { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenWidth: 844, screenHeight: 390, screenOrientation: { type: 'landscapePrimary', angle: 90 } };
-const KINDS_ON_SCREEN = 'button, [role=button], a';
 
-const from = (f) => import(pathToFileURL(path.join(root, f)).href), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const from = (f) => import(pathToFileURL(path.join(root, f)).href);
 const { startServer } = await from('server/main.js'), { openDb } = await from('server/db.js'), { UNIT_KINDS: KINDS } = await from('src/sim/kinds.js');
 const S = await from('src/sim/structures.js'), { unitAt } = await from('src/sim/air_trial.js'), { orderDrone } = await from('src/sim/uav.js');
 const { fireShell } = await from('src/sim/combat.js'), { RULES } = await from('src/sim/rules.js'), { updatePower } = await from('src/sim/power.js'), { sampleHeight } = await from('src/world/level.js');
@@ -70,26 +80,13 @@ async function openPage(browser, devtools, name, url) {
     return r.result.value;
   };
   const touch = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints });
-  const p = {
-    name, errors, ev, send: c.send,
+  const p = playPage({
+    name, out, errors, ev,
     async tap(x, y) { await touch('touchStart', [{ x, y }]); await sleep(50); await touch('touchEnd', []); },
-    /** The middle of the first button on screen whose label matches `re`, or null. */
-    find: (re) => ev(`(() => { const e = [...document.querySelectorAll('${KINDS_ON_SCREEN}')].find((k) => { const r = k.getBoundingClientRect(); return r.width > 4 && r.height > 4 && k.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && ${re}.test((k.getAttribute('aria-label') || k.textContent).trim()); }); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`),
-    async press(re, ms = 20000) {
-      for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(150)) { const at = await p.find(re); if (at) return p.tap(...at); }
-      throw new Error(`${name}: no button ${re} after ${ms} ms`);
-    },
-    async until(code, ms, what) {
-      for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(100)) { const v = await ev(code).catch(() => null); if (v) return v; }
-      await p.shot('stuck');
-      throw new Error(`${name}: waited ${ms} ms for ${what}`);
-    },
-    async shot(file) { const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 86 }); fs.writeFileSync(path.join(out, `${name}_${file}.jpg`), Buffer.from(r.data, 'base64')); },
-    /** The camera on (x, z), `w` metres wide. */
-    look: (x, z, w) => ev(`(() => { Object.assign(tanky.rig.focus, { x: ${x}, z: ${z} }); tanky.rig.viewWidth = ${w}; tanky.rig.update(); tanky.render(); })()`),
-    /** A tap on the point (x, y, z) of the world. */
-    async tapAt(x, y, z) { await p.tap(...await ev(`(() => { const c = tanky.camera, v = c.position.clone().set(${x}, ${y}, ${z}).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()`)); },
-  };
+    type: (text) => c.send('Input.insertText', { text }),
+    grab: async () => (await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 86 })).data,
+    throttle: (rate) => c.send('Emulation.setCPUThrottlingRate', { rate }),
+  });
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(path.join(HERE, 'tools/first_times_page.js'), 'utf8') });
   await c.send('Page.navigate', { url });
   return p;
@@ -101,7 +98,7 @@ async function signUp(p, name) {
   await p.until(`document.querySelector('input')`, 10000, 'the name field');
   await sleep(400);
   await p.ev(`(() => { const i = document.querySelector('input'); i.focus(); i.value = ''; })()`);
-  await p.send('Input.insertText', { text: name });
+  await p.type(name);
   await sleep(900);
   await p.press('/^next$|continue/i');
   await sleep(700);
@@ -215,7 +212,7 @@ async function play([a, b], m, side) {
 function stages(log) {
   const rows = [];
   let row = null;
-  const open = (name) => rows.push(row = { name, program: [], texture: [], buffer: [], frame: [] });
+  const open = (name) => rows.push(row = { name, program: [], texture: [], buffer: [], frame: [], wait: [] });
   open('behind the loading screen');
   for (const e of log) {
     if (e.what === 'mark') open(e.name === 'battle' ? 'the battle comes on screen' : e.name);
@@ -230,6 +227,20 @@ function print(rows) {
   for (const r of rows) console.log(`${r.name.slice(0, 37).padEnd(38)}${String(r.program.length).padStart(8)}${mb(r.texture).padStart(13)}${mb(r.buffer).padStart(12)}${Math.max(0, ...r.frame.map((e) => e.ms)).toFixed(1).padStart(16)}`);
 }
 
+/** Where WebKit stands still: the most one frame (or one call between frames) waited for the graphics process. */
+function printWait([loading, battle]) {
+  const say = (row) => {
+    const waits = new Map(); // by frame: several calls in one frame are one standstill
+    for (const w of row.wait) {
+      const frame = row.frame.find((f) => w.t >= f.t && w.t <= f.t + f.ms) ?? w, had = waits.get(frame) ?? { ms: 0, longest: w };
+      waits.set(frame, { ms: had.ms + w.ms, longest: w.ms > had.longest.ms ? w : had.longest });
+    }
+    const worst = [...waits.values()].sort((a, b) => b.ms - a.ms)[0];
+    return worst ? `${Math.round(worst.ms)} ms (${Math.round(worst.longest.ms)} of it in ${worst.longest.name})` : 'under 4 ms';
+  };
+  console.log(`longest wait for the graphics process as the battle came on screen: ${say(battle)}; behind the loading screen: ${say(loading)}`);
+}
+
 fs.mkdirSync(out, { recursive: true });
 await admin(`CREATE SCHEMA ${schema}`);
 const db = openDb(`${DB}?options=${encodeURIComponent(`-c search_path=${schema}`)}`);
@@ -239,15 +250,19 @@ const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Cont
   '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
 process.on('exit', () => chrome.kill());
-let code = 0;
+let code = 0, webkit = null;
 try {
   let devtools = null;
   for (let i = 0; i < 100 && !devtools; i++) { await sleep(100); try { devtools = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').trim().split('\n'); } catch { /* not yet */ } }
   const browser = await rpc(`ws://127.0.0.1:${devtools[0]}${devtools[1]}`);
   const url = `http://127.0.0.1:${server.port}/?debug&preset=${opt.preset}`;
-  const pages = await Promise.all(['a', 'b'].map((name) => openPage(browser, devtools[0], name, url)));
+  const cold = opt.cold ? 1000 + Math.floor(Math.random() * 1e7) : 0;
+  if (opt.webkit) console.log(cold ? 'page a in WebKit, cold: no shader comes from its store' : 'page a in WebKit, warm: shaders may come from the store an earlier run filled');
+  const pages = await Promise.all(['a', 'b'].map(async (name) => (name === 'a' && opt.webkit
+    ? (webkit = await openWebKit(name, url, { out, width: PHONE.width, height: PHONE.height, cold }))
+    : openPage(browser, devtools[0], name, url))));
   await Promise.all(pages.map((p, i) => signUp(p, ['Marten', 'Raven'][i])));
-  if (slow > 1) for (const p of pages) await p.send('Emulation.setCPUThrottlingRate', { rate: slow });
+  if (slow > 1) for (const p of pages) await p.throttle(slow);
   await Promise.all(pages.map(async (p) => {
     await p.until(`[...document.querySelectorAll('button')].some((b) => /into battle/i.test(b.getAttribute('aria-label') || b.textContent))`, 30000, 'the hangar');
     for (let i = 0; i < 25; i++) { const at = await p.find('/into battle/i'); if (!at) break; await p.tap(...at); await sleep(1300); }
@@ -269,6 +284,7 @@ try {
     const rows = stages(log);
     if (p.name === 'a') { print(rows); console.log(`preparing took ${Math.round(await p.ev('tanky.prewarm?.ms ?? 0'))} ms`); }
     if (rows.length < 2) throw new Error(`${p.name}: the battle never came on screen`);
+    if (p.name === 'a' && opt.webkit) printWait(rows);
     for (const r of rows.slice(1)) for (const e of r.program) late.push(`${p.name}, ${r.name}: ${e.name} | ${e.by}`);
     if (p.errors.length) { console.log(`${p.name} errors:`, [...new Set(p.errors)].slice(0, 8)); code = 1; }
   }
@@ -277,6 +293,7 @@ try {
   console.error(err);
   code = 1;
 }
+await webkit?.close();
 chrome.kill();
 await Promise.race([gone, sleep(3000)]);
 fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
