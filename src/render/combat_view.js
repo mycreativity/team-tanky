@@ -75,7 +75,7 @@ import { createBomberFx } from './bomber_fx.js';
 import { armourOf, hasTubes, isAmbush, shotOf } from '../sim/kinds.js';
 import { createTubes, tubeTip } from './raider_pose.js';
 
-export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
+export const TRACER_MAX = 96; // shells drawn at once (#138: 20 tanks a side; #429: fifteen Foxes that fire together have 72 rockets in the air)
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
 // FX_PRESET, with the point cap and the view thinning): laptops get the full effect; phones
 // keep as much as their fill allows.

@@ -1796,7 +1796,7 @@ export function createTankView(stage, level, models, opts = {}) {
       t.lod.quaternion.copy(_q).multiply(_qy);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
       t.lod.visible = !(u.exit && (u.exit.hid & 1));
-      if (t.tubes) { const lift = liftOf(unfoldOf(u)); for (const pod of t.pods) pod.rotation.z = lift; t.heat = u.aboard ?? tubesOf(u); } // the Fox (#429): its launcher comes up to fire; the rockets left (sent as `aboard`, the sim's own unit counts them)
+      if (t.tubes) { const lift = liftOf(unfoldOf(u)); for (const pod of t.pods) pod.rotation.z = lift; t.heat = tubesOf(u); } // the Fox (#429): its launcher comes up to fire; the rockets left (sent as `aboard`, the sim's own unit counts them)
       else if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
       if (t.arms.length) poseAtgm(t, unfoldOf(u), -(pose.turret - pose.heading), wall - t.launchAt, dt); // the Viper's arm and launcher (#262)
       if (t.rig) { // the Heron's and the Rhino's moving parts (unit_rigs.js); before t.drawn moves on: its speed is from the drawn positions

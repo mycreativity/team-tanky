@@ -401,7 +401,7 @@ const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], h
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0, ...(isBomber(t.kind) ? [t.aboard ? 1 : 0] : hasTubes(t.kind) ? [t.memory ? t.aboard ?? 0 : tubesOf(t)] : [])];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0, ...(isBomber(t.kind) ? [t.aboard ? 1 : 0] : hasTubes(t.kind) ? [tubesOf(t)] : [])];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */

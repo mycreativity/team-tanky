@@ -334,7 +334,7 @@ export const dodgeOf = (kind) => RULES[kind]?.dodge ?? RULES.movingDodge;
 export const salvoOf = (kind) => RULES[kind]?.salvo ?? 1;
 export const salvoGapOf = (kind) => RULES[kind]?.salvoGap ?? 0.25;
 /** The rockets in a Fox's launcher (issue #429): what a running burst still has to fire, none while it reloads, else all. */
-export const tubesOf = (t) => (t.burst ? t.burst.left : t.reload > 0 ? 0 : salvoOf(t.kind));
+export const tubesOf = (t) => t.aboard ?? (t.burst ? t.burst.left : t.reload > 0 ? 0 : salvoOf(t.kind)); // `aboard`: as sent to a page or remembered; nothing known: loaded
 // Issue #167: the factor on an enemy's vision radius at which this kind is seen (1 = as today), and the seconds a shot reveals it (0 = none).
 export const stealthOf = (kind) => RULES[kind]?.stealth ?? 1;
 /** The same for one unit (or a fog-memory ghost) as it stands now: a set-up Viper (issue #262, deploy 2) its kind's hiddenStealth, else stealthOf. */
