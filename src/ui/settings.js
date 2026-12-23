@@ -1,10 +1,10 @@
-// Player settings, one JSON object in localStorage['tanky.settings'] (the contract in
+// Player settings, one JSON object in localStorage['wolfram.settings'] (the contract in
 // wiki Polish-Overview). Pure logic with the storage passed in, so Node tests it; the page
 // uses the module-level getSetting / setSetting / onSettingChange on the browser's storage.
 // Storage that is missing or throws means the defaults, and writes live on in memory.
-// The quality preset keeps its own key, `tanky.preset` (main.js). The sheet is settings_sheet.js.
+// The quality preset keeps its own key, `wolfram.preset` (main.js). The sheet is settings_sheet.js.
 
-export const SETTINGS_KEY = 'tanky.settings';
+export const SETTINGS_KEY = 'wolfram.settings';
 
 /** Every key with its default; the default's type is the key's type. Sliders are 0 to 1. */
 export const SETTING_DEFAULTS = Object.freeze({ sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true, unitSymbols: true, aiDifficulty: 'normal' });

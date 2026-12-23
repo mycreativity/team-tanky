@@ -929,12 +929,13 @@ def track_places(circles, pitch):
     return out_, step
 
 
-def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY_SPROCKET, track_y=HEAVY_TRACK_Y, track_w=HEAVY_TRACK_W, pitch=HEAVY_LINK_PITCH):
+def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY_SPROCKET, track_y=HEAVY_TRACK_Y, track_w=HEAVY_TRACK_W, pitch=HEAVY_LINK_PITCH, closed=False):
     """#196: the hub model's running gear, both sides: seven road wheels (Sculta road_wheel: the tyre and the dished
     disc coloured by road_wheel_shader, a hub with bolts), the front idler with spokes, the toothed rear sprocket, and
     the track as single links (Sculta track_link: a shoe and a guide horn) all round the near model's belt path, one every
     pitch (HEAVY_LINK_PITCH, stretched to fit the path a whole number of times), each square to the run. Another unit's gear
-    (the Viper on the Lynx's, #326: atgm.py): its own circles, track and pitch, the same parts scaled to them."""
+    (the Viper on the Lynx's, #326: atgm.py): its own circles, track and pitch, the same parts scaled to them.
+    `closed` (#458, the Viper, which shows its gear from inside): keep the faces turned to the hull too."""
     wide = track_w / HEAVY_TRACK_W
 
     def fit(r, own):  # a wheel part of radius `own` scaled to r
@@ -944,7 +945,7 @@ def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY
     for side in (1, -1):
         y = side * track_y
         face = None if side > 0 else _FACE_BACK
-        inward = (0.0, -side, 0.0)  # the faces turned to the hull: no one sees them
+        inward = None if closed else (0.0, -side, 0.0)  # the faces turned to the hull: no one sees them
         for x, z, r in road:  # the tyre from the rim's lip out (0.81-0.82 r: tools/sculta/units/heavy/lod0/road_wheel)
             hub_part(g, "road_wheel", (x, y, z), face, fit(r, HEAVY_ROAD_R), tones={"roadwheel": road_wheel_shader(x, z, r, WHEEL_DISC, edge=(0.81, 0.82))},
                      hide=inward)

@@ -15,7 +15,7 @@ its extension (`units/heavy/heavy_lod1`), as in the game. The scripts in this fo
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-MODELS = os.environ.get("TANKY_MODELS_DIR") or os.path.join(ROOT, "assets", "models")  # TANKY_MODELS_DIR: write somewhere else (a try-out, never the committed files)
+MODELS = os.environ.get("WOLFRAM_MODELS_DIR") or os.environ.get("TANKY_MODELS_DIR") or os.path.join(ROOT, "assets", "models")  # WOLFRAM_MODELS_DIR (before #477 TANKY_MODELS_DIR): write somewhere else (a try-out, never the committed files)
 UI = os.path.join(ROOT, "assets", "ui")
 UNITS, BUILDINGS = "units", "buildings"
 SHARED = "units/_shared"

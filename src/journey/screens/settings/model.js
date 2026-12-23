@@ -10,7 +10,7 @@ export const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low
 
 /**
  * env: {aiDifficulty ('easy' | 'normal' | 'hard', #302), isApp, fullscreen (the browser has it), vibrate, offline, preset: {name, source}, account: null | 'apple' | 'google' | 'play',
- *       accountRow: false until #282 is done, developer: ?debug or localStorage tanky.dev (ui/settings_sheet.js developerVisible)}.
+ *       accountRow: false until #282 is done, developer: ?debug or localStorage wolfram.dev (ui/settings_sheet.js developerVisible)}.
  * A row: {id, type: 'slider' | 'switch' | 'choice' | 'action', label, key?, value?, choices?, note?, disabled?}.
  */
 export function rowsOf(tab, env) {

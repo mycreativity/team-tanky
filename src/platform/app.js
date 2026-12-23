@@ -3,7 +3,7 @@
 // every function here gives the browser's own answer.
 import { socketUrl } from '../net/client.js';
 
-export const APP_SERVER = 'https://team-tanky.home.mycreativity.nl';
+export const APP_SERVER = 'https://wolfram-valley.home.mycreativity.nl';
 
 export function isApp(g = globalThis) {
   return g.Capacitor?.isNativePlatform?.() === true;

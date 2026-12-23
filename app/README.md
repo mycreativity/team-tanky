@@ -1,4 +1,4 @@
-# Team Tanky for Android and iOS
+# Wolfram Valley for Android and iOS
 
 A Capacitor 8 shell around the game, one project for both platforms (`android/`, `ios/`). The APK
 (and the iOS app) carries a copy of the game's browser files (the
@@ -42,7 +42,7 @@ build through `copy`, never by copying files by hand.
 
 ## Fixed settings
 
-- `appId` `nl.mycreativity.teamtanky`. It is permanent after the first Play upload.
+- `appId` `nl.mycreativity.wolframvalley`. It is permanent after the first Play upload.
 - `capacitor.config.json`: LiveUpdate `readyTimeout` 30000 (slow phones: `ready()` comes after the module graph and the level load), `autoBlockRolledBackBundles`,
   `autoDeleteBundles`, `autoUpdateStrategy: "none"` (the game drives the updates itself). SystemBars
   is hidden with `insetsHandling: "css"`, which gives full screen with no native code.
@@ -50,14 +50,14 @@ build through `copy`, never by copying files by hand.
   `navigator.vibrate` needs. The wake lock is `navigator.wakeLock` and needs no permission.
   `allowBackup="false"`: Auto Backup could restore the plugin's preferences without its bundle
   folders.
-- Links (#412): `teamtanky://i/<code>`, and `https://<APP_SERVER>/i/<code>` where the phone can verify the server's
-  `/.well-known/assetlinks.json` (`adb shell pm get-app-links nl.mycreativity.teamtanky` says `verified`; the
+- Links (#412): `wolframvalley://i/<code>`, and `https://<APP_SERVER>/i/<code>` where the phone can verify the server's
+  `/.well-known/assetlinks.json` (`adb shell pm get-app-links nl.mycreativity.wolframvalley` says `verified`; the
   keys are `APP_KEYS` in `server/invite_page.js`, so an APK signed on another laptop needs its key there).
   `@capacitor/app` hands a link to `src/platform/app_links.js`, `@capacitor/share` opens the share sheet
   (`src/platform/share.js`). A shell without them (1.0) runs the same game: sharing copies the link, or uses the
   WebView's own sheet, and a link opens the page. `disableBackButtonHandler`: the back button is `MainActivity`'s.
-  Try a link: `adb shell am start -a android.intent.action.VIEW -d teamtanky://i/<code>`, and on the simulator
-  `xcrun simctl openurl booted teamtanky://i/<code>`.
+  Try a link: `adb shell am start -a android.intent.action.VIEW -d wolframvalley://i/<code>`, and on the simulator
+  `xcrun simctl openurl booted wolframvalley://i/<code>`.
 - `versionCode` (`android/app/build.gradle`) is the shell version that `APP_MIN_SHELL` in
   `server/app_bundle.js` is compared with.
 - The server address is `APP_SERVER` in `src/platform/app.js`.
@@ -69,7 +69,7 @@ build through `copy`, never by copying files by hand.
 3. The phone must reach `APP_SERVER` (LAN or VPN). The app opens landscape and full screen on
    valley_01. "Play the computer" starts a bot match.
 4. Debug builds can be inspected from `chrome://inspect` on the laptop. Without Chrome, run
-   `adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof nl.mycreativity.teamtanky)`
+   `adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof nl.mycreativity.wolframvalley)`
    and use the DevTools protocol on `http://127.0.0.1:9222/json`.
 
 ### Test a live update against the laptop
@@ -110,7 +110,7 @@ iPhone.
 - An Apple ID signed in under Xcode > Settings > Accounts. A free personal team is enough, with
   limits: the app must be re-signed (built and installed again) every 7 days, and at most 3 apps
   can be installed this way at a time.
-- The team id in `TANKY_IOS_TEAM`, so no team id is committed. Xcode shows it under Settings >
+- The team id in `WOLFRAM_IOS_TEAM`, so no team id is committed. Xcode shows it under Settings >
   Accounts > the team; it is also the `OU` of the "Apple Development" certificate:
   `security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject`.
 - The iPhone connected by USB (or paired over Wi-Fi in Xcode > Devices and Simulators), trusted,
@@ -121,7 +121,7 @@ iPhone.
 | Script | What it does |
 |---|---|
 | `npm run ios:sync` | `copy`, then `cap sync ios` (copies `www/` into `ios/App/App/public`). |
-| `npm run ios:build` | `ios:sync`, then a Debug build for the connected iPhone with automatic signing (`xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration`, `DEVELOPMENT_TEAM=$TANKY_IOS_TEAM`). Output: `ios/App/build/Build/Products/Debug-iphoneos/App.app`. |
+| `npm run ios:build` | `ios:sync`, then a Debug build for the connected iPhone with automatic signing (`xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration`, `DEVELOPMENT_TEAM=$WOLFRAM_IOS_TEAM`). Output: `ios/App/build/Build/Products/Debug-iphoneos/App.app`. |
 | `npm run ios:run` | Installs that build on the connected iPhone and launches it (`xcrun devicectl`). |
 | `npm run ios:sim` | `ios:sync`, then a Debug build for the iOS Simulator (no signing), installed and launched there. |
 
@@ -129,8 +129,8 @@ Run `npm run ios:sync` before you open `ios/App/App.xcodeproj` in Xcode: `ios/Ap
 `ios/App/App/capacitor.config.json` and `ios/App/App/config.xml` are generated by it and git-ignored,
 so a fresh checkout has none of them.
 
-All of them are in `scripts/ios.mjs`. With more than one iPhone connected, set `TANKY_IOS_DEVICE`
-to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` picks a simulator.
+All of them are in `scripts/ios.mjs`. With more than one iPhone connected, set `WOLFRAM_IOS_DEVICE`
+to a name or identifier from `xcrun devicectl list devices`; `WOLFRAM_IOS_SIM` picks a simulator.
 
 `scripts/make-ios-icons.py` (needs Pillow) draws the 1024 px app icon from `assets/icons/icon.svg`
 (full bleed and opaque; iOS rounds the corners) and the launch images.
@@ -159,7 +159,7 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
 
 ### Test on the iPhone
 
-1. `export TANKY_IOS_TEAM=<team id>`, then `npm run ios:build` and `npm run ios:run`.
+1. `export WOLFRAM_IOS_TEAM=<team id>`, then `npm run ios:build` and `npm run ios:run`.
 2. The first launch of a free-team build is refused until the developer is trusted: Settings >
    General > VPN & Device Management > the Apple ID > Trust.
 3. The iPhone must reach `APP_SERVER` (LAN or VPN). Allow Local Network access when asked. The app
@@ -181,13 +181,13 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
   (or a lost private key) cannot sign until the first certificate is gone; use the Mac that made it.
 - `Unable to find a destination`: Developer Mode must be on (Settings > Privacy & Security >
   Developer Mode) and the phone unlocked; the script prints this hint too.
-- With no `TANKY_IOS_DEVICE`, the script takes the one paired physical iPhone even when
-  `devicectl` shows its tunnel as disconnected. `TANKY_IOS_DEVICE` also matches the hardware udid.
+- With no `WOLFRAM_IOS_DEVICE`, the script takes the one paired physical iPhone even when
+  `devicectl` shows its tunnel as disconnected. `WOLFRAM_IOS_DEVICE` also matches the hardware udid.
 - The home indicator is hidden by `SystemBars` `hidden: true` in `capacitor.config.json` (Capacitor's own
-  override, which cannot be subclassed); `TankyViewController.swift` (the root of `SceneDelegate`) defers the screen-edge gestures,
+  override, which cannot be subclassed); `GameViewController.swift` (the root of `SceneDelegate`) defers the screen-edge gestures,
   so the first swipe from an edge only reveals the indicator.
 
 In the Simulator (`npm run ios:sim`), the console of the page shows with
-`xcrun simctl launch --console-pty booted nl.mycreativity.teamtanky`, and
+`xcrun simctl launch --console-pty booted nl.mycreativity.wolframvalley`, and
 `xcrun simctl io booted screenshot shot.png` takes a screenshot.
 

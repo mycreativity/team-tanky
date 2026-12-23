@@ -83,7 +83,7 @@ const TOLERANCE = 1, AIM = 0.2, MAX_TP = -1, LIMIT = -3.5; // dB
 const check = process.argv.includes('--check');
 const spec = JSON.parse(fs.readFileSync(SPEC, 'utf8'));
 spec.sounds.push(...voiceSoundsOnDisk(spec.voice)); // the commander's takes, radio-treated (tools/audio/voice.mjs)
-const out = check ? fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-audio-')) : ASSETS;
+const out = check ? fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-audio-')) : ASSETS;
 
 // ---- Sources
 

@@ -47,7 +47,7 @@ test('with the real server: hello, making a player, asks, a push to the other ph
   assert.equal(a.conn, 'connecting');
   assert.deepEqual(await a.ask('player.get'), { ok: false, error: 'offline' }, 'not queued');
   const w = await when(a, 'welcome');
-  assert.deepEqual([w.state, w.player, w.token], ['hub', null, storage.getItem('tanky.token')]);
+  assert.deepEqual([w.state, w.player, w.token], ['hub', null, storage.getItem('wolfram.token')]);
   await online(a);
   assert.deepEqual(await a.ask('player.get'), { ok: false, error: 'no-player' });
   const made = await a.ask('player.create', { name: 'Marten' });

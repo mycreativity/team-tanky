@@ -137,7 +137,7 @@ export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) {
   close.setAttribute('aria-label', 'Close how to play');
   const body = document.createElement('div');
   body.className = 'htp-body';
-  const tabs = createTabs({ names: ['Controls', 'Tanks'], key: 'tanky.tab.howToPlay', label: 'How to play', body });
+  const tabs = createTabs({ names: ['Controls', 'Tanks'], key: 'wolfram.tab.howToPlay', label: 'How to play', body });
   head.append(title, tabs.list, close, goal);
 
   const grid = document.createElement('div');

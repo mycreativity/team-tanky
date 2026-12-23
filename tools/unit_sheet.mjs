@@ -41,7 +41,7 @@ if (!three) console.log(`${id} has no lod3 declared: every picture shows its nea
 
 /** Runs in the page: places everything round (x, z), hides the interface, waits for the fog and the models. */
 async function stage({ kind, unit, beside, crowd, level, x, z }) {
-  const t = window.tanky, s = t.sandbox;
+  const t = window.wolfram, s = t.sandbox;
   const { STRUCTURES, footprint } = await import('/src/sim/structures.js');
   const { RULES } = await import('/src/sim/rules.js');
   let ready = null;

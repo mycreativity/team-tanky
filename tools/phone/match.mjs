@@ -15,13 +15,13 @@ await send('Page.navigate', { url: 'http://localhost:8189/?' + q });
 for (let i = 0; i < 240; i++) { await sleep(500); try { if (await ev('document.documentElement.dataset.state') === 'ready') break; } catch {} }
 await ev(`navigator.wakeLock.request('screen').then(() => 1, () => 0)`);
 await sleep(2000);
-console.error('buy:', JSON.stringify(await ev(`(() => { const s = window.tanky.sandbox; s.setMoney(0, 1e6); const r = [];
+console.error('buy:', JSON.stringify(await ev(`(() => { const s = window.wolfram.sandbox; s.setMoney(0, 1e6); const r = [];
   for (const k of ['light', 'light', 'heavy', 'light', 'heavy']) r.push(s.buy(k, 0)); return r.map((x) => x?.ok ?? x); })()`)));
 const samples = [];
 const end = Date.now() + Number(secs) * 1000;
 while (Date.now() < end) {
   await sleep(2000);
-  const s = await ev(`(() => { const t = window.tanky, i = t.renderer.info.render, g = t.renderer.getContext();
+  const s = await ev(`(() => { const t = window.wolfram, i = t.renderer.info.render, g = t.renderer.getContext();
     return { ms: t.meter.ms, fps: t.meter.fps, ratio: t.renderer.getPixelRatio(), calls: i.calls, buf: g.drawingBufferWidth + 'x' + g.drawingBufferHeight,
       hz: t.frameCap?.hz, divisor: t.frameCap?.divisor }; })()`);
   samples.push(s);

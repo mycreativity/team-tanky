@@ -5,10 +5,10 @@ export const inviteUrl = (code, g = globalThis) => `${isApp(g) ? APP_SERVER : g.
 
 /** 'shared' | 'closed' (the player closed the sheet) | 'copied' | 'failed'. */
 export async function shareLink(code, g = globalThis) {
-  const url = inviteUrl(code, g), text = 'Play Team Tanky with me';
+  const url = inviteUrl(code, g), text = 'Play Wolfram Valley with me';
   const share = plugin('Share', g)?.share ? (o) => plugin('Share', g).share(o) : g.navigator?.share ? (o) => g.navigator.share(o) : null;
   if (share) {
-    try { await share({ title: 'Team Tanky', text, url }); return 'shared'; } catch (err) { if (err?.name === 'AbortError' || /cancel/i.test(err?.message ?? '')) return 'closed'; } // else: a copy
+    try { await share({ title: 'Wolfram Valley', text, url }); return 'shared'; } catch (err) { if (err?.name === 'AbortError' || /cancel/i.test(err?.message ?? '')) return 'closed'; } // else: a copy
   }
   try { await g.navigator.clipboard.writeText(url); return 'copied'; } catch { return 'failed'; }
 }

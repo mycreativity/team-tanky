@@ -50,7 +50,7 @@ function lightAxes(sun) {
 const [LX, LY] = lightAxes(SUN);
 const LIMIT = shadowLimit(BOX, LX, LY);
 const toLight = (p) => [p.x * LX.x + (p.y ?? 0) * LX.y + p.z * LX.z, p.x * LY.x + (p.y ?? 0) * LY.y + p.z * LY.z];
-// View radius per metre of view width, measured in the page (?debug, tanky.stage.shadowWindow):
+// View radius per metre of view width, measured in the page (?debug, wolfram.stage.shadowWindow):
 // 0.800 in a 16:9 laptop window (1600 x 900), 0.753 on a phone in landscape (844 x 390).
 const RADIUS_PER_WIDTH = { laptop: 0.8002, phone: 0.7533 };
 

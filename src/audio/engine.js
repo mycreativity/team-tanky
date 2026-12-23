@@ -43,7 +43,7 @@
 //                                   hit_wreck (a hit that does no damage), miss_land sized by its crater, miss_water, destroyed).
 //   audio.has(name)                 true once the sound is decoded (the sound board's status)
 //   audio.length(name)              the longest variant's seconds, 0 when not decoded (voice.js)
-//   audio.voices                    one-shot voices playing now (?debug: tanky.audio.voices)
+//   audio.voices                    one-shot voices playing now (?debug: wolfram.audio.voices)
 //
 // Graph: source -> [low-pass -> panner, world sounds] -> gain -> bus -> master -> limiter -> out.
 // A world sound far outside the view is quieter, duller (the low-pass) and a little lower

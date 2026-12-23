@@ -37,7 +37,7 @@ export function createDebugPanel({
   close.addEventListener('click', () => onClose());
   const body = document.createElement('div');
   body.className = 'debug-body';
-  const tabs = createTabs({ names: DEBUG_TABS, key: 'tanky.tab.debug', label: 'Debug', body });
+  const tabs = createTabs({ names: DEBUG_TABS, key: 'wolfram.tab.debug', label: 'Debug', body });
   head.append(title, close, tabs.list);
 
   // the numbers: a key column and a value column that wraps under itself (a long tank line)

@@ -163,7 +163,7 @@ import zlib
 
 import numpy as np
 
-LEVEL_FORMAT = "team-tanky-level"
+LEVEL_FORMAT = "wolfram-valley-level"
 LEVEL_VERSION = 1
 GROUND = ["grass", "grass_dry", "earth", "path", "mud", "sand", "sand_wet", "rock"]
 
