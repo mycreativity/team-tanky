@@ -30,9 +30,9 @@ export function diffOf(rules, defaults) {
   return diff;
 }
 
-/** The body of a publish POST (server/rules_store.js): the diff with the money scale it is on, so the server refuses a page from
- * before a money-scale change. Every publish of the admin page (Publish, Revert to this, Revert to defaults) sends this. */
-export const publishBody = (diff, note) => JSON.stringify({ diff, note, moneyScale: MONEY_SCALE });
+/** The body of a publish POST (server/rules_store.js): the diff, the version it was made on (`base`, 0 the defaults) and the money scale it is on, so the server refuses a page from
+ * before a money-scale change. Every publish of the admin page sends this. */
+export const publishBody = (diff, note, base) => JSON.stringify({ diff, note, moneyScale: MONEY_SCALE, base });
 
 /** The stored diff, or {} when there is none or it is not an object (storage may be null or throw). */
 export function loadDiff(storage) {
@@ -46,11 +46,17 @@ export function loadDiff(storage) {
   }
 }
 
-export function saveDiff(storage, diff) {
+/** `on`: the diff that was live when these changes were made, so that a version published elsewhere later is never taken for a change of this browser (#462). */
+export function saveDiff(storage, diff, on = null) {
   try {
-    if (Object.keys(diff).length) storage.setItem(OVERRIDES_KEY, JSON.stringify({ moneyScale: MONEY_SCALE, diff }));
+    if (Object.keys(diff).length) storage.setItem(OVERRIDES_KEY, JSON.stringify({ moneyScale: MONEY_SCALE, diff, ...(on && { on }) }));
     else storage.removeItem(OVERRIDES_KEY);
   } catch { /* storage refused: the values just do not stay */ }
+}
+
+/** The diff that was live when the stored one was made; null when that was not kept. */
+export function loadBase(storage) {
+  try { const v = JSON.parse(storage?.getItem(OVERRIDES_KEY) ?? 'null'); return isObj(v) && isObj(v.on) && typeof v.moneyScale === 'number' ? migrateDiff(v.on, v.moneyScale) : null; } catch { return null; }
 }
 
 /** Applies the stored diff to `rules`; returns how many numbers it changed (0: no banner). */

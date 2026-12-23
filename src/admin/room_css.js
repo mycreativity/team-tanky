@@ -200,4 +200,5 @@ position:fixed;inset:0;display:grid;grid-template-columns:200px minmax(0,1fr);ba
 .room.closed{grid-template-rows:minmax(0,1fr)} .room .signin{padding:28px 22px 20px} .room .signin h1{font-size:32px;line-height:36px}
 }
 @media (max-width:900px) and (max-height:520px){.room.closed{overflow:auto} .room .signin>img{display:none} .room .rail{min-height:48px} .room.closed .signin{margin:12px 0}}
+@media (max-width:380px){.room .ladder{grid-template-columns:repeat(4,minmax(0,1fr))} .room .ladder input{padding:0 2px}}
 `;

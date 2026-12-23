@@ -39,7 +39,7 @@ test('overview, growth, new, leaving, friends', async (t) => {
   assert.equal((await numbers['players/growth'](ask('phone=iPhone'))).total, 1);
 
   const f = await numbers['players/new'](ask());
-  assert.deepEqual(f.all, { of: 3, played: 2, later: 2 });
+  assert.deepEqual(f.all, { of: 3, played: 2, known: 2, later: 2 });
   assert.deepEqual(f.first.sort((a, b) => (a.first < b.first ? -1 : 1)), [{ first: 'loss', of: 1, n: 1 }, { first: 'win', of: 1, n: 1 }]);
   assert.deepEqual(f.newest.map((p) => [p.name, p.first, p.battles, p.inviter, p.phone]), [['Dee', null, 0, null, null], ['Cas', 'win', 2, null, null], ['Bob', 'loss', 3, 'Ann', 'Android']]);
   assert.deepEqual(f.invited.find((x) => x.invited), { invited: true, players: 1, of: 1, n: 1 });
@@ -91,7 +91,7 @@ test('looks, all players, one player', async (t) => {
 test('battles: charts, the list behind a chart, one battle', async (t) => {
   const { numbers, id } = await world(t);
   const c = await numbers['battles/charts'](ask());
-  assert.deepEqual([c.now.n, c.now.extension, c.last3.n], [16, 25, 2]);
+  assert.deepEqual([c.now.n, c.now.extension, c.last3.n], [16, 20, 2]);
   assert.deepEqual(c.levels, [{ level: 'valley_04', n: 15, one: 5, two: 10 }, { level: 'valley_03', n: 1, one: 0, two: 0 }]);
   assert.deepEqual(c.vs.sort((a, b) => a.n - b.n), [{ vs: 'person', n: 4 }, { vs: 'stand-in', n: 12 }]);
   assert.deepEqual(c.waited, { n: 2, s: 40 });
@@ -161,4 +161,34 @@ test('how many players there are of each rank, for the Progress page', async (t)
   const [{ n }] = await db.query('SELECT count(*)::int AS n FROM players');
   assert.equal(ranks.reduce((sum, r) => sum + r.n, 0), n, 'everyone has one rank');
   assert.ok(ranks.every((r) => r.rank >= 1) && ranks.some((r) => r.rank > 1));
+});
+
+test('review of #461: whose 7 days are not over, a week without anybody, a period that is not over, a strange search, a page past the end', async (t) => {
+  const { numbers, db, id } = await world(t);
+  const joined = (name, daysAgo) => db.query('UPDATE players SET created = $2 WHERE id = $1', [id[name], new Date(TODAY - daysAgo * 86400000)]);
+  assert.equal((await numbers.overview(ask())).now.back.of, 2);
+  await joined('Dee', 7);
+  assert.equal((await numbers.overview(ask())).now.back.of, 2, 'day 7 is today: not over');
+  await joined('Dee', 8);
+  assert.equal((await numbers.overview(ask())).now.back.of, 3);
+  await joined('Dee', 0);
+  const { weeks } = await numbers['players/growth'](ask());
+  assert.deepEqual(weeks.map((w) => [w.week, w.players]), [['2026-11-23', 1], ['2026-11-30', 1], ['2026-12-07', 0], ['2026-12-14', 1], ['2026-12-21', 1]]);
+  // today against yesterday: until the same time of day
+  const put = (hoursAgo) => db.query("INSERT INTO games (ended, record) VALUES ($1, '{\"mode\": \"online\", \"duration\": 60}')", [new Date(TODAY - hoursAgo * 3600000)]);
+  await put(23); await put(25);
+  assert.equal((await numbers.overview(ask('days=1'))).before.battles.n, 1);
+  assert.equal(ask('find=%00Ann').find, 'Ann');
+  assert.equal((await numbers['players/all'](ask('find=%00'))).total, 5);
+  assert.deepEqual([ask('hour=').hour, ask('minute=').minute, ask('hour=0').hour], [null, null, 0]);
+  const past = await numbers['players/all'](ask('page=5'));
+  assert.deepEqual([past.total, past.page, past.rows.length], [5, 0, 5]);
+  assert.equal((await numbers['battles/list'](ask('page=50'))).page, 0);
+});
+
+test('the share won counts the same battles above and under the line', async (t) => {
+  const { numbers, db, id } = await world(t);
+  await db.query('UPDATE players SET battles = 12, won = 0 WHERE id = $1', [id.Eve]); // the store does not count a win against the computer of one's choice
+  const eve = (await numbers['players/all'](ask('find=Eve'))).rows[0];
+  assert.deepEqual([eve.won, eve.kept, eve.battles], [1, 10, 12]);
 });

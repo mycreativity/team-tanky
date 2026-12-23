@@ -164,7 +164,7 @@ export function createManager({
   const tell = (s) => { if (s.conn) send(s.conn, { type: 'search', state: s.place ? 'busy' : 'searching', elapsed: tenth(now() - s.since), ...(s.place && { place: s.place }) }); };
   const stopped = (conn) => { if (conn) send(conn, { type: 'search', state: 'stopped', elapsed: 0 }); };
 
-  function found(a, b, direct = false) {
+  function found(a, b, direct = false, ofFriends = false) { // `ofFriends`: made by two friends, or a rematch of such a battle (#461)
     const t = now();
     const side = random() < 0.5 ? 0 : 1; // of the first
     const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s, again: s.again });
@@ -175,6 +175,7 @@ export function createManager({
     battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     if (direct) battle.direct = true;
+    if (ofFriends) battle.ofFriends = true;
     if (humans(battle).some((s) => s.again)) battle.rematch = true;
     for (const s of humans(battle)) s.score = s.search.scores?.get(keyOf(foeOf(battle, s), battle.vs)); // #354: before showFound
     for (const s of humans(battle)) for (const conn of s.conns) if (live.has(conn)) seen(s.player, conn); // a player made on this connection is not in liveOf yet
@@ -241,7 +242,7 @@ export function createManager({
    */
   function makeRoom(want, t) {
     const empty = [...battles.values()].filter((b) => b.stage === 'running' && b.emptySince !== null && t - b.emptySince >= ABANDONED).sort((x, y) => x.emptySince - y.emptySince).slice(0, want);
-    for (const b of empty) { b.over = { match: b.lobby.match, result: null, left: null, walked: humans(b).map((s) => s.side) }; end([b]); }
+    for (const b of empty) { b.lobby.logAbandoned(); b.over = { match: b.lobby.match, result: null, left: null, walked: humans(b).map((s) => s.side) }; end([b]); }
     return empty.length;
   }
 
@@ -420,7 +421,7 @@ export function createManager({
   /** The offer of battle `b`, decided. It waits for the results of its players (stored()). */
   function offerRematch(b) {
     const o = {
-      id: b.id, vs: b.vs, difficulty: b.difficulty, since: null, until: now() + REMATCH_KEEP, waiting: humans(b).length, ready: false,
+      id: b.id, vs: b.vs, ofFriends: !!b.ofFriends, difficulty: b.difficulty, since: null, until: now() + REMATCH_KEEP, waiting: humans(b).length, ready: false,
       seats: b.seats.map((s) => ({ player: s.player, person: s.person, me: s.me, yes: null, goneAt: null })),
     };
     for (const s of people(o)) { leftRematch(s.player); offerOf.set(s.player, o); }
@@ -476,7 +477,7 @@ export function createManager({
         again: { battle: o.id, ...(rp && { rp: rp.result + rp.score, parts }), ...(o.vs === 'computer' && { computer: true, ...(o.difficulty && { difficulty: o.difficulty }) }) },
       };
     });
-    const battle = found(a, b, true);
+    const battle = found(a, b, true, o.ofFriends);
     for (const s of humans(battle)) showFound(battle, s);
   }
 
@@ -530,7 +531,7 @@ export function createManager({
         const foe = foeOf(b, s);
         entries.push({
           player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns], offer,
-          play: { direct: !!b.direct, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since) }, // #460
+          play: { direct: !!b.ofFriends, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since) }, // #460
           against: keyOf(foe, b.vs), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });
@@ -703,7 +704,7 @@ export function createManager({
         if (s?.conn && s.conn !== x.conn) stopped(s.conn);
         goOn((seat) => seat.player === x.player);
       }
-      const battle = found({ ...a, vs: 'any', since: t, botAt: Infinity }, { ...b, vs: 'any', since: t, botAt: Infinity }, true);
+      const battle = found({ ...a, vs: 'any', since: t, botAt: Infinity }, { ...b, vs: 'any', since: t, botAt: Infinity }, true, true);
       return () => { if (battles.has(battle.id)) for (const s of humans(battle)) showFound(battle, s); };
     },
     /** What the welcome says: Running or null. */

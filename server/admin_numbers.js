@@ -16,6 +16,8 @@ export const STOPS = [1, 2, 3, 5, 8, 10, 20, 50];
 const ZONE = "'Europe/Amsterdam'";
 const day = (at) => `(${at} AT TIME ZONE ${ZONE})::date`;
 const from = (date) => `(${date}::date::timestamp AT TIME ZONE ${ZONE})`; // the moment a day begins
+/** As from(), of a day or of a moment ('...T...Z'): the period before ends at the same time of day as now, or today's first hours look like a fall. */
+const till = (x) => `(CASE WHEN length(${x}::text) > 10 THEN ${x}::text::timestamptz ELSE ${from(`${x}::text`)} END)`;
 const week = (at) => `date_trunc('week', ${at} AT TIME ZONE ${ZONE})::date`;
 const moment = (at) => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 // `reason` in games.record is the match's own word (src/sim/result.js, lobby.js): base, draw (both HQs), damage (the clock), left, abandoned. In `plays` it is the journey's: buildings, time, left
@@ -30,7 +32,7 @@ const plus = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 8640000
 /** What a request asks for, from its search; anything unknown is the default. */
 export function askOf(search) {
   const one = (key, values, other) => (values.includes(search.get(key)) ? search.get(key) : other);
-  const whole = (key, min, max, other) => { const n = Number(search.get(key) ?? NaN); return Number.isInteger(n) && n >= min && n <= max ? n : other; };
+  const whole = (key, min, max, other) => { const n = Number(search.get(key) || NaN); return Number.isInteger(n) && n >= min && n <= max ? n : other; };
   return {
     days: PERIODS.includes(Number(search.get('days'))) ? Number(search.get('days')) : 30,
     vs: one('vs', VS, null),
@@ -40,7 +42,7 @@ export function askOf(search) {
     show: one('show', ['active', 'new', 'quiet', 'gone', 'look', 'invited'], null),
     sort: one('sort', ['last', 'name', 'rp', 'battles', 'won', 'length', 'joined'], 'last'),
     up: search.get('up') === '1',
-    find: (search.get('find') ?? '').trim().slice(0, 40),
+    find: (search.get('find') ?? '').replaceAll('\0', '').trim().slice(0, 40),
     how: one('how', ['hq', 'time', 'left'], null),
     minute: whole('minute', 0, 60, null),
     hour: whole('hour', 0, 23, null),
@@ -59,11 +61,11 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
   /** The first and last day of the period and of the one before it. */
   function period(days) {
     const today = dayOf(now());
-    return { days, today, first: plus(today, 1 - days), before: plus(today, 1 - 2 * days), end: plus(today, 1) };
+    return { days, today, first: plus(today, 1 - days), before: plus(today, 1 - 2 * days), end: plus(today, 1), until: new Date(now() - days * 86400000).toISOString() };
   }
   /** Everything of `games` that is asked for, as g: {where, params}; the period from `a` to before `b`. */
   function games(ask, a, b) {
-    const params = [a, b], where = [`g.ended >= ${from('$1')} AND g.ended < ${from('$2')}`];
+    const params = [a, b], where = [`g.ended >= ${from('$1')} AND g.ended < ${till('$2')}`];
     const add = (sql, value) => { params.push(value); where.push(sql.replace('?', `$${params.length}`)); };
     if (ask.vs) add("g.record->>'mode' = ?", MODE[ask.vs]);
     if (ask.level) add("g.record->>'level' = ?", ask.level);
@@ -89,7 +91,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
   const sums = async (ask, a, b) => {
     const g = games(ask, a, b);
     return one(`SELECT count(*)::int AS n, ${median(LENGTH)} AS length, count(*) FILTER (WHERE ${HOW} = 'hq')::int AS hq, count(*) FILTER (WHERE ${HOW} = 'time')::int AS time,
-      count(*) FILTER (WHERE ${HOW} = 'left')::int AS left, (SELECT ${median('(x->>\'extensionAt\')::float8')} FROM games g, jsonb_array_elements(g.record->'sides') x WHERE ${g.sql}) AS extension
+      count(*) FILTER (WHERE ${HOW} = 'left')::int AS left, (SELECT ${median('(x->>\'extensionAt\')::float8')} FROM games g, jsonb_array_elements(g.record->'sides') x WHERE ${g.sql} AND x->>'player' = 'human') AS extension
       FROM games g WHERE ${g.sql}`, g.params);
   };
   const perDay = async (ask, a, b) => {
@@ -98,7 +100,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
       count(*) FILTER (WHERE ${HOW} = 'hq')::int AS hq, count(*) FILTER (WHERE ${HOW} = 'left')::int AS left FROM games g WHERE ${g.sql} GROUP BY 1 ORDER BY 1`, g.params);
   };
   const slow = (a, b) => one(`SELECT coalesce(sum(s.under30), 0)::int AS n, coalesce(round(sum((s.record->'speed'->>'secs')::numeric)), 0)::int AS of FROM speeds s
-    WHERE s.under30 IS NOT NULL AND s.record->'speed'->>'secs' IS NOT NULL AND s.at >= ${from('$1')} AND s.at < ${from('$2')}`, [a, b]);
+    WHERE s.under30 IS NOT NULL AND s.record->'speed'->>'secs' IS NOT NULL AND s.at >= ${from('$1')} AND s.at < ${till('$2')}`, [a, b]);
 
   /** What was published and the first battle of each release, the newest first. */
   const changes = async (limit = 20) => q(`SELECT * FROM (
@@ -108,13 +110,14 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
   const numbers = {
     async overview(ask) {
       const p = period(ask.days);
-      const active = async (a, b) => one(`SELECT count(DISTINCT y.player)::int AS n FROM plays y WHERE y.at >= ${from('$1')} AND y.at < ${from('$2')}`, [a, b]);
-      const joined = async (a, b) => one(`SELECT count(*)::int AS n FROM players WHERE created >= ${from('$1')} AND created < ${from('$2')}`, [a, b]);
-      const part = async (a, b) => ({
-        active: (await active(a, b)).n, joined: (await joined(a, b)).n, back: await back({ phone: null }, plus(a, -7), plus(b, -7)), battles: await sums(ask, a, b), slow: await slow(a, b),
+      const active = async (a, b) => one(`SELECT count(DISTINCT y.player)::int AS n FROM plays y WHERE y.at >= ${from('$1')} AND y.at < ${till('$2')}`, [a, b]);
+      const joined = async (a, b) => one(`SELECT count(*)::int AS n FROM players WHERE created >= ${from('$1')} AND created < ${till('$2')}`, [a, b]);
+      const part = async (a, b, last = b) => ({ // `last`: the first day after it
+       
+        active: (await active(a, b)).n, joined: (await joined(a, b)).n, back: await back({ phone: null }, plus(a, -8), plus(last, -8)), battles: await sums(ask, a, b), slow: await slow(a, b),
       });
       return {
-        period: p, since: await since(), release, now: await part(p.first, p.end), before: await part(p.before, p.first),
+        period: p, since: await since(), release, now: await part(p.first, p.end), before: await part(p.before, p.until, p.first),
         days: await q(`SELECT ${day('y.at')}::text AS day, count(DISTINCT y.player)::int AS all, count(DISTINCT y.player) FILTER (WHERE ${day('y.at')} = ${day('p.created')})::int AS fresh
           FROM plays y JOIN players p ON p.id = y.player WHERE y.at >= ${from('$1')} GROUP BY 1 ORDER BY 1`, [p.first]),
         perDay: await perDay(ask, p.first, p.end),
@@ -130,19 +133,20 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
           EXISTS (SELECT 1 FROM plays y WHERE y.player = w.id AND ${day('y.at')} > ${day('w.created')}) AS later FROM who w WHERE w.created >= ${from('$1')})
         SELECT count(*)::int AS named, count(*) FILTER (WHERE setup = 'done')::int AS looked, count(*) FILTER (WHERE battles > 0)::int AS played, count(*) FILTER (WHERE battles > 1)::int AS second,
           count(*) FILTER (WHERE battles > 1 AND later)::int AS later FROM n`, [p.first, ask.phone]);
-      const much = (a, b) => q(`WITH ${people(ask, 3)} SELECT count(*)::int AS battles FROM plays y JOIN who w ON w.id = y.player WHERE y.at >= ${from('$1')} AND y.at < ${from('$2')} GROUP BY y.player ORDER BY 1 DESC`, [a, b, ask.phone]);
-      const plays = (await much(p.first, p.end)).map((r) => r.battles), earlier = (await much(p.before, p.first)).map((r) => r.battles);
+      const much = (a, b) => q(`WITH ${people(ask, 3)} SELECT count(*)::int AS battles FROM plays y JOIN who w ON w.id = y.player WHERE y.at >= ${from('$1')} AND y.at < ${till('$2')} GROUP BY y.player ORDER BY 1 DESC`, [a, b, ask.phone]);
+      const plays = (await much(p.first, p.end)).map((r) => r.battles), earlier = (await much(p.before, p.until)).map((r) => r.battles);
       const all = plays.reduce((a, b) => a + b, 0);
       let half = 0;
       for (let sum = 0; sum * 2 < all; half++) sum += plays[half];
       return {
         period: p, since: await since(), steps,
         total: (await one(`WITH ${people(ask, 1)} SELECT count(*)::int AS n FROM who`, [ask.phone])).n, joined: steps.named,
-        back: await back(ask, plus(p.first, -7), plus(p.end, -7)), backBefore: await back(ask, plus(p.before, -7), plus(p.first, -7)),
+        back: await back(ask, plus(p.first, -8), plus(p.end, -8)), backBefore: await back(ask, plus(p.before, -8), plus(p.first, -8)), // the last day whose 7 days are over: 8 days ago
         // each week's new players, and how many of them played in the weeks after it (0: the week itself)
-        weeks: await q(`WITH ${people(ask, 2)}, c AS (SELECT id, ${week('created')} AS joined FROM who WHERE created >= ${from("date_trunc('week', $1::date)")} - interval '28 days'),
+        weeks: await q(`WITH ${people(ask, 2)}, c AS (SELECT id, ${week('created')} AS joined FROM who WHERE created >= ${from("(date_trunc('week', $1::date)::date - 28)")}),
             w AS (SELECT c.joined, (${week('y.at')} - c.joined) / 7 AS k, count(DISTINCT c.id)::int AS n FROM c JOIN plays y ON y.player = c.id GROUP BY 1, 2)
-          SELECT c.joined::text AS week, count(*)::int AS players, coalesce((SELECT json_object_agg(w.k, w.n) FROM w WHERE w.joined = c.joined), '{}') AS back FROM c GROUP BY c.joined ORDER BY 1`, [p.today, ask.phone]),
+          SELECT m.week::text AS week, (SELECT count(*)::int FROM c WHERE c.joined = m.week) AS players, coalesce((SELECT json_object_agg(w.k, w.n) FROM w WHERE w.joined = m.week), '{}') AS back
+          FROM (SELECT date_trunc('week', $1::date)::date - 7 * k AS week FROM generate_series(0, 4) k) m WHERE m.week >= (SELECT min(joined) FROM c) ORDER BY 1`, [p.today, ask.phone]),
         ladder: await q(`WITH ${people(ask, 3)} SELECT greatest(width_bucket(w.rp, $1::int[]), 1) AS rank, count(*)::int AS n FROM who w
           WHERE EXISTS (SELECT 1 FROM plays y WHERE y.player = w.id AND y.at >= ${from('$2')}) GROUP BY 1 ORDER BY 1`, [marks, p.first, ask.phone]),
         sergeant: await one(`WITH ${people(ask, 2)}, r AS (SELECT w.id, extract(epoch FROM min(y.at) - w.created) / 86400 AS days FROM who w JOIN plays y ON y.player = w.id AND y.rp >= $1 GROUP BY w.id, w.created)
@@ -159,7 +163,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
       return {
         period: p, since: await since(),
         days: await q(`WITH ${people(ask, 2)} SELECT ${day('created')}::text AS day, count(*)::int AS n FROM who WHERE created >= ${from('$1')} GROUP BY 1 ORDER BY 1`, [plus(p.first, p.days === 1 ? -1 : 0), ask.phone]),
-        all: await one(`WITH ${fresh} SELECT count(*)::int AS of, count(first)::int AS played, count(*) FILTER (WHERE later)::int AS later FROM n`, [p.first, ask.phone]),
+        all: await one(`WITH ${fresh} SELECT count(*)::int AS of, count(first)::int AS played, count(*) FILTER (WHERE ${day('created')} < $3::date)::int AS known, count(*) FILTER (WHERE later)::int AS later FROM n`, [p.first, ask.phone, p.today]),
         // who joined today cannot have come back another day
         first: await q(`WITH ${fresh} SELECT first, count(*)::int AS of, count(*) FILTER (WHERE later)::int AS n FROM n WHERE first IS NOT NULL AND ${day('created')} < $3::date GROUP BY 1`, [p.first, ask.phone, p.today]),
         invited: await q(`WITH ${fresh} SELECT invited_by IS NOT NULL AS invited, count(*)::int AS players, count(*) FILTER (WHERE ${day('created')} < $3::date)::int AS of, count(*) FILTER (WHERE later)::int AS n FROM n GROUP BY 1`, [p.first, ask.phone, p.today]),
@@ -176,7 +180,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
         period: p, since: await since(), gone: GONE, quiet: QUIET,
         // of the players of a week: how many never played again. Known once GONE days have passed since its Sunday
         weeks: await q(`${base} SELECT ${week('y.at')}::text AS week, count(DISTINCT y.player)::int AS of, count(DISTINCT y.player) FILTER (WHERE ${week('l.at')} = ${week('y.at')})::int AS n,
-            ${week('y.at')} + 6 + ${GONE} <= $1::date AS known FROM plays y JOIN last l ON l.id = y.player WHERE y.at >= ${from("date_trunc('week', $1::date)")} - interval '84 days' GROUP BY ${week('y.at')} ORDER BY 1`, params),
+            ${week('y.at')} + 6 + ${GONE} <= $1::date AS known FROM plays y JOIN last l ON l.id = y.player WHERE y.at >= ${from("(date_trunc('week', $1::date)::date - 84)")} GROUP BY ${week('y.at')} ORDER BY 1`, params),
         now: await one(`${base} SELECT count(*)::int AS all, count(*) FILTER (WHERE quiet < ${QUIET})::int AS week, count(*) FILTER (WHERE quiet >= ${QUIET} AND quiet < ${GONE})::int AS quiet,
             count(*) FILTER (WHERE quiet >= ${GONE})::int AS gone, count(*) FILTER (WHERE quiet IS NULL)::int AS never FROM last`, params),
         returned: (await one(`WITH ${people(ask, 2)}, d AS (SELECT y.player, y.at, ${day('y.at')} - lag(${day('y.at')}) OVER (PARTITION BY y.player ORDER BY y.at) AS gap FROM plays y JOIN who w ON w.id = y.player)
@@ -205,11 +209,10 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
         EXISTS (SELECT 1 FROM plays y WHERE y.player = w.id AND ${day('y.at')} BETWEEN ${day('w.created')} + 7 AND ${day('w.created')} + 13) AS second FROM who w)`;
       const params = [ask.phone, p.today];
       // week 2 is known of who joined 14 days ago or more
-      const group = (what) => q(`${base} SELECT ${what} AS yes, count(*)::int AS players, sum(battles)::int AS battles, count(*) FILTER (WHERE quiet >= ${GONE})::int AS gone, count(quiet)::int AS played,
+      const group = (what) => q(`${base} SELECT ${what} AS yes, count(*)::int AS players, sum(battles)::int AS battles, count(*) FILTER (WHERE quiet >= ${GONE})::int AS gone, count(quiet) FILTER (WHERE ${day('created')} <= $2::date - ${GONE})::int AS played,
         count(*) FILTER (WHERE ${day('created')} <= $2::date - 14)::int AS of, count(*) FILTER (WHERE second AND ${day('created')} <= $2::date - 14)::int AS second FROM f GROUP BY 1`, params);
       const counted = (await q(`WITH ${people(ask, 2)} SELECT d.what, sum(d.n)::int AS n, count(DISTINCT d.player)::int AS players FROM player_days d JOIN who w ON w.id = d.player WHERE d.day >= $1 GROUP BY 1`, [p.first, ask.phone]));
       const of = (what) => { const r = counted.find((c) => c.what === what); return { n: r?.n ?? 0, players: r?.players ?? 0 }; };
-      const g = games({ vs: null, level: null }, p.first, p.end);
       return {
         period: p, since: await since(), signed: await group('signed'), friends: await group('friends > 0'),
         many: await q(`${base} SELECT friends AS k, count(*)::int AS n FROM f GROUP BY 1 ORDER BY 1`, params),
@@ -217,9 +220,8 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
         manyBefore: await one(`WITH ${people(ask, 1)} SELECT count(*)::int AS players, (SELECT count(*)::int FROM friends x JOIN who w ON w.id = x.player WHERE x.since < ${from('$2')}) AS friends FROM who WHERE created < ${from('$2')}`, [ask.phone, p.first]),
         shared: of('shared'), opened: (await one("SELECT coalesce(sum(n), 0)::int AS n FROM day_counts WHERE what = 'link.opened' AND day >= $1", [p.first])).n, accepted: of('accepted'), challenges: of('challenge'),
         fresh: (await one(`WITH ${people(ask, 2)} SELECT count(*)::int AS n FROM who WHERE invited_by IS NOT NULL AND created >= ${from('$1')}`, [p.first, ask.phone])).n,
-        together: (await one(`SELECT count(DISTINCT d.player)::int AS n FROM player_days d JOIN plays y ON y.player = d.player AND y.direct AND ${day('y.at')} >= d.day WHERE d.what = 'accepted' AND d.day >= $1`, [p.first])).n,
-        direct: (await one(`SELECT count(DISTINCT battle)::int AS n FROM plays WHERE direct AND at >= ${from('$1')}`, [p.first])).n,
-        battles: (await one(`SELECT count(*)::int AS n FROM games g WHERE ${g.sql}`, g.params)).n,
+        together: (await one(`WITH ${people(ask, 2)} SELECT count(DISTINCT d.player)::int AS n FROM player_days d JOIN who w ON w.id = d.player JOIN plays y ON y.player = d.player AND y.direct AND ${day('y.at')} >= d.day WHERE d.what = 'accepted' AND d.day >= $1`, [p.first, ask.phone])).n,
+        ...(await one(`WITH ${people(ask, 2)} SELECT count(DISTINCT y.battle)::int AS battles, count(DISTINCT y.battle) FILTER (WHERE y.direct)::int AS direct FROM plays y JOIN who w ON w.id = y.player WHERE y.at >= ${from('$1')}`, [p.first, ask.phone])),
         inviters: await q(`${base}, s AS (SELECT player, sum(n)::int AS shared FROM player_days WHERE what = 'shared' AND day >= $3 GROUP BY 1)
           SELECT f.id, f.name, greatest(width_bucket(f.rp, $4::int[]), 1) AS rank, coalesce(s.shared, 0) AS shared, f.friends, i.n AS fresh, count(*) OVER ()::int AS total FROM f LEFT JOIN s ON s.player = f.id
           CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM players x WHERE x.invited_by = f.id AND x.created >= ${from('$3')}) i WHERE s.shared > 0 OR i.n > 0 ORDER BY 4 DESC, i.n DESC, f.name LIMIT 3`, [...params, p.first, marks]),
@@ -257,21 +259,22 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
       if (ask.show === 'gone') where.push(`quiet >= ${GONE}`);
       if (ask.show === 'invited') where.push('invited');
       if (ask.show === 'look') where.push('look IS NOT NULL');
-      const order = { last: 'last', name: 'lower(name)', rp: 'rp', battles: 'battles', won: 'won::float8 / nullif(battles, 0)', length: 'length', joined: 'created' }[ask.sort];
-      const rows = await q(`WITH ${PHONES}, y AS (SELECT player, max(at) AS last, count(*)::int AS kept, ${median('seconds')} AS length, count(*) FILTER (WHERE outcome = 'loss' AND reason = 'left')::int AS walked FROM plays GROUP BY 1),
-          a AS (SELECT p.id, p.name, p.rp, p.battles, p.won, p.created, ${day('p.created')} AS joined_day, p.invited_by IS NOT NULL AS invited, greatest(width_bucket(p.rp, $2::int[]), 1) AS rank, y.last, y.length, y.walked, y.kept,
+      const order = { last: 'last', name: 'lower(name)', rp: 'rp', battles: 'battles', won: 'won::float8 / nullif(kept, 0)', length: 'length', joined: 'created' }[ask.sort];
+      const rows = await q(`WITH ${PHONES}, y AS (SELECT player, max(at) AS last, count(*)::int AS kept, count(*) FILTER (WHERE outcome = 'win')::int AS won, ${median('seconds')} AS length, count(*) FILTER (WHERE outcome = 'loss' AND reason = 'left')::int AS walked FROM plays GROUP BY 1),
+          a AS (SELECT p.id, p.name, p.rp, p.battles, coalesce(y.won, 0) AS won, p.created, ${day('p.created')} AS joined_day, p.invited_by IS NOT NULL AS invited, greatest(width_bucket(p.rp, $2::int[]), 1) AS rank, y.last, y.length, y.walked, coalesce(y.kept, 0) AS kept,
             f.phone, $1::date - ${day('y.last')} AS quiet FROM players p LEFT JOIN y ON y.player = p.id LEFT JOIN phones f ON f.player = p.id),
-          b AS (SELECT a.*, CASE WHEN kept >= 20 AND won >= 0.65 * battles AND length < 0.75 * $3 THEN 'fast' WHEN walked >= 3 AND walked * 2 >= kept THEN 'left'
+          b AS (SELECT a.*, CASE WHEN kept >= 20 AND won >= 0.65 * kept AND length < 0.75 * $3 THEN 'fast' WHEN walked >= 3 AND walked * 2 >= kept THEN 'left'
             WHEN battles >= ${REGULAR} AND quiet >= ${QUIET} AND quiet < ${GONE} THEN 'quiet' END AS look FROM a)
         SELECT id, name, rank, rp, battles, won, length, walked, kept, phone, quiet, look, ${moment('last')} AS last, ${moment('created')} AS joined, count(*) OVER ()::int AS total FROM b
         WHERE ${where.join(' AND ')} ORDER BY ${order} ${ask.up ? 'ASC' : 'DESC'} NULLS LAST, id LIMIT ${ask.size} OFFSET ${ask.page * ask.size}`, params);
+      if (!rows.length && ask.page) return numbers['players/all']({ ...ask, page: 0 }); // past the end: the first page
       const all = (await one('SELECT count(*)::int AS n FROM players')).n;
       return { all, total: rows[0]?.total ?? 0, page: ask.page, size: ask.size, rows: rows.map(({ total, ...r }) => r) };
     },
 
     /** Everything about one player, null for nobody. */
     async 'players/one'(ask) {
-      const p = await one(`SELECT id, name, greatest(width_bucket(rp, $2::int[]), 1) AS rank, rp, parts, battles, won, sticker, camo, account IS NOT NULL AS signed, ${moment('created')} AS joined, $3::date - ${day('created')} + 1 AS span,
+      const p = await one(`SELECT id, name, greatest(width_bucket(rp, $2::int[]), 1) AS rank, rp, parts, battles, sticker, camo, account IS NOT NULL AS signed, ${moment('created')} AS joined, $3::date - ${day('created')} + 1 AS span,
         (SELECT i.name FROM players i WHERE i.id = p.invited_by) AS inviter, (SELECT count(*)::int FROM friends f WHERE f.player = p.id) AS friends FROM players p WHERE id = $1`, [ask.player, points(), dayOf(now())]);
       if (!p) return null;
       const numbersOf = (who) => one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE outcome = 'win')::int AS won, count(*) FILTER (WHERE outcome = 'loss' AND reason = 'left')::int AS walked, ${median('seconds')} AS length, ${moment('max(at)')} AS last
@@ -293,7 +296,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
       const p = period(ask.days), g = games(ask, p.first, p.end), any = games({ ...ask, vs: null }, p.first, p.end);
       const found = `SELECT count(waited)::int AS n, ${median('waited')} AS s FROM plays WHERE vs = 'person' AND NOT direct AND waited IS NOT NULL AND at >= ${from('$1')}`;
       return {
-        period: p, since: await since(), now: await sums(ask, p.first, p.end), before: await sums(ask, p.before, p.first), last3: await sums(ask, plus(p.today, -2), p.end),
+        period: p, since: await since(), now: await sums(ask, p.first, p.end), before: await sums(ask, p.before, p.until), last3: await sums(ask, plus(p.today, -2), p.end),
         lengths: await lengths(ask, p.first, p.end), days: await perDay(ask, p.first, p.end), changes: await changes(),
         levels: await q(`SELECT g.record->>'level' AS level, count(*)::int AS n, count(*) FILTER (WHERE g.record->>'winner' = '0')::int AS one, count(*) FILTER (WHERE g.record->>'winner' = '1')::int AS two FROM games g WHERE ${g.sql} GROUP BY 1 ORDER BY 2 DESC`, g.params),
         vs: await q(`SELECT CASE g.record->>'mode' WHEN 'online' THEN 'person' WHEN 'auto-bot' THEN 'stand-in' ELSE 'computer' END AS vs, count(*)::int AS n FROM games g WHERE ${any.sql} GROUP BY 1`, any.params),
@@ -311,6 +314,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
       if (ask.player) g.add('EXISTS (SELECT 1 FROM plays y WHERE y.battle = g.battle AND y.player = ?)', ask.player);
       const rows = await q(`SELECT g.id, ${moment('g.ended')} AS at, g.record->>'level' AS level, g.record->>'mode' AS mode, (g.record->>'winner')::int AS winner, ${HOW} AS how, ${LENGTH} AS seconds, ${NAMES} AS names, count(*) OVER ()::int AS total
         FROM games g WHERE ${g.sql} ORDER BY g.ended DESC, g.id DESC LIMIT ${ask.size} OFFSET ${ask.page * ask.size}`, g.params);
+      if (!rows.length && ask.page) return numbers['battles/list']({ ...ask, page: 0 });
       return { total: rows[0]?.total ?? 0, page: ask.page, size: ask.size, rows: rows.map(({ total, ...r }) => r) };
     },
 

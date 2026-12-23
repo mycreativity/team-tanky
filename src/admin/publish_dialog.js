@@ -23,15 +23,17 @@ export function askPublish(root, { title, sub, changes, extra = '', gift = null,
     ${gift ? `<label>Type ${esc(gift.word)} to go on<span class="field"><input name="word" autocomplete="off" class="mono"></span></label>` : ''}<p class="err" role="alert"></p>
     <div class="acts">${test ? button('Test first', { id: 'dtest', ic: 'battles' }) : ''}<span class="left"></span>${button('Back', { kind: 'quiet', attrs: 'data-close' })}<button class="btn go" type="submit">${gift ? 'Give and publish' : 'Publish now'}</button></div></form>`, { label: gift?.title ?? title });
   const form = el.querySelector('form'), go = form.querySelector('[type=submit]'), err = el.querySelector('.err');
-  const ready = () => { go.disabled = !form.elements.note.value.trim() || (gift && form.elements.word.value.trim().toUpperCase() !== gift.word); };
+  let busy = false;
+  const ready = () => { go.disabled = busy || !form.elements.note.value.trim() || (gift && form.elements.word.value.trim().toUpperCase() !== gift.word); };
   form.oninput = ready; ready();
   form.elements.note.focus();
   if (test) el.querySelector('#dtest').onclick = test;
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (go.disabled) return;
-    go.disabled = true; err.textContent = '';
+    busy = go.disabled = true; err.textContent = '';
     const wrong = await publish(form.elements.note.value.trim());
+    busy = false;
     if (wrong) { err.textContent = wrong; ready(); } else el.close();
   };
 }
@@ -47,3 +49,10 @@ export function showHistory(root, { history, current, lines, load }) {
 export const byShare = (from, to) => { if (!from) return ''; const p = Math.round(100 * (to - from) / from); return `${p > 0 ? '+' : ''}${p}%`; };
 /** The bar under a page with changes. */
 export const changeBar = ({ n, text, bad = '', right }) => `<div class="pub"${n ? '' : ' hidden'}><span class="n">${n}</span><div class="t"><b>${plural(n, 'value')} changed, only in this browser</b><p class="${bad ? 'bad' : ''}">${esc(bad || text)}</p></div>${right}</div>`;
+/** Brings the parts of `el` that match `selector` up to `html`, one by one; everything else, such as a field or what is being clicked, stays. */
+export function redo(el, html, selector) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const now = [...el.querySelectorAll(selector)], next = [...t.content.querySelectorAll(selector)];
+  if (now.length !== next.length) { el.innerHTML = html; return; }
+  now.forEach((a, i) => { const b = next[i]; if (a.className !== b.className) a.className = b.className; if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; });
+}
