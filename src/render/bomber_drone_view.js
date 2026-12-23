@@ -75,7 +75,7 @@ varying vec2 vLook;
 void main() {
   float x = vQ.x / 0.6, side = abs(vQ.y) / 0.38;
   float wing = min(min((1.5 - 1.046 * side - x) * 0.31, (x + 2.2 + 0.24 * side) * 0.6), (3.3 - side) * 0.38);
-  float body = (1.0 - length(vec2(vQ.x / 1.65, vQ.y / 0.26))) * 0.26;
+  float body = 0.26 - length(vec2(max(abs(vQ.x) - 1.03, 0.0) * 0.43, vQ.y)); // narrower to nose and tail; its softest edge ends just inside the plane
   float a = smoothstep(-vLook.y, vLook.y, max(wing, body));
   gl_FragColor = vec4(vec3(1.0 - vLook.x * a), 1.0);
 }

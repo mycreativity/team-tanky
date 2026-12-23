@@ -427,7 +427,7 @@ def _ease(k, a, b):
     return t * t * (3 - 2 * t)
 
 
-RAIL_OPEN, RAIL_HINGE, RAM_FOOT, RAM_REACH = math.radians(30), (-4.1, 1.5), (-1.7, 1.5), 3.9  # the Condor's (#375): twins of tools/blender/kit/bomber.py and src/render/bomber_pose.js
+RAIL_OPEN, RAIL_HINGE, RAM_FOOT, RAM_REACH = math.radians(30), (-2.55, 1.35), (-1.0, 1.35), 2.5  # the Condor's (#375, #469): twins of tools/blender/kit/bomber.py and src/render/bomber_pose.js
 UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/uav.py OPEN and src/render/uav_pose.js
 
 
