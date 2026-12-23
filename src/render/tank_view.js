@@ -146,7 +146,7 @@ const POD_KINDS = new Set(['artillery']); // kinds whose `gun` node is a mesh of
 // sides, then for some kinds one on top. Each: the node ('hull' or 'turret', so it turns with it), the square's centre on that face [x, y, z]
 // (x forward, y up, z right, in the node's frame), the face's outward normal, the square's side in metres. A normal along z is a side: both sides
 // at once (the -z side mirrored). Read upright: the square's up is the face's own up; on top its head is to the front (TOP leans back a hair for it).
-// Sizes: 0.25 to 0.28 m on the smallest, 0.36 to 0.42 m on the light and medium ones and the trucks' doors, 0.5 m on the heavy ones, never more than a
+// Sizes: 0.25 to 0.28 m on the smallest, 0.34 to 0.42 m on the light and medium ones and the trucks' doors, 0.5 m on the heavy ones, never more than a
 // tenth of the vehicle. The places are measured on every level of detail: whole on one flat painted face, off its edges, seams, hatches and
 // grilles, none on the nose or the rear (tests/insignia.test.js; a new model has to pass it too). A kind not here (the buildings) has none.
 const STICKER_BOXES = 2;
@@ -163,7 +163,7 @@ export const STICKERS_AT = {
   breaker: [['turret', [0.21, 0.58, 1.655], lean(0.276, 0.961), 0.5], ['turret', [0.49, 1.14, 0], TOP, 0.48]],
   airdefence: [['hull', [4.85, 1.65, 1.42], lean(0, 1), 0.5]], // its roof is all hatches
   atgm: [['hull', [-0.95, 0.87, 1.35], lean(0, 1), 0.36]], // open on top
-  uav: [['hull', [2.35, 1.36, 1.20], lean(0, 1), 0.36], ['hull', [2.25, 2.50, 0.35], TOP, 0.4]],
+  uav: [['hull', [2.33, 1.36, 1.20], lean(0, 1), 0.34], ['hull', [2.25, 2.50, 0.35], TOP, 0.4]],
   bomber: [['hull', [3.32, 1.17, 1.42], lean(0, 1), 0.36], ['hull', [3.37, 2.07, 0], TOP, 0.42]],
   laser: [['hull', [-0.10, 0.69, 1.11], lean(0, 1), 0.25]],
 };
