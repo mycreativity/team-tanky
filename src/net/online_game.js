@@ -749,7 +749,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
-      tanks.update(drawn, 1, viewRect);
+      tanks.update(drawn, 1, viewRect, f.t);
       drones.update(f.drones ?? [], nowS());
       if (play.strikes) { // [Drone] (#378): what the server says of each own Kestrel (its route's `drones` and `make`)
         if (!f.result && seated()) for (const u of units) if (u.side === side && u.hp > 0 && hasDrones(u.kind)) droneTally.add(u.drones ?? u.aboard, u.make ?? RULES.uav.makeTime);

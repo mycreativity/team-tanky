@@ -1,0 +1,39 @@
+# The Owl (id radar, #404), near model: the unmanned six-wheeler without its mast. The shape the owner approved is blockout/radar_blockout.sculta.
+# Frame: Z up, metres, the ground at z = 0, the middle wheels on the origin, the front +X, +Y left. Material names: p<_PART>_<tone> (kit/radar.py TONES).
+# The deck is a recess of three steps, seen from above when the mast is up: a tray the panel lies in (floor 1.24), a pocket for what sticks out of
+# the panel's back (floor 1.0), and the well the mast sinks into. The dark frame stands 0.03 m above the deck round it.
+MX = 0.03
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+
+# ---- six equal wheels: a tyre with a shoulder, a sunk rim, a hub ----
+def wheel(r, w) = revolve([(0, -w / 2), (0.93 * r, -w / 2), (r, -0.3 * w), (r, 0.3 * w), (0.9 * r, w / 2), (0.62 * r, w / 2), (0.56 * r, 0.25 * w), (0.24 * r, 0.25 * w), (0.2 * r, 0.45 * w), (0, 0.45 * w)], segs=20) | smooth(38) | rot(-90, 0, 0)
+_w = wheel(0.48, 0.36) | mat("p1_wheel", color=(0.13, 0.13, 0.13))
+wheels = inst(_w, at=[(1.42, 0.95, 0.48), (0, 0.95, 0.48), (-1.42, 0.95, 0.48), (1.42, -0.95, 0.48), (0, -0.95, 0.48), (-1.42, -0.95, 0.48)], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180), (0, 0, 180)])
+
+# ---- the hull ----
+p0_tub = slab_y([(-2.1, 0.5), (1.75, 0.5), (2.3, 0.82), (2.3, 1.0), (-2.2, 1.0)], -0.72, 0.72) | cut(cyl(0.305, 1.2, segs=20, at=(MX, 0, 0.75))) | mat("p0_army2", color=(0.22, 0.26, 0.29))
+p0_hull = loft([(1.0, [(-2.2, -0.98), (2.4, -0.98), (2.4, 0.98), (-2.2, 0.98)]), (1.34, [(-1.52, -0.86), (1.58, -0.86), (1.58, 0.86), (-1.52, 0.86)])]) | cut(box(2.94, 1.6, 0.4, at=(MX, 0, 1.44))) | cut(box(1.7, 0.96, 1.0, at=(MX, 0, 1.2))) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_guards = [slab_y([(-2.3, 0.86), (-2.12, 1.0), (2.1, 1.0), (2.36, 0.84), (2.42, 0.88), (2.14, 1.07), (-2.14, 1.07), (-2.36, 0.9)], s * 1.065 - 0.095, s * 1.065 + 0.095) for s in [1, -1]] | mat("p0_army2", color=(0.22, 0.26, 0.29))
+
+# ---- the recess: the frame, the tray's floor, the pocket, the well's lip, the rests under the panel ----
+p5_frame = box(3.24, 1.9, 0.27, at=(MX, 0, 1.235)) | cut(box(2.94, 1.6, 0.6, at=(MX, 0, 1.235))) | mat("p5_frame", color=(0.10, 0.11, 0.11))
+p7_tray = box(2.94, 1.6, 0.02, at=(MX, 0, 1.24)) | cut(box(1.7, 0.96, 0.2, at=(MX, 0, 1.24))) | mat("p7_tray", color=(0.30, 0.32, 0.31))
+p7_pocket = box(1.7, 0.96, 0.24, at=(MX, 0, 1.125)) | cut(box(1.64, 0.9, 0.24, at=(MX, 0, 1.145))) | cut(cyl(0.3, 1.0, segs=20, at=(MX, 0, 1.0))) | mat("p7_pocket", color=(0.24, 0.26, 0.26))
+p5_lip = pipe(0.36, 0.275, 0.055, segs=20) | move(MX, 0, 1.0475) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_locks = box(0.1, 0.12, 0.07, at=[(MX + 0.42, 0, 1.055), (MX - 0.42, 0, 1.055)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p7_motors = [box(0.26, 0.2, 0.12, at=(MX + 0.62, 0.3, 1.08)), box(0.26, 0.2, 0.12, at=(MX - 0.62, -0.3, 1.08))] | mat("p7_box", color=(0.36, 0.38, 0.33))
+p5_well = [pipe(0.3, 0.27, 0.68, segs=20) | move(MX, 0, 0.67), cyl(0.3, 0.03, segs=20, at=(MX, 0, 0.325))] | mat("p5_well", color=(0.10, 0.11, 0.11))
+p5_rests = box(0.16, 0.24, 0.045, at=[(MX + 1.2, 0.5, 1.2525), (MX + 1.2, -0.5, 1.2525), (MX - 1.2, 0.5, 1.2525), (MX - 1.2, -0.5, 1.2525)]) | mat("p5_rubber", color=(0.10, 0.11, 0.11))
+
+# ---- the front: the driving eye, the lamps in their boxes, two tow eyes; the rear: the cooler, the lamps, a tow bar ----
+p5_axles = cyl(0.09, 0.36, segs=8, axis=y, at=[(x, s * 0.62, 0.48) for (x, s) in [(1.42, 1), (0, 1), (-1.42, 1), (1.42, -1), (0, -1), (-1.42, -1)]]) | mat("p5_dark", color=(0.28, 0.29, 0.30))
+p5_eye = slab_y([(1.73, 1.1), (1.99, 1.1), (1.99, 1.29), (1.95, 1.32), (1.73, 1.32)], -0.21, 0.21) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_eye_glass = box(0.04, 0.32, 0.09, at=(1.985, 0, 1.23)) | mat("p5_glass", color=(0.10, 0.14, 0.16))
+p5_lampbox = box(0.08, 0.32, 0.16, at=[(2.3, 0.55, 0.92), (2.3, -0.55, 0.92)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_lamps = box(0.03, 0.24, 0.1, at=[(2.34, 0.55, 0.92), (2.34, -0.55, 0.92)]) | mat("p5_lamp", color=(0.75, 0.73, 0.68))
+p5_tow = box(0.12, 0.06, 0.1, at=[(2.3, 0.25, 0.86), (2.3, -0.25, 0.86), (-2.22, 0.3, 0.72), (-2.22, -0.3, 0.72)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rear = box(0.08, 0.8, 0.16, at=(-2.2, 0, 0.9)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_rearlamps = box(0.05, 0.14, 0.08, at=[(-2.21, 0.6, 0.9), (-2.21, -0.6, 0.9)]) | mat("p5_rearlamp", color=(0.5, 0.15, 0.12))
+
+# ---- the player's colour: a bracket over each rear mudguard ----
+p6_accents = [box(0.5, 0.04, 0.1, at=(-1.85, s * 1.165, 1.02)) for s in [1, -1]] + [box(0.5, 0.17, 0.03, at=(-1.85, s * 1.065, 1.07)) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))

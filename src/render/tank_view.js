@@ -110,6 +110,7 @@ import { RADAR_TURN as VIPER_RADAR_TURN, atgmPose, emptyPose as emptyAtgmPose } 
 import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, stepRig } from './unit_rigs.js';
 import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { buildUav, poseUav, uavGeometries, uavParts } from './uav_view.js';
+import { buildRadar, poseRadar, radarGeometries, radarParts } from './radar_view.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
@@ -158,6 +159,7 @@ export const STICKERS_AT = {
   airdefence: [['hull', [3.82, 1.62, 1.40], [0, 0, 1], 0.84], ['hull', [5.41, 2.11, -0.48], slope(20), 0.87]],
   atgm: [['hull', [-0.90, 0.82, 1.35], [0, 0, 1], 0.6], ['hull', [-2.54, 0.85, 0], [-1, 0, 0], 0.54]],
   uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
+  radar: [['hull', [2.02, 1.158, 0.56], slope(67.5), 0.5]], // the Owl (#404): the nose
   laser: [['hull', [-0.30, 0.73, 1.105], [0, 0, 1], 0.3], ['hull', [1.35, 0.789, -0.10], slope(69.3), 0.55]],
 };
 const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)
@@ -197,7 +199,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
@@ -208,6 +210,7 @@ export function tankModelNames(lod3 = LOD3) {
 const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
   'laser', // the Gecko (#349)
+  'radar', // the Owl (#404)
 ];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
@@ -368,6 +371,11 @@ function tankParts(model, jib = false, kind = null) {
   if (uav) {
     const hull = model.parts.find((p) => p.name === 'hull');
     return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], uav };
+  }
+  const owl = radarParts(model); // the Owl (#404): its mast, turntable and panel, posed by radar_view.js
+  if (owl) {
+    const hull = model.parts.find((p) => p.name === 'hull');
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], owl };
   }
   const rig = RIG_KINDS.has(kind) ? rigParts(model, kind) : null; // the Heron's and the Rhino's gun, barrel and hull pieces on their own (unit_rigs.js)
   const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, at: new THREE.Vector3().setFromMatrixPosition(p.matrix) })); // the Scorpion's (story 01)
@@ -1271,7 +1279,7 @@ function createBlobs(terrainUniforms, capacity) {
  *   null: the plain paint)
  * @param {{terrain?: object, preset?: string, shadowCap?: {threshold, nearest}}} [opts] preset / shadowCap: the cap on real tank shadows (quality.js TANK_SHADOW_CAP; none by default); terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
- * @returns {{group, update(units, alpha, view?), setSelection(ids), showOrder({x, z, ok}),
+ * @returns {{group, update(units, alpha, view?, time?), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id, round?), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), wreckParts(kind), animating: boolean, dispose()}}
  */
 
@@ -1541,6 +1549,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (parts.rig) list.push(...rigGeometries(parts.rig));
     if (parts.aa) list.push(...airDefenceGeometries(parts.aa));
     if (parts.uav) list.push(...uavGeometries(parts.uav));
+    if (parts.owl) list.push(...radarGeometries(parts.owl));
     return list;
   }
   /** The material and pools of a kit's kind and side (made once). */
@@ -1637,7 +1646,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const pods = [], legs = [], rigs = [], aa = [], arms = [], uavs = [];
+    const pods = [], legs = [], rigs = [], aa = [], arms = [], uavs = [], radars = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
@@ -1677,6 +1686,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (parts.rig) rigs.push(buildRig(parts.rig, hull, top, nodes, hiddenMaterial));
       if (parts.aa) aa.push(buildAirDefence(parts.aa, hull, nodes, hiddenMaterial));
       if (parts.uav) uavs.push(buildUav(parts.uav, hull, nodes, hiddenMaterial));
+      if (parts.owl) radars.push(buildRadar(parts.owl, hull, nodes, hiddenMaterial));
       meshes.push(...nodes);
       if (top) pivots.push(top);
       lod.add(hull);
@@ -1694,7 +1704,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, pods, legs, rigs, rig: rigs.length ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, pods, legs, rigs, rig: rigs.length ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, radars, meshes, size: kit.size,
       radius: RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
@@ -1730,9 +1740,10 @@ export function createTankView(stage, level, models, opts = {}) {
    * Draws `units` ({id, side, kind, x, z, heading, turret, hp, mud, prev*}) at `alpha`
    * between their previous and current step. Units with hp <= 0 are not drawn. `view`
    * {x, z, radius}: the camera focus and view radius; only tanks within it cast shadows
-   * (all of them without it).
+   * (all of them without it). `time`: the match time drawn (an Owl's panel follows its beam); the last one given without it.
    */
-  function update(units, alpha, view = null) {
+  function update(units, alpha, view = null, time = lastTime) {
+    lastTime = time;
     frameNo++;
     const wall = performance.now() / 1000; // a Beetle's recoil dip and the rigs run on the wall clock (view only)
     const dt = Math.min(0.1, Math.max(0, wall - lastWall));
@@ -1762,6 +1773,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
+      if (t.radars.length && poseRadar(t, unfoldOf(u), pose.heading, time)) working = true; // the Owl (#404): its mast and the turning panel
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
@@ -1788,7 +1800,7 @@ export function createTankView(stage, level, models, opts = {}) {
     drawGround();
   }
 
-  let working = false, lastWall = 0; // a Mantis' or a Kestrel's parts moved in the last update
+  let working = false, lastWall = 0, lastTime = 0; // working: a Mantis', a Kestrel's or an Owl's parts moved in the last update
   let rigging = false; // a Heron's or Rhino's parts moved in the last update (unit_rigs.js stepRig)
   const _atgm = emptyAtgmPose(), _atgmIn = { unfold: 0, launcher: 0, sinceLaunch: undefined, radar: 0 };
   /** The Viper's arm and launcher for `unfold` 0..1, the launcher's aim against the hull and the seconds since its last missile (atgm_pose.js); its radar turns while it is set up. */

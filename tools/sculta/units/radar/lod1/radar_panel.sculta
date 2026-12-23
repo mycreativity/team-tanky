@@ -1,0 +1,9 @@
+# The Owl (id radar, #404), near model: the antenna, drawn up and upright, its face to the front. Frame as radar_hull; the pin is at (MX, 0, PZ), 0.40 m
+# behind the panel's middle. 2.84 x 1.50 x 0.48 m. _PART 7: its own fixed orange (#ab6238) that takes the mask's seams, bolts and wear but no camouflage.
+MX = 0.03
+PZ = 3.286
+p7_body = box(0.48, 2.84, 1.5, at=(MX + 0.4, 0, PZ)) | bevel("all", 0.06) | mat("p7_orange", color=(0.67, 0.38, 0.22))
+p7_face = box(0.03, 2.56, 1.22, at=(MX + 0.64, 0, PZ)) | mat("p7_face", color=(0.67, 0.38, 0.22))
+p5_back = box(0.1, 0.5, 0.8, at=[(MX + 0.13, 0.52, PZ), (MX + 0.13, -0.52, PZ)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_fins = box(0.02, 0.42, 0.05, at=[(MX + 0.075, s * 0.52, PZ + z) for (s, z) in [(1, -0.28), (1, -0.14), (1, 0.0), (1, 0.14), (1, 0.28), (-1, -0.28), (-1, -0.14), (-1, 0.0), (-1, 0.14), (-1, 0.28)]]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_pin = [cyl(0.03, 0.18, segs=8, axis=y, at=(MX, 0, PZ)), box(0.17, 0.12, 0.05, at=(MX + 0.085, 0, PZ))] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
