@@ -54,7 +54,7 @@ const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37)
 const rad = (deg) => deg * Math.PI / 180;
 
 /** A unit's meshes from a loaded model: {group, turret, material, model, dispose}. Shares geometry with the model cache. */
-function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() } }) {
+export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() } }) {
   const material = unitMaterial({ kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow });
   material.userData.own.uNumber.value = numberOf(model.kind);
   const group = new THREE.Group();
@@ -68,6 +68,7 @@ function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new
     turret = new THREE.Group();
     turret.add(mesh(model.turret));
     if (model.gun) { const g = mesh(model.gun); g.position.copy(model.gunAt); turret.add(g); }
+    for (const r of model.riders ?? []) turret.add(mesh(r.geometry, r.matrix)); // the Rhino's barrel
     const mount = new THREE.Group(); // its place, and the way a raised one is turned before the stage turns `turret` itself
     mount.position.copy(model.turretAt);
     if (model.stand) { mount.rotation.y = model.stand.yaw; turret.rotation.z = model.stand.tilt; }

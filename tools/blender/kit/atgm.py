@@ -133,10 +133,10 @@ def place(geo, node, lod, m=None):
     return geo
 
 
-def cull(geo, node, reach=0.4):
+def cull(geo, node, reach=0.4, backs=False):
     """Drop the faces no one ever sees: every ray from several points of the face hits the same node within `reach` (a box's foot in what it
-    stands on); the wheels' inner sides; the undersides of small parts. Sculta's parts are closed, so there are many. Large undersides stay: the
-    shadow pass draws the back faces."""
+    stands on); the wheels' inner sides (`backs`: only the small faces there, the tyres' own backs stay, #441); the undersides of small parts.
+    Sculta's parts are closed, so there are many. Large undersides stay: the shadow pass draws the back faces."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep, dirs = [], kit._ao_dirs()
@@ -146,7 +146,7 @@ def cull(geo, node, reach=0.4):
         c = (p[0] + p[1] + p[2]) / 3.0
         area = (p[1] - p[0]).cross(p[2] - p[0]).length / 2
         part = int(round(geo.part[f[0]]))
-        if part == 1 and node == "hull" and n.y * (1 if c.y > 0 else -1) < -0.9:
+        if part == 1 and node == "hull" and n.y * (1 if c.y > 0 else -1) < -0.9 and not (backs and area > 0.01):
             continue
         if n.z < -0.9 and area < 0.1 and True and c.z > 0.1:
             continue

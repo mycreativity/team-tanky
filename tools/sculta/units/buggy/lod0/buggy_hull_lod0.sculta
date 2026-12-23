@@ -4,11 +4,11 @@ def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
 def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
 def wall(p, s, x, z) = p | rot(s * 9.9, 0, 0) | move(x, s * (1.0 - (z - 1.08) * 0.17453), z)
 def screen(p, s) = p | rot(0, -38.7, 0) | move(0.9, s * 0.4, 1.6)
-# ---- wheels (axle along z while they are made): carcass and dished rim, two rows of tread blocks, six nuts round the hub ----
+# ---- wheels (axle along z while they are made): carcass and dished rim, two rows of tread blocks, six nuts round the hub (5 sides each: what that saves closes the backs of the tyres, #441) ----
 _tyre = revolve([(0, -0.18), (0.42, -0.18), (0.458, -0.15), (0.458, 0.15), (0.42, 0.18), (0.29, 0.18), (0.275, 0.165), (0.25, 0.09), (0.12, 0.09), (0.1, 0.165), (0, 0.17)], segs=22) | smooth(38) | rot(-90, 0, 0) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
 def lug(i, z) = box(0.05, 0.072, 0.15, at=(0.455, 0, z)) | rot(0, 0, 360 * i / 22)
 _tread = [lug(i, -0.085) for i in range(22)] + [lug(i + 0.5, 0.085) for i in range(22)] | rot(-90, 0, 0) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
-_nuts = [cyl(0.02, 0.05, segs=6, at=(0.175, 0, 0.1)) | rot(0, 0, 60 * i) for i in range(6)] | rot(-90, 0, 0) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+_nuts = [cyl(0.02, 0.05, segs=5, at=(0.175, 0, 0.1)) | rot(0, 0, 60 * i) for i in range(6)] | rot(-90, 0, 0) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 tyres = inst(_tyre, at=[(1.22, 0.9, 0.48), (-1.18, 0.9, 0.48), (1.22, -0.9, 0.48), (-1.18, -0.9, 0.48)], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180)])
 treads = inst(_tread, at=[(1.22, 0.9, 0.48), (-1.18, 0.9, 0.48), (1.22, -0.9, 0.48), (-1.18, -0.9, 0.48)], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180)])
 nuts = inst(_nuts, at=[(1.22, 0.9, 0.48), (-1.18, 0.9, 0.48), (1.22, -0.9, 0.48), (-1.18, -0.9, 0.48)], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180)])
