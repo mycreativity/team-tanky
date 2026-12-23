@@ -950,12 +950,12 @@ async function main() {
   // be dragged in (inside the screen, clear of the HUD and of the bar with [Turn] [Cancel] [Build]).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
   const PLACE_WORDS = '#build-title'; // a tap goes through it: only the reason beside the outline keeps clear of it, not the outline
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-bar', PLACE_WORDS], _avoid = [], _avoidPool = [];
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-bar', '#island', PLACE_WORDS], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
     get safe() { _safe.x1 = size.width - 24; _safe.y1 = size.height - 24; return _safe; },
-    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the bar...): measured again every 400 ms, while placing. */
+    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the bar, the phone's camera island...): measured again every 400 ms, while placing. */
     get avoid() {
       const now = performance.now();
       if (now - avoidAt > 400 || avoidW !== size.width) {
