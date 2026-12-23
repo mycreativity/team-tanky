@@ -176,6 +176,9 @@
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
 //   events   the match's events (match.js, combat.js) as they are, numbers rounded
+//            The Owl's (issue #390, src/sim/radar.js): {type: 'contact', x, z}, whole metres, a place where its beam found an enemy unit its side does not see: to
+//            its own side only, once a turn (RULES.radar.turn) for each, sorted by x, then z; nothing says which unit it is. {type: 'radarSeen', x, z}: to the other side only, the place of a
+//            working Owl, once a turn. Neither is in a full: after a reconnect the list is whole again within a turn
 //   stamps   {from, stride, data}: track stamps number `from` onwards, `stride` numbers each
 //            (STAMP_FLOATS of src/sim/drive.js, so a stamp that grows a field needs no change
 //            here), flattened into `data`; in a full also `log`, which log they number: 's0' | 's1' a side's own (fog
@@ -353,6 +356,9 @@ function validIds(ids) {
 function coord(v) {
   return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= LIMIT;
 }
+
+/** The Owl's events (issue #390, radar.js): each for one seat, also in the snap with the result, and never for an onlooker, who sees the units themselves. */
+const isRadarNews = (e) => e.type === 'contact' || e.type === 'radarSeen';
 
 /** Whose sight a message to `side` goes by: its own while the match runs, nobody's (all is sent) once it has a result. */
 const eyesOf = (match, side) => (match.result ? null : side);
@@ -604,7 +610,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   const seat = (side === 0 || side === 1) && memory ? memory : null; // its stamp log numbers this connection's stamps, also in the snap that ends the match
   const mem = seat && !match.result ? seat : null, eyes = eyesOf(match, side);
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
-    (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, eyes, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, eyes, e))));
+    (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, isRadarNews(e) ? side : eyes, e) && !(side === null && isRadarNews(e))).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, eyes, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
   const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
   const scorch = !known || known.scorch !== (mem ? mem.scorch : match.scorch ?? []).length ? scorchOf(match, mem) : null; // the whole list, when it grew

@@ -117,7 +117,7 @@ import { deploys, hasDrones, isBomber, isRadar } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
 import { stepRail } from './bomber.js';
-import { stepMast } from './radar.js';
+import { stepMast, stepRadar } from './radar.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { updatePower } from './power.js';
@@ -188,6 +188,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     nextId: 1,
     serials: [0, 0], // per side: how many units it has had (never reused in a match); tank.serial is the number its plates show (unit_numbers.js nextSerial)
     nextGroup: 1, // the number of the next group order (orderMove: groupSlot)
+    radar: [0, 1].map(() => ({ contacts: [], last: new Map() })), // what each side's Owl found in the last turn (issue #390, radar.js)
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
   };
   match.rate = [incomeRate(), incomeRate()];
@@ -524,6 +525,7 @@ export function stepField(match) {
     }
     else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
   }
+  stepRadar(match); // the Owls' beams (radar.js), before anything fires
   if (match.combat) stepCombat(match);
   endPlans(match);
   updatePower(match); // so the page and the snapshots see what this step changed

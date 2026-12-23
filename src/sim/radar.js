@@ -2,9 +2,20 @@
 // drawing of the panel (src/render/radar_pose.js) and the small map all have the same beam and nothing about it goes over the wire.
 //
 // An angle is a heading as everywhere in the sim: 0 along +x, growing towards +z, so (cos a, sin a) in (x, z).
+//
+// The rules (issue #401; the numbers are RULES.radar). An Owl works while it stands with its mast up (stepMast). While one works its side has circles (radarsOf):
+// its own, and round the deployed Mantises and the nearest set-up Vipers that stand inside its own. All beams turn alike. When the beam of the nearest circle
+// that holds an enemy ground unit passes it, the side gets a contact (stepRadar): the place in whole metres and nothing else, no kind, no id, no health. None of a unit
+// the side sees (the page has it), of a set-up Viper (hidden: vision.js), of one in a door, of buildings and drones. match.radar[side] = {contacts: [{x, z, at}], last: Map of
+// unit id -> time of its last contact}, the contacts at most a turn old: what an order on a contact is checked against, never sent whole.
+// Events, `side` (the Owl's) not enumerable, so it is never sent: {type: 'contact', x, z} for its own side; {type: 'radarSeen', x, z} for the other side only, the place of a
+// working Owl, once a turn. Neither goes to an onlooker, nor after the result (protocol.js encodeSnap). No match.rng draw.
 
 import { RULES } from './rules.js';
+import { isAir } from './air.js';
+import { isAmbush, isAntiAir, isRadar } from './kinds.js';
 import { SIM_DT } from './drive.js';
+import { seesTank } from './vision.js';
 
 const TAU = Math.PI * 2;
 const EPS = 1e-9;
@@ -65,3 +76,72 @@ export function stepMast(match, t) {
 
 /** Whether an Owl still changes something by itself (combat.js matchBusy): its mast moves or is about to, or its beam turns with the match's time. */
 export const radarBusy = (match, t) => t.deploy !== 0 || stands(t);
+
+// ---- Circles and contacts
+
+/** Whether `t` is out on the field: alive and not in or out of a door. */
+const outside = (t) => t.hp > 0 && !(t.exit && !t.exit.arrived);
+const within = (a, b, r) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= r * r;
+
+/** The Owl of `side` that works (it stands, its mast is up), or null. */
+export function workingOwl(match, side) {
+  for (const t of match.tanks) if (isRadar(t.kind) && t.side === side && t.deploy === 2 && outside(t)) return t;
+  return null;
+}
+
+/** The radar circles of `side`, [{id, x, z, r, own}] (`own`: the Owl's), the Owl's first; none without a working Owl. Reads only `match.tanks`, so a page can ask it of the units it draws. */
+export function radarsOf(match, side) {
+  const owl = workingOwl(match, side);
+  if (!owl) return [];
+  const out = [{ id: owl.id, x: owl.x, z: owl.z, r: RULES.radar.radius, own: true }], vipers = [];
+  for (const t of match.tanks) {
+    if (t.side !== side || t.deploy !== 2 || !(isAntiAir(t.kind) || isAmbush(t.kind)) || !outside(t) || !within(t, owl, RULES.radar.radius)) continue;
+    if (isAmbush(t.kind)) vipers.push(t);
+    else out.push({ id: t.id, x: t.x, z: t.z, r: RULES[t.kind].radius, own: false });
+  }
+  const far = (t) => (t.x - owl.x) ** 2 + (t.z - owl.z) ** 2;
+  vipers.sort((a, b) => far(a) - far(b) || a.id - b.id);
+  for (const t of vipers.slice(0, RULES.radar.helpers)) out.push({ id: t.id, x: t.x, z: t.z, r: RULES[t.kind].range, own: false });
+  return out;
+}
+
+/** The nearest of `radars` whose circle holds `t`, or null. */
+function radarOver(radars, t) {
+  let best = null, bd = Infinity;
+  for (const r of radars) {
+    const d = (r.x - t.x) ** 2 + (r.z - t.z) ** 2;
+    if (d <= r.r * r.r && d < bd) { best = r; bd = d; }
+  }
+  return best;
+}
+
+const whole = (v) => Math.round(v) + 0; // never -0
+const news = (match, type, side, x, z) => match.events.push(Object.defineProperty({ type, x, z }, 'side', { value: side }));
+
+/** The beams of both sides in one step, after the tanks drove (match.js stepField; see the header). */
+export function stepRadar(match) {
+  if (match.result) return;
+  const { turn } = RULES.radar, now = match.time + SIM_DT;
+  match.radar ??= [0, 1].map(() => ({ contacts: [], last: new Map() }));
+  for (const side of [0, 1]) {
+    const mem = match.radar[side];
+    if (mem.contacts.length) mem.contacts = mem.contacts.filter((c) => now - c.at <= turn + EPS);
+    const radars = radarsOf(match, side);
+    if (!radars.length) continue;
+    for (const [id, at] of mem.last) if (now - at > turn) mem.last.delete(id);
+    const owl = radars[0], found = [];
+    if (beamPassed(owl, { x: owl.x + 1, z: owl.z, prevX: owl.x + 1, prevZ: owl.z }, now, SIM_DT, turn)) news(match, 'radarSeen', side, whole(owl.x), whole(owl.z));
+    for (const t of match.tanks) {
+      if (t.side === side || isAir(t.kind) || !outside(t)) continue;
+      const r = radarOver(radars, t);
+      if (!r || !beamPassed(r, t, now, SIM_DT, turn)) continue;
+      if (now - (mem.last.get(t.id) ?? -Infinity) < turn / 2 - EPS) continue; // it drove from one circle into another
+      if (isAmbush(t.kind) && t.deploy === 2 && !(t.revealUntil > match.time)) continue; // hidden as it is for the eye
+      if (seesTank(match, side, t)) continue;
+      mem.last.set(t.id, now);
+      found.push({ x: whole(t.x), z: whole(t.z), at: now });
+    }
+    found.sort((a, b) => a.x - b.x || a.z - b.z); // not in the order of the match's units
+    for (const c of found) { mem.contacts.push(c); news(match, 'contact', side, c.x, c.z); }
+  }
+}

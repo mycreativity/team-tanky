@@ -217,6 +217,8 @@ export function eventVisibleTo(match, side, e) {
     case 'droneLaunch': case 'droneHome': case 'droneDropped': return e.side === side;
     case 'droneLost': case 'droneDown': return e.side === side || (e.seenBy?.[side] ?? visibleTo(match, side, e.x, e.z)); // a Condor's drone down: as its hits
     case 'droneShot': return e.side === side || visibleTo(match, side, e.x, e.z) || visibleTo(match, side, e.to.x, e.to.z);
+    case 'contact': return e.side === side; // the Owl's (issue #390, radar.js): what its beam found, for its own side only
+    case 'radarSeen': return e.side !== side; // ... and what its beam gives away, for the other side only
     case 'rank': return e.side === side; // issue #169: a rank-up is news for its own side; the enemy sees the rank on a seen unit's tuple
     case 'halted': case 'built': {
       if (e.side === side) return true;
