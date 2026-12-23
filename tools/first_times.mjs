@@ -227,7 +227,7 @@ async function play([a, b], m, side) {
     add(side, 'bomber', spot(-4, -34), fwd);
     await sleep(6000); // its rail goes up
     await mark('a Condor launches');
-    const sent = orderLaunch(m, side, { target: spy.id });
+    const sent = orderLaunch(m, side, spot(80, 0)); // 90 m from the truck (its nearest reach is 80, #446), in sight of `eye`
     if (!sent.ok) throw new Error(`the Condor did not launch: ${sent.reason}`);
     await sleep(3000);
     await a.shot('condor');
