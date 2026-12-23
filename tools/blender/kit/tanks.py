@@ -228,7 +228,7 @@ Shape language:
            Hub (#449): the near model's hull and turret lofts, mantlet and plates, and Sculta's parts (tools/sculta/units/lynx/lod0/
            and the shared ones): road wheels of 22 sides closed at the back (no skirts: the far side is seen from inside), a
            toothed sprocket, a spoked idler, three return rollers a side, single track links, trailing arms with their pivots;
-           on the sloped sides a stowage bin and tools (left), the exhaust and a tow cable (right); headlamps with guards, tow
+           on the sloped sides a stowage box and tools (left), the exhaust and a tow cable (right); headlamps with guards, tow
            hooks, two spare links on the nose, a towing eye at the rear, mud flaps, the driver's hatch and vision blocks; on the turret a cupola with vision blocks, the
            loader's hatch, the sight, three smoke dischargers a side, the basket with its stowage;
            an 18-sided gun open at the muzzle. Its mask: paint_mask._lynx_hub_marks.
@@ -2195,7 +2195,7 @@ def lynx_slope(x, side):
 
 
 def lynx_hub_hull_fittings(g, deck):
-    """#449: the hub model's fittings on the hull (Sculta parts). The two sides differ: a stowage bin and tools on the left, the exhaust
+    """#449: the hub model's fittings on the hull (Sculta parts). The two sides differ: a stowage box and tools on the left, the exhaust
     and a tow cable on the right. All of it lies under the turret's sweep (z 1.34)."""
     dx, down, fore, aft = LYNX_DX, (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
 
