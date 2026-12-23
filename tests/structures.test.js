@@ -300,14 +300,15 @@ test('the page grid: syncPlacementGrid gives the server grid back', async () => 
   assert.deepEqual(Array.from(nav.baseSpeed), Array.from(m.nav.baseSpeed));
 });
 
-test('page helpers: the build card state, the hint, and the "under attack" line for an own building', async () => {
-  const { cardStateInto, placeHint } = await import('../src/ui/build_mode.js');
+test('page helpers: the build card state, the line while placing, and the "under attack" line for an own building', async () => {
+  const { cardStateInto, placeLine } = await import('../src/ui/build_mode.js');
   const { ownBuildingHit, createMoments } = await import('../src/ui/moments.js');
   const out = {};
   assert.deepEqual(cardStateInto('test', 100, 0, out), { state: 'ready', note: '' });
   assert.equal(cardStateInto('test', 99, 0, out).state, 'short');
   assert.deepEqual(cardStateInto('test', 1000, 2, out), { state: 'full', note: 'Max 2' });
-  assert.equal(placeHint('test'), 'Drag the test, or tap the ground');
+  assert.equal(placeLine('test'), 'Drag it, or tap a spot.', 'no arrow: nothing drives out of it');
+  for (const kind of ['extWheeled', 'extTracked']) assert.equal(placeLine(kind), 'Drag it, or tap a spot. Units drive out at the arrow.', 'design J08b');
   const list = [{ id: STRUCTURE_ID, side: 0, kind: 'test' }, { id: STRUCTURE_ID + 1, side: 1, kind: 'test' }];
   assert.equal(ownBuildingHit([{ type: 'hit', id: STRUCTURE_ID, damage: 5 }], 0, list), 'test');
   assert.equal(ownBuildingHit([{ type: 'hit', id: STRUCTURE_ID + 1, damage: 5 }], 0, list), null, 'not ours');

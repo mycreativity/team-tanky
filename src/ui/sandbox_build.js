@@ -1,16 +1,15 @@
 // The sandbox's buildings (?sandbox, and ?sandbox&vsbot, the admin's "Test starten": a human against the bot): the same build
 // flow as online (net/online_game.js) on the page's own match, so both sides play by the same rules. The building menus (story 15:
 // a tap on an own building that makes units selects it and opens its menu, ui/buy_panel.js and ui/build_mode.js; menu(); the HQ stands
-// from the start (#294) and its menu is the build sheet), placement mode (canPlace on the match itself: no picture grid to keep in step),
-// the outline and its dock (ui/placing.js; [OK] runs orderBuild: the building starts at once and rises by itself; a refusal shows its
-// reason), a tap on an own finished building selects it (a turret: its line in the options bar; an HQ extension: its menu), an HQ extension
-// is bought straight from the HQ menu at its fixed spot (extensionSpot, #295), enemy buildings are attack targets, the structure view
-// draws what the side knows (own, seen, ruins) with the doors, damaged
+// from the start (#294) and its menu is the build sheet), placement mode (canPlace on the match itself: no picture grid to keep in step) for
+// every building, the two HQ extensions too (#400): the outline (ui/placing.js; outlineStart: an extension's stands against the HQ) and the bar
+// at the bottom right ([Build] runs orderBuild: the building starts at once and rises by itself; a refusal shows its
+// reason), a tap on an own finished building selects it (a turret: its line in the options bar; an HQ extension: its menu), enemy buildings
+// are attack targets, the structure view draws what the side knows (own, seen, ruins) with the doors, damaged
 // buildings smoke. No three.js here: main.js passes the structure view (render/structure_view.js) in, so tests drive it with a stub.
 
-import { canPlace, capCount, capOf, extensionSpot, finishedOf, frontDir, hqOf, isExtension, missingUnlock, orderBuild, placeTerms, structureMaxHp } from '../sim/structures.js';
-import { baseOf } from '../sim/match.js';
-import { createPlacing, orderState, reasonText } from './placing.js';
+import { canPlace, capCount, capOf, finishedOf, missingUnlock, orderBuild, placeTerms, structureMaxHp } from '../sim/structures.js';
+import { createPlacing, orderState, outlineStart } from './placing.js';
 import { createPlaceScreen } from './place_screen.js';
 import { cardStateInto } from './build_mode.js';
 import { hqStatus, optionButtons, structureStatus } from './options_bar.js';
@@ -19,22 +18,18 @@ import { KINDS } from '../sim/kinds.js';
 import { buildingBar, smokePoints } from './health_bars.js';
 import { foesOf } from '../input/selection.js';
 
-const AHEAD = 24; // metres in front of the HQ (or the start point) the outline first appears
-
 /**
  * @param {{level, structView, cues, match(): object, side(): number, wake(): void, selection, showSelection(): void, requestRender?(): void}} o
  */
 export function createSandboxBuild({ level, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {}, remembered = null }) {
   let selStructure = null, clock = 0, env = null;
-  let notice = '', noticeUntil = 0; // a refusal in words, for a few seconds
-  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(match(), side(), kind, x, z, dir, { connect }), cost: (kind) => costOf(kind) });
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(match(), side(), kind, x, z, dir, { connect }) });
   const placeScreen = createPlaceScreen(spot, structView);
   const known = [], _card = { state: 'ready', note: '' }, _hurt = [], _levels = {};
   const maxOf = (kind, k) => structureMaxHp(k);
   const liveOfKind = (kind) => capCount(match().structures, side(), kind); // counts the whole cap group (both turret kinds)
   /** The kind a building of `kind` still needs finished first (structures.js missingUnlock), or null. */
   const missingOf = (kind) => missingUnlock(match(), side(), kind);
-  const flash = (text) => { notice = text; noticeUntil = clock + 3.5; };
   const costOf = (kind) => placeTerms(match(), side(), kind).cost;
   const own = (kind) => finishedOf(match(), side(), kind);
   const playing = () => !match().result;
@@ -45,12 +40,6 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     placeScreen.ended(performance.now());
     spot.stop();
     structView?.setGhost(null);
-  }
-  /** Where the outline first appears: a little in front of the own HQ (else the start point), the front to the enemy. */
-  function startAt(kind) {
-    const dir = frontDir(level, side()), h = dir * Math.PI / 2;
-    const at = hqOf(match(), side()) ?? baseOf(level, side());
-    spot.start(kind, at.x + Math.cos(h) * AHEAD, at.z + Math.sin(h) * AHEAD, dir, clock);
   }
 
   const api = {
@@ -65,9 +54,6 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       const kind = known.find((k) => k.id === selStructure)?.kind;
       return kind && isProducer(kind) ? kind : null;
     },
-    /** A line for the build sheet to show: a refusal for a few seconds, else ''. */
-    get line() { return clock < noticeUntil ? notice : ''; },
-    flash,
     /** Opens the menu of `which` (a building that makes units, when the side has it) or closes it (null); the unit selection is dropped on open. */
     openMenu(which) {
       const id = which ? own(which)?.id ?? null : null;
@@ -79,20 +65,16 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     get known() { return known; },
     /** The levels of the own buildings that make units (buy_panel.js levelsInto), for the buy buttons; the same object each call. */
     levels() { return levelsInto(_levels, own); },
+    /** A tile of the HQ's menu: its outline appears (outlineStart), nothing is built or paid yet; the refused cue when it cannot be had now. */
     pick(kind) {
       if (!playing()) return;
       if (cardStateInto(kind, match().money[side()], liveOfKind(kind), _card, missingOf(kind), costOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      if (isExtension(kind)) { // no placement: it goes against the HQ (#295)
-        const at = extensionSpot(hqOf(match(), side()), kind);
-        const r = orderBuild(match(), side(), kind, at.x, at.z, at.dir);
-        cues?.fire(r.ok ? 'move' : 'refused');
-        if (r.ok) wake(); else flash(reasonText(r.reason)); // e.g. 'unit': an enemy unit stands on its spot
-        return;
-      }
       selStructure = null;
-      startAt(kind);
+      const at = outlineStart(match(), side(), kind);
+      spot.start(kind, at.x, at.z, at.dir, clock, at.hold);
       cues?.fire('button');
     },
+    /** [Build]: orderBuild's result (null: nothing was being placed). Refused, the outline stays, with the reason. */
     confirm() {
       if (!spot.active) return null;
       const kind = spot.kind, fp = spot.fp;
@@ -104,10 +86,10 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     },
     /** Debug (tanky.sandbox.placeAt): the outline at (x, z) facing `dir`. */
     placeAt(x, z, dir = 0) { return spot.set(x, z, dir); },
-    /** [turn] and the R key: a quarter turn. */
+    /** [Turn] and the R key: a quarter turn. */
     turn() { if (spot.turn()) cues?.fire('button'); },
     cancel() { leave(); },
-    /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
+    /** A tap at (x, y) at `now` ms that falls on the place of the bar that has just gone is not a tap on the map (true: ignore it). */
     placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
     /** A locked buy button (story 06; its reason is on the button): the refused cue. True when `kind` was locked. */
     lockedBuy(kind) {
@@ -166,7 +148,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(clock, env, buildMode);
       const menu = api.menu();
-      buildMode?.update({ trial: !!m.trial, open: menu === 'hq', toolLine: api.line, placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
+      buildMode?.update({ trial: !!m.trial, open: menu === 'hq', placing: spot.kind, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },
     /** Health bar slots for the known buildings (damaged, building up: health_bars.js buildingBar) via `place(s) -> slot | null`. */
     barsInto(place) {
@@ -183,7 +165,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       return out;
     },
     /** A new match (ids repeat). */
-    reset() { leave(); selStructure = null; notice = ''; structView?.reset(); },
+    reset() { leave(); selStructure = null; structView?.reset(); },
   };
   return api;
 }

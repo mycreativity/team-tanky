@@ -525,7 +525,7 @@ async function main() {
     markIn.side = side;
     markIn.ring = null;
     if (side === 0 || side === 1) {
-      if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar is a keep-out
+      if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar and the bar while placing are keep-outs
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
       markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events;
@@ -946,14 +946,15 @@ async function main() {
   };
 
   // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
-  // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
+  // be dragged in (inside the screen, clear of the HUD and of the bar with [Turn] [Cancel] [Build]).
   const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
-  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  const PLACE_WORDS = '#build-title'; // a tap goes through it: only the reason beside the outline keeps clear of it, not the outline
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-bar', PLACE_WORDS], _avoid = [], _avoidPool = [];
   let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
     get safe() { _safe.x1 = size.width - 24; _safe.y1 = size.height - 24; return _safe; },
-    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the options bar...): measured again every 400 ms, while placing. */
+    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the bar...): measured again every 400 ms, while placing. */
     get avoid() {
       const now = performance.now();
       if (now - avoidAt > 400 || avoidW !== size.width) {
@@ -961,8 +962,9 @@ async function main() {
         for (const sel of PLACE_AVOID) {
           const r = document.querySelector(sel)?.getBoundingClientRect();
           if (!r || r.width < 1 || r.height < 1) continue;
-          const a = _avoidPool[_avoid.length] ??= { x0: 0, y0: 0, x1: 0, y1: 0 };
+          const a = _avoidPool[_avoid.length] ??= { x0: 0, y0: 0, x1: 0, y1: 0, soft: false };
           a.x0 = r.left - 8; a.y0 = r.top - 8; a.x1 = r.right + 8; a.y1 = r.bottom + 8; // a thumb's room round it
+          a.soft = sel === PLACE_WORDS;
           _avoid.push(a);
         }
       }
@@ -991,7 +993,7 @@ async function main() {
       // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
       // the match's level (net/levels.js) starts without a tap on [Play].
       audio.unlock();
-      if (play.placeSwallow?.(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel]
+      if (play.placeSwallow?.(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [Build] or [Cancel]
       play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
       requestRender();
     },
@@ -1052,6 +1054,7 @@ async function main() {
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
         onTurn() { play.buildTurn(); requestRender(); },
+        onBar() { play.barChanged = true; }, // a keep-out of the edge markers came or went (markFrame)
       });
       play.powerHud = createPowerHud(controls.element); // the power readout (issue #294: power is a sum per side)
       play.env = placeEnv;
