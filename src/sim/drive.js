@@ -176,7 +176,7 @@ const NEAR_SLACK = 1; // metres added to every radius gatherNear is asked for (r
  * Besides the documented fields the tank keeps its own odometer for track stamps
  * (`odometer`, `turnOdometer`), the seconds it has been held up by others (`held`) and the
  * id of the tank that held it (`blocker`), and when it last gave up an order (`haltedAt`,
- * match time, kept by the match). Combat (src/sim/combat.js) keeps the id of an ordered
+ * match time, kept by the match, as are `yielding`, `yieldFails`, `yieldSpot` and `restUntil` for giving way, #430). Combat (src/sim/combat.js) keeps the id of an ordered
  * target (`target`), the side of it the tank takes its firing spot on (`attackAngle`), the
  * seconds until the gun is loaded (`reload`, 0 = loaded) and where the target stood when the
  * chase was last planned (`chase`, {x, z, time} or null) and whether it sees its target
