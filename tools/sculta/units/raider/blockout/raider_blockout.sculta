@@ -1,9 +1,10 @@
-# Block-out of the Fox, id raider (#429), fourth shape: a small armoured 4x4 that crouches under a long launcher. New unit.
+# Block-out of the Fox, id raider (#429), fifth shape: a small armoured 4x4 that crouches under a long launcher. New unit.
 # Owner, 23 December 2026: "I see the Fox as small, aggressive / venomous, fast"; the chassis of the third shape was "better already, but too big / too long"; "that launcher box may be a bit longer, be present".
-# The third shape (raider_a_, raider_b_blockout.sculta) and the two before it are in the history (08e37b6a, b5b9753c, 327261d8).
+# On the fourth (379bbc23), whose body this is: "The tips of the little rockets may stick out", "The front of the launcher box must be straight", "The pivot of the launcher box must move to the back".
+# The other shapes are in the history too (08e37b6a, 327261d8, b5b9753c).
 # Frame: Z up, metres, the ground at z = 0, centred on the origin, the front +X, +Y left.
 # The idea: from above a wedge with a narrow snout, from the side a line that climbs from the snout to the launcher; hard facets, slits for windows, wheels at the corners.
-# Movers: turret (about Z at (LX, 0)) > gun (tilts about Y at (LX, 0, LZ); drawn at 5 degrees) > rocket_1..6 (hidden when fired).
+# Movers: turret (about Z at (LX, 0)) > gun (tilts about Y at (PX, 0, LZ), at the back of the box; level at rest) > rocket_1..6 (hidden when fired).
 # The plates on the hull have their corners worked out from the hull's cross-sections: the angles are those of the plane they lie on.
 
 def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
@@ -102,31 +103,35 @@ p5_exhausts = [cyl(0.075, 0.34, segs=10, axis=x, at=(-1.74, s * 0.68, 0.78)) for
 p5_tail_bar = box(0.1, 1.2, 0.12, at=(-1.83, 0, 0.66)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_aerial = [cyl(0.045, 0.1, segs=8, at=(-1.55, -1.04, 1.11)), cone(0.016, 0.006, 0.95, segs=6) | move(0, 0, 0.475) | rot(0, -22, 0) | move(-1.55, -1.04, 1.14)] | mat("p5_dark", color=(0.06, 0.07, 0.08))
 
-# ---- the launcher: one long armoured box, two rows of three round openings, its front frame leaning forward ----
-LX = -0.96
-LZ = 1.7
-def tilt(m) = m | rot(0, -5, 0) | move(LX, 0, LZ)
-p5_ring = cyl(0.5, 0.1, segs=24, at=(LX, 0, 1.165 + 0.03)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret", pivot=(LX, 0, 1.165))
-p0_base = loft([(1.165 + 0.06, [(LX - 0.42, -0.6), (LX + 0.42, -0.6), (LX + 0.42, 0.6), (LX - 0.42, 0.6)]), (1.165 + 0.13, [(LX - 0.34, -0.66), (LX + 0.34, -0.66), (LX + 0.34, 0.66), (LX - 0.34, 0.66)])]) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret")
-def arm(s) = slab_y([(LX - 0.4, 1.165 + 0.08), (LX + 0.34, 1.165 + 0.08), (LX + 0.17, LZ + 0.08), (LX + 0.07, LZ + 0.16), (LX - 0.09, LZ + 0.16), (LX - 0.18, LZ + 0.08)], s * 0.62 - 0.05, s * 0.62 + 0.05)
+# ---- the launcher: one long armoured box, two rows of three round openings, one flat upright front; it tilts about its rear part and rests on a saddle ----
+LX = -1.01
+PX = LX - 0.55
+LZ = 1.72
+DK = 1.165
+def put(m) = m | move(LX, 0, LZ)
+p5_ring = cyl(0.56, 0.1, segs=24, at=(LX, 0, DK + 0.02)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret", pivot=(LX, 0, DK))
+p0_base = box(0.92, 1.18, 0.1, at=(LX - 0.02, 0, DK + 0.11)) | bevel(vertical, 0.1) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret")
+def arm(s) = slab_y([(PX - 0.22, DK + 0.05), (LX + 0.42, DK + 0.05), (LX + 0.42, DK + 0.2), (PX + 0.16, LZ + 0.09), (PX + 0.07, LZ + 0.15), (PX - 0.07, LZ + 0.15), (PX - 0.15, LZ + 0.09)], s * 0.6 - 0.045, s * 0.6 + 0.045)
 p0_arms = [arm(1), arm(-1)] | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret")
-p5_trunnions = cyl(0.09, 1.42, segs=12, axis=y, at=(LX, 0, LZ)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret")
+p5_saddle = box(0.12, 1.0, 0.055, at=(LX + 0.32, 0, DK + 0.18)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret")
+p5_trunnions = cyl(0.1, 1.38, segs=12, axis=y, at=(PX, 0, LZ)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret")
 HOLES = [(0.31 * c, 0.155 * r) for (c, r) in [(-1, 1), (0, 1), (1, 1), (-1, -1), (0, -1), (1, -1)]]
 _bores = cyl(0.128, 2.6, segs=16, axis=x, at=[(0, y, z) for (y, z) in HOLES])
 def oct(w, h, c) = [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)]
-p0_box = tilt(loft([(-0.86, oct(0.47, 0.315, 0.05)), (0.74, oct(0.51, 0.35, 0.07))]) | rot(90, 0, 90) | cut(_bores)) | mat("p0_army3", color=(0.25, 0.28, 0.21)) | group("turret/gun", pivot=(LX, 0, LZ))
-p0_frame = tilt(slab_y([(0.66, -0.37), (0.85, -0.385), (0.89, -0.35), (1.0, 0.36), (0.97, 0.395), (0.74, 0.38)], -0.55, 0.55) | cut(_bores)) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret/gun")
-p0_tail = tilt(slab_y([(-0.93, -0.3), (-0.8, -0.35), (-0.72, -0.35), (-0.76, 0.35), (-0.84, 0.35), (-0.9, 0.31)], -0.5, 0.5) | cut(_bores)) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret/gun")
-p5_liners = tilt([pipe(0.132, 0.118, 1.72, segs=16) | rot(0, 90, 0) | move(-0.01, y, z) for (y, z) in HOLES]) | mat("p5_dark", color=(0.06, 0.07, 0.08)) | group("turret/gun")
-p5_plugs = tilt(cyl(0.12, 0.05, segs=16, axis=x, at=[(-0.6, y, z) for (y, z) in HOLES])) | mat("p5_dark", color=(0.06, 0.07, 0.08)) | group("turret/gun")
-p0_rib = tilt(slab_y([(-0.47, -0.37), (-0.39, -0.37), (-0.3, 0.37), (-0.38, 0.37)], -0.525, 0.525)) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret/gun")
-p6_band = tilt(slab_y([(0.3, -0.37), (0.4, -0.37), (0.49, 0.37), (0.39, 0.37)], -0.53, 0.53)) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("turret/gun")
-p5_sight = tilt(slab_y([(0.5, 0.33), (0.74, 0.33), (0.74, 0.47), (0.64, 0.49), (0.51, 0.4)], 0.2, 0.42)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret/gun")
-p5_sight_eye = tilt(box(0.03, 0.14, 0.07, at=(0.74, 0.31, 0.43))) | mat("p5_glass", color=(0.10, 0.14, 0.16)) | group("turret/gun")
-def rocket(y, z) = tilt(revolve([(0, -0.56), (0.075, -0.56), (0.108, -0.5), (0.108, 0.68), (0.09, 0.78), (0.05, 0.85), (0, 0.87)], segs=12) | smooth(40) | rot(0, 90, 0) | move(0, y, z)) | mat("p4_rocket", color=(0.80, 0.74, 0.55))
-p4_rocket_1 = rocket(-0.31, 0.155) | group("turret/gun/rocket_1")
-p4_rocket_2 = rocket(0.31, -0.155) | group("turret/gun/rocket_2")
-p4_rocket_3 = rocket(0.31, 0.155) | group("turret/gun/rocket_3")
-p4_rocket_4 = rocket(-0.31, -0.155) | group("turret/gun/rocket_4")
-p4_rocket_5 = rocket(0, 0.155) | group("turret/gun/rocket_5")
-p4_rocket_6 = rocket(0, -0.155) | group("turret/gun/rocket_6")
+p0_box = put(loft([(-0.9, oct(0.49, 0.335, 0.05)), (0.82, oct(0.49, 0.335, 0.05))]) | rot(90, 0, 90) | cut(_bores)) | mat("p0_army3", color=(0.25, 0.28, 0.21)) | group("turret/gun", pivot=(PX, 0, LZ))
+p0_frame = put(box(0.16, 1.1, 0.74, at=(0.84, 0, 0)) | cut(_bores)) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret/gun")
+p0_tail = put(slab_y([(-0.94, -0.24), (-0.85, -0.36), (-0.8, -0.36), (-0.8, 0.36), (-0.94, 0.36)], -0.52, 0.52) | cut(_bores)) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret/gun")
+p5_liners = put([pipe(0.132, 0.118, 1.8, segs=16) | rot(0, 90, 0) | move(-0.02, y, z) for (y, z) in HOLES]) | mat("p5_dark", color=(0.06, 0.07, 0.08)) | group("turret/gun")
+p5_plugs = put(cyl(0.12, 0.05, segs=16, axis=x, at=[(-0.6, y, z) for (y, z) in HOLES])) | mat("p5_dark", color=(0.06, 0.07, 0.08)) | group("turret/gun")
+p0_rib = put(box(0.08, 1.02, 0.72, at=(-0.22, 0, 0))) | mat("p0_army2", color=(0.36, 0.38, 0.28)) | group("turret/gun")
+p6_band = put(box(0.1, 1.03, 0.725, at=(0.52, 0, 0))) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("turret/gun")
+p5_sight = put(slab_y([(0.6, 0.33), (0.86, 0.33), (0.86, 0.47), (0.76, 0.49), (0.61, 0.4)], 0.22, 0.42)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret/gun")
+p5_sight_eye = put(box(0.03, 0.14, 0.07, at=(0.86, 0.32, 0.43))) | mat("p5_glass", color=(0.10, 0.14, 0.16)) | group("turret/gun")
+def rocket(y, z) = put(revolve([(0, -0.5), (0.075, -0.5), (0.108, -0.44), (0.108, 0.9), (0.1, 0.945), (0.07, 1.015), (0.034, 1.08), (0, 1.115)], segs=12) | smooth(40) | rot(0, 90, 0) | move(0, y, z)) | mat("p4_rocket", color=(0.80, 0.74, 0.55))
+def ring(y, z) = put(cyl(0.1115, 0.05, segs=12, axis=x, at=(0.905, y, z))) | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p4_rocket_1 = [rocket(-0.31, 0.155), ring(-0.31, 0.155)] | group("turret/gun/rocket_1")
+p4_rocket_2 = [rocket(0.31, -0.155), ring(0.31, -0.155)] | group("turret/gun/rocket_2")
+p4_rocket_3 = [rocket(0.31, 0.155), ring(0.31, 0.155)] | group("turret/gun/rocket_3")
+p4_rocket_4 = [rocket(-0.31, -0.155), ring(-0.31, -0.155)] | group("turret/gun/rocket_4")
+p4_rocket_5 = [rocket(0, 0.155), ring(0, 0.155)] | group("turret/gun/rocket_5")
+p4_rocket_6 = [rocket(0, -0.155), ring(0, -0.155)] | group("turret/gun/rocket_6")
