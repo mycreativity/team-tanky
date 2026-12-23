@@ -275,7 +275,7 @@ async function main() {
   if (params.has('admin') || params.has('sounds') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
-    openAdminPage({ storage: defaultStorage(), section: params.has('sounds') ? 'sounds' : location.hash.slice(1) || 'rules' }); // #sounds, #dash, #progress (#270)
+    openAdminPage({ storage: defaultStorage(), section: params.has('sounds') ? 'sounds' : null }); // the pages: #overview, #rules, ... (#462)
     return;
   }
   // The whole level is loaded and checked before anything is drawn: never half a world.
