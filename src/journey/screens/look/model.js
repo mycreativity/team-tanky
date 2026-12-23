@@ -3,8 +3,9 @@
 // (J05c, J05e): on the unit, the flag and the cards, with how to get it in the header. The player keeps wearing the own one; nothing is sent. What is open is the server's word
 // (player.stickers, player.camos).
 
-import { STICKERS, CAMOS } from '../../data/looks.js';
-import { TABS, howWords, progressWords, roadStop } from '../first_look/model.js';
+import { STICKERS, CAMOS, roadPoints } from '../../data/looks.js';
+import { grouped } from '../../ui/dom.js';
+import { TABS, howWords, progressWords, roadWords } from '../first_look/model.js';
 import { isKind } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
 
@@ -12,28 +13,34 @@ export { TABS };
 export const SAVED = 'Every change is saved at once.';
 const LIST = { sticker: STICKERS, camo: CAMOS };
 const OWN = { sticker: 'stickers', camo: 'camos' };
-const plural = (n, one, many) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => `${grouped(n)} ${n === 1 ? one : many}`;
 const src = (look) => `assets/ui/journey/${look.file}`;
 
-/** Where an own look came from: 'Yours from the start', 'Earned at the rank of Marine', 'Earned for winning 10 battles'. */
+/** Where an own look came from: 'Yours from the start', 'Earned on the rank road, 820 RP', 'Earned for winning 10 battles'. */
 export function earnedWords(look, stops) {
   const [what] = Object.keys(look.get);
   const n = look.get[what];
   return {
     start: 'Yours from the start',
-    road: what === 'road' && (roadStop(look, stops).rank ? `Earned at the rank of ${roadStop(look, stops).rank}` : `Earned at ${roadStop(look, stops).points} rank points`),
+    road: what === 'road' && `Earned on the rank road, ${roadWords(look, stops)} RP`,
     battles: `Earned for playing ${plural(n, 'battle', 'battles')}`,
     won: `Earned for winning ${plural(n, 'battle', 'battles')}`,
     destroyed: `Earned for destroying ${plural(n, 'enemy unit', 'enemy units')}`,
   }[what];
 }
 
-/** How a locked look opens, in the header: 'Opens at the rank of Spy', 'Win 10 battles · 6 of 10'. */
+/** How a locked look opens, in the header: 'On the rank road at 7 600 RP', 'Win 10 battles · 6 of 10'. */
 export function lockedWords(look, player, stops) {
-  const [what] = Object.keys(look.get);
-  if (what === 'road' && roadStop(look, stops).rank) return `Opens at the rank of ${roadStop(look, stops).rank}`;
   const progress = player ? progressWords(look, player, stops) : null;
   return progress ? `${howWords(look, stops)} · ${progress}` : howWords(look, stops);
+}
+
+const A_BATTLE = 55; // rank points of a battle for a player who wins half of them (the wiki's Spec-2026-12-23-rank-road)
+const EACH = { battles: 1, won: 2, destroyed: 1 / 17 }; // battles for one of them, for the same player
+/** After about how many battles a look comes, from its rule: the order of the lists, so a new stop or look finds its own place. */
+export function comesAfter(look, stops) {
+  const [what] = Object.keys(look.get);
+  return what === 'start' ? 0 : what === 'road' ? (roadPoints(look, stops) ?? Infinity) / A_BATTLE : look.get[what] * (EACH[what] ?? Infinity);
 }
 
 /**
@@ -50,7 +57,8 @@ export function view(state, local = {}) {
   const inspect = local.inspect && list.some((l) => l.id === local.inspect) && !owned.has(local.inspect) ? local.inspect : null;
   const shown = list.find((l) => l.id === (inspect ?? chosen)) ?? list[0];
   const locked = !owned.has(shown.id);
-  const order = [...list.filter((l) => owned.has(l.id)), ...list.filter((l) => !owned.has(l.id))];
+  const soon = list.map((l) => ({ l, at: comesAfter(l, state.catalog?.stops) })).sort((a, b) => a.at - b.at).map((x) => x.l);
+  const order = [...soon.filter((l) => owned.has(l.id)), ...soon.filter((l) => !owned.has(l.id))];
   return {
     what, tabs: TABS,
     count: { have: list.filter((l) => owned.has(l.id)).length, total: list.length },

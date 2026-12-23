@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
-import { view, tap, stickersToPreload, earnedWords, lockedWords, SAVED } from '../src/journey/screens/look/model.js';
+import { view, tap, stickersToPreload, earnedWords, lockedWords, comesAfter, SAVED } from '../src/journey/screens/look/model.js';
 
 const player = { rank: 4, sticker: 'wolf', camo: 'woodland', stickers: ['anchor', 'wolf', 'skull'], camos: ['woodland', 'desert'], stats: { battles: 3, won: 1, destroyed: 5 } };
 const state = { player, conn: 'online' };
@@ -11,10 +11,13 @@ test('own looks first, then the locked ones in earn order; the count is real', (
   const v = view(state, { what: 'sticker' });
   assert.equal(v.count.have, 3);
   assert.equal(v.count.total, STICKERS.length);
-  assert.deepEqual(v.tiles.slice(0, 3).map((t) => t.id), STICKERS.filter((s) => player.stickers.includes(s.id)).map((s) => s.id));
+  assert.deepEqual(v.tiles.slice(0, 3).map((t) => t.id), ['anchor', 'skull', 'wolf'], 'the start, a deed of 10 battles, 820 rank points');
   assert.ok(v.tiles.slice(3).every((t) => t.locked));
-  // the locked ones keep the data's order, which is the order in which they are earned (looks.js)
-  assert.deepEqual(v.tiles.slice(3).map((t) => t.id), STICKERS.filter((s) => !player.stickers.includes(s.id)).map((s) => s.id));
+  const after = v.tiles.slice(3).map((t) => comesAfter(STICKERS.find((s) => s.id === t.id)));
+  assert.deepEqual(after, [...after].sort((a, b) => a - b), 'a look of the road stands among the deeds where a player gets it (#453)');
+  assert.ok(after.every(Number.isFinite));
+  const moved = view({ ...state, catalog: { stops: [{ id: 'eagle', points: 1 }] } }, { what: 'sticker' }).tiles;
+  assert.ok(moved.findIndex((t) => t.id === 'eagle') < moved.findIndex((t) => t.id === 'chevrons'), 'a stop that moves in /admin moves its look');
   assert.equal(v.tiles.length, STICKERS.length);
   assert.deepEqual(v.tiles.filter((t) => t.selected).map((t) => t.id), ['wolf']);
   assert.equal(v.head.name, 'Wolf');
@@ -35,7 +38,7 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
   const v = view(state, { what: 'sticker', inspect: 'eagle' });
   assert.equal(v.head.name, 'Eagle');
   assert.equal(v.head.locked, true);
-  assert.equal(v.head.line, 'Reach 7,600 rank points · 0 of 7,600');
+  assert.equal(v.head.line, 'On the rank road at 7\u00a0600 RP');
   assert.equal(v.preview, true);
   assert.equal(v.status, 'You keep wearing Wolf.');
   assert.deepEqual(v.look, { sticker: 'eagle', camo: 'woodland' }, 'the stage and the cards show the locked one, with the worn camo');
@@ -51,9 +54,9 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
 test('the words say where a look came from and how a locked one opens', () => {
   const by = (get) => STICKERS.concat(CAMOS).find((l) => Object.keys(l.get)[0] === get);
   assert.equal(earnedWords(by('start')), 'Yours from the start');
-  assert.match(earnedWords(STICKERS.find((s) => s.id === 'wolf')), /^Earned at 820 rank points$/);
-  assert.equal(earnedWords(CAMOS.find((c) => c.id === 'carbon')), 'Earned at the rank of Spy');
-  assert.equal(lockedWords(CAMOS.find((c) => c.id === 'carbon'), player), 'Opens at the rank of Spy');
+  assert.equal(earnedWords(STICKERS.find((s) => s.id === 'wolf')), 'Earned on the rank road, 820 RP');
+  assert.equal(earnedWords(CAMOS.find((c) => c.id === 'carbon')), 'Earned on the rank road, 8\u00a0000 RP');
+  assert.equal(lockedWords(CAMOS.find((c) => c.id === 'carbon'), player), 'On the rank road at 8\u00a0000 RP');
   const deed = by('won');
   if (deed) {
     assert.match(lockedWords(deed, player), / · 1 of /);
