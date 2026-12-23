@@ -1,6 +1,7 @@
 // Scene for tools/film/film.mjs: the HQ falls in a full fight (#355). Ten units of side 0 shoot at the HQ of side 1, which has both its extensions, a Plant, a Hornet
 // and six defenders; at moment 0 the HQ loses its last point, and its extensions go up after it (#385). The match has dice of its own with a fixed start: two versions of
-// the game play the same fight. `halls=1` or `halls=0` in the query: only the wheeled extension, or none.
+// the game play the same fight. `halls=1` or `halls=0` in the query: only the wheeled extension, or none; `free` (with `halls` or without): they stand away from the HQ,
+// as far as a player may place them (#400), the wheeled one in front of it and the tracked one beside it with its door sideways.
 export const view = [105, 51, 75];
 
 export async function setup() {
@@ -10,7 +11,9 @@ export async function setup() {
   const m = globalThis.tanky.sandbox.match, hq = hqOf(m, 1), built = [];
   m.rng = mulberry32(355);
   m.tanks.length = 0;
-  for (const kind of ['extWheeled', 'extTracked'].slice(0, Number(new URLSearchParams(location.search).get('halls') ?? 2))) {
+  const query = new URLSearchParams(location.search), away = { extWheeled: [8, 22, 1], extTracked: [-22, 4, 2] }; // side 1's HQ looks along +z (dir 1)
+  for (const kind of ['extWheeled', 'extTracked'].slice(0, Number(query.get('halls') ?? 2))) {
+    if (query.has('free')) { if (placeNear(m, 1, kind, hq.x + away[kind][0], hq.z + away[kind][1], away[kind][2])) built.push(`${kind} standing free`); continue; }
     const p = extensionSpot(hq, kind);
     if (!p) continue;
     const s = addStructure(m, 1, kind, p.squares ? p : footprint(m.level, kind, p.x, p.z, p.dir ?? hq.dir ?? 0), { cost: 0, buildTime: 1 });

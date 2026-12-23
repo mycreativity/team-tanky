@@ -184,7 +184,7 @@ import { keepStepping, stillAt } from './sim/stepping.js';
 import { aftermathBusy, shownTime, stepAftermath, told } from './sim/aftermath.js';
 import { fallAfter } from './ui/battle_end.js';
 import { doorWanted } from './sim/doors.js';
-import { finishedOf } from './sim/structures.js';
+import { finishedOf, isExtension } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createAirView } from './render/air_view.js';
@@ -192,7 +192,7 @@ import { DRONE_MODEL, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, createShake, felt, glidePoint, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
+import { SHAKE, createShake, felt, glidePoint, glideReach, glideSeconds, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -693,7 +693,7 @@ async function main() {
   // reduced motion the picture is there at once and nothing shakes.
   const shake = createShake(), shakeBy = { x: 0, y: 0 };
   const calm = () => params.get('reduced') === '1' || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let shaking = false, bound = null, fallen = null; // the HQ the view still has to go to; the one it went to, until the player moves the view
+  let shaking = false, bound = null, fallen = null; // the HQ the view still has to go to; the one it went to ({x, z, reach}), until the player moves the view
   function climax(beats, now) {
     const quiet = calm();
     let near = Infinity;
@@ -705,14 +705,15 @@ async function main() {
       if (b.big && !document.hidden) haptics.buzz('long');
     }
     if (!bound || pointersDown.size) return;
-    const at = glidePoint(bound, viewAxes(rig.yaw));
-    glideTo(at.x, at.z, glideWidth(rig.viewWidth), quiet ? 0 : glideSeconds(beats.at(-1).t));
-    fallen = bound; bound = null;
+    const { x, z, side } = bound, axes = viewAxes(rig.yaw), reach = glideReach(bound, (play.structures ?? []).filter((s) => s.side === side && isExtension(s.kind) && !s.ruin), axes); // its halls go up next
+    const at = glidePoint(bound, axes, 0, reach);
+    glideTo(at.x, at.z, glideWidth(rig.viewWidth, reach), quiet ? 0 : glideSeconds(beats.at(-1).t));
+    fallen = { x, z, reach }; bound = null;
   }
   /** The card of the result lies from `from` to `to` over the screen (shares of its width): the ruin burns on beside it. Only while the view is still where climax() took it. */
   function beside(from, to) {
     if (!fallen || pointersDown.size) return;
-    const width = glideWidth(rig.viewWidth), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width);
+    const width = glideWidth(rig.viewWidth, fallen.reach), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width, fallen.reach);
     glideTo(at.x, at.z, width, calm() ? 0 : GLIDE.seconds);
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
