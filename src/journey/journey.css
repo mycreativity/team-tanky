@@ -58,6 +58,26 @@
   --j-army-band: rgba(16, 18, 20, 0.88);       /* the band with the names and the score */
   --j-army-patch: drop-shadow(0 0 1px rgba(0, 0, 0, 1)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.6));
   --j-army-vs: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.7);
+  --road-ground: #171b1f;                      /* the rank road (J05h to J05q, J10; #453): under its picture */
+  --road-top: #47525c;                         /* a rank's panel on the road */
+  --road-foot: #23292f;
+  --road-small-top: #3f4a54;                   /* a small stop */
+  --road-small-foot: #22282e;
+  --road-done: #8b949c;                        /* the rim of what you have */
+  --road-far: #6b747c;                         /* ... of what is still locked */
+  --road-post: #59636c;
+  --road-light: linear-gradient(#6e7a84, #343c44); /* behind the figure */
+  --road-floor: linear-gradient(rgba(20, 23, 26, 0), rgba(20, 23, 26, 0.95));
+  --road-rail: linear-gradient(#7a858f, #2b3238);
+  --road-yellow: linear-gradient(#ffd93b, #d9a900);
+  --road-glow: 0 0 16px 1px rgba(245, 196, 0, 0.6);
+  --road-have: #1c3b27;                        /* the ground of the tick */
+  --road-bar-top: #2b3238;                     /* the bar with the goals */
+  --road-bar-line: #75808a;
+  --road-button: linear-gradient(#4a5661, #2a3138);
+  --road-box-top: #4a5661;                     /* the dialog of a stop */
+  --road-scrim: rgba(10, 11, 12, 0.72);
+  --road-plate: rgba(20, 23, 26, 0.8);
   --j-fast: 90ms ease-out;
   --j-move: 250ms ease-out;
 }

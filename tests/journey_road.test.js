@@ -2,7 +2,7 @@
 // road in the rewards. The rules of the road itself: rank_road.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, goalsOf, pagesOf, pageView, pageAt, near, leftFor, piece, alsoOf, underOf, giftWords, roadOf, HOME } from '../src/journey/screens/road/model.js';
+import { plan, goalsOf, pagesOf, pageView, pageAt, near, leftFor, piece, alsoOf, underOf, giftWords, roadOf, homeAt } from '../src/journey/screens/road/model.js';
 import { catalogOf } from '../src/journey/data/progress.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 
@@ -17,7 +17,7 @@ test('the places are the design\'s: J05h at 2 215 points', () => {
   assert.deepEqual([p.items[0].x, p.items[0].w, mantis.w, next.w, next.h], [24, 512, 292, 80, 76]);
   assert.equal(p.me.x, mantis.x + mantis.w + 22 + 42);
   assert.equal(next.x, mantis.x + mantis.w + 22 + 100, 'room for the marker before the next stop');
-  assert.equal(leftFor(p, 844), p.me.x - 844 * HOME);
+  assert.equal(leftFor(p, 844), p.me.x - homeAt(844));
   assert.deepEqual([mantis.state, next.state, item(p, 'tank').state], ['done', 'next', 'far']);
   assert.equal(p.items.filter((i) => i.state === 'next').length, 1);
 });
@@ -35,7 +35,10 @@ test('nothing lies on anything else, and all of the catalog is on it, for every 
 
 test('a new player with 0, exactly on a stop, one short of a rank', () => {
   assert.deepEqual([at(0).next.key, item(at(0), 'rookie').state], ['parts-20', 'done']);
-  assert.equal(leftFor(at(0), 844), at(0).me.x - 844 * HOME);
+  assert.equal(leftFor(at(0), 844), 0, 'a new player sees the start whole');
+  assert.equal(leftFor(at(0), 667), at(0).me.x - homeAt(667));
+  assert.equal(Math.round(homeAt(844)), 304);
+  assert.equal(Math.round(homeAt(667)), 285);
   assert.deepEqual([item(at(2000), 'commander').state, at(2000).next.key], ['done', 'parts-2250'], 'on the stop: it is his');
   const [stop, unit] = goalsOf(at(1999), C, { units: [] });
   assert.deepEqual([stop.name, stop.toGo, stop.head, unit.head, unit.name], ['Mantis', 1, 'Next stop', 'The unit after it', 'Heron']);

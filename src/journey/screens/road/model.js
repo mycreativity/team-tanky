@@ -11,7 +11,7 @@ import { adviceOf } from '../../data/advice.js';
 import { grouped } from '../../ui/dom.js';
 import { ROLES, LEVEL_NAMES, LEVEL_BARS } from '../loadout/model.js';
 
-export const RAIL = 262, TOP = 60, FIRST = 24, GAP = 22, HOME = 0.36; // the rail and the panels' top; the first stop; between two; where the player stands on the screen (share of its width)
+export const RAIL = 262, TOP = 60, FIRST = 24, GAP = 22; // the rail and the panels' top; the first stop; between two
 const ME = 42, AFTER_ME = 100; // px from the last stop passed to the player, and to the stop after him
 const AHEAD = 3, AHEAD_TOP = 4; // stops without end to come: before the highest rank, and at it
 const PICTURES = 'assets/ui/journey/';
@@ -124,7 +124,7 @@ export function pageView({ item, gift }, p, player) {
     name: gift.what === 'parts' ? `+${grouped(gift.parts)}` : gift.name,
     type: gift.what === 'unit' ? `${gift.level} \u00b7 ${gift.role}` : gift.what === 'parts' ? 'Parts' : gift.what === 'camo' ? 'Camo' : 'Insignia',
     bars: gift.what === 'unit' ? gift.bars : 0,
-    text: gift.what === 'unit' ? adviceOf(gift.kind)?.how ?? '' : ABOUT[gift.what],
+    text: gift.what === 'unit' ? (adviceOf(gift.kind)?.how ?? '').replace(/(\d) (?=[ms]\b)/g, '$1\u00a0') : ABOUT[gift.what],
     art: gift, camo, parts: parts?.parts ?? 0, yours: has, price: gift.what === 'unit' && !has ? gift.price : null, button: null,
   };
   if (!passed && !has) Object.assign(out, { toGo: item.points - p.rp, share: share(p.rp, p.before, item.points), opensAt: item.points });
@@ -142,10 +142,14 @@ export function near(items, left, width) {
   return items.filter((i) => i.x + i.w > from && i.x < to);
 }
 
-/** The place on the line (its left edge) that puts the player, or item `key`, where it is seen well. */
+/** Where the player stands on a screen of `width`: 304 px at 844, 285 at 667 (J05h, J05m). */
+export const homeAt = (width) => Math.max(width * 0.36, Math.min(width * 0.427, 304));
+
+/** The place on the line (its left edge) that puts the player, or item `key`, where it is seen well. A new player sees the start whole when the first stop fits beside it (J05i). */
 export function leftFor(p, width, key = null) {
   const item = key === null ? null : p.items.find((i) => i.key === key);
-  const at = item ? item.x + item.w / 2 - width / 2 : p.me.x - width * HOME;
+  if (!item && p.next && p.next.x + p.next.w <= width) return 0;
+  const at = item ? item.x + item.w / 2 - width / 2 : p.me.x - homeAt(width);
   return Math.max(0, Math.min(p.end - width, at));
 }
 

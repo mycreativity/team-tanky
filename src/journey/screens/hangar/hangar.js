@@ -121,7 +121,7 @@ export default {
         const key = `${v.name}|${v.rank}|${v.rp}|${v.bar}|${v.toNextLine}`;
         if (key !== who) { // the name, the rank or the points: the block is made again (rare); the parts alone are set in place
           who = key;
-          parts.block = playerBlock({ ...state.player, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('profile'), onParts: () => go('parts') });
+          parts.block = playerBlock({ ...state.player, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('road'), onParts: () => go('parts') });
           parts.player.replaceChildren(parts.block, parts.pill);
         } else parts.block.setParts(v.parts);
         grey(parts.block.parts, v.loadout.disabled); // the parts plate is the Loadout button's twin (#342)

@@ -11,7 +11,7 @@
 //   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
 //   cards([kind], {sticker, camo}, fn(kind, src))   the units' card pictures in that look (cards.js), one a frame; returns stop()
 //   frame('hub' | 'unit' | 'full' | 'look' | 'first' | 'dim', {now})   the camera glides there (now: no glide); the parked units and the equipment only in hub and dim
-//   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle' | 'door', fn), kind, busy
+//   preload([kind]), quiet(on), still(on), suspend(), resume(), on('loading' | 'ready' | 'angle' | 'door', fn), kind, busy
 //
 // Drawing: only while something moves (a drive-in, the lift, the door, the camera and its run-out, the flag settling); then one last frame
 // and nothing until the next change. Only the full screen goes on: there the camera strolls round the unit until a finger takes it.
@@ -195,7 +195,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   let move = null; // {by: 'drive' | 'lift', at, kind, ...}
   let wanted = null; // {kind, opts, resolve, seq}
   let seq = 0;
-  let quietOn = false, suspended = false, flagOn = true, swayFrom = -1e9;
+  let quietOn = false, suspended = false, stillOn = false, flagOn = true, swayFrom = -1e9;
   let lastNow = performance.now(), held = null;
   const listeners = { loading: new Set(), ready: new Set(), angle: new Set(), door: new Set() };
   const emit = (name, v) => listeners[name]?.forEach((fn) => { try { fn(v); } catch (err) { console.warn(err); } });
@@ -208,7 +208,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- drawing
   let raf = 0, dirtyShadow = true, parkedDirty = true;
-  function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
+  function wake() { if (!raf && !suspended && !stillOn) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
   const chain = createFrameChain(); // #445, the speed log: which of these frames have a frame time
   const logView = () => ({ ratio, ratioStart: ratioAtStart || ratio, drawW: target?.width ?? Math.round(width * ratio), drawH: target?.height ?? Math.round(height * ratio), reduced });
   function flushLog() { try { log?.flush(logView()); } catch (err) { console.warn('hangar: the speed record:', err); } }
@@ -303,7 +303,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   function tick(now) {
     raf = 0;
-    if (suspended) return;
+    if (suspended || stillOn) return;
     const dt = Math.max(0, Math.min(64, now - lastNow));
     lastNow = now;
     let moving = false, began = 0, ms = 0, stretch = 'rest';
@@ -960,6 +960,17 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       quietOn = !!on_;
       if (quietOn) { sound.quiet(); if (move?.by === 'drive') endDrive(); }
       wake(); // one frame: the last picture
+    },
+    /** A screen covers the hangar whole (the rank road, #453): nothing is drawn or freed, no sound; off again draws one frame and is back at once. */
+    still(on_) {
+      if (stillOn === !!on_) return;
+      stillOn = !!on_;
+      el.classList.toggle('is-still', stillOn);
+      if (!stillOn) { wake(); return; }
+      if (move?.by === 'drive') endDrive();
+      sound.quiet();
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
     },
     suspend() {
       if (suspended) return;

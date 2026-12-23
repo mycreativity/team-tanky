@@ -5,6 +5,9 @@
 .stage-still[data-frame="dim"]::after { content: ""; position: absolute; inset: 0; background: var(--j-screen-shade); }
 .stage-still[data-frame="dim"] .stage-unit { display: none; }
 
+/* A screen covers it whole (#453): not painted under it. */
+:is(.stage-still, .stage-live).is-still { visibility: hidden; }
+
 /* The live hangar (stage/hangar.js, #272): the canvas (#view) draws it; here only the picture until the first frame and the design's
    shade over the stage per frame (measured: the screens over their clean pictures, art/brand-v2/screens against art/brand-v2/img). */
 .stage-live { position: absolute; inset: 0; pointer-events: none; }

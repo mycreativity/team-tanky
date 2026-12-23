@@ -155,6 +155,13 @@ const ended = (r, p = COMMANDER, rematch = null) => ({ route: 'hangar', state: o
 const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 6, parts: 602 });
 
+// The rank road (#453): the real catalog. The Commander of the pictures has bought all but the Mantis; the others are the hard cases.
+const ROAD_CATALOG = freeze({ ...REAL, rev: 1 });
+const HAVE = ['buggy', 'light', 'mortar', 'lynx', 'laser', 'heavy', 'breaker', 'atgm'];
+const passed = (rp, what) => ROAD_CATALOG.stops.filter((s) => s.points <= rp).flatMap((s) => s[what] ?? []);
+const traveller = (rp, parts, over = {}) => player({ ...COMMANDER, rp, parts, rank: ROAD_CATALOG.ranks.findLast((r) => r.points <= rp).id, units: rp ? HAVE : HAVE.slice(0, 3), stickers: passed(rp, 'stickers'), camos: passed(rp, 'camos'), ...over });
+const road = (rp, parts, { params = {}, over = null, conn = 'online', ...rest } = {}) => ({ route: 'road', params, state: online(traveller(rp, parts, rest), { catalog: ROAD_CATALOG, conn }), ...(over && { over }) });
+
 // Friends (#399). `at` 0: the page has just started.
 const friend = (id, name, rank, state = 'hangar', over = {}) => freeze({ id, name, rank, state, seen: 0, challenge: null, at: 0, ...over });
 const asks = (over = {}) => freeze({ state: 'ask', first: true, now: true, ago: 0, ...over });
@@ -240,8 +247,30 @@ export const STATES = {
   J04n: withSaves({ route: 'loadout', params: { units: CROWD.units }, state: CROWD.state }),
   S2: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }), // with &insets=0,59,21,59
 
+  // The rank road (#453). J05m is J05h with 667,375.
+  J05h: road(2215, 1240),
+  J05i: road(0, 0),
+  J05j: road(4430, 1980, { units: [...HAVE, 'airdefence', 'howitzer'] }),
+  J05k: road(17420, 5310, { units: ROAD_CATALOG.stops.flatMap((x) => x.units ?? []), loopAt: 17300 }),
+  J05l: road(2215, 1240, { over: { route: 'road_stop', params: { key: 'lieutenant' } } }),
+  J05m: road(2215, 1240),
+  J05p: road(2215, 1240, { units: HAVE.filter((k) => k !== 'atgm'), over: { route: 'road_stop', params: { key: 'marine' } } }),
+  J05q: road(2215, 1240, { over: { route: 'road_stop', params: { key: 'shadow' } } }),
+  'J05l-yours': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'sergeant' } } }),
+  'J05l-parts': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'parts-2250' } } }),
+  'J05l-sticker': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'tank' } } }),
+  'J05l-general': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'general' } } }),
+  'J05h-on': road(2000, 1240), // exactly on a stop
+  'J05h-short': road(1999, 1240), // one point short of a rank
+  'J05k-far': road(50000, 99999, { units: ROAD_CATALOG.stops.flatMap((x) => x.units ?? []), loopAt: 49700 }),
+  'J05h-far': road(2215, 1240, { params: { key: 'general' } }),
+  'J05h-top': road(2215, 1240, { params: { key: 'brigadier' } }),
+  'J05h-mid': road(2215, 1240, { params: { key: 'captain' } }),
+  'J05h-offline': road(2215, 1240, { conn: 'offline' }),
+  'J05h-cold': { route: 'road', state: { conn: 'offline', catalog: null, player: COMMANDER } },
+
   // The profile (#278). J05d: Commander, 2 215 points; the others are the edges of the bar.
-  J05d: { route: 'profile', state: online(COMMANDER) },
+  J05d: { route: 'profile', state: online(COMMANDER) }, // from the hangar's figure; from the road the back button leads to it
   'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
   'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
   'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Armor_016', rp: 17250, rank: 15, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
