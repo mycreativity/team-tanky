@@ -826,7 +826,7 @@ def heavy_hull(s, far, hub=False, mid=False):
         sections = [sections[k] for k in (1, 2, 3, 5, 6, 7)]
     loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3, 4), crease=crease)
     if hub:  # #196: the hub's running gear: Sculta's wheels and a track of single links all round
-        heavy_hub_running_gear(g)
+        heavy_hub_running_gear(g, closed=True, trim=True)
     else:
         # the tracks: a belt round the wheels; links on the run that shows under the skirts
         circles = [HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD
@@ -929,17 +929,22 @@ def track_places(circles, pitch):
     return out_, step
 
 
-def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY_SPROCKET, track_y=HEAVY_TRACK_Y, track_w=HEAVY_TRACK_W, pitch=HEAVY_LINK_PITCH, closed=False):
+def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY_SPROCKET, track_y=HEAVY_TRACK_Y, track_w=HEAVY_TRACK_W, pitch=HEAVY_LINK_PITCH, closed=False, trim=False):
     """#196: the hub model's running gear, both sides: seven road wheels (Sculta road_wheel: the tyre and the dished
     disc coloured by road_wheel_shader, a hub with bolts), the front idler with spokes, the toothed rear sprocket, and
     the track as single links (Sculta track_link: a shoe and a guide horn) all round the near model's belt path, one every
     pitch (HEAVY_LINK_PITCH, stretched to fit the path a whole number of times), each square to the run. Another unit's gear
     (the Viper on the Lynx's, #326: atgm.py): its own circles, track and pitch, the same parts scaled to them.
-    `closed` (#458, the Viper, which shows its gear from inside): keep the faces turned to the hull too."""
+    `closed` (#458, the Viper; #479, the Bison and
+    the Gecko: they show their gear from inside): keep the faces turned to the hull too. `trim`: leave out those buried inside a wheel, for a
+    builder that culls none itself (the Bison)."""
     wide = track_w / HEAVY_TRACK_W
 
     def fit(r, own):  # a wheel part of radius `own` scaled to r
         return (r / own, wide, r / own)
+
+    def buried(behind, ring=None):  # the backs inside the wheel: turned to the hull, in front of `behind` (the part's own y), not the toothed ring's at `ring`
+        return (lambda p, n: n.y < -0.9 and p.y > behind and (ring is None or abs(p.y - ring) > 0.005)) if trim else None
 
     places, step = track_places([idler, sprocket] + road, pitch)
     for side in (1, -1):
@@ -948,11 +953,11 @@ def heavy_hub_running_gear(g, road=HEAVY_ROAD, idler=HEAVY_IDLER, sprocket=HEAVY
         inward = None if closed else (0.0, -side, 0.0)  # the faces turned to the hull: no one sees them
         for x, z, r in road:  # the tyre from the rim's lip out (0.81-0.82 r: tools/sculta/units/heavy/lod0/road_wheel)
             hub_part(g, "road_wheel", (x, y, z), face, fit(r, HEAVY_ROAD_R), tones={"roadwheel": road_wheel_shader(x, z, r, WHEEL_DISC, edge=(0.81, 0.82))},
-                     hide=inward)
+                     hide=inward, drop=buried(-0.2))
         x, z, r = idler
-        hub_part(g, "idler", (x, y, z), face, fit(r, HEAVY_IDLER[2]), hide=inward)
+        hub_part(g, "idler", (x, y, z), face, fit(r, HEAVY_IDLER[2]), hide=inward, drop=buried(-0.05))
         x, z, r = sprocket
-        hub_part(g, "sprocket", (x, y, z), face, fit(r, HEAVY_SPROCKET[2]), hide=inward)
+        hub_part(g, "sprocket", (x, y, z), face, fit(r, HEAVY_SPROCKET[2]), hide=inward, drop=buried(-0.17, ring=0.14))
         for p, m in places:
             hub_part(g, "track_link", (p.x, y, p.z), m, scale=(step / HEAVY_LINK_PITCH, wide, 1.0), hide=inward)
 
