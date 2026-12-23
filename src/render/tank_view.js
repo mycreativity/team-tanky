@@ -1806,7 +1806,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
       if (t.bombers.length && poseBomber(t, unfoldOf(u), u.aboard)) working = true; // the Condor (#375): its rail, the rams and the drone on it
-      if (t.radars.length && poseRadar(t, unfoldOf(u), pose.heading, time)) working = true; // the Owl (#404): its mast and the turning panel
+      if (t.radars.length && poseRadar(t, unfoldOf(u), pose.heading, time, !!u.memory)) working = true; // the Owl (#404): its mast and the turning panel
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;

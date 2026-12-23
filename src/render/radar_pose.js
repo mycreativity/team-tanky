@@ -16,6 +16,7 @@
 // Going up it speeds up to the beam's pace and arrives with it. radarPose keeps in `out` where a turn began; the rest follows from unfold and time.
 
 import { beamAngle } from '../sim/radar.js';
+import { RULES } from '../sim/rules.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 export const STEP = 0.5415; // m; these ten are the twins of radar.py
@@ -28,7 +29,6 @@ export const TILT_UP = 15 * RAD;
 export const TILT_FOLDED = 90 * RAD;
 export const TILT_BY = 0.6; // the panel is flat after this share of the way down
 export const TURNED = 0.625;
-export const TIMES = Object.freeze({ turn: 3, openTime: 4, foldTime: 2 }); // s, until RULES.radar has them (#401)
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t || 0));
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -53,7 +53,7 @@ export const emptyPose = () => ({ sink: 1, tilt: TILT_FOLDED, wing: 0, yaw: Math
  * The pose of an Owl at match time `time`, standing at `heading` (rad): fills and returns `out`, the pose of the frame before (emptyPose for a
  * new one). `yaw`: the panel's direction against the hull. An Owl first seen half-way is drawn as if it had come all the way.
  */
-export function radarPose({ unfold = 0, time = 0, heading = 0, turn = TIMES.turn, openTime = TIMES.openTime, foldTime = TIMES.foldTime } = {}, out = emptyPose()) {
+export function radarPose({ unfold = 0, time = 0, heading = 0, turn = RULES.radar.turn, openTime = RULES.radar.openTime, foldTime = RULES.radar.foldTime } = {}, out = emptyPose()) {
   const u = clamp01(unfold), was = out.unfold, fresh = Number.isNaN(was);
   mastPose(u, out);
   out.unfold = u;

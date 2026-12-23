@@ -44,9 +44,10 @@ const _in = { unfold: 0, time: 0, heading: 0 };
 
 /**
  * Poses Owl `t` (tank_view.js buildTank: t.radars the rigs of its levels) for `unfold` 0..1 at match time `time`, standing at `heading`. The caller
- * updates the frames. Returns true while the mast moves or the panel turns (a frame is wanted).
+ * updates the frames. `still`: one remembered under the fog, which keeps the pose it was last seen in. Returns true while the mast moves or the panel turns (a frame is wanted).
  */
-export function poseRadar(t, unfold, heading, time) {
+export function poseRadar(t, unfold, heading, time, still = false) {
+  if (still && t.radarPose) return false;
   _in.unfold = unfold; _in.time = time; _in.heading = heading;
   const p = radarPose(_in, t.radarPose ??= emptyPose());
   for (const rig of t.radars) {
@@ -55,6 +56,6 @@ export function poseRadar(t, unfold, heading, time) {
     rig.panel.rotation.z = p.tilt; // the pin's axis is z: back is +
     rig.wing_l.rotation.y = rig.wing_r.rotation.y = -FOLD * (1 - p.wing); // the right one's half turn mirrors it
   }
-  return unfold > 0;
+  return unfold > 0 && !still;
 }
 const MASTS = Object.freeze(['mast_1', 'mast_2', 'mast_3', 'mast_4']);

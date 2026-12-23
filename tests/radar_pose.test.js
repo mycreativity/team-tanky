@@ -3,13 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FOLD, HINGE_X, HINGE_Y, MAST_X, PIN_Z, STEP, TILT_BY, TILT_FOLDED, TILT_UP, TIMES, TOP, TURNED, emptyPose, mastPose, radarPose } from '../src/render/radar_pose.js';
+import { FOLD, HINGE_X, HINGE_Y, MAST_X, PIN_Z, STEP, TILT_BY, TILT_FOLDED, TILT_UP, TOP, TURNED, emptyPose, mastPose, radarPose } from '../src/render/radar_pose.js';
 import { UNITS, matchLevels, modelName } from '../src/render/model_files.js';
 import { beamAngle } from '../src/sim/radar.js';
 import { SIM_DT } from '../src/sim/drive.js';
+import { RULES } from '../src/sim/rules.js';
 import { cross, nodeTriangles, readGlb } from './helpers/glb.js';
 
 const kit = readFileSync(new URL('../tools/blender/kit/radar.py', import.meta.url), 'utf8');
+const TIMES = RULES.radar; // turn, openTime, foldTime
 const DEG = Math.PI / 180, TAU = 2 * Math.PI, dt = SIM_DT;
 const near = (a, b, why, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${why}: ${a}, not ${b}`);
 /** The difference of two angles, in [-pi, pi]. */
