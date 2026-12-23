@@ -149,6 +149,7 @@ const kb = (n) => `${Math.round(n / 1024)} KB`;
 /** The nodes the renderer looks up by name in a match model of this unit or building, at level `lod`. */
 export function neededNodes(tree, { group, id, kind }, lod) {
   if (group === tree.m.files.UNITS && id === 'uav') return ['hull', 'bank_l', 'bank_r', 'drone_1', 'drone_2', 'drone_3', 'drone_4']; // the Kestrel (#263): no gun; src/render/uav_view.js
+  if (group === tree.m.files.UNITS && id === 'radar') return ['hull', 'mast_1', 'mast_2', 'mast_3', 'mast_4', 'turn', 'panel']; // the Owl (#404): no gun; src/render/radar_view.js
   if (group === tree.m.files.UNITS) return ['hull', 'turret', 'gun', 'muzzle', ...(id === 'artillery' ? ['leg_fl', 'leg_fr', 'leg_rl', 'leg_rr'] : [])];
   if (id === 'base_hq') return ['base', 'gantry', 'radar', 'new_mule', 'launcher', 'launcher_head', 'lights', 'flag', ...(lod < 2 ? ['opening_repair', ...(tree.m.doors?.DOORS_OF.hq ?? []).map((d) => `door_${d.name}`)] : [])];
   const out = ['base'];
