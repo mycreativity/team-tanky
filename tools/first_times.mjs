@@ -268,7 +268,7 @@ await admin(`CREATE SCHEMA ${schema}`);
 const db = openDb(`${DB}?options=${encodeURIComponent(`-c search_path=${schema}`)}`);
 const server = await startServer({ port: 0, host: '127.0.0.1', root, db, log: () => {} });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-first-times-'));
-const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--mute-audio',
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--mute-audio',
   '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
 process.on('exit', () => chrome.kill());

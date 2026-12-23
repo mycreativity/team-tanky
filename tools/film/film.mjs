@@ -55,7 +55,7 @@ await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 
 // ---- a Chrome of our own, spoken to over the DevTools protocol (as tools/screenshot.mjs)
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-film-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--disable-background-timer-throttling',
+const chrome = spawn(CHROME, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', `--window-size=${WIDTH},${HEIGHT}`, 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
 process.on('exit', () => chrome.kill());
