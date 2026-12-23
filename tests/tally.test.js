@@ -84,11 +84,11 @@ test('a player who is gone keeps nobody else from being counted, and takes its d
 
 test('a battle is kept once, also when it is reported twice; when it cannot be kept the result is stored all the same', async (t) => {
   const db = await testDb(t), players = createPlayers(db), id = await make(players, 'Marten'), logs = [];
-  const results = createResults(players, { now: () => START, log: (l) => logs.push(l), reward: (p) => { p.parts += 5; return { parts: 5 }; } });
+  const results = createResults(players, { now: () => START, log: (l) => logs.push(l), reward: (p) => { p.parts += 5; p.rp += 7; return { parts: 5 }; } });
   const row = { player: id, side: 1, vs: 'stand-in', result: result('b1', { outcome: 'loss', reason: 'left' }), play: { waited: 17, direct: false } };
   await results.save(row); await results.save(row);
-  assert.deepEqual(await db.query('SELECT battle, side, vs, outcome, reason, seconds, waited, direct FROM plays'),
-    [{ battle: 'b1', side: 1, vs: 'stand-in', outcome: 'loss', reason: 'left', seconds: 100, waited: 17, direct: false }]);
+  assert.deepEqual(await db.query('SELECT battle, side, vs, outcome, reason, seconds, waited, direct, rp, points FROM plays'),
+    [{ battle: 'b1', side: 1, vs: 'stand-in', outcome: 'loss', reason: 'left', seconds: 100, waited: 17, direct: false, rp: 7, points: 7 }]);
   await db.query('DROP TABLE plays');
   await results.save({ ...row, result: result('b2') });
   assert.deepEqual((await results.unseen(id)).map((r) => r.id).sort(), ['b1', 'b2']);
@@ -101,10 +101,10 @@ test('the new schema takes over the results that are still there', async (t) => 
   const schema = await testSchema(t), n = MIGRATIONS.findIndex((m) => m.includes('CREATE TABLE plays'));
   const old = schema.open({ migrations: MIGRATIONS.slice(0, n) });
   const id = await make(createPlayers(old), 'Marten');
-  for (const [battle, r] of [['b1', result('b1')], ['b2', { id: 'b2' }]]) await old.query("INSERT INTO results (battle, player, at, vs, foe, result) VALUES ($1, $2, now(), 'person', 'Raven', $3)", [battle, id, JSON.stringify(r)]);
+  for (const [battle, r, w] of [['b1', result('b1'), { before: { rp: 10 }, after: { rp: 33 } }], ['b2', { id: 'b2' }]]) await old.query("INSERT INTO results (battle, player, at, vs, foe, result, rewards) VALUES ($1, $2, now(), 'person', 'Raven', $3, $4)", [battle, id, JSON.stringify(r), w ? JSON.stringify(w) : null]);
   await old.close();
-  assert.deepEqual(await schema.open().query('SELECT battle, outcome, reason, seconds, side FROM plays ORDER BY battle'),
-    [{ battle: 'b1', outcome: 'win', reason: 'buildings', seconds: 100, side: null }, { battle: 'b2', outcome: 'draw', reason: null, seconds: 0, side: null }]);
+  assert.deepEqual(await schema.open().query('SELECT battle, outcome, reason, seconds, side, rp, points FROM plays ORDER BY battle'),
+    [{ battle: 'b1', outcome: 'win', reason: 'buildings', seconds: 100, side: null, rp: 33, points: 23 }, { battle: 'b2', outcome: 'draw', reason: null, seconds: 0, side: null, rp: null, points: null }]);
 });
 
 test('the page behind a link counts who opens it, not the preview of a chat', async () => {

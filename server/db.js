@@ -168,7 +168,7 @@ export const MIGRATIONS = [
    );
    CREATE INDEX hangar_speeds_at ON hangar_speeds (at);`,
   // #460: what the control room (/admin) counts. `plays`: one row per player per battle for as long as the player exists (`results` keeps
-  // the last 50), filled once from the results that are still there. `player_days` and `day_counts`: server/tally.js. A battle in `games`
+  // the last 50; `rp`: the rank points after it, `points`: what it earned), filled once from the results that are still there. `player_days` and `day_counts`: server/tally.js. A battle in `games`
   // now says which one it was and on what release and version of the rules it ran.
   `CREATE TABLE plays (
      player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
@@ -181,12 +181,15 @@ export const MIGRATIONS = [
      seconds integer NOT NULL,
      waited integer,
      direct boolean NOT NULL DEFAULT false,
+     rp integer,
+     points integer,
      PRIMARY KEY (player, battle)
    );
    CREATE INDEX plays_at ON plays (at);
    CREATE INDEX plays_battle ON plays (battle);
-   INSERT INTO plays (player, battle, at, vs, outcome, reason, seconds)
-     SELECT player, battle, at, vs, coalesce(result->>'outcome', 'draw'), result->>'reason', coalesce(round((result->>'seconds')::numeric), 0) FROM results;
+   INSERT INTO plays (player, battle, at, vs, outcome, reason, seconds, rp, points)
+     SELECT player, battle, at, vs, coalesce(result->>'outcome', 'draw'), result->>'reason', coalesce(round((result->>'seconds')::numeric), 0),
+       (rewards->'after'->>'rp')::numeric, (rewards->'after'->>'rp')::numeric - (rewards->'before'->>'rp')::numeric FROM results;
    CREATE TABLE player_days (
      player text NOT NULL REFERENCES players (id) ON DELETE CASCADE,
      day date NOT NULL,
