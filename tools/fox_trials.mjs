@@ -132,7 +132,7 @@ async function main([what = 'all', count = '40']) {
     }
   }
   if (on('volley')) for (const [kind, n] of [[FOX, 5], [FOX, 10], [FOX, 15], ['light', 15], ['buggy', 15], ['lynx', 15]]) {
-    const drawn = 64, r = await volley(field, kind, n, drawn); // TRACER_MAX of src/render/combat_view.js (that file needs a browser)
+    const drawn = 96, r = await volley(field, kind, n, drawn); // TRACER_MAX of src/render/combat_view.js (that file needs a browser)
     say(`${n} ${NAME[kind]} firing together`, `at most ${r.shells} shells in flight, ${Math.max(0, r.shells - drawn)} of them not drawn (over ${drawn} for ${r.over.toFixed(2)} s in 14 s); busiest second ${(r.raw / 1000).toFixed(0)} kB raw, ${(r.wire / 1000).toFixed(1)} kB on the wire`);
   }
   console.log(`${seeds.length} fights each; RULES.raider hp ${RULES[FOX].hp}, damage ${RULES[FOX].salvo} x ${RULES[FOX].damage}, reload ${RULES[FOX].reload}`);
