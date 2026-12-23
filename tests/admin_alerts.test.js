@@ -189,3 +189,13 @@ test('review of #465: what is removed after 30 days is not known, and not zero',
   assert.deepEqual([month.before, month.badBefore, month.opens.before, week.before], [null, null, 0, 0]);
   assert.deepEqual(week.marks.map((m) => m.id), ['bbbbbbb']);
 });
+
+test('the alerts of the very first check are not put down to the release of that day', async (t) => {
+  const db = await testDb(t), numbers = createNumbers(db, { catalog: () => catalogOf(), now: () => NOW });
+  await db.query("INSERT INTO releases (id, at) VALUES ('aaaaaaa', $1)", [new Date(NOW - 2 * DAY)]);
+  const open = (subject, at) => db.query("INSERT INTO alerts (subject, rule, opened, seen, data) VALUES ($1, 'unit', $2, $2, '{}')", [subject, new Date(at)]), word = async () => (await asking(numbers, 'releases/all', '')).list[0].word[0];
+  await open('alert:unit:a', NOW - DAY); await open('alert:unit:b', NOW - DAY);
+  assert.doesNotMatch(await word(), /alert/);
+  await open('alert:unit:c', NOW - DAY / 2);
+  assert.equal(await word(), '1 alert');
+});

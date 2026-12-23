@@ -60,9 +60,10 @@ export function createChanges({ q, one, now, release }) {
     },
 
     async 'releases/all'(ask) {
+      // the alerts of the very first check are left out: they were so for longer, and are not the work of the release of that day
       const show = KINDS[ask.search?.get('show')] ?? ['release', 'rules', 'progress'], t = new Date(now());
       const rows = await q(`WITH c AS (${CHANGES}), x AS (SELECT c.*, lead(at) OVER (ORDER BY at) AS next FROM c), y AS (SELECT * FROM x WHERE kind = ANY ($1) ORDER BY at DESC OFFSET $2 LIMIT ${LISTED + 1})
-        SELECT y.*, (SELECT count(*)::int FROM alerts a WHERE a.opened >= y.at AND a.opened < coalesce(y.next, 'infinity')) AS alerts,
+        SELECT y.*, (SELECT count(*)::int FROM alerts a WHERE a.opened > (SELECT min(opened) FROM alerts) AND a.opened >= y.at AND a.opened < coalesce(y.next, 'infinity')) AS alerts,
           ${sums(`y.at - interval '${AROUND} days'`, 'y.at')} AS b, ${sums('y.at', `y.at + interval '${AROUND} days'`)} AS a,
           ${frames(`y.at - interval '${AROUND} days'`, 'y.at')} AS bf, ${frames('y.at', `y.at + interval '${AROUND} days'`)} AS af FROM y ORDER BY y.at DESC`, [show, ask.page * LISTED]);
       return {
