@@ -528,3 +528,12 @@ test('a rematch that is found closes the offer on the page', async () => {
   on.found({ type: 'found', battle: 'b2', rematch: true });
   assert.equal(store.get().rematch, null);
 });
+
+test('a rematch is no battle of friends, unless the first one was (#461)', async (t) => {
+  const { env, a, b, battle } = await ended(t);
+  await env.ask(a, 'rematch.want', { battle }); await env.ask(b, 'rematch.want', { battle });
+  const next = await env.start(a, b);
+  await env.beat(next, a);
+  const direct = async () => (await env.players.db.query('SELECT battle, direct FROM plays WHERE player = $1 ORDER BY at, battle', [a.id])).map((r) => [r.battle, r.direct]);
+  assert.deepEqual(new Map(await direct()), new Map([[battle, false], [next, false]]));
+});

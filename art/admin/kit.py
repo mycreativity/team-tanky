@@ -78,6 +78,7 @@ def P(x, y, w, h, file, name=None, mode='fit', r=0):
     return dict(type='rectangle', name=name or os.path.basename(file), x=x, y=y, width=w, height=h, props=dict(cornerRadius=r, cornerStyle='chamfer') if r else {}, _image=(file, mode))
 
 ICON = {  # 24 x 24, strokes
+    'menu': 'M4 6.5H20M4 12H20M4 17.5H20',
     'overview': 'M3 12L12 4L21 12M6 10V20H18V10', 'players': 'M9 11A3.5 3.5 0 1 0 9 4A3.5 3.5 0 1 0 9 11M2.5 20C2.5 16 5 14 9 14S15.5 16 15.5 20M16 4.5A3.5 3.5 0 0 1 16 10.7M18 14.5C20.3 15.3 21.5 17.2 21.5 20',
     'battles': 'M4 4L15 15M20 4L9 15M4 14L10 20M20 14L14 20M6 18L3.5 20.5M18 18L20.5 20.5', 'balance': 'M12 4V20M7 20H17M4 7H20M4 7L1.8 13H6.2ZM20 7L17.8 13H22.2Z',
     'speed': 'M4 18A9 9 0 1 1 20 18M12 14L16.5 8.5', 'alerts': 'M12 3.5L22 20.5H2ZM12 10V14.5M12 17.3V17.5', 'rules': 'M4 6H12M17 6H20M4 12H6M11 12H20M4 18H13M18 18H20M14.5 3.7V8.3M8.5 9.7V14.3M15.5 15.7V20.3',

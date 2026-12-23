@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { filterSounds, fmtTime } from '../src/admin/sounds_section.js';
+import { families, filterSounds, fmtTime } from '../src/admin/sounds_page.js';
 
 const dir = new URL('../assets/audio/', import.meta.url);
 const cat = JSON.parse(fs.readFileSync(new URL('catalogue.json', dir), 'utf8')).sounds;
@@ -33,3 +33,9 @@ test('filterSounds: every word must match; mode splits used from spare', () => {
 });
 
 test('fmtTime', () => { assert.equal(fmtTime(65.4), '1:05'); assert.equal(fmtTime(NaN), '-:--'); });
+
+test('the variants of a sound are one row in /admin, and no sound is lost', () => {
+  const rows = families(cat);
+  assert.equal(rows.reduce((n, r) => n + r.list.length, 0), cat.length);
+  assert.deepEqual(rows.find((r) => r.list.some((s) => s.id === 'shot.light.b1')).list.map((s) => s.id), ['shot.light.b1', 'shot.light.b2', 'shot.light.b3']);
+});
