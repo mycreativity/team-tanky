@@ -19,7 +19,7 @@ const tally = (s) => s && h('div', { class: 'vs-score', role: 'group', 'aria-lab
   s.draws && h('p', { class: 'vs-draws', 'aria-hidden': 'true' }, s.draws));
 
 const side = (v) => (v.own ? 'is-own' : 'is-foe');
-const half = (v) => h('div', { class: `vs-half ${side(v)}`, style: v.camo && `background: ${v.camo.tone}` }, v.camo && h('img', { src: v.camo.src, alt: '' }));
+const half = (v) => h('div', { class: `vs-half ${side(v)}`, style: v.camo && `background: ${v.camo.tone}` }, v.camo && h('img', { src: v.camo.src, alt: '', onerror: (e) => e.target.remove() })); // no picture: the base tone, without the browser's broken-image mark
 const figure = (v) => h('img', { class: `vs-figure ${side(v)}`, src: v.figure, alt: '' });
 const insignia = (v) => v.sticker && h('img', { class: `vs-insignia ${side(v)}`, src: v.sticker, alt: '' });
 const person = (v, gain = '') => h('div', { class: `vs-person ${side(v)}` },

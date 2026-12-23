@@ -42,7 +42,7 @@
 .vs-caption, .vs-draws { font-size: 12px; line-height: 15px; }
 .vs-draws { color: var(--on-glass-dim); }
 /* J07c: your camo changed. A tab under the band, on your own half only */
-.vs-note { position: absolute; top: 100%; left: -6px; box-sizing: border-box; width: max-content; max-width: calc(50% - var(--lean) + 60px); padding: 3px 10px 5px; border-left: 6px solid var(--you); background: var(--j-army-band); font-weight: 600; font-size: 13px; line-height: 16px; }
+.vs-note { position: absolute; top: 100%; left: -6px; box-sizing: border-box; width: max-content; max-width: calc(50% - var(--lean) + 60px); padding: 3px 10px 5px; border-left: 6px solid var(--you); background: var(--j-army-band); font-weight: 600; font-size: 13px; line-height: 16px; text-wrap: balance; }
 .vs-load { position: absolute; bottom: max(8px, var(--safe-b)); left: 50%; translate: -50% 0; width: 400px; text-align: center; }
 .vs-load .j-progress { height: 10px; border-color: var(--j-bay-line); }
 .vs-load .j-progress i { transition: transform 180ms linear; }
