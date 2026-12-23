@@ -15,6 +15,7 @@ import { botLoadout } from '../src/sim/loadout.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { orderDrone } from '../src/sim/uav.js';
+import { damageStructure } from '../src/sim/structures.js';
 import { giveBuilding, hqMatch, hqOf } from './helpers/hq.js';
 
 const TURN = 3, RADAR = { x: 12, z: -7 };
@@ -88,6 +89,13 @@ test('standing, its mast is up after 4 s; an order to drive starts it moving onl
   run(m, 1.9); assert.equal(owl.x, 100, 'the mast goes down first');
   run(m, 1); assert.ok(owl.x > 100, 'then it drives');
   assert.deepEqual([owl.deploy, owl.unfold], [0, 0]);
+});
+
+test('a queued Owl cannot get lost with its extension alone: damage on that is the HQ\'s, and it falls only when the match is over', () => {
+  const { m } = field([]); m.money = [1e6, 1e6]; const hq = hqOf(m, 0), hall = giveBuilding(m, 0, 'extWheeled', hq.x, hq.z + 30);
+  assert.ok(orderBuy(m, 0, 'radar').ok); const hp = hq.hp;
+  damageStructure(m, hall, 50, null); assert.ok(!hall.ruin && hall.build.queue.includes('radar')); assert.equal(hq.hp, hp - 50);
+  assert.equal(orderBuy(m, 0, 'radar').reason, 'max');
 });
 
 test('one Owl a side: a second is refused while the first lives or is queued, and allowed once it is destroyed', () => {
