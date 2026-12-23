@@ -139,7 +139,8 @@ FRAY = (2.0, 10.0)  # metres from such an end over which the road comes out of i
 
 # -- the village: five houses on the south bank round a square off the main road, four on the north bank where the river bends -------------
 HOUSES = [  # kind, x, z, degrees (0: the door to the south)
-    ("house_adobe_b", 89.5, 157.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 107.5, 145.0, 8.0), ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 119.0, 169.0, 35.0),
+    ("house_adobe_b", 88.5, 156.5, 25.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 96.0, 148.5, -20.0),  # the first and the third are one homestead: 1.4 m from
+    ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 119.0, 169.0, 35.0),  # wall to wall, no lane between them
     ("house_adobe_a", 90.0, 110.0, 172.0), ("house_adobe_ruin", 70.5, 98.0, 225.0), ("house_adobe_b", 112.0, 82.0, 250.0), ("house_adobe_a", 128.5, 103.5, 150.0),
     ("house_adobe_ruin", 158.2, 102.6, 8.0), ("house_adobe_ruin", 170.8, 94.0, -82.0),  # the farm
 ]
