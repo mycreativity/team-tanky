@@ -32,9 +32,19 @@ test('a battle that is not told yet leaves him as he was, and the rewards say wh
   assert.deepEqual([figureView({ ...s, results: [] }).is.look], [3], 'told: the look of now');
   const up = STATES.J10v.state;
   assert.deepEqual([figureView(up).is.rank, figureView(up).is.look, figureView({ ...up, results: [] }).is.rank, figureView({ ...up, results: [] }).is.look], [3, 3, 4, 1], 'a promotion: the old rank until it is told');
+  assert.deepEqual([figureView(up).is.fire, figureView({ ...up, results: [] }).is.fire], [1, 0], 'and with the fire of that battle');
   const during = figureView({ ...s, figure: { rank: 3, look: 3, moment: 'blast' } });
   assert.deepEqual([during.place, during.is.look, during.is.moment, during.is.fire], ['rewards', 3, 'blast', 0]);
   assert.equal(figureView({ ...s, figure: { rank: 3, look: 3, moment: 'stand' } }).is.fire, 1);
+});
+
+test('a look in the rewards that is no look says nothing and changes nothing', () => {
+  const r = result('J10o'), odd = (over) => ({ ...r, rewards: { ...r.rewards, look: { ...r.rewards.look, ...over } } });
+  assert.ok(lookOfBattle(r));
+  for (const over of [{ to: 9 }, { to: 1e9 }, { from: 0 }, { from: -3 }, { from: 3, to: 2 }, { to: 2.5 }, { to: '3' }, { next: 0 }, { next: 1.5 }, { next: 'x' }, { next: undefined }, { destroyed: -1 }, { destroyed: NaN }, { rank: 99 }]) {
+    const x = odd(over), why = JSON.stringify(over);
+    assert.deepEqual([lookOfBattle(x), newLooks(x), picturesAfter(x).figures.length, rewardsView(x).lines.some((l) => l.id === 'look')], [null, [], 0, false], why);
+  }
 });
 
 test('the line under Parts', () => {

@@ -54,7 +54,7 @@ test('the fill-in gives the sum of the stored results, as the live count does, a
   await put(9, 'person', { id: 'battle_9', outcome: 'draw', me: {}, foe: { name: 'Raven' } }); // a result without figures
 
   const db = place.open(), players = createPlayers(db);
-  const counts = async (id) => (await players.read(id)).counts;
+  const counts = async (id) => { const { look, ...c } = (await players.read(id)).counts; return c; }; // look: #484
   assert.deepEqual(await counts(then.ann), { hqs: 2, wonWith: { light: 3 }, hits: 37, hitsTaken: 20, built: 0 });
   assert.deepEqual(await counts(then.bob), { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0 });
   assert.deepEqual([37, 20, 0], await live.counts(live.ann));

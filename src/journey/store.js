@@ -40,7 +40,7 @@ const readPlayer = (storage) => {
   try { const p = JSON.parse(storage?.getItem(KEY) ?? 'null'); return isPlayer(p) ? p : null; } catch { return null; }
 };
 
-export function createStore({ storage = null, initial = {} } = {}) {
+export function createStore({ storage = null, initial = {}, now = Date.now } = {}) {
   let base = initial.player ?? readPlayer(storage); // the server's player
   let changes = []; // [{id, apply}] in the order of the taps
   let lastId = 0;
@@ -65,7 +65,8 @@ export function createStore({ storage = null, initial = {} } = {}) {
   function take(player) {
     if (player && base && player.id === base.id && player.rev < base.rev) return false;
     if (player?.id !== base?.id) { changes = []; if (state.friends) state = Object.freeze({ ...state, friends: null }); } // another player: nothing open belongs to it
-    base = player;
+    const look = player?.counts?.look;
+    base = Number.isFinite(look?.ago) ? { ...player, counts: { ...player.counts, look: { ...look, got: now() } } } : player; // #484: the fire counts on from here (rank_looks.js ownFigure)
     keep();
     return true;
   }

@@ -1,11 +1,11 @@
 // The rank figure that grows with what the player destroys (#484; design art/brand-v2/rank_figure_484.md). Pure, shared by the page and the server.
 //
 // Every rank starts over: it begins with its figure of before (look 1) and grows through Hardened, Ruthless and He rules by the units destroyed
-// SINCE THE RANK BEGAN. The server keeps that number: `counts.look` {rank, n, at} of the player (`at`: when the last battle was stored, ms). Missing, of
+// SINCE THE RANK BEGAN. The server keeps that number: `counts.look` {rank, n, at} of the player (`at`: when the last battle was stored, ms), and the same of the computer's people. Missing, of
 // another rank or not a number: n is 0. So nobody needs a migration, and a ladder that changes never gives a look of another rank.
 // The ranks after the Marine have one look and count all the same.
 //
-// Another player is told as `figure` {look, ago} of a Person and a Friend (src/net/journey_protocol.js): the look, and the seconds since the last battle.
+// Another player is told as `figure` {look, ago} of a Person (src/net/journey_protocol.js): the look, and about how many seconds ago the last battle was.
 // A server from before #484 does not send it: figureOf() gives look 1, without fire.
 
 import { RANKS, rankInfo } from './ranks.js';
@@ -42,35 +42,40 @@ export const portraitFile = (rank, look = 1) => (asLook(rank, look) > 1 ? `asset
 // ---- another player
 
 export const LONG_AGO = 604800; // seconds: a week. From here on the fire no longer changes, and no page hears more than this
-/** {look, ago} as a page gets it: look 1 has no fire, so nothing is said about when. */
-export const told = (look, ago) => ({ look, ago: look > 1 ? Math.min(LONG_AGO, Math.max(0, Math.round(ago))) : LONG_AGO });
+/** Seconds as others hear them: in steps of 5 minutes in the first hour, then of an hour, never more than it was. When somebody plays is his own business, and exact seconds would tell people from the computer. */
+const coarse = (ago) => { const s = Math.min(LONG_AGO, Math.max(0, ago)), step = s < 3600 ? 300 : 3600; return Math.floor(s / step) * step; };
 /** What another player may see of `player` {rank, counts}: {look, ago}. `now` in ms. */
 export function figureFor({ rank, counts }, now) {
   const { n, at } = lookCount(counts?.look, rank);
-  return told(lookOf(rank, n), at ? (now - at) / 1000 : LONG_AGO);
+  const look = lookOf(rank, n);
+  return { look, ago: look > 1 && at ? coarse((now - at) / 1000) : LONG_AGO }; // look 1 has no fire, so nothing is said about when
 }
 /** The figure of `person` {rank, figure?} as the page may trust it. */
 export function figureOf(person) {
   const rank = rankInfo(person?.rank ?? 1).id, f = person?.figure;
   return { rank, look: asLook(rank, f?.look), ago: Number.isFinite(f?.ago) ? Math.min(LONG_AGO, Math.max(0, f.ago)) : LONG_AGO };
 }
-/** The player's own figure, from the counts of the server. */
+/**
+ * The player's own figure, from the counts of the server: `look.ago`, the seconds since the last battle as the server knew them, and `look.got`, when that
+ * came here by this device's clock (store.js). Only the time between is the device's: a phone whose clock is wrong shows the same fire. `now` by that clock.
+ */
 export function ownFigure(player, now) {
-  const rank = rankInfo(player?.rank ?? 1).id, { look, ago } = figureFor({ rank, counts: player?.counts }, now), { n } = lookCount(player?.counts?.look, rank);
-  return { rank, look, ago, n };
+  const rank = rankInfo(player?.rank ?? 1).id, kept = player?.counts?.look, { n } = lookCount(kept, rank);
+  const ago = Number.isFinite(kept?.ago) ? Math.min(LONG_AGO, Math.max(0, kept.ago) + Math.max(0, now - (kept.got ?? now)) / 1000) : LONG_AGO;
+  return { rank, look: lookOf(rank, n), ago, n };
 }
 
 /** A whole number 0 .. 2^32 - 1 from `text`: the same text, the same number. */
 const seedOf = (text) => { let h = [...text].reduce((x, c) => Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261); h = Math.imul(h ^ (h >>> 15), 2246822519); return (h ^ (h >>> 13)) >>> 0; };
 const share = (text) => seedOf(text) / 2 ** 32;
 /**
- * The figure of one of the computer's people, always the same for a name and a rank, as a person's could be: somewhere in the rank, and mostly just out
- * of a battle. `n`: what it destroyed in this rank (the server adds to it for a rematch). It is told in the fields a person has.
+ * What one of the computer's people had destroyed in its rank, and when it last fought, the first time it is met: {rank, n, at}, as `counts.look` of a player.
+ * Somewhere in the rank, and mostly just out of a battle. The server keeps it from then on and it goes as a person's does (server/journey/results.js createComputers).
  */
-export function computerFigure({ name, rank }, now) {
-  const last = stepsOfRank(rank).at(-1) ?? 0, n = Math.floor(share(`${name}:${rank}`) * last * 1.25), u = share(`${name}:${Math.floor(now / 3600e3)}`);
+export function firstLook({ name, rank }, now) {
+  const last = stepsOfRank(rank).at(-1) ?? 0, u = share(`${name}:when`);
   const ago = u < 0.6 ? 20 + u * 900 : u < 0.8 ? 600 + (u - 0.6) * 25000 : 5600 + (u - 0.8) * 1.2e6;
-  return { n, ...told(lookOf(rank, n), ago) };
+  return { rank, n: Math.floor(share(`${name}:${rank}`) * last * 1.25), at: Math.round(now - ago * 1000) };
 }
 
 // ---- the fire

@@ -16,10 +16,10 @@
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
 //         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
-//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}, hits, hitsTaken, built, look: {rank, n, at}}}
+//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}, hits, hitsTaken, built, look: {rank, n, ago}}}
 //   counts (#472): enemy HQs that fell, and battles won in which the player bought this unit: for the looks with those deeds
 //   hits, hitsTaken, built (#496): shots that landed, the other side's that did, and units ordered; kept for #484, no page shows them yet
-//   look (#484): the units destroyed since this rank began, and when the last battle was stored (ms, 0: none yet): the rank figure and its fire (src/journey/data/rank_looks.js)
+//   look (#484): the units destroyed since this rank began, and the seconds since the last battle as this was sent (null: none yet): the rank figure and its fire (src/journey/data/rank_looks.js)
 //   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
 //   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
 //         they are not paid again
@@ -68,7 +68,7 @@
 //   A room also sends the battle's own welcome (state 'playing' | 'ended', no `token`), full, snap and refused of protocol.js. The match id
 //   in `full` is the battle's id, so a hello with `resume.match` = `battle` goes straight back into it.
 // Person {name, rank, sticker, camo, figure?: Figure}   Running {id, level, side, foe: Person, looks?, elapsed}
-// Figure {look: 1 to 4, ago} (#484): how the rank figure of another player looks, and the seconds since that player's last battle (a week at most): its fire. A server from
+// Figure {look: 1 to 4, ago} (#484): how the rank figure of another player looks, and about how many seconds ago that player's last battle was (steps of 5 minutes, after an hour of an hour; a week at most): its fire. A server from
 //        before does not send it: look 1. Never told of the computer in another way than of a person
 // Result {id, score?: Score, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', why?: 'hq'|'damage' (with 'time'), seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
 //        'left' with a win: the other one gave up. 'left' with a loss: gave up, or away 2 minutes when the battle had to make room. 'server' is always a 'draw': the server went down for an update, nobody lost.
@@ -105,7 +105,7 @@
 //   {type: 'friend', friend: Friend} | {type: 'friend', gone: id}
 //   {type: 'friend.news', what: 'no' | 'fell', name, battle?}     said Not now; the battle did not start (the challenge stays open): `battle`, its id, may
 //                                                         come once more on a next connection, for a socket that was dead
-// Friend {id, name, rank, figure?: Figure, state: 'hangar'|'battle'|'away', seen: seconds ago, challenge: null | {state: 'ask'|'waiting', first, now, ago}}
+// Friend {id, name, rank, state: 'hangar'|'battle'|'away', seen: seconds ago, challenge: null | {state: 'ask'|'waiting', first, now, ago}}
 //        'ask': this player is to answer; 'waiting': the other one. first: the other one began it. now: the last yes still counts, so an answer
 //        starts the battle at once. ago: seconds since that yes
 // The asks and push of #354, the rematch (server/journey/manager.js). `battle`: the id of the Result.

@@ -172,7 +172,8 @@ test('what is counted for the deeds to come: fallen HQs and the units bought in 
   const p = await s.read();
   const { look, ...deeds } = p.counts; // `look`: the rank figure (#484), rank_looks.test.js
   assert.deepEqual([deeds, look.rank], [{ hqs: 2, wonWith: { light: 2, buggy: 1 }, hits: 0, hitsTaken: 0, built: 0 }, p.rank]);
-  assert.deepEqual(toPlayer(p).counts, p.counts, 'the look screen says how far a deed is (#472)');
+  const { look: told, ...page } = toPlayer(p).counts;
+  assert.deepEqual([page, told.n], [deeds, look.n], 'the look screen says how far a deed is (#472)');
 });
 
 test('what waits from before is not the reward of the next battle', async (t) => {

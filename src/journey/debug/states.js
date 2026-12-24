@@ -165,7 +165,7 @@ const MORE_NEWS = freeze({ ...NEWS, parts: 6150, units: ['laser'], stickers: giv
 
 // The rank figure that grows (#484): each rank as the design draws it, `n` units destroyed in it, `ago` seconds after the last battle.
 const GROWS = { rookie: [30, 90], gunner: [75, 210], corporal: [205, 310], sergeant: [470, 920], demolisher: [720, 1240], marine: [1150, 1420] };
-const fought = (rp, parts, n, over = {}, ago = 0) => { const p = traveller(rp, parts, { account: 'apple', sticker: 'anchor', ...over }); return freeze({ ...p, counts: { look: { rank: p.rank, n, at: Date.now() - ago * 1000 } } }); };
+const fought = (rp, parts, n, over = {}, ago = 0) => { const p = traveller(rp, parts, { account: 'apple', sticker: 'anchor', ...over }); return freeze({ ...p, counts: { look: { rank: p.rank, n, ago } } }); };
 const inLook = (name, look, over = {}, ago = 0) => { const [rp, parts] = GROWS[name], id = CATALOG.ranks.find((r) => r.points > rp).id - 1; return fought(rp, parts, look > 1 ? stepsOfRank(id)[look - 2] : 0, over, ago); };
 const grownHangar = (name, look, over, ago) => ({ route: 'hangar', state: online(inLook(name, look, over, ago)), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } });
 /** A battle of rank `rank` from `was` to `n` units destroyed in it; `up`: the new rank it brought. */

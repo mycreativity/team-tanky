@@ -15,7 +15,6 @@
 import { errorText } from '../log_lines.js';
 import crypto from 'node:crypto';
 import { rankOf } from '../../src/journey/data/progress.js';
-import { figureFor } from '../../src/journey/data/rank_looks.js';
 import { NO_TALLY } from '../tally.js';
 
 export const AWAY = 10; // seconds without the app in front after which a player is away
@@ -51,14 +50,14 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
 
   // --- what a friend looks like ---
 
-  const ROWS = `SELECT f.player AS viewer, p.id, p.name, p.rp, p.counts, coalesce(p.seen, p.changed) AS seen, c.by, c.yes_by, c.yes_at
+  const ROWS = `SELECT f.player AS viewer, p.id, p.name, p.rp, coalesce(p.seen, p.changed) AS seen, c.by, c.yes_by, c.yes_at
     FROM friends f JOIN players p ON p.id = f.friend
     LEFT JOIN challenges c ON c.a = least(f.player, f.friend) AND c.b = greatest(f.player, f.friend) AND c.yes_at > $1`;
   const ago = (at) => Math.max(0, Math.round((wall() - at) / 1000));
   function view(r) {
     const state = stateOf(r.id), rank = rankOf(r.rp, catalog().ranks);
     return {
-      id: r.id, name: r.name, rank, figure: figureFor({ rank, counts: r.counts }, wall()), state, seen: state === 'away' ? ago(since.has(r.id) ? wall() : r.seen) : 0,
+      id: r.id, name: r.name, rank, state, seen: state === 'away' ? ago(since.has(r.id) ? wall() : r.seen) : 0,
       challenge: r.yes_by === null ? null : { state: r.yes_by === r.viewer ? 'waiting' : 'ask', first: r.by !== r.viewer, now: alive(r.yes_by, r.yes_by === r.viewer ? r.id : r.viewer), ago: ago(r.yes_at) },
     };
   }

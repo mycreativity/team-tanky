@@ -5,17 +5,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { RANKS } from '../src/journey/data/ranks.js';
 import { PROGRESS, progressOf, tuningOf, catalogOf } from '../src/journey/data/progress.js';
-import { GROWING, LONG_AGO, STEPS, computerFigure, fierceness, figureFile, figureFor, figureOf, grows, lookCount, lookOf, ownFigure, placeOf, portraitFile, stepsOfRank, toNextLook } from '../src/journey/data/rank_looks.js';
+import { GROWING, LONG_AGO, STEPS, firstLook, fierceness, figureFile, figureFor, figureOf, grows, lookCount, lookOf, ownFigure, placeOf, portraitFile, stepsOfRank, toNextLook } from '../src/journey/data/rank_looks.js';
 import { createPlayers } from '../server/journey/players.js';
-import { createResults, computerPerson, person } from '../server/journey/results.js';
+import { createComputers, createResults, computerPerson, person } from '../server/journey/results.js';
 import { createProgress } from '../server/journey/progress.js';
 import { forOldApp } from '../server/journey/views.js';
 import { toPlayer } from '../server/journey/ask.js';
+import { createStore } from '../src/journey/store.js';
 import { figureView } from '../src/journey/screens/hangar/model.js';
 import { looksOf } from '../src/journey/screens/profile/model.js';
 import { newLooks, rewardsView } from '../src/journey/screens/result/model.js';
 import { view as versusView } from '../src/journey/screens/versus/model.js';
-import { testDb } from './helpers/db.js';
+import { MIGRATIONS } from '../server/db.js';
+import { testDb, testSchema } from './helpers/db.js';
 
 const ROOT = new URL('../', import.meta.url);
 
@@ -72,22 +74,6 @@ test('another player: what the wire says is only trusted in its form; an old ser
   assert.equal(figureOf({ rank: 9, figure: { look: 4, ago: 0 } }).look, 1, 'a rank with one look');
   assert.deepEqual(figureOf(null), { rank: 1, look: 1, ago: LONG_AGO });
   assert.deepEqual(ownFigure({ rank: 3 }, 0), { rank: 3, look: 1, ago: LONG_AGO, n: 0 }, 'kept by an older page');
-});
-
-test('the computer looks like a person: the same fields, always the same look for a name, all looks in use, and nothing for a high rank', () => {
-  const now = Date.UTC(2026, 11, 24), seen = new Set();
-  for (let i = 0; i < 300; i++) {
-    const p = { name: `Lynx_${i}`, rank: 1 + (i % 6), sticker: 'bolt', camo: 'woodland' }, a = computerFigure(p, now);
-    assert.equal(computerFigure(p, now + 9 * 3600e3).look, a.look);
-    assert.ok(a.look === 1 ? a.ago === LONG_AGO : Number.isInteger(a.ago) && a.ago >= 0 && a.ago <= LONG_AGO);
-    seen.add(`${p.rank}:${a.look}`);
-    const human = person({ ...p, counts: { look: { rank: p.rank, n: a.n, at: now - 5000 } } }, now), bot = computerPerson(p, now);
-    assert.deepEqual([Object.keys(bot), Object.keys(bot.figure), bot.figure.look], [Object.keys(human), Object.keys(human.figure), human.figure.look]);
-    const again = computerPerson(p, now, { destroyed: 3, ago: 12 });
-    assert.deepEqual(again.figure, figureFor({ rank: p.rank, counts: { look: { rank: p.rank, n: a.n + 3, at: now - 12000 } } }, now), 'out of a battle: as a person who destroyed three units in it');
-  }
-  assert.equal(seen.size, 24);
-  assert.equal(computerFigure({ name: 'Lynx_1', rank: 8 }, now).look, 1);
 });
 
 // --- the server ---
@@ -170,12 +156,122 @@ test('an app of ten ranks reads its result as before', () => {
 test('from the server to the screens, as it goes over the wire: the same fields on both sides', async (t) => {
   const wire = (x) => JSON.parse(JSON.stringify(x)), s = await store(t);
   await s.set((p) => { p.rp = 100; });
-  const { result } = await s.results.save({ player: s.id, side: 0, vs: 'person', result: end(15) }), r = wire(result), p = await s.read(), player = wire(toPlayer(p));
+  const { result } = await s.results.save({ player: s.id, side: 0, vs: 'person', result: end(15) }), r = wire(result), p = await s.read(), player = wire(toPlayer(p, s.clock.t));
   assert.deepEqual(newLooks(r), [2, 3]);
   assert.deepEqual(rewardsView(r).lines.at(-1), { id: 'look', label: 'Destroyed', note: '15 this battle', value: 'New look!', tone: 'new' });
   assert.deepEqual([figureView({ player, results: [r] }, s.clock.t).is.look, figureView({ player, results: [] }, s.clock.t).is.look, figureView({ player, results: [] }, s.clock.t).is.fire], [1, 3, 1]);
   assert.deepEqual([looksOf(player).count, looksOf(player).next], [15, '10 to the next']);
-  const v = versusView({ battle: { id: 'b', me: wire(person(p, s.clock.t + 3600e3)), foe: wire(computerPerson({ name: 'Osprey', rank: 5, sticker: 'skull', camo: 'brush' }, s.clock.t)) }, player });
+  const v = versusView({ battle: { id: 'b', me: wire(person(p, s.clock.t + 3600e3)), foe: wire(computerPerson({ name: 'Osprey', rank: 5, sticker: 'skull', camo: 'brush', look: { rank: 5, n: 7, at: s.clock.t } }, s.clock.t)) }, player });
   assert.deepEqual([v.me.grown.look, v.me.grown.fire], [3, 0.6]);
-  assert.ok(v.foe.grown.look >= 1);
+  assert.deepEqual([v.foe.grown.look, v.foe.grown.fire], [2, 1]);
+});
+
+test('the own fire goes by the server, not by the clock of the phone: hours wrong, or put right halfway, also from the kept player', async (t) => {
+  const s = await store(t);
+  await s.save(end(9));
+  const p = await s.read();
+  assert.deepEqual(toPlayer(p, s.clock.t + 90500).counts.look, { rank: 1, n: 9, ago: 91 });
+  assert.equal(toPlayer({ ...p, counts: { ...p.counts, look: { rank: 1, n: 0, at: 0 } } }).counts.look.ago, null);
+  for (const wrong of [-9 * 3600e3, 0, 50 * 3600e3]) {
+    const phone = { t: s.clock.t + wrong }, kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+    const page = createStore({ storage, now: () => phone.t });
+    page.setPlayer(JSON.parse(JSON.stringify(toPlayer(p, s.clock.t + 60e3))));
+    assert.equal(ownFigure(page.get().player, phone.t).ago, 60);
+    assert.equal(ownFigure(createStore({ storage }).get().player, phone.t + 3540e3).ago, 3600, 'an hour later, the game opened again');
+    assert.equal(ownFigure(page.get().player, phone.t - 7200e3).ago, 60, 'a clock that jumps back makes no fire younger than it was');
+  }
+  assert.equal(ownFigure({ rank: 1, counts: { look: { rank: 1, n: 9, ago: null } } }, 5).ago, LONG_AGO);
+});
+
+// --- the computer's people: a page may never see that one of them is no person ---
+
+test('the computer is told as a person with the same count is: the same fields and values, all looks in use, nothing for a high rank', () => {
+  const now = Date.UTC(2026, 11, 24), seen = new Set();
+  for (let i = 0; i < 300; i++) {
+    const p = { name: `Lynx_${i}`, rank: 1 + (i % 6), sticker: 'bolt', camo: 'woodland' }, look = firstLook(p, now);
+    assert.ok(look.rank === p.rank && Number.isSafeInteger(look.n) && look.n >= 0 && Number.isSafeInteger(look.at) && look.at < now);
+    const bot = computerPerson({ ...p, look }, now);
+    assert.deepEqual(bot, person({ ...p, counts: { look } }, now));
+    assert.deepEqual(Object.keys(bot), ['name', 'rank', 'sticker', 'camo', 'figure']);
+    seen.add(`${p.rank}:${bot.figure.look}`);
+  }
+  assert.equal(seen.size, 24);
+  assert.deepEqual(computerPerson({ name: 'Lynx_1', rank: 8, look: { rank: 8, n: 500, at: now } }, now).figure, { look: 1, ago: LONG_AGO });
+});
+
+test('how long ago, as others hear it: in steps of 5 minutes, after an hour of an hour, never more than it was', () => {
+  const now = 1e12, ago = (s) => figureFor({ rank: 1, counts: { look: { rank: 1, n: 3, at: now - s * 1000 } } }, now).ago;
+  assert.deepEqual([0, 12, 299, 300, 1799, 3599, 3600, 7199, 90000, 1e7, -40].map(ago), [0, 0, 0, 300, 1500, 3300, 3600, 3600, 90000, LONG_AGO, 0]);
+});
+
+/** 200 of them, 1 to 6 in rank, as a server of before left them: without a look. `roll`: 0.3 meets one of the same rank who stays as he is. */
+async function crowd(t) {
+  const clock = { t: 1e12 }, db = await testDb(t), players = createPlayers(db), dice = { list: [] };
+  const open = () => createComputers(players, { random: () => dice.list.shift() ?? 0.3, now: () => clock.t });
+  const all = Array.from({ length: 200 }, (_, i) => ({ name: `Puma_${i}`, rank: 1 + (i % 6) }));
+  await db.query("INSERT INTO computers (name_key, name, rank, sticker, camo) SELECT lower(x->>'name'), x->>'name', (x->>'rank')::int, 'bolt', 'woodland' FROM jsonb_array_elements($1) x", [JSON.stringify(all)]);
+  const c = { clock, db, dice, all, computers: open(), restart: async () => { await db.settled(); c.computers = open(); },
+    meet: (p) => c.computers.pick({ rank: p.rank, not: all.filter((x) => x.name !== p.name).map((x) => x.name) }) };
+  return c;
+}
+
+test('200 stand-ins met again after a minute, ten minutes, a rematch, a restart and a day: never a lower look in a rank, never a fire older than the last battle', async (t) => {
+  const c = await crowd(t), looks = new Set();
+  for (const [i, who] of c.all.entries()) {
+    let p = await c.meet(who), last = computerPerson(p, c.clock.t).figure, n = p.look.n;
+    assert.equal(p.name, who.name);
+    for (const [k, [what, seconds]] of [['a minute', 60], ['ten minutes', 600], ['a rematch', 4], ['a restart', 1500], ['a day', 86400]].entries()) {
+      c.clock.t += 400000; // the battle
+      const destroyed = (i + k) % 4, before = JSON.stringify(p);
+      const after = c.computers.fought(p, destroyed);
+      assert.equal(JSON.stringify(p), before, 'what was said of him stays as it was');
+      c.clock.t += seconds * 1000;
+      if (what === 'a restart') await c.restart();
+      p = what === 'a rematch' ? after : await c.meet(who);
+      n += destroyed;
+      const { figure } = computerPerson(p, c.clock.t), why = `${who.name}, ${what}`;
+      assert.deepEqual([p.name, p.rank, p.look], [who.name, who.rank, { rank: who.rank, n, at: c.clock.t - seconds * 1000 }], why);
+      assert.ok(figure.look >= last.look, why);
+      if (figure.look > 1) assert.ok(figure.ago <= seconds && seconds - figure.ago < 3600, `${why}: ${figure.ago}`);
+      last = figure;
+      looks.add(figure.look);
+    }
+  }
+  assert.equal(looks.size, 4);
+});
+
+test('the first meeting is kept at once; a rank up starts at 0 and keeps the time; a store that fails holds nothing up and loses nothing', async (t) => {
+  const c = await crowd(t), [who] = c.all, first = await c.meet(who);
+  c.clock.t += 7200e3;
+  await c.restart();
+  assert.deepEqual((await c.meet(who)).look, first.look, 'begun once');
+  await c.db.query('ALTER TABLE computers RENAME TO away');
+  const after = c.computers.fought(first, 2);
+  assert.deepEqual(after.look, { rank: 1, n: first.look.n + 2, at: c.clock.t });
+  await c.db.settled();
+  await c.db.query('ALTER TABLE away RENAME TO computers');
+  assert.deepEqual((await c.meet(who)).look, after.look, 'known here, though not stored');
+  const other = await c.meet(c.all[1]);
+  c.computers.fought(other, 1); // takes the one that waited along
+  await c.restart();
+  assert.deepEqual((await c.meet(who)).look, after.look, 'stored after all');
+  c.dice.list = [0.3, 0, 0]; // the same rank, him, a rank up
+  const up = await c.meet(who);
+  assert.deepEqual([up.rank, up.look], [2, { rank: 2, n: 0, at: after.look.at }]);
+  assert.equal(computerPerson(up, c.clock.t).figure.look, 1);
+  await c.restart();
+  assert.deepEqual((await c.db.query('SELECT rank, look FROM computers WHERE name = $1', [who.name]))[0], { rank: 2, look: up.look });
+});
+
+test('schema 13 and back: the people stay, and begin anew on the way forward', async (t) => {
+  const place = await testSchema(t), at = MIGRATIONS.findIndex((m) => m === 'ALTER TABLE computers ADD COLUMN look jsonb;');
+  assert.equal(at, 12, 'schema 13, as the undo script says');
+  const old = place.open({ migrations: MIGRATIONS.slice(0, at) });
+  await old.query("INSERT INTO computers VALUES ('kiwi', 'Kiwi', 3, 'bolt', 'woodland')");
+  const db = place.open({ migrations: MIGRATIONS.slice(0, at + 1) });
+  assert.deepEqual(await db.query('SELECT * FROM computers'), [{ name_key: 'kiwi', name: 'Kiwi', rank: 3, sticker: 'bolt', camo: 'woodland', look: null }]);
+  await db.transaction(() => db.query(fs.readFileSync(new URL('../tools/db/undo_computer_looks.sql', import.meta.url), 'utf8')));
+  const back = place.open({ migrations: MIGRATIONS.slice(0, at) });
+  assert.deepEqual(await back.query('SELECT * FROM computers'), [{ name_key: 'kiwi', name: 'Kiwi', rank: 3, sticker: 'bolt', camo: 'woodland' }]);
+  assert.equal((await place.open({ migrations: MIGRATIONS.slice(0, at + 1) }).query('SELECT look FROM computers'))[0].look, null);
 });
