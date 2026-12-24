@@ -112,8 +112,8 @@ export function playKestrel(m, t) {
   for (const { e } of seen) for (let n = dronesFor(m, t.side, e) - waitingOf(m, t.side).filter((o) => o.target === e.id).length; n > 0; n--) if (!orderDrone(m, t.side, { target: e.id, ids: [t.id] }).ok) return;
 }
 
-/** A fight to the end between `sides` of [kinds] at `gap` m: gun units attack the nearest, a Kestrel stands `back` m behind and strikes at the nearest it sees (playKestrel), a Condor there launches at the best group it may (its side has the money for `spare` more drones, or as many full racks of a Kestrel (both 100K), bought as soon as the last one left). `holds`: that side's guns stand where they are and fire at what comes. `first`: side 0's guns wait up to 10 s for its first drone to land, as a player would. The winner, or null. */
-export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0], holds = null, first = false } = {}) {
+/** A fight to the end between `sides` of [kinds] at `gap` m: gun units attack the nearest, a Kestrel stands `back` m behind and strikes at the nearest it sees (playKestrel), a Condor there launches at the best group it may (its side has the money for `spare` more drones, or as many full racks of a Kestrel (both 100K), bought as soon as the last one left). `holds`: that side's guns stand where they are and fire at what comes. `first`: side 0's guns wait up to 10 s for its first drone to land, as a player would. `tick(m)`: called every step (the Vulture's trials). The winner, or null. */
+export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0], holds = null, first = false, tick = null } = {}) {
   const { m, add } = field(arena, seed);
   m.money = spare.map((n) => n * B().droneCost);
   sides.forEach((kinds, side) => {
@@ -137,6 +137,7 @@ export function battle(arena, sides, seed, { gap = 70, back = 50, spare = [0, 0]
       if (!hasGun(t.kind) || t.side === holds || (first && t.side === 0 && m.time < 10 && (m.time < 1 || m.drones.some((d) => d.kind === 'bomber'))) || (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0)) || !foes.length) continue;
       orderAttack(m, t.side, [t.id], foes.reduce((a, b) => (Math.hypot(a.x - t.x, a.z - t.z) <= Math.hypot(b.x - t.x, b.z - t.z) ? a : b)).id);
     }
+    tick?.(m);
     stepMatch(m); drainEvents(m);
   }
   const s = [live(0).length, live(1).length];

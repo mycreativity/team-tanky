@@ -10,8 +10,8 @@ import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderMove, placeStartHq, stepMatch } from '../src/sim/match.js';
 import { hqOf } from '../src/sim/structures.js';
 import { orderAirstrike, stripOf } from '../src/sim/airstrike.js';
-import { STILL, bomberSaw, createBomberBrain } from '../src/sim/bot_bomber.js';
-import { SAFE, createStrikeBrain, strikeDodge, strikeSaves, strikeStep } from '../src/sim/bot_airstrike.js';
+import { STILL } from '../src/sim/bot_bomber.js';
+import { SAFE, createStrikeBrain, strikeDodge, strikeSaves, strikeSaw, strikeStep } from '../src/sim/bot_airstrike.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -28,10 +28,10 @@ function field({ n = 4, loadout = ['light', 'airstrike'] } = {}) {
   for (let i = 0; i < n; i++) add(1, 'light', X - 13 + 9 * i, Z);
   add(0, 'buggy', X, Z + 40);
   stepMatch(m); m.events.length = 0;
-  const condor = createBomberBrain(), foes = m.tanks.filter((t) => t.side === 1);
-  bomberSaw(condor, foes, 0); m.time = STILL + 0.1; bomberSaw(condor, foes, m.time);
-  const ask = (more = {}) => { const orders = []; const cost = strikeStep(createStrikeBrain(), m, { side: 0, still: condor.still, known: [], orders, max: 9, spare: 1e6, difficulty: 'normal', ...more }); assert.equal(cost, orders.length * A.cost); return orders; };
-  return { m, add, ask };
+  const brain = createStrikeBrain(), foes = m.tanks.filter((t) => t.side === 1);
+  strikeSaw(brain, foes, 0); m.time = STILL + 0.1; strikeSaw(brain, foes, m.time);
+  const ask = (more = {}) => { const orders = []; const cost = strikeStep(brain, m, { side: 0, known: [], orders, max: 9, spare: 1e6, difficulty: 'normal', ...more }); assert.equal(cost, orders.length * A.cost); return orders; };
+  return { m, add, ask, brain };
 }
 
 test('it lays the strip along three or more units that stood still in a line, with money for its next unit left; not for two, not while loading, not without one in the loadout', () => {
@@ -52,23 +52,23 @@ test('never with an own unit within SAFE m of the strip, never at the HQ, and on
   const a = field();
   a.add(0, 'light', X, Z + A.blastRadius + SAFE - 2);
   assert.deepEqual(a.ask(), []);
-  const b = field({ n: 0 }), hq = hqOf(b.m, 1), condor = createBomberBrain();
+  const b = field({ n: 0 }), hq = hqOf(b.m, 1);
   for (const i of [0, 1, 2]) b.add(1, 'light', hq.x - 9 + 9 * i, hq.z);
   hq.seen[0] = true;
-  bomberSaw(condor, b.m.tanks.filter((t) => t.side === 1), 0);
-  assert.deepEqual(b.ask({ still: condor.still }), []);
+  strikeSaw(b.brain, b.m.tanks.filter((t) => t.side === 1), 0);
+  assert.deepEqual(b.ask(), []);
   const c = field(), known = [{ id: 9, kind: 'airdefence', x: X, z: Z + 20 }];
   assert.deepEqual(c.ask({ known }), []);
   assert.equal(c.ask({ known, difficulty: 'easy' }).length, 1);
 });
 
-test('it saves for a flight only with a target, an escort and calm', () => {
+test('it saves for a flight only once it has seen a target, with an escort and calm', () => {
   const { m } = field(), s = createStrikeBrain(), ok = { fighters: 6, foes: 2, calm: true };
   m.money[0] = 150000;
   assert.equal(strikeSaves(s, m, 0, ok), false);
-  s.wanted = m.time;
+  s.wanted = true;
   assert.equal(strikeSaves(s, m, 0, ok), true);
-  assert.equal(strikeSaves(s, m, 0, { ...ok, fighters: 3 }), false);
+  assert.equal(strikeSaves(s, m, 0, { ...ok, fighters: 3, foes: 0 }), false);
   assert.equal(strikeSaves(s, m, 0, { ...ok, calm: false }), false);
 });
 

@@ -1,16 +1,17 @@
 // The computer and the Vulture (issue #437; wiki Spec-2026-12-23-vulture-design, "The computer opponent"): hand-written rules, part of bot.js's think. Pure and
 // deterministic: no randomness of its own. It goes by what its side has seen; of an enemy aircraft it reads only where that is and which way it flies.
-//   - Send (strikeStep): only with a Vulture in its loadout. When UNITS enemies that stood still STILL s in sight (bot_bomber.js bomberSaw keeps them), or TURRETS turrets it has seen,
+//   - Send (strikeStep): only with a Vulture in its loadout. When UNITS enemies that stayed within STAYS m for STILL s in sight (strikeSaw: a fight shifts a little, a strip is 16 m wide), or TURRETS turrets it has seen,
 //     lie in one strip, along the line through two of them that catches the most (by price). Never with an own unit within SAFE m, never at the HQ. On normal and hard not where a
 //     Mantis it has seen has it in reach for longer than UNDER s before half its bombs are gone.
-//   - It pays from what is left after its cheapest unit; with ESCORT fighting units and ahead it saves for a flight it has a target for (strikeSaves), as for the Condor.
+//   - It pays from what is left after its cheapest unit; with ESCORT fighting units and AHEAD more than the enemy shows it saves for one that is loaded within SOON s (strikeSaves), once it has seen such a target.
+//     Measured (tools/airstrike_trials.mjs): saving while level with the enemy costs it the match (about 30 % won in place of 50), so in an even match it seldom sends one.
 //   - Against one (strikeDodge): once the aircraft has flown straight for REACT s its units ahead in its line drive out sideways; a deployed Mantis stays and shoots.
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
 import { strikeWait, stripLength, stripOf } from './airstrike.js';
 import { maySeePlace } from './bomber.js';
-import { ESCORT, AHEAD, SAVE_FROM, STILL } from './bot_bomber.js';
+import { AHEAD, ESCORT, SAVE_FROM, STILL } from './bot_bomber.js';
 import { hqGap } from './hq.js';
 
 export const UNITS = 3, TURRETS = 2; // in one strip worth a flight
@@ -18,7 +19,9 @@ export const SAFE = 12; // metres from the strip to the nearest own unit
 export const REACT = { easy: 3, normal: 2, hard: 1 }; // seconds of straight flight before its units move
 const WIDE = 6; // metres beside the strip's middle line that still count as in it
 const UNDER = 1.5; // seconds in a Mantis's reach it accepts
-const WANTED = 20; // seconds it goes on saving after it last had a target
+const HOLD = 180000; // with this much saved it goes on, also when the enemy comes
+const STAYS = 5; // metres a unit may shift and still count as staying
+const SOON = 30; // seconds before it is loaded that it begins to save
 const CLEAR = 7; // metres past the blast a unit drives
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -27,14 +30,25 @@ const isTurret = (b) => b.kind === 'gunTurret' || b.kind === 'rocketTurret';
 const inLine = (s, p) => { const c = Math.cos(s.heading), n = Math.sin(s.heading), dx = p.x - s.x, dz = p.z - s.z; return { a: dx * c + dz * n, b: -dx * n + dz * c }; };
 
 /** The rules' state of one bot. */
-export const createStrikeBrain = () => ({ wanted: -Infinity, seen: new Map(), dodged: new Map() });
+export const createStrikeBrain = () => ({ wanted: false, still: new Map(), seen: new Map(), dodged: new Map() });
 
 /** Whether `side` has a Vulture to send: only with one in its loadout (never without a loadout: the bot's old matches stay as they were). */
 const has = (match, side) => !!match.loadouts?.[side]?.includes('airstrike');
 /** What it keeps for its next unit: its cheapest one. */
 const nextUnit = (match, side) => Math.min(...match.loadouts[side].filter((k) => KINDS[k]).map((k) => RULES.cost[k]), RULES.cost.light);
 
-/** The best strip of `side` now, {x, z, heading}, or null. `still` bomberSaw's map, `known` the enemies as last seen. */
+/** What the rules remember of the enemies in sight (`seenNow`), once a think. */
+export function strikeSaw(s, seenNow, now) {
+  const seen = new Set(seenNow.map((e) => e.id));
+  for (const id of [...s.still.keys()]) if (!seen.has(id)) s.still.delete(id);
+  for (const e of seenNow) {
+    const m = s.still.get(e.id);
+    if (!m || Math.hypot(m.x0 - e.x, m.z0 - e.z) > STAYS) s.still.set(e.id, { id: e.id, x: e.x, z: e.z, x0: e.x, z0: e.z, since: now });
+    else { m.x = e.x; m.z = e.z; } // where it stands now
+  }
+}
+
+/** The best strip of `side` now, {x, z, heading}, or null. `still` strikeSaw's map, `known` the enemies as last seen. */
 export function bestStrike(match, side, still, known, difficulty) {
   const rule = RULES.airstrike, now = match.time, half = stripLength() / 2;
   const units = [...still.values()].filter((e) => now - e.since >= STILL).map((e) => ({ ...e, worth: RULES.cost[match.tanks.find((t) => t.id === e.id)?.kind] ?? 0 }));
@@ -67,18 +81,18 @@ function underOf(s, g) {
 }
 
 /** Its flight this think, on `orders`; returns what it costs. `spare` the money it may spend. */
-export function strikeStep(s, match, { side, still, known, orders, max, spare, difficulty }) {
-  if (!has(match, side) || strikeWait(match, side) > 0 || orders.length >= max) return 0;
-  const at = bestStrike(match, side, still, known, difficulty);
+export function strikeStep(s, match, { side, known, orders, max, spare, difficulty }) {
+  if (!has(match, side) || strikeWait(match, side) > SOON) return 0;
+  const at = bestStrike(match, side, s.still, known, difficulty);
   if (!at) return 0;
-  s.wanted = match.time;
-  if (spare < RULES.airstrike.cost + nextUnit(match, side)) return 0;
+  s.wanted = true;
+  if (strikeWait(match, side) > 0 || orders.length >= max || spare < RULES.airstrike.cost + nextUnit(match, side)) return 0;
   orders.push({ type: 'strike', x: round(at.x), z: round(at.z), heading: Math.round(at.heading * 1e4) / 1e4, why: 'vulture' });
   return RULES.airstrike.cost;
 }
 
 /** Whether the mix's unit buys wait so that a flight can be paid (as bot_bomber.js bomberSaves). */
-export const strikeSaves = (s, match, side, { fighters, foes, calm }) => has(match, side) && match.time - s.wanted < WANTED && fighters >= ESCORT && fighters >= foes + AHEAD && calm && match.money[side] >= SAVE_FROM;
+export const strikeSaves = (s, match, side, { fighters, foes, calm }) => has(match, side) && s.wanted && strikeWait(match, side) <= SOON && fighters >= ESCORT && fighters >= foes + AHEAD && match.money[side] >= (calm ? SAVE_FROM : HOLD);
 
 /** Own units out of the line of an enemy aircraft: move orders on `orders`; returns the ids that are on their way out, which the other rules leave alone. */
 export function strikeDodge(s, match, { side, mine, usable, orders, max, difficulty }) {
