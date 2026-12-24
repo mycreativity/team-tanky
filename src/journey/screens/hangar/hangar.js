@@ -156,7 +156,7 @@ export default {
         if ((parts.shut ?? '') !== shut) {
           parts.shut = shut;
           parts.bay.classList.toggle('is-closed', !!shut);
-          parts.battle.disabled = !!shut;
+          parts.battle.disabled = parts.battle.inert = !!shut; // under the plate that says why
           parts.closed.hidden = !shut;
           parts.closed.replaceChildren(...(shut ? [h('b', {}, v.closed.head), v.closed.line && h('span', {}, v.closed.line)].filter(Boolean) : []));
         }

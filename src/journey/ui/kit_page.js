@@ -70,6 +70,7 @@ export async function addJourneyKit(root) {
     row('unit tile, in the loadout', tile('light', { status: 'placed', line: 'Place 2' })),
     row('unit tile, to buy', tile('heavy', { status: 'buy', line: 'Buy 1\u00a0000' })),
     row('unit tile, locked', tile('artillery', { status: 'locked', line: 'Rank 5' })),
+    row('unit tile, off for now', tile('viper', { line: 'Escort', off: true })),
     row('unit tile, new', tile('mortar', { line: 'Mortar', isNew: true })),
     row('unit tile, no picture yet', (s) => ui.unitTile({ name: 'Heron', status: 'buy', line: 'Buy 600', onInfo() {}, ...s })),
     row('place', (s) => ui.place({ n: 2, name: unitName('light'), src: picture('light'), level: 2, ...s })),
