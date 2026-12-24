@@ -339,6 +339,26 @@ Profile: "destroyed as <Rank>" with this rank's count, "M to the next" or "All f
 | figure | picture | middle x | top y | height | width |
 |---|---|---|---|---|---|
 | new rank | its look 1 | 122 | 18 | 372 | from the picture's ratio |
-| old rank, stepping back | its highest reached look, no emblem change | 50 | 55 | 335 | from the picture's ratio |
+| old rank, stepping back | its highest reached look, emblem on its patch | 58 | 4 | 335 | from the picture's ratio |
 
-Same layer order as J10c today (old behind new). The emblem lies on the old figure's patch when it has one. No fire.
+Same layer order as J10c today (old behind new). No fire.
+
+## 12. Look 1 with the game's own figure-<rank>.webp
+
+The look 1 rows above are measured on the cut final cropped to its alpha box (`ranks-final-*.png`). The game's webp is the same picture scaled and padded (`tools/images/rank_pictures.py`). For any row (x, y, scale): webp scale = scale / k; webp x = x - ox x scale / k; webp y = y - oy x scale / k; webp w = 610 x scale / k; webp h = H x scale / k.
+
+| rank | k | ox | oy | W | H |
+|---|---|---|---|---|---|
+| rookie | 0.9200 | 22.0 | 0.0 | 610 | 1184 |
+| gunner | 0.8866 | 0.0 | 0.0 | 610 | 1150 |
+| corporal | 0.8484 | 0.0 | 0.0 | 610 | 1123 |
+| sergeant | 0.8543 | 0.0 | 0.0 | 610 | 1123 |
+| demolisher | 0.8449 | 0.0 | 0.0 | 610 | 1123 |
+| marine | 0.9200 | 20.0 | 0.0 | 610 | 1180 |
+
+## 13. What was drawn and what follows from the rule only
+
+- Drawn in FigCraft: hangar 844 (all six ranks look 4, Corporal 1 to 4, Marine 2 to 4), 667 and notch for Rookie and Demolisher look 4, 667 for Marine look 4; versus Gunner 4 against Demolisher 4 (844, 667); rewards at 844; profile and Tour of Duty of a Corporal at 844.
+- Not drawn, computed only: every other row, among them Gunner look 4 at 667 and notch, versus with a notch, and the profile at 667 and notch.
+- Commander and higher: the profile (J05d), the rewards (J10a) and the hangar stay as they are today. No steps, no row of looks, no line.
+- Name plate at a promotion: it shows the new rank and its portrait from the first moment, also while the old rank's last look plays.

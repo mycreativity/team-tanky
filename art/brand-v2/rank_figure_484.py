@@ -485,7 +485,7 @@ def sparks(f, cx, cy, n, reach, index):
 f = rewards('J10j', f'{STEPS[2] - 111} to your next look')
 behind(f, 3, FIERCE)
 shown['J10j'] = f
-note(f, f'J10j · After a battle, the rewards as J10a with one line more, under Parts: the units you destroyed and how many are left to your next look (at {", ".join(map(str, STEPS))}). The panel stays in the middle; the figure stands under it. His fire is fierce again. At look 4 the line says only the number of this battle. A promotion (J10c) shows the next person in the same look. (#484)')
+note(f, f'J10j · After a battle, the rewards as J10a with one line more, under Parts: the units you destroyed and how many are left to your next look (at {", ".join(map(str, STEPS))}). The panel stays in the middle; the figure stands under it. His fire is fierce again. At look 4 the line says only the number of this battle. A promotion (J10c) shows the next person in look 1: every rank starts over. (#484)')
 f = rewards('J10k', 'New look!', GOLD)
 lit(f); behind(f, 3, FIERCE)
 sparks(f, 108, 200, 30, 112, position(f, kid(f, figure_name(3))) + 1)
@@ -648,6 +648,10 @@ text(f, 'Later', 'LATER · NOT IN THE FIRST VERSION', 140, 57, 270, 12, '#101112
 shown['J05an'] = f
 note(f, 'J05an · LATER, not in the first version: CHANGE LOOK gets a third choice beside insignia and camo: the theme of your figure. Destruction is what everybody has; Veteran and Winner open at stops of the Tour of Duty (proposed: Lieutenant and Captain). All themes count all the time, so a theme opens at the look already earned; changing is free. No figures for Veteran and Winner exist yet. (#484)')
 
+for i in shown.values():
+    a = get(i).get('annotations')
+    if a: note(i, a[0]['label'] + ' The Commander has no steps and no line in the first version: what this screen shows of them is a placeholder.')
+
 # ====  the first version: Rookie, Gunner, Corporal, Sergeant, Demolisher  ===============================================
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'images'))
 from rank_pictures import portrait
@@ -735,7 +739,7 @@ def head5(rank, n, size, bare=False):
 
 # rank: number, points now, points of the rank, of the next one, its name, parts
 STATE = {'rookie': (1, 30, 0, 40, 'Gunner', '90'), 'gunner': (2, 75, 40, 100, 'Corporal', '210'), 'corporal': (3, 205, 100, 350, 'Sergeant', '310'),
-         'sergeant': (4, 470, 350, 600, 'Demolisher', '920'), 'demolisher': (5, 720, 600, 900, 'Marine', '1 240'), 'marine': (6, 1150, 900, 2000, 'Commander', '1 420')}
+         'sergeant': (4, 560, 350, 600, 'Demolisher', '920'), 'demolisher': (5, 860, 600, 900, 'Marine', '1 240'), 'marine': (6, 1150, 900, 2000, 'Commander', '1 420')}
 def plate5(f, rank, n, rp=None, name=None):
     """The name plate: portrait, mark, rank and points."""
     _, now, low, high, nxt, _ = STATE[rank]
@@ -791,12 +795,15 @@ WHO = {'rookie': 'a tube launcher of four and a pack of rockets', 'gunner': 'a m
        'sergeant': 'a sledgehammer and a hook', 'demolisher': 'a bomb under his arm and the plunger in his hand', 'marine': 'a suit of leaves and netting and a long rifle'}
 for code, rank in zip(('J03t', 'J03u', 'J03v', 'J03w', 'J03x'), TODAY):
     f = hangar5(code, rank, 4)
-    note(f, f'{code} · The hangar, {rank.title()} in look 4, He rules ({RSTEPS[rank][2]} units destroyed as {rank.title()}): {WHO[rank]}. The person is as large as in look 1; what is carried may reach over the tail of the tank, behind a button or off the screen, never over the turret and gun. Every button stays on top. The insignia on the vest is the player\'s own. The small fire behind is as fierce as the last battle is recent. (#484)')
+    if rank == 'corporal': plate5(f, rank, 4, rp=340)          # not her state of the story (205 RP): a later moment
+    SIZE = {'gunner': 'He is smaller than in look 1 (his head about 90 %), so that the gun is in view'}
+    note(f, f'{code} · The hangar, {rank.title()} in look 4, He rules ({RSTEPS[rank][2]} units destroyed as {rank.title()}): {WHO[rank]}. {SIZE.get(rank, "The person is as large as in look 1")}; what is carried may reach over the tail of the tank, behind a button or off the screen, never over the turret and gun. Every button stays on top. The insignia on the vest is the player\'s own. The small fire behind is as fierce as the last battle is recent. (#484)')
 f = hangar5('J03y', 'corporal', 1)
 note(f, 'J03y · Corporal, look 1: the figure of today, as it is (she still wears her headset), shown here for comparison. No patch on her clothes, so no insignia, and no fire. (#484)')
 f = hangar5('J03z', 'corporal', 2)
 note(f, f'J03z · Corporal, look 2, Hardened ({RSTEPS["corporal"][0]} units destroyed as Corporal). From here the player\'s insignia is on the vest and the fire burns after a battle. This is her as she stands now: 205 RP, 12 units destroyed as Corporal. (#484)')
 f = hangar5('J03aa', 'corporal', 3)
+plate5(f, 'corporal', 3, rp=317); put(kid(kid(f, 'Plate/Parts'), 'Money'), characters='451')
 note(f, f'J03aa · Corporal, look 3, Ruthless ({RSTEPS["corporal"][1]} units destroyed as Corporal): where she gets to two battles later (J10o to J10q). (#484)')
 for code, rank, w, h, safe in (('J03ab', 'rookie', 667, 375, 0), ('J03ac', 'rookie', 852, 393, 59), ('J03ad', 'demolisher', 667, 375, 0), ('J03ae', 'demolisher', 852, 393, 59)):
     f = hangar5(code, rank, 4, w, h, safe, LONG)
@@ -804,8 +811,10 @@ for code, rank, w, h, safe in (('J03ab', 'rookie', 667, 375, 0), ('J03ac', 'rook
 
 for code, n in (('J03af', 2), ('J03ag', 3), ('J03ah', 4)):
     f = hangar5(code, 'marine', n)
+    plate5(f, 'marine', n, rp={2: 1150, 3: 1450, 4: 1850}[n])
     note(f, f'{code} · The hangar, Marine in look {n} ({RSTEPS["marine"][n - 2]} units destroyed as Marine). The insignia lies on the patch; in look 4 left of the rifle. (#484)')
 f = hangar5('J03ai', 'marine', 4, 667, 375, 0, LONG)
+plate5(f, 'marine', 4, rp=1850, name=LONG)
 note(f, 'J03ai · Marine in look 4 on 667 x 375, with the widest call sign of 16 characters. (#484)')
 
 # ---- versus: the widest pair
@@ -881,7 +890,7 @@ sparks(f, 108, 200, 18, 130, position(f, fig)); shown['J10q'] = f
 note(f, 'J10q · She stands there as Ruthless, the fire at its fiercest; her portrait in the name plate has changed with her. (#484)')
 
 # ---- the line at the top look
-f = rewards5('J10r', 'Top look reached', BONE, 520, '4 this battle', 90, '1 020', LOST, rank='sergeant', tank=('breaker', 'Rhino'))
+f = rewards5('J10r', 'Top look reached', BONE, 520, '4 this battle', 140, '1 020', LOST, rank='sergeant', tank=('breaker', 'Rhino'))
 behind5(f, 4, THIN, rp=520, rank='sergeant'); shown['J10r'] = f
 note(f, 'J10r · Another moment: a Sergeant who has all four looks. The line says "Top look reached" where the count to the next look stood. (#484)')
 
@@ -900,19 +909,19 @@ r = kid(f, 'Rewards')
 put(kid(r, 'Rail · before'), width=0.1); put(kid(r, 'Rail · this battle'), x=20, width=446 * 49 / 250)
 lit(f); fig = behind5(f, 4, THIN, rp=399)          # the Corporal still; the plate already says Sergeant
 plate5(f, 'sergeant', 1, rp=399)
-one('image.replace', ids=[kid(kid(f, 'Plate/Profile'), 'Avatar')], data=b64(head5('corporal', 4, 53), quality=90))
 sparks(f, 108, 200, 18, 130, position(f, fig)); shown['J10v'] = f
-note(f, 'J10v · Her eighth battle brings the promotion. It still counts for the old rank: 26 destroyed as Corporal, so first her last look as Corporal, He rules. (#484)')
+note(f, 'J10v · Her eighth battle brings the promotion. It still counts for the old rank: 26 destroyed as Corporal, so first her last look as Corporal, He rules; the name plate already shows the new rank. (#484)')
 
 f = fresh('J10c ', 'J10w')
 for name, say in (('RANK 6', 'RANK 4'), ('MARINE', 'SERGEANT'), ('You have left the demolishers behind.', 'You have left the corporals behind.'), ('VIPER', None)):
     if say: put(kid(f, name), characters=say)
 def swap(f, old, rank, n, cx, top, height):
     i = kid(f, old); at = position(f, i); drop(i)
-    im = five(rank, n)[0]
+    m = five(rank, n)[1]
+    im = dressed5(rank, n, ANCHOR, height / m['h'])[0]
     w = im.width * height / im.height
     return place(f, f'Rank figure · {rank.title()} · look {n}', im.resize((round(w * 2), round(height * 2)), Image.LANCZOS), cx - w / 2, top, w, height, at)
-swap(f, 'Figure · Demolisher, stepping back', 'corporal', 4, 50, 55, 335)
+swap(f, 'Figure · Demolisher, stepping back', 'corporal', 4, 58, 4, 335)
 swap(f, 'Figure · Marine', 'sergeant', 1, 122, 18, 372)
 unit = kid(f, 'New unit · Viper')
 i = kid(unit, 'unit · atgm'); at = position(unit, i); drop(i)
