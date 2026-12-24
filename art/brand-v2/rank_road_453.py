@@ -113,7 +113,7 @@ def jpeg(png, quality):
 # ====  the change  ====================================================================================================
 OWN = {'J05h': 'J05h · Rank road · on the way, a stop is near', 'J05i': 'J05i · Rank road · a new player', 'J05j': 'J05j · Rank road · a big unlock is near',
        'J05k': 'J05k · Rank road · General, the road without end', 'J05l': 'J05l · Rank road · a tap on a stop', 'J05m': 'J05m · Rank road · on 667 x 375',
-       'J05n': 'J05n · Rank road · all of it', 'J05o': 'J05o · Ranks · the fifteen marks', 'J05p': 'J05p · Rank road · a tap on a unit that is open', 'J05q': 'J05q · Rank road · a tap on a look that is yours', 'J08ak': 'J08ak · Battle · HQ selected, no unit on tracks in the loadout', 'J10e': 'J10e · Rewards · stops passed', 'J10f': 'J10f · Rewards · the road opens for a player who was here before',
+       'J05n': 'J05n · Rank road · all of it', 'J05o': 'J05o · Ranks · the fifteen marks', 'J05p': 'J05p · Rank road · a tap on a unit that is open', 'J05q': 'J05q · Rank road · a tap on a look that is yours', 'J05x': 'J05x · Rank road · units for sale before their stop', 'J05y': 'J05y · Rank road · a tap on a unit for sale before its stop', 'J08ak': 'J08ak · Battle · HQ selected, no unit on tracks in the loadout', 'J10e': 'J10e · Rewards · stops passed', 'J10f': 'J10f · Rewards · the road opens for a player who was here before',
        'J10g': 'J10g · Rewards · the other one left too soon', 'J10h': 'J10h · Rewards · against the computer you chose'}
 BONE, GREY, YELLOW, GREEN, INK = '#F1ECE2', '#A8A296', '#F5C400', '#7BD88F', '#101112'
 LINE = '#6B747C'                               # the rim of what is still locked
@@ -189,9 +189,12 @@ def type_line(parent, u, x, y, color=BONE):
     v = UNITS[u]
     for k in range(3): new('rectangle', parent, 'Level bar', x + k * 5, y + 9 - k * 3, 4, 4 + k * 3, fill=YELLOW if k < v[6] else '#6B747C')
     text(parent, f'{v[5]} · {v[1]}'.upper(), x + 18, y, 12, color, 700, name=f'Type · {v[1]}')
+EARLY = set()                                  # units that are for sale before their stop (J05x)
 def price_tag(parent, u, right, y):
-    """What it costs to unlock, set to the right: the coin and the parts, or FREE."""
-    if UNITS[u][4]: coin(parent, UNITS[u][4], right - 47, y - 1, 14, plus=False)
+    """What it costs to unlock, set to the right: the coin and the parts, or FREE; for sale now although its stop is still to come: BUY on yellow."""
+    if u in EARLY:
+        b = box(parent, 'For sale now', right - 66, y - 4, 66, 21, down('#FFD93B', '#E0B000'), 5); text(b, f'BUY {spaced(UNITS[u][4])}', 0, 2, 12, INK, 900, w=66, align='center')
+    elif UNITS[u][4]: coin(parent, UNITS[u][4], right - 47, y - 1, 14, plus=False)
     else: text(parent, 'FREE', right - 60, y, 13, GREEN, 700, w=60, align='right')
 
 def rank_panel(parent, x, rp, gives, state):
@@ -727,6 +730,17 @@ put(d, x=844 - 312, width=312); i = kid(f, 'Power: 0 of 2 used'); put(i, x=get(i
 HALLS = "A hall stands in the HQ's menu only when the loadout has a unit that comes from it (owner, 23 December 2026): with no unit on tracks there is no TRACKED, with no unit on wheels no WHEELED. The second hall comes by itself in the first battle after a unit of it is in the loadout: for a new player that is the Lynx, at Gunner."
 note(f, "J08ak · J08c for a loadout without a unit on tracks, as every new player's (Hare, Jackal, Beetle). (#453) " + HALLS + " The other tiles close up, the dock is 76 px narrower and stays in the corner; the HQ's line stands beside it. The loadout cannot change during a battle, so the menu does not either.")
 renote(find('J08c '), HALLS + ' Without one: J08ak.'); shown['J08c'] = find('J08c ')
+
+# ---- J05x, J05y: a player from before the fifteen ranks may buy seven units before their stop
+EARLY.update(u for u in ('heavy', 'atgm', 'airdefence', 'howitzer', 'uav', 'radar', 'bomber'))
+R['J05x'] = road_screen('J05x', 162, 700, at=next(x for x, _, s, _ in plan(162, 3)[0] if s[0] == 350) - 300, note_text="J05x · The road of a player from before the fifteen ranks (#453), who may buy seven units before their stop (#452). The stop keeps its lock, because its camo is still to come; the unit has BUY with its price on yellow, as in the loadout. The bar's next unit skips what is for sale or yours. A tap: J05y.")
+drop(kid(R['J05x'], 'Your goals (stays)')); STOPS_ALL = STOPS[:]; STOPS[:] = [(s[0], *[g for g in s[1:] if not (g[0] == 'unit' and g[1] in EARLY and s[0] > 162)]) for s in STOPS]
+goals(R['J05x'], 162, 844, 390); STOPS[:] = STOPS_ALL
+f, d = dialog('J05y', 'LIEUTENANT · RANK 8', 'HERON', ('unit', 'howitzer'), 'SEE THE HERON → J04e')
+drop(kid(d, 'Yours'), kid(d, 'Tick')); type_line(d, 'howitzer', 312, 92); text(d, SAYS['howitzer'], 312, 112, 13, BONE, w=250, lineHeight='130%')
+text(d, 'To unlock:', 312, 193, 13, BONE); coin(d, UNITS['howitzer'][4], 384, 190, 16, plus=False)
+picture(d, 'swatch', 'arctic', 452, 185, 28, 28, cornerRadius=4, cornerStyle='chamfer'); text(d, 'Arctic', 486, 184, 12); text(d, 'at 3 500 RP', 486, 199, 12, GREY)
+note(f, 'J05y · J05p for a unit that is for sale before its stop (#453): the price and the button, and with the camo the points at which that comes.'); EARLY.clear()
 
 # ---- the map of the whole journey: the road, and what J10d is now
 f = find('Flow ·'); words_of(f, {'New units at Commander': 'A new look for a deed', 'Your rank and the ladder': 'Your profile and the ladder'})
