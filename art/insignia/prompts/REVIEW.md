@@ -42,3 +42,24 @@ Five again, 5 x 1, 1 ref (style): Long beak (its smoke reads as a cigarette), Lo
 
 Result of game-patch-3: nine cells in place of five, all usable; the picks are in game/cut_game.py. Sixteen chosen, three in reserve (One on one, Popped top, Badger den).
 game-stencil-1, -2: 16:9 1K, 4 x 2, 1 ref (game/stencil-ref-<n>.png), the prompt of the other stencils. Prediction: the same eight silhouettes in flat paint.
+
+## game-patch-4 (#486)
+The Fox, and the three unit insignia whose machine is not the unit's: Flanker (a four-wheeled car without a turret; the Jackal has eight wheels and a turret), Long shot (a rounded old tank; the Lynx is flat, with a wedge turret) and Steel wing (a stub wing with a tailplane; the Condor's drone is a swept delta with fins on its wing tips). Two versions of each on one 4 x 2 sheet, so one call gives a choice.
+Call: 16:9 1K, 2 refs: img/raw/patch-set-8.png (thread only) and game/ref-3.png (the game's models in plain grey, rendered from assets/models, shapes only).
+Prediction: cells 2, 3, 5 and 6 good; the fan of six rockets in cell 1 may miscount; the wing-tip fin of cell 4 may turn into a tailplane.
+Risks guarded: 160 px sprites were weak shape references, so 400 px model renders plus words; the count of wheels and rockets named; "blank, unmarked"; no green thread.
+Result of game-patch-4: seven of eight usable, all machines right; picked cells 5, 2, 3 and 4 (cell 6 has two heads, cell 8 grew a tailplane, cell 1 is thin at 30 px).
+
+## game-stencil-3 (#486)
+Call: 1:1 1K, 2 x 2, 1 ref (game/stencil-ref-3.png). The prompt of game-stencil plus light faces for the machines: they are dark in the patches and would vanish on dark paint.
+Prediction: the same four silhouettes in flat paint, the machines light. Risk: the red dots of the launcher may turn ochre.
+
+## game-patch-5 (#431)
+The Armadillo: the animal with the unit's own plates, short gun and blade. Four versions on one 2 x 2 sheet, so one call gives a choice.
+Call: 1:1 1K, 2 refs: img/raw/patch-set-8.png (thread only) and game/ref-4.png (the model in plain grey from the front and the rear, shapes only).
+Prediction: cells 1 and 3 good; cell 2 may turn into a rat; cell 4 may lose the barrel. Pick the one that is clearest at 30 px.
+Result of game-patch-5: all four usable, the best round yet; picked cell 1 (turret, plates and earth: digs in and fires), the others stay in reserve.
+
+## game-stencil-4 (#431)
+Call: 1:1 1K, 2 x 2, 1 ref (the raw sheet game-patch-5 itself). The prompt of game-stencil-3 with light plates and ochre earth.
+Prediction: the same four silhouettes in flat paint. Risk: too many small rivets and claws for 30 px.

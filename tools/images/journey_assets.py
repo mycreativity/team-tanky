@@ -45,10 +45,10 @@ def load(name, folder=IMG):
     raise SystemExit(f'no source {name}')
 
 
-def save(im, name, q=82):
-    os.makedirs(OUT, exist_ok=True)
+def save(im, name, q=82, alpha=90):
     p = os.path.join(OUT, name + '.webp')
-    im.save(p, 'WEBP', quality=q, alpha_quality=90, method=6)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    im.save(p, 'WEBP', quality=q, alpha_quality=alpha, method=6)
     print(f'{name:26} {im.width:5} x {im.height:<5} {os.path.getsize(p) / 1000:7.1f} KB')
 
 
@@ -203,11 +203,15 @@ def portraits():
 
 
 def stickers():
-    """The 116 insignia (#330, #472): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp."""
-    for i in range(1, 117):
+    """The 118 insignia (#330, #472, #486, #431): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp; and small/sticker-<n>.webp
+    for the lists, whose tiles are 40 px: 120 px at 3x, a quarter of the bytes and of the memory."""
+    for i in range(1, 119):
         im = load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA')
         if i > 100: im.thumbnail((408, 408), Image.LANCZOS)  # #472: 136 px at 3x, the largest a screen shows (J07)
-        save(im, f'sticker-{i}', 80)
+        if i > 117: im.thumbnail((330, 330), Image.LANCZOS)  # #431: a dense drawing; at 408 px and quality 80 it was 39 KB, twice the others, and the menu pictures have a limit
+        save(im, f'sticker-{i}', 80 if i < 118 else 66)
+        k = 120 / max(im.size)
+        save(im.convert('RGBa').resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'), f'small/sticker-{i}', 60, 60)
 
 
 def camos():

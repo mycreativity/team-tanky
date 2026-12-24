@@ -27,7 +27,7 @@ PROTO = os.path.join(os.path.abspath(args.out) if args.out else os.path.join(HER
 os.makedirs(SHOTS, exist_ok=True)
 
 # One FigCraft session without a window (never the open app), spoken to over MCP on stdio.
-roots = sorted({HERE, os.path.dirname(FILE), SHOTS, os.path.dirname(PROTO)})
+roots = sorted({HERE, os.path.abspath(os.path.join(HERE, '..', '..', 'assets', 'ui', 'journey')), os.path.dirname(FILE), SHOTS, os.path.dirname(PROTO)})
 server = subprocess.Popen([C, 'mcp', '--headless'] + [a for r in roots for a in ('--automation-read-root', r, '--automation-write-root', r)],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 seq = 0
@@ -115,10 +115,10 @@ def own_picture(window):
 NB = '\u00a0'
 HOW = f'Place it where the enemy will pass. It digs itself in within 4{NB}s and fires from there.'
 GOOD = 'A Jackal behind it, to chase what drives past.'
-WATCH = 'On the road it cannot fire. Beetles and Herons hit it from above, and a Bison breaks it. At most 4 a side.'
+WATCH = 'While it drives it cannot fire. Beetles and Herons hit it from above, and a Bison breaks it. At most 4 a side.'
 
 above = get(find('J04q · Unit'))['absoluteBounds']   # in the column of the unit's screens, under the Owl's sheet, its last one
-sheet = one('node.create', type='frame', name=OWN, x=above['x'], y=above['y'] + above['height'] + 60, width=844, height=674,
+sheet = one('node.create', type='frame', name=OWN, x=above['x'], y=above['y'] + above['height'] + 60, width=844, height=800,
             props={'fills': [{'type': 'solid', 'color': '#101112'}], 'clip': True}, select=False)['id']
 
 # ---- 1: the unit page's second tab (J04f's panel)
@@ -200,6 +200,13 @@ words([
 text('Caption', '5 · In the battle: on the way, and dug in behind its bank of earth', 16, 444, color='#A8A296', weight=700)
 photo = new('rectangle', sheet, 'Picture · on the way and dug in', 16, 468, 812, 190, fill='#6E7340')
 one('image.place', path=os.path.join(IMG, 'armadillo-dug.jpg'), target=photo, mode='fill')
+
+# ---- 6: its insignia, at the end of the list of the Look screen (J05a, J05w)
+text('Caption', '6 · Its insignia: the last in the list (J05a), earned like that of the other units (J05w)', 16, 672, color='#A8A296', weight=700)
+patch = new('rectangle', sheet, 'Insignia · Dug in', 16, 696, 104, 88, fill='#2B3036', cornerRadius=6)
+one('image.place', path=os.path.join(HERE, '..', '..', 'assets', 'ui', 'journey', 'sticker-118.webp'), target=patch, mode='fit')
+text('Name', 'Dug in', 136, 712, size=16, weight=700)
+text('Rule', 'Win 5 battles in which you built an Armadillo.', 136, 736, 600)
 
 if get(sheet).get('annotations'): one('annotation.remove', id=sheet)
 one('annotation.add', id=sheet, category='custom-1', label="J04w · Not a screen: what the Armadillo (#431) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units and comes with a stop of its own on the Tour of Duty, at 1 350 points (J05n). The picture on the tiles is its own card, as the game draws it from the model. In the battle nobody taps to dig: where it stands for a moment it goes into the ground by itself in 4 s, with dust and a motor sound, and a bank of earth rises round it; a move order brings it out first. Both players see the bank, so both see whether it can fire. Every number comes from RULES: when one changes, the text follows. The symbol is a round back in the ground.")
