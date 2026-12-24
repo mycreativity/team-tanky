@@ -1,4 +1,4 @@
-// Panels, dialogs, sheets, tabs, bars and the strip of the journey (#267). Style: ui.css.
+// Panels, dialogs, sheets, tabs and bars of the journey (#267). Style: ui.css.
 
 import { h, cx } from './dom.js';
 import { iconButton } from './steel.js';
@@ -55,25 +55,4 @@ export function progressBar({ value = 0, label }) {
   };
   el.set(value);
   return el;
-}
-
-/** The line at the top while the connection is lost, or the server is in maintenance. */
-export const STRIP_TEXT = { offline: 'No connection. Trying again…', maintenance: 'Back in a moment. We are working on the game.' };
-export function strip({ text = STRIP_TEXT.offline } = {}) {
-  const words = h('span', {}, text);
-  const el = h('div', { class: 'j-strip', role: 'status' }, h('i', { 'aria-hidden': 'true' }), words);
-  el.set = (conn) => { el.hidden = !STRIP_TEXT[conn]; if (STRIP_TEXT[conn]) words.textContent = STRIP_TEXT[conn]; };
-  return el;
-}
-
-/** A short line at the foot that goes away by itself: an action that did not work. Saying it returns what takes it away again, if no other line came since (#493). */
-export function createToast(root, { ms = 3500 } = {}) {
-  let timer = 0, said = 0;
-  const el = h('div', { class: 'j-toast', role: 'status', hidden: true });
-  root.append(el);
-  return (text, { ms: stay = ms } = {}) => {
-    const mine = ++said;
-    el.textContent = text; el.hidden = false; clearTimeout(timer); timer = setTimeout(() => { el.hidden = true; }, stay);
-    return () => { if (said === mine) { el.hidden = true; clearTimeout(timer); } };
-  };
 }

@@ -31,6 +31,7 @@ export const COMMANDER = player({
 });
 
 const TONIGHT = new Date().setHours(22, 15, 0, 0); // #480
+const offline = (code) => ({ ...code, state: { ...code.state, conn: 'offline' } });
 const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
 
 // The hangar's units as in the design's pictures (art/brand-v2/render/README.md): `stage` (stage/parking.js applyMadeStage).
@@ -339,6 +340,20 @@ export const STATES = {
   J03k: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   'J03k-soon': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: null } } }) },
   'J03e-noai': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, ai: false } }), over: { route: 'settings', params: { tab: 'Game' } } },
+  // The messages (#492). `say`: [the word, {good}]; `update`: the app's line.
+  J03l: { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  J03m: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR }, say: ['Kestrel_77 has been challenged.', { good: true }] },
+  J03n: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT }, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes. A battle that runs is played to its end. See you all back in a bit.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR }, say: ['You and Kestrel_77 are friends.', { good: true }] },
+  'J03m-red': { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } }, say: ['Something went wrong on the server. Try again in a minute.'] },
+  'J03j-update': { route: 'hangar', state: online(COMMANDER), update: 'Update ready: close and reopen the app' },
+  'J03l-settings': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }), over: { route: 'settings', params: { tab: 'Game' } } },
+  J02d: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name'), { conn: 'offline' }) },
+  J04u: { route: 'loadout', params: { units: DESIGN_UNITS }, state: online(COMMANDER, { conn: 'offline' }) },
+  J05af: offline(lookCode({ what: 'camo' }, { sticker: 'anchor', camo: 'desert' })),
+  'J09a-offline': offline(ended(SCORED_WIN)),
+  'J06-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline', search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } } },
+  'J05l-offline': offline(road(2215, 1240, { over: { route: 'road_stop', params: { key: 'lieutenant' } } })),
+  J05ag: { route: 'profile', state: online(COMMANDER, { conn: 'offline' }) },
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
   // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.
   J00a: { loading: { mode: 'start', steps: { files: 1, hangar: 1, server: 0.425 } }, state: {} }, // 62 %

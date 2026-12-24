@@ -1,32 +1,27 @@
-// The match's moments (task 08), pure so the rules of which text shows when have Node tests
-// (tests/moments.test.js); the DOM is src/ui/match_hud.js.
-//   - The opening: while the match clock is under OPENING_S seconds and there is no result, a
-//     banner names the two players ("Marten vs Kestrel_77", #186: never a side's colour or place) over the goal.
-//     Driven by match time, not by events: a reconnect in the middle of a match comes in with
-//     a later time and sees no banner; a rematch (the clock back at 0, also while the server
-//     holds the new match for pages moving to another island) opens again; the sandbox, the
-//     online match and the computer opponent's match all take the same path.
-//   - Turns of the match: one line under the clock when the clock passes one minute left
-//     ('lastMinute'). One slot: a newer line replaces the older; `seq` counts the lines so the
-//     view restarts its fade. The first frame of a match, after a reconnect, a new match (the
-//     clock went back) or a side switch (the sandbox) only takes note of where things stand, so
-//     nothing is announced that happened before. The result clears the line. The sounds for
+// The match's moments (task 08, #492), pure so the rules of which line shows when have Node tests
+// (tests/moments.test.js); the DOM is src/ui/match_hud.js, the look the family of messages (ui/messages.js, design J08aq).
+// One line at a time under the clock, LINE_S seconds of match time. LINE_ORDER is the order: a higher line takes the place at once, an equal one too
+// (the newest), a lower one waits, LINE_S at most, and then goes unseen. The same line again starts its time again. `seq` counts what is shown or
+// started again.
+//   - The opening: while the match clock is under OPENING_S seconds and there is no result, a banner names the two players ("Marten vs Kestrel_77", #186: never a
+//     side's colour or place) over the goal. Driven by match time, not by events: a reconnect in the middle of a match comes in with a later time and does not
+//     see it; a rematch (the clock back at 0) opens again.
+//   - One minute left ('lastMinute'), when the clock passes it (LATE_S at most after it). The first frame of a match, after a reconnect, a new match (the clock went back) or a side
+//     switch (the sandbox) only takes note of where things stand, so nothing is announced that happened before. The result clears the line. The sounds for
 //     these turns are task 05's cues (src/audio/cues.js), fired from the events and the clock.
-//   - Your base under attack: update's `hqHit` (ownHqHit of this frame's events) raises the line
-//     'hqHit', at most once every HQ_ALERT_GAP seconds of match time (a new match starts afresh).
-//   - An attack outside the view (#280, J08f): update's `attacks` (ownAttacks of this frame's events, already without the hits that are
-//     in view) raises 'hqHit' / 'buildingHit' with `target` {x, z} (a tap glides the camera there) and `fired` true for that frame (the
-//     page then sounds and buzzes), at most once per ALERT_GAP seconds of match time PER BUILDING. A building hit for a minute gives
-//     at most six alerts. Without `attacks` the old rule (hqHit, buildingHit: one line per HQ_ALERT_GAP) holds.
-//   - Base news (story 06, issue #295): update's `news` (workshopNews of this frame's events: 'extWheeledReady' / 'extTrackedReady' when your
-//     HQ extension finished) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
+//   - An attack outside the view (#280, J08f): update's `attacks` (ownAttacks of this frame's events, already without the hits that are in view) raises
+//     'hqHit' / 'buildingHit' with `target` {x, z}: that of the line that shows (a tap glides the camera there). `fired` is true in the frame an attack is
+//     raised, also when its line has to wait (the page then sounds and buzzes: a warning is not held up), at most once per ALERT_GAP seconds of match time
+//     PER BUILDING. Without `attacks` the old rule (hqHit, buildingHit: one line per HQ_ALERT_GAP, not a tap) holds.
+//   - News (workshopNews of this frame's events): your HQ extension finished (issue #295), your units with a new rank (issue #169). Units that rank up
+//     while such a line shows or waits become one line: "3 units reached a new rank".
 //   - The final phase (issue #356; J08w, J08x; src/sim/final_phase.js): `final` is true for BANNER_S seconds from its start (its banner, finalTexts), and
 //     update's `lead` (the side of this frame's 'lead' event, else null) raises 'leadYou' / 'leadEnemy' for LEAD_SHOWN_S, with `led` true for that frame (the page
-//     then sounds and buzzes). One slot, one thing at a time:
-//       the banner       nothing comes over it: a hit on a building raises its alert with the first hit after it, news waits for it, "One minute left" does not come;
-//       an attack alert  replaces every line at once (it can be tapped), and a lead waits until it is gone;
-//       a lead           waits for the line that shows, the newest counts, and it is dropped when it is older than LEAD_GAP; news waits for it;
-//       the rest         as before.
+//     then sounds and buzzes). They share the one slot:
+//       the banner  the line that shows goes and nothing comes over it: a hit on a building raises its alert with the first hit after it, news waits for its
+//                   end (and LINE_S more at most), "One minute left" does not come;
+//       a lead      waits for the line that shows, also for a lower one; the newest counts; it is dropped when it is older than LEAD_GAP or no longer true as its turn
+//                   comes. An attack and "One minute left" take its place at once, the other news waits for it.
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate; over them the damage, the two numbers of the bar (`score`).
 // TEXTS holds every string, from wiki Art-Brand's string table where it has them; the
@@ -41,10 +36,15 @@ import { shownNumber } from '../sim/unit_numbers.js';
 import { BANNER_S, LEAD_GAP, finalStart, leaderOf } from '../sim/final_phase.js';
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
+export const LINE_S = 4; // seconds of match time a line shows, and waits at most
+export const LEAD_SHOWN_S = 2.5; // how long a change of lead shows (style.css --dur-lead)
 export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
 export const ALERT_GAP = 10; // #280: seconds of match time between two alerts for the same building
-export const ALERT_SHOWN_S = 4; // how long the alert shows (style.css --dur-line)
-export const LEAD_SHOWN_S = 2.5; // how long a change of lead shows (style.css --dur-lead)
+/** The order of the lines, the highest first (J08aq, rule 1; a lead takes no place from a line that shows, see above). */
+export const LINE_ORDER = ['hqHit', 'buildingHit', 'lastMinute', 'leadYou', 'leadEnemy', 'extWheeledReady', 'extTrackedReady', 'rankUp'];
+const EQUAL = { extTrackedReady: 'extWheeledReady', leadEnemy: 'leadYou' }; // the two extensions, the two leads
+const levelOf = (line) => LINE_ORDER.indexOf(EQUAL[line] ?? line);
+const LEAD = levelOf('leadYou');
 const LAST_MINUTE = 60; // seconds left
 export const LATE_S = 2; // seconds after 1:00 left the line may still come: a page that comes back later in the last minute says nothing (also cues.js)
 const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new match (not interpolation jitter)
@@ -60,6 +60,7 @@ export const TEXTS = {
     leadYou: 'You take the lead', // issue #356
     leadEnemy: '{name} takes the lead', // {name}: the other player's
     rankUp: '{name}', // issue #169: one of your units ranked up ('rank' event): "Jackal #14 reached rank 2" (rankName)
+    ranksUp: '{name} units reached a new rank', // {name}: how many (#492)
   },
   stats: { you: 'You', enemy: 'Enemy', damage: 'Damage done', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate' },
 };
@@ -87,6 +88,13 @@ const isSide = (s) => s === 0 || s === 1;
 export function openingText(side, you = TEXTS.stats.you, enemy = TEXTS.stats.enemy) {
   if (!isSide(side)) return null;
   return { name: `${you} vs ${enemy}`, goal: TEXTS.goal };
+}
+
+/** The words of the line in `state` (createMoments), '' without one. `enemy`: the other player's name, for a change of lead. */
+export function lineText({ line, name, count }, enemy = TEXTS.stats.enemy) {
+  if (!line) return '';
+  if (line === 'leadEnemy') name = enemy;
+  return line === 'rankUp' && count > 1 ? TEXTS.lines.ranksUp.replace('{name}', count) : TEXTS.lines[line].replace('{name}', name ?? '');
 }
 
 /** The name of a placed building of `side` (in `structures`, {id, side, kind}) that `events` hold a damaging hit on, or null. */
@@ -129,14 +137,14 @@ export function rankName(e) {
 
 const READY = { extWheeled: 'extWheeledReady', extTracked: 'extTrackedReady' };
 
-/** 'extWheeledReady' / 'extTrackedReady' for the finish of an HQ extension of `side` in `events`, else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
+/** The news of `side` in `events`, or null: {ready: 'extWheeledReady' | 'extTrackedReady' | null, name: the last rank-up's words (rankName) | null, ids: the units that ranked up}. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.side !== side) continue;
-    if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
-    if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
+    if (e.type === 'finished' && READY[e.kind]) (news ??= { ready: null, name: null, ids: [] }).ready = READY[e.kind];
+    if (e.type === 'rank') { news ??= { ready: null, name: null, ids: [] }; news.name = rankName(e); news.ids.push(e.id ?? `${e.kind}${e.serial}`); }
   }
   return news;
 }
@@ -156,66 +164,101 @@ export function ownHqHit(events, side) {
   return false;
 }
 
-/** The moments model: update(t, side, result, hqHit) once per frame -> {banner, final, line, seq, led} (the same object). */
+/** The moments model: update(t, side, result, ...) once per frame -> {banner, final, line, name, count, seq, target, fired, led} (the same object). */
 export function createMoments() {
-  const out = { banner: false, final: false, line: null, name: null, seq: 0, target: null, fired: false, led: false };
+  const out = { banner: false, final: false, line: null, name: null, count: 0, seq: 0, target: null, fired: false, led: false };
   const lastAlert = new Map(); // building id -> match time of its last alert
+  let shown = null; // {line, name, ids, target, until}
+  const waiting = new Map(); // line -> the same, until: when it goes unseen
   let primed = false, prevT = 0, prevSide = null, prevLeft = 0, lastHq = -Infinity, lastBuilding = -Infinity;
-  let lineAt = -Infinity, finalAt = -Infinity, leader = null, leadAt = 0, held = null, heldName = null; // the line's start; the phase's banner; a lead and news that wait
-  const raise = (line, time) => { out.line = line; out.seq++; lineAt = time; };
-  const clear = () => { out.line = null; lastHq = lastBuilding = lineAt = finalAt = -Infinity; leader = held = heldName = null; lastAlert.clear(); };
+  let finalAt = -Infinity, leader = null, leadAt = 0; // the phase's banner; a lead that waits
+
+  function put(m) {
+    shown = m;
+    out.line = m?.line ?? null; out.name = m?.name ?? null; out.count = m?.ids?.size ?? 0; out.target = m?.target ?? null;
+    if (m) out.seq++;
+  }
+  function clear() { put(null); waiting.clear(); lastHq = lastBuilding = finalAt = -Infinity; leader = null; lastAlert.clear(); }
+  /** A line that is news now: in the place of the line that shows when it is not lower, else it waits; without one the frame's highest comes (next). `from`: when its wait starts. */
+  function raise(time, line, name = null, target = null, ids = null, from = time) {
+    const m = { line, name, target, until: from + LINE_S, ids };
+    if (ids) { // ranks: with those that show or wait
+      const before = shown?.line === line ? shown : waiting.get(line);
+      if (before) for (const id of before.ids) ids.add(id);
+      waiting.delete(line);
+    }
+    if (!shown || levelOf(line) > levelOf(shown.line)) { waiting.set(line, m); return; }
+    if (shown.until === m.until && levelOf(line) < levelOf(shown.line)) waiting.set(shown.line, shown); // both in this frame: it was never seen, so it waits
+    put(m);
+  }
+  /** What has had its time goes. Returns when the place came free: a line that waited until then has not waited too long because this frame is a little later. */
+  function expire(time) {
+    const until = shown?.until;
+    if (!shown || time < until) return time;
+    put(null);
+    return time - until < LATE_S ? until : time;
+  }
+  /** The highest that waits comes when the place is free, for its whole time; a lead before all but an attack and the last minute. */
+  function next(time, free, side, score) {
+    if (leader !== null && (time - leadAt > LEAD_GAP || (!shown && score && leaderOf(score) !== leader))) leader = null; // too old, or no longer true when its turn comes
+    let best = null;
+    for (const m of waiting.values()) if (free > m.until) waiting.delete(m.line); else if (!best || levelOf(m.line) < levelOf(best.line)) best = m;
+    if (shown) return;
+    if (leader !== null && (!best || levelOf(best.line) > LEAD)) {
+      put({ line: leader === side ? 'leadYou' : 'leadEnemy', name: null, target: null, ids: null, until: time + LEAD_SHOWN_S });
+      out.led = true; leader = null;
+    } else if (best) {
+      waiting.delete(best.line);
+      best.until = time + LINE_S;
+      put(best);
+    }
+  }
+  function told(time, news, from = time) {
+    if (news?.name) raise(time, 'rankUp', news.name, null, new Set(news.ids), from);
+    if (news?.ready) raise(time, news.ready, null, null, null, from);
+  }
+
   return {
-    /** The last state {banner, line, seq}. */
+    /** The last state. */
     get state() { return out; },
-    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame, `buildingHit` the name of your placed building hit this frame (or null), `lead` the side that took the lead this frame (or null), `score` [side 0, side 1] as shown (null: not known). */
+    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame, `buildingHit` the name of your placed building hit this frame (or null), `news` workshopNews or null, `attacks` ownAttacks or null, `lead` the side that took the lead this frame (or null), `score` [side 0, side 1] as shown (null: not known). */
     update(t, side, result, hqHit = false, buildingHit = null, news = null, attacks = null, lead = null, score = null) {
       out.fired = out.led = false;
-      let newsName = null;
-      if (news && typeof news === 'object') { newsName = news.name; news = news.line; } // a rank-up carries its unit's name (issue #169)
       const time = Number.isFinite(t) ? t : 0;
-      const left = RULES.matchTime - time;
-      out.banner = !result && isSide(side) && time < OPENING_S;
-      if (result || !isSide(side)) {
-        clear();
-        primed = false;
-      } else if (!primed || time < prevT - NEW_MATCH_BACK || side !== prevSide) {
-        clear();
-        primed = true;
+      const left = RULES.matchTime - time, on = !result && isSide(side);
+      out.banner = on && time < OPENING_S;
+      if (!on) {
+        if (primed || shown) clear();
+        primed = out.final = false;
       } else {
-        const from = Math.max(OPENING_S, finalStart()); // a phase as long as the match: after the opening
-        if (prevT < from && time >= from) { finalAt = from; out.line = null; }
-        if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE && left > LAST_MINUTE - LATE_S && time >= finalAt + BANNER_S) raise('lastMinute', time);
-      }
-      out.final = primed && time < finalAt + BANNER_S;
-      if (isSide(lead) && primed) { leader = lead; leadAt = time; }
-      if (news && primed) { held = news; heldName = newsName; }
-      if (out.final) { prevT = time; prevSide = side; prevLeft = left; return out; } // nothing comes over the banner
-      let alerted = false;
-      if (attacks && !result && isSide(side)) {
-        for (let i = 0; i < attacks.length; i++) {
-          const a = attacks[i];
-          if (time - (lastAlert.get(a.id) ?? -Infinity) < ALERT_GAP) continue;
-          lastAlert.set(a.id, time);
-          raise(a.hq ? 'hqHit' : 'buildingHit', time); out.name = a.name;
-          out.target = { x: a.x, z: a.z }; out.fired = alerted = true;
+        const fresh = !primed || time < prevT - NEW_MATCH_BACK || side !== prevSide;
+        if (fresh) { clear(); primed = true; }
+        const free = expire(time), from = Math.max(OPENING_S, finalStart()); // a phase as long as the match: after the opening
+        if (!fresh && prevT < from && time >= from) {
+          finalAt = from; put(null);
+          for (const m of waiting.values()) if (levelOf(m.line) > LEAD) m.until = from + BANNER_S + LINE_S; // the banner does not count for the wait
         }
-        hqHit = false; buildingHit = null; // the alerts replace the old rule
-      }
-      if (hqHit && !result && isSide(side) && time - lastHq >= HQ_ALERT_GAP) {
-        raise('hqHit', time); lastHq = time; alerted = true;
-      } else if (buildingHit && !result && isSide(side) && time - lastBuilding >= HQ_ALERT_GAP) {
-        raise('buildingHit', time); out.name = buildingHit; lastBuilding = time; alerted = true;
-      }
-      const leads = out.line === 'leadYou' || out.line === 'leadEnemy', shows = time - lineAt < (leads ? LEAD_SHOWN_S : ALERT_SHOWN_S);
-      if (alerted) held = null; // an alert is on screen this frame: it wins over the other news of the same frame
-      else if (leader !== null && (time - leadAt > LEAD_GAP || (!shows && score && leaderOf(score) !== leader))) leader = null; // too old, or no longer true when its turn comes
-      else if (leader !== null && !shows) {
-        raise(leader === side ? 'leadYou' : 'leadEnemy', time);
-        out.led = true; leader = null;
-      } else if (held && !(leads && shows)) {
-        raise(held, time);
-        if (heldName !== null) out.name = heldName;
-        held = null;
+        out.final = time < finalAt + BANNER_S;
+        if (isSide(lead)) { leader = lead; leadAt = time; }
+        if (out.final) { // nothing comes over the banner
+          if (!fresh) told(time, news, finalAt + BANNER_S);
+        } else {
+          if (!fresh) told(time, news);
+          if (!fresh && prevLeft > LAST_MINUTE && left <= LAST_MINUTE && left > LAST_MINUTE - LATE_S) raise(time, 'lastMinute');
+          if (attacks) {
+            for (let i = 0; i < attacks.length; i++) {
+              const a = attacks[i];
+              if (time - (lastAlert.get(a.id) ?? -Infinity) < ALERT_GAP) continue;
+              lastAlert.set(a.id, time);
+              raise(time, a.hq ? 'hqHit' : 'buildingHit', a.name, { x: a.x, z: a.z });
+              out.fired = true;
+            }
+          } else {
+            if (buildingHit && time - lastBuilding >= HQ_ALERT_GAP) { raise(time, 'buildingHit', buildingHit); lastBuilding = time; }
+            if (hqHit && time - lastHq >= HQ_ALERT_GAP) { raise(time, 'hqHit'); lastHq = time; }
+          }
+          next(time, free, side, score);
+        }
       }
       prevT = time; prevSide = side; prevLeft = left;
       return out;

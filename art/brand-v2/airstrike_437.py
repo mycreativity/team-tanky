@@ -117,9 +117,18 @@ def glow(i):
     one('effect.add', ids=[i], effect={'type': 'dropShadow', 'color': '#000000d9', 'offset': [0, 0], 'radius': 3, 'spread': 0, 'visible': True, 'blend': 'normal', 'showBehind': False})
     return i
 
-def line(parent, name, s, right, y, w=300, color=PALE):
-    """One line of words that ends at `right`."""
-    return glow(new('text', parent, name, right - w, y, w, text=s, fontFamily='Chivo', fontWeight=700, fontSize=13, fill=color, textAlign='right', textAutoResize='height'))
+COMPS = next(p['id'] for p in one('page.list') if p['name'].endswith('· Components'))
+WORD = kid(kids(COMPS)[0]['id'], 'Battle/Word')   # messages_492.py: the battle's word, a dot and no plate
+
+def line(parent, name, s, right, y, dot=YELLOW):
+    """The battle's word (#492) with its own words, ending at `right`."""
+    i = one('instance.create', component=WORD, x=0, y=0, parent=parent)
+    i = i.get('id') or i['ids'][0]
+    part = {k['name']: k['id'] for k in kids(i)}
+    put(kids(part['Dot'])[0]['id'], fill=dot)
+    put(part['Text'], characters=s)
+    put(i, name=name, x=round(right - get(i)['width']), y=y)
+    return i
 
 def turned(pts, x, y, k, a=0.0, ky=1.0):
     """Points of the 44 x 44 icon round its middle, scaled by k, turned by `a`, at (x, y), as a closed path."""
@@ -203,7 +212,7 @@ def smaller(parent):
         for t in kids(parent):
             if t['name'] != 'Reason': continue
             q = get(t['id'])
-            if abs(q['y'] - b['y'] - 24) < 2: put(t['id'], x=q['x'] + WAS - BW, y=q['y'] - 8 - (WAS_LOW - LOW if low else 0))
+            if abs(q['y'] - b['y'] - 24) < 4: put(t['id'], x=q['x'] + WAS - BW, y=q['y'] - 8 - (WAS_LOW - LOW if low else 0))
         done = True
     return done
 
@@ -234,6 +243,10 @@ for code, i in changed.items():
     if b != a: note(i, b)
 
 RIGHT = 844 - EDGE - BW
+ao = find('J08ao ')                            # messages_492.py puts both buttons at their places by hand
+for q, y in (('Strike · Drone', TOP), ('Strike · Condor', LOW)):
+    for k in kids(ao):
+        if k['name'].startswith(q): put(k['id'], x=RIGHT, y=y)
 START, DEG = (330, 262), -24                   # where the finger went down, and the way it was drawn
 
 # ---- J08ad: armed, the finger still down
@@ -253,7 +266,7 @@ dock = kid(ae, 'Dock/Actions')
 cancel, send = (next(k['id'] for k in kids(dock) if w in k['name']) for w in ('CANCEL', 'LAUNCH'))
 put(kid(send, 'LAUNCH'), characters='SEND', name='SEND')
 put(send, name='Tile · SEND')
-line(ae, 'Hint', 'Drag again to change it', 836, 294)
+glow(new('text', ae, 'Hint', 536, 294, 300, text='Drag again to change it', fontFamily='Chivo', fontWeight=700, fontSize=13, fill=PALE, textAlign='right', textAutoResize='height'))   # the words at a bar are no message (#492)
 
 # ---- J08af: every state; the right part of the 844 screen at 1:1
 PW, PH, COLS = 400, 200, 3
@@ -278,11 +291,11 @@ for i, caption in enumerate(panels):
     b = one('image.place', path=IMG + '/match-wide.jpg', parent=p, x=PW - 844, y=-76, width=844, height=390, mode='fill')['id']
     put(b, name='Background', x=PW - 844, y=-76, width=844, height=390)
     bx, by = PW - EDGE - BW, TOP - 76
-    say = lambda s, left=bx: line(p, 'Reason', s, left - 10, by + 16)
+    say = lambda s, dot=YELLOW: line(p, 'Reason', s, bx - 10, by + 16, dot)
     if i == 0: button(p, bx, by, 'filling', 0)
-    if i == 1: button(p, bx, by, 'filling', 0.62); say('Fight to fill it · 62%')
+    if i == 1: button(p, bx, by, 'filling', 0.62); say('Fight to fill it · 62%', RED)
     if i == 2: button(p, bx, by); say('Vulture ready')
-    if i == 3: strip(p, (40, 150), -14, col='#D9483B'); button(p, bx, by, 'armed'); say('Your side must see the middle')
+    if i == 3: strip(p, (40, 150), -14, col='#D9483B'); button(p, bx, by, 'armed'); say('Your side must see the middle', RED)
     if i == 4: borrow(drone, p, bx, by); borrow(condor, p, bx, LOW - 76); button(p, bx, LAST - 76, 'filling', 0.35)
     if i == 5: strip(p, (30, 160), -10); button(p, bx, by, 'gone')
     if i in (7, 8):
@@ -391,7 +404,7 @@ pairs(hs, [('ITS BUTTON, HELD (battle)', f'A heavy bomber, once a battle. Fighti
            f'The first bomb falls 10{NB}s later. The bombs hit friend and foe, not your own buildings. A Mantis shoots it down with 3 hits.')], 800, 474, 364)
 note(hs, "J04t · Not a screen: what the Vulture (#437) adds to the hangar's screens. No new button, plate or gesture: 1 is J04e, 2 is J04f's panel, 3 is J04a's column and a place of the rack. It is a unit as the others: given at its stop and never bought (#487), one of the six places of the loadout. Its page has no plate: a unit goes into the loadout on the loadout screen only (the owner, 24 December 2026); and only who has it in the loadout has its button in the battle (J08af). On the lift stands a cart with its eight bombs and a sign that shows what it does, for the aircraft is 30 m wide; the tile, the rack and the button show the aircraft. Its page has no bars: none of its numbers compares with a unit on the ground. It opens at rank 12, Major, which gives no unit today [call]. J04s is #487's.")
 
-shown = {**changed, 'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag, 'J04t': hs}
+shown = {**changed, 'J08ao': ao, 'J08ap': find('J08ap '), 'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag, 'J04t': hs}
 # ======================================================================================================================
 
 tool('save_file', path=FILE)

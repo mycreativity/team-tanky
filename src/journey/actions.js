@@ -9,7 +9,7 @@
 import { camoOf } from './data/looks.js';
 
 export const REMATCH_MS = 20000; // #354: how long a yes counts when the server has not said yet (server/journey/manager.js REMATCH_S)
-const LINE_MS = 4000; // a little longer than a line stays on the screen (ui/panels.js createToast)
+const LINE_MS = 6500; // a little longer than a word stays on the screen (src/ui/messages.js LONG_MS)
 const LATE_MS = 1500; // ... and how long after it the page stops waiting for the server's word
 
 export function createActions({ store, link, onError = () => {}, now = () => performance.now(), setTimeout: later = globalThis.setTimeout.bind(globalThis) }) {

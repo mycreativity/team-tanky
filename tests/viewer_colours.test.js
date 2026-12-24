@@ -19,7 +19,7 @@ function element() {
   };
   return el;
 }
-Object.assign(globalThis, { document: { body: element(), documentElement: element(), createElement: element, createTextNode: element, querySelector: () => null }, addEventListener() {} });
+Object.assign(globalThis, { document: { body: element(), documentElement: element(), createElement: element, createElementNS: element, createTextNode: element, querySelector: () => null }, addEventListener() {} });
 const { createMatchHud } = await import('../src/ui/match_hud.js'), { createEdgeMarkers } = await import('../src/ui/edge_markers.js');
 const BLUE = { '--you': OWN.mark, '--enemy': OPPONENT.mark };
 const marker = { wx: 1, wz: 1, x: 10, y: 10, kind: 'selected', count: 1 };

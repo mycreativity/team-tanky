@@ -37,10 +37,11 @@ export default {
       check: (name) => actions.checkName(name),
       onChange(s) {
         el.dataset.status = s.status;
-        field.classList.toggle('is-bad', s.status === 'taken' || s.status === 'form' || s.status === 'trouble');
+        const lost = s.status === 'trouble' && store.get().conn !== 'online'; // the notice says so already (#492, J02d)
+        field.classList.toggle('is-bad', s.status === 'taken' || s.status === 'form' || (s.status === 'trouble' && !lost));
         field.classList.toggle('is-free', s.status === 'free');
-        message.textContent = s.message || HELP;
-        message.classList.toggle('is-bad', !!s.message);
+        message.textContent = (!lost && s.message) || HELP;
+        message.classList.toggle('is-bad', !lost && !!s.message);
         const [word, glyphName] = MARK[s.status] ?? [];
         status.replaceChildren(...(word ? [small(glyphName, 18), word] : []));
         suggest.replaceChildren(...s.names.map((name) => h('button', { type: 'button', class: 'name-pick j-frame', onclick: () => pick(name) }, name)));

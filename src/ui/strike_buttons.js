@@ -8,7 +8,8 @@
 //   waiting   grey with nothing under it: nothing to buy or to wait for; a tap says why.
 // A weapon that is earned (the Vulture, #437) has a `level`, 0 to 100: a grey icon before a yellow level that rises from the bottom, and at 100 the whole button yellow. Below 100 the
 // button waits, with its `reason`. announce() is for the moment it is full: three pulses, and a line for a while.
-// What a tap says stands in a line beside the button. The page is written to only when a value changes, a loading button once a second: the bar is
+// What a tap says stands beside the button, a word of the family of messages (#492: a red dot, no plate, 4 s); it and the word at the foot (hints.js) never
+// show together: onSaid(true | false) and hush(). The page is written to only when a value changes, a loading button once a second: the bar is
 // then sent to where it will be a second later and CSS moves it there. The accessible name (aria-label) carries the number, the price or the seconds.
 //
 //   const strikes = createStrikeButtons(controls, { buttons: [kestrel.strike, condor.strike], deselect(), onArm(id), onRefused(id, state) });
@@ -25,8 +26,9 @@
 
 import { describe } from './help.js';
 import { formatPrice } from './money_format.js';
+import { WORD_MS, createMessage } from './messages.js';
 
-const REASON_MS = 2000, NEWS_MS = 4000, FINGER_PX = 22;
+const FINGER_PX = 22;
 export const AGAIN_MS = 600; // a second tap this soon is a double tap
 export const ANSWER_MS = 3000; // a buy the match never answered is forgotten
 
@@ -69,39 +71,42 @@ const whole = (s) => Math.max(1, Math.ceil(s - 1e-6));
 /**
  * @param {HTMLElement} parent the controls element
  * @param {{buttons: {id, name, icon, place: 0|1|2, title?, armedTitle?, waits?, buys?, help?, tap?(at): boolean|void, onArm?(on): void, buy?(): boolean}[],
- *   deselect?(): void, onArm?(id: string|null): void, onRefused?(id: string, short: boolean): void}} opts
+ *   deselect?(): void, onArm?(id: string|null): void, onRefused?(id: string, short: boolean): void, onSaid?(on: boolean): void}} opts
  *   deselect: a button was armed, any of them: the page drops what is selected
  *   waits: what the seconds are for ("Next drone"); buys: what the price is for ("Buy a new drone"); help: the key of the text a long press shows (help.js); buy(): orders one, false when that could not be sent;
  *   onRefused: a tap that did nothing, `short` for want of money
  */
-export function createStrikeButtons(parent, { buttons, deselect = () => {}, onArm = () => {}, onRefused = () => {}, now = () => performance.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
+export function createStrikeButtons(parent, { buttons, deselect = () => {}, onArm = () => {}, onRefused = () => {}, onSaid = () => {}, now = () => performance.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
   const slots = new Map();
   let armed = null, said = null, timer = null, hinted = null, hintText = '';
-  const line = document.createElement('div');
-  line.className = 'strike-reason';
+  const line = createMessage('bare');
+  line.classList.add('strike-reason');
   line.hidden = true;
 
-  function put(id, text) { line.textContent = text; line.dataset.place = String(slots.get(id).place); line.hidden = false; }
+  function put(id, text, tone) { line.set({ text, tone }); line.dataset.place = String(slots.get(id).place); line.hidden = false; }
   function hush() {
     if (said === null) return;
     said = null;
     clearTimer(timer);
-    if (hinted !== null) put(hinted, hintText); else line.hidden = true;
+    if (hinted !== null) put(hinted, hintText, 'yellow'); else line.hidden = true;
+    onSaid(false);
   }
   /** The line that stays while button `id` is armed; what a tap says goes before it. */
   function hint(id, text) {
     if (text ? hinted === id && hintText === text : hinted !== id) return;
     hinted = text ? id : null; hintText = text;
-    if (said === null) { if (text) put(id, text); else line.hidden = true; }
+    if (said === null) { if (text) put(id, text, 'yellow'); else line.hidden = true; }
   }
-  function say(id, text, ms = REASON_MS) {
+  function say(id, text, tone = 'red') {
     const s = slots.get(id);
     if (!text && said === id) hush(); // an empty text takes its line away
     if (!s || !s.shown || !text) return false;
-    hush();
+    if (said !== null) clearTimer(timer); // the same again: its time starts again, nothing blinks
+    const fresh = said === null;
     said = id;
-    put(id, text);
-    timer = setTimer(hush, ms);
+    put(id, text, tone);
+    timer = setTimer(hush, WORD_MS);
+    if (fresh) onSaid(true);
     return true;
   }
   const isShort = (s) => s.short && (s.more || s.look === 'empty');
@@ -206,9 +211,9 @@ export function createStrikeButtons(parent, { buttons, deselect = () => {}, onAr
       if (under !== s.under) { s.under = under; s.el.dataset.under = under; }
       if (look === 'loading' && (ticked || turned)) s.fill.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 - (left - 1) / state.total)).toFixed(3)})`; // where it is when this second is over
       name(s);
-      if (said === id && why !== null && line.textContent === why) { // the line counts with its button, and goes when it no longer holds
+      if (said === id && why !== null && line.words.textContent === why) { // the line counts with its button, and goes when it no longer holds
         const next = whyOf(s);
-        if (turned || !next) hush(); else if (next !== why) line.textContent = next;
+        if (turned || !next) hush(); else if (next !== why) line.set({ text: next, tone: 'red' });
       }
       return changed;
     },
@@ -218,8 +223,8 @@ export function createStrikeButtons(parent, { buttons, deselect = () => {}, onAr
       if (!slots.get(id).def.tap?.(at) && armed === id) arm(null);
       return true;
     },
-    say,
-    announce(id, text) { if (say(id, text, NEWS_MS)) slots.get(id).el.classList.toggle('pulse', true); },
+    say, hush,
+    announce(id, text) { if (say(id, text, 'yellow')) slots.get(id).el.classList.toggle('pulse', true); },
     /** The buy of button `id` was refused after all. */
     bought(id, ok) { if (!ok) slots.get(id).ordered = null; },
     get armed() { return armed; },

@@ -6,7 +6,7 @@ export function createView({ root, store, stage = null }) {
   const layer = (kind) => root.querySelector(kind === 'screen' ? '.j-screens' : '.j-over');
   /** A dialog or sheet on top: everything under it is out of reach (Tab, a screen reader, a tap), the screens, the stage and the battle's
    *  own interface beside #journey; the page's notices and J08j stay (the list of journey.css's hangar rule). #283 review. */
-  const KEEP = '#journey, #view, #loading, #rotate, #message, #update-notice, #new-version, #android-guide, .bs-lost, script, style, link';
+  const KEEP = '#journey, #view, #loading, #rotate, #message, #android-guide, .bs-lost, script, style, link';
   let covered = [];
   function cover(on) {
     for (const el of covered) el.inert = false;

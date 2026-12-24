@@ -289,9 +289,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * launcher as `aboard` on the tank tuple. A page of 32 has no KINDS or RULES for it and breaks on its units.
  * 34 (#356): all damage decides on the clock and the last minutes count double: `score` in full and snap, the event 'lead', RULES.finalPhase. A page of 33 would still
  * draw the battle, but say that the HQ's damage decides, and show neither the score nor why the money doubles.
+ * 35 (#437): the Vulture: `flights` and `strike` in full and snap, the order 'strike' and its refusal, its events, RULES.airstrike, and `airstrike` in a loadout. A page of 34
+ * would not show the aircraft that bombs it.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 34;
+export const PROTOCOL_VERSION = 35;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

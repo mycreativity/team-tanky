@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 class El {
-  constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.listeners = new Map(); this.style = { setProperty() {}, removeProperty() {} }; this.dataset = {}; this.hidden = false; this._cls = new Set(); this.textContent = ''; this.innerHTML = ''; }
+  constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.listeners = new Map(); this.style = { setProperty() {}, removeProperty() {} }; this.dataset = {}; this.hidden = false; this._cls = new Set(); this.textContent = ''; this.innerHTML = ''; this.offsetHeight = 18; }
   get classList() { const s = this._cls; return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), contains: (c) => s.has(c), toggle: (c, on) => { if (on ?? !s.has(c)) s.add(c); else s.delete(c); return s.has(c); } }; }
   set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
   get className() { return [...this._cls].join(' '); }
@@ -40,7 +40,7 @@ const { createStore } = await import('../src/journey/store.js');
 const { createActions } = await import('../src/journey/actions.js');
 const { createFakeLink } = await import('../src/journey/debug/fake_link.js');
 const { STATES } = await import('../src/journey/debug/states.js');
-const { createToast } = await import('../src/journey/ui/panels.js');
+const { createWord } = await import('../src/ui/messages.js');
 const { default: profile } = await import('../src/journey/screens/profile/profile.js');
 const { default: stop } = await import('../src/journey/screens/road/stop.js');
 const { default: unitPage } = await import('../src/journey/screens/unit/unit.js');
@@ -58,7 +58,7 @@ function rig(t, answer = (server) => ({ ok: true, player: server.player })) {
     'loadout.set': ({ loadout }) => { server.saves++; server.player = { ...server.player, rev: server.player.rev + 1, loadout }; return answer(server); },
     'player.get': () => ({ ok: true, player: server.player }),
   });
-  const notes = new El('div'), toast = createToast(notes), line = notes.children[0];
+  const notes = new El('div'), toast = createWord(notes, { doc }), line = notes.children[0];
   const actions = createActions({ store, link, onError: (error) => toast(error) });
   const seen = { closed: [], opened: [] };
   const router = { open: async (route) => { seen.opened.push(route); return true; }, back() {}, stack: ['hangar'] };
@@ -73,7 +73,7 @@ function rig(t, answer = (server) => ({ ok: true, player: server.player })) {
   };
   const button = (page, text) => all(page.el).find((e) => e.tag === 'button' && all(e).concat(e).some((x) => x.textContent === text));
   const inRow = () => store.get().player.loadout.includes(UNIT);
-  const error = () => (line.hidden ? null : line.textContent);
+  const error = () => (line.hidden ? null : line.words.textContent);
   return { store, server, link, seen, open, button, inRow, error, wait: (ms) => { clock += ms; } };
 }
 
@@ -124,11 +124,11 @@ for (const [where, page] of [['the stop page', onStop], ['the unit page', onUnit
 }
 
 test('the line is taken away only by who said it: a newer line stays', () => {
-  const notes = new El('div'), toast = createToast(notes), line = notes.children[0];
+  const notes = new El('div'), toast = createWord(notes, { doc }), line = notes.children[0];
   const hide = toast('The server did not answer. Try again.');
   const newer = toast('Your new link is ready.');
   hide();
-  assert.deepEqual([line.hidden, line.textContent], [false, 'Your new link is ready.']);
+  assert.deepEqual([line.hidden, line.words.textContent], [false, 'Your new link is ready.']);
   newer();
   assert.equal(line.hidden, true);
 });
@@ -151,9 +151,9 @@ test('a call sign that does not fit its line is drawn smaller until it does (J05
 test('the line has a place of its own on a stop page (J05ah) and on the unit page (J04v)', () => {
   const rules = (file) => new Map([...fs.readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^([^{}@\n][^{}\n]*?)\s*\{([^{}]*)\}/gm)].map(([, sel, body]) => [sel, body]));
   const road = rules('../src/journey/screens/road/road.css'), unit = rules('../src/journey/screens/unit/unit.css');
-  const strip = road.get('#journey:has(.road-dialog:not([hidden])) .j-toast:not([hidden])');
+  const strip = road.get('#journey:has(.road-dialog:not([hidden])) .j-notes .msg');
   for (const part of [/\bbottom: 0;/, /\bleft: 0;/, /\bwidth: 100%;/]) assert.match(strip ?? '', part);
-  assert.match(road.get('#journey:has(.road-dialog:not([hidden])):has(.j-toast:not([hidden])) .road-goals') ?? '', /visibility: hidden/);
-  const top = unit.get('#journey:has(.unit:not([hidden])) .j-toast');
+  assert.match(road.get('#journey:has(.road-dialog:not([hidden])):has(.j-notes .msg:not([hidden])) .road-goals') ?? '', /visibility: hidden/);
+  const top = unit.get('#journey:has(.unit:not([hidden])) .j-notes .msg');
   for (const part of [/\btop: /, /\bbottom: auto;/, /max-width: [^;]*--side-w/, /left: [^;]*--side-w/]) assert.match(top ?? '', part);
 });

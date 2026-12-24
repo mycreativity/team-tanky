@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoments, openingText, endStats, TEXTS, OPENING_S, HQ_ALERT_GAP, ownHqHit, workshopNews, finalTexts, leadIn, LEAD_SHOWN_S, ALERT_SHOWN_S } from '../src/ui/moments.js';
+import { createMoments, openingText, endStats, lineText, TEXTS, LINE_S, OPENING_S, HQ_ALERT_GAP, ownHqHit, workshopNews, finalTexts, leadIn, LEAD_SHOWN_S } from '../src/ui/moments.js';
 import { RULES } from '../src/sim/rules.js';
 import { BANNER_S, finalStart } from '../src/sim/final_phase.js';
 
@@ -16,22 +16,20 @@ test('the opening names the two players and the goal, never a colour or a place 
   for (const word of ['computer', 'bot', 'ai ']) assert.ok(!all.includes(word), `no "${word}" anywhere`);
 });
 
-test('the opening banner shows for the first seconds of a match, for each side, not after the result', () => {
+test('the opening shows for the first seconds of a match, for each side, not after the result', () => {
   for (const side of [0, 1]) {
     const m = createMoments();
     assert.equal(m.update(0, side, null).banner, true, `side ${side} at the start`);
     assert.equal(m.update(OPENING_S - 0.05, side, null).banner, true);
-    assert.equal(m.update(OPENING_S, side, null).banner, false, 'gone after about three seconds');
+    assert.equal(m.update(OPENING_S, side, null).banner, false, 'gone after three seconds');
     assert.equal(m.update(1, side, END).banner, false, 'never with a result');
   }
   assert.equal(createMoments().update(0, null, null).banner, false, 'no side, no banner');
 });
 
-test('a reconnect in the middle of a match shows no banner and no line for what already happened', () => {
+test('a reconnect in the middle of a match shows no line for what already happened', () => {
   const m = createMoments();
-  const s = m.update(RULES.matchTime - 30, 0, null); // inside the last minute
-  assert.equal(s.banner, false);
-  assert.equal(s.line, null);
+  assert.deepEqual([m.update(RULES.matchTime - 30, 0, null).line, m.state.banner], [null, false]); // inside the last minute
   assert.equal(m.update(RULES.matchTime - 29.9, 0, null).line, null);
 });
 
@@ -53,11 +51,9 @@ test('a new match (time back to the start) or a side switch starts over silently
   m.update(RULES.matchTime - 61, 0, null);
   m.update(RULES.matchTime - 59, 0, null);
   let s = m.update(0, 0, null); // a rematch: the clock went back
-  assert.equal(s.line, null, 'the old line goes');
-  assert.equal(s.banner, true, 'the new match opens');
+  assert.deepEqual([s.line, s.banner], [null, true], 'the old line goes, the new match opens');
   s = m.update(0.5, 1, null); // the sandbox's side switch
-  assert.equal(s.line, null);
-  assert.equal(s.banner, true);
+  assert.deepEqual([s.line, s.banner], [null, true]);
 });
 
 test('the update allocates nothing: it returns the same object every frame', () => {
@@ -129,23 +125,23 @@ test('endStats: a margin under one whole unit shows as one decimal, not as equal
 
 test('issue #169: an own unit ranking up raises the rank-up line with its name; the enemy\'s does not; attack lines win', () => {
   const rank = { type: 'rank', id: 7, side: 0, kind: 'light', serial: 14, rank: 2 };
-  assert.deepEqual(workshopNews([rank], 0), { line: 'rankUp', name: 'Jackal #14 reached rank 2' });
+  assert.deepEqual(workshopNews([rank], 0), { ready: null, name: 'Jackal #14 reached rank 2', ids: [7] });
   assert.equal(workshopNews([rank], 1), null);
-  assert.equal(workshopNews([rank, { type: 'finished', side: 0, kind: 'extWheeled' }], 0), 'extWheeledReady', 'extension news first');
+  assert.equal(workshopNews([rank, { type: 'finished', side: 0, kind: 'extWheeled' }], 0).ready, 'extWheeledReady', 'both are told');
   const m = createMoments();
   m.update(10, 0, null);
   let s = m.update(11, 0, null, false, null, workshopNews([rank], 0));
   assert.equal(s.line, 'rankUp');
-  assert.equal(TEXTS.lines[s.line].replace('{name}', s.name), 'Jackal #14 reached rank 2');
+  assert.equal(lineText(s), 'Jackal #14 reached rank 2');
   const seq = s.seq;
   s = m.update(12, 0, null, true, null, workshopNews([rank], 0));
   assert.equal(s.line, 'hqHit', 'an attack on the base wins');
-  assert.equal(s.seq, seq + 1);
+  assert.ok(s.seq > seq);
 });
 
 test('each HQ extension says when it stands (#295)', () => {
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extTracked' }], 0), 'extTrackedReady');
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extWheeled' }], 0), 'extWheeledReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extTracked' }], 0).ready, 'extTrackedReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extWheeled' }], 0).ready, 'extWheeledReady');
   assert.equal(workshopNews([{ type: 'finished', side: 1, kind: 'extTracked' }], 0), null);
   assert.equal(TEXTS.lines.extWheeledReady, 'Wheeled extension ready');
   assert.equal(TEXTS.lines.extTrackedReady, 'Tracked extension ready');
@@ -212,13 +208,14 @@ function late(t) {
   at(t);
   return at;
 }
+const READY = { ready: 'extWheeledReady', name: null, ids: [] };
 const HIT = [{ id: 200001, hq: true, name: null, x: 1, z: 2 }];
 
 test('#356: the banner stands 4 s from 3:00 left; nothing comes over it; a page that comes back later does not see it', () => {
   const T = finalStart(), at = late(T - 1);
   assert.equal(at(T - 0.1).final, false);
   assert.equal(at(T).final, true);
-  let s = at(T + 1, { attacks: HIT, news: 'extWheeledReady' });
+  let s = at(T + 1, { attacks: HIT, news: READY });
   assert.deepEqual([s.final, s.line, s.fired], [true, null, false]);
   s = at(T + BANNER_S, { attacks: HIT });
   assert.deepEqual([s.final, s.line, s.fired], [false, 'hqHit', true], 'the first hit after it');
@@ -227,7 +224,7 @@ test('#356: the banner stands 4 s from 3:00 left; nothing comes over it; a page 
 
 test('#356: news waits for the banner', () => {
   const T = finalStart(), at = late(T - 1);
-  at(T); at(T + 1, { news: 'extWheeledReady' });
+  at(T); at(T + 1, { news: READY });
   assert.equal(at(T + BANNER_S).line, 'extWheeledReady');
 });
 
@@ -250,17 +247,17 @@ test('#356: one slot: a lead waits for an alert, the newest counts, an old one i
   let at = late(500);
   assert.equal(at(501, { attacks: HIT }).line, 'hqHit');
   assert.deepEqual([at(502, { lead: 0 }).line, at(504, { lead: 1 }).line], ['hqHit', 'hqHit']);
-  assert.equal(at(501 + ALERT_SHOWN_S).line, 'leadEnemy', 'the newest');
+  assert.equal(at(501 + LINE_S).line, 'leadEnemy', 'the newest');
   at = late(500);
   at(501, { attacks: HIT }); at(501.5, { lead: 0 }); at(504.9, { attacks: [{ ...HIT[0], id: 200002 }] });
-  assert.equal(at(508.9).line, 'hqHit', 'told too late it says nothing');
+  assert.equal(at(508.9).line, null, 'told too late it says nothing');
   at = late(500);
   assert.equal(at(501, { lead: 0 }).line, 'leadYou');
   const s = at(502, { attacks: HIT });
   assert.deepEqual([s.line, s.fired], ['hqHit', true]);
   at = late(500);
   at(501, { lead: 0 });
-  assert.equal(at(502, { news: 'extWheeledReady' }).line, 'leadYou');
+  assert.equal(at(502, { news: READY }).line, 'leadYou');
   assert.equal(at(501 + LEAD_SHOWN_S).line, 'extWheeledReady');
   assert.equal(at(505, { result: END, lead: 1 }).line, null);
 });
@@ -290,7 +287,7 @@ test('#356: a lead that waited is told only while that side is still ahead', () 
     m.update(499.8, side, null, false, null, null, [], null, scoreAt(499.8));
     for (let k = 1; k <= until; k++) {
       const t = 499.8 + k / 10, s = m.update(t, side, null, false, null, null, k === 1 ? HIT : [], k === 2 ? 0 : null, scoreAt(t));
-      if (s.line !== lines.at(-1)) lines.push(s.line);
+      if (s.line && s.line !== lines.at(-1)) lines.push(s.line);
     }
     return lines;
   };
@@ -317,4 +314,35 @@ test('#356: a new lead just as "One minute left" is said: one line, then the oth
   const t = RULES.matchTime - 60, seen = (steps) => { const at = late(t - 1), out = []; for (let k = 0; k < 80; k++) { const now = t - 0.5 + k * 0.1, l = at(now, { lead: steps(now) }).line; if (l !== out.at(-1)) out.push(l); } return out.filter(Boolean); };
   const once = (from) => { let told = false; return (now) => (!told && now >= from ? ((told = true), 0) : null); };
   for (const from of [t - 0.3, t, t + 1]) assert.deepEqual(seen(once(from)).sort(), ['lastMinute', 'leadYou'], `a lead ${(from - t).toFixed(1)} s from it`);
+});
+
+test('#356 and #492 at the same moment: the line that shows goes for the banner, news and a lead wait for it, an attack is told with the next hit', () => {
+  const T = finalStart(), ranks = (id) => ({ ready: null, name: 'Jackal #14 reached rank 2', ids: [id] });
+  const at = late(T - 1);
+  assert.equal(at(T - 0.5, { news: ranks(1) }).line, 'rankUp');
+  let s = at(T, { attacks: HIT, news: READY, lead: 0 });
+  assert.deepEqual([s.final, s.line, s.fired, s.led], [true, null, false, false], 'the banner alone');
+  at(T + 3, { news: ranks(2) });
+  s = at(T + BANNER_S + 0.02, { attacks: HIT });
+  assert.deepEqual([s.final, s.line, s.fired], [false, 'hqHit', true]);
+  assert.equal(at(T + BANNER_S + LINE_S + 0.03).line, null, 'the lead is older than 5 s, the news has waited 4 s after the banner');
+  const calm = late(T - 1);
+  calm(T, { news: READY }); calm(T + 1, { lead: 0 });
+  assert.deepEqual([calm(T + BANNER_S + 0.02).line, calm(T + BANNER_S + LEAD_SHOWN_S + 0.05).line], ['leadYou', 'extWheeledReady'], 'the lead first, then the news');
+});
+
+test('a lead waits for every line that shows; "One minute left" takes its place at once', () => {
+  let at = late(500);
+  at(501, { news: READY });
+  assert.deepEqual([at(502, { lead: 0 }).line, at(505.01).line], ['extWheeledReady', 'leadYou']);
+  const t = RULES.matchTime - 60;
+  at = late(t - 2);
+  assert.deepEqual([at(t - 1, { lead: 1 }).line, at(t).line, at(t + LINE_S).line], ['leadEnemy', 'lastMinute', null]);
+});
+
+test('the next line comes at 60 frames a second too: a frame just after the four seconds is not too late', () => {
+  const m = createMoments(), attacks = [{ id: 1, hq: true, name: null, x: 1, z: 2 }, { id: 2, hq: false, name: 'Plant', x: 3, z: 4 }], seen = [];
+  m.update(20, 0, null);
+  for (let k = 0; k < 600; k++) { const l = m.update(20.007 + k / 60, 0, null, false, null, null, k ? [] : attacks).line; if (l !== seen.at(-1)) seen.push(l); }
+  assert.deepEqual(seen, ['hqHit', 'buildingHit', null]);
 });
