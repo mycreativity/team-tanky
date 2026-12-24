@@ -8,7 +8,7 @@ import { createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, orderBuild, orderBuy, stepMatch } from '../src/sim/match.js';
 import { finishedOf, hqOf } from '../src/sim/structures.js';
 import { createBot } from '../src/sim/bot.js';
-import { AGAIN, AHEAD, FORGET, GROUP, LINE, ROW, SPREAD, createPicketBrain, dugIn, picketBuy, picketSaw, picketStep } from '../src/sim/bot_picket.js';
+import { AGAIN, AHEAD, AHEAD_BY, FORGET, GROUP, LINE, ROW, SPREAD, createPicketBrain, dugIn, picketBuy, picketSaw, picketStep } from '../src/sim/bot_picket.js';
 
 const level = fixtureLevel(), see = (id, kind, o) => ({ id, kind, x: 0, z: 0, hp: 1, share: 1, speed: 0, ...o });
 
@@ -27,12 +27,13 @@ function duel(kinds = ['extTracked'], loadouts) {
 }
 
 test('it buys Armadillos against light and fast units it saw lately, behind a line, two at most, and not right after a loss', () => {
-  const m = duel(), s = createPicketBrain(), ask = (others = LINE) => picketBuy(s, m, 0, m.money[0], others, []);
+  const m = duel(), s = createPicketBrain(), two = [see(900, 'light'), see(901, 'buggy')], ask = (others = LINE, known = two) => picketBuy(s, m, 0, m.money[0], others, known);
   assert.equal(ask(), null, 'nothing seen');
-  picketSaw(s, [see(900, 'light'), see(901, 'buggy')], m.time);
+  picketSaw(s, two, m.time);
   assert.deepEqual(ask(), { type: 'buy', kind: 'picket', why: 'picket' });
   assert.equal(ask(LINE - 1), null, 'its line first');
-  assert.equal(picketBuy(s, m, 0, RULES.cost.picket - 1, LINE, []), null, 'no money');
+  assert.equal(ask(two.length + AHEAD_BY + 1), null, 'it outnumbers the enemy: it attacks and digs nothing in');
+  assert.equal(picketBuy(s, m, 0, RULES.cost.picket - 1, LINE, two), null, 'no money');
   picketSaw(s, [see(902, 'heavy'), see(903, 'mortar')], m.time);
   assert.equal(ask(), null, 'as many that break it as it would stop');
   s.seen.delete(902); s.seen.delete(903);
@@ -40,9 +41,9 @@ test('it buys Armadillos against light and fast units it saw lately, behind a li
   assert.equal(ask(), null, 'the group is there or being built');
   const b = duel(), u = createPicketBrain(), foes = [see(900, 'light'), see(901, 'laser')];
   picketSaw(u, foes, b.time, 2); picketSaw(u, foes, b.time, 1);
-  assert.equal(picketBuy(u, b, 0, b.money[0], LINE, []), null, 'one was just lost');
+  assert.equal(picketBuy(u, b, 0, b.money[0], LINE, foes), null, 'one was just lost');
   u.lostAt = b.time - AGAIN;
-  assert.ok(picketBuy(u, b, 0, b.money[0], LINE, []));
+  assert.ok(picketBuy(u, b, 0, b.money[0], LINE, foes));
   picketSaw(u, [], b.time + FORGET + 1, 1);
   assert.equal(u.seen.size, 0, 'and forgets them');
   const none = duel(['extTracked'], [['light', 'lynx', 'heavy'], ['light', 'lynx', 'heavy']]), w = createPicketBrain();

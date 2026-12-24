@@ -1,7 +1,7 @@
 // The computer and the Armadillo (issue #431; wiki Spec-2026-12-23-armadillo-design, "The computer opponent"): hand-written rules, part of bot.js's think. They draw
 // nothing from the bot's rng, and without an Armadillo on either side, or a loadout with one, they do nothing, so such a match plays as before.
 //   - Buy: with a finished tracked extension and LINE other fighting units it keeps GROUP Armadillos while it saw more units they stop (Hares, Geckos, Jackals, Foxes)
-//     than units that break them (Beetles, Herons, Bisons, Scorpions) in the last FORGET s; after a loss not again for AGAIN s. bot_macro.js MIX 0: nothing else buys them.
+//     than units that break them (Beetles, Herons, Bisons, Scorpions) in the last FORGET s, and does not clearly outnumber the enemy; after a loss not again for AGAIN s. bot_macro.js MIX 0: nothing else buys them.
 //   - Place: each drives to its spot AHEAD metres in front of the muster on the enemy's way, SPREAD to either side of it, and stays there: it digs itself in and fires by
 //     itself (dig.js). It is no combat tank of bot.js: no muster, no strike, no focus, no defence order.
 //   - Answer: ROW enemy ones it knows dug in make it buy what hits from above, once KEEP of those are there no more; its Beetles and Heron shell a dug-in one as they do a
@@ -17,9 +17,10 @@ import { allows } from './loadout.js';
 export const GROUP = 2; // Armadillos it keeps
 export const LINE = 3; // other fighting units before it buys one
 export const AGAIN = 75; // seconds after a loss before the next
+export const AHEAD_BY = 1; // with more fighting units than the enemy's it knows of plus this, it attacks and buys none
 export const FORGET = 60; // seconds a seen unit counts for the buying
-export const AHEAD = 30, SPREAD = 11; // metres in front of the muster, and to either side
-export const ROW = 2, KEEP = 2; // enemy ones dug in before it buys an answer; Beetles and Herons it wants then
+export const AHEAD = 42, SPREAD = 11; // metres in front of the muster, and to either side. Measured over whole matches (wiki, "The computer opponent"): next to the muster two in three go to the clock, at 55 m the side that has them loses more
+export const ROW = 2, KEEP = 1; // enemy ones dug in before it buys an answer; Beetles and Herons it wants then (with two its attack came too late)
 const NEAR = 6; // metres from its spot where one counts as there
 const RESEND = 8, TRIES = 3; // seconds between two orders to a spot, and how many at most: each one brings it out of the ground
 const STOPS = new Set(['buggy', 'laser', 'light', 'raider']), BREAKS = new Set(['mortar', 'howitzer', 'heavy', 'artillery']);
@@ -48,7 +49,8 @@ export function picketBuy(s, match, side, spare, others, known) {
     if (may('mortar', 'extWheeled')) return { type: 'buy', kind: 'mortar', why: 'dug-in' };
     if (may('howitzer', 'extTracked') && ownedCount(match, side, 'howitzer') < 1) return { type: 'buy', kind: 'howitzer', why: 'dug-in' };
   }
-  if (others < LINE || match.time - s.lostAt < AGAIN || ownedCount(match, side, 'picket') >= GROUP || !may('picket', 'extTracked')) return null;
+  const guns = known.filter((e) => !e.dug && RULES[e.kind]?.damage > 0).length;
+  if (others < LINE || others > guns + AHEAD_BY || match.time - s.lostAt < AGAIN || ownedCount(match, side, 'picket') >= GROUP || !may('picket', 'extTracked')) return null;
   let good = 0, bad = 0;
   for (const e of s.seen.values()) if (STOPS.has(e.kind)) good++; else bad++;
   return good >= 2 && good > bad ? { type: 'buy', kind: 'picket', why: 'picket' } : null;
