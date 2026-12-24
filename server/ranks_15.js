@@ -46,13 +46,14 @@ const LADDER = ['gunner', 'corporal', 'sergeant', 'demolisher', 'marine', 'comma
 const FIRST_UNITS = ['buggy', 'light', 'mortar']; // what a new player gets: at the first stop and free, whatever was published
 const MOST = 1e7; // points
 const PRICES = { ...TEN.prices, heavy: 500 };
-const ROAD = {
-  'parts-20': 20, gunner: 40, chevrons: 70, corporal: 100, 'parts-150': 150, shell: 200, swamp: 260, binoculars: 310, sergeant: 350, 'parts-410': 410, cannons: 470, 'parts-530': 530,
-  demolisher: 600, grenade: 660, shadow: 740, wolf: 820, marine: 900, bayonet: 1050, 'parts-1250': 1250, dune: 1450, 'parts-1650': 1650, scorpion: 1850, commander: 2000,
-  'parts-2250': 2250, tank: 2550, 'parts-2850': 2850, fist: 3150, lieutenant: 3500, map: 3700, 'parts-3950': 3950, gunship: 4220, ace: 4500, goggles: 4700, 'parts-4960': 4960,
-  medal: 5230, captain: 5500, radar: 5900, 'parts-6350': 6350, hive: 6800, 'parts-7200': 7200, eagle: 7600, spy: 8000, bat: 8350, 'parts-8750': 8750, moonwolf: 9150, 'parts-9550': 9550,
-  major: 10000, laurel: 10400, 'parts-10800': 10800, lava: 11200, lion: 11600, colonel: 12000, 'parts-12400': 12400, knight: 12800, 'parts-13200': 13200, phoenix: 13650,
-  'parts-14050': 14050, brigadier: 14500, griffin: 14900, 'parts-15300': 15300, samurai: 15700, 'parts-16100': 16100, crown: 16550, general: 17000,
+const ROAD = { // with the ten camos of #472, which came in the same release: they took the place of parts, and three stops moved for them
+  'parts-20': 20, gunner: 40, chevrons: 70, corporal: 100, 'parts-150': 150, shell: 200, swamp: 260, binoculars: 310, sergeant: 350, 'parts-410': 410,
+  cannons: 470, 'parts-530': 530, demolisher: 600, grenade: 660, shadow: 740, wolf: 820, marine: 900, bayonet: 1050, drizzle: 1250, 'parts-1650': 1450,
+  dune: 1650, scorpion: 1850, commander: 2000, 'parts-2250': 2250, tank: 2550, arrowhead: 2850, fist: 3150, lieutenant: 3500, map: 3700, chart: 3950,
+  gunship: 4220, ace: 4500, goggles: 4700, fjord: 4960, medal: 5230, captain: 5500, radar: 5900, reptile: 6350, 'parts-7200': 6800, hive: 7200, eagle: 7600,
+  spy: 8000, bat: 8350, frostbite: 8750, moonwolf: 9150, 'parts-9550': 9550, major: 10000, laurel: 10400, thunder: 10800, lion: 11200, lava: 11600,
+  colonel: 12000, 'parts-12400': 12400, knight: 12800, magma: 13200, phoenix: 13650, 'parts-14050': 14050, brigadier: 14500, griffin: 14900, ghostfire: 15300,
+  samurai: 15700, onyx: 16100, crown: 16550, general: 17000,
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

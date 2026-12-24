@@ -49,7 +49,6 @@ export const STICKERS = Object.freeze([
   look('cannons', 'Crossed cannons', 'sticker-40.webp', { road: true }),
   look('jaguar', 'Jaguar', 'sticker-41.webp', { destroyed: 1550 }), // 91
   look('wheel', 'Winged wheel', 'sticker-18.webp', { battles: 100 }), // 100
-  look('dryriver', 'Dry River', 'sticker-116.webp', { battles: 100 }), // 100 (#472)
   look('radio', 'Radio', 'sticker-42.webp', { battles: 110 }), // 110
   look('mine', 'Mine', 'sticker-43.webp', { won: 59 }), // 118
   look('compass', 'Compass', 'sticker-44.webp', { destroyed: 2100 }), // 124
@@ -142,6 +141,7 @@ export const STICKERS = Object.freeze([
   look('steelwing', 'Steel wing', 'sticker-113.webp', { wonWith: 5, kind: 'bomber' }),
   look('stingrack', 'Sting rack', 'sticker-114.webp', { wonWith: 5, kind: 'artillery' }),
   look('hqdown', 'HQ down', 'sticker-115.webp', { hqs: 10 }),
+  look('dryriver', 'Dry River', 'sticker-116.webp', { battles: 100 }), // 100; at the end, as every new look (KNOWN_BEFORE)
 ]);
 
 export const CAMOS = Object.freeze([
@@ -265,8 +265,8 @@ export function stickerCells(id) {
 // Both players see both looks; when the two camos are too alike to tell the sides apart, the server changes one: the clash rule of #124,
 // decided once by the server so that both screens show the same. Too alike: tone by tone, the OKLab distance (lightness and colour) of the
 // two camos' tones weighted by the share of the unit each covers (CAMO_AREA, as src/render/camo_tones.js paints it) is below CLASH: the same camo or a near
-// twin (the three sand ones; Woodland and Shadow; Swamp and Forest), a handful of the pairs (the 20 of #331 are each at least CLASH from all
-// others, and a shape of their own sets them apart further). Then one side shows another camo, clearly different from the other side's (at
+// twin (the three sand ones; Woodland and Shadow; Swamp and Forest), a handful of the pairs (16 of the 2,415 since #472, with the pairs
+// just over the old limit of 0.09). Then one side shows another camo, clearly different from the other side's (at
 // least CLEAR) and, where it can be, one of its own (#456): side 1 one of its own; has it none, side 0 one of its own; have neither (two new
 // players), side 1 is lent a plain one (LENT), never a camo that is a prize. Of several the nearest to the one it picked. What it shows in one
 // battle is not what it has; J07 tells the player whose camo changed, and nobody else. A changed side also gets a second cue (`mark`): its side
@@ -277,7 +277,7 @@ export function stickerCells(id) {
 /** The share of a unit's painted area each tone covers (src/render/camo_tones.js AREA, paint_mask.py). */
 export const CAMO_AREA = [0.45, 0.35, 0.2];
 /** Below this OKLab distance two camos are too alike (the same one, or a near twin). */
-export const CLASH = 0.09;
+export const CLASH = 0.093; // 0.09 until #472: Dry bed and Tiger (0.0922) and Drizzle and Splinter (0.0925) are hard to tell apart in a battle
 /** A camo shown in place of a clashing one is at least this far from the other side's: clearly different, not just over the line. */
 export const CLEAR = 0.18;
 

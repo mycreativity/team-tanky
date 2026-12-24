@@ -231,12 +231,21 @@ test('published numbers in the words of the road: nothing published is nothing, 
   assert.deepEqual(toRoad({ points: { 2: 100 }, rewards: { win: 20 }, nope: 3 }), {}, 'the defaults of then are no change');
   for (const diff of [PUBLISHED, { points: { 2: 50, 3: 60, 4: 70, 5: 80, 6: 90, 7: 100, 8: 110, 9: 120, 10: 130 } }, { rewards: { win: 1000, draw: 1000 } }, { rewards: { draw: 20 } }, { rewards: { win: 0, draw: 0 } }, { points: { 10: 9e6 } }, { opens: { light: 4 }, prices: { mortar: 50 } }]) {
     const road = toRoad(diff), checked = checkTuning(road);
-    // a stop that #472 took off the road is dropped (rules_store.js), the rest counts
-    assert.deepEqual(checked.problems.filter((x) => !/^unknown rule points\.parts-(1250|2850|3950|4960|6350|8750|10800|13200|15300|16100)$/.test(x)), [], JSON.stringify(diff));
+    assert.deepEqual(checked.problems, [], JSON.stringify(diff));
     const old = { 1: 0, 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000, ...diff.points }, { ranks } = catalogOf(progressOf(tuningOf(checked.diff)));
     for (let r = 1; r <= 10; r++) assert.equal(rankOf(old[r], ranks), FROM_TEN[r - 1], `rank ${r} keeps its points`);
   }
   assert.equal(TUNING.prices.heavy, 500);
+});
+
+test('the road the migration writes to is the one it comes with: every stop of it, in the same order, also when the ranks were moved (#472)', () => {
+  const order = (c) => c.stops.toSorted((a, b) => a.points - b.points).map((x) => x.id), stops = catalogOf(progressOf(TUNING)).stops;
+  const points = { 2: 200, 3: 700, 4: 1800, 5: 4000, 6: 7000, 7: 11000, 8: 16000, 9: 24000, 10: 34000 }; // everything twice as far
+  const road = toRoad({ points }), c = catalogOf(progressOf(tuningOf(road)));
+  assert.deepEqual(Object.keys(road.points).sort(), stops.map((x) => x.id).filter((id) => id !== 'rookie').sort(), 'no stop is forgotten and none is unknown');
+  for (const x of stops) assert.equal(c.stops.find((y) => y.id === x.id).points, 2 * x.points, x.id);
+  const near = catalogOf(progressOf(tuningOf(toRoad({ points: { 5: 2600, 6: 3000, 10: 20000 } }))));
+  assert.deepEqual(order(near), order({ stops }), 'Dune stays above the parts before it');
 });
 
 test('whatever was published on the ten ranks becomes a road that /admin takes, with the three first units free at the first stop, and nobody falls', () => {
