@@ -72,7 +72,8 @@ import { createPlayerActs } from './journey/player_acts.js';
 import { createAlerts, setRules as setAlertRules } from './alerts.js';
 import { createAdminApi } from './admin_api.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
-import { WAIT_MORE, createControls } from './controls.js';
+import { NO_SWITCH, WAIT_MORE, createControls } from './controls.js';
+import { createSwitches } from './switches.js';
 import { createLogBook } from './log_book.js';
 import { createTally } from './tally.js';
 import { handleSpeedsRequest, pruneSpeeds } from './speed_log.js';
@@ -270,6 +271,8 @@ export async function startServer({
   };
 
   const send = createSend(log);
+  const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
+  const ownApp = () => appCtx.manifest().then((m) => `app ${m.bundleId.slice(0, 7)}`); // as an app says it (src/perf/page_facts.js)
   const gameLog = createGameLog(db, log, { release });
   const tally = createTally(db, { log }); // #460
   const lobby = createLobby({
@@ -288,7 +291,8 @@ export async function startServer({
   const progress = createProgress({ db, log });
   if (!db) log('THE PLAYER JOURNEY IS OFF, the rest of the game runs: there is no database (DATABASE_URL)');
   const players = db && createPlayers(db, { catalog: progress.catalog }); // #268; without it only the journey is off
-  const journey = createJourney({ progress, players, tally, note: book.note, taken: () => book.on, seal: sealer(adminToken), ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
+  const switches = db && createSwitches({ db, release, app: ownApp, log, changed: () => journey.switched() }); // #480
+  const journey = createJourney({ switches, progress, players, tally, note: book.note, taken: () => book.on, seal: sealer(adminToken), ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
     battles: {
       createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
@@ -298,12 +302,11 @@ export async function startServer({
   const published = (what) => (v) => log(`${what} published: version ${v.id} at ${v.time}: ${JSON.stringify(v.diff)}${v.note ? ` (note: ${JSON.stringify(v.note)})` : ''}`, 'published', { kind: what, version: v.id });
   const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: (v) => { published('rules')(v); journey.rulesPublished(); } }; // #277: the pages in a hangar get them at once
   const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v) => { published('progress')(v); progress.published(); } };
-  const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const invitePage = createInvitePage({ inviteFrom: (code) => (db ? journey.inviteFrom(code) : null), addressOf, now: monotonic, log, opened: () => tally.count('link.opened') }); // the page behind a link (#412)
   const alerts = createAlerts({ db, url: databaseUrl, log }); // #465
   // #467: what the owner switches in /admin. The start values are those of the environment (BATTLE_CAP) and the code.
-  const controls = createControls({ db, log, start: { wait: (battles?.botAfter ?? BOT_AFTER)[0], cap: Number.isFinite(battles?.cap) ? battles.cap : null, logs: true },
-    apply: (own) => { journey.battles?.tune({ wait: own.wait && [own.wait, own.wait + WAIT_MORE], most: own.cap === undefined ? 0 : own.cap ?? Infinity }); book.on = own.logs ?? true; } });
+  const controls = createControls({ db, log, start: { wait: (battles?.botAfter ?? BOT_AFTER)[0], cap: Number.isFinite(battles?.cap) ? battles.cap : null, logs: true, ...NO_SWITCH }, first: () => progress.catalog().ranks[0]?.units ?? [],
+    apply: (own) => { journey.battles?.tune({ wait: own.wait && [own.wait, own.wait + WAIT_MORE], most: own.cap === undefined ? 0 : own.cap ?? Infinity }); book.on = own.logs ?? true; switches?.use(own); } });
   const heard = (doer) => async (args, tools) => { const out = await doer(args, tools); return out.error ? out : { ...out, after: () => { out.after?.(); alerts.recount().catch(() => {}); } }; };
   const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null, alerts: alerts.count(), controls: controls.values }) }); // #461
   const playerActs = players && createPlayerActs({ players, journey: () => journey });
@@ -376,7 +379,7 @@ export async function startServer({
   const started = new Date();
   let noting = null; // the row of this release (#465), tried again until the database is there
   const noteRelease = async () => {
-    const app = await appCtx.manifest().then((m) => `app ${m.bundleId.slice(0, 7)}`, () => null);
+    const app = await ownApp().catch(() => null);
     try { await db.query('INSERT INTO releases (id, at, app) VALUES ($1, $3, $2) ON CONFLICT (id) DO UPDATE SET app = excluded.app', [release, app, started]); } catch { if (!stopped) { noting = setTimeout(noteRelease, 10000); noting.unref(); } }
   };
   let stopped = false;
@@ -405,6 +408,7 @@ export async function startServer({
       progress.store.close();
       alerts.close();
       controls.close();
+      switches?.close();
       stopped = true; clearTimeout(noting);
       guard('stop', () => journey.battles?.stop()); // first of all: results are stored and sent before any socket closes
       await within(STORE_GRACE_MS, journey.settled());

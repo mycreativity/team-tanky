@@ -3,6 +3,7 @@
 // (J05c, J05e): on the unit, the flag and the cards, with how to get it in the header. The player keeps wearing the own one; nothing is sent. What is open is the server's word
 // (player.stickers, player.camos).
 
+import { switchesOf } from '../../switches.js';
 import { STICKERS, CAMOS } from '../../data/looks.js';
 import { rankInfo } from '../../data/ranks.js';
 import { TABS, howWords, progressWords } from '../first_look/model.js';
@@ -59,7 +60,7 @@ export function view(state, local = {}) {
     preview: !!inspect,
     status: inspect ? `You keep wearing ${list.find((l) => l.id === chosen)?.name ?? 'your own'}.` : SAVED,
     look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null, ...(inspect && { [what]: inspect }) },
-    units: (player?.loadout ?? []).filter((k) => k && isKind(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind })),
+    units: (player?.loadout ?? []).filter((k) => k && isKind(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind, ...(switchesOf(state).off.includes(kind) && { off: true }) })),
     tiles: order.map((l) => ({
       id: l.id, name: l.name, src: src(l), locked: !owned.has(l.id),
       selected: l.id === chosen && !inspect, chosen: l.id === chosen && !!inspect, inspected: l.id === inspect,

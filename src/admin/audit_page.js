@@ -1,5 +1,6 @@
 // Change log (#465, A13): everything that was changed, when and why, and how to go back. Lines are never changed or removed.
 import { cleanOldDiff, migrateDiff } from '../sim/rules_diff.js';
+import { unitName } from '../ui/names.js';
 import { PERIOD, button, card, chip, csv, enough, esc, hrefOf, icon, nothing, pick, plural, saveFile, share, tabs, when, whole } from './kit.js';
 import { insights } from './insights.js';
 import { progressChanges } from './progress_page.js';
@@ -10,8 +11,12 @@ const TABS = [['', 'Everything'], ['rules', 'Rules'], ['progress', 'Progress'], 
 const ICON = { rules: 'rules', progress: 'progress', release: 'releases', mark: 'alerts', alerts: 'alerts', control: 'controls', player: 'players' };
 const day = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short' }).format(new Date(iso));
 
-const CONTROL = { wait: 'Computer steps in', cap: 'Most battles at once', logs: 'Logs and crash reports' };
-const controlText = (k, v) => (k === 'wait' ? `after ${v} s` : k === 'cap' ? (v === null ? 'no limit' : String(v)) : v ? 'on' : 'off');
+const CONTROL = { wait: 'Computer steps in', cap: 'Most battles at once', logs: 'Logs and crash reports', closed: 'The game', message: 'Message to players', off: 'Units that are off', ai: 'Play against the computer', oldest: 'Oldest version that may play' };
+const SAID = { // of #480
+  closed: (v) => (!v ? 'open' : v.at ? `closed, open again at about ${when(v.at, { time: true })}` : 'closed'), message: (v) => (!v ? 'none' : `"${v.text}"${v.from ? `, from ${when(v.from, { time: true })}` : ''}${v.until ? `, until ${when(v.until, { time: true })}` : ''}`),
+  off: (v) => (v?.length ? v.map(unitName).join(', ') : 'none'), oldest: (v) => v ?? 'any',
+};
+export const controlText = (k, v) => (SAID[k] ? SAID[k](v) : k === 'wait' ? `after ${v} s` : k === 'cap' ? (v === null ? 'no limit' : String(v)) : v ? 'on' : 'off');
 /** A line in words: [title, what stands on the right]. */
 export function wordsOf(l) {
   const d = l.data ?? {};

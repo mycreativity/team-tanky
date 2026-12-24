@@ -9,6 +9,7 @@ import { pageQuality, storePreset, storeAutoTextures } from '../../../render/pre
 import { developerVisible } from '../../../ui/settings_sheet.js';
 import { isApp } from '../../../platform/app.js';
 import { SAY } from '../hangar/model.js';
+import { switchesOf } from '../../switches.js';
 import { TABS, rowsOf, versionLine, oldGameUrl, presetUrl } from './model.js';
 
 let version = null;
@@ -22,7 +23,7 @@ export default {
     const preset = pageQuality(params).preset;
     const env = () => ({
       isApp: isApp(), fullscreen: fullscreenSupported(document), vibrate: typeof navigator !== 'undefined' && !!navigator.vibrate, preset,
-      offline: store.get().conn !== 'online', aiDifficulty: getSetting('aiDifficulty'), accountRow: false, developer: developerVisible(params), // the Account row comes with #282
+      offline: store.get().conn !== 'online', ai: switchesOf(store.get()).ai, aiDifficulty: getSetting('aiDifficulty'), accountRow: false, developer: developerVisible(params), // the Account row comes with #282
     });
     let selected = null;
     try { selected = sessionStorage.getItem(TAB_KEY); } catch { /* private mode */ }
@@ -85,6 +86,7 @@ export default {
       // Not drawn again: a slider that is being dragged and the key that has the focus stay. Only what depends on the connection changes.
       refresh() {
         const ai = list.querySelector('[data-row="ai"]');
+        if (selected === 'Game' && !!ai !== switchesOf(store.get()).ai) { draw(); return; }
         if (!ai) return;
         const off = store.get().conn !== 'online';
         ai.classList.toggle('is-off', off);

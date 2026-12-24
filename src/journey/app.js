@@ -29,14 +29,15 @@ import { pickStage } from './stage/index.js';
 import { applyMadeStage } from './stage/made.js';
 import { PIXEL_RATIO_CAP } from '../render/quality.js';
 import { createHangarSpeed } from '../perf/hangar_speed.js';
-import { createDeviceReader, pageVersion } from '../perf/page_facts.js';
+import { createDeviceReader, pageVersion, versionAsked } from '../perf/page_facts.js';
 import { createCrashWatch } from '../perf/crash_watch.js';
 import { createCardProbe } from '../perf/card_probe.js';
 import { WEBKIT } from '../render/gpu_update.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
 import { createOpening } from './screens/loading/loading.js';
-import { ASK_MB } from './screens/loading/model.js';
+import { ASK_MB, OLD_VIEW, closedView } from './screens/loading/model.js';
+import { switchesOf, wallOf } from './switches.js';
 import { opening as decide } from './screens/start/model.js';
 import { createAudio } from '../audio/engine.js';
 import { pageQuality } from '../render/preset_choice.js';
@@ -58,12 +59,14 @@ const storage = defaultStorage();
 const ERRORS = {
   offline: 'No connection. Nothing changed.', timeout: 'The server did not answer. Try again.', maintenance: 'Back in a moment. We are working on the game.',
   rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.',
+  closed: 'Closed for a moment. Try again later.', old: 'Update the game first.', 'ai-off': 'Fight the AI is off for now.', // #480
 };
 const FAILED = { route: 'Not ready yet.', files: 'This screen could not be loaded. Try again.', screen: 'This screen has a fault and cannot open.' }; // router.js onError
 const SAY = { // trip.js ui.say
   load: 'The battle could not be loaded. Try again.', over: 'That battle is over.', restarting: 'The server is about to restart. Try again in a minute.',
   'in-battle': 'Your battle is still running.', 'no-player': 'Opening the hangar…',
 };
+const PLAY_PAGE = 'https://play.google.com/store/apps/details?id=nl.mycreativity.wolframvalley';
 const FADE_MS = 300; // J06 into J07: dark, then J07 (#279)
 const OPENING_WAIT_MS = 2500; // the app's check for a new version may hold the opening this long (J00b instead of J00a)
 const UPDATE_TRIES = 3; // a download that fails this often lets the player go on with the version there is: J00c is never a dead end
@@ -100,9 +103,9 @@ const update = { // J00b (#273): platform/live_update.js tells, screens/loading/
   confirm: (bytes) => isIOSApp() || opening.ask(bytes), // iOS downloads without asking (#304)
   begin: ({ total, bundleId }) => { began = true; restart = needsRestart(bundleId); opening.update({ done: 0, total, restart }); }, progress: (p) => opening.update({ ...p, restart }),
   end(how) {
-    if (how === 'declined') { opening.hide(); return; }
+    if (how === 'declined') { leaveOpening(); return; }
     if (how !== 'failed') return; // done: the app reloads into it, or (`restart`) the screen says to close and open the game
-    if (++updateFailed >= UPDATE_TRIES) { opening.hide(); return; }
+    if (++updateFailed >= UPDATE_TRIES) { leaveOpening(); return; }
     opening.offline('offline'); // J00c: it tries the download again by itself
   },
 };
@@ -154,9 +157,26 @@ const battleLoading = {
 async function retryUpdate() {
   began = false;
   try { await startLiveUpdates(updates); } catch (err) { console.warn('live update:', err); }
-  if (!began) { updateFailed = 0; opening.hide(); } // none, store, broken, ready() false, no network for the check: not a dead end
+  if (!began) { updateFailed = 0; leaveOpening(); } // none, store, broken, ready() false, no network for the check: not a dead end
 }
-const opening = createOpening({ retry: () => (updateFailed ? retryUpdate() : link?.retry?.()) }); // J00a to c on #loading
+// #480: J00d and J00e in front of the game (switches.js wallOf), on #loading as J00a to c.
+let wall = () => {}; // looks whether one has to stand there, once the first screen is there (boot)
+const leaveOpening = () => { opening.hide(); wall(); };
+let updating = false;
+/** J00e's button: the app downloads (J00b), or opens its store page when it is too old for that itself; in a browser a new page is enough. */
+async function updateNow() {
+  if (updating) return;
+  updating = true;
+  trip?.mark();
+  try {
+    if (!isApp()) { location.reload(); return; }
+    const how = await appReload({ ...updates, outdated: true });
+    if (how === 'store' && !isIOSApp()) window.open(PLAY_PAGE, '_blank');
+  } finally { updating = false; }
+}
+/** J00d asks again, by itself and at a tap. */
+const askOpen = () => { if (link?.conn === 'online') link.ask('switches.get').then((a) => { if (a.ok) wall(a.switches); }); else link?.retry?.(); };
+const opening = createOpening({ retry: () => (opening.mode === 'closed' ? askOpen() : updateFailed ? retryUpdate() : link?.retry?.()), renew: updateNow }); // J00a to e on #loading
 style(here('./screens/loading/loading.css')).catch(() => {});
 await boot(); // what goes wrong here is told by the script in index.html, with [Try again]
 
@@ -176,10 +196,15 @@ async function boot() {
   const store = made ? createStore({ initial: made.state }) : createStore({ storage });
   const notes = root.querySelector('.j-notes');
   const toast = createToast(notes);
-  link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage });
+  const version = pageVersion();
+  let said = ''; // the version in the last hello
+  link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage, app: () => (said = version() ?? '') });
   if (!made) { // before anything else is waited for: the welcome must find its listeners
     followLink(store, link);
     followRules(store, link); // #277: the published rules in the hangar too
+    const tell = () => { if (!said && version() && link.conn === 'online' && !link.battle) { said = version(); link.ask('app.version', { v: said }).then((a) => { if (a.ok) store.set({ switches: a.switches }); }); } }; // #480: it was not known yet at the hello
+    link.on('conn', tell);
+    versionAsked().then(tell);
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
     crash = watchCrashes(store);
@@ -212,7 +237,7 @@ async function boot() {
     context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), shared: () => friends?.shared(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); wall(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
   trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
@@ -268,9 +293,26 @@ async function boot() {
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
-  if (!['update', 'ask'].includes(opening.mode)) opening.hide({ now: !!made }); // J00b stays until the app has reloaded
+  if (made) opening.hide({ now: true }); else watchWall(store);
   html.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
   guideForAndroid(made);
+}
+
+/** #480: J00d while the game is closed at the start, J00e at any time but round a battle. J00b stays until the app has reloaded, and J00c after a failed download goes on. */
+function watchWall(store) {
+  let start = true; // since the opening nothing but J00d has shown
+  const free = () => (!trip || trip.phase === 'hangar') && html.dataset.scene === 'hangar' && !after?.busy && !store.get().results.length;
+  wall = (switches) => {
+    if (switches) store.set({ switches }); // comes back here when it is another
+    if (opening.shown && (['update', 'ask'].includes(opening.mode) || (opening.mode === 'offline' && updateFailed))) return;
+    const state = store.get(), what = wallOf(state, { start, free: free() });
+    if (what) opening.wall(what, what === 'closed' ? closedView(switchesOf(state).closed) : OLD_VIEW);
+    else if (opening.shown) opening.hide();
+    if (what !== 'closed') start = false;
+    if (switchesOf(state).old && trip?.phase === 'searching') trip.stop(); // too old for the battle it looks for
+  };
+  store.on((s) => s, () => wall());
+  wall();
 }
 
 /**
@@ -294,6 +336,8 @@ function madeLoading(l) {
   if (l.mode === 'start') { for (const [name, value] of Object.entries(l.steps)) opening.step(name, value); opening.start(); }
   else if (l.mode === 'update') opening.update({ restart: l.restart ?? false, done: l.done, total: l.total });
   else if (l.mode === 'ask') opening.ask(l.bytes);
+  else if (l.mode === 'closed') opening.wall('closed', closedView(l.closed));
+  else if (l.mode === 'old') opening.wall('old', OLD_VIEW);
   else opening.offline(l.conn, { seconds: l.seconds, still: true });
   html.dataset.state = 'ready';
 }

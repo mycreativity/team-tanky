@@ -14,6 +14,7 @@ import { RULES } from '../../../sim/rules.js';
 import { loadoutSummary, needsLine, LOADOUT_MAX } from '../../../sim/loadout.js';
 import { unitName, structureName } from '../../../ui/names.js';
 import { grouped } from '../../ui/dom.js';
+import { switchesOf, usable } from '../../switches.js';
 
 export const PLACES = LOADOUT_MAX;
 export const LEVELS = ['light', 'medium', 'heavy'];
@@ -77,12 +78,13 @@ export function worldOf(table) {
   return { kinds, rules: kinds === KINDS ? RULES : { ...RULES, cost } };
 }
 
-function sideOf(local, row, tiles) {
+function sideOf(local, row, tiles, off) {
   const chosen = chosenOf(row, local), n = count(row);
   const nameOf = (kind) => tiles.find((t) => t.kind === kind)?.name ?? kind;
   if (local.pending) return { mode: 'place', title: `Place the ${nameOf(local.pending)}`, body: 'Tap a place.', buttons: [{ id: 'cancel', label: 'Cancel' }] };
   if (chosen && row[chosen - 1]) {
-    return { mode: 'swap', title: `${chosen} \u00b7 ${nameOf(row[chosen - 1])}`, body: 'Tap another unit to swap, here or above, or:', buttons: [{ id: 'remove', label: 'Remove', disabled: n <= 1 }, { id: 'details', label: 'Details' }] };
+    const out = off.includes(row[chosen - 1]); // J04r (#480)
+    return { mode: 'swap', title: `${chosen} \u00b7 ${nameOf(row[chosen - 1])}${out ? ', off for now' : ''}`, body: out ? 'Not in new battles. You keep it, and its place.' : 'Tap another unit to swap, here or above, or:', buttons: [{ id: 'remove', label: 'Remove', disabled: n <= 1 }, { id: 'details', label: 'Details' }] };
   }
   if (chosen) return { mode: 'free', title: `Place ${chosen} is free`, body: 'Tap a unit. It goes into this place.', buttons: [] };
   return n >= PLACES ? { mode: 'full', title: `${n} of ${PLACES} \u00b7 Full`, body: TAP_A_UNIT, buttons: [] }
@@ -101,10 +103,10 @@ function needsWords(needs) {
 export function view(state, local = {}, table = unitTable()) {
   const { player, catalog } = state;
   if (!player) return { empty: true };
-  const cat = catalogOf(catalog), row = rowOf(player);
-  const tiles = table.map((u) => tileOf(u, player, cat, row)).filter(Boolean);
+  const cat = catalogOf(catalog), row = rowOf(player), { off } = switchesOf(state);
+  const tiles = table.map((u) => tileOf(u, player, cat, row)).filter(Boolean).map((t) => ({ ...t, off: off.includes(t.kind) }));
   const { kinds, rules } = worldOf(table);
-  const sum = loadoutSummary(row.filter(Boolean), { kinds, rules });
+  const sum = loadoutSummary(usable(row, state), { kinds, rules });
   const chosen = chosenOf(row, local);
   const first = sum.first ? `First unit: ${kilo(sum.first.cost)} with building${sum.marked ? SUMMARY_SLOW : ''}` : '';
   const columns = LEVELS.map((level) => {
@@ -118,12 +120,12 @@ export function view(state, local = {}, table = unitTable()) {
   const full = count(row) >= PLACES;
   const places = row.map((kind, i) => {
     const t = kind ? table.find((u) => u.kind === kind) : null;
-    return { n: i + 1, kind, name: t?.name ?? kind, src: t?.src ?? null, level: t ? LEVEL_BARS[t.level] : 0, selected: chosen === i + 1 && !local.pending, offer: !!local.pending, pulse: !!local.pending && full };
+    return { n: i + 1, kind, name: t?.name ?? kind, src: t?.src ?? null, ...(off.includes(kind) && { off: true }), level: t ? LEVEL_BARS[t.level] : 0, selected: chosen === i + 1 && !local.pending, offer: !!local.pending, pulse: !!local.pending && full };
   });
   return {
     empty: false, offline: state.conn !== 'online', parts: player.parts,
     needs: !(player.stats?.battles > 0) ? '' : needsWords(sum.needs), first, marked: sum.marked,
-    columns, places, side: sideOf(local, row, tiles), chosen,
+    columns, places, side: sideOf(local, row, tiles, off), chosen,
   };
 }
 
