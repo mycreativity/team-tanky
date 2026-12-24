@@ -1,6 +1,6 @@
 // The computer and the Vulture (issue #437; wiki Spec-2026-12-23-vulture-design, "The computer opponent"): hand-written rules, part of bot.js's think. Pure and
 // deterministic: no randomness of its own. It goes by what its side has seen; of an enemy aircraft it reads only where that is and which way it flies.
-//   - Send (strikeStep): only with a Vulture in its loadout. When UNITS enemies that stayed within STAYS m for STILL s in sight (strikeSaw: a fight shifts a little, a strip is 16 m wide), or TURRETS turrets it has seen,
+//   - Send (strikeStep): only with a Vulture in its loadout. When UNITS enemies that stayed within STAYS m for STILL s in sight (strikeSaw: a fight shifts a little, a strip is 24 m wide), or TURRETS turrets it has seen,
 //     lie in one strip, along the line through two of them that catches the most (by price). Never with an own unit within SAFE m, never at the HQ. On normal and hard not where a
 //     Mantis it has seen has it in reach for longer than UNDER s before half its bombs are gone.
 //   - It pays from what is left after its cheapest unit; with ESCORT fighting units and AHEAD more than the enemy shows it saves for one that is loaded within SOON s (strikeSaves), once it has seen such a target.
@@ -16,8 +16,8 @@ import { hqGap } from './hq.js';
 
 export const UNITS = 3, TURRETS = 2; // in one strip worth a flight
 export const SAFE = 12; // metres from the strip to the nearest own unit
-export const REACT = { easy: 3, normal: 2, hard: 1 }; // seconds of straight flight before its units move
-const WIDE = 6; // metres beside the strip's middle line that still count as in it
+export const REACT = { easy: 2.5, normal: 1.5, hard: 0.5 }; // seconds of straight flight before its units move
+const WIDE = 9; // metres beside the strip's middle line that still count as in it
 const UNDER = 1.5; // seconds in a Mantis's reach it accepts
 const HOLD = 180000; // with this much saved it goes on, also when the enemy comes
 const STAYS = 5; // metres a unit may shift and still count as staying

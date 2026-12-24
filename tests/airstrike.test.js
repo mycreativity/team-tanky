@@ -94,7 +94,7 @@ test('a strip that would leave the field is moved inwards, whole and in its own 
     }
   }
   const s = stripOf(level, X, Z, 0);
-  assert.deepEqual([s.x, s.z, s.bombs.length, s.length], [X, Z, A.bombs, 72]);
+  assert.deepEqual([s.x, s.z, s.bombs.length, s.length], [X, Z, A.bombs, 80]);
 });
 
 test('the way: from every place, in every direction and for both sides it begins outside the field, is leadTime s long, smooth, and straight for its last straightTime s', () => {
@@ -138,7 +138,7 @@ test('the bombs: the first lands leadTime s after the order, one every gap m, ea
 
 test('what stands in the line: a Jackal and a Bison on it die, one beside the strip does not; own units are hit as well, own buildings not', () => {
   const { m, add } = setup({ hq: true });
-  const a = add(1, 'light', X, Z), b = add(1, 'heavy', X + 8, Z), own = add(0, 'light', X - 10, Z), far = add(1, 'light', X, Z + 14);
+  const a = add(1, 'light', X, Z), b = add(1, 'heavy', X + 8, Z), own = add(0, 'light', X - 10, Z), far = add(1, 'light', X, Z + 18);
   run(m, 0.2);
   assert.equal(orderAirstrike(m, 0, over(X, Z)).ok, true);
   const ev = run(m, 14);

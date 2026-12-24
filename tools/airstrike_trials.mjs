@@ -1,4 +1,4 @@
-// The Vulture's trial fights (issue #437; wiki Spec-2026-12-23-vulture-design, "Trial fights to pass"): `node tools/airstrike_trials.mjs [seeds]`, default 40.
+// The Vulture's trial fights (issue #437; wiki Spec-2026-12-23-vulture-design, "Trial fights to pass"): `node tools/airstrike_trials.mjs [seeds] [--fights]`, default 40; --fights: without the whole matches.
 // Fights on the middle of valley_04, half of the seeds with the sides changed over; then whole matches between two computers, spread over worker processes.
 // What tests/airstrike.test.js already proves (every unit gets out in time, at most 64 a flight at the HQ) is not repeated here.
 
@@ -97,6 +97,7 @@ if (process.argv[2] === '--duels') {
   const escort = ['buggy', ...of(3, 'light')];
   v = wins([escort, ['bomber', ...escort]], { gap: 60, back: 25, spare: [2 * money, 3] }); put('500K of Vulture (two flights) v 500K of Condor (four drones), each with a Hare and three Jackals: the Vulture wins', '40-60', v, v >= 40 && v <= 60);
 
+  if (process.argv.includes('--fights')) process.exit(0);
   const jobs = Math.max(1, Math.min(8, availableParallelism() - 2)), n = Math.ceil((2 * seeds) / jobs);
   for (const [name, difficulty, none] of [['normal', 'normal', ''], ['hard', 'hard', ''], ['nobody a Vulture, to compare', 'normal', 'none']]) {
     const parts = await Promise.all(Array.from({ length: jobs }, (_, i) => new Promise((ok, no) => execFile(process.execPath, [ME, '--duels', 1 + i * n, n, difficulty, none], (e, o) => (e ? no(e) : ok(JSON.parse(o)))))));

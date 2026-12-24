@@ -105,7 +105,7 @@ BW, GAP, TOP, EDGE = 48, 8, 92, 12             # the strike column: three places
 LOW, LAST = TOP + BW + GAP, TOP + 2 * (BW + GAP)
 WAS, WAS_LOW = 64, 168                         # condor_375.py's size and its lower place
 PXM, KY = 844 / 200, 0.766                     # the picture is 200 m wide, ground circles squashed (condor_375.py)
-LONG, WIDE, BOMBS, STEP = 72, 16, 8, 8         # metres: the strip with its blasts; its bombs
+LONG, WIDE, BOMBS, STEP = 80, 24, 8, 8         # metres: the strip with its blasts; its bombs
 
 def shape(parent, name, path, **props):
     return one('vector.create', path=path, parent=parent, name=name, x=0, y=0, props={'fill': 'none', **props}, select=False)['id']
@@ -124,25 +124,33 @@ def turned(pts, x, y, k, a=0.0, ky=1.0):
     out = [(x + ((px - 22) * c - (py - 22) * s) * k, y + ((px - 22) * s + (py - 22) * c) * k * ky) for px, py in pts]
     return 'M' + 'L'.join(f'{px:.2f} {py:.2f}' for px, py in out) + 'Z'
 
-WING = [(22, 14.5), (42.5, 18.5), (42.5, 22.5), (22, 25), (1.5, 22.5), (1.5, 18.5)]
-TAIL = [(13, 35.5), (31, 35.5), (31, 39.5), (13, 39.5)]
-FINS = [[(11.6, 33), (14, 33), (14, 41.5), (11.6, 41.5)], [(30, 33), (32.4, 33), (32.4, 41.5), (30, 41.5)]]
-ENGINES = [[(15.2, 23.5), (18.6, 23.5), (18.6, 32.5), (15.2, 32.5)], [(25.4, 23.5), (28.8, 23.5), (28.8, 32.5), (25.4, 32.5)]]
-BODY = [(22, 1.5), (24, 4), (25, 9), (25, 30), (23.6, 40), (20.4, 40), (19, 30), (19, 9), (20, 4)]
-BOMBS_AT = [[(x - .9, 17.6), (x + .9, 17.6), (x + .9, 23), (x - .9, 23)] for x in (6.5, 11, 33, 37.5)]
+def plan(pts):
+    """Outline points of the block-out (tools/sculta/units/airstrike/blockout, metres, x its nose, y its wing) in the 44 x 44 icon, nose up."""
+    return [(22 + 1.4 * y, 22 - 1.4 * x) for x, y in pts]
+both = lambda pts: pts + [(x, -y) for x, y in reversed(pts)]
+WING = plan(both([(4.6, 0), (-2.05, 15), (-3.75, 15), (-1.6, 4)]))
+TAIL = plan(both([(-7.4, 0), (-9.6, 5.2), (-11, 5.2), (-10.4, 0)]))
+BODY = plan(both([(11, 0), (10.1, .9), (8.4, 1.4), (-1, 1.6), (-5, 1.4), (-11, .5)]))
+FIN = plan([(-6.4, .4), (-6.4, -.4), (-11, -.4), (-11, .4)])
+ENGINES = [plan([(x + 1.9, y - .9), (x + 1.9, y + .9), (x - 1.6, y + .9), (x - 1.6, y - .9)]) for x, y in ((2.3, 5), (2.3, -5), (.4, 9.2), (.4, -9.2))]
+TIPS = [plan([(-1.6, 14 * e), (-2.05, 15 * e), (-3.75, 15 * e), (-3.6, 14 * e)]) for e in (1, -1)]
+ARMY = '#6B7857'                               # the aircraft itself, for the button's icon PALE or GREY
+REAL = PXM / 1.4                               # the scale at which it is 22 x 30 m in the picture
 
 def vulture(f, x, y, k, col, a=0.0, ky=1.0, flat=None):
-    """The Vulture from above, its middle at (x, y): straight wings, twin tail, two engines on its back. `flat`: one colour, for its shadow."""
+    """The Vulture from above, its middle at (x, y): a large bomber with swept wings, four engines under them and one fin. `flat`: one colour, for its shadow."""
     p = lambda name, pts, **o: shape(f, name, turned(pts, x, y, k, a, ky), **o)
     if flat:
-        for name, pts in (('Wing', WING), ('Tail', TAIL), ('Body', BODY)): p('Shadow · ' + name, pts, fill=flat)
+        for name, pts in [('Wing', WING), ('Tail', TAIL), ('Body', BODY)] + [('Engine', e) for e in ENGINES]: p('Shadow · ' + name, pts, fill=flat)
         return
-    p('Wing', WING, fill='#B7B2A8' if col == PALE else '#66625B')
-    p('Tail', TAIL, fill='#B7B2A8' if col == PALE else '#66625B')
-    for pts in BOMBS_AT: p('Bombs', pts, fill=DARK)
-    for pts in FINS: p('Fin', pts, fill=col)
-    p('Body', BODY, fill=col, stroke=DARK, strokeWeight=1.2 * k)
-    for pts in ENGINES: p('Engine', pts, fill=col, stroke=DARK, strokeWeight=1.2 * k)
+    side = {PALE: '#B7B2A8', ARMY: '#4A573C'}.get(col, '#66625B')
+    for pts in ENGINES: p('Engine', pts, fill=col)
+    p('Wing', WING, fill=side)
+    p('Tail', TAIL, fill=side)
+    p('Body', BODY, fill=col, stroke=DARK, strokeWeight=min(1.2 * k, 1.5))
+    p('Fin', FIN, fill=DARK)
+    if k > 1:
+        for pts in TIPS: p('Player colour', pts, fill='#4FB7F5')
 
 def button(parent, x, y, state='ready', far=0.5):
     """[Vulture], without a word: its price in every state but loading, then a bar."""
@@ -164,7 +172,7 @@ def strip(parent, start, deg, metres=LONG, col=YELLOW):
     path = lambda pts, end='': 'M' + 'L'.join(f'{x:.2f} {y:.2f}' for x, y in pts) + end
     r, arc = WIDE / 2, [math.pi * i / 12 for i in range(13)]
     edge = [at(r - r * math.sin(t), -r * math.cos(t)) for t in reversed(arc)] + [at(metres - r + r * math.sin(t), -r * math.cos(t)) for t in arc]
-    glow(shape(parent, 'Strip · 72 x 16 m', path(edge, 'Z'), fill=col + '33', stroke=col, strokeWeight=2))
+    glow(shape(parent, f'Strip · {LONG} x {WIDE} m', path(edge, 'Z'), fill=col + '33', stroke=col, strokeWeight=2))
     for i in range(BOMBS):
         x, y = at(r + i * STEP, 0)
         new('ellipse', parent, 'Bomb', x - 3, y - 2.4, 6, 4.8, fill=col)
@@ -276,10 +284,10 @@ for i, caption in enumerate(panels):
     if i == 5: strip(p, (30, 160), -10); button(p, bx, by, 'loading', 0.12)
     if i in (6, 7):
         a = math.radians(66)                   # nose up in the icon: this way it flies as the strip of J08ad
-        vulture(p, 190, 142, 1.5, PALE, a, KY, flat='#00000066')
+        vulture(p, 205, 146, REAL, ARMY, a, KY, flat='#00000066')
         if i == 7:
-            for n in range(6): new('ellipse', p, 'Smoke', 128 - 17 * n, 88 + 6 * n, 20 + 5 * n, 18 + 4 * n, fill=f'#2A2826{0xC0 - 0x1C * n:02X}')
-        vulture(p, 160, 84, 1.5, PALE, a, KY)
+            for n in range(6): new('ellipse', p, 'Smoke', 88 - 17 * n, 96 + 6 * n, 20 + 5 * n, 18 + 4 * n, fill=f'#2A2826{0xC0 - 0x1C * n:02X}')
+        vulture(p, 150, 78, REAL, ARMY, a, KY)
     if i == 8: button(p, bx, by); say('Not connected')
 
 # ---- J08ag: the smallest screen with all three
@@ -287,7 +295,7 @@ ag = copy('J08q · Battle', OWN['J08ag'])
 button(ag, 667 - EDGE - BW, LAST, 'loading', 14 / 60)   # the clock says 9:46
 
 goto(bad, find('J08l · Battle')); goto(bae, find('J08l · Battle')); goto(cancel, find('J08l · Battle')); goto(send, find('J08l · Battle'))
-note(ad, "J08ad · The Vulture's button tapped (#437): it is armed (yellow ring) and nothing is paid. The button is there from the start of the battle when the Vulture is in the loadout. Press where the strip begins and drag the way the bomber must fly: the strip turns with the finger. Its length is fixed, 72 x 16 m with the blasts; the dots are the 8 bombs, the arrow the way it flies. While the button is armed one finger draws; two fingers still move and zoom the camera. A strip that would leave the field moves inwards. A second tap on the button puts it away.")
+note(ad, "J08ad · The Vulture's button tapped (#437): it is armed (yellow ring) and nothing is paid. The button is there from the start of the battle when the Vulture is in the loadout. Press where the strip begins and drag the way the bomber must fly: the strip turns with the finger. Its length is fixed, 80 x 24 m with the blasts; the dots are the 8 bombs, the arrow the way it flies. While the button is armed one finger draws; two fingers still move and zoom the camera. A strip that would leave the field moves inwards. A second tap on the button puts it away.")
 note(ae, "J08ae · The finger is up: the strip lies there. A new press and drag replaces it. Tick: 250K is paid and the bomber comes; the first bomb falls 10 s later and there is no calling it back. Cross, or a tap on the button: stop, nothing is paid. Only your own side sees the strip, until the last bomb.")
 note(af, "J08af · Every state of the Vulture's button, without words. Ready and armed show the price of a flight. Too little money: grey, the price red. Loading: grey with a bar, 60 s from the payment, and from 0:00 to 1:00 for the first flight. What a tap says stands in one line beside it. The middle of the strip must be a place your side sees, or an enemy building it has seen; else the strip is red and Send says why. It is 48 x 48 px as the others and has a place of its own, the third in the column at 204 px from the top; without a Kestrel and a Condor in the loadout it stands in the upper one (5). The opponent sees the aircraft and its shadow from the request on, also over the fog, and hears it; never the strip (7).")
 note(ag, "J08ag · The smallest screen, 667 x 375, with a build bar open and all three strike weapons in the loadout. The column ends at 252 px, 20 px above the bar's name line at 272 px.")
