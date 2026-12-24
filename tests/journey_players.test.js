@@ -132,6 +132,14 @@ test('eight servers start at once on an empty database: the schema is made once'
   assert.equal(env.logs.length, 1);
 });
 
+test('a change of the schema may take longer than a statement of the game (#452): no limit there, the same limit everywhere else', async (t) => {
+  const place = await testSchema(t), db = place.open({ migrations: [...MIGRATIONS, async (client) => { await client.query('SELECT pg_sleep(6.2)'); }] }); // the limits: 5 s in the database, 6 s here
+  await db.ready();
+  assert.equal((await db.query('SELECT version FROM schema_version'))[0].version, MIGRATIONS.length + 1);
+  assert.equal((await db.query('SHOW statement_timeout'))[0].statement_timeout, '5s');
+  assert.equal((await db.transaction(() => db.query('SHOW statement_timeout')))[0].statement_timeout, '5s');
+});
+
 test('an older schema is brought up to date; a migration that fails changes nothing; a newer one is refused', async (t) => {
   const env = await place(t);
   const was = await make(env.start());

@@ -780,6 +780,11 @@ export function createCombatView(stage, level, opts = {}) {
       for (const f of b.fires ?? []) setFire(f.x, groundAt(f.x, f.z) + f.up, f.z, f.size); // on top of its ruin
       lightNew();
     },
+    /** Behind the result (#454): what burns goes on burning (`on`), or burns out from now on. `spots` [{x, z, size}]: burnt-out places that catch fire again. */
+    embers(on, spots = []) {
+      fires.keep = on;
+      if (films.ready) for (const s of spots) setFire(s.x, groundAt(s.x, s.z), s.z, s.size, { spot: true });
+    },
     /** The film of the explosions has loaded: {texture, meta} (textures.js loadBlastFilm, makeBlastFilmTexture). */
     setFilm(sheet) { films.setSheet(sheet); },
     /** The wreckage of every kind of unit, cut now (#415; wreckage_view.js prewarm): what prewarm.js draws once. */
@@ -796,6 +801,7 @@ export function createCombatView(stage, level, opts = {}) {
       films.reset();
       debris.reset();
       fires.clear();
+      fires.keep = false;
       bombers.reset();
       wreckage.reset();
       chimneys = [];

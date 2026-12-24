@@ -48,7 +48,7 @@ test('the rewards have no button of their own; a tap beside the panel skips the 
   assert.deepEqual(all(r.screen.el, 'plate').map((p) => p.className), [], 'Into battle is the hangar\'s, behind the backdrop');
   r.beside.click();
   assert.equal(r.lines(), 3, 'every line at once');
-  assert.equal(r.number().replace(/\s/g, ' '), '1 364', 'the plate on the total');
+  assert.equal(r.number().replace(/\s/g, ' '), '1 598', 'the plate on the total');
   assert.deepEqual(r.calls, [], 'the first tap only skips the count: it may be the second half of a double tap on Continue');
   t.mock.timers.tick(10 * NEXT_MS);
   assert.deepEqual(r.calls, [], 'nothing closes by itself');
@@ -83,8 +83,12 @@ test('a new rank comes before the hangar: by itself after the count, or at once 
   t.mock.timers.reset();
   const l = open(t, 'J10c');
   l.cross.click();
-  l.button('Show my look').click();
-  assert.deepEqual(l.calls, ['seen', 'closed', 'look'], 'the look opens over the hangar');
+  l.button('See the Viper').click();
+  assert.deepEqual(l.calls, ['seen', 'closed', 'unit'], 'its page opens over the hangar');
+  t.mock.timers.reset();
+  const road = open(t);
+  road.one('rw-road').listeners.get('click')({ stopPropagation() {} });
+  assert.deepEqual(road.calls, ['seen', 'closed', 'road'], 'a tap on the piece of the road opens it');
 });
 
 test('a tap beside the panel reaches the backdrop: what holds the panel covers the screen and lets it through', () => {

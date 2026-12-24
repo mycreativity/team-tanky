@@ -236,7 +236,7 @@ async function boot() {
   };
   store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
   drawCards();
-  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now, not after the trip's 3 s
+  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now
   if (window.wolframJourney) window.wolframJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
@@ -405,6 +405,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     closeRunning() { if (top() === 'running') router.back({ force: true }); }, // J03f keeps a player's back (#283), not ours
     giveUp: () => router.dialog('running', { mode: 'giveup' }).then((yes) => yes === true),
     say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.'),
+    resultUp: () => top() === 'result' && !!router.current.screen, // J09 over the battlefield (#454)
     inHangar: () => router.stack.length === 1 && top() === 'hangar',
     lost(on) {
       if (!on && !lost) return;

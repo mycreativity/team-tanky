@@ -41,7 +41,7 @@ def gear(geo, lod):
     """The Lynx's running gear (as atgm.lynx_gear), GEAR_SCALE of its size."""
     src = kit.Geo()
     keep, base.GEAR_DX = base.GEAR_DX, 0.0
-    _lynx_gear(src, lod)
+    _lynx_gear(src, lod, closed=lod == 0)
     base.GEAR_DX = keep
     ids, shaders = [], {}
 
@@ -87,9 +87,12 @@ def build(lod):
     for node in NODES:
         g = out[node] = kit.Geo()
         base.place(g, node, lod)
+        first = None
         if node == "hull":
+            if lod == 0:
+                first = len(g.f)  # the running gear, seen from inside and from below on the hub (#479)
             gear(g, lod)
-        base.cull(g, node)
+        base.cull(g, node, gear=first)
     plates(out, lod)
     kit.finalize([out["hull"]], 0.0, 1.2)
     kit.finalize([out["turret"], out["gun"]], None, 0.6)

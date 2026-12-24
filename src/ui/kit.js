@@ -339,7 +339,7 @@ const LEVELS = [
 ];
 
 function endCards(root) {
-  const s = section(root, 'The end card', 'Win over the victory picture, lose over the defeat picture, draw over the dimmed island, with the reasons and the statistics; the arena choice under [Fight again] online.');
+  const s = section(root, 'The end card', 'Over the dimmed battlefield, with the reasons and the statistics; the arena choice under [Fight again] online.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const cases = [

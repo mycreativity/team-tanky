@@ -3,7 +3,7 @@
    ground and the rail stand still behind the scroller and the line is one layer. */
 :is(.road, .road-dialog) { font-weight: 400; }
 .road { position: absolute; inset: 0; overflow: hidden; background: var(--road-ground) url("../../../../assets/ui/journey/road/ground.webp") center / cover; --road-edge: max(0px, calc(var(--island-l) - 12px)); }
-.road-scroll { position: absolute; inset: 0 0 54px; overflow: auto hidden; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.road-scroll { position: absolute; inset: 0 0 calc(54px + var(--safe-b)); overflow: auto hidden; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .road-scroll::-webkit-scrollbar { display: none; }
 .road-pad { position: absolute; left: var(--road-edge); top: 0; width: 0; height: 0; }
 .road-line { position: absolute; top: 0; left: 0; height: 318px; }
@@ -101,7 +101,8 @@
 .road-profile { right: 10px; gap: 7px; border: 1.6px solid var(--road-done); background: var(--road-button); font: var(--weight-display) 17px/1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 .road-profile:active { background: var(--road-foot); }
 .road-face { width: 32px; height: 32px; object-fit: cover; background: var(--road-light); border-radius: 4px; }
-.road-goals { position: absolute; inset: auto 0 0; height: 54px; display: flex; text-align: left; background: linear-gradient(var(--road-bar-top), var(--j-free)); border-top: 1.2px solid var(--road-bar-line); }
+.road-goals { position: absolute; inset: auto var(--safe-r) var(--safe-b) var(--safe-l); height: 54px; display: flex; text-align: left; isolation: isolate; }
+.road-goals::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--safe-r)) calc(-1 * var(--safe-b)) calc(-1 * var(--safe-l)); background: linear-gradient(var(--road-bar-top), var(--j-free)); border-top: 1.2px solid var(--road-bar-line); } /* the bar runs to the edges, its words do not */
 .road-goal { position: relative; flex: 1 1 0; min-width: 0; }
 .road-goal + .road-goal::before { content: ""; position: absolute; left: -1px; top: 7px; width: 2px; height: 38px; background: var(--road-post); }
 .road-goal-art { position: absolute; left: 14px; top: 5px; width: 52px; height: 42px; }
@@ -151,3 +152,4 @@
 @keyframes road-next { from { opacity: 0.3; transform: translateX(24px); } }
 @keyframes road-prev { from { opacity: 0.3; transform: translateX(-24px); } }
 @media (prefers-reduced-motion: reduce) { .road-sheet { animation: none; } }
+@media (max-width: 620px) { .road-card { zoom: 0.92; } }

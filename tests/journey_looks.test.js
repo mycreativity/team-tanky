@@ -15,7 +15,7 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { CAMOS, CAMOS_BEFORE, CAMO_SHAPES, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, knownTo, stickerCells } from '../src/journey/data/looks.js';
+import { CAMOS, CAMOS_BEFORE, CAMO_SHAPES, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, knownTo, lookMet, stickerCells } from '../src/journey/data/looks.js';
 import { RANK_COUNT, catalogOf, looksOfRank } from '../src/journey/data/progress.js';
 import { stopOfLook } from '../src/journey/data/road.js';
 import { STICKER_GRID } from '../src/ui/logos.js';
@@ -50,7 +50,7 @@ test('the clash rule (#275, #456): only the same camo or a near twin clashes; th
   assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the ${ids.length * (ids.length - 1) / 2} pairs clash, not half: ${pairs}`);
   const look = (camo, camos) => ({ sticker: 'wolf', camo, camos });
   const clearOf = (id) => ids.filter((c) => camoDistance(c, id) >= CLEAR), dull = (id) => ids.filter((c) => camoDistance(c, id) < CLEAR);
-  assert.ok(LENT.every((id) => { const c = CAMOS.find((x) => x.id === id); return !c.shape && stopOfLook('camos', id).points <= 100; }), 'lent: the plain camos of the first ranks, nothing special');
+  assert.ok(LENT.every((id) => { const c = CAMOS.find((x) => x.id === id); return !c.shape && (c.get.start || stopOfLook('camos', id)?.points <= 100); }), 'lent: the plain camos of the first ranks, nothing special');
   for (const a of ids) for (const b of ids) {
     const far = camoDistance(a, b) >= CLASH, clearA = clearOf(a), clearB = clearOf(b);
     const cases = { // side 0's camos, side 1's: what each has besides the one it wears

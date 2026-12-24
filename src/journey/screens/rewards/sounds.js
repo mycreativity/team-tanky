@@ -5,6 +5,20 @@
 export function createRewardSounds(audio) {
   const graph = () => { try { return audio?.graph?.() ?? null; } catch { return null; } };
   return {
+    /** One click of steel: a stop of the rank road is passed (J10e, #453). */
+    click() {
+      try {
+        const g = graph();
+        if (!g) return;
+        const { ctx } = g, at = ctx.currentTime + 0.005, out = g.bus('interface');
+        for (const [f, loud, long] of [[2350, 0.16, 0.07], [3710, 0.09, 0.05], [940, 0.12, 0.04]]) {
+          const o = ctx.createOscillator(), v = ctx.createGain();
+          o.type = 'triangle'; o.frequency.value = f;
+          v.gain.setValueAtTime(0.0001, at); v.gain.exponentialRampToValueAtTime(loud, at + 0.002); v.gain.exponentialRampToValueAtTime(0.0001, at + long);
+          o.connect(v).connect(out); o.start(at); o.stop(at + long + 0.02);
+        }
+      } catch (err) { console.warn('stop sound:', err); }
+    },
     drum() {
       try {
         const g = graph();

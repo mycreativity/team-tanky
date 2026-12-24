@@ -58,6 +58,9 @@
   --j-army-band: rgba(16, 18, 20, 0.88);       /* the band with the names and the score */
   --j-army-patch: drop-shadow(0 0 1px rgba(0, 0, 0, 1)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.6));
   --j-army-vs: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.7);
+  --j-end-win: linear-gradient(90deg, rgba(20, 14, 6, 0.5) 0%, rgba(20, 14, 6, 0.34) 48%, rgba(20, 14, 6, 0) 66%), radial-gradient(ellipse 75% 95% at 74% 52%, rgba(245, 166, 40, 0) 45%, rgba(214, 120, 20, 0.3) 100%); /* behind J09: warm at the edges */
+  --j-end-loss: linear-gradient(90deg, rgba(8, 12, 18, 0.62) 0%, rgba(8, 12, 18, 0.46) 48%, rgba(8, 12, 18, 0.04) 66%), radial-gradient(ellipse 70% 90% at 74% 52%, rgba(26, 48, 82, 0.2) 40%, rgba(10, 18, 32, 0.5) 100%); /* ... cold and darker */
+  --j-end-draw: linear-gradient(90deg, rgba(16, 17, 18, 0.5) 0%, rgba(16, 17, 18, 0.34) 48%, rgba(16, 17, 18, 0) 66%), radial-gradient(ellipse 75% 95% at 74% 52%, rgba(60, 62, 66, 0.14) 45%, rgba(16, 17, 18, 0.4) 100%);
   --road-ground: #171b1f;                      /* the rank road (J05h to J05q, J10; #453): under its picture */
   --road-top: #47525c;                         /* a rank's panel on the road */
   --road-foot: #23292f;
@@ -89,6 +92,7 @@ html[data-journey][data-scene="battle"] #journey { pointer-events: none; }
 html[data-journey][data-scene="battle"] :is(.j-stage, .j-screens) { visibility: hidden; } /* not display: the browser would drop the pictures, and fetch them again on the way back; .j-over still shows */
 html[data-journey][data-scene="hangar"] body > :not(#journey, #view, #loading, #rotate, #message, #update-notice, #new-version, #android-guide, .bs-lost) { display: none !important; } /* .bs-lost: J08j over J07 (#279) */
 [data-route="versus"] .j-strip { display: none; } /* while a battle loads a lost connection is J08j, not the strip (J00c) */
+html[data-journey][data-scene="battle"][data-battle="over"] body > :not(#journey, #view, #loading, #rotate, #message, #update-notice, #new-version, #android-guide, .bs-lost) { display: none !important; } /* the result stands over the battlefield (#454): nothing of the battle's own interface */
 html[data-journey] #match-end { display: none !important; } /* the journey has its own result (#281) */
 
 .j-stage, .j-screens, .j-over, .j-screen, .j-notes { position: absolute; inset: 0; }
@@ -109,8 +113,10 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 
 /* A sheet over the hangar: the scrim covers everything of the hangar's own, the buttons and the figure too (J03e). */
 .has-sheet .hangar { visibility: hidden; }
-/* J10c and J10d over the hangar (#308): the rewards dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
-.j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"])) .hangar { visibility: hidden; }
+/* J09g, the result without its battle (#454): the hangar's own buttons and plates go, its stage stays. */
+.j-screens:has(~ .j-over .result) .hangar { visibility: hidden; }
+/* J10c, J10d and J10f over the hangar (#308): the dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
+.j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="looks"])) .hangar, .j-screens:has(~ .j-over .road-news) .hangar { visibility: hidden; }
 /* J10a and b: the rewards' counting plate (and its "short" line) stands on the hangar's own, so it is there once (#382). The hangar's buttons
    stay in sight behind the backdrop, Into battle too: the rewards are closed first (the owner, 22 December 2026). */
 .j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar .hangar-player :is(.parts-plate, .j-short) { visibility: hidden; }

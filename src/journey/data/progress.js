@@ -2,13 +2,13 @@
 // by the page and the server. The server decides: it sends its values as `catalog` (the welcome, and the push 'catalog' after a change in
 // /admin) and the screens read only that; these are the defaults it starts from. What stands on the road is data of its own: road.js.
 //   Catalog {rev, stops: [{id, points, rank?, units?, stickers?, camos?, parts?}], loop: {from, step, parts}, ranks: [{id, points, units, stickers, camos}],
-//            prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, loss, lossFrom, leftWin, leftDamage, leftSeconds, rpPer, partsPer}}
+//            prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, loss, payFrom, leftWin, leftDamage, leftSeconds, rpPer, partsPer}}
 //     stops           the road, by points; a list that is empty is left out. `rank`: the rank's id on the big stops. `units` with a price are for
 //                     sale from that stop on, the others are given (never put in the loadout by themselves)
 //     loop            after the highest rank: `parts` at from + step, from + 2 x step, ... without end
 //     ranks           the big stops alone. ranks[].units: given by that rank at the latest (a unit of a small stop counts for the rank after it)
 //     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought at the latest (1: at once)
-//     rewards         `win`, `draw`, `loss`: rank points for the result, `loss` only from `lossFrom` damage on; `leftWin` in place of `win` when the
+//     rewards         `win`, `draw`, `loss`: rank points for the result, `draw` and `loss` only from `payFrom` damage on; `leftWin` in place of `win` when the
 //                     other one left before it was a battle: under `leftDamage` damage by the winner and under `leftSeconds` seconds; `rpPer` and `partsPer`: damage
 //                     done for one rank point and one part
 // A catalog names only kinds the game has (src/sim/kinds.js); a unit of the road that is no kind yet comes in by itself once it is one.
@@ -39,7 +39,7 @@ const STOP_IDS = STOPS.map((s) => s.id);
 const rankId = new Map(RANKS.map((r) => [r.stop, r.id]));
 
 export const TUNING = Object.freeze({
-  rewards: { win: 50, draw: 30, loss: 20, lossFrom: 100, leftWin: 10, leftDamage: 1000, leftSeconds: 180, rpPer: 100, partsPer: 30 },
+  rewards: { win: 50, draw: 30, loss: 20, payFrom: 100, leftWin: 10, leftDamage: 1000, leftSeconds: 180, rpPer: 100, partsPer: 30 },
   points: Object.fromEntries(STOPS.filter((s) => s !== START).map((s) => [s.id, s.points])),
   parts: Object.fromEntries(STOPS.map((s) => [s.id, s.parts ?? 0])),
   loop: { ...LOOP },
@@ -48,7 +48,7 @@ export const TUNING = Object.freeze({
 });
 
 /** The limits of each part of TUNING: [min, max], whole numbers. `opens` has none: the id of a stop, or ''. */
-export const TUNING_LIMITS = { 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], 'rewards.lossFrom': [0, 1e7], 'rewards.leftDamage': [0, 1e7], 'rewards.leftSeconds': [0, 3600], rewards: [0, 1000], points: [1, 1e7], parts: [0, 1e6], 'loop.step': [1, 1e7], 'loop.parts': [0, 1e6], prices: [0, 1e6] };
+export const TUNING_LIMITS = { 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], 'rewards.payFrom': [0, 1e7], 'rewards.leftDamage': [0, 1e7], 'rewards.leftSeconds': [0, 3600], rewards: [0, 1000], points: [1, 1e7], parts: [0, 1e6], 'loop.step': [1, 1e7], 'loop.parts': [0, 1e6], prices: [0, 1e6] };
 
 /** The defaults with `diff` (a checked one: checkTuning) laid over them. */
 export function tuningOf(diff = {}) {
@@ -148,12 +148,13 @@ export function earned({ rp, stats, counts, early = null }, catalog) {
 export const looksOfRank = (list, rank, catalog) => catalog.stops.filter((s) => s.points <= (catalog.ranks.find((r) => r.id === rank)?.points ?? 0)).flatMap((s) => s[list] ?? []);
 
 /**
- * The stops without end that `rp` has passed since `loopAt`, the points of the last one that was paid (0: none yet): {n, loopAt}. Counted from
- * there, so another step in /admin never pays the same rank points twice.
+ * The stops without end that `rp` has passed since `loopAt`, the points of the last one it passed (0: none yet): {n, loopAt}. They stand every
+ * `step` from there, or from General, so another step in /admin never pays the same rank points twice. Those at or below `road`, up to where the player was
+ * settled before (-1: nowhere yet), are not paid: they came there by a change in /admin (General lowered), as with a stop of the table.
  */
-export function loopStops(rp, loopAt, loop) {
-  const from = Math.max(loop.from, loopAt), n = rp > from ? Math.floor((rp - from) / loop.step) : 0;
-  return { n, loopAt: n ? from + n * loop.step : loopAt };
+export function loopStops(rp, loopAt, loop, road = -1) {
+  const from = Math.max(loop.from, loopAt), upTo = (points) => (points > from ? Math.floor((points - from) / loop.step) : 0), all = upTo(rp);
+  return { n: Math.max(0, all - upTo(road)), loopAt: all ? from + all * loop.step : loopAt };
 }
 
 /** The mean damage of a side that won and one that lost: 13 and 24 real battles, December 2026 (Spec-2026-12-23-rank-road, 2). */
@@ -185,8 +186,8 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, MAX_C
  * The rewards of one battle for one player (#270), as plain numbers: {rp: {result, score}, parts, damage, less?, counts}. `result` is a Result
  * (src/net/journey_protocol.js), `rates` the catalog's `rewards` of when the battle began, `vs` 'person' | 'stand-in' | 'computer'.
  *   - parts: every battle, from the damage done (floor(damage / partsPer)); also when the player left or the server went down
- *   - rank points: `win` for a win, `draw` for a draw, `loss` for a defeat with at least `lossFrom` damage done (#452: standing still pays
- *     nothing), plus floor(damage / rpPer) as the score; never for the computer by choice, and
+ *   - rank points: `win` for a win, `draw` for a draw and `loss` for a defeat, both only with at least `payFrom` damage done (#452: standing still
+ *     pays nothing), plus floor(damage / rpPer) as the score; never for the computer by choice, and
  *     none at all for a player who left (gave up, or away when the battle had to make room); a draw because the server went down gives
  *     the score points but not the draw points; a stand-in counts as a person
  *   - a win because the other one left pays `leftWin` when it was no battle yet (#452): less than `leftDamage` damage done and shorter than
@@ -200,10 +201,10 @@ export function rewardOf(result, rates, vs) {
   const parts = Math.floor(damage / Math.max(1, rates.partsPer));
   const chosen = vs === 'computer', left = result.reason === 'left' && result.outcome === 'loss';
   const ranked = !chosen && !left;
-  const loss = damage >= (rates.lossFrom ?? 0) ? rates.loss ?? 0 : 0;
+  const fought = damage >= (rates.payFrom ?? 0);
   const short = result.reason === 'left' && result.outcome === 'win' && damage < (rates.leftDamage ?? 0) && !(result.seconds >= (rates.leftSeconds ?? 0));
   const win = short ? Math.min(rates.win, rates.leftWin ?? rates.win) : rates.win;
-  const points = result.reason === 'server' ? 0 : { win, draw: rates.draw, loss }[result.outcome] ?? 0;
+  const points = result.reason === 'server' ? 0 : { win, draw: fought ? rates.draw : 0, loss: fought ? rates.loss ?? 0 : 0 }[result.outcome] ?? 0;
   return {
     rp: { result: ranked ? points : 0, score: ranked ? Math.floor(damage / Math.max(1, rates.rpPer)) : 0 },
     parts,

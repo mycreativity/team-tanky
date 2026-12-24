@@ -111,7 +111,7 @@ def fixed(tone, lo=0.5):
 
 TONES = {
     # the hub model's own
-    "side": tyre_shader, "rimpaint": fixed(hexc("#6d7159"), 0.8), "hole": fixed(hexc("#141412")), "nut": fixed(hexc("#8b8d86")), "lens": glow(hexc("#3d5a66")),
+    "side": tyre_shader, "back": fixed(hexc("#2c2a27")), "rimpaint": fixed(hexc("#6d7159"), 0.8), "hole": fixed(hexc("#141412")), "nut": fixed(hexc("#8b8d86")), "lens": glow(hexc("#3d5a66")),
     "webbing": metal(hexc("#5b553d"), 0.8), "wood": metal(hexc("#8a6a42"), 0.75), "burnt": metal(hexc("#4b3c33"), 0.7),
     "strip1": metal(hexc("#5f6466"), 0.7), "strip2": metal(hexc("#6f7476"), 0.7), "strip3": metal(hexc("#5f6466"), 0.7), "strip4": metal(hexc("#6f7476"), 0.7),
     # the antenna's back is what faces the hangar's door: at the match's brightness its orange burnt out to yellow there
@@ -154,7 +154,7 @@ def place(out, part, lod):
 
 def cull(geo, node, reach=0.4, eye=99.0):
     """Drop the faces no one ever sees (atgm.py's rule): every ray from several points of the face hits the same node within `reach`; the
-    wheels' inner sides; the undersides of small parts. Large undersides stay: the shadow pass draws the back faces.
+    wheels' inner sides (but the hub tyre's back, a face of its own); the undersides of small parts. Large undersides stay: the shadow pass draws the back faces.
     `eye`: the height above which a small underside is seen (the hangar's camera goes down to 0.42 m)."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
@@ -165,6 +165,10 @@ def cull(geo, node, reach=0.4, eye=99.0):
         c = (p[0] + p[1] + p[2]) / 3.0
         area = (p[1] - p[0]).cross(p[2] - p[0]).length / 2
         part = int(round(geo.part[f[0]]))
+        if geo.shader[i] is TONES["back"]:  # the hub tyre's back (#479): the two faces of its thin disc (from inside, and through the tread's grooves), not its edge
+            if abs(n.y) > 0.9:
+                keep.append(i)
+            continue
         if part == 1 and n.y * (1 if c.y > 0 else -1) < -0.9:
             continue
         if node == "hull" and n.z < -0.9 and area < 0.1 and 0.1 < c.z < eye:

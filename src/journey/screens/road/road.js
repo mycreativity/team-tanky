@@ -90,10 +90,9 @@ export default {
 
     /** The size of the screen: a low one makes the line smaller, a high one puts it in the middle. */
     function fit() {
-      const w = scroll.clientWidth, hgt = el.clientHeight;
-      if (!w || !hgt) return;
+      const w = scroll.clientWidth, free = scroll.clientHeight; // above the bar and the unsafe edge under it
+      if (!w || !free) return;
       const was = width ? { at: (left - edge) / scale } : null;
-      const free = hgt - goals.offsetHeight;
       scale = Math.min(1, (free - BLOCK_TOP) / (BLOCK_FOOT - BLOCK_TOP));
       const top = scale < 1 ? BLOCK_TOP * (1 - scale) : Math.max(0, (free - 336) / 2);
       for (const e of [line, rail]) { e.style.zoom = scale; e.style.top = `${top / scale}px`; }

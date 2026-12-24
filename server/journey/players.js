@@ -59,7 +59,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
    * Returns what of it the road gave now: {stops: [id], loops: how many without end, parts}.
    */
   function settle(p, { news = true } = {}) {
-    const c = catalog(), right = earned(p, c), loop = loopStops(p.rp, p.loopAt, c.loop);
+    const c = catalog(), right = earned(p, c), loop = loopStops(p.rp, p.loopAt, c.loop, p.road);
     p.rank = right.rank;
     const passed = right.stops.filter((s) => !p.stops.includes(s.id) && (!s.parts || s.points > p.road));
     p.stops.push(...passed.map((s) => s.id));

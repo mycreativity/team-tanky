@@ -56,8 +56,8 @@ test('only results that were seen are ever cleared away', async (t) => {
 });
 
 test('the computer\'s people: about the rank as a person found after a while, looks of that rank, they come back, and their names are taken for good', async (t) => {
-  const { players } = await store(t);
-  const computers = createComputers(players);
+  const { players } = await store(t), random = mulberry32(269); // the same people every time: a run without another look is 1 in some hundreds
+  const computers = createComputers(players, { random });
   const seen = new Map(), ranks = [0, 0, 0, 0, 0];
   let up = 0, relook = 0;
   for (let i = 0; i < 400; i++) {
@@ -77,7 +77,7 @@ test('the computer\'s people: about the rank as a person found after a while, lo
   assert.ok(seen.size >= 2 * PER_RANK && seen.size <= 6 * PER_RANK, `${seen.size}`);
   assert.ok(up > 3 && up < 400 * GROW * 2, `ranks up: ${up}`);
   assert.ok(relook > 0 && relook < 400 * RELOOK * 3, `other looks: ${relook}`);
-  const again = createComputers(players).pick({ rank: 1, not: ['Marten'] });
+  const again = await createComputers(players, { random }).pick({ rank: 1, not: ['Marten'] });
   assert.ok(!seen.has(again.name) || again.rank >= seen.get(again.name).rank, 'kept in the store');
   const [name] = seen.keys();
   assert.equal(await players.idByName(name.toUpperCase()), 'computer');
