@@ -1,0 +1,15 @@
+A 16:9 character sheet for a mobile tank strategy game, on flat pure magenta: two different people side by side, one time each, large, all the same size, cut off at the knees by the lower edge.
+
+Image 1 shows the person who stands left in the new picture, twice: on the left as this person looks at the start, on the right much later. Take face, age, skin, hair, build and way of painting from it. Paint the step in between: clearly further than the left one, clearly calmer and less equipped than the right one, in the same colours as the right one.
+Image 2 shows the person who stands right in the new picture, twice: on the left as this person looks at the start, on the right much later. Take face, age, skin, hair, build and way of painting from it. Paint the step in between: clearly further than the left one, clearly calmer and less equipped than the right one, in the same colours as the right one.
+
+Each of the two keeps an own trade, outline and colour. Nothing goes from one person to another.
+
+Left: the huge, very heavy man with the broad face and the black topknot. A dark olive tank top with broad brown leather braces, the patch on the shirt on the chest, one leather bracer, one short belt of large brass rounds hanging loosely over one shoulder, well away from the patch, one big brass shell held upright in the crook of one arm, close to his body; the other arm hangs down in a fist. No earmuffs. A flat, hard stare.
+Right: the broad, bearded man with the black knitted cap. A brown leather vest with a sheepskin collar over a dark green work shirt with rolled up sleeves, the patch on the vest, a coil of steel chain over one shoulder, one leather wrist strap, a steel towing hook held low in one fist, close to his body. Lips pressed together, a grim look from under his brows.
+
+Everything is real, heavy, worn, practical gear with believable weight, straps and buckles. Dusty, muted colours, but the own colour of each person is clearly readable. Soft cool highlights on the outer edges. Clear neutral daylight from the upper left; no orange or red light, no coloured rim. Everyone stands upright, arms and gear close to the body, so that each figure stays narrow.
+
+On the chest of each sits one blank round dark grey cloth patch with a thin stitched edge, about 90 pixels wide, flat, seen from the front, empty and completely visible: no strap, belt, hand, hair or weapon lies over it. The game puts an emblem on it.
+
+Adults, human and unharmed: no blood, no wounds. No headset, no eye patch, no black plate carrier with magazine pouches. No flames, smoke or sparks. The whole background stays one flat, even, pure magenta (#FF00FF), without shadow or gradient, with a wide clear magenta gap between the people and free space at both side edges. No text, no lettering, no numbers, no logos, no crosses, no flags, no watermark, no interface, no border.
