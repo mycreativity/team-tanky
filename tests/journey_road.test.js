@@ -2,7 +2,7 @@
 // road in the rewards. The rules of the road itself: rank_road.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, goalsOf, pagesOf, pageView, pageAt, near, leftFor, piece, alsoOf, underOf, giftWords, roadOf, homeAt } from '../src/journey/screens/road/model.js';
+import { plan, goalsOf, pagesOf, pageView, pageAt, near, followerOf, leftFor, piece, alsoOf, underOf, giftWords, roadOf, homeAt } from '../src/journey/screens/road/model.js';
 import { catalogOf } from '../src/journey/data/progress.js';
 import { catalogFor } from '../server/journey/views.js';
 import { tileOf, catalogOf as shopOf, unitTable, rowOf } from '../src/journey/screens/loadout/model.js';
@@ -149,4 +149,15 @@ test('the rewards of who may buy a unit already: it is not new with its rank, an
   assert.deepEqual(rankView(r({ rp: 860, rank: 5 }, { rp: 910, rank: 6 }, [6]), 6, C).gifts.map((g) => g.name), ['Viper', 'Fleck']);
   assert.equal(roadPiece(r({ rp: 3340, rank: 7 }, { rp: 3400, rank: 7 }, []), mine, { units: [] }).tiles.at(-1).head, 'Arctic');
   assert.equal(roadPiece(r({ rp: 3340, rank: 7 }, { rp: 3400, rank: 7 }, []), C, { units: [] }).tiles.at(-1).head, 'Heron');
+});
+
+test('the stops stand in the document in the order of the road, whatever order they come in, with the player\'s own mark between them', () => {
+  for (const rp of [0, 2215, 17420]) {
+    const p = at(rp), shown = new Set(), line = ['you'];
+    const order = p.items.map((i, n) => [i, (n * 37) % 101]).sort((a, b) => a[1] - b[1]).map(([i]) => i); // here and there
+    for (const i of order) { const to = followerOf(p, i, shown); line.splice(to === null ? line.length : line.indexOf(to), 0, i.key); shown.add(i.key); }
+    const want = p.items.map((i) => i.key);
+    want.splice(p.items.filter((i) => i.x < p.me.x).length, 0, 'you');
+    assert.deepEqual(line, want, `${rp}`);
+  }
 });

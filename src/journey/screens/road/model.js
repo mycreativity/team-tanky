@@ -163,6 +163,15 @@ export function near(items, left, width) {
   return items.filter((i) => i.x + i.w > from && i.x < to);
 }
 
+/**
+ * Before which one stop `item` comes in the document, so that Tab and VoiceOver go along the road, though the stops come in the order of how near they are:
+ * the key of a stop in `shown`, 'you' for the player's own mark, or null: at the end.
+ */
+export function followerOf(p, item, shown) {
+  const next = p.items.slice(p.items.indexOf(item) + 1).find((i) => shown.has(i.key));
+  return item.x < p.me.x && !(next && next.x < p.me.x) ? 'you' : next?.key ?? null;
+}
+
 /** Where the player stands on a screen of `width`: 304 px at 844, 285 at 667 (J05h, J05m). */
 export const homeAt = (width) => Math.max(width * 0.36, Math.min(width * 0.427, 304));
 

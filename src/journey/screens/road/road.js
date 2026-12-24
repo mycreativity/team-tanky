@@ -6,7 +6,7 @@
 
 import { h, iconButton, glyph, grouped } from '../../ui/index.js';
 import { rankInfo } from '../../data/ranks.js';
-import { plan, goalsOf, near, leftFor, alsoOf, underOf, giftWords } from './model.js';
+import { plan, goalsOf, near, leftFor, followerOf, alsoOf, underOf, giftWords } from './model.js';
 import { img, coin, giftPicture, typeLine, priceTag, mark, way, calm } from './parts.js';
 import { wanted } from './want.js';
 
@@ -79,7 +79,8 @@ export default {
       const seen = fresh.filter((i) => i.x < from + w && i.x + i.w > from).length; // what is in sight already is never put off
       for (const i of fresh.slice(0, Math.max(most, seen))) {
         if (!made.has(i.key)) made.set(i.key, item(i));
-        line.append(made.get(i.key));
+        const before = followerOf(p, i, shown);
+        line.insertBefore(made.get(i.key), before === 'you' ? you : made.get(before) ?? null);
         shown.add(i.key);
       }
       if (fresh.length > Math.max(most, seen)) frame = requestAnimationFrame(() => look(most));
