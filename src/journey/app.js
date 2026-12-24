@@ -300,15 +300,15 @@ async function boot() {
 
 /** #480: J00d while the game is closed at the start, J00e at any time but round a battle. J00b stays until the app has reloaded, and J00c after a failed download goes on. */
 function watchWall(store) {
-  let start = true; // since the opening nothing but J00d has shown
+  let start = true; // until the server has said what is switched and the hangar was free, or a battle began; a result that is shown first does not end it
   const free = () => (!trip || trip.phase === 'hangar') && html.dataset.scene === 'hangar' && !after?.busy && !store.get().results.length;
   wall = (switches) => {
     if (switches) store.set({ switches }); // comes back here when it is another
     if (opening.shown && (['update', 'ask'].includes(opening.mode) || (opening.mode === 'offline' && updateFailed))) return;
-    const state = store.get(), what = wallOf(state, { start, free: free() });
+    const state = store.get(), idle = free(), what = wallOf(state, { start, free: idle });
     if (what) opening.wall(what, what === 'closed' ? closedView(switchesOf(state).closed) : OLD_VIEW);
     else if (opening.shown) opening.hide();
-    if (what !== 'closed') start = false;
+    if (what !== 'closed' && ((idle && state.conn === 'online') || state.battle || (trip && trip.phase !== 'hangar'))) start = false;
     if (switchesOf(state).old && trip?.phase === 'searching') trip.stop(); // too old for the battle it looks for
   };
   store.on((s) => s, () => wall());
