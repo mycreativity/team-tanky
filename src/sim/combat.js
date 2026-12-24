@@ -784,7 +784,8 @@ function nearestOnFootprint(b, x, z) {
 
 /**
  * A Viper's missile at a contact lands (issue #390, radar.js): it hits the enemy ground unit whose body covers the place now, the nearest one, for the damage of any Viper
- * missile; nothing is drawn for it. The shooter's side must not learn more from it than from a miss: the ground is marked alike, hit or not, and while it does not see the unit its 'hit'
+ * missile; nothing is drawn for it. The shooter's side learns from it that it struck something, and nothing else: its score goes up by the damage at once (#356, the owner's
+ * choice; how much depends on the armour and on the health that was left). The picture still tells no more than a miss: the ground is marked alike, hit or not, and while it does not see the unit its 'hit'
  * reads as that miss (`unseen`, vision.js maskEvent). The kill has no `by`, so it gives no rank; its scorch mark is `blind` for that side (explode).
  */
 function landAtPlace(match, s, dead) {

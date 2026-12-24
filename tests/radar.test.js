@@ -363,6 +363,9 @@ test('a kill at a contact gives no rank and names nobody, not even in the event 
   assert.ok(encodeSnap(m, m.events, 0, 1).events.some((e) => e.type === 'destroyed'), 'its owner knows');
 });
 
+/** `o` (a snap or a full) as text without the score: since #356 that tells at once that something was struck, and for how much (the owner's choice); nothing else may. */
+const butScore = ({ score, ...o }) => JSON.stringify(o);
+
 /** Everything side 0 is sent from the order until just before the beam comes round again, in a match where `after(foe, m)` happens right after the order. */
 function toldOf(units, place, after, { on } = {}) {
   const { m, t } = hunt(units, { on }), mem = createFogMemory(0), known = createKnown(), out = [];
@@ -374,13 +377,13 @@ function toldOf(units, place, after, { on } = {}) {
     stepMatch(m);
     if (pass()) break; // the next look of the beam may differ: that is what it is for
     mem.update(m); const ev = m.events.splice(0);
-    out.push(JSON.stringify(encodeSnap(m, ev, 0, 0, mem, known)), JSON.stringify(encodeFull(m, 0, 'playing', 'x', mem)));
+    out.push(butScore(encodeSnap(m, ev, 0, 0, mem, known)), butScore(encodeFull(m, 0, 'playing', 'x', mem)));
     if (m.time > from + 2.75) break;
   }
-  return { out, foe: t[2], m };
+  return { out, foe: t[2], m, score: encodeFull(m, 0, 'playing', 'x', mem).score };
 }
 
-test('the page learns nothing of what stood at the contact: hit, killed or driven off, all it is sent is the same until the beam comes round', () => {
+test('the page learns nothing of what stood at the contact: hit, killed or driven off, all it is sent but the score (#356) is the same until the beam comes round', () => {
   const scenes = {
     'in the fog': [[OWL, VIPER, ['light', 1, 180, 90]], [180, 90], [180, 130]], // 80 m: up to 70 m a Viper aims by itself at what it has a clear line to, seen or not, as it always did
     'a Hare unseen on ground the side sees': [[OWL, ['atgm', 0, 100, 60], ['buggy', 1, 135, 100]], [135, 100], [190, 100]],
@@ -392,6 +395,7 @@ test('the page learns nothing of what stood at the contact: hit, killed or drive
     assert.ok(stands.foe.hp < RULES[stands.foe.kind].hp && stands.foe.hp > 0, `${name}: hit`); assert.ok(killed.foe.hp <= 0, `${name}: killed`); assert.equal(drives.foe.hp, RULES[drives.foe.kind].hp, `${name}: missed`);
     assert.ok(stands.out.length > 100 && stands.out.some((s) => s.includes('"shot"')));
     assert.deepEqual(killed.out, stands.out, `${name}: killed as hit`); assert.deepEqual(drives.out, stands.out, `${name}: missed as hit`);
+    assert.deepEqual([stands.score, killed.score, drives.score], [[Math.round(RULES[stands.foe.kind].hp - stands.foe.hp), 0], [1, 0], [0, 0]], `${name}: the score tells the health it took`);
     if (name !== 'in the fog') assert.ok(stands.out.some((s) => s.includes('"miss"')), 'it sees the missile strike the ground');
   }
 });
@@ -414,6 +418,7 @@ function chased(hit, { chaser = 'light', foe: kind = 'light', from = [95, 120], 
     if (i * SIM_DT > seenFor + 0.1 && snap.tanks.some((k) => k[0] === foe.id)) shown = Math.min(shown, i);
     if (own.target === null && !own.path && own.speed === 0) stood = Math.min(stood, i);
     delete snap.stamps; delete snap.scorch; // fresh tracks, and a turn later the scorch mark, on ground the unit itself now looks at: what it sees, it may know
+    delete snap.score; // #356: that something was struck it does tell
     out.push(JSON.stringify([snap, encodeFull(m, 0, 'playing', 'x', mem).routes]));
   }
   return { out, shown, stood, foe, own, m };

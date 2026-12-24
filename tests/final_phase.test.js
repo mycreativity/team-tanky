@@ -30,6 +30,7 @@ function duel(time = 0, { tanks = false } = {}) {
   m.time = time;
   return m;
 }
+const B = RULES.bomber;
 const target = { side: 1, kind: 'light', hp: 1e9 }, other = { side: 0, kind: 'light', hp: 1e9 };
 const score = (m, a, b) => { m.stats[0].damageDone = a; m.stats[1].damageDone = b; };
 const run = (m, seconds) => { const from = Math.round(seconds / SIM_DT); for (let i = 0; i < from; i++) stepMatch(m); return drainEvents(m); };
@@ -90,6 +91,8 @@ test('the phase: from 3:00 left the money is doubled and a hit on an HQ counts d
   assert.equal(before.score, Math.round(before.hq + before.plant));
   assert.equal(after.score, Math.round(after.hq + after.plant), 'the score is what the HQ lost');
   assert.deepEqual(after.told, [after.hq, after.plant]);
+  const condor = (time) => { const m = duel(time), hq = hqOf(m, 1), hp = hq.hp; blast(m, hq.x, hq.z, B.blastRadius, B.bombDamage, 1, 0, null, null, [], 1, 'bomb', B.splashFriendly, B.hqDamage); return [hp - hq.hp, m.stats[0].damageDone]; };
+  assert.deepEqual([condor(419), condor(420)], [[B.hqDamage, B.hqDamage], [2 * B.hqDamage, 2 * B.hqDamage]], 'a Condor\'s fixed damage to an HQ too');
 });
 
 test('the phase: a beam and a shell on an HQ count double too, and never more than the HQ had left', () => {
@@ -187,6 +190,21 @@ test('both phones show the same score at the same match time, and it is sent onl
   assert.deepEqual([...new Set(seen[0].values())], ['12,7', '313,7', '313,400']);
   assert.equal(phones[0].sent.filter((s) => s.score).length, 2);
   assert.deepEqual(phones[0].sent.map((s) => s.score), phones[1].sent.map((s) => s.score));
+});
+
+test('the score on screen is that of the match time on screen, not of the last snapshot that came in', () => {
+  const m = duel(500), p = phone(m, 0), was = [];
+  p.full(); was.push([m.time, 0]);
+  let behind = 0;
+  for (let i = 1; i <= 90; i++) {
+    score(m, 10 * i, 0); // another score every step
+    stepMatch(m); p.snap(drainEvents(m)); was.push([m.time, 10 * i]);
+    const f = p.frame(), due = was.findLast(([t]) => t <= f.clock + 1e-6);
+    if (!due) continue;
+    assert.equal(f.score[0], due[1], `at ${f.clock.toFixed(3)}`);
+    if (f.score[0] < 10 * i) behind++;
+  }
+  assert.ok(behind > 60, `the picture runs behind the snapshots (${behind})`);
 });
 
 test('a reconnect in the phase: the score at once, the same as the other phone has; no lead told again', () => {

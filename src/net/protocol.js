@@ -159,8 +159,8 @@
 //            field width); the enemy's is null for a player (a spectator gets both)
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
 //   score    (issue #356) [side 0, side 1] the damage each side did, whole numbers: what decides on the clock (src/sim/result.js scoreOf). In every full, in a snap when it
-//            changed; the same to both sides and a spectator. It counts a hit in the fog at once (the owner, 23 December 2026): it tells that something was hit, and
-//            nothing else does: no event, place or kind goes with it. {type: 'lead', side}: in the final phase another side is ahead (src/sim/final_phase.js), to everyone
+//            changed; the same to both sides and a spectator. It counts a hit in the fog at once (the owner, 23 December 2026): it tells that something was hit and
+//            for how much, and nothing else does: no event, place or kind goes with it. So a missile at a radar contact (attackContact) that struck shows in the score, though its event reads as a miss. {type: 'lead', side}: in the final phase another side is ahead (src/sim/final_phase.js), to everyone
 //   build    the receiver's own build queues by the building that makes them, {hq, extWheeled, extTracked}: each {queue: [kind, ...] (first is
 //            being built), left: seconds left of the first, ready: units finished and waiting to drive out} (src/sim/build.js), null without
 //            that building finished; `build` itself is null without a side. The enemy's are not sent
