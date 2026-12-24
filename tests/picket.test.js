@@ -17,6 +17,7 @@ import { EARTH, RISE, SINK, dugOf } from '../src/render/picket_pose.js';
 import { DIG, createDigFx } from '../src/render/dig_fx.js';
 import { createFx } from '../src/render/combat_fx.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { nodeTriangles, readGlb } from './helpers/glb.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }), nav = buildNavGrid(level), R = RULES.picket;
@@ -135,6 +136,16 @@ test('the bank of earth: page and model script agree, and it is all under the gr
   const script = readFileSync(new URL('../tools/blender/kit/picket.py', import.meta.url), 'utf8');
   for (const [name, v] of Object.entries({ EARTH, SINK, RISE })) assert.match(script, new RegExp(`${name}(?:, \\w+)* = .*${v}`), name);
   assert.deepEqual([dugOf(0), dugOf(0.5), dugOf(1), dugOf(undefined)], [0, 0.5, 1, 0]);
+});
+
+test('its models: the nodes, at most the triangles of the spec, the bank only where the battle draws it near or far', () => {
+  for (const [lod, most, bank] of [[0, 16000, false], [1, 3500, true], [2, 1400, true], [3, 700, true]]) {
+    const name = `units/picket/picket_lod${lod}`, nodes = readGlb(name).json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name);
+    assert.deepEqual(nodes.sort(), ['gun', 'hull', 'turret'], `lod${lod}`);
+    const tris = nodes.flatMap((n) => nodeTriangles(name, n)), tags = new Set(tris.map((t) => t.part));
+    assert.ok(tris.length > 300 && tris.length <= most, `lod${lod}: ${tris.length} triangles`);
+    assert.equal(tags.has(EARTH), bank, `lod${lod} bank`);
+  }
 });
 
 test('the dust of its digging: only while the earth moves, only in sight', () => {
