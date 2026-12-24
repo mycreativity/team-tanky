@@ -3,7 +3,7 @@
 //   store.get()          frozen {conn, player, catalog, search, battle, results, busy}
 //   store.on(pick, fn)   fn(value, state) when pick(state) is another value than before; returns off()
 //
-//   conn      'connecting' | 'online' | 'offline' | 'maintenance'
+//   conn      'connecting' | 'online' | 'offline' | 'maintenance' | 'old' (link.js: the server is on another protocol)
 //   player    the server's Player with the open changes on top; null: none (J01), or not known yet (conn 'connecting')
 //   search    null | {state: 'searching' | 'busy', elapsed, at}: `at` is this page's clock when it came
 //   battle    null | {phase: 'found' | 'countdown' | 'running', id, ...}: 'countdown' has `endsAt`

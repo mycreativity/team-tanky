@@ -3,13 +3,14 @@
 //   code: {route, params?, state, over?: {route, params}}   `over`: a dialog on top
 // The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Mantis does not exist yet.
 
-import { isKind } from '../../sim/kinds.js';
+import { isShown } from '../../sim/kinds.js';
 import { STICKERS, battleLooks, camoOf } from '../data/looks.js';
 import { catalogOf, earned as rights } from '../data/progress.js';
 import { lookOf, stepsOfRank, toNextLook } from '../data/rank_looks.js';
 import { NONE as OPEN } from '../switches.js';
+import { BROKEN_TEXT, NEEDED_TEXT, STORE_TEXT } from '../../platform/live_update.js';
 
-const KNOWN = (kinds) => kinds.filter(isKind);
+const KNOWN = (kinds) => kinds.filter(isShown);
 const PLACES = 6;
 const row = (kinds) => { const k = KNOWN(kinds); return [...k, ...Array(PLACES - k.length).fill(null)]; };
 const freeze = (o) => Object.freeze(o);
@@ -50,7 +51,7 @@ const answers = (error) => ({ 'name.check': () => ({ ok: false, error }) });
 // The loadout (#276). Every unit of the pictures is a kind now (the Heron `howitzer` and the Rhino `breaker` since #179 and #180, the Mantis
 // `airdefence` since #246), so no made-up unit is left; the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
 const DESIGN_UNITS = [];
-const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isKind filter: the made-up kinds stay
+const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isShown filter: the made-up kinds stay
 const atCommander = (loadout) => online(loadoutPlayer(HAVE, loadout));
 const SAME_ROW = ['buggy', 'light', 'heavy', 'breaker', 'atgm']; // J04b and J04c: the Hare, the Jackal, the Bison, the Rhino, the Viper; the Beetle, the Lynx and the Gecko are at home
 const FULL_ROW = [...SAME_ROW, 'lynx']; // J04d and J04m
@@ -110,6 +111,7 @@ const buyCode = (params, over = {}, extra = {}) => { const state = online(player
 
 // The unit page (#277, #487). The new player of J04a about ten battles later (rank 4: the Bison is his, and not in the loadout yet). J04j: every text together (debug/unit_texts.js).
 const unitState = (over, conn = 'online') => online(player({ rp: 360, rank: 4, parts: 1200, units: unitsAt(over.rp ?? 360), stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { conn });
+const VULTURE = { rp: 10000, rank: 12, units: [...HAVE, 'airstrike'], loadout: ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'airstrike'] };
 const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = unitState(over, extra.conn); return { route: 'unit', params: { units: DESIGN_UNITS, kind, ...params }, state, answers: saves(state), stage: { look: ANCHOR, ...extra.stage } }; };
 // The result and the rewards (#281, #453). The numbers of the pictures, with the game's own rates; the server sends them, nothing is worked out on
 // the page. J09: over the hangar, as after a break; J10: `step` is where it starts.
@@ -285,6 +287,14 @@ export const STATES = {
   'J04p-locked': unitCode('raider'),
   'J04p-out': unitCode('raider', {}, { out: true }),
   'J04p-rear': unitCode('raider', {}, { out: true }, { stage: { show: 'raider', view: { az: 150, el: 16 } } }),
+  J04t: unitCode('airstrike', VULTURE), // the Vulture (#437): its cart on the lift
+  'J04t-field': unitCode('airstrike', VULTURE, { tab: 'field' }),
+  'J04t-out': unitCode('airstrike', VULTURE, { out: true }),
+  'J04t-rear': unitCode('airstrike', VULTURE, { out: true }, { stage: { show: 'airstrike', view: { az: 150, el: 16 } } }),
+  'J04t-locked': unitCode('airstrike'),
+  'J04t-loadout': { route: 'loadout', state: online(ROOKIE) }, // still to earn
+  'J04t-rack': withSaves({ route: 'loadout', params: { chosen: 6 }, state: online(loadoutPlayer(VULTURE.units, VULTURE.loadout, { rp: 10000, rank: 12 })) }),
+  'J04t-hub': { route: 'hangar', state: online(loadoutPlayer(VULTURE.units, VULTURE.loadout, { rp: 10000, rank: 12 })), stage: { show: 'heavy', parked: ['airstrike', 'light', 'lynx'], look: ANCHOR } },
   J04h: unitCode('mortar', {}, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
   J04i: unitCode('artillery'),
   J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },
@@ -316,6 +326,8 @@ export const STATES = {
   J05aa: road(2215, 1240, { loadout: row(['buggy', 'light', 'heavy', 'breaker', 'airdefence']), over: at('commander') }),
   J05ab: road(9200, 3120, WON_TOXIC),
   J05ac: road(9200, 3120, { ...WON_TOXIC, over: at('toxic') }),
+  'J05l-vulture': road(9200, 3120, { ...WON_TOXIC, over: at('major') }), // the Vulture (#437), still to come
+  'J05aa-vulture': road(10040, 3120, { ...WON_TOXIC, units: VULTURE.units, over: at('major') }), // and given
   'J05l-two': road(2215, 1240, { stats: { ...COMMANDER.stats, won: 34 }, over: at('toxic') }), // locked, with two ways
   J05z: road(2215, 1240, { params: { key: 'ace' } }),
   J05ae: road(16480, 28750, { params: { key: 'colonel' } }),
@@ -372,6 +384,8 @@ export const STATES = {
   J03n: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT }, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes. A battle that runs is played to its end. See you all back in a bit.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR }, say: ['You and Kestrel_77 are friends.', { good: true }] },
   'J03m-red': { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } }, say: ['Something went wrong on the server. Try again in a minute.'] },
   'J03j-update': { route: 'hangar', state: online(COMMANDER), update: 'Update ready: close and reopen the app' },
+  J01c: { route: 'start', state: online(null), update: 'Update the app in the Play Store' }, // #498
+  J02e: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: free, update: 'Update the app in the Play Store' },
   'J03l-settings': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }), over: { route: 'settings', params: { tab: 'Game' } } },
   J02d: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name'), { conn: 'offline' }) },
   J04u: { route: 'loadout', params: { units: DESIGN_UNITS }, state: online(COMMANDER, { conn: 'offline' }) },
@@ -391,6 +405,9 @@ export const STATES = {
   J00d: { loading: { mode: 'closed', closed: { at: TONIGHT } }, state: {} },
   'J00d-soon': { loading: { mode: 'closed', closed: { at: null } }, state: {} },
   J00e: { loading: { mode: 'old' }, state: {} },
+  J00f: { loading: { mode: 'old', text: NEEDED_TEXT }, state: {} }, // #498
+  'J00f-broken': { loading: { mode: 'old', text: BROKEN_TEXT }, state: {} },
+  'J00f-app': { loading: { mode: 'old', text: STORE_TEXT }, state: {} },
   J01: { route: 'start', state: online(null) },
   J02a: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: free },
   J02c: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: taken },
@@ -415,3 +432,7 @@ export const STATES = {
   'J05c-won': lookCode({ what: 'sticker', inspect: 'mine' }), // a deed: 'Win 59 battles · 34 of 59'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };
+// #498 (J12b): too old for the server: '<code>-old'. No connection never shows then; the loadout and the result have the text too.
+for (const code of ['J03l', 'J04u', 'J09a']) STATES[`${code}-old`] = { ...STATES[code], state: { ...STATES[code].state, conn: 'old' }, update: NEEDED_TEXT };
+// #498 (J12b): the app's line on every other screen: '<code>-update'. The loadout and the result show none.
+for (const code of ['J02b', 'J05b', 'J04e', 'J05d', 'J11a', 'J05h', 'J03e', 'J04d', 'J09a']) STATES[`${code}-update`] = { ...STATES[code], update: 'Update the app in the Play Store', ...(code === 'J04e' && { say: ['The server did not answer. Try again.'] }) };

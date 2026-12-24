@@ -18,7 +18,7 @@ globalThis.self ??= globalThis; // GLTFLoader
 globalThis.fetch = async (url) => (String(url).endsWith('sizes.json')
   ? Response.json({ files: Object.fromEntries(listed.map((f) => [f, 1])) })
   : new Response(readFileSync(new URL(String(url), root))));
-const { loadUnit } = await import('../src/journey/stage/models.js');
+const { loadUnit, loadCard, shapeOf, lod0InMemory } = await import('../src/journey/stage/models.js');
 const { makeUnit } = await import('../src/journey/stage/hangar.js');
 const { createLightUniforms, createLookUniforms } = await import('../src/journey/stage/materials.js');
 const { loadKitModel } = await import('../src/render/props_view.js');
@@ -54,6 +54,17 @@ for (const kind of players) for (const lod of [0, 1]) {
     assert.equal(meshes.length, parts.length, 'and nothing else');
   });
 }
+
+test('the Vulture (#437): the cart is its one model in the hall, whatever is asked; the aircraft is only for its card', async () => {
+  const cart = await loadUnit('airstrike', 1), plane = await loadCard('airstrike');
+  assert.ok(cart && plane, 'both load');
+  assert.equal(await loadUnit('airstrike', 0), cart);
+  assert.deepEqual([cart.lod, plane.lod], [0, 1], 'a cart with lod 0 is never changed for a finer model');
+  assert.ok(!lod0InMemory().includes('airstrike'), 'and takes no place of the hub models');
+  assert.equal(await loadCard('heavy'), await loadUnit('heavy', 1), 'a unit has the same model for both');
+  const wide = (g) => { g.computeBoundingBox(); return g.boundingBox.max.z - g.boundingBox.min.z; };
+  assert.ok(wide(await shapeOf('airstrike')) < 6, 'its shadow is the cart\'s, not the wings\'');
+});
 
 const part = async (kind, name) => (await loadKitModel(modelName(UNITS, kind, 1))).parts.find((p) => p.name === name);
 
@@ -115,6 +126,20 @@ test('a unit that is all there is drawn without a discard, one that fades with i
     unit.settle();
     assert.equal(unit.material, whole);
   }
+});
+
+test('the cart of the Vulture (#437): only its sticker plates are drawn with a discard, and every triangle once', async () => {
+  const model = await loadUnit('airstrike', 0), sorted = (g) => { const i = [...g.getIndex().array]; return i.map((_, k) => (k % 3 ? null : i.slice(k, k + 3).join())).filter(Boolean).sort(); };
+  const before = sorted(model.hull), fade = { value: 1 }, unit = makeUnit(model, { ...stage(), fade }), g = model.hull, uv1 = g.getAttribute('uv1');
+  assert.deepEqual(sorted(g), before);
+  assert.deepEqual(g.groups.map((x) => x.materialIndex), [0, 1]);
+  for (const { start, count, materialIndex } of g.groups) for (let i = start; i < start + count; i++) assert.equal(uv1.getX(g.getIndex().getX(i)) > -0.5, materialIndex === 1);
+  assert.ok(g.groups[1].count < g.groups[0].count / 20, 'a few triangles');
+  const drawn = [];
+  unit.group.traverse((o) => { if (o.isMesh) drawn.push(o.material); });
+  for (const [body, plates] of drawn) assert.deepEqual([body, plates].map((m) => /\bdiscard\b/.test(shadersOf(m).fragmentShader)), [false, true]);
+  fade.value = 0.5; unit.settle();
+  unit.group.traverse((o) => { if (o.isMesh) assert.ok(!Array.isArray(o.material), 'fading: all of it with the one that can'); });
 });
 
 test("on a phone the lamps' light on a unit is worked out per corner, on the laptop per pixel (#495)", async () => {

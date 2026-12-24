@@ -29,6 +29,7 @@
 // be if it keeps its present phase (uav.js droneAt), at most DRONE_AHEAD s ahead; the same one rng draw a launch and hitChance. A drone it
 // hits is shot down (uav.js downDrone); one it missed is not shot at again, by any Mantis (one rocket a drone: the spec's "stops 3 in 4").
 // A Condor's drone (issue #375, bomber.js) goes before everything: a hit counts for RULES.bomber.mantisHits of its hits, as many rockets as it still needs fly at it at once, and more after a miss. No draw and no search while no enemy drone flies.
+// A Vulture (issue #437, airstrike.js) goes before all of these, by the same rule: as many rockets at once as it still needs hits, more after a miss, until its last bomb is let go. Every side always sees it.
 
 import { RULES, revealTimeOf } from './rules.js';
 import { isAntiAir } from './kinds.js';
@@ -36,6 +37,7 @@ import { SIM_DT, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
 import { shellAt } from './combat.js';
 import { droneAt, hitDrone, isTarget, phaseEnd, seesDrone } from './uav.js'; // uav.js imports combat.js, which imports here: safe, all used inside functions only // combat.js imports from here too: safe, both are only used inside functions
+import { flightAt, flightTarget, hitFlight, targetUntil } from './airstrike.js'; // the Vulture (issue #437): the same
 import { shownTo } from './bomber.js'; // a Condor's drone: whether a side is shown it (issue #375)
 
 const EPS = 1e-6;
@@ -55,10 +57,18 @@ const DRONE_AHEAD = 3; // seconds ahead a Mantis looks for where its rocket meet
 
 /** Where and when a rocket of Mantis `t`, launched in this step, meets drone `d` over its circle: {at, x, y, z} or null. Pure. */
 export function droneInterceptPoint(match, t, d, rule = RULES[t.kind]) {
+  return meetPoint(match, t, d, rule, droneAt, phaseEnd(d));
+}
+
+/** The same for flight `f`, a Vulture (issue #437). */
+export const flightInterceptPoint = (match, t, f, rule = RULES[t.kind]) => meetPoint(match, t, f, rule, flightAt, targetUntil(f));
+
+/** Where a rocket of `t` meets `d`, which is at placeAt(d, time, out) until `until`. */
+function meetPoint(match, t, d, rule, placeAt, until) {
   if (Math.hypot(d.x - t.x, d.z - t.z) > rule.radius + 30 * DRONE_AHEAD) return null; // too far to come over the circle in time
-  const from = muzzleOf(match, t, rule), start = match.time + SIM_DT, end = Math.min(start + DRONE_AHEAD, phaseEnd(d) - SIM_DT);
+  const from = muzzleOf(match, t, rule), start = match.time + SIM_DT, end = Math.min(start + DRONE_AHEAD, until - SIM_DT);
   for (let at = start + SIM_DT; at <= end + EPS; at += SIM_DT) {
-    droneAt(d, at, _p);
+    placeAt(d, at, _p);
     if (Math.hypot(_p.x - t.x, _p.z - t.z) > rule.radius) continue;
     const dist = Math.hypot(_p.x - from.x, _p.y - from.y, _p.z - from.z);
     if (dist / rule.aaSpeed <= at - start + EPS) return { at, x: _p.x, y: _p.y, z: _p.z };
@@ -108,7 +118,12 @@ function stepOne(match, t) {
     t.rearm -= SIM_DT;
     if (t.rearm <= EPS) { t.rockets++; t.rearm = rule.rearm; }
   } else t.rearm = rule.rearm;
-  if (t.rockets <= 0 || t.aaGap > EPS || (!match.shells.length && !match.drones?.length)) return;
+  if (t.rockets <= 0 || t.aaGap > EPS || (!match.shells.length && !match.drones?.length && !match.flights?.length)) return;
+  for (const f of match.flights ?? []) { // a Vulture first (issue #437)
+    if (f.side === t.side || !flightTarget(f, match.time) || f.inbound >= f.hits) continue;
+    const at = flightInterceptPoint(match, t, f, rule);
+    if (at) { launch(match, t, f, at, rule); return; }
+  }
   let best = null, bestShell = null;
   for (const s of match.shells) {
     if (s.side === t.side || !interceptable(s) || s.engaged != null) continue;
@@ -151,7 +166,7 @@ function launch(match, t, s, p, rule) {
   const kill = match.rng() < rule.hitChance;
   const rocket = { id: match.nextId++, from, to: { x: p.x, y: p.y, z: p.z }, t0, flight, hit: false, aa: true, kill, shooter: t.id, target: s.id, damage: 0, crater: 0, arc: ROCKET_ARC, splash: 0, splashShare: 0, side: t.side };
   match.shells.push(rocket);
-  if (s.kind === 'bomber') s.inbound++; else s.engaged = rocket.id;
+  if (s.inbound !== undefined) s.inbound++; /* a Condor's drone, a Vulture */ else s.engaged = rocket.id;
   t.rockets--; t.aaGap = rule.launchGap;
   if (t.rockets < rule.rockets && !(t.rearm > EPS && t.rearm < rule.rearm)) t.rearm = rule.rearm;
   t.revealUntil = match.time + SIM_DT + revealTimeOf(t.kind);
@@ -160,12 +175,23 @@ function launch(match, t, s, p, rule) {
 
 /** A Mantis rocket arrives (combat.js land): the shell it flew at is destroyed when it drew a hit and still flies; else that shell is free again. */
 export function landIntercept(match, r) {
+  const f = match.flights?.find((k) => k.id === r.target);
+  if (f) { landOnFlight(match, r, f); return; }
   const drone = match.drones?.find((k) => k.id === r.target) ?? null; // a Kestrel's drone (issue #263)
   const s = drone ?? match.shells.find((k) => k.id === r.target);
   if (drone?.kind === 'bomber') { landOnBomber(match, r, drone); return; }
   const hit = !!(r.kill && s && !s.downed);
   if (s && !s.downed) { if (hit) { if (drone) hitDrone(match, drone, r.shooter); else s.downed = true; } else if (s.engaged === r.id) { s.engaged = null; s.missed = true; } }
   if (hit && match.stats && (r.side === 0 || r.side === 1)) match.stats[r.side].stopped = (match.stats[r.side].stopped ?? 0) + 1;
+  match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit });
+}
+
+/** The same at a Vulture (issue #437): one of its hits, and `stopped` counts it once it falls. */
+function landOnFlight(match, r, f) {
+  const hit = r.kill && flightTarget(f, match.time);
+  f.inbound--;
+  if (hit) hitFlight(match, f, r.shooter);
+  if (hit && f.phase === 'fall' && match.stats && (r.side === 0 || r.side === 1)) match.stats[r.side].stopped = (match.stats[r.side].stopped ?? 0) + 1;
   match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit });
 }
 

@@ -37,7 +37,7 @@ import { BANNER_S, LEAD_GAP, finalStart, leaderOf } from '../sim/final_phase.js'
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
 export const LINE_S = 4; // seconds of match time a line shows, and waits at most
-export const LEAD_SHOWN_S = 2.5; // how long a change of lead shows (style.css --dur-lead)
+export const LEAD_SHOWN_S = 2.5; // how long a change of lead shows
 export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
 export const ALERT_GAP = 10; // #280: seconds of match time between two alerts for the same building
 /** The order of the lines, the highest first (J08aq, rule 1; a lead takes no place from a line that shows, see above). */

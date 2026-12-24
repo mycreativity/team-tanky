@@ -36,8 +36,8 @@ import { h } from './ui/index.js';
 import { createNotices } from './notices.js';
 import * as ui from './ui/index.js';
 import { createOpening } from './screens/loading/loading.js';
-import { ASK_MB, OLD_VIEW, closedView } from './screens/loading/model.js';
-import { switchesOf, wallOf } from './switches.js';
+import { ASK_MB, OLD_VIEW, closedView, tooOldView } from './screens/loading/model.js';
+import { OLD_WORDS, switchesOf, wallOf } from './switches.js';
 import { opening as decide } from './screens/start/model.js';
 import { createAudio } from '../audio/engine.js';
 import { ownFigure, figureFile, portraitFile } from './data/rank_looks.js';
@@ -46,12 +46,12 @@ import { pageQuality } from '../render/preset_choice.js';
 import { getSetting, onSettingChange } from '../ui/settings.js';
 import { createAndroidGuide } from '../ui/android_guide.js';
 import { progress } from '../level/loading.js';
-import { isKind, UNIT_KINDS } from '../sim/kinds.js';
+import { isShown, SHOWN_KINDS } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
-import { gameSocketUrl, isApp, isIOSApp } from '../platform/app.js';
+import { gameSocketUrl, isApp, isIOSApp, serverBase } from '../platform/app.js';
 import { followLinks } from '../platform/app_links.js';
-import { appReload, needsRestart, startLiveUpdates } from '../platform/live_update.js';
+import { UPDATING_TEXT, appReload, createUpdateRetry, needsRestart, startLiveUpdates } from '../platform/live_update.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
 
 const params = new URLSearchParams(location.search);
@@ -60,7 +60,7 @@ const storage = defaultStorage();
 const ERRORS = {
   offline: 'No connection. Nothing changed.', timeout: 'The server did not answer. Try again.', maintenance: 'Back in a moment. We are working on the game.',
   rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.',
-  closed: 'Closed for a moment. Try again later.', old: 'Update the game first.', 'ai-off': 'Fight the AI is off for now.', // #480
+  closed: 'Closed for a moment. Try again later.', old: OLD_WORDS, 'ai-off': 'Fight the AI is off for now.', // #480
 };
 const FAILED = { route: 'Not ready yet.', files: 'This screen could not be loaded. Try again.', screen: 'This screen has a fault and cannot open.' }; // router.js onError
 const SAY = { // trip.js ui.say
@@ -69,6 +69,7 @@ const SAY = { // trip.js ui.say
 };
 const GOOD = new Set(['in-battle', 'no-player']); // these ask nothing and nothing went wrong: a yellow dot (#492)
 const PLAY_PAGE = 'https://play.google.com/store/apps/details?id=nl.mycreativity.wolframvalley';
+const APK = `${serverBase()}/downloads/wolfram-valley.apk`; // the newest app, as the invite page has it (server/invite_page.js)
 const FADE_MS = 300; // J06 into J07: dark, then J07 (#279)
 const OPENING_WAIT_MS = 2500; // the app's check for a new version may hold the opening this long (J00b instead of J00a)
 const UPDATE_TRIES = 3; // a download that fails this often lets the player go on with the version there is: J00c is never a dead end
@@ -101,13 +102,23 @@ const firstScreen = new Promise((done) => { shown = done; });
 let decided; // the check for a new version has an answer (app only; the opening waits for it a moment, J00b)
 const checked = new Promise((done) => { decided = done; });
 let updateFailed = 0, began = false, restart = false; // restart: this download applies only at the next start (iOS, #304)
+/** A reload would throw this away (#112): a search, a found battle, the battle, its result, or a challenge being answered. Not against a server on another protocol: nothing can be played there. */
+const busy = () => link?.conn !== 'old' && ((!!trip && trip.phase !== 'hangar') || !!friends?.busy);
+let agreed = null; // the big download the player said yes to
 const update = { // J00b (#273): platform/live_update.js tells, screens/loading/loading.js shows
   askAbove: ASK_MB * 1e6, decided: () => decided(),
-  confirm: (bytes) => isIOSApp() || opening.ask(bytes), // iOS downloads without asking (#304)
-  begin: ({ total, bundleId }) => { began = true; restart = needsRestart(bundleId); opening.update({ done: 0, total, restart }); }, progress: (p) => opening.update({ ...p, restart }),
+  confirm: async (bytes, id) => { // iOS downloads without asking (#304)
+    const yes = isIOSApp() || (!busy() && await opening.ask(bytes));
+    if (yes) agreed = id;
+    return yes;
+  },
+  begin({ total, bundleId }) { began = true; restart = needsRestart(bundleId); this.progress({ done: 0, total }); },
+  progress(p) { if (!busy()) opening.update({ ...p, restart }); else if (opening.shown && opening.mode === 'update') leaveOpening(); }, // never over a search or a battle (#112)
   end(how) {
     if (how === 'declined') { leaveOpening(); return; }
+    if (busy()) { if (opening.shown && opening.mode === 'update') leaveOpening(); return; }
     if (how !== 'failed') return; // done: the app reloads into it, or (`restart`) the screen says to close and open the game
+    if (link?.conn === 'old') { leaveOpening(); return; } // the server is there: J00f, or the hangar with the update text, never No connection (#498)
     if (++updateFailed >= UPDATE_TRIES) { leaveOpening(); return; }
     opening.offline('offline'); // J00c: it tries the download again by itself
   },
@@ -115,24 +126,46 @@ const update = { // J00b (#273): platform/live_update.js tells, screens/loading/
 let messages = null, updateLine = null; // notices.js; the app's line may come before the page is there
 const updates = {
   update,
-  getLobbyState: () => (!trip || trip.phase === 'hangar' ? 'idle' : 'playing'), // from the search to the result: no reload
-  notice: (text) => { updateLine = text; messages?.update(text); }, holdPlay: () => { held = true; },
+  getLobbyState: () => ((trip && trip.phase !== 'hangar') || friends?.busy ? 'playing' : 'idle'), // from the search to the result: no reload
+  busy,
+  notice: (text) => { updateLine = text; messages?.update(text); wall(); }, holdPlay: () => { held = true; },
   closeSocket: () => { link?.close?.(); host?.battle?.play.closeSocket(); },
 };
 firstScreen.then(() => startLiveUpdates(updates)).catch((err) => console.warn('live update:', err));
 
-let renewing = false;
+// A server on another protocol and nothing newer to be had: the app looks again by itself, and nothing shows meanwhile (#112)
+const retry = createUpdateRetry({ waiting: () => link?.conn === 'old', busy: () => busy() || ['found', 'rejoin', 'battle', 'over'].includes(trip?.phase), askAbove: update.askAbove, agreed: (id) => isIOSApp() || id === agreed, notice: updates.notice, closeSocket: updates.closeSocket });
+const lookAgain = (how) => { if (how === 'none') retry.start(); else retry.stop(); };
+
+let renewing = false, missed = false; // missed: the server came back while the search for its other version still ran
 /** The server came back from an update, or is on another protocol (`outdated`): new files, as in src/net/online_game.js. */
 async function renew(outdated) {
-  if (renewing) return; // the hangar's socket and the battle's both say it
+  if (renewing) { missed ||= !outdated; return; } // the hangar's socket and the battle's both say it
   renewing = true;
   trip?.mark(); // a reload that stays: from a battle straight back into it (trip.js BACK_KEY)
   await firstScreen; // the check would call the bundle good
-  if (isApp()) { await appReload({ ...updates, outdated }); renewing = false; return; }
+  if (isApp()) {
+    try {
+      const how = await appReload({ ...updates, outdated, reload() { trip?.mark(); location.reload(); }, ...(outdated && onlyOld()) });
+      if (outdated) lookAgain(how);
+    } catch (err) { console.warn('live update:', err); }
+    renewing = false;
+    if (missed) { missed = false; renew(false); }
+    return;
+  }
   if (!outdated) { location.reload(); return; }
   let session = null;
   try { session = sessionStorage; } catch { /* private mode */ }
-  onOutdated({ storage: session, nowMs: Date.now(), doc: document, reload: () => location.reload() });
+  if (onOutdated({ storage: session, nowMs: Date.now(), doc: document, reload: () => location.reload() }) === 'stop') renewing = false; // the server may come back on this version
+}
+/** What the app says and holds back for a server on another protocol: only as long as it is (#498). */
+const onlyOld = () => ({ notice: (text) => { if (link?.conn === 'old') updates.notice(text); }, holdPlay: () => { if (link?.conn === 'old') held = true; } });
+/** The server is on this version again: the text, the hold and the browser's stop go. */
+function notOldAnymore() {
+  held = false;
+  retry.stop();
+  updates.notice(null);
+  document.getElementById('message').hidden = true;
 }
 
 const css = new Map(); // href -> Promise
@@ -174,9 +207,13 @@ async function updateNow() {
   trip?.mark();
   try {
     if (!isApp()) { location.reload(); return; }
-    const how = await appReload({ ...updates, outdated: true, holdPlay() {} }); // without a new version J00e stays, and the server says when it may play again
+    if (link?.conn === 'old') { // J00f: look again; when only a newer app can load it, that app (it is not in the Play Store yet)
+      if (tooOldView(updateLine).get) window.open(APK, '_blank'); else lookAgain(await appReload({ ...updates, outdated: true, ...onlyOld() }));
+      return;
+    }
+    const how = await appReload({ ...updates, outdated: true, notice() {}, holdPlay() {} }); // without a new version J00e stays, and the server says when it may play again
     if (how === 'store' && !isIOSApp()) window.open(PLAY_PAGE, '_blank');
-  } finally { updating = false; }
+  } catch (err) { console.warn('live update:', err); } finally { updating = false; }
 }
 /** J00d asks again, by itself and at a tap. */
 const askOpen = () => { if (link?.conn === 'online') link.ask('switches.get').then((a) => { if (a.ok) wall(a.switches); }); else link?.retry?.(); };
@@ -212,12 +249,14 @@ async function boot() {
     versionAsked().then(tell);
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
+    let old = false;
+    link.on('conn', (conn) => { if (conn === 'old') old = true; else if (conn === 'online' && old) { old = false; notOldAnymore(); } });
     crash = watchCrashes(store);
   }
   const still = params.get('stage') === 'placeholder';
   if (!still && !host) { try { makeHost(); } catch (err) { console.warn('no renderer:', err); } } // the hangar draws with the battle's renderer (#272)
   const stage = await pickStage({
-    root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still,
+    root: root.querySelector('.j-stage'), pictureOf: (kind) => (isShown(kind) ? `assets/ui/units/${kind}.png` : null), still,
     renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1', // the system's setting the stage follows itself
     fine: !host || host.page.quality.textures === 'high', // the hall's pictures at full size
     maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
@@ -258,7 +297,7 @@ async function boot() {
   const drawCards = () => { // every unit's picture in the look the player wears (#322), the loadout's first: a battle may start soon
     const { player } = store.get();
     stopCards();
-    if (player) stopCards = stage.cards([...new Set([...player.loadout.filter(Boolean), ...UNIT_KINDS])], { sticker: player.sticker, camo: player.camo }, setUnitPicture);
+    if (player) stopCards = stage.cards([...new Set([...player.loadout.filter(Boolean), ...SHOWN_KINDS])], { sticker: player.sticker, camo: player.camo }, setUnitPicture);
   };
   store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
   drawCards();
@@ -310,7 +349,7 @@ function watchWall(store) {
   const free = () => (!trip || trip.phase === 'hangar') && html.dataset.scene === 'hangar' && !after?.busy && !store.get().results.length;
   wall = (switches) => {
     if (switches) store.set({ switches }); // comes back here when it is another
-    if (opening.shown && (['update', 'ask'].includes(opening.mode) || (opening.mode === 'offline' && updateFailed))) return;
+    if (opening.shown && (['update', 'ask'].includes(opening.mode) || (opening.mode === 'offline' && updateFailed && store.get().conn !== 'old'))) return;
     const state = store.get(), idle = free(), what = wallOf(state, { start, free: idle });
     if (what) opening.wall(what, what === 'closed' ? closedView(switchesOf(state).closed) : OLD_VIEW);
     else if (opening.shown) opening.hide();
@@ -324,15 +363,25 @@ function watchWall(store) {
 /**
  * The first screen (screens/start/model.js `opening`): the hangar for a player kept on the device, J01 for a device without one, a step of the
  * first start where it stopped. Until the server has said, J00a goes on; without a connection J00c shows, and the game goes on by itself when
- * the server is back (the link tries again; J00c counts the seconds and also asks it).
+ * the server is back (the link tries again; J00c counts the seconds and also asks it). A server on another protocol answers, so that is no J00c:
+ * in the app J00f says so, once it has looked for the new version (#498); a browser has reloaded, or shows the stop of src/net/outdated.js.
  */
 function firstRoute(store) {
   return new Promise((resolve) => {
+    let waited = false, timer = null;
     const check = () => {
       const o = decide(store.get());
-      if (o.route) { off(); resolve(o.route); } else if (o.wait !== 'loading') { opening.offline(o.wait); html.dataset.state ??= 'ready'; } // J00c is a settled view (tools/screenshot.sh waits for a state)
+      if (o.route) { off(); clearTimeout(timer); wall = () => {}; resolve(o.route); return; }
+      if (o.wait === 'old' && isApp()) {
+        if (opening.shown && ['update', 'ask'].includes(opening.mode)) return; // J00b goes on; after it this comes back here
+        if (waited || opening.mode !== 'start' || (updateLine && updateLine !== UPDATING_TEXT)) { opening.wall('old', tooOldView(updateLine)); html.dataset.state ??= 'ready'; return; }
+        timer ??= setTimeout(() => { waited = true; check(); }, OPENING_WAIT_MS); // J00a while it looks, not a stop for a moment
+      }
+      if (o.wait === 'loading' || o.wait === 'old') { if (!opening.shown) opening.start(); } // after a download that failed or was put off
+      else { opening.offline(o.wait); html.dataset.state ??= 'ready'; } // J00c is a settled view (tools/screenshot.sh waits for a state)
     };
     const off = store.on((s) => `${s.conn}|${s.player?.id ?? ''}|${s.player?.setup ?? ''}`, check);
+    wall = check;
     check();
   });
 }
@@ -343,7 +392,7 @@ function madeLoading(l) {
   else if (l.mode === 'update') opening.update({ restart: l.restart ?? false, done: l.done, total: l.total });
   else if (l.mode === 'ask') opening.ask(l.bytes);
   else if (l.mode === 'closed') opening.wall('closed', closedView(l.closed));
-  else if (l.mode === 'old') opening.wall('old', OLD_VIEW);
+  else if (l.mode === 'old') opening.wall('old', 'text' in l ? tooOldView(l.text) : OLD_VIEW);
   else opening.offline(l.conn, { seconds: l.seconds, still: true });
   html.dataset.state = 'ready';
 }

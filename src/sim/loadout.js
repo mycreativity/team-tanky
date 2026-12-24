@@ -11,7 +11,7 @@
 //   - the first unit is the cheapest kind of the loadout with its building and level included: the unit's RULES.cost plus that.
 // The mark (the loadout screen marks a first unit from it): twice the start money (RULES.startMoney).
 
-import { KINDS } from './kinds.js';
+import { LOADOUT_TABLE as KINDS } from './kinds.js'; // the units and the strikes (#437)
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 
@@ -52,7 +52,7 @@ export function needsOf(loadout, { kinds = KINDS } = {}) {
   const need = new Map();
   for (const kind of loadout ?? []) {
     const k = kinds[kind];
-    if (!k?.level || k.buyAt === 'hq') continue;
+    if (!k?.level || !k.buyAt || k.buyAt === 'hq') continue; // a strike (#437) needs no building
     need.set(k.buyAt, 1);
   }
   const rank = (b) => (BUILDING_ORDER.includes(b) ? BUILDING_ORDER.indexOf(b) : BUILDING_ORDER.length);
@@ -107,10 +107,11 @@ export const botHeavyMax = (rank) => (rank <= 3 ? 0 : rank <= 7 ? 1 : rank <= 11
  * unit of `kinds` (by first-unit cost), else the cheapest unit.
  */
 export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RULES } = {}) {
+  const unarmed = (k) => kinds[k].radar || kinds[k].strike; // the Owl shoots at nothing (#390), a Vulture (#437) is no unit
   let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds));
-  if (pool.every((k) => kinds[k].radar)) { // nothing, or only the Owl: that shoots at nothing
+  if (pool.every(unarmed)) { // nothing, or only an Owl or a Vulture
     const cost = (k) => firstCostOf(k, { kinds, rules }) ?? Infinity;
-    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds) && !kinds[k].radar).sort((a, b) => cost(a) - cost(b));
+    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds) && !unarmed(k)).sort((a, b) => cost(a) - cost(b));
     pool = [all.find((k) => kinds[k].gun === 'cannon' && kinds[k].level !== 'heavy') ?? all[0]];
   }
   if (seed !== null) { const rng = mulberry32(seed); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
@@ -126,6 +127,6 @@ export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RU
     if (kinds[k].level === 'heavy') { if (heavies >= cap) continue; heavies++; }
     out.push(k);
   }
-  if (!out.length) out.push(pool.find((k) => kinds[k].gun === 'cannon') ?? pool[0]); // only heavies above the rank's cap: one comes along
+  if (out.every((k) => kinds[k].strike)) out.unshift(pool.find((k) => kinds[k].gun === 'cannon') ?? pool.find((k) => !kinds[k].strike)); // only heavies above the rank's cap: one comes along; never a Vulture (#437) alone
   return normalLoadout(out, kinds);
 }

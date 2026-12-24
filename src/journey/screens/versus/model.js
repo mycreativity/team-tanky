@@ -7,7 +7,7 @@
 // claims against RULES). Its numbers come from RULES (`{path}`, advice.js fill) and its name from ui/names.js, so a change shows by itself.
 
 import { RULES } from '../../../sim/rules.js';
-import { KINDS, UNIT_KINDS } from '../../../sim/kinds.js';
+import { KINDS, SHOWN_KINDS } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
 import { fill } from '../../data/advice.js';
 import { rankInfo } from '../../data/ranks.js';
@@ -16,7 +16,7 @@ import { figureFile, figureOf, fierceness, grows } from '../../data/rank_looks.j
 import { battleLine } from '../search/model.js';
 import { grouped, scoreView } from '../result/model.js';
 
-/** Per unit kind (UNIT_KINDS): `{name}` its name, `{path}` a number of RULES. */
+/** Per unit kind (SHOWN_KINDS): `{name}` its name, `{path}` a number of RULES. */
 export const TIPS = Object.freeze({
   buggy: 'A {name} sees {vision.buggy} m but shoots only {buggy.range} m. Send it ahead and let your tanks fire.',
   mortar: 'A {name} lobs shells over hills and buildings, up to {mortar.range} m. Park it behind cover and let a scout find the targets.',
@@ -32,6 +32,7 @@ export const TIPS = Object.freeze({
   raider: 'A {name} fires {raider.salvo} rockets, then reloads for {raider.reload} s. Hit a Bison, drive away, and come back loaded.', // issue #429
   laser: 'A {name} burns harder the longer it stays on one target, for {laser.heatTime} s at a time. Pick a Hare or a Beetle and stay on it.', // issue #349
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
+  airstrike: 'Damage you do and damage you take fill the {name}. You have one a battle: keep it for the moment that counts.', // issue #437
   breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
 });
 /** The tip when no unit of the loadout has one. */
@@ -42,11 +43,11 @@ const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].repl
 const seedOf = (text) => [...String(text)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
 /** Every tip of the loadout's units, for J06 to show one after the other (#342). */
-export const tipsOf = (loadout, { rules = RULES, kinds = KINDS } = {}) => [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
+export const tipsOf = (loadout, { rules = RULES, kinds = KINDS } = {}) => [...new Set(loadout ?? [])].filter((k) => SHOWN_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
 
 /** The tip for this battle: one unit of the loadout, picked by the battle's id. */
 export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {}) {
-  const tips = [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
+  const tips = [...new Set(loadout ?? [])].filter((k) => SHOWN_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
   if (!tips.length) return NO_TIP; // a loadout without words (never in a real one)
   return tips[seedOf(battle) % tips.length];
 }

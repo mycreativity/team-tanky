@@ -201,9 +201,21 @@ test('droneSound rises with the dive', () => {
 test('the files: in the manifest, small, the explosion never refused', () => {
   const dir = new URL('../assets/audio/', import.meta.url), { sounds } = JSON.parse(readFileSync(new URL('manifest.json', dir)));
   let bytes = 0;
-  for (const name of [...Object.values(BOMBER_SOUNDS), 'bomb_blast']) { const s = sounds.find((q) => q.name === name); assert.ok(s, name); for (const f of s.files) bytes += readFileSync(new URL(f, dir)).length; }
+  for (const name of [...Object.values(BOMBER_SOUNDS).filter((n) => n.startsWith('bomber_')), 'bomb_blast']) { const s = sounds.find((q) => q.name === name); assert.ok(s, name); for (const f of s.files) bytes += readFileSync(new URL(f, dir)).length; }
   assert.ok(bytes < 110 * 1024, `${bytes} bytes`);
   assert.equal(sounds.find((s) => s.name === 'bomb_blast').priority, true);
   const out = {};
   assert.ok(eventSound([{ type: 'bombBlast', x: 0, z: 0, r: 14 }], 0, () => 'light', out) && out.name === 'bomb_blast');
+});
+
+test('the Vulture (#437): its first bomb is a full blast, the rest of the strip small ones on every preset; it smokes when hit and burns out where it falls', () => {
+  const m = made(), a = RULES.airstrike, bomb = (x) => m.bomber.blast({ type: 'strikeBomb', x, y: 5, z: 0, r: a.blastRadius });
+  bomb(0); const waves = films(m.pool, FILM_KIND.wave).length; bomb(a.gap); assert.equal(films(m.pool, FILM_KIND.wave).length, waves + 1);
+  assert.equal(films(m.pool, FILM_KIND.flash).length, 2, 'the flash is never dropped');
+  const down = [], w = made(), fx = createBomberFx({ fx: w.fx, films: { ready: false, pool: w.pool, sheet: SHEET }, debris: { burst() {} }, groundAt: () => 5, rand: w.rand, crash: (x, z) => down.push([x, z]) });
+  const fly = (x, o = {}) => fx.update(null, null, 0.1, undefined, [{ id: 7, x, y: 40, z: 0, heading: 0, hits: a.hits, falling: false, ...o }]);
+  fly(0); fly(3); assert.equal(alive(w), 0, 'whole: no smoke');
+  fly(6, { hits: 1 }); fly(9, { hits: 1 }); assert.ok(kinds(w.fx.matte, 'dsmoke') > 0);
+  fx.down({ type: 'strikeDown', id: 7, x: 9, y: 40, z: 0 }); fly(12, { hits: 0, falling: true }); assert.deepEqual(down, []);
+  fx.update(null, null, 0.1, undefined, []); fx.update(null, null, 0.1, undefined, []); assert.deepEqual(down, [[12, 0]], 'once');
 });

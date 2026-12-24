@@ -20,13 +20,14 @@ export const LOST_TEXT = { offline: 'No connection. Trying again…', maintenanc
 export const LOST_SHORT = 'No connection';
 export const NOTICE_ORDER = ['connection', 'update', 'message'];
 /**
- * The one notice that shows, or null: {kind, text, tone, close}. `conn` as store.conn; `update` the app's line or null; `message` {id, text} or null;
+ * The one notice that shows, or null: {kind, text, tone, close}. `conn` as store.conn; `update` the app's line (below) or null; `message` {id, text} or null;
  * `home`: the hangar, where every notice may stand and the connection says its whole line. Elsewhere there is room for two words only.
+ * `update` {text, short}; `room` says which of the two there is place for: 'whole' | 'short' | 'none' (#498).
  */
-export function noticeOf({ conn = 'online', update = null, message = null, home = true }) {
+export function noticeOf({ conn = 'online', update = null, message = null, home = true, room = home ? 'whole' : 'none' }) {
   const all = {
     connection: LOST_TEXT[conn] ? { kind: 'connection', text: home ? LOST_TEXT[conn] : LOST_SHORT, tone: 'red', close: false } : null,
-    update: home && update ? { kind: 'update', text: update, tone: 'yellow', close: false } : null,
+    update: update && room !== 'none' ? { kind: 'update', text: room === 'whole' ? update.text : update.short, tone: 'yellow', close: false } : null,
     message: home && message ? { kind: 'message', text: message.text, tone: 'horn', close: true } : null,
   };
   return all[NOTICE_ORDER.find((k) => all[k])] ?? null;
@@ -70,7 +71,8 @@ function sign(doc, name) {
 
 /**
  * A message: a dot (or a sign) and its words. `kind`: 'notice' | 'word' | 'line' | 'bare' (the battle's word, no plate). `onTap`: a tap area of 44 px over the whole of it (a line);
- * `onClose`: a cross. set({text, tone}) writes; tone 'yellow' | 'red' | 'horn' | 'attack' (red, the sign, a chevron) | 'building' (glass, a red sign, a chevron).
+ * `onClose`: a cross. set({text, tone}) writes; tone 'yellow' | 'red' | 'horn' | 'attack' (red, the sign, a chevron) | 'building' (glass, a red sign, a chevron) |
+ * 'you' | 'enemy' (a dot in that side's colour: a change of lead, #498).
  */
 export function createMessage(kind, { doc = document, onTap = null, onClose = null, tapLabel = 'Go there', closeLabel = 'Take this message away' } = {}) {
   const el = doc.createElement('div'), words = doc.createElement('span'), dot = doc.createElement('i');

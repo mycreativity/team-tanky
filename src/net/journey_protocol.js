@@ -127,7 +127,7 @@
 
 import { parseClientMessage } from './protocol.js';
 import { NAME_MIN, NAME_MAX } from './profile.js';
-import { isKind } from '../sim/kinds.js';
+import { isShown } from '../sim/kinds.js';
 import { LOADOUT_PLACES } from '../journey/data/progress.js';
 
 export { NAME_MIN, NAME_MAX };
@@ -221,8 +221,8 @@ export function checkName(text) {
 /** A name from before the journey (localStorage 'wolfram.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
 export const nameFromProfile = (name) => String(name ?? '').trim().replace(/[\s-]+/g, '_');
 
-/** Whether `kind` can stand in a loadout: every kind of the game but the Mule, which always comes along. */
-export const canPlace = (kind) => isKind(kind);
+/** Whether `kind` can stand in a loadout: every unit of the game and the Vulture (#437). */
+export const canPlace = (kind) => isShown(kind);
 
 /** What is wrong with a row of six places for a player who owns `units`: 'unknown' | 'double' | 'not-owned' | 'empty', or null. */
 export function loadoutError(row, units) {

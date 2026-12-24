@@ -4,6 +4,7 @@
 import { h, plate, iconButton, panel } from '../../ui/index.js';
 import { shareLink } from '../../../platform/share.js';
 import { SAY } from '../hangar/model.js';
+import { whyNot } from '../../switches.js';
 import { view, NOBODY } from './model.js';
 
 const AGAIN_MS = 30000; // 'Last seen 5 minutes ago' goes on
@@ -28,7 +29,7 @@ export default {
     /** Whether the server is there; else a line that says it is not. */
     function ready() {
       const { conn } = store.get();
-      if (conn !== 'online') toast(SAY[conn === 'maintenance' ? 'maintenance' : 'offline']);
+      if (conn !== 'online') toast(SAY[whyNot(conn)]);
       return conn === 'online';
     }
     async function share() {

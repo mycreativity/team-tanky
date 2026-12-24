@@ -9,7 +9,7 @@ import { pageQuality, storePreset, storeAutoTextures } from '../../../render/pre
 import { developerVisible } from '../../../ui/settings_sheet.js';
 import { isApp } from '../../../platform/app.js';
 import { SAY } from '../hangar/model.js';
-import { switchesOf } from '../../switches.js';
+import { switchesOf, whyNot } from '../../switches.js';
 import { TABS, rowsOf, versionLine, oldGameUrl, presetUrl } from './model.js';
 
 let version = null;
@@ -64,7 +64,7 @@ export default {
       }
       const tap = {
         howto: () => { close(); router.open('howto'); }, // the card is a router entry: back closes it
-        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer', difficulty: getSetting('aiDifficulty') }); }, // gives parts, no rank points; no search: J07 says it is the computer (trip.js, #283)
+        ai: () => { if (store.get().conn !== 'online') { toast(SAY[whyNot(store.get().conn)]); return; } close(); battle?.({ vs: 'computer', difficulty: getSetting('aiDifficulty') }); }, // gives parts, no rank points; no search: J07 says it is the computer (trip.js, #283)
         hintsAgain: () => { try { localStorage.setItem(SEEN_KEY, '[]'); } catch { /* private mode */ } dispatchEvent(new Event(HINTS_RESET_EVENT)); b2.querySelector('.row-value').textContent = 'Done'; },
         oldGame: () => location.replace(oldGameUrl(location.href)),
       }[row.id];

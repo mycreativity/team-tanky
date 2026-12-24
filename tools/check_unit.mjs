@@ -122,6 +122,8 @@ export function kitLimits(tree, group, id) {
   const numbers = (s) => s.split(',').map(Number).filter((n) => n > 0);
   for (const file of tree.kit) {
     const src = tree.text(file), table = src.match(/^LIMITS = \{[^}]*\}/m)?.[0];
+    const alone = file.endsWith(`/${id}.py`) && src.match(/^LIMITS = \(([^)]*)\)/m); // a kit file for one unit (the Vulture, #437)
+    if (alone) { numbers(alone[1]).forEach((v, i) => { out[i + 1] = v; }); out.at = tree.at(file, /^LIMITS = /m); }
     if (!table) continue;
     for (const n of names) {
       const row = table.match(new RegExp(`"${n}": \\(([^)]*)\\)`));

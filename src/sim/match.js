@@ -178,6 +178,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     tanks: [], shells: [], craters: [], soot: [],
     scorch: [], // one mark {x, z, r} per destroyed unit, kept the whole match (issue #294; combat.js)
     drones: [], droneOrders: [[], []], // the Kestrels' drones in the air and each side's waiting drone orders (issue #263, uav.js)
+    flights: [], strikeCharge: [0, 0], strikeUsed: [false, false], // the Vultures in the air, each side's meter and whether it sent its one (issue #437, airstrike.js)
     bombs: [], // destroyed loaded Condors still to explode, one a step (issue #375, bomber.js)
     // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)

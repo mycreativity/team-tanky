@@ -158,6 +158,8 @@ import { createKestrelBrain, kestrelBuy, kestrelSaves, kestrelStep } from './bot
 import { orderDrone } from './uav.js';
 import { bomberBuy, bomberDodge, bomberSaves, bomberSaw, bomberStep, createBomberBrain } from './bot_bomber.js';
 import { orderLaunch, orderLoad } from './bomber.js';
+import { createStrikeBrain, strikeDodge, strikeSaw, strikeStep } from './bot_airstrike.js';
+import { orderAirstrike } from './airstrike.js';
 import { createRadarBrain, radarBuy, radarLook, radarSaves, radarSaw, radarStep, servesOwl, shortOf } from './bot_radar.js';
 import { orderContact } from './radar.js';
 
@@ -274,6 +276,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
   const kestrel = createKestrelBrain(); // the Kestrel's hand-written rules (issue #263, bot_kestrel.js) until #251
+  const vulture = createStrikeBrain(); // the Vulture's (issue #437, bot_airstrike.js)
   const condor = createBomberBrain(); // the Condor's hand-written rules (issue #375, bot_bomber.js)
   const owl = createRadarBrain(); // the Owl's hand-written rules (issue #403, bot_radar.js)
   const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at, hurt}: where it comes down near the side's things, when it was seen, and its damage
@@ -372,6 +375,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their death
     // (an 'exploded' unit leaves nothing: it is gone from match.tanks) or a sight of them back in their bay.
     for (const e of seenNow) lastSeen.set(e.id, e);
+    if (match.loadouts?.[side]?.includes('airstrike')) strikeSaw(vulture, seenNow, now); // issue #437
     bomberSaw(condor, seenNow, now); // what stands together (issue #375)
     radarSaw(owl, match, side); // what its radar told (issue #403)
     raiderSaw(fox, seenNow, now, ownedCount(match, side, 'raider')); // Bisons and Vipers: it buys Foxes (issue #429)
@@ -393,6 +397,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
     const ducking = laserCover(laser, match, { side, mine, seenNow, usable, orders, max: MAX_ORDERS, notice: level.notice, rng }); // issue #349: out of a hot beam, before anything else
     for (const id of bomberDodge(condor, match, { side, mine, usable, orders, max: MAX_ORDERS, difficulty })) ducking.add(id); // issue #375: out of the way of a Condor's drone
+    if (match.flights?.length) for (const id of strikeDodge(vulture, match, { side, mine: mine.filter((t) => !ducking.has(t.id)), usable, orders, max: MAX_ORDERS, difficulty })) ducking.add(id); // issue #437: out of a Vulture's line
     const free = ducking.size ? mine.filter((t) => !ducking.has(t.id)) : mine;
     for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (!ducking.has(t.id) && toured.has(t.id)) scoutStep(match, t, seenNow, now); }
     beetleStep(match, free, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
@@ -432,6 +437,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const loads = orders.length;
     bomberStep(condor, match, { side, geo, mine, fighting, known, used, usable, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent, difficulty }); // issue #375: the Condor's place, launches and drones
     for (let i = loads; i < orders.length; i++) if (orders[i].type === 'load') spent += RULES.bomber.droneCost;
+    strikeStep(vulture, match, { side, known, orders, max: MAX_ORDERS, difficulty }); // issue #437: a Vulture
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
@@ -1085,6 +1091,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'drone' ? orderDrone(match, bot.side, o)
       : o.type === 'launch' ? orderLaunch(match, bot.side, o)
+      : o.type === 'strike' ? orderAirstrike(match, bot.side, o)
       : o.type === 'load' ? orderLoad(match, bot.side, o.id)
       : o.type === 'attackContact' ? orderContact(match, bot.side, o.ids, o.x, o.z) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;

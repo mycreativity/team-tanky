@@ -5,11 +5,12 @@
 // hello says journey: 1) and `onOther` (message types that file does not know).
 //
 //   const link = createLink({ url });
-//   link.conn                       'connecting' | 'online' | 'offline' | 'maintenance'. A lost connection is 'connecting' for graceMs
+//   link.conn                       'connecting' | 'online' | 'offline' | 'maintenance' | 'old'. A lost connection is 'connecting' for graceMs
 //                                   first, so a phone that comes back from its lock screen shows no strip; a server that goes down for an
 //                                   update, or has no player store, is 'maintenance' at once. It keeps trying by itself.
+//                                   'old' (#498): the server answers, but on another protocol: there is a connection, and nothing can be asked
 //   link.ask(what, fields)          Promise of {ok: true, player?, ...} or {ok: false, error, ...}; never rejects. 'offline': not sent, or the
-//                                   connection was lost before the answer (it may have been done: every ask can be sent again); 'timeout'
+//                                   connection was lost before the answer (it may have been done: every ask can be sent again); 'timeout'; 'old': not sent
 //   link.on(type, fn)               returns off(). 'conn' (conn), 'welcome' (the hangar's, also after every reconnect: it replaces all that
 //                                   was known), every push by its type ('player', 'search', 'found', 'countdown', 'result', 'catalog': the
 //                                   message), 'room' (a welcome of the battle's room: its `state`), 'restart' (welcomed after an
@@ -92,7 +93,7 @@ export function createLink({
       for (const id of [...pending.keys()]) settle(id, { ok: false, error: 'offline' });
       if (closed) return;
       if (goingDown) setConn('maintenance');
-      else if (conn === 'online') { setConn('connecting'); offlineIn(graceMs); }
+      else if (conn === 'online' || conn === 'old') { setConn('connecting'); offlineIn(graceMs); }
       else if (fresh) offlineIn(graceMs); // the very first try was refused: no need to wait firstMs
     }
     battle?.onConnection?.(up);
@@ -147,7 +148,7 @@ export function createLink({
     resume, onConnection, onWelcome,
     onFull(msg) { if (current && msg.match === current.id) current.side = msg.side; toBattle('onFull')(msg); }, onSnap: toBattle('onSnap'), onRefused: toBattle('onRefused'),
     onRestart() { goingDown = false; emit('restart'); },
-    onOutdated(protocol) { emit('outdated', protocol); },
+    onOutdated(protocol) { heard++; goingDown = false; setConn('old'); emit('outdated', protocol); },
     onOther(msg) {
       heard++;
       if (msg.type !== 'answer') { if (typeof msg.type === 'string') { follow(msg); emit(msg.type, msg); } return; }
@@ -177,7 +178,7 @@ export function createLink({
           if (what === 'battle.back' && answer.ok) current = { id: fields.battle, side: 0 }; // the side comes with its first full state
           done(answer);
         };
-        if (conn !== 'online' || !net.send({ ...fields, type: 'ask', id, do: what })) { resolve({ ok: false, error: 'offline' }); return; }
+        if (conn !== 'online' || !net.send({ ...fields, type: 'ask', id, do: what })) { resolve({ ok: false, error: conn === 'old' ? 'old' : 'offline' }); return; }
         const before = heard;
         const timer = later(() => {
           settle(id, { ok: false, error: 'timeout' });

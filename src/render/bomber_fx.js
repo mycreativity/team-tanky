@@ -47,6 +47,11 @@ export const FLIGHT = Object.freeze({
   flame: Object.freeze({ kind: 'flame', rate: 75, size: 1.15, alpha: 1 }), // and it burns: until the film has loaded; after that
   fire: Object.freeze({ every: 0.045, size: 4.5, film: Object.freeze({ rate: 1.1, life: 0.42, fade: 0.3, skip: 0.1, light: 0, heat: 1.1, calm: true }) }), // a small film of fire this often, seconds
 });
+// What each flyer sheds, against the drone's: `size` times as large and as wide apart, from `at` metres along and beside its middle (the Vulture's (#437): its left inner engine), `lift` over it; its hits come from its rule. A jet leaves no haze.
+const FLYERS = Object.freeze({
+  bomber: Object.freeze({ rule: 'bomber', size: 1, at: [FLIGHT.tail, 0], fire: [0, 0], haze: true, down: 1.3 }),
+  airstrike: Object.freeze({ rule: 'airstrike', size: 2.4, at: [0.6, -5], fire: [1.5, -5], haze: false, down: 2.6 }),
+});
 const LAUNCH = { puffs: 7, dust: 10, behind: 3.4 };
 
 /**
@@ -71,14 +76,14 @@ export function createTruckWatch() {
 }
 
 /**
- * @param {{fx: object, films: {ready: boolean, pool: object}, debris: {burst: Function}, groundAt: (x: number, z: number) => number, rand?: () => number}} opts
- *   fx: combat_fx.js createFx; films: blast_film_view.js; debris: blast_debris.js
+ * @param {{fx: object, films: {ready: boolean, pool: object}, debris: {burst: Function}, groundAt: (x: number, z: number) => number, rand?: () => number, crash?: (x: number, z: number) => void}} opts
+ *   fx: combat_fx.js createFx; films: blast_film_view.js; debris: blast_debris.js; crash: a Vulture shot down reached the ground there
  */
-export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random }) {
+export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random, crash = null }) {
   const watch = createTruckWatch();
   const drones = new Map(); // id -> {left: hits it can still take, falls, x, y, z: where it was, owed, burning, seen}
   const blasts = []; // the last explosions: {x, y, z, r, age, turn, column: its smoke still has to start}
-  const stateOf = (id) => { let s = drones.get(id); if (!s) drones.set(id, s = { left: RULES.bomber.hits, falls: false, x: NaN, y: 0, z: 0, owed: 0, burning: 0, gone: 0, seen: true }); return s; };
+  const stateOf = (id, kind = 'bomber') => { let s = drones.get(id); if (!s) drones.set(id, s = { kind, lastX: NaN, lastZ: NaN, left: RULES[FLYERS[kind].rule].hits, falls: false, x: NaN, y: 0, z: 0, owed: 0, burning: 0, gone: 0, seen: true }); return s; };
 
   function launch(u) {
     const c = Math.cos(u.heading), n = Math.sin(u.heading), y = groundAt(u.x, u.z), top = y + RULES.bomber.launchHeight, k = fx.scale * fx.thin;
@@ -94,23 +99,41 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
   const on = { launch };
 
   /** `what` (FLIGHT) shed along the way from where the drone was to where it is. */
-  function shed(what, owed, s, x, y, z, floor) {
+  function shed(what, owed, s, x, y, z, floor, big = 1) {
     for (; owed >= 1; owed--) {
-      const k = rand();
-      spawn(fx, what.kind, s.x + (x - s.x) * k + (rand() - 0.5) * 0.5, s.y + (y - s.y) * k, s.z + (z - s.z) * k + (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.6, 0.2 + 0.4 * rand(), (rand() - 0.5) * 0.6,
-        floor, rand, what.size * (0.8 + 0.4 * rand()) * fx.thinSize, what.alpha);
+      const k = rand(), wide = 0.5 * big;
+      spawn(fx, what.kind, s.x + (x - s.x) * k + (rand() - 0.5) * wide, s.y + (y - s.y) * k, s.z + (z - s.z) * k + (rand() - 0.5) * wide, (rand() - 0.5) * 0.6, 0.2 + 0.4 * rand(), (rand() - 0.5) * 0.6,
+        floor, rand, what.size * big * (0.8 + 0.4 * rand()) * fx.thinSize, what.alpha);
     }
     return owed;
   }
 
+  /** One frame of flyer `d`: what it sheds from where it was to where it is. */
+  function flies(d, kind, dt, inView) {
+    const f = FLYERS[kind], c = Math.cos(d.heading), n = Math.sin(d.heading), s = stateOf(d.id, kind), full = RULES[f.rule].hits;
+    const x = d.x + c * f.at[0] - n * f.at[1], z = d.z + n * f.at[0] + c * f.at[1], y = d.y;
+    s.seen = true; s.gone = 0; s.lastX = d.x; s.lastZ = d.z;
+    if (d.hits < s.left) s.left = d.hits; // a page that did not hear the hit (a reconnect, or the drone was out of sight)
+    if (d.hits === 0) s.falls = true;
+    if (s.x === s.x && inView(d.x, d.y, d.z)) {
+      const what = s.falls ? FLIGHT.fall : s.left <= 1 ? FLIGHT.thick : s.left < full ? FLIGHT.light : f.haze ? FLIGHT.haze : null, k = dt * fx.scale * fx.thin, floor = groundAt(d.x, d.z);
+      if (what) s.owed = shed(what, s.owed + what.rate * k, s, x, y, z, floor, f.size);
+      const fireX = d.x + c * f.fire[0] - n * f.fire[1], fireZ = d.z + n * f.fire[0] + c * f.fire[1];
+      if (s.falls && films.ready) {
+        for (s.burning += dt; s.burning >= FLIGHT.fire.every; s.burning -= FLIGHT.fire.every) playFilm(films.pool, fireX, y - 1.1 * f.size, fireZ, FLIGHT.fire.size * f.size * (0.8 + 0.4 * rand()), { ...FLIGHT.fire.film, turn: (rand() * 2 - 1) * 3, flip: rand() < 0.5 });
+      } else if (s.falls) s.burning = shed(FLIGHT.flame, s.burning + FLIGHT.flame.rate * k, s, fireX, y + 0.3, fireZ, floor, f.size);
+    }
+    s.x = x; s.y = y; s.z = z;
+  }
+
   return {
-    /** A `bombBlast` event: {x, y, z, r}. */
+    /** A `bombBlast` event: {x, y, z, r}, or a Vulture's `strikeBomb` (#437): its eight run into each other, so after the first they are the small ones of a crowd on every preset. */
     blast(e) {
       const { x, z } = e, r = e.r ?? RULES.bomber.blastRadius, ground = groundAt(x, z), wet = ground < WATER_LEVEL, y = Math.max(ground, WATER_LEVEL), k = r / 14;
       const turn = (rand() * 2 - 1) * 0.25;
-      const crowd = fx.scale < 1 && blasts.some((b) => b.age < BOMB.crowd.within && Math.hypot(b.x - x, b.z - z) < BOMB.crowd.near);
+      const strip = e.type === 'strikeBomb', crowd = (strip || fx.scale < 1) && blasts.some((b) => b.age < BOMB.crowd.within && Math.hypot(b.x - x, b.z - z) < BOMB.crowd.near);
       blasts.push({ x, y, z, r, age: 0, turn, column: films.ready && !crowd });
-      if (blasts.length > 8) blasts.shift();
+      if (blasts.length > 16) blasts.shift();
       if (wet) emitBlast(fx, 'water', x, y, z, y, rand, 2.6);
       if (!films.ready) { emitBlast(fx, 'destroyed', x, y + 1.6, z, y, rand, BOMB.old * k); return; }
       const { pool } = films, { flash, fire } = BOMB;
@@ -130,21 +153,21 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
     },
     /** True when the unit of `destroyed` event `e` went in the middle of a blast just now: its own fireball would stand in this one. */
     takesIn: (e) => films.ready && blasts.some((b) => b.age <= BOMB.within && Math.hypot(b.x - e.x, b.z - e.z) <= b.r * (fx.scale < 1 ? BOMB.takesInPhone : BOMB.takesIn)),
-    /** A `droneHit` event: sparks and a bit of black smoke at the drone, more at the second. */
+    /** A `droneHit` event, or a Vulture's `strikeHit`: sparks and a bit of black smoke at the drone, more at the second. */
     hit(e) {
-      const s = stateOf(e.id), y = groundAt(e.x, e.z);
+      const kind = e.type === 'strikeHit' ? 'airstrike' : 'bomber', s = stateOf(e.id, kind), y = groundAt(e.x, e.z);
       s.left = Math.min(s.left, e.left ?? s.left); s.seen = true;
       emitBlast(fx, 'sparks', e.x, e.y, e.z, y, rand, s.left > 1 ? 1.5 : 2);
       for (let i = s.left > 1 ? 2 : 4; i > 0; i--) spawn(fx, 'dsmoke', e.x + (rand() - 0.5) * 2, e.y, e.z + (rand() - 0.5) * 2, (rand() - 0.5) * 2, rand(), (rand() - 0.5) * 2, y, rand, 0.9 * fx.thinSize);
     },
-    /** Its `droneDown`: it bursts into flames and burns while it falls (update). */
+    /** Its `droneDown` or `strikeDown`: it bursts into flames and burns while it falls (update). */
     down(e) {
-      const s = stateOf(e.id);
+      const kind = e.type === 'strikeDown' ? 'airstrike' : 'bomber', s = stateOf(e.id, kind);
       s.left = 0; s.falls = true; s.seen = true;
-      emitBlast(fx, 'air', e.x, e.y, e.z, groundAt(e.x, e.z), rand, 1.3);
+      emitBlast(fx, 'air', e.x, e.y, e.z, groundAt(e.x, e.z), rand, FLYERS[kind].down);
     },
-    /** One frame: `units` and `list` (drones) as the side sees them, `inView(x, y, z)` whether a place is on the screen (off it nothing is made). */
-    update(units, list, dt, inView = () => true) {
+    /** One frame: `units` and `list` (drones) and `aircraft` (the Vultures) as the side sees them, `inView(x, y, z)` whether a place is on the screen (off it nothing is made). */
+    update(units, list, dt, inView = () => true, aircraft = null) {
       if (!(dt > 0)) return;
       for (let i = blasts.length - 1; i >= 0; i--) {
         const b = blasts[i], c = BOMB.column, k = b.r / 14;
@@ -153,22 +176,13 @@ export function createBomberFx({ fx, films, debris, groundAt, rand = Math.random
         if (b.age > BOMB.crowd.within) blasts.splice(i, 1);
       }
       if (units) watch.update(units, on); else watch.reset();
-      if (list) for (const d of list) {
-        if (d.kind !== 'bomber') continue;
-        const s = stateOf(d.id), x = d.x + Math.cos(d.heading) * FLIGHT.tail, z = d.z + Math.sin(d.heading) * FLIGHT.tail, y = d.y;
-        s.seen = true; s.gone = 0;
-        if (d.hits < s.left) s.left = d.hits; // a page that did not hear the hit (a reconnect, or the drone was out of sight)
-        if (d.hits === 0) s.falls = true;
-        if (s.x === s.x && inView(d.x, d.y, d.z)) {
-          const what = s.falls ? FLIGHT.fall : s.left <= 1 ? FLIGHT.thick : s.left < RULES.bomber.hits ? FLIGHT.light : FLIGHT.haze, n = dt * fx.scale * fx.thin, floor = groundAt(d.x, d.z);
-          s.owed = shed(what, s.owed + what.rate * n, s, x, y, z, floor);
-          if (s.falls && films.ready) {
-            for (s.burning += dt; s.burning >= FLIGHT.fire.every; s.burning -= FLIGHT.fire.every) playFilm(films.pool, d.x, y - 1.1, d.z, FLIGHT.fire.size * (0.8 + 0.4 * rand()), { ...FLIGHT.fire.film, turn: (rand() * 2 - 1) * 3, flip: rand() < 0.5 });
-          } else if (s.falls) s.burning = shed(FLIGHT.flame, s.burning + FLIGHT.flame.rate * n, s, d.x, y + 0.3, d.z, floor);
-        }
-        s.x = x; s.y = y; s.z = z;
+      if (list) for (const d of list) if (d.kind === 'bomber') flies(d, 'bomber', dt, inView);
+      if (aircraft) for (const d of aircraft) flies(d, 'airstrike', dt, inView);
+      for (const [id, s] of drones) {
+        if (s.seen) { s.seen = false; continue; }
+        if (s.falls && s.kind === 'airstrike') { drones.delete(id); if (s.lastX === s.lastX) crash?.(s.lastX, s.lastZ); continue; } // never hidden: gone is down
+        if (!s.falls && s.left === RULES[FLYERS[s.kind].rule].hits) drones.delete(id); else if ((s.gone += dt) > 20) drones.delete(id); else s.x = NaN; // out of sight: it still smokes when it is seen again
       }
-      for (const [id, s] of drones) if (s.seen) s.seen = false; else if (!s.falls && s.left === RULES.bomber.hits) drones.delete(id); else if ((s.gone += dt) > 20) drones.delete(id); else s.x = NaN; // out of sight: it still smokes when it is seen again
     },
     reset() { watch.reset(); drones.clear(); blasts.length = 0; },
   };

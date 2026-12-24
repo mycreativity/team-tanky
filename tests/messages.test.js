@@ -9,12 +9,20 @@ import { createHints, HINTS } from '../src/ui/hints.js';
 import { createHealthBars } from '../src/ui/health_bars.js';
 import { wordPlace } from '../src/ui/hints_view.js';
 import { RULES } from '../src/sim/rules.js';
+import { BROKEN_TEXT, NEEDED_TEXT, RESTART_TEXT, STORE_TEXT, STORE_TEXT_IOS, UPDATING_TEXT, shortOf } from '../src/platform/live_update.js';
+import { OLD_WORDS, whyNot } from '../src/journey/switches.js';
+import { tooOldView } from '../src/journey/screens/loading/model.js';
+import { SAY as HANGAR } from '../src/journey/screens/hangar/model.js';
+import { SAY as UNIT } from '../src/journey/screens/unit/model.js';
+import { SAY as LOADOUT } from '../src/journey/screens/loadout/model.js';
+import { SAY as LOOK } from '../src/journey/screens/look/model.js';
+import { SAY as PROFILE } from '../src/journey/screens/profile/model.js';
 import { fakeDom, fakeTimers } from './helpers/fake_dom.js';
 
 const MESSAGE = { id: 'a', text: 'Tonight at eight we play together.' };
 
 test('one notice at a time: the connection, then the app, then the message of the owner', () => {
-  const all = { conn: 'offline', update: 'Updating…', message: MESSAGE };
+  const all = { conn: 'offline', update: { text: 'Updating…', short: 'Updating…' }, message: MESSAGE };
   assert.deepEqual(noticeOf(all), { kind: 'connection', text: LOST_TEXT.offline, tone: 'red', close: false });
   assert.equal(noticeOf({ ...all, conn: 'maintenance' }).text, LOST_TEXT.maintenance);
   assert.deepEqual(noticeOf({ ...all, conn: 'online' }), { kind: 'update', text: 'Updating…', tone: 'yellow', close: false });
@@ -22,9 +30,16 @@ test('one notice at a time: the connection, then the app, then the message of th
   assert.equal(noticeOf({}), null);
 });
 
-test('outside the hangar only the connection shows, in two words', () => {
-  assert.equal(noticeOf({ conn: 'offline', update: 'Updating…', message: MESSAGE, home: false }).text, LOST_SHORT);
-  assert.equal(noticeOf({ update: 'Updating…', message: MESSAGE, home: false }), null);
+test('outside the hangar the connection shows in two words, the app where there is room, the message of the owner never', () => {
+  const update = { text: STORE_TEXT, short: shortOf(STORE_TEXT) }, out = { update, message: MESSAGE, home: false };
+  assert.equal(noticeOf({ ...out, conn: 'offline', room: 'whole' }).text, LOST_SHORT, 'the connection goes first');
+  assert.equal(noticeOf(out), null);
+  assert.deepEqual(noticeOf({ ...out, room: 'short' }), { kind: 'update', text: 'Update the app', tone: 'yellow', close: false });
+  assert.equal(noticeOf({ ...out, room: 'whole' }).text, STORE_TEXT);
+});
+
+test('the short words of the app are no longer than "No connection" by more than a letter (J12b: the room there is)', () => {
+  for (const t of [STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, RESTART_TEXT, NEEDED_TEXT, UPDATING_TEXT]) assert.ok(shortOf(t).length <= LOST_SHORT.length + 1, shortOf(t));
 });
 
 test('a word stays 4 s, a long one 6 s', () => {
@@ -133,6 +148,41 @@ test('the message of the owner goes with its cross and does not come back; a new
   assert.equal(p.text(), 'Another one.');
 });
 
+test('too old for the server: the update text on every screen, never "No connection"; it goes with the right version (#498)', () => {
+  const p = hangar({ conn: 'old' });
+  assert.equal(p.text(), UPDATING_TEXT, 'before the app has said anything');
+  p.m.update(NEEDED_TEXT);
+  assert.equal(p.text(), NEEDED_TEXT);
+  for (const place of ['name', 'first_look', 'look', 'unit', 'profile', 'friends', 'road', 'settings', 'loadout', 'result']) {
+    p.root.dataset.place = place; p.m.check();
+    assert.equal(p.text(), 'Reopen the app', place);
+  }
+  p.root.dataset.place = 'loadout'; p.m.check();
+  assert.equal(p.root.classList.contains('is-lost'), true, 'its two lines make place, as for a lost connection');
+  p.store.set({ conn: 'offline' });
+  assert.equal(p.text(), LOST_SHORT, 'really gone: that goes first');
+  p.store.set({ conn: 'online' });
+  assert.equal(p.text(), null, 'the loadout has no update text while the app can play');
+  p.root.dataset.place = 'hangar'; p.m.update(null); p.m.check();
+  assert.equal(p.text(), null);
+});
+
+test('what a tap on a grey button says: the reason there is (#498)', () => {
+  assert.deepEqual(['offline', 'connecting', 'maintenance', 'old'].map(whyNot), ['offline', 'offline', 'maintenance', 'old']);
+  for (const SAY of [HANGAR, UNIT, LOADOUT, LOOK, PROFILE]) assert.equal(SAY.old, OLD_WORDS);
+});
+
+test('J00f: the stop says what the app found, and its button does something about it (#498)', () => {
+  const say = (t) => { const v = tooOldView(t); return [v.line, v.button, !!v.get]; };
+  assert.deepEqual(say(NEEDED_TEXT), ['This version is too old for the server.', 'Update', false]);
+  assert.deepEqual(say(null), say(NEEDED_TEXT));
+  assert.deepEqual(say(UPDATING_TEXT), ['Updating…', 'Update', false]);
+  assert.deepEqual(say(BROKEN_TEXT), ['The server has a broken update. Try again later.', 'Try again', false]);
+  assert.deepEqual(say(STORE_TEXT), ['This app is too old. Download the new one and open it to install.', 'Download', true]);
+  assert.deepEqual(say(STORE_TEXT_IOS), ['This app is too old. Install a new build.', 'Try again', false]);
+  assert.deepEqual(say(RESTART_TEXT), ['The update is ready. Close the game and open it again.', 'Try again', false]);
+});
+
 test('the connection notice comes and goes by itself, over what was there', () => {
   const p = hangar({ switches: { message: MESSAGE } });
   p.store.set({ conn: 'offline' });
@@ -145,6 +195,21 @@ test('the connection notice comes and goes by itself, over what was there', () =
   assert.equal(p.root.classList.contains('is-lost'), false);
   p.root.dataset.place = 'hangar'; p.m.check();
   assert.equal(p.text(), MESSAGE.text);
+});
+
+test('the update text of the app: whole in the hangar and the start, short elsewhere, not where it would cover something (#498)', () => {
+  const p = hangar({}), at = (place) => { p.root.dataset.place = place; p.m.check(); return p.text(); };
+  p.m.update(STORE_TEXT);
+  assert.equal(p.text(), STORE_TEXT);
+  assert.equal(at('start'), STORE_TEXT);
+  for (const place of ['name', 'first_look', 'look', 'unit', 'profile', 'friends', 'road', 'settings']) assert.equal(at(place), 'Update the app', place);
+  assert.equal(p.root.classList.contains('has-notice'), true);
+  for (const place of ['loadout', 'result', 'versus']) assert.equal(at(place), null, place);
+  assert.equal(p.root.classList.contains('has-notice'), false);
+  at('name'); p.store.set({ conn: 'offline' });
+  assert.equal(p.text(), LOST_SHORT);
+  p.store.set({ conn: 'online' });
+  assert.equal(p.text(), 'Update the app', 'back when the connection is');
 });
 
 test('the notice lies under the windows, and a check that changes nothing writes nothing to it', () => {
