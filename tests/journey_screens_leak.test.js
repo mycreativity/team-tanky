@@ -18,6 +18,7 @@ class El {
   append(...c) { this.children.push(...c.map((x) => this.adopt(x))); }
   prepend(...c) { this.children.unshift(...c.map((x) => this.adopt(x))); }
   before(...c) { const p = this.parent; p.children.splice(p.children.indexOf(this), 0, ...c.map((x) => p.adopt(x))); }
+  insertBefore(c, at) { this.adopt(c); this.children.splice(at ? this.children.indexOf(at) : this.children.length, 0, c); }
   replaceChildren(...c) { this.children = []; this.append(...c); }
   insertAdjacentHTML() {}
   remove() { this.parent?.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
@@ -220,7 +221,7 @@ test('the unit page: PUT IN LOADOUT is one tap into the first free place; with s
   const press = (loadout, over = {}) => {
     const r = rig('J04e'), saved = [], opened = [], said = [];
     r.store.set({ ...over, player: { ...r.store.get().player, loadout } });
-    r.ctx.actions.setLoadout = (row) => { saved.push(row); r.store.set({ player: { ...r.store.get().player, loadout: row } }); };
+    r.ctx.actions.setLoadout = async (row) => { saved.push(row); r.store.set({ player: { ...r.store.get().player, loadout: row } }); };
     r.ctx.router.open = async (...a) => { opened.push(a); return true; };
     r.ctx.toast = (x) => said.push(x);
     const screen = unit.create(r.ctx);
@@ -275,4 +276,72 @@ test('your look: a locked look is shown and never sent; leaving puts the worn on
   assert.equal(r.subs(), 0);
   assert.equal(offs, 1);
   delete globalThis.requestAnimationFrame;
+});
+
+test('the clang of PUT IN LOADOUT comes with the answer, not with the tap; a unit that is off says so (#487, #480)', async () => {
+  const { default: stop } = await import('../src/journey/screens/road/stop.js');
+  const { createActions } = await import('../src/journey/actions.js');
+  const { NONE } = await import('../src/journey/switches.js');
+  const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+  for (const [module, code, cls, kind] of [[unit, 'J04e', 'un-plate', 'heavy'], [stop, 'J05p', 'road-act', 'airdefence']]) for (const off of [false, true]) for (const answer of ['ok', 'timeout', 'left']) {
+    const r = rig(code), said = [], waits = [], state = r.store.get();
+    let clangs = 0;
+    r.store.set({ switches: { ...NONE, off: off ? [kind] : [] }, player: { ...state.player, loadout: ['buggy', null, null, null, null, null] } });
+    const link = { ask: (what) => (what === 'loadout.set' ? new Promise((done) => waits.push(done)) : Promise.resolve({ ok: false, error: 'timeout' })) };
+    Object.assign(r.ctx, { actions: createActions({ store: r.store, link, onError: (e) => said.push(e) }), toast: (x) => said.push(x), sound: { graph: () => { clangs++; return null; } }, params: STATES[code].over?.params ?? STATES[code].params });
+    const screen = module.create(r.ctx), name = `${code} ${off ? 'off' : 'on'} ${answer}`;
+    screen.mount?.(r.ctx.params);
+    screen.refresh(r.store.get());
+    find(screen.el, cls).click();
+    await settle();
+    assert.deepEqual([waits.length, clangs, said], [1, 0, []], `${name}: asked`);
+    if (answer === 'left') { if (module === stop) screen.back(); else screen.unmount(); }
+    waits[0](answer === 'timeout' ? { ok: false, error: 'timeout' } : { ok: true, player: r.store.get().player });
+    await settle();
+    const line = { heavy: 'The Bison is in your loadout, off for now.', airdefence: 'The Mantis is in your loadout, off for now.' }[kind];
+    assert.deepEqual([clangs, said], { ok: [1, off ? [line] : []], timeout: [0, ['timeout']], left: [0, []] }[answer], name);
+    if (answer === 'timeout') { screen.refresh(r.store.get()); assert.ok(find(screen.el, cls), 'the button is back'); }
+    if (module === unit && answer !== 'left') screen.unmount();
+  }
+});
+
+test('BACK TO YOU comes when the player scrolled away from his place, and goes when he is back; a camo fills its tile with its pattern (J05z, J05ae, #487)', async () => {
+  const { default: road } = await import('../src/journey/screens/road/road.js');
+  const { STICKERS, CAMOS } = await import('../src/journey/data/looks.js');
+  const frames = [], had = [globalThis.requestAnimationFrame, globalThis.ResizeObserver];
+  globalThis.cancelAnimationFrame ??= () => {};
+  let fit = null;
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  globalThis.ResizeObserver = class { constructor(fn) { fit = fn; } observe() {} disconnect() {} };
+  try {
+    const r = rig('J05h');
+    const screen = road.create({ ...r.ctx, params: {} }), scroll = find(screen.el, 'road-scroll'), back = find(screen.el, 'road-home');
+    Object.assign(scroll, { clientWidth: 844, clientHeight: 336, scrollWidth: 60000, scrollLeft: 0, scrollTo({ left }) { this.scrollLeft = left; } });
+    find(screen.el, 'road-pad').offsetLeft = 0;
+    const scrolled = (to) => { scroll.scrollLeft = to; for (const fn of scroll.listeners.get('scroll')) fn(); for (let i = 0; i < 40 && frames.length; i++) frames.shift()(performance.now()); };
+    screen.mount();
+    screen.refresh(r.store.get());
+    fit();
+    const { home } = screen.place;
+    assert.ok(home > 844, 'he is a good way along');
+    assert.deepEqual([screen.place.side, back.attrs.hidden], [null, ''], 'he is in sight at first, and the button starts hidden');
+    const tiles = [];
+    const look = () => { const walk = (e) => { for (const c of e.children ?? []) { if (c._cls?.has('road-item')) tiles.push(c); else walk(c); } }; walk(scroll); };
+    for (const [to, side] of [[home + 3000, 'left'], [home, null], [home - 844 * 1.5 < 0 ? 0 : home - 844 * 1.5, 'right'], [home, null]]) {
+      scrolled(to);
+      look();
+      assert.deepEqual([back.hidden, back.hidden ? null : back.dataset.side], [side === null, side], `at ${to - home} from his place`);
+    }
+    // the tile of a stop that gives only a camo: the picture in it is the pattern of that camo
+    const camos = tiles.filter((x) => find(x, 'is-camo'));
+    assert.ok(camos.length > 0, 'one was on the way');
+    for (const x of camos) {
+      const picture = find(find(x, 'road-box'), 'road-cloth');
+      assert.ok(picture && CAMOS.some((c) => picture.src === `assets/ui/journey/${c.file}`), picture?.src);
+    }
+    assert.ok(STICKERS.length);
+    screen.unmount();
+  } finally { [globalThis.requestAnimationFrame, globalThis.ResizeObserver] = had; }
+  const css = readFileSync(new URL('../src/journey/screens/road/road.css', import.meta.url), 'utf8'), rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replaceAll('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+  for (const sel of ['.is-small .road-cloth', '.road-window .road-cloth']) for (const want of ['left: 0', 'top: 0', 'width: 100%', 'height: 100%', 'object-fit: cover']) assert.ok(rule(sel).includes(want), `${sel}: ${want}`);
 });

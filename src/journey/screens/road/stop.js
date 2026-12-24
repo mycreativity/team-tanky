@@ -5,7 +5,7 @@
 import { h, grouped, levelBars } from '../../ui/index.js';
 import { plan, pagesOf, pageAt, pageView } from './model.js';
 import { giftPicture, tick, lock, way, coin } from './parts.js';
-import { putInLoadout } from '../loadout/put.js';
+import { putHere } from '../loadout/put.js';
 import { createUnitSounds } from '../unit/sounds.js';
 
 const SWIPE = 40; // px: less is a tap, or a finger that rests
@@ -18,7 +18,7 @@ export default {
     let at = null, drawn = '', down = null, done = false; // at: the key of the page, so it stays when points arrive
     const answer = (a) => { if (done) return; done = true; close(a); };
     const sounds = createUnitSounds(sound);
-    const press = (b) => { if (!b.put) answer({ route: b.route, params: b.params }); else if (putInLoadout({ store, actions, router, toast }, b.put) === 'in') sounds.clang(); };
+    const press = (b) => { if (!b.put) answer({ route: b.route, params: b.params }); else putHere({ store, actions, router, toast }, sounds, b.put, { here: () => !done }); };
     const keyOf = (q) => `${q.item.key}|${q.gift.kind ?? ''}`;
 
     function draw(state, from = 0) {
@@ -40,7 +40,7 @@ export default {
         h('div', { class: 'road-page' }, h('p', { class: 'road-kicker' }, v.kicker), h('h2', { class: 'road-big' }, v.name),
           h('p', { class: 'road-type' }, v.bars > 0 && levelBars(v.bars), v.type), h('p', { class: 'road-text' }, v.text),
           v.yours ? h('p', { class: 'road-yours', role: 'status' }, tick(), v.yours) : [h('p', { class: 'road-at' }, lock(), v.at), v.or && h('p', { class: 'road-or' }, v.or), way(v.share), h('p', { class: 'road-go' }, `${grouped(v.toGo)} RP to go`)],
-          h('div', { class: `road-with${v.yours ? ' is-high' : ''}` }, parts, camo),
+          h('div', { class: `road-with${v.yours ? ' is-high' : ''}${v.camoAt ? ' is-later' : ''}` }, parts, camo),
           v.button && h('button', { type: 'button', class: `road-act${v.button.route === 'loadout' ? ' is-steel' : ''}`, onclick: () => press(v.button) }, v.button.label))),
       h('button', { type: 'button', class: 'road-close', 'aria-label': 'Close', onclick: () => answer(null), html: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="4"><path d="M2 2L18 18M18 2L2 18"/></svg>' }));
     }

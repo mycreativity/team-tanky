@@ -7,7 +7,7 @@
 import { h, plate, iconButton, partsPlate, unitTile, place, panel, levelBars } from '../../ui/index.js';
 import { isKind } from '../../../sim/kinds.js';
 import { view, tap, unitTable, SAY } from './model.js';
-import { remember } from './put.js';
+import { remember, saveRow } from './put.js';
 
 const HOLD_MS = 500; // holding a tile opens the detail page
 const MOVED = 8; // px: a finger that moved this far is a scroll, not a hold
@@ -58,7 +58,7 @@ export default {
       if (r.local) local = r.local;
       if (r.loadout) {
         if (r.placed) remember(r.placed);
-        actions.setLoadout(r.loadout); // at once; an error brings the old row back and toasts (app.js)
+        saveRow(actions, r.loadout); // at once; an error brings the old row back and toasts (app.js)
       }
       draw(store.get());
     }

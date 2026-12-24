@@ -10,8 +10,7 @@
 import { h, plate, panel, partsPlate, iconButton, grouped } from '../../ui/index.js';
 import { rewardsView, rankView, looksView, stepsOf } from '../result/model.js';
 import { img, giftPicture, typeLine, mark } from '../road/parts.js';
-import { putInLoadout } from '../loadout/put.js';
-import { unitName } from '../../../ui/names.js';
+import { inWords, isSaved, putInLoadout } from '../loadout/put.js';
 import { createRewardSounds } from './sounds.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
@@ -29,7 +28,7 @@ export default {
     const steps = stepsOf(r);
     let at = typeof memo.step === 'number' ? memo.step : Math.max(0, steps.indexOf(params.step ?? 'count'));
     let counted = memo.counted || at > 0;
-    let frame = 0, timer = 0, gone = false, away = false, placing = null; // placing: the unit that a full loadout is open for (J04s)
+    let frame = 0, timer = 0, gone = false, away = false, placing = null, saving = null; // placing: the unit that a full loadout is open for (J04s); saving: the unit whose save is not answered yet
     const sounds = createRewardSounds(sound);
 
     const el = h('section', { class: 'rewards', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rewards' });
@@ -166,17 +165,29 @@ export default {
         g.what === 'unit' ? typeLine(small ? { ...g, level: '' } : g) : h('small', {}, { camo: 'Camo', sticker: 'Insignia', parts: 'Parts' }[g.what])));
     const go = (b) => {
       if (!b.put) { next(); openOver(b.route, b.news, b.params); return; }
-      const how = putInLoadout({ store, actions, router, toast }, b.put);
-      if (how === 'in') isIn(b.put); else if (how === 'full') { placing = b.put; away = true; }
+      if (!saving) wait(b.put, putInLoadout({ store, actions, router, toast }, b.put));
     };
-    /** The new unit stands in the loadout: on to what is next, with a line that says so. */
-    function isIn(kind) {
-      placing = null;
+    /**
+     * J10c waits for `answer` (put.js) with its button grey: in, then on to what is next with a line that says so; else it stays (the reason was toasted) and the button works again.
+     * Who tapped Later meanwhile is not taken further.
+     */
+    async function wait(kind, answer) {
+      const from = at;
+      saving = kind;
+      busy();
+      const how = await answer;
+      saving = null;
+      if (gone) return;
+      busy();
+      if (how === 'full') { placing = kind; away = true; }
+      if (how !== 'in') return;
       if (store.get().player?.news?.loadout) actions?.seen?.('loadout');
-      next();
-      toast(`The ${unitName(kind)} is in your loadout.`);
+      if (at === from) next();
+      toast(inWords(store.get(), kind));
     }
+    const busy = () => { const b = pane.querySelector?.('.rw-put'); if (b) { b.disabled = !!saving; b.classList.toggle('is-busy', !!saving); } };
 
+    const action = (b) => { const el = plate({ label: b.label, tone: 'yellow', size: 'l', onTap: () => go(b) }); if (b.put) el.classList.add('rw-put'); return el; };
     function drawRank(id) {
       const k = rankView(r, id, store.get().catalog), small = k.gifts.length + (k.more ? 1 : 0) > 2;
       pane.replaceChildren(
@@ -186,8 +197,9 @@ export default {
           k.gifts.length ? h('p', { class: 'rw-also-head' }, 'New with this rank') : null,
           h('div', { class: `rw-cards${small ? ' is-tight' : ''}` }, ...k.gifts.map((g) => card(g, small)), k.more ? h('div', { class: 'rw-card is-more' }, `+${k.more} more`) : null)),
         h('div', { class: 'rw-buttons rw-buttons-wide' }, ...(k.button
-          ? [plate({ label: 'Later', size: 'l', onTap: next }), plate({ label: k.button.label, tone: 'yellow', size: 'l', onTap: () => go(k.button) })]
+          ? [plate({ label: 'Later', size: 'l', onTap: next }), action(k.button)]
           : [plate({ label: more() ? 'Next' : 'Continue', tone: 'yellow', size: 'l', onTap: next })])));
+      busy();
       pane.classList.toggle('is-calm', calm());
       sounds.drum(); // the new figure steps into the light
     }
@@ -220,6 +232,7 @@ export default {
 
     /** The result is seen (here and on the server) and the dialog goes; the router puts the hangar back on its own. */
     function finish() {
+      gone = true; // an answer that comes later (wait) moves nothing any more
       flow?.finish(params.id, null);
       close(null);
     }
@@ -246,7 +259,7 @@ export default {
         stage?.quiet(false);
         const kind = placing;
         placing = null; // back without a choice: the rank stays, and nothing changed
-        if (kind && store.get().player?.loadout?.includes(kind)) queueMicrotask(() => { if (!gone) isIn(kind); });
+        if (kind && store.get().player?.loadout?.includes(kind)) wait(kind, isSaved(store, kind).then((ok) => (ok ? 'in' : 'failed')));
       },
       back() {
         if (more()) { next(); return true; }

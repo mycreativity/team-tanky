@@ -4,14 +4,14 @@
 // panel has a handle: a tap on it or a swipe slides the panel out of the picture, the plate with it (J04o); the unit glides to the middle
 // and the camera strolls round it. Out of the loadout is the loadout's. model.js says what is drawn and what a tap does.
 //
-// PUT IN LOADOUT is saved at once: a clang, the plate goes and the badge comes (J04g); with a full loadout it opens there (J04s).
+// PUT IN LOADOUT is saved at once: the plate goes and the badge comes (J04g), with a clang when the server has it; with a full loadout it opens there (J04s).
 
 import { h, iconButton, panel, tabs as tabBar, levelBars, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { isKind } from '../../../sim/kinds.js';
 import { unitTable } from '../loadout/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
-import { putInLoadout } from '../loadout/put.js';
+import { putHere } from '../loadout/put.js';
 import { view, tap, SAY, TABS } from './model.js';
 import { bigPlate } from './plate.js';
 import { createUnitSounds } from './sounds.js';
@@ -28,7 +28,7 @@ export default {
     let local = { kind: params.kind, tab: params.tab === 'field' ? 'field' : 'numbers' };
     const sounds = createUnitSounds(sound);
     const offs = [];
-    let key = '', mainKey = '', shownKind = null;
+    let key = '', mainKey = '', shownKind = null, gone = false;
 
     // ---- the elements, made once
     const name = h('h1', { class: 'un-name' });
@@ -56,7 +56,7 @@ export default {
       if (!r) return;
       if (r.say) { sounds.dull(); toast(SAY[r.say]); }
       if (r.local) { local = r.local; draw(store.get()); }
-      if (r.put && putInLoadout({ store, actions, router, toast }, r.put, params.units && { units: params.units }) === 'in') sounds.clang(); // draw() took the plate away
+      if (r.put) putHere({ store, actions, router, toast }, sounds, r.put, { params: params.units && { units: params.units }, here: () => !gone }); // draw() takes the plate away at once; a save that fails brings it back
     }
 
     /** The unit comes up through the lift (the stage does a cross-fade with reduced motion). */
@@ -127,6 +127,7 @@ export default {
       refresh(state) { draw(state); },
       frame: () => (side.out ? 'full' : 'unit'),
       unmount() {
+        gone = true;
         sized?.disconnect();
         for (const f of offs.splice(0)) f();
         const { player } = store.get();
