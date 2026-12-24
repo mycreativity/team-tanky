@@ -12,6 +12,10 @@
   .hangar-rf.is-feet:not([data-place="rewards"]) { --fx: calc(var(--safe-l) + 140px); }
   .hangar-rf .rf-side { --fl: var(--fl6, 0px); --fr: var(--fr6, 0px); }
 }
+@media (min-height: 500px) { /* a tablet: he grows with the screen, as the other ranks do (#489), and stays clear of the unit on the lift */
+  .hangar-rf { --d: max(372px, min(37.4vw, 78.3vh)); --least: 108px; --end: calc(var(--d) * 0.892); --fx: calc(var(--safe-l) + max(var(--least), min(var(--d) * 0.355, var(--end) - (var(--w, 1) - var(--x, 0)) * var(--u)))); }
+  .hangar-rf.is-feet:not([data-place="rewards"]) { --u: calc(var(--d) * 0.831); --fx: calc(var(--safe-l) + var(--d) * 0.417); }
+}
 .hangar .j-safe > * { position: absolute; }
 .hangar-menu { top: 6px; left: 6px; }
 .hangar-friends { top: 64px; left: 6px; } /* #399 */

@@ -82,9 +82,8 @@ export default {
 
     function make(v, state) {
       mode = 'player';
-      parts.plain = h('img', { class: 'hangar-figure', alt: '' }); // a rank with one look
-      parts.grown = rankFigure('hangar-rf'); // a rank that grows (#484)
-      parts.figure = parts.plain;
+      parts.figure = h('img', { class: 'hangar-figure', alt: '' });
+      parts.grown = rankFigure('hangar-rf'); // a rank that grows (#484): in place of the other, which is for a rank with one look
       parts.figureTap = h('button', { type: 'button', class: 'hangar-figure-tap', 'aria-label': 'Profile', onclick: () => go('profile') }); // a real button: the stage's turnable() leaves it alone, a drag over it still turns the unit (#342)
       parts.look = plate({ label: 'Change look', size: 's', seamless: true, icon: glyph('brush', 20), onTap: () => go('look') });
       const loadout = loadoutBay({ onTap: () => go('loadout') });
@@ -103,6 +102,7 @@ export default {
         h('div', { class: 'hangar-look' }, parts.look),
         h('div', { class: 'hangar-loadout' }, loadout),
         h('div', { class: 'hangar-battle' }, parts.bay)));
+      el.prepend(parts.grown); // under every button
       parts.asking = 0;
       parts.block = null;
       who = '';
@@ -123,9 +123,11 @@ export default {
         const v = view(state);
         if (v.empty) { if (mode !== v.empty) none(v); return; }
         if (mode !== 'player') make(v, state);
-        const f = v.figure, figure = f ? parts.grown : parts.plain;
-        if (f) { parts.grown.show(f.is); parts.grown.dataset.place = f.place; } else if (parts.plain.getAttribute('src') !== v.plain) parts.plain.setAttribute('src', v.plain);
-        if (figure !== parts.figure) { parts.figure.replaceWith(figure); parts.figure = figure; }
+        const f = v.figure;
+        parts.figure.hidden = !!f;
+        parts.grown.show(f?.is ?? null);
+        parts.grown.dataset.place = f?.place ?? '';
+        if (!f && parts.figure.getAttribute('src') !== v.plain) parts.figure.src = v.plain;
         const face = { rank: v.rank, look: f?.is.rank === v.rank ? f.is.look : 1 }; // the head on the plate goes with the figure; after a promotion it is the new rank's from the first moment
         const key = `${v.name}|${v.rank}|${v.rp}|${v.bar}|${v.toNextLine}|${face.rank}|${face.look}`;
         if (key !== who) { // the name, the rank or the points: the block is made again (rare); the parts alone are set in place
