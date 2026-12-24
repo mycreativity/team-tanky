@@ -9,7 +9,7 @@
 // UPDATE. So a stop is paid once, whatever /admin does to the table: a stop that moves up behind a player is not paid again. Parts are for who
 // passes a stop: one that is new or moves down below the points a player had already (`road`: up to where was settled, -1 for nothing yet) gives its units
 // and looks at the player's next change, but no parts, and stays out of `stops`, so it pays when it moves up and is passed after all. What a
-// player gets outside a battle waits in `roadNews` until the page has shown it (news.seen 'road'). `early`: the rights of who played before the road (server/ranks_15.js).
+// player gets outside a battle waits in `roadNews` until the page has shown it (news.seen 'road').
 //
 // `counts` {hqs: enemy HQs that fell, wonWith: {kind: battles won in which it bought this unit}}: for the deeds of #472 (looks.js `hqs`, `wonWith`).
 // As the other deeds: not against the computer by choice; a win that paid less (progress.js rewardOf `less`) is not one.
@@ -48,7 +48,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)),
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
       lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account, paused: r.paused_until?.getTime() ?? null, // #466; written by player_acts.js, never here
-      stops: r.stops, loopAt: r.loop_at, road: r.road, early: r.early, roadNews: r.road_news,
+      stops: r.stops, loopAt: r.loop_at, road: r.road, roadNews: r.road_news,
       counts: { hqs: 0, wonWith: {}, ...r.counts },
       ...(ahead.length && { paidAhead: ahead }), // paid, and moved up behind the player since (/admin): the road page shows them as had
     };
@@ -148,7 +148,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
         if ((await db.query('SELECT 1 FROM tokens WHERE hash = $1', [hash])).length) return { error: 'exists' };
         if (await idByName(name) !== null) return { error: 'taken' };
         const at = new Date(now());
-        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, road: -1, early: null, counts: { hqs: 0, wonWith: {} } };
+        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, road: -1, counts: { hqs: 0, wonWith: {} } };
         settle(p, { news: false });
         p.loadout = Array.from({ length: LOADOUT_PLACES }, (_, i) => p.units[i] ?? null);
         [p.sticker] = p.stickers;

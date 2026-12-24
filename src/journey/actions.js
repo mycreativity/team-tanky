@@ -2,9 +2,11 @@
 //
 // At once:  setLoadout, setLook, seen. The screen shows the new state before the answer; an error puts the old one back and
 //           goes to `onError(error, what)` (a toast).
-// Waiting:  createPlayer, checkName, setName, setupDone, buy, search, stopSearch. `busy` in the store names the one that runs (checkName, typed
+// Waiting:  createPlayer, checkName, setName, setupDone, buyLook, search, stopSearch. `busy` in the store names the one that runs (checkName, typed
 //           letter by letter, does not set it); while it runs a second one answers 'busy', so a double tap sends nothing.
 // Offline:  'offline' at once, nothing changes and nothing is queued.
+
+import { camoOf } from './data/looks.js';
 
 export const REMATCH_MS = 20000; // #354: how long a yes counts when the server has not said yet (server/journey/manager.js REMATCH_S)
 const LATE_MS = 1500; // ... and how long after it the page stops waiting for the server's word
@@ -82,14 +84,13 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     setLook: (look) => atOnce('look.set', look, () => look),
     /** The NEW badge of 'loadout' or 'look' is seen. */
     seen: (what) => (store.get().player?.news?.[what] ? atOnce('news.seen', { what }, (p) => ({ news: { ...p.news, [what]: false } })) : Promise.resolve({ ok: true })),
-    /** What the rank road gave outside a battle is shown (J10f, #453): gone here at once; the server lets go of it, or says it again at the next welcome. */
+    /** What the Tour of Duty gave outside a battle is shown (J10i, J10f; #453, #487): gone here at once; the server lets go of it, or says it again at the next welcome. */
     roadSeen: () => (store.get().player?.roadNews ? atOnce('news.seen', { what: 'road' }, () => ({ roadNews: undefined })) : Promise.resolve({ ok: true })),
     createPlayer: (name) => waiting('player', 'player.create', name === undefined ? {} : { name }),
     checkName: (name) => ask('name.check', { name }),
     setName: (name) => waiting('name', 'name.set', { name }),
     setupDone: (what) => waiting('setup', 'setup.done', { what }),
-    buy: (kind) => waiting(`buy:${kind}`, 'unit.buy', { kind }),
-    buyLook: (camo) => waiting(`buy:${camo}`, 'look.buy', { camo }),
+    buyLook: (camo) => waiting(`buy:${camo}`, 'look.buy', { camo, price: camoOf(camo)?.get.price ?? 0 }),
     /** The server's player again (after an answer that never came: did it go through?). */
     refreshPlayer: async () => { const answer = await ask('player.get', {}); if (answer.ok && answer.player) store.setPlayer(answer.player); return answer; },
     search: (vs = 'any') => waiting('search', 'search.start', { vs }),

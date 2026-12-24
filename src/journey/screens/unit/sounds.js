@@ -1,7 +1,7 @@
 // The unit page's two sounds (#277), made with Web Audio on the interface bus as the hangar makes its own (stage/hall_sound.js): the
 // manifest has no clang, and the journey does not load the battle's sound files.
-//   clang   bought (J04k): a short ring of steel, a few partials that do not fit together, with a knock at the start
-//   dull    a grey button (J04l): a low, soft click
+//   clang   a unit put in the loadout, a camo bought: a short ring of steel, a few partials that do not fit together, with a knock at the start
+//   dull    a grey button (J05t): a low, soft click
 // Nothing plays before the first tap (the browser's rule) or without the engine (made-up states): then both do nothing.
 
 export function createUnitSounds(audio) {

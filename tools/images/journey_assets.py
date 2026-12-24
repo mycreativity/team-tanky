@@ -222,11 +222,13 @@ def scenes():
 
 
 def road():
-    """The rank road (#453): what it draws at 108 to 268 px wide, as files of its own, each loaded when its stop comes near. The units and the
-    Bison in every camo are the design's pictures (art/brand-v2/img/road); the rank figures to the waist, 324 wide."""
+    """Tour of Duty (#453, #487): what it draws at 108 to 268 px wide, as files of its own, each loaded when its stop comes near. The units are
+    the design's pictures (art/brand-v2/img/road); the rank figures to the waist, 324 wide. A camo is its own pattern (camos())."""
     src = os.path.join(IMG, 'road')
     os.makedirs(os.path.join(OUT, 'road'), exist_ok=True)
     for f in sorted(os.listdir(src)):
+        if f.startswith('camo-'):
+            continue
         im = Image.open(os.path.join(src, f))
         save(fit(im, 440) if im.width > 440 and f.startswith('unit-') else im, 'road/' + f[:-5], 76)
     for rank in RANKS:

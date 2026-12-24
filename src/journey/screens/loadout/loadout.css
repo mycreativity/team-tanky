@@ -21,6 +21,9 @@
 .lo-range { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--j-dim); font-size: 12px; white-space: nowrap; }
 .is-tight :is(.tile-name, .tile-line) { font-size: 12px; letter-spacing: 0; } /* far narrower than any phone of the design: the words shrink too, so none is cut */
 .is-narrow :is(.tile-name, .tile-line) { letter-spacing: 0; }
+.lo-list :is([data-lo="airdefence"], [data-lo="atgm"], [data-lo="heavy"]).is-own .tile-line { letter-spacing: -0.05em; } /* the longest types stay clear of the cut corners and the rim (#487) */
+.lo-list .tile-words { container-type: inline-size; }
+.lo-list :is(.tile-line, .tile-name) { font-size: min(12px, 15.4cqw); } /* narrower tiles beside a notch and on 667 px: smaller type, never a cut word */
 .is-narrow .lo-places .tile-name { letter-spacing: -0.02em; } /* 'Scorpion' in a narrow place, clear of its cut corners */
 .is-tight .lo-range { font-size: 12px; }
 .is-narrow .lo-places .place .tile-body { --cut: 5px; } /* smaller cut corners, so they do not take the ends off 'Scorpion' */
@@ -56,7 +59,7 @@
 .place.is-open.is-free .tile-body { --line: 4px; }
 .place.is-open.is-free .tile-picture { background: linear-gradient(color-mix(in srgb, var(--accent) 18%, transparent), color-mix(in srgb, var(--accent) 18%, transparent)), var(--j-free); color: var(--accent); }
 .place.is-open.is-free .tile-name { color: var(--accent); }
-.place.is-open.is-free .place-number { background: var(--accent); color: var(--j-ink); }
+:is(.place.is-open, .place.is-pulse) .place-number { background: var(--accent); color: var(--j-ink); }
 
 /* The move (#380): a copy of the tile flies from where it stood to where it stands now; transforms only. */
 .lo-fly { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }

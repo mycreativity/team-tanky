@@ -1,13 +1,13 @@
-// The numbers of a player's progress (#268, #270, #452): the defaults of the rank road, prices and rewards, and the sums on them. Pure, shared
+// The numbers of a player's progress (#268, #270, #452): the defaults of the rank road and the rewards, and the sums on them. Pure, shared
 // by the page and the server. The server decides: it sends its values as `catalog` (the welcome, and the push 'catalog' after a change in
 // /admin) and the screens read only that; these are the defaults it starts from. What stands on the road is data of its own: road.js.
 //   Catalog {rev, stops: [{id, points, rank?, units?, stickers?, camos?, parts?}], loop: {from, step, parts}, ranks: [{id, points, units, stickers, camos}],
-//            prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, loss, payFrom, leftWin, leftDamage, leftSeconds, rpPer, partsPer}}
-//     stops           the road, by points; a list that is empty is left out. `rank`: the rank's id on the big stops. `units` with a price are for
-//                     sale from that stop on, the others are given (never put in the loadout by themselves)
+//            prices: {}, opens: {}, rewards: {win, draw, loss, payFrom, leftWin, leftDamage, leftSeconds, rpPer, partsPer}}
+//     stops           the road, by points; a list that is empty is left out. `rank`: the rank's id on the big stops. `units`: given there
+//                     to everyone, for good (#487), never put in the loadout by themselves
 //     loop            after the highest rank: `parts` at from + step, from + 2 x step, ... without end
 //     ranks           the big stops alone. ranks[].units: given by that rank at the latest (a unit of a small stop counts for the rank after it)
-//     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought at the latest (1: at once)
+//     prices, opens   always empty since #487: no unit is for sale. Only for an app of before, which reads them. Parts are for camos (looks.js `price`)
 //     rewards         `win`, `draw`, `loss`: rank points for the result, `draw` and `loss` only from `payFrom` damage on; `leftWin` in place of `win` when the
 //                     other one left before it was a battle: under `leftDamage` damage by the winner and under `leftSeconds` seconds; `rpPer` and `partsPer`: damage
 //                     done for one rank point and one part
@@ -17,14 +17,13 @@
 //   points.<stop>    rank points of the stop (the first one is at 0)
 //   parts.<stop>     parts it gives, 0: none
 //   loop             step and parts of the stops without end
-//   opens.<kind>     the id of the stop that opens the kind: free when its price is 0, for sale from then on when it has one; '' = not opened
-//   prices.<kind>    parts; 0 = not for sale
+//   opens.<kind>     the id of the stop that gives the kind; '' = none does
 //   rewards          as in the catalog
 // The rates (#453): 37 real battles of December 2026, MEASURED below. A battle must move the marker, a defeat too. When the battle changes, measure
 // again and set the numbers in /admin; the pace beside each stop there is battlesTo().
 
 import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
-import { STICKERS, CAMOS, lookMet, roadPoints } from './looks.js';
+import { STICKERS, CAMOS, deedOf, lookMet, roadPoints } from './looks.js';
 import { LOOP, STOPS } from './road.js';
 import { RANKS } from './ranks.js';
 
@@ -44,11 +43,10 @@ export const TUNING = Object.freeze({
   parts: Object.fromEntries(STOPS.map((s) => [s.id, s.parts ?? 0])),
   loop: { ...LOOP },
   opens: Object.fromEntries(KINDS.map((k) => [k, STOPS.find((s) => s.units?.includes(k))?.id ?? ''])),
-  prices: Object.fromEntries(KINDS.map((k) => [k, { heavy: 500, atgm: 600, airdefence: 600, raider: 600, howitzer: 600, uav: 600, radar: 600, bomber: 600 }[k] ?? 0])), // a medium unit 600; the Bison, the first to buy, 500
 });
 
 /** The limits of each part of TUNING: [min, max], whole numbers. `opens` has none: the id of a stop, or ''. */
-export const TUNING_LIMITS = { 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], 'rewards.payFrom': [0, 1e7], 'rewards.leftDamage': [0, 1e7], 'rewards.leftSeconds': [0, 3600], rewards: [0, 1000], points: [1, 1e7], parts: [0, 1e6], 'loop.step': [1, 1e7], 'loop.parts': [0, 1e6], prices: [0, 1e6] };
+export const TUNING_LIMITS = { 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], 'rewards.payFrom': [0, 1e7], 'rewards.leftDamage': [0, 1e7], 'rewards.leftSeconds': [0, 3600], rewards: [0, 1000], points: [1, 1e7], parts: [0, 1e6], 'loop.step': [1, 1e7], 'loop.parts': [0, 1e6] };
 
 /** The defaults with `diff` (a checked one: checkTuning) laid over them. */
 export function tuningOf(diff = {}) {
@@ -57,13 +55,13 @@ export function tuningOf(diff = {}) {
   return t;
 }
 
-/** The values of a tuning: {stops: [{id, points, rank, units, stickers, camos, parts}] by points, loop, prices, rewards}, with every kind, also those still to come. */
+/** The values of a tuning: {stops: [{id, points, rank, units, stickers, camos, parts}] by points, loop, rewards}, with every kind, also those still to come. */
 export function progressOf(tuning = TUNING) {
   const stops = STOPS.map((s) => ({
     id: s.id, points: s === START ? 0 : tuning.points[s.id], rank: rankId.get(s.id) ?? null,
     units: KINDS.filter((k) => tuning.opens[k] === s.id), stickers: [...s.stickers ?? []], camos: [...s.camos ?? []], parts: tuning.parts[s.id],
   })).sort((a, b) => a.points - b.points);
-  return { stops, loop: { from: stops.findLast((s) => s.rank).points, ...tuning.loop }, prices: Object.fromEntries(KINDS.filter((k) => tuning.prices[k] > 0 && tuning.opens[k]).map((k) => [k, tuning.prices[k]])), rewards: { ...tuning.rewards } };
+  return { stops, loop: { from: stops.findLast((s) => s.rank).points, ...tuning.loop }, rewards: { ...tuning.rewards } };
 }
 
 export const PROGRESS = progressOf();
@@ -96,21 +94,19 @@ export function checkTuning(diff, defaults = TUNING) {
   if (merged.rewards.leftWin > merged.rewards.win) problems.push('rewards.leftWin must be at most rewards.win');
   if (merged.rewards.loss > merged.rewards.draw) problems.push('rewards.loss must be at most rewards.draw');
   // A new player gets the units of the first stop as its loadout: without one, no player could be made (players.js create).
-  if (!KINDS.some((k) => merged.opens[k] === START.id && !merged.prices[k] && isKind(k))) problems.push('opens: the first stop must give at least one unit of the game for free (a new player\'s loadout)');
+  if (!KINDS.some((k) => merged.opens[k] === START.id && isKind(k))) problems.push('opens: the first stop must give at least one unit of the game (a new player\'s loadout)');
   return { diff: out, problems };
 }
 
 /** The catalog for `values` (PROGRESS, or that with the server's changes): only kinds that exist. */
 export function catalogOf(values = PROGRESS, rev = 1) {
-  const prices = Object.fromEntries(Object.entries(values.prices).filter(([kind]) => isKind(kind)));
   const stops = values.stops.map(({ id, points, rank, parts, ...lists }) => {
     const units = lists.units.filter(isKind);
     return { id, points, ...(rank && { rank }), ...(units.length && { units }), ...(lists.stickers.length && { stickers: lists.stickers }), ...(lists.camos.length && { camos: lists.camos }), ...(parts > 0 && { parts }) };
   });
   const ranks = stops.filter((s) => s.rank).map((s) => ({ id: s.rank, points: s.points, units: [], stickers: s.stickers ?? [], camos: s.camos ?? [] })).sort((a, b) => a.id - b.id);
-  const opens = {};
-  for (const s of stops) for (const kind of s.units ?? []) { const r = rankFrom(s.points, ranks); if (prices[kind]) opens[kind] = r.id; else r.units.push(kind); }
-  return { rev, stops, loop: { ...values.loop }, ranks, prices, opens, rewards: { ...values.rewards } };
+  for (const s of stops.toSorted((a, b) => a.points - b.points)) for (const kind of s.units ?? []) rankFrom(s.points, ranks).units.push(kind);
+  return { rev, stops, loop: { ...values.loop }, ranks, prices: {}, opens: {}, rewards: { ...values.rewards } };
 }
 
 /** The first of `ranks` that has `points` or more: who has that rank is past them. The highest one when none has. */
@@ -123,23 +119,14 @@ export function rankOf(rp, ranks) {
   return id;
 }
 
-/**
- * The rank points from which `kind` is open (given, or for sale when it has a price): its stop, or sooner by a player's `early` rights
- * {kind: points} (who played before the road, #452, keeps what was open to him then). Infinity: not opened.
- */
-export function unitFrom(kind, catalog, early = null) {
-  const stop = catalog.stops.find((s) => s.units?.includes(kind));
-  return Math.min(stop?.points ?? Infinity, early?.[kind] ?? Infinity);
-}
-
-/** Everything a player with these rank points, stats, counts and early rights has a right to: {rank, stops: the ones passed, units, stickers, camos}. What was bought is not in it. */
-export function earned({ rp, stats, counts, early = null }, catalog) {
-  const passed = catalog.stops.filter((s) => s.points <= rp), open = Object.keys(early ?? {}).filter((k) => isKind(k) && early[k] <= rp);
+/** Everything a player with these rank points, stats and counts has a right to: {rank, stops: the ones passed, units, stickers, camos}. A camo that was bought is not in it. */
+export function earned({ rp, stats, counts }, catalog) {
+  const passed = catalog.stops.filter((s) => s.points <= rp);
   const all = (list) => passed.flatMap((s) => s[list] ?? []);
-  const deeds = (looks) => looks.filter((l) => !l.get.road && lookMet(l, { stats, counts })).map((l) => l.id);
+  const deeds = (looks) => looks.filter((l) => { const get = l.get.road ? deedOf(l) : l.get; return get && lookMet({ ...l, get }, { stats, counts }); }).map((l) => l.id); // the road is in `all`
   return {
     rank: rankOf(rp, catalog.ranks), stops: passed,
-    units: [...new Set([...all('units'), ...open])].filter((k) => !catalog.prices[k]),
+    units: [...new Set(all('units'))],
     stickers: [...new Set([...all('stickers'), ...deeds(STICKERS)])], camos: [...new Set([...all('camos'), ...deeds(CAMOS)])],
   };
 }
@@ -173,7 +160,8 @@ export function battlesTo(points, rewards, share) {
 export function lookAt(look, catalog) {
   const [what] = Object.keys(look.get), n = look.get[what], top = catalog.ranks.at(-1).points, a = top / battlesTo(top, catalog.rewards, 0.5);
   if (what === 'start') return 0;
-  if (what === 'road') return roadPoints(look, catalog.stops) / a;
+  const deed = deedOf(look);
+  if (what === 'road') return Math.min(roadPoints(look, catalog.stops) / a, deed ? lookAt({ ...look, get: deed }, catalog) : Infinity);
   if (what === 'price') return (catalog.ranks.find((r) => r.id === look.get.from) ?? catalog.ranks.at(-1)).points / a;
   return n * { battles: 1, won: 2, destroyed: 1 / 17, wonWith: 6, hqs: 3 }[what];
 }

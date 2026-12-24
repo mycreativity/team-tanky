@@ -30,10 +30,10 @@ export function view(state) {
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.', off: 'Your units are off for now. Pick another one first.' });
 
 /** The buttons whose screens change things on the server: without it they are grey, and a tap says why. */
-export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look', 'parts']); // the parts plate opens the loadout (#342)
+export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look', 'parts']); // the parts plate opens the camos: they are what parts buy (#487)
 
 /**
- * What a tap does: {open: route, seen?: 'loadout' | 'look'}, {battle: true}, {say: 'offline' | 'maintenance'} (grey: the screen tells
+ * What a tap does: {open: route, params?, seen?: 'loadout' | 'look'}, {battle: true}, {say: 'offline' | 'maintenance'} (grey: the screen tells
  * why) or {say: 'off', open: 'loadout'} (#480: every unit of the loadout is off); null when nothing happens.
  */
 export function tap(state, what) {
@@ -42,10 +42,10 @@ export function tap(state, what) {
   if (NEEDS_SERVER.includes(what) && v.offline) return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
   if (what === 'battle' && !v.closed && player.loadout.some(Boolean) && !usable(player.loadout, state).length) return { say: 'off', open: 'loadout' };
   if (what === 'battle') return v.battle?.busy || v.closed ? null : { battle: true };
-  const route = { menu: 'settings', friends: 'friends', profile: 'profile', road: 'road', loadout: 'loadout', parts: 'loadout', look: 'look' }[what];
+  const route = { menu: 'settings', friends: 'friends', profile: 'profile', road: 'road', loadout: 'loadout', parts: 'look', look: 'look' }[what];
   if (!route) return null;
-  const seen = ((what === 'loadout' || what === 'parts') && v.newLoadout) || (what === 'look' && v.newLook) ? (what === 'parts' ? 'loadout' : what) : null;
-  return seen ? { open: route, seen } : { open: route };
+  const seen = (route === 'loadout' && v.newLoadout) || (route === 'look' && v.newLook) ? route : null;
+  return { open: route, ...(what === 'parts' && { params: { what: 'camo' } }), ...(seen && { seen }) };
 }
 
 /**

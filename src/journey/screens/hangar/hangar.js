@@ -32,7 +32,7 @@ export default {
       if (to.say) { toast(SAY[to.say]); if (!to.open) return; }
       stage?.skip();
       if (to.battle) { battle?.(); return; }
-      router.open(to.open).then((ok) => { if (ok && to.seen) actions.seen(to.seen); }); // NEW goes when the screen is open; an error brings it back
+      router.open(to.open, to.params).then((ok) => { if (ok && to.seen) actions.seen(to.seen); }); // NEW goes when the screen is open; an error brings it back
     }
 
     /** The player's loadout and look onto the stage. The unit on the turntable changes only when it has to. */
@@ -140,7 +140,7 @@ export default {
           parts.block = playerBlock({ ...state.player, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('road'), onParts: () => go('parts') });
           parts.player.replaceChildren(parts.block);
         } else parts.block.setParts(v.parts);
-        grey(parts.block.parts, v.loadout.disabled); // the parts plate is the Loadout button's twin (#342)
+        grey(parts.block.parts, v.look.disabled); // it opens the look, on its camos (#487)
         if (parts.asking !== v.asking) {
           parts.asking = v.asking;
           parts.friends.querySelector('.hangar-asking')?.remove();

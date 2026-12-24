@@ -4,7 +4,6 @@
 /* On the hangar's own parts plate (top right, left of the 349 px profile plate and its strap), so it reads as one plate counting up (#382).
    rewards.js measures that plate and puts this one on it; these numbers are the same place, for when it cannot. */
 .rw-count { top: 20px; right: 357px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin: 0; }
-.rw-count .j-short { margin: 0; height: 22px; } /* under the plate and above the panel */
 .rw-count .parts-plate { width: 156px; height: 52px; }
 
 .rewards { position: absolute; inset: 0; }
@@ -41,7 +40,8 @@
 .rw-tile > * { position: absolute; }
 .rw-tile .road-art { left: 14px; top: 8px; width: 52px; height: 58px; object-fit: contain; }
 .rw-tile .road-art.is-parts { height: 40px; }
-.rw-tile .road-art:is(.is-unit, .is-camo) { left: 5px; width: 70px; }
+.rw-tile .road-art.is-unit { left: 5px; width: 70px; }
+.rw-tile .road-cloth { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
 .rw-tile > b { inset: 51px 0 auto; text-align: center; font-size: 15px; line-height: 16px; font-weight: 700; }
 .rw-tile .road-mark { right: 3px; top: 4px; }
 .rw-post { position: absolute; left: 37px; top: 72px; width: 6px; height: 14px; background: var(--road-post); }
@@ -100,24 +100,24 @@
 .rw-card, .rw-deed { position: relative; flex: 0 1 134px; min-width: 0; height: 148px; text-align: left; border-radius: 8px; border: 2px solid var(--road-done); background: var(--j-tile-foot); overflow: hidden; }
 .rw-card:first-child { flex-basis: 226px; }
 .rw-card > *, .rw-deed > * { position: absolute; }
-.rw-card-picture { inset: 0 0 auto; height: 100px; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
+.rw-card-picture { inset: 0 0 auto; height: 102px; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
 .rw-card-picture .road-art { position: absolute; left: 4%; bottom: 2px; width: 92%; height: 94px; object-fit: contain; object-position: 50% 100%; }
 .rw-card-picture .road-pin, .rw-card.is-parts .road-art { bottom: 10px; height: 80px; }
+.rw-card-picture .road-cloth { left: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; }
 .rw-card-words { inset: 100px 10px 0; }
 .rw-card-words > * { position: absolute; left: 0; }
 .rw-card-words b { top: 4px; font: var(--weight-display) 20px/22px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
-.rw-card-words .road-price { left: auto; right: 0; top: 7px; }
 .rw-card-words :is(small, .road-type) { top: 27px; font-size: 12px; line-height: 14px; }
 .rw-card-words small { color: var(--j-bar-line); }
 .rw-cards.is-tight { flex-wrap: wrap; gap: 8px; }
 .is-tight .rw-card, .is-tight .rw-card:first-child { flex: 0 1 calc(50% - 4px); height: 70px; }
 .is-tight .rw-card-picture { inset: 0 auto 0 0; width: 58px; height: auto; }
 .is-tight .rw-card-picture .road-art { left: 2px; bottom: 8px; width: 54px; height: 50px; }
+.is-tight .rw-card-picture .road-cloth { left: 0; bottom: 0; width: 100%; height: 100%; }
 .is-tight .rw-card-words { inset: 8px 4px 0 65px; }
 .is-tight .rw-card-words b { top: 0; font-size: 17px; }
 .is-tight .rw-card-words :is(small, .road-type) { top: 21px; }
-.is-tight .rw-card-words .road-price { left: 0; right: auto; top: 36px; }
-.rw-card.is-more { display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+.is-tight .rw-card.is-more { display: grid; place-items: center; font-size: 15px; font-weight: 700; }
 /* J10d (#453): the looks of a deed */
 .rw-deed-text { top: max(26px, calc(40px - var(--safe-t))); }
 .rw-big-deed { font-size: 50px; line-height: 48px; margin-top: 2px; }
@@ -149,4 +149,4 @@
   .rw-buttons .plate { --plate-h: 44px; }
   .rw-text:is(.rw-rank-text, .rw-deed-text) { zoom: 0.82; top: 10px; }
 }
-@media (max-width: 700px) { .is-tight .rw-card-picture { width: 52px; } .is-tight .rw-card-picture .road-art { left: 2px; width: 48px; } .is-tight .rw-card-words { left: 59px; } }
+@media (max-width: 700px) { .is-tight .rw-card-picture { width: 52px; } .is-tight .rw-card-picture .road-art:not(.road-cloth) { left: 2px; width: 48px; } .is-tight .rw-card-words { left: 59px; } }

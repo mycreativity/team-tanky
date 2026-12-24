@@ -9,12 +9,17 @@ import { createPlayers } from '../server/journey/players.js';
 import { createProgress } from '../server/journey/progress.js';
 import { createAnswers, toPlayer } from '../server/journey/ask.js';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
-import { TUNING, catalogOf, checkTuning, progressOf, rankOf, tuningOf, unitFrom } from '../src/journey/data/progress.js';
+import { TUNING, catalogOf, checkTuning, progressOf, rankOf, tuningOf } from '../src/journey/data/progress.js';
 import { RANKS } from '../src/journey/data/ranks.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { testSchema } from './helpers/db.js';
 
 const NINE = MIGRATIONS.indexOf(ranks15); // the schemas before it, with the control room of #464 to #466
+/** The schema this migration makes: what #487 did after it has its own test (units_given.test.js). */
+const open10 = (place) => place.open({ migrations: MIGRATIONS.slice(0, NINE + 1) });
+/** What of a published diff in the words of the road of then /admin still takes: the prices went with #487, and four stops for parts became looks. */
+const ofNow = ({ prices, points, ...diff }) => ({ ...diff, ...(points && { points: Object.fromEntries(Object.entries(points).filter(([id]) => !GONE.includes(id))) }) });
+const GONE = ['parts-7200', 'parts-9550', 'parts-12400', 'parts-14050'];
 const TEN = ['Rookie', 'Corporal', 'Sergeant', 'Marine', 'Commander', 'Lieutenant', 'Captain', 'Spy', 'Colonel', 'General'];
 const OLD_POINTS = [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000];
 const START = ['buggy', 'mortar', 'lynx', 'light', 'laser'], SOLD = ['heavy', 'howitzer', 'airdefence', 'atgm', 'uav', 'bomber', 'radar'];
@@ -46,7 +51,7 @@ test('every old rank, on and beside each threshold: nobody falls in rank or lose
   const rows = rps.map((rp, i) => ({ rp, parts: rp === 5500 ? 2147483000 : 100 + i, units: i % 2 ? ['heavy'] : [], setup: rp === 1 ? 'look' : 'done' }));
   const old = await before(place, rows), had = [];
   for (const i of rows.keys()) had.push(await owned(old, `p${i}`));
-  const db = place.open(), players = store(db), catalog = catalogOf();
+  const db = open10(place), players = store(db), catalog = catalogOf();
   for (const [i, r] of rows.entries()) {
     const oldRank = OLD_POINTS.findLastIndex((p) => p <= r.rp) + 1;
     const { player: p, was } = await players.change(`p${i}`); // the hello
@@ -56,12 +61,11 @@ test('every old rank, on and beside each threshold: nobody falls in rank or lose
     const now = await owned(db, `p${i}`);
     for (const x of had[i]) assert.ok(now.has(x), `${r.rp} lost ${x}`);
     const passed = catalog.stops.filter((s) => s.points <= r.rp), loops = Math.max(0, Math.floor((r.rp - 17000) / 300)), back = r.units.length ? 500 : 0;
-    const due = passed.reduce((n, s) => n + (s.parts ?? 0), 0) + loops * 200;
+    const due = passed.reduce((n, s) => n + (s.parts ?? 0), 0) + loops * catalog.loop.parts;
     assert.equal(p.parts, Math.max(r.parts, Math.min(2e9, r.parts + due + back)), `parts at ${r.rp}`);
     for (const s of passed) for (const [list, all] of [['stickers', p.stickers], ['camos', p.camos]]) for (const id of s[list] ?? []) assert.ok(all.includes(id), `${r.rp}: ${id}`);
     if (r.rp >= 600) assert.ok(p.units.includes('breaker'), 'the Rhino comes with the Demolisher');
-    assert.equal(p.units.includes('artillery'), r.rp >= 2000, 'the Scorpion at 2 000 for who was here');
-    for (const k of SOLD) assert.equal(unitFrom(k, catalog, p.early), 0, 'still for sale');
+    if (r.rp >= 2000) assert.ok(p.units.includes('artillery'), 'the Scorpion was open at 2 000 under the ten ranks');
     if (r.rp >= 20 && r.parts < 2e9) assert.equal(p.roadNews.parts, Math.min(due, 2e9 - r.parts - back));
     assert.equal(p.roadNews?.back ?? 0, back);
     const again = await players.change(`p${i}`);
@@ -74,7 +78,7 @@ test('who was away: a deed or a rank look that was earned under the old rules an
   const place = await testSchema(t);
   const old = await before(place, [{ rp: 30, battles: 120, won: 80, destroyed: 100, unsettled: true }, { rp: 2100, unsettled: true }]);
   await old.close();
-  const players = store(place.open()), { player: a } = await players.change('p0'), { player: b } = await players.change('p1');
+  const players = store(open10(place)), { player: a } = await players.change('p0'), { player: b } = await players.change('p1');
   for (const id of ['fleck', 'dune', 'city', 'arctic']) assert.ok(a.camos.includes(id), id);
   assert.ok(a.stickers.includes('cannons') && a.stickers.includes('shell') && !a.stickers.includes('bayonet') && !a.camos.includes('rust'));
   assert.ok(b.units.includes('artillery') && b.units.includes('breaker') && b.stickers.includes('scorpion'));
@@ -84,25 +88,10 @@ test('who was away: a deed or a rank look that was earned under the old rules an
 test('two real ones: 162 points after 29 battles, and 5 600 points', async (t) => {
   const place = await testSchema(t);
   await before(place, [{ rp: 162, battles: 29, won: 9, destroyed: 210, parts: 340, looks: ['helmet', 'flame', 'skull', 'dogtags', 'fleck', 'ocean'] }, { rp: 5600, battles: 200, won: 110, destroyed: 3400, parts: 900, units: ['heavy', 'atgm'], looks: ['rust', 'splinter'] }]);
-  const players = store(place.open()), one = toPlayer((await players.change('p0')).player), two = toPlayer((await players.change('p1')).player);
+  const players = store(open10(place)), one = toPlayer((await players.change('p0')).player), two = toPlayer((await players.change('p1')).player);
   assert.deepEqual([one.rank, one.parts, one.roadNews], [3, 340 + 250, { stops: ['rookie', 'parts-20', 'gunner', 'chevrons', 'corporal', 'parts-150'], loops: 0, parts: 250, units: [], stickers: [], camos: ['snow'] }]);
-  assert.deepEqual([two.rank, two.parts, two.roadNews.back, two.roadNews.parts, two.roadNews.units], [10, 900 + 1050 + 500, 500, 1050, []]);
+  assert.deepEqual([two.rank, two.parts, two.roadNews.back, two.roadNews.parts, two.roadNews.units], [10, 900 + 1050 + 500, 500, 1050, ['airdefence', 'howitzer', 'uav', 'radar']]);
   assert.ok(!('early' in one) && !('stops' in one), 'the server\'s own');
-});
-
-test('early rights: the units of before are for sale at the first rank and the Scorpion is free at 2 000; not for a new player', async (t) => {
-  const place = await testSchema(t);
-  await before(place, [{ rp: 5, parts: 5000 }, { rp: 1999 }]);
-  const db = place.open(), progress = createProgress(), players = store(db, progress);
-  const answer = createAnswers({ players, now: () => 0, more: progress.asks, limits: { create: {}, name: {}, write: {} } });
-  const buy = (id, kind) => answer({ id, token: 'x', address: '' }, { do: 'unit.buy', args: { kind } });
-  for (const kind of SOLD) assert.equal((await buy('p0', kind)).error, undefined, kind);
-  assert.equal((await players.read('p0')).parts, 5000 - 500 - 6 * 600);
-  assert.ok((await players.change('p1', (p) => { p.rp += 1; })).player.units.includes('artillery'));
-  const { player: fresh } = await players.create({ token: 'x'.repeat(24), name: 'Fresh', setup: 'done' });
-  await players.change(fresh.id, (p) => { p.parts = 5000; p.rp = 2000; });
-  assert.deepEqual([(await buy(fresh.id, 'uav')).error, (await buy(fresh.id, 'uav')).rank, (await buy(fresh.id, 'artillery')).rank], ['locked', 9, 13]);
-  assert.equal((await buy(fresh.id, 'airdefence')).error, undefined);
 });
 
 test('the Fox (#429): free for everybody under the ten ranks, so each player of then has it, once and for good; a new one finds it on the road', async (t) => {
@@ -111,7 +100,7 @@ test('the Fox (#429): free for everybody under the ten ranks, so each player of 
     const picked = ['raider', 'buggy', null, null, null, null];
     await old.query("UPDATE players SET loadout = $1 WHERE id = 'p1'", [JSON.stringify(picked)]);
     if (diff) await old.query("INSERT INTO published VALUES ('progress', 1, now(), '', 1000, $1)", [diff]);
-    const db = place.open(), players = store(db);
+    const db = open10(place), players = store(db);
     for (const id of ['p0', 'p1', 'p2']) assert.ok((await players.change(id)).player.units.includes('raider'), `${id} ${JSON.stringify(diff)}`);
     assert.deepEqual((await players.read('p1')).loadout, picked);
     const { player: fresh } = await players.create({ token: 'x'.repeat(24), name: 'Fresh', setup: 'done' });
@@ -137,7 +126,7 @@ test('every stored rank gets its new number, what was published is translated, a
   const then = await all(old);
   await old.close();
 
-  const [db, other] = [place.open(), place.open()];
+  const [db, other] = [open10(place), open10(place)];
   await Promise.all([db.ready(), other.ready()]); // two servers at once
   for (let r = 1; r <= 10; r++) {
     assert.equal((await db.query('SELECT rank FROM computers WHERE name = $1', [`c${r}`]))[0].rank, FROM_TEN[r - 1]);
@@ -154,9 +143,9 @@ test('every stored rank gets its new number, what was published is translated, a
   const c = progress.catalog(), at = (id) => c.stops.find((s) => s.id === id).points;
   assert.deepEqual([at('corporal'), at('marine'), at('commander'), at('general'), c.loop.from], [100, 1000, 2000, 20000, 20000]);
   assert.ok(at('demolisher') > 350 && at('demolisher') < 1000 && at('brigadier') > 12000 && at('brigadier') < 20000);
-  assert.deepEqual([c.rewards.win, c.rewards.partsPer, c.prices.heavy, c.prices.atgm, c.opens.heavy, c.opens.atgm, c.opens.uav], [63, 25, 800, 400, 3, 4, undefined]);
-  const p = (await createPlayers(db, { catalog: progress.catalog }).change('p0')).player;
-  assert.deepEqual([p.rank, p.early.atgm, p.early.heavy, p.early.uav, p.roadNews.back], [6, 350, 100, undefined, undefined], 'the rights of what was published; the Bison still costs the 800 it was sold for');
+  assert.deepEqual([c.rewards.win, c.rewards.partsPer, c.ranks[2].units.includes('heavy'), c.ranks[3].units.includes('atgm'), c.ranks.some((r) => r.units.includes('uav'))], [63, 25, true, true, false]);
+  const p = (await createPlayers(db, { catalog: progress.catalog }).change('p0')).player, [{ early }] = await db.query("SELECT early FROM players WHERE id = 'p0'");
+  assert.deepEqual([p.rank, early.atgm, early.heavy, early.uav, p.roadNews.back], [6, 350, 100, undefined, undefined], 'the rights of what was published, for the way back; the Bison still costs the 800 it was sold for');
 
   const once = await all(db);
   await db.transaction(async () => { await ranks15({ query: async (sql, values) => ({ rows: await db.query(sql, values) }) }); });
@@ -172,13 +161,13 @@ test('every stored rank gets its new number, what was published is translated, a
   const parts = (await nine.query("SELECT parts FROM players WHERE id = 'p0'"))[0].parts;
   assert.equal(parts, p.parts, 'what was paid stays');
   await nine.query("UPDATE players SET parts = 1 WHERE id = 'p1'");
-  const again = place.open();
+  const again = open10(place);
   await createPlayers(again, { catalog: progress.catalog }).change('p0');
   assert.equal((await again.query("SELECT parts FROM players WHERE id = 'p0'"))[0].parts, parts, 'forward again: nobody is paid twice');
 });
 
 test('the tables of the control room stay as they are, there and back; the numbers of the schemas', async (t) => {
-  assert.deepEqual([NINE, MIGRATIONS.length], [9, 10], 'a schema that came in between: the numbers in tools/db/undo_ranks_15.sql too');
+  assert.equal(NINE, 9, 'a schema that came in between: the numbers in tools/db/undo_ranks_15.sql too');
   const place = await testSchema(t), db = await before(place, [{ rp: 500 }]);
   await db.query("UPDATE players SET paused_until = '2030-01-01'");
   await db.query("INSERT INTO logs (at, level, part, what, release, data) VALUES (now(), 'info', 'player', 'player.rank', 'abc', '{\"rank\": 4}')");
@@ -189,7 +178,7 @@ test('the tables of the control room stay as they are, there and back; the numbe
   await db.query("INSERT INTO settings VALUES ('controls', now(), '{\"rank\": 4}')");
   await db.query("INSERT INTO releases VALUES ('abc', now(), '1.0')");
   const room = async (x) => JSON.stringify([await x.query('SELECT paused_until FROM players'), ...await Promise.all(['logs', 'crashes', 'marks', 'actions', 'alerts', 'settings', 'releases'].map((n) => x.query(`SELECT * FROM ${n}`)))]);
-  const had = await room(db), now = place.open();
+  const had = await room(db), now = open10(place);
   assert.equal(await room(now), had);
   assert.equal((await now.query('SELECT version FROM schema_version'))[0].version, 10);
   await now.transaction(() => now.query(fs.readFileSync(new URL('../tools/db/undo_ranks_15.sql', import.meta.url), 'utf8')));
@@ -200,7 +189,7 @@ test('the tables of the control room stay as they are, there and back; the numbe
 
 test('the way back: each of the fifteen ranks becomes one of the ten, a new one that below it; forward again gives nothing back twice', async (t) => {
   const place = await testSchema(t), old = await before(place, [{ rp: 500, units: ['heavy'], parts: 7 }]);
-  const db = place.open();
+  const db = open10(place);
   assert.equal((await db.query('SELECT parts FROM players'))[0].parts, 507, 'the Bison costs 500 less');
   for (let r = 1; r <= 15; r++) {
     await db.query("INSERT INTO computers VALUES ($1, $1, $2, 'anchor', 'woodland')", [`c${r}`, r]);
@@ -214,7 +203,7 @@ test('the way back: each of the fifteen ranks becomes one of the ten, a new one 
     const [{ result, rewards }] = await old.query('SELECT result, rewards FROM results WHERE battle = $1', [`b${r}`]);
     assert.deepEqual([result, rewards], [{ foe: { rank: want } }, { before: { rank: want }, after: { rank: want }, ranks: fresh.includes(r) ? [] : [want] }], `rank ${r}`);
   }
-  const again = place.open();
+  const again = open10(place);
   assert.equal((await again.query('SELECT parts FROM players'))[0].parts, 507, 'once');
 });
 
@@ -230,7 +219,7 @@ test('what the deeds to come count is filled for the past: fallen HQs from the b
   await play('e', 0, 'person', 'win', 'left', 20); await game('e', { sides });
   await play('f', null, 'person', 'win', 'buildings'); // before #460: no side, no log that names it
   await play('g', 0, 'person', 'win', 'left'); await game('g', { sides: 'odd' }); await game(null, {});
-  const db = place.open(), players = store(db);
+  const db = open10(place), players = store(db);
   assert.deepEqual((await players.read('p0')).counts, { hqs: 3, wonWith: { light: 2, lynx: 1 } });
   assert.deepEqual((await players.read('p1')).counts, { hqs: 0, wonWith: {} });
 });
@@ -248,30 +237,29 @@ test('published numbers in the words of the road: nothing published is nothing, 
   assert.deepEqual(toRoad({}), {});
   assert.deepEqual(toRoad({ points: { 2: 100 }, rewards: { win: 20 }, nope: 3 }), {}, 'the defaults of then are no change');
   for (const diff of [PUBLISHED, { points: { 2: 50, 3: 60, 4: 70, 5: 80, 6: 90, 7: 100, 8: 110, 9: 120, 10: 130 } }, { rewards: { win: 1000, draw: 1000 } }, { rewards: { draw: 20 } }, { rewards: { win: 0, draw: 0 } }, { points: { 10: 9e6 } }, { opens: { light: 4 }, prices: { mortar: 50 } }]) {
-    const road = toRoad(diff), checked = checkTuning(road);
+    const road = toRoad(diff), checked = checkTuning(ofNow(road));
     assert.deepEqual(checked.problems, [], JSON.stringify(diff));
     const old = { 1: 0, 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000, ...diff.points }, { ranks } = catalogOf(progressOf(tuningOf(checked.diff)));
     for (let r = 1; r <= 10; r++) assert.equal(rankOf(old[r], ranks), FROM_TEN[r - 1], `rank ${r} keeps its points`);
   }
-  assert.equal(TUNING.prices.heavy, 500);
 });
 
 test('the road the migration writes to is the one it comes with: every stop of it, in the same order, also when the ranks were moved (#472)', () => {
   const order = (c) => c.stops.toSorted((a, b) => a.points - b.points).map((x) => x.id), stops = catalogOf(progressOf(TUNING)).stops;
   const points = { 2: 200, 3: 700, 4: 1800, 5: 4000, 6: 7000, 7: 11000, 8: 16000, 9: 24000, 10: 34000 }; // everything twice as far
-  const road = toRoad({ points }), c = catalogOf(progressOf(tuningOf(road)));
-  assert.deepEqual(Object.keys(road.points).sort(), stops.map((x) => x.id).filter((id) => id !== 'rookie').sort(), 'no stop is forgotten and none is unknown');
-  for (const x of stops) assert.equal(c.stops.find((y) => y.id === x.id).points, 2 * x.points, x.id);
+  const road = toRoad({ points }), c = catalogOf(progressOf(tuningOf(road))), later = ['owl', 'toxic', 'leopard', 'dazzle']; // #487: in the place of GONE
+  assert.deepEqual(Object.keys(road.points).sort(), stops.map((x) => x.id).filter((id) => id !== 'rookie' && !later.includes(id)).concat(GONE).sort(), 'no stop is forgotten and none is unknown');
+  for (const x of stops) if (!later.includes(x.id)) assert.equal(c.stops.find((y) => y.id === x.id).points, 2 * x.points, x.id);
   const near = catalogOf(progressOf(tuningOf(toRoad({ points: { 5: 2600, 6: 3000, 10: 20000 } }))));
-  assert.deepEqual(order(near), order({ stops }), 'Dune stays above the parts before it');
+  assert.deepEqual(order(near).filter((id) => !later.includes(id)), order({ stops }).filter((id) => !later.includes(id)), 'Dune stays above the parts before it');
 });
 
 test('whatever was published on the ten ranks becomes a road that /admin takes, with the three first units free at the first stop, and nobody falls', () => {
   const random = mulberry32(452), upTo = (n) => Math.floor(random() * n), junk = [null, -1, 1.5, 'x', 1e12, {}, 99];
   const check = (diff) => {
-    const road = toRoad(diff), { problems } = checkTuning(road), c = catalogOf(progressOf(tuningOf(road))), what = JSON.stringify(diff);
+    const road = toRoad(diff), { problems } = checkTuning(ofNow(road)), c = catalogOf(progressOf(tuningOf(road))), what = JSON.stringify(diff);
     assert.deepEqual(problems, [], what);
-    for (const k of ['buggy', 'light', 'mortar']) assert.ok(c.stops.find((s) => s.id === 'rookie').units.includes(k) && !c.prices[k], `${k}: ${what}`);
+    for (const k of ['buggy', 'light', 'mortar']) assert.ok(c.stops.find((s) => s.id === 'rookie').units.includes(k), `${k}: ${what}`);
     return c.ranks;
   };
   check({ opens: { buggy: 4, light: 0, mortar: 2 } });
@@ -294,7 +282,7 @@ test('whatever was published on the ten ranks becomes a road that /admin takes, 
 test('published with a price on the first units: after the change a new player can be made', async (t) => {
   const place = await testSchema(t), old = await before(place, [{ rp: 10, parts: 5 }]);
   await old.query("INSERT INTO published VALUES ('progress', 1, now(), '', 1000, $1)", [{ prices: { buggy: 10, light: 20, mortar: 30 } }]);
-  const db = place.open(), progress = createProgress({ db });
+  const db = open10(place), progress = createProgress({ db });
   assert.ok(await progress.store.load());
   const players = store(db, progress), { player } = await players.create({ token: 'x'.repeat(24), name: 'Fresh', setup: 'done' });
   assert.deepEqual(player.units, ['buggy', 'light', 'mortar']);

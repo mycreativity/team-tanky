@@ -15,7 +15,11 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { NONE, dismiss, messageOf, openLine, wallOf } from '../src/journey/switches.js';
 import { closedView } from '../src/journey/screens/loading/model.js';
 import { view as hangarView, tap as hangarTap } from '../src/journey/screens/hangar/model.js';
-import { view as loadoutView } from '../src/journey/screens/loadout/model.js';
+import { view as loadoutView, tap as loadoutTap } from '../src/journey/screens/loadout/model.js';
+import { inWords } from '../src/journey/screens/loadout/put.js';
+import { view as unitView } from '../src/journey/screens/unit/model.js';
+import { view as lookView } from '../src/journey/screens/look/model.js';
+import { pageAt, pageView, pagesOf, plan } from '../src/journey/screens/road/model.js';
 import { rowsOf } from '../src/journey/screens/settings/model.js';
 import { STATES } from '../src/journey/debug/states.js';
 import { createStore, followLink } from '../src/journey/store.js';
@@ -165,6 +169,8 @@ test('a unit that is off is in no new battle, of a player or the computer; the p
   for (const l of loadouts) { assert.ok(l.length > 0); assert.ok(!l.includes('light') && !l.includes('buggy'), String(l)); }
   const { player } = await env.ask(a, 'player.get');
   assert.ok(player.units.includes('light') && player.loadout.includes('light'));
+  const out = await env.ask(await env.join('Bobby'), 'loadout.set', { loadout: ['mortar', 'light', null, null, null, null] });
+  assert.deepEqual([out.error, out.player.loadout.slice(0, 2)], [undefined, ['mortar', 'light']], 'PUT IN LOADOUT works for it too (#487)');
 });
 
 test('too old: told in the welcome, no battle; a page from before is made to get the new files, but not out of a battle', async (t) => {
@@ -280,6 +286,32 @@ test('the loadout and the settings: OFF, its words, and no row for Fight the AI'
   assert.deepEqual(v.places.filter((p) => p.off).map((p) => p.kind), ['light']);
   assert.ok(!rowsOf('Game', { ai: false }).some((r) => ['ai', 'aiDifficulty'].includes(r.id)));
   assert.ok(rowsOf('Game', {}).some((r) => r.id === 'ai'));
+});
+
+test('a unit that is off keeps its page, its stop on the Tour of Duty and its button; the camos for sale do not change (#487)', () => {
+  const with_ = (state, off) => ({ ...state, switches: { ...NONE, off } });
+  const { state, params } = STATES.J04e, page = (off) => unitView(with_(state, off), { ...params, kind: 'heavy' });
+  assert.equal(page(['heavy']).button.mode, 'put');
+  assert.deepEqual(page(['heavy']), page([]));
+  const road = STATES.J05p.state, stop = () => { const p = plan(road.catalog, road.player), pages = pagesOf(p); return pageView(pages[pageAt(pages, 'commander')], p, road.player, road.catalog.stops); };
+  assert.deepEqual([stop().yours, stop().button.put], ['Yours', 'airdefence'], 'the stop is of the player and the ladder alone');
+  const sale = STATES.J05r, local = { what: 'camo', inspect: 'patchwork' }, camos = (off) => { const { units, ...v } = lookView(with_(sale.state, off), local); return v; };
+  const own = sale.state.player.loadout.filter(Boolean);
+  assert.equal(camos(own).sale.mode, 'buy');
+  assert.deepEqual(camos(own), camos([]));
+  assert.ok(lookView(with_(sale.state, own), local).units.every((u) => u.off), 'its card says OFF');
+  assert.equal(inWords(with_(state, []), 'heavy'), 'The Bison is in your loadout.');
+  assert.equal(inWords(with_(state, ['heavy']), 'heavy'), 'The Bison is in your loadout, off for now.');
+});
+
+test('a unit that is off, with six in the loadout (J04s): its tile and then its place say OFF, and it is saved (#487)', () => {
+  const { state } = STATES['J10c-full'], off = { ...state, switches: { ...NONE, off: ['atgm'] } }, local = { pending: 'atgm', put: true };
+  const tile = loadoutView(off, local).columns.flatMap((c) => c.tiles).find((x) => x.kind === 'atgm');
+  assert.deepEqual([tile.off, tile.selected], [true, true]);
+  const r = loadoutTap(off, local, { place: 6 });
+  assert.equal(r.loadout[5], 'atgm');
+  const after = loadoutView({ ...off, player: { ...off.player, loadout: r.loadout } }, r.local);
+  assert.deepEqual(after.places.filter((p) => p.off).map((p) => p.kind), ['atgm']);
 });
 
 test('the store follows the welcome and the pushes', () => {

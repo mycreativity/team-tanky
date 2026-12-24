@@ -1,18 +1,19 @@
-// The unit page (J04e to J04l, S3; #277, #408, #427): only about its unit. The unit stands alone in the hall of the live hangar (stage/,
+// The unit page (J04e to J04i, S3; #277, #408, #427, #487): only about its unit. The unit stands alone in the hall of the live hangar (stage/,
 // #272, #405), never covered; a finger takes the camera round it, up and down, two fingers closer. Back, always in sight; the panel with
-// the name and two tabs, Numbers and In the field; and one plate, only for a unit the player does not have: Buy, or when it opens. The
+// the name and two tabs, Numbers and In the field; and one plate: PUT IN LOADOUT for a unit that is the player's, or where it unlocks. The
 // panel has a handle: a tap on it or a swipe slides the panel out of the picture, the plate with it (J04o); the unit glides to the middle
-// and the camera strolls round it. Into and out of the loadout is the loadout's. model.js says what is drawn and what a tap does.
+// and the camera strolls round it. Out of the loadout is the loadout's. model.js says what is drawn and what a tap does.
 //
-// Buying waits for the server (actions.buy): the store's `busy` makes a second tap send nothing. Bought: a clang, and the plate goes.
+// PUT IN LOADOUT is saved at once: the plate goes and the badge comes (J04g), with a clang when the server has it; with a full loadout it opens there (J04s).
 
 import { h, iconButton, panel, tabs as tabBar, levelBars, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { isKind } from '../../../sim/kinds.js';
 import { unitTable } from '../loadout/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
-import { view, tap, afterBuy, SAY, TABS } from './model.js';
-import { salePlate } from './plate.js';
+import { putHere } from '../loadout/put.js';
+import { view, tap, SAY, TABS } from './model.js';
+import { bigPlate } from './plate.js';
 import { createUnitSounds } from './sounds.js';
 
 const picture = (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null);
@@ -27,11 +28,9 @@ export default {
     let local = { kind: params.kind, tab: params.tab === 'field' ? 'field' : 'numbers' };
     const sounds = createUnitSounds(sound);
     const offs = [];
-    let key = '', mainKey = '', shownKind = null;
-    let gone = false; // unmounted: a purchase still on its way draws and sounds nothing any more
+    let key = '', mainKey = '', shownKind = null, gone = false;
 
     // ---- the elements, made once
-    const short = h('p', { class: 'un-short j-slide', role: 'status', hidden: true });
     const name = h('h1', { class: 'un-name' });
     const badge = h('span', { class: 'un-badge' }, small('check', 14), 'In loadout');
     const draft = h('span', { class: 'un-draft' }, 'Draft');
@@ -45,37 +44,19 @@ export default {
     const turn = h('div', { class: 'un-turn', 'aria-label': 'Drag to look round the unit' });
     const el = h('section', { class: 'unit', 'aria-label': 'Unit' });
     // J04o: the panel and the plate slid out of the picture, the unit in the middle
-    const side = slidePanel({ el, box, also: [main, short], words: ['Hide the numbers', 'Show the numbers'], onSlide: (out) => stage?.frame?.(out ? 'full' : 'unit') });
+    const side = slidePanel({ el, box, also: [main], words: ['Hide the numbers', 'Show the numbers'], onSlide: (out) => stage?.frame?.(out ? 'full' : 'unit') });
     el.append(turn, hint,
       h('div', { class: 'j-safe' },
         h('div', { class: 'un-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
-        short, main, side.handle, box));
+        main, side.handle, box));
 
     function go(what) {
       const state = store.get();
       const r = tap(state, local, what, table);
       if (!r) return;
-      if (r.click === 'dull') sounds.dull();
-      if (r.say) toast(SAY[r.say]);
+      if (r.say) { sounds.dull(); toast(SAY[r.say]); }
       if (r.local) { local = r.local; draw(store.get()); }
-      if (r.ask) ask();
-    }
-
-    async function ask() {
-      const kind = local.kind;
-      const answer = await router.dialog('unit_buy', { kind, ...(params.units && { units: params.units }) });
-      if (answer !== 'yes' || gone) return;
-      const r = tap(store.get(), { ...local, kind }, { buy: 'yes' }, table);
-      if (!r) return;
-      if (r.say) { toast(SAY[r.say]); return; }
-      if (!r.buy) return;
-      const result = await actions.buy(r.buy); // waits for the server; the store's busy holds a second one back
-      const after = afterBuy(result);
-      if (after?.resync) actions.refreshPlayer?.(); // no answer: the server's parts say whether it went through
-      if (gone) return; // the player went back while it was asked: the store has the answer, this page is no more
-      if (after) { toast(after.say); sounds.dull(); return; } // refused: the store still has the server's parts, nothing to put back
-      if (!result.ok) return;
-      sounds.clang(); // draw() took the plate away
+      if (r.put) putHere({ store, actions, router, toast }, sounds, r.put, { params: params.units && { units: params.units }, here: () => !gone }); // draw() takes the plate away at once; a save that fails brings it back
     }
 
     /** The unit comes up through the lift (the stage does a cross-fade with reduced motion). */
@@ -101,8 +82,6 @@ export default {
     function draw(state) {
       const v = view(state, local, table);
       if (v.empty) return;
-      short.hidden = !v.short;
-      short.textContent = v.short ?? '';
       const next = JSON.stringify([v.kind, v.tab, v.numbers, v.plus, v.minus, v.building, v.field, v.placed, v.draft]);
       if (next !== key) {
         key = next;
@@ -116,7 +95,7 @@ export default {
         fit();
       }
       const b = JSON.stringify(v.button);
-      if (b !== mainKey) { mainKey = b; main.replaceChildren(...(v.button ? [salePlate(v.button, () => go({ button: 'main' }))] : [])); }
+      if (b !== mainKey) { mainKey = b; main.replaceChildren(...(v.button ? [bigPlate(v.button, () => go({ button: 'main' }))] : [])); }
     }
 
     /** Words that do not fit the panel (a long text of a unit to come, the Mantis's #246) are set tighter, never cut (#283). */

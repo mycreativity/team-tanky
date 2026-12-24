@@ -105,7 +105,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Ranks and parts',
-    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. A new rank gives units, insignia or camos; parts buy units in the hangar, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
+    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. Rank points take you along your Tour of Duty: its stops give units, insignia, camos and parts. Parts buy camos, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
     art: svg(`<path class="htp-hp" d="M14 48H106"/><path class="htp-hp htp-hp-left" d="M14 48H72"/>${TANK('htp-you', 60, 26)}`),
   },
 ];
