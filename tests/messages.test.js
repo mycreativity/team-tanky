@@ -298,3 +298,10 @@ test('under the line of the battle no sign is drawn, HIDDEN nor NO POWER, and it
     assert.equal(reads, 0, 'without units nothing is asked');
   } finally { globalThis.document = saved.document; globalThis.addEventListener = saved.listen; }
 });
+
+test('a notice is hidden in a battle, not on the result that stands over the battlefield', () => {
+  const css = readFileSync(new URL('../src/journey/journey.css', import.meta.url), 'utf8');
+  const hiding = css.split('\n').filter((l) => /data-scene="battle"/.test(l) && /\.j-notices/.test(l) && /visibility: hidden/.test(l));
+  assert.equal(hiding.length, 1);
+  assert.match(hiding[0], /:not\(\[data-battle="over"\]\)/);
+});

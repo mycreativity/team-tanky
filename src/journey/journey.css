@@ -93,7 +93,8 @@
 /* under #loading (35) and the rotate screen */
 #journey { position: fixed; inset: 0; z-index: 34; overflow: hidden; color: var(--on-glass); font-family: var(--font-body); font-weight: var(--weight-body); }
 html[data-journey][data-scene="battle"] #journey { pointer-events: none; }
-html[data-journey][data-scene="battle"] :is(.j-stage, .j-screens, .j-notices) { visibility: hidden; } /* not display: the browser would drop the pictures, and fetch them again on the way back; .j-over still shows */
+html[data-journey][data-scene="battle"] :is(.j-stage, .j-screens) { visibility: hidden; } /* not display: the browser would drop the pictures, and fetch them again on the way back; .j-over still shows */
+html[data-journey][data-scene="battle"]:not([data-battle="over"]) .j-notices { visibility: hidden; } /* never in a battle; the result stands over the battlefield and does say "No connection" (#492) */
 html[data-journey][data-scene="hangar"] body > :not(#journey, #view, #loading, #rotate, #message, #android-guide, .bs-lost) { display: none !important; } /* .bs-lost: J08j over J07 (#279) */
 html[data-journey][data-scene="battle"][data-battle="over"] body > :not(#journey, #view, #loading, #rotate, #message, #android-guide, .bs-lost) { display: none !important; } /* the result stands over the battlefield (#454): nothing of the battle's own interface */
 html[data-journey] #match-end { display: none !important; } /* the journey has its own result (#281) */
