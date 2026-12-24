@@ -21,11 +21,10 @@
 .msg[data-tone="horn"] .msg-horn, .msg:is([data-tone="attack"], [data-tone="building"]) :is(.msg-alert, .msg-go) { display: block; }
 .msg:is([data-tone="horn"], [data-tone="attack"], [data-tone="building"]) .msg-dot { display: none; }
 
-/* The cross: 8 px, its tap area 44 x 44 round it. */
-.msg .msg-close-tap { position: relative; flex: none; width: 8px; height: 18px; margin: 0; padding: 0; border: 0; background: none; color: var(--msg-quiet); cursor: pointer; pointer-events: auto; touch-action: manipulation; }
-.msg .msg-close-tap::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; }
+/* The cross: 8 px in the line, its button 44 x 44 round it. */
+.msg .msg-close-tap { place-items: center; flex: none; width: var(--tap); height: var(--tap); margin: calc((18px - var(--tap)) / 2) calc((8px - var(--tap)) / 2); padding: 0; border: 0; background: none; color: var(--msg-quiet); cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 .msg-close-tap { display: none; }
-.msg[data-tone="horn"] .msg-close-tap { display: block; }
+.msg[data-tone="horn"] .msg-close-tap { display: grid; }
 .msg-close { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* ---- A line of the battle, under the clock (match_hud.js). An attack is a tap, 44 px high. */
