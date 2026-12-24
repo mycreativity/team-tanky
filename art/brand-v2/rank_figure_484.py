@@ -104,7 +104,9 @@ ROOT = os.path.join(HERE, '..', '..')
 GAME = os.path.join(ROOT, 'assets', 'ui', 'journey')
 
 # ---- what the owner still judges, and what a new rank swaps
-STEPS = (20, 60, 120)                   # units destroyed for look 2, 3 and 4
+# units destroyed since the rank began, for look 2, 3 and 4 (#484, comment 10436): every rank starts over. Commander and higher have no steps yet.
+RSTEPS = {'rookie': (1, 3, 5), 'gunner': (2, 4, 7), 'corporal': (5, 14, 25), 'sergeant': (5, 14, 25), 'demolisher': (6, 18, 32), 'marine': (20, 60, 120)}
+STEPS = (20, 60, 120)                   # the Commander's screens for later only
 RANK = 'Commander'                      # whose figures the screens show
 FIGURES = {'Commander': os.path.join(ROOT, 'art', 'commander-grows-484', 'img', 'final')}   # per rank: look1..4.png + looks.json {w, h, cx, patch}
 
@@ -305,6 +307,11 @@ FIRST = {
     'J10o': 'J10o · Rewards · Corporal to Ruthless · 1 the count gets there', 'J10p': 'J10p · Rewards · Corporal to Ruthless · 2 the blast',
     'J10q': 'J10q · Rewards · Corporal to Ruthless · 3 she stands',
     'J05ao': 'J05ao · Profile · Corporal, the four looks', 'J05ap': 'J05ap · Tour of Duty · Corporal, your place on the road'}
+FIRST.update({
+    'J03af': 'J03af · Hangar · Marine, look 2', 'J03ag': 'J03ag · Hangar · Marine, look 3', 'J03ah': 'J03ah · Hangar · Marine, look 4',
+    'J03ai': 'J03ai · Hangar · Marine, look 4 on 667 x 375', 'J10r': 'J10r · Rewards · the top look is reached',
+    'J10s': 'J10s · Rewards · two looks in one battle · 1 Hardened', 'J10t': 'J10t · Rewards · two looks in one battle · 2 Ruthless',
+    'J10v': 'J10v · Rewards · promotion · 1 the old rank\'s last look', 'J10w': 'J10w · Rewards · promotion · 2 the new rank in look 1'})
 OWN.update(FIRST)
 for code in OWN:
     drop(*[k['id'] for k in kids(page) if k['name'].startswith(code + ' ')])
@@ -504,7 +511,7 @@ shown['J10m'] = f
 note(f, 'J10m · Moment 3 (1.2 s and on): he stands there in the new look, his fire at its fiercest. The avatar in the name plate has changed with him. This picture stays until the player closes the rewards. (#484)')
 
 # ---- the profile: a quiet row of the four looks. The three numbers become a narrow column; "units destroyed" moves into the row.
-def profile(code, W, H, safe, n, count, numbers, name='MARTEN', draw=None, heads=None):
+def profile(code, W, H, safe, n, count, numbers, name='MARTEN', draw=None, heads=None, steps=STEPS, who='Commander', total=None):
     f = fresh('J05d ', code, W, H)
     small = (W, H) != (844, 390)
     x0 = 214 if not small else safe + (148 if not safe else 163)
@@ -545,16 +552,26 @@ def profile(code, W, H, safe, n, count, numbers, name='MARTEN', draw=None, heads
         put(a, characters=value, fontSize=15, x=7, y=3)
         label = ('battles', 'won', 'parts')[j]
         put(b, characters=label, x=7 + get(a)['width'] + 5, y=6)
-    px = x0 + (100 if small else 108)
+    if total:                                       # one tile more: all units ever destroyed
+        fourth = one('edit.duplicate', ids=[tiles[0]], dx=0, dy=0, map=True)['map'][str(tiles[0])]
+        put(fourth, name='Number · Destroyed in all')
+        for j, tile in enumerate(tiles + [fourth]): put(tile, y=py + j * 20, width=118, height=18)
+        a, b = [c['id'] for c in kids(fourth)]
+        put(a, characters=total)
+        put(b, characters='destroyed in all', x=7 + get(a)['width'] + 5)
+        for tile in tiles + [fourth]:
+            a, b = [c['id'] for c in kids(tile)]
+            put(a, fontSize=13, y=1); put(b, fontSize=11, y=3, x=7 + get(a)['width'] + 5)
+    px = x0 + (100 if small else 108) + (20 if total else 0)
     pw = right - px
     p = new('frame', f, 'Looks · your four', px, py, pw, ph, fill='#1C1F22D9', stroke='#50575E', cornerRadius=8, cornerStyle='chamfer', clip=False)
     text(p, 'Count', count, 10, 2, None, 24, weight=900, display=True, letterSpacing='3%')
-    text(p, 'Count · caption', 'units destroyed', 10, 33, None, 12, DIM, 400)
-    have = 1 + sum(int(count.replace(' ', '')) >= s for s in STEPS)
+    text(p, 'Count · caption', f'destroyed as {who}', 10, 33, None, 12, DIM, 400)
+    have = 1 + sum(int(count.replace(' ', '')) >= s for s in steps)
     tx = pw - 4 * 46 - 3 * (8 if small else 16) - 10
-    if have < 4: text(p, 'To next', f'{STEPS[have - 1] - int(count.replace(" ", ""))} to the next', 10, 56, tx - 18, 12, GOLD, 700)
+    if have < 4: text(p, 'To next', f'{steps[have - 1] - int(count.replace(" ", ""))} to the next', 10, 56, tx - 18, 12, GOLD, 700)
     else: text(p, 'To next', 'All four reached', 10, 56, tx - 18, 12, GOLD, 700)
-    how = text(p, 'How it works', 'Destroy units: your figure gets more brutal.', tx, 3, None, 12, BONE, 600)
+    how = text(p, 'How it works', 'Every new rank starts over.', tx, 3, None, 12, BONE, 600)
     put(how, x=min(tx, pw - get(how)['width'] - 8))
     for j in range(4):
         x = tx + j * (46 + (8 if small else 16))
@@ -565,7 +582,7 @@ def profile(code, W, H, safe, n, count, numbers, name='MARTEN', draw=None, heads
             i2 = place(p, f'Look {j + 1} · ground', Image.new('RGB', (92, 92), '#646A6F'), x, 18, 46, 46, position(p, i))
             put(i2, cornerRadius=4)
         if j + 1 == have: put(i, stroke=GOLD, strokeWeight=2)
-        label = 'start' if j == 0 else f'{STEPS[j - 1]}'
+        label = 'start' if j == 0 else f'{steps[j - 1]}'
         text(p, f'Look {j + 1} · needs', label, x, 65, 46, 12, GOLD if j + 1 == have else DIM, 700 if j + 1 == have else 400, 'center')
     if safe:
         for x in (0, W - safe): new('rectangle', f, 'Notch side: nothing to tap', x, 0, safe, H, fill='#000000', opacity=.35)
@@ -637,7 +654,7 @@ from rank_pictures import portrait
 from rank_road_data import MARKS
 NEW = os.path.join(ROOT, 'art', 'ranks-grow-484', 'img', 'final')
 FIVE = json.load(open(os.path.join(NEW, 'looks.json')))
-TODAY = {'rookie': 'rookie-3', 'gunner': 'gunner', 'corporal': 'corporal', 'sergeant': 'sergeant', 'demolisher': 'demolisher'}
+TODAY = {'rookie': 'rookie-3', 'gunner': 'gunner', 'corporal': 'corporal', 'sergeant': 'sergeant', 'demolisher': 'demolisher', 'marine': 'marine-2'}
 # the person is the same size in every look, whatever is carried: this far from the eyes to where the drawing is cut, as today's figure in the hangar
 D = 372
 BOOST = {1: 1.0, 2: 1.0, 3: 1.0, 4: 1.03}
@@ -718,7 +735,7 @@ def head5(rank, n, size, bare=False):
 
 # rank: number, points now, points of the rank, of the next one, its name, parts
 STATE = {'rookie': (1, 30, 0, 40, 'Gunner', '90'), 'gunner': (2, 75, 40, 100, 'Corporal', '210'), 'corporal': (3, 205, 100, 350, 'Sergeant', '310'),
-         'sergeant': (4, 470, 350, 600, 'Demolisher', '920'), 'demolisher': (5, 720, 600, 900, 'Marine', '1 240')}
+         'sergeant': (4, 470, 350, 600, 'Demolisher', '920'), 'demolisher': (5, 720, 600, 900, 'Marine', '1 240'), 'marine': (6, 1150, 900, 2000, 'Commander', '1 420')}
 def plate5(f, rank, n, rp=None, name=None):
     """The name plate: portrait, mark, rank and points."""
     _, now, low, high, nxt, _ = STATE[rank]
@@ -761,9 +778,9 @@ def hangar5(code, rank, n, w=844, h=390, safe=0, name=None):
     k = scale5(rank, n)
     fx = face_x(rank, n, k, 132, 332 if w == 844 else 282, 108 if w == 844 else 96) + safe     # small and notched: as far left as the buttons allow
     ey = EYES
-    if (rank, n, w) == ('gunner', 4, 844):      # the machine gun is the point: smaller, feet on the bottom edge, the gun above CHANGE LOOK
+    if (rank, n) == ('gunner', 4):              # the machine gun is the point: smaller, feet on the bottom edge, the gun above CHANGE LOOK
         k = 336 / FIVE[rank]['look4']['h']
-        fx, ey = 155, h - 336 + FIVE[rank]['look4']['eyes'] * k
+        fx, ey = {844: 155, 667: 140, 852: 214}[w], h - 336 + FIVE[rank]['look4']['eyes'] * k
     stand5(f, rank, n, ANCHOR, fx, ey, k, at, THIN if n > 1 else None, floor=h - 45)
     plate5(f, rank, n, name=name)
     put(kid(kid(f, 'Plate/Parts'), 'Money'), characters=STATE[rank][5])
@@ -771,19 +788,25 @@ def hangar5(code, rank, n, w=844, h=390, safe=0, name=None):
     return f
 
 WHO = {'rookie': 'a tube launcher of four and a pack of rockets', 'gunner': 'a machine gun and its drum', 'corporal': 'a cut-off saw and a great wrench',
-       'sergeant': 'a sledgehammer and a hook', 'demolisher': 'a bomb under his arm and the plunger in his hand'}
+       'sergeant': 'a sledgehammer and a hook', 'demolisher': 'a bomb under his arm and the plunger in his hand', 'marine': 'a suit of leaves and netting and a long rifle'}
 for code, rank in zip(('J03t', 'J03u', 'J03v', 'J03w', 'J03x'), TODAY):
     f = hangar5(code, rank, 4)
-    note(f, f'{code} · The hangar, {rank.title()} in look 4, He rules ({STEPS[2]} units destroyed): {WHO[rank]}. The person is as large as in look 1; what is carried may reach over the tail of the tank, behind a button or off the screen, never over the turret and gun. Every button stays on top. The insignia on the vest is the player\'s own. The small fire behind is as fierce as the last battle is recent. (#484)')
+    note(f, f'{code} · The hangar, {rank.title()} in look 4, He rules ({RSTEPS[rank][2]} units destroyed as {rank.title()}): {WHO[rank]}. The person is as large as in look 1; what is carried may reach over the tail of the tank, behind a button or off the screen, never over the turret and gun. Every button stays on top. The insignia on the vest is the player\'s own. The small fire behind is as fierce as the last battle is recent. (#484)')
 f = hangar5('J03y', 'corporal', 1)
 note(f, 'J03y · Corporal, look 1: the figure of today, as it is (she still wears her headset), shown here for comparison. No patch on her clothes, so no insignia, and no fire. (#484)')
 f = hangar5('J03z', 'corporal', 2)
-note(f, f'J03z · Corporal, look 2, Hardened ({STEPS[0]} units destroyed). From here the player\'s insignia is on the vest and the fire burns after a battle. This is her as she stands now: 205 RP, 43 units destroyed. (#484)')
+note(f, f'J03z · Corporal, look 2, Hardened ({RSTEPS["corporal"][0]} units destroyed as Corporal). From here the player\'s insignia is on the vest and the fire burns after a battle. This is her as she stands now: 205 RP, 12 units destroyed as Corporal. (#484)')
 f = hangar5('J03aa', 'corporal', 3)
-note(f, f'J03aa · Corporal, look 3, Ruthless ({STEPS[1]} units destroyed), shown here for comparison: she has 43 and reaches it two battles later (J10o to J10q). (#484)')
+note(f, f'J03aa · Corporal, look 3, Ruthless ({RSTEPS["corporal"][1]} units destroyed as Corporal): where she gets to two battles later (J10o to J10q). (#484)')
 for code, rank, w, h, safe in (('J03ab', 'rookie', 667, 375, 0), ('J03ac', 'rookie', 852, 393, 59), ('J03ad', 'demolisher', 667, 375, 0), ('J03ae', 'demolisher', 852, 393, 59)):
     f = hangar5(code, rank, 4, w, h, safe, LONG)
     note(f, f'{code} · {rank.title()} in look 4, one of the two widest, ' + ('on 667 x 375' if w == 667 else 'on a phone with a notch') + ', with the widest call sign of 16 characters. (#484)')
+
+for code, n in (('J03af', 2), ('J03ag', 3), ('J03ah', 4)):
+    f = hangar5(code, 'marine', n)
+    note(f, f'{code} · The hangar, Marine in look {n} ({RSTEPS["marine"][n - 2]} units destroyed as Marine). The insignia lies on the patch; in look 4 left of the rifle. (#484)')
+f = hangar5('J03ai', 'marine', 4, 667, 375, 0, LONG)
+note(f, 'J03ai · Marine in look 4 on 667 x 375, with the widest call sign of 16 characters. (#484)')
 
 # ---- versus: the widest pair
 def pair(them_name):
@@ -803,16 +826,17 @@ note(f, 'J07h · J07g on 667 x 375 with the widest call sign of 16 characters. (
 
 # ---- after a battle: the Corporal from Hardened to Ruthless. One story, about 9 units destroyed a battle, two wins in her first five battles:
 #      after battle 5: 205 RP, 43 destroyed (the hangar, the profile and the tour). 6: lost, 235 RP, 52. 7: won, 317 RP, 61 (look 3).
-def rewards5(code, value, color, rp, count, before, wallet, rows={}):
+def rewards5(code, value, color, rp, count, before, wallet, rows={}, rank='corporal', tank=('heavy', 'Bison')):
+    _, _, low, high, nxt, _ = STATE[rank]
     f = rewards(code, value, color, count)
     r = kid(f, 'Rewards')
     for k_ in kids(r):
-        if k_['name'] == 'COMMANDER · 2 379 RP': put(k_['id'], characters=f'CORPORAL · {rp} RP')
-        elif k_['name'] == '1 121 RP to Lieutenant': put(k_['id'], characters=f'{350 - rp} RP to Sergeant')
-        elif k_['name'] == 'Rail · before': put(k_['id'], width=446 * before / 250)
-        elif k_['name'] == 'Rail · this battle': put(k_['id'], x=20 + 446 * before / 250, width=446 * (rp - 100 - before) / 250)
-        elif k_['name'] == '171 RP to go': put(k_['id'], characters=f'{350 - rp} RP to go')
-        elif k_['name'] == 'Tank': put(k_['id'], characters='Bison')
+        if k_['name'] == 'COMMANDER · 2 379 RP': put(k_['id'], characters=f'{rank.upper()} · {rp} RP')
+        elif k_['name'] == '1 121 RP to Lieutenant': put(k_['id'], characters=f'{high - rp} RP to {nxt}')
+        elif k_['name'] == 'Rail · before': put(k_['id'], width=446 * before / (high - low))
+        elif k_['name'] == 'Rail · this battle': put(k_['id'], x=20 + 446 * before / (high - low), width=446 * (rp - low - before) / (high - low))
+        elif k_['name'] == '171 RP to go': put(k_['id'], characters=f'{high - rp} RP to go')
+        elif k_['name'] == 'Tank': put(k_['id'], characters=tank[1])
         elif k_['name'] in rows:
             node = get(k_['id'])
             put(k_['id'], characters=rows[k_['name']])
@@ -820,7 +844,7 @@ def rewards5(code, value, color, rp, count, before, wallet, rows={}):
     card = kid(r, 'Stop · tank')
     pics = [c for c in kids(card) if 'lock' not in c['name'].lower()]
     big = max(pics, key=lambda c: get(c['id'])['width'] * get(c['id'])['height'] if c['name'] != 'Ground' else 0)
-    bison = Image.open(os.path.join(IMG, 'road', 'unit-heavy.webp')).convert('RGBA')
+    bison = Image.open(os.path.join(IMG, 'road', f'unit-{tank[0]}.webp')).convert('RGBA')
     drop(*[c['id'] for c in kids(card) if c['name'].startswith(('tank', 'Sticker', 'insignia', 'Insignia', 'sticker'))])
     s = min(68 / bison.width, 52 / bison.height)
     place(card, 'unit · heavy', bison, (80 - bison.width * s) / 2, (74 - bison.height * s) / 2 + 2, bison.width * s, bison.height * s)
@@ -829,20 +853,20 @@ def rewards5(code, value, color, rp, count, before, wallet, rows={}):
     put(money[0]['id'], characters=wallet)
     return f
 
-def behind5(f, n, flame, rp=175):
+def behind5(f, n, flame, rp=175, rank='corporal'):
     old = kid(f, 'Rank figure'); at = position(f, old); drop(old)
-    k = scale5('corporal', n)
-    fig = stand5(f, 'corporal', n, ANCHOR, 108, EYES, k, at, flame, floor=345)
-    plate5(f, 'corporal', n, rp=rp)
+    k = scale5(rank, n)
+    fig = stand5(f, rank, n, ANCHOR, 108, EYES, k, at, flame, floor=345)
+    plate5(f, rank, n, rp=rp)
     return fig
 
 LOST = {'Victory': 'Defeat', '+50 RP': '+20 RP', '3 240 damage': '1 000 damage', '+32 RP': '+10 RP', '+108': '+33'}
-WON = {'rp': 317, 'count': '9 this battle', 'before': 135, 'wallet': '451'}
-f = rewards5('J10n', f'{STEPS[1] - 52} to your next look', BONE, 235, '9 this battle', 105, '343', LOST); behind5(f, 2, THIN, rp=235); shown['J10n'] = f
-note(f, f'J10n · Later, after her sixth battle (lost): a Corporal of 235 RP with 52 units destroyed. One line under Parts, what this battle destroyed and how far the next look is. The panel stays in the middle; the figure gives way and the face stays free. (#484)')
+WON = {'rp': 317, 'count': '7 this battle', 'before': 135, 'wallet': '451'}
+f = rewards5('J10n', f"{RSTEPS['corporal'][1] - 13} to your next look", BONE, 235, '1 this battle', 105, '343', LOST); behind5(f, 2, THIN, rp=235); shown['J10n'] = f
+note(f, f'J10n · Later, after her sixth battle (lost): a Corporal of 235 RP with 13 units destroyed as Corporal. One line under Parts, what this battle destroyed and how far the next look is. The panel stays in the middle; the figure gives way and the face stays free. (#484)')
 f = rewards5('J10o', 'New look!', GOLD, **WON); lit(f); fig = behind5(f, 2, THIN, rp=317)
 sparks(f, 96, 200, 30, 112, position(f, fig) + 1); shown['J10o'] = f
-note(f, f'J10o · After her seventh battle (won) the count passes {STEPS[1]} (61): "New look!", sparks start. No extra screen and no extra tap; closing skips it and the hangar shows the new look. (#484)')
+note(f, f'J10o · After her seventh battle (won) the count passes {RSTEPS["corporal"][1]} (20): "New look!", sparks start. No extra screen and no extra tap; closing skips it and the hangar shows the new look. (#484)')
 f = rewards5('J10p', 'New look!', GOLD, **WON); lit(f); fig = behind5(f, 3, None, rp=317)
 c = Image.open(os.path.join(ROOT, 'art', 'living-items-484', 'img', 'web', 'boom.webp')).convert('RGBA')
 q = c.width // 6
@@ -856,11 +880,63 @@ f = rewards5('J10q', 'New look!', GOLD, **WON); lit(f); fig = behind5(f, 3, THIN
 sparks(f, 108, 200, 18, 130, position(f, fig)); shown['J10q'] = f
 note(f, 'J10q · She stands there as Ruthless, the fire at its fiercest; her portrait in the name plate has changed with her. (#484)')
 
+# ---- the line at the top look
+f = rewards5('J10r', 'Top look reached', BONE, 520, '4 this battle', 90, '1 020', LOST, rank='sergeant', tank=('breaker', 'Rhino'))
+behind5(f, 4, THIN, rp=520, rank='sergeant'); shown['J10r'] = f
+note(f, 'J10r · Another moment: a Sergeant who has all four looks. The line says "Top look reached" where the count to the next look stood. (#484)')
+
+# ---- one battle that passes two looks: a new Gunner destroys 5 (look 2 at 2, look 3 at 4)
+TWO = {'rp': 74, 'count': '5 this battle', 'before': 4, 'wallet': '150', 'rows': LOST, 'rank': 'gunner', 'tank': ('laser', 'Gecko')}
+for code, n, flame, say in (('J10s', 2, None, 'the first: Hardened stands there for about a second, then the next blast follows.'),
+                            ('J10t', 3, THIN, 'the highest stays: Ruthless, the fire at its fiercest.')):
+    f = rewards5(code, 'New look!', GOLD, **TWO); lit(f); fig = behind5(f, n, flame, rp=74, rank='gunner')
+    sparks(f, 108, 200, 30 if n == 2 else 18, 112 if n == 2 else 130, position(f, fig) + (1 if n == 2 else 0)); shown[code] = f
+    note(f, f'{code} · One battle passes two looks (a new Gunner, 5 destroyed): {say} Each look is shown briefly, in turn. (#484)')
+
+# ---- a promotion: first the old rank's last look, then the promotion screen of today with the new figure in look 1
+f = rewards5('J10v', 'New look!', GOLD, 399, '6 this battle', 217, '559', rank='sergeant', tank=('breaker', 'Rhino'))
+# (the rail: she was 33 RP short of Sergeant)
+r = kid(f, 'Rewards')
+put(kid(r, 'Rail · before'), width=0.1); put(kid(r, 'Rail · this battle'), x=20, width=446 * 49 / 250)
+lit(f); fig = behind5(f, 4, THIN, rp=399)          # the Corporal still; the plate already says Sergeant
+plate5(f, 'sergeant', 1, rp=399)
+one('image.replace', ids=[kid(kid(f, 'Plate/Profile'), 'Avatar')], data=b64(head5('corporal', 4, 53), quality=90))
+sparks(f, 108, 200, 18, 130, position(f, fig)); shown['J10v'] = f
+note(f, 'J10v · Her eighth battle brings the promotion. It still counts for the old rank: 26 destroyed as Corporal, so first her last look as Corporal, He rules. (#484)')
+
+f = fresh('J10c ', 'J10w')
+for name, say in (('RANK 6', 'RANK 4'), ('MARINE', 'SERGEANT'), ('You have left the demolishers behind.', 'You have left the corporals behind.'), ('VIPER', None)):
+    if say: put(kid(f, name), characters=say)
+def swap(f, old, rank, n, cx, top, height):
+    i = kid(f, old); at = position(f, i); drop(i)
+    im = five(rank, n)[0]
+    w = im.width * height / im.height
+    return place(f, f'Rank figure · {rank.title()} · look {n}', im.resize((round(w * 2), round(height * 2)), Image.LANCZOS), cx - w / 2, top, w, height, at)
+swap(f, 'Figure · Demolisher, stepping back', 'corporal', 4, 50, 55, 335)
+swap(f, 'Figure · Marine', 'sergeant', 1, 122, 18, 372)
+unit = kid(f, 'New unit · Viper')
+i = kid(unit, 'unit · atgm'); at = position(unit, i); drop(i)
+bison = Image.open(os.path.join(IMG, 'road', 'unit-heavy.webp')).convert('RGBA')
+k = min(170 / bison.width, 96 / bison.height)
+place(unit, 'unit · heavy', bison, (226 - bison.width * k) / 2, (102 - bison.height * k) / 2, bison.width * k, bison.height * k, at)
+put(unit, name='New unit · Bison'); put(kid(unit, 'VIPER'), characters='BISON'); put(kid(unit, 'Type · Tank hunter'), characters='HEAVY · BATTLE TANK')
+third = [c['id'] for c in kids(unit) if c['name'] == 'Level bar']
+for bar in third: put(bar, fill=GOLD)
+camo = kid(f, 'New camo · Fleck')
+i = kid(camo, 'Pattern · fleck'); at = position(camo, i); drop(i)
+city = Image.open(os.path.join(GAME, 'camo-4.webp')).convert('RGB')
+q = min(city.width / 134, city.height / 102)
+place(camo, 'Pattern · city', city.crop((0, 0, round(134 * q), round(102 * q))), 0, 0, 134, 102, at)
+put(camo, name='New camo · City'); put(kid(camo, 'FLECK'), characters='CITY')
+shown['J10w'] = f
+note(f, 'J10w · Then the promotion screen of today (J10c), with the new figure in look 1 and the old one stepping back in the last look it reached. The Sergeant starts over: 0 destroyed. (#484)')
+
 # ---- the profile of a Corporal of 205 RP
 def profile_figure(f, at):
     k = scale5('corporal', 2, 342)
     stand5(f, 'corporal', 2, ANCHOR, 100, 92, k, at)
-f = profile('J05ao', 844, 390, 0, 2, '43', ('5', '2', '400'), draw=profile_figure, heads=[head5('corporal', j, 46, bare=True) for j in (1, 2, 3, 4)])
+f = profile('J05ao', 844, 390, 0, 2, '12', ('5', '2', '400'), draw=profile_figure, heads=[head5('corporal', j, 46, bare=True) for j in (1, 2, 3, 4)],
+            steps=RSTEPS['corporal'], who='Corporal', total='43')
 put(kid(f, 'COMMANDER'), characters='CORPORAL'); put(kid(f, 'Rank 7 of 15'), characters='Rank 3 of 15')
 put(kid(f, '2 215 rank points (RP)'), characters='205 rank points (RP)')
 t = kid(f, '1 285 RP to Lieutenant'); put(t, characters='145 RP to Sergeant'); put(t, x=808 - get(t)['width'])
@@ -890,7 +966,7 @@ for j, who in enumerate(order):
         d = one('edit.duplicate', ids=[lock], dx=0, dy=0, map=True)['map'][str(lock)]
         one('node.reparent', ids=[d], parent=of[who]); put(d, x=44, y=28)
     if j <= 2 and has: drop(has)
-note(f, f'J05ao · The profile of a Corporal of 205 RP: 43 units destroyed, look 2 reached, {STEPS[1] - 43} to the next. The four portraits are her own. (#484)')
+note(f, f'J05ao · The profile of a Corporal of 205 RP: 12 units destroyed as Corporal, look 2 reached, {RSTEPS["corporal"][1] - 12} to the next; 43 destroyed in all. The four portraits are her own. (#484)')
 
 # ---- the Tour of Duty of that Corporal: the road as tour_of_duty_487.py draws it, with her own figure on it
 src = open(os.path.join(HERE, 'tour_of_duty_487.py'), encoding='utf-8').read()

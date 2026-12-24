@@ -333,3 +333,12 @@ Look 1: today's portrait (`tools/images/rank_pictures.py`). Looks 2 to 4: square
 Rewards line under Parts: "Destroyed | N this battle | M to your next look"; at look 4: "Top look reached"; Commander and higher: no line.
 
 Profile: "destroyed as <Rank>" with this rank's count, "M to the next" or "All four reached", the line "Every new rank starts over.", portraits labelled start and the three steps; a tile with the total "destroyed in all".
+
+## 11. Promotion screen (J10c) with looks
+
+| figure | picture | middle x | top y | height | width |
+|---|---|---|---|---|---|
+| new rank | its look 1 | 122 | 18 | 372 | from the picture's ratio |
+| old rank, stepping back | its highest reached look, no emblem change | 50 | 55 | 335 | from the picture's ratio |
+
+Same layer order as J10c today (old behind new). The emblem lies on the old figure's patch when it has one. No fire.
