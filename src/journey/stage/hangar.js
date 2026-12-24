@@ -736,11 +736,11 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   }).catch(() => null);
   const pictures = new Map(); // sticker id -> Promise of its picture (null: none)
   /** The pictures of the stickers `ids`, fetched and decoded now, so that a tap later changes the flag at once. */
-  function preloadStickers(ids) {
+  function preloadStickers(ids, priority = 'low') { // after what the screen itself shows (#486)
     for (const id of ids) {
       const s = stickerOf(id);
       if (!s || pictures.has(id)) continue;
-      pictures.set(id, loadImage(STICKER_PICTURES + s.file).then(async (img) => { await img.decode?.().catch(() => {}); return img; }).catch(() => null));
+      pictures.set(id, loadImage(STICKER_PICTURES + s.file, priority).then(async (img) => { await img.decode?.().catch(() => {}); return img; }).catch(() => null));
     }
   }
   /** The flag's cloth for a camo's tones (sRGB hex): the darkest of them, by luminance (the owner's choice, #313). */
@@ -749,7 +749,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   async function setLook({ sticker, camo } = {}) {
     const ask = ++lookAsk;
     const cells = sticker != null ? stickerCells(sticker) : null;
-    if (cells) { preloadStickers([sticker]); }
+    if (cells) { preloadStickers([sticker], 'auto'); }
     const img = cells ? await pictures.get(sticker) : null; // at once when preloaded (a resolved promise: the same task)
     if (ask !== lookAsk && sticker != null) return; // a newer tap
     if (camo !== undefined && camo !== null) {
@@ -764,7 +764,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     }
     wake();
   }
-  const loadImage = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+  const loadImage = (src, priority) => new Promise((ok, fail) => { const i = new Image(); i.fetchPriority = priority; i.onload = () => ok(i); i.onerror = fail; i.src = src; });
   flag.setSticker(null);
 
   // ---- the cards (#322)

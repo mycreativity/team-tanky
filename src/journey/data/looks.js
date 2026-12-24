@@ -1,4 +1,4 @@
-// The insignia (still called STICKERS in the code) and camos of the player journey (#268, the 100 insignia #330, 16 more #472): what there is and how each one opens. Pure data and small rules, shared by the
+// The insignia (still called STICKERS in the code) and camos of the player journey (#268, the 100 insignia #330, 16 more #472, the Fox's #486): what there is and how each one opens. Pure data and small rules, shared by the
 // page and the server; the server alone decides (server/journey/players.js opens them, once and for good).
 //   {id, name, file, get}   `file` in assets/ui/journey/; its number is the one of the source in art/brand-v2/img (insignia: patch-<n>.png and stencil-<n>.png in art/insignia/img, listed in art/insignia/insignia.json; camo-<n>.jpg in art/brand-v2/img)
 //   get                     how it opens, exactly one of {start: true} | {road: true} | {battles: n} | {won: n} | {destroyed: n} | {wonWith: n, kind} |
@@ -143,6 +143,7 @@ export const STICKERS = Object.freeze([
   look('stingrack', 'Sting rack', 'sticker-114.webp', { wonWith: 5, kind: 'artillery' }),
   look('hqdown', 'HQ down', 'sticker-115.webp', { hqs: 10 }),
   look('dryriver', 'Dry River', 'sticker-116.webp', { battles: 100 }), // 100; at the end, as every new look (KNOWN_BEFORE)
+  look('foxfire', 'Foxfire', 'sticker-117.webp', { wonWith: 5, kind: 'raider' }), // #486; the next unit's below it
 ]);
 
 export const CAMOS = Object.freeze([
@@ -260,6 +261,8 @@ export function lookMet(look, player, stops = STOPS) {
 
 /** The number of a look's picture (sticker-<n>.webp, camo-<n>.webp: the source's number in art/brand-v2/img). */
 export const fileNumber = (look) => Number(/-(\d+)\./.exec(look.file)[1]);
+/** The picture of a look for a tile of a list (40 px): an insignia has a small one for it (#486), a camo is small as it is. */
+export const tilePicture = (look) => `assets/ui/journey/${look.tones ? '' : 'small/'}${look.file}`;
 /** The cells of sticker `id` in the stickers' atlas (tools/images/sticker_atlas.py): {colour, mono}, or null for an unknown id. The marks are its lower half. */
 export function stickerCells(id) {
   const s = stickerOf(id);

@@ -1,7 +1,7 @@
 // J02b (#273), without DOM: the first look. The Jackal with the stickers and camos of look.js; the six start stickers and the first camo
 // are open, the rest says how to get it. What is open is the server's word (player.stickers, player.camos).
 
-import { STICKERS, CAMOS, deedOf, lookProgress, roadPoints } from '../../data/looks.js';
+import { STICKERS, CAMOS, deedOf, lookProgress, roadPoints, tilePicture } from '../../data/looks.js';
 import { rankInfo } from '../../data/ranks.js';
 import { grouped } from '../../ui/dom.js';
 import { unitName } from '../../../ui/names.js';
@@ -12,7 +12,6 @@ const LIST = { sticker: STICKERS, camo: CAMOS };
 const OWN = { sticker: 'stickers', camo: 'camos' };
 const CHOSEN = { sticker: 'sticker', camo: 'camo' };
 const plural = (n, one, many) => `${grouped(n)} ${n === 1 ? one : many}`;
-const src = (look) => `assets/ui/journey/${look.file}`;
 
 /** The rank points of a look of the Tour of Duty (#452), as words: '7 600'. `stops`: the catalog's. */
 export const roadWords = (look, stops) => grouped(roadPoints(look, stops) ?? 0);
@@ -63,7 +62,7 @@ export function view(state, local = {}) {
     what, subtitle: SUBTITLE[what], tabs: TABS,
     count: { have: list.filter((l) => owned.has(l.id)).length, total: list.length },
     head: { name: shown.name, line: howWords(shown, state.catalog?.stops) + (or ? ',' : ''), or, progress: locked && player ? progressWords(shown, player, state.catalog?.stops) : null, locked },
-    tiles: list.map((l) => ({ id: l.id, name: l.name, src: src(l), locked: !owned.has(l.id), selected: l.id === chosen })),
+    tiles: list.map((l) => ({ id: l.id, name: l.name, src: tilePicture(l), locked: !owned.has(l.id), selected: l.id === chosen })),
     offline: state.conn !== 'online',
   };
 }

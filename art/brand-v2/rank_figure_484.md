@@ -374,7 +374,7 @@ Only when the battle reached a new look. Without one the panel is there at once.
 | 1.2 | the new look stands, fire fierce; name plate portrait changes |
 | 1.2 x n + 0.4 | the panel comes in with everything filled in (n = number of new looks, each 1.2 s, one after the other); 1.6 s for one look, 2.8 s for two, 4.0 s for three |
 | any tap | skips to the panel at once, with the figure in its last look; the tap does nothing else |
-| promotion | the old rank's looks play like this without panel, hold 0.8 s, then J10c as on a wide screen |
+| promotion with a new look | the old rank's looks play without panel; then the "You earned" panel comes in as in J10ac (same timing), so the points are seen; then on to the promotion the way a wide screen does (section 10: J10c with the new rank's look 1) |
 
 | item at 667 x 375 | value |
 |---|---|
