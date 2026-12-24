@@ -91,7 +91,7 @@ export default {
       parts.bay.append(parts.closed);
       parts.friends = iconButton({ name: 'people', label: 'Friends', onTap: () => go('friends') }); // #399
       parts.player = h('div', { class: 'hangar-player' });
-      el.replaceChildren(parts.figure, h('div', { class: 'j-safe' },
+      el.replaceChildren(h('div', { class: 'hangar-figure-box' }, parts.figure), h('div', { class: 'j-safe' },
         parts.figureTap, // inside j-safe and first, so every plate is over it and the check finds nothing over it (#342)
         h('div', { class: 'hangar-menu' }, iconButton({ name: 'menu', label: 'Settings', onTap: () => go('menu') })),
         h('div', { class: 'hangar-friends' }, parts.friends),
