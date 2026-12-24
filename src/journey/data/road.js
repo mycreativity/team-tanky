@@ -1,16 +1,17 @@
-// The rank road (#452, #453): the ranks and the small stops between them, and what each gives, once and for good. Data only, shared by the
+// The rank road (#452, #453): the ranks and the small stops between them; players read "Tour of Duty" (#487), and what each gives, once and for good. Data only, shared by the
 // page and the server; /admin changes the numbers (progress.js TUNING), the server pays (server/journey/players.js). Why each thing stands
 // where it does: wiki, Spec-2026-12-23-rank-road.
 //
 //   {id, points, rank?, units?, camos?, stickers?, parts?}
 //     id        fixed for ever: the server remembers by it which stops a player was paid (players.stops) and /admin keeps its numbers by it. Never
 //               reuse the id of a stop that was live. Who is past a new one already gets its units and looks, not its parts.
-//               The number in an id is where the stop once stood: #472 moved two (parts-1650, parts-7200) to make room for a camo
+//               The number in an id is where the stop once stood: #472 moved parts-1650 to make room for a camo.
+//               Gone, and never to be used again: parts-7200, parts-9550, parts-12400, parts-14050 (#487: looks in their place)
 //     points    rank points; two stops may share them. The order in this list does not matter
 //     rank      the rank's name for one of the big stops: the ranks' ids are 1, 2, ... in the order of their points here (ranks.js)
-//     units     kinds of src/sim/kinds.js: given free, or for sale from here on when progress.js gives the kind a price. A kind that does
+//     units     kinds of src/sim/kinds.js: given to who passes it (#487: no unit is for sale). A kind that does
 //               not exist yet waits until it does
-//     camos, stickers   ids of looks.js, whose own rule there is `get: {road: true}`
+//     camos, stickers   ids of looks.js, whose own rule there is `get: {road: true}`, with a deed beside it when that gives the look too
 //     parts     paid once
 // To add something to the road: a line here (and the look in looks.js). Nothing else.
 
@@ -57,36 +58,36 @@ export const STOPS = Object.freeze([
   { id: 'captain', points: 5500, rank: 'Captain', units: ['radar'], camos: ['navy'] },
   { id: 'radar', points: 5900, stickers: ['radar'] },
   { id: 'reptile', points: 6350, camos: ['reptile'] },
-  { id: 'parts-7200', points: 6800, parts: 500 },
+  { id: 'owl', points: 6800, stickers: ['owl'] },
   { id: 'hive', points: 7200, camos: ['hive'] },
   { id: 'eagle', points: 7600, stickers: ['eagle'] },
   { id: 'spy', points: 8000, rank: 'Spy', units: ['bomber'], camos: ['carbon'] },
   { id: 'bat', points: 8350, stickers: ['bat'] },
   { id: 'frostbite', points: 8750, camos: ['frostbite'] },
   { id: 'moonwolf', points: 9150, stickers: ['moonwolf'] },
-  { id: 'parts-9550', points: 9550, parts: 400 },
-  { id: 'major', points: 10000, rank: 'Major', camos: ['tiger'], parts: 1000 },
+  { id: 'toxic', points: 9550, camos: ['toxic'] },
+  { id: 'major', points: 10000, rank: 'Major', camos: ['tiger'], parts: 500 },
   { id: 'laurel', points: 10400, stickers: ['laurel'] },
   { id: 'thunder', points: 10800, camos: ['thunder'] },
   { id: 'lion', points: 11200, stickers: ['lion'] },
   { id: 'lava', points: 11600, camos: ['lava'] },
   { id: 'colonel', points: 12000, rank: 'Colonel', units: ['artillery'], camos: ['blood'] },
-  { id: 'parts-12400', points: 12400, parts: 500 },
+  { id: 'leopard', points: 12400, camos: ['leopard'] },
   { id: 'knight', points: 12800, stickers: ['knight'] },
   { id: 'magma', points: 13200, camos: ['magma'] },
   { id: 'phoenix', points: 13650, stickers: ['phoenix'] },
-  { id: 'parts-14050', points: 14050, parts: 500 },
-  { id: 'brigadier', points: 14500, rank: 'Brigadier', camos: ['royal'], parts: 1500 },
+  { id: 'dazzle', points: 14050, camos: ['dazzle'] },
+  { id: 'brigadier', points: 14500, rank: 'Brigadier', camos: ['royal'], parts: 750 },
   { id: 'griffin', points: 14900, stickers: ['griffin'] },
   { id: 'ghostfire', points: 15300, camos: ['ghostfire'] },
   { id: 'samurai', points: 15700, stickers: ['samurai'] },
   { id: 'onyx', points: 16100, camos: ['onyx'] },
   { id: 'crown', points: 16550, stickers: ['crown'] },
-  { id: 'general', points: 17000, rank: 'General', camos: ['gold'], stickers: ['goldeagle'], parts: 2000 },
+  { id: 'general', points: 17000, rank: 'General', camos: ['gold'], stickers: ['goldeagle'], parts: 1000 },
 ].map(stop));
 
 /** After the highest rank: `parts` every `step` rank points, without end. */
-export const LOOP = Object.freeze({ step: 300, parts: 200 });
+export const LOOP = Object.freeze({ step: 300, parts: 100 });
 
 /** What a stop can give besides parts: the lists of a stop, which are those of a Player too. */
 export const GIVES = Object.freeze(['units', 'stickers', 'camos']);

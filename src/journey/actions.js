@@ -6,6 +6,8 @@
 //           letter by letter, does not set it); while it runs a second one answers 'busy', so a double tap sends nothing.
 // Offline:  'offline' at once, nothing changes and nothing is queued.
 
+import { camoOf } from './data/looks.js';
+
 export const REMATCH_MS = 20000; // #354: how long a yes counts when the server has not said yet (server/journey/manager.js REMATCH_S)
 const LATE_MS = 1500; // ... and how long after it the page stops waiting for the server's word
 
@@ -88,8 +90,8 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     checkName: (name) => ask('name.check', { name }),
     setName: (name) => waiting('name', 'name.set', { name }),
     setupDone: (what) => waiting('setup', 'setup.done', { what }),
-    buy: (kind) => waiting(`buy:${kind}`, 'unit.buy', { kind }),
-    buyLook: (camo) => waiting(`buy:${camo}`, 'look.buy', { camo }),
+    buy: (kind) => waiting(`buy:${kind}`, 'unit.buy', { kind }), // never bought since #487: goes with the screen that asks it
+    buyLook: (camo) => waiting(`buy:${camo}`, 'look.buy', { camo, price: camoOf(camo)?.get.price ?? 0 }),
     /** The server's player again (after an answer that never came: did it go through?). */
     refreshPlayer: async () => { const answer = await ask('player.get', {}); if (answer.ok && answer.player) store.setPlayer(answer.player); return answer; },
     search: (vs = 'any') => waiting('search', 'search.start', { vs }),

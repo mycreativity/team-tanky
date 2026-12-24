@@ -21,6 +21,7 @@ import { RULES } from '../src/sim/rules.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { DEFAULT_LEVEL } from '../src/net/levels.js';
 import { PROGRESS } from '../src/journey/data/progress.js';
+import { CAMOS } from '../src/journey/data/looks.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -35,7 +36,8 @@ export function battle(level, nav, name, seed) {
 }
 
 /** The table for `rows` with `partsPer` and `rpPer`, as text. */
-export function summary(rows, { partsPer, rpPer, win, draw, loss = 0 }, bison = PROGRESS.prices.heavy) {
+export function summary(rows, { partsPer, rpPer, win, draw, loss = 0 }, camo = CAMOS.find((c) => c.get.price > 0)) {
+  const price = camo.get.price; // the first camo for sale: units have no price (#487)
   const sorted = (a) => [...a].sort((x, y) => x - y);
   const q = (a, p) => sorted(a)[Math.min(a.length - 1, Math.floor(p * a.length))];
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -52,7 +54,7 @@ export function summary(rows, { partsPer, rpPer, win, draw, loss = 0 }, bison = 
     `damage per side: ${line(side)}`,
     `  winner ${won.length ? line(won) : '-'}; loser ${lost.length ? line(lost) : '-'}`,
     `units destroyed per side: ${line(rows.flatMap((r) => r.destroyed))}`,
-    `partsPer ${partsPer}: ${parts.toFixed(1)} parts a battle, a Bison (${bison}) after ${(bison / parts).toFixed(1)} battles (p10 side: ${(bison / Math.floor(q(side, 0.1) / partsPer)).toFixed(1)}, p90: ${(bison / Math.floor(q(side, 0.9) / partsPer)).toFixed(1)})`,
+    `partsPer ${partsPer}: ${parts.toFixed(1)} parts a battle, the camo ${camo.name} (${price}) after ${(price / parts).toFixed(1)} battles (p10 side: ${(price / Math.floor(q(side, 0.1) / partsPer)).toFixed(1)}, p90: ${(price / Math.floor(q(side, 0.9) / partsPer)).toFixed(1)})`,
     `rpPer ${rpPer}: ${score.toFixed(2)} score points a battle; winning half: ${perBattle.toFixed(2)} rank points a battle, Commander (2000) after ${(2000 / perBattle).toFixed(0)} battles = ${(1000 / perBattle).toFixed(0)} wins (a draw: ${draw} + the score)`,
   ].join('\n');
 }

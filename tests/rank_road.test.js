@@ -37,27 +37,22 @@ test('the road: 15 ranks, each id once, everything on it exists and stands there
   for (const s of STOPS) assert.ok(s.parts || s.units || s.camos || s.stickers, `${s.id} gives nothing`);
 });
 
-test('at General every unit and every look of the road is given or can be bought, and the parts for the units have come by then', () => {
-  assert.deepEqual([...C.ranks.flatMap((r) => r.units), ...Object.keys(C.prices)].sort(), [...UNIT_KINDS].sort());
-  let have = 0, bill = 0;
-  for (const s of C.stops) {
-    have += s.parts ?? 0;
-    for (const k of s.units ?? []) bill += C.prices[k] ?? 0;
-    const played = battlesTo(s.points, C.rewards, 0.3) * (0.3 * 107 + 0.7 * 34); // the parts of a battle won and lost, measured
-    assert.ok(have + played >= bill, `${s.id}: ${have + played} of ${bill}`);
-  }
-  assert.equal(have, 7450);
+test('at General every unit is given, and the stops have paid 3 300 parts', () => {
+  assert.deepEqual(C.ranks.flatMap((r) => r.units).sort(), [...UNIT_KINDS].sort());
+  assert.equal(C.stops.reduce((n, s) => n + (s.parts ?? 0), 0), 3300);
 });
 
 test('what a new player has, and what each rank opens', () => {
   assert.deepEqual(C.ranks[0].units, ['buggy', 'light', 'mortar']);
   assert.deepEqual([C.ranks[1].units, C.ranks[2].units, C.ranks[4].units, C.ranks[12].units], [['lynx'], ['laser'], ['breaker'], ['artillery']]);
-  assert.deepEqual(C.opens, { heavy: 4, atgm: 6, airdefence: 7, raider: 8, howitzer: 8, uav: 9, radar: 10, bomber: 11 });
+  const rankFor = (k) => C.ranks.find((r) => r.units.includes(k)).id;
+  assert.deepEqual(['heavy', 'atgm', 'airdefence', 'raider', 'howitzer', 'uav', 'radar', 'bomber'].map(rankFor), [4, 6, 7, 8, 8, 9, 10, 11]);
+  assert.deepEqual([C.prices, C.opens], [{}, {}], 'nothing is for sale (#487)');
 });
 
 test('a stop, a look or a unit is added by data alone: a unit on a small stop counts for the rank after it', () => {
   const values = progressOf(tuningOf({ opens: { atgm: 'swamp', lynx: 'parts-150' } })), c = catalogOf(values);
-  assert.deepEqual([c.opens.atgm, c.ranks[3].units, c.stops.find((s) => s.id === 'swamp').units], [4, ['lynx'], ['atgm']]);
+  assert.deepEqual([c.ranks[3].units, c.stops.find((s) => s.id === 'swamp').units], [['lynx', 'atgm', 'heavy'], ['atgm']]);
   const future = catalogOf({ ...values, stops: [...values.stops, { id: 'x', points: 260, rank: null, units: ['no_such_kind'], stickers: [], camos: [], parts: 5 }] });
   assert.deepEqual(future.stops.at(-1), { id: 'x', points: 260, parts: 5 }, 'a kind that does not exist yet stays out');
 });
@@ -189,22 +184,22 @@ test('what waits from before is not the reward of the next battle', async (t) =>
   assert.equal((await s.read()).roadNews.units.at(-1), 'breaker');
 });
 
-test('after General: 200 parts every 300 points, without end, once, also when the step changes', async (t) => {
+test('after General: 100 parts every 300 points, without end, once, also when the step changes', async (t) => {
   const s = await store(await testDb(t));
   await s.go(16990);
   const base = (await s.read()).parts, top = await s.save(end());
-  assert.deepEqual([top.stops, top.loops, top.roadParts, top.camos, top.stickers], [['general'], 0, 2000, ['gold'], ['goldeagle']]);
+  assert.deepEqual([top.stops, top.loops, top.roadParts, top.camos, top.stickers], [['general'], 0, 1000, ['gold'], ['goldeagle']]);
   await s.go(17280);
   const loop = await s.save(end());
-  assert.deepEqual([loop.stops, loop.loops, loop.roadParts], [[], 1, 200]);
+  assert.deepEqual([loop.stops, loop.loops, loop.roadParts], [[], 1, 100]);
   assert.equal((await s.read()).loopAt, 17300);
   await s.go(1_000_000);
   const p = await s.read();
-  assert.equal(p.parts, base + 2000 + Math.floor((1_000_000 - 17000) / 300) * 200);
+  assert.equal(p.parts, base + 1000 + Math.floor((1_000_000 - 17000) / 300) * 100);
   assert.equal(p.rank, 15);
   await s.progress.store.publish({ loop: { step: 100 } });
   const now = (await s.players.change(s.id)).player;
-  assert.ok(now.parts - p.parts <= 400, 'a smaller step counts from the last stop, not from General');
+  assert.ok(now.parts - p.parts <= 200, 'a smaller step counts from the last stop, not from General');
   await s.progress.store.publish({ points: { general: 16000 } });
   assert.equal((await s.players.change(s.id)).player.parts, now.parts);
   assert.deepEqual([loopStops(17000, 0, C.loop), loopStops(16000, 0, C.loop), loopStops(17900, 17300, C.loop)], [{ n: 0, loopAt: 0 }, { n: 0, loopAt: 0 }, { n: 2, loopAt: 17900 }]);
@@ -216,12 +211,12 @@ test('General lowered in /admin: who is past it already gets nothing for the poi
   const { parts } = await s.read();
   await s.progress.store.publish({ points: Object.fromEntries(['captain', 'spy', 'major', 'colonel', 'brigadier', 'general'].map((id, i) => [id, 5500 + i * 1400])) }); // General at 12 500
   const now = (await s.players.change(s.id)).player;
-  assert.deepEqual([now.rank, now.parts, now.loopAt], [15, parts, 16700], 'was 14 stops of 200');
+  assert.deepEqual([now.rank, now.parts, now.loopAt], [15, parts, 16700], 'was 14 stops');
   const one = await s.save(end()); // 17 000: the next stop, at 12 500 + 15 x 300
-  assert.deepEqual([one.loops, one.roadParts], [1, 200]);
+  assert.deepEqual([one.loops, one.roadParts], [1, 100]);
   assert.deepEqual([await s.save(end()), await s.save(end())].map((r) => r.loops), [0, 0]);
   await s.go(17300);
-  assert.equal((await s.read()).parts, parts + 400);
+  assert.equal((await s.read()).parts, parts + 200);
   const every = []; // one battle at a time past General: each stop once, none lost
   for (let rp = 17000, at = 0, road = 17000; rp < 18000; rp += 50) { const l = loopStops(rp, at, C.loop, road); if (l.n) every.push(rp); at = l.loopAt; road = rp; }
   assert.deepEqual(every, [17300, 17600, 17900]);
@@ -240,7 +235,7 @@ async function hangar(t) {
 test('the page: the road in the catalog, one message for what came outside a battle, gone when the page says seen', async (t) => {
   const { players, say } = await hangar(t), c = [];
   await say(c, hello('Marten'));
-  assert.deepEqual([c[0].catalog.stops.length, c[0].catalog.loop, c[0].catalog.ranks.length], [STOPS.length, { from: 17000, step: 300, parts: 200 }, 15]);
+  assert.deepEqual([c[0].catalog.stops.length, c[0].catalog.loop, c[0].catalog.ranks.length], [STOPS.length, { from: 17000, step: 300, parts: 100 }, 15]);
   const { player } = await say(c, { type: 'ask', id: 1, do: 'player.create', name: 'Marten' });
   assert.deepEqual([player.units, player.loadout, player.loopAt, 'roadNews' in player], [['buggy', 'light', 'mortar'], ['buggy', 'light', 'mortar', null, null, null], 0, false]);
   await players.db.query("UPDATE players SET rp = 45, stops = '[]', road = -1"); // as a player of before the road
@@ -251,20 +246,6 @@ test('the page: the road in the catalog, one message for what came outside a bat
   assert.deepEqual((await say(e, hello('Marten'))).player.roadNews, news, 'the connection was lost before it was seen: again, and paid once');
   assert.equal(e[0].player.parts, 100);
   assert.equal((await say(e, { type: 'ask', id: 2, do: 'news.seen', what: 'road' })).player.roadNews, undefined);
-});
-
-test('a player of before the road: its page gets a catalog with its own rights, at the hello and after a change in /admin', async (t) => {
-  const { progress, players, journey, say } = await hangar(t), a = [], b = [];
-  await say(a, hello('Marten')); await say(a, { type: 'ask', id: 1, do: 'player.create', name: 'Marten' });
-  await say(b, hello('Raven')); await say(b, { type: 'ask', id: 1, do: 'player.create', name: 'Raven' });
-  await players.db.query(`UPDATE players SET early = '{"atgm": 0, "artillery": 2000}' WHERE name = 'Marten'`);
-  const opens = (c) => { const m = c.findLast((x) => x.catalog).catalog; return [m.opens.atgm, m.ranks.find((r) => r.units.includes('artillery')).id]; };
-  const again = [], other = [];
-  await say(again, hello('Marten')); await say(other, hello('Raven'));
-  assert.deepEqual([opens(again), opens(other)], [[1, 7], [6, 13]]);
-  await progress.store.publish({ prices: { uav: 700 } });
-  progress.published(); await journey.settled();
-  assert.deepEqual([again.at(-1).type === 'catalog' || again.some((m) => m.catalog?.prices.uav === 700), opens(again), opens(other)], [true, [1, 7], [6, 13]]);
 });
 
 test('an older app: ten ranks in all it is told, no road, everything it earns', async (t) => {
@@ -279,27 +260,28 @@ test('an older app: ten ranks in all it is told, no road, everything it earns', 
   assert.equal((await say(old, { type: 'ask', id: 3, do: 'unit.buy', kind: 'artillery' })).rank, 9, 'Colonel, in its numbers');
   const c = old[0].catalog;
   assert.deepEqual([c.ranks.map((r) => r.id), c.ranks.map((r) => r.points), c.stops, c.loop], [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000], undefined, undefined]);
-  assert.deepEqual([c.ranks[1].units, c.ranks[3].units, c.opens.heavy, c.opens.uav], [['lynx', 'laser'], ['breaker'], 3, 7]);
+  assert.deepEqual([c.ranks[1].units, c.ranks[2].units, c.ranks[3].units, c.ranks[6].units, c.opens, c.prices], [['lynx', 'laser'], ['heavy'], ['breaker', 'atgm'], ['uav', 'radar'], {}, {}]);
   await say(page, hello('Marten'));
   assert.equal(page[0].player.rank, 12);
-  await progress.store.publish({ prices: { uav: 700 } });
+  await progress.store.publish({ opens: { uav: 'gunner' } });
   progress.published(); await journey.settled();
   const last = (l) => l.findLast((m) => m.type === 'catalog').catalog;
-  assert.deepEqual([last(old).ranks.length, last(old).prices.uav, last(page).ranks.length], [10, 700, 15]);
+  assert.deepEqual([last(old).ranks.length, last(old).ranks[1].units.includes('uav'), last(page).ranks.length], [10, true, 15]);
 });
 
-test('the Fox: locked for a new player until 2 850 points, on the page and in an older app; in neither does it come by itself', async (t) => {
+test('the Fox: locked for a new player until 2 850 points, on the page and in an older app; then it is his, and not in the loadout by itself', async (t) => {
   const { players, say } = await hangar(t), old = [], page = [];
   await say(old, hello('Marten', { ranks: undefined })); await say(old, { type: 'ask', id: 1, do: 'player.create', name: 'Marten' });
-  assert.deepEqual([old[0].catalog.opens.raider, old[0].catalog.prices.raider], [6, 600], 'Lieutenant in its numbers');
+  assert.ok(old[0].catalog.ranks[5].units.includes('raider'), 'Lieutenant in its numbers');
   await say(page, hello('Marten'));
-  const id = await players.idOf(hello('Marten').token), at = (rp) => players.change(id, (p) => { p.rp = rp; p.parts = 3000; });
+  const id = await players.idOf(hello('Marten').token), at = (rp) => players.change(id, (p) => { p.rp = rp; });
   const buy = async (c, n) => (await say(c, { type: 'ask', id: n, do: 'unit.buy', kind: 'raider' }));
   await at(2849);
-  assert.deepEqual([(await buy(old, 2)).error, (await buy(page, 2)).error], ['locked', 'locked']);
-  assert.ok(!(await at(2850)).player.units.includes('raider'), 'for sale, not given');
-  const { error, player } = await buy(old, 3);
-  assert.deepEqual([error, player.units.includes('raider')], [undefined, true]);
+  assert.deepEqual([await buy(old, 2), await buy(page, 2)].map((a) => [a.error, a.rank]), [['locked', 6], ['locked', 8]]);
+  const { player } = await at(2850);
+  assert.deepEqual([player.units.includes('raider'), player.loadout.includes('raider')], [true, false], 'given (#487), and not put in the loadout');
+  const late = await buy(old, 3);
+  assert.deepEqual([late.error, late.player.parts], ['owned', player.parts]);
 });
 
 test('an older app: opponents, friends and results in ten ranks; the points of a defeat are no victory; the ranks of units are left alone', () => {
@@ -314,13 +296,6 @@ test('an older app: opponents, friends and results in ten ranks; the points of a
   assert.deepEqual([welcome.results[0].foe.rank, welcome.results[0].rewards.rp.result, welcome.rules.diff.x.rank], [4, 20, 7]);
   const snap = { type: 'snap', events: [{ type: 'rank', rank: 3 }] };
   assert.equal(forOldApp(snap), snap);
-});
-
-test('a player of before the road sees in its catalog what is open to it', () => {
-  const early = { heavy: 0, artillery: 2000, breaker: 2000 }, c = catalogFor(C, { early });
-  assert.deepEqual([c.opens.heavy, c.opens.atgm, c.ranks[6].units, c.ranks[12].units, c.ranks[4].units, c.stops], [1, 6, ['artillery'], [], ['breaker'], C.stops]);
-  assert.equal(catalogFor(C), C);
-  assert.deepEqual([catalogFor(C, { early, old: true }).opens.heavy, catalogFor(C, { early, old: true }).ranks[4].units], [1, ['artillery']]);
 });
 
 // --- the computer's people, and the halls

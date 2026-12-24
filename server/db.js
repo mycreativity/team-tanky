@@ -9,6 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { ranks15 } from './ranks_15.js';
+import { unitsGiven } from './units_given.js';
 
 const LOCK = 333; // pg_advisory_xact_lock(LOCK, the schema)
 const POOL = 5; // the database server is shared by every app on jarvis (100 connections)
@@ -279,6 +280,8 @@ export const MIGRATIONS = [
   'ALTER TABLE players ADD COLUMN paused_until timestamptz;',
   // #452: fifteen ranks and the rank road.
   ranks15,
+  // #487: units are given, not sold; what was paid for them comes back.
+  unitsGiven,
 ];
 
 /** Whether `err` is a unique value that exists already. */

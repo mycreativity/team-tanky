@@ -34,7 +34,7 @@
 // stop() (the server goes down): every running battle ends as a draw with reason 'server', stored before the sockets close.
 //
 // Loadouts (#271): each side's is fixed when the room is made. A player's is its saved one (players.js); the computer's comes from
-// botLoadout for its person's rank, from the units that rank has (given by the ranks up to it, and those for sale it may buy: botUnits),
+// botLoadout for its person's rank, from the units that rank has (given by the ranks up to it: botUnits),
 // seeded by the battle and the name. The match (createMatch(level, {loadouts})) refuses a buy outside it, and each full state carries the
 // seat's own (protocol.js encodeFull `loadout`).
 // Looks (#275): each side's sticker and camo are fixed at found (so J07 shows what the battle shows, #279), a player's as it is at that moment, the computer's from its person, and the
@@ -98,12 +98,8 @@ export function botReady(random) {
   return random() < 0.55 ? 0.5 + 2 * u : 2.5 + 11 * u ** 1.5;
 }
 
-/** The units a computer person of `rank` has in `catalog` (catalogOf): those the ranks up to it give, and those for sale it may buy. */
-export function botUnits(catalog, rank) {
-  const given = catalog.ranks.filter((r) => r.id <= rank).flatMap((r) => r.units);
-  const sale = Object.keys(catalog.prices).filter((k) => (catalog.opens[k] ?? 1) <= rank);
-  return [...new Set([...given, ...sale])];
-}
+/** The units a computer person of `rank` has in `catalog` (catalogOf): those the ranks up to it give. */
+export const botUnits = (catalog, rank) => catalog.ranks.filter((r) => r.id <= rank).flatMap((r) => r.units);
 
 /** A whole number 0 .. 2^32 - 1 from `text`: the same text, the same number. */
 const seedOf = (text) => [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);

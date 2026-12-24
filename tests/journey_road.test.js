@@ -54,7 +54,7 @@ test('General: the road goes on without end, and only the last stop passed stays
   const far = at(50000, { loopAt: 50000 });
   assert.equal(far.items.length, p.items.length, 'as long at 50 000');
   assert.deepEqual([far.next.points, goalsOf(far, C, {})[0].toGo], [50300, 300]);
-  assert.match(plain(goalsOf(far, C, {})[1].name), /^\+200 parts every 300 RP$/);
+  assert.match(plain(goalsOf(far, C, {})[1].name), /^\+100 parts every 300 RP$/);
   assert.equal(at(17000).items.filter((i) => i.loop && i.state === 'done').length, 0);
   // another step in /admin counts on from the last one that was paid, as the server does
   assert.equal(plan({ ...C, loop: { ...C.loop, step: 500 } }, { rp: 17420, loopAt: 17300 }).next.points, 17800);

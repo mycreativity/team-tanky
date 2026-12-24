@@ -29,7 +29,7 @@ export function wordsOf(l) {
 export function partsOf(l) {
   const d = l.data ?? {}, say = (r) => (r.on ? `at ${r.limit}` : 'off'), amount = (n) => (typeof n === 'number' ? whole(n) : /^\d{4}-/.test(n ?? '') ? when(n, { time: true }) : n ?? '-');
   if (l.what === 'alerts') return Object.entries(d.rules ?? {}).map(([id, r]) => [id, say(r.from), say(r.to)]);
-  if (l.what?.startsWith('player.')) return Object.entries(d).filter(([, v]) => v && v.from !== v.to).map(([k, v]) => [{ rp: 'Rank points', parts: 'Parts', road: 'Parts of the rank road', name: 'Call sign', until: 'Paused until' }[k] ?? k, amount(v.from), amount(v.to)]);
+  if (l.what?.startsWith('player.')) return Object.entries(d).filter(([, v]) => v && v.from !== v.to).map(([k, v]) => [{ rp: 'Rank points', parts: 'Parts', road: 'Parts of the Tour of Duty', name: 'Call sign', until: 'Paused until' }[k] ?? k, amount(v.from), amount(v.to)]);
   if (l.what === 'control') return Object.entries(d).map(([k, v]) => [CONTROL[k] ?? k, controlText(k, v.from), controlText(k, v.to)]);
   return [];
 }
