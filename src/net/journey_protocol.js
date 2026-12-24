@@ -4,6 +4,7 @@
 //   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 116, app?}   the first message; without `journey` it is today's lobby;
 //        without `ranks` (how many ranks this page knows, #452) it is an app from when there were ten: it is told ten (server/journey/views.js);
 //        `camos`: how many camos it knows (#472): a battle shows it no newer ones (looks.js knownTo)
+//        `emotes`: how many emotes it knows (#503): without it a page hears nothing of emotes, not on the road either
 //   <- {type: 'welcome', token, protocol, side: null, state: 'hub', level: null, rules?, player: Player | null, catalog, battle, results}
 //        `player` null: this token has no player yet (J01); a hello never makes one. state 'maintenance' in place of 'hub': the server
 //        cannot reach its player store; then `player` is null too and says NOTHING about this token, so never show J01 on it.
@@ -15,14 +16,14 @@
 //   <- {type: 'player', player}                                      the player changed on another connection, or by a battle
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
-//         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
+//         stickers: [id], camos: [id], emotes: [id] (#503), stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
 //         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}, hits, hitsTaken, built}}
 //   counts (#472): enemy HQs that fell, and battles won in which the player bought this unit: for the looks with those deeds
 //   hits, hitsTaken, built (#496): shots that landed, the other side's that did, and units ordered; kept for #484, no page shows them yet
 //   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
 //   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
 //         they are not paid again
-//   RoadNews {stops: [id], loops, parts, units: [kind], stickers: [id], camos: [id], back?: parts, refund?: {parts, units: [kind]}}: what the rank road gave outside a battle and this
+//   RoadNews {stops: [id], loops, parts, units: [kind], stickers: [id], camos: [id], emotes?: [id], back?: parts, refund?: {parts, units: [kind]}}: what the rank road gave outside a battle and this
 //         player has not been shown (the road came, or changed): the stops passed, how many without end, their parts together (in `parts`
 //         already), and only the units and looks the player did not have. `back`: parts given back, because a unit it bought cost less later (#452) or is no longer
 //         sold (#487); of that `refund` {parts, units: [kind]} is what came back for the units it bought, when units stopped being sold.
@@ -81,7 +82,7 @@
 //   {type: 'catalog', catalog}         the ranks, prices or rates changed in /admin (the welcome has it too)
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
-//        units, stickers, camos: [id] new, stops: [id] of the rank road passed (a rank's too), loops: how many without end, roadParts: what those
+//        units, stickers, camos, emotes: [id] new, stops: [id] of the rank road passed (a rank's too), loops: how many without end, roadParts: what those
 //        stops gave (#452; in after.parts, not in `parts`), less?: 'left' | 'computer': the win paid rewards.leftWin of the catalog, because the other one left before
 //        it was a battle; or the player chose to fight the computer, which gives no rank points (never told of a stand-in)}. The units are the player's at once and are not put in the loadout.
 // The asks and pushes of #393 (server/journey/friends.js). `friend`: a player's id, which only friends get.
@@ -115,6 +116,10 @@
 //                                         player left it, on another device or by being away; or it started elsewhere). How one closed is said
 //                                         again to a connection that was not there, at its hello or app.front. A battle that does not start
 //                                         after two yeses says `search` 'stopped', as a friend's: neither searches on
+// The emotes (#503, server/journey/manager.js). No ask, so it costs nothing: {type: 'emote', id} (protocol.js) in a running battle, or after it for
+//        as long as the rematch is on offer (both are still at their card).
+//   {type: 'emote', battle, mine: bool, id}   to both players, the sender too: that is when its own page plays it. One that the player does not have,
+//                                         or within EMOTE_EVERY seconds of the last, is dropped without a word. Nothing of it is logged or stored
 // Score {me, foe, draws} (#354): the finished battles between this player and that opponent, mine first; not the ones the server ended.
 //   Result.score is the score after that battle. `found` has `score` when there was such a battle before, and after a rematch
 //   `rematch` {battle: the one before, rp?, parts? (what it gave), computer?: true, difficulty? (the computer the player chose)}.
@@ -199,7 +204,7 @@ export function parseJourneyMessage(text) {
   if (m.type === 'ask') return parseAsk(m);
   if (m.type !== 'hello' || m.journey !== 1) return null;
   const hello = parseClientMessage(text); // the same checks as any hello
-  return hello && { ...hello, journey: 1, ...(isVersion(m.app) && { app: m.app }), ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }) };
+  return hello && { ...hello, journey: 1, ...(isVersion(m.app) && { app: m.app }), ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }), ...(Number.isInteger(m.emotes) && { emotes: m.emotes }) };
 }
 
 /**

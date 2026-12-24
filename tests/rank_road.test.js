@@ -1,4 +1,5 @@
 // The rank road (#452): the table of stops, what the server pays and when, the rates, the endless part, the older app, and the computer's people.
+import { EMOTES } from '../src/journey/data/emotes.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STOPS, stopOfLook } from '../src/journey/data/road.js';
@@ -34,7 +35,7 @@ test('the road: 15 ranks, each id once, everything on it exists and stands there
     assert.deepEqual(once(STOPS.flatMap((s) => s[list] ?? [])), looks.filter((l) => l.get.road || l.get.start).map((l) => l.id).sort(), 'the looks with get.road, and no other');
     for (const l of looks) assert.equal(!!stopOfLook(list, l.id), !!(l.get.road || l.get.start), l.id);
   }
-  for (const s of STOPS) assert.ok(s.parts || s.units || s.camos || s.stickers, `${s.id} gives nothing`);
+  for (const s of STOPS) assert.ok(s.parts || s.units || s.camos || s.stickers || s.emotes, `${s.id} gives nothing`);
 });
 
 test('at General every unit is given, and the stops have paid 2 800 parts', () => {
@@ -224,7 +225,7 @@ test('General lowered in /admin: who is past it already gets nothing for the poi
 
 // --- what a page gets
 
-const hello = (name, over = {}) => ({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, ranks: 15, token: `secret_token_of_${name}`.padEnd(24, 'x'), ...over });
+const hello = (name, over = {}) => ({ type: 'hello', v: PROTOCOL_VERSION, journey: 1, ranks: 15, emotes: EMOTES.length, token: `secret_token_of_${name}`.padEnd(24, 'x'), ...over });
 async function hangar(t) {
   const progress = createProgress(), players = createPlayers(await testDb(t), { catalog: progress.catalog });
   const journey = createJourney({ progress, players, now: () => 0, send: (c, m) => { c.push(JSON.parse(JSON.stringify(m))); return true; } });
@@ -241,7 +242,7 @@ test('the page: the road in the catalog, one message for what came outside a bat
   await players.db.query("UPDATE players SET rp = 45, stops = '[]', road = -1"); // as a player of before the road
   const d = [];
   const news = (await say(d, hello('Marten'))).player.roadNews;
-  assert.deepEqual(news, { stops: ['rookie', 'parts-20', 'gunner'], loops: 0, parts: 100, units: ['lynx'], stickers: [], camos: ['desert'] });
+  assert.deepEqual(news, { stops: ['rookie', 'parts-20', 'gunner'], loops: 0, parts: 100, units: ['lynx'], stickers: [], camos: ['desert'], emotes: [] });
   const e = [];
   assert.deepEqual((await say(e, hello('Marten'))).player.roadNews, news, 'the connection was lost before it was seen: again, and paid once');
   assert.equal(e[0].player.parts, 100);

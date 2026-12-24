@@ -65,6 +65,7 @@ import { createLobby, LEVEL_GRACE } from '../lobby.js';
 import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
+import { EMOTE_EVERY, emotesOf } from '../../src/journey/data/emotes.js';
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
 import { KNOWN, battleLooks, knownTo, leastKnown } from '../../src/journey/data/looks.js';
 import { everHq, isExtension } from '../../src/sim/structures.js';
@@ -92,6 +93,11 @@ export const REMATCH_KEEP = 600; // seconds at most that a rematch is on offer w
  * have the battle loaded then, and were ready in under 25 ms (measured at 1 x and 4 x slower), so what is left is their line to the server.
  */
 export const STAND_IN = { leaves: 0.2, leavesAt: [4, 10], asks: 0.2, asksAt: [4, 9], waits: [15, 40], answers: [1.5, 6], yes: 0.85, silent: 0.05, ready: [0.05, 0.4] };
+/**
+ * The computer's emotes (#503), a stand-in's and a chosen computer's alike: those its rank has, within the same EMOTE_EVERY. `answers`: the chance that it
+ * answers one, after `answersIn` s. `kill`: the chance per unit or building it destroys, `most` times in a battle, after `killIn` s. `end`: after the battle.
+ */
+export const BOT_EMOTES = { answers: 0.35, answersIn: [1.5, 4], kill: 0.07, killIn: [0.8, 2.2], most: 2, end: 0.35, endIn: [1.2, 3.2] };
 export const COMPUTER_ANSWERS = [0.4, 1]; // the computer the player chose: yes, after this
 const NOT_IN_A_ROOM = new Set(['hello', 'play', 'playBot', 'rematch', 'profile']); // the lobby's own: who sits where is decided here
 const REASONS = { base: 'buildings', draw: 'buildings', damage: 'time', left: 'left' };
@@ -439,10 +445,12 @@ export function createManager({
   function offerRematch(b) {
     const o = {
       id: b.id, vs: b.vs, ofFriends: !!b.ofFriends, difficulty: b.difficulty, since: null, until: now() + REMATCH_KEEP, waiting: humans(b).length, ready: false,
-      seats: b.seats.map((s) => ({ player: s.player, person: s.person, me: s.me, yes: null, goneAt: null })),
+      seats: b.seats.map((s) => ({ player: s.player, person: s.person, me: s.me, yes: null, goneAt: null, side: s.side, emoteAt: s.emoteAt })),
     };
     for (const s of people(o)) { leftRematch(s.player); offerOf.set(s.player, o); }
     offers.set(o.id, o);
+    const c = computerOf(o), winner = b.over.result?.winner ?? null;
+    if (c && random() < BOT_EMOTES.end) botEmote(c, BOT_EMOTES.endIn, winner === c.side); // it says goodbye, or rubs it in
     return o;
   }
 
@@ -505,6 +513,40 @@ export function createManager({
     for (const s of humans(battle)) showFound(battle, s);
   }
 
+  // --- the emotes (#503) ---
+
+  /** What `seat` may send: a player's own, and for the computer those of the road up to its rank. From memory: nothing is read or written for an emote. */
+  const emotesFor = (seat) => (seat.player !== null ? seat.me?.emotes ?? [] : botEmotes(seat.person.rank ?? 1));
+  function botEmotes(rank) {
+    const c = catalog(), upTo = c.ranks.find((r) => r.id === rank)?.points ?? 0;
+    return emotesOf(c.stops.filter((s) => s.points <= upTo).map((s) => s.id));
+  }
+
+  /** `seat` of `b` (a running battle, or the offer after it) sends emote `id`: to both, or to nobody. */
+  function emote(b, seat, id) {
+    const t = now();
+    if (t - (seat.emoteAt ?? -Infinity) < EMOTE_EVERY || !emotesFor(seat).includes(id)) return;
+    seat.emoteAt = t;
+    const after = offers.get(b.id) === b, bot = b.seats.find((s) => s.player === null);
+    for (const s of b.seats) if (s.player !== null) for (const conn of (after ? liveOf.get(s.player) : s.conns) ?? []) send(conn, { type: 'emote', battle: b.id, mine: s === seat, id });
+    if (bot && bot !== seat && !bot.emote && random() < BOT_EMOTES.answers) botEmote(bot, BOT_EMOTES.answersIn, random() < 0.5);
+  }
+  /** The computer in `seat` will send one: a hard one (`hard`) when its rank has any, else its salute. */
+  function botEmote(seat, range, hard) {
+    const all = botEmotes(seat.person.rank ?? 1), some = hard && all.length > 1 ? all.slice(1) : all.slice(0, 1);
+    seat.emote = { at: Math.max(now() + between(range), (seat.emoteAt ?? -Infinity) + EMOTE_EVERY + random()), id: some[Math.floor(random() * some.length)] };
+  }
+  /** With tick(): the computer's emote of `b` that is due, and in a battle now and then one after a kill. */
+  function botPlays(b, t) {
+    const seat = b.seats.find((s) => s.player === null);
+    if (!seat) return;
+    if (seat.emote && t >= seat.emote.at) { const { id } = seat.emote; seat.emote = null; emote(b, seat, id); }
+    const n = b.lobby?.match?.stats?.[seat.side].destroyed ?? 0, was = seat.kills ?? 0;
+    if (n <= was) return;
+    seat.kills = n;
+    if (!seat.emote && (seat.boasts ?? 0) < BOT_EMOTES.most && random() < 1 - (1 - BOT_EMOTES.kill) ** (n - was)) { seat.boasts = (seat.boasts ?? 0) + 1; botEmote(seat, BOT_EMOTES.killIn, true); }
+  }
+
   /** With tick(): who went away, what the computer does, and the two clocks of an offer. */
   function offered(t) {
     for (const [player, m] of closed) if (t >= m.until) closed.delete(player);
@@ -517,6 +559,7 @@ export function createManager({
         return t - s.goneAt >= AWAY;
       });
       if (gone) { closeRematch(o, 'gone', gone.player); continue; }
+      botPlays(o, t);
       const c = computerOf(o);
       if (c?.act && t >= c.act.at) {
         const { goes } = c.act;
@@ -617,7 +660,8 @@ export function createManager({
   }
   const live = new Set(); // the connections the journey has now
   const liveOf = new Map(); // player -> the connections of that player the journey has now, hangar ones too
-  function seen(player, conn) { if (!liveOf.has(player)) liveOf.set(player, new Set()); liveOf.get(player).add(conn); }
+  const playerOf = new Map(); // conn -> its player: for an emote after the battle, when it is in no room
+  function seen(player, conn) { if (!liveOf.has(player)) liveOf.set(player, new Set()); liveOf.get(player).add(conn); playerOf.set(conn, player); }
   const load = createLoad(Math.round(LOAD_WINDOW * 30) + 300); // 30 steps a second, and room for a loop that catches up
 
   function tick() {
@@ -626,6 +670,7 @@ export function createManager({
     offered(t);
     for (const [player, s] of searches) if (!s.conn && t - s.goneAt >= AWAY) searches.delete(player);
     for (const b of [...battles.values()]) {
+      if (b.stage === 'running') botPlays(b, t);
       if (b.stage === 'found' && b.direct && !humans(b).every((s) => friends.here(s.player))) undo(b);
       else if (b.stage === 'found') {
         const here = humans(b).every((s) => s.conns.size && (!b.direct || friends.front(s.player, s.conns))), late = t - b.foundAt >= (b.direct ? DIRECT_GRACE : GRACE);
@@ -820,6 +865,7 @@ export function createManager({
 
     close(conn) {
       live.delete(conn);
+      playerOf.delete(conn);
       for (const [player, conns] of liveOf) if (conns.delete(conn) && !conns.size) liveOf.delete(player);
       const r = rooms.get(conn);
       if (r) {
@@ -835,6 +881,12 @@ export function createManager({
     /** A message of the battle (src/net/protocol.js) from a connection in a room; nothing from any other. */
     message(conn, msg) {
       const r = rooms.get(conn);
+      if (msg?.type === 'emote') { // #503: the lobby never sees one
+        if (r) { if (!r.battle.over) emote(r.battle, r.seat, msg.id); return; }
+        const player = playerOf.get(conn), o = offerOf.get(player);
+        if (o) emote(o, o.seats.find((s) => s.player === player), msg.id);
+        return;
+      }
       if (!r || !msg || NOT_IN_A_ROOM.has(msg.type)) return;
       if (msg.type === 'leave') giveUp(r.battle, r.seat.player);
       else inRoom(r.battle, (lobby) => lobby.message(conn, msg));

@@ -44,6 +44,7 @@
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
 //   {type: 'profile', profile}     the player changed its name or avatar (issue #109; invalid: the message is ignored)
+//   {type: 'emote', id}            an emote to the other player (#503), also after the battle; only the journey's server knows it (server/journey/manager.js)
 //   {type: 'leave'}                Leave match (polish task 13): the sender gives up its seat
 //                                  (server/lobby.js leave: against a person the computer takes the
 //                                  side over; otherwise the lobby is cleared)
@@ -344,6 +345,8 @@ export function parseClientMessage(text) {
     case 'play':
     case 'rematch':
       return isLevel(m.level) ? { type: m.type, level: m.level } : { type: m.type }; // an unknown level: the default (rematch: the same)
+    case 'emote':
+      return typeof m.id === 'string' && /^[a-z]{1,24}$/.test(m.id) ? { type: 'emote', id: m.id } : null;
     case 'leave':
       return { type: 'leave' };
     case 'move':

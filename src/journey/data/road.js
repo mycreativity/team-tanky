@@ -2,7 +2,7 @@
 // page and the server; /admin changes the numbers (progress.js TUNING), the server pays (server/journey/players.js). Why each thing stands
 // where it does: wiki, Spec-2026-12-23-rank-road.
 //
-//   {id, points, rank?, units?, camos?, stickers?, parts?}
+//   {id, points, rank?, units?, camos?, stickers?, emotes?, parts?}
 //     id        fixed for ever: the server remembers by it which stops a player was paid (players.stops) and /admin keeps its numbers by it. Never
 //               reuse the id of a stop that was live. Who is past a new one already gets its units and looks, not its parts.
 //               The number in an id is where the stop once stood: #472 moved parts-1650 to make room for a camo.
@@ -12,6 +12,7 @@
 //     units     kinds of src/sim/kinds.js: given to who passes it (#487: no unit is for sale). A kind that does
 //               not exist yet waits until it does
 //     camos, stickers   ids of looks.js, whose own rule there is `get: {road: true}`, with a deed beside it when that gives the look too
+//     emotes    ids of emotes.js (#503); who passed the stop has them, nothing else is kept
 //     parts     paid once
 // To add something to the road: a line here (and the look in looks.js). Nothing else.
 
@@ -23,6 +24,7 @@ export const STOPS = Object.freeze([
   { id: 'gunner', points: 40, rank: 'Gunner', units: ['lynx'], camos: ['desert'] },
   { id: 'chevrons', points: 70, stickers: ['chevrons'] },
   { id: 'corporal', points: 100, rank: 'Corporal', units: ['laser'], camos: ['snow'] },
+  { id: 'locked-on', points: 130, emotes: ['locked'] },
   { id: 'parts-150', points: 150, parts: 150 },
   { id: 'shell', points: 200, stickers: ['shell'] },
   { id: 'swamp', points: 260, camos: ['swamp'] },
@@ -37,6 +39,7 @@ export const STOPS = Object.freeze([
   { id: 'wolf', points: 820, stickers: ['wolf'] },
   { id: 'marine', points: 900, rank: 'Marine', units: ['atgm'], camos: ['fleck'] },
   { id: 'bayonet', points: 1050, stickers: ['bayonet'] },
+  { id: 'crushed', points: 1150, emotes: ['crushed'] },
   { id: 'drizzle', points: 1250, camos: ['drizzle'] },
   { id: 'parts-1650', points: 1450, parts: 200 },
   { id: 'dune', points: 1650, camos: ['dune'] },
@@ -50,6 +53,7 @@ export const STOPS = Object.freeze([
   { id: 'lieutenant', points: 3500, rank: 'Lieutenant', units: ['howitzer'], camos: ['arctic'] },
   { id: 'map', points: 3700, stickers: ['map'] },
   { id: 'chart', points: 3950, camos: ['chart'] },
+  { id: 'iron-skull', points: 4100, emotes: ['skull'] },
   { id: 'gunship', points: 4220, stickers: ['gunship'] },
   { id: 'ace', points: 4500, rank: 'Ace', units: ['uav'], camos: ['glacier'] },
   { id: 'goggles', points: 4700, stickers: ['goggles'] },
@@ -90,7 +94,7 @@ export const STOPS = Object.freeze([
 export const LOOP = Object.freeze({ step: 300, parts: 100 });
 
 /** What a stop can give besides parts: the lists of a stop, which are those of a Player too. */
-export const GIVES = Object.freeze(['units', 'stickers', 'camos']);
+export const GIVES = Object.freeze(['units', 'stickers', 'camos', 'emotes']);
 
 const at = new Map(STOPS.flatMap((s) => ['stickers', 'camos'].flatMap((list) => (s[list] ?? []).map((id) => [`${list} ${id}`, s]))));
 /** The stop that gives look `id` ('stickers' | 'camos'), or null. */

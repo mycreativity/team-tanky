@@ -1,6 +1,7 @@
 // The answers to the asks of the player journey (#268; the messages: src/net/journey_protocol.js). An ask only says what a player wants;
 // what may be is decided here, from the store and the catalog. #269, #270 and #282 add their own to `answers` (createAnswers `more`).
 
+import { newsKnown } from './views.js';
 import { loadoutError } from '../../src/net/journey_protocol.js';
 import { stickerOf, camoOf } from '../../src/journey/data/looks.js';
 import { callSign, judge, suggest } from './names.js';
@@ -36,6 +37,12 @@ export function createLimiter(now, max = 20000) {
     },
     get size() { return left.size; },
   };
+}
+
+/** What waits of the road's news after page `c` showed it: an older app was not told of emotes it does not know (#503), so those wait for a newer one. */
+function left(news, c) {
+  const { held } = newsKnown(news, c.known?.emotes ?? Infinity);
+  return held.length ? { stops: [], loops: 0, parts: 0, units: [], stickers: [], camos: [], emotes: held } : null;
 }
 
 /** The player as the page gets it (journey_protocol.js Player): what is kept but not used on any screen yet stays here. */
@@ -126,7 +133,7 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
       else if (p.setup === 'name') p.setup = 'look';
     }),
 
-    'news.seen': (c, { what }) => change(c, (p) => { if (what === 'road') p.roadNews = null; else p.news[what] = false; }),
+    'news.seen': (c, { what }) => change(c, (p) => { if (what === 'road') p.roadNews = left(p.roadNews, c); else p.news[what] = false; }),
     ...more,
   };
   const WITHOUT_PLAYER = new Set(['player.create', 'name.check', 'switches.get', 'app.version']);

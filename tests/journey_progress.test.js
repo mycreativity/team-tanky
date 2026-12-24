@@ -75,7 +75,7 @@ test('a win, a defeat and a draw: result points, score points from the damage, p
   const s = await store(t);
   assert.deepEqual(await s.save(end('win')), {
     rp: { result: 50, score: 27 }, parts: 90, damage: 2700, before: { rp: 0, rank: 1, parts: 0 }, after: { rp: 77, rank: 2, parts: 190 },
-    ranks: [2], stops: ['parts-20', 'gunner', 'chevrons'], loops: 0, roadParts: 100, units: ['lynx'], stickers: ['chevrons'], camos: ['desert'],
+    ranks: [2], stops: ['parts-20', 'gunner', 'chevrons'], loops: 0, roadParts: 100, units: ['lynx'], stickers: ['chevrons'], camos: ['desert'], emotes: [],
   });
   assert.deepEqual((await s.save(end('loss'))).rp, { result: 20, score: 27 });
   const draw = await s.save(end('draw', 'time', 1000));

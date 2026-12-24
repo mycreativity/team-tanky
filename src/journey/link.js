@@ -15,6 +15,7 @@
 //                                   was known), every push by its type ('player', 'search', 'found', 'countdown', 'result', 'catalog': the
 //                                   message), 'room' (a welcome of the battle's room: its `state`), 'restart' (welcomed after an
 //                                   update: reload), 'outdated' (the server's protocol: reload)
+//   link.emote(id)                  an emote to the other player (#503): the server sends 'emote' {battle, mine, id} to both
 //   link.connect(opts)              for the battle, in place of connectGame (the same options and the same object back)
 //   link.battle                     the id of the battle this page is in (or loads), from `found` or battle.back until its result. A connection
 //                                   lost meanwhile comes straight back to it. A search that was on goes on by itself after a break too; a page
@@ -26,6 +27,7 @@
 import { connectGame } from '../net/client.js';
 import { HUB, MAINTENANCE } from '../net/journey_protocol.js';
 import { KNOWN } from './data/looks.js';
+import { EMOTES } from './data/emotes.js';
 import { RANK_COUNT } from './data/progress.js';
 
 export const ASK_MS = 8000;
@@ -144,7 +146,7 @@ export function createLink({
   const toBattle = (name) => (msg) => { heard++; if (battle) battle[name](msg); else missed = true; };
 
   const net = open({
-    ...rest, url, journey: true, ranks: RANK_COUNT, ...KNOWN, WebSocket: Socket, setTimeout: later, clearTimeout: cancel,
+    ...rest, url, journey: true, ranks: RANK_COUNT, ...KNOWN, emotes: EMOTES.length, WebSocket: Socket, setTimeout: later, clearTimeout: cancel,
     resume, onConnection, onWelcome,
     onFull(msg) { if (current && msg.match === current.id) current.side = msg.side; toBattle('onFull')(msg); }, onSnap: toBattle('onSnap'), onRefused: toBattle('onRefused'),
     onRestart() { goingDown = false; emit('restart'); },
@@ -187,6 +189,8 @@ export function createLink({
         pending.set(id, { resolve, timer });
       });
     },
+    /** An emote (#503), in a battle or after it: no ask, the answer is the push 'emote'. False when there is no connection. */
+    emote: (id) => conn === 'online' && net.send({ type: 'emote', id }),
     retry() { net.reconnect(); },
     close() {
       closed = true;

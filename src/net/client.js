@@ -172,6 +172,7 @@ export function connectGame({
   ranks = 0, // #452: how many ranks the journey's page knows
   camos = 0, // #472: and how many camos
   insignia = 0, // ... and insignia
+  emotes = 0, // ... and emotes (#503)
   journey = false, // #267: the page runs the player journey; the hello says so and the server answers as for one
   onOther, // (msg) => void: every message type this file does not know (the journey's, src/net/journey_protocol.js)
   app = null, // #480: () => the version of the page's files ('' while it is not known), sent in every hello
@@ -219,7 +220,7 @@ export function connectGame({
       let have = null;
       try { have = held?.() ?? null; } catch { /* no cursor: every stamp again */ }
       if (have) hello.resume = { match: have.match, log: have.log, count: have.count };
-      if (journey) { hello.journey = 1; hello.ranks = ranks; hello.camos = camos; hello.insignia = insignia; }
+      if (journey) { hello.journey = 1; hello.ranks = ranks; hello.camos = camos; hello.insignia = insignia; hello.emotes = emotes; }
       if (app) hello.app = app();
       const p = profile();
       if (p) hello.profile = p;

@@ -1,7 +1,7 @@
 // The numbers of a player's progress (#268, #270, #452): the defaults of the rank road and the rewards, and the sums on them. Pure, shared
 // by the page and the server. The server decides: it sends its values as `catalog` (the welcome, and the push 'catalog' after a change in
 // /admin) and the screens read only that; these are the defaults it starts from. What stands on the road is data of its own: road.js.
-//   Catalog {rev, stops: [{id, points, rank?, units?, stickers?, camos?, parts?}], loop: {from, step, parts}, ranks: [{id, points, units, stickers, camos}],
+//   Catalog {rev, stops: [{id, points, rank?, units?, stickers?, camos?, emotes?, parts?}], loop: {from, step, parts}, ranks: [{id, points, units, stickers, camos}],
 //            prices: {}, opens: {}, rewards: {win, draw, loss, payFrom, leftWin, leftDamage, leftSeconds, rpPer, partsPer}}
 //     stops           the road, by points; a list that is empty is left out. `rank`: the rank's id on the big stops. `units`: given there
 //                     to everyone, for good (#487), never put in the loadout by themselves
@@ -59,7 +59,7 @@ export function tuningOf(diff = {}) {
 export function progressOf(tuning = TUNING) {
   const stops = STOPS.map((s) => ({
     id: s.id, points: s === START ? 0 : tuning.points[s.id], rank: rankId.get(s.id) ?? null,
-    units: KINDS.filter((k) => tuning.opens[k] === s.id), stickers: [...s.stickers ?? []], camos: [...s.camos ?? []], parts: tuning.parts[s.id],
+    units: KINDS.filter((k) => tuning.opens[k] === s.id), stickers: [...s.stickers ?? []], camos: [...s.camos ?? []], emotes: [...s.emotes ?? []], parts: tuning.parts[s.id],
   })).sort((a, b) => a.points - b.points);
   return { stops, loop: { from: stops.findLast((s) => s.rank).points, ...tuning.loop }, rewards: { ...tuning.rewards } };
 }
@@ -102,7 +102,7 @@ export function checkTuning(diff, defaults = TUNING) {
 export function catalogOf(values = PROGRESS, rev = 1) {
   const stops = values.stops.map(({ id, points, rank, parts, ...lists }) => {
     const units = lists.units.filter(isShown);
-    return { id, points, ...(rank && { rank }), ...(units.length && { units }), ...(lists.stickers.length && { stickers: lists.stickers }), ...(lists.camos.length && { camos: lists.camos }), ...(parts > 0 && { parts }) };
+    return { id, points, ...(rank && { rank }), ...(units.length && { units }), ...(lists.stickers.length && { stickers: lists.stickers }), ...(lists.camos.length && { camos: lists.camos }), ...(lists.emotes?.length && { emotes: lists.emotes }), ...(parts > 0 && { parts }) };
   });
   const ranks = stops.filter((s) => s.rank).map((s) => ({ id: s.rank, points: s.points, units: [], stickers: s.stickers ?? [], camos: s.camos ?? [] })).sort((a, b) => a.id - b.id);
   for (const s of stops.toSorted((a, b) => a.points - b.points)) for (const kind of s.units ?? []) rankFrom(s.points, ranks).units.push(kind);
@@ -131,7 +131,7 @@ export function earned({ rp, stats, counts }, catalog) {
   };
 }
 
-/** The looks (`list`: 'stickers' | 'camos') of the road up to rank `rank`: what a player of that rank has at least. */
+/** The looks (`list`: 'stickers' | 'camos'), or 'emotes', of the road up to rank `rank`: what a player of that rank has at least. */
 export const looksOfRank = (list, rank, catalog) => catalog.stops.filter((s) => s.points <= (catalog.ranks.find((r) => r.id === rank)?.points ?? 0)).flatMap((s) => s[list] ?? []);
 
 /**
