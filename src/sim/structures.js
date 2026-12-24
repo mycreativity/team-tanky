@@ -22,10 +22,13 @@
 // match.vitalDamage [side 0, side 1]: the hit points its vital structures lost over the whole match (result.js, the clock).
 //
 // The HQ extensions, the halls (issue #295): 'extWheeled' builds the wheeled kinds, 'extTracked' the tracked ones (kinds.js buyAt). One of each a side
-// (cap 1), bought from the HQ menu: orderBuild ignores the point it is given and puts it at its fixed place on the own HQ (extensionSpot: wheeled on
-// the HQ's left flank, tracked on its right, seen from behind the HQ looking along its front), with no placing rule but money, the cap and a
-// finished HQ. It rises by itself and has its own queue (build.js). No building levels.
-// Both places and their door aprons are kept free for them while they are not bought (canPlace 'building' / 'door').
+// (cap 1), bought from the HQ menu, rising by itself, with its own queue (build.js). No building levels. The player places it as any building (issue #400):
+//   - against the HQ (extensionSpot: wheeled on its left flank, tracked on its right, seen from behind the HQ looking along its front; turned half round it covers the
+//     same squares). There it touches the wall, so the HQ itself never says no: not its gap, not the ground it covers, not the way out of the hall's door along its
+//     corner, and not the tilt of the ground. An app from before #400 knows this place only;
+//   - or free, by the rules of canPlace, its centre within RULES.build.hallRadius of the HQ's.
+// extensionPlace: where its outline starts, against the HQ or, with something there, on the nearest place that is free. Nothing is kept free for a hall
+// that is not bought yet; only the computer does that for its own (canPlace `reserve`, bot_build.js), and builds both against its HQ.
 //
 // The base is one whole (issue #385): the HQ and its halls, finished or rising, are one target with one health, the HQ's. In the rules only the HQ is ever a
 // target; a hall is a part of it (partsOf), a place to shoot at:
@@ -37,7 +40,7 @@
 //   - who sees a part sees the base (footprintSeen); a hall never seen is still not shown to the enemy (`seen` per building);
 //   - the halls go up with the HQ (hallsFollow): by nobody, HALLS_FALL seconds after it, first the one or the other as the seed has it. Until then they stand
 //     (`fallAt`), make nothing and are nobody's target. The statistics count no hall as lost (stats.js).
-// A Plant and the turrets (`nearHq`) stand with their centre within RULES.build.hqRadius of the own HQ's centre ('far'), also in front of it.
+// What stays by the HQ (`near`: the Plant, the turrets, the halls) has its centre within so many metres of the own HQ's centre ('far'), also in front of it: RULES.build[near].
 //
 // match.structures = [{id, side, kind, x, z, dir, heading, length, width, height, hp, built, buildTime,
 // ruin, seen, hitAt, powered, done, feeds (a Plant), fallAt (a hall whose HQ fell), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
@@ -67,12 +70,12 @@
 //     one tree model too (destruction.js clearTree, issue #77: 'shattered', nothing to show), so no blast breaks it again.
 //   - 'unit': no enemy unit the side sees within the footprint plus its body radius plus TANK_RADIUS;
 //   - 'building': an own building (not a ruin) within minGap plus a tank's radius of the footprint, named before the ground check;
-//   - 'door': a building with doors (doors.js) keeps its apron: every other footprint plus minGap stays APRON metres from the point
+//   - 'door': a building units drive out of (doors.js exitsOf: the halls) keeps its apron: every other footprint plus minGap stays APRON metres from the point
 //     DOOR_OUT in front of each door, so no unit drives out into a wall. It holds both ways (the new building's doors, and those of
 //     every own building that is no ruin), and the ground DOOR_OUT metres outside the new building's doors must be drivable;
 //   - 'cut' (only with `connect`: the server's check and the place the player stopped at; not while dragging): with the footprint blocked
 //     on a scratch copy of nav.baseSpeed, both sides' start points, the own HQ and the ground outside the new doors
-//     are still in one region and every live unit that could reach the own home still can.
+//     are still in one region, and every live unit and every other own hall's way out that could reach the own home still can.
 // The grid (blockStructure): every cell within TANK_RADIUS of the footprint, in nav.speed and nav.baseSpeed, then the regions and
 // every tank's leaveBlocked. Nothing is ever unblocked: a ruin keeps blocking.
 //
@@ -86,7 +89,7 @@ import { baseOf, homeRegion, startRegion } from './match.js';
 import { addSoot } from './hq.js';
 import { refreshFellable } from './trees.js';
 import { clearTree } from './destruction.js'; // destruction.js imports circlesNear from here: safe, both are only used inside functions
-import { DOORS_OF, doorPlane } from './doors.js';
+import { DOORS_OF, doorPlane, exitsOf } from './doors.js';
 import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
 import { hash2 } from './rng.js';
@@ -112,16 +115,16 @@ export const HALLS_FALL = Object.freeze([2.3, 2.9]);
 export const STRUCTURES = {
   // The base building (tools/blender/kit/base_hq.py): 6 x 8 squares, its bay in front.
   hq: { length: 12, width: 16, height: 3.6, cap: 1, vision: true, vital: true, awayFromEnemy: true },
-  // The HQ extensions (issue #295; tools/sculta/buildings/ext_wheeled, ext_tracked): 5 x 4 squares, a roller door in front (doors.js), on the
-  // HQ's flank (extensionSpot). `height` the models' tops (lamp included).
-  extWheeled: { length: 10, width: 8, height: 5.6, cap: 1, needs: 'hq', vision: true, extension: true },
-  extTracked: { length: 10, width: 8, height: 6, cap: 1, needs: 'hq', vision: true, extension: true },
-  // The Plant (issue #234): 5 x 5 squares, makes power (power.js), no doors. Never vital. Near the HQ (`nearHq`, issue #295).
-  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true, awayFromEnemy: true, nearHq: true },
+  // The HQ extensions (issue #295; tools/sculta/buildings/ext_wheeled, ext_tracked): 5 x 4 squares, a roller door in front (doors.js), against the
+  // HQ's flank or free, a little away from it (issue #400). `height` the models' tops (lamp included).
+  extWheeled: { length: 10, width: 8, height: 5.6, cap: 1, needs: 'hq', vision: true, extension: true, near: 'hallRadius' },
+  extTracked: { length: 10, width: 8, height: 6, cap: 1, needs: 'hq', vision: true, extension: true, near: 'hallRadius' },
+  // The Plant (issue #234): 5 x 5 squares, makes power (power.js), no doors. Never vital. Near the HQ (issue #295).
+  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true, awayFromEnemy: true, near: 'hqRadius' },
   // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
-  gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true, nearHq: true },
-  rocketTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true, nearHq: true },
+  gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true, near: 'hqRadius' },
+  rocketTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true, near: 'hqRadius' },
   // The Airbase, trial version (issue #265; src/sim/air.js): a low pad 7 x 5 squares (the Dragonfly lands on its front part, the fuel tank and the
   // small tower stand on the back strip, render/air_view.js), no doors; it uses power. `trial`: only a match with createMatch {trial: true} builds it.
   airbase: { length: 14, width: 10, height: 0.5, cap: Infinity, needs: 'hq', vision: true, trial: true },
@@ -132,11 +135,11 @@ export const EXTENSIONS = Object.freeze(['extWheeled', 'extTracked']);
 /** True for an HQ extension kind. */
 export const isExtension = (kind) => STRUCTURES[kind]?.extension === true;
 
-// Where an extension stands on its HQ, in the HQ's frame (u along its heading, v to its right): back walls level, flush against the flank.
+// Where an extension stands against its HQ, in the HQ's frame (u along its heading, v to its right): back walls level, flush against the flank.
 const EXT_U = -1, EXT_V = { extWheeled: -12, extTracked: 12 };
 
 /**
- * The fixed place {x, z, dir} of an extension of `kind` on `hq` ({x, z, dir, length, width}): the wheeled one on the HQ's left flank, the tracked one
+ * The place {x, z, dir} of an extension of `kind` against the wall of `hq` ({x, z, dir, length, width}): the wheeled one on the HQ's left flank, the tracked one
  * on its right (seen from behind the HQ, looking along its front at the enemy), touching it, its front the same way. On whole squares as the HQ is.
  */
 export function extensionSpot(hq, kind) {
@@ -144,22 +147,37 @@ export function extensionSpot(hq, kind) {
   return { x: hq.x + c * EXT_U - n * v, z: hq.z + n * EXT_U + c * v, dir: hq.dir ?? 0 };
 }
 
-/** The extensions `side` has not got standing, as footprints {kind, side, x, z, dir, ...} on its live HQ: kept free for them (canPlace). */
-function extensionReserves(match, side, structures) {
-  const hq = structures.find((s) => s.side === side && s.kind === 'hq' && !s.ruin);
-  if (!hq) return [];
-  return EXTENSIONS.filter((k) => STRUCTURES[k] && !structures.some((s) => s.side === side && s.kind === k && !s.ruin)).map((k) => {
-    const at = extensionSpot(hq, k);
-    return { ...footprint(match.level, k, at.x, at.z, at.dir), kind: k, side, ruin: false };
-  });
+/** The footprint of an extension of `kind` against the wall of `hq` (extensionSpot). */
+function dockOf(level, hq, kind) {
+  const at = extensionSpot(hq, kind);
+  return footprint(level, kind, at.x, at.z, at.dir);
 }
 
+/** The places against HQ `hq` of the extensions `side` has not got standing, as footprints with their kind: what the computer keeps free (canPlace `reserve`). */
+const extensionReserves = (match, side, hq) => (hq ? EXTENSIONS.filter((k) => !capCount(match.structures, side, k)).map((k) => ({ ...dockOf(match.level, hq, k), kind: k })) : []);
+
 /**
- * Why a `nearHq` kind (the Plant, the turrets) may not stand on footprint `fp` of `side` (issue #295): 'far' (its centre more than
- * RULES.build.hqRadius from the own HQ's centre) or null. Ahead of the HQ is allowed: the door aprons keep the way out free.
+ * Where the outline of an extension of `kind` starts (issue #400), {x, z, dir} with its door to the enemy: its place against the HQ (extensionSpot), or when it may
+ * not stand there now the nearest place to that one where it may; null when there is none. [Build] at once builds it there. Pure.
  */
-export function hqReach(hq, fp) {
-  return Math.hypot(fp.x - hq.x, fp.z - hq.z) > RULES.build.hqRadius + 1e-9 ? 'far' : null;
+export function extensionPlace(match, side, kind) {
+  const hq = hqOf(match, side);
+  if (!hq) return null;
+  const at = extensionSpot(hq, kind), fits = (p, connect) => canPlace(match, side, kind, p.x, p.z, at.dir, { connect }).ok;
+  if (fits(at, true)) return at;
+  const reach = RULES.build.hallRadius, places = [];
+  for (let z = hq.z - reach; z < hq.z + reach + SQUARE; z += SQUARE) for (let x = hq.x - reach; x < hq.x + reach + SQUARE; x += SQUARE) {
+    const f = footprint(match.level, kind, x, z, at.dir);
+    if (!hqReach(hq, f, reach)) places.push({ x: f.x, z: f.z, dir: at.dir, d: Math.hypot(f.x - at.x, f.z - at.z) });
+  }
+  places.sort((a, b) => a.d - b.d); // a stable sort: ties by row
+  const p = places.find((k) => fits(k, false) && fits(k, true)); // the full check only where the cheap one passes
+  return p ? { x: p.x, z: p.z, dir: p.dir } : null;
+}
+
+/** Why what stays by its HQ may not stand on footprint `fp`: 'far' (its centre more than `reach` metres from the centre of `hq`) or null. Ahead of the HQ is allowed (issue #309). */
+export function hqReach(hq, fp, reach = RULES.build.hqRadius) {
+  return Math.hypot(fp.x - hq.x, fp.z - hq.z) > reach + 1e-9 ? 'far' : null;
 }
 
 /** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, else the kind's own `cap`. */
@@ -395,9 +413,10 @@ function freeCells(nav, level, trees, structures, changed = null) {
 
 /**
  * Whether `side` may place a structure of `kind` at (x, z) with its front to `dir` now: {ok, reason, cells} (see the header). Pure.
- * `connect: false` skips the 'cut' check (cheap enough for every frame of a drag; the server always makes it).
+ * `connect: false` skips the 'cut' check (cheap enough for every frame of a drag; the server always makes it). What the computer keeps to on top of the rules:
+ * `strict` (STRICT), and `reserve`: clear of the HQ's yard gate and of the places against the HQ of the extensions it has not got, with their ways out.
  */
-export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, strict = false } = {}) {
+export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, strict = false, reserve = false } = {}) {
   const shape = Object.hasOwn(STRUCTURES, kind) ? STRUCTURES[kind] : null;
   if (!shape || (side !== 0 && side !== 1) || !Number.isFinite(x) || !Number.isFinite(z) || ![0, 1, 2, 3].includes(dir)) return { ok: false, reason: 'kind', cells: [] };
   const known = knownTo(match, side), { level, nav, structures } = known, gap = strict ? STRICT.minGap : RULES.build.minGap, fp = footprint(level, kind, x, z, dir), squares = squaresOf(fp);
@@ -405,19 +424,21 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   const round = Math.hypot(fp.length, fp.width) / 2 + gap, maxX = nav.minX + (nav.nx - 1) * nav.cell, maxZ = nav.minZ + (nav.nz - 1) * nav.cell;
   // Off the grid there are no cells to say no.
   if (fp.x - round < nav.minX || fp.z - round < nav.minZ || fp.x + round > maxX || fp.z + round > maxZ) return no('edge', (c) => c.x < nav.minX + gap || c.z < nav.minZ + gap || c.x > maxX - gap || c.z > maxZ - gap);
-  if (shape.nearHq) { // issue #295: the Plant and the turrets stay by the own HQ
-    const hq = structures.find((k) => k.side === side && k.kind === 'hq' && !k.ruin);
-    const why = hq && hqReach(hq, fp);
+  const hq = hqOf(known, side);
+  if (shape.near && hq) { // it stays by the own HQ
+    const why = hqReach(hq, fp, RULES.build[shape.near]);
     if (why) return no(why);
   }
+  const dock = shape.extension && hq ? dockOf(level, hq, kind) : null, docked = dock?.x === fp.x && dock.z === fp.z && dock.dir % 2 === dir % 2; // against the HQ's wall: the HQ is not in its way
+  const others = docked ? structures.filter((b) => b !== hq) : structures;
   if (shape.awayFromEnemy) {
     const foe = baseOf(level, 1 - side), near = RULES.build.enemyStart;
     if (baseDistance(fp, foe.x, foe.z) < near) return no('start', (c) => Math.hypot(c.x - foe.x, c.z - foe.z) < near + SQUARE);
   }
-  // Another own building too near is named as such, not as "rocks or trees" (the ground check below counts a building's cells as blocked); the
-  // places of the extensions not bought yet count as standing (issue #295).
-  const reserved = shape.extension ? [] : extensionReserves(known, side, structures);
-  const near = [...structures, ...reserved].find((k) => k.side === side && !k.ruin && Object.hasOwn(STRUCTURES, k.kind) && apart(fp, footprint(level, k.kind, k.x, k.z, k.dir ?? 0)) < gap + TANK_RADIUS);
+  // Another own building too near is named as such, not as "rocks or trees" (the ground check below counts a building's cells as blocked).
+  const own = others.filter((k) => k.side === side && !k.ruin && Object.hasOwn(STRUCTURES, k.kind));
+  if (reserve) own.push(...extensionReserves(known, side, hq));
+  const near = own.find((k) => apart(fp, footprint(level, k.kind, k.x, k.z, k.dir ?? 0)) < gap + TANK_RADIUS);
   if (near) return no('building', (c) => baseDistance(footprint(level, near.kind, near.x, near.z, near.dir ?? 0), c.x, c.z) < gap + TANK_RADIUS + SQUARE);
   const region = homeRegion(known, nav, side);
   // The pines this one would fell (not the ones already gone); more than fellMax (a wood) refuse, also for the computer's strict rules.
@@ -431,13 +452,13 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
     const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
     if (baseDistance(fp, cx, cz) > gap) return true;
     const why = groundReason(nav, o, region);
-    if (!why || (why === 'blocked' && trees.length > 0 && cellFreed(nav, level, o, felled, structures))) return true;
+    if (!why || (docked && blocksCell(nav, hq, o)) || (why === 'blocked' && trees.length > 0 && cellFreed(nav, level, o, felled, structures))) return true;
     reason ??= why;
     cells.push({ x: cx, z: cz });
     return true;
   });
   if (reason) return { ok: false, reason, cells };
-  const [lo, hi] = baseGroundRange(level, fp);
+  const [lo, hi] = docked ? [0, 0] : baseGroundRange(level, fp);
   if (hi - lo > (strict ? STRICT.maxTilt : RULES.build.maxTilt)) return no('steep');
   // An own unit never refuses the spot: it is nudged out (leaveBlocked).
   // An enemy unit the side cannot see does not refuse it either (no oracle through the fog): placing nudges it out (leaveBlocked).
@@ -445,10 +466,10 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   if (body) return no('unit', (c) => Math.hypot(c.x - body.x, c.z - body.z) < bodyRadius(body) + TANK_RADIUS + SQUARE);
   // The doors, both ways.
   const apron = (b, d) => baseDistance(b, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;
-  const doors = (b) => (DOORS_OF[b.kind] ?? []).map((_, i) => doorPlane(b, i));
-  for (const b of [...structures.filter((k) => k.side === side && !k.ruin), ...reserved]) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
+  const doors = (b) => (reserve && b.kind === 'hq' ? DOORS_OF.hq : exitsOf(b.kind)).map((_, i) => doorPlane(b, i));
+  for (const b of own) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
   for (const o of outsideCells(nav, kind, fp)) if (!(nav.baseSpeed[o] > 0)) return no('door');
-  for (const d of doors({ ...fp, kind })) if (structures.some((b) => apron(b, d))) return no('door');
+  for (const d of doors({ ...fp, kind })) if (others.some((b) => apron(b, d))) return no('door');
   return !connect || staysConnected(known, side, kind, fp) ? { ok: true, reason: null, cells: [] } : no('cut');
 }
 
@@ -458,11 +479,11 @@ function apart(a, b) {
   return Math.max(Math.abs(a.x - b.x) - half(a, true) - half(b, true), Math.abs(a.z - b.z) - half(a, false) - half(b, false));
 }
 
-/** The nav cells DOOR_OUT metres outside the doors of a building of `kind` on footprint `fp`. */
+/** The nav cells DOOR_OUT metres outside the doors units drive out of, of a building of `kind` on footprint `fp`. */
 function outsideCells(nav, kind, fp) {
-  return (DOORS_OF[kind] ?? []).map((door, i) => {
-    const d = doorPlane({ ...fp, kind }, i), out = DOOR_OUT + (door.face === 0 ? fp.length / 2 - door.u : 0); // the HQ's bay door lies behind its front
-    return cellIndex(nav, d.x + d.nx * out, d.z + d.nz * out);
+  return exitsOf(kind).map((_, i) => {
+    const d = doorPlane({ ...fp, kind }, i);
+    return cellIndex(nav, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT);
   });
 }
 
@@ -512,7 +533,7 @@ function groundReason(nav, o, region) {
   return nav.region[o] === region ? null : 'unreachable';
 }
 
-/** With a building of `kind` on `fp` blocked on a scratch copy of the grid: are both start points, the own HQ, the cells outside its doors and every unit that reached the own home still joined? */
+/** With a building of `kind` on `fp` blocked on a scratch copy of the grid: are both start points, the own HQ, the cells outside its doors, and every own hall's way out and every unit that reached the own home still joined? */
 function staysConnected(match, side, kind, fp) {
   const { nav } = match, trees = propsUnder(match.level, fp).trees.filter((t) => !nav.felled?.has(t.id)), outside = outsideCells(nav, kind, fp);
   const scratch = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
@@ -525,6 +546,7 @@ function staysConnected(match, side, kind, fp) {
   const before = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
   relabelRegions(before);
   const homeBefore = homeRegion(match, before, side);
+  for (const b of match.structures) if (b.side === side && !b.ruin && outsideCells(nav, b.kind, b).some((o) => before.region[o] === homeBefore && scratch.region[o] !== home)) return false; // issue #400: a hall stands free now, its way out can be closed further on
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue;
     if (baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS) continue; // an own one is nudged aside (leaveBlocked); an enemy's that got here is not seen: no oracle
@@ -549,7 +571,6 @@ export function orderBuild(match, side, kind, x, z, dir = 0) {
   if (capCount(match.structures, side, kind) >= capOf(kind)) return { ok: false, reason: 'cap' };
   const terms = placeTerms(match, side, kind);
   if (match.money[side] < terms.cost) return { ok: false, reason: 'money' };
-  if (STRUCTURES[kind].extension) return buildExtension(match, side, kind, terms);
   const { ok, reason } = canPlace(match, side, kind, x, z, dir);
   if (!ok) return { ok: false, reason };
   const r = startStructure(match, side, kind, footprint(match.level, kind, x, z, dir), terms);
@@ -560,18 +581,6 @@ export function orderBuild(match, side, kind, x, z, dir = 0) {
 /** A live ground enemy unit of `side` that the side sees and that stands on footprint `fp` (with its body and a tank's margin), or undefined. */
 export function enemyInWay(match, side, fp) {
   return match.tanks.find((t) => t.side !== side && t.hp > 0 && t.mode !== 'air' && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t));
-}
-
-/**
- * An extension of `kind` for `side` at its place on the own finished HQ (extensionSpot; orderBuild checked the rest): no placing rule.
- * Pays the cost; {ok: true, id}.
- */
-function buildExtension(match, side, kind, terms) {
-  const hq = finishedOf(match, side, 'hq'), at = extensionSpot(hq, kind), fp = footprint(match.level, kind, at.x, at.z, at.dir);
-  if (enemyInWay(match, side, fp)) return { ok: false, reason: 'unit' }; // as canPlace: a seen enemy unit on the spot refuses it; own units are nudged out (addStructure)
-  const s = addStructure(match, side, kind, fp, terms); // blockStructure: every tank on it leaves (leaveBlocked)
-  match.money[side] -= terms.cost;
-  return { ok: true, id: s.id };
 }
 
 /**
@@ -587,7 +596,7 @@ export function startStructure(match, side, kind, fp, { cost, buildTime }) {
     if (baseDistance(fp, nav.minX + (o % nav.nx) * nav.cell, nav.minZ + Math.floor(o / nav.nx) * nav.cell) <= gap) ground.push(o);
     return true;
   });
-  const inWay = match.structures.filter((b) => ground.some((o) => blocksCell(nav, b, o)));
+  const inWay = match.structures.filter((b) => !isKnown(b, side) && ground.some((o) => blocksCell(nav, b, o))); // what it knew of canPlace has judged (an HQ is not in the way of a hall against its wall)
   for (const b of inWay) { b.seen[side] = true; const base = wholeOf(match, b); if (base) base.seen[side] = true; } // a hall found is the base found
   if (inWay.length) return { ok: false, reason: 'blocked' };
   if (match.structures.some((b) => !isKnown(b, side)) && !staysConnected(match, side, kind, fp)) return { ok: false, reason: 'cut' };

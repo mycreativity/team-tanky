@@ -4,7 +4,7 @@ import { isApp, isIOSApp } from './app.js';
 
 export const UMAMI_HOST = 'https://umami.mycreativity.nl';
 export const WEBSITE_ID = '1b0715df-214c-4f46-97b2-84327ccc0f3c';
-export const LIVE_HOST = 'team-tanky.home.mycreativity.nl';
+export const LIVE_HOST = 'wolfram-valley.home.mycreativity.nl';
 const QUEUE_MAX = 20; // calls made before the script has loaded; the rest is dropped
 
 /** The live site and the app track; a dev localhost in a browser and node tests never do. */
@@ -55,7 +55,7 @@ const shared = createAnalytics();
 export const screen = shared.screen;
 export const event = shared.event;
 
-const KEY = 'tanky.analytics';
+const KEY = 'wolfram.analytics';
 const KEEP = 20;
 
 /** battle-start / battle-end, once per battle id. The record {mode, ended} lives in sessionStorage, so a reload neither sends the start

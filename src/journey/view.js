@@ -34,8 +34,9 @@ export function createView({ root, store, stage = null }) {
       root.classList.toggle('has-over', entry.kind !== 'screen');
       cover(entry.kind !== 'screen');
       root.classList.toggle('has-sheet', entry.kind === 'sheet');
-      if (entry.kind === 'screen' && entry.module.stage) {
-        stage?.frame(entry.module.stage.frame ?? 'hub');
+      if (entry.kind === 'screen') stage?.still?.(!!entry.module.stage?.still); // a screen that covers the hangar whole: it stands still and draws nothing (#453)
+      if (entry.kind === 'screen' && entry.module.stage && !entry.module.stage.still) {
+        stage?.frame(entry.screen.frame?.() ?? entry.module.stage.frame ?? 'hub'); // a screen with more than one says which (the unit page's full screen)
         stage?.quiet(!!entry.module.stage.quiet);
       }
       const active = document.activeElement;

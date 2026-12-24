@@ -28,13 +28,13 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="teamtanky" />
+                <data android:scheme="wolframvalley" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="team-tanky.home.mycreativity.nl" android:pathPrefix="/i/" />
+                <data android:scheme="https" android:host="wolfram-valley.home.mycreativity.nl" android:pathPrefix="/i/" />
             </intent-filter>
 
         </activity>

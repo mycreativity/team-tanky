@@ -8,7 +8,7 @@ import { LIMITS } from '../src/sim/rules_limits.js';
 import { EXPLAIN, GROUPS } from '../src/admin/groups.js';
 import { UNIT_NAMES } from '../src/ui/names.js';
 import { createStats } from '../src/sim/stats.js';
-import { KIND_CODE, STAMP_PIVOT } from '../src/sim/drive.js';
+import { KIND_CODE, STAMP_PIVOT, STAMP_SIDE1, stampCode, stampFlags } from '../src/sim/drive.js';
 import { KIND_NAMES } from '../src/render/wear_stamp.js';
 import { ENGINE_TOP } from '../src/audio/ambience.js';
 import { parseClientMessage } from '../src/net/protocol.js';
@@ -31,12 +31,12 @@ test('every kind has all its entries', () => {
     for (const t of ['cost', 'buildTime', 'vision']) assert.ok(LIMITS[`${t}.${kind}`], `${kind}: LIMITS ${t}.${kind}`);
     assert.ok(UNIT_NAMES[kind], `${kind}: UNIT_NAMES`);
     assert.ok(GROUPS[kind], `${kind}: admin GROUPS`);
-    assert.ok(k.code >= 1 && k.code <= 15 && Number.isInteger(k.code), `${kind}: code 1..15`);
+    assert.ok(k.code >= 1 && k.code <= 31 && Number.isInteger(k.code), `${kind}: code 1..31`);
     assert.ok(!codes.has(k.code), `${kind}: code ${k.code} is used twice`);
     codes.add(k.code);
     assert.equal(KIND_CODE[kind], k.code, `${kind}: KIND_CODE`);
     assert.equal(KIND_NAMES[k.code], kind, `${kind}: wear_stamp KIND_NAMES[code]`);
-    assert.equal(KIND_NAMES[(k.code + STAMP_PIVOT) & 15], kind, `${kind}: a pivot stamp decodes to the kind`);
+    assert.equal(KIND_NAMES[stampCode(stampFlags(k.code) + STAMP_PIVOT)], kind, `${kind}: a pivot stamp decodes to the kind`);
     assert.ok(ENGINE_TOP[kind] > 0, `${kind}: ambience ENGINE_TOP`);
     if (k.model !== false) for (const p of [`assets/models/${modelName(UNITS, kind, 1)}.glb`, `assets/models/${modelName(UNITS, kind, 2)}.glb`, buyPicture(UNITS, kind)]) assert.ok(has(p), `${kind}: ${p}`);
     for (const s of createStats()) { assert.equal(s.boughtBy[kind], 0, `${kind}: stats.boughtBy`); assert.equal(s.lostBy[kind], 0, `${kind}: stats.lostBy`); }
@@ -47,9 +47,14 @@ test('every kind has all its entries', () => {
   assert.equal(parseClientMessage(JSON.stringify({ type: 'buy', kind: 'toString' })), null);
 });
 
-test('stamp flags: code in bits 0-3, pivot is bit 4 (16), so codes up to 15 do not collide', () => {
-  assert.equal(STAMP_PIVOT, 16);
-  assert.equal((13 + STAMP_PIVOT) & 15, 13);
-  assert.equal((13 + STAMP_PIVOT) & STAMP_PIVOT, STAMP_PIVOT);
-  assert.equal(13 & STAMP_PIVOT, 0);
+test('stamp flags: the code in bits 0-3 and its fifth bit in 64, beside the pivot (16) and the side (32); a stamp of before decodes as it did', () => {
+  assert.deepEqual([STAMP_PIVOT, STAMP_SIDE1], [16, 32]);
+  for (let code = 0; code < 32; code++) for (const extra of [0, STAMP_PIVOT, STAMP_SIDE1, STAMP_PIVOT + STAMP_SIDE1]) {
+    const flags = stampFlags(code) + extra;
+    assert.equal(stampCode(flags), code, `code ${code}, flags ${flags}`);
+    assert.equal(flags & (STAMP_PIVOT | STAMP_SIDE1), extra);
+    if (code < 16) assert.deepEqual([flags, stampCode(flags)], [code + extra, flags & 15], 'as before #375');
+  }
+  assert.deepEqual([16, 80, 96, 112].map((f) => stampCode(f)), [0, 16, 16, 16]);
+  assert.equal(stampFlags(KIND_CODE.bomber), 64);
 });

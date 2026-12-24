@@ -1,9 +1,9 @@
+@import url('../road/road.css');
 /* The rewards (J10a to d; #281), a dialog over the hangar (#305). Sizes are those of art/brand-v2/screens/J10a.jpg, J10c.jpg and J10d.jpg at 844 x 390 (the pictures are 2 x). */
 .rewards .j-safe > * { position: absolute; }
 /* On the hangar's own parts plate (top right, left of the 349 px profile plate and its strap), so it reads as one plate counting up (#382).
    rewards.js measures that plate and puts this one on it; these numbers are the same place, for when it cannot. */
 .rw-count { top: 20px; right: 357px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin: 0; }
-.rw-count .j-short { margin: 0; height: 22px; } /* under the plate and above the panel */
 .rw-count .parts-plate { width: 156px; height: 52px; }
 
 .rewards { position: absolute; inset: 0; }
@@ -11,38 +11,66 @@
 /* A tap beside the panel is a tap on the backdrop: the boxes that hold the panel and the plate cover the screen, so they let it through (#382). */
 .rewards .j-safe { pointer-events: none; }
 .rw-panel, .rw-pane { pointer-events: auto; }
-.rw-close { position: absolute; top: 4px; right: 6px; width: 44px; height: 44px; background-size: contain; }
-.rw-close .j-icon svg { width: 20px; height: 20px; }
+.rw-close { position: absolute; z-index: 1; top: 4px; right: 6px; width: 44px; height: 44px; background-size: contain; }
+.rw-close .j-icon svg { width: 24px; height: 24px; }
 /* J10a and J10b */
 .rewards .rw-earned { inset: 0; }
 .rw-earned > * { position: absolute; }
-.rw-panel { top: 98px; left: 50%; translate: -50% 0; width: 444px; padding: 14px 19px 17px; }
-/* 98 px: clear of the hangar's profile plate, which is 92 px high (#382) */
+/* One form for J10a, J10b and J10e (#453): 486 x 296, 84 px from the top, clear of the hangar's profile plate in the middle of the screen (#382). */
+.rw-panel { top: 84px; left: 50%; translate: -50% 0; width: 486px; height: 296px; padding: 0; font-weight: 400; }
 .rw-panel::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); opacity: 0.94; }
-.rw-title { margin: -2px 44px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 30px; letter-spacing: 0.03em; text-transform: uppercase; }
-.rw-lines { margin-top: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--j-steel-line); }
-.rw-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 136px; align-items: baseline; height: 25px; opacity: 0; transition: opacity 160ms ease-out; }
+.rw-panel > :not(.j-rivet, .rw-close) { position: absolute; left: 20px; width: 446px; margin: 0; }
+.rw-panel .j-rivet { display: none; }
+.rw-title { top: 10px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 26px; line-height: 32px; letter-spacing: 0.02em; text-transform: uppercase; }
+.rw-lines { top: 50px; height: 70px; border-bottom: 1px solid var(--road-bar-line); }
+.rw-line { display: grid; grid-template-columns: 150px 140px 156px; align-items: center; height: 22px; font-size: 13.5px; opacity: 0; transition: opacity 160ms ease-out; }
 .rw-line.is-in { opacity: 1; }
-.rw-label { font-weight: 400; font-size: 13px; }
-.rw-note { color: var(--j-dim); font-weight: 400; font-size: 13px; }
+.rw-note { color: var(--on-glass-2); text-align: right; white-space: nowrap; }
 .rw-value { text-align: right; color: var(--accent); font-weight: var(--weight-label); font-size: 16px; font-variant-numeric: tabular-nums; }
-.rw-rank { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 12px; }
-.rw-rank-name { font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
-.rw-next { color: var(--j-dim); font-weight: 400; font-size: 12px; white-space: nowrap; }
-.rw-bar { position: relative; height: 10px; margin-top: 8px; border: 1px solid var(--j-steel-line); border-radius: var(--radius-xs); background: var(--j-tile-edge); overflow: hidden; }
-.rw-bar i { position: absolute; top: 1px; bottom: 1px; left: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(0); }
+.rw-rank { top: 126px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.rw-rank-name { font-weight: var(--weight-label); font-size: 13px; line-height: 17px; text-transform: uppercase; white-space: nowrap; }
+.rw-next { color: var(--on-glass-2); font-size: 12px; white-space: nowrap; }
+.rw-road { top: 146px; height: 134px; text-align: left; }
+.rw-road > * { position: absolute; }
+.rw-road-head { left: 0; top: 5px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 18px; line-height: 20px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent); }
+.rw-road-more { right: 0; top: 6px; font-size: 13px; font-weight: var(--weight-label); }
+.rw-stop { left: 0; top: 32px; width: 80px; height: 86px; margin-left: -60px; } /* the design's places count from the panel's edge, 20 px further left */
+.rw-tile { --cut: 10px; --line: 1.6px; position: absolute; left: 0; top: 0; width: 80px; height: 74px; clip-path: polygon(var(--o, 0 0)); background: linear-gradient(var(--road-small-top), var(--road-small-foot)); }
+.rw-tile::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring, none); background: var(--road-far); }
+.rw-tile > * { position: absolute; }
+.rw-tile .road-art { left: 14px; top: 8px; width: 52px; height: 58px; object-fit: contain; }
+.rw-tile .road-art.is-parts { height: 40px; }
+.rw-tile .road-art.is-unit { left: 5px; width: 70px; }
+.rw-tile .road-cloth { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.rw-tile > b { inset: 51px 0 auto; text-align: center; font-size: 15px; line-height: 16px; font-weight: 700; }
+.rw-tile .road-mark { right: 3px; top: 4px; }
+.rw-post { position: absolute; left: 37px; top: 72px; width: 6px; height: 14px; background: var(--road-post); }
+.rw-stop-words { position: absolute; left: 88px; top: 17px; white-space: nowrap; }
+.rw-stop-words > * { display: block; }
+.rw-stop-words b { font-size: 15px; line-height: 19px; font-weight: 700; }
+.rw-stop-words span { font-size: 12px; line-height: 17px; color: var(--on-glass-2); }
+.rw-stop.is-in .rw-tile { --line: 2.5px; }
+.rw-stop.is-in .rw-tile::after { background: var(--j-here); }
+.rw-stop.is-in .rw-post { background: var(--accent); }
+.rw-stop.is-in .rw-stop-words b { color: var(--j-here); }
+.rw-stop.is-done:not(.is-in) .rw-stop-words { opacity: 0; }
+.is-many .rw-stop.is-done .rw-stop-words { display: none; } /* two or three passed: the ticks say it, the words are the next one's */
+.is-many .rw-stop.is-far .rw-stop-words { left: 84px; max-width: 102px; }
+.is-many .rw-stop.is-far .rw-stop-words b { overflow: hidden; text-overflow: ellipsis; }
+.rw-bar { left: 0; right: 0; bottom: 8px; height: 10px; outline: 1px solid var(--road-bar-line); background: var(--j-tile-edge); overflow: hidden; }
+.rw-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(0); }
 .rw-old { background: var(--accent); }
 .rw-bar .rw-new { background: var(--on-glass); width: auto; right: 0; } /* after `.rw-bar i`: from `from` to the end, scaled to `to` */
 .rw-buttons { right: max(8px, calc(29px - var(--safe-r))); bottom: max(4px, calc(9px - var(--safe-b))); display: flex; gap: 15px; }
 .rw-buttons .plate { --plate-h: 55px; }
 .rw-buttons .plate-label { font-size: 21px; letter-spacing: 0.04em; }
 .rw-buttons .plate-face { gap: 12px; padding-top: 2px; }
-.rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"]) .rw-count { display: none; }
+.rewards:is([data-step="rank"], [data-step="looks"]) .rw-count { display: none; }
 
 /* J10c and J10d */
 .rewards .rw-pane { inset: 0; }
 .rw-pane > * { position: absolute; }
-.rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"]) .rw-pane::before { content: ""; position: absolute; inset: calc(0px - var(--safe-t)) calc(0px - var(--safe-r)) calc(0px - var(--safe-b)) calc(0px - var(--safe-l)); background: var(--j-screen-shade); opacity: 0.8; }
+.rewards:is([data-step="rank"], [data-step="looks"]) .rw-pane::before { content: ""; position: absolute; inset: calc(0px - var(--safe-t)) calc(0px - var(--safe-r)) calc(0px - var(--safe-b)) calc(0px - var(--safe-l)); background: var(--j-screen-shade); opacity: 0.8; }
 /* The words and buttons stand in one centred column (#308; the owner's choice, #382, 22 December 2026). On J10c the figures give way: they
    stand left of the column, never under it, and get smaller on a narrow screen. --col-w: the column; --fig-h: the new figure's height, at most
    96 % of the pane and so that 0.583 x that height (its width, 0.533, the widest rank figure, and a margin at the edge) fits beside the
@@ -53,7 +81,7 @@
   --fig-x: calc(50cqw - var(--col-w) / 2 - 8px - var(--fig-h) * 0.533); }
 .rw-was, .rw-now { bottom: calc(0px - var(--safe-b)); object-fit: contain; object-position: 50% 100%; pointer-events: none; }
 /* the old figure keeps his face in view beside the new one's head: tall enough for that, never further left than 0.14 of the new height */
-.rw-was { left: max(var(--fig-h) * -0.14, var(--fig-x) - var(--fig-h) * 0.333); width: calc(var(--fig-h) * 0.455); height: calc(var(--fig-h) * 0.9); filter: brightness(0.42) saturate(0.8); animation: rw-back 700ms ease-out both; }
+.rw-was { left: max(var(--fig-h) * -0.14, var(--fig-x) - var(--fig-h) * 0.333); width: calc(var(--fig-h) * 0.455); height: calc(var(--fig-h) * 0.9); animation: rw-back 700ms ease-out both; }
 .rw-now { left: var(--fig-x); width: calc(var(--fig-h) * 0.533); height: var(--fig-h); filter: var(--j-plate-shadow); animation: rw-forward 700ms 150ms ease-out both; }
 @keyframes rw-back { from { filter: none; translate: 40px 0; scale: 1.15; } }
 @keyframes rw-forward { from { opacity: 0; filter: brightness(0.4); } }
@@ -62,32 +90,50 @@
 .rw-rank-text { width: var(--col-w); }
 .rw-kicker { margin: 0; color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 23px; line-height: 24px; letter-spacing: 0.03em; text-transform: uppercase; }
 .rw-big { margin: 4px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: min(74px, 18cqi); line-height: 64px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
-.rw-big-units { font-size: 50px; line-height: 44px; margin-top: 6px; }
 .rw-say { margin: 13px auto 0; max-width: 420px; font-weight: 400; font-size: 13px; line-height: 17px; text-shadow: var(--j-words-steel); text-wrap: balance; } /* no single word on a line of its own */
-.rw-units-text .rw-say { margin-top: 13px; }
-.rw-also { margin-top: 27px; }
-.rw-also-head { margin: 0 0 6px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
-.rw-looks { display: flex; justify-content: center; align-items: center; gap: 8px; }
-.rw-looks .look-tile { flex: none; width: 52px; height: 52px; }
-.rw-looks .look-tile:disabled { opacity: 1; }
-.rw-looks .look-sticker img { width: 44px; height: 44px; }
-.rw-deed-looks { flex-wrap: wrap; gap: 10px 16px; margin-top: 22px; }
-.rw-deed-look { display: flex; align-items: center; gap: 8px; }
-.rw-nothing { margin: 14px 0 6px; font-weight: 400; font-size: 15px; text-shadow: var(--j-words-steel); }
-.rw-looks-line { margin-left: 4px; font-weight: 400; font-size: 13px; text-shadow: var(--j-words-steel); }
-.rw-units { display: flex; justify-content: center; gap: 15px; margin-top: 12px; }
-.rw-unit { --cut: 8px; --line: 1.5px; /* the cut of ui.css, here because a screen names only its own and the tokens */
-  --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
-  --k: calc(var(--cut) + var(--line) * 0.414); --n: calc(100% - var(--line));
-  --ring: polygon(evenodd, var(--o), var(--k) var(--line), calc(100% - var(--k)) var(--line), var(--n) var(--k), var(--n) calc(100% - var(--k)), calc(100% - var(--k)) var(--n), var(--k) var(--n), var(--line) calc(100% - var(--k)), var(--line) var(--k), var(--k) var(--line));
-  position: relative; display: flex; flex: 0 1 185px; min-width: 0; flex-direction: column; height: 95px; clip-path: polygon(var(--o)); background: var(--j-tile-foot); }
-.rw-unit::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--j-bay-line); pointer-events: none; }
-.rw-unit-picture { display: grid; place-items: center; height: 61px; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
-.rw-unit-picture img { width: 96px; height: 58px; object-fit: contain; filter: var(--j-unit-shadow); }
-.rw-unit-blank { color: var(--j-tank-off); }
-.rw-unit-words { display: flex; justify-content: space-between; align-items: center; flex: 1; padding: 0 9px 0 10px; }
-.rw-unit-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: 17px; letter-spacing: 0.03em; text-transform: uppercase; }
-.rw-unit-role { font-weight: 400; font-size: 12px; }
+.rw-also-head { margin: 11px 0 6px; color: var(--j-bar-line); font-weight: var(--weight-label); font-size: 12px; line-height: 14px; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
+.rw-rank-text { top: max(8px, calc(16px - var(--safe-t))); }
+.rw-rank-text .rw-big { margin: 2px 0 0; line-height: 64px; }
+.rw-rank-text .rw-say { margin-top: 4px; }
+/* J10c (#453): the rank, its unit and its camo on one screen; more than two things: smaller, two on a row */
+.rw-cards { display: flex; justify-content: center; gap: 14px; }
+.rw-card, .rw-deed { position: relative; flex: 0 1 134px; min-width: 0; height: 148px; text-align: left; border-radius: 8px; border: 2px solid var(--road-done); background: var(--j-tile-foot); overflow: hidden; }
+.rw-card:first-child { flex-basis: 226px; }
+.rw-card > *, .rw-deed > * { position: absolute; }
+.rw-card-picture { inset: 0 0 auto; height: 102px; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
+.rw-card-picture .road-art { position: absolute; left: 4%; bottom: 2px; width: 92%; height: 94px; object-fit: contain; object-position: 50% 100%; }
+.rw-card-picture .road-pin, .rw-card.is-parts .road-art { bottom: 10px; height: 80px; }
+.rw-card-picture .road-cloth { left: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; }
+.rw-card-words { inset: 100px 10px 0; }
+.rw-card-words > * { position: absolute; left: 0; }
+.rw-card-words b { top: 4px; font: var(--weight-display) 20px/22px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.rw-card-words :is(small, .road-type) { top: 27px; font-size: 12px; line-height: 14px; }
+.rw-card-words small { color: var(--j-bar-line); }
+.rw-cards.is-tight { flex-wrap: wrap; gap: 8px; }
+.is-tight .rw-card, .is-tight .rw-card:first-child { flex: 0 1 calc(50% - 4px); height: 70px; }
+.is-tight .rw-card-picture { inset: 0 auto 0 0; width: 58px; height: auto; }
+.is-tight .rw-card-picture .road-art { left: 2px; bottom: 8px; width: 54px; height: 50px; }
+.is-tight .rw-card-picture .road-cloth { left: 0; bottom: 0; width: 100%; height: 100%; }
+.is-tight .rw-card-words { inset: 8px 4px 0 65px; }
+.is-tight .rw-card-words b { top: 0; font-size: 17px; }
+.is-tight .rw-card-words :is(small, .road-type) { top: 21px; }
+.is-tight .rw-card.is-more { display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+/* J10d (#453): the looks of a deed */
+.rw-deed-text { top: max(26px, calc(40px - var(--safe-t))); }
+.rw-big-deed { font-size: 50px; line-height: 48px; margin-top: 2px; }
+.rw-deeds { display: flex; justify-content: center; gap: 14px; margin-top: 14px; }
+.rw-deed { flex-basis: 186px; height: 124px; }
+.rw-deed-picture { inset: 0 0 32px; width: 100%; height: calc(100% - 32px); object-fit: cover; }
+.rw-deed.is-sticker .rw-deed-picture { padding: 6px; object-fit: contain; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
+.rw-deed-words { inset: auto 10px 0; height: 32px; display: flex; align-items: center; justify-content: space-between; white-space: nowrap; }
+.rw-deed-words b { overflow: hidden; text-overflow: ellipsis; font: var(--weight-display) 18px/22px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
+.rw-deed-words small { font-size: 12px; color: var(--j-bar-line); }
+.rw-deeds.is-many { flex-wrap: wrap; gap: 8px; }
+.is-many .rw-deed { flex-basis: 132px; height: 62px; }
+.is-many .rw-deed-picture { inset: 0 0 22px; height: calc(100% - 22px); }
+.is-many .rw-deed-words { inset: auto 6px 0; height: 22px; }
+.is-many .rw-deed-words b { font-size: 14px; line-height: 16px; }
+.rw-nothing { margin: 14px 0 6px; font-size: 15px; }
 .rw-pane .rw-buttons { left: 50%; right: auto; translate: -50% 0; bottom: max(4px, calc(15px - var(--safe-b))); }
 .rw-pane .rw-buttons .plate-steel { width: 149px; }
 .rw-pane .rw-buttons .plate-yellow { width: 225px; }
@@ -95,22 +141,12 @@
 .rewards[data-step="rank"] .rw-pane .rw-buttons { width: var(--col-w); justify-content: center; gap: 14px; }
 .rewards[data-step="rank"] .rw-pane .rw-buttons .plate { flex: 0 1 auto; min-width: 0; }
 .rewards[data-step="rank"] .rw-pane .rw-buttons .plate-label { font-size: min(21px, var(--col-w) * 0.056); }
-/* narrow phones: the sentence takes three lines, so less air above the looks */
-@media (max-width: 700px) { .rw-rank-text .rw-also { margin-top: 12px; } }
-/* the lowest screens (568 x 320): the words stay above the buttons */
+/* a little lower than the design: 667 x 375 */
+@media (max-height: 385px) { .rw-panel { top: 77px; height: 292px; } .rw-road { top: 142px; } .rw-rank-text { top: 5px; } }
+/* the lowest screens (568 x 320) */
 @media (max-height: 340px) {
-  .rw-panel { top: 96px; padding-top: 8px; padding-bottom: 8px; }
-  .rw-lines { margin-top: 12px; padding-bottom: 6px; }
-  .rw-line { height: 20px; }
-  .rw-rank { margin-top: 7px; }
-  .rw-bar { margin-top: 5px; }
+  .rw-panel { top: 74px; zoom: 0.82; }
   .rw-buttons .plate { --plate-h: 44px; }
-  .rw-units { margin-top: 6px; }
-  .rw-unit { height: 80px; }
-  .rw-unit-picture { height: 50px; }
-  .rw-unit-picture img { height: 48px; }
-  .rw-also { margin-top: 8px; }
-  .rw-say { margin-top: 6px; }
-  .rw-text .rw-looks .look-tile { width: 40px; height: 40px; }
-  .rw-text .look-sticker img { width: 34px; height: 34px; }
+  .rw-text:is(.rw-rank-text, .rw-deed-text) { zoom: 0.82; top: 10px; }
 }
+@media (max-width: 700px) { .is-tight .rw-card-picture { width: 52px; } .is-tight .rw-card-picture .road-art:not(.road-cloth) { left: 2px; width: 48px; } .is-tight .rw-card-words { left: 59px; } }

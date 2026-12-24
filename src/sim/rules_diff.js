@@ -78,7 +78,7 @@ export function checkDiff(diff, defaults) {
   };
   const out = walk(diff, defaults, []);
   // Cross-field: a rocket launcher's minRange stays below its range (the merged values, a diff may change one of them).
-  for (const path of [['structure', 'rocketTurret'], ['hq', 'defence'], ['atgm']]) {
+  for (const path of [['structure', 'rocketTurret'], ['hq', 'defence'], ['atgm'], ['raider']]) {
     const get = (o) => path.reduce((a, k) => a?.[k], o);
     const changed = get(out), pick = (n) => changed?.[n] ?? get(defaults)?.[n];
     const name = path.join('.');

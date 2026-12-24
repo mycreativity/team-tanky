@@ -1,5 +1,7 @@
 // What J00a, J00b and J00c say (#273), without DOM. The numbers and the words; loading.js draws them on #loading.
 
+import { openLine } from '../../switches.js';
+
 export const RETRY_S = 10; // J00c tries again by itself this often
 export const ASK_MB = 20; // J00b asks before a download of more than this, on every kind of connection (the plan: the kind cannot be read)
 export const LINE = 'Building the arena…'; // J00a's status line (the spec's words)
@@ -27,6 +29,11 @@ export function updateView({ done = 0, total = 0, restart = false } = {}) {
 /** The question before a big download. */
 export const askView = (bytes) => ({ head: 'A new version is ready', line: bytes === null ? 'It may be a big download. Download it now?' : `It is ${mb(bytes)} MB. Download it now?`, yes: 'Download', no: 'Not now' });
 export const needsAsk = (bytes) => bytes > ASK_MB * 1e6;
+
+/** J00d (#480): the owner closed the game. `closed` {at}: about when it is open again, or null. */
+export const closedView = (closed, time) => ({ head: 'Closed for a moment', line: ['We are working on the game.', openLine(closed, time)].filter(Boolean).join(' '), button: 'Try again', foot: 'The game opens by itself when we are done.' });
+/** J00e (#480): older than the oldest version that may play. */
+export const OLD_VIEW = Object.freeze({ head: 'Update the game', line: 'This version is too old to play with others.', button: 'Update', foot: 'You keep your rank, your units and your look.' });
 
 /** J00c: `conn` 'offline' | 'maintenance'; `seconds` until the next try. */
 export function offlineView({ conn = 'offline', seconds = RETRY_S } = {}) {

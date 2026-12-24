@@ -17,7 +17,7 @@ const WHOLE = [
   'ass', 'arse', 'cock', 'dick', 'cum', 'tit', 'tits', 'sex', 'anal', 'anus', 'rape', 'raper', 'fag', 'dyke', 'homo', 'kike', 'spic', 'chink', 'gook', 'coon',
   'paki', 'pedo', 'isis', 'kkk', 'ss', 'kys', 'twat', 'prick', 'kut', 'lul', 'hoer', 'pik', 'eikel', 'teef', 'slet', 'nsb', 'neger', 'jap', 'tering',
   // nobody is the game itself
-  'admin', 'administrator', 'moderator', 'mod', 'system', 'server', 'official', 'support', 'staff', 'teamtanky', 'tanky', 'developer', 'null', 'undefined',
+  'admin', 'administrator', 'moderator', 'mod', 'system', 'server', 'official', 'support', 'staff', 'wolframvalley', 'teamtanky', 'tanky', 'developer', 'null', 'undefined',
 ];
 const REFUSED_NAMES = new Set(WHOLE);
 const LETTERS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };
@@ -59,11 +59,11 @@ export async function suggest(name, isFree, random = Math.random) {
   return out;
 }
 
-/** A free call sign such as "Kestrel_77", for a player who has not chosen a name yet. */
+/** A free call sign such as "Kestrel_77" that judge() accepts (never _55: #482), for a player who has not chosen a name yet. */
 export async function callSign(isFree, random = Math.random) {
   for (let i = 0; ; i++) {
     const name = randomProfile(random).name + (i < 20 ? '' : Math.floor(random() * 10 ** Math.min(5, 1 + Math.floor(i / 20))));
-    if (name.length <= NAME_MAX && await isFree(name)) return name;
+    if (judge(name).name === name && await isFree(name)) return name;
     if (i > 500) throw new Error('no free call sign found');
   }
 }

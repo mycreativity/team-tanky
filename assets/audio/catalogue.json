@@ -1067,6 +1067,160 @@
       ]
     },
     {
+      "id": "bomb.blast.a1",
+      "name": "Explosion, Condor: Deep bang with an echo: a tank explosion, 4 kg of TNT pitched down, a mountain's echo after it (unfa, sidohzen, felix.blume)",
+      "group": "Combat",
+      "category": "bomb",
+      "sound": "bomb_blast",
+      "candidate": "a",
+      "file": "bomb_blast_a1.m4a",
+      "duration": 4.33,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a Condor's explosion (#375): its drone, or a loaded truck"
+      ],
+      "source": [
+        {
+          "title": "Tank Explosion",
+          "author": "unfa",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/231765/"
+        },
+        {
+          "title": "Explosion with debris - authentic. 4kg TNT",
+          "author": "sidohzen",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/165808/"
+        },
+        {
+          "title": "Dynamite explosion in the mountain",
+          "author": "felix.blume",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/251401/"
+        }
+      ]
+    },
+    {
+      "id": "bomber.launch.a1",
+      "name": "Launch, Condor: Launch: the 37 mm gun far down as the thump, the mechanical door as the slide along the rail (craigsmith, CheatinSloth)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "bomber_launch",
+      "candidate": "a",
+      "file": "bomber_launch_a1.m4a",
+      "duration": 1.63,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a Condor's drone leaves its rail (#375): a thump, a whoosh along the rail"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        },
+        {
+          "title": "Sci-Fi Mechanical Door",
+          "author": "CheatinSloth",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/739197/"
+        }
+      ]
+    },
+    {
+      "id": "bomber.rail.a1",
+      "name": "Rail, Condor, and mast, Owl (loop): Hydraulic motor, synthesised",
+      "group": "Combat",
+      "category": "engine",
+      "sound": "bomber_rail",
+      "candidate": "a",
+      "file": "bomber_rail_a1.m4a",
+      "duration": 2.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Condor's rail goes up or down (#375)"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "bomber.prop.a1",
+      "name": "Drone in the air, Condor (loop): Heavy propeller: a two-stroke's row of harmonics with a beat, synthesised, over the AMX-13 engine run fast (AdamHarvester)",
+      "group": "Combat",
+      "category": "flight",
+      "sound": "bomber_prop",
+      "candidate": "a",
+      "file": "bomber_prop_a1.m4a",
+      "duration": 3.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Condor's drone in the air (#375); it runs up in the dive"
+      ],
+      "source": [
+        {
+          "title": "AMX-13 Engine.wav",
+          "author": "AdamHarvester",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/702456/"
+        }
+      ]
+    },
+    {
+      "id": "bomber.howl.a1",
+      "name": "Drone dives, Condor (loop): Dive howl, synthesised: a siren of the air over the wings, and wind",
+      "group": "Combat",
+      "category": "flight",
+      "sound": "bomber_howl",
+      "candidate": "a",
+      "file": "bomber_howl_a1.m4a",
+      "duration": 2.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Condor's drone dives (#375): its pitch rises with the dive"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "bomber.loaded.a1",
+      "name": "Drone loaded, Condor: Drone locked: a servo's last turn and two latches (Breviceps, Johnnyfarmer)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "bomber_loaded",
+      "candidate": "a",
+      "file": "bomber_loaded_a1.m4a",
+      "duration": 0.95,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a new drone is locked on a Condor's rail (#375)"
+      ],
+      "source": [
+        {
+          "title": "Battle Mech walks (fast & slow sequence)",
+          "author": "Breviceps",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/557594/"
+        },
+        {
+          "title": "Metal Boom",
+          "author": "Johnnyfarmer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/209772/"
+        }
+      ]
+    },
+    {
       "id": "sea.b1",
       "name": "Sea surf (loop): Gentle ocean waves (kkenny101)",
       "group": "Ambience",
@@ -1497,6 +1651,24 @@
       "loop": false,
       "used": false,
       "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.contact.a1",
+      "name": "Radar contact, Owl: Soft radar ping, synthesised",
+      "group": "Interface cues",
+      "category": "ui_quiet",
+      "sound": "cue_contact",
+      "candidate": "a",
+      "file": "cue_contact_a1.m4a",
+      "duration": 0.67,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the Owl's radar finds something after a turn without (#390): a soft ping",
+        "cue \"contact\""
+      ],
       "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
     },
     {

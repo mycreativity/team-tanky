@@ -3,7 +3,7 @@
 // rest says how to get it. The tank turns by dragging. [To the hangar] saves (setup.done) and the hangar drives the Jackal in (J03d).
 // The live sticker and camo on the 3D tank are the stage's (#272, #275); the stand-in shows the sticker on the flag.
 
-import { h, plate, iconButton, glyph, panel, tabs, lookTile } from '../../ui/index.js';
+import { h, plate, iconButton, glyph, panel, tabs, lookTile, nearPictures } from '../../ui/index.js';
 import { view, tap, TABS } from './model.js';
 import { turntableUnit } from '../hangar/model.js';
 import { errorWords } from '../start/model.js';
@@ -13,7 +13,7 @@ export default {
   create({ router, store, actions, stage, toast }) {
     const local = { what: 'sticker', inspect: null };
     const grid = h('div', { class: 'look-grid', role: 'group' });
-    const name = h('h2', { class: 'look-name' }), count = h('span', { class: 'look-count' }), line = h('p', { class: 'look-line' });
+    const name = h('h2', { class: 'look-name' }), count = h('span', { class: 'look-count' }), line = h('p', { class: 'look-line' }), or = h('p', { class: 'look-line look-or is-locked', hidden: true });
     const subtitle = h('p', { class: 'look-sub' });
     const tab = tabs({ items: TABS, selected: 'sticker', label: 'What to change', onChange(id) { local.what = id; local.inspect = null; grid.scrollTop = 0; draw(store.get()); } });
     const go = plate({ label: 'To the hangar', tone: 'yellow', size: 'l', icon: glyph('play', 26), onTap: done });
@@ -24,24 +24,28 @@ export default {
       h('div', { class: 'j-safe' },
         h('div', { class: 'look-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
         h('h1', { class: 'look-title' }, 'Your look'), subtitle,
-        panel({ tone: 'glass', class: 'look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, grid, bar),
+        panel({ tone: 'glass', class: 'look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, or, grid, bar),
         h('div', { class: 'look-go' }, go)));
     let key = '';
     const off = [];
 
+    const pictures = nearPictures(grid);
     function draw(state) {
       const v = view(state, local);
       subtitle.textContent = v.subtitle;
       name.textContent = v.head.name;
       count.textContent = `${v.count.have} of ${v.count.total}`;
       line.textContent = v.head.progress ? `${v.head.line} · ${v.head.progress}` : v.head.line;
+      or.textContent = v.head.or ?? '';
+      or.hidden = !v.head.or;
       line.classList.toggle('is-locked', v.head.locked);
       const next = JSON.stringify([v.what, v.tiles.map((t) => [t.id, t.locked, t.selected])]);
       if (next !== key) { // only when something changed: a rebuilt grid would jump back to the top
         key = next;
         const top = grid.scrollTop;
-        grid.replaceChildren(...v.tiles.map((t) => lookTile({ what: v.what, name: t.name, src: t.src, selected: t.selected, locked: t.locked, onTap: () => choose(t.id) })));
+        grid.replaceChildren(...v.tiles.map((t) => lookTile({ what: v.what, later: true, name: t.name, src: t.src, selected: t.selected, locked: t.locked, onTap: () => choose(t.id) })));
         grid.scrollTop = top;
+        pictures();
       }
       bearing();
       go.disabled = state.conn !== 'online' || state.busy === 'setup' || !state.player;
@@ -84,7 +88,7 @@ export default {
     return {
       el,
       mount() {
-        requestAnimationFrame(bearing); // the size is known once it is on screen
+        requestAnimationFrame(() => { bearing(); pictures(); }); // the size is known once it is on screen
         stage?.setParked([]);
         stage?.setFlag(true);
         onStage();

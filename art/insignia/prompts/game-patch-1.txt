@@ -1,0 +1,19 @@
+A 21:9 wide sheet of ten embroidered military morale patches for a tough, stylised tank game, each seen straight from the front. The sheet has 5 columns and 2 rows of equal cells; each cell is flat pure green (#00FF00) with one design centred in it, filling about 75 percent of the cell. The cells are separated by flat pure magenta (#FF00FF) gutters and a magenta margin around the sheet. Nothing crosses a gutter.
+
+The cells in reading order, left to right, top row first:
+Cell 1 (top row): a leaping hare in profile at full stretch with long ears laid back, its hind legs flowing into one big rugged off-road wheel, dust streaks behind; accent thread amber yellow.
+Cell 2 (top row): a rhinoceros beetle seen from the front, legs braced, its one large horn is a mortar barrel pointing up with a burst of fire at the muzzle; accent thread blaze orange.
+Cell 3 (top row): a gecko seen from above, clinging with four spread toes and a curled tail, firing one thick straight laser beam upwards from its open mouth; accent thread signal red.
+Cell 4 (top row): a bison head seen from the front built of riveted armour plate, its two horns are thick tank gun barrels that curve up and forward; accent thread brass yellow.
+Cell 5 (top row): a charging rhinoceros head in profile, its lower jaw is the heavy toothed dozer blade of image 2, broken wall stones flying; accent thread rust orange.
+Cell 6 (bottom row): a pit viper coiled round an upright anti-tank missile, its open mouth with long fangs striking forward at the top; accent thread crimson.
+Cell 7 (bottom row): a praying mantis facing the viewer, its two folded spiked forelegs crossing and crushing an artillery shell between them; accent thread amber yellow.
+Cell 8 (bottom row): a heron head and curved neck in profile, its long straight beak is a howitzer barrel with a muzzle brake and a puff of smoke; accent thread ice blue.
+Cell 9 (bottom row): an owl face seen from the front with huge round eyes, both eyes are round radar screens with a sweep line and dots, ear tufts up; accent thread steel blue.
+Cell 10 (bottom row): a scorpion seen from above with open claws, its raised tail ends in the box of rocket tubes of image 2, one rocket leaving it; accent thread blood red.
+
+Image 1 shows the style: take only its embroidery look from image 1 (satin-stitch thread with visible direction, a raised black merrowed edge that follows the silhouette), not its subjects. Image 2 shows the game's own vehicles and buildings in the same cell order: take only the shape of the machine from it, for the machine part of the patch in the same cell, not its colours and not its grey background; a cell that is empty grey in image 2 has no machine to copy.
+
+Each design is one single bold emblem that joins an animal and a war machine, or shows one moment of battle: a compact silhouette with large simple shapes, few details and strong contrast, so that it is still readable at 30 pixels. Each patch is a die-cut shape that follows its own silhouette, clearly different from the others. The designs are serious, realistic and fierce, like real elite unit patches: animals with natural anatomy, never cartoon mascots, never wearing clothes or helmets. There are no people. The outermost edge of every patch is a thick black merrowed edge; no light or coloured rim. The palette is charcoal, black, gunmetal grey, dark khaki and bright bone white, plus the one bold accent thread named for each cell, used generously. Avoid any green or olive thread. Soft even light from the front, no cast shadow, no background texture.
+
+Blank, unmarked surfaces everywhere: no text, no lettering, no numbers, no logos, no flags, no national symbols, no watermark, no interface.

@@ -1,6 +1,7 @@
 // What one record of a battle's speed (#384) may hold: the one list that the page's record and the server's check share.
 // Pure. A field that is not listed, or whose value is not what is listed, is not kept. No name, token or id has a place here.
 import { QUALITY_LAYERS } from '../render/quality.js';
+import { UNIT_KINDS } from '../sim/kinds.js';
 
 export const MAX_BYTES = 4096; // of a record as JSON
 export const MAX_TEXT = 64;
@@ -18,11 +19,20 @@ const object = (fields) => (v) => {
   }
   return Object.keys(out).length ? out : undefined;
 };
+const oneOf = (values) => (v) => (values.includes(v) ? v : undefined);
 const list = (max, check) => (v) => (Array.isArray(v) ? v.slice(0, max).map(check).filter((x) => x !== undefined) : undefined);
+
+export { object as fields, list as listOf, oneOf, int as whole }; // crash_record.js
 
 const FPS = num(0, 1000), MS = num(0, 10000), PIXELS = int(0, 20000), RATIO = num(0, 10), COUNT = int(0, 1e7), BEHIND = num(0, 99);
 /** Frame rate and frame times of a stretch of the battle: `secs` drawn, `p95` ms that 95 % of the frames stay within, `work` the mean ms a frame of the page's own script, `card` the ms the graphics process went on after it, `behind` how many frames later the chip had finished (card_probe.js). */
 const stretch = object({ frames: COUNT, secs: num(0, 86400), fps: FPS, p50: MS, p95: MS, p99: MS, work: MS, card: MS, behind: BEHIND, lowFps: FPS, under30: COUNT, stalls: COUNT, stallMax: MS });
+
+const RECORD_LAYERS = object(Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, text])));
+export const RECORD_DEVICE = object({
+  app: bool, system: text, version: text, browser: text, model: text, gpu: text, cores: int(1, 1024), memory: num(0, 4096),
+  screenW: PIXELS, screenH: PIXELS, winW: PIXELS, winH: PIXELS, dpr: RATIO, safe: list(4, num(0, 1000)),
+});
 
 export const RECORD = {
   v: text, // the version of the game
@@ -31,22 +41,38 @@ export const RECORD = {
   boom: stretch, // the seconds in which an HQ blows up
   slow: list(5, object({ t: num(0, 86400), fps: FPS, view: num(0, 100000), units: int(0, 10000), work: MS, card: MS, behind: BEHIND })),
   display: object({
-    preset: text, chosen: text, layers: object(Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, text]))),
+    preset: text, chosen: text, layers: RECORD_LAYERS,
     ratioStart: RATIO, ratioLow: RATIO, ratioEnd: RATIO, drawW: PIXELS, drawH: PIXELS, hz: num(0, 1000), divisor: int(1, 16), reduced: bool,
   }),
-  device: object({
-    app: bool, system: text, version: text, browser: text, model: text, gpu: text, cores: int(1, 1024), memory: num(0, 4096),
-    screenW: PIXELS, screenH: PIXELS, winW: PIXELS, winH: PIXELS, dpr: RATIO, safe: list(4, num(0, 1000)),
-  }),
+  device: RECORD_DEVICE,
 };
 
-const check = object(RECORD);
+export const HANGAR_STRETCHES = ['arrive', 'turn', 'rest']; // what moved: a unit driving in or on the lift, or the door; a finger and its run-out; else
+export const HANGAR_SCREENS = ['hub', 'unit', 'full', 'look', 'first', 'dim']; // the camera's frames (journey/stage/camera.js)
+
+/** A visit to the hangar (#445, hangar_speed.js). `open`: the first seconds after the hall opened, `openMs` how long that took; `speed`: all the frames but those. */
+export const HANGAR_RECORD = {
+  v: text, openMs: num(0, 600000), open: stretch, ...Object.fromEntries(HANGAR_STRETCHES.map((k) => [k, stretch])), speed: stretch,
+  slow: list(5, object({ t: num(0, 86400), fps: FPS, stretch: oneOf(HANGAR_STRETCHES), screen: oneOf(HANGAR_SCREENS), kind: oneOf(UNIT_KINDS), parked: int(0, 10), work: MS, card: MS, behind: BEHIND })),
+  display: object({ preset: text, chosen: text, layers: RECORD_LAYERS, ratioStart: RATIO, ratio: RATIO, drawW: PIXELS, drawH: PIXELS, reduced: bool }),
+  device: RECORD_DEVICE,
+};
+
+const check = object(RECORD), checkHangar = object(HANGAR_RECORD);
+
+/** `value` when it is small enough to be a record. */
+function small(value) {
+  try { return new TextEncoder().encode(JSON.stringify(value) ?? '').length <= MAX_BYTES ? value : undefined; } catch { return undefined; }
+}
 
 /** The known fields of `value`, within their limits; null when it is too large or holds no frame rate. */
 export function cleanRecord(value) {
-  let size;
-  try { size = new TextEncoder().encode(JSON.stringify(value) ?? '').length; } catch { return null; }
-  if (size > MAX_BYTES) return null;
-  const out = check(value);
+  const out = check(small(value));
   return out?.speed?.fps !== undefined ? out : null;
+}
+
+/** As cleanRecord, of a visit to the hangar. */
+export function cleanHangarRecord(value) {
+  const out = checkHangar(small(value));
+  return out?.speed?.fps !== undefined || out?.open?.fps !== undefined ? out : null;
 }

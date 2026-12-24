@@ -1,14 +1,14 @@
 // The iOS app from the command line (see the iOS section of app/README.md).
 //
 //   node scripts/ios.mjs build    a Debug build for the connected iPhone, signed with the owner's team
-//   node scripts/ios.mjs check-team  fails at once without TANKY_IOS_TEAM (ios:build runs it before cap sync)
+//   node scripts/ios.mjs check-team  fails at once without WOLFRAM_IOS_TEAM (ios:build runs it before cap sync)
 //   node scripts/ios.mjs run      installs that build on the connected iPhone and launches it
 //   node scripts/ios.mjs sim      a Debug build for the Simulator (no signing), installed and launched
 //
-// build needs TANKY_IOS_TEAM: the team id of the Apple ID signed in under Xcode > Settings >
+// build needs WOLFRAM_IOS_TEAM: the team id of the Apple ID signed in under Xcode > Settings >
 // Accounts (a free personal team is enough), so no team id is committed. run picks the one
-// connected iPhone, or the device named by TANKY_IOS_DEVICE (a name, identifier or udid from
-// `xcrun devicectl list devices`). sim uses TANKY_IOS_SIM (a simulator name), else the first
+// connected iPhone, or the device named by WOLFRAM_IOS_DEVICE (a name, identifier or udid from
+// `xcrun devicectl list devices`). sim uses WOLFRAM_IOS_SIM (a simulator name), else the first
 // available iPhone. Xcode is used from /Applications/Xcode.app when xcode-select points at the
 // Command Line Tools, so no sudo is needed.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -45,9 +45,9 @@ function xcodebuild(sdk, destination, extra = []) {
   const args = ['-project', project, '-scheme', 'App', '-configuration', 'Debug',
     '-sdk', sdk, '-destination', destination, '-derivedDataPath', derived, ...extra, 'build'];
   // stderr streams to the terminal and is tee'd to a log, so the hint can scan it without a buffer limit
-  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-xcodebuild-')), 'stderr.log');
-  const r = spawnSync('/bin/bash', ['-c', 'exec xcodebuild "$@" 2> >(tee "$TANKY_XCODEBUILD_LOG" >&2)', 'xcodebuild', ...args],
-    { stdio: 'inherit', env: { ...env, TANKY_XCODEBUILD_LOG: log } });
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-xcodebuild-')), 'stderr.log');
+  const r = spawnSync('/bin/bash', ['-c', 'exec xcodebuild "$@" 2> >(tee "$WOLFRAM_XCODEBUILD_LOG" >&2)', 'xcodebuild', ...args],
+    { stdio: 'inherit', env: { ...env, WOLFRAM_XCODEBUILD_LOG: log } });
   if (r.status !== 0) {
     let stderr = '';
     try { stderr = fs.readFileSync(log, 'utf8'); } catch { /* no log */ }
@@ -60,14 +60,14 @@ function xcodebuild(sdk, destination, extra = []) {
 }
 
 function devices() {
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-ios-')), 'devices.json');
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-ios-')), 'devices.json');
   execFileSync('xcrun', ['devicectl', 'list', 'devices', '--json-output', out], { stdio: ['ignore', 'ignore', 'inherit'], env });
   const list = JSON.parse(fs.readFileSync(out, 'utf8')).result?.devices ?? [];
   return list.filter((d) => d.hardwareProperties?.platform === 'iOS');
 }
 
 function pickDevice() {
-  const wanted = process.env.TANKY_IOS_DEVICE;
+  const wanted = process.env.WOLFRAM_IOS_DEVICE;
   const all = devices();
   let found;
   if (wanted) {
@@ -82,11 +82,11 @@ function pickDevice() {
   // devicectl takes its own identifier; xcodebuild's -destination wants the hardware udid.
   if (found.length === 1) return { id: found[0].identifier, udid: found[0].hardwareProperties?.udid };
   const names = all.map((d) => `${d.deviceProperties?.name} (${d.identifier}, ${d.connectionProperties?.tunnelState})`).join('\n  ');
-  fail(`${found.length ? 'more than one' : 'no'} ${wanted ? 'connected' : 'connected or paired'} iPhone${wanted ? ` matches ${wanted}` : ''}; set TANKY_IOS_DEVICE. Devices:\n  ${names || '(none)'}`);
+  fail(`${found.length ? 'more than one' : 'no'} ${wanted ? 'connected' : 'connected or paired'} iPhone${wanted ? ` matches ${wanted}` : ''}; set WOLFRAM_IOS_DEVICE. Devices:\n  ${names || '(none)'}`);
 }
 
 function pickSimulator() {
-  const wanted = process.env.TANKY_IOS_SIM;
+  const wanted = process.env.WOLFRAM_IOS_SIM;
   const { devices: byRuntime } = JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'available', '--json'], { encoding: 'utf8', env }));
   const sims = Object.entries(byRuntime).filter(([rt]) => rt.includes('iOS')).flatMap(([, list]) => list);
   const sim = wanted ? sims.find((s) => s.name === wanted || s.udid === wanted) : sims.find((s) => s.name.startsWith('iPhone'));
@@ -95,8 +95,8 @@ function pickSimulator() {
 }
 
 function teamId() {
-  const team = process.env.TANKY_IOS_TEAM;
-  if (!team) fail('set TANKY_IOS_TEAM to your team id (Xcode > Settings > Accounts, or the OU of your "Apple Development" certificate)');
+  const team = process.env.WOLFRAM_IOS_TEAM;
+  if (!team) fail('set WOLFRAM_IOS_TEAM to your team id (Xcode > Settings > Accounts, or the OU of your "Apple Development" certificate)');
   return team;
 }
 

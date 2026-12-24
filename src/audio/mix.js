@@ -28,7 +28,7 @@
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { hash2 } from '../sim/rng.js';
 import { RULES } from '../sim/rules.js';
-import { STRUCTURE_SHOTS, shotOf, armourOf } from '../sim/kinds.js';
+import { STRUCTURE_SHOTS, shotOf, armourOf, hasTubes } from '../sim/kinds.js';
 import { craterAfter } from '../render/combat_fx.js';
 
 export const BUSES = ['effects', 'ambience', 'interface', 'music'];
@@ -50,6 +50,7 @@ const DISTANT_DULL = 3; // cutoff / (1 + this * view widths outside)
 
 // A unit's blast by its armour class (kinds.js): in proportion to what blows up (#355). An unknown kind counts as medium.
 const UNIT_BLAST = { light: { gain: 0.72, rate: 1.12 }, medium: { gain: 0.92, rate: 1 }, heavy: { gain: 1.15, rate: 0.87 } };
+const TUBE_SHOT = { rate: 1.25, gain: 0.7 }; // a Fox's small rocket (#429): the Scorpion's launch, sharper and softer, for six follow each other in 0.6 s
 const DEPLOY_FOLD_RATE = 0.9; // folding back plays the servo a little lower than unfolding
 const MISS_SMALL = { gain: 0.75, rate: 1.06 }, MISS_BIG = { gain: 1, rate: 0.94 };
 
@@ -170,10 +171,12 @@ export function eventSound(events, k, kindOf, out) {
   out.variant = -1;
   const big = e.blast > 0 ? 1 + e.blast / 10 : 1; // a splash shell lands louder and deeper
   switch (e.type) {
-    case 'shot': { if (e.x === undefined && e.id === undefined) return false; /* a hidden shooter's shot has no muzzle to place it (#167) */ const kind = kindOf(e.id); out.name = `shot_${shotOf(kind) ?? 'light'}`; out.rate = STRUCTURE_SHOTS[kind]?.rate ?? 1; return true; } // a turret's gun a little higher (story 05)
+    case 'shot': { if (e.x === undefined && e.id === undefined) return false; /* a hidden shooter's shot has no muzzle to place it (#167) */ const kind = kindOf(e.id); out.name = `shot_${shotOf(kind) ?? 'light'}`; out.rate = STRUCTURE_SHOTS[kind]?.rate ?? 1; if (hasTubes(kind)) { out.rate = TUBE_SHOT.rate; out.gain = TUBE_SHOT.gain; } return true; } // a turret's gun a little higher (story 05), a Fox's rocket higher and softer (#429)
     case 'hit': if (e.beam) return false; /* a Gecko's beam hums by itself (#349, soundscape.js) */ out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
     case 'droneShot': if (e.x === undefined) return false; out.name = 'shot_mg'; return true; // issue #263: a Hare's burst at a drone
-    case 'droneDown': out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
+    case 'droneDown': if (e.kind === 'bomber') { out.name = 'destroyed'; out.gain = 0.6; out.rate = 1.2; return true; } /* #375: it bursts into flames */ out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
+    case 'droneHit': out.name = 'hit_armour'; out.gain = 0.5; out.rate = 1.2; return true; // issue #375: a Condor's drone hit and still flying
+    case 'bombBlast': out.name = 'bomb_blast'; return true; // issue #375: its explosion, the deepest and loudest of any unit
     case 'deploy': out.name = 'deploy_servo'; out.rate = e.on === false ? DEPLOY_FOLD_RATE : 1; return true; // story 01: the Scorpion's legs and pod
     case 'destroyed': { // a unit's 'exploded' (#294, its scorch mark) comes with it and makes no sound of its own
       if (e.kind === 'hq') return false;

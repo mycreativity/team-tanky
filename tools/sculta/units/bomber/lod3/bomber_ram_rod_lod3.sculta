@@ -1,0 +1,2 @@
+# The Condor's rams (#375, #469), far, the upper part: the node ram_rod.
+p5_rods = box(0.9, 0.14, 0.14, at=[(-0.5, 0.55, 1.35), (-0.5, -0.55, 1.35)]) | mat("p5_chrome", color=(0.72, 0.72, 0.70))

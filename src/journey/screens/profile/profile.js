@@ -1,8 +1,10 @@
-// The profile (J05d, #278): the rank's figure, the name, the rank and the bar to the next one, the ten portraits with the server's thresholds,
+// The profile (J05d, #278): the rank's figure, the name, the rank and the bar to the next one, the fifteen portraits with the server's thresholds,
 // four numbers and Change look. model.js says what is drawn; this file draws it again whenever the store changes (the catalog push too).
 
 import { h, plate, iconButton, panel, progressBar, glyph, grouped } from '../../ui/index.js';
 import { view, tap, SAY } from './model.js';
+import { roadOf } from '../road/model.js';
+import { toRoad } from '../road/want.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2.2 0h5.6V7a2.8 2.8 0 0 0-5.6 0z"/></svg>';
 
@@ -33,6 +35,9 @@ export default {
       router.open(r.open);
     }
 
+    /** The Tour of Duty (#453, #487), at the player's own place or at rank `id`; back goes to it when it is right under this screen. */
+    function road(id = null) { toRoad(router, id === null ? null : roadOf(store.get().catalog).stops.find((s) => s.rank === id)?.id ?? null); }
+
     function draw(state) {
       const v = view(state);
       if (v.empty) return;
@@ -47,9 +52,10 @@ export default {
       bar.set(v.bar);
       points.textContent = `${grouped(v.rp)} rank points (RP)`;
       next.textContent = v.top ? 'Highest rank' : !v.known ? 'No connection. Thresholds not loaded.' : v.due ? 'Next rank coming up' : `${grouped(v.toNext)} RP to ${v.nextName}`;
-      ladder.replaceChildren(...v.ladder.map((r) => h('div', { class: `pf-rank-item is-${r.state}`, ...(r.state === 'current' && { 'aria-current': 'true' }) },
+      ladder.replaceChildren(...v.ladder.map((r) => h('button', { type: 'button', class: `pf-rank-item is-${r.state}`, ...(r.state === 'current' && { 'aria-current': 'true' }), onclick: () => road(r.id) },
         h('span', { class: 'pf-portrait' }, h('img', { src: r.portrait, alt: '' }), r.state === 'locked' && h('span', { class: 'pf-lock', 'aria-label': 'Not reached yet', role: 'img', html: LOCK })),
-        h('span', { class: 'pf-rank-name' }, r.name), h('span', { class: 'pf-rank-points' }, r.points === null ? '\u2013' : grouped(r.points)))));
+        h('span', { class: 'pf-rank-name' }, r.name), h('span', { class: 'pf-rank-points' }, r.points === null ? '\u2013' : grouped(r.points)))),
+        h('button', { type: 'button', class: 'pf-road', onclick: () => road() }, h('span', { class: 'pf-road-mark', 'aria-hidden': 'true', html: '<svg viewBox="0 0 43 12" width="43" height="12" fill="none" stroke="currentColor" stroke-width="4"><path d="M0 6H43M6 0V12M21.5 0V12M37 0V12"/></svg>' }), h('span', {}, 'Tour of', h('br'), 'Duty')));
       numbers.replaceChildren(...v.numbers.map((n) => h('div', { class: 'pf-number' }, h('span', { class: 'pf-value', style: `--pf-size:${valueSize(n.value)}px` }, grouped(n.value)), h('span', { class: 'pf-label' }, n.label))));
     }
 

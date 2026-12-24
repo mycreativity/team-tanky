@@ -40,7 +40,7 @@ const goodBuffers = await decodedBuffers(smallFiles);
 // Fixed values and PNG
 
 test('fixed values', () => {
-  assert.equal(LEVEL_FORMAT, 'team-tanky-level');
+  assert.equal(LEVEL_FORMAT, 'wolfram-valley-level');
   assert.equal(LEVEL_VERSION, 1);
   assert.deepEqual(GROUND, ['grass', 'grass_dry', 'earth', 'path', 'mud', 'sand', 'sand_wet', 'rock']);
   assert.deepEqual(GROUND_SPEED, { path: 9, earth: 8, grass: 7, grass_dry: 7, sand: 5, sand_wet: 5, mud: 2.5, rock: 0 });

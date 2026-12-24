@@ -92,7 +92,8 @@ test('the app was closed at the end of the battle: the next start shows its resu
   await tick();
   assert.deepEqual(store.get().results, []);
 
-  // and the start after that: nothing
+  // and the start after that, with `result.seen` in the database (a start that overtakes it is not what this is about: the page then leaves it out itself, tests/journey_result.test.js): nothing
+  await env.journey.settled();
   const c = env.page();
   await c.hello();
   assert.deepEqual(c.got.find((m) => m.type === 'welcome').results, []);

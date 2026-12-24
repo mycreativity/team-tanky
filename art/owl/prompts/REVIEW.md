@@ -1,0 +1,5 @@
+# Prompt review (issue #390)
+
+## owl-concepts-a (16:9, 1K, ref 1: art/references/tanks/light_wheeled_sheet.jpg)
+Prediction: a 3x2 sheet of six small unarmed radar vehicles in woodland camo, one camera: (1) 4x4 with a flat panel, (2) tracked carrier with a dish, (3) light truck with a curved lattice antenna, (4) tracked robot with a ball dome, (5) 6-wheeled robot with two discs like owl's eyes, (6) 4x4 with a long bar on a mast. Risks guarded: guns (excluded), size (small car, antenna larger than the body), people, markings, the reference's grey gutters (magenta asked), antennas cut off by the cell. Possible miss: bodies come out as large as a truck; thin lattice in 3 and a thin bar in 6 will not read from far away; 6 copies the 8-wheeled reference.
+Result: as predicted, six distinct silhouettes, gutters clean, no guns, no text, no people. Off: the bodies in 1, 2 and 6 look larger than a small car; the antenna is not larger than the body in 1; a whip aerial was added to four of them (leave it out of the model). The lattice in 3 and the bar in 6 are thin and will be hard to see from far away.

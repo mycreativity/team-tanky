@@ -13,11 +13,11 @@
 .fr-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: 22px; line-height: 23px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .fr-rank, .fr-link small { color: var(--j-dim); font-size: 12px; line-height: 14px; font-weight: 400; }
 .fr-line { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 400; white-space: nowrap; }
-.fr-line i { flex: none; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; background: var(--j-free); }
+.fr-line i { flex: none; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; background: var(--j-here); }
 .fr-line.is-busy i { background: var(--accent); }
 .fr-line.is-away { color: var(--j-dim); }
 .fr-line.is-away i { background: var(--j-away); }
-.fr-line.is-ready, .ch-line.is-ready { color: var(--j-free); }
+.fr-line.is-ready, .ch-line.is-ready { color: var(--j-here); }
 .fr-act { display: grid; place-items: center; }
 .fr-act .plate { width: 170px; }
 .fr-act .plate-label { font-size: 18px; }

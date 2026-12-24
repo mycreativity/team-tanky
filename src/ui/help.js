@@ -25,15 +25,18 @@ export const ROLE = {
   breaker: `Heavy breaker: drives up to turrets and the HQ and tears them down (${RULES.damageTable.demo.building} times the damage to buildings). Its gun reaches only ${RULES.breaker.range} m, is weak against light units and cannot hit helicopters: give it an escort. At most ${KINDS.breaker.max} a side. Built at the tracked extension.`,
   atgm: `Missile car that hunts Bisons from an ambush: park it in a quiet spot and it raises its launcher by itself. Set up, the enemy sees it only up close; its missile reaches past a Bison's gun but cannot fire at anything nearer than ${RULES.atgm.minRange} m, flies a slack arc when far and a fast unit makes it miss. It fires by itself only at heavy and medium units. Dies quickly to Hares, Jackals and Beetles that find it.`,
   laser: `Small laser vehicle: its beam never misses and burns harder the longer it stays on one target, also while it drives. An enemy that drives into the beam catches it. Good against Hares, Beetles and Vipers; Jackals and Bisons beat it. By itself it burns down enemy drones within ${RULES.laser.droneReach} m. After ${RULES.laser.heatTime} s of fire it overheats and must cool for ${RULES.laser.reload} s: its wings glow with the heat, so strike an enemy one while they are bright. The enemy sees it while it fires. Built at the tracked extension.`,
-  uav: `Drone truck, unarmed: it sends small drones from its rack while it stands (at most ${RULES.uav.inAir} in the air). While you have one, [Drone] stays at the right edge; grey, it counts down to your next drone. Tap [Drone], then the ground: one watches there for ${RULES.uav.hoverTime} s (up to ${RULES.uav.watchRange} m) and attacks the first enemy unit it meets; then an enemy you see: one dives on it (up to ${RULES.uav.strikeRange} m; a driving target can slip away). By itself it strikes enemies you see within ${RULES.uav.guardRange} m, and keeps ${RULES.uav.guardKeep} drone for your orders. It makes a new drone every ${RULES.uav.makeTime} s, up to ${RULES.uav.drones}. Hares and the Mantis shoot drones down. At most ${KINDS.uav.max} a side.`,
+  uav: `Drone truck, unarmed: it sends small drones from its rack while it stands (at most ${RULES.uav.inAir} in the air). While you have one, its button stays at the right edge. Tap it, then the ground: one watches there for ${RULES.uav.hoverTime} s (up to ${RULES.uav.watchRange} m) and attacks the first enemy unit it meets; tap an enemy you see: one dives on it and on nothing else (up to ${RULES.uav.strikeRange} m; a driving target can slip away). No drone leaves without your order. With the rack empty the button is grey with a price: tap it to buy a drone for every empty place, ${formatPrice(RULES.uav.droneCost)} each, aboard after ${RULES.uav.loadTime} s, also while it drives. Hares and the Mantis shoot drones down. At most ${KINDS.uav.max} a side.`,
+  radar: `Radar vehicle, unarmed. Where it stands its mast comes up by itself in ${RULES.radar.openTime} s. Then it finds enemy units within ${RULES.radar.radius} m, also in the fog, and the small map shows where they are, not what they are. A deployed Mantis and set-up Vipers in that circle add their own. A set-up Viper can fire at what it finds, up to ${RULES.atgm.radarRange} m away. It finds no drones and no Viper that hides. The enemy sees where a working radar stands. The mast goes down before it drives. Only one a side. Built at the wheeled extension.`, // the Owl (#390)
+  bomber: `Drone truck with one large winged drone, used once. Tap its button at the right edge, then a place you see ${RULES.bomber.reachMin} to ${RULES.bomber.reachMax} m from the truck, then [Launch]: it flies there and destroys what stands together, your own units too. A driving unit gets out of the way in time. Drag the line to bend its route round air defence. Hares, Geckos and the Mantis shoot it down, and it explodes where it falls. The truck stays where it is; tap the grey button for a new drone: ${formatPrice(RULES.bomber.droneCost)}, aboard in ${RULES.bomber.loadTime} s, also while it drives. A loaded truck that is destroyed explodes as well. At most ${KINDS.bomber.max} a side.`,
+  raider: `Hit and run: six straight rockets in one burst, at ${RULES.raider.minRange} to ${RULES.raider.range} m, never closer, then ${RULES.raider.reload} s in which it can only drive. Good against Bisons and Vipers. Hares, Geckos and Lynxes beat it, and Jackals when it stays. Built at the wheeled extension.`, // the Fox (#429)
 };
 export const STRUCTURE_ROLE = {
   hq: `Your main building, standing from the start: it gives ${RULES.power.hq} power and has a rocket launcher. Tap it to place buildings. Its extensions are part of it: one health, and they fall with it. It is never rebuilt: lose it and you lose the match.`,
-  extWheeled: `A small annex on your HQ's left that builds the wheeled units: Hare, Jackal, Beetle, Scorpion, Mantis and Kestrel. Bought from the HQ menu; uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
-  extTracked: `A small annex on your HQ's right that builds the tracked units: Gecko, Lynx, Viper, Bison, Heron and Rhino. Bought from the HQ menu; uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
-  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, the building finished last stops first. Place it within ${RULES.build.hqRadius} m of your HQ, not ahead of it.`,
-  gunTurret: `Gun turret: guards the ground around it. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
-  rocketTurret: `Rocket turret: long range, hits groups. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  extWheeled: `An extension of your HQ that builds the wheeled units: Hare, Fox, Jackal, Beetle, Scorpion, Mantis, Kestrel, Condor and Owl. Place it against the HQ or within ${RULES.build.hallRadius} m of it. Uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
+  extTracked: `An extension of your HQ that builds the tracked units: Gecko, Lynx, Viper, Bison, Heron and Rhino. Place it against the HQ or within ${RULES.build.hallRadius} m of it. Uses ${RULES.power.use} power. Part of the HQ: a hit on it is a hit on the HQ.`,
+  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, the building finished last stops first. Place it within ${RULES.build.hqRadius} m of your HQ.`,
+  gunTurret: `Gun turret: guards the ground around it. Within ${RULES.build.hqRadius} m of your HQ. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  rocketTurret: `Rocket turret: long range, hits groups. Within ${RULES.build.hqRadius} m of your HQ. Uses ${RULES.power.use} power; without it, it does not fire.`,
   airbase: `Airbase (trial, sandbox only): home of one Dragonfly helicopter, bought here. It refuels it on the pad while it has power (uses ${RULES.power.use}).`,
 };
 const OPTION = {
@@ -44,6 +47,15 @@ const OPTION = {
 
 /** Why a drone order was refused (issue #263, uav.js orderDrone's reasons), for the line on screen. */
 export const droneRefusal = (reason) => ({ drones: 'No drone ready', range: 'Out of the drones\' reach', invalid: 'Not a target you see' })[reason] ?? 'That cannot be done';
+
+/** Why a Condor's launch was refused (issue #375, bomber.js orderLaunch's reasons), for the line on screen. */
+export const launchRefusal = (reason) => ({ drones: 'No Condor with a drone', near: `Too close: at least ${RULES.bomber.reachMin} m`, range: 'Drive the Condor closer',
+  seen: 'Only at a place you see', invalid: 'Not a target you see', long: 'That bend makes the route too long', offline: 'Not connected' })[reason] ?? 'That cannot be done';
+/** Why new drones were not loaded (issues #375 and #396, loading.js orderLoad's reasons). */
+export const loadRefusal = (reason) => ({ loaded: 'It has a drone already', flying: 'All drones are in the air', money: 'Not enough money', offline: 'Not connected' })[reason] ?? 'That cannot be done';
+
+/** Why a missile at a radar contact was refused (issue #390, radar.js orderContact's reasons), for the line on screen; '' for what a tap cannot bring about. */
+export const contactRefusal = (reason) => ({ reload: 'Reloading', old: 'Contact lost' })[reason] ?? '';
 
 // Strong / weak against (issue #164): derived from RULES.damageTable, never typed. An armour class reads as its units (Hare, Beetle, ...).
 const ARMOUR_WORD = { light: 'light', medium: 'medium', heavy: 'heavy' };
@@ -76,7 +88,7 @@ export const HELP_KEYS = [...UNIT_KINDS.map((k) => `unit:${k}`), ...Object.keys(
 export function helpText(key, table = RULES.damageTable) {
   const [type, id] = String(key).split(':');
   if (type === 'unit' && KINDS[id]) {
-    const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : '';
+    const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : r.bombDamage > 0 ? `, blast damage ${r.bombDamage}` : ''; // the Condor (#375): one blast a drone
     return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.${tail(counterText(id, table))}`;
   }
   if (type === 'structure' && STRUCTURES[id]) {

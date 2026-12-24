@@ -27,13 +27,13 @@ const J = unitName('light'), B = unitName('heavy');
 /** Readable titles, in the on-screen unit names. */
 export const TITLES = {
   shot_light: `Shot, ${J}`, shot_mg: `Shot, ${unitName('buggy')}`, shot_rocket: 'Shot, rocket (Hornet turret, Scorpion)', shot_missile: `Shot, missile (${unitName('atgm')})`, shot_mortar: `Shot, ${unitName('mortar')}`, deploy_servo: 'Scorpion unfolds or folds', shot_heavy: `Shot, ${B}`, shot_howitzer: `Shot, ${unitName('howitzer')}`, shot_breaker: `Shot, ${unitName('breaker')}`, beam_hum: `Beam, ${unitName('laser')} (loop)`, beam_stop: `Beam breaks, ${unitName('laser')}`, beam_hiss: `Overheats, ${unitName('laser')}`, hit_armour: 'Hit with damage', hit_wreck: 'Hit on a wreck', wreck_scrape: 'Wreck pushed aside',
-  miss_land: 'Miss on land', miss_water: 'Miss in the water', destroyed: 'Unit destroyed', destroyed_building: 'Building destroyed', hq_blast: 'HQ explosion',
+  miss_land: 'Miss on land', miss_water: 'Miss in the water', destroyed: 'Unit destroyed', destroyed_building: 'Building destroyed', hq_blast: 'HQ explosion', bomb_blast: `Explosion, ${unitName('bomber')}`, bomber_launch: `Launch, ${unitName('bomber')}`, bomber_rail: `Rail, ${unitName('bomber')}, and mast, ${unitName('radar')} (loop)`, bomber_prop: `Drone in the air, ${unitName('bomber')} (loop)`, bomber_howl: `Drone dives, ${unitName('bomber')} (loop)`, bomber_loaded: `Drone loaded, ${unitName('bomber')}`,
   sea: 'Sea surf (loop)', wind: 'Wind (loop)', bed: 'Pine forest bed (loop)',
   engine_idle_light: `Engine idle, ${J} (loop)`, engine_drive_light: `Engine driving, ${J} (loop)`,
   engine_idle_heavy: `Engine idle, ${B} (loop)`, engine_drive_heavy: `Engine driving, ${B} (loop)`,
   cue_select: 'Select', cue_move: 'Move order', cue_attack: 'Attack order', cue_refused: 'Order refused', cue_button: 'Button',
   cue_plateau_lost: 'Base hit (plateau lost)', cue_tank_lost: 'Tank lost',
-  cue_last_minute: 'Last minute', cue_win: 'You win', cue_lose: 'You lose', cue_draw: 'Draw',
+  cue_last_minute: 'Last minute', cue_contact: `Radar contact, ${unitName('radar')}`, cue_win: 'You win', cue_lose: 'You lose', cue_draw: 'Draw',
 };
 const groupOf = (name, bus) => (name.startsWith('vo_') ? 'Voice' : name.startsWith('cue_') ? 'Interface cues' : name.startsWith('engine_') ? 'Engines' : bus === 'ambience' ? 'Ambience' : 'Combat');
 const named = (t) => t.replace(/\blight tank\b/g, J).replace(/\bheavy tank\b/g, B);

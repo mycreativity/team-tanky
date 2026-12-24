@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { tracking, platform, createAnalytics, trackBattles, WEBSITE_ID, UMAMI_HOST } from '../src/platform/analytics.js';
 
 // A page with no DOM: a script element records its attributes; load()/fail() fire its handlers.
-function page({ hostname = 'team-tanky.home.mycreativity.nl', capacitor } = {}) {
+function page({ hostname = 'wolfram-valley.home.mycreativity.nl', capacitor } = {}) {
   const scripts = [], sent = [];
   const g = {
     location: { hostname }, Capacitor: capacitor,
@@ -18,7 +18,7 @@ function page({ hostname = 'team-tanky.home.mycreativity.nl', capacitor } = {}) 
 const app = (p = 'android') => ({ isNativePlatform: () => true, getPlatform: () => p });
 
 test('tracks on the live host and in the app, never on a dev localhost', () => {
-  assert.equal(tracking({ location: { hostname: 'team-tanky.home.mycreativity.nl' } }), true);
+  assert.equal(tracking({ location: { hostname: 'wolfram-valley.home.mycreativity.nl' } }), true);
   assert.equal(tracking({ location: { hostname: 'localhost' }, Capacitor: app() }), true); // the app serves from https://localhost
   assert.equal(tracking({ location: { hostname: 'localhost' } }), false);
   assert.equal(tracking({}), false);
@@ -52,7 +52,7 @@ test('a screen is /screen/<route> with the platform; calls before the load wait 
   assert.equal(p.sent.length, 0);
   p.load();
   assert.equal(p.sent.length, 1);
-  const out = p.sent[0][0]({ url: '/', title: 'Team Tanky', hostname: 'x' });
+  const out = p.sent[0][0]({ url: '/', title: 'Wolfram Valley', hostname: 'x' });
   assert.deepEqual(out, { url: '/screen/hangar', title: 'hangar', hostname: 'x', data: { platform: 'web' } });
   a.screen(undefined);
   assert.equal(p.sent.length, 1);

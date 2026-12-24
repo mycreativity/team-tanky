@@ -1,0 +1,16 @@
+# The Owl (id radar, #404): one wing of the antenna, the left one, at work: 22 degrees back from the middle panel. The right one is the same mesh turned half round
+# about the forward axis (kit/radar.py), so both are one draw call: keep the shape the same above and below its middle, and no text on it.
+# Its back is one smooth cover: folded, the two wings lie face down over the middle panel and close it as two clean lids. Frame as radar_hull.
+MX = 0.03
+PZ = 3.42
+HY = 0.84
+W = 22
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 0) | rot(0, 0, 90)
+def out(s) = s | rot(0, 0, W) | move(MX + 0.36, HY, PZ)
+# 0.17 m between the cover and the modules: with less, their back faces stripe the cover in the shadow pass when it is folded
+# from the hinge line (0, 0): y outwards, 0.79 wide, 1.5 high, its outer corners cut
+def outline(d) = [(0.05 + d, d - 0.75), (0.6 - d * 0.45, d - 0.75), (0.79 - d, d * 0.45 - 0.56), (0.79 - d, 0.56 - d * 0.45), (0.6 - d * 0.45, 0.75 - d), (0.05 + d, 0.75 - d)]
+p7_frame = out(extrude2d(outline(0), -0.135, -0.005, holes=[outline(0.075)]) | rot(90, 0, 0) | rot(0, 0, 90)) | mat("p7_edge", color=(0.45, 0.24, 0.14))
+p7_plate = out(slab_x(outline(0.03), -0.125, -0.04)) | mat("p7_orange", color=(0.67, 0.38, 0.22))
+p7_mods = out([slab_x([(0.145, 0.03), (0.69, 0.03), (0.69, 0.51), (0.56, 0.64), (0.145, 0.64)], -0.07, -0.008), slab_x([(0.145, -0.64), (0.56, -0.64), (0.69, -0.51), (0.69, -0.03), (0.145, -0.03)], -0.07, -0.008)]) | mat("p7_face", color=(0.67, 0.38, 0.22))
+p7_skin = out(loft([(0.135, outline(0)), (0.147, outline(0)), (0.18, outline(0.06))]) | rot(90, 0, 0) | rot(0, 0, 90) | rot(0, 0, 180) | rot(180, 0, 0)) | mat("p7_skin", color=(0.67, 0.38, 0.22))

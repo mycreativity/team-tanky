@@ -1,0 +1,19 @@
+# The Fox (id raider, #429), hub: the node turret, the launcher's foot on its ring, as ../lod1/raider_turret.sculta, with the ring's bolts, webs on the
+# arms, the lifting ram and the cable to the box.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+LX = -1.01
+PX = LX - 0.55
+LZ = 1.72
+DK = 1.165
+p5_ring = revolve([(0, -0.05), (0.56, -0.05), (0.56, 0.02), (0.53, 0.05), (0, 0.05)], segs=32) | move(LX, 0, DK + 0.02) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_ring_bolts = [cyl(0.016, 0.03, segs=6, at=(0.545, 0, 0)) | rot(0, 0, 20 * i) | move(LX, 0, DK + 0.045) for i in range(18)] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p3_base = box(0.92, 1.18, 0.1, at=(LX - 0.02, 0, DK + 0.11)) | bevel(vertical, 0.1) | bevel(top_rim, 0.015) | mat("p3_army2", color=(0.36, 0.38, 0.28))
+def arm(s) = slab_y([(PX - 0.22, DK + 0.05), (LX + 0.42, DK + 0.05), (LX + 0.42, DK + 0.2), (PX + 0.16, LZ + 0.09), (PX + 0.07, LZ + 0.15), (PX - 0.07, LZ + 0.15), (PX - 0.15, LZ + 0.09)], s * 0.6 - 0.045, s * 0.6 + 0.045)
+p3_arms = [arm(1), arm(-1)] | mat("p3_army2", color=(0.36, 0.38, 0.28))
+def web(s) = [slab_y([(PX - 0.17, DK + 0.09), (PX - 0.1, DK + 0.09), (PX - 0.04, LZ - 0.12), (PX - 0.1, LZ - 0.12)], s * 0.652 - 0.014, s * 0.652 + 0.014), slab_y([(PX + 0.2, LZ - 0.03), (PX + 0.16, LZ - 0.09), (LX + 0.3, DK + 0.16), (LX + 0.36, DK + 0.2)], s * 0.652 - 0.014, s * 0.652 + 0.014)]
+p3_webs = web(1) + web(-1) | mat("p3_army2", color=(0.36, 0.38, 0.28))
+p5_saddle = box(0.12, 1.0, 0.055, at=(LX + 0.32, 0, DK + 0.18)) | bevel(all, 0.01) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_trunnions = [cyl(0.1, 0.16, segs=20, axis="y", at=(PX, s * 0.61, LZ)) for s in [1, -1]] + [cyl(0.055, 0.2, segs=6, axis="y", at=(PX, s * 0.61, LZ)) for s in [1, -1]] | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_ram = [cyl(0.045, 0.3, segs=12, axis="x", at=(LX - 0.1, 0, DK + 0.18)), box(0.09, 0.14, 0.08, at=(LX - 0.27, 0, DK + 0.18))] | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_ram_rod = cyl(0.024, 0.2, segs=10, axis="x", at=(LX + 0.14, 0, DK + 0.18)) | smooth(40) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_cable = [cyl(0.02, 0.3, segs=8) | rot(0, -20, 0) | move(PX - 0.27, s * 0.3, DK + 0.24) for s in [1, -1]] | smooth(40) | mat("p5_dark", color=(0.06, 0.07, 0.08))

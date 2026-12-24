@@ -52,9 +52,10 @@
 //     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0) and on
 //     the grey roof sheets of the buildings (marked metal facing up, LOOK_ROOF_*):
 //     the Hare's number board keeps its colours;
-//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on every logo plate (#312); a side without a look keeps its one-colour emblem;
-//     large on the sides, the front and the back (#316, STICKERS_AT, uBoxC / uBoxN): projected in the hull's or turret's own frame onto one flat
-//     painted face each; a logo or number plate on such a face shows no sticker of its own (one clean sticker).
+//   - its sticker from the stickers' atlas (logos.js STICKER_GRID) in full colour, a small extra on top of the camo (#450): one on each side and at most
+//     one on top, where STICKERS_AT puts them (uBoxC / uBoxN: projected in the hull's or turret's own frame onto one flat painted face each). The
+//     units' own plates, numbers and logos alike, are not drawn then; a building's flag keeps its logo plate, FLAG_LOGO of its size (uPlateLogo).
+//     A side without a look keeps its numbers and its one-colour emblem.
 //   Uniforms only, in the one 'tank' program: no draw call and no program more. A side without a look is drawn exactly as before.
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
@@ -107,13 +108,17 @@ import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { RADAR_TURN as VIPER_RADAR_TURN, atgmPose, emptyPose as emptyAtgmPose } from './atgm_pose.js';
+import { liftOf } from './raider_pose.js';
 import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, stepRig } from './unit_rigs.js';
 import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { buildUav, poseUav, uavGeometries, uavParts } from './uav_view.js';
+import { bomberGeometries, bomberParts, buildBomber, poseBomber } from './bomber_view.js';
+import { buildRadar, poseRadar, radarGeometries, radarParts } from './radar_view.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../world/level.js';
-import { RULES, bodyRadiusOf } from '../sim/rules.js';
+import { RULES, bodyRadiusOf, tubesOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
-import { UNIT_KINDS } from '../sim/kinds.js';
+import { HOVER_R } from '../sim/uav.js';
+import { UNIT_KINDS, hasTubes } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
@@ -138,30 +143,37 @@ const SKY_FADE_HEIGHT = 6; // as props_view.js
 const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.75 };
 // The burnt-out look (uChar; the ruins of base_view.js and structure_view.js): soot and burnt-off rust colours (linear albedo,
 // over the vertex colours) and the ash on the top faces. Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
-const POD_KINDS = new Set(['artillery']); // kinds whose `gun` node is a mesh of its own (the Scorpion's pod)
-// A look's sticker large on the unit (#316): per kind up to STICKER_BOXES boxes it is projected in, measured on the lod1 models (the largest
-// square that fits whole on one flat, painted, unhidden face; lod0 has the same frames). Each: the node ('hull' or 'turret', so it turns with
-// it), the square's centre on that face [x, y, z] (x forward, y up, z right, in the node's frame), the face's outward normal, the square's side
-// in metres. A normal along z is a side: both sides at once (the -z side mirrored). Read upright: the square's up is the face's own up.
-// A kind not here (the buildings) has none.
-const STICKER_BOXES = 3;
-const slope = (deg) => [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180), 0]; // a front face sloping up at `deg` from forward
+const POD_KINDS = new Set(['artillery', 'raider']); // kinds whose `gun` node is a mesh of its own (the Scorpion's pod, the Fox's launcher)
+// A look's sticker on a unit (#316, #450), as an army marks its vehicles: per kind at most STICKER_BOXES boxes it is projected in, first the one for the two
+// sides, then for some kinds one on top. Each: the node ('hull' or 'turret', so it turns with it), the square's centre on that face [x, y, z]
+// (x forward, y up, z right, in the node's frame), the face's outward normal, the square's side in metres. A normal along z is a side: both sides
+// at once (the -z side mirrored). Read upright: the square's up is the face's own up; on top its head is to the front (TOP leans back a hair for it).
+// Sizes: 0.25 to 0.28 m on the smallest, 0.34 to 0.42 m on the light and medium ones and the trucks' doors, 0.5 m on the heavy ones, never more than a
+// tenth of the vehicle. The places are measured on every level of detail: whole on one flat painted face, off its edges, seams, hatches and
+// grilles, none on the nose or the rear (tests/insignia.test.js; a new model has to pass it too). A kind not here (the buildings) has none.
+const STICKER_BOXES = 2;
+const lean = (y, z) => [0, y, z]; // a side that leans in: its normal looks up a little
+const TOP = [-0.0175, 0.99985, 0];
 export const STICKERS_AT = {
-  light: [['hull', [0.25, 1.35, 1.40], [0, 0, 1], 0.84], ['hull', [2.03, 1.71, 0.10], slope(70), 1.6], ['hull', [-2.80, 1.35, -0.04], [-1, 0, 0], 1.14]],
-  heavy: [['turret', [0.30, 0.41, 1.32], [0, 0, 1], 0.66], ['hull', [2.57, 1.19, 0.22], slope(75), 1.6], ['hull', [-3.58, 1.02, -0.77], [-1, 0, 0], 0.66]],
-  buggy: [['hull', [-0.86, 1.28, 0.965], [0, 0, 1], 0.33], ['hull', [1.40, 1.41, 0], slope(80.8), 0.6]], // the MRAP (#376): the wall behind the door, the bonnet
-  mortar: [['hull', [1.37, 1.59, 1.18], [0, 0, 1], 0.72], ['hull', [2.88, 1.43, 0.20], [1, 0, 0], 0.87], ['hull', [-2.42, 1.36, -0.23], [-1, 0, 0], 0.81]],
-  lynx: [['turret', [-0.57, 0.33, 0.84], [0, 0, 1], 0.51], ['hull', [2.11, 1.13, 0.29], slope(70), 1.35], ['hull', [-2.22, 0.98, -0.50], [-1, 0, 0], 0.57]],
-  artillery: [['hull', [2.83, 1.57, 1.34], [0, 0, 1], 0.81], ['hull', [3.60, 1.39, 0.39], [1, 0, 0], 0.81]],
-  howitzer: [['turret', [1.20, 0.73, 1.50], [0, 0, 1], 1.08], ['hull', [2.87, 1.20, -0.53], slope(75), 1.38], ['hull', [-3.76, 1.12, -0.10], [-1, 0, 0], 1.02]],
-  breaker: [['hull', [-3.56, 1.12, 2.20], [0, 0, 1], 1.2], ['hull', [2.34, 1.93, 0.66], slope(65), 0.96], ['hull', [-4.22, 1.05, -0.44], [-1, 0, 0], 0.57]],
-  airdefence: [['hull', [3.82, 1.62, 1.40], [0, 0, 1], 0.84], ['hull', [5.41, 2.11, -0.48], slope(20), 0.87]],
-  atgm: [['hull', [-0.90, 0.82, 1.35], [0, 0, 1], 0.6], ['hull', [-2.54, 0.85, 0], [-1, 0, 0], 0.54]],
-  uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
-  laser: [['hull', [-0.30, 0.73, 1.105], [0, 0, 1], 0.3], ['hull', [1.35, 0.789, -0.10], slope(69.3), 0.55]],
+  light: [['hull', [0.62, 1.51, 1.385], lean(0.062, 0.998), 0.42], ['hull', [-0.90, 1.95, -0.12], TOP, 0.5]],
+  heavy: [['turret', [0.0, 0.41, 1.305], lean(0.033, 0.999), 0.5], ['turret', [-0.80, 0.80, 0], TOP, 0.5]],
+  buggy: [['hull', [0.50, 1.30, 0.96], lean(0.172, 0.985), 0.28]], // the MRAP (#376): the front door, under its window
+  mortar: [['hull', [1.47, 1.51, 1.20], lean(0, 1), 0.4], ['hull', [1.45, 2.50, 0], TOP, 0.4]],
+  lynx: [['turret', [-0.31, 0.31, 0.815], lean(0.043, 0.999), 0.4], ['turret', [-0.74, 0.62, 0.03], TOP, 0.4]],
+  artillery: [['hull', [2.27, 1.53, 1.36], lean(0, 1), 0.5], ['hull', [2.05, 2.55, -0.07], TOP, 0.5]],
+  howitzer: [['turret', [1.47, 0.61, 1.49], lean(0, 1), 0.5], ['turret', [-0.10, 1.70, 0], TOP, 0.5]],
+  breaker: [['turret', [0.21, 0.58, 1.655], lean(0.276, 0.961), 0.5], ['turret', [0.49, 1.14, 0], TOP, 0.48]],
+  airdefence: [['hull', [4.85, 1.65, 1.42], lean(0, 1), 0.5]], // its roof is all hatches
+  atgm: [['hull', [-0.95, 0.87, 1.35], lean(0, 1), 0.36]], // open on top
+  uav: [['hull', [2.33, 1.36, 1.20], lean(0, 1), 0.34], ['hull', [2.25, 2.50, 0.35], TOP, 0.4]],
+  bomber: [['hull', [1.744, 1.053, 1.221], lean(0, 1), 0.31], ['hull', [1.79, 1.863, 0], TOP, 0.37]],
+  radar: [['hull', [1.2, 1.238, 0], TOP, 0.4]], // the Owl (#404): the deck's front cover only; its sides slope at 45 degrees over the wheels, with no clean flat 0.25 m
+  raider: [['turret', [0.80, 0.02, 0.49], lean(0, 1), 0.38], ['turret', [0.695, 0.339, 0], TOP, 0.38]], // the launcher's sides and lid (in the launcher's own frame: its `gun` is a mesh of its own)
+  laser: [['hull', [-0.10, 0.69, 1.11], lean(0, 1), 0.25]],
 };
+export const FLAG_LOGO = 0.85; // a look's sticker on a building's flag (#450): this share of its plate; the hangar's flag likewise (journey/stage/flag.js)
 const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)
-/** The box uniforms of `kind` (#316): centre and side, normal and node (1 the turret), STICKER_BOXES each; an empty box has side 0. */
+/** The box uniforms of `kind` (STICKERS_AT): centre and side, normal and node (1 the turret), STICKER_BOXES each; an empty box has side 0. */
 function stickerBoxes(kind) {
   const boxes = STICKERS_AT[kind] ?? [];
   return {
@@ -184,6 +196,8 @@ const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
+const LOST_RADIUS = 2; // metres, as a light unit's body: the dashed ring where a drone goes for an enemy out of sight
+const PLACE_MARK = { fill: 0.2, halfPx: 1.3, color: '#f5c400', edge: '#101112', edgePx: 1.4, edgeAlpha: 0.3 }; // where a Kestrel's drone was sent (#397, design J08r): a Condor's blast circle (condor_marks.js), as wide as the drone's own circle
 const RANGE_RING = { minPx: 0, halfPx: 1.1, alpha: 0.6, minHalfPx: 1.2, minAlpha: 0.85, dashes: 36, gap: 0.45, seg: 20, maxSeg: 160, dashPts: 3, gapPts: 2 }; // #172: a selected shooter's max ring (yellow, solid) and min ring (red, dashed); `seg`: metres per ring segment on a big ring, at most `maxSeg` round a circle
 const RING_SEGMENTS = 40;
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
@@ -197,7 +211,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 5.9, W: 2.5, H: 1.45, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, raider: { L: 3.94, W: 2.48, H: 1.1, gun: 0.91 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
@@ -208,6 +222,9 @@ export function tankModelNames(lod3 = LOD3) {
 const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
   'laser', // the Gecko (#349)
+  'bomber', // the Condor (#375)
+  'radar', // the Owl (#404)
+  'raider', // the Fox (#429)
 ];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
@@ -369,6 +386,16 @@ function tankParts(model, jib = false, kind = null) {
     const hull = model.parts.find((p) => p.name === 'hull');
     return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], uav };
   }
+  const bomber = bomberParts(model); // the Condor (#375): its launch rail, the drone on it and the two rams, posed by bomber_view.js
+  if (bomber) {
+    const hull = model.parts.find((p) => p.name === 'hull');
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], bomber };
+  }
+  const owl = radarParts(model); // the Owl (#404): its mast, turntable and panel, posed by radar_view.js
+  if (owl) {
+    const hull = model.parts.find((p) => p.name === 'hull');
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], owl };
+  }
   const rig = RIG_KINDS.has(kind) ? rigParts(model, kind) : null; // the Heron's and the Rhino's gun, barrel and hull pieces on their own (unit_rigs.js)
   const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, at: new THREE.Vector3().setFromMatrixPosition(p.matrix) })); // the Scorpion's (story 01)
   const find = (n) => model.parts.find((p) => p.name === n);
@@ -384,6 +411,13 @@ function tankParts(model, jib = false, kind = null) {
   const armPart = find('arm'), arm = armPart ? { geometry: armPart.geometry, at: new THREE.Vector3().setFromMatrixPosition(armPart.matrix) } : null; // the Viper's (#262)
   const radarPart = arm && find('radar'), radar = radarPart ? { geometry: radarPart.geometry, at: new THREE.Vector3().setFromMatrixPosition(radarPart.matrix) } : null; // the Viper's (#326)
   return { hull: hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null, legs, rig, arm, radar };
+}
+
+/** The turret of `parts` with the gun that tilts by itself (the Scorpion's pod, the Fox's launcher) back on it, for the pieces of a destroyed unit. */
+function withJib({ top, jib, gunAt }) {
+  const gun = jib.clone().translate(gunAt.x, gunAt.y, gunAt.z), both = mergeGeometries([top, gun]);
+  gun.dispose();
+  return both ?? top;
 }
 
 /** Hull length and width (x and z extent of the hull mesh, tracks included). */
@@ -418,7 +452,7 @@ uniform vec2 uMud;  // band height (m), darkness at the ground (a single mesh; a
 #ifdef USE_INSTANCING
 attribute vec4 aTankBake;  // ground y under the tank, sun-clear height (m), bake sun, bake sky
 attribute vec4 aTankLook;  // mud darkness, char, fade, memory
-attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), heat of the wings (0..1, a Gecko's: _part 8)
+attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), heat of the wings (0..1, a Gecko's: _part 8) or the rockets left (0..6, a Fox's: _part 11 to 16)
 #else
 uniform vec4 uBake; // ground y under the tank, sun-clear height (m), bake sun, bake sky
 uniform float uChar, uFade, uMemory, uNumber;
@@ -459,11 +493,12 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankMud = tankMud * max(1.0 - smoothstep(0.0, uMud.x, above), track * 0.8);
     float part = floor(_part + 0.5);
     vTankL = transformed;
-    vTankTop = part == 2.0 ? 1.0 : part == 3.0 ? 2.0 : 0.0; // 2 the gun: a turret box of the large sticker is the turret's own (#316)
+    vTankTop = part == 2.0 ? 1.0 : part == 3.0 ? 2.0 : 0.0; // 2 the gun: a turret box of the sticker is the turret's own (#316)
     vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
     vTankMarked = part == 7.0 ? 1.0 : 0.0;
     #ifdef USE_INSTANCING
       if (part == 8.0) vTankMarked = -aTankPlate.w; // the Gecko's cooling wings (#349): minus their heat
+      if (part > 10.5 && part - 10.0 > aTankPlate.w + 0.5) transformed = vec3(0.0); // a Fox's fired rocket (#429): its triangles fold into one point, so the rockets need no draw of their own
     #endif
     vTankUv = uv;
     #ifdef USE_UV1
@@ -511,9 +546,10 @@ uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform float uSticker;     // a look's full-colour cell in the stickers' atlas (then uEmblem is its one-colour mark there); -1: none
 uniform float uLookOn;      // 1: the side wears a look
-uniform vec4 uBoxC[${STICKER_BOXES}]; // the large stickers (#316, STICKERS_AT): centre on the face (node frame), side (m; 0 none)
+uniform float uPlateLogo;   // a look's sticker on the logo plates: its share of the plate (a building's flag); 0: a unit, whose plates are not drawn under a look
+uniform vec4 uBoxC[${STICKER_BOXES}]; // a look's stickers on a unit (STICKERS_AT): centre on the face (node frame), side (m; 0 none)
 uniform vec4 uBoxN[${STICKER_BOXES}]; // the face's outward normal (along z: both sides), node (0 the hull, _part 0; 1 the turret, _part 2)
-uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard
+uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard, 11 cracked, 12 contour, 13 rain, 14 flames, 15 plates, 16 scales, 17 chevron, 18 veins, 19 scorched, 20 diamond, 21 stars, 22 fade (#472)
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
@@ -560,9 +596,14 @@ vec3 lookPattern(vec3 p) {
 // A camo with a shape of its own (#313), in the object's frame on every camo zone: digital (noise read on 0.15 m blocks, hard
 // edges), splinter (shards: cells of three slanted grids, a tone each), tiger (wavy stripes across the hull), dazzle (striped shards),
 // and since #331 fleck (dots on blotches), brushstroke (long strokes), hex (honeycomb), urban (blocks), ripple (waves) and leopard (rosettes).
+// #472: twelve more, each at most two noises (16 hashes, as the plain pattern) and no texture. (side: the two directions of a face, for what is drawn flat.)
 vec3 lookShaped(vec3 p) {
   float n, w = 0.0;
-  vec2 cut = vec2(${LOOK_SPLIT[0]}, ${LOOK_SPLIT[1]});
+  vec2 cut = vec2(${LOOK_SPLIT[0]}, ${LOOK_SPLIT[1]}), side = p.xy;
+  if (uLookShape > 10.5) { // the drawn shapes: the face's own two directions, by the axis it faces most
+    vec3 to = abs(cross(dFdx(p), dFdy(p))) * vec3(1.0, 1.25, 1.12); // weighed, so that a bevel of 45 degrees does not waver between two
+    side = to.x > max(to.y, to.z) ? p.zy : to.y > to.z ? p.xz : p.xy;
+  }
   if (uLookShape < 1.5) {
     vec3 q = (floor(p / 0.15) + 0.5) * 0.15 * 1.6;
     n = wNoise(q) * 0.62 + wNoise(q * 2.13 + 17.0) * 0.38;
@@ -603,11 +644,82 @@ vec3 lookShaped(vec3 p) {
     w = max(fwidth(n), 1e-4) * 0.75;
     if (w > 0.2) w = 0.0; // the wrap of fract: no blur across it
     cut = vec2(0.5, 0.75);
-  } else { // leopard: rosettes, a ring of the third round a spot of the second, on the base
+  } else if (uLookShape < 10.5) { // leopard: rosettes, a ring of the third round a spot of the second, on the base
     vec3 g = p / 0.5 + 0.5, c = floor(g), f = fract(g) - 0.5 - (vec3(wHash(c + 1.0), wHash(c + 2.0), wHash(c + 3.0)) - 0.5) * 0.4;
     float d = length(f) * (0.8 + wNoise(p * 6.0) * 0.4);
     n = wHash(c + 9.0) < 0.2 ? 0.2 : d < 0.2 ? 0.6 : d < 0.32 ? 0.9 : 0.2;
     cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 11.5) { // cracked (#472): plates of dry mud, base or second, with the third in the cracks between them
+    vec2 q = side * 1.7, c = floor(q), f = q - c, id = c;
+    float d1 = 9.0, d2 = 9.0;
+    for (int i = 0; i < 9; i++) {
+      vec2 o = vec2(float(i % 3), float(i / 3)) - 1.0;
+      float h = wHash(vec3(c + o, 4.0));
+      vec2 r = o + 0.15 + 0.7 * vec2(h, fract(h * 57.31)) - f;
+      float d = length(r);
+      if (d < d1) { d2 = d1; d1 = d; id = c + o; } else d2 = min(d2, d);
+    }
+    n = d2 - d1 < 0.1 ? 0.9 : wHash(vec3(id, 8.0)) < 0.55 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 12.5) { // contour: the height lines of a map in the third, low ground base and high ground second
+    float h = wNoise(p * 0.8) * 0.7 + wNoise(p * 1.7 + 17.0) * 0.3, l = fract(h * 9.0);
+    float e = max(fwidth(h) * 9.0, 1e-4);
+    n = abs(l - 0.5) < max(0.13, 0.5 * e) ? 0.9 : h < 0.5 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 13.5) { // rain: short upright strokes of the third over soft blotches of base and second
+    vec3 c = floor(vec3(p.x / 0.13, (p.y + p.z * 0.6) / 0.55 + wHash(vec3(floor(p.x / 0.13), 3.0, floor(p.z / 0.13))) * 3.0, p.z / 0.13));
+    n = wHash(c + 5.0) < 0.24 ? 0.9 : wNoise(p * 0.9);
+    cut = vec2(0.52, 0.8);
+  } else if (uLookShape < 14.5) { // flames: tongues of the second with a core of the third, from the nose back
+    float u = (p.y + abs(p.z)) * 1.35 + wNoise(p * 0.7) * 0.8;
+    n = 0.5 + (p.x - 0.7) * 0.32 + (abs(fract(u) - 0.5) - 0.25) * 1.7;
+    w = max(fwidth(n), 1e-4) * 0.75;
+    cut = vec2(0.5, 1.05);
+  } else if (uLookShape < 15.5) { // plates: sheets of plate in staggered rows, base or second, with seams of the third
+    vec2 q = side / vec2(1.15, 0.75);
+    float row = floor(q.y);
+    q.x += wHash(vec3(row, 2.0, 5.0));
+    vec2 f = abs(fract(q) - 0.5);
+    n = max(f.x + 0.022, f.y) > 0.462 ? 0.9 : wHash(vec3(floor(q.x), row, 6.0)) < 0.55 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 16.5) { // scales: rows of round scales that overlap, base or second, each with a rim of the third
+    vec2 q = side / vec2(0.46, 0.27);
+    float row = floor(q.y), k = 0.0;
+    vec2 id = vec2(0.0);
+    for (int i = 0; i < 2; i++) { // the row above lies over this one
+      float r = row + 1.0 - float(i), x = q.x + 0.5 * mod(r, 2.0);
+      float d = length(vec2(fract(x) - 0.5, (q.y - r - 0.55) * 0.5));
+      if (k < 0.5 && d < 0.54) { k = d > 0.43 ? 2.0 : 1.0; id = vec2(floor(x), r); }
+    }
+    n = k > 1.5 || k < 0.5 ? 0.9 : wHash(vec3(id, 3.0)) < 0.6 ? 0.2 : 0.6;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 17.5) { // chevron: a zigzag of broad bands, points to the nose
+    n = fract((p.x + abs(fract(side.y * 0.45) - 0.5) * 1.9) * 0.62);
+    w = max(fwidth(n), 1e-4) * 0.75;
+    if (w > 0.2) w = 0.0; // the wrap of fract: no blur across it
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 18.5) { // veins: thin branching veins of the third in clouds of base and second
+    float a = wNoise(p * 0.85), b = wNoise(p * 1.9 + a * 2.0 + 17.0);
+    float v = min(abs(a - 0.5), abs(b - 0.5) * 0.7);
+    n = v < max(0.022, 0.5 * fwidth(v)) ? 0.9 : a * 0.6 + b * 0.4;
+    cut = vec2(0.55, 0.8);
+  } else if (uLookShape < 19.5) { // scorched: paint burnt off in ragged patches, more at the foot: the second, and in it the third
+    n = wNoise(p * 1.25 + 4.0) + (wNoise(p * 6.0) - 0.5) * 0.42 + (1.1 - p.y) * 0.06;
+    w = max(fwidth(n), 1e-4) * 0.75;
+    cut = vec2(0.54, 0.74);
+  } else if (uLookShape < 20.5) { // diamond: a row of diamonds, second with a heart of the third
+    vec2 q = abs(fract(side / vec2(0.95, 1.25)) - 0.5);
+    float d = q.x + q.y;
+    n = d < 0.17 ? 0.9 : d < 0.42 ? 0.6 : 0.2;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 21.5) { // stars: a night sky, clouds of the second and stars of the third, big and small
+    vec2 g = side / 0.5, c = floor(g), f = g - c - 0.5 - (vec2(wHash(vec3(c, 1.0)), wHash(vec3(c, 2.0))) - 0.5) * 0.5;
+    f = sqrt(abs(f)); // four points
+    n = f.x + f.y < 0.3 + 0.32 * wHash(vec3(c, 5.0)) ? 0.9 : wNoise(p * 0.8) * 0.75;
+    cut = vec2(0.42, 0.8);
+  } else { // fade: blocks all over, most of the base at the nose, of the second in the middle and of the third at the tail
+    n = 0.56 - p.x * 0.07 + (wHash(floor(p / 0.21) + 7.0) - 0.5) * 0.62 + (wNoise(floor(p / 0.21) * 0.4) - 0.5) * 0.5;
+    cut = vec2(0.44, 0.78);
   }
   w = max(w, 1e-4); // smoothstep with equal edges is undefined: some phones give NaN
   vec3 c = mix(uLook0, uLook1, smoothstep(cut.x - w, cut.x + w, n));
@@ -619,6 +731,8 @@ const TANK_LIGHT = /* glsl */ `
   float tankChar = vTankLook.x, tankFade = vTankLook.y, tankMemory = vTankLook.z, tankNumber = vTankLook.w;
   float tankLogoOn = uLogoOn * vTankPlateOn.x;
   if (tankFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > tankFade) discard;
+  bool tankLook = uSticker >= 0.0; // the side wears a look: its sticker in full colour
+  if (tankLook && uPlateLogo <= 0.0 && vTankPlate.x > -0.5) discard; // #450: a unit's own plates are silent then: the face under them shows its camo
   vec3 tankN = normalize(vTankN);
   vec3 tankPaint = uPaint;
   bool tankShaped = uLookOn * uLookShape > 0.5; // a camo with its own shape (#313): on every kind, over the mask's bands
@@ -630,28 +744,31 @@ const TANK_LIGHT = /* glsl */ `
   vec2 plateDx = dFdx(vTankPlate) * vec2(0.1, 1.0), plateDy = dFdy(vTankPlate) * vec2(0.1, 1.0);
   // The emblem's: its footprint held to 2 texels (mip level 1 at most) so that, with the sample kept inside the cell's
   // margin, a far logo never reaches a neighbouring cell's ink (it aliases a little instead of bleeding).
-  vec2 emblemDx = dFdx(vTankPlate), emblemDy = dFdy(vTankPlate);
+  float plateSpan = tankLook ? max(uPlateLogo, 0.01) : 1.0; // the emblem's share of its plate
+  vec2 emblemDx = dFdx(vTankPlate) / plateSpan, emblemDy = dFdy(vTankPlate) / plateSpan;
   float emblemSqueeze = min(1.0, 2.0 / max(max(length(emblemDx), length(emblemDy)) * ${EMBLEM_CELL.toFixed(1)}, 1e-6));
   emblemDx *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid; // the plate spans the cell inside its margin
   emblemDy *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid;
-  // The large stickers' squares (#316): the position on each box's face onto 0..1 (u along the face's horizontal, v up the face), their
-  // derivatives as the plates' (outside every branch); emblemAt reads it the other way round where it shows mirrored, so it reads right
-  // from every side. boxOn: the face is on the box's plane, faces along its normal and is of its node (a plate there shows no sticker).
-  vec3 faceN = normalize(cross(dFdx(vTankL), dFdy(vTankL)));
+  // The stickers' squares (STICKERS_AT): the position on each box's face onto 0..1 (u along the face's horizontal, v up the face), their
+  // derivatives as the plates' (only a uniform decides here); emblemAt reads it the other way round where it shows mirrored, so it reads right
+  // from every side. boxOn: inside the square, on the box's plane, facing along its normal and of its node.
   vec2 boxUv[${STICKER_BOXES}], boxDx[${STICKER_BOXES}], boxDy[${STICKER_BOXES}];
   bool boxOn[${STICKER_BOXES}];
-  bool plateBoxed = false; // a plate on a box's face: the box's sticker, not its own
-  for (int i = 0; i < ${STICKER_BOXES}; i++) {
-    vec3 bn = uBoxN[i].xyz, q = vTankL;
-    if (abs(bn.z) > 0.5) q.z = abs(q.z); // a side box: both sides
-    vec3 bu = normalize(cross(vec3(0.0, 1.0, 0.0), bn)), bv = cross(bn, bu), d = q - uBoxC[i].xyz;
-    boxUv[i] = vec2(dot(d, bu), dot(d, bv)) / max(uBoxC[i].w, 1e-3) + 0.5;
-    boxDx[i] = dFdx(boxUv[i]); boxDy[i] = dFdy(boxUv[i]);
-    float squeeze = min(1.0, 2.0 / max(max(length(boxDx[i]), length(boxDy[i])) * ${EMBLEM_CELL.toFixed(1)}, 1e-6)) * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};
-    boxDx[i] *= squeeze / uEmblemGrid; boxDy[i] *= squeeze / uEmblemGrid;
-    boxOn[i] = uSticker >= 0.0 && uBoxC[i].w > 0.0 && vTankPaint.x > 0.5 && abs(vTankTop - uBoxN[i].w) < 0.5
-      && abs(dot(d, bn)) <= ${BOX_BAND} && abs(dot(faceN, bn)) >= ${BOX_FACING};
-    plateBoxed = plateBoxed || boxOn[i];
+  bool tankBoxed = tankLook && uBoxC[0].w > 0.0; // not a building
+  if (tankBoxed) {
+    vec3 faceN = normalize(cross(dFdx(vTankL), dFdy(vTankL)));
+    for (int i = 0; i < ${STICKER_BOXES}; i++) {
+      vec3 bn = uBoxN[i].xyz, q = vTankL, fn = faceN;
+      if (abs(bn.z) > 0.5 && q.z < 0.0) { q.z = -q.z; fn.z = -fn.z; } // a side box: both sides
+      vec3 bu = normalize(cross(vec3(0.0, 1.0, 0.0), bn)), bv = cross(bn, bu), d = q - uBoxC[i].xyz;
+      boxUv[i] = vec2(dot(d, bu), dot(d, bv)) / max(uBoxC[i].w, 1e-3) + 0.5;
+      boxDx[i] = dFdx(boxUv[i]); boxDy[i] = dFdy(boxUv[i]);
+      float squeeze = min(1.0, 2.0 / max(max(length(boxDx[i]), length(boxDy[i])) * ${EMBLEM_CELL.toFixed(1)}, 1e-6)) * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};
+      boxDx[i] *= squeeze / uEmblemGrid; boxDy[i] *= squeeze / uEmblemGrid;
+      boxOn[i] = uBoxC[i].w > 0.0 && vTankPaint.x > 0.5 && abs(vTankTop - uBoxN[i].w) < 0.5
+        && abs(dot(d, bn)) <= ${BOX_BAND} && abs(dot(fn, bn)) >= ${BOX_FACING}
+        && all(greaterThanEqual(boxUv[i], vec2(0.0))) && all(lessThanEqual(boxUv[i], vec2(1.0)));
+    }
   }
   float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
@@ -669,17 +786,7 @@ const TANK_LIGHT = /* glsl */ `
     tankPaint = mix(tankPaint, vec3(${BARE_STEEL}), mask.b * ${WEAR_SHARE});
     markedG = mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) * hazard / mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, 128.0 / 255.0);
     markedWear = mask.b * ${WEAR_SHARE};
-    if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0 && uSticker >= 0.0) {
-      if (!plateBoxed) {
-      // A look's sticker in place of the digits (#314): one square, the plate's height, centred on the 2:1 plate (u 0.5..1.5), full colour;
-      // the plain paint round it and where it is clear.
-      vec2 square = vec2(vTankPlate.x - 0.5, vTankPlate.y);
-      if (square.x >= 0.0 && square.x <= 1.0 && square.y >= 0.0 && square.y <= 1.0) {
-        vec4 logo = emblemAt(uSticker, square, emblemDx, emblemDy);
-        if (logo.a >= 0.5) tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
-      }
-      }
-    } else if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
+    if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
       // The tactical number: slot 0 the tens (left as seen from in front), 1 the ones; the off-white
       // stencil over the paint. The plate is where TEXCOORD_1 is (u >= 0); the mask is
       // opaque RGB and its alpha means nothing (a premultiplying decoder, WebKit, would otherwise
@@ -693,11 +800,11 @@ const TANK_LIGHT = /* glsl */ `
       // The side's logo, a decal: the emblem's cell (row 0 at the image's top; the texture is flipped on upload), the
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
       if (tankLogoOn < 0.5) discard;
-      if (plateBoxed) discard; // #316: on a box's face the large sticker is the one
-      bool colour = uSticker >= 0.0; // a look's sticker in full colour on every plate (#312)
-      vec4 logo = emblemAt(colour ? uSticker : uEmblem, clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0), emblemDx, emblemDy);
-      if (colour) {
-        // a look's sticker in full colour (straight alpha, sRGB in a texture read as data): cut at half alpha
+      vec2 local = (vTankPlate - vec2(4.5, 0.5)) / plateSpan + 0.5;
+      if (tankLook && any(greaterThan(abs(local - 0.5), vec2(0.5)))) discard; // a flag's sticker, smaller than its plate (#450): the cloth round it
+      vec4 logo = emblemAt(tankLook ? uSticker : uEmblem, clamp(local, 0.0, 1.0), emblemDx, emblemDy);
+      if (tankLook) {
+        // in full colour (straight alpha, sRGB in a texture read as data): cut at half alpha
         if (logo.a < 0.5) discard;
         tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
       } else {
@@ -705,9 +812,9 @@ const TANK_LIGHT = /* glsl */ `
         tankPaint = mix(uKeyline, uLogo, smoothstep(${LOGO_EDGE[0]}, ${LOGO_EDGE[1]}, logo.r));
       }
     }
-    for (int i = 0; i < ${STICKER_BOXES}; i++) {
-      if (boxOn[i] && all(greaterThanEqual(boxUv[i], vec2(0.0))) && all(lessThanEqual(boxUv[i], vec2(1.0)))) {
-        // a look's sticker large on the box's face (#316): full colour over the paint, cut at half alpha as the plates'
+    if (tankBoxed) for (int i = 0; i < ${STICKER_BOXES}; i++) {
+      if (boxOn[i]) {
+        // a look's sticker on the box's face: full colour over the paint, cut at half alpha as the flag's
         vec4 logo = emblemAt(uSticker, boxUv[i], boxDx[i], boxDy[i]);
         if (logo.a >= 0.5) tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
       }
@@ -919,7 +1026,8 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uLookOn: LOOK_ON[side] ?? NO_LOOK,
     uLookShape: LOOK_SHAPE[side] ?? { value: 0 },
     uCamoPattern: { value: colours.camo ? 0 : 1 },
-    ...stickerBoxes(kind), // #316: side 0 (no kind in the table, the buildings) none
+    uPlateLogo: { value: kind ? 0 : FLAG_LOGO },
+    ...stickerBoxes(kind), // side 0 (no kind in the table, the buildings) none
     uLook0: camoOfSide.uPaint,
     uLook1: camoOfSide.uCamo1,
     uLook2: camoOfSide.uCamo2,
@@ -1147,6 +1255,16 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       }
       for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
     },
+    /** A filled disc of `radius` metres that follows the ground at every point, on a slope too (fillDisc hangs from its centre): a Condor's blast (#375). */
+    disc(x, z, radius, hex, alpha, rings = 6, seg = 48) {
+      if (verts + (rings + 1) * (seg + 1) > capacity) return;
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace), base = verts, per = seg + 1;
+      for (let k = 0; k <= rings; k++) for (let j = 0; j <= seg; j++) {
+        const a = (j / seg) * Math.PI * 2, r = (radius * k) / rings;
+        vertex(x + Math.cos(a) * r, z + Math.sin(a) * r, 0, 0, 0, 0, 0, 2, rgb, alpha);
+      }
+      for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
     /** #172: a selected shooter's range rings round (x, z): `max` metres solid in the selection yellow, `min` metres (when > 0) dashed red. No allocation. */
     rangeRings(x, z, max, min) {
       if (max > 0) builder.ring(x, z, max, RANGE_RING.minPx, RANGE_RING.halfPx, MARK, RANGE_RING.alpha);
@@ -1271,7 +1389,7 @@ function createBlobs(terrainUniforms, capacity) {
  *   null: the plain paint)
  * @param {{terrain?: object, preset?: string, shadowCap?: {threshold, nearest}}} [opts] preset / shadowCap: the cap on real tank shadows (quality.js TANK_SHADOW_CAP; none by default); terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
- * @returns {{group, update(units, alpha, view?), setSelection(ids), showOrder({x, z, ok}),
+ * @returns {{group, update(units, alpha, view?, time?), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id, round?), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), wreckParts(kind), animating: boolean, dispose()}}
  */
 
@@ -1387,6 +1505,10 @@ export function createTankView(stage, level, models, opts = {}) {
     const names = matchModelNames(UNITS, kind, opts.lod3 ?? LOD3);
     let levels = names.map((n) => tankParts(models?.get(n), own, kind));
     let mask = models?.get(maskName(UNITS, kind, 1)) ?? null; // loadTankMasks, in the same map
+    for (let i = 1; i < levels.length; i++) if (!levels[i] && levels[i - 1]) { // a farther level that is not there (a model still being made): the nearer one, not boxes
+      console.warn(`tanks: model ${names[i]} is not available; ${names[i - 1]} is drawn instead`);
+      levels[i] = levels[i - 1];
+    }
     const missing = levels.findIndex((p) => !p);
     if (missing >= 0) {
       console.warn(`tanks: model ${names[missing]} is not available; ${kind} tanks are drawn as boxes`);
@@ -1413,6 +1535,9 @@ export function createTankView(stage, level, models, opts = {}) {
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
+  let aims = []; // showAims
+  let reachOf = null; // setReach
+  const placeRing = Array.from({ length: 48 }, () => ({ x: 0, z: 0 })); // of drawAim, reused
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   // ---- Pools (issue #131): the tanks are drawn instanced
@@ -1541,6 +1666,8 @@ export function createTankView(stage, level, models, opts = {}) {
     if (parts.rig) list.push(...rigGeometries(parts.rig));
     if (parts.aa) list.push(...airDefenceGeometries(parts.aa));
     if (parts.uav) list.push(...uavGeometries(parts.uav));
+    if (parts.bomber) list.push(...bomberGeometries(parts.bomber));
+    if (parts.owl) list.push(...radarGeometries(parts.owl));
     return list;
   }
   /** The material and pools of a kit's kind and side (made once). */
@@ -1550,13 +1677,20 @@ export function createTankView(stage, level, models, opts = {}) {
     if (look) return look;
     const material = createTankMaterial(shared, side, kit.mask ?? null, digits, { kind: kitName, emblems, sootMap });
     if (outline) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
-    const levels = kit.levels.map((parts, level) => partGeometries(parts).map((g, i) =>
-      makePool(g, material, `tanks ${kitName} ${side} ${level === 0 ? 'near' : level === kit.levels.length - 1 ? 'far' : 'mid'} ${i}`, outline)));
+    const levels = kit.levels.map((parts, level) => {
+      const made = new Map(); // parts that are one geometry (the Owl's wings, #404) share a pool: one draw call
+      return partGeometries(parts).map((g, i) => {
+        if (!made.has(g)) made.set(g, makePool(g, material, `tanks ${kitName} ${side} ${level === 0 ? 'near' : level === kit.levels.length - 1 ? 'far' : 'mid'} ${i}`, outline));
+        return made.get(g);
+      });
+    });
     look = { material, levels };
     lookOf.set(key, look);
     return look;
   }
   for (const kind of KINDS) for (const side of [0, 1]) lookFor(kind, kits.get(kind), side);
+  // What drone_view.js needs to draw a Condor's drone in the air as it lay on its truck (#375): the kind's material and the drawn ground.
+  stage.unitLook = { materialOf: (kind, side) => lookFor(kind, kits.get(kind), side).material, terrain: opts.terrain?.uniforms ?? null };
   // Pack at every render with its camera; update only packs itself without the hook (repack).
   const renderHook = stage.onRender?.((camera) => packAll(camera)) ?? null;
   const repack = () => { if (!renderHook) packAll(); };
@@ -1637,18 +1771,18 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const pods = [], legs = [], rigs = [], aa = [], arms = [], uavs = [];
+    const pods = [], legs = [], rigs = [], aa = [], arms = [], uavs = [], bombers = [], radars = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
-      let top = null; // the Mantis and the Kestrel have no turret
+      let top = null; // the Mantis, the Kestrel and the Condor have no turret
       if (parts.top) {
         top = new THREE.Mesh(parts.top, hiddenMaterial); // turret and gun, turning about the turret node
         top.position.copy(parts.turretAt);
         hull.add(top);
         nodes.push(top);
       }
-      if (parts.jib && unit.kind === 'artillery') { // the Scorpion's launcher pod, pitching about its rear end (story 01)
+      if (parts.jib && POD_KINDS.has(unit.kind)) { // the Scorpion's launcher pod (story 01) and the Fox's box (#429), pitching about the rear end
         const pod = new THREE.Mesh(parts.jib, hiddenMaterial);
         pod.position.copy(parts.gunAt);
         top.add(pod);
@@ -1677,6 +1811,8 @@ export function createTankView(stage, level, models, opts = {}) {
       if (parts.rig) rigs.push(buildRig(parts.rig, hull, top, nodes, hiddenMaterial));
       if (parts.aa) aa.push(buildAirDefence(parts.aa, hull, nodes, hiddenMaterial));
       if (parts.uav) uavs.push(buildUav(parts.uav, hull, nodes, hiddenMaterial));
+      if (parts.bomber) bombers.push(buildBomber(parts.bomber, hull, nodes, hiddenMaterial));
+      if (parts.owl) radars.push(buildRadar(parts.owl, hull, nodes, hiddenMaterial));
       meshes.push(...nodes);
       if (top) pivots.push(top);
       lod.add(hull);
@@ -1694,12 +1830,13 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, pods, legs, rigs, rig: rigs.length ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, pods, legs, rigs, rig: rigs.length ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, bombers, radars, meshes, size: kit.size,
       radius: RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
       bakeV: [0, 0, 1, 1], mud: 0, char: 0, fade: 1, memory: 0, heat: 0,
+      tubes: hasTubes(unit.kind), // the Fox (#429): `heat` then holds the rockets left
       number: kit.mask && digits ? plateNumber(unit) : -1,
       logoOn: 1,
       sootRow: sootRow(),
@@ -1730,9 +1867,10 @@ export function createTankView(stage, level, models, opts = {}) {
    * Draws `units` ({id, side, kind, x, z, heading, turret, hp, mud, prev*}) at `alpha`
    * between their previous and current step. Units with hp <= 0 are not drawn. `view`
    * {x, z, radius}: the camera focus and view radius; only tanks within it cast shadows
-   * (all of them without it).
+   * (all of them without it). `time`: the match time drawn (an Owl's panel follows its beam); the last one given without it.
    */
-  function update(units, alpha, view = null) {
+  function update(units, alpha, view = null, time = lastTime) {
+    lastTime = time;
     frameNo++;
     const wall = performance.now() / 1000; // a Beetle's recoil dip and the rigs run on the wall clock (view only)
     const dt = Math.min(0.1, Math.max(0, wall - lastWall));
@@ -1753,7 +1891,8 @@ export function createTankView(stage, level, models, opts = {}) {
       t.lod.quaternion.copy(_q).multiply(_qy);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
       t.lod.visible = !(u.exit && (u.exit.hid & 1));
-      if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
+      if (t.tubes) { const lift = liftOf(unfoldOf(u)); for (const pod of t.pods) pod.rotation.z = lift; t.heat = tubesOf(u); } // the Fox (#429): its launcher comes up to fire; the rockets left (sent as `aboard`, the sim's own unit counts them)
+      else if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
       if (t.arms.length) poseAtgm(t, unfoldOf(u), -(pose.turret - pose.heading), wall - t.launchAt, dt); // the Viper's arm and launcher (#262)
       if (t.rig) { // the Heron's and the Rhino's moving parts (unit_rigs.js); before t.drawn moves on: its speed is from the drawn positions
         const step = Math.hypot(pose.x - t.drawn.x, pose.z - t.drawn.z), speed = dt > 0 && step < 5 ? step / dt : 0; // (a jump of 5 m is a new place, not a drive)
@@ -1762,6 +1901,8 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
+      if (t.bombers.length && poseBomber(t, unfoldOf(u), u.aboard)) working = true; // the Condor (#375): its rail, the rams and the drone on it
+      if (t.radars.length && poseRadar(t, unfoldOf(u), pose.heading, time, !!u.memory)) working = true; // the Owl (#404): its mast and the turning panel
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
@@ -1775,8 +1916,10 @@ export function createTankView(stage, level, models, opts = {}) {
       t.mud = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.fade = fadeOf ? fadeOf(u.id) : 1;
       t.memory = u.memory ? 1 : 0;
-      t.heat = u.heat ?? 0; // a Gecko's (#349)
-      if (t.heat > 0) working = true;
+      if (!t.tubes) { // a Gecko's (#349)
+        t.heat = u.heat ?? 0;
+        if (t.heat > 0) working = true;
+      }
       t.sky = b.sky;
     }
     if (tanks.size !== seen.size) for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
@@ -1788,7 +1931,7 @@ export function createTankView(stage, level, models, opts = {}) {
     drawGround();
   }
 
-  let working = false, lastWall = 0; // a Mantis' or a Kestrel's parts moved in the last update
+  let working = false, lastWall = 0, lastTime = 0; // working: a Mantis', a Kestrel's or an Owl's parts moved in the last update
   let rigging = false; // a Heron's or Rhino's parts moved in the last update (unit_rigs.js stepRig)
   const _atgm = emptyAtgmPose(), _atgmIn = { unfold: 0, launcher: 0, sinceLaunch: undefined, radar: 0 };
   /** The Viper's arm and launcher for `unfold` 0..1, the launcher's aim against the hull and the seconds since its last missile (atgm_pose.js); its radar turns while it is set up. */
@@ -1927,6 +2070,26 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
+  /** The ring of an attack order round (x, z), a body of `radius` m: solid while its side sees it, else dashed. */
+  function attackRing(m, x, z, radius, seen) {
+    const r = radius + ATTACK_RING.margin;
+    if (seen) { m.ring(x, z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha); return; }
+    const step = (Math.PI * 2) / ATTACK_RING.dashes;
+    for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(x, z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
+  }
+  /** What a Kestrel's drone is at (showAims): the attack ring on its enemy, or where the drone goes for one out of sight; a circle at a place. */
+  function drawAim(m, a) {
+    if (a.target === null) {
+      m.disc(a.x, a.z, HOVER_R, PLACE_MARK.color, PLACE_MARK.fill, 2, 32);
+      for (let k = 0; k < placeRing.length; k++) { const p = placeRing[k], w = ((k + 1) / placeRing.length) * Math.PI * 2; p.x = a.x + Math.cos(w) * HOVER_R; p.z = a.z + Math.sin(w) * HOVER_R; }
+      m.line(a.x + HOVER_R, a.z, placeRing, PLACE_MARK.halfPx + PLACE_MARK.edgePx, PLACE_MARK.edge, PLACE_MARK.edgeAlpha);
+      m.line(a.x + HOVER_R, a.z, placeRing, PLACE_MARK.halfPx, PLACE_MARK.color, 1);
+      return;
+    }
+    const t = a.seen && !a.building ? tanks.get(a.target) : null;
+    if (t) attackRing(m, t.drawn.x, t.drawn.z, t.radius, true); else attackRing(m, a.x, a.z, a.building ? a.r : LOST_RADIUS, a.seen);
+  }
+
   function drawGround() {
     if (blobs) {
       let i = 0;
@@ -1962,15 +2125,11 @@ export function createTankView(stage, level, models, opts = {}) {
       m.fillDisc(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, MARK, SELECT_RING.fill);
       m.ring(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, SELECT_RING.halfPx, MARK, SELECT_RING.alpha);
     }
+    for (const a of aims) drawAim(m, a);
     for (let i = 0; i < attackCount; i++) {
       const a = attacks[i], t = tanks.get(a.target);
       if (!t || !selection.has(a.id)) continue;
-      const r = t.radius + ATTACK_RING.margin;
-      if (a.sight !== false) m.ring(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha);
-      else {
-        const step = (Math.PI * 2) / ATTACK_RING.dashes;
-        for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
-      }
+      attackRing(m, t.drawn.x, t.drawn.z, t.radius, a.sight !== false);
     }
     for (const o of orders) {
       const spec = orderSpec(o);
@@ -1992,7 +2151,7 @@ export function createTankView(stage, level, models, opts = {}) {
       const t = tanks.get(id);
       if (!t) continue;
       rangeRings(t.kind, _rr); // how far it fires, and how near it can not
-      m.rangeRings(t.drawn.x, t.drawn.z, _rr.max, _rr.min);
+      m.rangeRings(t.drawn.x, t.drawn.z, Math.max(_rr.max, reachOf?.(id) ?? 0), _rr.min);
     }
     m.end();
   }
@@ -2078,6 +2237,10 @@ export function createTankView(stage, level, models, opts = {}) {
         routeCount++;
       }
     },
+    /** What the own Kestrels' drones are at (ui/kestrel.js `aims`): drawn from the next update on, the list as it then is. */
+    showAims(list) { aims = list; },
+    /** fn(id) -> metres: the reach a unit has with help (a Viper under an Owl, ui/owl.js reachOf), for its range ring; 0 none. */
+    setReach(fn) { reachOf = fn; },
     /** Feedback for an accepted attack order: a short amber ring on tank `id`, following it, or round a building: `round` {x, z, r} (input/selection.js ringOf). */
     showTarget(id, round = null) {
       if (!round && !tanks.has(id)) return;
@@ -2099,7 +2262,8 @@ export function createTankView(stage, level, models, opts = {}) {
     /** The geometries of `kind`'s model, near level, with its vertex colours (the wreckage's pieces, wreckage_view.js): {hull, top, turretAt}; null for an unknown kind. */
     wreckParts(kind) {
       const k = kits.get(kind), p = k?.levels[0];
-      return p ? { hull: p.hull, top: p.top, turretAt: p.turretAt } : null;
+      if (p?.owl) return { hull: p.hull, top: p.owl.pieces.find((q) => q.name === 'panel').geometry, turretAt: new THREE.Vector3(0, 2, 0) }; // the Owl (#404) throws its middle panel, from between folded and up
+      return p ? { hull: p.hull, top: p.jib ? withJib(p) : p.top, turretAt: p.turretAt } : null;
     },
     dispose() {
       for (const t of tanks.values()) disposeTank(t);

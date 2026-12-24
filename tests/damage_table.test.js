@@ -18,7 +18,7 @@ import { hqMatch, hqOf, hqsOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 const nav = buildNavGrid(level);
-const SHOOTER = { mg: 'buggy', auto: 'lynx', ap: 'light', he: 'mortar', demo: 'breaker', missile: 'atgm', howitzer: 'howitzer' }; // a unit kind of each weapon type (the Badger's 'turret': its own test)
+const SHOOTER = { mg: 'buggy', auto: 'lynx', ap: 'light', he: 'mortar', demo: 'breaker', missile: 'atgm', howitzer: 'howitzer', rocket: 'raider' }; // a unit kind of each weapon type (the Badger's 'turret': its own test)
 const TARGET = { light: 'buggy', medium: 'light', heavy: 'heavy' }; // a unit kind of each armour class
 const TABLE = Object.fromEntries(WEAPONS.map((w, i) => [w, Object.fromEntries(ARMOURS.map((a, j) => [a, 0.4 + 0.15 * (i * ARMOURS.length + j)]))])); // 16 different factors
 
@@ -42,7 +42,7 @@ function landAll(m) {
 test('every unit kind has an armour class; every gun kind, turret and the HQ launcher a weapon type; buildings are armour "building"', () => {
   for (const k of UNIT_KINDS) {
     assert.ok(['light', 'medium', 'heavy'].includes(KINDS[k].armour), k);
-    if (KINDS[k].antiAir) assert.equal(weaponOf(k), null); // the Mantis (#246) has no gun for the ground
+    if (KINDS[k].antiAir || KINDS[k].radar) assert.equal(weaponOf(k), null); // the Mantis (#246) has no gun for the ground
     else assert.ok(WEAPONS.includes(weaponOf(k)), k);
   }
   assert.deepEqual([weaponOf('gunTurret'), weaponOf('rocketTurret'), weaponOf('hq'), weaponOf('workshop')], ['turret', 'he', 'he', null]); // #345: the Badger its own row
@@ -58,13 +58,14 @@ test('every unit kind has an armour class; every gun kind, turret and the HQ lau
   assert.deepEqual(RULES.damageTable.missile, { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 });
   // The Kestrel's strike drone (#263, wiki Spec-2026-12-17-viper-and-kestrel-design) is new too: weak against heavy armour.
   assert.deepEqual(RULES.damageTable.drone, { light: 1, medium: 1, heavy: 0.4, building: 2 });
+  assert.deepEqual(RULES.damageTable.bomb, { light: 1, medium: 1, heavy: 1, building: 1.5 }); // the Condor (#375)
   // #345 (wiki Research-2026-12-12-unit-balance, "Round 2 (#345)"): the Heron's shell and the Badger's gun get their own rows.
   assert.deepEqual(RULES.damageTable.howitzer, { light: 0.5, medium: 1, heavy: 1, building: 1.5 });
   assert.deepEqual(RULES.damageTable.turret, { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 });
 });
 
 test('a direct hit takes damage x damageTable[weapon][armour], for every weapon and armour pair (units and an HQ)', () => withTable(TABLE, () => {
-  for (const w of WEAPONS.filter((x) => x !== 'drone' && x !== 'turret' && x !== 'laser')) { // the drone's dive: tests/uav.test.js (it lands through the same code); the Badger's gun: the turret test below; the Gecko's beam: tests/laser.test.js
+  for (const w of WEAPONS.filter((x) => x !== 'drone' && x !== 'turret' && x !== 'laser' && x !== 'bomb')) { // the Condor's blast: tests/bomber.test.js; the drone's dive: tests/uav.test.js (it lands through the same code); the Badger's gun: the turret test below; the Gecko's beam: tests/laser.test.js
     const kind = SHOOTER[w];
     for (const a of ['light', 'medium', 'heavy']) {
       const m = matchWith([{ side: 0, kind, x: 100, z: 141 }, { side: 1, kind: TARGET[a], x: 125, z: 141 }]);
@@ -126,7 +127,7 @@ test('every gun weapon has splash and splashShare (0 for the cannons and the MG 
   for (const k of UNIT_KINDS.filter((x) => weaponOf(x))) {
     assert.equal(typeof RULES[k].splash, 'number', k);
     assert.equal(typeof RULES[k].splashShare, 'number', k);
-    assert.equal(RULES[k].splashFriendly, k === 'artillery' ? 0.5 : 0, k); // #170: the Scorpion's rockets hurt its own units at half
+    assert.equal(RULES[k].splashFriendly, k === 'artillery' ? 0.5 : k === 'bomber' ? 1 : 0, k); // the Condor's blast (#375) does not know friend from foe; #170: the Scorpion's rockets hurt its own units at half
   }
   // #170: the cannons splash a little (a near miss hurts), the MG not at all.
   assert.deepEqual(['light', 'heavy', 'buggy', 'lynx'].map((k) => [RULES[k].splash, RULES[k].splashShare]), [[0.5, 0.2], [1.5, 0.4], [0, 0], [0.5, 0.2]]);
@@ -265,22 +266,24 @@ test('strong / weak against comes from the table: a flat row says nothing; the t
   for (const k of UNIT_KINDS) assert.equal(counterText(k, ONES), '', `${k}: a 1.0 table has nothing to tell`);
   for (const k of UNIT_KINDS) assert.doesNotMatch(helpText(`unit:${k}`, ONES), /(Strong|Weak) against|every armour/);
   // #170's table: every gun now has a line.
-  assert.equal(counterText('buggy'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel). Weak against heavy armour (Bison, Rhino), buildings.', 'the Hare');
-  assert.equal(counterText('light'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Jackal');
-  assert.equal(counterText('lynx'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), buildings. Weak against heavy armour (Bison, Rhino).', 'the Lynx');
+  assert.equal(counterText('buggy'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox). Weak against heavy armour (Bison, Rhino), buildings.', 'the Hare');
+  assert.equal(counterText('light'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Jackal');
+  assert.equal(counterText('lynx'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), buildings. Weak against heavy armour (Bison, Rhino).', 'the Lynx');
   assert.equal(counterText('mortar'), 'Strong against heavy armour (Bison, Rhino), buildings.', 'the Beetle');
-  assert.equal(counterText('breaker'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron, Gecko).', 'the Rhino (#180)');
-  assert.equal(counterText('atgm'), 'Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron, Gecko), buildings.', 'the Viper (#262)');
+  assert.equal(counterText('breaker'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), medium armour (Jackal, Lynx, Heron, Gecko).', 'the Rhino (#180)');
+  assert.equal(counterText('atgm'), 'Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), medium armour (Jackal, Lynx, Heron, Gecko), buildings.', 'the Viper (#262)');
   assert.equal(counterText('uav'), 'Strong against buildings. Weak against heavy armour (Bison, Rhino).', 'the Kestrel (#263)');
+  assert.equal(counterText('bomber'), 'Strong against buildings.', 'the Condor (#375)');
+  assert.equal(counterText('raider'), 'Strong against heavy armour (Bison, Rhino). Weak against medium armour (Jackal, Lynx, Heron, Gecko), buildings.', 'the Fox (#429)');
   assert.match(helpText('unit:breaker'), /Strong against buildings\./);
-  assert.equal(counterText('howitzer'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Heron (#345)');
-  assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Badger (#345)');
+  assert.equal(counterText('howitzer'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Heron (#345)');
+  assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Badger (#345)');
   assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
   const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };
   assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
-  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), buildings.');
+  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), buildings.');
   assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');
-  assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis, Viper, Kestrel\)\. Weak against/);
+  assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox\)\. Weak against/);
   assert.match(helpText('structure:gunTurret', { ...sample, turret: sample.ap }), /Strong against medium armour/); // #345: the Badger fires its own row
   assert.doesNotMatch(helpText('structure:workshop', sample), /against/);
 });

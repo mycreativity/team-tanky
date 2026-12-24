@@ -70,10 +70,15 @@ test('the turntable: the last unit when it is still in the loadout, else the Jac
   assert.equal(turntableUnit(null), 'light');
 });
 
-test('the stage gets the rest of the loadout in bay order, at most four, and the look', () => {
+test('a tap on the roller door is for the door, also before the player is there (#407)', () => {
+  assert.deepEqual(tapUnit({ player: null }, { where: 'door' }), { door: true });
+  assert.deepEqual(tapUnit({ player: COMMANDER }, { where: 'door' }), { door: true });
+});
+
+test('the stage gets the rest of the loadout in bay order, at most five, and the look', () => {
   const s = stageOf(COMMANDER, 'heavy');
   assert.equal(s.kind, 'heavy');
-  assert.deepEqual(s.parked, ['buggy', 'light', 'artillery']);
+  assert.deepEqual(s.parked, ['buggy', 'light', 'breaker', 'lynx']);
   assert.deepEqual(s.look, { sticker: COMMANDER.sticker, camo: COMMANDER.camo });
   const six = { loadout: ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery'] };
   assert.equal(stageOf(six, 'light').parked.length, PARKED_MAX);
@@ -81,9 +86,9 @@ test('the stage gets the rest of the loadout in bay order, at most four, and the
 });
 
 test('a long name gets smaller letters, 16 characters fit', () => {
-  assert.equal(nameSize('Marten'), 24);
-  assert.ok(nameSize('Marten_Steenweg1') < 24);
-  assert.ok(nameSize('Marten_Steenweg1') * 0.54 * 16 <= 160.5);
+  assert.equal(nameSize('Marten'), 20);
+  assert.ok(nameSize('Marten_Armor_016') < 20);
+  assert.ok(nameSize('Marten_Armor_016') * 0.54 * 16 <= 160.5);
 });
 
 test('the made-up states of the hangar exist', () => {
@@ -158,10 +163,10 @@ test('settings: the AI difficulty row (#302) is a choice of three, Normal by def
   assert.deepEqual(row({ aiDifficulty: 'hard' }).choices.filter((c) => c.pressed).map((c) => c.id), ['hard']);
 });
 
-test('the parts plate opens the loadout like the Loadout button; offline it says why (#342)', async () => {
+test('the parts plate opens the camos of Your look, what parts buy; offline it says why (#487)', async () => {
   const { tap } = await import('../src/journey/screens/hangar/model.js');
   const base = { player: { name: 'a', rank: 2, rp: 0, parts: 5, units: [], loadout: [], news: {} }, catalog: null };
-  assert.deepEqual(tap({ ...base, conn: 'online' }, 'parts'), { open: 'loadout' });
+  assert.deepEqual(tap({ ...base, conn: 'online' }, 'parts'), { open: 'look', params: { what: 'camo' } });
   assert.deepEqual(tap({ ...base, conn: 'offline' }, 'parts'), { say: 'offline' });
 });
 
@@ -183,13 +188,9 @@ test('isTap: under 8 px and 300 ms (#343)', async () => {
   assert.equal(isTap(d, { x: 10, y: 10, t: TAP_MS + 1 }), false, 'held: not a tap');
 });
 
-test('view().short: the cheapest unit for sale, not owned, not locked by rank, out of reach (#342)', () => {
-  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, heavy: 1000, mortar: 300 }, opens: { heavy: 9 } };
-  const p = (over) => ({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [], ...over });
-  const short = (player, cat = catalog) => view(online(player, { catalog: cat })).short;
-  assert.match(short(p()), /: 200 short$/, 'mortar at 300 is the cheapest; heavy is locked by rank');
-  assert.equal(short(p({ parts: 5000 })), null, 'payable');
-  assert.equal(short(p(), null), null, 'no catalog');
-  assert.equal(short(p(), { ranks: [], prices: {}, opens: {} }), null, 'no price');
-  assert.equal(short(p({ units: ['buggy', 'mortar', 'light', 'heavy'] })), null, 'all owned');
+test('no unit is for sale in the hangar: nothing about parts that are short, whatever a server from before says (#487, #491)', () => {
+  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, mortar: 300 }, opens: {} };
+  const v = view(online({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [] }, { catalog }));
+  assert.equal('short' in v, false);
+  assert.doesNotMatch(JSON.stringify(v), /\bshort\b|[Bb]uy/);
 });

@@ -13,8 +13,11 @@ export const LIMITS = {
   create: { conn: { burst: 3, per: 60 }, address: { burst: 20, per: 180 } }, // 20 new players at once, then 20 an hour
   name: { conn: { burst: 20, per: 1 }, address: { burst: 60, per: 0.25 } },
   invite: { player: { burst: 10, per: 20 }, address: { burst: 60, per: 10 } }, // opening and making links (#393): nobody guesses a code
+  shared: { player: { burst: 10, per: 20 } }, // only counted (#460): on an allowance of its own, so that it never costs a player a link
   challenge: { player: { burst: 12, per: 5 }, address: { burst: 60, per: 1 } },
   write: { conn: { burst: 20, per: 0.3 } }, // a write waits for the disk, and the battles run in the same process
+  crash: { conn: { burst: 6, per: 60 }, address: { burst: 30, per: 60 } }, // a crash report (#464), and that the app was opened
+  hangar: { conn: { burst: 6, per: 60 }, address: { burst: 60, per: 10 } }, // a speed record a visit to the hangar (#445): each is a new row
 };
 
 /** A store of allowances by key: take(key, {burst, per}) is false when there is none left. `now()` in seconds. Full ones are forgotten. */
@@ -36,14 +39,14 @@ export function createLimiter(now, max = 20000) {
 }
 
 /** The player as the page gets it (journey_protocol.js Player): what is kept but not used on any screen yet stays here. */
-export function toPlayer({ stickerColour, settings, ...player }) { return player; }
+export function toPlayer({ stickerColour, settings, paused, stops, road, roadNews, ...player }) { return { ...player, ...(roadNews && { roadNews }) }; }
 
 /**
  * answer(c, msg): carries out (async) a parsed ask of connection `c` {id: the player's id or null, token, address} and returns the answer without
  * type and id. `c.id` is set by player.create. `changed` in it (taken off by server/journey/index.js) says that the player is new to its
  * other connections. `more`: {do: (c, args, tools) => answer} for the parts after #268.
  */
-export function createAnswers({ players, now, random = Math.random, limits = LIMITS, more = {} }) {
+export function createAnswers({ players, now, random = Math.random, limits = LIMITS, more = {}, note = () => {} }) {
   const limiter = createLimiter(now);
   const allowed = (c, what) => {
     const { conn, player, address } = limits[what];
@@ -74,6 +77,7 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
       if (!allowed(c, 'create')) return { error: 'rate' };
       const out = await players.create({ token: c.token, name: good?.name ?? await callSign(isFree, random), setup: good ? 'look' : 'name' });
       if (out.error === 'taken') return good ? taken(good.name) : { error: 'server' };
+      if (out.player) note('player.new');
       c.id = out.player?.id ?? await players.idOf(c.token); // 'exists': another connection with this token was first
       return { ...(out.error && { error: out.error }), player: toPlayer(await players.read(c.id)), changed: !out.error };
     },
@@ -122,10 +126,10 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
       else if (p.setup === 'name') p.setup = 'look';
     }),
 
-    'news.seen': (c, { what }) => change(c, (p) => { p.news[what] = false; }),
+    'news.seen': (c, { what }) => change(c, (p) => { if (what === 'road') p.roadNews = null; else p.news[what] = false; }),
     ...more,
   };
-  const WITHOUT_PLAYER = new Set(['player.create', 'name.check']);
+  const WITHOUT_PLAYER = new Set(['player.create', 'name.check', 'switches.get', 'app.version']);
 
   return async (c, msg) => {
     if (msg.error) return { error: msg.error };

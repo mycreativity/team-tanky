@@ -26,6 +26,15 @@ test('colours and fonts of the journey come from tokens', () => {
   }
 });
 
+test('no rule gives a custom property twice: the second would win everywhere (#428)', () => {
+  for (const f of ['style.css', ...files.filter((n) => n.endsWith('.css'))]) {
+    for (const [, body] of bare(read(f)).matchAll(/\{([^{}]*)\}/g)) {
+      const names = [...body.matchAll(/(?:^|;)\s*(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]);
+      assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], f);
+    }
+  }
+});
+
 test('an iPhone does not make the text bigger by itself', () => {
   const page = bare(read('style.css')).match(/html,\s*body\s*\{([^}]*)\}/)[1];
   assert.match(page, /-webkit-text-size-adjust:\s*100%/);
@@ -34,9 +43,10 @@ test('an iPhone does not make the text bigger by itself', () => {
   for (const f of ['style.css', ...walk('src').filter((n) => n.endsWith('.css'))]) for (const m of bare(read(f)).matchAll(/text-size-adjust:\s*([^;}]+)/g)) assert.equal(m[1].trim(), '100%', f);
 });
 
-test('the images are at most 4 MB together', () => {
+// 4 MB until #453 and #472: the wide camos of J07 (#456), the rank road's small pictures (0.8 MB) and the 41 looks of #472. A screen loads only what is near the view.
+test('the images are at most 5.8 MB together', () => {
   const total = walk('assets/ui/journey').reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
-  assert.ok(total <= 4e6, `${(total / 1e6).toFixed(2)} MB`);
+  assert.ok(total <= 5.8e6, `${(total / 1e6).toFixed(2)} MB`);
 });
 
 test('the old page names the journey only behind the switch', () => {

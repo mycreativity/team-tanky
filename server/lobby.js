@@ -62,7 +62,8 @@
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
 // story 09) the same, by orderBuild (paid and started at once, issue #294; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
-// An HQ extension (issue #295) is a placement too: orderBuild puts it at its fixed place on the HQ whatever x and z say.
+// An order on a radar contact ({type: 'attackContact', ids, x, z}, issue #390) by orderContact; refused: {type: 'refused', reason, contact: true, x, z}.
+// An HQ extension (issue #295) is a placement as any other, against its HQ or free, a little away from it (issue #400); a page from before #400 only sends the first.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing and in the seconds after the result, one per seated connection, with the events
@@ -132,6 +133,8 @@ import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderBuild, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
 import { orderDrone } from '../src/sim/uav.js';
+import { orderLaunch, orderLoad } from '../src/sim/bomber.js';
+import { orderContact } from '../src/sim/radar.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION, DIFFICULTIES } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { hqOf, hqState } from '../src/sim/structures.js';
@@ -166,12 +169,13 @@ function randomToken() {
  * `botProfile`: the {name, avatar} of the computer opponent (else a random one per match); `abandonTime`: seconds in place of
  * RULES.abandonTime, null: the match goes on without anybody; `onEnd({match, result, left})`: once per match, after everybody has been
  * told: `result` null when it was cleared without one, `left` the side that left or null (#269: the rooms of server/journey/manager.js).
+ * `shut(computer)`: the owner closed the game, or (`computer`) switched off playing the computer (#480): no new match begins; one that runs goes on.
  * `newMatchId()`: a name for each match (8-64 letters, digits, '_' or '-'; random, so a page never resumes a match of a server before a restart).
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side, opts) => defaultCreateBot(side, opts), log = () => {}, gameLog = () => {},
   random = Math.random, profileRandom = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null, newMatchId = randomToken,
-  botProfile = null, abandonTime, onEnd = null,
+  botProfile = null, abandonTime, onEnd = null, shut = () => false,
 }) {
   // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
   // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
@@ -345,7 +349,7 @@ export function createLobby({
         })),
       });
     } catch (err) {
-      log(`game log failed: ${err && err.message ? err.message : err}`);
+      log(`game log failed: ${err && err.message ? err.message : err}`, 'battle.log', { err });
     }
   }
 
@@ -411,7 +415,7 @@ export function createLobby({
       if (recent.length >= OUTDATED_CLOSES) return; // it stays old after three reloads: left on 'full'
       if (!outdatedCloses.has(c.token) && outdatedCloses.size >= OUTDATED_MAX) outdatedCloses.clear();
       outdatedCloses.set(c.token, [...recent, t]);
-      log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): welcomed, then closed with 1001 so it reloads`);
+      log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): welcomed, then closed with 1001 so it reloads`, 'page.old', { protocol: v });
       closeConn(conn);
       return;
     }
@@ -455,6 +459,7 @@ export function createLobby({
       for (const t of match.tanks) {
         if (t.side !== side) continue;
         t.path = null; t.dest = null; t.target = null; t.attackAngle = null; t.chase = null;
+        if (t.mark) t.mark = null; // a Viper's waiting shot at a contact (radar.js)
       }
     }
     for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
@@ -482,6 +487,16 @@ export function createLobby({
     else if (o.type === 'drone') { // issue #263: a Kestrel's drone; a refusal at the point (a watch) or with no point (a strike)
       const r = orderDrone(match, c.side, o);
       if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, drone: true, ...(o.target === undefined && { x: o.x, z: o.z }) });
+    }
+    else if (o.type === 'launch') { // issue #375: a Condor's drone
+      const r = orderLaunch(match, c.side, o);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, launch: true, ...(o.target === undefined && { x: o.x, z: o.z }) });
+    } else if (o.type === 'load') {
+      const r = orderLoad(match, c.side, o.id);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, load: o.id });
+    } else if (o.type === 'attackContact') { // issue #390: a Viper's missile at a radar contact
+      const r = orderContact(match, c.side, o.ids, o.x, o.z);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, contact: true, x: o.x, z: o.z });
     }
     else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderBuild: the server validates every placement
       const r = orderBuild(match, c.side, o.kind, o.x, o.z, o.dir);
@@ -582,6 +597,7 @@ export function createLobby({
         return;
       }
       if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
+      if ((['play', 'playBot', 'rematch'].includes(msg.type) && shut(false)) || ((msg.type === 'playBot' || (msg.type === 'rematch' && closed)) && shut(true))) return welcome(conn);
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level, msg.difficulty);
       if (msg.type === 'leave') return leave(conn, c);
@@ -602,7 +618,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone' || msg.type === 'launch' || msg.type === 'load' || msg.type === 'attackContact') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },
@@ -642,7 +658,7 @@ export function createLobby({
           driver.step(match, { busy: ordered });
         } catch (err) {
           driver = null;
-          log(`bot stopped: ${err && err.stack ? err.stack : err}`);
+          log(`bot stopped: ${err && err.stack ? err.stack : err}`, 'battle.bot', { err });
         }
       }
       if (!match.result) {
@@ -670,7 +686,7 @@ export function createLobby({
     tick() {
       if (state === 'ended') retryStale();
       if (state === 'idle') return;
-      if (state === 'waiting' && botWait !== null && waitingSince !== null && present(seats[0] ? 0 : 1) && now() - waitingSince >= botWait) {
+      if (state === 'waiting' && !shut(false) && botWait !== null && waitingSince !== null && present(seats[0] ? 0 : 1) && now() - waitingSince >= botWait) {
         startBotMatch();
         return;
       }
@@ -691,6 +707,8 @@ export function createLobby({
     /** Whether the new match waits for pages to move to its level (the level-change hold). */
     get held() { return holdUntil !== null; },
     get match() { return match; },
+    /** One line in the game log for a match that its owner ends before it is over (journey/manager.js makeRoom). */
+    logAbandoned() { if (state === 'playing' && match) logMatch('abandoned'); },
     /** The running match's name in its full states (null without a match). */
     get matchId() { return matchId; },
     /** [side 0, side 1] fog memories of the match (story 14; for tests). */

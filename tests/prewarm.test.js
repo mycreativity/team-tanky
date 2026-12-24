@@ -200,7 +200,7 @@ test('the page draws once what a battle shows later: every building as it rises,
   for (const f of ['main.js', 'net/online_game.js']) {
     const text = read(f), at = text.indexOf('\n    prewarm() {'), body = text.slice(at, text.indexOf('\n    },', at));
     assert.ok(at > 0, f);
-    for (const part of ['combat.group', 'combat.prewarmPieces(tanks.kinds)', 'drones.prewarm()', 'structView.prewarm()', '...tanks.prewarmOnce()', 'tanks.prewarmTextures()', 'structView.prewarmTextures()']) assert.ok(body.includes(part), `${f}: ${part}`);
+    for (const part of ['combat.group', 'combat.prewarmPieces(tanks.kinds)', '...drones.prewarm()', 'condorMarks.group', 'structView.prewarm()', '...tanks.prewarmOnce()', 'tanks.prewarmTextures()', 'structView.prewarmTextures()']) assert.ok(body.includes(part), `${f}: ${part}`);
   }
 });
 

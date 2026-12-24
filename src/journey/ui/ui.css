@@ -46,11 +46,12 @@
 @container (aspect-ratio >= 2.87) { .plate-art i { --l: 295; --r: 295; --file: url("../../../assets/ui/journey/plate-steel-l.webp"); } }
 .plate-yellow .plate-art i { --plate-fallback: var(--accent); --l: 193; --r: 194; --file: url("../../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../../assets/ui/journey/plate-yellow-face.webp"); }
 @container (aspect-ratio >= 2.6) { .plate-yellow .plate-art i { --l: 266; --r: 266; --file: url("../../../assets/ui/journey/plate-yellow-l.webp"); } }
-.plate-gunmetal { width: 140px; height: 72px; min-width: 0; }
+.plate-gunmetal { width: 88px; height: 76px; min-width: 0; } /* nearly square, a thin rim (#436) */
 /* nine parts (#310): the chamfered corners and their bolts keep their size at any width or height, only the plain middle stretches */
-.plate-gunmetal .plate-art { border: 26px solid transparent; border-image: url("../../../assets/ui/journey/plate-gunmetal.webp") 72 fill / 26px stretch; filter: var(--j-seat-shadow); }
+.plate-gunmetal .plate-art { border: 16px solid transparent; border-image: url("../../../assets/ui/journey/plate-gunmetal.webp") 72 fill / 16px stretch; filter: var(--j-seat-shadow); }
 .plate-gunmetal .plate-art i { display: none; }
-.profile-plate .plate-art { transform: scaleX(-1); } /* the patch and the big dent on the side of the arrow */
+.is-seamless .plate-art i { --l: 192; --r: 193; --file: url("../../../assets/ui/journey/plate-steel-s.webp"); } /* at any width the ends without weld seams: words run over the middle (#436) */
+:is(.profile-plate, .parts-plate) .plate-art { transform: scaleX(-1); } /* the patch and the big dent on the side of the arrow; the coin covers the bullet hole */
 
 .plate-face { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; padding: 0 calc(var(--plate-h) * 0.5); text-shadow: var(--j-words-steel); transition: translate var(--j-fast); }
 .plate-label { display: block; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 20px; line-height: 1; letter-spacing: 0.035em; text-transform: uppercase; white-space: nowrap; }
@@ -61,9 +62,9 @@
 .plate-l .plate-face { gap: 18px; padding-top: 4px; } /* measured against J03a: the words sit 2 px lower than the plate's middle */
 .plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
 .plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
-.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 3px; padding: 0; }
+.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 6px; padding: 0; }
 .plate-gunmetal .plate-label { font-size: 14px; } /* the tank and the word stay inside the dark panel, clear of its rim and bolts (#319) */
-.loadout-tank { display: block; width: 85px; height: 26px; filter: var(--j-unit-shadow); }
+.loadout-tank { display: block; width: 62px; height: 19px; filter: var(--j-unit-shadow); }
 
 :is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon, .loadout-tank) { filter: brightness(0.78); }
 :is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled, .is-off) .plate-face { translate: 0 1.5px; }
@@ -81,25 +82,27 @@
 
 /* ---- Parts and the player: one block, two plates, two straps over the gap */
 .parts-plate { height: 50px; min-width: 130px; }
-.parts-plate.is-button { width: 156px; text-align: left; } /* J03b: 156 x 52, the chevron 132 px from its left edge (#342) */
-.parts-go { position: absolute; left: 125px; top: 50%; translate: 0 -50%; display: grid; pointer-events: none; }
+.parts-plate.is-button { min-width: 156px; text-align: left; } /* J03b: 156 x 52 with 1 240; a longer number makes it wider, the chevron stays left of the patch (#436) */
+.parts-go { position: absolute; right: 26px; top: 50%; translate: 0 -50%; display: grid; pointer-events: none; }
 .parts-plate.is-off .plate-art { filter: grayscale(0.85) brightness(0.62); }
 .parts-plate.is-off .plate-face { color: var(--j-dim); opacity: 0.85; }
 .parts-plate.is-button:is(:active):not(.is-off) .plate-art { filter: brightness(0.78); }
-.parts-plate .plate-face { justify-content: flex-start; gap: 8px; padding: 0 44px 0 12px; }
-.j-icon-nut { color: var(--accent); }
+.parts-plate .plate-face { justify-content: flex-start; gap: 8px; padding: 0 44px 0 14px; }
+.parts-plate.is-button .plate-face { padding-right: 50px; }
+.parts-coin { display: block; flex: none; width: 30px; height: 30px; }
 .parts-number { font-weight: var(--weight-label); font-size: 20px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .profile-plate { width: 349px; height: 92px; text-align: left; } /* J03b (#342) */
-.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 6px 14px 18px 12px; }
-.profile-words { gap: 1px; align-self: flex-start; margin-top: 3px; } /* name, rank line, then the bar and its line (absolute below) */
-.profile-bar { position: absolute; left: 76px; bottom: 36px; width: 238px; height: 6px; box-sizing: border-box; border: 1px solid var(--j-bar-line); background: var(--j-tile-edge); border-radius: 3px; overflow: hidden; }
+/* What stands on it is laid out on the flat part of the picture (x 13 to 337, y 14 to 77), clear of the rim, the bolts and the patch (#436). */
+.profile-plate .plate-face { justify-content: flex-start; align-items: flex-start; gap: 12px; padding: 21px 0 0 27px; }
+.profile-bar { flex: none; height: 6px; box-sizing: border-box; border: 1px solid var(--j-bar-line); background: var(--j-tile-edge); border-radius: 3px; overflow: hidden; }
 .profile-bar i { display: block; height: 100%; background: var(--accent); }
-.profile-next { position: absolute; left: 76px; bottom: 20px; font-weight: 400; font-size: 12px; line-height: 1; color: var(--j-dim); white-space: nowrap; }
-.profile-face { width: 52px; height: 50px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
+.profile-next { font-weight: 400; font-size: 12px; line-height: 9px; color: var(--j-dim); white-space: nowrap; }
+.profile-face { flex: none; width: 53px; height: 53px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
 .profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
-.profile-words { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 20px); line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-rank { margin-left: -2px; display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.profile-words { flex: none; width: 180px; height: 51px; margin-top: 1px; display: flex; flex-direction: column; justify-content: space-between; } /* four lines as high as the portrait: every line's box is as high as its capitals */
+.profile-plate .j-icon-next { margin: 14.5px 0 0 -7px; }
+.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 20px); line-height: 15px; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
+.profile-rank { display: flex; align-items: center; gap: 5px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 9px; height: 9px; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
 .player-block { display: inline-flex; align-items: center; filter: none; }
 .player-block .parts-plate { height: 52px; }
 .straps { position: relative; z-index: 1; align-self: center; width: 8px; height: 40px; }
@@ -113,9 +116,9 @@
 .battle-bay .plate { width: 280px; }
 
 /* ---- Loadout's steel plate (#319): as high as the hazard bay, its right edge on the bay's left one, the weld over both. */
-.loadout-bay { position: relative; isolation: isolate; display: inline-block; padding: 10px 12px 2px 14px; }
+.loadout-bay { position: relative; isolation: isolate; display: inline-block; padding: 6px 12px 2px 6px; }
 .loadout-floor, .loadout-weld { position: absolute; top: 0; bottom: calc(var(--safe-b) * -1); pointer-events: none; }
-.loadout-floor { left: 0; right: 0; z-index: -1; background: url("../../../assets/ui/journey/part-backplate.webp") 0 0 / 166px auto no-repeat; filter: var(--j-plate-shadow); }
+.loadout-floor { left: 0; right: 0; z-index: -1; border: 1px solid var(--j-tile-foot); background: url("../../../assets/ui/journey/part-backplate.webp") 0 100% / 476px 344px no-repeat; /* its clean foot: the shadow of the old, wider button is higher in the picture (#436) */ filter: var(--j-plate-shadow); }
 .loadout-weld { right: -12px; width: 30px; background: url("../../../assets/ui/journey/part-weld.webp") 0 0 / 36px auto no-repeat; } /* 36 px with the seam in its middle, cut off where Into battle starts */
 
 /* ---- NEW */
@@ -154,6 +157,19 @@
    the screens add their padding and their words. --side-w is also what the buttons beside it measure from. */
 .j-safe > .j-side { position: absolute; top: 8px; right: 8px; bottom: 8px; width: var(--side-w); height: auto; display: flex; flex-direction: column; --cut: 10px; }
 .j-side .tabs { gap: 2px; }
+/* #427: the handle of a side panel (slide.js): 28 x 76 px of its glass on the middle of its edge, 44 px wide for a finger. J04o, J05g: the
+   panel is out to the right and what belongs to it too (.j-slide goes along, .j-goes fades where it stands); the handle on the edge. */
+.j-safe > .j-handle { --out: calc(var(--side-w) + 7px); position: absolute; right: var(--out); top: calc(50% - 38px); width: 44px; height: 76px; margin: 0; padding: 0; border: 0; background: none; color: var(--on-glass); cursor: pointer; pointer-events: auto; touch-action: none; transition: translate var(--j-move); }
+.j-handle-face { --cut: 8px; position: absolute; inset: 0 0 0 auto; width: 28px; display: grid; place-items: center; }
+.j-handle-arrow { display: inline-grid; transition: rotate var(--j-move); }
+.j-side.j-slide { touch-action: pan-y; }
+.j-slide { transition: translate var(--j-move), visibility 0s; }
+.j-goes { transition: opacity var(--j-move), visibility 0s; }
+.is-out .j-slide { translate: calc(var(--side-w) + var(--safe-r) + 276px) 0; visibility: hidden; transition: translate var(--j-move), visibility 0s 240ms; }
+.is-out .j-goes { opacity: 0; visibility: hidden; transition: opacity var(--j-move), visibility 0s 240ms; }
+.is-out .j-handle { translate: var(--out) 0; }
+.is-out .j-handle-arrow { rotate: 180deg; }
+@media (prefers-reduced-motion: reduce) { .j-safe :is(.j-slide, .j-goes, .j-handle, .j-handle-arrow) { transition: none; } }
 .j-side .tab { height: 44px; }
 .tab { --cut: 7px; --line: 1px; flex: 1; min-width: 88px; height: 44px; clip-path: polygon(var(--o)); background: var(--j-tile); font-weight: var(--weight-label); font-size: var(--text-s); letter-spacing: 0.06em; text-transform: uppercase; }
 .tab[aria-selected="true"] { background: var(--on-glass); color: var(--j-ink); }
@@ -173,16 +189,17 @@
 [data-journey-ui] .tile-picture img { display: block; width: 80px; height: 50px; max-width: 100%; object-fit: contain; object-position: 50% 100%; filter: var(--j-unit-shadow); }
 .tile-blank { color: var(--j-tile-line); opacity: 0.6; }
 .place .tile-blank { color: var(--j-tank-off); opacity: 1; }
+.tile-picture.is-off { position: relative; }
+[data-journey-ui] .tile-picture.is-off > :not(.tile-off) { opacity: 0.3; } /* J04r (#480) */
+.tile-off { --cut: 5px; --line: 1px; --line-colour: var(--accent); position: absolute; z-index: 1; inset: 0; top: 7px; margin: auto; display: grid; place-items: center; width: 40px; height: 20px; clip-path: polygon(var(--o)); background: var(--j-pill); color: var(--accent); font: var(--weight-label) 12px/1 var(--font-body); letter-spacing: 0.06em; text-transform: uppercase; }
+.tile-off::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); }
 .tile-words { display: grid; align-content: center; justify-items: center; height: 30px; gap: 1px; text-align: center; }
+.unit-tile .tile-words { box-sizing: border-box; padding-bottom: 1px; } /* where the design has them: under the picture's edge, and clear of the rim of a chosen tile (#487) */
 .tile-name { font-weight: var(--weight-label); font-size: 12px; line-height: 1.05; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 .tile-line { display: flex; align-items: center; gap: 3px; font-size: 12px; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; color: var(--j-dim); }
 .unit-tile.is-locked .tile-picture { background: var(--j-lit-off); } /* a unit in a place is in full colour (#342); only a rank lock is dim */
 .unit-tile.is-locked .tile-picture > * { opacity: 0.45; }
 .unit-tile.is-placed .tile-line { color: var(--j-good); font-weight: var(--weight-label); }
-.unit-tile.is-buy .tile-picture { background: var(--j-lit-dim); }
-.unit-tile.is-buy .tile-line { color: var(--on-glass); font-weight: var(--weight-label); }
-.unit-tile.is-buy.is-short .tile-line { color: var(--j-dim); } /* a price out of reach is grey (#342) */
-.j-short { display: grid; place-items: center; width: 236px; height: 26px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--j-pill); font-weight: 700; font-size: 12px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .unit-tile.is-selected .tile-body, .place.is-selected .tile-body { --line: 3px; --line-colour: var(--accent); }
 :is(.unit-tile, .place).is-disabled { opacity: 0.5; }
 :is(.tile-main, .place, .look-tile):active:not(:disabled) .tile-body, .is-pressed .tile-body { filter: brightness(0.78); }
@@ -195,7 +212,7 @@
 .place .tile-picture { background: linear-gradient(var(--j-bay-top), var(--j-bay-foot)); }
 .place.is-selected .tile-picture { background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
 [data-journey-ui] .place .tile-picture img { height: 56px; margin-bottom: 1px; }
-.place .tile-words { height: 17px; background: var(--j-free); }
+.place .tile-words { box-sizing: border-box; height: 17px; padding-bottom: 4px; background: var(--j-free); }
 .place-number, .place-level { position: absolute; top: 0; display: grid; place-items: center; height: 17px; background: var(--j-bay-tag); }
 .place-number { left: 0; width: 19px; padding-left: 3px; font-weight: var(--weight-label); font-size: 12px; }
 .place-level { right: 0; width: 24px; }
@@ -217,6 +234,7 @@
 .look-tile.is-selected .tile-body { --line: 3px; --line-colour: var(--accent); }
 .look-tile.is-locked img { opacity: 0.45; }
 .look-lock { position: absolute; right: 2px; bottom: 2px; filter: var(--icon-shadow-hud); }
+.look-price { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 16px; border-radius: var(--radius-xs); background: var(--j-tile-foot); color: var(--on-glass); font-weight: var(--weight-label); font-size: 12px; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; } /* for sale (J05r) */
 .look-tile:disabled { opacity: 0.5; }
 .look-tile .j-badge { top: -6px; right: -4px; padding: 3px 5px; font-size: 12px; }
 
@@ -234,3 +252,19 @@
 @keyframes j-from-right { from { translate: 24px 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { [data-journey-ui] *, [data-journey-ui] *::before, [data-journey-ui] *::after { animation: none !important; transition: none !important; } }
 .is-reduced *, .is-reduced *::before, .is-reduced *::after { animation: none !important; transition: none !important; }
+
+/* J03j (#480): a message of the owner, under the profile plate, beside the figure */
+.hangar-message { --cut: 8px; --line: 1px; --line-colour: var(--j-panel-line); box-sizing: border-box; top: 98px; right: 12px; width: min(570px, calc(100% - 274px)); min-height: 46px; display: flex; align-items: center; clip-path: polygon(var(--o)); background: var(--j-pill); }
+.hangar-message[hidden] { display: none; }
+.hangar-message::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--accent); }
+.hangar-message::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); pointer-events: none; }
+.hangar-message p { flex: 1; min-width: 0; margin: 0; padding: 6px 0 6px 17px; font: var(--weight-label) 13px/17px var(--font-body); color: var(--on-glass); overflow-wrap: anywhere; }
+.hangar-message button { flex: none; width: 44px; height: 44px; color: var(--j-dim); font-size: 22px; line-height: 1; }
+/* J03k (#480): closed. The plate stays, dim, with the words over it */
+.battle-bay.is-closed .bay-lamp { display: none; }
+.battle-bay.is-closed .plate { opacity: 0.35; }
+.bay-closed { --cut: 8px; --line: 1px; --line-colour: var(--j-panel-line); position: absolute; right: 8px; bottom: 12px; box-sizing: border-box; width: 264px; height: 56px; padding: 0 16px; display: grid; align-content: center; gap: 3px; clip-path: polygon(var(--o)); background: var(--j-pill); }
+.bay-closed::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); }
+.bay-closed[hidden] { display: none; }
+.bay-closed b { font: var(--weight-label) 15px/18px var(--font-body); }
+.bay-closed span { font-size: 13px; line-height: 16px; color: var(--j-dim); }

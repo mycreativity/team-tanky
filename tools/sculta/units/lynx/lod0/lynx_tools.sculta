@@ -1,0 +1,7 @@
+# The Lynx's tools for the hub model (#449): a shovel and an axe clipped along the sloped side. One part at its own origin: the slope
+# under its middle, X forward along the hull, Y up the slope, Z out of it.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p4_shafts = [cyl(0.02, 0.8, segs=6, axis=x, at=(-0.05, 0.06, 0.035)), cyl(0.021, 0.86, segs=6, axis=x, at=(0.0, -0.055, 0.035))] | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9)
+p5_blade = extrude2d([(0.28, -0.02), (0.34, -0.03), (0.4, -0.03), (0.5, 0.05), (0.52, 0.06), (0.5, 0.07), (0.4, 0.15), (0.34, 0.15), (0.28, 0.14)], 0.02, 0.045) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
+p5_axe = extrude2d([(-0.44, -0.075), (-0.36, -0.075), (-0.34, 0.03), (-0.4, 0.045), (-0.46, 0.03)], 0.015, 0.055) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
+p5_clips = box(0.045, 0.19, 0.055, at=[(-0.24, 0.0, 0.026), (0.14, 0.0, 0.026)]) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

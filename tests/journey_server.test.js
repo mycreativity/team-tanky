@@ -68,6 +68,30 @@ test('three free names for a taken one, also for a name of 16 letters and when m
   for (let i = 0; i < 3000; i++) { const n = await callSign((x) => !seen.has(x)); assert.ok(checkName(n).name); seen.add(n); } // more than the 24 x 90 of profile.js
 });
 
+test('a call sign the game gives is never one it refuses (#482): every one there is, and those with more digits when they are taken', async () => {
+  const signs = 24, mid = (i, of) => (i + 0.5) / of, queue = (draws) => () => draws.shift() ?? Math.random(); // refused: on to the next draws
+  const ok = (name) => assert.equal(judge(name).name, name, `${name} is refused`);
+  const all = new Set();
+  for (let s = 0; s < signs; s++) for (let k = 0; k < 90; k++) {
+    const name = await callSign((n) => { ok(n); return true; }, queue([mid(s, signs), mid(k, 90), 0]));
+    ok(name);
+    if (/_\d\d$/.test(name)) all.add(name);
+  }
+  assert.equal(new Set([...all].map((n) => n.split('_')[0])).size, signs, 'every word of profile.js');
+  assert.equal(all.size, signs * 89, 'every number but 55');
+  // after 20 tries two digits more: every ending that is refused
+  let bad = 0;
+  for (let k = 0; k < 90; k++) for (let d = 0; d < 100; d++) {
+    if (!refused(`Kestrel_${10 + k}${d}`)) continue;
+    bad++;
+    let asked = 0;
+    const draws = [...Array.from({ length: 20 }, () => [0, 0, 0]).flat(), 0, mid(k, 90), 0, mid(d, 100)];
+    ok(await callSign((n) => { ok(n); return asked++ >= 20; }, queue(draws)));
+    assert.equal(draws.length, 0);
+  }
+  assert.ok(bad > 0, 'there are such endings');
+});
+
 // --- the welcome and making a player ---
 
 test('a hello makes no player; the first Start does, without or with a name', async (t) => {
@@ -173,9 +197,9 @@ test('what is allowed: any mix of owned units, opened looks, and seen news', asy
   await env.players.change(player.id, (p) => { p.rp = 2000; });
   env.journey.push(player.id, { type: 'player', player: await env.players.read(player.id) });
   const push = env.sent.get(a).at(-1);
-  assert.deepEqual([push.type, push.player.rank, push.player.news], ['player', 5, { loadout: true, look: true }]);
+  assert.deepEqual([push.type, push.player.rank, push.player.news], ['player', 5, { loadout: true, look: true }], 'Commander, the fifth of the ten ranks an app of before #452 knows');
   assert.deepEqual((await env.ask(a, 'news.seen', { what: 'look' })).player.news, { loadout: true, look: false });
-  assert.deepEqual((await env.ask(a, 'loadout.set', { loadout: row('artillery') })).ok, true);
+  assert.deepEqual((await env.ask(a, 'loadout.set', { loadout: row('breaker') })).ok, true);
 });
 
 // --- several connections ---
@@ -184,11 +208,11 @@ test('two connections of one player: both changes stay, and the other one hears 
   const env = await setup(t);
   const a = await env.make(), b = await env.join(TOKEN), stranger = await env.make(OTHER, 'Raven');
   const before = env.sent.get(stranger).length;
-  await env.ask(a, 'loadout.set', { loadout: row('lynx') });
-  assert.deepEqual(env.sent.get(b).at(-1).player.loadout, row('lynx'));
+  await env.ask(a, 'loadout.set', { loadout: row('mortar') });
+  assert.deepEqual(env.sent.get(b).at(-1).player.loadout, row('mortar'));
   await env.ask(b, 'look.set', { sticker: 'bolt' });
   const last = env.sent.get(a).at(-1);
-  assert.deepEqual([last.type, last.player.sticker, last.player.loadout[0]], ['player', 'bolt', 'lynx']);
+  assert.deepEqual([last.type, last.player.sticker, last.player.loadout[0]], ['player', 'bolt', 'mortar']);
   const n = env.sent.get(a).length;
   await env.ask(b, 'look.set', { sticker: 'bolt' });
   assert.equal(env.sent.get(a).length, n, 'nothing changed: no push');
@@ -295,7 +319,7 @@ test('the real server: a restart keeps the player; the lobby runs next to it', a
   const { token } = await a.hello({ journey: 1 });
   await a.ask('player.create', { name: 'Marten' });
   await a.ask('look.set', { sticker: 'bolt' });
-  const { player } = await a.ask('loadout.set', { loadout: row('lynx', 'light') });
+  const { player } = await a.ask('loadout.set', { loadout: row('mortar', 'light') });
 
   // Today's page on the same server: its lobby, its match; an ask means nothing there, also with a journey hello after it.
   const old = await client(server.port);

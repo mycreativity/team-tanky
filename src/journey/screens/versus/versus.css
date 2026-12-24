@@ -1,29 +1,53 @@
-/* J07, you against them (#279), measured on J07 (1688 x 780, halved): the field from above, darkened; the figures at the sides; the rest
-   in a column in the middle. */
-.versus { overflow: hidden; background: var(--glass-solid); }
-.vs-field { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.vs-shade { position: absolute; inset: 0; background: var(--j-versus-shade); }
-.vs-figure { position: absolute; top: 14px; width: 184px; pointer-events: none; -webkit-mask-image: linear-gradient(black 70%, transparent); mask-image: linear-gradient(black 70%, transparent); }
-/* #318: the heads level and the same size; the pictures are cut at different heights, so each fades out below instead of ending in a line */
-.vs-figure.is-own { left: max(36px, calc(var(--safe-l) + 2px)); }
-.vs-figure.is-foe { right: max(36px, calc(var(--safe-r) + 2px)); } /* the same size as yours, mirrored (#318: the owner's choice over J07's nearer foe) */
-.versus .j-safe { display: flex; flex-direction: column; align-items: center; text-align: center; text-shadow: var(--j-words-steel); }
-.vs-line { margin: 23px 0 0; min-height: 16px; font-weight: var(--weight-label); font-size: 12px; line-height: 16px; letter-spacing: 0.03em; }
-.vs-middle { margin-top: 70px; height: 70px; display: grid; place-items: center; color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 80px; line-height: 0.68; letter-spacing: -0.02em; transform: scaleX(0.8); } /* the design's VS is narrower than the face */
-.vs-people { display: flex; justify-content: space-between; width: 352px; margin-top: 30px; }
-.vs-person { display: grid; gap: 0; min-width: 0; max-width: 170px; }
-.vs-person.is-own { justify-items: start; text-align: left; }
-.vs-person.is-foe { justify-items: end; text-align: right; }
-.vs-marks { display: flex; align-items: center; gap: 12px; height: 44px; }
-.vs-face { display: block; width: 44px; height: 44px; overflow: hidden; border: 2px solid var(--j-tile-line); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
-.is-own .vs-face { border-color: var(--you); }
-.is-foe .vs-face { border-color: var(--on-glass-dim); }
-.vs-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
-.vs-sticker { width: 37px; height: 37px; object-fit: contain; filter: var(--j-plate-shadow); }
-.vs-name { margin-top: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 25.5px; line-height: 1; letter-spacing: 0.035em; text-transform: uppercase; }
-.vs-rank { margin-top: 3px; font-size: var(--text-m); line-height: 1.1; }
+/* J07, you against them as two armies (#456), measured on J07 (844 x 390). Everything stands from the top by --drop and from the sides by
+   --edge; only the bar and the tip stand from the bottom. The figures' arms may run under a camera island; every word is further in. */
+.versus { --edge: 22px; --figure: 212px; --band: 112px; --patch: 192px; --patch-w: 136px; --patch-h: 150px; --patch-y: 44px; --vs: 100px; --name: 30px; --name-long: 23px; --lean: 46px;
+  --drop: clamp(-12px, (100dvh - 390px) / 2, 0px); overflow: hidden; background: var(--glass-solid); color: var(--on-glass); text-shadow: var(--j-words-steel); }
+.versus p { margin: 0; }
+.vs-half, .vs-front, .vs-shade { position: absolute; inset: 0; }
+.vs-half.is-own { background: var(--j-army-you); clip-path: polygon(0 0, calc(50% + var(--lean)) 0, calc(50% - var(--lean)) 100%, 0 100%); }
+.vs-half.is-foe { background: var(--j-army-them); clip-path: polygon(calc(50% + var(--lean)) 0, 100% 0, 100% 100%, calc(50% - var(--lean)) 100%); }
+.vs-half img { position: absolute; top: 0; width: calc(50% + var(--lean) + 2px); height: 100%; object-fit: cover; }
+.vs-half::after { content: ""; position: absolute; inset: 0; background: var(--j-army-dim); }
+.vs-half.is-own img { left: 0; }
+.vs-half.is-foe img { right: 0; }
+/* the front: blue on your side, bone on theirs */
+.vs-front { background: linear-gradient(90deg, var(--you) 50%, var(--on-glass) 50%); clip-path: polygon(calc(50% + var(--lean) - 5px) 0, calc(50% + var(--lean) + 5px) 0, calc(50% - var(--lean) + 5px) 100%, calc(50% - var(--lean) - 5px) 100%); }
+.vs-shade { background: var(--j-army-shade); }
+.vs-figure { position: absolute; top: calc(12px + var(--drop)); width: var(--figure); pointer-events: none; -webkit-mask-image: linear-gradient(black 66%, transparent 96%); mask-image: linear-gradient(black 66%, transparent 96%); }
+.vs-figure.is-own { left: var(--edge); }
+.vs-figure.is-foe { right: var(--edge); transform: scaleX(-1); } /* mirrored: they face each other */
+.vs-insignia { position: absolute; top: calc(var(--patch-y) + var(--drop)); width: var(--patch-w); height: var(--patch-h); object-fit: contain; filter: var(--j-army-patch); }
+.vs-insignia.is-own { left: calc(var(--edge) + var(--patch)); }
+.vs-insignia.is-foe { right: calc(var(--edge) + var(--patch)); }
+.vs-line { position: absolute; top: calc(10px + var(--safe-t)); inset-inline: 0; text-align: center; font-weight: var(--weight-label); font-size: 12px; line-height: 16px; letter-spacing: 0.03em; }
+.vs-middle { position: absolute; top: calc(99px + var(--drop)); left: 50%; translate: -50% 0; color: var(--accent); font-family: var(--font-display); font-weight: 900; font-size: var(--vs); line-height: 0.8; letter-spacing: -0.02em; text-shadow: var(--j-army-vs); }
+.vs-band { position: absolute; top: calc(210px + var(--drop)); inset-inline: calc(var(--edge) + var(--band)); height: 62px; background: var(--j-army-band); border: solid var(--you); border-width: 0 0 0 6px; }
+.vs-band::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 6px; background: var(--on-glass); }
+.vs-band.is-tall { height: 74px; }
+.vs-person { position: absolute; top: 3px; max-width: calc(50% - 92px); }
+.vs-person.is-own { left: 10px; }
+.vs-person.is-foe { right: 16px; text-align: right; }
+.vs-name, .vs-rank, .vs-gain { display: block; white-space: nowrap; }
+.vs-name { overflow: hidden; text-overflow: ellipsis; font-family: var(--font-display); font-weight: var(--weight-display); font-size: calc(var(--name) * var(--fit, 1)); line-height: 32px; letter-spacing: 0.03em; text-transform: uppercase; }
+.vs-name.is-long { font-size: calc(var(--name-long) * var(--fit, 1)); letter-spacing: 0.01em; } /* --fit: versus.js, a name that is still too wide */
+.vs-rank { font-weight: 600; font-size: 14px; line-height: 17px; }
 .is-own .vs-rank { color: var(--you); }
-.vs-load { width: 400px; margin-top: 17px; }
-.vs-load .j-progress { height: 12px; border-color: var(--j-bay-line); background: var(--j-tile-edge); border-radius: var(--radius-xs); }
+.vs-gain { color: var(--accent); font-weight: var(--weight-number); font-size: 13px; line-height: 16px; } /* J07b */
+/* #354: the score between the two, in the middle of the band */
+.vs-score { position: absolute; top: 2px; left: calc(50% - 3px); translate: -50% 0; width: max-content; text-align: center; }
+.vs-tally { display: flex; justify-content: center; gap: 9px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 36px; line-height: 38px; }
+.vs-tally b { font-weight: inherit; }
+.vs-tally .vs-mine { color: var(--you); }
+.vs-tally i { font-style: normal; }
+.vs-caption, .vs-draws { font-size: 12px; line-height: 15px; }
+.vs-draws { color: var(--on-glass-dim); }
+/* J07c: your camo changed. A tab under the band, on your own half only */
+.vs-note { position: absolute; top: 100%; left: -6px; box-sizing: border-box; width: max-content; max-width: calc(50% - var(--lean) + 60px); padding: 3px 10px 5px; border-left: 6px solid var(--you); background: var(--j-army-band); font-weight: 600; font-size: 13px; line-height: 16px; text-wrap: balance; }
+.vs-load { position: absolute; bottom: max(8px, var(--safe-b)); left: 50%; translate: -50% 0; width: 400px; text-align: center; }
+.vs-load .j-progress { height: 10px; border-color: var(--j-bay-line); }
 .vs-load .j-progress i { transition: transform 180ms linear; }
-.vs-tip { margin: 8px auto 0; max-width: 380px; font-size: 13px; line-height: 15px; }
+.vs-tip { padding-top: 6px; min-height: 30px; font-size: 13px; line-height: 15px; }
+@media (max-width: 819px) {
+  .versus { --edge: 8px; --figure: 168px; --band: 82px; --patch: 148px; --patch-w: 104px; --patch-h: 128px; --patch-y: 52px; --vs: 92px; --name: 26px; --name-long: 19px; }
+  .vs-load { width: 360px; }
+}

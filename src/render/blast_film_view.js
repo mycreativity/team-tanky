@@ -14,7 +14,7 @@ import { applyHaze } from './stage.js';
 import { FILMS, FILM_KIND, createFilms, stepFilms, filmsActive, clearFilms, filmCell, filmAlpha, filmSize } from './blast_film.js';
 
 const VERTEX = /* glsl */ `
-attribute vec4 aAt;     // the point (world), the age in seconds (a wave: -1)
+attribute vec4 aAt;     // the point (world), the age in seconds (a wave: -1, a flash: -2)
 attribute vec4 aLook;   // size (m), turn (radians), mirrored (-1 / 1), opacity
 attribute vec4 aMore;   // how much sun the smoke shows, height for each metre of width, how much of the smoke is earth (below 0: a flame, how much shows through it), how strong the noise is
 attribute vec4 aCells;  // the corner of the first picture's cell in the sheet, and of the second's
@@ -29,7 +29,7 @@ varying vec4 vQ;        // where in the whole picture, -1..1, and a cell's size 
 varying vec4 vGrain;    // where in the noise, how much of the smoke is earth (aMore.z), how strong the noise is
 varying vec4 vBend;     // from the whole picture to either cell
 void main() {
-  bool wave = aAt.w < -0.5;
+  bool wave = aAt.w < -0.5 && aAt.w > -1.5, flash = aAt.w < -1.5;
   vec2 u = position.xy * 0.5 + 0.5;
   if (aLook.z < 0.0) u.x = 1.0 - u.x; // mirrored: the other side of the picture on this corner, so that the quad still faces the camera (turned away it is not drawn)
   vec2 p = mix(aBox.xy, aBox.zw, u); // in the whole picture, from its top left
@@ -45,7 +45,7 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   vUv = vec4((p - aBoxA.xy) / (aBoxA.zw - aBoxA.xy), (p - aBoxB.xy) / (aBoxB.zw - aBoxB.xy));
   vCell = aCells;
-  vLook = vec4(wave ? -1.0 : aMore.x, aLook.w, aFrame.z, aFrame.w);
+  vLook = vec4(flash ? -2.0 : wave ? -1.0 : aMore.x, aLook.w, aFrame.z, aFrame.w);
   vQ = vec4(q * 2.0, aFrame.xy);
   vGrain = vec4(q * 3.0 + vec2(aLook.y, -0.09 * aAt.w), aMore.zw);
   vBend = vec4(1.0 / (aBoxA.zw - aBoxA.xy), 1.0 / (aBoxB.zw - aBoxB.xy));
@@ -78,6 +78,11 @@ void main() {
     vec3 fire = mix(uRed * smoothstep(0.0, 0.14, heat), uOrange, smoothstep(0.06, 0.32, heat));
     own = mix(mix(fire, uYellow, smoothstep(0.24, 0.58, heat)), uPale, smoothstep(0.5, 0.95, heat)) * a;
     gl_FragColor.a *= 1.0 + min(vGrain.z, 0.0); // a flame is light: the ground shows through it
+  } else if (vLook.x < -1.5) { // a flash (#375): white, soft at its edge, over everything
+    float g = max(0.0, 1.0 - dot(vQ.xy, vQ.xy)), a = min(1.0, 1.6 * g * g) * vLook.y;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vec3(0.0), a);
+    own = mix(uPale, vec3(1.0), smoothstep(0.1, 0.6, g)) * a;
   } else {
     // The dust a pressure wave drives out, a ring broken up a little, and inside it the light of the fire on the ground, which goes faster than the dust.
     float r = length(vQ.xy), ang = atan(vQ.y, vQ.x), g = max(0.0, 1.0 - r * r);
@@ -198,8 +203,8 @@ export function createBlastFilmView(sunDir) {
         const i = order[k], j = k * 4, size = filmSize(pool, i), film = pool.kind[i] === FILM_KIND.film, f = reel[pool.film[i]], w = f.cell / sheet.width, h = f.cell / sheet.height;
         const time = pool.skip[i] + pool.age[i] * pool.rate[i]; // of the simulation
         filmCell(f, time, cell);
-        const up = film ? (f.aim / f.view) * size + pool.rise[i] * pool.age[i] : 0.4, a = film ? f.box[cell.a] : WHOLE, b = film ? f.box[cell.b] : WHOLE, whole = film ? cell.box : WHOLE;
-        at[j] = pool.x[i]; at[j + 1] = pool.y[i] + up; at[j + 2] = pool.z[i]; at[j + 3] = film ? pool.age[i] : -1;
+        const up = film ? (f.aim / f.view) * size + pool.rise[i] * pool.age[i] : pool.kind[i] === FILM_KIND.flash ? 0 : 0.4, a = film ? f.box[cell.a] : WHOLE, b = film ? f.box[cell.b] : WHOLE, whole = film ? cell.box : WHOLE;
+        at[j] = pool.x[i]; at[j + 1] = pool.y[i] + up; at[j + 2] = pool.z[i]; at[j + 3] = film ? pool.age[i] : -pool.kind[i];
         look[j] = size; look[j + 1] = pool.turn[i]; look[j + 2] = pool.flip[i]; look[j + 3] = filmAlpha(pool, i);
         cells[j] = f.x / sheet.width + (cell.a % f.cols) * w; cells[j + 1] = f.y / sheet.height + Math.floor(cell.a / f.cols) * h;
         cells[j + 2] = f.x / sheet.width + (cell.b % f.cols) * w; cells[j + 3] = f.y / sheet.height + Math.floor(cell.b / f.cols) * h;

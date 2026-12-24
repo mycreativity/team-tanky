@@ -12,8 +12,10 @@
 //   Nothing else starts a battle.
 // Friends hear of each other by a push {type: 'friend'}; they go out one after the other, so an old one never comes after a newer one.
 
+import { errorText } from '../log_lines.js';
 import crypto from 'node:crypto';
 import { rankOf } from '../../src/journey/data/progress.js';
+import { NO_TALLY } from '../tally.js';
 
 export const AWAY = 10; // seconds without the app in front after which a player is away
 export const YES = 120; // seconds that a yes lasts
@@ -25,9 +27,9 @@ const newCode = () => Array.from({ length: 12 }, () => LETTERS[crypto.randomInt(
 
 /**
  * `players` (players.js), `manager()` the battles (manager.js), `send(conn, message)`, `now()` seconds, `wall()` the time in ms, `catalog()`,
- * `track(promise)`: index.js waits for it in settled(). `open(conn)`: whether the connection is still there.
+ * `shut(c)`: why nobody (or not this page) gets into a battle now, 'closed' | 'old', or null (#480). `track(promise)`: index.js waits for it in settled(). `open(conn)`: whether the connection is still there.
  */
-export function createFriends({ players, manager, send, now, wall = Date.now, catalog, track, open: connected = () => true, log = () => {} }) {
+export function createFriends({ players, manager, send, now, wall = Date.now, catalog, track, tally = NO_TALLY, shut = () => null, open: connected = () => true, log = () => {} }) {
   const { db } = players;
   const pages = new Map(); // player -> Map(c -> in front?): the connections that said app.front
   const since = new Map(); // player -> when its last connection in front went; gone after AWAY
@@ -37,7 +39,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   let line = Promise.resolve(); // the pushes, in order
   const lists = new Set(); // the friends.get answers on their way: a push that comes later waits for them, they not for each other
 
-  const later = (what, fn) => { line = track(Promise.all([line, ...lists]).then(fn).catch((err) => log(`friends: ${what}: ${err.message}`))); };
+  const later = (what, fn) => { line = track(Promise.all([line, ...lists]).then(fn).catch((err) => log(`friends: ${what}: ${errorText(err)}`, 'friends.failed', { err }))); };
   const key = (player, friend) => `${player}|${friend}`;
   const frontOf = (player) => [...(pages.get(player) ?? [])].filter(([, front]) => front).map(([c]) => c);
   const here = (player) => frontOf(player).length > 0 || (since.has(player) && now() - since.get(player) < AWAY);
@@ -91,9 +93,10 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     if (on && !here(c.id)) saw(c.id); // also now: a server that goes down says no goodbye for anybody
     pages.get(c.id).set(c, on);
     count(c.id, was);
+    if (on) manager().front?.(c.id, c.conn); // a rematch that closed while the page was away (#354)
     const m = on && missed.get(c.id);
     if (m) { missed.delete(c.id); if (now() - m.at < YES && !m.told.has(c)) send(c.conn, m.news); }
-    if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${err.message}`)));
+    if (on) for (const y of [...yeses.values()]) if (y.player === c.id && alive(y.friend, c.id)) track(meet(c.id, y.friend).catch((err) => log(`friends: ${errorText(err)}`, 'friends.failed', { err })));
   }
   function gone(player) {
     since.delete(player);
@@ -110,11 +113,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
    * players on nothing waits, so two yeses in the same moment make one battle.
    */
   async function meet(a, b) {
-    const me = await Promise.all([players.read(a), players.read(b)]);
+    const [me, scores] = await Promise.all([Promise.all([players.read(a), players.read(b)]), Promise.all([manager().scoresOf(a), manager().scoresOf(b)])]);
     if (!me[0] || !me[1] || !alive(a, b) || !alive(b, a)) return null;
     const seats = [[a, b], [b, a]].map(([player, friend], i) => {
       const open = frontOf(player), { c } = yeses.get(key(player, friend));
-      return { player, me: me[i], conn: (open.includes(c) ? c : open.at(-1))?.conn ?? null };
+      return { player, me: me[i], scores: scores[i], conn: (open.includes(c) ? c : open.at(-1))?.conn ?? null };
     });
     const go = seats.every((s) => s.conn) ? manager().direct(...seats) : null;
     if (go) { takeBack(a, b); takeBack(b, a); track(Promise.resolve().then(go)); }
@@ -134,10 +137,10 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   async function sayYes(c, out) {
     if (out.error) return out;
     const me = c.id, friend = out.friend.id;
-    if (here(me) && !manager().inBattle(me)) yeses.set(key(me, friend), { player: me, friend, at: now(), c });
+    if (!shut(c) && here(me) && !manager().inBattle(me)) yeses.set(key(me, friend), { player: me, friend, at: now(), c });
     let go = null;
-    try { go = await meet(me, friend); } catch (err) { log(`friends: ${err.message}`); } // the yes is kept: it stands as said, without a battle now
-    const state = go || manager().together(me, friend) ? 'battle' : manager().inBattle(friend) ? 'busy' : here(friend) ? 'asked' : 'told';
+    try { go = await meet(me, friend); } catch (err) { log(`friends: ${errorText(err)}`, 'friends.failed', { err }); } // the yes is kept: it stands as said, without a battle now
+    const state = go || manager().together(me, friend) ? 'battle' : manager().inBattle(friend) ? 'busy' : here(friend) && !shut(c) ? 'asked' : 'told';
     return { ...out, state, after: () => showPair(me, friend) };
   }
 
@@ -162,6 +165,8 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
       return { code };
     },
 
+    async 'invite.shared'(c, _, { allowed }) { if (!allowed(c, 'shared')) return { error: 'rate' }; tally.note(c.id, 'shared'); return {}; },
+
     async 'invite.open'(c, { code }, { allowed }) {
       if (!allowed(c, 'invite')) return { error: 'rate' };
       if (manager().inBattle(c.id)) return { error: 'in-battle' };
@@ -176,8 +181,11 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
         if (most >= MAX_FRIENDS) return { error: 'full' };
         await db.query('DELETE FROM unfriended WHERE player = $1 AND other = $2', [c.id, other]);
         await db.query('INSERT INTO friends (player, friend, since) VALUES ($1, $2, $3), ($2, $1, $3)', [c.id, other, new Date(wall())]);
+        // #460: who came through a link, for the control room; players.js knows nothing of this column. New: made in the last day.
+        await db.query('UPDATE players SET invited_by = $1 WHERE id = $2 AND invited_by IS NULL AND created > $3', [other, c.id, dayAgo()]);
         return { ...await keepYes(c.id, other), fresh: true };
       });
+      if (out.fresh) tally.note(c.id, 'accepted');
       return sayYes(c, out);
     },
 
@@ -200,11 +208,16 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
 
     async 'challenge.send'(c, { friend }, { allowed }) {
       if (!allowed(c, 'challenge')) return { error: 'rate' };
-      return manager().inBattle(c.id) ? { error: 'in-battle' } : sayYes(c, await keepYes(c.id, friend));
+      if (manager().inBattle(c.id)) return { error: 'in-battle' };
+      if (shut(c)) return { error: shut(c) };
+      const out = await keepYes(c.id, friend);
+      if (!out.error) tally.note(c.id, 'challenge');
+      return sayYes(c, out);
     },
 
     async 'challenge.answer'(c, { friend, yes }, { allowed }) {
       if (!allowed(c, 'challenge')) return { error: 'rate' };
+      if (yes && shut(c)) return { error: shut(c) };
       if (yes) return manager().inBattle(c.id) ? { error: 'in-battle' } : sayYes(c, await keepYes(c.id, friend, true));
       if (manager().together(c.id, friend)) return { error: 'in-battle' };
       // Before the wait and after it: a Play now of the other one meanwhile finds no yes here, and its own goes with the challenge.

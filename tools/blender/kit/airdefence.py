@@ -1,7 +1,7 @@
 """The Mantis (unit id airdefence, #246): the air defence truck with its trailer, from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/airdefence.py -- \\
-        [--no-render] [--save-blend shots/blend/airdefence/NN-<step>.blend]
+        [--no-render] [--hub] [--save-blend shots/blend/airdefence/NN-<step>.blend]
 
 A module of its own beside tanks.py, because its nodes nest deeper than a tank's. Sculta makes the shapes: one file per node and per level,
 tools/sculta/units/airdefence/lod<N>/airdefence_<node>.sculta (lod0, lod2 and lod3: airdefence_<node>_lod<N>), in the vehicle's frame, as it
@@ -82,7 +82,8 @@ def wheel_shader(c):
         x, z, r = min(WHEELS, key=lambda w: abs(w[0] - c.p.x))
         d, dust = math.hypot(c.p.x - x, c.p.z - z) / r, 0.45 * (1.0 - kit.smooth(0.1, 0.8, c.p.z))
         flat = abs(c.fn.y)
-    tone = hexc("#6d7159") if d < 0.63 and (flat < 0.93 or d < 0.3) else hexc("#34322f")
+    back = c.p.z <= 1.25 and c.fn.y * c.p.y < -0.9 * abs(c.p.y)  # the inner side: all rubber (#441)
+    tone = hexc("#6d7159") if d < 0.63 and (flat < 0.93 or d < 0.3) and not back else hexc("#34322f")
     return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
 
 
@@ -118,10 +119,10 @@ def place(geo, node, lod, m=None):
     return geo
 
 
-def cull(geo, node, reach=0.4):
+def cull(geo, node, reach=0.4, backs=False):
     """Drop the faces no one ever sees: every ray from several points of the face hits the same node within `reach` (a box's foot in what it
-    stands on); the wheels' inner sides; the undersides of small parts. Sculta's parts are closed, so there are many. Large undersides stay: the
-    shadow pass draws the back faces."""
+    stands on); the wheels' inner sides (`backs`: only the small faces there, the tyres' own backs stay, #441); the undersides of small parts.
+    Sculta's parts are closed, so there are many. Large undersides stay: the shadow pass draws the back faces."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep, dirs = [], kit._ao_dirs()
@@ -131,7 +132,7 @@ def cull(geo, node, reach=0.4):
         c = (p[0] + p[1] + p[2]) / 3.0
         area = (p[1] - p[0]).cross(p[2] - p[0]).length / 2
         part = int(round(geo.part[f[0]]))
-        if part == 1 and node in ("hull", "trailer") and n.y * (1 if c.y > 0 else -1) < -0.9:
+        if part == 1 and node in ("hull", "trailer") and n.y * (1 if c.y > 0 else -1) < -0.9 and not (backs and area > 0.01):
             continue
         if n.z < -0.9 and area < 0.1 and node != "radar" and c.z > 0.1:
             continue
@@ -360,7 +361,7 @@ def build(lod):
             place(g, kind, lod, m)
         else:
             place(g, node, lod)
-        cull(g, node)
+        cull(g, node, backs=lod == 0)
         out[node] = g
     plates(out, lod)
     # occlusion per mover, so none leaves a dark print on another: only what always stays together is shaded together
@@ -548,8 +549,11 @@ def save_blend(path, lods):
 def main():
     cam = kit.setup_scene()
     lods = levels() + ([0] if has_hub() else [])
-    bake(levels(), mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
-    if has_hub():
+    if "--hub" in kit.ARGS:  # only the hub model: the match models stay as they are
+        lods = [0]
+    else:
+        bake(levels(), mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
+    if 0 in lods:
         bake([0], mf.mask_png(mf.UNITS, ID, 0), tanks.HUB_MASK_SIZE)
     for n in lods:
         objs = objects(n)

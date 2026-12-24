@@ -198,7 +198,7 @@ test('choke point does not deadlock', () => {
  * Two groups of eight ordered head on through each other: side 0's block from `a` to `destA`,
  * the other's from `b` to `destB` (`sides` gives their sides). Steps 120 s and checks every
  * step that nothing overlaps, every tank stays on drivable ground and none stands with a path
- * for more than 10 s. Returns the number of tanks on their slots at the end.
+ * for more than 10 s. Returns the number of tanks on their slots at the end, and of those that still have an order.
  */
 function headOn(level, a, b, destA, destB, sides) {
   const at = [];
@@ -220,16 +220,16 @@ function headOn(level, a, b, destA, destB, sides) {
       assert.ok(n <= 10 * 30, `tank ${t.id} stands with a path for over 10 s`);
     }
   }
-  assert.ok(m.tanks.every((t) => t.path === null), 'every tank has stopped');
   const dests = { ...A.dests, ...B.dests };
-  return m.tanks.filter((t) => Math.hypot(t.x - dests[t.id].x, t.z - dests[t.id].z) < 0.3).length;
+  return { arrived: m.tanks.filter((t) => Math.hypot(t.x - dests[t.id].x, t.z - dests[t.id].z) < 0.3).length, busy: m.tanks.filter((t) => t.path).length };
 }
 
 test('two groups ordered through each other on open ground all arrive', () => {
   // Head on, tanks keep to one side, so the two blocks pass each other.
   for (const sides of [[0, 1], [0, 0]]) {
-    const arrived = headOn(flatLevel, { x: 150, z: 131 }, { x: 330, z: 141 }, { x: 300, z: 141 }, { x: 170, z: 141 }, sides);
+    const { arrived, busy } = headOn(flatLevel, { x: 150, z: 131 }, { x: 330, z: 141 }, { x: 300, z: 141 }, { x: 170, z: 141 }, sides);
     assert.equal(arrived, 16, `sides ${sides}: ${arrived} of 16 arrived`);
+    assert.equal(busy, 0, `sides ${sides}: every tank has stopped`);
   }
 });
 
@@ -237,8 +237,61 @@ test('two groups meeting head on at a bridge: no overlap, no endless wait (a kno
   // richLevel's bridge is 14 m wide: one heavy (7.2 m across) each way barely fits, so the two
   // streams jam on it. The tanks in the jam give up their orders after 8 s rather than wait
   // with a path; head-on meetings in a choke are a documented limit (combat settles them).
-  const arrived = headOn(bridgeLevel, { x: 190, z: 108.5 }, { x: 330, z: 96.5 }, { x: BRIDGE.x + 58, z: BRIDGE.z + 4 }, { x: BRIDGE.x - 60, z: BRIDGE.z + 12 }, [0, 1]);
-  console.log(`# opposing groups on the bridge: ${arrived} of 16 arrived`);
+  // How a jam ends hangs on millimetres, and on the processor: x86 and ARM round differently. So several starts, not one that
+  // happens to end well. In every one, every tank has stopped after the 120 s: stuck tanks do not ask each other to give way
+  // for ever (#430).
+  const STARTS = 12, runs = [];
+  for (let k = 0; k < STARTS; k++) runs.push(headOn(bridgeLevel, { x: 190 + k * 0.1, z: 108.5 }, { x: 330, z: 96.5 }, { x: BRIDGE.x + 58, z: BRIDGE.z + 4 }, { x: BRIDGE.x - 60, z: BRIDGE.z + 12 }, [0, 1]));
+  console.log(`# opposing groups on the bridge: ${runs.map((r) => r.arrived).join(', ')} of 16 arrived`);
+  assert.deepEqual(runs.map((r) => r.busy), runs.map(() => 0), 'every tank has stopped');
+});
+
+/**
+ * A tank that cannot give way: idle on the single-file deck, an enemy (which never yields) before it and a friend behind it that
+ * is ordered on again and again (`yielding`: as if that order were to give way itself). run(seconds) counts how often the idle one is asked.
+ */
+function stuckOnDeck() {
+  const m = matchWith(narrowLevel, [
+    { side: 0, kind: 'heavy', x: 240, z: 141 },
+    { side: 1, kind: 'heavy', x: 247.6, z: 141 },
+    { side: 0, kind: 'heavy', x: 232.4, z: 141 },
+  ], { combat: false });
+  const [idle, , mover] = m.tanks, rests = [];
+  let gaveUp = null;
+  const run = (seconds, yielding) => {
+    let asked = 0;
+    for (let i = 0; i < seconds * 30; i++) {
+      if (!mover.path) orderMove(m, 0, [mover.id], 295, 141);
+      mover.yielding = yielding;
+      const had = !!idle.path;
+      stepMatch(m);
+      if (!had && idle.path) { asked++; if (gaveUp !== null) rests.push(m.time - gaveUp); }
+      if (had && !idle.path) gaveUp = m.time;
+    }
+    return asked;
+  };
+  return { m, idle, rests, run };
+}
+
+test('a tank that failed to give way is asked again by one with an order of its own, never by one that gives way itself (#430)', () => {
+  const { idle, rests, run } = stuckOnDeck();
+  assert.ok(run(10, true) === 1, 'the first time anyone may ask');
+  run(10, true);
+  assert.ok(!idle.path && idle.yieldSpot, 'it gave up');
+  assert.equal(run(60, true), 0, 'one that gives way itself does not ask again');
+  assert.ok(run(60, false) >= 3, "a player's order does, again and again: nothing stands in its way for good");
+  assert.ok(rests.slice(1).every((r) => r >= 2.9 && r < 6), `each time after a short rest: ${rests.map((r) => r.toFixed(1))}`);
+});
+
+test('once the tank has moved, one that gives way may ask it again; a shuffle on the spot is no move (#430)', () => {
+  const { m, idle, run } = stuckOnDeck();
+  const shift = (dx) => { for (const t of m.tanks) { t.x += dx; t.path = t.dest = null; t.speed = 0; t.held = 0; } };
+  run(20, true);
+  assert.ok(!idle.path && idle.yieldSpot);
+  shift(-3); // a few metres: the same spot
+  assert.equal(run(20, true), 0);
+  shift(12); // 9 m past where it failed
+  assert.equal(run(6, true), 1);
 });
 
 test('an idle friendly tank in the way does not stop a moving one', () => {

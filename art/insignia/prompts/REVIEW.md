@@ -26,3 +26,19 @@ Redo of five from the sets: star came out red (reads as a real-world symbol), bl
 ## patch-rim-1..3, stencil-rim-1..3 (#329)
 Fifteen patches whose outer ring is still light or coloured (pilot-2 ones predate the black-rim prompt; others missed it). Tier 1 edge now "thick black". Prediction: same subjects with a black outer rim.
 patch-rim-2 and -3 came back without an image (text only); retried as -2b, -3b. 3b drew two rows of the same five: the top row is used.
+
+## game-patch-1, game-patch-2, game-stencil-1, game-stencil-2 (#472)
+Twenty insignia that only this game can have, of which the best 12 to 16 go to the owner. Call: 21:9 1K; the patch sheets take 2 refs (patch-set-8 for the thread, game/ref-<n>.png for the machines' shapes), the stencil sheets 1 ref (their own patch sheet). About $0.04 each.
+Prediction: ten joined animals and machines a sheet; bolder and simpler than the first hundred. Weak spots expected: Flanker and One on one (two subjects in one cell), Dry River (a scene, may lose its silhouette), Badger den.
+Risks guarded: green game models as refs (only their shape; no green thread); helmets on animals ("no clothes or helmets"); the grey ref background ("not its grey background"); people round vehicles ("no people"); badges on the armour ("blank, unmarked").
+Result: sharp and readable. Different from the prediction: Tube beetle came out as a rhinoceros, the gecko wears a vest, the scorpion's rocket box has a scribble like lettering, the riverbed has a railway.
+
+## game-patch-fix (#472)
+Redo of five (beetle, gecko, scorpion, river, and the bison with gun barrels for horns), 5 x 1, 1 ref (style). Subjects made explicit: "an insect", "nothing on its body", "blank steel", "no rails". Prediction: five taller designs; the beetle may lose its horn from above.
+Result: the first call gave text only (cost $0.017), the same prompt again as -b gave five good ones; the bison with gun barrels is the better one.
+
+## game-patch-3 (#472)
+Five again, 5 x 1, 1 ref (style): Long beak (its smoke reads as a cigarette), Long shot (the tank was cut off by the cell), One on one (too thin), Flanker (two heads and a car: busy at 30 px), Popped top (the hull takes half the cell). Prediction: larger, simpler shapes.
+
+Result of game-patch-3: nine cells in place of five, all usable; the picks are in game/cut_game.py. Sixteen chosen, three in reserve (One on one, Popped top, Badger den).
+game-stencil-1, -2: 16:9 1K, 4 x 2, 1 ref (game/stencil-ref-<n>.png), the prompt of the other stencils. Prediction: the same eight silhouettes in flat paint.

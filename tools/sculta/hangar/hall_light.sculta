@@ -1,0 +1,12 @@
+# What shines in the hangar (#406): the skylights, the windows, the lamps. Emissive in the bake; drawn unlit in the game.
+S_ = 0.29655
+A_ = 16.518
+def pane(x,y,s)=box(1.9,5.4,0.05) | rot(0,s*A_,0) | move(x,y,12.5-abs(x-7.5)*S_-0.02)
+skylights = [pane(2.9,y,-1) for y in [0,8,16,24]] + [pane(12.1,y,1) for y in [0,8,16,24]] | mat("glow_sky", color=(0.8,0.9,1), roughness=1)
+windows = [box(0.04,6.4,2.2, at=[(-7.2,y,6.1) for y in [0,8,16,24]])] | mat("glow_window", color=(0.8,0.9,1), roughness=1)
+office = [box(12,0.04,2, at=(7.5,-8.2,5.3))] | mat("glow_office", color=(1,0.8,0.5), roughness=1)
+bulbs = [cyl(0.34,0.05,segs=16, at=[(x,y,7.4) for y in [0,8,16,24,30]]) for x in [0.6,14.4]] | mat("glow_lamp", color=(1,0.85,0.6), roughness=1)
+bay_strips = [box(2.6,0.16,0.06, at=[(24.6,10.2,3.86),(24.6,17,3.86),(24.6,23.65,3.86)])] | mat("glow_strip", color=(0.9,1,1), roughness=1)
+flood_faces = [box(0.04,0.7,0.45, at=[(-6.13,3.6,5.2),(-6.13,12.4,5.2),(21.03,3.6,5.2),(21.03,12.4,5.2)])] | mat("glow_flood", color=(1,0.95,0.85), roughness=1)
+beacon = [cyl(0.12,0.22,segs=12, at=(13.3,32.75,8.05))] | mat("glow_beacon", color=(1,0.5,0.05), roughness=1)
+exit_sign = [box(0.7,0.06,0.24, at=(15.4,32.9,2.62))] | mat("glow_exit", color=(0.2,1,0.4), roughness=1)

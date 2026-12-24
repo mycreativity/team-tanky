@@ -15,12 +15,12 @@ const level = fixtureLevel();
 const WAIT = 15;
 
 function setup() {
-  const env = { t: 0, sent: new Map(), games: [], made: [] };
+  const env = { t: 0, sent: new Map(), games: [], made: [], shut: { closed: false, computer: false } };
   env.lobby = createLobby({
     createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
     random: () => 0, now: () => env.t, send: (c, m) => { env.sent.get(c)?.push(m); return true; }, botWait: WAIT,
     createBot: (side, opts) => { env.made.push(opts?.difficulty); return createBot(side, { seed: 1, ...opts }); },
-    gameLog: (r) => env.games.push(r), defaultLevel: 'fixture',
+    gameLog: (r) => env.games.push(r), defaultLevel: 'fixture', shut: (computer) => env.shut.closed || (computer && env.shut.computer),
   });
   env.join = (token = null) => {
     const c = {};
@@ -109,4 +109,30 @@ test('the takeover bot of a leaver is normal, in the rematch too', () => {
   env.lobby.message(a, { type: 'leave' });
   env.lobby.message(b, { type: 'rematch' });
   assert.deepEqual(env.made, ['normal']);
+});
+
+test('#480: closed, no match begins and one that runs goes on; the computer switched off, only the match by choice does not', () => {
+  const env = setup(), shut = env.shut;
+  const a = env.join();
+  shut.closed = true;
+  ask(env, a);
+  env.lobby.message(a, { type: 'play', level: 'fixture' });
+  assert.equal(env.lobby.state, 'idle');
+  Object.assign(shut, { closed: false, computer: true });
+  ask(env, a);
+  assert.equal(env.lobby.state, 'idle');
+  env.lobby.message(a, { type: 'play', level: 'fixture' });
+  assert.equal(env.lobby.state, 'waiting');
+  shut.closed = true;
+  env.t += WAIT; env.lobby.tick();
+  assert.equal(env.lobby.state, 'waiting', 'nor by the wait');
+  Object.assign(shut, { closed: false, computer: false });
+  env.lobby.tick();
+  assert.equal(env.lobby.state, 'playing');
+  shut.closed = true;
+  env.lobby.step(); env.lobby.tick();
+  assert.equal(env.lobby.state, 'playing', 'it goes on');
+  finish(env.lobby);
+  env.lobby.message(a, { type: 'rematch' });
+  assert.equal(env.lobby.state, 'ended');
 });

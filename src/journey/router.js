@@ -8,9 +8,9 @@
 //   router.back({force?})           a dialog first, then the screen's own back(), then one step up; one tap is one step. force: past a
 //                                   dialog's keepsBack (the page closes it itself)
 //   router.home()                   the hangar, with nothing on top
-//   router.current, router.stack, router.onChange(fn)
+//   router.current, router.stack, router.opening, router.onChange(fn)
 //
-// Every screen above the first, and every dialog, is one entry of the browser's history ({tanky: depth}), made inside the tap
+// Every screen above the first, and every dialog, is one entry of the browser's history ({ wolfram: depth}), made inside the tap
 // that opens it: Chrome passes over entries that no tap made. So the back button on the screen, the browser's and Android's
 // (MainActivity.java: webView.goBack()) all arrive at the same place, `popstate`. `history` is platform/page_history.js, which takes the
 // steps we ask for one at a time (Safari loses one of two).
@@ -29,6 +29,7 @@ export function createRouter({ history, load, view, context = {}, homeRoute = 'h
   let stack = []; // [entry]; entry 0 has no history entry of its own
   let forced = false; // back({force}): the page closes a keepsBack dialog itself (J03f when its battle ends)
   let tapped = false; // back() has asked for a step that has not landed: its popstate is a step up, as the phone's own button is
+  let waiting = 0; // screens that were asked for while the history was still on its way: not in the stack yet
   const listeners = new Set();
   const depth = () => stack.length - 1;
   const top = () => stack[stack.length - 1] ?? null;
@@ -94,7 +95,7 @@ export function createRouter({ history, load, view, context = {}, homeRoute = 'h
 
   function push(entry) {
     stack.push(entry);
-    history.pushState({ tanky: depth() }, '');
+    history.pushState({ wolfram: depth() }, '');
     entry.opened = build(entry).then((ok) => {
       if (entry.gone) return false;
       if (!ok) { closeEntry(entry, null); return false; }
@@ -124,16 +125,16 @@ export function createRouter({ history, load, view, context = {}, homeRoute = 'h
    * back, so we go to the first one; what is ahead of it goes with the next pushState. A history that does not move is numbered anew.
    */
   function rewind() {
-    const left = Number.isInteger(history.state?.tanky) ? history.state.tanky : 0;
-    if (left <= 0) history.replaceState({ tanky: 0 }, ''); else history.go(-left);
+    const left = Number.isInteger(history.state?.wolfram) ? history.state.wolfram : 0;
+    if (left <= 0) history.replaceState({ wolfram: 0 }, ''); else history.go(-left);
   }
 
   history.onPop((state, { last = true, stuck = false } = {}) => {
     if (!last) return; // more steps of our own follow: the last one says where we are
-    const to = Number.isInteger(state?.tanky) ? state.tanky : 0;
+    const to = Number.isInteger(state?.wolfram) ? state.wolfram : 0;
     const force = forced;
     tapped = forced = false;
-    if (stuck) { history.replaceState({ ...state, tanky: depth() }, ''); return; } // the history does not move: this entry gets the number we count with
+    if (stuck) { history.replaceState({ ...state, wolfram: depth() }, ''); return; } // the history does not move: this entry gets the number we count with
     if (to === depth()) return;
     if (to > depth()) { history.go(depth() - to); return; } // the browser's forward button: there is nothing there any more
     const e = top();
@@ -152,7 +153,7 @@ export function createRouter({ history, load, view, context = {}, homeRoute = 'h
     },
     /** True when it is there. A second tap (the same route and params on top, or still loading) answers with the first. */
     async open(route, params = {}) {
-      if (history.busy) await history.still(); // else at once: the history entry is made inside the tap
+      if (history.busy) { waiting++; await history.still(); waiting--; } // else at once: the history entry is made inside the tap
       const had = stack.find((e) => (e === top() || !e.screen) && e.route === route && sameParams(e.params, params));
       if (had) return had.opened ?? true;
       if (stack.some((e) => !e.screen && !e.gone)) return false; // another screen is still loading: one navigation at a time
@@ -184,6 +185,8 @@ export function createRouter({ history, load, view, context = {}, homeRoute = 'h
     /** New state for every screen in sight; a covered one gets it when it comes back (view.show). */
     refresh(state) { for (const e of stack) if (e.screen && !e.hidden) e.screen.refresh?.(state); },
     get current() { return top(); },
+    /** A screen is about to open: what is in sight now is not where the player stays. */
+    get opening() { return waiting > 0; },
     get stack() { return stack.map((e) => e.route); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };

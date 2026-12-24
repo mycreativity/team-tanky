@@ -2,6 +2,7 @@
 // Issue #415: does anything hang the first time it shows in a battle? Two pages (headless Chrome, 844 x 390 at ratio 2,
 // as a phone) play a real battle against each other on a server of this process, and one thing after another happens
 // for the first time: buildings rise, the outline, every unit, a selection, a fight, wrecks, a drone, the end of an HQ.
+// Before it page `a` has every unit in the hangar once, from each of its views (#416).
 //
 //   node tools/first_times.mjs [--preset medium|low] [--slow 4] [--start] [--root <checkout>] [--out shots/first-times]
 //        [--webkit [--cold] [--heavy]]
@@ -10,7 +11,8 @@
 // --root: play another checkout, for a before and after. It needs the test database of the README (or TEST_DATABASE_URL).
 // Prints per stage the programs, textures and buffers that went to the graphics card in page `a` and its worst frame,
 // writes the same with call stacks to <out>/a.json and b.json, and pictures to <out>. Exit 1 when a shader program is
-// made in either page after the loading screen. Run it after adding a unit, a building or an effect.
+// made in either page after the loading screen, or by the hangar after it opened. Run it after adding a unit, a
+// building or an effect, and after a change to the hangar.
 //
 // --webkit (#417, macOS with swiftc): page `a` in a WebKit window (tools/webkit), the engine of the iPhone app, and the
 // longest time it waited for the graphics process. --cold: shaders WebKit has never seen, as on a phone that sees them
@@ -110,6 +112,24 @@ async function signUp(p, name) {
   await sleep(900);
 }
 
+/** Page `p` in the hangar: every unit stands there once, and the camera takes each of its views (#416). */
+async function throughHangar(p) {
+  await p.until(`document.querySelector('.stage-hangar.is-gone') && wolframJourney.stage.kind && !wolframJourney.stage.busy`, 40000, 'the hangar with its unit');
+  await p.ev(`(async () => {
+    const s = wolframJourney.stage, was = s.kind, drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    for (const kind of ${JSON.stringify(KINDS)}) { await s.show(kind, { by: 'stand' }); await drawn(); }
+    for (const view of ['unit', 'look', 'full', 'hub']) { s.frame(view, { now: true }); await drawn(); }
+    await s.show(was, { by: 'stand' });
+    return 1;
+  })()`);
+}
+
+/** The programs the hangar (src/journey/stage) made after it had opened; null when it never opened. */
+function lateInHangar(log) {
+  const opened = log.findIndex((e) => e.what === 'hangar'), battle = log.findIndex((e) => e.what === 'mark' && e.name === 'battle');
+  return opened < 0 ? null : log.slice(opened, battle < 0 ? undefined : battle).filter((e) => e.what === 'program' && /@(hangar|hall|flag|shadow|cards|programs)\.js/.test(e.by));
+}
+
 /** The battle: `m` the server's match, `side` page a's. Everything a battle can show for the first time, one thing after another. */
 async function play([a, b], m, side) {
   const enemy = 1 - side, own = S.hqOf(m, side), mark = async (what) => { for (const p of [a, b]) await p.ev(`globalThis.__mark(${JSON.stringify(what)})`); };
@@ -146,6 +166,8 @@ async function play([a, b], m, side) {
     updatePower(m);
   }
   await mark('the HQ is tapped');
+  await a.look(spot(8, 0).x, spot(8, 0).z, 80); // on valley_04 its middle was below the screen
+  await sleep(700);
   await a.tapAt(own.x, height(own.x, own.z) + 3, own.z);
   await sleep(1500);
   await a.shot('menu');
@@ -200,6 +222,18 @@ async function play([a, b], m, side) {
   await mark('a drone goes');
   orderDrone(m, side, { x: spy.x, z: spy.z, target: spy.id });
   await sleep(9000);
+  if (KINDS.includes('bomber')) { // the Condor (#375): its plan, its winged drone and the blast; an older --root has none
+    const { orderLaunch } = await from('src/sim/bomber.js');
+    add(side, 'bomber', spot(-4, -34), fwd);
+    await sleep(6000); // its rail goes up
+    await mark('a Condor launches');
+    const sent = orderLaunch(m, side, spot(80, 0)); // 90 m from the truck (its nearest reach is 80, #446), in sight of `eye`
+    if (!sent.ok) throw new Error(`the Condor did not launch: ${sent.reason}`);
+    await sleep(3000);
+    await a.shot('condor');
+    await mark('its drone strikes');
+    await sleep(9000);
+  }
   await mark('no power');
   for (const s of m.structures) if (s.side === side && s.kind === 'plant') S.damageStructure(m, s, 1e9, null);
   await sleep(2500);
@@ -220,7 +254,7 @@ function stages(log) {
   open('behind the loading screen');
   for (const e of log) {
     if (e.what === 'mark') open(e.name === 'battle' ? 'the battle comes on screen' : e.name);
-    else row[e.what].push(e);
+    else row[e.what]?.push(e);
   }
   return rows;
 }
@@ -255,8 +289,8 @@ fs.mkdirSync(out, { recursive: true });
 await admin(`CREATE SCHEMA ${schema}`);
 const db = openDb(`${DB}?options=${encodeURIComponent(`-c search_path=${schema}`)}`);
 const server = await startServer({ port: 0, host: '127.0.0.1', root, db, log: () => {} });
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-first-times-'));
-const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--mute-audio',
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-first-times-'));
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--mute-audio',
   '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
 process.on('exit', () => chrome.kill());
@@ -272,6 +306,7 @@ try {
     ? (webkit = await openWebKit(name, url, { out, width: PHONE.width, height: PHONE.height, cold }))
     : openPage(browser, devtools[0], name, url))));
   await Promise.all(pages.map((p, i) => signUp(p, ['Marten', 'Raven'][i])));
+  await throughHangar(pages[0]);
   if (slow > 1) for (const p of pages) await p.throttle(slow);
   await Promise.all(pages.map(async (p) => {
     await p.until(`[...document.querySelectorAll('button')].some((b) => /into battle/i.test(b.getAttribute('aria-label') || b.textContent))`, 30000, 'the hangar');
@@ -280,26 +315,28 @@ try {
   let battle = null;
   for (let i = 0; i < 400 && !battle; i++) { await sleep(100); battle = server.journey.battles.battles.find((x) => x.stage === 'running' && x.lobby?.match); }
   if (!battle) throw new Error('no battle');
-  await Promise.all(pages.map((p) => p.until(`tanky.sandbox?.state === 'playing' && tanky.sandbox.structures.length > 0`, 60000 * slow, 'the battle')));
-  await Promise.all(pages.map((p) => p.ev(`tanky.setPanel?.(false)`)));
+  await Promise.all(pages.map((p) => p.until(`wolfram.sandbox?.state === 'playing' && wolfram.sandbox.structures.length > 0`, 60000 * slow, 'the battle')));
+  await Promise.all(pages.map((p) => p.ev(`wolfram.setPanel?.(false)`)));
   await sleep(opt.start ? 3000 : 5000); // the opening banner
   await pages[0].shot('start');
   const side = battle.seats.find((s) => s.person.name === 'Marten').side;
   console.log(`page a plays side ${side}`); // the seat is drawn: compare pictures of runs with the same side
-  if (opt.heavy) await pages[0].ev(`(() => { const r = tanky.renderer, set = r.setPixelRatio.bind(r); r.setPixelRatio = () => set(5); // past what the game would choose
-    tanky.resolution.frame = () => null; tanky.frameCap.draw = () => true; r.setPixelRatio(); tanky.effects.resize(); tanky.render(); globalThis.__heavy = true; })()`);
+  if (opt.heavy) await pages[0].ev(`(() => { const r = wolfram.renderer, set = r.setPixelRatio.bind(r); r.setPixelRatio = () => set(5); // past what the game would choose
+    wolfram.resolution.frame = () => null; wolfram.frameCap.draw = () => true; r.setPixelRatio(); wolfram.effects.resize(); wolfram.render(); globalThis.__heavy = true; })()`);
   if (!opt.start) await play(pages, battle.lobby.match, side);
   const late = [];
   for (const p of pages) {
     const log = await p.ev('globalThis.__gpu');
     fs.writeFileSync(path.join(out, `${p.name}.json`), JSON.stringify(log));
     const rows = stages(log);
-    if (p.name === 'a') { print(rows, opt.webkit); console.log(`preparing took ${Math.round(await p.ev('tanky.prewarm?.ms ?? 0'))} ms`); }
+    if (p.name === 'a') { print(rows, opt.webkit); console.log(`preparing took ${Math.round(await p.ev('wolfram.prewarm?.ms ?? 0'))} ms`); }
     if (rows.length < 2) throw new Error(`${p.name}: the battle never came on screen`);
     if (p.name === 'a' && opt.webkit) printWait(rows);
     if (p.name === 'a' && opt.webkit && rows.slice(1).every((r) => !r.busy.length)) { console.log('FAIL: no frame of the battle was measured'); code = 1; }
     const held = p.name === 'a' && opt.heavy ? waitsForChip(rows.slice(1)) : [];
     if (held.length) { console.log(`FAIL: the graphics process waits for the chip (src/render/gpu_update.js):\n  ${held.map((r) => `${r.name}: ${r.mean.toFixed(1)} ms a frame, ${r.long} frames of 8 ms or more`).join('\n  ')}`); code = 1; }
+    const hangar = p.name === 'a' ? lateInHangar(log) : [];
+    if (!hangar || hangar.length) { console.log(hangar ? `FAIL: the hangar made ${hangar.length} programs after it had opened (src/journey/stage/programs.js)\n  ${hangar.map((e) => `${e.name} | ${e.by}`).join('\n  ')}` : 'FAIL: the hangar never opened'); code = 1; } else if (p.name === 'a') console.log('ok: the hangar made no program after it had opened');
     for (const r of rows.slice(1)) for (const e of r.program) late.push(`${p.name}, ${r.name}: ${e.name} | ${e.by}`);
     if (p.errors.length) { console.log(`${p.name} errors:`, [...new Set(p.errors)].slice(0, 8)); code = 1; }
   }

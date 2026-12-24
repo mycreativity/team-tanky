@@ -50,12 +50,14 @@ test('stored diff: a bad value is ignored, empty diff clears it', () => {
   assert.deepEqual(loadDiff(null), {});
 });
 
-test('the server does not read the overrides helper', () => {
+// what the hourly check of the alerts shares with the pages (#465): sums and rules, without a DOM or a storage
+const SHARED = ['fair', 'insights', 'speed_numbers', 'stand_out'];
+test('the server does not read the overrides helper, and of the control room only sums', () => {
   const importers = [];
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = `${dir}/${e.name}`;
-      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /\.\/admin\/|overrides\.js/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, ''))) importers.push(p);
+      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /(?:\bfrom|\bimport\s*\(?)\s*['"][^'"]*(?:\/admin\/|overrides\.js)/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, '').replace(new RegExp(`(server/)?src/admin/(${SHARED.join('|')})\\.js`, 'g'), ''))) importers.push(p);
     }
   };
   walk(new URL('../server', import.meta.url).pathname);
@@ -74,13 +76,10 @@ test('issue #32: a local override saved on the old money scale loads x1000 (its 
 });
 
 test('issue #32 R1: every publish of the admin page (Publish, Revert to this, Revert to defaults) sends the money scale', () => {
-  assert.deepEqual(JSON.parse(publishBody({ cost: { light: 120000 } }, 'n')), { diff: { cost: { light: 120000 } }, note: 'n', moneyScale: MONEY_SCALE });
-  assert.deepEqual(JSON.parse(publishBody({}, 'Revert to defaults')), { diff: {}, note: 'Revert to defaults', moneyScale: MONEY_SCALE });
-  // The three buttons share one publish(), and that is the page's only POST: its body is publishBody.
-  const src = readFileSync(new URL('../src/admin/admin_page.js', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(publishBody({ cost: { light: 120000 } }, 'n', 4)), { diff: { cost: { light: 120000 } }, note: 'n', moneyScale: MONEY_SCALE, base: 4 });
+  assert.deepEqual(JSON.parse(publishBody({}, 'Revert to defaults', 0)), { diff: {}, note: 'Revert to defaults', moneyScale: MONEY_SCALE, base: 0 });
+  // Going back is publishing what [History] puts in the form, so the page has one POST: its body is publishBody.
+  const src = readFileSync(new URL('../src/admin/rules_page.js', import.meta.url), 'utf8');
   assert.equal((src.match(/method: 'POST'/g) ?? []).length, 1);
-  assert.match(src, /method: 'POST'[^\n]*body: publishBody\(diff, text\)/);
-  assert.match(src, /\$\('rev0'\)\.onclick = \(\) => publish\(/);
-  assert.match(src, /'Revert to this'[\s\S]*?publish\(o\.diff/);
-  assert.match(src, /\$\('pub'\)\.onclick[\s\S]*?publish\(local\(\)/);
+  assert.match(src, /method: 'POST'[^\n]*body: publishBody\(diffOf\(rules, defaults\), note, base\)/);
 });

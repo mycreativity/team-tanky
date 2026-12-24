@@ -64,6 +64,12 @@ function battle(seat, units) {
       }
       return seen;
     },
+    /** The rear end of every shell's line in the last frame drawn (combat_view.js drawShells: the second of a shell's two quads, its third corner). */
+    shells() {
+      const mesh = combat.group.getObjectByName('shells'), p = mesh.geometry.attributes.position.array, out = [];
+      if (mesh.visible) for (let v = 6; v < mesh.geometry.drawRange.count / 6 * 4; v += 8) out.push([p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]);
+      return out;
+    },
     /** `by` fires at `at` now, and it will hit. */
     fire(by, at) { const dice = b.m.rng; b.m.rng = () => 0; fireShell(b.m, by, at); b.m.rng = dice; by.reload = 1e9; },
   };
@@ -128,5 +134,18 @@ test('both pages hand the combat view what this rests on: the kinds before the e
   assert.ok(/createSceneSync\(\{[^}]*\bkinds\b/.test(online), 'online: the kinds are the scene sync\'s to fill');
   assert.ok(!/kinds\.(set|clear)\(/.test(online), 'and nobody else does');
   assert.ok(/combat\.update\(.*, f\.drones\);/.test(online), 'online: the drones of the frame');
-  assert.ok(/combat\.update\(.*, flying\);/.test(sandbox) && /const flying = match\.drones\?\.length \? dronesShown\(.*\) : NO_DRONES;/.test(sandbox), 'the sandbox: only those that fly now');
+  assert.ok(/combat\.update\(.*, rest \? null : droneList\);/.test(sandbox) && /\n +dronesShown\(match, .*, droneList, dronePool, visibleTo\);/.test(sandbox), 'the sandbox: only those that fly now');
+});
+
+test('a Fox\'s rockets fly from their own tubes on both players\' pages, though a shell on the wire names no shooter (#429)', () => {
+  for (const seat of [0, 1]) {
+    const b = battle(seat, [[0, 'raider', 100, 100], [1, 'heavy', 125, 100]]);
+    b.tanks[0].reload = 0;
+    const from = new Set(), look = () => { // the rear end of every rocket's line that is still at the launcher: three columns, two rows
+      const y0 = b.got.find((e) => e.type === 'shot')?.y;
+      for (const [x, y, z] of b.shells()) if (x < 100.2) from.add(`${Math.round((z - 100) / 0.31)} ${y > y0 ? 'high' : 'low'}`);
+    };
+    b.run(2, look);
+    assert.deepEqual([...from].sort(), ['-1 high', '-1 low', '0 high', '0 low', '1 high', '1 low'], `seat ${seat}`);
+  }
 });

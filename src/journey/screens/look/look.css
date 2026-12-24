@@ -1,5 +1,6 @@
 /* J05: your look (#275, #322). The first look's panel (J02b) over the full height; under the unit the status line and the loadout's cards. */
 @import url('../first_look/first_look.css');
+@import url('../unit/unit.css'); /* the plate of a camo for sale (.un-main) */
 
 .look-screen { --look-foot: 82px; --look-panel: var(--side-w); }
 .look-screen .look-title { top: 11px; }
@@ -11,10 +12,17 @@
 .look-check { position: absolute; top: -3px; right: -3px; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
   border-radius: var(--radius-xs); background: var(--j-good); color: var(--j-ink); pointer-events: none; }
 .look-screen .look-turn { inset: 0 40% 0 0; }
+.look-screen.is-out .look-turn { inset: 0; }
+.look-screen .look-grid { touch-action: pan-y; } /* a finger scrolls it; sideways slides the panel (#427) */
 
 .look-status { left: 8px; bottom: calc(var(--look-foot) + 14px); display: flex; align-items: stretch; margin: 0; overflow: hidden; border-radius: var(--radius-xs); background: var(--j-panel); font-weight: 600; font-size: 12px; line-height: 20px; }
 .look-status > span { padding: 0 8px; }
 .look-preview { background: var(--accent); color: var(--j-ink); font-weight: var(--weight-label); letter-spacing: 0.04em; text-transform: uppercase; }
 .look-preview[hidden] { display: none; }
+.look-screen .look-buy { right: calc(var(--look-panel) + 16px); bottom: calc(var(--look-foot) + 14px); pointer-events: auto; } /* J05r: over the cards; it slides out with the panel */
+@media (max-width: 760px) { .look-screen .look-buy { bottom: calc(var(--look-foot) + 40px); } } /* no room beside the status line: above it */
 .look-units { left: 8px; right: calc(var(--look-panel) + 12px); bottom: 8px; height: var(--look-foot); display: grid; grid-template-columns: repeat(6, minmax(44px, 88px)); gap: 3px; pointer-events: auto; }
 .unit-card.place { width: 100%; height: 100%; }
+/* J05s: the question over the page */
+.camo-buy .dialog-box { width: min(440px, 100%); }
+.camo-buy .dialog-text { max-width: none; }

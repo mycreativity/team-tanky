@@ -2,6 +2,7 @@
 // Films the game frame by frame in a headless Chrome and counts what the frames cost (Node only, no packages; ffmpeg for --mp4).
 //   node tools/film/film.mjs <scene.js> <out dir> [options]
 //   node tools/film/film.mjs hq_falls.js shots/hq --mp4 shots/hq.mp4
+//   node tools/film/film.mjs real_battle.js shots/store --size 800,450 --scale 2.4 --hud   (1920 x 1080 for a store, #478)
 //   node tools/film/film.mjs hq_falls.js shots/count --every 0 --count -0.2,1,2,3,4,5,6 --query preset=low --view 105,51,75
 //
 // The page runs on a clock of its own: every frame is drawn for exactly the next 1/30 s, with the same random numbers. So a film does not depend on how fast or
@@ -13,11 +14,16 @@
 // --view x,z,w    where the camera looks and how many metres wide (default: what the scene says in `view`)
 // --before 3      seconds that play before moment 0; --seconds 6: seconds after it; --from -0.5: the first moment that is kept as a picture
 // --every 1       keep every nth frame as <out dir>/f_0001.jpg …; 0 keeps none
+// --quality 86    of those pictures (JPEG)
 // --keep t,t,…    keep only the pictures at these moments (seconds), as <out dir>/t_0.10.jpg …
 // --count t,t,…   at these moments (seconds): how often the see-through effects paint the whole screen (`layers`), the most over one spot (`most`), the part of the
 //                 explosions in it (`film`), draw calls and triangles; to <out dir>/count.json. Rule 12 of AGENTS.md: layers are what a phone feels, so compare those
 //                 with the game before the change. Milliseconds of a laptop say little about a phone and are not counted here.
-// --mp4 <file>    also makes a film of the pictures; --scale 2: pixels per CSS pixel of the 844 x 390 screen
+// --cinema        for a film that is not the game as a player sees it (#488): the units wear their most detailed models (lod0, those of the hangar), no fog of war, and
+//                 the scene may lead the camera itself (cinema.js). The files are changed on their way to the page only; the game does not know of it
+// --blur 8        real motion blur: every picture is the mean of so many moments of the time the shutter is open; --shutter 0.5: its share of the frame; it also puts the
+//                 finish of cinema.js over the picture (glow, colour, vignette, grain)
+// --mp4 <file>    also makes a film of the pictures; --scale 2: pixels per CSS pixel of the screen; --size 844,390: the screen; --hud: with the buttons and bars of the game
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -27,12 +33,14 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const FPS = 30, WIDTH = 844, HEIGHT = 390;
+const FPS = 30;
 const args = process.argv.slice(2);
 const opt = (name, otherwise) => { const i = args.indexOf(`--${name}`); return i < 0 ? otherwise : args.splice(i, 2)[1]; };
+const [WIDTH, HEIGHT] = opt('size', '844,390').split(',').map(Number), hud = args.includes('--hud') && args.splice(args.indexOf('--hud'), 1).length > 0;
+const cinema = args.includes('--cinema') && args.splice(args.indexOf('--cinema'), 1).length > 0, blur = Number(opt('blur', 0)), shutter = Number(opt('shutter', 0.5));
 const root = path.resolve(opt('root', path.join(HERE, '..', '..')));
 const query = opt('query', 'preset=medium'), view = opt('view', ''), scale = Number(opt('scale', 2));
-const before = Number(opt('before', 3)), seconds = Number(opt('seconds', 6)), from = Number(opt('from', -0.5)), every = Number(opt('every', 1));
+const before = Number(opt('before', 3)), seconds = Number(opt('seconds', 6)), from = Number(opt('from', -0.5)), quality = Number(opt('quality', 86)), every = Number(opt('every', 1));
 const times = (name) => opt(name, '').split(',').filter(Boolean).map(Number), count = times('count'), keep = times('keep'), mp4 = opt('mp4', '');
 const [sceneArg, out] = args;
 if (!sceneArg || !out) { console.error('usage: node tools/film/film.mjs <scene.js> <out dir> [--root dir] [--query q] [--view x,z,width] [--before s] [--seconds s] [--from s] [--every n] [--keep t,t] [--count t,t] [--mp4 file] [--scale n]'); process.exit(2); }
@@ -41,10 +49,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- the files of the checkout, and this folder under /__film/
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.m4a': 'audio/mp4', '.woff2': 'font/woff2' };
+const EDITS = { // --cinema: what the page gets in place of the game's own lines
+  '/src/sim/vision.js': [['export function visibleTo(match, side, x, z, scale = 1) {', 'export function visibleTo(match, side, x, z, scale = 1) { return true;'], ['export function seesTank(match, side, tank) {', 'export function seesTank(match, side, tank) { return true;']],
+  '/src/render/fog_view.js': [['FOG_STRENGTH = 0.9', 'FOG_STRENGTH = 0']],
+};
+const finest = (file) => { const f = file.replace(/(units\/[^/]+\/[^/]+)_lod1((?:_mask)?\.(?:glb|png))$/, '$1_lod0$2'); return cinema && f !== file && fs.existsSync(f) ? f : file; };
 const server = http.createServer((req, res) => {
   const name = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  const file = name === '/__film/scene.js' ? sceneFile : name.startsWith('/__film/') ? path.join(HERE, path.basename(name)) : path.join(root, name.endsWith('/') ? `${name}index.html` : name);
+  let file = name === '/__film/scene.js' ? sceneFile : name.startsWith('/__film/') ? path.join(HERE, path.basename(name)) : path.join(root, name.endsWith('/') ? `${name}index.html` : name);
   if (!name.startsWith('/__film/') && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+  if (cinema && EDITS[name]) {
+    let text = fs.readFileSync(file, 'utf8');
+    for (const [a, b] of EDITS[name]) { if (!text.includes(a)) console.error(`--cinema: ${name} has no "${a}" any more`); text = text.replace(a, b); }
+    res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' }).end(text); return;
+  }
+  file = finest(file);
   fs.stat(file, (err, s) => {
     if (err || !s.isFile()) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'content-length': s.size, 'cache-control': 'no-store' });
@@ -54,8 +73,8 @@ const server = http.createServer((req, res) => {
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 
 // ---- a Chrome of our own, spoken to over the DevTools protocol (as tools/screenshot.mjs)
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-film-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--disable-background-timer-throttling',
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-film-'));
+const chrome = spawn(CHROME, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', `--window-size=${WIDTH},${HEIGHT}`, 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
 process.on('exit', () => chrome.kill());
@@ -108,15 +127,17 @@ try {
   if (state !== 'ready') { console.error('the page is', state || 'not ready', errors); await stop(1); }
   await sleep(2500); // the textures, the far models and the film itself come after the first frame
   const at = view ? view.split(',').map(Number) : await run(`import('/__film/scene.js').then((s) => s.view)`);
-  await run(`(() => { tanky.setPanel?.(false); for (const e of document.querySelectorAll('#hud, .side-switch, #sides')) e.hidden = true; Object.assign(tanky.rig.focus, { x: ${at[0]}, z: ${at[1]} }); tanky.rig.viewWidth = ${at[2]}; tanky.rig.update(); tanky.render(); })()`);
+  await run(`(() => { wolfram.setPanel?.(false); for (const e of document.querySelectorAll('${hud ? '#hud, .side-switch, #side-switch, #sides' : '#hud, .side-switch, #sides'}')) e.hidden = true; Object.assign(wolfram.rig.focus, { x: ${at[0]}, z: ${at[1]} }); wolfram.rig.viewWidth = ${at[2]}; wolfram.rig.update(); wolfram.render(); })()`);
   await sleep(800);
   await run('__film.on()'); // the clock stands still while the scene is made
   console.log(await run(`import('/__film/scene.js').then((s) => s.setup())`) ?? '');
   const counts = [];
   let n = 0;
-  const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 })).data, 'base64'));
+  const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality })).data, 'base64'));
   const step = async (moment) => {
-    await run(`tanky.render(); __film.step(${1000 / FPS})`);
+    const kept = !keep.length || keep.some((t) => Math.abs(t - moment) < 0.5 / FPS);
+    if (blur > 1 && kept && moment >= from) await run(`import('/__film/cinema.js').then((c) => c.exposure(${1000 / FPS}, ${blur}, ${shutter}))`);
+    else await run(`wolfram.render(); __film.step(${1000 / FPS})`);
     const due = (list) => list.find((t) => Math.abs(t - moment) < 0.5 / FPS);
     if (due(count) !== undefined) { counts.push({ at: +moment.toFixed(2), ...(await run(`import('/__film/count.js').then((c) => c.count())`)) }); console.log(JSON.stringify(counts.at(-1))); }
     if (keep.length) { if (due(keep) !== undefined) await picture(`t_${due(keep).toFixed(2)}.jpg`); }

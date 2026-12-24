@@ -61,13 +61,14 @@ STEPS = {"arm": (0.0, 0.85), "aim": (0.85, 1.0), "radar": (0.1, 0.7)}
 GEAR_DX = -0.33  # the Lynx's running gear under this hull: moved back this far (m)
 
 
-def lynx_gear(geo, lod):
+def lynx_gear(geo, lod, closed=False):
     """Add the Lynx's tracks, wheels and suspension arms at level `lod` (owner, #326: one chassis under both). The hub: the Bison's finer wheels
-    and links (tools/sculta/units/heavy/lod0) on the Lynx's places and sizes, with its suspension arms."""
+    and links (tools/sculta/units/heavy/lod0) on the Lynx's places and sizes, with its suspension arms. `closed`: the hub's wheels and links keep
+    their inner sides (#458)."""
     if lod == 0:
         moved_to = lambda c: (c[0] + GEAR_DX, c[1], c[2])  # noqa: E731
         road = [moved_to(c) for c in tanks.LYNX_ROAD]
-        tanks.heavy_hub_running_gear(geo, road, moved_to(tanks.LYNX_IDLER), moved_to(tanks.LYNX_SPROCKET), tanks.LYNX_TRACK_Y, tanks.LYNX_TRACK_W, 0.24)
+        tanks.heavy_hub_running_gear(geo, road, moved_to(tanks.LYNX_IDLER), moved_to(tanks.LYNX_SPROCKET), tanks.LYNX_TRACK_Y, tanks.LYNX_TRACK_W, 0.24, closed=closed)
         for side in (1, -1):
             for x, z, r in road:
                 y = side * tanks.LYNX_ARM_Y
@@ -133,10 +134,11 @@ def place(geo, node, lod, m=None):
     return geo
 
 
-def cull(geo, node, reach=0.4):
+def cull(geo, node, reach=0.4, backs=False, gear=None):
     """Drop the faces no one ever sees: every ray from several points of the face hits the same node within `reach` (a box's foot in what it
-    stands on); the wheels' inner sides; the undersides of small parts. Sculta's parts are closed, so there are many. Large undersides stay: the
-    shadow pass draws the back faces."""
+    stands on); the wheels' inner sides (`backs`: only the small faces there, the tyres' own backs stay, #441); the undersides of small parts.
+    Sculta's parts are closed, so there are many. Large undersides stay: the shadow pass draws the back faces. From face `gear` on (the running
+    gear, seen from inside and from below, #458) only what the rays never leave goes."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep, dirs = [], kit._ao_dirs()
@@ -146,9 +148,10 @@ def cull(geo, node, reach=0.4):
         c = (p[0] + p[1] + p[2]) / 3.0
         area = (p[1] - p[0]).cross(p[2] - p[0]).length / 2
         part = int(round(geo.part[f[0]]))
-        if part == 1 and node == "hull" and n.y * (1 if c.y > 0 else -1) < -0.9:
+        open_side = gear is not None and i >= gear
+        if not open_side and part == 1 and node == "hull" and n.y * (1 if c.y > 0 else -1) < -0.9 and not (backs and area > 0.01):
             continue
-        if n.z < -0.9 and area < 0.1 and True and c.z > 0.1:
+        if not open_side and n.z < -0.9 and area < 0.1 and c.z > 0.1:
             continue
         rot = n.to_track_quat("Z", "Y").to_matrix()
         spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
@@ -352,9 +355,12 @@ def build(lod):
     for node in NODES:
         g = Geo()
         place(g, node, lod)
+        gear = None
         if node == "hull":
-            lynx_gear(g, lod)
-        cull(g, node)
+            if lod == 0:
+                gear = len(g.f)
+            lynx_gear(g, lod, closed=True)
+        cull(g, node, gear=gear)
         out[node] = g
     plates(out, lod)
     # occlusion per mover, so none leaves a dark print on another: the launcher and its tubes always stay together

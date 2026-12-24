@@ -7,9 +7,10 @@
 import { rankInfo } from '../src/journey/data/ranks.js';
 import { createLimiter } from './journey/ask.js';
 
-export const APP_ID = 'nl.mycreativity.teamtanky';
-export const APP_SCHEME = 'teamtanky';
-/** The keys the Android app is signed with (`apksigner verify --print-certs downloads/team-tanky.apk`). A store release adds its own. */
+export const APP_ID = 'nl.mycreativity.wolframvalley';
+const OLD_APP_ID = 'nl.mycreativity.teamtanky'; // the app from before the new name (#475): links to the old address still open it
+export const APP_SCHEME = 'wolframvalley';
+/** The keys the Android app is signed with (`apksigner verify --print-certs downloads/wolfram-valley.apk`). A store release adds its own. */
 export const APP_KEYS = ['28:5B:CD:E6:30:2D:D6:2B:C6:44:A4:6D:21:A1:34:D1:89:2D:28:10:70:FB:19:3B:1F:56:4A:F9:D6:97:0C:0C'];
 export const PAGE_LIMIT = { burst: 60, per: 1 }; // by address: nobody finds codes by trying
 
@@ -19,7 +20,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 /** 'android' | 'iphone' | 'other', from the user agent. */
 export const deviceOf = (agent = '') => (/Android/i.test(agent) ? 'android' : /iPhone|iPad|iPod/i.test(agent) ? 'iphone' : 'other');
 
-/** The address of the button Open Team Tanky. On Android without the app (or with one from before the links) it leads back to `back`, this page. */
+/** The address of the button Open Wolfram Valley. On Android without the app (or with one from before the links) it leads back to `back`, this page. */
 export function openUrl(device, code, back) {
   const path = code ? `i/${code}` : 'i';
   return device === 'android' ? `intent://${path}#Intent;scheme=${APP_SCHEME};package=${APP_ID};S.browser_fallback_url=${encodeURIComponent(back)};end` : `${APP_SCHEME}://${path}`;
@@ -34,7 +35,7 @@ body{position:relative;isolation:isolate;overflow-x:hidden;min-height:100vh;min-
 body::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#0a0b0c99,#0a0b0c99),url(/assets/ui/keyart/forged.jpg) center/cover}
 h1,h2,.go{font-family:Big,Impact,sans-serif;font-weight:800;text-transform:uppercase;line-height:1}
 .mark{display:block;width:58px;height:58px}
-h1{margin-top:8px;font-size:min(66px,17vw);letter-spacing:.01em}
+h1{margin-top:8px;font-size:min(56px,12.6vw);letter-spacing:.01em}
 h1 span{color:#f5c400}
 main{margin-top:clamp(20px,17vh,144px);max-width:380px}
 .who{display:flex;gap:16px;align-items:center;margin-bottom:24px}
@@ -65,10 +66,10 @@ small{display:block;margin-top:2px;color:#a8a296;font-size:13px;text-align:cente
  */
 export function invitePage({ from, device, code, url }) {
   const name = from && esc(from.name), base = new URL(url).origin;
-  const title = from ? `${name} challenges you in Team Tanky` : 'Team Tanky';
+  const title = from ? `${name} challenges you in Wolfram Valley` : 'Wolfram Valley';
   const line = !from ? 'Ask your friend for a new link. You can play without one too.' : device === 'other' ? 'Open this link on your phone.' : `You become friends and ${name} hears that you are ready to play.`;
-  const open = (main) => `<a class="go${main ? ' main' : ''}" href="${esc(openUrl(device, from ? code : null, url))}">Open Team Tanky</a>`;
-  const buttons = device === 'android' ? `<a class="go main" href="/downloads/team-tanky.apk">Install</a>${open(false)}${from ? '<small>Installed? Come back here and tap Open.</small>' : ''}`
+  const open = (main) => `<a class="go${main ? ' main' : ''}" href="${esc(openUrl(device, from ? code : null, url))}">Open Wolfram Valley</a>`;
+  const buttons = device === 'android' ? `<a class="go main" href="/downloads/wolfram-valley.apk">Install</a>${open(false)}${from ? '<small>Installed? Come back here and tap Open.</small>' : ''}`
     : device === 'iphone' ? `${open(true)}<small>The iPhone app cannot be downloaded yet.</small>` : '';
   return `<!DOCTYPE html>
 <html lang="en">
@@ -86,7 +87,7 @@ export function invitePage({ from, device, code, url }) {
 <style>${CSS}</style>
 </head>
 <body>
-<header><img class="mark" src="/assets/ui/mark.svg" alt=""><h1>Team <span>Tanky</span></h1></header>
+<header><img class="mark" src="/assets/ui/mark.svg" alt=""><h1>Wolfram <span>Valley</span></h1></header>
 <main>${from ? `<div class="who"><img src="/${rankInfo(from.rank).portrait}" alt=""><div><h2>${name}</h2><p>challenges you</p></div></div>` : '<h2 class="gone">This invite no longer works</h2>'}
 <p class="line">${line}</p></main>
 ${buttons ? `<nav>${buttons}</nav>` : ''}
@@ -95,10 +96,13 @@ ${buttons ? `<nav>${buttons}</nav>` : ''}
 `;
 }
 
-const assetLinks = JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: APP_ID, sha256_cert_fingerprints: APP_KEYS } }]);
+const assetLinks = JSON.stringify([APP_ID, OLD_APP_ID].map((id) => ({ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: id, sha256_cert_fingerprints: APP_KEYS } })));
+
+/** Who fetches a link to show a preview of it in a chat: not somebody who opened it. */
+const PREVIEW = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|skype|curl|wget/i;
 
 /** `inviteFrom(code)` async {name, rank} | null; `addressOf(req)`; `now()` seconds. The handler answers whether the request was its own. */
-export function createInvitePage({ inviteFrom, addressOf, now, log = () => {} }) {
+export function createInvitePage({ inviteFrom, addressOf, now, log = () => {}, opened = () => {} }) {
   const limiter = createLimiter(now);
   return function handle(req, res) {
     let url;
@@ -116,10 +120,11 @@ export function createInvitePage({ inviteFrom, addressOf, now, log = () => {} })
     const code = CODE.test(m[1] ?? '') ? m[1] : null, host = /^[\w.:[\]-]+$/.test(req.headers.host ?? '') ? req.headers.host : 'localhost';
     const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     Promise.resolve(code && inviteFrom(code)).then((from) => {
+      if (from && req.method === 'GET' && !PREVIEW.test(req.headers['user-agent'] ?? '')) opened(); // #460: only a number
       send(from ? 200 : 404, 'text/html; charset=utf-8', invitePage({ from: from || null, device: deviceOf(req.headers['user-agent']), code, url: `${proto}://${host}/i${code ? `/${code}` : ''}` }), {
         Vary: 'User-Agent', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       });
-    }).catch((err) => { log(`invite page: ${err.message}`); if (!res.headersSent) plain(503, 'Try again in a moment.', { 'Retry-After': '5' }); else res.destroy(); });
+    }).catch((err) => { log(`invite page: ${err.message}`, 'invite.failed', { err }); if (!res.headersSent) plain(503, 'Try again in a moment.', { 'Retry-After': '5' }); else res.destroy(); });
     return true;
   };
 }

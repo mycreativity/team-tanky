@@ -143,12 +143,14 @@ export function kitLimits(tree, group, id) {
 
 const LEVEL = { 0: 'hub', 1: 'near', 2: 'medium', 3: 'far' };
 /** Files of their own beside a unit's levels and mask (a regex after `<id>_`): the Kestrel's flying drone (#263, src/render/drone_view.js). */
-const EXTRA_FILES = { uav: 'drone\\.glb' };
+const EXTRA_FILES = { uav: 'drone\\.glb', bomber: 'drone\\.glb' }; // and the Condor's (#375, bomber_drone_view.js)
 const kb = (n) => `${Math.round(n / 1024)} KB`;
 
 /** The nodes the renderer looks up by name in a match model of this unit or building, at level `lod`. */
 export function neededNodes(tree, { group, id, kind }, lod) {
   if (group === tree.m.files.UNITS && id === 'uav') return ['hull', 'bank_l', 'bank_r', 'drone_1', 'drone_2', 'drone_3', 'drone_4']; // the Kestrel (#263): no gun; src/render/uav_view.js
+  if (group === tree.m.files.UNITS && id === 'bomber') return ['hull', 'rail', 'drone', 'ram_cylinder', 'ram_rod']; // the Condor (#375): no gun; src/render/bomber_view.js
+  if (group === tree.m.files.UNITS && id === 'radar') return ['hull', 'mast_1', 'mast_2', 'mast_3', 'mast_4', 'turn', 'panel', 'wing_l', 'wing_r']; // the Owl (#404): no gun; src/render/radar_view.js
   if (group === tree.m.files.UNITS) return ['hull', 'turret', 'gun', 'muzzle', ...(id === 'artillery' ? ['leg_fl', 'leg_fr', 'leg_rl', 'leg_rr'] : [])];
   if (id === 'base_hq') return ['base', 'gantry', 'radar', 'new_mule', 'launcher', 'launcher_head', 'lights', 'flag', ...(lod < 2 ? ['opening_repair', ...(tree.m.doors?.DOORS_OF.hq ?? []).map((d) => `door_${d.name}`)] : [])];
   const out = ['base'];
@@ -269,7 +271,7 @@ function unitRows(tree, id, must, add) {
   must('rules', 'row in KINDS', !!K, at('src/sim/kinds.js', new RegExp(K ? `^ +${id}:` : 'export const KINDS =', 'm')));
   if (!K) { add('rules', 'the rest of the code', '?', 'no row in KINDS: nothing else is looked at'); return; }
   const same = m.kinds.UNIT_KINDS.filter((k) => m.kinds.KINDS[k].code === K.code);
-  add('rules', 'track code', K.code >= 1 && K.code <= 15 && same.length === 1 ? 'ok' : 'WRONG', `${K.code}, 1 to 15, its own`);
+  add('rules', 'track code', K.code >= 1 && K.code <= 31 && same.length === 1 ? 'ok' : 'WRONG', `${K.code}, 1 to 31, its own`);
   must('rules', `numbers in RULES.${id}`, !!R[id], at('src/sim/rules.js', new RegExp(R[id] ? `^ +${id}: \\{|^const ${id} =` : 'export const RULES =', 'm')));
   for (const t of ['cost', 'buildTime', 'vision']) must('rules', `RULES.${t}.${id}`, typeof R[t]?.[id] === 'number', at('src/sim/rules.js', new RegExp(`^  ${t}: \\{`, 'm')));
   const gone = ['wreckOwn', 'wreckEnemy', 'repairRate', 'stealth', 'size', 'push', 'weight'].filter((f) => typeof R[id]?.[f] !== 'number');
@@ -293,7 +295,9 @@ function unitRows(tree, id, must, add) {
   add('sound', 'engine loops', loops.has(`engine_idle_${K.engine}`) && loops.has(`engine_drive_${K.engine}`) ? 'ok' : 'note', loops.has(`engine_idle_${K.engine}`) ? K.engine : `engine '${K.engine}' has no loop: it drives without a sound`, at('src/audio/soundscape.js', /engine_idle_light/));
 
   const B = m.brain, buys = Object.entries(B?.BUY_KIND ?? {}).find(([, k]) => k === id)?.[0], seen = (B?.OBSERVATION ?? []).map((o) => o.name);
-  must('computer', 'a buy action', !!buys && B.ACTIONS.includes(buys), at('src/sim/bot_brain.js', /export const BUY_KIND/), buys ?? 'the computer never buys it');
+  // The model is not used until it is retrained (#251); until then a rule buys what it has no action for: {type: 'buy', kind: '<id>'} in one of these.
+  const byRule = ['bot', 'bot_viper', 'bot_laser', 'bot_kestrel', 'bot_bomber', 'bot_radar'].find((f) => new RegExp(`type: 'buy', kind: '${id}'|return '${id}'`).test(tree.text(`src/sim/${f}.js`)));
+  must('computer', 'a buy action', (!!buys && B.ACTIONS.includes(buys)) || !!byRule, at('src/sim/bot_brain.js', /export const BUY_KIND/), buys ?? (byRule ? `by a rule in ${byRule}.js (text)` : 'the computer never buys it'));
   const inputs = buys ? ['own', 'afford'].map((w) => [`${w}_${id}`, `${w}_${buys.slice(4)}`]).filter((names) => !names.some((n) => seen.includes(n))).map((n) => n[0]) : ['own', 'afford'];
   must('computer', 'model inputs: how many it has, can it pay', !inputs.length, at('src/sim/bot_brain.js', /export const OBSERVATION/), inputs.join(', '));
   schemaRow(tree, add);

@@ -48,7 +48,7 @@ export function createFogView(level) {
     /** True while the fog is easing (the page must keep drawing). */
     get animating() { return animating; },
     get on() { return on; },
-    /** The grid of the last update (a debug read: tanky.fog). */
+    /** The grid of the last update (a debug read: wolfram.fog). */
     grid,
     /**
      * Once per drawn frame. `side` 0 | 1 shows the fog for it, anything else switches it off;

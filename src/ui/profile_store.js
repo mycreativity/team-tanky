@@ -1,10 +1,10 @@
-// The player's own name and avatar on this device (issue #109), in localStorage['tanky.profile'] as {name, avatar}. A first visit
+// The player's own name and avatar on this device (issue #109), in localStorage['wolfram.profile'] as {name, avatar}. A first visit
 // gets a random call sign and avatar (src/net/profile.js randomProfile) and keeps them. The page sends them in its hello
 // (src/net/client.js `profile`) and, when the player changes them, as {type: 'profile', profile}.
 
 import { cleanProfile, randomProfile } from '../net/profile.js';
 
-const KEY = 'tanky.profile';
+const KEY = 'wolfram.profile';
 
 function defaultStorage() {
   try { return globalThis.localStorage ?? null; } catch { return null; }

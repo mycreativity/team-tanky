@@ -1,5 +1,5 @@
-// J00a, J00b and J00c (#273): the page's own #loading (index.html: it shows before any script has run, and the battle's first load uses it
-// too) in the three shapes of the design. The words and numbers: model.js. The old file src/ui/loading_screen.js keeps the battle's
+// J00a, J00b and J00c (#273), J00d and J00e (#480): the page's own #loading (index.html: it shows before any script has run, and the battle's first load uses it
+// too) in the shapes of the design. The words and numbers: model.js. The old file src/ui/loading_screen.js keeps the battle's
 // load; this one only changes what #loading says, and gives it back (`reset`) before that load.
 //
 //   const opening = createOpening({retry})
@@ -7,24 +7,26 @@
 //   opening.update(view)       J00b: the download {done, total, restart}
 //   opening.ask(bytes)         J00b: the question before a big download; Promise of true (download) or false
 //   opening.offline(conn)      J00c: 'offline' | 'maintenance'; tries again every RETRY_S seconds by itself, and at a tap
+//   opening.wall(mode, view)   J00d 'closed': asks again every RETRY_S seconds, and at a tap. J00e 'old': a tap updates (`renew`)
+//   opening.shown              whether it is on the screen
 //   opening.hide()             the screen goes (it fades), opening.reset() gives #loading back to the battle's load
-//   opening.mode               'start' | 'update' | 'ask' | 'offline'
+//   opening.mode               'start' | 'update' | 'ask' | 'offline' | 'closed' | 'old'
 
 import { h, plate } from '../../ui/index.js';
 import { RETRY_S, LINE, startFraction, updateView, askView, offlineView, percent } from './model.js';
 
 const FADE_MS = 450; // the fade of #loading in style.css
 
-export function createOpening({ doc = document, retry = () => {}, timers = { set: (fn, ms) => setInterval(fn, ms), clear: (id) => clearInterval(id) } } = {}) {
+export function createOpening({ doc = document, retry = () => {}, renew = () => {}, timers = { set: (fn, ms) => setInterval(fn, ms), clear: (id) => clearInterval(id) } } = {}) {
   const root = doc.getElementById('loading');
-  if (!root) return { step() {}, update() {}, ask: async () => true, offline() {}, hide() {}, reset() {}, mode: 'start' };
+  if (!root) return { step() {}, update() {}, ask: async () => true, offline() {}, wall() {}, hide() {}, reset() {}, mode: 'start', shown: false };
   root.setAttribute('data-journey-ui', '');
   const $ = (id) => doc.getElementById(id);
   const fill = $('loading-fill'), line = $('loading-line');
   const head = h('h2', { id: 'loading-head' });
   const number = h('p', { id: 'loading-percent' });
   const foot = h('p', { id: 'loading-foot' });
-  const again = plate({ label: 'Try again', tone: 'yellow', onTap: () => { clock(); retry(); } });
+  const again = plate({ label: 'Try again', tone: 'yellow', onTap: () => { if (mode === 'old') { renew(); return; } if (mode === 'offline') clock(); retry(); } });
   again.id = 'loading-again';
   const yes = plate({ label: 'Download', tone: 'yellow' }), no = plate({ label: 'Not now', tone: 'steel' });
   const question = h('div', { id: 'loading-ask' }, yes, no);
@@ -35,6 +37,7 @@ export function createOpening({ doc = document, retry = () => {}, timers = { set
 
   const done = {};
   let mode = 'start', ticking = null, left = RETRY_S, answer = null;
+  const label = (plateEl, text) => { plateEl.querySelector('.plate-label').textContent = text; };
   const set = (m) => { mode = root.dataset.mode = m; root.hidden = false; root.classList.remove('is-done', 'is-error', 'is-moving'); };
   const bar = (fraction) => { fill.style.transform = `scaleX(${fraction})`; root.setAttribute('aria-valuenow', String(percent(fraction))); number.textContent = `${percent(fraction)}%`; };
   const stop = () => { if (ticking !== null) { timers.clear(ticking); ticking = null; } };
@@ -58,6 +61,7 @@ export function createOpening({ doc = document, retry = () => {}, timers = { set
 
   const api = {
     get mode() { return mode; },
+    get shown() { return !root.hidden && !root.classList.contains('is-done'); },
     step(name, value = 1) {
       if (mode !== 'start') return;
       done[name] = value;
@@ -74,16 +78,24 @@ export function createOpening({ doc = document, retry = () => {}, timers = { set
       stop();
       const v = askView(bytes);
       set('ask');
-      head.textContent = v.head; line.textContent = v.line; yes.querySelector('.plate-label').textContent = v.yes; no.querySelector('.plate-label').textContent = v.no;
+      head.textContent = v.head; line.textContent = v.line; label(yes, v.yes); label(no, v.no);
       return new Promise((resolve) => { answer = (ok) => { answer = null; resolve(ok); }; });
     },
     /** `still` and `seconds`: no countdown, for the made-up state. */
     offline(conn = 'offline', { seconds = null, still = false } = {}) {
       lastConn.v = conn;
+      label(again, 'Try again');
       if (still) { stop(); set('offline'); left = seconds ?? RETRY_S; show(); return; }
       if (mode === 'offline') { show(); return; }
       set('offline');
       clock();
+    },
+    wall(m, v) {
+      head.textContent = v.head; line.textContent = v.line; foot.textContent = v.foot; label(again, v.button);
+      if (mode === m && api.shown) return; // only its words
+      stop();
+      set(m);
+      if (m === 'closed') ticking = timers.set(retry, RETRY_S * 1000);
     },
     hide({ now = false } = {}) {
       stop();

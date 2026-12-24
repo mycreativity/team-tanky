@@ -17,7 +17,9 @@
       "peak": -12
     },
     "phrase": -21,
-    "voice": -21
+    "voice": -21,
+    "bomb": -16,
+    "flight": -27
   },
   "sources": {
     "fs151076": {
@@ -253,8 +255,44 @@
     "lead": 0.07,
     "voiceAf": "volume=3,asoftclip=type=tanh",
     "af": "highpass=f=300,lowpass=f=3400",
-    "squelchStart": {"len": 0.12, "parts": [{"kind": "noise", "seed": 7, "amp": 0.3, "attack": 0.002, "decay": 0.05}, {"kind": "tone", "freq": 1700, "amp": 0.15, "attack": 0.001, "decay": 0.02}]},
-    "squelchEnd": {"len": 0.18, "parts": [{"kind": "noise", "seed": 11, "amp": 0.25, "attack": 0.002, "decay": 0.09}, {"kind": "tone", "freq": 1100, "amp": 0.12, "attack": 0.001, "decay": 0.02}]},
+    "squelchStart": {
+      "len": 0.12,
+      "parts": [
+        {
+          "kind": "noise",
+          "seed": 7,
+          "amp": 0.3,
+          "attack": 0.002,
+          "decay": 0.05
+        },
+        {
+          "kind": "tone",
+          "freq": 1700,
+          "amp": 0.15,
+          "attack": 0.001,
+          "decay": 0.02
+        }
+      ]
+    },
+    "squelchEnd": {
+      "len": 0.18,
+      "parts": [
+        {
+          "kind": "noise",
+          "seed": 11,
+          "amp": 0.25,
+          "attack": 0.002,
+          "decay": 0.09
+        },
+        {
+          "kind": "tone",
+          "freq": 1100,
+          "amp": 0.12,
+          "attack": 0.001,
+          "decay": 0.02
+        }
+      ]
+    },
     "tail": 0.01,
     "bitrate": "40k",
     "fade": 0.05
@@ -1454,6 +1492,570 @@
       }
     },
     {
+      "name": "bomb_blast",
+      "priority": true,
+      "when": "a Condor's explosion (#375): its drone, or a loaded truck",
+      "category": "bomb",
+      "bus": "effects",
+      "gain": 1,
+      "bitrate": "64k",
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Deep bang with an echo: a tank explosion, 4 kg of TNT pitched down, a mountain's echo after it (unfa, sidohzen, felix.blume)",
+          "max": 4.6,
+          "fade": 1.6,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs231765",
+                  "at": 0,
+                  "len": 1.6,
+                  "af": "asetrate=40000,aresample=44100,volume=2dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs165808",
+                  "at": 2.14,
+                  "len": 3.4,
+                  "gain": -1,
+                  "af": "asetrate=34000,aresample=44100,lowpass=f=3500,volume=2dB,asoftclip=type=atan"
+                },
+                {
+                  "src": "fs251401",
+                  "at": 0,
+                  "len": 4.4,
+                  "gain": -4,
+                  "delay": 0.42,
+                  "af": "asetrate=37000,aresample=44100,lowpass=f=1800"
+                },
+                {
+                  "src": "fs251401",
+                  "at": 0,
+                  "len": 3.4,
+                  "gain": -10,
+                  "delay": 1.15,
+                  "af": "asetrate=34000,aresample=44100,lowpass=f=900"
+                }
+              ]
+            }
+          ],
+          "af": "asoftclip=type=atan"
+        }
+      }
+    },
+    {
+      "name": "bomber_launch",
+      "when": "a Condor's drone leaves its rail (#375): a thump, a whoosh along the rail",
+      "category": "shot",
+      "bus": "effects",
+      "gain": 0.75,
+      "bitrate": "64k",
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Launch: the 37 mm gun far down as the thump, the mechanical door as the slide along the rail (craigsmith, CheatinSloth)",
+          "max": 1.7,
+          "fade": 0.5,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 1.8,
+                  "af": "asetrate=27000,aresample=44100,lowpass=f=2600"
+                },
+                {
+                  "src": "fs739197",
+                  "at": 0.35,
+                  "len": 1.5,
+                  "gain": 2,
+                  "delay": 0.05,
+                  "af": "asetrate=52000,aresample=44100,highpass=f=300"
+                },
+                {
+                  "synth": {
+                    "len": 1.5,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 34,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 1.3
+                      }
+                    ]
+                  },
+                  "gain": -12,
+                  "af": "bandpass=f=900:width_type=q:w=0.9"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bomber_rail",
+      "when": "a Condor's rail goes up or down (#375)",
+      "category": "engine",
+      "bus": "effects",
+      "gain": 0.8,
+      "bitrate": "40k",
+      "loop": true,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Hydraulic motor, synthesised",
+          "loop": {
+            "len": 2,
+            "xfade": 0.6
+          },
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 2.8,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 118.125,
+                        "amp": 0.6,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 236.125,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 355.125,
+                        "amp": 0.7,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 472.125,
+                        "amp": 0.5,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 710.125,
+                        "amp": 0.35,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1180.125,
+                        "amp": 0.12,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -6
+                },
+                {
+                  "synth": {
+                    "len": 2.8,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 33,
+                        "amp": 0.8,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -12,
+                  "af": "bandpass=f=1700:width_type=q:w=1.4"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bomber_prop",
+      "when": "a Condor's drone in the air (#375); it runs up in the dive",
+      "category": "flight",
+      "bus": "effects",
+      "gain": 0.6,
+      "bitrate": "40k",
+      "loop": true,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Heavy propeller: a two-stroke's row of harmonics with a beat, synthesised, over the AMX-13 engine run fast (AdamHarvester)",
+          "loop": {
+            "len": 3,
+            "xfade": 0.6
+          },
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 3.8,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 88.08333,
+                        "amp": 0.5,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 176.08333,
+                        "amp": 0.9,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 264.08333,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 352.08333,
+                        "amp": 0.8,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 440.08333,
+                        "amp": 0.75,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 528.08333,
+                        "amp": 0.6,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 616.08333,
+                        "amp": 0.55,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 704.08333,
+                        "amp": 0.42,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 792.08333,
+                        "amp": 0.4,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 880.08333,
+                        "amp": 0.3,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 968.08333,
+                        "amp": 0.28,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1056.08333,
+                        "amp": 0.2,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1144.08333,
+                        "amp": 0.18,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1232.08333,
+                        "amp": 0.14,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1320.08333,
+                        "amp": 0.12,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1408.08333,
+                        "amp": 0.1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 93.41667,
+                        "amp": 0.275,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 187.08333,
+                        "amp": 0.49500000000000005,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 280.75,
+                        "amp": 0.55,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 374.08333,
+                        "amp": 0.44000000000000006,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 467.41667,
+                        "amp": 0.41250000000000003,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 561.08333,
+                        "amp": 0.33,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 654.75,
+                        "amp": 0.30250000000000005,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 748.08333,
+                        "amp": 0.231,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 841.41667,
+                        "amp": 0.22000000000000003,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 935.08333,
+                        "amp": 0.165,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -6
+                },
+                {
+                  "src": "fs702456",
+                  "at": 0,
+                  "len": 3.8,
+                  "gain": -3,
+                  "af": "asetrate=61740,aresample=44100,highpass=f=140"
+                },
+                {
+                  "synth": {
+                    "len": 3.8,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 31,
+                        "amp": 0.5,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -16,
+                  "af": "bandpass=f=1100:width_type=q:w=0.8"
+                }
+              ]
+            }
+          ],
+          "af": "lowpass=f=4200"
+        }
+      }
+    },
+    {
+      "name": "bomber_howl",
+      "when": "a Condor's drone dives (#375): its pitch rises with the dive",
+      "category": "flight",
+      "bus": "effects",
+      "gain": 0.7,
+      "bitrate": "40k",
+      "loop": true,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Dive howl, synthesised: a siren of the air over the wings, and wind",
+          "loop": {
+            "len": 2,
+            "xfade": 0.6
+          },
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 2.8,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 430.125,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 436.625,
+                        "amp": 0.7,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 861.125,
+                        "amp": 0.5,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1294.125,
+                        "amp": 0.28,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1722.125,
+                        "amp": 0.12,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -4
+                },
+                {
+                  "synth": {
+                    "len": 2.8,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 32,
+                        "amp": 0.8,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -9,
+                  "af": "bandpass=f=760:width_type=q:w=2.2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bomber_loaded",
+      "when": "a new drone is locked on a Condor's rail (#375)",
+      "category": "impact",
+      "bus": "effects",
+      "gain": 0.55,
+      "bitrate": "64k",
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Drone locked: a servo's last turn and two latches (Breviceps, Johnnyfarmer)",
+          "max": 1.2,
+          "fade": 0.3,
+          "keep": true,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs557594",
+                  "at": 1.45,
+                  "len": 0.7,
+                  "gain": -4,
+                  "af": "asetrate=40000,aresample=44100,lowpass=f=6000"
+                },
+                {
+                  "src": "fs209772",
+                  "at": 0,
+                  "len": 0.6,
+                  "delay": 0.42,
+                  "af": "asetrate=60000,aresample=44100,highpass=f=200"
+                },
+                {
+                  "src": "fs209772",
+                  "at": 0,
+                  "len": 0.6,
+                  "gain": -4,
+                  "delay": 0.62,
+                  "af": "asetrate=68000,aresample=44100,highpass=f=250"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "sea",
       "when": "behind everything: surf, loud where the camera is near water",
       "category": "sea",
@@ -2600,6 +3202,72 @@
             }
           ],
           "keep": true
+        }
+      }
+    },
+    {
+      "name": "cue_contact",
+      "when": "the Owl's radar finds something after a turn without (#390): a soft ping",
+      "category": "ui_quiet",
+      "bus": "interface",
+      "gain": 0.55,
+      "bitrate": "40k",
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Soft radar ping, synthesised",
+          "max": 0.9,
+          "fade": 0.35,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 1.0,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 988,
+                        "amp": 1,
+                        "attack": 0.006,
+                        "decay": 1.0,
+                        "partials": [
+                          [
+                            1,
+                            1
+                          ],
+                          [
+                            2,
+                            0.18
+                          ],
+                          [
+                            3.01,
+                            0.05
+                          ]
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "synth": {
+                    "len": 1.0,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 988,
+                        "amp": 0.3,
+                        "attack": 0.01,
+                        "decay": 0.7,
+                        "at": 0.19
+                      }
+                    ]
+                  },
+                  "af": "lowpass=f=1800"
+                }
+              ]
+            }
+          ]
         }
       }
     },

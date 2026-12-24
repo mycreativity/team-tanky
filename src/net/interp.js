@@ -30,6 +30,9 @@
 // Every unit also gets `speed` (m/s along its heading, signed, from the bracketing snapshots;
 // 0 once held) and prev* equal to its current pose, so tank_view.js update(units, 1) draws it.
 
+import { tubesOf } from '../sim/rules.js';
+import { hasTubes } from '../sim/kinds.js';
+
 export const INTERP_DELAY = 0.1; // seconds the picture runs behind the newest snapshot
 export const DELAY_MIN = 0.05, DELAY_MAX = INTERP_DELAY; // seconds, with `adapt`: never slower to answer than without
 const LATE_SHARE = 0.9, MARGIN = 0.01, SLOWER = 0.15, FASTER = 0.03; // the last two: seconds of delay per second
@@ -222,7 +225,7 @@ function blankUnit() {
 
 /** The fields that come from the newer snapshot, not interpolated. */
 function setStatic(u, t) {
-  u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.rank = t.rank ?? 0; u.deploy = t.deploy ?? 0; u.aboard = t.aboard ?? 0; // a Kestrel's drones in its rack (#263)
+  u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.rank = t.rank ?? 0; u.deploy = t.deploy ?? 0; u.aboard = t.aboard ?? (hasTubes(t.kind) ? tubesOf(t) : 0); // a Kestrel's drones in its rack (#263), a Fox's rockets (#429: loaded when not known)
   u.beam = t.beam ?? null; u.heat = t.heat ?? 0; u.hot = t.hot === true; // a Gecko's beam and heat (#349)
   u.exit = t.exit ?? null;
 }

@@ -49,6 +49,10 @@
 //     stops close by, as drive.js says, unless the two swap slots as above), or it gave up an order itself less than YIELD_REST
 //     seconds ago (it is stuck too; asking again at once would keep it standing with an
 //     order for longer than the give-up time).
+//   - A tank that is itself giving way does not ask one that gave up giving way (`yieldSpot`),
+//     until that one is YIELD_MOVED metres from there in a straight line: rocking on the spot does
+//     not count (#430). Else stuck tanks ask each other for ever. A tank with an order of its own
+//     may ask it again after YIELD_REST, so nothing stands in a player's way for good.
 //   - The idle tank gets a short order: forward along the mover's route, every YIELD_STEP
 //     metres from where the idle tank stands, to the first point beside the route with room
 //     (drivable, in reach sideways in a straight drivable line, at least the two radii plus
@@ -113,9 +117,11 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
 import { addStructure, finishedOf, footprint, frontDir, hqOf, stepStructures, structureMaxHp } from './structures.js';
-import { deploys, hasDrones } from './kinds.js';
+import { deploys, hasDrones, isBomber, isRadar } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
+import { stepRail } from './bomber.js';
+import { stepMast, stepRadar } from './radar.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { updatePower } from './power.js';
@@ -148,6 +154,7 @@ const YIELD_STEP = 2; // metres between the points tried along the mover's route
 const YIELD_SEARCH = 80; // metres of the mover's route searched for room to the side
 const YIELD_AROUND = 24; // metres around the idle tank searched when the route has no room
 const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
+const YIELD_MOVED = 8; // metres from where it failed that count as having moved: more than a wheeled unit's shuffle
 const ARRIVE_NEAR = 1; // metres; a tank without a path this close to its slot is parked on it
 const spawnClear = () => RULES.heavy.bodyRadius + 0.4; // metres from the building's front to where the search for a spawn spot starts
 const SPAWN_RING = 2; // metres between the rings searched for a spawn spot
@@ -169,7 +176,8 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     trial: trial === true, // issue #265: the kinds on trial (the Dragonfly and its Airbase, air.js) are for sale; only the ?sandbox page sets it
     tanks: [], shells: [], craters: [], soot: [],
     scorch: [], // one mark {x, z, r} per destroyed unit, kept the whole match (issue #294; combat.js)
-    drones: [], droneOrders: [null, null], // the Kestrels' drones in the air and each side's waiting drone order (issue #263, uav.js)
+    drones: [], droneOrders: [[], []], // the Kestrels' drones in the air and each side's waiting drone orders (issue #263, uav.js)
+    bombs: [], // destroyed loaded Condors still to explode, one a step (issue #375, bomber.js)
     // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
     power: null, // who gets power (src/sim/power.js)
@@ -185,6 +193,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     nextId: 1,
     serials: [0, 0], // per side: how many units it has had (never reused in a match); tank.serial is the number its plates show (unit_numbers.js nextSerial)
     nextGroup: 1, // the number of the next group order (orderMove: groupSlot)
+    radar: [0, 1].map(() => ({ contacts: [], last: new Map() })), // what each side's Owl found in the last turn (issue #390, radar.js)
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
   };
   match.rate = [incomeRate(), incomeRate()];
@@ -414,7 +423,7 @@ function makeRoom(match, building) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && !t.launch && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -453,6 +462,8 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
 /** A move order ends an attack order. */
 function endOrders(match, t) {
   endAttack(t);
+  if (t.mark) t.mark = null; // a Viper: an order ends its waiting shot at a contact (radar.js, #390)
+  if (isBomber(t.kind)) t.launch = null; // a Condor: an order cancels its waiting launch (#375)
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }
 
@@ -503,12 +514,15 @@ export function stepField(match) {
     if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (hasDrones(t.kind) && stepRack(match, t)) continue; // the Kestrel's rack opens while it stands and folds before it drives (issue #263, uav.js)
+    if (isBomber(t.kind) && stepRail(match, t)) continue; // the Condor's rail comes up while it stands loaded and goes down before it drives (issue #375, bomber.js)
+    if (isRadar(t.kind) && stepMast(match, t)) continue; // the Owl's mast comes up while it stands and goes down before it drives (issue #390, radar.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
     const speedFactor = RULES[t.kind].speedFactor * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const halted = stepDrive(match.nav, t, speedFactor, grid, match.tracks, mayPlan, fell);
     grid.move(bi); // into its new cell, for the tanks after it
     if (halted) {
+      if (t.yielding) { t.yielding = false; if (!boxedIn(t)) t.yieldSpot = { x: t.x, z: t.z }; }
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.
@@ -518,10 +532,16 @@ export function stepField(match) {
     }
     else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
   }
+  stepRadar(match); // the Owls' beams (radar.js), before anything fires
   if (match.combat) stepCombat(match);
   endPlans(match);
   updatePower(match); // so the page and the snapshots see what this step changed
   match.time += SIM_DT;
+}
+
+/** Whether `t` failed to give way and still stands about there. */
+function boxedIn(t) {
+  return !!t.yieldSpot && within(t.x - t.yieldSpot.x, t.z - t.yieldSpot.z, YIELD_MOVED);
 }
 
 /**
@@ -532,12 +552,14 @@ export function stepField(match) {
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
-  if ((idle.deploy && !hasDrones(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
+  if (idle.launch) return; // a Condor about to launch stays where it is (#375)
+  if ((idle.deploy && !hasDrones(idle.kind) && !isBomber(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
+  if (mover.yielding && boxedIn(idle)) return; // it could not give way before and still stands there (#430)
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
   const nav = match.nav;
   const p = yieldPoint(nav, mover, idle, bodies);
-  if (p) planRoute(nav, idle, p.x, p.z);
+  if (p && planRoute(nav, idle, p.x, p.z).ok) idle.yielding = true;
 }
 
 /** A tank's group slot, when it still has that order (its destination is the slot), else null. */

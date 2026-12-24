@@ -6,21 +6,19 @@
 
 import { h, plate, iconButton, partsPlate, unitTile, place, panel, levelBars } from '../../ui/index.js';
 import { isKind } from '../../../sim/kinds.js';
-import { TURNTABLE_KEY } from '../hangar/model.js';
 import { view, tap, unitTable, SAY } from './model.js';
-import { takePlace } from './ask.js';
+import { remember, saveRow } from './put.js';
 
 const HOLD_MS = 500; // holding a tile opens the detail page
 const MOVED = 8; // px: a finger that moved this far is a scroll, not a hold
 const MOVE_MS = 250; // a tile to its new spot
 const picture = (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null);
-const remember = (kind) => { try { localStorage.setItem(TURNTABLE_KEY, kind); } catch { /* no storage: the hangar takes its own choice */ } };
 
 export default {
   route: 'loadout', kind: 'screen', css: new URL('./loadout.css', import.meta.url).href, stage: { frame: 'dim', quiet: true },
   create({ router, store, actions, toast = () => {}, params = {} }) {
     const table = unitTable(params.units ?? []).map((u) => ({ ...u, src: u.src ?? picture(u.kind) }));
-    let local = { ...(params.chosen !== undefined && { chosen: params.chosen }), pending: params.pending ?? null }; // {chosen, pending}: model.js; the params only in made-up states
+    let local = { ...(params.chosen !== undefined && { chosen: params.chosen }), pending: params.pending ?? null, put: !!params.put }; // model.js; `pending` and `put` from PUT IN LOADOUT (put.js, J04s), `chosen` only in made-up states
     let key = '';
     const parts = partsPlate({ parts: 0 });
     const needs = h('span', { class: 'lo-needs' }), first = h('span', { class: 'lo-first' });
@@ -47,7 +45,11 @@ export default {
     const hold = { timer: 0, from: null }; // the one running hold: a new press, a cancel, a redraw and unmount all end it
     const stop = () => { clearTimeout(hold.timer); hold.timer = 0; hold.from = null; };
 
+    /** J04s: letting go of the unit is going back to where PUT IN LOADOUT was, with nothing changed. */
+    const visiting = () => local.put && !!local.pending;
+
     function go(what) {
+      if (what.button === 'cancel' && visiting()) { router.back(); return; }
       const state = store.get();
       const r = tap(state, local, what, table);
       if (!r) return;
@@ -56,14 +58,14 @@ export default {
       if (r.local) local = r.local;
       if (r.loadout) {
         if (r.placed) remember(r.placed);
-        actions.setLoadout(r.loadout); // at once; an error brings the old row back and toasts (app.js)
+        saveRow(actions, r.loadout); // at once; an error brings the old row back and toasts (app.js)
       }
       draw(store.get());
     }
 
     function tileOf(t) {
       const el = unitTile({
-        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, state: t.status === 'buy' && !t.canPay ? 'is-short' : '', // a price out of reach is grey (#342)
+        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, off: t.off,
         onTap: () => { if (held === t.kind) { held = null; return; } go({ unit: t.kind }); },
         onInfo: () => go({ info: t.kind }),
       });
@@ -126,7 +128,7 @@ export default {
       needs.hidden = !v.needs; // no line before the first battle (#342)
       first.textContent = v.first;
       first.classList.toggle('is-slow', v.marked);
-      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected, t.canPay])]), v.places, v.side, v.offline]);
+      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected, t.off])]), v.places, v.side, v.offline]);
       if (next === key) return;
       key = next;
       stop(); // a tile that is about to be replaced must not open a page afterwards
@@ -148,7 +150,7 @@ export default {
       rackEl.querySelector('.lo-places')?.remove();
       const slots = h('div', { class: 'lo-places' },
         ...v.places.map((p) => {
-          const bay = place({ n: p.n, name: p.kind ? p.name : null, kind: isKind(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : p.offer ? 'is-open' : '', onTap: () => go({ place: p.n }) });
+          const bay = place({ n: p.n, name: p.kind ? p.name : null, kind: isKind(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, off: p.off, state: p.pulse ? 'is-pulse' : p.offer ? 'is-open' : '', onTap: () => go({ place: p.n }) });
           if (p.kind) bay.dataset.lo = p.kind;
           return bay;
         }),
@@ -186,8 +188,8 @@ export default {
     return {
       el,
       mount() { resize?.observe(board); fit(); draw(store.get()); },
-      refresh(state) { const k = takePlace(); if (k) local = { chosen: null, pending: k }; fit(); draw(state); }, // the unit page asked for a place (J04m)
-      back() { if (local.pending || local.chosen) { local = { chosen: null, pending: null }; draw(store.get()); return true; } return false; }, // first let go of what is picked
+      refresh(state) { fit(); draw(state); },
+      back() { if (visiting()) return false; if (local.pending || local.chosen) { local = { chosen: null, pending: null }; draw(store.get()); return true; } return false; }, // first let go of what is picked
       unmount() { stop(); resize?.disconnect(); for (const kind of [...flying.keys()]) land(kind); for (const f of off.splice(0)) f(); },
     };
   },

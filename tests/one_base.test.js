@@ -15,6 +15,7 @@ import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.
 import { blast, fireShell, hasGun, orderAttack } from '../src/sim/combat.js';
 import { autoAim } from '../src/sim/artillery.js';
 import { orderDrone } from '../src/sim/uav.js';
+import { orderLaunch } from '../src/sim/bomber.js';
 import { hqGap, targetOf } from '../src/sim/hq.js';
 import { AFTERMATH, stepAftermath } from '../src/sim/aftermath.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
@@ -108,7 +109,7 @@ test('a hall\'s id is the base\'s: every order on one goes to the HQ, and so doe
   assert.deepEqual(orderAttack(m, 0, [t.id], hall.extTracked.id), { ok: true });
   assert.equal(t.target, hq.id);
   assert.deepEqual(orderDrone(m, 0, { target: hall.extTracked.id }), { ok: true });
-  assert.equal(m.droneOrders[0].target, hq.id);
+  assert.equal(m.droneOrders[0][0].target, hq.id);
   killHq(m, 1);
   assert.equal(targetOf(m, hall.extTracked.id), null, 'the halls that still stand for a moment are no target of their own');
   assert.equal(orderAttack(m, 0, [t.id], hall.extTracked.id).ok, false);
@@ -526,4 +527,23 @@ test('two duels of the computer: it attacks the base as one, its halls are hit, 
     }
   }
   assert.ok(onHalls > 0, 'halls were hit');
+});
+
+test('a Condor\'s drone (#375) takes the base its hqDamage once: between the HQ and a hall, beside a hall out of reach of the HQ itself, and sent at a hall\'s id', () => {
+  const B = RULES.bomber, boom = (m, p) => blast(m, p.x, p.z, B.blastRadius, B.bombDamage, 1, 0, 999, null, [], 1, 'bomb', B.splashFriendly, B.hqDamage);
+  for (const out of [false, true]) {
+    const { m, hq, hall } = setup(), h = hall.extTracked;
+    let p = { x: (hq.x + h.x) / 2, z: (hq.z + h.z) / 2 };
+    if (out) for (let across = 0; hqGap(hq, p.x, p.z) <= B.blastRadius; across++) p = beside(hq, 0, across);
+    assert.ok(hqGap(h, p.x, p.z) < B.blastRadius);
+    boom(m, p);
+    assert.equal(HQ_HP() - hq.hp, B.hqDamage, out ? 'beside a hall' : 'between the two');
+  }
+  const { m, hq, hall, watched } = setup(), h = hall.extTracked;
+  const truck = unit(m, 0, 'bomber', hq, 0, B.reachMin + 25, { deploy: 2, unfold: 1, aboard: 1 }); // past its nearest reach, also of a hall in front
+  hq.seen[0] = h.seen[0] = true;
+  assert.deepEqual(orderLaunch(m, 0, { target: h.id, ids: [truck.id] }).ok, true);
+  for (let i = 0; i < (B.openTime + (B.reachMin + 45) / B.flySpeed) / SIM_DT; i++) stepMatch(m);
+  assert.equal(truck.aboard, 0);
+  assert.equal(HQ_HP() - hq.hp, B.hqDamage);
 });

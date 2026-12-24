@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
 import { ICON_NAMES, icon } from '../src/ui/icons.js';
+import { ICON_NAMES as ROOM_ICONS } from '../src/admin/kit.js';
 
 const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const rootAt = css.indexOf(':root {');
@@ -155,6 +156,17 @@ test('every icon is inline SVG, one filled shape drawn in currentColor (brand B:
   assert.equal(icon('nothing'), '');
 });
 
+test('icons.js holds exactly what its source holds: an icon put in by hand is gone the next time the script writes the file (#400, #408)', async () => {
+  const { ICONS_SOLID, EVENODD } = await import('../art/brand-v2/lib/icons_solid.mjs');
+  assert.deepEqual(ICON_NAMES, Object.keys(ICONS_SOLID));
+  const drawn = fs.readFileSync(new URL('../art/brand-v2/solid_icons.py', import.meta.url), 'utf8');
+  for (const [name, d] of Object.entries(ICONS_SOLID)) {
+    assert.ok(icon(name).includes(` d="${d}"`), `${name}: another shape (cd art/brand-v2 && python3 solid_icons.py && node make_game_icons.mjs)`);
+    assert.equal(icon(name).includes('evenodd'), EVENODD.has(name), name);
+    assert.ok(drawn.includes(`\n  '${name}': `), `${name}: not in solid_icons.py`);
+  }
+});
+
 test('the kit\'s stages repeat the short-screen rules, so a stage shows what a phone shows', () => {
   const blocks = [...css.matchAll(/@media \(max-height: 430px\)(?: and \(min-width: 700px\))? \{\n([\s\S]*?)\n\}\n/g)];
   assert.equal(blocks.length, 2); // the start screen's block went with #283; How to play's went with issue #107 (container queries)
@@ -163,4 +175,13 @@ test('the kit\'s stages repeat the short-screen rules, so a stage shows what a p
       assert.ok(css.includes(`#kit .kit-stage ${line}\n`), line);
     }
   }
+});
+
+test('every icon the code asks for by name is in the set (icons.js is written by art/brand-v2/make_game_icons.mjs; the control room has its own in src/admin/kit.js)', () => {
+  const files = fs.readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js') && !f.endsWith('icons.js'));
+  const missing = [];
+  let asked = 0;
+  for (const f of files) for (const m of fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').matchAll(/(?<![\w.])icon\('(\w+)'/g)) { asked++; if (!(f.startsWith('admin/') ? ROOM_ICONS : ICON_NAMES).includes(m[1])) missing.push(`${f}: ${m[1]}`); }
+  assert.ok(asked >= 10, `${asked} found`);
+  assert.deepEqual(missing, []);
 });

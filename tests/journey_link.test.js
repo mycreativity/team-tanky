@@ -9,6 +9,7 @@ import { testDb } from './helpers/db.js';
 import { startServer } from '../server/main.js';
 import { connectGame } from '../src/net/client.js';
 import { createLink } from '../src/journey/link.js';
+import { CAMOS, STICKERS } from '../src/journey/data/looks.js';
 import { catalogOf } from '../src/journey/data/progress.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -47,7 +48,7 @@ test('with the real server: hello, making a player, asks, a push to the other ph
   assert.equal(a.conn, 'connecting');
   assert.deepEqual(await a.ask('player.get'), { ok: false, error: 'offline' }, 'not queued');
   const w = await when(a, 'welcome');
-  assert.deepEqual([w.state, w.player, w.token], ['hub', null, storage.getItem('tanky.token')]);
+  assert.deepEqual([w.state, w.player, w.token], ['hub', null, storage.getItem('wolfram.token')]);
   await online(a);
   assert.deepEqual(await a.ask('player.get'), { ok: false, error: 'no-player' });
   const made = await a.ask('player.create', { name: 'Marten' });
@@ -57,15 +58,15 @@ test('with the real server: hello, making a player, asks, a push to the other ph
   assert.deepEqual((await when(b, 'welcome')).player, made.player);
   await online(b);
   const push = when(a, 'player');
-  const [one, two] = await Promise.all([b.ask('loadout.set', { loadout: row('lynx') }), b.ask('loadout.set', { loadout: row() })]);
+  const [one, two] = await Promise.all([b.ask('loadout.set', { loadout: row('light') }), b.ask('loadout.set', { loadout: row() })]);
   assert.deepEqual([one.ok, two.error], [true, 'empty'], 'each answer to its own ask');
-  assert.deepEqual((await push).player.loadout, row('lynx'));
+  assert.deepEqual((await push).player.loadout, row('light'));
 
   const again = when(a, 'welcome');
   const lost = a.ask('player.get');
   a.retry();
   assert.equal((await lost).error, 'offline');
-  assert.deepEqual((await again).player.loadout, row('lynx'));
+  assert.deepEqual((await again).player.loadout, row('light'));
 });
 
 // --- a socket of our own ---
@@ -104,10 +105,11 @@ function world(opts = {}) {
   return env;
 }
 
-test('the hello says journey: 1; no answer in 8 seconds is a timeout, and a dead socket is replaced', async () => {
+test('the hello says journey: 1 and how many ranks the page knows; no answer in 8 seconds is a timeout, and a dead socket is replaced', async () => {
   const env = world();
   env.up();
-  assert.deepEqual([env.ws.sent[0].type, env.ws.sent[0].journey], ['hello', 1]);
+  assert.deepEqual([env.ws.sent[0].type, env.ws.sent[0].journey, env.ws.sent[0].ranks], ['hello', 1, 15], 'without `ranks` the server tells it of ten (#452)');
+  assert.deepEqual([env.ws.sent[0].camos, env.ws.sent[0].insignia], [CAMOS.length, STICKERS.length], 'without them the server takes it for an app from before #472');
   const first = env.link.ask('player.get');
   env.pass(8000);
   assert.deepEqual(await first, { ok: false, error: 'timeout' });
@@ -300,4 +302,14 @@ test('a search for the computer goes on after a break with its difficulty (#302)
   env.ws.close(1006); env.pass(600); env.up();
   const asks = env.ws.sent.filter((m) => m.type === 'ask' && m.do === 'search.start');
   assert.deepEqual([asks.at(-1).vs, asks.at(-1).difficulty], ['computer', 'hard']);
+});
+
+// #354: no PROTOCOL_VERSION bump. A page from before the rematch has no listener for the new push, and link.js is as it was.
+test('a push nobody listens for is dropped: no error, and the connection stays', () => {
+  const env = world();
+  env.up();
+  env.ws.get({ type: 'rematch', battle: 'b1', state: 'wants' });
+  assert.equal(env.link.conn, 'online');
+  assert.equal(env.sockets.length, 1);
+  assert.equal(env.ws.readyState, 1);
 });

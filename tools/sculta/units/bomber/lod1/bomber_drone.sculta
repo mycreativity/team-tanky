@@ -1,0 +1,17 @@
+# The Condor's drone (#375), near: a delta wing with fins on its tips, 3.5 m long and 2.5 m wide (a Shahed-136), used once. Flies +X first.
+# Frame: Z up, metres, the body centred on the origin. It lies on the rail (the node drone, tools/blender/kit/bomber.py) and flies as a file of
+# its own (bomber_drone.glb): there without the blades (the tone "blade"); src/render/drone_view.js draws the turning propeller as a disc.
+# Drawn on a grid of 5.8 x 6.6 m and brought to the size of a real one (#469): body, wing, fins and propeller each by its own scale().
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+p0_body = revolve([(0, -2.7), (0.24, -2.7), (0.36, -2.2), (0.44, -1.4), (0.5, 0), (0.52, 1.2), (0.46, 1.9), (0.32, 2.4), (0.15, 2.64), (0, 2.7)], segs=12) | rot(0, 90, 0) | smooth(40) | scale(0.6, 0.5, 0.5) | mat("p0_drone", color=(0.40, 0.43, 0.32))
+# the wing: one shape from tip to tip, thick at the root, sharp in front and behind
+def rib(le, te, h) = [(le, 0), (le - 0.12 * (le - te), h), (le - 0.45 * (le - te), h * 0.9), (te, 0.02), (te, -0.02), (le - 0.45 * (le - te), -h * 0.7), (le - 0.12 * (le - te), -h * 0.8)]
+p0_wing = loft([(-3.25, rib(-1.9, -2.9, 0.06)), (-1.25, rib(0.25, -2.42, 0.15)), (-0.3, rib(1.35, -2.2, 0.24)), (0.3, rib(1.35, -2.2, 0.24)), (1.25, rib(0.25, -2.42, 0.15)), (3.25, rib(-1.9, -2.9, 0.06))]) | rot(90, 0, 0) | scale(0.6, 0.38, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p0_fins = [slab_y([(-1.85, -0.14), (-2.4, 0.66), (-3.03, 0.66), (-2.95, -0.14)], s * 3.26 - 0.05, s * 3.26 + 0.05) for s in [1, -1]] | scale(0.6, 0.38, 0.6) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p6_fin_tips = [slab_y([(-2.4, 0.66), (-2.58, 0.95), (-3.05, 0.95), (-3.03, 0.66)], s * 3.26 - 0.055, s * 3.26 + 0.055) for s in [1, -1]] | scale(0.6, 0.38, 0.6) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the engine on the back: a cowl with its air intake in front, a short exhaust
+p0_cowl = loft([(-2.5, [(-0.14, 0.2), (0.14, 0.2), (0.12, 0.36), (-0.12, 0.36)]), (-1.9, [(-0.24, 0.2), (0.24, 0.2), (0.2, 0.6), (-0.2, 0.6)]), (-1.3, [(-0.22, 0.2), (0.22, 0.2), (0.17, 0.64), (-0.17, 0.64)])]) | rot(90, 0, 90) | scale(0.6, 0.5, 0.5) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+p5_intake = box(0.03, 0.3, 0.16, at=(-1.29, 0, 0.54)) | scale(0.6, 0.5, 0.5) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_exhaust = cyl(0.06, 0.4, segs=6, axis=x, at=(-2.35, 0.24, 0.36)) | scale(0.6, 0.5, 0.5) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_hub = revolve([(0, 2.68), (0.17, 2.68), (0.15, 2.94), (0.06, 3.1), (0, 3.12)], segs=8) | rot(0, -90, 0) | scale(0.6, 0.55, 0.55) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_blades = [box(0.05, 0.56, 0.17) | rot(0, s * 24, 0) | move(-2.92, s * 0.37, 0) for s in [1, -1]] | scale(0.6, 0.55, 0.55) | mat("p5_blade", color=(0.10, 0.11, 0.11))

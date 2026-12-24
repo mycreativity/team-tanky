@@ -1,5 +1,5 @@
 // The unit cards' pictures (#322): a unit in any sticker and camo, drawn by the page's renderer on a transparent ground. There are too many
-// combinations to render beforehand. The unit stands on the turntable's place (frames.js), the nose straight on, before the hangar's camera, but in a light of its own
+// combinations to render beforehand. The unit stands on the lift's place (frames.js), the nose straight on, before the hangar's camera, but in a light of its own
 // from the front left: the hangar's comes from the door behind, which leaves the side the player sees dark on a small card.
 //
 //   const cards = createCards({renderer, load, atlas})     atlas: Promise of the stickers' texture
@@ -31,7 +31,9 @@ function cardLight() {
   u.uQ_door.value = facing(KEY, 7, 5); u.uL_door.value.set(17, 16.2, 15);
   u.uQ_hall.value = facing(TOP, 9, 9); u.uL_hall.value.set(5, 5.2, 5.6);
   u.uQ_fill.value = facing(FILL, 7, 4); u.uL_fill.value.set(3, 3.2, 3.6);
+  u.uL_side.value.set(0, 0, 0);
   u.uBounce.value = 0.3; u.uEnv.value.set(0.16, 0.17, 0.18); u.uHaze.value.w = 0;
+  u.uUnit.value.set(1.25, 1); // the key light is in the door's place: all of it
   return u;
 }
 
@@ -144,6 +146,7 @@ export function createCards({ renderer, load, atlas, makeUnit, wear, mayDraw = (
       renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(target);
       renderer.clear();
+      renderer.shadowMap.needsUpdate = true; // the hangar draws shadows only when told (hangar.js claim())
       renderer.render(scene, camera);
       renderer.readRenderTargetPixels(target, 0, 0, CARD_W, CARD_H, bytes);
     } finally {

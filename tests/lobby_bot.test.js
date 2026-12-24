@@ -174,6 +174,7 @@ test('takeover during play: a second player\'s Play takes the bot\'s side at onc
   const m = env.lobby.match;
   const before = new Map(m.tanks.filter((t) => t.side === 1).map((t) => [t.id, { x: t.x, z: t.z }]));
   assert.ok(m.tanks.some((t) => t.side === 1 && (t.path || t.target !== null)), 'the bot\'s tanks had orders');
+  const viper = m.tanks.find((t) => t.side === 1), other = m.tanks.find((t) => t.side === 0); viper.mark = { x: 1, z: 1, until: Infinity }; other.mark = { x: 2, z: 2, until: Infinity }; // shots waiting at a contact (radar.js, #401)
   const driver = env.lobby.bot;
   const b = env.join();
   assert.deepEqual(standing(env.last(b)), { type: 'welcome', token: env.token(b), side: null, state: 'idle', level: 'fixture', protocol: PROTOCOL_VERSION }, 'Play is open to a visitor during a bot match');
@@ -182,6 +183,7 @@ test('takeover during play: a second player\'s Play takes the bot\'s side at onc
   assert.ok(env.lobby.match === m, 'the same match goes on');
   assert.equal(env.lobby.botSide, null);
   assert.equal(env.lobby.bot, null, 'the bot stops');
+  assert.equal(viper.mark, null, 'its waiting shot at a contact too'); assert.ok(other.mark, 'not one of the other side'); other.mark = null;
   assert.equal(env.lobby.state, 'playing');
   assert.deepEqual(standing(env.last(b)), { type: 'welcome', token: env.token(b), side: 1, state: 'playing', level: 'fixture', protocol: PROTOCOL_VERSION });
   const full = env.last(b, 'full');
@@ -465,7 +467,7 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   assert.deepEqual([g.level, g.seed, g.winner, g.reason, g.sides[1].hq], ['fixture', 1, 0, 'base', 0]);
   assert.deepEqual(g.sides.map((s) => s.hqState), ['standing', 'fallen']);
   assert.deepEqual(g.sides.map((s) => s.player), ['human', 'bot']);
-  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0 });
+  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0, radar: 0, raider: 0 });
   assert.equal(g.sides[0].spent, 200);
   assert.ok(!Number.isNaN(Date.parse(g.ended)));
   env.lobby.close(a);
@@ -557,14 +559,25 @@ test('#294 over the lobby: a place order starts the building at once and pays it
   assert.ok(hq && hq.built === 1, 'the HQ stands from the start');
   m.combat = false; m.money = [1e6, 1e6];
   env.lobby.message(a, parseClientMessage(JSON.stringify({ type: 'place', kind: 'hq', x: hq.x + to * 60, z: hq.z, dir: side * 2 })));
-  env.lobby.message(a, { type: 'place', kind: 'extWheeled', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2 }); // #295: it goes to its spot on the HQ
+  const far = { kind: 'extWheeled', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2 }, free = { kind: 'extWheeled', x: hq.x - to * 18, z: hq.z, dir: (side * 2 + 2) % 4 }; // behind it, its door away from it
+  env.lobby.message(a, { type: 'place', ...far });
   env.lobby.step(); env.lobby.step(); // orders are carried out in a step
+  assert.deepEqual(env.last(a, 'refused'), { type: 'refused', reason: 'far', place: 'extWheeled', x: far.x, z: far.z, dir: far.dir }, 'too far from its HQ (#400): the page gets its outline back there');
+  assert.equal(m.money[1 - side], m.money[side], 'a refusal takes no money');
+  assert.equal(m.structures.some((k) => k.kind === 'extWheeled'), false);
+  env.sent.get(a).length = 0;
+  env.lobby.message(a, parseClientMessage(JSON.stringify({ type: 'place', ...free })));
+  env.lobby.step(); env.lobby.step();
   assert.equal(env.last(a, 'refused'), undefined);
   const ws = m.structures.find((k) => k.kind === 'extWheeled');
   assert.ok(ws && ws.side === side && ws.built < 1, 'started at once, no Mule');
-  const spot = extensionSpot(hq, 'extWheeled');
-  assert.deepEqual([ws.x, ws.z, ws.dir], [spot.x, spot.z, spot.dir], 'at its spot on the HQ, not where the message said');
+  assert.ok(Math.abs(ws.x - free.x) <= 1 && Math.abs(ws.z - free.z) <= 1 && ws.dir === free.dir, `where the message said, on whole squares: (${ws.x}, ${ws.z})`);
   assert.equal(m.money[1 - side] - m.money[side], RULES.structure.extWheeled.cost, 'paid by its side alone (both earned the same meanwhile)');
+  const at = extensionSpot(hq, 'extTracked');
+  env.lobby.message(a, { type: 'place', kind: 'extTracked', ...at }); // as a page from before #400 sends it
+  env.lobby.step(); env.lobby.step();
+  const tw = m.structures.find((k) => k.kind === 'extTracked');
+  assert.deepEqual([tw?.x, tw?.z, tw?.dir], [at.x, at.z, at.dir], 'against its HQ');
   assert.equal(m.structures.filter((k) => k.kind === 'hq').length, 2, 'no second HQ');
   for (let i = 0; i < Math.ceil((RULES.structure.extWheeled.buildTime + 1) * 30); i++) env.lobby.step();
   assert.equal(ws.built, 1, 'risen by itself');

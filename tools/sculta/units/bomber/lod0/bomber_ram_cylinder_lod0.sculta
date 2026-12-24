@@ -1,0 +1,9 @@
+# The Condor's two rams (#375, #469) for the hub model, the lower part: the node ram_cylinder, lying flat, the measures of lod1/bomber_ram_cylinder.sculta.
+# A barrel with its end cap and eye, the gland's collar with bolts, a clamp and a pressure pipe along it that ends in a hose.
+p0_barrels = cyl(0.115, 0.77, segs=14, axis=x, at=[(-0.595, 0.55, 1.35), (-0.595, -0.55, 1.35)]) | smooth(40) | mat("p0_ram", color=(0.35, 0.39, 0.29))
+p5_caps = cyl(0.125, 0.06, segs=14, axis=x, at=[(-0.96, 0.55, 1.35), (-0.96, -0.55, 1.35)]) | smooth(40) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_collars = cyl(0.138, 0.07, segs=14, axis=x, at=[(-0.225, 0.55, 1.35), (-0.225, -0.55, 1.35)]) | smooth(40) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_glands = cyl(0.1, 0.022, segs=10, axis=x, at=[(-0.185, 0.55, 1.35), (-0.185, -0.55, 1.35)]) | smooth(40) | mat("p5_galv", color=(0.45, 0.46, 0.45))
+p5_bands = cyl(0.123, 0.035, segs=14, axis=x, at=[(-0.56, 0.55, 1.35), (-0.56, -0.55, 1.35)]) | smooth(40) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_pipes = [tube([(-0.25, s * 0.58, 1.488), (-0.3, s * 0.58, 1.495), (-0.82, s * 0.58, 1.495), (-0.91, s * 0.595, 1.465)], r=0.014, segs=6) for s in [1, -1]] | mat("p5_hose", color=(0.10, 0.10, 0.10))
+p5_fittings = [box(0.045, 0.045, 0.04, at=(x, s * 0.58, 1.482)) for (x, s) in [(-0.24, 1), (-0.24, -1), (-0.92, 1), (-0.92, -1)]] | mat("p5_galv", color=(0.45, 0.46, 0.45))

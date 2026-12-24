@@ -1,6 +1,6 @@
 ---
 name: build-units
-description: Use when adding a unit, building or power part to Team Tanky, finishing or replacing the model of one, giving one a new level of detail, or reviewing whether a unit or building is complete, rightly named and good enough to go live.
+description: Use when adding a unit, building or power part to Wolfram Valley, finishing or replacing the model of one, giving one a new level of detail, or reviewing whether a unit or building is complete, rightly named and good enough to go live.
 ---
 
 # Build units and buildings
@@ -76,6 +76,7 @@ Judge each level at the size it is seen, never enlarged.
 - **No jump.** Between two levels nothing appears, disappears, moves or changes colour.
 - **Colour.** Realistic, fairly generic army or industry colours with wear: dirt low down, worn edges. Not a toy.
 - **The player's colour** is `_PART` 6: a few small painted accents (a band, a hatch edge, a hook) in every match level, never a panel. A building also has a flag in that colour. The sticker on the flag is drawn by the renderer (#245).
+- **The player's insignia** is drawn by the renderer: give the unit its line in `STICKERS_AT` (`src/render/tank_view.js`): one spot for both sides, at most one on top, on a flat clean panel, at most a tenth of its length (#450). `tests/insignia.test.js` checks the spot on every level of detail.
 - **Detail in the mask.** Geometry only for what changes the outline or casts a shadow you can see.
 - **Moving parts** have their pivot on the real hinge or axle, and pass through nothing over their whole travel. Anything that folds out has a closed, a half-way and an open picture.
 - **States.** Every one that applies has its own look: damaged, wreck or ruin, being built, upgraded, without power, deployed, remembered under the fog. Say "does not apply" for the others.

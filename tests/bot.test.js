@@ -70,6 +70,13 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
+        if (o.type === 'launch' || o.type === 'load') { // issues #375, #396: a Condor's drone to a place, and new drones for a truck
+          const m = o.type === 'load' ? { type: 'load', id: o.id } : { type: 'launch', x: o.x, z: o.z, ...(o.bend && { bend: o.bend }), ids: o.ids };
+          assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid ${o.type}: ${JSON.stringify(o)}`);
+          for (const id of o.ids ?? [o.id]) assert.ok(match.tanks.some((k) => k.id === id && k.side === bot.side && (k.kind === 'bomber' || (o.type === 'load' && k.kind === 'uav'))), 'for an own truck');
+          log.push({ time: match.time, order: o });
+          continue;
+        }
         const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'deploy' ? { on: o.on } : { target: o.target }) };
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
         for (const id of o.ids) {

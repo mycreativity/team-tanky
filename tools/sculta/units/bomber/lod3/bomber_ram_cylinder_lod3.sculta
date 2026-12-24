@@ -1,0 +1,2 @@
+# The Condor's rams (#375, #469), far, the lower part: the node ram_cylinder.
+p0_barrels = box(0.82, 0.22, 0.22, at=[(-0.59, 0.55, 1.35), (-0.59, -0.55, 1.35)]) | mat("p0_ram", color=(0.35, 0.39, 0.29))

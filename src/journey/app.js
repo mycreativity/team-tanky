@@ -3,7 +3,7 @@
 // (src/main.js) loads when it is first asked for, through host.js.
 //
 // In the address, for tests: &screen=J03a a made-up state (debug/states.js), without a server; &insets=T,R,B,L the unsafe edges in px;
-// &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.tankyJourney.
+// &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.wolframJourney.
 
 import { screen as trackScreen, trackBattles } from '../platform/analytics.js';
 import { createStore, followLink } from './store.js';
@@ -23,14 +23,21 @@ import { pageHistory } from '../platform/page_history.js';
 import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
 import { createResultFlow } from './screens/result/flow.js';
+import { view as versusView, picturesOf } from './screens/versus/model.js';
 import { turntableUnit, arrival, TURNTABLE_KEY } from './screens/hangar/model.js';
 import { pickStage } from './stage/index.js';
 import { applyMadeStage } from './stage/made.js';
 import { PIXEL_RATIO_CAP } from '../render/quality.js';
+import { createHangarSpeed } from '../perf/hangar_speed.js';
+import { createDeviceReader, pageVersion, versionAsked } from '../perf/page_facts.js';
+import { createCrashWatch } from '../perf/crash_watch.js';
+import { createCardProbe } from '../perf/card_probe.js';
+import { WEBKIT } from '../render/gpu_update.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
 import { createOpening } from './screens/loading/loading.js';
-import { ASK_MB } from './screens/loading/model.js';
+import { ASK_MB, OLD_VIEW, closedView } from './screens/loading/model.js';
+import { switchesOf, wallOf } from './switches.js';
 import { opening as decide } from './screens/start/model.js';
 import { createAudio } from '../audio/engine.js';
 import { pageQuality } from '../render/preset_choice.js';
@@ -52,12 +59,14 @@ const storage = defaultStorage();
 const ERRORS = {
   offline: 'No connection. Nothing changed.', timeout: 'The server did not answer. Try again.', maintenance: 'Back in a moment. We are working on the game.',
   rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.',
+  closed: 'Closed for a moment. Try again later.', old: 'Update the game first.', 'ai-off': 'Fight the AI is off for now.', // #480
 };
 const FAILED = { route: 'Not ready yet.', files: 'This screen could not be loaded. Try again.', screen: 'This screen has a fault and cannot open.' }; // router.js onError
 const SAY = { // trip.js ui.say
   load: 'The battle could not be loaded. Try again.', over: 'That battle is over.', restarting: 'The server is about to restart. Try again in a minute.',
   'in-battle': 'Your battle is still running.', 'no-player': 'Opening the hangar…',
 };
+const PLAY_PAGE = 'https://play.google.com/store/apps/details?id=nl.mycreativity.wolframvalley';
 const FADE_MS = 300; // J06 into J07: dark, then J07 (#279)
 const OPENING_WAIT_MS = 2500; // the app's check for a new version may hold the opening this long (J00b instead of J00a)
 const UPDATE_TRIES = 3; // a download that fails this often lets the player go on with the version there is: J00c is never a dead end
@@ -79,6 +88,7 @@ function unlockOnFirstTap() {
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
 let friends = null; // friends.js (#399)
+let crash = null; // perf/crash_watch.js (#464)
 let after = null; // #281: the result and the rewards (screens/result/flow.js)
 
 // The app (platform/live_update.js). A bundle that never says it works is rolled back by the plugin, so that is said only once the first
@@ -93,9 +103,9 @@ const update = { // J00b (#273): platform/live_update.js tells, screens/loading/
   confirm: (bytes) => isIOSApp() || opening.ask(bytes), // iOS downloads without asking (#304)
   begin: ({ total, bundleId }) => { began = true; restart = needsRestart(bundleId); opening.update({ done: 0, total, restart }); }, progress: (p) => opening.update({ ...p, restart }),
   end(how) {
-    if (how === 'declined') { opening.hide(); return; }
+    if (how === 'declined') { leaveOpening(); return; }
     if (how !== 'failed') return; // done: the app reloads into it, or (`restart`) the screen says to close and open the game
-    if (++updateFailed >= UPDATE_TRIES) { opening.hide(); return; }
+    if (++updateFailed >= UPDATE_TRIES) { leaveOpening(); return; }
     opening.offline('offline'); // J00c: it tries the download again by itself
   },
 };
@@ -147,9 +157,26 @@ const battleLoading = {
 async function retryUpdate() {
   began = false;
   try { await startLiveUpdates(updates); } catch (err) { console.warn('live update:', err); }
-  if (!began) { updateFailed = 0; opening.hide(); } // none, store, broken, ready() false, no network for the check: not a dead end
+  if (!began) { updateFailed = 0; leaveOpening(); } // none, store, broken, ready() false, no network for the check: not a dead end
 }
-const opening = createOpening({ retry: () => (updateFailed ? retryUpdate() : link?.retry?.()) }); // J00a to c on #loading
+// #480: J00d and J00e in front of the game (switches.js wallOf), on #loading as J00a to c.
+let wall = () => {}; // looks whether one has to stand there, once the first screen is there (boot)
+const leaveOpening = () => { opening.hide(); wall(); };
+let updating = false;
+/** J00e's button: the app downloads (J00b), or opens its store page when it is too old for that itself; in a browser a new page is enough. */
+async function updateNow() {
+  if (updating) return;
+  updating = true;
+  trip?.mark();
+  try {
+    if (!isApp()) { location.reload(); return; }
+    const how = await appReload({ ...updates, outdated: true, holdPlay() {} }); // without a new version J00e stays, and the server says when it may play again
+    if (how === 'store' && !isIOSApp()) window.open(PLAY_PAGE, '_blank');
+  } finally { updating = false; }
+}
+/** J00d asks again, by itself and at a tap. */
+const askOpen = () => { if (link?.conn === 'online') link.ask('switches.get').then((a) => { if (a.ok) wall(a.switches); }); else link?.retry?.(); };
+const opening = createOpening({ retry: () => (opening.mode === 'closed' ? askOpen() : updateFailed ? retryUpdate() : link?.retry?.()), renew: updateNow }); // J00a to e on #loading
 style(here('./screens/loading/loading.css')).catch(() => {});
 await boot(); // what goes wrong here is told by the script in index.html, with [Try again]
 
@@ -169,19 +196,27 @@ async function boot() {
   const store = made ? createStore({ initial: made.state }) : createStore({ storage });
   const notes = root.querySelector('.j-notes');
   const toast = createToast(notes);
-  link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage });
+  const version = pageVersion();
+  let said = ''; // the version in the last hello
+  link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage, app: () => (said = version() ?? '') });
   if (!made) { // before anything else is waited for: the welcome must find its listeners
     followLink(store, link);
     followRules(store, link); // #277: the published rules in the hangar too
+    const tell = () => { if (!said && version() && link.conn === 'online' && !link.battle) { said = version(); link.ask('app.version', { v: said }).then((a) => { if (a.ok) store.set({ switches: a.switches }); }); } }; // #480: it was not known yet at the hello
+    link.on('conn', tell);
+    versionAsked().then(tell);
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
+    crash = watchCrashes(store);
   }
   const still = params.get('stage') === 'placeholder';
   if (!still && !host) { try { makeHost(); } catch (err) { console.warn('no renderer:', err); } } // the hangar draws with the battle's renderer (#272)
   const stage = await pickStage({
     root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still,
     renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1', // the system's setting the stage follows itself
+    fine: !host || host.page.quality.textures === 'high', // the hall's pictures at full size
     maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
+    speed: host && !made && !still ? hangarSpeed() : null,
   });
   const actions = createActions({ store, link, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.') });
   opening.step('hangar');
@@ -199,10 +234,10 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
+    context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), shared: () => friends?.shared(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); wall(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
   trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
@@ -211,12 +246,13 @@ async function boot() {
   lost.set(store.get().conn);
   store.on((s) => s.conn, lost.set);
   notes.append(lost);
-  if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get trip() { return trip; }, get host() { return host ?? makeHost(); } };
+  if (code || params.has('debug')) window.wolframJourney = window.tankyJourney = { store, router, stage, link, actions, get trip() { return trip; }, get host() { return host ?? makeHost(); } };
 
   shown(); // the page has drawn: #loading shows J00a, or J00c below. The live update's ready() waits for no server
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
+  crash?.hangar();
   let stopCards = () => {};
   const drawCards = () => { // every unit's picture in the look the player wears (#322), the loadout's first: a battle may start soon
     const { player } = store.get();
@@ -225,8 +261,8 @@ async function boot() {
   };
   store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
   drawCards();
-  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now, not after the trip's 3 s
-  if (window.tankyJourney) window.tankyJourney.after = after; // ?debug
+  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now
+  if (window.wolframJourney) window.wolframJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
@@ -245,7 +281,7 @@ async function boot() {
     followLinks((c) => friends.open(c)); // #412
     const invite = params.get('invite'); // the same without the app, for tests
     if (invite) { friends.open(invite); const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(history.state, '', url); }
-    if (window.tankyJourney) window.tankyJourney.friends = friends;
+    if (window.wolframJourney) window.wolframJourney.friends = friends;
   }
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
   if (!made) setTimeout(() => { // J10c's figure: this rank's and the next one's, again when the rank changes
@@ -254,12 +290,30 @@ async function boot() {
     warmSteel([...JOURNEY_IMAGES, ...figures(store.get().player?.rank)]);
     store.on((s) => s.player?.rank ?? 0, (rank) => warmSteel(figures(rank)));
   }, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
-  await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  const drawn = Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  await (made ? Promise.race([drawn, new Promise((done) => setTimeout(done, 3000))]) : drawn); // a made-up look screen scrolls its grid: a picture that leaves it is never decoded
   if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
-  if (!['update', 'ask'].includes(opening.mode)) opening.hide({ now: !!made }); // J00b stays until the app has reloaded
+  if (made) opening.hide({ now: true }); else watchWall(store);
   html.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
   guideForAndroid(made);
+}
+
+/** #480: J00d while the game is closed at the start, J00e at any time but round a battle. J00b stays until the app has reloaded, and J00c after a failed download goes on. */
+function watchWall(store) {
+  let start = true; // until the server has said what is switched and the hangar was free, or a battle began; a result that is shown first does not end it
+  const free = () => (!trip || trip.phase === 'hangar') && html.dataset.scene === 'hangar' && !after?.busy && !store.get().results.length;
+  wall = (switches) => {
+    if (switches) store.set({ switches }); // comes back here when it is another
+    if (opening.shown && (['update', 'ask'].includes(opening.mode) || (opening.mode === 'offline' && updateFailed))) return;
+    const state = store.get(), idle = free(), what = wallOf(state, { start, free: idle });
+    if (what) opening.wall(what, what === 'closed' ? closedView(switchesOf(state).closed) : OLD_VIEW);
+    else if (opening.shown) opening.hide();
+    if (what !== 'closed' && ((idle && state.conn === 'online') || state.battle || (trip && trip.phase !== 'hangar'))) start = false;
+    if (switchesOf(state).old && trip?.phase === 'searching') trip.stop(); // too old for the battle it looks for
+  };
+  store.on((s) => s, () => wall());
+  wall();
 }
 
 /**
@@ -283,8 +337,40 @@ function madeLoading(l) {
   if (l.mode === 'start') { for (const [name, value] of Object.entries(l.steps)) opening.step(name, value); opening.start(); }
   else if (l.mode === 'update') opening.update({ restart: l.restart ?? false, done: l.done, total: l.total });
   else if (l.mode === 'ask') opening.ask(l.bytes);
+  else if (l.mode === 'closed') opening.wall('closed', closedView(l.closed));
+  else if (l.mode === 'old') opening.wall('old', OLD_VIEW);
   else opening.offline(l.conn, { seconds: l.seconds, still: true });
   html.dataset.state = 'ready';
+}
+
+/** The speed records of this page's visits to the hangar (#445, perf/hangar_speed.js); they go as the battles' do, any answer will do. */
+function hangarSpeed() {
+  try {
+    const gl = host.renderer.getContext(), { preset, quality } = host.page;
+    return createHangarSpeed({
+      send: (speed) => link.ask('hangar.speed', { speed }), version: pageVersion(), device: createDeviceReader(gl),
+      display: () => ({ preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } }),
+      probe: createCardProbe(gl, { timed: WEBKIT }),
+    });
+  } catch (err) { console.warn('the hangar is not measured:', err); return null; }
+}
+
+/** What goes wrong on this page (#464): told in the hangar, never in or near a battle. */
+function watchCrashes(store) {
+  try {
+    const read = createDeviceReader(null), version = pageVersion();
+    let told = false;
+    const open = () => { if (!told && store.get().conn === 'online' && store.get().player) { told = true; link.ask('app.open'); } };
+    store.on((s) => `${s.conn}|${!!s.player}`, open);
+    open();
+    return createCrashWatch({
+      win: window, doc: document, canvas: document.getElementById('view'), storage, app: isApp(),
+      send: (report, battle) => link.ask('app.crash', { crash: report, ...(battle && { battle }) }),
+      free: () => (!trip || trip.phase === 'hangar') && html.dataset.scene !== 'battle' && store.get().conn === 'online' && !!store.get().player,
+      look: () => host?.battle?.look?.() ?? null,
+      about: () => ({ v: version(), preset: host?.page.preset.name, device: read(false) }),
+    });
+  } catch (err) { console.warn('crashes are not watched:', err); return null; }
 }
 
 function makeHost() {
@@ -319,6 +405,7 @@ function makeTrip({ root, store, stage, router, toast }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let away = false; // the stage gave the canvas to the battle
   let lost = null; // J08j over J07 (ui/lost_connection.js, the battle's own rules), made when first needed
+  let met = []; // held until J07 goes, so that the browser keeps them
   const top = () => router.current?.route;
   const ui = {
     /** J06. A friend's question (J11c) takes its place while the search goes on; after it J06 is back, unless the search is over or became a battle. */
@@ -332,11 +419,16 @@ function makeTrip({ root, store, stage, router, toast }) {
     },
     closeSearch() { fader.classList.remove('is-on'); if (top() === 'search') router.back(); },
     horn: () => playHorn(audio()),
+    /** J07's pictures (both camos, figures and insignia, #456), asked for during the horn. Nothing waits for them: a half shows its camo's base tone until then. */
+    meet(battle) { met = picturesOf(versusView({ battle, player: store.get().player })).map((src) => Object.assign(new Image(), { src })); },
     async fade() { if (!calmNow()) { fader.classList.add('is-on'); await wait(FADE_MS); } }, // J06 and its Cancel stay under it (trip.js)
     async versus(battle) {
+      crash?.battle(battle.id); // before the battle: in it nothing is stored
       friends?.hide();
       warmSteel(); // J08j's pictures, while the connection is there
+      stage.doorBack?.({ now: true }); // under the fade: the roller door as the player left it, no sound under J07
       if (top() === 'search') router.back(); // J06 goes (it answers null: J07 is shown, so that is no Cancel)
+      if (router.stack.includes('versus')) await router.home(); // a rematch (#354): the J07 of the battle that was stayed under J09
       // A step above the hangar, not in its place: back on J07 comes to versus.js back(), which keeps the step, so back does nothing here
       // (at depth 0 the browser's back would leave the page). router.home() takes it away with the battle.
       await router.open('versus', { battle, progress: () => trip.progress() });
@@ -345,7 +437,9 @@ function makeTrip({ root, store, stage, router, toast }) {
       fader.classList.remove('is-on');
     },
     home() {
+      met = [];
       fader.classList.remove('is-on');
+      crash?.hangar();
       if (!after?.busy) router.home(); // the result and the rewards (#281) stay: the battle goes from under them
       if (!away) return;
       away = false;
@@ -356,6 +450,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     closeRunning() { if (top() === 'running') router.back({ force: true }); }, // J03f keeps a player's back (#283), not ours
     giveUp: () => router.dialog('running', { mode: 'giveup' }).then((yes) => yes === true),
     say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.'),
+    resultUp: () => top() === 'result' && !!router.current.screen, // J09 over the battlefield (#454)
     inHangar: () => router.stack.length === 1 && top() === 'hangar',
     lost(on) {
       if (!on && !lost) return;

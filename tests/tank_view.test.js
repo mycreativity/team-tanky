@@ -11,7 +11,7 @@ import { KINDS } from '../src/sim/kinds.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber, STICKERS_AT } = await import('../src/render/tank_view.js');
+const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber, FLAG_LOGO } = await import('../src/render/tank_view.js');
 const { contrastOf, lidTone, linearOf } = await import('../src/render/camo_tones.js');
 const { createLookUniforms, unitMaterial } = await import('../src/journey/stage/materials.js');
 const { CAMOS } = await import('../src/journey/data/looks.js');
@@ -117,42 +117,42 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
   for (const later of ['0.5 * vTankMud', 'texelFetch(uSootMap', 'tankChar > 0.0', 'tankMemory > 0.0']) assert.ok(mask < at(later), `the mask before ${later}`);
 });
 
-test('#314: a look\'s sticker replaces the digits on the number plates; a side without a look keeps them', () => {
-  const m = createTankMaterial(shared, 0, new THREE.Texture());
+const fragmentOf = (m) => {
   const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>\n#include <defaultnormal_vertex>\n',
     fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n' };
   m.onBeforeCompile(shader);
-  const f = shader.fragmentShader;
-  const sticker = f.indexOf('vTankPlate.x < 3.0 && uSticker >= 0.0');
-  const digits = f.indexOf('} else if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {');
-  assert.ok(sticker >= 0 && digits > sticker, 'the sticker branch first, the digits in its else');
-  assert.ok(f.indexOf('texture(uDigits', digits) < 0 && f.indexOf('textureGrad(uDigits', digits) > digits);
-  assert.ok(f.slice(sticker, digits).indexOf('uDigits') < 0, 'no digit read in the sticker branch');
+  return shader.fragmentShader;
+};
+
+test('#450: under a look a unit\'s own plates (numbers and logos) are silent; a building\'s flag keeps its sticker, smaller; no look: as before', () => {
+  const unit = createTankMaterial(shared, 0, new THREE.Texture(), null, { kind: 'heavy' }), f = fragmentOf(unit);
+  assert.match(f, /bool tankLook = uSticker >= 0\.0;/);
+  assert.match(f, /if \(tankLook && uPlateLogo <= 0\.0 && vTankPlate\.x > -0\.5\) discard;/, 'every plate of a unit, only with a look');
+  for (const kind of Object.keys(KINDS)) assert.equal(createTankMaterial(shared, 0, null, null, { kind }).userData.own.uPlateLogo.value, 0, kind);
+  assert.equal(createTankMaterial(shared, 0).userData.own.uPlateLogo.value, FLAG_LOGO, 'a building: its flag');
+  assert.ok(FLAG_LOGO > 0.8 && FLAG_LOGO < 0.9, 'about 15 % smaller');
+  assert.match(f, /float plateSpan = tankLook \? max\(uPlateLogo, 0\.01\) : 1\.0;/, 'without a look the emblem fills its plate');
+  assert.match(f, /vec2 local = \(vTankPlate - vec2\(4\.5, 0\.5\)\) \/ plateSpan \+ 0\.5;/, 'about the middle of the plate');
+  const digits = f.indexOf('if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {');
+  assert.ok(digits > 0 && f.indexOf('textureGrad(uDigits', digits) > digits, 'the numbers of a side without a look');
 });
 
-test('#316: a look\'s sticker large on the unit, only with a look and a box (a side without a look, a building: no projection); a plate there shows none', () => {
-  const m = createTankMaterial(shared, 0, new THREE.Texture(), null, { kind: 'heavy' });
-  const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>\n#include <defaultnormal_vertex>\n',
-    fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n' };
-  m.onBeforeCompile(shader);
-  const f = shader.fragmentShader;
-  assert.match(f, /boxOn\[i\] = uSticker >= 0\.0 && uBoxC\[i\]\.w > 0\.0 && vTankPaint\.x > 0\.5/, 'a box is on only with a look (uSticker >= 0) and a size');
-  assert.ok(f.indexOf('if (boxOn[i] && all(') > 0 && f.indexOf('emblemAt(uSticker, boxUv[i]') > f.indexOf('if (boxOn[i] && all('), 'the projection only where its box is on');
-  assert.match(f, /if \(plateBoxed\) discard;/, 'a logo plate on a box face: none of its own');
-  assert.match(f, /uSticker >= 0\.0\) \{\s*if \(!plateBoxed\)/, 'a number plate on a box face: no sticker of its own');
+test('#316, #450: a look\'s sticker on the unit, only with a look and a box (a side without a look, a building: no projection)', () => {
+  const m = createTankMaterial(shared, 0, new THREE.Texture(), null, { kind: 'heavy' }), f = fragmentOf(m);
+  assert.match(f, /bool tankBoxed = tankLook && uBoxC\[0\]\.w > 0\.0;/);
+  assert.match(f, /boxOn\[i\] = uBoxC\[i\]\.w > 0\.0 && vTankPaint\.x > 0\.5/, 'a box is on only with a size, on the paint');
+  assert.ok(f.indexOf('emblemAt(uSticker, boxUv[i]') > f.indexOf('if (tankBoxed) for ('), 'read only where a box is on');
   const own = m.userData.own;
   assert.equal(own.uSticker.value, -1, 'a side without a look: uSticker -1, every box off');
-  assert.equal(own.uBoxC.value.length, 3);
+  assert.equal(own.uBoxC.value.length, 2, 'the sides and the top');
   assert.equal(own.uBoxN.value[0].w, 1, 'the Bison\'s side box on its turret');
-  assert.ok(own.uBoxC.value.every((c) => c.w > 0.5), 'side, front and back');
   for (const o of [createTankMaterial(shared, 0, null).userData.own, createTankMaterial(shared, 0, null, null, { kind: 'dragonfly' }).userData.own])
     assert.ok(o.uBoxC.value.every((c) => c.w === 0), 'no kind in STICKERS_AT: no box');
-  for (const k of Object.keys(KINDS)) if (k !== 'dragonfly') assert.ok(STICKERS_AT[k]?.length, `${k} has a large sticker`);
 });
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
+  for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser', 'bomber', 'radar', 'raider']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
   // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
   const dir = new URL('../assets/models/units/', import.meta.url);
   const files = fs.readdirSync(dir).filter((id) => id !== '_shared' && id !== 'salvage').flatMap( // the Mule's model stays on disk, unused since #294
@@ -242,7 +242,7 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   assert.doesNotMatch(shader.vertexShader, /attribute vec2 uv1/, 'three declares uv1 itself (USE_UV1)');
   const f = shader.fragmentShader;
   const at = (s) => { const i = f.indexOf(s); assert.ok(i >= 0, `${s} in the fragment shader`); return i; };
-  const digits = at('textureGrad(uDigits'), emblem = at('emblemAt(colour');
+  const digits = at('textureGrad(uDigits'), emblem = at('emblemAt(tankLook');
   assert.ok(at('tankNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0 && vTankPlate.x < 3.0') < digits, 'numbers on u 0..3');
   assert.match(f, /slot < 0\.5 \? 10\.0 : 1\.0/, 'two digits: tens and ones');
   assert.ok(at('if (vTankPlate.x >= 4.0)') < emblem, 'the logo on u >= 4');
@@ -252,13 +252,13 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < at('textureGrad(uEmblems'), 'the sample inside the margin');
   // #174: the plate spans the cell inside its margin (the keyline's edge on the plate's edge, the logo as large as the
   // plate allows), so the sample's centre is never nearer the cell's edge than the margin
-  assert.match(f, /clamp\(vTankPlate - vec2\(4\.0, 0\.0\), 0\.0, 1\.0\)/);
+  assert.match(f, /clamp\(local, 0\.0, 1\.0\)/);
   assert.match(f, /\(cell \+ inset \+ local \* \(1\.0 - 2\.0 \* inset\)\) \/ uEmblemGrid/);
   assert.match(f, /min\(1\.0, 2\.0 \/ max\(max\(length\(emblemDx\), length\(emblemDy\)\) \* 64\.0, 1e-6\)\)/, 'the footprint held to 2 texels');
   assert.ok(at('emblemSqueeze') < at('if (uHasMask > 0.5)'), 'the derivatives outside the branches');
   assert.ok(emblem < at('if (logo.g < 0.5) discard;'), 'a decal: nothing round the keyline');
   assert.match(f, /uEmblemGrid\.y - 1\.0 - floor\(which \/ uEmblemGrid\.x\)/, 'cells row by row from the image\'s top (flipped on upload)');
-  assert.match(f, /emblemAt\(colour \? uSticker : uEmblem,/, 'a look: its sticker in full colour, else the one-colour mark (#275)');
+  assert.match(f, /emblemAt\(tankLook \? uSticker : uEmblem,/, 'a look: its sticker in full colour, else the one-colour mark (#275)');
   assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');
   assert.ok(at('texture2D(uMask') < digits, 'after the mask');
   assert.match(f, /mix\(tankPaint, uStencil, 0\.92 \* ink\)/);

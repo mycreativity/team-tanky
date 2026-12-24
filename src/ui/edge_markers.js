@@ -1,12 +1,13 @@
 // The edge markers (task 07; style.css #edge-markers): the page side of src/ui/awareness.js. A
 // fixed pool of MARKER_MAX buttons, each a 44 px tap target with a small pill in it: a dot in the
-// kind's colour (alert for a tank under fire or lost, your side's colour for a selected group,
+// kind's colour (alert for a tank under fire or lost, your side's colour for a selected group and an armed Condor's truck,
 // the enemy's for your base under attack, a diamond) and a count when it stands for more than one tank. No text, no
 // icons. A tap glides the camera there (onTap(x, z)); the buttons sit over the canvas, so the
 // tap never reaches the map and never orders the selected tanks.
 //
 // The layer is inset by the safe area in CSS; its box and the keep-outs (the match HUD, the menu
-// button, [Box], the side switch, the frame-rate line, the money, the building menu, the options bar and the strike buttons) are read on resize, on demand (measure),
+// button, [Box], the side switch, the frame-rate line, the money, the building menu, the options bar, the launch dock and the line above it (#446), the bar and the title while a building is placed (#400) and the
+// strike buttons) are read on resize, on demand (measure),
 // and again while one of them is still empty (the HUD hidden in the lobby), never on a frame
 // otherwise. A button's transform, kind and count are written only when they change; a pulse
 // (a hit) restarts its CSS animation by swapping between two identical keyframes, so no layout
@@ -15,8 +16,8 @@
 import { MARKER_MAX, MARKER_R } from './awareness.js';
 import { SIDE_COLOR } from './sides.js';
 
-export const LABEL = { hit: 'Your tank under fire', hq: 'Your base is under attack', lost: 'Your tank lost', selected: 'Your selected tanks' };
-const KEEP_OUT = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-menu', '#options', '#controls .context-status', '#island', '.strike-button[data-place="0"]', '.strike-button[data-place="1"]'];
+export const LABEL = { hit: 'Your tank under fire', hq: 'Your base is under attack', lost: 'Your tank lost', truck: 'Your Condor with a drone', selected: 'Your selected tanks' };
+const KEEP_OUT = ['#match-hud', '#menu-button', '#select-box', '#small-map', '#side-switch', '#hud', '#money', '#build-menu', '#options', '#launch-dock', '#launch-dock .launch-hint', '#build-bar', '#build-title', '#controls .context-status', '#island', '.strike-button[data-place="0"]', '.strike-button[data-place="1"]'];
 
 /**
  * @param {{onTap(x: number, z: number): void, parent?: HTMLElement}} opts

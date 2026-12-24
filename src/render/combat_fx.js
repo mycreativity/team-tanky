@@ -89,7 +89,7 @@
 // full look: no cap but the GPU's own, no thinning.
 
 import { shellAt } from '../sim/combat.js';
-import { shotOf } from '../sim/kinds.js';
+import { shotOf, hasTubes } from '../sim/kinds.js';
 import { isExtension } from '../sim/structures.js';
 
 export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'steam', 'stack', 'dirt', 'metal', 'drop', 'spark'];
@@ -397,18 +397,34 @@ export function emitBreakerShot(fx, x, y, z, dx, dz, floor, rand) {
   return n;
 }
 
+// The Fox's shot (#429): six small rockets in 0.6 s. Per rocket a flash about half a cannon's at its own tube, and a puff of smoke out of the
+// open back of that tube, `behind` metres back, thrown `out` m/s. Fewer particles a shot than a cannon's, for a volley is six of them.
+export const TUBE_SHOT = { flash: 0.55, behind: 1.9, out: 4, size: 0.8 };
+/** Their smoke in flight: this share of a big rocket's puffs each, and together never more than `most` big rockets make, however many Foxes fire. */
+export const TUBE_TRAIL = { share: 0.4, most: 3 };
+export const tubeTrailShare = (rockets) => Math.min(TUBE_TRAIL.share, TUBE_TRAIL.most / Math.max(1, rockets));
+
+/** One rocket of a Fox from the tube at (x, y, z) along (dx, dz) (unit, ground plane), over ground `floor`. Returns the particles born. */
+export function emitTubeShot(fx, x, y, z, dx, dz, floor, rand) {
+  const s = TUBE_SHOT.flash;
+  for (let f = 0; f < 2; f++) spawn(fx, 'flash', x + dx * FLASHES[f][0] * s, y, z + dz * FLASHES[f][0] * s, dx * 2, 0, dz * 2, floor, rand, FLASHES[f][1] * s * (1 + (rand() * 2 - 1) * FLASH_JITTER.size));
+  const v = TUBE_SHOT.out * lerp(rand(), 0.6, 1);
+  spawn(fx, 'muzzle', x - dx * TUBE_SHOT.behind, y, z - dz * TUBE_SHOT.behind, -dx * v, lerp(rand(), 0.1, 0.5), -dz * v, floor, rand, TUBE_SHOT.size);
+  return 3;
+}
+
 /**
  * The smoke trail and exhaust flame of a rocket in flight (a shell with an arc: the Hornet's, the Scorpion's) for one frame:
  * the flame at its head `head` and `n` trail puffs on the path from `prev` (tracerAt of last frame) to it, over ground `floor`.
- * A Beetle's mortar round (`sh.lob`, issue #143) is no rocket: nothing. Returns the particles born.
+ * A Beetle's mortar round (`sh.lob`, issue #143) is no rocket: nothing. `size`: a Fox's little rocket (#429) under 1. Returns the particles born.
  */
-export function emitRocketTrail(fx, sh, head, prev, n, floor, rand, missile = false) {
+export function emitRocketTrail(fx, sh, head, prev, n, floor, rand, missile = false, size = 1) {
   if (!(sh.arc > 0 || missile) || sh.lob) return 0; // `missile`: a Viper's, which has no arc near its minRange (issue #341)
   const l = Math.hypot(head.dx, head.dy, head.dz) || 1, bx = -head.dx / l, by = -head.dy / l, bz = -head.dz / l;
-  spawn(fx, 'flash', head.hx + bx * 0.3, head.hy + by * 0.3, head.hz + bz * 0.3, bx, by, bz, floor, rand, 0.35); // the flame
+  spawn(fx, 'flash', head.hx + bx * 0.3, head.hy + by * 0.3, head.hz + bz * 0.3, bx, by, bz, floor, rand, 0.35 * size); // the flame
   for (let i = 0; i < n; i++) {
     const r = (i + rand()) / n;
-    spawn(fx, 'trail', prev.hx + (head.hx - prev.hx) * r + bx * 0.4, prev.hy + (head.hy - prev.hy) * r + by * 0.4, prev.hz + (head.hz - prev.hz) * r + bz * 0.4, (rand() - 0.5) * 0.4, 0.2, (rand() - 0.5) * 0.4, floor, rand, 1.1);
+    spawn(fx, 'trail', prev.hx + (head.hx - prev.hx) * r + bx * 0.4, prev.hy + (head.hy - prev.hy) * r + by * 0.4, prev.hz + (head.hz - prev.hz) * r + bz * 0.4, (rand() - 0.5) * 0.4, 0.2, (rand() - 0.5) * 0.4, floor, rand, 1.1 * size);
   }
   return 1 + n;
 }
@@ -446,6 +462,7 @@ export function emitShotEvent(fx, e, kind, tip, groundAt, rand) {
   const l = Math.hypot(dx, dz) || 1;
   dx /= l; dz /= l;
   if (shot === 'breaker') { emitBreakerShot(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); return; }
+  if (hasTubes(kind)) { emitTubeShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, groundAt(e.x, e.z), rand); return; }
   const tank = SHOT_SMOKE.kinds.has(kind); // a Bison, Jackal or Lynx: one flash and smoke for all three (#146, the Jackal's); the gun turret keeps the heavy gun's
   emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, !tank && shot === 'heavy', groundAt(e.x, e.z), rand, shot === 'mg' ? 0.45 : undefined);
   if (tank) emitShotSmoke(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); // #146: the wisp that lingers (units only: a turret's kind is not in the set)
@@ -504,6 +521,8 @@ export const BLASTS = {
     ['core', 1, 0.8, 0, 0, 0], ['fire', 3, 0.8, 2, 2.5, 0.3], ['glare', 1, 0.8, 0, 0, -0.8],
     ['dust', 12, 1.4, 8, 0.6, -0.6], ['haze', 8, 1.3, 2, 2, 0.4], ['dirt', 16, 1.1, 5, 8, 0.2], ['metal', 6, 1, 5, 7, 0], ['smoke', 3, 0.9, 1.5, 1.2, 0.5],
   ],
+  // What a Condor's explosion throws out of its fire (#375; bomber_fx.js has the rest): earth and clods high and wide, hot bits.
+  bomb: [['earth', 14, 1.9, 9, 19, 0.3], ['dirt', 22, 1.3, 16, 17, 0.3], ['metal', 8, 1.1, 18, 14, 0.4], ['spark', 26, 1.4, 22, 17, 0.4]],
 };
 export const BREACH_SCALE = 2; // a Rhino's hit on a building: twice the size of a Bison's there (its 'tank' blast at scale 1)
 const FIXED_COUNT = new Set(['flash', 'core', 'glare']); // one or two each: kept on every preset (the fire puffs are thinned too)

@@ -47,6 +47,9 @@ export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'how
   'uav', // the Kestrel (#263)
   'laser', // the Gecko (#349)
   'buggy', // the Hare, a small MRAP since #376
+  'bomber', // the Condor (#375)
+  'radar', // the Owl (#404)
+  'raider', // the Fox (#429)
 ];
 
 /** The other kinds' paint per side [west, east]: [paint (R 0), second tone (R 128), third tone (R 255)]. */

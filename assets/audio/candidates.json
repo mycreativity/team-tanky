@@ -190,6 +190,58 @@
       "priority": true
     },
     {
+      "name": "bomb_blast/a",
+      "files": [
+        "bomb_blast_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 1,
+      "priority": true
+    },
+    {
+      "name": "bomber_launch/a",
+      "files": [
+        "bomber_launch_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.75
+    },
+    {
+      "name": "bomber_rail/a",
+      "files": [
+        "bomber_rail_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.8,
+      "loop": true
+    },
+    {
+      "name": "bomber_prop/a",
+      "files": [
+        "bomber_prop_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.6,
+      "loop": true
+    },
+    {
+      "name": "bomber_howl/a",
+      "files": [
+        "bomber_howl_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.7,
+      "loop": true
+    },
+    {
+      "name": "bomber_loaded/a",
+      "files": [
+        "bomber_loaded_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.55
+    },
+    {
       "name": "sea/b",
       "files": [
         "sea_b1.m4a"
@@ -379,6 +431,14 @@
       ],
       "bus": "interface",
       "gain": 1
+    },
+    {
+      "name": "cue_contact/a",
+      "files": [
+        "cue_contact_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.55
     },
     {
       "name": "cue_win/a",
@@ -1606,6 +1666,190 @@
       ]
     },
     {
+      "sound": "bomb_blast",
+      "when": "a Condor's explosion (#375): its drone, or a loaded truck",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Deep bang with an echo: a tank explosion, 4 kg of TNT pitched down, a mountain's echo after it (unfa, sidohzen, felix.blume)",
+          "line": {
+            "name": "bomb_blast",
+            "files": [
+              "bomb_blast_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 1,
+            "priority": true
+          },
+          "measured": [
+            {
+              "lufs": -16.2,
+              "tp": -2.4,
+              "limited": 2.9,
+              "len": 4.33,
+              "centroid": 1469,
+              "kb": 37.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "bomber_launch",
+      "when": "a Condor's drone leaves its rail (#375): a thump, a whoosh along the rail",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Launch: the 37 mm gun far down as the thump, the mechanical door as the slide along the rail (craigsmith, CheatinSloth)",
+          "line": {
+            "name": "bomber_launch",
+            "files": [
+              "bomber_launch_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.75
+          },
+          "measured": [
+            {
+              "lufs": -19.1,
+              "tp": -3.8,
+              "limited": 0,
+              "len": 1.63,
+              "centroid": 2466,
+              "kb": 14.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "bomber_rail",
+      "when": "a Condor's rail goes up or down (#375)",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Hydraulic motor, synthesised",
+          "line": {
+            "name": "bomber_rail",
+            "files": [
+              "bomber_rail_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.8,
+            "loop": true
+          },
+          "measured": [
+            {
+              "lufs": -32,
+              "tp": -21.3,
+              "limited": 0,
+              "len": 2.02,
+              "centroid": 1187,
+              "kb": 11.3,
+              "seam": 0.92,
+              "dip": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "bomber_prop",
+      "when": "a Condor's drone in the air (#375); it runs up in the dive",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Heavy propeller: a two-stroke's row of harmonics with a beat, synthesised, over the AMX-13 engine run fast (AdamHarvester)",
+          "line": {
+            "name": "bomber_prop",
+            "files": [
+              "bomber_prop_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.6,
+            "loop": true
+          },
+          "measured": [
+            {
+              "lufs": -27,
+              "tp": -10.2,
+              "limited": 0,
+              "len": 3.02,
+              "centroid": 747,
+              "kb": 16.7,
+              "seam": 1.32,
+              "dip": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "bomber_howl",
+      "when": "a Condor's drone dives (#375): its pitch rises with the dive",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Dive howl, synthesised: a siren of the air over the wings, and wind",
+          "line": {
+            "name": "bomber_howl",
+            "files": [
+              "bomber_howl_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.7,
+            "loop": true
+          },
+          "measured": [
+            {
+              "lufs": -27,
+              "tp": -17.7,
+              "limited": 0,
+              "len": 2.02,
+              "centroid": 1092,
+              "kb": 11.2,
+              "seam": 0.83,
+              "dip": -0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "bomber_loaded",
+      "when": "a new drone is locked on a Condor's rail (#375)",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Drone locked: a servo's last turn and two latches (Breviceps, Johnnyfarmer)",
+          "line": {
+            "name": "bomber_loaded",
+            "files": [
+              "bomber_loaded_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.55
+          },
+          "measured": [
+            {
+              "lufs": -20.1,
+              "tp": -3.5,
+              "limited": 1.6,
+              "len": 0.95,
+              "centroid": 1477,
+              "kb": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
       "sound": "sea",
       "when": "behind everything: surf, loud where the camera is near water",
       "pick": "b",
@@ -2232,6 +2476,35 @@
               "len": 0.33,
               "centroid": 1433,
               "kb": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_contact",
+      "when": "the Owl's radar finds something after a turn without (#390): a soft ping",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Soft radar ping, synthesised",
+          "line": {
+            "name": "cue_contact",
+            "files": [
+              "cue_contact_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.55
+          },
+          "measured": [
+            {
+              "lufs": -29,
+              "tp": -12.3,
+              "limited": 0,
+              "len": 0.67,
+              "centroid": 1205,
+              "kb": 4.7
             }
           ]
         }
