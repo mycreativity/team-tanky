@@ -304,17 +304,23 @@ export function camoDistance(a, b) {
   return p.reduce((sum, t, k) => sum + CAMO_AREA[k] * Math.hypot(t[0] - q[k][0], t[1] - q[k][1], t[2] - q[k][2]), 0);
 }
 
-/** How many camos an app from before #472 knows: the first ones of CAMOS. New ones go at the end, so a number says which ones a page has. */
-export const CAMOS_BEFORE = 45;
+/** What an app from before #472 knows: the first so many of CAMOS and STICKERS. New ones go at the end, so the numbers say which ones a page has. */
+export const KNOWN_BEFORE = Object.freeze({ camos: 45, insignia: 100 });
+/** What a page of now knows; it says so in its hello. */
+export const KNOWN = Object.freeze({ camos: CAMOS.length, insignia: STICKERS.length });
+/** What all of `list` [{camos, insignia}] know: the least of each. */
+export const leastKnown = (list) => ({ camos: Math.min(KNOWN.camos, ...list.map((k) => k.camos)), insignia: Math.min(KNOWN.insignia, ...list.map((k) => k.insignia)) });
 /**
- * The look {sticker, camo, camos} for a battle in which a page knows only the first `known` camos (an app that has not renewed itself yet): a newer
- * camo is the nearest of those, so both screens show the same and the clash rule below holds. The same object when nothing changes.
+ * The look {sticker, camo, camos} for a battle in which a page knows no more than `known` (an app that has not renewed itself yet): a newer camo is
+ * the nearest one it knows and a newer insignia the plain first one (the Anchor), on the units and before the battle, so both screens show the
+ * same and the clash rule below holds. The same object when nothing changes.
  */
-export function knownTo(l, known = CAMOS.length) {
-  const ids = CAMOS.slice(0, known).map((c) => c.id);
-  if (!l.camo || known >= CAMOS.length) return l;
-  const camo = ids.includes(l.camo) || !camoOf(l.camo) ? l.camo : [...ids].sort((x, y) => camoDistance(x, l.camo) - camoDistance(y, l.camo))[0];
-  return { ...l, camo, camos: l.camos?.filter((id) => ids.includes(id)) };
+export function knownTo(l, known = KNOWN) {
+  if (known.camos >= KNOWN.camos && known.insignia >= KNOWN.insignia) return l;
+  const ids = CAMOS.slice(0, known.camos).map((c) => c.id), out = { ...l, ...(l.camos && { camos: l.camos.filter((id) => ids.includes(id)) }) };
+  if (camoOf(l.camo) && !ids.includes(l.camo)) out.camo = ids.toSorted((x, y) => camoDistance(x, l.camo) - camoDistance(y, l.camo))[0];
+  if (STICKERS.findIndex((x) => x.id === l.sticker) >= known.insignia) out.sticker = STICKERS[0].id;
+  return out;
 }
 
 /** A look as a battle shows it: known ids only. */

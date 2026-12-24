@@ -1,7 +1,7 @@
 // The messages of the player journey (#268), next to those of src/net/protocol.js on the same WebSocket. Pure: the page
 // (src/journey/link.js), the server (server/journey/) and the tests share it. The old page does not load this file.
 //
-//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70}   the first message; without `journey` it is today's lobby;
+//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 116}   the first message; without `journey` it is today's lobby;
 //        without `ranks` (how many ranks this page knows, #452) it is an app from when there were ten: it is told ten (server/journey/views.js);
 //        `camos`: how many camos it knows (#472): a battle shows it no newer ones (looks.js knownTo)
 //   <- {type: 'welcome', token, protocol, side: null, state: 'hub', level: null, rules?, player: Player | null, catalog, battle, results}
@@ -186,7 +186,7 @@ export function parseJourneyMessage(text) {
   if (m.type === 'ask') return parseAsk(m);
   if (m.type !== 'hello' || m.journey !== 1) return null;
   const hello = parseClientMessage(text); // the same checks as any hello
-  return hello && { ...hello, journey: 1, ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }) };
+  return hello && { ...hello, journey: 1, ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }) };
 }
 
 /**

@@ -15,7 +15,7 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { CAMOS, CAMOS_BEFORE, CAMO_SHAPES, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, knownTo, lookMet, stickerCells } from '../src/journey/data/looks.js';
+import { CAMOS, CAMO_SHAPES, KNOWN, KNOWN_BEFORE, leastKnown, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, knownTo, lookMet, stickerCells } from '../src/journey/data/looks.js';
 import { RANK_COUNT, catalogOf, looksOfRank } from '../src/journey/data/progress.js';
 import { stopOfLook } from '../src/journey/data/road.js';
 import { STICKER_GRID } from '../src/ui/logos.js';
@@ -246,16 +246,23 @@ test('protocol: `looks` goes to both seats and onlookers alike; a match without 
 });
 
 test('an app from before #472 is shown no camo it does not have: the nearest one it knows, and the two sides stay apart', () => {
-  const old = new Set(CAMOS.slice(0, CAMOS_BEFORE).map((c) => c.id));
+  const old = new Set(CAMOS.slice(0, KNOWN_BEFORE.camos).map((c) => c.id));
   assert.ok(old.has('sunset') && !old.has('drybed'), 'new camos go at the end of the list');
   const mine = { sticker: 'wolf', camo: 'galaxy', camos: ['woodland', 'galaxy', 'desert'] };
   assert.equal(knownTo(mine), mine);
-  assert.deepEqual(knownTo(mine, CAMOS_BEFORE).camos, ['woodland', 'desert']);
+  assert.deepEqual(knownTo(mine, KNOWN_BEFORE).camos, ['woodland', 'desert']);
   for (const c of CAMOS) {
-    const got = knownTo({ sticker: 'wolf', camo: c.id, camos: [c.id] }, CAMOS_BEFORE);
+    const got = knownTo({ sticker: 'wolf', camo: c.id, camos: [c.id] }, KNOWN_BEFORE);
     assert.ok(old.has(got.camo) && (!old.has(c.id) || got.camo === c.id), `${c.id}: ${got.camo}`);
     for (const other of ['woodland', got.camo]) { const [a, b] = battleLooks([got, { sticker: 'wolf', camo: other, camos: [other] }]); assert.ok(camoDistance(a.camo, b.camo) >= CLASH && old.has(a.camo) && old.has(b.camo), c.id); }
   }
+});
+
+test('an app from before #472 is shown no insignia it does not have: the Anchor, also when only one of the two lists is behind', () => {
+  assert.deepEqual([STICKERS[KNOWN_BEFORE.insignia - 1].get.wonWith, STICKERS[KNOWN_BEFORE.insignia].id, KNOWN], [undefined, 'roadhare', { camos: CAMOS.length, insignia: STICKERS.length }], 'new insignia go at the end of the list');
+  for (const [i, s] of STICKERS.entries()) assert.equal(knownTo({ sticker: s.id, camo: 'galaxy' }, KNOWN_BEFORE).sticker, i < KNOWN_BEFORE.insignia ? s.id : 'anchor', s.id);
+  assert.deepEqual(knownTo({ sticker: 'roadhare', camo: 'galaxy' }, { ...KNOWN, insignia: 100 }), { sticker: 'anchor', camo: 'galaxy' });
+  assert.deepEqual([leastKnown([]), leastKnown([KNOWN, KNOWN_BEFORE, { camos: 50, insignia: 90 }])], [KNOWN, { camos: 45, insignia: 90 }]);
 });
 
 test('every camo of the rank road has its picture there', () => {

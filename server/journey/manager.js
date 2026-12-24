@@ -63,7 +63,7 @@ import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
-import { CAMOS, battleLooks, knownTo } from '../../src/journey/data/looks.js';
+import { KNOWN, battleLooks, knownTo, leastKnown } from '../../src/journey/data/looks.js';
 import { everHq, isExtension } from '../../src/sim/structures.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
@@ -130,7 +130,7 @@ export function numbersOf(match, side) {
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, note = () => {}, seal = () => null, gameLog = () => {},
-  camosOf = () => CAMOS.length, // (player): how many camos its pages know
+  knownOf = () => KNOWN, // (player): {camos, insignia}, how many of them all its pages know
   friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
   rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(), wall = Date.now,
 }) {
@@ -354,8 +354,8 @@ export function createManager({
     const person = seat?.person; // the computer's: what is open at its rank (results.js createComputers)
     return { sticker: person?.sticker, camo: person?.camo, camos: person ? looksOfRank('camos', person.rank, catalog()) : [] };
   }
-  /** The looks of battle `b` by side, after the clash rule: only camos that the pages of both players know. */
-  const looksOf = (b) => { const known = Math.min(CAMOS.length, ...humans(b).map((s) => camosOf(s.player))); return battleLooks([0, 1].map((side) => knownTo(lookOf(b.seats.find((s) => s.side === side)), known))); };
+  /** The looks of battle `b` by side, after the clash rule: only camos and insignia that the pages of both players know. */
+  const looksOf = (b) => { const known = leastKnown(humans(b).map((s) => knownOf(s.player))); return battleLooks([0, 1].map((side) => knownTo(lookOf(b.seats.find((s) => s.side === side)), known))); };
   /** The number of a published version ('<boot id>.<id>', main.js), 0 for the defaults; null when there is none. */
   const rulesId = (v) => { const n = Number(`${v?.version ?? ''}`.split('.').at(-1) || NaN); return Number.isInteger(n) ? n : null; };
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
