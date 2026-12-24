@@ -56,8 +56,23 @@ function loopsOf(loop, rp, loopAt) {
 }
 
 /**
- * The whole road for `player` ({rp, loopAt, paidAhead, units}): {items, me: {x, points}, end, rp, rank, next, before}. An item: {key, points, x, w, h, big, loop,
- * state: 'done' | 'next' | 'far', gives, rank?, name?, figure?}; x the left edge on the line. `next`: the item the player goes for (null: none), `before`: the points it is
+ * What `player` may do with unit `g` of stop `s`, as the loadout says it: `have` it; `open`: it can be bought (or is given) now; `opensAt`: the points for that.
+ * The stop says when, but who played before the road came may have some units earlier: that
+ * stands in the catalog's `opens` (kind -> rank) and `ranks` (the units a rank gives) alone.
+ */
+function rightTo(g, s, c, player, done) {
+  const rank = g.price > 0 ? c.opens?.[g.kind] : c.ranks?.find((r) => r.units?.includes(g.kind))?.id, at = rank === undefined ? s.points : rank <= 1 ? 0 : c.stops.find((x) => x.rank === rank)?.points ?? s.points;
+  const opensAt = Math.min(s.points, at);
+  return { ...g, have: !!player?.units?.includes(g.kind), open: done || opensAt <= (player?.rp ?? 0) || rank <= (player?.rank ?? 1), opensAt };
+}
+/** For sale to this player now: not given, not bought (J05x). */
+export const forSale = (g) => g.what === 'unit' && g.open && !g.have && g.price > 0;
+/** What there is still to go for at a stop: its first gift that the player has not, and may not buy yet; else its first. */
+const mainOf = (gives) => gives.find((g) => g.what !== 'unit' || !(g.have || g.open)) ?? gives[0] ?? null;
+
+/**
+ * The whole road for `player` ({rp, rank, loopAt, paidAhead, units}): {items, me: {x, points}, end, rp, rank, next, before}. An item: {key, points, x, w, h, big, loop,
+ * state: 'done' | 'next' | 'far', gives (a unit's with rightTo's {have, open, opensAt}), main (what there is to go for), rank?, name?, figure?}; x the left edge on the line. `next`: the item the player goes for (null: none), `before`: the points it is
  * counted from. A stop that was paid and then moved up (`paidAhead`) is done where it stands; a small stop that gives nothing is not there.
  */
 export function plan(catalog, player) {
@@ -72,7 +87,8 @@ export function plan(catalog, player) {
     const done = s.points <= rp || had.has(s.id);
     const units = s.gives.filter((g) => g.what === 'unit').length, wide = s.gives[0]?.what === 'camo' || units > 0;
     const w = s.rank ? (units > 1 ? 116 + units * 132 : 292) : wide ? 112 : 80;
-    const item = { key: s.id, points: s.points, x, w, h: s.rank ? 190 : wide ? 84 : 76, big: !!s.rank, loop: !!s.loop, state: done ? 'done' : next ? 'far' : 'next', gives: s.gives, ...(s.rank && { rank: s.rank, name: rankInfo(s.rank).name, figure: `${PICTURES}road/figure-${rankInfo(s.rank).name.toLowerCase()}.webp` }) };
+    const gives = s.gives.map((g) => (g.what === 'unit' ? rightTo(g, s, c, player, done) : g));
+    const item = { key: s.id, points: s.points, x, w, h: s.rank ? 190 : wide ? 84 : 76, big: !!s.rank, loop: !!s.loop, state: done ? 'done' : next ? 'far' : 'next', gives, main: mainOf(gives), ...(s.rank && { rank: s.rank, name: rankInfo(s.rank).name, figure: `${PICTURES}road/figure-${rankInfo(s.rank).name.toLowerCase()}.webp` }) };
     if (item.state === 'next') next = item;
     items.push(item);
     x += w + GAP;
@@ -85,19 +101,17 @@ export function plan(catalog, player) {
 const share = (rp, from, to) => (to > from ? Math.min(1, Math.max(0, (rp - from) / (to - from))) : 1);
 
 /** The bar that stays: [the next stop, the next unit or that the road goes on]. {head, name, note?, art, toGo?, share?, key?}. */
-export function goalsOf(p, catalog, player) {
-  const c = roadOf(catalog), own = new Set(player?.units ?? []), cells = [];
+export function goalsOf(p, catalog) {
+  const c = roadOf(catalog), cells = [], locked = (g) => g.what === 'unit' && !g.have && !g.open;
   if (p.next) {
-    const g = p.next.gives[0];
+    const g = p.next.main;
     cells.push({ head: 'Next stop', name: g ? giftWords(g) : p.next.name, note: g?.what === 'unit' ? g.role : '', art: g ?? null, toGo: p.next.points - p.rp, share: share(p.rp, p.before, p.next.points), key: p.next.key });
   }
-  const withUnit = p.items.filter((i) => i.gives.some((g) => g.what === 'unit' && !own.has(g.kind)));
-  const nextHasUnit = p.next?.gives.some((g) => g.what === 'unit');
-  const unit = withUnit.find((i) => i.state !== 'done' && i !== p.next);
+  // the first unit that is still locked, by the points at which it can be bought
+  const [unit] = p.items.filter((i) => i !== p.next).flatMap((i) => i.gives.filter(locked).map((g) => ({ g, key: i.key }))).sort((a, b) => a.g.opensAt - b.g.opensAt);
   if (unit) {
-    const g = unit.gives.find((x) => x.what === 'unit' && !own.has(x.kind));
-    const from = Math.max(0, ...p.items.filter((i) => i.points <= p.rp && i.gives.some((x) => x.what === 'unit')).map((i) => i.points));
-    cells.push({ head: nextHasUnit ? 'The unit after it' : 'Next unit', name: g.name, note: g.role, art: g, toGo: unit.points - p.rp, share: share(p.rp, from, unit.points), key: unit.key });
+    const { g, key } = unit, from = Math.max(0, ...p.items.filter((i) => i.points <= p.rp && i.gives.some((x) => x.what === 'unit')).map((i) => i.points));
+    cells.push({ head: p.next?.gives.some(locked) ? 'The unit after it' : 'Next unit', name: g.name, note: g.role, art: g, toGo: g.opensAt - p.rp, share: share(p.rp, from, g.opensAt), key });
   } else if (c.loop?.parts > 0) cells.push({ head: 'The road goes on without end', name: `+${grouped(c.loop.parts)} parts every ${grouped(c.loop.step)} RP`, note: '', art: { what: 'parts', parts: c.loop.parts }, key: null });
   return cells;
 }
@@ -124,9 +138,9 @@ const ABOUT = { camo: 'Shown on all your units, to you and to the one you play a
  * What the dialog says about a page (J05l, J05p, J05q): {kicker, name, type, bars, text, art, toGo?, share?, opensAt?, price? (null: no price here), yours, also, button?: {label,
  * route, params}}. `yours`: the player has it. A unit that is open and not bought has its price and the way to its page.
  */
-export function pageView({ item, gift }, p, player) {
-  const passed = item.points <= p.rp || item.state === 'done';
-  const has = gift.what === 'unit' ? !!player?.units?.includes(gift.kind) : passed;
+export function pageView({ item, gift }, p) {
+  const unit = gift.what === 'unit', passed = unit ? gift.open : item.state === 'done', at = unit ? gift.opensAt : item.points; // a unit may be open before its stop (rightTo)
+  const has = unit ? gift.have : passed;
   const camo = gift.what === 'unit' ? item.gives.find((g) => g.what === 'camo') : null, parts = gift.what !== 'parts' ? item.gives.find((g) => g.what === 'parts') : null;
   const out = {
     kicker: item.big ? `${item.name} \u00b7 rank ${item.rank}` : `On the road at ${grouped(item.points)} RP`,
@@ -134,9 +148,9 @@ export function pageView({ item, gift }, p, player) {
     type: gift.what === 'unit' ? `${gift.level} \u00b7 ${gift.role}` : gift.what === 'parts' ? 'Parts' : gift.what === 'camo' ? 'Camo' : 'Insignia',
     bars: gift.what === 'unit' ? gift.bars : 0,
     text: gift.what === 'unit' ? (adviceOf(gift.kind)?.how ?? '').replace(/(\d) (?=[ms]\b)/g, '$1\u00a0') : ABOUT[gift.what],
-    art: gift, camo, parts: parts?.parts ?? 0, yours: has, price: gift.what === 'unit' && !has ? gift.price : null, button: null,
+    art: gift, camo, parts: parts?.parts ?? 0, yours: has, camoAt: camo && passed && item.state !== 'done' ? item.points : 0, price: gift.what === 'unit' && !has ? gift.price : null, button: null,
   };
-  if (!passed && !has) Object.assign(out, { toGo: item.points - p.rp, share: share(p.rp, p.before, item.points), opensAt: item.points });
+  if (!passed && !has) Object.assign(out, { toGo: at - p.rp, share: share(p.rp, p.before, at), opensAt: at });
   else if (gift.what === 'unit') out.button = has ? { label: 'To the loadout', route: 'loadout' } : { label: `See the ${gift.name}`, route: 'unit', params: { kind: gift.kind } };
   else if (gift.what !== 'parts') out.button = { label: 'Show my look', route: 'look', params: { what: gift.what } };
   return out;
@@ -149,6 +163,15 @@ export const pageAt = (pages, key, kind = null) => Math.max(0, pages.findIndex((
 export function near(items, left, width) {
   const from = left - width * 1.5, to = left + width * 2.5;
   return items.filter((i) => i.x + i.w > from && i.x < to);
+}
+
+/**
+ * Before which one stop `item` comes in the document, so that Tab and VoiceOver go along the road, though the stops come in the order of how near they are:
+ * the key of a stop in `shown`, 'you' for the player's own mark, or null: at the end.
+ */
+export function followerOf(p, item, shown) {
+  const next = p.items.slice(p.items.indexOf(item) + 1).find((i) => shown.has(i.key));
+  return item.x < p.me.x && !(next && next.x < p.me.x) ? 'you' : next?.key ?? null;
 }
 
 /** Where the player stands on a screen of `width`: 304 px at 844, 285 at 667 (J05h, J05m). */

@@ -6,10 +6,12 @@
 
 import { h, iconButton, glyph, grouped } from '../../ui/index.js';
 import { rankInfo } from '../../data/ranks.js';
-import { plan, goalsOf, near, leftFor, alsoOf, underOf, giftWords } from './model.js';
-import { img, coin, giftPicture, typeLine, priceTag, mark, way, calm } from './parts.js';
+import { plan, goalsOf, near, leftFor, followerOf, forSale, alsoOf, underOf, giftWords } from './model.js';
+import { img, coin, giftPicture, typeLine, unitPrice, mark, way, calm } from './parts.js';
 import { wanted } from './want.js';
 
+/** A gift in words, for who hears the road: a unit that is for sale before its stop says so. */
+const said = (g) => `${giftWords(g)}${forSale(g) ? ` for sale for ${grouped(g.price)} parts` : ''}`;
 const MOST = 3; // stops made in one frame of a scroll
 const BLOCK_TOP = 52, BLOCK_FOOT = 318; // the part of the line that must stay free of the head and the bar
 
@@ -34,8 +36,8 @@ export default {
     let shown = new Set(), p = null, key = '', frame = 0, scale = 1, edge = 0, width = 0, watch = null, asking = false, left = 0, placed = false;
 
     function item(i) {
-      const g = i.gives[0], box = h('button', { type: 'button', class: `road-stop ${i.big ? 'is-rank' : `is-small is-${g.what}`} is-${i.state}`, 'data-key': i.key,
-        'aria-label': `${i.big ? `${i.name}, rank ${i.rank}: ` : ''}${i.gives.map(giftWords).join(', ')}, ${grouped(i.points)} rank points, ${i.state === 'done' ? 'yours' : `${grouped(i.points - p.rp)} to go`}`, onclick: (e) => tap(i, e) });
+      const g = i.main, box = h('button', { type: 'button', class: `road-stop ${i.big ? 'is-rank' : `is-small is-${g.what}`} is-${i.state}`, 'data-key': i.key,
+        'aria-label': `${i.big ? `${i.name}, rank ${i.rank}: ` : ''}${i.gives.map(said).join(', ')}, ${grouped(i.points)} rank points, ${i.state === 'done' ? 'yours' : `${grouped(i.points - p.rp)} to go`}`, onclick: (e) => tap(i, e) });
       const inside = h('span', { class: 'j-cut road-box' });
       if (i.big) rank(i, inside);
       else inside.append(giftPicture(g), ...(g.what === 'parts' ? [h('span', { class: 'road-plus' }, `+${grouped(g.parts)}`)] : []));
@@ -51,7 +53,7 @@ export default {
       const units = i.gives.filter((g) => g.what === 'unit'), camo = i.gives.find((g) => g.what === 'camo'), pin = i.gives.find((g) => g.what === 'sticker'), sum = i.gives.find((g) => g.what === 'parts');
       box.append(h('span', { class: 'road-light' }), img(i.figure, 'road-figure', rankInfo(i.rank).portrait), h('span', { class: 'road-floor' }), h('span', { class: 'road-name' }, i.name));
       if (units.length) {
-        box.append(h('span', { class: 'road-units' }, ...units.map((g) => h('span', { class: 'road-unit', 'data-kind': g.kind }, giftPicture(g), h('span', { class: 'road-unit-name' }, h('b', {}, g.name), priceTag(g.price)), typeLine(g)))),
+        box.append(h('span', { class: 'road-units' }, ...units.map((g) => h('span', { class: 'road-unit', 'data-kind': g.kind }, giftPicture(g), h('span', { class: 'road-unit-name' }, h('b', {}, g.name), unitPrice(g)), typeLine(g)))),
           h('span', { class: 'road-also' }, camo && img(camo.src, 'road-cloth'), alsoOf(i)));
       } else box.append(h('span', { class: `road-camo${pin ? ' has-pin' : ''}` }, camo && giftPicture(camo), pin && camo && giftPicture(pin, 'road-with'), h('b', {}, camo ? giftWords(camo) : pin ? giftWords(pin) : ''),
         h('span', { class: 'road-sum' }, sum && h('span', { class: 'road-sum-parts' }, coin(16), `+${grouped(sum.parts)}`), camo && pin && pin.name)));
@@ -77,7 +79,8 @@ export default {
       const seen = fresh.filter((i) => i.x < from + w && i.x + i.w > from).length; // what is in sight already is never put off
       for (const i of fresh.slice(0, Math.max(most, seen))) {
         if (!made.has(i.key)) made.set(i.key, item(i));
-        line.append(made.get(i.key));
+        const before = followerOf(p, i, shown);
+        line.insertBefore(made.get(i.key), before === 'you' ? you : made.get(before) ?? null);
         shown.add(i.key);
       }
       if (fresh.length > Math.max(most, seen)) frame = requestAnimationFrame(() => look(most));
@@ -112,7 +115,7 @@ export default {
       who.textContent = `${r.name} \u00b7 ${grouped(player.rp)} RP`;
       parts.textContent = grouped(player.parts);
       if (face.getAttribute('src') !== r.portrait) face.src = r.portrait;
-      const k = JSON.stringify([player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, player.units]);
+      const k = JSON.stringify([player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, catalog?.opens, player.units]);
       if (k === key) return;
       key = k;
       const old = p, held = old && width ? keepsAt(old) : null;
@@ -122,7 +125,7 @@ export default {
       line.replaceChildren(yellow, you);
       you.setAttribute('aria-label', `You, ${grouped(player.rp)} rank points`);
       you.replaceChildren(h('b', {}, 'You'), h('span', { class: 'road-you-face' }, h('img', { src: r.portrait, alt: '' })), h('i', { class: 'road-pole' }), h('strong', {}, grouped(player.rp)), h('small', {}, 'your points'));
-      goals.replaceChildren(...goalsOf(p, catalog, player).map(goal));
+      goals.replaceChildren(...goalsOf(p, catalog).map(goal));
       if (!width) return;
       sizes();
       if (held?.home) { look(); go(placeOf()); } else if (held) { const i = p.items.find((x) => x.key === held.key); if (i) go(i.x * scale + edge - held.at, { now: true }); }

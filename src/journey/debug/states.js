@@ -153,6 +153,9 @@ const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over
 // The rank road (#453): the real catalog. The Commander of the pictures has bought all but the Mantis; the others are the hard cases.
 const traveller = (rp, parts, over = {}) => player({ ...COMMANDER, rp, parts, rank: CATALOG.ranks.findLast((r) => r.points <= rp).id, units: rp ? HAVE : START, stickers: given(rp, 'stickers'), camos: given(rp, 'camos'), ...over });
 const road = (rp, parts, { params = {}, over = null, conn = 'online', ...rest } = {}) => ({ route: 'road', params, state: online(traveller(rp, parts, rest), { conn }), ...(over && { over }) });
+// The live players' case: rp 162, and the catalog as the server sends it to them (server/journey/views.js, `early`).
+const EARLY_OPENS = Object.fromEntries(Object.keys(CATALOG.prices).map((k) => [k, 1]));
+const early = (over, params = {}) => { const r = road(162, 700, { units: [...START, 'lynx', 'laser'], name: 'Marten_Armor_016', params, ...(over && { over }) }); return { ...r, state: { ...r.state, catalog: freeze({ ...r.state.catalog, opens: EARLY_OPENS }) } }; };
 
 // Friends (#399). `at` 0: the page has just started.
 const friend = (id, name, rank, state = 'hangar', over = {}) => freeze({ id, name, rank, state, seen: 0, challenge: null, at: 0, ...over });
@@ -256,6 +259,11 @@ export const STATES = {
   J04n: withSaves({ route: 'loadout', params: { units: CROWD.units }, state: CROWD.state }),
   S2: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atCommander(SAME_ROW) }), // with &insets=0,59,21,59
 
+  // A player from before the fifteen ranks: seven units are for sale before their stop, only `opens` says so.
+  'J05h-early': early(null),
+  'J05h-early-buy': early(null, { key: 'sergeant' }),
+  'J05h-early-buy2': early(null, { key: 'lieutenant' }),
+  'J05l-early': early({ route: 'road_stop', params: { key: 'lieutenant' } }),
   // The rank road (#453). J05m is J05h with 667,375.
   J05h: road(2215, 1240),
   J05i: road(0, 0),

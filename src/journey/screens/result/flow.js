@@ -41,6 +41,7 @@ export function createResultFlow({
   let endedAt = -Infinity, endedId = null; // the last battle's own end: when, and its id
   let times = PLAIN, holding = 0; // what follows it when (endTimes); above 0 while the HQ still goes up
   let told = null; // the news of the road this page has told the server about since the last welcome: a server that refuses is not asked again and again
+  let leaving = false; // finish(id, route) is on its way to that route
   let showing = null; // a Promise while a screen of ours is being opened
 
   function read(at) { try { const v = JSON.parse(storage?.getItem(at) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
@@ -48,7 +49,7 @@ export function createResultFlow({
 
   const results = () => store.get().results ?? [];
   const ours = () => router.stack.some((r) => r === 'result' || r === 'rewards');
-  const idle = () => router.stack.length === 1 && router.stack[0] === 'hangar';
+  const idle = () => router.stack.length === 1 && router.stack[0] === 'hangar' && !router.opening && !leaving; // not when a tap on J10 is on its way to the road, a unit or the look
 
   /** Done ones that came back (a seen that never arrived): out of the store, and seen again. */
   function sweep() {
@@ -75,20 +76,19 @@ export function createResultFlow({
 
   function tell(word) { if (store.get().conn !== 'online' || told === word) return; told = word; actions.roadSeen?.(); }
 
-  /** J10f (#453): what the rank road gave outside a battle, once, when the hangar is up with nothing on top and no result waits. Shown is kept on the device too: offline it does not come back. */
+  /** J10f (#453): what the rank road gave outside a battle, once, when the hangar is up with nothing on top and no result waits. Seen is kept on the device too: offline it does not come back. */
   async function roadNews() {
     const { player, battle } = store.get(), news = player?.roadNews;
     if (!news || !idle() || inBattle() || battle) return;
-    const word = JSON.stringify(news);
+    const word = JSON.stringify([player.id, news]); // two accounts on one phone may have the same news
     let had = null;
     try { had = storage?.getItem(ROAD_KEY) ?? null; } catch { /* no storage: the server's word is enough */ }
     if (had === word) { tell(word); return; }
-    const t0 = now();
-    showing = router.dialog('road_news', { news });
+    const by = { player: false }; // the screen says so when the player closed it: an answer of null is also a file that did not come, or something else that took it away
+    showing = router.dialog('road_news', { news, by });
     const answer = await showing;
     showing = null;
-    if (answer === null && now() - t0 < FAST_MS) return; // it could not be built: no second try
-    if (answer === null && (!idle() || store.get().battle)) return; // taken away by something else: it comes again
+    if (!by.player) return; // not seen: it comes the next time the hangar is up
     try { storage?.setItem(ROAD_KEY, word); } catch { /* as above */ }
     tell(word);
     if (answer === 'road') await router.open('road');
@@ -148,9 +148,11 @@ export function createResultFlow({
     store.set({ results: results().filter((r) => r.id !== id) });
     actions.resultSeen?.(id);
     if (then === null) return; // the screen goes by the router's own back
+    leaving = then !== 'hangar';
     const home = router.home?.();
     Promise.resolve(home).then(() => {
-      if (then !== 'hangar') router.open(then);
+      if (leaving) router.open(then);
+      leaving = false;
       check(); // the next one, if more came in while the app was closed
     });
   }

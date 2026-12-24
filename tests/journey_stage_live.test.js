@@ -10,7 +10,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const noop = () => {};
 const quiet = new Proxy({}, { get: (_, k) => (k === 'canvas' ? null : k === 'getImageData' || k === 'createImageData' ? () => ({ data: new Uint8ClampedArray(64 * 64 * 4) }) : noop) });
 class El {
-  constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.hidden = false; this.width = 1; this.height = 1; this.clientWidth = 844; this.clientHeight = 390; }
+  constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.classList = { toggle: noop, add: noop }; this.hidden = false; this.width = 1; this.height = 1; this.clientWidth = 844; this.clientHeight = 390; }
   setAttribute(k, v) { this[k] = v; }
   addEventListener(type, fn) { if (this.tag === 'img' && type === 'error') queueMicrotask(() => fn({})); } removeEventListener() {} // no picture loads here, and it says so
   append(...c) { this.children.push(...c); }
@@ -659,4 +659,53 @@ test('rests, a hitch and a phone held at 30 do not lower the ratio (#447)', asyn
     await run(3000);
     assert.equal(stage.debug.ratio, 2, 'one hitch is not either');
   } finally { globalThis.devicePixelRatio = 1; stage.dispose(); }
+});
+
+test('covered by the rank road (still, #453) nothing is loaded, made or sent to the graphics card; it all goes on after it', async () => {
+  let fineIn; const fine = new Promise((ok) => { fineIn = ok; });
+  const asked = [], sent = [];
+  const card = new Proxy(renderer, { get: (o, k) => (k === 'initTexture' ? (t) => sent.push(t) : o[k]) });
+  const { stage } = stageWith({ renderer: card, load: async (kind, lod) => { asked.push(`${kind}/${lod}`); if (lod === 0) { if (kind !== A) return null; await fine; return { ...boxModel(kind), lod: 0 }; } return boxModel(kind); } });
+  await stage.show(A);
+  await run(100);
+  assert.equal(stage.debug.current.lod, 1);
+  stage.still(true);
+  asked.length = sent.length = 0;
+  const on = stage.debug.onTable, drawn = stage.debug.frames;
+  fineIn(); // the finer model was on its way when the road opened
+  stage.setParked([B, C]);
+  const next = stage.show(D);
+  await run(12000); // longer than the painted picture waits
+  assert.deepEqual([asked, sent, stage.debug.onTable, stage.debug.current.lod, stage.debug.frames], [[], [], on, 1, drawn]);
+  stage.still(false);
+  await run(3000);
+  assert.equal(await next, 'done');
+  assert.equal(stage.kind, D);
+  assert.ok(asked.includes(`${B}/1`) && asked.includes(`${C}/1`) && asked.includes(`${D}/1`), asked.join());
+  assert.equal(frames.length, 0, 'at rest again');
+  stage.dispose();
+});
+
+test('the finer model that came while the road was open comes in after it; a hangar that was covered at its very start still opens', async () => {
+  let fineIn; const fine = new Promise((ok) => { fineIn = ok; });
+  const { stage } = stageWith({ load: async (kind, lod) => { if (lod === 0) { await fine; return { ...boxModel(kind), lod: 0 }; } return boxModel(kind); } });
+  let isOpen = false;
+  stage.opened.then(() => { isOpen = true; });
+  stage.still(true); // the road, right after a cold start
+  const first = stage.show(A);
+  await run(2000);
+  assert.deepEqual([stage.kind, isOpen], [null, false]);
+  stage.still(false);
+  await first; // the finer model has its own time for itself
+  await run(1000);
+  assert.deepEqual([stage.kind, stage.debug.current.lod, isOpen], [A, 1, true]);
+  stage.still(true);
+  fineIn();
+  await run(500);
+  assert.equal(stage.debug.current.lod, 1, 'not under the road');
+  stage.still(false);
+  await run(2000);
+  assert.equal(stage.debug.current.lod, 0);
+  assert.equal(stage.debug.onTable, 1);
+  stage.dispose();
 });

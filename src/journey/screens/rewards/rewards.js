@@ -34,7 +34,7 @@ export default {
     const el = h('section', { class: 'rewards', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rewards' });
     if (!r || !steps.length) return { el, mount() { queueMicrotask(() => finish()); } };
 
-    const final = rewardsView(r, state0.catalog), during = rewardsView(r, state0.catalog, { counting: true }); // a new rank shows from J10c on
+    const final = rewardsView(r, state0.catalog, { player: state0.player }), during = rewardsView(r, state0.catalog, { counting: true, player: state0.player }); // a new rank shows from J10c on
     let v = during;
     // ---- J10a/b
     // the store's player already holds the parts after the battle (the server sends it with the result; the hangar behind shows the total), while
