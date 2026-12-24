@@ -495,7 +495,7 @@ function makeTrip({ root, store, stage, router, toast }) {
       met = [];
       fader.classList.remove('is-on');
       crash?.hangar();
-      if (!after?.busy) router.home(); // the result and the rewards (#281) stay: the battle goes from under them
+      if (after) after.home(); else router.home(); // the result and the rewards (#281) stay: the battle goes from under them
       if (!away) return;
       away = false;
       stage.resume();

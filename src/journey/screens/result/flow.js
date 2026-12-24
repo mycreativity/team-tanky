@@ -192,6 +192,12 @@ export function createResultFlow({
     stop() { for (const off of offs.splice(0)) off(); },
     check,
     get busy() { return !!open; },
+    /**
+     * The trip goes home (app.js ui.home): a result or its rewards that are on the screen stay, the battle goes from under them; all else goes, also J07 (kept
+     * under the card, #279, no way back of its own). `busy` is not enough (#505): back can take the card away for a moment, or for good when it was up too
+     * briefly to have been built, and then J07 was left over the hangar.
+     */
+    home() { if (!ours()) router.home?.(); },
     /** What the screens keep about a result, so one that is put back starts where it was. */
     memo: (id) => memo.get(id) ?? null,
     /** J09 stands over the battle and covers the screen from `from` to `to` (shares of its width): the battle shows what was destroyed beside it (#355, #454). */
