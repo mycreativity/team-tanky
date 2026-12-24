@@ -200,6 +200,8 @@ test('the parts that came back: J10i says all of it once, and J10f never', () =>
   const many = refundView({ ...base, back: 3700, refund: { parts: 3700, units: ['heavy', 'breaker', 'atgm', 'airdefence', 'howitzer'] } });
   assert.deepEqual([many.units.length, many.more], [2, 3]);
   for (const none of [null, undefined, base, { ...base, parts: 100 }]) assert.equal(refundView(none), null, 'only for a player with a refund');
+  const older = { ...base, parts: 100, back: 500 }; // #452 gave parts back for a unit that cost less; the player was not here since
+  assert.deepEqual([refundView(older), newsView(older).parts, newsView({ ...base, back: 500 }).parts], [null, 600, 500], 'no refund: J10f says it, J10i stays away');
   assert.equal(newsView(null), null);
 });
 

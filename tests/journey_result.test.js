@@ -668,8 +668,8 @@ test('the flow: the news of the road (J10f) comes once, after the results, only 
   assert.deepEqual([roads(b), b.told], [[], []]);
   b.store.set({ conn: 'online' }); await tick();
   assert.deepEqual([roads(b), b.told], [[], ['road']]);
-  b.store.set({ player: player({ roadNews: { ...news, parts: 600 } }) }); await tick();
-  assert.deepEqual(roads(b), ['road_news'], 'something new: again');
+  b.store.set({ player: player({ roadNews: { ...news, parts: 600, back: 500 } }) }); await tick();
+  assert.deepEqual(roads(b), ['road_news'], 'something new: again; parts given back before #487 are no refund');
   const c = rig({ scene: 'battle' });
   c.store.set({ player: player() }); await tick();
   assert.deepEqual(roads(c), [], 'never over a battle');

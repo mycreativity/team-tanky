@@ -204,16 +204,17 @@ export function piece(catalog, before, after, player, { most = 3, stops = null }
 const PINS = 2, BIG = 3;
 /** At most `BIG` of `list`, the last place for how many more there are. */
 const few = (list) => { const show = list.length > BIG ? list.slice(0, BIG - 1) : list; return { show, more: list.length - show.length }; };
-/** J10f: what the road gave outside a battle ({parts, units, stickers, camos}), as one screen shows it: {parts, pins: [2], big: [3], more}; null when that is nothing. What came back (`back`) has its own screen: refundView. */
+/** J10f: what the road gave outside a battle ({parts, units, stickers, camos}), as one screen shows it: {parts, pins: [2], big: [3], more}; null when that is nothing. What came back for units that were bought has its own screen (refundView);
+ * parts given back earlier (#452, a unit that cost less: `back` without `refund`) count here, as they did. */
 export function newsView(news) {
   const gifts = [...(news?.units ?? []).map(unitGift), ...(news?.camos ?? []).map((id) => lookGift('camo', id))].filter(Boolean);
   const pins = (news?.stickers ?? []).map((id) => lookGift('sticker', id)).filter(Boolean), { show, more } = few([...gifts, ...pins.slice(PINS)]);
-  const parts = news?.parts ?? 0;
+  const parts = (news?.parts ?? 0) + (news?.refund ? 0 : news?.back ?? 0);
   return parts > 0 || pins.length || show.length ? { parts, pins: pins.slice(0, PINS), big: show, more } : null;
 }
 /** J10i (#487): the parts that came back for units that were bought: {parts, units: [3], more}; null when none did. `back` is all of it, with what `refund` says (the server's sum). */
 export function refundView(news) {
-  if (!(news?.back > 0)) return null;
-  const { show, more } = few((news.refund?.units ?? []).map(unitGift).filter(Boolean));
+  if (!(news?.refund?.parts > 0 && news.back > 0)) return null;
+  const { show, more } = few((news.refund.units ?? []).map(unitGift).filter(Boolean));
   return { parts: news.back, units: show, more };
 }
