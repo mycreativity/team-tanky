@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# A stop page of the Tour of Duty keeps its button free of the message, and a call sign of 16 characters can be read (#493): J05ah, J05ai, the note of J05aa.
+# A stop page of the Tour of Duty keeps its button free of the message, and a call sign of 16 characters can be read (#493): J05ah, J05ai, J04v (the message on the unit page), the note of J05aa.
 #
 #   python3 art/brand-v2/stop_message_493.py
 #
@@ -96,7 +96,8 @@ def copy(start, name):
 
 # ====  the change  ====================================================================================================
 OWN = {'J05ah': 'J05ah · Tour of Duty · a message on a stop page',     # the screens this script makes: code -> full name
-       'J05ai': 'J05ai · Profile · a call sign of 16 characters'}
+       'J05ai': 'J05ai · Profile · a call sign of 16 characters',
+       'J04v': 'J04v · Unit · a message'}
 LONGEST = 'WWWWWWWWWWWWWWWW'                 # sixteen of the widest letter: the widest call sign there can be
 
 for name in OWN.values():                      # what an earlier run made goes first, so a second run makes no doubles
@@ -131,13 +132,21 @@ if width > ROOM:
 assert get(title)['width'] <= ROOM and size >= 12, (size, get(title)['width'], ROOM)
 note(f2, 'J05ai · #493. A call sign is up to 16 characters and is always shown in full: a long one is drawn in a smaller letter, on one line, on the same spot. A short one is as in J05d. On 667 x 375 the room is smaller, so the letter is too.')
 
+# the message on the unit page: at the top of what the panel leaves free, beside Back and under the strip of a lost connection
+f3 = copy('J04e ·', OWN['J04v'])
+box = new('frame', f3, 'Message (top)', 0, 48, 300, 36, fill='#1B1E21', cornerRadius=7)
+said = words(box, 'Message', 'The server did not answer. Try again.', 18, 10, size=13, weight=400)
+wide = get(said)['width'] + 36
+put(box, width=wide, x=(60 + 540 - wide) / 2)    # between Back and the panel
+note(f3, 'J04v · #493. The line after PUT IN LOADOUT for a unit that is off, and after a save that did not work, on the unit page (J04e): at the top of what the panel leaves free, beside Back and under the strip of a lost connection. It covers no word and no button, also on 667 x 375 and beside a notch. Taps go through it; it goes after 3.5 s.')
+
 # what a player feels on the stop page, without a change in the picture
 aa = find('J05aa ·')
 ADD = ' #493: a second tap within half a second of PUT IN LOADOUT does nothing, though TO THE LOADOUT stands there already. When the save worked and only its answer was lost, no line stays once the unit is in.'
 old = ''.join(a['label'] for a in get(aa).get('annotations', []))
 if '#493' not in old: note(aa, old + ADD)
 
-shown = {'J05ah': f, 'J05ai': f2}           # code -> frame: the pictures to write
+shown = {'J05ah': f, 'J05ai': f2, 'J04v': f3}           # code -> frame: the pictures to write
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
