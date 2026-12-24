@@ -105,6 +105,28 @@ test('only the units a player built count for their insignia: a win with two kin
   assert.deepEqual([(await env.players.read(a.id)).counts.wonWith, (await env.players.read(b.id)).counts.wonWith], [{ light: 1, lynx: 1 }, {}]);
 });
 
+test('a result that turns out to be stored already, with a rank up: it still goes out, and the rematch is offered (#496)', async (t) => {
+  const env = await setup(t, { progress: createProgress() }), [a, b] = await env.joinAll(['Marten', 'Raven']);
+  await env.rank(a, 39); await env.rank(b, 39); // one win or draw from Gunner
+  const battle = await env.fight(a, b), { side } = last(a, 'found'), tx = env.players.transaction;
+  env.players.transaction = async (fn) => { env.players.transaction = tx; await tx(fn); throw Object.assign(new Error('the answer was lost'), { code: '08006' }); }; // stored, and the word of it did not come
+  await env.win(battle, side);
+  assert.ok((await env.players.read(a.id)).rank > 1, 'a rank up, or this tests nothing');
+  assert.deepEqual([count(a, 'result'), count(b, 'result'), env.logs.filter((l) => l.startsWith('after a result'))], [1, 1, []]);
+  assert.equal((await env.ask(a, 'rematch.want', { battle })).ok, true);
+});
+
+test('a result that cannot be stored as the server stops is in the log with all it takes to put it back, units built too (#496)', async (t) => {
+  const env = await setup(t, { progress: createProgress(), seal: (text) => text }), [a, b] = await env.joinAll(['Marten', 'Raven']);
+  const battle = await env.fight(a, b), { match } = env.m.battles.find((x) => x.id === battle).lobby, { side } = last(a, 'found');
+  Object.assign(match.stats[side], { bought: 3 });
+  env.players.transaction = async () => { throw Object.assign(new Error('the database is gone'), { code: '08006' }); };
+  env.m.stop();
+  await env.journey.settled();
+  const kept = env.logs.filter((l) => l.startsWith('lost unless')).flatMap((l) => JSON.parse(l.slice(l.indexOf('): ') + 3)));
+  assert.equal(kept.find((e) => e.player === a.id)?.play.built, 3);
+});
+
 // --- several battles ---
 
 test('six players, three battles at once: no message of one battle reaches another', async (t) => {
