@@ -5,3 +5,19 @@ layout keeps pose and size better than "draw this man again", and three figures 
 Expected: the same man three times with other gear. The head will drift a little: afterwards today's own head is laid back over it, so the face is
 the original, pixel for pixel. Risks: gore (said: unharmed, no blood), glow on magenta (left out of the air, added as layers), the Winner looking
 like the General (said what he does not wear), figures touching (a gap is asked).
+
+## Third direction: real equipment only (`commander-brute.txt`)
+The owner: more realistic, lean on ammunition and grenades, a change of clothes, the standard Commander who becomes more and more brutal. 16:9, 2K,
+two references: `img/ref/three.png` (who he is, place, size) and today's General (`ranks-final-general-2.png`, only the way of painting).
+Expected: three credible soldiers, the last with a long coat and a tank shell on his shoulder. Risks: the General's face or gold slips in
+(said: take nothing else), the coat reads as the General's (leather, singed, worn over a plate carrier), fantasy again (ruled out by name),
+the shell covers the head (upright on the shoulder), figures touch because of coat and shell.
+
+Result of `commander-brute`: equipment right and real, the same man, today's head size kept; but his look is the same in all three, and the last one is no
+broader than the middle one. The owner added one word: "evil".
+`commander-evil.txt`: an edit of that sheet, 16:9, 2K, one reference. Expected: the same outfits, a look that turns from cold to wicked, fire light from below.
+Risks: a demon or cartoon villain (ruled out), another person (features named), magenta light on the edges.
+
+Result of `commander-evil`: as predicted, the same man, a clear climb from cold to wicked, no costume. The right man is wider by coat and shell, his head is not
+lowered. In the hangar (`evil.json`, `shots/ha-e2..4.jpg`) all three fit; the tip of the shell goes behind the two buttons at the top left. The fire light is painted
+on him, so a dying fire needs the calm light too: `commander-brute` has the same clothes in that light. Both calls together $0.12.
