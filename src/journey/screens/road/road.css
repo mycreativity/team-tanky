@@ -39,6 +39,7 @@
 .road-unit-name b { font: var(--weight-display) 21px/20px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 .road-price { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; line-height: 16px; }
 .road-free { color: var(--j-here); text-transform: uppercase; }
+.road-buy { justify-content: center; min-width: 66px; box-sizing: border-box; padding: 0 6px; height: 21px; border-radius: 5px; background: var(--road-yellow); color: var(--j-ink); font-size: 12px; font-weight: 900; text-transform: uppercase; }
 .road-coin { display: block; flex: none; }
 .road-type { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; line-height: 14px; letter-spacing: 0; text-transform: uppercase; white-space: nowrap; }
 .road-type .level-bars { flex: none; }
@@ -141,6 +142,8 @@
 .road-cost.is-high { top: 186px; }
 .road-yours { display: flex; align-items: center; gap: 6px; translate: 0 -10px; font-weight: 700; color: var(--j-here); }
 .road-with-camo { position: absolute; left: 164px; display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.road-with-camo small { display: block; font-size: 12px; color: var(--on-glass-2); }
+.road-with-camo:has(small) { left: 140px; line-height: 15px; }
 .road-with-camo img { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; }
 .road-act { left: 0; top: 217px; width: 248px; height: 46px; border-radius: 9px; background: var(--road-yellow); color: var(--j-ink); font: var(--weight-display) 18px/1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 .road-act:active { background: var(--accent-press); }

@@ -6,12 +6,12 @@
 
 import { h, iconButton, glyph, grouped } from '../../ui/index.js';
 import { rankInfo } from '../../data/ranks.js';
-import { plan, goalsOf, near, leftFor, followerOf, alsoOf, underOf, giftWords } from './model.js';
-import { img, coin, giftPicture, typeLine, priceTag, mark, way, calm } from './parts.js';
+import { plan, goalsOf, near, leftFor, followerOf, forSale, alsoOf, underOf, giftWords } from './model.js';
+import { img, coin, giftPicture, typeLine, unitPrice, mark, way, calm } from './parts.js';
 import { wanted } from './want.js';
 
 /** A gift in words, for who hears the road: a unit that is for sale before its stop says so. */
-const said = (g) => `${giftWords(g)}${g.what === 'unit' && g.open && !g.have && g.price > 0 ? ` for sale for ${grouped(g.price)} parts` : ''}`;
+const said = (g) => `${giftWords(g)}${forSale(g) ? ` for sale for ${grouped(g.price)} parts` : ''}`;
 const MOST = 3; // stops made in one frame of a scroll
 const BLOCK_TOP = 52, BLOCK_FOOT = 318; // the part of the line that must stay free of the head and the bar
 
@@ -53,7 +53,7 @@ export default {
       const units = i.gives.filter((g) => g.what === 'unit'), camo = i.gives.find((g) => g.what === 'camo'), pin = i.gives.find((g) => g.what === 'sticker'), sum = i.gives.find((g) => g.what === 'parts');
       box.append(h('span', { class: 'road-light' }), img(i.figure, 'road-figure', rankInfo(i.rank).portrait), h('span', { class: 'road-floor' }), h('span', { class: 'road-name' }, i.name));
       if (units.length) {
-        box.append(h('span', { class: 'road-units' }, ...units.map((g) => h('span', { class: 'road-unit', 'data-kind': g.kind }, giftPicture(g), h('span', { class: 'road-unit-name' }, h('b', {}, g.name), priceTag(g.price)), typeLine(g)))),
+        box.append(h('span', { class: 'road-units' }, ...units.map((g) => h('span', { class: 'road-unit', 'data-kind': g.kind }, giftPicture(g), h('span', { class: 'road-unit-name' }, h('b', {}, g.name), unitPrice(g)), typeLine(g)))),
           h('span', { class: 'road-also' }, camo && img(camo.src, 'road-cloth'), alsoOf(i)));
       } else box.append(h('span', { class: `road-camo${pin ? ' has-pin' : ''}` }, camo && giftPicture(camo), pin && camo && giftPicture(pin, 'road-with'), h('b', {}, camo ? giftWords(camo) : pin ? giftWords(pin) : ''),
         h('span', { class: 'road-sum' }, sum && h('span', { class: 'road-sum-parts' }, coin(16), `+${grouped(sum.parts)}`), camo && pin && pin.name)));

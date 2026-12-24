@@ -65,6 +65,8 @@ function rightTo(g, s, c, player, done) {
   const opensAt = Math.min(s.points, at);
   return { ...g, have: !!player?.units?.includes(g.kind), open: done || opensAt <= (player?.rp ?? 0) || rank <= (player?.rank ?? 1), opensAt };
 }
+/** For sale to this player now: not given, not bought (J05x). */
+export const forSale = (g) => g.what === 'unit' && g.open && !g.have && g.price > 0;
 /** What there is still to go for at a stop: its first gift that the player has not, and may not buy yet; else its first. */
 const mainOf = (gives) => gives.find((g) => g.what !== 'unit' || !(g.have || g.open)) ?? gives[0] ?? null;
 
@@ -146,7 +148,7 @@ export function pageView({ item, gift }, p) {
     type: gift.what === 'unit' ? `${gift.level} \u00b7 ${gift.role}` : gift.what === 'parts' ? 'Parts' : gift.what === 'camo' ? 'Camo' : 'Insignia',
     bars: gift.what === 'unit' ? gift.bars : 0,
     text: gift.what === 'unit' ? (adviceOf(gift.kind)?.how ?? '').replace(/(\d) (?=[ms]\b)/g, '$1\u00a0') : ABOUT[gift.what],
-    art: gift, camo, parts: parts?.parts ?? 0, yours: has, price: gift.what === 'unit' && !has ? gift.price : null, button: null,
+    art: gift, camo, parts: parts?.parts ?? 0, yours: has, camoAt: camo && passed && item.state !== 'done' ? item.points : 0, price: gift.what === 'unit' && !has ? gift.price : null, button: null,
   };
   if (!passed && !has) Object.assign(out, { toGo: at - p.rp, share: share(p.rp, p.before, at), opensAt: at });
   else if (gift.what === 'unit') out.button = has ? { label: 'To the loadout', route: 'loadout' } : { label: `See the ${gift.name}`, route: 'unit', params: { kind: gift.kind } };
