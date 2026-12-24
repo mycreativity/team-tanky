@@ -970,7 +970,7 @@ f, fig, fx, k = narrow('J10ac', 3, THIN)
 panel = one('edit.duplicate', ids=[kid(shown['J10q'], 'Rewards')], dx=0, dy=0, map=True)['map'][str(kid(shown['J10q'], 'Rewards'))]
 one('node.reparent', ids=[panel], parent=f)
 put(panel, x=(667 - get(panel)['width']) / 2, y=48)
-note(f, 'J10ac · 1.6 s (0.4 s after the last look stands): the panel comes in with everything filled in, centred as on J10. Without a new look the panel is there at once, as now. (#484)')
+note(f, 'J10ac · 1.6 s (0.4 s after the last look stands): the panel comes in with everything filled in, centred as on J10. Without a new look the panel is there at once, as now. A promotion with a new look shows this panel too, so the points are seen; the promotion screen follows it as on a wide screen. (#484)')
 shown['J10aa'], shown['J10ab'], shown['J10ac'] = [next(k_['id'] for k_ in kids(page) if k_['name'].startswith(c_ + ' ')) for c_ in ('J10aa', 'J10ab', 'J10ac')]
 
 # ---- the profile of a Corporal of 205 RP

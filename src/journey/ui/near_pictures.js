@@ -1,4 +1,4 @@
-// The pictures of a long list of looks (#472): 116 insignia decoded together take some 37 MB. Only the tiles in sight and AHEAD rows to each side
+// The pictures of a long list of looks (#472): all of them decoded together took some 37 MB (6 MB since the insignia have small ones, #486). Only the tiles in sight and AHEAD rows to each side
 // have theirs; what goes out of that gives it back, and comes again from the browser's cache.
 export const PER_ROW = 5, ROW = 54, AHEAD = 3; // first_look.css .look-grid: 48 px and a gap of 6
 
