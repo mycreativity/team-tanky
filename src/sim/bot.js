@@ -490,7 +490,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
     // 2b. The Lynx against a seen Badger (issue #140): it holds outside the Badger's reach and fires from there.
     if (now >= defendUntil) lynxHold(match, fighting, used, now);
-    picketStep(picket, match, { geo, mine, used, usable, orders, max: MAX_ORDERS }); // the Armadillos to their place (issue #431)
+    picketStep(picket, match, { geo, mine, known, used, usable, orders, max: MAX_ORDERS }); // the Armadillos to their place (issue #431)
     viperStep(viper, match, { geo, mine, seenNow, used, usable, orders, max: MAX_ORDERS, owl: servesOwl(match, side, difficulty) }); // 2c. the Vipers to their ambush, the Hares after an enemy one (issue #262)
 
     // 3. Strike or muster: who goes for the enemy HQ.
