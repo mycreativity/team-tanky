@@ -10,12 +10,10 @@
 //     button, #menu-button, is its own dock at the top left), so this element's box (an edge-marker keep-out) never changes width.
 //   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
 //     (the live tanks), skipped without them.
-//   - the match's moments (ui/moments.js, task 08) in their own layer (#match-moments, so the
-//     HUD's box never changes): the opening banner in the upper
-//     middle (your team and side in your colour, the goal under it) and the alert line centred under the dock, no panel:
-//     the display face between two alert marks for a loss or an attack (also "Your base is under attack", update's `hqHit`),
-//     which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
-//     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
+//   - the match's moments (ui/moments.js, task 08; #492) in their own layer (#match-moments, so the HUD's box never changes): one line centred under the
+//     dock, in the family of messages (ui/messages.js): dark glass with a dot; an attack on your HQ on red, on another building with a red sign, and both
+//     are a tap of 44 px (update's `attacks`; onAlert glides there). It hides by a timer too, when no frame comes any more. `lineBox` is where it
+//     stands, for the signs over the units (health_bars.js). syncMatchHud (play_overlay.js) hides the layer with the HUD.
 //   - the end screen once there is a result (brand B, #108): "Match result · m:ss", "Victory" / "Defeat" /
 //     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
 //     destroyed, tanks bought, hit rate; left out without them), and [Fight again] (calls
@@ -32,8 +30,8 @@
 import { RULES } from '../sim/rules.js';
 import { SIDE_COLOR } from './sides.js';
 import { createForceCount } from './force_count.js';
-import { createMoments, openingText, endStats, TEXTS } from './moments.js';
-import { icon } from './icons.js';
+import { createMoments, lineText, endStats, LINE_S, TEXTS } from './moments.js';
+import { createMessage } from './messages.js';
 import { endTimes, fallAfter } from './battle_end.js';
 import { cleanProfile, avatarUrl } from '../net/profile.js';
 
@@ -185,15 +183,30 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
   $(table, '.stats-enemy').textContent = TEXTS.stats.enemy;
   const moments = document.createElement('div');
   moments.id = 'match-moments';
-  moments.innerHTML = `
-    <div class="match-banner" role="status"><div class="match-banner-name"></div><div class="match-banner-goal"></div></div>
-    <div class="match-line" role="status">${icon('alert', 22)}<span class="match-line-text"></span>${icon('alert', 22)}<span class="match-line-go">${icon('next', 22)}</span></div>`;
-  const banner = $(moments, '.match-banner'), bannerName = $(moments, '.match-banner-name'), bannerGoal = $(moments, '.match-banner-goal');
-  const line = $(moments, '.match-line'), lineText = $(moments, '.match-line-text');
   const model = createMoments();
   let lastTime = 0, lastSide = 0;
-  let alertTarget = null; // #280 (J08f): where a tap on an attack alert glides the camera
-  line.addEventListener('click', () => { if (alertTarget && onAlert) onAlert(alertTarget.x, alertTarget.z); });
+  const line = createMessage('line', { onTap: () => { const at = model.state.target; if (lineOn && at && onAlert) onAlert(at.x, at.z); } });
+  moments.append(line);
+  let lineOn = false, lineTimer = null, lineBox = null, framed = 0; // framed: when update last ran
+  const LINE_MS = LINE_S * 1000;
+  /** Without frames (a match that stands still, a lost connection) the line goes too. */
+  function lineOver() {
+    lineTimer = null;
+    if (model.state.line && performance.now() - framed < 500) lineTimer = setTimeout(lineOver, 500); else hideLine();
+  }
+  function hideLine() {
+    clearTimeout(lineTimer); lineTimer = null;
+    if (!lineOn) return;
+    lineOn = false; lineBox = null;
+    line.classList.remove('on');
+  }
+  function showLine(m) {
+    clearTimeout(lineTimer);
+    lineTimer = setTimeout(lineOver, LINE_MS);
+    line.set({ text: lineText(m), tone: !m.target ? 'yellow' : m.line === 'hqHit' ? 'attack' : 'building' }); // the same words: nothing is written
+    if (!lineOn) { lineOn = true; line.classList.add('on'); }
+    lineBox = null;
+  }
   let endTimer = 0; // the pending appearance of the end card
   const force = createForceCount();
   labelYou.after(force.you); // beside the name, on its line (style.css .match-player)
@@ -226,6 +239,10 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
     momentsElement: moments,
     /** The moments model's last state (for checks: wolfram.moments). */
     get moments() { return model.state; },
+    /** The box of the line that shows (CSS px), or null; the layout is read once per line. */
+    get lineBox() { return lineOn ? lineBox ??= line.getBoundingClientRect() : null; },
+    /** Whether an attack is being announced: a new hint waits for it (hints.js). */
+    get alerting() { return lineOn && (model.state.line === 'hqHit' || model.state.line === 'buildingHit'); },
     /** Test hook (?debug, wolfram.moments.alert): an attack alert for a building at world (x, z), as if it was hit out of view now. */
     alert(x, z, { hq = true, name = null } = {}) { this.update({ time: lastTime, side: lastSide, attacks: [{ id: 1e9, hq, name, x, z }] }); },
     update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, players = null } = {}) {
@@ -243,33 +260,17 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
       set('side', side, (v) => {
         element.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
         element.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
-        moments.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
         end.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]); // the statistics' column marks
         end.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
       });
-      set('opening', who.you.name + '\n' + who.enemy.name + (side === 1 ? 1 : 0), () => { // a string key, built only here: the names change rarely
-        const o = openingText(side === 1 ? 1 : 0, who.you.name, who.enemy.name);
-        bannerName.textContent = o.name;
-        bannerGoal.textContent = o.goal;
-      });
       lastTime = time; lastSide = side;
+      framed = performance.now();
       const m = model.update(time, side, result, hqHit, buildingHit, news, attacks);
-      set('banner', m.banner, (v) => banner.classList.toggle('on', v));
-      if (m.seq !== shown.lineSeq) {
-        shown.lineSeq = m.seq;
-        lineText.textContent = TEXTS.lines[m.line].replace('{name}', m.name ?? '');
-        alertTarget = m.fired && m.target ? { x: m.target.x, z: m.target.z } : null; // a newer line that is not an alert is not a button
-        if (alertTarget) line.dataset.tap = ''; else delete line.dataset.tap;
-        line.dataset.line = m.line; // style.css: a line about an attack or a loss shows the alert mark
-        line.dataset.run = line.dataset.run === 'a' ? 'b' : 'a'; // restarts the fade
-      }
-      set('lineOn', m.line !== null, (v) => { // a line that is gone is not a button either (#280)
-        line.classList.toggle('on', v);
-        if (!v) { alertTarget = null; delete line.dataset.tap; }
-      });
+      if (m.line === null) hideLine();
+      else if (m.seq !== shown.lineSeq) { shown.lineSeq = m.seq; showLine(m); }
       // The result by its fields, not its identity (an online client gets a new object with every
       // snapshot); its time stops with it, so winner, reason and side say what is shown.
-      const frameAt = performance.now();
+      const frameAt = framed;
       if (!result && (side === 0 || side === 1)) lastLiveAt = frameAt;
       else if (side !== 0 && side !== 1) lastLiveAt = null; // left the match
       const has = !!result, winner = has ? result.winner : null, why = has ? result.reason : null;

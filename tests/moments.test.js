@@ -1,36 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoments, openingText, endStats, TEXTS, OPENING_S, HQ_ALERT_GAP, ownHqHit, workshopNews } from '../src/ui/moments.js';
+import { createMoments, endStats, lineText, TEXTS, LINE_S, HQ_ALERT_GAP, ownHqHit, workshopNews } from '../src/ui/moments.js';
 import { RULES } from '../src/sim/rules.js';
 
 const END = { winner: 0, reason: 'base' };
 
-test('the opening names the two players and the goal, never a colour or a place (#186)', () => {
-  assert.deepEqual(openingText(0, 'Marten', 'Kestrel_77'), { name: 'Marten vs Kestrel_77', goal: TEXTS.goal });
-  assert.deepEqual(openingText(1), { name: 'You vs Enemy', goal: TEXTS.goal }, 'the sandbox: the names the dock shows');
-  assert.equal(TEXTS.goal, 'Destroy the enemy HQ.');
-  assert.equal(openingText(null), null);
+test('the opening says the goal, never a colour or a place (#186)', () => {
+  assert.equal(TEXTS.lines.opening, 'Destroy the enemy HQ');
   assert.doesNotMatch(JSON.stringify(TEXTS), /Blue|White|west|east/i);
   const all = JSON.stringify(TEXTS).toLowerCase();
   for (const word of ['computer', 'bot', 'ai ']) assert.ok(!all.includes(word), `no "${word}" anywhere`);
 });
 
-test('the opening banner shows for the first seconds of a match, for each side, not after the result', () => {
+test('the opening shows for the first seconds of a match, for each side, not after the result', () => {
   for (const side of [0, 1]) {
     const m = createMoments();
-    assert.equal(m.update(0, side, null).banner, true, `side ${side} at the start`);
-    assert.equal(m.update(OPENING_S - 0.05, side, null).banner, true);
-    assert.equal(m.update(OPENING_S, side, null).banner, false, 'gone after about three seconds');
-    assert.equal(m.update(1, side, END).banner, false, 'never with a result');
+    assert.equal(m.update(0, side, null).line, 'opening', `side ${side} at the start`);
+    assert.equal(m.update(LINE_S - 0.05, side, null).line, 'opening');
+    assert.equal(m.update(LINE_S, side, null).line, null, 'gone after four seconds');
+    assert.equal(m.update(1, side, END).line, null, 'never with a result');
   }
-  assert.equal(createMoments().update(0, null, null).banner, false, 'no side, no banner');
+  assert.equal(createMoments().update(0, null, null).line, null, 'no side, no line');
 });
 
-test('a reconnect in the middle of a match shows no banner and no line for what already happened', () => {
+test('a reconnect in the middle of a match shows no line for what already happened', () => {
   const m = createMoments();
-  const s = m.update(RULES.matchTime - 30, 0, null); // inside the last minute
-  assert.equal(s.banner, false);
-  assert.equal(s.line, null);
+  assert.equal(m.update(RULES.matchTime - 30, 0, null).line, null); // inside the last minute
   assert.equal(m.update(RULES.matchTime - 29.9, 0, null).line, null);
 });
 
@@ -52,11 +47,9 @@ test('a new match (time back to the start) or a side switch starts over silently
   m.update(RULES.matchTime - 61, 0, null);
   m.update(RULES.matchTime - 59, 0, null);
   let s = m.update(0, 0, null); // a rematch: the clock went back
-  assert.equal(s.line, null, 'the old line goes');
-  assert.equal(s.banner, true, 'the new match opens');
+  assert.equal(s.line, 'opening', 'the old line goes, the new match opens');
   s = m.update(0.5, 1, null); // the sandbox's side switch
-  assert.equal(s.line, null);
-  assert.equal(s.banner, true);
+  assert.equal(s.line, 'opening');
 });
 
 test('the update allocates nothing: it returns the same object every frame', () => {
@@ -128,23 +121,23 @@ test('endStats: a margin under one whole unit shows as one decimal, not as equal
 
 test('issue #169: an own unit ranking up raises the rank-up line with its name; the enemy\'s does not; attack lines win', () => {
   const rank = { type: 'rank', id: 7, side: 0, kind: 'light', serial: 14, rank: 2 };
-  assert.deepEqual(workshopNews([rank], 0), { line: 'rankUp', name: 'Jackal #14 reached rank 2' });
+  assert.deepEqual(workshopNews([rank], 0), { ready: null, name: 'Jackal #14 reached rank 2', ids: [7] });
   assert.equal(workshopNews([rank], 1), null);
-  assert.equal(workshopNews([rank, { type: 'finished', side: 0, kind: 'extWheeled' }], 0), 'extWheeledReady', 'extension news first');
+  assert.equal(workshopNews([rank, { type: 'finished', side: 0, kind: 'extWheeled' }], 0).ready, 'extWheeledReady', 'both are told');
   const m = createMoments();
   m.update(10, 0, null);
   let s = m.update(11, 0, null, false, null, workshopNews([rank], 0));
   assert.equal(s.line, 'rankUp');
-  assert.equal(TEXTS.lines[s.line].replace('{name}', s.name), 'Jackal #14 reached rank 2');
+  assert.equal(lineText(s), 'Jackal #14 reached rank 2');
   const seq = s.seq;
   s = m.update(12, 0, null, true, null, workshopNews([rank], 0));
   assert.equal(s.line, 'hqHit', 'an attack on the base wins');
-  assert.equal(s.seq, seq + 1);
+  assert.ok(s.seq > seq);
 });
 
 test('each HQ extension says when it stands (#295)', () => {
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extTracked' }], 0), 'extTrackedReady');
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extWheeled' }], 0), 'extWheeledReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extTracked' }], 0).ready, 'extTrackedReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extWheeled' }], 0).ready, 'extWheeledReady');
   assert.equal(workshopNews([{ type: 'finished', side: 1, kind: 'extTracked' }], 0), null);
   assert.equal(TEXTS.lines.extWheeledReady, 'Wheeled extension ready');
   assert.equal(TEXTS.lines.extTrackedReady, 'Tracked extension ready');

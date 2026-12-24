@@ -1,0 +1,66 @@
+/* The one family of messages (#492, ui/messages.js; design J12a, J08aq): a stop, a notice, a word, a line of the battle, and the battle's word without
+   a plate. Dark glass, no blur, no border: the plate is one flat layer behind the words, cut at the corners by clip-path (corner-shape does not work
+   everywhere), so a tap area may be larger than what is seen. Loaded by index.html after battle_steel.css; the hangar's own places: journey/journey.css. */
+:root {
+  --msg-glass: rgba(20, 23, 26, 0.7);
+  --msg-sign: rgba(20, 23, 26, 0.85);          /* a sign on a yellow or grey button (J03k) */
+  --msg-attack: rgba(179, 38, 30, 0.92);       /* your HQ is under attack: the one message with a colour of its own */
+  --msg-quiet: #b9b4a8;                        /* the cross, a second line */
+  --msg-row: 40px;                             /* the line under the clock */
+}
+
+.msg { position: relative; isolation: isolate; box-sizing: border-box; display: flex; align-items: flex-start; gap: 9px; width: max-content; padding: 6px 11px 7px; color: var(--on-glass); font: 500 13px/18px var(--font-body); text-align: left; letter-spacing: 0; text-transform: none; }
+.msg[hidden] { display: none; }
+.msg::before, .bay-closed::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--msg-glass); clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
+.msg-text { min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.msg-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); }
+.msg[data-tone="red"] .msg-dot { background: var(--alert); }
+.msg-sign { flex: none; display: none; }
+.msg-horn { margin-top: 3px; color: var(--accent); fill: currentColor; }
+.msg-alert { margin-top: 2px; fill: currentColor; }
+.msg[data-tone="horn"] .msg-horn, .msg:is([data-tone="attack"], [data-tone="building"]) :is(.msg-alert, .msg-go) { display: block; }
+.msg:is([data-tone="horn"], [data-tone="attack"], [data-tone="building"]) .msg-dot { display: none; }
+
+/* The cross: 8 px, its tap area 44 x 44 round it. */
+.msg .msg-close-tap { position: relative; flex: none; width: 8px; height: 18px; margin: 0; padding: 0; border: 0; background: none; color: var(--msg-quiet); cursor: pointer; pointer-events: auto; touch-action: manipulation; }
+.msg .msg-close-tap::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; }
+.msg-close-tap { display: none; }
+.msg[data-tone="horn"] .msg-close-tap { display: block; }
+.msg-close { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+/* ---- A line of the battle, under the clock (match_hud.js). An attack is a tap, 44 px high. */
+.msg-is-line { white-space: nowrap; }
+.msg[data-tone="attack"] { font-size: 15px; font-weight: 700; }
+.msg[data-tone="attack"]::before { background: var(--msg-attack); }
+.msg[data-tone="building"] .msg-alert { color: var(--alert); }
+.msg-go { margin-top: 3.5px; fill: none; stroke: currentColor; stroke-width: 2; overflow: visible; }
+.msg .msg-go-tap { display: none; position: absolute; left: 0; right: 0; top: 50%; height: var(--tap); translate: 0 -50%; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.msg:is([data-tone="attack"], [data-tone="building"]) .msg-go-tap { display: block; }
+.msg:has(.msg-go-tap:active)::before { filter: brightness(0.8); }
+
+/* ---- The battle's word (hints_view.js, strike_buttons.js): only words and a dot, with the shadow of the HUD's words. */
+.msg-is-bare { padding: 0; font-weight: 600; text-shadow: var(--text-shadow-hud); }
+.msg-is-bare::before { content: none; }
+.msg-is-bare .msg-dot { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7); }
+
+/* ---- A notice of the app on the battle page alone (platform/update_notice.js): the tool pages; in the game it is the hangar's. */
+.msg.is-page { position: fixed; left: 50%; top: var(--under-hud); z-index: 60; translate: -50% 0; max-width: calc(100vw - 24px); pointer-events: none; }
+
+/* ---- A sign: closed, on the grey button (J03k). */
+.bay-closed { position: absolute; isolation: isolate; box-sizing: border-box; min-width: 178px; padding: 6px 12px 5px; display: grid; justify-items: center; color: var(--on-glass); white-space: nowrap; }
+.bay-closed[hidden] { display: none; }
+.bay-closed::before { background: var(--msg-sign); }
+.bay-closed b { font: 700 14px/19px var(--font-body); }
+.bay-closed span { font: 500 12px/16px var(--font-body); color: var(--msg-quiet); }
+
+/* ---- A stop over the whole page (showStop): the game could not start, a new version. As J00d and J00e. */
+#message { position: fixed; inset: 0; z-index: 61; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 24px; background: var(--glass-solid); color: var(--on-glass); text-align: center; }
+#message[hidden] { display: none; }
+.stop-mark { width: 58px; height: 58px; }
+.stop-title { margin: 16px 0 0; font: var(--weight-display) 54px/1 var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; }
+.stop-head { margin: 11px 0 0; color: var(--accent); font: var(--weight-label) 13px/1.2 var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; }
+.stop-line { max-width: 90vw; margin: 12px 0 0; color: var(--msg-quiet); font: 400 13px/1.35 var(--font-body); overflow-wrap: anywhere; }
+.stop-button { --plate-h: 56px; width: 200px; margin-top: 18px; }
+
+/* The connection is lost in the battle (J08j): that window alone. While a building is being placed its own words speak. */
+html:has(.bs-lost) :is(#hint, #match-moments .msg, .strike-reason), html:has(#build-bar:not([hidden])) #hint { visibility: hidden; opacity: 0; transition: none; }

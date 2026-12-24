@@ -45,8 +45,8 @@ test('an extension\'s status line: its queue', () => {
 });
 
 test('moment lines: each extension ready; only for your side; no upgrade lines', () => {
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extWheeled' }], 0), 'extWheeledReady');
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extTracked' }], 0), 'extTrackedReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extWheeled' }], 0).ready, 'extWheeledReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extTracked' }], 0).ready, 'extTrackedReady');
   assert.equal(workshopNews([{ type: 'finished', side: 1, kind: 'extWheeled' }], 0), null);
   assert.equal(workshopNews([{ type: 'upgraded', side: 0, level: 2 }], 0), null);
   assert.ok(TEXTS.lines.extWheeledReady && TEXTS.lines.extTrackedReady);

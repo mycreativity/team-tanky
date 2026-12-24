@@ -61,7 +61,7 @@
 //                           reset()) and wolfram.howToPlay.open() reach hint and card states for screenshots;
 //                           wolfram.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, wolfram.awareness.glideTo(x, z) glides the camera
-//                           wolfram.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//                           wolfram.moments.state the match moments' {line, name, seq, target} (ui/moments.js)
 //   ?sandbox&dragonfly      the sandbox from the Dragonfly trial scene (issue #265, sim/air_trial.js): Airbases, a
 //                           Dragonfly on its pad and an enemy base; any ?sandbox sells the trial kinds, online never
 //   ?camera=behind          with ?debug: the level as if its level.json said "camera": "behind" (#226), and
@@ -209,6 +209,7 @@ import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
 import { createVoice } from './audio/voice.js';
+import { showStop } from './ui/messages.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, pointInView } from './ui/awareness.js';
@@ -483,7 +484,7 @@ async function main() {
     has: (sound) => audio.has(sound), // a cue asked before its file is decoded plays when it is (the first click)
   });
   // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet; in the journey from its settings).
-  const hintsView = createHintsView({ getSetting, onSettingChange });
+  const hintsView = createHintsView({ getSetting, onSettingChange, onAnswer: () => play?.strikes?.hush() }); // the newest answer stays: this one, or the one beside a strike button
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
   // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). A buy button (data-own-cue) the buy or refused cue. After the button's own handler (which
@@ -767,7 +768,7 @@ async function main() {
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
-  // scene is built, so the step is remembered and applies at the next load; the player gets a note now.
+  // scene is built, so the step is remembered and applies at the next load; the player gets a word now (hints.js 'note').
   const autoDown = createAutoDowngrade();
   let autoStep = autoTextures; // the level stepped to (this visit or remembered), for ?debug
   function autoStepDown() {
@@ -775,13 +776,7 @@ async function main() {
     if (!next) return;
     autoStep = next;
     try { localStorage.setItem(AUTO_TEXTURES_KEY, JSON.stringify({ level: next, at: Date.now() })); } catch { /* private mode: this visit only */ }
-    const note = document.getElementById('note');
-    note.replaceChildren('Lighter ground for smoother play ');
-    const btn = note.appendChild(document.createElement('button'));
-    btn.textContent = 'Reload';
-    btn.addEventListener('click', () => location.reload());
-    note.classList.add('note-on');
-    setTimeout(() => note.classList.remove('note-on'), 8000);
+    hints.event('note', 'Lighter ground from the next start'); // a word (#492): it applies by itself, nothing to tap
   }
 
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
@@ -1099,6 +1094,7 @@ async function main() {
       deselect: () => play.deselect(), // aiming: the units and an own building, so the next tap is the weapon's (#457)
       onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused(id, short) { audio.unlock(); cues.fire('refused'); if (short) cues.voice?.say('funds_low'); requestRender(); },
+      onSaid: (on) => hints.cover(on),
     });
     // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch.
     play.condor.strikes = play.strikes; play.kestrel.strikes = play.strikes;
@@ -1137,7 +1133,7 @@ async function main() {
         requestRender();
       },
     });
-    play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
+    play.bars = createHealthBars(document.body, { avoid: play.hud.element, line: () => play.hud.lineBox }); // no bar over the HUD's labels, nor under the line of the battle
     play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
@@ -1282,7 +1278,7 @@ async function main() {
         model: awareness, glideTo,
         inject(kind, x, z, seconds) { awareness.inject(kind, x, z, performance.now() / 1000, seconds); requestRender(); },
       },
-      // the match moments (ui/moments.js): moments.state the model's last {banner, line, seq}; the opening banner,
+      // the match moments (ui/moments.js): moments.state the model's last {line, name, seq, target}; the opening,
       // turn lines and end card come from the match itself (sandbox: wolfram.sandbox.rematch / place / skip / setSide)
       moments: { get state() { return play.hud?.moments ?? null; }, alert: (x, z, o) => { play.hud?.alert(x, z, o); requestRender(); } },
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
@@ -1610,11 +1606,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
 
   // The Condor's button and plan (#375, ui/condor.js), as online.
   const condor = createCondor({
-    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: (text) => hints.event('refusal', text), refusedAt: tanks.showOrder,
   });
   // The Kestrel's button, its taps and its marks (#396, #397, ui/kestrel.js), as online.
   const kestrel = createKestrel({
-    send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+    send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: (text) => hints.event('refusal', text), refusedAt: tanks.showOrder,
   });
   tanks.showAims(kestrel.aims);
   // The Owl's contacts, the order on one and what the small map shows (#390, ui/owl.js), as online.
@@ -1777,6 +1773,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (!(fallAfter(match.result) > 0)) hqLeftInto(hudArgs.hq, build.known); // an HQ that only falls after the result keeps its meter
         hudArgs.attacks = ownAttacks(news, side, build.known, alertInView); // #280
         play.hud.update(hudArgs);
+        hints.hold(play.hud.alerting); // a new hint waits while an attack is announced
         if (play.hud.moments.fired) cues.fire('hq_hit');
       }
       if (play.optionsBar) {
@@ -2066,11 +2063,7 @@ function bindPointerEvents(el, gestures) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+/** The game cannot go on (a file failed): the stop of the family of messages. */
 function showMessage(text) {
-  const el = document.getElementById('message');
-  el.textContent = text;
-  const retry = el.appendChild(document.createElement('button')); // a failed file after the first frame
-  retry.textContent = 'Try again';
-  retry.addEventListener('click', () => location.reload());
-  el.hidden = false;
+  showStop(document, { head: 'The game could not start', line: text, button: 'Try again', onTap: () => location.reload() });
 }

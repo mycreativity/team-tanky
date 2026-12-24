@@ -11,7 +11,8 @@ import {
   decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId, runningBundle,
   needsRestart, STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT, IOS_SWITCH_KEY,
 } from '../src/platform/live_update.js';
-import { showUpdateNotice, UPDATE_NOTICE_ID } from '../src/platform/update_notice.js';
+import { showUpdateNotice } from '../src/platform/update_notice.js';
+import { fakeDom } from './helpers/fake_dom.js';
 import { buildManifest } from '../server/app_bundle.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 
@@ -292,20 +293,13 @@ test('appReload waits for a start-up check still running (one check at a time, r
 });
 
 test('showUpdateNotice: one line, its text replaced on a second call', () => {
-  const made = [];
-  const byId = new Map();
-  const doc = {
-    getElementById: (id) => byId.get(id) ?? null,
-    createElement: (tag) => { const el = { tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, textContent: '' }; made.push(el); return el; },
-    body: { append: (el) => byId.set(el.id, el) },
-  };
+  const { doc } = fakeDom();
   const a = showUpdateNotice(doc, 'Updating…');
   const b = showUpdateNotice(doc, 'The server has a broken update; try again later');
   assert.equal(a, b);
-  assert.equal(made.length, 1);
-  assert.equal(a.id, UPDATE_NOTICE_ID);
-  assert.equal(a.attrs.role, 'status');
-  assert.equal(a.textContent, 'The server has a broken update; try again later');
+  assert.equal(doc.body.children.length, 1);
+  assert.equal(a.getAttribute('role'), 'status');
+  assert.equal(a.words.textContent, 'The server has a broken update; try again later');
 });
 
 test('checkForUpdate: the plugin reports latest, the own id is something else (a stale or missing manifest) → none, no download', async () => {
