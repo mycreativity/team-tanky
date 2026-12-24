@@ -177,6 +177,7 @@ import { STRUCTURES, boxesPast, damageStructure, hallsFalling, isBuildingId, isE
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
 import { digBusy, dugShare, fromAbove } from './dig.js';
+import { roofBusy, roofClass, stepRoofGun } from './roof_gun.js'; // it imports here too: safe, used inside a function only
 import { BEAM_SLACK, beamBusy, droneInReach, inTheWay, landBeams, stepBeam } from './laser.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
@@ -590,6 +591,7 @@ export function stepCombat(match) {
     let aim = null, ordered = null, best = Infinity, part = null; // part: of a building in `aim` the part it fires at (issue #385), else null
     const beam = isBeam(t.kind);
     beamNear.length = 0;
+    const heavyFirst = KINDS[t.kind].heavyFirst === true;
     const to = t.target === null ? undefined : index.get(t.target);
     if (to !== undefined && live[to].side !== t.side && !(live[to].exit && !live[to].exit.arrived)) ordered = live[to]; // at any distance
     if (t.target !== null && t.lost?.id === t.target) ordered = t.lost; // its turret points where it goes (pinChases)
@@ -607,6 +609,7 @@ export function stepCombat(match) {
       if (beam && seesLive(t.side, j)) beamNear.push(o); // not a hidden Viper: the beam's target is told to the page
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (ambush) { const w = AUTO_ARMOUR[armourOf(o.kind)]; if (w && w * 1e4 + d < best) { aim = o; best = w * 1e4 + d; } } // the Viper: heavy, then medium armour only
+      else if (heavyFirst) { const w = roofClass(o) * -1e4 + 2e4; if (w + d < best) { aim = o; best = w + d; } } // the Bear's large gun (#433): the thickest armour first, the nearest of it
       else if (d < best) { aim = o; best = d; }
     }
     // An ordered building: in range and in sight it is the target before any tank.
@@ -678,6 +681,7 @@ export function stepCombat(match) {
       const shell = fireShell(match, t, aim, rule, null, part);
       if (ambush) arm(t, shell); // its missile, on a wire (atgm.js)
     }
+    if (t.roofGun) stepRoofGun(match, t, live, ground, i, grid); // the Bear's second gun, after its first (#433)
   }
 
   landBeams(match, beams, dead);
@@ -897,7 +901,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   if (lob) shell.lob = true;
   if (isAmbush(shooter.kind) && rule === RULES[shooter.kind]) shell.missile = true; // a Viper's guided missile (issue #262): for the Mantis (#246) to tell it from a shell; not on the wire
   match.shells.push(shell);
-  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }), ...(shooter.on && { roof: true }) }); // roof: a Bear's small gun, not its large one (#433)
   const own = rule === RULES[shooter.kind]; // a tank's own gun
   if (own && isAir(shooter.kind)) shooter.fuel = Math.max(0, shooter.fuel - RULES[shooter.kind].shotFuel); // a rocket costs fuel (issue #265, air.js), not the HQ launcher's or a turret's (their rule is a copy)
   if (own && revealTimeOf(shooter.kind) > 0) shooter.revealUntil = match.time + SIM_DT + revealTimeOf(shooter.kind); // the enemy sees where it fires from (vision.js seesTank)
@@ -941,7 +945,7 @@ function stepLift(t, rule, wanted) {
 }
 
 /** A burst cut off before its last shot: the full reload starts now. */
-function endBurst(match, t, rule) {
+export function endBurst(match, t, rule) {
   t.burst = null;
   setReload(match, t, rule);
 }
@@ -974,7 +978,7 @@ export function hitChance(match, shooter, target, range = rangeOver(RULES[shoote
   if (amongTrees(match.level, target.x, target.z, match.fallen, match.nav?.felled)) p *= 1 - RULES.treeCover;
   p *= 1 - dodgeOf(shooter.kind) * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
   const mf = moveFireOf(shooter.kind);
-  if (mf !== 1) p *= 1 - (1 - mf) * Math.min(1, Math.abs(shooter.speed ?? 0) / topSpeedOf(shooter.kind));
+  if (mf !== 1) p *= 1 - (1 - mf) * Math.min(1, Math.abs(shooter.speed ?? 0) / topSpeedOf(shooter.on ?? shooter.kind)); // `on`: a gun that rides on a unit (roof_gun.js)
   p *= rankHit(shooter); // issue #169: RULES.rank.hit per rank (1 for a turret or the HQ launcher)
   return Math.min(1, Math.max(0.1, p)); // a size above 1 may lift it over the muzzle accuracy, never over a sure hit
 }
@@ -1051,7 +1055,7 @@ export function matchBusy(match) {
   if (match.shells.length || dronesBusy(match) || bombsBusy(match) || flightsBusy(match) || buildBusy(match) || treesFalling(match) || hallsFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (combat && hasTubes(t.kind) && t.unfold > 0) || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : isRadar(t.kind) ? radarBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t)) || (digs(t.kind) && digBusy(t))) return true;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (combat && hasTubes(t.kind) && t.unfold > 0) || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : isRadar(t.kind) ? radarBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t)) || (digs(t.kind) && digBusy(t)) || (combat && t.roofGun && roofBusy(t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's

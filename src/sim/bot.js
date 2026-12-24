@@ -133,6 +133,7 @@ import { KINDS, digs, hasTubes } from './kinds.js';
 import { allows } from './loadout.js';
 import { createViperBrain, viperBuy, viperSaw, viperStep } from './bot_viper.js';
 import { createRaiderBrain, raiderBuy, raiderSaw, raiderStep } from './bot_raider.js';
+import { bearBuy, bearNeeds, bearSaves, bearSaw, createBearBrain } from './bot_bear.js';
 import { createPicketBrain, dugIn, picketBuy, picketSaw, picketStep } from './bot_picket.js';
 import { createLaserBrain, laserBuy, laserCover, laserStep } from './bot_laser.js';
 import { DEFEND_FOR, THREAT_FOR, canMake, levelOf, macroDecide } from './bot_macro.js';
@@ -173,7 +174,7 @@ const SLOT_R = 5.5; // metres from the muster centre to a holder's slot
 const MUSTER_AHEAD = 40; // metres from the own base towards the island centre to the muster point
 const RETREAT_AHEAD = 45; // metres from the own base towards the muster point to the retreat point
 const RETREAT_REST = 12; // seconds a pulled-back unit rests at the retreat point before it fights again, never to pull back a second time (issue #298: nothing repairs it)
-export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25, laser: 0.35, raider: 0.35 }; // health share below which a tank pulls back
+export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25, laser: 0.35, raider: 0.35, superheavy: 0.25 }; // health share below which a tank pulls back
 const HOLD_LEASH = 18; // metres beyond the muster radius a holder may be pulled by a fight
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
@@ -261,6 +262,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   const viper = createViperBrain(); // the Viper's hand-written rules (issue #262, bot_viper.js) until #251
+  const bear = createBearBrain(); // the Bear's (issue #433, bot_bear.js)
   const picket = createPicketBrain(); // the Armadillo's (issue #431, bot_picket.js)
   const fox = createRaiderBrain(); // the Fox's hand-written rules (issue #429, bot_raider.js)
   const laser = createLaserBrain(); // the Gecko's hand-written rules (issue #349, bot_laser.js)
@@ -381,6 +383,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     bomberSaw(condor, seenNow, now); // what stands together (issue #375)
     radarSaw(owl, match, side); // what its radar told (issue #403)
     raiderSaw(fox, seenNow, now, ownedCount(match, side, 'raider')); // Bisons and Vipers: it buys Foxes (issue #429)
+    bearSaw(bear, seenNow, now); // an enemy Bear (issue #433)
     picketSaw(picket, seenNow, now, ownedCount(match, side, 'picket')); // light and fast ones, and what breaks it (issue #431)
     viperSaw(viper, seenNow); // the Bisons it has seen: two make it buy Vipers (issue #262)
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
@@ -430,7 +433,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
     }
 
+    bearSaves(bear, match, side, { others: combat.filter((t) => t.kind !== 'superheavy').length, foes: foeGuns, calm: now - threatAt > THREAT_FOR, money: match.money[side], now }); // issue #433
     const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length, owlFrom) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty) ?? raiderBuy(fox, match, side, match.money[side] - reserve, combat.filter((t) => !hasTubes(t.kind)).length)
+      ?? bearBuy(bear, match, side, match.money[side] - reserve, now) // issue #433: a Bear, or what answers one
       ?? picketBuy(picket, match, side, match.money[side] - reserve, combat.length, known); // issue #431: an Armadillo, or what breaks a row of them
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
@@ -452,6 +457,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       let d = policy ? policy(f) : macroDecide(f, level);
       savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
+      if (!policy && bear.saving && d?.act === 'buy') d = null; // issue #433: save for a Bear
       if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
       if (!policy && d?.act === 'buy' && (kestrel.fight || seenNow.length) && kestrelSaves(match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 })) d = null; // issue #396: and for an empty rack
       if (!policy && d?.act === 'buy' && radarSaves(owl, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20, from: owlFrom }, difficulty)) d = null; // issue #403: save for an Owl
@@ -663,7 +669,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
   /** The base rules (bot_base.js) in this think: one order, or null. A raid is a hit with an enemy seen near lately (not a volley from afar). */
   function baseStep(match, known, now) {
-    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), calm: now - threatAt > THREAT_FOR, hurtAt: now - threatAt <= THREAT_FOR ? hqHurtAt : -Infinity, canTry: now >= siteAt, siteless: (kind) => noSite === kind, site: (kind) => {
+    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), calm: now - threatAt > THREAT_FOR, hurtAt: now - threatAt <= THREAT_FOR ? hqHurtAt : -Infinity, canTry: now >= siteAt, siteless: (kind) => noSite === kind, extra: bearNeeds(bear, match, side), site: (kind) => {
       return siteFor(match, (skip) => pickSite(match, side, kind, STRUCTURES[kind].group === 'turret' ? 'front' : 'behind', (s) => skip(s) || danger(known, s, now)));
     } });
     reserve = r.reserve;

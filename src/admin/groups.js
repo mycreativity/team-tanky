@@ -5,7 +5,7 @@ import { RULES } from '../sim/rules.js';
 import { ARMOURS, KINDS, STRUCTURE_WEAPON, UNIT_KINDS, WEAPONS } from '../sim/kinds.js';
 import { UNIT_NAMES as U, DEFENCE_NAME as H, structureName } from '../ui/names.js';
 
-export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), airstrike: U.airstrike, dragonfly: `${U.dragonfly} (trial, sandbox only)`, hq: 'Base' };
+export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), airstrike: U.airstrike, roofGun: U.superheavy, dragonfly: `${U.dragonfly} (trial, sandbox only)`, hq: 'Base' };
 export const BY_KEY = {
   income: 'Money and buying', incomeEnd: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
@@ -484,12 +484,39 @@ const PICKET = {
   muzzlePivot: 'Metres in front of the middle of the body where its turret turns. It only moves where the shots start.',
   muzzleHeight: 'Metres above the ground where the shot leaves the gun when it is dug in.',
 };
-const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER, bomber: BOMBER, radar: RADAR, raider: RAIDER, picket: PICKET }; // per-kind overrides of the tank lines
+// The Bear (issue #433): the largest tank, and the small gun on its roof (RULES.roofGun, a group of its own keys under the Bear).
+const BEAR = {
+  hp: `Health of the ${U.superheavy}, the most of all units. Higher: ${U.mortar}s, ${U.atgm}s and ${U.light}s stop beating it at the same money.`,
+  range: `How far the ${U.superheavy}'s large gun fires, in metres: short of a ${U.heavy} (55), a ${U.mortar} (60) and a ${U.atgm} (70), so those can hit it first.`,
+  damage: `Health one shot of the ${U.superheavy}'s large gun takes off the target, times the ap row of the damage table. Without an order it takes the thickest armour in reach.`,
+  max: `How many ${U.superheavy}s one side can have, one being built included. Higher: two together beat what should beat one.`,
+  muzzleForward: 'Metres from the point its turret turns about to the end of the large gun. It only moves where the shots start.',
+  muzzlePivot: 'Metres in front of the middle of the body where its turret turns (below 0: behind it). It only moves where the shots start.',
+};
+const ROOF = {
+  range: `How far the ${U.superheavy}'s roof gun fires, in metres. With 45 it beats ${U.mortar}s and ${U.atgm}s, which should beat the ${U.superheavy}; with 30 it is too weak against ${U.raider}es.`,
+  damage: `Health one shot of the ${U.superheavy}'s roof gun takes off the target, times the auto row of the damage table. 6 is already too much for ${U.light}s.`,
+  reload: `Seconds between two bursts of the ${U.superheavy}'s roof gun. Lower: light units have less chance against it.`,
+  salvo: 'Shots in one burst of the roof gun. It keeps its target during a burst.',
+  salvoGap: 'Seconds between the shots of a burst.',
+  turretRate: 'How fast the roof gun turns, in radians per second. It turns by itself, whatever the large gun does.',
+  accuracy: 'Chance that a shot of the roof gun hits right next to the target. Higher: a surer shot.',
+  accuracyFalloff: 'How much of that chance is lost at the end of its range. Higher: it misses far targets more.',
+  moveFire: `Share of its hit chance the roof gun keeps while the ${U.superheavy} drives at full speed. Lower: it is weak on the move.`,
+  shellSpeed: 'How fast its shots fly, in m/s.',
+  crater: 'Radius in metres of the mark a missed shot leaves. Looks only.',
+  muzzleForward: 'Metres from its foot on the roof to the end of its barrel. It only moves where the shots start.',
+  muzzleHeight: 'Metres above the ground where its shots start. Looks only.',
+  mountForward: 'Metres its foot stands in front of the point the turret turns about (below 0: behind it). Looks only.',
+  mountSide: 'Metres its foot stands to the right of the middle of the turret. Looks only.',
+};
+const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER, bomber: BOMBER, radar: RADAR, raider: RAIDER, picket: PICKET, superheavy: BEAR }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
   }
 }
+for (const k of Object.keys(RULES.roofGun)) EXPLAIN[`roofGun.${k}`] = ROOF[k];
 // The Vulture (issue #437, src/sim/airstrike.js): a bomber on request, no unit.
 const STRIKE = {
   fill: `Health points of damage that fill the meter of the ${U.airstrike}; full, a side may send one, once a match. Higher: it comes later in a match, or never.`,
@@ -541,6 +568,9 @@ Object.assign(EXPLAIN, {
   'cost.raider': `Price of a ${U.raider} (wheeled extension). Higher: fewer of them early.`,
   'buildTime.raider': `Seconds the wheeled extension needs to build one ${U.raider}. Higher: the first ones arrive later.`,
   'vision.raider': `Metres round a ${U.raider} that its side sees. Above its range: it finds its own targets.`,
+  'cost.superheavy': `Price of a ${U.superheavy} (tracked extension, with a ${structureName('plant')} standing). Lower: it comes earlier and more often.`,
+  'buildTime.superheavy': `Seconds the tracked extension needs to build one ${U.superheavy}. It builds nothing else meanwhile, so whoever saves for one can be attacked. With 16 an attack at once lost to it.`,
+  'vision.superheavy': `Metres round a ${U.superheavy} that its side sees. Below its range: something else has to see for it.`,
   'cost.picket': `Price of a ${U.picket} (tracked extension). Higher: a row costs more than what breaks it.`,
   'buildTime.picket': `Seconds the tracked extension needs to build one ${U.picket}. Higher: the first ones arrive later.`,
   'vision.picket': `Metres round a ${U.picket} that its side sees. Above its range: it finds its own targets.`,

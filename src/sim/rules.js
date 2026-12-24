@@ -184,6 +184,11 @@ export const RULES = {
   // `outTime` s. It fires only dug in; then what flies straight does `dugShare` of its damage, what comes from above all of it. At most `max` a side. Its
   // turret turns `muzzlePivot` m ahead of the middle; the muzzle's height is that of the hull in its hole (render/picket_pose.js).
   picket: { hp: 70, speedFactor: 0.7, range: 45, damage: 7, reload: 1.4, digTime: 4, outTime: 1.5, dugShare: 0.5, max: 4, shellSpeed: 100, bodyRadius: 2.4, turretRate: 1.5, muzzleForward: 1.5, muzzlePivot: 0.55, muzzleHeight: 1.03, crater: 0.6, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.4, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
+  // The Bear (issue #433; roof_gun.js; wiki Spec-2026-12-23-bear-design): the largest tank, at most `max` a side. The numbers here are the hull's and the large gun's; its
+  // turret turns `muzzlePivot` m ahead of the middle. `roofGun` is the small gun on its turret's roof: bursts of `salvo`, its own aim (`turretRate`) and its own range, at
+  // units only; it stands `mountForward` m ahead of the turret's pivot and `mountSide` m to its right. `moveFire` there is against the Bear's own top speed.
+  superheavy: { hp: 560, speedFactor: 0.6, range: 50, damage: 80, reload: 3.6, max: 1, shellSpeed: 100, bodyRadius: 4.6, turretRate: 0.7, muzzleForward: 6.9, muzzlePivot: -0.6, muzzleHeight: 2.48, crater: 2.2, uphillK: 2.2, waterFactor: 1, splash: 1.5, splashShare: 0.4, splashFriendly: 0, accel: 2, turnRate: 0.7, damageSlow: 0.1, damageReload: 0.2, accuracy: 0.9, accuracyFalloff: 0.4, moveFire: 0.4, size: 1.35, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1.3 },
+  roofGun: { range: 35, damage: 5, reload: 1.6, salvo: 4, salvoGap: 0.12, turretRate: 2.5, accuracy: 0.85, accuracyFalloff: 0.35, moveFire: 0.9, shellSpeed: 140, crater: 0.25, muzzleForward: 1.9, muzzleHeight: 3.52, mountForward: -0.9, mountSide: 0.72 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -292,6 +297,7 @@ export const RULES = {
     radar: 180000, // the Owl (#390)
     raider: 70000, // the Fox (#429)
     picket: 70000, // the Armadillo (#431)
+    superheavy: 400000, // the Bear (#433)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 15, // live tanks plus queued units a side may have at most
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
@@ -302,6 +308,7 @@ export const RULES = {
     radar: 7, // the Owl (#390)
     raider: 4, // the Fox (#429)
     picket: 4, // the Armadillo (#431)
+    superheavy: 30, // the Bear (#433): the largest tank takes the longest; with a Plant to build first it is on the field at 1:48 at the earliest (tools/bear_trials.mjs opening)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   doorTime: 1, // seconds the garage door takes to open, and to close
@@ -315,6 +322,7 @@ export const RULES = {
     radar: 40, // the Owl (#390): what it sees itself; its beam: radar.radius
     raider: 60, // the Fox (#429)
     picket: 55, // the Armadillo (#431): past its range, so it finds its own targets
+    superheavy: 45, // the Bear (#433): short of its range; something else has to see for it
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,

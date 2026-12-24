@@ -131,6 +131,7 @@ export function createSnapshotBuffer({
     const heading = lerpAngle(a.heading, b.heading, f);
     u.x = a.x + (b.x - a.x) * f; u.z = a.z + (b.z - a.z) * f; u.heading = heading;
     u.turret = lerpAngle(a.turret, b.turret, f);
+    u.roofTurret = b.roofTurret === undefined ? u.turret : lerpAngle(a.roofTurret ?? a.turret, b.roofTurret, f); // a Bear's second gun (#433)
     u.hp = a.hp + (b.hp - a.hp) * g; u.mud = a.mud + (b.mud - a.mud) * g;
     u.speed = dt > 0 ? ((b.x - a.x) * Math.cos(heading) + (b.z - a.z) * Math.sin(heading)) / dt : 0;
     const au = a.unfold ?? 0;
@@ -218,7 +219,7 @@ export function createSnapshotBuffer({
 /** A unit with every field in place, the numbers as fractions so V8 gives them double slots it rewrites in place (a Smi slot would box a new number at the first fraction). */
 function blankUnit() {
   return {
-    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, aboard: 0, beam: null, heat: 0.5, hot: false, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
+    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, aboard: 0, beam: null, heat: 0.5, hot: false, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, roofTurret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
     exit: null, prevX: 0.5, prevZ: 0.5, prevHeading: 0.5, prevTurret: 0.5,
   };
 }
@@ -234,6 +235,7 @@ function setStatic(u, t) {
 function setUnit(u, t, x, z, heading, turret, hp, mud, speed, unfold) {
   u.unfold = unfold; u.x = x; u.z = z; u.heading = heading; u.turret = turret; u.hp = hp; u.mud = mud; u.speed = speed;
   u.prevX = x; u.prevZ = z; u.prevHeading = heading; u.prevTurret = turret;
+  u.roofTurret = t.roofTurret ?? turret;
   setStatic(u, t);
   return u;
 }

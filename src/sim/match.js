@@ -123,7 +123,7 @@ import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
 import { stepRail } from './bomber.js';
 import { stepMast, stepRadar } from './radar.js';
-import { digs, isAmbush } from './kinds.js';
+import { digs, isAmbush, needsOf } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { stepDig } from './dig.js';
 import { updatePower } from './power.js';
@@ -325,9 +325,9 @@ export function orderMove(match, side, ids, x, z) {
 
 /**
  * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
- * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'max' | 'cap' | 'queue' | 'money'} (nothing changes). 'max' (story 01): the side already
+ * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'needs' | 'max' | 'cap' | 'queue' | 'money'} (nothing changes). 'max' (story 01): the side already
  * has maxOf(kind) (rules.js) of the kind alive, queued or waiting to drive out (ownedCount). 'locked': the side has no finished, live building
- * of KINDS[kind].buyAt (its HQ extension, issue #295). 'queue' counts the queue of that building only.
+ * of KINDS[kind].buyAt (its HQ extension, issue #295). 'needs': nor of KINDS[kind].needs (the Bear a Plant, #433). 'queue' counts the queue of that building only.
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -337,6 +337,7 @@ export function orderBuy(match, side, kind) {
   if (isAir(kind)) return orderBuyAir(match, side, null, kind); // at its own Airbase (air.js)
   const building = finishedOf(match, side, KINDS[kind].buyAt);
   if (!building) return { ok: false, reason: 'locked' };
+  if (needsOf(kind) && !finishedOf(match, side, needsOf(kind))) return { ok: false, reason: 'needs' }; // the Bear without a Plant (#433)
   if (ownedCount(match, side, kind) >= maxOf(kind)) return { ok: false, reason: 'max' }; // story 01: one Scorpion a side
   if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
   if (building.build.queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };

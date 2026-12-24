@@ -24,7 +24,7 @@ const AWAY = 30; // metres it drives at a time
 const READY = 2.5; // seconds before it is loaded that it stops running
 const ROOM = 2; // metres past its minimum range from which it does not make room
 const WANTED = new Set(['heavy', 'atgm']); // what it is bought against
-const TARGETS = new Set(['heavy', 'atgm', 'howitzer', 'breaker', 'radar']); // what it goes for (the Owl, #390: light, slower and without a gun)
+const TARGETS = new Set(['heavy', 'atgm', 'howitzer', 'breaker', 'superheavy', 'radar']); // what it goes for (the Owl, #390: light, slower and without a gun)
 const BEATS_IT = new Set(['buggy', 'laser', 'lynx']);
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

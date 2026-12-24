@@ -1,0 +1,9 @@
+# The Bear (id superheavy, #433), near: the node roof_gun, pivot (-1.5, -0.72, 3.12), in the vehicle's frame, aimed ahead: a small gun that turns by itself, worked from inside. No seat, no shield for a man.
+p5_post = cyl(0.24, 0.16, segs=12, at=(-1.5, -0.72, 3.2)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p2_cradle = [box(0.5, 0.08, 0.42, at=(-1.5, y, 3.44)) for y in [-0.98, -0.5]] + [box(0.4, 0.44, 0.08, at=(-1.52, -0.74, 3.28))] | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p5_body = box(0.86, 0.24, 0.26, at=(-1.4, -0.74, 3.5)) | bevel(sharp, 0.03) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p7_barrel = cyl(0.06, 1.25, segs=8, axis="x", at=(-0.38, -0.74, 3.52)) | smooth(30) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p5_tip = cyl(0.09, 0.22, segs=8, axis="x", at=(0.3, -0.74, 3.52)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p2_ammo = box(0.46, 0.3, 0.36, at=(-1.52, -0.32, 3.42)) | bevel(top_rim, 0.03) | mat("p2_block", color=(0.32, 0.36, 0.26))
+p2_eye = box(0.34, 0.24, 0.28, at=(-1.38, -1.14, 3.52)) | bevel(outer_rim, 0.03) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p5_eye_glass = box(0.02, 0.17, 0.18, at=(-1.205, -1.14, 3.52)) | mat("p5_glass", color=(0.16, 0.21, 0.22))

@@ -33,7 +33,7 @@ export function createViperBrain() {
 export function viperSaw(s, seenNow) {
   for (const e of seenNow) {
     if (e.kind === 'heavy') s.heavies.add(e.id);
-    if (e.kind === 'breaker') s.rhino = true;
+    if (e.kind === 'breaker' || e.kind === 'superheavy') s.rhino = true; // a Bear too (#433)
   }
 }
 

@@ -35,7 +35,7 @@ export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at mos
 export const GROUP_AT = [120, 330]; // seconds into the match over which the attack group grows from groupFirst to groupLast
 export const ARTY_AFTER = 5; // fighting units before the Scorpion
 /** The weight of each unit kind in the buying mix: the share of the army it should be (0: only its own rule buys it). */
-export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, laser: 0, raider: 0, picket: 0, buggy: 0, artillery: 0 };
+export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, laser: 0, raider: 0, picket: 0, superheavy: 0, buggy: 0, artillery: 0 };
 const FALLBACK_WEIGHT = 1; // the weight of a kind with weight 0 when the loadout has no kind with a weight above 0
 /** The difficulty's rule parameters (RULES.bot; an unknown name plays 'normal'). */
 export const levelOf = (difficulty) => (Object.hasOwn(RULES.bot, difficulty) ? RULES.bot[difficulty] : RULES.bot.normal);
@@ -54,7 +54,7 @@ export function mixOf(loadout, artillery = true) {
   const kinds = Object.keys(MIX).filter((k) => KINDS[k] && allows(loadout, k) && !(k === 'artillery' && !artillery));
   const weighted = kinds.filter((k) => MIX[k] > 0);
   if (weighted.length) return weighted.map((k) => [k, MIX[k]]);
-  const guns = kinds.filter((k) => k !== 'buggy' && k !== 'artillery' && KINDS[k].gun);
+  const guns = kinds.filter((k) => k !== 'buggy' && k !== 'artillery' && !KINDS[k].needs && KINDS[k].gun);
   const rest = kinds.filter((k) => k !== 'buggy');
   return (guns.length ? guns : rest.length ? rest : kinds).map((k) => [k, FALLBACK_WEIGHT]); // only the scout: it buys scouts
 }

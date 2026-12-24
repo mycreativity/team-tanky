@@ -1,0 +1,6 @@
+# The Bear (#433), far: the node gun.
+def seg(x0, x1, r, n) = cyl(r, x1 - x0, segs=n, axis="x", at=((x0 + x1) / 2, 0, 2.48))
+p7_root = seg(1.5, 2.6, 0.24, 6) | smooth(60) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p7_tube = seg(2.55, 5.6, 0.17, 6) | smooth(60) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p7_sleeve = seg(3.55, 4.25, 0.23, 6) | smooth(60) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p7_brake = box(0.86, 0.5, 0.4, at=(5.86, 0, 2.48)) | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
