@@ -135,3 +135,26 @@ test('the words of the deeds of #472', () => {
   assert.deepEqual([lockedWords(hare, COMMANDER), lockedWords(hq, COMMANDER)], ['Win 5 battles with the Hare · 2 of 5', 'Destroy 10 enemy HQs · 3 of 10']);
   assert.deepEqual([earnedWords(hare), earnedWords(hq)], ['Earned for winning 5 battles with the Hare', 'Earned for destroying 10 enemy HQs']);
 });
+
+test('the list of looks: only the tiles near the view have their picture, and one that goes out of view gives it back (#472)', async () => {
+  const { nearTiles, nearPictures, PER_ROW, ROW } = await import('../src/journey/ui/near_pictures.js');
+  const css = (await import('node:fs')).readFileSync(new URL('../src/journey/screens/first_look/first_look.css', import.meta.url), 'utf8');
+  assert.match(css, new RegExp(`\\.look-grid \\{[^}]*repeat\\(${PER_ROW}, 48px\\); grid-auto-rows: 48px; gap: ${ROW - 48}px`), 'the sizes are those of the list');
+  assert.deepEqual(nearTiles(0, 160, 116), [0, 30]);
+  assert.deepEqual(nearTiles(-40, 160, 116), [0, 30], 'pulled past the top on an iPhone');
+  assert.deepEqual(nearTiles(0, 0, 116), nearTiles(0, 270, 116), 'before it is on the page');
+  assert.equal(nearTiles(1136, 160, 116)[1], 116, 'the last one at the end');
+  for (let top = 0; top <= 1136; top += 7) { // whatever is in sight has its picture
+    const [a, b] = nearTiles(top, 160, 116);
+    assert.ok(a <= Math.floor(top / ROW) * PER_ROW && b >= Math.min(116, Math.ceil((top + 160) / ROW) * PER_ROW) && b - a <= 60, `${top}`);
+  }
+  const img = (i) => { const at = new Map([['data-src', `${i}.webp`]]); return { getAttribute: (k) => at.get(k), setAttribute: (k, x) => at.set(k, x), removeAttribute: (k) => at.delete(k), at }; };
+  const imgs = Array.from({ length: 116 }, (_, i) => img(i)), on = {};
+  const grid = { scrollTop: 0, clientHeight: 160, children: imgs.map((x) => ({ querySelector: () => x })), addEventListener: (k, f) => { on[k] = f; } };
+  const has = () => imgs.flatMap((x) => x.at.get('src') ?? []);
+  nearPictures(grid)();
+  assert.equal(has().length, 30);
+  grid.scrollTop = 1136; on.scroll();
+  assert.equal(has().at(-1), '115.webp');
+  assert.ok(!has().includes('0.webp') && has().length <= 45);
+});

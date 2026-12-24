@@ -40,7 +40,7 @@ export const unitCard = ({ name, src, selected = false, onTap = null }) => h('bu
   type: 'button', class: cx('place', 'unit-card', selected && 'is-selected'), 'aria-pressed': String(selected), 'aria-label': `Show the ${name}`, onclick: onTap,
 }, h('span', { class: 'tile-body' }, picture(src), h('span', { class: 'tile-words' }, h('span', { class: 'tile-name' }, name))));
 
-/** A sticker or a camo: 48 x 48. what 'sticker' | 'camo'. A locked one can be tapped: the screen says how to get it. */
-export const lookTile = ({ what = 'sticker', name, src, selected = false, locked = false, price = null, isNew = false, disabled = false, onTap = null, state = '' }) => h('button', {
+/** A sticker or a camo: 48 x 48. what 'sticker' | 'camo'. A locked one can be tapped: the screen says how to get it. `later`: the picture comes when the tile is near the view (near_pictures.js). */
+export const lookTile = ({ what = 'sticker', name, src, later = false, selected = false, locked = false, price = null, isNew = false, disabled = false, onTap = null, state = '' }) => h('button', {
   type: 'button', class: cx('look-tile', `look-${what}`, selected && 'is-selected', locked && 'is-locked', state), disabled, 'aria-pressed': String(selected), 'aria-label': locked ? `${name}, locked` : price ? `${name}, ${price} parts` : name, onclick: onTap,
-}, h('span', { class: 'tile-body' }, h('img', { src, alt: '', draggable: 'false', loading: 'lazy' })), locked && h('span', { class: 'look-lock' }, small('lock', 14)), price && h('span', { class: 'look-price' }, grouped(price)), isNew && badge());
+}, h('span', { class: 'tile-body' }, h('img', { [later ? 'data-src' : 'src']: src, alt: '', draggable: 'false', loading: 'lazy' })), locked && h('span', { class: 'look-lock' }, small('lock', 14)), price && h('span', { class: 'look-price' }, grouped(price)), isNew && badge());

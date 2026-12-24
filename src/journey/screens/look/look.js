@@ -8,7 +8,7 @@
 // the server, and the army wears it at once; the store's `busy` makes a second tap send nothing.
 // The panel's parts are the first look's (J02b, first_look.css).
 
-import { h, iconButton, panel, tabs, lookTile, unitCard, slidePanel } from '../../ui/index.js';
+import { h, iconButton, panel, tabs, lookTile, nearPictures, unitCard, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { unitPicture } from '../../../ui/unit_pictures.js';
 import { view, tap, buyTap, TABS, stickersToPreload } from './model.js';
@@ -48,6 +48,7 @@ export default {
     let mounted = false;
     const sounds = createUnitSounds(sound);
 
+    const pictures = nearPictures(grid);
     function draw(state) {
       const v = view(state, local);
       name.textContent = v.head.name;
@@ -80,11 +81,12 @@ export default {
         key = next;
         const top = grid.scrollTop;
         grid.replaceChildren(...v.tiles.map((t) => {
-          const tile = lookTile({ what: v.what, name: t.name, src: t.src, selected: t.selected, locked: t.locked, price: t.price, state: t.inspected ? 'is-inspected' : '', onTap: () => choose(t.id) });
+          const tile = lookTile({ what: v.what, later: true, name: t.name, src: t.src, selected: t.selected, locked: t.locked, price: t.price, state: t.inspected ? 'is-inspected' : '', onTap: () => choose(t.id) });
           if (t.chosen) tile.append(h('span', { class: 'look-check' }, small('check', 12))); // the one you wear, while a locked one is looked at
           return tile;
         }));
         grid.scrollTop = top;
+        pictures();
       }
       bearing();
     }
@@ -148,7 +150,7 @@ export default {
       mount(params = {}) {
         if (params.what === 'camo' || params.what === 'sticker') { local.what = params.what; tab.select?.(params.what); }
         if (params.inspect) local.inspect = params.inspect;
-        requestAnimationFrame(() => { reveal(); bearing(); }); // the size is known once it is on screen
+        requestAnimationFrame(() => { reveal(); bearing(); pictures(); }); // the size is known once it is on screen
         const { player } = store.get();
         stage?.preloadStickers?.(stickersToPreload(player));
         stage?.setFlag(true);
