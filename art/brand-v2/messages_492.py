@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # One family of messages (#492), look A, dark glass: the boards J12a and J12b, the notices J03j, J03l and J03n, the word J03m, the sign J03k, "No
-# connection" on the name screen, the loadout, the look and the profile (J02d, J04u, J05af, J05ag), and the battle: J08f, J08aa, J08al to J08aq.
+# connection" on the name screen, the loadout, the look and the profile (J02d, J04u, J05af, J05ag), and the battle: J08f, J08aa, J08al to J08ar.
 #
 #   python3 art/brand-v2/messages_492.py
 #
@@ -101,7 +101,7 @@ OWN = {'J12a': 'J12a · Messages · the five kinds', 'J12b': 'J12b · Messages �
        'J02d': 'J02d · First run · your name, no connection', 'J04u': 'J04u · Loadout · no connection', 'J05af': 'J05af · Look · no connection', 'J05ag': 'J05ag · Profile · no connection',
        'J08al': 'J08al · Battle · a hint', 'J08am': 'J08am · Battle · an order that cannot be done', 'J08an': 'J08an · Battle · a line',
        'J08ao': 'J08ao · Battle · the busiest moment', 'J08ap': 'J08ap · Battle · the busiest moment on 667 x 375, a build bar open',
-       'J08aq': 'J08aq · Battle · messages, before and after'}
+       'J08aq': 'J08aq · Battle · messages, before and after', 'J08ar': 'J08ar · Battle · messages low in the middle, on 667 x 375'}
 TMP = 'tmp · #492'                             # screens that are only photographed for the board
 for k in kids(page):                           # what an earlier run made goes first, so a second run makes no doubles
     if k['name'] in OWN.values() or k['name'].startswith(TMP): drop(k['id'])
@@ -291,6 +291,12 @@ bp = copy('J08u ', OWN['J08ap'])
 clear(bp, 'Battle log')
 log(bp, FOUR); attack(bp); answer(bp, 'A Viper fires after 5 s standing still, then hides: park it where Bisons come')
 note(bp, 'J08ap · The same on the smallest screen with a build bar open, with the longest hint there is, on two lines (#492). It keeps clear of the small map, the strike buttons, the power, the bar and the HQ.')
+br = copy('J08u ', OWN['J08ar'])
+clear(br, 'Battle log', 'Dock/Actions', 'Power line')
+log(br, FOUR)
+h = answer(br, 'A Scorpion alone never fires: it sees 30 m, hits nothing nearer than 25 m'); put(h, y=283 - get(h)['height'])
+h = attack(br); put(h, y=283 - 52 - 8 - get(h)['height'])
+note(br, 'J08ar · When a selected unit or a target of the Owl is under the rows at the top, both stand low in the middle (#492), in the same order, 6 px over the log. A menu of a building keeps them at the top: its bar and its line about the power stand here.')
 bs = copy('J08l ', TMP + ' strike')
 i = lay(bs, 'Toast/Word', 'Drive the Condor closer', 'Word', right=776, y=156, tone=RED)
 bb = copy('J08f ', TMP + ' building')
@@ -354,9 +360,9 @@ words(c, 'Row 667', '667 x 375', 24, 284, 13, YELLOW); words(c, 'Row notch', 'A 
 para(c, 'Others', 'Friends, Tour of Duty and the settings: beside the title, 12 px to its right; in the settings over the dark part. The words of a tap on a grey button: “No connection. This needs the server.”', 24, 644, 1192, 14, BONE, 400)
 note(c, 'J12b · Not a screen: where “No connection” stands on every screen but the hangar (#492).')
 
-e = board('J08aq', 1240, 1186, 5760)
+e = board('J08aq', 1240, 1226, 5760)
 head(e, 'MESSAGES IN A BATTLE, BEFORE AND AFTER', 24, 18, 26)
-para(e, 'Lead', 'The same moment twice: your HQ is hit, an order cannot be done, and the log runs.', 24, 52, 1192, 14, DIM, 400)
+para(e, 'Lead', 'The same moment twice: your HQ is hit, there is an answer or a hint, and the log runs. After: a strike button and the rows no longer speak at once.', 24, 52, 1192, 14, DIM, 400)
 head(e, 'BEFORE', 24, 86, 20, DIM); head(e, 'AFTER', 628, 86, 20, YELLOW)
 for y, h, before, after in ((114, 272, '844', 'busy'), (398, 331, '667', 'busy667')):
     paste(e, 'before ' + before, Image.open(os.path.join(IMG, f'messages-before-{before}.jpg')).convert('RGB'), 24, y, 588, h)
@@ -370,7 +376,7 @@ small(1, 748, 'Another building of yours', 'badger', wide(202, 0), 'In glass. On
 small(2, 748, 'A tap on a strike button', 'strike', wide(404, 0), 'Its answer stays beside the button, now in glass and 4 seconds.')
 small(3, 748, 'The opening', 'open', wide(202, 0), 'One line; the names stand in the bar at the top already.')
 head(e, 'THE RULES', 24, 972, 20)
-para(e, 'Rules', '1. Two rows under the clock, one message each: what happened, and the answer to you.\n2. First row: HQ attacked, building attacked, one minute left, extension ready, new rank. The higher one takes the place at once; a lower one waits, at most 4 seconds.\n3. Second row: an answer to a tap goes before a hint; the hint comes back. A new hint waits while an attack stands there.\n4. The same again: the time starts again, nothing blinks. Several of a kind become one: “3 units reached a new rank”.\n5. Never over a selected unit or a target of the Owl: then both rows stand low in the middle, and the log hides while a selected unit is under it.', 24, 1000, 588, 13, BONE, 400)
+para(e, 'Rules', '1. Two rows under the clock, one message each: what happened, and the answer to you.\n2. First row: HQ attacked, building attacked, one minute left, extension ready, new rank. The higher one takes the place at once; a lower one waits, at most 4 seconds.\n3. Second row: an answer to a tap goes before a hint; the hint comes back. A new hint waits while an attack stands there.\n4. The same again: the time starts again, nothing blinks. Several of a kind become one: “3 units reached a new rank”.\n5. Never over a selected unit or a target of the Owl: then both rows stand low in the middle (J08ar), and the log hides while a selected unit is under it.\n6. The answer of a strike button and a word never show together: the newest stays. “Lighter ground” is a word too, after any answer. The window Connection lost hides both rows.', 24, 1000, 588, 13, BONE, 400)
 head(e, 'WHAT GOES', 628, 972, 20)
 para(e, 'Goes', 'From the log: your HQ is under attack, your extension is built (the line says both), your building is started (you did it). The clock times, and lines five to eight.\nThe large names at the start. The picture of the Host in a hint. The capitals under the clock.', 628, 1000, 588, 13, BONE, 400)
 head(e, 'WHAT STAYS', 628, 1078, 20)
@@ -391,7 +397,7 @@ for start, says in (('A hint: low in the middle', 'A hint: under the clock'), ('
 for old, says in (('No route there (red edge)', None), ('YOUR HQ IS UNDER ATTACK (J08f)', 'Your HQ is under attack (J08f)\nYour Badger is under attack\nWheeled extension ready\nTracked extension ready\nBison #15 reached rank 1\nOne minute left')):
     t = named(old); put(t, characters=says or get(t)['characters'].replace(' (red edge)', ''))
 
-shown = {'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w}
+shown = {'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J08ar': br, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w}
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
