@@ -30,3 +30,13 @@ Risks: a bodybuilder cartoon (realistic painting kept), the evil look lost with 
 Result of `commander-colour`: colour, daylight, no headset, no coat; the last one is clearly the most massive. Different from the prediction: the shell still lies
 across behind his head (so he stands 24 px further right in the hangar), a thin orange rim was left on the middle man (taken out in `colour.py`), and the grin is
 more cheerful than wicked. $0.06.
+
+The owner on `commander-colour`: better, not there yet; it need not be so colourful, dark clothes are fine; tattoos; perhaps an emblem.
+`commander-dark.txt`: an edit of that sheet, 16:9, 1K (the credit is nearly gone; the final needs 2K), one reference. The emblem is a blank patch: the player's own
+insignia is laid on it as a layer. Expected: black and charcoal, brass as the only accent, ink on the arms, a snarl. Risks: letters in the ink, a filled patch,
+a belt over the patch, dark cloth that goes flat.
+
+Result of `commander-dark`: dark cloth, believable ink, a real snarl. Wrong: the right man lost his eye patch and kept two belts, over the emblem patch. Repaired by
+hand in `dark.py` (eye patch from `commander-colour`, chest from the middle man). `dark_cut.py` lays an insignia of the game on the blank patch. $0.04.
+The credit is now $0.99, just under the $1.00 that was to be kept: the log lags one call behind. No more calls until the owner tops up.
+For the final at 2K: ask again for the eye patch and one belt, and lighter edges on the black cloth.
