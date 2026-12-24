@@ -172,15 +172,18 @@ say(buy, '100K', '70K')
 # ---- 3: the symbol over a zoomed-out unit (src/ui/unit_symbols.js): a round back in the ground
 SX, SY = 660, 40
 text('Caption', '3 · Symbol, zoomed out', SX, 14, color='#A8A296', weight=700)
-def symbol(x, y, k):
+def symbol(x, y, k, dug):   # driving and digging: an open arc; dug in: a filled back on the ground
     p = lambda a, b: f'{x + a * k:.2f} {y + b * k:.2f}'
     dome = f'M{p(5.2, 11.2)}C{p(5.2, 9.101)} {p(6.901, 7.4)} {p(9, 7.4)}C{p(11.099, 7.4)} {p(12.8, 9.101)} {p(12.8, 11.2)}Z'
+    arc = f'M{p(4, 12.6)}C{p(4, 9.84)} {p(6.24, 7.6)} {p(9, 7.6)}C{p(11.76, 7.6)} {p(14, 9.84)} {p(14, 12.6)}'
     for color, w in (('#10151A99', 3.6), ('#58A6E8', 1.8)):
-        for d in (dome, f'M{p(3.4, 13.8)}L{p(14.6, 13.8)}'):
-            one('vector.create', path=d, parent=sheet, name='Symbol · Armadillo', x=0, y=0, props={'fill': '#58A6E866' if d is dome and w == 1.8 else 'none', 'stroke': color, 'strokeWeight': w * k, 'strokeCap': 'round', 'strokeJoin': 'round'}, select=False)
+        for d in (dome, f'M{p(3.4, 13.8)}L{p(14.6, 13.8)}') if dug else (arc,):
+            one('vector.create', path=d, parent=sheet, name='Symbol · Armadillo · ' + ('dug in' if dug else 'on the way, digging'), x=0, y=0, props={'fill': '#58A6E8' if dug and d is dome and w == 1.8 else 'none', 'stroke': color, 'strokeWeight': w * k, 'strokeCap': 'round', 'strokeJoin': 'round'}, select=False)
 new('rectangle', sheet, 'Grass', SX, SY, 160, 90, fill='#6E7340')
-symbol(SX + 12, SY + 9, 4)
-symbol(SX + 118, SY + 37, 15 / 18)
+for x, dug, s in ((SX, False, 'Not ready'), (SX + 80, True, 'Dug in, fires')):
+    symbol(x + 2, SY + 2, 3, dug)
+    symbol(x + 56, SY + 22, 15 / 18, dug)
+    text('State · ' + s, s, x + 6, SY + 68, size=11, weight=700)
 
 # ---- 4: the other words
 def words(rows, x, y, w):
@@ -209,7 +212,7 @@ text('Name', 'Dug in', 136, 712, size=16, weight=700)
 text('Rule', 'Win 5 battles in which you built an Armadillo.', 136, 736, 600)
 
 if get(sheet).get('annotations'): one('annotation.remove', id=sheet)
-one('annotation.add', id=sheet, category='custom-1', label="J04w · Not a screen: what the Armadillo (#431) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units and comes with a stop of its own on the Tour of Duty, at 1 350 points (J05n). The picture on the tiles is its own card, as the game draws it from the model. In the battle nobody taps to dig: where it stands for a moment it goes into the ground by itself in 4 s, with dust and a motor sound, and a bank of earth rises round it; a move order brings it out first. Both players see the bank, so both see whether it can fire. Every number comes from RULES: when one changes, the text follows. The symbol is a round back in the ground.")
+one('annotation.add', id=sheet, category='custom-1', label="J04w · Not a screen: what the Armadillo (#431) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the light units and comes with a stop of its own on the Tour of Duty, at 1 350 points (J05n). The picture on the tiles is its own card, as the game draws it from the model. In the battle nobody taps to dig: where it stands for a moment it goes into the ground by itself in 4 s, with dust and a motor sound, and a bank of earth rises round it; a move order brings it out first. Both players see the bank, so both see whether it can fire. Every number comes from RULES: when one changes, the text follows. The symbol is a round back in the ground, and it tells whether it is ready: an open arc while it drives, digs or comes out (it cannot fire and has no protection), filled and on its line once it is dug in. Both players see it.")
 # ---- where the design names what the tracked extension builds, the Armadillo belongs in the list
 for i in one('node.find', name='An extension of your HQ that builds the tracked units', type='text', limit=20)['ids']:
     t = get(i).get('characters') or ''
