@@ -70,6 +70,7 @@ STOPS = [
     (900, ('unit', 'atgm'), ('camo', 'fleck')),
     (1050, ('insignia', 'bayonet')),
     (1250, ('camo', 'drizzle')),
+    (1350, ('unit', 'picket')),
     (1450, ('parts', 200)),
     (1650, ('camo', 'dune')),
     (1850, ('insignia', 'scorpion')),
@@ -130,10 +131,10 @@ RATES = {'win': 50, 'draw': 30, 'loss': 20, 'rpPer': 100, 'partsPer': 30, 'lossF
 # place of parts; fifteen more are for sale for parts (src/journey/data/looks.js `price`).
 
 # Units in the making: the stop where each would come. Not in the pictures.
-LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Bear', 14500, '#433')]
+LATER = [('Weasel', 260, 'on hold (#348)'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Bear', 14500, '#433')]
 ANSWERS = [  # what a unit brings, and the units that answer it
     ('heavy', ['light', 'mortar', 'atgm']), ('breaker', ['light', 'mortar', 'lynx', 'buggy']), ('atgm', ['buggy', 'light', 'lynx']), ('mortar', ['buggy', 'lynx']), ('lynx', ['light']), ('laser', ['light']),
-    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('raider', ['buggy', 'laser', 'lynx']), ('artillery', ['airdefence', 'buggy'])]
+    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('raider', ['buggy', 'laser', 'lynx']), ('picket', ['mortar', 'heavy']), ('artillery', ['airdefence', 'buggy'])]
 
 RANK_AT = {p: n for n, p in RANKS}
 def rank_at(rp): return [n for n, p in RANKS if p <= rp][-1]
@@ -167,7 +168,7 @@ def main():
     own(pts == sorted(set(pts)), 'the points rise'); own(all(p in pts for _, p in RANKS), 'every rank has a stop')
     own(all(dict(RANKS)[k] <= p for k, p in OLD_POINTS.items()), 'a rank of now asks for more points')
     where = lambda what, i: next((s[0] for s in STOPS if (what, i) in s[1:]), None)
-    js = "import('%s/src/sim/kinds.js').then(m=>console.log(JSON.stringify(m.UNIT_KINDS)))" % os.path.abspath(ROOT)
+    js = "import('%s/src/sim/kinds.js').then(m=>console.log(JSON.stringify(m.SHOWN_KINDS)))" % os.path.abspath(ROOT)
     own(sorted(json.loads(subprocess.check_output(['node', '-e', js]))) == sorted(i for w, i in given if w == 'unit') == sorted(UNITS), 'every unit once')
     road = {w: [i for k, i in given if k == w] for w in ('camo', 'insignia')}
     for w in road:
