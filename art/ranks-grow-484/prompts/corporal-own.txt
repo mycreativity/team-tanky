@@ -1,0 +1,15 @@
+A 16:9 character sheet for a mobile tank strategy game, on flat pure magenta: one person, painted twice, side by side, large, cut off at the knees by the lower edge.
+
+Image 1 shows this person twice in the same, earlier look: a tall, strong adult woman, a mechanic, with a rust red headscarf and a long dark braid that hangs behind her back. Take from image 1 the face, age, skin, hair and build, the realistic painting style, the size of the body and the light. The clothes, the gear and the pose must change clearly: this is a person who grows into something fiercer and more extreme, and more and more unlike anybody else in the game.
+
+The idea of this person: the wrecker mechanic. She knows how every tank is put together, so she takes them apart.
+
+Left, ruthless: a heavy, scorched brown leather welding apron over a dark blue boiler suit with rolled up sleeves, closed at the neck, the patch high on the apron, a wide tool belt full of real tools, long welding gloves, a dark welding mask pushed up on her headscarf, one tattoo of gears on a forearm. She rests both hands on the head of a gigantic steel wrench that stands on the ground in front of her hip at the side. She looks down on you, cold, one eyebrow up.
+
+Right, the final look, the most extreme, most imposing and most brutal: the dark blue boiler suit with torn off sleeves, her own strong, athletic arms with tattoos of gears and tracks, thick leather shoulder pads and a scorched leather apron with the patch high in the middle, the welding mask up on the rust red headscarf, her braid flying behind her; in both hands across her body at hip height an enormous petrol cutting saw with a big steel cutting disc; the gigantic wrench is strapped on her back and rises behind one shoulder. Legs apart, a merciless grin, burning eyes. She is dressed practically and fully covered.
+
+The two must be clearly different from each other in outline, and from a standard soldier: no standard black plate carrier with three magazine pouches, no black combat uniform, no cartridge belt running diagonally over a vest. Everything is still real, heavy, worn, practical gear with believable weight, straps and buckles. The colours are dark and dusty, but with the own colour of this person clearly readable: rust red and worn dark blue. Soft cool highlights on the outer edges. Clear neutral daylight from the upper left; no orange or red light, no coloured rim.
+
+On the chest of each of the two, in a place where nothing covers it, sits one blank round dark grey cloth patch with a thin stitched edge, about 100 pixels wide, flat, seen from the front, empty. The game puts an emblem on it. No strap, belt, hand, hair or weapon lies over it.
+
+An adult, human and unharmed: no blood, no fresh wounds. No headset, no eye patch. No flames, smoke or sparks in the air. The whole background stays one flat, even, pure magenta (#FF00FF), without shadow or gradient, with a wide clear magenta gap between the two and free space round every weapon. No cape, no knight's armour, no spikes, no skulls. No text, no lettering, no numbers, no logos, no crosses, no flags, no watermark, no interface, no border.
