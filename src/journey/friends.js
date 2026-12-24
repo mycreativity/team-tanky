@@ -35,6 +35,8 @@ export const SAY = {
   sent: () => 'Invite sent. You will be notified when your friend is in.',
 };
 
+const BAD = new Set(['no', 'fell', 'no-invite', 'full', 'over']); // it did not work: a red dot (#492)
+
 /** How many friends wait for an answer: the number on the people button. */
 export const asking = (friends) => (friends ?? []).filter((f) => f.challenge?.state === 'ask').length;
 
@@ -53,7 +55,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
   const offs = [];
 
   const online = () => { const s = store.get(); return s.conn === 'online' && !!s.player; };
-  const say = (what, name) => toast(SAY[what](name), { ms: NEWS_MS });
+  const say = (what, name) => toast(SAY[what](name), { news: true, good: !BAD.has(what) });
   const stamp = (f) => ({ ...f, at: now(), yes: f.challenge ? wall() - f.challenge.ago * 1000 : 0 });
   function putBefore() { try { return Object.entries(JSON.parse(storage?.getItem(ASKED_KEY)) ?? {}); } catch { return []; } }
   const remember = () => { try { storage?.setItem(ASKED_KEY, JSON.stringify(Object.fromEntries(seen))); } catch { /* no storage: this visit only */ } };

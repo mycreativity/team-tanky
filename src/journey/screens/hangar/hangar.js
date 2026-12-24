@@ -4,10 +4,8 @@
 // The DOM is made once and then updated where something changed, so a focus or a drag in a sheet over it is never lost.
 
 import { h, plate, iconButton, loadoutBay, playerBlock, battleBay, badge, glyph } from '../../ui/index.js';
-import { dismiss, messageOf } from '../../switches.js';
 import { view, tap, tapUnit, isTap, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
 
-const kept = () => { try { return localStorage; } catch { return null; } };
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** A grey button that can still be tapped: the tap says why. */
@@ -23,7 +21,6 @@ export default {
     let mode = null; // 'player' | the reason there is none
     let parts = {}; // the elements of the player's hangar, once made
     let who = ''; // what the profile plate shows
-    let gone = null; // the message that was taken away, also without storage
 
     function go(what) {
       const state = store.get();
@@ -81,15 +78,6 @@ export default {
           v.empty === 'offline' ? plate({ label: 'Try again', onTap: () => retry?.() }) : '')));
     }
 
-    /** J03j (#480): the owner's message, until its time is over or the cross. */
-    function tell(state) {
-      const of = messageOf(state, kept()), m = of?.id === gone ? null : of, key = m ? `${m.id}|${m.text}` : '';
-      if (key === parts.told) return;
-      parts.told = key;
-      parts.message.hidden = !m;
-      parts.message.replaceChildren(...(m ? [h('p', {}, m.text), h('button', { type: 'button', 'aria-label': 'Take this message away', onclick: () => { gone = m.id; dismiss(m, kept()); tell(store.get()); } }, h('span', { 'aria-hidden': 'true' }, '\u00d7'))] : []));
-    }
-
     function make(v, state) {
       mode = 'player';
       parts.figure = h('img', { class: 'hangar-figure', alt: '' });
@@ -99,10 +87,8 @@ export default {
       parts.loadout = loadout.querySelector('.plate');
       parts.bay = battleBay({ onTap: () => go('battle') });
       parts.battle = parts.bay.querySelector('.plate');
-      parts.closed = h('div', { class: 'bay-closed j-cut', role: 'status', hidden: true });
+      parts.closed = h('div', { class: 'bay-closed', role: 'status', hidden: true });
       parts.bay.append(parts.closed);
-      parts.message = h('div', { class: 'hangar-message j-cut', role: 'status', hidden: true });
-      parts.told = '';
       parts.friends = iconButton({ name: 'people', label: 'Friends', onTap: () => go('friends') }); // #399
       parts.player = h('div', { class: 'hangar-player' });
       el.replaceChildren(parts.figure, h('div', { class: 'j-safe' },
@@ -110,7 +96,6 @@ export default {
         h('div', { class: 'hangar-menu' }, iconButton({ name: 'menu', label: 'Settings', onTap: () => go('menu') })),
         h('div', { class: 'hangar-friends' }, parts.friends),
         parts.player,
-        parts.message,
         h('div', { class: 'hangar-look' }, parts.look),
         h('div', { class: 'hangar-loadout' }, loadout),
         h('div', { class: 'hangar-battle' }, parts.bay)));
@@ -147,7 +132,6 @@ export default {
           if (v.asking) parts.friends.append(h('span', { class: 'hangar-asking' }, String(Math.min(99, v.asking))));
           parts.friends.setAttribute('aria-label', v.asking ? `Friends, ${v.asking} waiting for your answer` : 'Friends');
         }
-        tell(state);
         const shut = v.closed ? `${v.closed.head}|${v.closed.line}` : '';
         if ((parts.shut ?? '') !== shut) {
           parts.shut = shut;

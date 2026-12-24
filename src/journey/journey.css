@@ -30,7 +30,7 @@
   --j-faint: #6c6b6f;                           /* the least words of the opening */
   --j-ink: #101112;                             /* words on yellow and on bone */
   --j-bar-line: #c9c6bf;                        /* the outline of the rank bar on the profile plate (#342) */
-  --j-pill: rgba(28, 31, 34, 0.95);             /* the short-of-parts pill */
+  --j-pill: rgba(28, 31, 34, 0.95);             /* the OFF sign on a tile (#480) */
   --side-w: calc(288px + max(0px, var(--island-r) - 21px)); /* the side panel of Your look and the unit page, wider by the camera island (#347) */
   --side-island: max(0px, var(--island-r) - 21px);
   --j-here: #7bd88f;                            /* a friend who is there (#399) */
@@ -93,10 +93,9 @@
 /* under #loading (35) and the rotate screen */
 #journey { position: fixed; inset: 0; z-index: 34; overflow: hidden; color: var(--on-glass); font-family: var(--font-body); font-weight: var(--weight-body); }
 html[data-journey][data-scene="battle"] #journey { pointer-events: none; }
-html[data-journey][data-scene="battle"] :is(.j-stage, .j-screens) { visibility: hidden; } /* not display: the browser would drop the pictures, and fetch them again on the way back; .j-over still shows */
-html[data-journey][data-scene="hangar"] body > :not(#journey, #view, #loading, #rotate, #message, #update-notice, #new-version, #android-guide, .bs-lost) { display: none !important; } /* .bs-lost: J08j over J07 (#279) */
-[data-route="versus"] .j-strip { display: none; } /* while a battle loads a lost connection is J08j, not the strip (J00c) */
-html[data-journey][data-scene="battle"][data-battle="over"] body > :not(#journey, #view, #loading, #rotate, #message, #update-notice, #new-version, #android-guide, .bs-lost) { display: none !important; } /* the result stands over the battlefield (#454): nothing of the battle's own interface */
+html[data-journey][data-scene="battle"] :is(.j-stage, .j-screens, .j-notices) { visibility: hidden; } /* not display: the browser would drop the pictures, and fetch them again on the way back; .j-over still shows */
+html[data-journey][data-scene="hangar"] body > :not(#journey, #view, #loading, #rotate, #message, #android-guide, .bs-lost) { display: none !important; } /* .bs-lost: J08j over J07 (#279) */
+html[data-journey][data-scene="battle"][data-battle="over"] body > :not(#journey, #view, #loading, #rotate, #message, #android-guide, .bs-lost) { display: none !important; } /* the result stands over the battlefield (#454): nothing of the battle's own interface */
 html[data-journey] #match-end { display: none !important; } /* the journey has its own result (#281) */
 
 .j-stage, .j-screens, .j-over, .j-screen, .j-notes { position: absolute; inset: 0; }
@@ -105,14 +104,24 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 .j-over > *, .j-screens > * { pointer-events: auto; }
 [data-journey-ui] [hidden] { display: none !important; }
 
+/* The messages (#492, notices.js; design J12a, J12b). The word: low in the middle, over the hangar's buttons and every window. The notice: between the
+   screens and the windows; in the hangar under the name plate, elsewhere the two words "No connection" in the one place of the head that is free on
+   every phone. Over a sheet's dark part (settings) and beside the result it lies above the window. */
+.j-notes .msg { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 94px); translate: -50% 0; max-width: min(490px, calc(100% - var(--safe-l) - var(--safe-r) - 24px)); animation: j-fade var(--j-fast); }
+.j-notices { position: absolute; inset: 0; pointer-events: none; isolation: isolate; }
+.j-notices .msg { position: absolute; top: calc(var(--safe-t) + 8px); left: 50%; translate: -50% 0; }
+[data-route="hangar"] .j-notices .msg { top: calc(var(--safe-t) + 98px); left: auto; right: calc(var(--safe-r) + 10px); translate: none; max-width: min(490px, calc(100% - var(--safe-l) - var(--safe-r) - 246px)); }
+[data-route="name"] .j-notices .msg { top: calc(var(--safe-t) + 15px); left: auto; right: calc(var(--safe-r) + 14px); translate: none; }
+[data-route="loadout"] .j-notices .msg { top: calc(var(--safe-t) + 13px); left: calc(var(--safe-l) + 194px); translate: none; }
+#journey.is-lost .lo-lines { visibility: hidden; } /* the two lines about the first unit stand there; they come back with the connection */
+[data-route]:is([data-route="look"], [data-route="first_look"], [data-route="unit"]) .j-notices .msg { top: calc(var(--safe-t) + 50px); left: auto; right: calc(var(--side-w) + var(--safe-r) + 20px); translate: none; }
+[data-route="friends"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: calc(var(--safe-l) + 194px); translate: none; }
+[data-route="road"] .j-notices .msg { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 244px); translate: none; } /* beside the longest rank under the title */
+[data-route="settings"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: auto; right: calc(392px + var(--safe-r) + max(0px, var(--island-r) - 16px)); translate: none; }
+[data-route="profile"] .j-notices .msg { top: auto; bottom: calc(var(--safe-b) + 11px); left: calc(var(--safe-l) + 103px); }
+[data-route]:is([data-route="settings"], [data-route="result"]) .j-notices { z-index: 1; }
+[data-route="versus"] .j-notices { display: none; } /* while a battle loads a lost connection is J08j */
 /* Two layers in a screen: pictures run on to the edge of the glass; what can be tapped or read stays inside the safe edges. */
-/* The strip (J00c) never covers a title (#283 review): in the middle at the top as designed; where a title or the flag stands there, in the
-   top right corner (in the hangar under the parts and the player; beside J09), at the left beside the settings sheet, and at the foot of
-   the name question. */
-[data-route]:is([data-route="hangar"], [data-route="profile"], [data-route="look"], [data-route="first_look"], [data-route="result"]) .j-strip { left: auto; right: calc(var(--safe-r) + 12px); translate: none; }
-[data-route="hangar"] { --strip-top: 84px; }
-[data-route="settings"] .j-strip { left: calc(var(--safe-l) + 12px); translate: none; --strip-top: 84px; } /* the sheet's head stands at the top right: over the hangar, under its menu button */
-[data-route="name"] .j-strip { top: auto; bottom: calc(var(--safe-b) + 12px); } /* the question runs across the top on a small phone */
 .j-safe { position: absolute; inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
 
 /* A sheet over the hangar: the scrim covers everything of the hangar's own, the buttons and the figure too (J03e). */
@@ -125,6 +134,6 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
    stay in sight behind the backdrop, Into battle too: the rewards are closed first (the owner, 22 December 2026). */
 .j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar .hangar-player .parts-plate { visibility: hidden; }
 
-/* J06 into J07 (#279): the screen goes dark for a moment, then J07 is there. Under the strip and the toast. */
+/* J06 into J07 (#279): the screen goes dark for a moment, then J07 is there. Under the messages. */
 .j-fade { position: absolute; inset: 0; z-index: 1; background: var(--glass-solid); opacity: 0; transition: opacity 300ms ease-in-out; }
 .j-fade.is-on { opacity: 1; }

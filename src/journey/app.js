@@ -33,7 +33,8 @@ import { createDeviceReader, pageVersion, versionAsked } from '../perf/page_fact
 import { createCrashWatch } from '../perf/crash_watch.js';
 import { createCardProbe } from '../perf/card_probe.js';
 import { WEBKIT } from '../render/gpu_update.js';
-import { h, strip, createToast } from './ui/index.js';
+import { h } from './ui/index.js';
+import { createNotices } from './notices.js';
 import * as ui from './ui/index.js';
 import { createOpening } from './screens/loading/loading.js';
 import { ASK_MB, OLD_VIEW, closedView } from './screens/loading/model.js';
@@ -50,7 +51,6 @@ import { onOutdated } from '../net/outdated.js';
 import { gameSocketUrl, isApp, isIOSApp } from '../platform/app.js';
 import { followLinks } from '../platform/app_links.js';
 import { appReload, needsRestart, startLiveUpdates } from '../platform/live_update.js';
-import { showUpdateNotice } from '../platform/update_notice.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
 
 const params = new URLSearchParams(location.search);
@@ -66,6 +66,7 @@ const SAY = { // trip.js ui.say
   load: 'The battle could not be loaded. Try again.', over: 'That battle is over.', restarting: 'The server is about to restart. Try again in a minute.',
   'in-battle': 'Your battle is still running.', 'no-player': 'Opening the hangar…',
 };
+const GOOD = new Set(['in-battle', 'no-player']); // these ask nothing and nothing went wrong: a yellow dot (#492)
 const PLAY_PAGE = 'https://play.google.com/store/apps/details?id=nl.mycreativity.wolframvalley';
 const FADE_MS = 300; // J06 into J07: dark, then J07 (#279)
 const OPENING_WAIT_MS = 2500; // the app's check for a new version may hold the opening this long (J00b instead of J00a)
@@ -109,10 +110,11 @@ const update = { // J00b (#273): platform/live_update.js tells, screens/loading/
     opening.offline('offline'); // J00c: it tries the download again by itself
   },
 };
+let messages = null, updateLine = null; // notices.js; the app's line may come before the page is there
 const updates = {
   update,
   getLobbyState: () => (!trip || trip.phase === 'hangar' ? 'idle' : 'playing'), // from the search to the result: no reload
-  notice: (text) => showUpdateNotice(document, text), holdPlay: () => { held = true; },
+  notice: (text) => { updateLine = text; messages?.update(text); }, holdPlay: () => { held = true; },
   closeSocket: () => { link?.close?.(); host?.battle?.play.closeSocket(); },
 };
 firstScreen.then(() => startLiveUpdates(updates)).catch((err) => console.warn('live update:', err));
@@ -194,8 +196,9 @@ async function boot() {
 
 
   const store = made ? createStore({ initial: made.state }) : createStore({ storage });
-  const notes = root.querySelector('.j-notes');
-  const toast = createToast(notes);
+  messages = createNotices({ root, store, storage });
+  if (updateLine) messages.update(updateLine);
+  const { toast } = messages;
   const version = pageVersion();
   let said = ''; // the version in the last hello
   link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage, app: () => (said = version() ?? '') });
@@ -237,15 +240,11 @@ async function boot() {
     context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), shared: () => friends?.shared(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); friends?.check(); wall(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; messages.check(); trip?.check(); friends?.check(); wall(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
   trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
 
-  const lost = strip();
-  lost.set(store.get().conn);
-  store.on((s) => s.conn, lost.set);
-  notes.append(lost);
   if (code || params.has('debug')) window.wolframJourney = window.tankyJourney = { store, router, stage, link, actions, get trip() { return trip; }, get host() { return host ?? makeHost(); } };
 
   shown(); // the page has drawn: #loading shows J00a, or J00c below. The live update's ready() waits for no server
@@ -266,6 +265,8 @@ async function boot() {
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
+  if (made?.update) messages.update(made.update);
+  if (made?.say) toast(...made.say); // #492
   if (!made) { // #399: before the trip, so a `found` that comes with the first answers finds the page told
     const inSearch = () => trip?.phase === 'searching' && router.current?.route === 'search'; // J06: the question may take its place
     const busy = ['versus', 'result', 'rewards', 'running', 'start', 'name', 'first_look'];
@@ -449,7 +450,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     running: (battle) => router.dialog('running', { battle }),
     closeRunning() { if (top() === 'running') router.back({ force: true }); }, // J03f keeps a player's back (#283), not ours
     giveUp: () => router.dialog('running', { mode: 'giveup' }).then((yes) => yes === true),
-    say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.'),
+    say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.', { good: GOOD.has(what) }),
     resultUp: () => top() === 'result' && !!router.current.screen, // J09 over the battlefield (#454)
     inHangar: () => router.stack.length === 1 && top() === 'hangar',
     lost(on) {

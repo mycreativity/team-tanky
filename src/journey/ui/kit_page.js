@@ -5,6 +5,7 @@
 import * as ui from './index.js';
 import { unitName } from '../../ui/names.js';
 import { UNIT_KINDS } from '../../sim/kinds.js';
+import { createMessage, LOST_TEXT } from '../../ui/messages.js';
 import { createStage } from '../stage/placeholder.js';
 import hangar from '../screens/hangar/hangar.js';
 import { STATES } from '../debug/states.js';
@@ -87,7 +88,7 @@ export async function addJourneyKit(root) {
     box('badge', h('span', { class: 'jk-badge' }, ui.badge())),
     stageBox('dialog', {}, ui.dialog({ title: 'Your battle is still running', text: 'You against Kestrel_77, 6:12 to go. Your units keep fighting.', actions: [ui.plate({ label: 'Back to battle', tone: 'yellow' }), ui.plate({ label: 'Give up' })] })),
     stageBox('sheet, tabs', edges, ui.sheet({ title: 'Settings', body: ui.tabs({ label: 'Settings', selected: 'game', items: [{ id: 'sound', label: 'Sound' }, { id: 'display', label: 'Display' }, { id: 'game', label: 'Game' }] }) })),
-    (() => { const r = hangarStage('connection lost', { ...COMMANDER, conn: 'offline' }, {}); const s = r.querySelector('.jk-stage'); s.dataset.route = 'hangar'; s.append(ui.strip()); return r; })(),
+    (() => { const r = hangarStage('connection lost', { ...COMMANDER, conn: 'offline' }, {}); const s = r.querySelector('.jk-stage'); s.dataset.route = 'hangar'; const n = createMessage('notice'), layer = h('div', { class: 'j-notices' }, n); n.set({ text: LOST_TEXT.offline, tone: 'red' }); s.append(layer); return r; })(),
   );
   root.append(el);
   await Promise.all([...el.querySelectorAll('img')].map((i) => { i.loading = 'eager'; return i.decode().catch(() => {}); }));
