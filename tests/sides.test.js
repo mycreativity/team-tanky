@@ -1,12 +1,12 @@
 // The side colours and the units' paint (src/ui/sides.js, issues #111 and #174): realistic paint per vehicle kind with a
 // subtle tint per side (west cool and dark, east warm and lighter), the sides also told apart by their logos
-// (src/ui/logos.js: a decal on every unit) and on screen by the logo colour's mark (SIDE_COLOR); apart in lightness as
+// (src/ui/logos.js: a decal on every unit) and on screen by the colour of whoever looks (#481); apart in lightness as
 // well as hue for colour-blind players.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIDES, SIDE_COLOR, CAMO_KINDS, KIND_PAINT, FITTINGS, BUILDING_PAINT, STENCIL, SELECT_COLOR, TARGET_COLOR, paintOf, sideOf } from '../src/ui/sides.js';
-import { DEFAULT_LOGOS, logoColour } from '../src/ui/logos.js';
+import { OPPONENT, OWN, SIDES, CAMO_KINDS, KIND_PAINT, FITTINGS, BUILDING_PAINT, STENCIL, SELECT_COLOR, TARGET_COLOR, colourOf, isOwn, onViewer, paintOf, setViewer, viewerSide } from '../src/ui/sides.js';
+import { EMBLEMS } from '../src/ui/logos.js';
 
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const rgb = (hex) => [16, 8, 0].map((k) => (parseInt(hex.slice(1), 16) >> k) & 255);
@@ -37,38 +37,43 @@ function cielab(l) {
 }
 const deltaE = (a, b, m) => { const s = (l) => (m ? m.map((row) => row[0] * l[0] + row[1] * l[1] + row[2] * l[2]) : l); const p = cielab(s(a)), q = cielab(s(b)); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 
-test('sides: two sides, each with a team name, a mark, an accent, a logo and a three-tone camo scheme; SIDE_COLOR is the marks', () => {
+test('sides: two sides, each with an emblem and a three-tone camo scheme, and no colour of their own', () => {
   assert.equal(SIDES.length, 2);
   for (const s of SIDES) {
-    for (const k of ['mark', 'accent']) assert.match(s[k], HEX, k);
+    assert.deepEqual(Object.keys(s).sort(), ['camo', 'emblem'], 'a side is not named by colour or place (#186, #481)');
     assert.equal(s.camo.length, 3);
     for (const c of s.camo) assert.match(c, HEX);
-    assert.ok(!('team' in s) && !('place' in s), 'a side is not named by colour or place (#186)');
   }
-  assert.deepEqual(SIDES.map((s) => s.logo.emblemId), ['anchor', 'peak'], 'west the anchor, east the mountain peak');
-  assert.deepEqual(SIDE_COLOR, SIDES.map((s) => s.mark));
+  assert.deepEqual(SIDES.map((s) => EMBLEMS[s.emblem]), ['anchor', 'peak'], 'west the anchor, east the mountain peak');
 });
 
-test('the side follows its logo: the mark is the logo colour\'s screen mark, the accent (pennant, flag) the logo colour', () => {
-  for (const [side, s] of SIDES.entries()) {
-    const c = logoColour(DEFAULT_LOGOS[side].colour);
-    assert.equal(s.mark, c.mark);
-    assert.equal(s.accent, c.hex);
-  }
-  const violet = sideOf(1, { emblem: 'owl', colour: 'violet' });
-  assert.deepEqual([violet.mark, violet.accent, violet.logo.emblemId], [logoColour('violet').mark, logoColour('violet').hex, 'owl']);
-  assert.deepEqual(violet.camo, SIDES[1].camo, 'the camo stays the side\'s');
+test('whose colour (#481): you are blue and the opponent white on either side of the map, after a seat that comes late and a rematch with changed sides', () => {
+  const now = () => [colourOf(0), colourOf(1)], heard = [];
+  onViewer(() => heard.push(viewerSide()));
+  try {
+    assert.equal(viewerSide(), null, 'before a seat is known');
+    assert.deepEqual(now(), [OWN, OPPONENT], 'nobody at the screen: side 0 blue, side 1 white');
+    setViewer(1);
+    assert.deepEqual([now(), isOwn(1), isOwn(0)], [[OPPONENT, OWN], true, false]);
+    setViewer(0); // the rematch
+    assert.deepEqual([now(), isOwn(1), isOwn(0)], [[OWN, OPPONENT], false, true]);
+    setViewer(0); // a reconnect: the same seat
+    setViewer(1);
+    setViewer(undefined); // the seat is gone: a spectator
+    assert.deepEqual([viewerSide(), now()], [null, [OWN, OPPONENT]]);
+    assert.deepEqual(heard, [1, 0, 1, null], 'told at every change, and only then');
+  } finally { setViewer(null); }
 });
 
-test('default marks: west sky blue, east off-white, clearly apart in lightness, off the selection, target and refused colours', () => {
-  const [west, east] = SIDES;
-  for (const k of ['accent', 'mark']) {
-    assert.ok(ratio(west[k], east[k]) >= 1.7, `${k}s ${ratio(west[k], east[k]).toFixed(2)} apart in luminance`);
-    assert.ok(luminance(east[k]) > luminance(west[k]), `${k}: the off-white is the lighter`);
-    const b = hsv(west[k]);
-    assert.ok(b.h >= 190 && b.h <= 215 && b.s >= 0.5, `${k}: west is a sky blue (${west[k]})`);
-    assert.ok(hsv(east[k]).s <= 0.12 && luminance(east[k]) >= 0.7, `${k}: east is an off-white (${east[k]})`);
-    for (const c of [west[k], east[k]]) {
+test('the own colour is sky blue, the opponent\'s off-white, clearly apart in lightness, off the selection, target and refused colours', () => {
+  for (const k of ['hex', 'mark']) {
+    assert.ok(ratio(OWN[k], OPPONENT[k]) >= 1.7, `${k}s ${ratio(OWN[k], OPPONENT[k]).toFixed(2)} apart in luminance`);
+    assert.ok(luminance(OPPONENT[k]) > luminance(OWN[k]), `${k}: the off-white is the lighter`);
+    const b = hsv(OWN[k]);
+    assert.ok(b.h >= 190 && b.h <= 215 && b.s >= 0.5, `${k}: the own one is a sky blue (${OWN[k]})`);
+    assert.ok(hsv(OPPONENT[k]).s <= 0.12 && luminance(OPPONENT[k]) >= 0.7, `${k}: the opponent's is an off-white (${OPPONENT[k]})`);
+    for (const c of [OWN[k], OPPONENT[k]]) {
+      assert.match(c, HEX);
       for (const other of [SELECT_COLOR, TARGET_COLOR, '#e0503c']) {
         const dist = Math.hypot(...rgb(c).map((v, i) => v - rgb(other)[i]));
         assert.ok(dist >= 90, `${c} stays off ${other} (${dist.toFixed(0)})`);
@@ -119,11 +124,11 @@ test('paint per kind: the camo kinds wear the side scheme (the Hare too since #3
   // the fittings are a canvas khaki, the numbers an off-white stencil (not a team colour)
   assert.ok(hsv(FITTINGS).h >= 35 && hsv(FITTINGS).h <= 60, 'canvas khaki');
   assert.ok(hsv(STENCIL).s <= 0.1 && luminance(STENCIL) >= 0.7, 'off-white stencil');
-  for (const s of SIDES) assert.notEqual(STENCIL, s.accent);
+  for (const c of [OWN, OPPONENT]) assert.notEqual(STENCIL, c.hex);
 });
 
-test('style.css --you and --enemy mirror SIDE_COLOR', async () => {
+test('style.css --you and --enemy mirror OWN and OPPONENT', async () => {
   const css = (await import('node:fs')).readFileSync(new URL('../style.css', import.meta.url), 'utf8');
-  assert.equal(css.match(/--you:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), SIDE_COLOR[0]);
-  assert.equal(css.match(/--enemy:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), SIDE_COLOR[1]);
+  assert.equal(css.match(/--you:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), OWN.mark);
+  assert.equal(css.match(/--enemy:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), OPPONENT.mark);
 });

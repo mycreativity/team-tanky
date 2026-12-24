@@ -10,6 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { ranks15 } from './ranks_15.js';
 import { unitsGiven } from './units_given.js';
+import { hitsCounted } from './hits_counted.js';
 
 const LOCK = 333; // pg_advisory_xact_lock(LOCK, the schema)
 const POOL = 5; // the database server is shared by every app on jarvis (100 connections)
@@ -282,6 +283,8 @@ export const MIGRATIONS = [
   ranks15,
   // #487: units are given, not sold; what was paid for them comes back.
   unitsGiven,
+  // #496: hits landed and taken per player, from the results that are still there.
+  hitsCounted,
 ];
 
 /** Whether `err` is a unique value that exists already. */

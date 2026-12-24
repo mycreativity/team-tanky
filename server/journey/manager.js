@@ -557,7 +557,8 @@ export function createManager({
         entries.push({
           player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns], offer,
           play: { direct: !!b.ofFriends, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since), // #460
-            units: Object.entries(m.stats[s.side].boughtBy).filter(([, n]) => n > 0).map(([kind]) => kind) }, // #452: for the deeds with a unit
+            units: Object.entries(m.stats[s.side].boughtBy).filter(([, n]) => n > 0).map(([kind]) => kind), // #452: for the deeds with a unit
+            built: m.stats[s.side].bought }, // #496
           against: keyOf(foe, b.vs), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });
@@ -596,7 +597,7 @@ export function createManager({
       for (const e of entries) saving.delete(e);
       log(`THE RESULT OF ${entries.map((e) => e.result.id).join(', ')} IS NOT STORED YET: ${err.code ?? err.name}`, 'result.waits', { err, battle: entries[0].result.id, n: entries.length });
       if (stopping) { // the last chance: into the log of the container, but sealed, as it holds players (tools/open_results.mjs opens it)
-        const sealed = seal(JSON.stringify(entries.map(({ player, side, vs, rates: at, result, against, counts }) => ({ player, side, vs, rates: at, result, against, counts }))));
+        const sealed = seal(JSON.stringify(entries.map(({ player, side, vs, rates: at, result, against, counts, play }) => ({ player, side, vs, rates: at, result, against, counts, play })))); // play: without it a result put back by hand has no units built
         log(sealed ? `lost unless put back by hand (node tools/open_results.mjs): ${sealed}` : `${entries.length} results are lost: without ADMIN_TOKEN they cannot be kept in the log`, 'result.lost', { n: entries.length });
       }
       if (entries.length > 1) { for (const e of entries) await store([e]); return; } // one bad one must not keep back the others
@@ -609,7 +610,7 @@ export function createManager({
       if (done) { // else the player is gone
         push(player, { type: 'result', ...done.result }); // every device of the player that is online, in the battle or not
         if (done.changed) changed(done.player);
-        if (done.result.rewards?.ranks?.length) note('player.rank', { rank: done.player.rank });
+        if (done.player && done.result.rewards?.ranks?.length) note('player.rank', { rank: done.player.rank }); // no player: the result was stored already
       }
       if (offer) stored(offer, player, done); // after the result: a yes of the computer comes behind the card
     });

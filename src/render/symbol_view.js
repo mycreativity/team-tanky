@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 
 const VERTEX = `
-attribute vec4 aAt; // left and top in pixels of the canvas, the shape's place in the sheet, the side
+attribute vec4 aAt; // left and top in pixels of the canvas, the shape's place in the sheet, own 0 or the opponent's 1
 uniform vec2 uCanvas; uniform float uCell, uCells; uniform vec3 uTint[2];
 varying vec2 vUv; varying vec3 vTint;
 void main() {
@@ -20,7 +20,7 @@ void main() {
   vUv = vec2((aAt.z + position.x) / uCells, 1.0 - position.y);
   vTint = aAt.w > 0.5 ? uTint[1] : uTint[0];
 }`;
-// The sheet holds the line white and its dark edge black, so one sheet serves both sides.
+// The sheet holds the line white and its dark edge black, so one sheet serves both colours.
 const FRAGMENT = `
 uniform sampler2D uSheet; uniform vec3 uEdge; uniform float uAlpha;
 varying vec2 vUv; varying vec3 vTint;
@@ -33,7 +33,7 @@ const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return new THREE.Ve
 /**
  * @param {THREE.WebGLRenderer} renderer
  * @param {{paint: ((ctx: CanvasRenderingContext2D) => void)[], size: number, colours: string[], edge: string, max: number}} opts paint: draws shape i into the
- *   unit square, the line white and the edge black; size: CSS px of a symbol; colours: the two sides' tints; max: symbols at once
+ *   unit square, the line white and the edge black; size: CSS px of a symbol; colours: the own tint and the opponent's; max: symbols at once
  */
 export function createSymbolView(renderer, { paint, size, colours, edge, max }) {
   const canvas = document.createElement('canvas');
@@ -74,10 +74,10 @@ export function createSymbolView(renderer, { paint, size, colours, edge, max }) 
   renderer.compile(scene, camera); // while the page loads, not at the first frame that shows one
 
   return {
-    /** Symbol `i` of this frame: its left and top in CSS px, its shape and its side. */
-    put(i, left, top, shape, side) {
+    /** Symbol `i` of this frame: its left and top in CSS px, its shape and its tint (0 own, 1 the opponent's). */
+    put(i, left, top, shape, tint) {
       const a = at.array, k = i * 4;
-      a[k] = Math.round(left * ratio); a[k + 1] = Math.round(top * ratio); a[k + 2] = shape; a[k + 3] = side;
+      a[k] = Math.round(left * ratio); a[k + 1] = Math.round(top * ratio); a[k + 2] = shape; a[k + 3] = tint;
     },
     /** Draws the first `n` symbols over what is on the canvas. */
     draw(n, alpha) {

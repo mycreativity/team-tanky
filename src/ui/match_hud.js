@@ -32,7 +32,7 @@
 // is made only by createMatchHud.
 
 import { RULES } from '../sim/rules.js';
-import { SIDE_COLOR } from './sides.js';
+import { colourOf } from './sides.js';
 import { inFinal, leaderOf, moneyFactor } from '../sim/final_phase.js';
 import { createMoments, openingText, lineText, endStats, finalTexts, LINE_S, LEAD_SHOWN_S, TEXTS } from './moments.js';
 import { createMessage } from './messages.js';
@@ -290,13 +290,9 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
       set('beat', final && !result && left <= LAST_SECONDS, (v) => element.toggleAttribute('data-beat', v));
       set('clock', clockSeconds(left), () => tickText(clockText, formatClock(left)));
       set('warm', left <= LAST_MINUTE && !result && !final, (v) => clock.classList.toggle('match-clock-late', v));
-      set('side', side, (v) => {
-        element.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
-        element.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
-        moments.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
-        moments.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
-        end.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]); // the statistics' column marks
-        end.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
+      if (side !== null) set('colour', colourOf(mine).mark, (you) => { // whose bar it is, not which side of the map (#481); null: the bar goes away, the next battle is blue again anyway
+        const enemy = colourOf(1 - mine).mark;
+        for (const e of [element, moments, end]) { e.style.setProperty('--you', you); e.style.setProperty('--enemy', enemy); } // end: the statistics' column marks
       });
       set('opening', who.you.name + '\n' + who.enemy.name + (side === 1 ? 1 : 0) + RULES.matchTime, () => { // a string key, built only here: the names change rarely
         const o = openingText(side === 1 ? 1 : 0, who.you.name, who.enemy.name);

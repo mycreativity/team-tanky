@@ -7,7 +7,7 @@
 // building menu (ui/buy_panel.js #build-menu) or the action tiles (ui/options_bar.js #options), never both. The fps readout
 // (main.js), the match HUD's top dock (match_hud.js) and the health bars (health_bars.js) are not part of it.
 
-import { SIDE_COLOR } from './sides.js';
+import { colourOf } from './sides.js';
 import { icon } from './icons.js';
 
 
@@ -43,7 +43,7 @@ export function createHud({ onSide, onBox = () => {}, sideLabels = ['West', 'Eas
     for (const { side, label } of SIDES) {
       const b = button(label, `Order the ${label.toLowerCase()} side`);
       b.addEventListener('click', () => onSide(side));
-      b.style.setProperty('--side', SIDE_COLOR[side]); // the pressed button's bottom line: the side's colour
+      b.style.setProperty('--side', colourOf(side).mark); // the pressed button's bottom line: the side's colour (the sandbox: nobody's screen)
       group.appendChild(b);
       sideButtons.push(b);
     }

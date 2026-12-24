@@ -170,6 +170,7 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection, partDisc, ringOf } from './input/selection.js';
 import { createHud } from './ui/hud.js';
+import { colourOf } from './ui/sides.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
@@ -1034,7 +1035,7 @@ async function main() {
       boxEl.hidden = !r || done;
       if (r) {
         boxEl.style.cssText = `left:${Math.min(r.x0, r.x1)}px;top:${Math.min(r.y0, r.y1)}px;width:${Math.abs(r.x1 - r.x0)}px;height:${Math.abs(r.y1 - r.y0)}px`;
-        boxEl.style.setProperty('--box-color', play.side === 1 ? 'var(--enemy)' : 'var(--you)');
+        boxEl.style.setProperty('--box-color', colourOf(play.side ?? 0).mark);
       }
       if (done && r && Math.max(Math.abs(r.x1 - r.x0), Math.abs(r.y1 - r.y0)) >= 8) { audio.unlock(); // smaller than 8 px is a shift-tap, not a box
          play.box(r, (p, rad) => projectToScreen(rig.camera, p, size, rad)); }

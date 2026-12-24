@@ -298,7 +298,7 @@ test('look.buy (#472): from its rank on, with enough parts, not owned, worn at o
 
 test('the insignia of #472 come with their battle: a fifth win with the Hare, the tenth HQ; a chosen computer does not count', async (t) => {
   const s = await store(t);
-  await s.set((p) => { p.counts = { hqs: 9, wonWith: { buggy: 4 } }; });
+  await s.set((p) => { p.counts = { ...p.counts, hqs: 9, wonWith: { buggy: 4 } }; });
   const won = () => ({ ...end('win'), foe: { ...end('win').foe, buildingsLost: ['hq'] } });
   const save = async (result, vs) => (await s.results.save({ player: s.id, side: 0, vs, result, rates: null, play: { units: ['buggy'] } })).result.rewards;
   assert.deepEqual((await save(won(), 'computer')).stickers.filter((x) => ['roadhare', 'hqdown'].includes(x)), []);

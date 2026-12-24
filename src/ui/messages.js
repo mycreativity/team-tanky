@@ -112,7 +112,8 @@ export function hug(el) {
 
 /**
  * The word of the hangar: say(text, {good, news}). Red when it did not work, yellow (`good`) for what did and for news that is not bad. `news` waits while a window is open
- * (`busy()`), an answer to a tap in that window does not; call free() when a window has closed.
+ * (`busy()`), an answer to a tap in that window does not; call free() when a window has closed. It returns what takes the word away again,
+ * if no other came since (#493: a save that turns out to have worked).
  */
 export function createWord(root, { doc = document, busy = () => false, setTimer, clearTimer } = {}) {
   const el = createMessage('word', { doc });
@@ -120,8 +121,16 @@ export function createWord(root, { doc = document, busy = () => false, setTimer,
   root.append(el);
   const slot = createSlot({ setTimer, clearTimer, draw(item) { el.hidden = !item; if (item) { el.set(item); hug(el); } } });
   let held = null;
-  const put = (text, good) => slot.show({ key: `${good}|${text}`, text, tone: good ? 'yellow' : 'red' }, durationOf(text));
-  const say = (text, { good = false, news = false } = {}) => { if (news && busy()) { held = { text, good }; return; } put(text, good); };
+  const put = (text, good) => {
+    const mine = { key: `${good}|${text}`, text, tone: good ? 'yellow' : 'red' };
+    slot.show(mine, durationOf(text));
+    return () => { if (slot.current === mine) slot.clear(); };
+  };
+  const say = (text, { good = false, news = false } = {}) => {
+    if (!news || !busy()) return put(text, good);
+    const mine = held = { text, good };
+    return () => { if (held === mine) held = null; };
+  };
   say.free = () => { if (held !== null && !busy()) { const { text, good } = held; held = null; put(text, good); } };
   say.element = el;
   return say;

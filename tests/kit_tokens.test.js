@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
+import { OPPONENT, OWN, SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
 import { ICON_NAMES, icon } from '../src/ui/icons.js';
 import { ICON_NAMES as ROOM_ICONS } from '../src/admin/kit.js';
 
@@ -69,8 +69,8 @@ test('the block carries the brand\'s tokens with the brand\'s values (wiki Art-B
 });
 
 test('the marks drawn in WebGL are mirrored in the block', () => {
-  assert.equal(token('--you'), SIDE_COLOR[0]);
-  assert.equal(token('--enemy'), SIDE_COLOR[1]);
+  assert.equal(token('--you'), OWN.mark);
+  assert.equal(token('--enemy'), OPPONENT.mark);
   assert.equal(token('--select'), SELECT_COLOR);
   assert.equal(token('--target'), TARGET_COLOR);
   const view = fs.readFileSync(new URL('../src/render/placement_view.js', import.meta.url), 'utf8');

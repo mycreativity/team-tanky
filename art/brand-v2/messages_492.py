@@ -436,6 +436,15 @@ head(e, 'WHAT STAYS', 628, 1550, 20)
 para(e, 'Stays', 'The log, as it is: eight lines, the clock times, everything it says today. The signs on the thing itself: the markers at the edge of the screen, No power, Hidden, the reason beside a building that cannot stand there, the words at the launch and build bars, what is selected. The window Connection lost (J08j).', 628, 1578, 588, 13, BONE, 400)
 note(e, 'J08aq · Not a screen: the messages of a battle before and after #492, and their rules. Approved by the owner on 24 December 2026.')
 
+# ---- the two places of #493 (stop_message_493.py): they stay, the message in them is the family's word. The strip under a stop keeps its plate.
+uv = find('J04v '); clear(uv, 'Message (top)', 'Word')
+lay(uv, 'Toast/Word', 'The server did not answer. Try again.', 'Word', cx=300, y=48, tone=RED)
+note(uv, 'J04v · The word on the unit page (#493, #492): at the top of what the panel leaves free, beside Back; under "No connection" when that is there. It covers no word and no button, also on 667 x 375 and beside a notch. Taps go through it; 4 seconds.')
+ah = find('J05ah '); foot = like(ah, 'Message (foot)'); clear(foot, 'Dot')
+said = like(foot, 'Message'); put(said, x=(844 - get(said)['width'] - 17) / 2 + 17)
+new('ellipse', foot, 'Dot', get(said)['x'] - 17, 20, 8, 8, fill=YELLOW)
+note(ah, 'J05ah · #493. The word after PUT IN LOADOUT for a unit that is off, and after a save that did not work (then with a red dot, #492). On a stop page it is a strip over the whole foot, under the stop: it covers no word and no button of the stop, and the two goals behind it give way until it goes, after 4 s. Taps go through it. Same place on 667 x 375.')
+
 # ---- J08aa, the board of what the corner, the hints and the lines say: its three pictures and their words
 aa = find('J08aa ')
 def named(start): return next(k['id'] for k in kids(aa) if k['name'].startswith(start) and k['type'] == 'TEXT')
@@ -450,7 +459,7 @@ for start, says in (('The Host speaks', 'Only words, no plate. It goes away when
 for old, says in (('No route there (red edge)', None), ('YOUR HQ IS UNDER ATTACK (J08f)', 'Your HQ is under attack (J08f)\nYour Badger is under attack\nWheeled extension ready\nTracked extension ready\nBison #15 reached rank 1\nOne minute left')):
     t = named(old); put(t, characters=says or get(t)['characters'].replace(' (red edge)', ''))
 
-shown = {'J08g': old_g, 'J08o': older['J08o '], 'J08r': older['J08r '], 'J08t': old_t, 'J08ah': old_o, 'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J08ar': br, 'J08as': bt, 'J08at': bu, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w}
+shown = {'J08g': old_g, 'J08o': older['J08o '], 'J08r': older['J08r '], 'J08t': old_t, 'J08ah': old_o, 'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J08ar': br, 'J08as': bt, 'J08at': bu, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w, 'J04v': uv, 'J05ah': ah}
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.

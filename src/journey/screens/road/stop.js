@@ -9,6 +9,7 @@ import { putHere } from '../loadout/put.js';
 import { createUnitSounds } from '../unit/sounds.js';
 
 const SWIPE = 40; // px: less is a tap, or a finger that rests
+const AGAIN = 500; // ms after PUT IN LOADOUT in which a tap on TO THE LOADOUT, drawn at once in its place, is still the same tap twice (#493)
 
 export default {
   route: 'road_stop', kind: 'dialog', css: new URL('./road.css', import.meta.url).href,
@@ -18,7 +19,10 @@ export default {
     let at = null, drawn = '', down = null, done = false; // at: the key of the page, so it stays when points arrive
     const answer = (a) => { if (done) return; done = true; close(a); };
     const sounds = createUnitSounds(sound);
-    const press = (b) => { if (!b.put) answer({ route: b.route, params: b.params }); else putHere({ store, actions, router, toast }, sounds, b.put, { here: () => !done }); };
+    let putAt = -Infinity;
+    const press = (b) => {
+      if (b.put) { putAt = performance.now(); putHere({ store, actions, router, toast }, sounds, b.put, { here: () => !done }); } else if (performance.now() - putAt >= AGAIN) answer({ route: b.route, params: b.params });
+    };
     const keyOf = (q) => `${q.item.key}|${q.gift.kind ?? ''}`;
 
     function draw(state, from = 0) {

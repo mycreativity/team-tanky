@@ -16,8 +16,9 @@
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
 //         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
-//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}}}
+//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}, hits, hitsTaken, built}}
 //   counts (#472): enemy HQs that fell, and battles won in which the player bought this unit: for the looks with those deeds
+//   hits, hitsTaken, built (#496): shots that landed, the other side's that did, and units ordered; kept for #484, no page shows them yet
 //   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
 //   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
 //         they are not paid again

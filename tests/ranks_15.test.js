@@ -220,8 +220,8 @@ test('what the deeds to come count is filled for the past: fallen HQs from the b
   await play('f', null, 'person', 'win', 'buildings'); // before #460: no side, no log that names it
   await play('g', 0, 'person', 'win', 'left'); await game('g', { sides: 'odd' }); await game(null, {});
   const db = open10(place), players = store(db);
-  assert.deepEqual((await players.read('p0')).counts, { hqs: 3, wonWith: { light: 2, lynx: 1 } });
-  assert.deepEqual((await players.read('p1')).counts, { hqs: 0, wonWith: {} });
+  assert.deepEqual((await players.read('p0')).counts, { hqs: 3, wonWith: { light: 2, lynx: 1 }, hits: 0, hitsTaken: 0, built: 0 });
+  assert.deepEqual((await players.read('p1')).counts, { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0 });
 });
 
 test('a change that fails half way leaves schema 9 as it was', async (t) => {

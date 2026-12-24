@@ -105,7 +105,7 @@ export function createDroneView(stage, models, opts = {}) {
       for (let i = 0; i < list.length; i++) {
         const d = list[i];
         mesh.setMatrixAt(i, droneMatrix(d, wallTime, m, i));
-        const c = sideAccent(d.side); // the side's logo colour, a player's own too (setSideLogo)
+        const c = sideAccent(d.side); // its player's colour, read every frame (sides.js colourOf)
         colors.setXYZ(i, c.r, c.g, c.b);
       }
       mesh.count = list.length;

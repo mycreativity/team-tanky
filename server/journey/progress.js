@@ -42,7 +42,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
   const rates = () => ({ ...catalog().rewards });
 
   /** results.js `reward`: adds the battle's rank points, parts and stats to `p`; returns the start of the Result's rewards. */
-  function reward(p, result, { vs, rates: at = null, units = [] }) {
+  function reward(p, result, { vs, rates: at = null, units = [], built = 0 }) {
     const r = rewardOf(result, at ?? rates(), vs);
     p.rp += r.rp.result + r.rp.score;
     p.parts += r.parts;
@@ -52,6 +52,9 @@ export function createProgress({ db = null, log = () => {} } = {}) {
     p.stats.parts += r.parts;
     p.lastParts.push(r.parts);
     if (r.counts.hq) p.counts.hqs += 1;
+    p.counts.hits += r.counts.hits;
+    p.counts.hitsTaken += r.counts.hitsTaken;
+    if (vs !== 'computer') p.counts.built += built;
     if (r.counts.real) for (const k of units) p.counts.wonWith[k] = (p.counts.wonWith[k] ?? 0) + 1;
     return { rp: r.rp, parts: r.parts, damage: r.damage, ...(r.less && { less: r.less }) };
   }

@@ -10,7 +10,7 @@ import { viewYaw } from '../src/render/view_yaw.js';
 import { baseOf } from '../src/sim/match.js';
 import { beamAngle } from '../src/sim/radar.js';
 import { RULES } from '../src/sim/rules.js';
-import { SIDE_COLOR } from '../src/ui/sides.js';
+import { OPPONENT, OWN, setViewer } from '../src/ui/sides.js';
 import { LEVELS, levelMapPicture } from '../src/net/levels.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 
@@ -60,7 +60,9 @@ for (const [i, level] of levels.entries()) for (const side of [0, 1]) {
   });
 
   test(`${LEVELS[i].name}, side ${side}: circles, the beam with the panel's time, one kind of dot for every enemy, the enemy's mast`, () => {
-    const { state } = scene(level, side), { log, f } = draw(level, state), you = SIDE_COLOR[side], foe = SIDE_COLOR[1 - side];
+    setViewer(side); // on the player's own screen: blue on both sides of the map (#481)
+    const { state } = scene(level, side), { log, f } = draw(level, state), you = OWN.mark, foe = OPPONENT.mark;
+    setViewer(null);
     const rings = log.filter((e) => e.type === 'arc' && e.how === 'stroke' && e.colour === you);
     assert.deepEqual(rings.map((e) => Math.round(e.r / f.k)), [120, 60, 70]);
     assert.ok(rings[0].alpha > rings[1].alpha && rings[0].width > rings[1].width && rings[1].alpha === rings[2].alpha, 'the Owl\'s own circle is the clearest');
@@ -76,15 +78,15 @@ for (const [i, level] of levels.entries()) for (const side of [0, 1]) {
 
 test('mast down: no circles and no beam; the enemies in sight and the enemy\'s mast stay', () => {
   const { state } = scene(levels[0], 0, { mast: 1 }), { log } = draw(levels[0], state);
-  assert.equal(log.filter((e) => e.how === 'stroke' && e.colour === SIDE_COLOR[0]).length, 0);
-  assert.equal(log.filter((e) => e.type === 'arc' && e.colour === SIDE_COLOR[1] && e.r === 2.5).length, 1);
-  assert.ok(log.some((e) => e.how === 'stroke' && e.colour === SIDE_COLOR[1]));
+  assert.equal(log.filter((e) => e.how === 'stroke' && e.colour === OWN.mark).length, 0);
+  assert.equal(log.filter((e) => e.type === 'arc' && e.colour === OPPONENT.mark && e.r === 2.5).length, 1);
+  assert.ok(log.some((e) => e.how === 'stroke' && e.colour === OPPONENT.mark));
 });
 
 test('an enemy the side does not see is not on it (the sandbox hands over every unit)', () => {
   const { state } = scene(levels[0], 0);
   state.seen = () => false;
-  assert.equal(draw(levels[0], state).log.filter((e) => e.type === 'arc' && e.colour === SIDE_COLOR[1] && e.r === 2.5).length, 3, 'the contacts only');
+  assert.equal(draw(levels[0], state).log.filter((e) => e.type === 'arc' && e.colour === OPPONENT.mark && e.r === 2.5).length, 3, 'the contacts only');
 });
 
 /** The map on a page: `clicks` the places it asked for. */

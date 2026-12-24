@@ -14,7 +14,7 @@
 // still: .is-pressed (:active), .is-focus (:focus-visible), .is-disabled, .is-selected.
 
 import { ICON_NAMES, icon } from './icons.js';
-import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
+import { OPPONENT, OWN, SELECT_COLOR, TARGET_COLOR } from './sides.js';
 import { createMatchHud } from './match_hud.js';
 import { createSettingsSheet } from './settings_sheet.js';
 import { createHowToPlay, makeHintRows } from './how_to_play.js';
@@ -335,7 +335,7 @@ function menus(root) {
     box.append(el('div', 'kit-marks', `
       <span class="kit-square"></span><span class="kit-square"></span><span class="kit-square kit-square-no"></span>
       <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));
-    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
+    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your colour ${OWN.mark}.`));
   }
 }
 

@@ -43,5 +43,5 @@ export async function putHere(ctx, sounds, kind, { params, here = () => true } =
   if (how !== 'in' || !here()) return;
   sounds.clang();
   const state = ctx.store.get();
-  if (switchesOf(state).off.includes(kind)) ctx.toast?.(inWords(state, kind));
+  if (switchesOf(state).off.includes(kind)) ctx.toast?.(inWords(state, kind), { good: true });
 }

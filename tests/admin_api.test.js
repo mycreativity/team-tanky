@@ -83,6 +83,10 @@ test('looks, all players, one player', async (t) => {
   assert.deepEqual([one.player.name, one.player.rank, one.player.friends, one.player.signed, one.own.n, one.own.won, one.usual.n], ['Ann', 3, 1, false, 5, 4, 15]);
   assert.deepEqual([one.speed.n, one.speed.fps, one.speed.phone], [3, 50, 'iPhone']);
   assert.deepEqual(one.units, [{ id: 'light', n: 5, of: 5 }, { id: 'heavy', n: 1, of: 5 }]);
+  assert.deepEqual([one.player.destroyed, one.player.hits, one.player.hitsTaken, one.player.built], [0, 0, 0, 0]);
+  await db.query("UPDATE players SET destroyed = 7, counts = coalesce(counts, '{}') || $2 WHERE id = $1", [id.Ann, { hits: 41, hitsTaken: 12, built: 9 }]);
+  const counted = (await numbers['players/one'](ask(`player=${id.Ann}`))).player; // #496
+  assert.deepEqual([counted.destroyed, counted.hits, counted.hitsTaken, counted.built], [7, 41, 12, 9]);
   assert.deepEqual(one.last.slice(0, 2).map((b) => [b.outcome, b.foe, b.points]), [['draw', null, 5], ['win', 'Cas', 5]]);
   assert.deepEqual(one.line.at(-1), { day: '2026-12-23', rp: points[2] });
   assert.equal(await numbers['players/one'](ask('player=nobody')), null);
