@@ -66,10 +66,14 @@ export function strip({ text = STRIP_TEXT.offline } = {}) {
   return el;
 }
 
-/** A short line at the foot that goes away by itself: an action that did not work. */
+/** A short line at the foot that goes away by itself: an action that did not work. Saying it returns what takes it away again, if no other line came since (#493). */
 export function createToast(root, { ms = 3500 } = {}) {
-  let timer = 0;
+  let timer = 0, said = 0;
   const el = h('div', { class: 'j-toast', role: 'status', hidden: true });
   root.append(el);
-  return (text, { ms: stay = ms } = {}) => { el.textContent = text; el.hidden = false; clearTimeout(timer); timer = setTimeout(() => { el.hidden = true; }, stay); };
+  return (text, { ms: stay = ms } = {}) => {
+    const mine = ++said;
+    el.textContent = text; el.hidden = false; clearTimeout(timer); timer = setTimeout(() => { el.hidden = true; }, stay);
+    return () => { if (said === mine) { el.hidden = true; clearTimeout(timer); } };
+  };
 }

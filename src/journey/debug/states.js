@@ -272,6 +272,9 @@ export const STATES = {
   J05m: road(2215, 1240),
   J05p: road(2215, 1240, { over: at('commander') }),
   'J05p-full': road(2215, 1240, { loadout: ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'mortar'], over: at('commander') }), // PUT IN LOADOUT opens J04s
+  // #493: the message of a stop page, after a tap: a unit that is off, and a save that had no answer
+  'J05p-off': ((s) => ({ ...s, state: { ...s.state, switches: { ...OPEN, off: ['airdefence'] } } }))(road(2215, 1240, { over: at('commander') })),
+  'J05p-lost': ((s) => ({ ...s, answers: { 'loadout.set': () => ({ ok: false, error: 'timeout' }) } }))(road(2215, 1240, { over: at('commander') })),
   J05aa: road(2215, 1240, { loadout: row(['buggy', 'light', 'heavy', 'breaker', 'airdefence']), over: at('commander') }),
   J05ab: road(9200, 3120, WON_TOXIC),
   J05ac: road(9200, 3120, { ...WON_TOXIC, over: at('toxic') }),
@@ -298,6 +301,7 @@ export const STATES = {
   // The profile (#278). J05d: Commander, 2 215 points; the others are the edges of the bar.
   J05d: { route: 'profile', state: online(COMMANDER) }, // from the hangar's figure; from the road the back button leads to it
   'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
+  'J05d-wide': { route: 'profile', state: online(player({ ...COMMANDER, name: 'WWWWWWWWWWWWWWWW' })) }, // #493: sixteen of the widest letter
   'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
   'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Armor_016', rp: 17250, rank: 15, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
 
