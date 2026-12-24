@@ -11,3 +11,6 @@ One sheet per emote, 3:2 at 1K, 3 x 2 cells: steel on magenta (keyed out by `art
 - Two references: the paint (appicon-1), and the skull sheet's own skull for the scale of detail.
 - Prediction: good steel; the likely drift is in the pairs that must match (turret from the front and from the side; the wreck whole and flat). Risks: the turret of `salute` still has a gun; the barrel gets thin; numbers on the turret; magenta seen through the track.
 - Guards: "it has no gun", "very thick, short and massive", "in the same scale", "blank and unmarked".
+- Result: all three usable in the first round. The flash cell of `salute` came with a piece of barrel under it (cropped off). `crushed` came in uneven cells, so it is cut with boxes given by hand; its track had a straight left edge, which `cut.py` fades out. No second round was needed.
+
+Total: four sheets, about 0.17 dollar (`img/cost-log.jsonl`).

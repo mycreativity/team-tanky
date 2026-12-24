@@ -1701,6 +1701,7 @@
       "used": true,
       "usedBy": [
         "the Owl's radar finds something after a turn without (#390): a soft ping",
+        "cue \"lead\"",
         "cue \"contact\""
       ],
       "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
@@ -1803,6 +1804,156 @@
       "used": false,
       "usedBy": [],
       "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "emote.salute.a1",
+      "name": "Emote, Salute: Breech clunk, then one cannon shot with a short roll (Breviceps, qubodup)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "emote_salute",
+      "candidate": "a",
+      "file": "emote_salute_a1.m4a",
+      "duration": 2.3,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "an emote (#503): the barrel comes up and fires one blank"
+      ],
+      "source": [
+        {
+          "title": "Metal Impact",
+          "author": "Rickplayer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/530486/"
+        },
+        {
+          "title": "Battle Mech walks (fast & slow sequence)",
+          "author": "Breviceps",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/557594/"
+        },
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        }
+      ]
+    },
+    {
+      "id": "emote.locked.a1",
+      "name": "Emote, Locked on: Turret drive, a hard stop, a breech that slams shut (Breviceps, steel hits)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "emote_locked",
+      "candidate": "a",
+      "file": "emote_locked_a1.m4a",
+      "duration": 2.2,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "an emote (#503): the turret swings round and stops, the breech slams"
+      ],
+      "source": [
+        {
+          "title": "Battle Mech walks (fast & slow sequence)",
+          "author": "Breviceps",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/557594/"
+        },
+        {
+          "title": "Anvil Hit 2",
+          "author": "michorvath",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/270588/"
+        },
+        {
+          "title": "Metal Impact",
+          "author": "Rickplayer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/530486/"
+        },
+        {
+          "title": "Metal Boom",
+          "author": "Johnnyfarmer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/209772/"
+        }
+      ]
+    },
+    {
+      "id": "emote.crushed.a1",
+      "name": "Emote, Crushed: A heavy fall on steel, then plates that crumple (steel hits, falling debris)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "emote_crushed",
+      "candidate": "a",
+      "file": "emote_crushed_a1.m4a",
+      "duration": 2,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "an emote (#503): a track slams down on a wreck and grinds over it"
+      ],
+      "source": [
+        {
+          "title": "Metal Impact",
+          "author": "Rickplayer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/530486/"
+        },
+        {
+          "title": "BODY FALL - V HVY - DIRT",
+          "author": "leonelmail",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/504626/"
+        },
+        {
+          "title": "Metal Boom",
+          "author": "Johnnyfarmer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/209772/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
+        }
+      ]
+    },
+    {
+      "id": "emote.skull.a1",
+      "name": "Emote, Iron skull: Steel that lands, a breath of fire, four low growls with the clack of a jaw (steel hits, synthesised)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "emote_skull",
+      "candidate": "a",
+      "file": "emote_skull_a1.m4a",
+      "duration": 1.43,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "an emote (#503): the iron skull drops in and laughs, low"
+      ],
+      "source": [
+        {
+          "title": "Metal Boom",
+          "author": "Johnnyfarmer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/209772/"
+        },
+        {
+          "title": "Metal Impact",
+          "author": "Rickplayer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/530486/"
+        }
+      ]
     },
     {
       "id": "vo.build.started.1.all1",

@@ -409,6 +409,38 @@
       "gain": 0.8
     },
     {
+      "name": "emote_salute",
+      "files": [
+        "emote_salute_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "emote_locked",
+      "files": [
+        "emote_locked_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "emote_crushed",
+      "files": [
+        "emote_crushed_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "emote_skull",
+      "files": [
+        "emote_skull_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
       "name": "vo_build_started_1",
       "files": [
         "vo_build_started_1_all1.m4a",
