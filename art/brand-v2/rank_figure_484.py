@@ -312,8 +312,8 @@ FIRST.update({
     'J03ai': 'J03ai · Hangar · Marine, look 4 on 667 x 375', 'J10r': 'J10r · Rewards · the top look is reached',
     'J10s': 'J10s · Rewards · two looks in one battle · 1 Hardened', 'J10t': 'J10t · Rewards · two looks in one battle · 2 Ruthless',
     'J10v': 'J10v · Rewards · promotion · 1 the old rank\'s last look', 'J10w': 'J10w · Rewards · promotion · 2 the new rank in look 1',
-    'J10x': 'J10x · Rewards · narrow screen · 1 the blast, no panel yet', 'J10y': 'J10y · Rewards · narrow screen · 2 the new look, no panel yet',
-    'J10z': 'J10z · Rewards · narrow screen · 3 the panel comes in'})
+    'J10aa': 'J10aa · Rewards · narrow screen · 1 the blast, no panel yet', 'J10ab': 'J10ab · Rewards · narrow screen · 2 the new look, no panel yet',
+    'J10ac': 'J10ac · Rewards · narrow screen · 3 the panel comes in'})
 OWN.update(FIRST)
 for code in OWN:
     drop(*[k['id'] for k in kids(page) if k['name'].startswith(code + ' ')])
@@ -954,7 +954,7 @@ def narrow(code, n, flame, portrait=3):
     fig = stand5(f, 'corporal', n, ANCHOR, fx, EYES, k, len(kids(f)), flame, floor=330)
     return f, fig, fx, k
 
-f, fig, fx, k = narrow('J10x', 3, None, portrait=2)
+f, fig, fx, k = narrow('J10aa', 3, None, portrait=2)
 c = Image.open(os.path.join(ROOT, 'art', 'living-items-484', 'img', 'web', 'boom.webp')).convert('RGBA')
 q = c.width // 6
 place(f, 'Blast · behind her', c.crop((q * 2, 0, q * 3, q)).resize((q * 8, q * 8), Image.BICUBIC), fx - 190, 215 - 225, 380, 380, position(f, fig))
@@ -962,16 +962,16 @@ dark, c3, w3, h3 = dressed5('corporal', 3, ANCHOR, k)
 shade = Image.new('RGBA', dark.size, '#0A0806'); shade.putalpha(dark.getchannel('A').point(lambda v: round(v * .86)))
 place(f, 'Blast · she is a shadow in it for a moment', shade, fx - c3, EYES - FIVE['corporal']['look3']['eyes'] * k, w3, h3, position(f, fig) + 1)
 sparks(f, fx, 190, 60, 165, position(f, fig))
-note(f, 'J10x · A narrow screen (under 740 px wide), Hardened to Ruthless, 0.6 s: no panel yet. The hangar is dimmed, the figure is lit at her own place and the blast goes off behind her. A tap skips to the panel. (#484)')
-f, fig, fx, k = narrow('J10y', 3, THIN)
+note(f, 'J10aa · A narrow screen (under 740 px wide), Hardened to Ruthless, 0.6 s: no panel yet. The hangar is dimmed, the figure is lit at her own place and the blast goes off behind her. A tap skips to the panel. (#484)')
+f, fig, fx, k = narrow('J10ab', 3, THIN)
 sparks(f, fx, 200, 18, 130, position(f, fig))
-note(f, 'J10y · 1.2 s: she stands there as Ruthless, still without the panel. With two or three looks in one battle they follow each other like this, 1.2 s each. (#484)')
-f, fig, fx, k = narrow('J10z', 3, THIN)
+note(f, 'J10ab · 1.2 s: she stands there as Ruthless, still without the panel. With two or three looks in one battle they follow each other like this, 1.2 s each. (#484)')
+f, fig, fx, k = narrow('J10ac', 3, THIN)
 panel = one('edit.duplicate', ids=[kid(shown['J10q'], 'Rewards')], dx=0, dy=0, map=True)['map'][str(kid(shown['J10q'], 'Rewards'))]
 one('node.reparent', ids=[panel], parent=f)
 put(panel, x=(667 - get(panel)['width']) / 2, y=48)
-note(f, 'J10z · 1.6 s (0.4 s after the last look stands): the panel comes in with everything filled in, centred as on J10. Without a new look the panel is there at once, as now. (#484)')
-shown['J10x'], shown['J10y'], shown['J10z'] = [next(k_['id'] for k_ in kids(page) if k_['name'].startswith(c_ + ' ')) for c_ in ('J10x', 'J10y', 'J10z')]
+note(f, 'J10ac · 1.6 s (0.4 s after the last look stands): the panel comes in with everything filled in, centred as on J10. Without a new look the panel is there at once, as now. (#484)')
+shown['J10aa'], shown['J10ab'], shown['J10ac'] = [next(k_['id'] for k_ in kids(page) if k_['name'].startswith(c_ + ' ')) for c_ in ('J10aa', 'J10ab', 'J10ac')]
 
 # ---- the profile of a Corporal of 205 RP
 def profile_figure(f, at):

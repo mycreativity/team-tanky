@@ -363,7 +363,7 @@ The look 1 rows above are measured on the cut final cropped to its alpha box (`r
 - Commander and higher: the profile (J05d), the rewards (J10a) and the hangar stay as they are today. No steps, no row of looks, no line.
 - Name plate at a promotion: it shows the new rank and its portrait from the first moment, also while the old rank's last look plays.
 
-## 14. Narrow screens: under 740 px wide in landscape (J10x to J10z, drawn at 667 x 375)
+## 14. Narrow screens: under 740 px wide in landscape (J10aa to J10ac, drawn at 667 x 375)
 
 Only when the battle reached a new look. Without one the panel is there at once. From 740 px wide on: section 10.
 
