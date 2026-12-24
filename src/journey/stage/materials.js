@@ -167,6 +167,19 @@ vec3 hangarCurve(vec3 c) {
   return m > k ? c * (k + (1.0 - k) * (1.0 - exp((k - m) / (1.0 - k)))) / m : c;
 }
 `;
+/**
+ * How much of each lamp's light lies on a point (hangarClip of hangarQuad), worked out per corner of a triangle and not per pixel (#495): four
+ * lamps of four sides per pixel were a third of the whole frame on an Adreno 642L. The lamps are big and far, so between two corners it hardly differs.
+ */
+const CORNER_PARS = /* glsl */ `varying vec4 vHangarE; // door, hall, fill, side
+`;
+const CORNER_MAIN = /* glsl */ `
+  { vec3 cornerN = faceforward(vTankN, vTankP - cameraPosition, vTankN);
+    vHangarE = vec4(hangarClip(hangarQuad(vTankP, uQ_door), cornerN), hangarClip(hangarQuad(vTankP, uQ_hall), cornerN), hangarClip(hangarQuad(vTankP, uQ_fill), cornerN), hangarClip(hangarQuad(vTankP, uQ_side), cornerN)); }
+`;
+const perCorner = (glsl) => ['door', 'hall', 'fill', 'side'].reduce((all, name, i) => all.replace(`hangarClip(hangarQuad(P, uQ_${name}), N)`, `vHangarE.${'xyzw'[i]}`), glsl);
+/** Silent plates (#450) fold into one point, so that a unit without a `discard` can be drawn: see unitMaterial's `solid`. */
+const NO_PLATES = 'if (vTankPlate.x > -0.5) gl_Position = vec4(0.0, 0.0, 0.0, 1.0);';
 const UNIT_LIGHT = /* glsl */ `
   float hangarDoor = 1.0, hangarHall = 1.0;
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
@@ -210,8 +223,10 @@ export function createLookUniforms() {
 /**
  * A unit's material for the hangar: render/tank_view.js createTankMaterial with the hangar's light, its look `look`
  * (createLookUniforms), the stage's `light` (createLightUniforms), and no battle state. `fade` {value}: 1 drawn, below 1 dithered away.
+ * `fine`: the lamps' light per pixel (the laptop), else per corner. `solid`: for a unit that is all there (fade 1) and whose plates are silent.
+ * It looks the same but has no `discard`, and only without one can a graphics chip leave out what lies behind (#495: twice the frame rate).
  */
-export function unitMaterial({ kind, mask, digits, look, light, fade, glow }) {
+export function unitMaterial({ kind, mask, digits, look, light, fade, glow, fine = true, solid = false }) {
   const m = createTankMaterial({}, 0, mask, digits, { kind }); // no atlas here: the look's comes with `look` (never the battle's emblems)
   const own = m.userData.own;
   for (const k of ['uEmblem', 'uLogo', 'uKeyline', 'uFlag', 'uEmblems', 'uEmblemGrid', 'uLogoOn', 'uSticker', 'uLookOn', 'uLookShape']) own[k] = look[k];
@@ -231,12 +246,19 @@ export function unitMaterial({ kind, mask, digits, look, light, fade, glow }) {
       uHazeMax: { value: new THREE.Vector2(0, 0) }, uFogAmt: { value: 0 }, uLiveShadowFade: { value: 1 }, uHangarGlow: glow,
     });
     shader.vertexShader = 'varying float vHangarPart;\n' + shader.vertexShader.replace('vTankUv = uv;', 'vTankUv = uv;\n    vHangarPart = _part;');
+    let pars = LIGHT_PARS;
+    if (!fine) {
+      pars = CORNER_PARS + perCorner(LIGHT_PARS);
+      shader.vertexShader = CORNER_PARS + LIGHT_PARS + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n${CORNER_MAIN}`);
+    }
+    if (solid) shader.vertexShader = shader.vertexShader.replace(/\}\s*$/, `  ${NO_PLATES}\n}`);
     if (!TANK_TAIL.test(shader.fragmentShader)) throw new Error('hangar: the tank shader has no light block to replace');
-    shader.fragmentShader = `varying float vHangarPart;\nuniform vec3 uHangarGlow;\n${LIGHT_PARS}${UNIT_PARS}` + shader.fragmentShader
+    shader.fragmentShader = `varying float vHangarPart;\nuniform vec3 uHangarGlow;\n${pars}${UNIT_PARS}` + shader.fragmentShader
       .replace(TANK_TAIL, UNIT_LIGHT)
       .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = hangarAir(gl_FragColor.rgb);\n#include <colorspace_fragment>');
+    if (solid) shader.fragmentShader = shader.fragmentShader.replace(/\bdiscard;/g, '{}');
   };
   const key = m.customProgramCacheKey;
-  m.customProgramCacheKey = () => `hangar|${key()}`;
+  m.customProgramCacheKey = () => `hangar|${fine ? 'pixel' : 'corner'}|${solid ? 'solid|' : ''}${key()}`;
   return m;
 }

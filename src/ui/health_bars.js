@@ -34,6 +34,7 @@ export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
 // A ranked unit's box grows up over its chevrons (style.css .health-rank: 6 px a rank, 2 px above the bar), so they never cross the HUD either.
 export const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top - 2 - 6 * r, height: BAR_BOX.height + 2 + 6 * r }));
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
+export const TAG_BOX = { left: -33, top: BAR_BOX.top, width: 66, height: 27 }; // with its sign under it (HIDDEN, NO POWER)
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
 export const BAR_ABOVE = { light: 3.6, heavy: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, howitzer: 4.8, breaker: 4.7, airdefence: 4.6, dragonfly: 3.4, atgm: 4.0,
@@ -121,10 +122,11 @@ export function barUnder(x, y, rect, margin = AVOID_MARGIN, box = BAR_BOX) {
 
 /**
  * @param {HTMLElement} [parent]
- * @param {{avoid?: HTMLElement}} [opts] avoid: no bar is shown over this element (the match HUD)
+ * @param {{avoid?: HTMLElement, line?: () => ({left, right, top, bottom} | null)}} [opts] avoid: no bar is shown over this element (the match HUD); line: nor under
+ *   the line of the battle, nor a sign (#492; match_hud.js lineBox)
  * @returns {{element: HTMLElement, update(items: Array<{x, y, fill, tone, wide?}>, count?: number): void}}
  */
-export function createHealthBars(parent = document.body, { avoid = null } = {}) {
+export function createHealthBars(parent = document.body, { avoid = null, line = () => null } = {}) {
   const element = document.createElement('div');
   element.id = 'health-bars';
   element.setAttribute('aria-hidden', 'true');
@@ -165,10 +167,12 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     update(items, count = items.length) {
       const n = Math.min(count, BAR_MAX);
       if (avoid && !(avoidRect?.right > avoidRect?.left)) avoidRect = avoid.getBoundingClientRect();
+      const over = n ? line() : null;
       for (let i = 0; i < BAR_MAX; i++) {
         const b = bars[i];
         const it = i < n ? items[i] : null;
-        if (!it || barUnder(it.x, it.y, avoidRect, AVOID_MARGIN, it.wide ? HQ_BOX : it.rank > 0 ? RANK_BOXES[Math.min(3, it.rank) - 1] : BAR_BOX)) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
+        const box = !it ? null : it.wide ? HQ_BOX : it.rank > 0 ? RANK_BOXES[Math.min(3, it.rank) - 1] : BAR_BOX;
+        if (!it || barUnder(it.x, it.y, avoidRect, AVOID_MARGIN, box) || (over && (barUnder(it.x, it.y, over, 0, box) || (it.tag && barUnder(it.x, it.y, over, 0, TAG_BOX))))) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
         if (!b.shown) { b.bar.hidden = false; b.shown = true; }
         const wide = it.wide === true;
         if (wide !== b.wide) { b.wide = wide; b.bar.classList.toggle('hq-bar', wide); }

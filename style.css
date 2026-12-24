@@ -44,7 +44,7 @@
   --fuel: #f2b233;                         /* a helicopter's fuel bar under its health bar (the Dragonfly trial, issue #265) */
   --fuel-low-rim: rgba(240, 90, 68, 0.75);  /* its rim when low or empty (--alert at 75 %); the fill is --alert then */
   --paper: #f1ece2;                         /* a sticker's ground: bone */
-  /* colour: the two sides. SIDE_COLOR in src/ui/sides.js (tests/sides.test.js); the factions are paused, so the
+  /* colour: the player at the screen and the opponent (#481). OWN and OPPONENT in src/ui/sides.js (tests/sides.test.js); the factions are paused, so the
      team colours below are not wired to anything yet */
   --you: #38a6ee;
   --enemy: #eef0f3;
@@ -65,7 +65,7 @@
   --shadow-sticker: 0 2px 6px rgba(0, 0, 0, 0.45);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);            /* the one text straight on the island: a status beside its buttons */
   --text-shadow-title: 0 1px 3px rgba(0, 0, 0, 0.95);     /* a name straight on the island (J08b: what is being placed) */
-  --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7);  /* HUD words with no panel: the selection's line, the alert line */
+  --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7);  /* HUD words with no panel: the selection's line, the battle's word */
   --icon-shadow-hud: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
   /* the HUD's docks (issue #106): flush with the screen edge, the plate's gradient, a dark rim on the inner sides */
   --dock-rim: var(--panel-border);
@@ -101,7 +101,6 @@
   --text-cta: 21px;               /* the primary button */
   --text-clock: 21px;
   --text-dock-clock: 16px;        /* the clock in the top dock */
-  --text-alert: 22px;             /* the alert line under the top dock */
   --text-tile: 10px;              /* a price on a 46 px tile */
   --text-tile-label: 9px;         /* a word on a 46 px tile, a lock reason */
   --text-banner: 24px;
@@ -146,6 +145,7 @@
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
+  --money-more: 34px;             /* wider by this while the final phase multiplies the money: the mark x2 and a longer rate (#356) */
   --money-w: 226px;               /* the money slot of the top dock: coin, amount, rate, groove, units up to "15/15" (#381) and 22 px to the edge, so that an iPhone's round corner leaves the last digit whole (fixed: the dock never changes width) */
   /* No room is kept free for a phone's rounded corners, notch or home bar (#323, the owner): the interface uses the whole screen and a corner may
      cut a little off. The one place that decides it; &insets=T,R,B,L in the address sets them for a try. */
@@ -157,15 +157,12 @@
      The top, the bottom and the corners never do. */
   --island-l: 0px;
   --island-r: 0px;
-  --line-h: 30px;                 /* a turn line or small banner under the HUD */
-  --bubble-h: 40px;               /* the hint bubble */
-  --avatar: 28px;                 /* the Host's eye in a bubble */
+  --avatar: 28px;
   --switch-w: 48px;
   --switch-h: 28px;
   --bar: 6px;                     /* a progress bar's thickness */
   --top: max(var(--edge-s), var(--safe-t));
-  --under-hud: calc(var(--top) + var(--hud-h) + var(--space-2));                  /* the turn line, the lobby's small banner */
-  --under-line: calc(var(--under-hud) + var(--line-h) + var(--space-2));          /* the hint when it moves to the top */
+  --under-hud: calc(var(--top) + var(--hud-h) + var(--space-2));                  /* a notice on the battle page alone */
   /* motion: one way in for cards and bubbles; CSS only, never a canvas frame */
   --enter: 200ms ease-out;        /* a fade with an 8 px rise */
   --rise: 8px;
@@ -173,13 +170,11 @@
   --dur-arm: 0.7s;                /* [Rematch] fading in before it is armed */
   --dur-fade: 0.2s;               /* a hint or card fading in or out */
   --dur-pulse: 0.6s;              /* an edge marker's one pulse at a hit */
-  --dur-loss: 0.8s;               /* a force-count pip dimming when its tank is lost */
   --dur-banner: 0.4s;             /* the opening banner fading in and out */
-  --dur-line: 4s;                 /* a turn line under the clock: in, held, out */
+  --dur-lead: 2.5s;               /* a change of lead (#356; ui/moments.js LEAD_SHOWN_S) */
   --dur-wait: 1.6s;               /* one sweep of the waiting card's progress mark */
   /* hand-made touches: the marker circle round the chosen island (a mask, coloured by --accent) and the Host's eye */
   --scribble-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60' preserveAspectRatio='none'%3E%3Cpath d='M58 5C30 3 6 12 5 30c-1 16 22 25 54 25 34 0 57-9 56-26C114 13 90 4 52 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
-  --host: url("./assets/ui/host.svg");
   /* issue #169: one rank chevron (a mask, coloured by --accent), 14 x 6 px, stacked one per rank */
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 6'%3E%3Cpath d='M1.5 5L7 1.5 12.5 5' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --chevron-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 6'%3E%3Cpath d='M1.5 5L7 1.5 12.5 5' fill='none' stroke='%23000' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); /* the same chevron, thicker: its dark edge */
@@ -207,6 +202,10 @@
   --late: var(--alert);
   --danger: var(--alert);
 }
+
+/* An older Chrome or WebView (126, on an Android phone that is not up to date) puts a grid or flex button's content at its top by itself: as in
+   a current one instead (#494). No weight, so every rule of a button's own still wins. */
+:where(button) { align-items: normal; }
 
 html,
 body {
@@ -268,7 +267,7 @@ button, input { font-family: inherit; }
 @keyframes kit-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* The primary button: lime, the worn display face in capitals, a glow. One per screen. */
-:is(.match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary) {
+:is(.match-end-rematch, #loading-retry, .guide-download, .kit-primary) {
   box-sizing: border-box;
   height: var(--control-l);
   min-width: 180px;
@@ -286,12 +285,12 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(.match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary):is(:active, .is-pressed) {
+:is(.match-end-rematch, #loading-retry, .guide-download, .kit-primary):is(:active, .is-pressed) {
   background: var(--accent-press);
   box-shadow: 0 0 0 1.5px var(--accent-press);
   translate: 0 1px;
 }
-:is(.match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary):is(:disabled, .is-disabled) {
+:is(.match-end-rematch, #loading-retry, .guide-download, .kit-primary):is(:disabled, .is-disabled) {
   background: rgba(var(--on-glass-rgb), 0.14);
   box-shadow: none;
   color: var(--on-glass-dim);
@@ -300,7 +299,7 @@ button, input { font-family: inherit; }
 }
 
 /* The secondary button: a glass pill with a pale edge; the chosen one of a group is filled. */
-:is(.level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary) {
+:is(.level-choice button, .sheet-choices button, .guide-browser, .kit-secondary) {
   box-sizing: border-box;
   height: var(--tap);
   min-width: var(--box-w);
@@ -316,13 +315,13 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(.level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); translate: 0 1px; }
-:is(.level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is([aria-pressed="true"], .is-selected) {
+:is(.level-choice button, .sheet-choices button, .guide-browser, .kit-secondary):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); translate: 0 1px; }
+:is(.level-choice button, .sheet-choices button, .guide-browser, .kit-secondary):is([aria-pressed="true"], .is-selected) {
   background: var(--on-glass);
   box-shadow: none;
   color: var(--glass-solid);
 }
-:is(.level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
+:is(.level-choice button, .sheet-choices button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
 
 /* A control over the island (the side switch, an option; [Box] is outlined, below): a solid glass pill, so its words read on sand and on forest. */
 :is(#controls button, .kit-control) {
@@ -371,7 +370,7 @@ button, input { font-family: inherit; }
 .icon { display: block; flex: none; }
 
 /* A panel (the settings sheet, How to play) and a bubble (cards, the Host's lines). The HUD's docks have their own plate (below). */
-:is(#settings-sheet .sheet-panel, #how-to-play .htp-panel, #message, .kit-panel) {
+:is(#settings-sheet .sheet-panel, #how-to-play .htp-panel, .kit-panel) {
   background: var(--glass);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
@@ -382,42 +381,6 @@ button, input { font-family: inherit; }
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-bubble);
   color: var(--on-glass);
-}
-/* A small line of words on glass: the lobby's banner, the quality note, the placement line, the app's update notice. */
-:is(#note, #new-version, #update-notice, .kit-line) {
-  box-sizing: border-box;
-  min-height: var(--line-h);
-  padding: var(--space-1) var(--space-4);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius-pill);
-  background: var(--glass);
-  color: var(--on-glass);
-  font: var(--weight-body) var(--text-m)/1.3 var(--font-body);
-  white-space: nowrap;
-}
-/* The Host speaks: a bubble with its eye, at the bottom centre (the hint) or over the ghost (placement). */
-:is(#hint, #build-hint, .kit-bubble) {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--bubble-h);
-  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-2);
-  border: 1px solid var(--dock-rim);
-  border-radius: var(--radius-bubble);
-  background: var(--glass);
-  color: var(--on-glass);
-  font: var(--weight-body) var(--text-m)/1.3 var(--font-body);
-  text-align: left;
-  white-space: nowrap;
-}
-:is(#hint, #build-hint, .kit-bubble)::before {
-  content: "";
-  flex: none;
-  width: var(--avatar);
-  height: var(--avatar);
-  border-radius: var(--radius-sticker); /* cut, as the players' faces */
-  background: var(--host) center / 135% no-repeat;
 }
 /* A title in the worn display face: capitals only. */
 :is(#android-guide h2, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, .match-banner-name, .kit-title) {
@@ -472,21 +435,6 @@ button, input { font-family: inherit; }
 }
 
 /* ---- The page's own messages ---- */
-
-#message {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  max-width: min(80vw, 640px);
-  padding: var(--space-5) var(--space-6);
-  font-size: var(--text-body);
-  line-height: 1.4;
-  text-align: center;
-  white-space: pre-wrap;
-}
-#message button { display: block; margin: var(--space-4) auto 0; }
-#message[hidden] { display: none; }
 
 #rotate {
   display: none;
@@ -707,7 +655,7 @@ button, input { font-family: inherit; }
   text-align: center;
   white-space: nowrap;
 }
-/* The rectangle being dragged (main.js): the player's side colour, a faint fill; catches no taps. */
+/* The rectangle being dragged (main.js): the player's colour, a faint fill; catches no taps. */
 #box-select {
   position: fixed;
   z-index: 17;
@@ -857,8 +805,6 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 #kit .kit-stage { --tile: 56px; --dock-h: calc(var(--tile) + 2 * var(--dock-pad) + 1px); } /* re-derived: the root's was computed from the root's tile */
 /* Never both: a building's menu wins (opening one drops the unit selection anyway). */
 #controls:has(#build-menu:not([hidden])) :is(#options, .option-status) { display: none; }
-/* While a menu is open the first-match hint moves to the top, clear of it (as .hint-top). */
-html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line); }
 /* The menu's name is for a screen reader only; the units first, then the buildings and the building's options, a little apart. */
 #build-menu .menu-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #buy, #build-sheet, #build-menu .menu-options { display: flex; gap: var(--dock-gap); }
@@ -945,15 +891,8 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #buy-note { font-size: var(--text-s); }
 /* Online: money and the building menu only while this player's match is playing, as [Box]. */
 html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line) { display: none; }
-/* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15). A notice has the line at the top. */
-:is(#build-sheet, #build-hint, #build-bar, #build-title, #build-reason)[hidden] { display: none; }
-#build-hint {
-  position: absolute;
-  left: 50%;
-  top: var(--under-line);
-  transform: translateX(-50%);
-  pointer-events: none;
-}
+/* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15). */
+:is(#build-sheet, #build-bar, #build-title, #build-reason)[hidden] { display: none; }
 /* Placing one (design J08b, #400), the same for every building. Where the tiles were, flush in the corner, the bar of 240 x 74 px: [Turn] and [Cancel] 62 px square, [Build]
    96 x 62 (ui/placing.js BAR gives the sizes), a picture above a word, placed as the design draws them. At the bottom left its name and what to do, straight on the island, and
    beside the outline only the reason the place is refused for (ui/placing.js chipAt). So nothing stands over the base. */
@@ -1025,12 +964,12 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line
   will-change: transform; /* it goes along with the outline under a drag: moved by the compositor, not painted again */
 }
 #build-reason[data-tone="calm"] { border-left-color: transparent; } /* "no power": nothing is wrong with the place */
-/* The bottom edge is the placing's then: no battle log under its name, no tiles or line of a selection under its bar (the Host's hint: below, at #hint). */
+/* The bottom edge is the placing's then: no battle log under its name, no tiles or line of a selection under its bar (the hint: ui/messages.css). */
 html:has(#build-bar:not([hidden])) #battle-log, #controls:has(#build-bar:not([hidden])) :is(#options, .context-status) { display: none; }
-html[data-lobby]:not([data-lobby="playing"]) :is(#build-sheet, #build-hint, #build-bar, #build-title, #build-reason) { display: none; }
+html[data-lobby]:not([data-lobby="playing"]) :is(#build-sheet, #build-bar, #build-title, #build-reason) { display: none; }
 
 /* ---- The match HUD (ui/match_hud.js): the top dock's plate (see the menu button above). Left to right: your side (a slot for
-   the avatar and name of issue #109, the force count beside the name), your bar, the clock, the enemy's bar
+   the avatar and name of issue #109, the score under the name), your bar, the clock, the enemy's bar
    and side; then the plate's reserved end under the money and the menu button. Solid: it takes taps. ---- */
 #match-hud {
   position: fixed;
@@ -1054,10 +993,10 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#build-sheet, #build-hint, #bui
 }
 /* An ended online match hides the money (above): the panel's reserved end shrinks to a small padding. */
 html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
-/* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count beside it, one line. */
-#match-hud .match-player { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
+/* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the score under it. */
+#match-hud .match-player { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; }
 #match-hud .match-player > :not(.player-face) { min-width: 0; }
-/* Issue #109: the avatar beside the name and the force count; a name too long for the slot ends in an ellipsis. */
+/* Issue #109: the avatar beside the name; a name too long for the slot ends in an ellipsis. */
 #match-hud .player-face { flex: none; display: block; width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; }
 #match-hud .player-face[hidden] { display: none; }
 #match-hud .side-label { max-width: var(--name-hud); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1072,23 +1011,31 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-hud .match-clock { flex: none; min-width: 5ch; text-align: center; }
 #match-hud .match-time { font-size: var(--text-dock-clock); line-height: 1; }
 #match-hud .match-clock-late { color: var(--alert); }
-/* The force count (ui/force_count.js) beside each name, on its line: a pip per tank, a heavy's larger; a lost tank's pip dims. */
-#match-hud .force { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 3px; overflow: hidden; }
-#match-hud .force-enemy { flex-direction: row-reverse; }
-#match-hud .force:empty { display: none; }
-#match-hud .pip { flex: none; border-radius: var(--radius-round); corner-shape: round; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
-#match-hud .force-enemy .pip { background: var(--enemy); }
-#match-hud .pip-light { width: 6px; height: 6px; }
-#match-hud .pip-heavy { width: 9px; height: 9px; }
-#match-hud .pip-buggy { width: 4px; height: 4px; }
-#match-hud .pip-lost { display: none; } /* the dock counts what is left; one row, never clipped */
-/* issue #138: 20 pips a side, narrow screens (a phone in landscape, 844 px): smaller pips and gap so the plate, which grows leftwards from the menu button, stays on the screen */
-@media (max-width: 900px) {
-  #match-hud .force { gap: 1px 2px; }
-  #match-hud .pip-light { width: 4px; height: 4px; }
-  #match-hud .pip-heavy { width: 6px; height: 6px; }
-  #match-hud .pip-buggy { width: 3px; height: 3px; }
-}
+/* The score under each name (issue #356, J08v): the damage that side did. Whoever is ahead has it on a plate in his colour. Digits of one width: the box changes only when
+   the final phase starts. */
+#match-hud .player-words { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-width: 5ch; }
+#match-hud .player-enemy .player-words { align-items: flex-end; }
+#match-hud .match-score { box-sizing: border-box; border-radius: var(--radius-xs); font: var(--weight-label) var(--text-xs)/13px var(--font-mono); color: var(--you); }
+#match-hud .player-enemy .match-score { color: var(--enemy); }
+#match-hud[data-ahead="you"] .player-you .match-score { padding: 0 3.5px; background: var(--you); color: var(--glass-solid); }
+#match-hud[data-ahead="enemy"] .player-enemy .match-score { padding: 0 3.5px; background: var(--enemy); color: var(--glass-solid); }
+/* The final phase (J08w): the scores in the names' place, the clock on a red plate that hangs out of the bar, room for the mark of the money. */
+#match-hud[data-final] .side-label { display: none; }
+#match-hud[data-final] .match-player { overflow: visible; }
+#match-hud[data-final] .player-words { width: calc(5 * 0.6 * 17px + 10px); }
+#match-hud[data-final] .match-score { font-size: 17px; line-height: 22px; }
+#match-hud[data-final][data-wide] .match-score { font-size: 14.5px; }
+#match-hud[data-final]:is([data-ahead="you"], [data-ahead="enemy"]) .match-score { padding: 0 5px; }
+#match-hud[data-final] .hq-meter { width: 39px; }
+#match-hud[data-final] .match-clock { --cut: 5px; align-self: flex-start; box-sizing: border-box; width: 60px; height: 37px; background: var(--alert); color: var(--glass-solid);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+#match-hud[data-final] .match-time { font-size: 20.5px; font-weight: var(--weight-label); line-height: 37px; }
+#match-hud[data-beat] .match-clock { transform-origin: 50% 0; animation: clock-beat 1s ease-out infinite; }
+@keyframes clock-beat { 0% { transform: scale(1.14); } 40%, 100% { transform: scale(1.06); } }
+#match-hud[data-more] { padding-right: calc(var(--money-w) + var(--money-more)); }
+#money[data-more] { width: calc(var(--money-w) + var(--money-more)); }
+#money .money-factor { min-width: 22px; box-sizing: border-box; padding: 0 3px; border-radius: var(--radius-xs); background: var(--money); color: var(--glass-solid); font: var(--weight-label) var(--text-xs)/15px var(--font-mono); text-align: center; }
+#money .money-factor[hidden] { display: none; }
 
 /* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
    menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). The
@@ -1152,9 +1099,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-end:not([hidden]) .match-end-rematch { animation: rematch-arm var(--dur-arm) ease-in both; }
 @keyframes rematch-arm { from { opacity: 0.4; } to { opacity: 1; } }
 
-/* ---- The match's moments (ui/match_hud.js, ui/moments.js): the opening banner in the upper middle and the
-   turn line just under the HUD. Their own layer, so the HUD's box (an edge-marker keep-out) never changes;
-   catches no taps (orders go on under the banner). Motion is CSS only: no canvas frame is asked for. ---- */
+/* ---- The match's moments (ui/match_hud.js, ui/moments.js; #492): two banners, and one line of the family of messages (ui/messages.css) centred under the HUD. Its own
+   layer, so the HUD's box (an edge-marker keep-out) never changes; only an attack takes a tap. Motion is a CSS fade: no canvas frame is asked for. ---- */
 #match-moments { position: fixed; inset: 0; z-index: 17; pointer-events: none; }
 #match-moments[hidden] { display: none; }
 /* The banner (#186, brand Components "Banner"): no panel and no stripe, words straight on the island as the alert line below it:
@@ -1162,7 +1108,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-moments .match-banner {
   position: absolute;
   left: 50%;
-  top: max(34%, calc(var(--under-line) + 44px)); /* never up under the turn line on a short screen */
+  top: max(34%, calc(var(--top) + var(--hud-h) + 86px)); /* never up under the line on a short screen */
   transform: translate(-50%, -50%);
   max-width: 90%;
   box-sizing: border-box;
@@ -1178,32 +1124,31 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-moments .match-banner.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out; }
 #match-moments .match-banner-name { font-size: var(--text-banner); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
 #match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass); }
-/* The alert line: no panel, the display face held readable on the island by its shadow, centred under the top dock; a line
-   about a loss or an attack stands between two alert marks. */
-#match-moments .match-line {
-  position: absolute;
-  left: 50%;
-  top: var(--under-hud);
-  transform: translateX(-50%);
-  max-width: 94%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--on-glass);
-  font: var(--weight-display) var(--text-alert)/1.1 var(--font-display);
-  letter-spacing: var(--track-display);
-  text-transform: uppercase;
-  text-shadow: var(--text-shadow-hud);
-  white-space: nowrap;
-  opacity: 0;
-}
-#match-moments .match-line .icon { display: none; color: var(--alert); filter: var(--icon-shadow-hud); }
-#match-moments .match-line:is([data-line="hqHit"], [data-line="buildingHit"], [data-line="lastMinute"]) .icon { display: block; }
+#match-moments .msg { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--msg-row)); transform: translateX(-50%); max-width: 94%; visibility: hidden; opacity: 0; transition: opacity var(--dur-fade), visibility 0s var(--dur-fade); }
+#match-moments .msg:is([data-tone="attack"], [data-tone="building"]) { margin-top: -1px; }
+#match-moments .msg.on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
+#match-moments .msg.on .msg-go-tap { pointer-events: auto; }
+/* The final phase (issue #356): the clock's plate hangs out of the bar, so what stands under the clock stands lower; nothing beside its banner (J08w). */
+html[data-final] { --under-hud: calc(var(--safe-t) + 50px); --msg-row: 50px; }
+#match-moments .match-final { position: absolute; left: 50%; top: var(--under-hud); width: min(470px, 94%); box-sizing: border-box; transform: translateX(-50%); padding: 5px var(--space-3) 9px; background: rgba(var(--glass-rgb), 0.85); color: var(--on-glass); text-align: center;
+  --cut: 8px; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  opacity: 0; visibility: hidden; transition: opacity var(--dur-banner) ease-out, visibility 0s linear var(--dur-banner); }
+#match-moments .match-final.on { opacity: 1; visibility: visible; transition: opacity var(--dur-banner) ease-out; }
+#match-moments .match-final-title { font: 900 30px/36px var(--font-display); text-transform: uppercase; white-space: nowrap; }
+#match-moments .match-final-sub { font: var(--weight-label) 13.5px/17px var(--font-body); }
+/* A change of lead (J08x): in the place of the line, with a look of its own. Its plate: battle_steel.css. */
+#match-moments .match-lead { --side: var(--you); position: absolute; left: 50%; top: var(--under-hud); transform: translateX(-50%); max-width: 94%; box-sizing: border-box; height: 42px; padding: 0 18px 0 17px;
+  display: flex; align-items: center; gap: 13px; color: var(--on-glass); font: var(--weight-display) 19.6px/1.1 var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; white-space: nowrap; opacity: 0; }
+#match-moments .match-lead[data-line="leadEnemy"] { --side: var(--enemy); }
+#match-moments .icon-lead { flex: none; color: var(--side); }
 /* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
-#match-moments .match-line.on[data-run="a"] { animation: moment-line-a var(--dur-line) ease-out both; }
-#match-moments .match-line.on[data-run="b"] { animation: moment-line-b var(--dur-line) ease-out both; }
-@keyframes moment-line-a { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } } /* hidden at the end: an alert (#280) is a button, and a faded one must not catch taps */
-@keyframes moment-line-b { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+#match-moments .match-lead.on[data-run="a"] { animation: moment-lead-a var(--dur-lead) ease-out both; }
+#match-moments .match-lead.on[data-run="b"] { animation: moment-lead-b var(--dur-lead) ease-out both; }
+@keyframes moment-lead-a { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes moment-lead-b { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+#match-moments :is(.match-final, .match-lead).on ~ .msg { transition: none; } /* one thing at a time: a line does not fade out under them */
+/* No hint beside a banner; the answer to a tap (red) shows, at the foot. */
+html:is([data-final="banner"], :has(#match-moments:not([hidden]) .match-banner.on)) #hint:not([data-tone="red"]) { visibility: hidden; opacity: 0; transition: none; }
 
 /* ---- Health bars (ui/health_bars.js): positioned by transform at the point above the tank; the
    bar is centred on it and sits just above. Thin, with a dark edge, readable on any ground. ---- */
@@ -1442,43 +1387,10 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 
 /* Leave the battle (ui/leave_match.js, #280): the steel button in the Game tab and its question: src/ui/battle_steel.css. The sheet's footer is not used any more. */
 
-/* ---- The hint line (ui/hints_view.js): the Host's bubble at the bottom centre, above [Box] and the
-   side switch (bottom + the button + gap), under the buttons' layer (18) and catching no taps.
-   hint-top moves it under the turn line when a selected tank would be below it. Fade only. ---- */
-#hint {
-  position: fixed;
-  left: 50%;
-  bottom: calc(max(max(var(--edge), var(--safe-b)) + var(--control), var(--dock-h)) + var(--space-3) + var(--hint-lift, 0px)); /* clear of [Box] and of the bottom dock (#187); --hint-lift: over a target of the Owl (J08t) */
-  z-index: 17;
-  max-width: 90vw;
-  transform: translateX(-50%);
-  pointer-events: none;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity var(--dur-fade), visibility 0s var(--dur-fade);
-}
-/* The automatic quality note (main.js autoStepDown): a line at the top centre, for a few seconds. */
-#note {
-  position: fixed; left: 50%; top: var(--under-hud); z-index: 17;
-  max-width: 90vw; transform: translateX(-50%);
-  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-5);
-  visibility: hidden; opacity: 0; pointer-events: none;
-  transition: opacity var(--dur-fade), visibility 0s var(--dur-fade);
-}
-#note:empty { display: none; }
-/* A server on a newer protocol and the page reloaded for it within the minute (net/outdated.js): over everything, with [Reload]. */
-#new-version { position: fixed; left: 50%; top: 50%; z-index: 60; transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--space-3); padding-right: var(--space-1); font-size: var(--text-body); pointer-events: auto; }
-#new-version button { min-height: var(--line-h); padding: 0 var(--space-4); border-radius: var(--radius-pill); }
-/* The app's live-update line (platform/update_notice.js): the top centre, over the start screen, no button. */
-#update-notice { position: fixed; left: 50%; top: var(--top); z-index: 60; transform: translateX(-50%); display: flex; align-items: center; font-size: var(--text-body); pointer-events: none; }
-#note.note-on { pointer-events: auto; visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
-#hint.hint-on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
-#hint.hint-top { bottom: auto; top: var(--under-line); } /* under the turn line (#match-moments) */
-/* The opening banner (3 s) has the middle of the screen to itself: the hint line waits for it, and fades in after. */
-html:has(#match-moments:not([hidden]) .match-banner.on) #hint { visibility: hidden; opacity: 0; transition: none; }
-#hint[data-hint="noRoute"] { box-shadow: inset 0 0 0 1.5px var(--alert); }
-/* While a building is being placed its own words speak, and so does a notice: one voice at a time. */
-html:has(:is(#build-hint, #build-bar):not([hidden])) #hint { visibility: hidden; opacity: 0; transition: none; }
+/* ---- The battle's word (ui/hints_view.js, #492): a hint or the answer to a tap, words only (ui/messages.css). hints_view.js says where it stands. Under the
+   buttons' layer (18) and catching no taps. Fade only. ---- */
+#hint { position: fixed; left: 0; top: 0; z-index: 17; max-width: 300px; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity var(--dur-fade), visibility 0s var(--dur-fade); }
+#hint.on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 
 /* ---- How to play (ui/how_to_play.js, issue #107): the whole screen, its cards straight on the dimmed island, in
    two tabs (Controls, Tanks). The head (title, tabs, close, the goal) stays; the cards scroll under it when
@@ -1716,7 +1628,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#options, .option-status) { dis
 /* ---- Motion: none for those who ask. The sweeps stand still, the cards and bubbles just appear. ---- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  #match-moments .match-line.on { animation-duration: var(--dur-line) !important; } /* the line still has to leave after its 4 s */
+  #match-moments .match-lead.on { animation-duration: var(--dur-lead) !important; } /* it still has to leave after its 2.5 s */
 }
 
 /* ---- The kit page (?kit, src/ui/kit.js): every component above in every state, over a light and a dark still of the island.
@@ -1765,9 +1677,6 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage #match-end .level-choice { margin-top: var(--space-2); }
 #kit .kit-stage #loading { gap: var(--space-3); }
 #kit .kit-stage #loading-mark { width: 56px; height: 56px; }
-/* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
-#kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
-#kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(max(var(--edge) + var(--control), var(--dock-h)) + var(--space-3)); }
 #kit .kit-on-glass { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5); padding: var(--space-4) var(--space-5); }
 /* The marks the game draws on the terrain in WebGL, redrawn here from their mirrored tokens. */
 #kit .kit-marks { position: absolute; left: 60px; top: 110px; display: flex; align-items: center; gap: var(--space-4); }
@@ -1917,8 +1826,8 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 #controls .strike-button:not([data-under="bar"]) > .strike-bar { display: none; } /* so it is there at once when it comes, without sliding in */
 .strike-bar .strike-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; transition: transform 1s linear; } /* one step a second (ui/strike_buttons.js) */
 @media (prefers-reduced-motion: reduce) { .strike-bar .strike-fill { transition: none; } }
-/* Why a button did nothing, in one line 10 px left of it, level with it. */
-#controls .strike-reason { position: absolute; right: calc(max(var(--edge) + var(--safe-r), var(--island-r)) + 74px); top: calc(var(--safe-t) + 124px); transform: translateY(-50%); color: var(--on-glass); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); text-shadow: var(--text-shadow-hud); white-space: nowrap; pointer-events: none; }
+/* Why a button did nothing: a word of the family (ui/messages.css) 10 px left of it, level with it. */
+#controls .strike-reason { position: absolute; right: calc(max(var(--edge) + var(--safe-r), var(--island-r)) + 74px); top: calc(var(--safe-t) + 124px); transform: translateY(-50%); white-space: nowrap; pointer-events: none; }
 #controls .strike-reason[data-place="1"] { top: calc(var(--safe-t) + 200px); }
 #controls .strike-reason[hidden] { display: none; }
 html[data-lobby]:not([data-lobby="playing"]) #controls :is(.strike-button, .strike-reason) { display: none; }

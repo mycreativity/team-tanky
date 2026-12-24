@@ -61,7 +61,7 @@
 //                           reset()) and wolfram.howToPlay.open() reach hint and card states for screenshots;
 //                           wolfram.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, wolfram.awareness.glideTo(x, z) glides the camera
-//                           wolfram.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//                           wolfram.moments.state the match moments' {line, name, seq, target} (ui/moments.js)
 //   ?sandbox&dragonfly      the sandbox from the Dragonfly trial scene (issue #265, sim/air_trial.js): Airbases, a
 //                           Dragonfly on its pad and an enemy base; any ?sandbox sells the trial kinds, online never
 //   ?camera=behind          with ?debug: the level as if its level.json said "camera": "behind" (#226), and
@@ -170,6 +170,7 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection, partDisc, ringOf } from './input/selection.js';
 import { createHud } from './ui/hud.js';
+import { colourOf } from './ui/sides.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
@@ -191,6 +192,8 @@ import { createHealthBars, unitBarInto, hiddenTag, BAR_MAX, BAR_ABOVE } from './
 import { createUnitSymbols } from './ui/unit_symbols.js';
 import { createSymbolView } from './render/symbol_view.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
+import { moneyFactor } from './sim/final_phase.js';
+import { scoreOf } from './sim/result.js';
 import { aftermathBusy, shownTime, stepAftermath, told } from './sim/aftermath.js';
 import { fallAfter } from './ui/battle_end.js';
 import { doorWanted } from './sim/doors.js';
@@ -209,6 +212,7 @@ import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
 import { createVoice } from './audio/voice.js';
+import { showStop } from './ui/messages.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, pointInView } from './ui/awareness.js';
@@ -216,7 +220,7 @@ import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createSmallMap } from './ui/small_map.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
 import { enemyInView, groundEvent, tooCloseText } from './ui/hints.js';
-import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks } from './ui/moments.js';
+import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks, leadIn } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
 import { hitChance } from './sim/combat.js';
@@ -483,7 +487,7 @@ async function main() {
     has: (sound) => audio.has(sound), // a cue asked before its file is decoded plays when it is (the first click)
   });
   // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet; in the journey from its settings).
-  const hintsView = createHintsView({ getSetting, onSettingChange });
+  const hintsView = createHintsView({ getSetting, onSettingChange, onAnswer: () => play?.strikes?.hush() }); // the newest answer stays: this one, or the one beside a strike button
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
   // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). A buy button (data-own-cue) the buy or refused cue. After the button's own handler (which
@@ -767,7 +771,7 @@ async function main() {
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
-  // scene is built, so the step is remembered and applies at the next load; the player gets a note now.
+  // scene is built, so the step is remembered and applies at the next load; the player gets a word now (hints.js 'note').
   const autoDown = createAutoDowngrade();
   let autoStep = autoTextures; // the level stepped to (this visit or remembered), for ?debug
   function autoStepDown() {
@@ -775,13 +779,7 @@ async function main() {
     if (!next) return;
     autoStep = next;
     try { localStorage.setItem(AUTO_TEXTURES_KEY, JSON.stringify({ level: next, at: Date.now() })); } catch { /* private mode: this visit only */ }
-    const note = document.getElementById('note');
-    note.replaceChildren('Lighter ground for smoother play ');
-    const btn = note.appendChild(document.createElement('button'));
-    btn.textContent = 'Reload';
-    btn.addEventListener('click', () => location.reload());
-    note.classList.add('note-on');
-    setTimeout(() => note.classList.remove('note-on'), 8000);
+    hints.event('note', 'Lighter ground from the next start'); // a word (#492): it applies by itself, nothing to tap
   }
 
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
@@ -1037,7 +1035,7 @@ async function main() {
       boxEl.hidden = !r || done;
       if (r) {
         boxEl.style.cssText = `left:${Math.min(r.x0, r.x1)}px;top:${Math.min(r.y0, r.y1)}px;width:${Math.abs(r.x1 - r.x0)}px;height:${Math.abs(r.y1 - r.y0)}px`;
-        boxEl.style.setProperty('--box-color', play.side === 1 ? 'var(--enemy)' : 'var(--you)');
+        boxEl.style.setProperty('--box-color', colourOf(play.side ?? 0).mark);
       }
       if (done && r && Math.max(Math.abs(r.x1 - r.x0), Math.abs(r.y1 - r.y0)) >= 8) { audio.unlock(); // smaller than 8 px is a shift-tap, not a box
          play.box(r, (p, rad) => projectToScreen(rig.camera, p, size, rad)); }
@@ -1099,6 +1097,7 @@ async function main() {
       deselect: () => play.deselect(), // aiming: the units and an own building, so the next tap is the weapon's (#457)
       onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused(id, short) { audio.unlock(); cues.fire('refused'); if (short) cues.voice?.say('funds_low'); requestRender(); },
+      onSaid: (on) => hints.cover(on),
     });
     // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch.
     play.condor.strikes = play.strikes; play.kestrel.strikes = play.strikes;
@@ -1137,7 +1136,7 @@ async function main() {
         requestRender();
       },
     });
-    play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
+    play.bars = createHealthBars(document.body, { avoid: play.hud.element, line: () => play.hud.lineBox }); // no bar over the HUD's labels, nor under the line of the battle
     play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
@@ -1282,7 +1281,7 @@ async function main() {
         model: awareness, glideTo,
         inject(kind, x, z, seconds) { awareness.inject(kind, x, z, performance.now() / 1000, seconds); requestRender(); },
       },
-      // the match moments (ui/moments.js): moments.state the model's last {banner, line, seq}; the opening banner,
+      // the match moments (ui/moments.js): moments.state the model's last {line, name, seq, target}; the opening,
       // turn lines and end card come from the match itself (sandbox: wolfram.sandbox.rematch / place / skip / setSide)
       moments: { get state() { return play.hud?.moments ?? null; }, alert: (x, z, o) => { play.hud?.alert(x, z, o); requestRender(); } },
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
@@ -1538,7 +1537,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, stats: null, score: null, lead: null, hq: [null, null], hqHit: false, buildingHit: null, news: null }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
@@ -1610,11 +1609,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
 
   // The Condor's button and plan (#375, ui/condor.js), as online.
   const condor = createCondor({
-    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+    level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: (text) => hints.event('refusal', text), refusedAt: tanks.showOrder,
   });
   // The Kestrel's button, its taps and its marks (#396, #397, ui/kestrel.js), as online.
   const kestrel = createKestrel({
-    send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+    send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: (text) => hints.event('refusal', text), refusedAt: tanks.showOrder,
   });
   tanks.showAims(kestrel.aims);
   // The Owl's contacts, the order on one and what the small map shows (#390, ui/owl.js), as online.
@@ -1722,7 +1721,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       const news = told(play.events); // without what happened after the result
       if (play.events.length) {
-        combat.onEvents(play.events);
+        combat.onEvents(play.events, shownTime(match));
         tanks.onHits(play.events);
         bases.onEvents(play.events); // an HQ's shot snaps its launcher onto the target and kicks it
         structView.onEvents(play.events); // a turret's shot kicks its head (story 05)
@@ -1772,12 +1771,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList), rest ? null : droneList);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
-        hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);
+        hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);
         hudArgs.buildingHit = ownBuildingHit(news, side, build.known); hudArgs.news = workshopNews(news, side);
         if (!(fallAfter(match.result) > 0)) hqLeftInto(hudArgs.hq, build.known); // an HQ that only falls after the result keeps its meter
         hudArgs.attacks = ownAttacks(news, side, build.known, alertInView); // #280
-        play.hud.update(hudArgs);
+        hudArgs.score = scoreOf(match); hudArgs.lead = leadIn(news); // #356
+        if (play.hud.update(hudArgs)) play.barChanged = true;
+        hints.hold(play.hud.alerting); // a new hint waits while an attack is announced
         if (play.hud.moments.fired) cues.fire('hq_hit');
+        if (play.hud.moments.led) cues.fire('lead');
       }
       if (play.optionsBar) {
         selUnits.length = 0;
@@ -1788,7 +1790,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.loadout = match.loadouts?.[side] ?? null; // #271: none in the sandbox
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.factor = moneyFactor(shownTime(match)); buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.loadout = match.loadouts?.[side] ?? null; // #271: none in the sandbox
         buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         const open = buyArgs.menu && finishedOf(match, side, buyArgs.menu);
@@ -2066,11 +2068,7 @@ function bindPointerEvents(el, gestures) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+/** The game cannot go on (a file failed): the stop of the family of messages. */
 function showMessage(text) {
-  const el = document.getElementById('message');
-  el.textContent = text;
-  const retry = el.appendChild(document.createElement('button')); // a failed file after the first frame
-  retry.textContent = 'Try again';
-  retry.addEventListener('click', () => location.reload());
-  el.hidden = false;
+  showStop(document, { head: 'The game could not start', line: text, button: 'Try again', onTap: () => location.reload() });
 }

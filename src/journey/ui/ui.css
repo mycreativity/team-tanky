@@ -11,7 +11,7 @@
 .j-icon svg { display: block; }
 
 /* ---- A cut shape that works in every browser (corner-shape does not yet): the fill and the line are layers, so a badge may stick out. */
-.j-panel, .tile-body, .place .tile-body, .tab, .j-badge, .j-strip, .j-toast, .j-cut, .j-frame {
+.j-panel, .tile-body, .place .tile-body, .tab, .j-badge, .j-cut, .j-frame {
   --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
   --k: calc(var(--cut) + var(--line) * 0.414);
   --n: calc(100% - var(--line));
@@ -242,29 +242,13 @@
 .j-progress { height: 10px; padding: 1px; border: 1px solid var(--j-steel-line); border-radius: var(--radius-xs); background: var(--j-tile-edge); overflow: hidden; }
 .j-progress i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform 600ms ease-out; }
 
-/* ---- The strip and the toast */
-.j-strip, .j-toast { --cut: 7px; --line: 1px; position: absolute; left: 50%; translate: -50% 0; z-index: 5; width: max-content; max-width: calc(100% - 24px); clip-path: polygon(var(--o)); background: var(--j-tile-foot); color: var(--on-glass); font-size: var(--text-s); line-height: 1.2; }
-.j-strip { top: calc(var(--safe-t) + var(--strip-top, 4px)); display: flex; align-items: center; gap: 8px; padding: 8px 16px; font-weight: var(--weight-label); pointer-events: none; }
-.j-strip i { width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
-.j-toast { bottom: calc(var(--safe-b) + 90px); padding: 10px 18px; pointer-events: none; animation: j-fade var(--j-fast); }
-
 @keyframes j-fade { from { opacity: 0; } }
 @keyframes j-from-right { from { translate: 24px 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { [data-journey-ui] *, [data-journey-ui] *::before, [data-journey-ui] *::after { animation: none !important; transition: none !important; } }
 .is-reduced *, .is-reduced *::before, .is-reduced *::after { animation: none !important; transition: none !important; }
 
-/* J03j (#480): a message of the owner, under the profile plate, beside the figure */
-.hangar-message { --cut: 8px; --line: 1px; --line-colour: var(--j-panel-line); box-sizing: border-box; top: 98px; right: 12px; width: min(570px, calc(100% - 274px)); min-height: 46px; display: flex; align-items: center; clip-path: polygon(var(--o)); background: var(--j-pill); }
-.hangar-message[hidden] { display: none; }
-.hangar-message::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--accent); }
-.hangar-message::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); pointer-events: none; }
-.hangar-message p { flex: 1; min-width: 0; margin: 0; padding: 6px 0 6px 17px; font: var(--weight-label) 13px/17px var(--font-body); color: var(--on-glass); overflow-wrap: anywhere; }
-.hangar-message button { flex: none; width: 44px; height: 44px; color: var(--j-dim); font-size: 22px; line-height: 1; }
 /* J03k (#480): closed. The plate stays, dim, with the words over it */
 .battle-bay.is-closed .bay-lamp { display: none; }
 .battle-bay.is-closed .plate { opacity: 0.35; }
-.bay-closed { --cut: 8px; --line: 1px; --line-colour: var(--j-panel-line); position: absolute; right: 8px; bottom: 12px; box-sizing: border-box; width: 264px; height: 56px; padding: 0 16px; display: grid; align-content: center; gap: 3px; clip-path: polygon(var(--o)); background: var(--j-pill); }
-.bay-closed::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); }
-.bay-closed[hidden] { display: none; }
-.bay-closed b { font: var(--weight-label) 15px/18px var(--font-body); }
-.bay-closed span { font-size: 13px; line-height: 16px; color: var(--j-dim); }
+/* the sign itself: src/ui/messages.css */
+.bay-closed { right: 140px; bottom: 20px; translate: 50% 0; }

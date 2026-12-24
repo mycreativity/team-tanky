@@ -136,7 +136,7 @@ test('Voice off silences the voice only, and the cues keep their beeps', () => {
   const cues = createCues({ play: (n) => { beeps.push(n); return true; }, voice: r.voice, now: () => r.at() });
   cues.onEvents([{ type: 'finished', side: ME, kind: 'turret', id: 1 }, EVENTS.base_attack], ME);
   cues.clock(0, null, ME);
-  cues.clock(RULES.matchTime - 30, null, ME);
+  cues.clock(RULES.matchTime - 60, null, ME);
   const won = { winner: ME, reason: 'base' };
   cues.clock(RULES.matchTime - 10, won, ME);
   r.advance(END_PHRASE_MS); cues.clock(RULES.matchTime - 10, won, ME); // the end phrase waits until the HQ has gone up (#355)
@@ -150,7 +150,7 @@ test('cues feed the voice: last minute, win and lose (no line for a draw)', () =
   const r = rig();
   const cues = createCues({ play: () => true, voice: r.voice, now: () => r.at() });
   cues.clock(0, null, ME);
-  cues.clock(RULES.matchTime - 30, null, ME);
+  cues.clock(RULES.matchTime - 60, null, ME);
   assert.equal(r.played.length, 1);
   assert.ok(MOMENTS.last_minute.lines.includes(r.played[0]));
   r.advance(5000);

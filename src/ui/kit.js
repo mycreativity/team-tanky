@@ -5,7 +5,7 @@
 // The page is built from the game's own modules wherever one makes the DOM (the match HUD and its end card,
 // the settings sheet, How to play, the buy panel, the build sheet, the options bar, the edge markers, the health
 // bars), fed with made-up data, so a change to a module or to its rule in style.css shows here. A component made in
-// index.html or by the page itself (the loading screen, the rotate notice, the hint bubble, the tooltip) is written
+// index.html or by the page itself (the loading screen, the rotate notice, the hint, the tooltip) is written
 // out again with the same ids and classes. A "stage" is a box of 844 x 390 px (a phone in landscape) that holds what
 // the game puts on the screen with position: fixed (a transform makes the box their frame); the same ids then occur
 // in several stages, which is fine for a page that only shows them.
@@ -14,7 +14,7 @@
 // still: .is-pressed (:active), .is-focus (:focus-visible), .is-disabled, .is-selected.
 
 import { ICON_NAMES, icon } from './icons.js';
-import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
+import { OPPONENT, OWN, SELECT_COLOR, TARGET_COLOR } from './sides.js';
 import { createMatchHud } from './match_hud.js';
 import { createSettingsSheet } from './settings_sheet.js';
 import { createHowToPlay, makeHintRows } from './how_to_play.js';
@@ -29,6 +29,8 @@ import { createEdgeMarkers } from './edge_markers.js';
 import { createHealthBars } from './health_bars.js';
 import { helpText } from './help.js';
 import { HINTS } from './hints.js';
+import { createMessage, showStop } from './messages.js';
+import { finalStart, moneyFactor } from '../sim/final_phase.js';
 import { RULES } from '../sim/rules.js';
 
 // A made-up damage table (the values proposed in the wiki's Research-2026-12-12-unit-balance), so the kit shows the strong / weak
@@ -176,9 +178,7 @@ function buttons(root) {
     const bar = el('div', 'kit-bar kit-bar-demo', '<div class="kit-bar-fill" style="transform: scaleX(0.62)"></div>');
     specimen(row, bar, 'progress bar');
   }, true);
-  pair(s, 'Words: a line, the Host’s bubble, a note, a sticker', (row) => {
-    specimen(row, el('div', 'kit-line', 'One minute left'), 'line');
-    specimen(row, el('div', 'kit-bubble', HINTS.select.text), 'bubble');
+  pair(s, 'Words: a note, a sticker', (row) => {
     specimen(row, el('div', 'kit-note', 'Stay tuned.'), 'note');
     specimen(row, el('span', 'kit-sticker', 'live from the arena'), 'sticker');
   });
@@ -194,8 +194,9 @@ const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7 }, { des
 function hudIn(box, args) {
   const hud = createMatchHud({});
   into(box, hud.element, hud.momentsElement, hud.endElement);
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  hud.update({ time: 49, side: 0, score: [2303, 1160], hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
+  hud.update({ time: 49, side: 0, score: [2303, 1160], hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  delete document.documentElement.dataset.final; // one page, many stages: only a battle moves its lines down
   return hud;
 }
 
@@ -213,16 +214,17 @@ function controlsIn(box, side = 0, money = { money: 340000, rate: 2500, units: u
   return { layer: controls.element, buy };
 }
 
-function hintIn(box, id, cls = 'hint-on') {
-  const hint = el('div', cls);
+function hintIn(box, id, tone = 'yellow', at = 'left: 50%; top: auto; bottom: 22px; translate: -50% 0') {
+  const hint = createMessage('bare');
   hint.id = 'hint';
-  hint.dataset.hint = id;
-  hint.append(el('span', '', HINTS[id].text));
+  hint.className += ' on';
+  hint.style.cssText = `position: absolute; ${at}`;
+  hint.set({ text: HINTS[id].text, tone });
   box.append(hint);
 }
 
 function match(root) {
-  const s = section(root, 'The match', 'The HUD strip, the money, the controls, the hint bubble, the turn line, the edge markers and the health bars with rank chevrons, on the brightest and the darkest ground.');
+  const s = section(root, 'The match', 'The HUD strip, the money, the controls, the hint, the line under the clock, the edge markers and the health bars with rank chevrons, on the brightest and the darkest ground.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
 
@@ -243,19 +245,26 @@ function match(root) {
     edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
   }
 
-  let box = stage(grid, 'The opening banner (3 s): the players’ names and the goal, words on the island', 'light');
+  let box = stage(grid, 'The opening (3 s): the names and the goal', 'light');
   hudIn(box, { time: 1 });
   controlsIn(box, 0, undefined, false);
   box = stage(grid, 'The last minute: the clock and the alert line; your base meter low', 'dark');
   hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.structure.hq.hp * 0.2, RULES.structure.hq.hp], then: { time: RULES.matchTime - 59 } });
   controlsIn(box, 0, undefined, false);
-  hintIn(box, 'noRoute');
+  hintIn(box, 'noRoute', 'red');
+  const late = finalStart(), rich = { money: 96000, rate: 10800, factor: moneyFactor(late), units: units(5, 0) };
+  box = stage(grid, 'The last three minutes begin (J08w, #356): the banner, the scores, the red clock, x2', 'dark');
+  hudIn(box, { time: late - 1, score: [4170, 4193], then: { time: late + 0.1 } });
+  controlsIn(box, 0, rich, false);
+  box = stage(grid, 'The lead changes in them (J08x, #356)', 'light');
+  hudIn(box, { time: RULES.matchTime - 47.1, score: [5312, 5180], then: { time: RULES.matchTime - 47, lead: 0 } });
+  controlsIn(box, 0, rich, false);
   box = stage(grid, 'An alert line about an attack on a building away from the base', 'light');
   hudIn(box, { hq: [RULES.structure.hq.hp * 0.6, RULES.structure.hq.hp], then: { hqHit: false, buildingHit: 'Plant' } });
   controlsIn(box, 0, undefined, false);
-  hintIn(box, 'select', 'hint-on hint-top');
+  hintIn(box, 'select', 'yellow', 'left: 50%; top: 78px; translate: -50% 0');
   box = stage(grid, 'A unit ranked up (issue #169): the turn line names it', 'dark');
-  hudIn(box, { then: { news: { line: 'rankUp', name: 'Jackal #14 reached rank 2' } } });
+  hudIn(box, { then: { news: { ready: null, name: 'Jackal #14 reached rank 2', ids: [14] } } });
   controlsIn(box, 0, undefined, false);
   // The bottom dock with units selected (issue #106): the action tiles, the selection's line left of it.
   const actionsIn = (caption, ground, selected, money, note = '', ctx = null, sandbox = false) => {
@@ -326,7 +335,7 @@ function menus(root) {
     box.append(el('div', 'kit-marks', `
       <span class="kit-square"></span><span class="kit-square"></span><span class="kit-square kit-square-no"></span>
       <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));
-    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
+    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your colour ${OWN.mark}.`));
   }
 }
 
@@ -363,7 +372,7 @@ function endCards(root) {
 }
 
 function sheets(root) {
-  const s = section(root, 'Sheets and screens', 'The settings sheet and the debug panel in their tabs, How to play, the loading screen (also its error), the rotate notice, the page’s message and the quality note.');
+  const s = section(root, 'Sheets and screens', 'The settings sheet and the debug panel in their tabs, How to play, the loading screen (also its error), the rotate notice, a stop.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
 
@@ -430,18 +439,17 @@ function sheets(root) {
   rotate.style.display = 'flex';
   box.append(rotate);
 
-  box = stage(grid, 'The page’s message (a file failed after the first frame) and the quality note', 'light');
-  const message = el('div', '', 'levels/island_03/bake.png could not be loaded (404)<button type="button">Try again</button>');
+  box = stage(grid, 'A stop: the game could not start (a file failed after the first frame)', 'light');
+  const message = el('div', '');
   message.id = 'message';
-  const note = el('div', 'note-on', 'Lighter ground for smoother play <button type="button">Reload</button>');
-  note.id = 'note';
-  box.append(message, note);
+  showStop(document, { el: message, head: 'The game could not start', line: 'levels/island_03/bake.png could not be loaded (404)', button: 'Try again', onTap() {} });
+  box.append(message);
 }
 
 /** Builds the kit page in place of the game. */
 export async function openKitPage() {
   document.documentElement.classList.add('kit-on');
-  for (const id of ['view', 'vignette', 'message', 'note', 'rotate']) document.getElementById(id)?.remove();
+  for (const id of ['view', 'vignette', 'message', 'rotate']) document.getElementById(id)?.remove();
   const root = el('main');
   root.id = 'kit';
   root.append(el('h1', 'kit-title', 'Wolfram <span class="wordmark-accent">Valley</span> interface kit'));

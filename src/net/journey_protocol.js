@@ -16,8 +16,9 @@
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
 //         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
-//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}}}
+//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}, hits, hitsTaken, built}}
 //   counts (#472): enemy HQs that fell, and battles won in which the player bought this unit: for the looks with those deeds
+//   hits, hitsTaken, built (#496): shots that landed, the other side's that did, and units ordered; kept for #484, no page shows them yet
 //   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
 //   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
 //         they are not paid again
@@ -69,7 +70,7 @@
 // Result {id, score?: Score, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', why?: 'hq'|'damage' (with 'time'), seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
 //        'left' with a win: the other one gave up. 'left' with a loss: gave up, or away 2 minutes when the battle had to make room. 'server' is always a 'draw': the server went down for an update, nobody lost.
 // Numbers {damage, destroyed, lost, shots, hits, buildingsLost: [kind], baseDamage, hq}   `damage`: health taken off enemy units and buildings
-//        `baseDamage`: hit points this side's HQ lost (what decides on time, why 'damage'); `hq`: it ever built an HQ (why 'hq':
+//        (src/sim/result.js scoreOf: what decides on time, why 'damage', since #356); `baseDamage`: only in a result from before #356, the hit points its HQ lost, that decided then; `hq`: it ever built an HQ (why 'hq':
 //        at time-up a side that never did loses to one that did, src/sim/result.js)
 // The ask and push of #270 (server/journey/progress.js):
 //   unit.buy       kind                -> never bought (#487), only an app of before asks it: 'owned' (with `player`), or 'locked' with `rank`, the rank that has it at

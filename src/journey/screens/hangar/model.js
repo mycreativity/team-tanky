@@ -21,7 +21,7 @@ export function view(state) {
     bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, // the profile plate's bar and line (#342)
     asking: asking(state.friends), // the number on the people button (#399)
     newLoadout: !!player.news?.loadout, newLook: !!player.news?.look,
-    closed: closed && { head: 'Closed for a moment', line: openLine(closed) }, // J03k (#480)
+    closed: closed && { head: 'Closed for a moment', line: openLine(closed).replace(/\.$/, '') }, // J03k (#480)
     battle: { disabled: offline || !!closed, busy: busy === 'search' }, loadout: { disabled: offline }, look: { disabled: offline },
   };
 }

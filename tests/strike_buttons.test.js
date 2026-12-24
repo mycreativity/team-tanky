@@ -13,7 +13,7 @@ function fakeElement(tag) {
   const el = counted({
     tag, hidden: false, textContent: '', innerHTML: '', title: '', className: '', id: '', type: '', children: [],
     dataset: counted({}), style: counted({}),
-    classList: { toggle(c, on) { writes++; if (on) classes.add(c); else classes.delete(c); }, contains: (c) => classes.has(c) },
+    classList: { add(c) { classes.add(c); }, toggle(c, on) { writes++; if (on) classes.add(c); else classes.delete(c); }, contains: (c) => classes.has(c) },
     setAttribute(k, v) { writes++; attrs[k] = v; },
     getAttribute: (k) => attrs[k],
     append(...c) { el.children.push(...c); },
@@ -23,10 +23,12 @@ function fakeElement(tag) {
   });
   return el;
 }
+const fakeDocument = () => ({ createElement: fakeElement, createElementNS: (ns, tag) => fakeElement(tag) });
+const words = (line) => line.children.find((e) => e.className === 'msg-text').textContent;
 
 /** A column with the Drone and a made-up second button that is bought for. */
 function column(extra = {}) {
-  globalThis.document = { createElement: fakeElement };
+  globalThis.document = fakeDocument();
   const parent = fakeElement('div'), log = [], timers = [];
   const drone = createKestrel({ send: (pick) => log.push(['drone', pick]) }).strike;
   let stay = true, t = 10000, sent = true;
@@ -35,7 +37,7 @@ function column(extra = {}) {
   const strikes = createStrikeButtons(parent, { buttons: [drone, second], onArm: (id) => log.push(['arm', id]), onRefused: (id, short) => log.push(['refused', id, short]), now: () => t,
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {}, ...extra });
   const button = (place) => parent.children.find((e) => e.dataset.place === String(place) && e.tag === 'button');
-  const line = () => parent.children.find((e) => e.className === 'strike-reason');
+  const line = () => parent.children.find((e) => e.classList.contains('strike-reason'));
   return { strikes, parent, log, timers, button, line, stay: (v) => { stay = v; }, send: (v) => { sent = v; }, pass: (ms) => { t += ms; }, buys: () => log.filter((e) => e[0] === 'buy').length };
 }
 const shownNumber = (b) => b.querySelector('.strike-text').textContent;
@@ -71,7 +73,7 @@ test('empty: the price; a tap buys; with too little money it is red and a tap sa
   c.pass(1000);
   assert.deepEqual([shownNumber(b), b.classList.contains('short'), label(b)], ['100K', true, 'Buy one, 100K: not enough money']);
   b.fire('click');
-  assert.deepEqual([c.buys(), c.line().textContent, c.log.at(-1)], [0, 'Not enough money', ['refused', 'second', true]]);
+  assert.deepEqual([c.buys(), words(c.line()), c.log.at(-1)], [0, 'Not enough money', ['refused', 'second', true]]);
   c.strikes.update('second', EMPTY);
   assert.deepEqual([b.classList.contains('short'), label(b), c.line().hidden], [false, 'Buy one, 100K', true]);
   b.fire('click');
@@ -91,7 +93,7 @@ test('loading: the bar goes to where it is a second later, at once in the right 
   c.strikes.update('second', loading(0.2));
   assert.equal(bar(b), 'scaleX(1.000)');
   b.fire('click');
-  assert.deepEqual([c.line().textContent, c.buys()], ['Aboard in 1 s', 0]);
+  assert.deepEqual([words(c.line()), c.buys()], ['Aboard in 1 s', 0]);
   c.strikes.update('second', { count: undefined, loads: 0 });
   assert.deepEqual([b.classList.contains('grey'), c.line().hidden, label(b)], [false, true, 'Launch it']);
 });
@@ -112,7 +114,7 @@ test('one tap, one buy: a double tap buys once, answered at once (sandbox) or la
   assert.equal(c.buys(), 2, 'online: the match has not answered');
   c.strikes.update('second', { ...loading(20), loads: 2 });
   c.pass(1000); b.fire('click');
-  assert.deepEqual([c.buys(), c.line().textContent], [2, 'Aboard in 20 s']);
+  assert.deepEqual([c.buys(), words(c.line())], [2, 'Aboard in 20 s']);
 });
 
 test('a buy that is refused, not sent or never answered can be tried again', () => {
@@ -155,7 +157,7 @@ test('arming one button puts the other away; a second tap on it puts it away', (
   assert.equal(c.strikes.armed, null);
 });
 
-test('a tap on a grey button arms nothing, plays the refused cue and says why; the line counts, and goes after about 2 s', () => {
+test('a tap on a grey button arms nothing, plays the refused cue and says why; the line counts, and goes after 4 s (#492)', () => {
   const c = column();
   c.strikes.update('drone', loading(12));
   c.pass(1000);
@@ -163,11 +165,11 @@ test('a tap on a grey button arms nothing, plays the refused cue and says why; t
   assert.equal(c.strikes.armed, null);
   assert.deepEqual(c.log, [['refused', 'drone', false]]);
   assert.equal(c.line().hidden, false);
-  assert.equal(c.line().textContent, 'Drones aboard in 12 s');
+  assert.equal(words(c.line()), 'Drones aboard in 12 s');
   assert.equal(c.line().dataset.place, '0');
-  assert.equal(c.timers.at(-1).ms, 2000);
+  assert.equal(c.timers.at(-1).ms, 4000);
   c.strikes.update('drone', loading(11));
-  assert.equal(c.line().textContent, 'Drones aboard in 11 s', 'the line counts with its button');
+  assert.equal(words(c.line()), 'Drones aboard in 11 s', 'the line counts with its button');
   c.timers.at(-1).fn();
   assert.equal(c.line().hidden, true);
 });
@@ -224,7 +226,7 @@ test('the page is written to only when a value changes', () => {
 });
 
 test('aiming deselects (#457): arming any button of the column, a third one too, clears the selection; a grey tap and putting it away do not', () => {
-  globalThis.document = { createElement: fakeElement };
+  globalThis.document = fakeDocument();
   const parent = fakeElement('div'), selection = createSelection();
   const buttons = ['drone', 'condor', 'vulture'].map((id, place) => ({ id, name: id, icon: '<svg></svg>', place, waits: 'Aboard' })); // the Vulture: made up, no code of its own
   const strikes = createStrikeButtons(parent, { buttons, deselect: () => selection.clear() });

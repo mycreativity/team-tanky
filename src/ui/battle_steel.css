@@ -1,4 +1,4 @@
-/* The battle's interface in the new look (#280): the attack alert (J08f), the settings sheet (J08h), the question before leaving (J08i) and the lost
+/* The battle's interface in the new look (#280): the settings sheet (J08h), the question before leaving (J08i) and the lost
    connection (J08j). The look is the player journey's (assets/ui/journey: plates, steel, rivets), made here with its own tokens because the battle goes
    live for everybody and loads nothing from src/journey. Loaded by index.html after style.css. Every colour is a token of the block below or of style.css. */
 :root {
@@ -10,7 +10,6 @@
   --bs-ink: #101112;                            /* words on yellow and on bone */
   --bs-line: #50575e;                           /* a rule between rows */
   --bs-scrim: rgba(13, 16, 19, 0.66);
-  --bs-alert-fill: #26191b;                     /* the attack alert's plate */
   --bs-plate-shadow: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
   --bs-words-steel: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 5px rgba(0, 0, 0, 0.5);
   --bs-words-yellow: 0 1px 0 rgba(255, 255, 255, 0.25);
@@ -18,7 +17,7 @@
 }
 
 /* ---- A cut shape that works in every browser: the fill and the line are layers. */
-.bs-box, #match-moments .match-line[data-tap], #settings-sheet .sheet-tab {
+.bs-box, #match-moments .match-lead, #settings-sheet .sheet-tab {
   --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
   --k: calc(var(--cut) + var(--line) * 0.414);
   --n: calc(100% - var(--line));
@@ -74,23 +73,11 @@
   .bs-plate-art, .bs-plate-face { transition: none; }
 }
 
-/* ---- J08f: the attack alert. The line under the clock turns into a plate you can tap: a dark fill, a red edge, a mark on both sides and a chevron. */
-#match-moments .match-line .match-line-go { display: none; }
-#match-moments .match-line[data-tap] {
-  --cut: 9px; --line: 2px;
-  pointer-events: auto; cursor: pointer; touch-action: manipulation;
-  box-sizing: border-box; min-height: var(--tap); padding: 0 var(--space-4) 0 var(--space-4); isolation: isolate;
-  gap: var(--space-4); font-size: 20px; text-shadow: none;
-}
-#match-moments .match-line[data-tap] .icon { width: 19px; height: 19px; }
-#match-moments .match-line[data-tap] .match-line-go .icon { width: 22px; height: 22px; }
-#match-moments .match-line[data-tap]::before, #match-moments .match-line[data-tap]::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-#match-moments .match-line[data-tap]::before { clip-path: polygon(var(--o)); background: var(--bs-alert-fill); }
-#match-moments .match-line[data-tap]::after { clip-path: var(--ring); background: var(--alert); }
-#match-moments .match-line[data-tap] .match-line-go { display: block; color: var(--on-glass); }
-#match-moments .match-line[data-tap] .icon { filter: none; }
-#match-moments .match-line[data-tap]:active { filter: brightness(0.8); }
-#match-moments .match-line[data-tap]:not(.on) { pointer-events: none; }
+/* ---- J08x: the lead changes in the final phase (#356). A plate in the colour of whoever takes it; nothing to tap. */
+#match-moments .match-lead { --cut: 8px; --line: 1.4px; isolation: isolate; }
+#match-moments .match-lead::before, #match-moments .match-lead::after { content: ""; position: absolute; inset: 0; z-index: -1; }
+#match-moments .match-lead::before { clip-path: polygon(var(--o)); background: rgba(var(--glass-rgb), 0.88); }
+#match-moments .match-lead::after { clip-path: var(--ring); background: var(--side); }
 
 /* ---- J08h: the settings sheet in the new look. The battle goes on behind it; the head, the tabs and the rows are steel, the main values yellow. */
 #settings-sheet .sheet-panel { background: linear-gradient(var(--bs-dialog-foot), var(--bs-edge)); border-left: 1px solid var(--bs-line); }

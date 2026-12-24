@@ -85,6 +85,7 @@ import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
 import { createKestrel } from '../ui/kestrel.js';
+import { setViewer, viewerSide } from '../ui/sides.js';
 import { buildingBar, unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection, foesOf, partDisc, ringOf } from '../input/selection.js';
 import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
@@ -95,6 +96,7 @@ import { createOptionsBar } from '../ui/options_bar.js';
 import { comes, createOpening, createPowerSampler } from '../ui/mule_ui.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { RULES } from '../sim/rules.js';
+import { moneyFactor } from '../sim/final_phase.js';
 import { told } from '../sim/aftermath.js';
 import { fallAfter } from '../ui/battle_end.js';
 import { KINDS, hasDrones } from '../sim/kinds.js';
@@ -118,7 +120,7 @@ import { MAX_IDS, DIFFICULTIES } from './protocol.js';
 import { STRUCTURES, capCount, canPlace, capOf, finishedOf, isExtension, placeTerms, syncPlacementGrid, isBuildingId } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto, missingFor } from '../ui/build_mode.js';
-import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
+import { ownBuildingHit, workshopNews, ownAttacks, leadIn } from '../ui/moments.js';
 import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { hallOffered } from '../journey/data/halls.js';
@@ -400,6 +402,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         leavePlacement(); structView.reset(); bases?.reset(); combat.reset(); selStructure = null; gridKey = null; // the fires of a fallen HQ go with it (#355)
         selection.clear(); tanks.setSelection([]);
       }
+      if (!view.hasMatch) setViewer(side); // a battle still on screen keeps its colours until the new one is there (onFull): a rematch may change the sides (#481)
       if (seated() && side !== focusedSide) focusOwn(null);
       else seatView(side); // the seat is gone (Leave match): an onlooker's view; or taken again
       showLobby();
@@ -409,6 +412,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       matchId = msg.match ?? null;
       const { newMatch, lost } = view.applyFull(msg, nowS());
       if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
+      setViewer(side);
       buyArgs.loadout = msg.loadout ?? null; // #271: the units this seat may buy (journey battles); none: every unit
       if (msg.looks || looksOn) { looksOn = !!msg.looks; import('../render/battle_looks.js').then((m) => m.applyLooks(msg.looks ?? null, requestRender)); } // #275: only a journey battle sends looks
       settleUntil = nowS() + SETTLE_S;
@@ -459,7 +463,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, stats: null, score: null, lead: null, hq: [null, null], hqHit: false, buildingHit: null }; // reused every frame
   let events = [], newMatch = false, matchT = 0, rest = false; // the last frame's, for the edge markers and the sounds
   const shotAt = new Map(); // unit id -> match time of its last shot event (issue #262: the "Hidden" sign waits out a Viper's reveal)
   let money = [0, 0];
@@ -473,8 +477,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const own = (kind) => finishedOf(known, side, kind);
   /** Whether the HQ menu has a tile for `kind`: a hall only when it makes something of the loadout, or stands already (J08ak). */
   const offered = (kind) => !isExtension(kind) || hallOffered(kind, buyArgs.loadout, known.structures, side);
-  let notice = '', noticeUntil = 0; // a refusal in words, for a few seconds
-  const flash = (text) => { notice = text; noticeUntil = nowS() + 3.5; };
+  const flash = (text) => hints?.event('refusal', text); // a refusal in words
   const powerNow = createPowerSampler(), opening = createOpening();
   const comesNow = (kind) => comes(structures, side, kind);
   /**
@@ -800,7 +803,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(nowS(), penv, play.buildMode);
       const shownMenu = menu();
-      play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf, offered });
+      play.buildMode?.update({ open: shownMenu === 'hq', placing: spot.kind ?? wantKind, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf, offered });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       kestrel.frame(units, canBuild ? side : null, f.orders, f.aimed, f.ghosts, seenFoe);
@@ -821,13 +824,16 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (play.strikes.update('drone', kestrel.button(money[side] ?? 0))) play.barChanged = true;
       }
       combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), f.drones); // units: only what the side sees, so no smoke from the fog
-      if (hud && inMatch() && view.hasMatch) {
+      if (hud && inMatch() && view.hasMatch && viewerSide() === side) { // not while the last battle is on screen and the seat is the next one's
         const news = told(events); // without what happened after the result (#355)
-        hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = f.result ? null : units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);
+        hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);
         if (!(fallAfter(f.result) > 0)) hqLeftInto(hudArgs.hq, structures); // an HQ that only falls after the result keeps its meter
         hudArgs.attacks = ownAttacks(news, side, structures, inView); // #280: only what is out of view
-        hud.update(hudArgs);
+        hudArgs.score = f.score; hudArgs.lead = leadIn(news); // #356
+        if (hud.update(hudArgs)) play.barChanged = true;
+        hints?.hold(hud.alerting); // a new hint waits while an attack is announced
         if (hud.moments.fired) cues?.fire('hq_hit'); // J08f: sound and a buzz for the alert, per building at most every 10 s
+        if (hud.moments.led) cues?.fire('lead'); // J08x
       }
       money = f.money; build = f.build;
       if (play.optionsBar) {
@@ -839,7 +845,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel, null, networkOf(known, sel)) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {
-        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; levelsInto(buyArgs.levels, own);
+        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.factor = moneyFactor(f.clock); buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; levelsInto(buyArgs.levels, own);
         const open = menu(), s = open && own(open); // story 15: the open menu and its header
         buyArgs.menu = open; buyArgs.status = !s ? '' : open === 'hq' ? hqStatus(known.structures, side) : structureStatus(s, build?.[open], networkOf(known, s)); // issue #295: the HQ's line is the power sum
         buyArgs.options = s ? optionButtons([{ ...s, building: true }]) : [];

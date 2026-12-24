@@ -27,7 +27,7 @@ test('a new player: the start units in the loadout, six stickers, one camo, noth
     loadout: ['buggy', 'light', 'mortar', null, null, null], sticker: 'anchor', camo: 'woodland', stickerColour: null, settings: {},
     stickers: ['anchor', 'mountain', 'bolt', 'star', 'crosshair', 'shield'], camos: ['woodland'],
     stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null, paused: null,
-    stops: ['rookie'], loopAt: 0, road: 0, roadNews: null, counts: { hqs: 0, wonWith: {} },
+    stops: ['rookie'], loopAt: 0, road: 0, roadNews: null, counts: { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0 },
   });
   assert.deepEqual(await s.create({ token: TOKEN, name: 'Other', setup: 'look' }), { error: 'exists' });
   assert.deepEqual(await s.create({ token: OTHER, name: 'mARTEN', setup: 'look' }), { error: 'taken' });

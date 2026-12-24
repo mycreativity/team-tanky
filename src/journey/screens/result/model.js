@@ -71,10 +71,10 @@ export function lineOf(r) {
       if (!words.length) return 'Their HQ is gone.';
       return `Their ${list(words)} ${words.length === 1 ? 'is' : 'are'} gone.`;
     }
-    case 'win/time': return 'Time is up. Their HQ took more damage.';
+    case 'win/time': return onBase(r) ? 'Time is up. Their HQ took more damage.' : 'Time is up. You did more damage.';
     case 'win/left': return 'They left the battle.';
     case 'loss/buildings': return (foe.damage ?? 0) > (me.damage ?? 0) ? 'Your HQ is gone. They did more damage, too.' : 'Your HQ is gone.';
-    case 'loss/time': return 'Time is up. Your HQ took more damage.';
+    case 'loss/time': return onBase(r) ? 'Time is up. Your HQ took more damage.' : 'Time is up. They did more damage.';
     case 'loss/left': return 'You left the battle.';
     case 'draw/buildings': return 'Both HQs fell in the same moment.';
     case 'draw/time': return 'Time is up. The damage is equal.';
@@ -83,7 +83,7 @@ export function lineOf(r) {
   }
 }
 
-/** Whether the damage to the bases decided the battle on time and the server sent it (a result from before #281's fix has no baseDamage). */
+/** Whether the damage to the bases decided the battle on time: only one from before #356, that was not shown yet; the server sends `baseDamage` no more. */
 const onBase = (r) => r.reason === 'time' && r.why !== 'hq' && Number.isFinite(r.me?.baseDamage) && Number.isFinite(r.foe?.baseDamage);
 
 /** J09: the card. `me` is the player (its portrait follows its rank before the battle when the rewards say it). */
@@ -100,9 +100,9 @@ export function resultView(r, player = null) {
     me: { name: 'You', portrait: rankInfo(myRank).portrait },
     foe: { name: r.foe?.name ?? '', portrait: rankInfo(r.foe?.rank ?? 1).portrait },
     rows: [
-      onBase(r) // on time the damage to the HQ decided (src/sim/result.js): that row, so it agrees with the line
+      onBase(r) // the row that decided, so it agrees with the line
         ? { label: 'Base damage done', me: short(num(r.foe, 'baseDamage')), foe: short(num(r.me, 'baseDamage')), deciding: true }
-        : { label: 'Damage done', me: short(num(r.me, 'damage')), foe: short(num(r.foe, 'damage')) },
+        : { label: 'Damage done', me: String(num(r.me, 'damage')), foe: String(num(r.foe, 'damage')), ...(r.reason === 'time' && { deciding: true }) }, // the same two numbers as in the battle's bar (#356)
       { label: 'Units destroyed', me: grouped(num(r.me, 'destroyed')), foe: grouped(num(r.foe, 'destroyed')) },
       { label: 'Units lost', me: grouped(num(r.me, 'lost')), foe: grouped(num(r.foe, 'lost')) },
     ],

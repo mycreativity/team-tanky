@@ -1,5 +1,5 @@
 // Unit symbols when zoomed out (issue #260): from high up the Jackal, Bison and Lynx look alike, so a small shape just above each
-// unit tells its type. Calm: no background, only the shape in a soft tint of the side's colour (SIDE_COLOR) with a thin dark edge,
+// unit tells its type. Calm: no background, only the shape in a soft tint of its player's colour (sides.js) with a thin dark edge,
 // slightly see-through. The shape carries the type, so it works for colour-blind players too.
 //
 // On by default since #364, with the switch "Unit symbols when zoomed out" (settings.js `unitSymbols`) to turn them off; off they cost
@@ -17,7 +17,7 @@
 
 import { KINDS } from '../sim/kinds.js';
 import { RULES } from '../sim/rules.js';
-import { SIDE_COLOR } from './sides.js';
+import { OWN, OPPONENT, isOwn } from './sides.js';
 import { BAR_BOX, RANK_BOXES, barUnder, AVOID_MARGIN } from './health_bars.js';
 
 export const SYMBOL_FADE_FROM = 80; // metres of view width: gone at and below this ...
@@ -101,7 +101,7 @@ function paintShape(ctx, kind) {
   for (const { path, closed } of shapes) { if (closed) ctx.fill(path); ctx.stroke(path); }
 }
 /** What render/symbol_view.js createSymbolView needs: the shapes in SYMBOL_KINDS order, their size and their colours. */
-export const symbolLook = () => ({ paint: SYMBOL_KINDS.map((kind) => (ctx) => paintShape(ctx, kind)), size: SYMBOL_SIZE, colours: SIDE_COLOR, edge: EDGE, max: MAX_SYMBOLS });
+export const symbolLook = () => ({ paint: SYMBOL_KINDS.map((kind) => (ctx) => paintShape(ctx, kind)), size: SYMBOL_SIZE, colours: [OWN.mark, OPPONENT.mark], edge: EDGE, max: MAX_SYMBOLS });
 const SHAPE_AT = Object.fromEntries(SYMBOL_KINDS.map((kind, i) => [kind, i]));
 
 /**
@@ -150,7 +150,7 @@ export function createUnitSymbols(makeView, { avoid = null } = {}) {
         const rank = u.rank > 0 ? Math.min(3, u.rank | 0) : 0;
         symbolBoxInto(_at.x, _at.y, rank, _box);
         if (avoidRect && barUnder(0, 0, avoidRect, AVOID_MARGIN, _box)) continue;
-        view.put(shown++, _box.left, _box.top, SHAPE_AT[u.kind], u.side === 1 ? 1 : 0);
+        view.put(shown++, _box.left, _box.top, SHAPE_AT[u.kind], isOwn(u.side) ? 0 : 1);
       }
     },
     /** For prewarm.js (#418): one symbol nobody can see, drawn while the page loads; WebKit prepares a program at its first drawing. */

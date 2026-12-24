@@ -1,17 +1,14 @@
 // The players' logos (issue #111): how the two sides tell their units apart. A logo is an emblem shape and a colour,
 // painted on every unit like a decal (src/render/tank_view.js: on the models' logo plates, from the emblem atlas, with
-// a thin keyline so it reads on any camo and on bare steel), and the logo's colour is the side's colour on screen
-// (rings, edge markers, meters, the banner: the palette entry's `mark`). The units' own paint is realistic and the
-// same for both sides (src/ui/sides.js).
+// a thin keyline so it reads on any camo and on bare steel). The units' own paint is realistic (src/ui/sides.js).
 //
-// The logo is the player's own choice, part of their profile (issue #124: a picker in the settings sheet, stored on
-// the device and sent to the server and the other player). Until then, and as the fallback, each side has its
-// DEFAULT_LOGOS entry: side 0 the anchor in sky blue, side 1 the mountain peak in off-white.
+// The emblem belongs to the side: DEFAULT_LOGOS, side 0 the anchor and side 1 the mountain peak. The colour does not
+// (issue #481): the player at the screen is always blue and the opponent always off-white (src/ui/sides.js colourOf).
 //
 // EMBLEMS: the 24 emblem ids in the atlas's order (assets/models/units/_shared/emblems.png: 6 x 4 cells of 64 px, row by row
 //   from the top left; R the emblem's ink, G its keyline area; tools/images/emblem_atlas.py makes it from the generated
 //   art in art/emblems). Original shapes, no real nation's or army's insignia.
-// LOGO_COLOURS: the palette a player picks from. Each entry: `id`,
+// LOGO_COLOURS: the palette. Each entry: `id`,
 //   `hex` (the decal and the pennant), `keyline` (KEYLINE_DARK, or KEYLINE_LIGHT round a dark colour) and `mark` (the
 //   screen colour: the hex where it reads on the island's ground, else a lighter tint of it). None near the selection
 //   yellow, the target orange or the refused red (tests/logos.test.js), and every decal clears its keyline by a
@@ -52,7 +49,7 @@ export const LOGO_COLOURS = [
   { id: 'black', hex: '#1e211d', keyline: KEYLINE_LIGHT, mark: '#c4c8cc' },
 ];
 
-/** Side 0 and side 1 when no player has picked (and until #124). */
+/** Side 0's and side 1's emblem. The colours are the own army's and the opponent's, in this order: on nobody's screen those are side 0 and side 1 too. */
 export const DEFAULT_LOGOS = [
   { emblem: 'anchor', colour: 'sky' },
   { emblem: 'peak', colour: 'white' },

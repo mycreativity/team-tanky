@@ -527,7 +527,7 @@ test('the first picture: nothing is drawn while a file or a program is on its wa
     stage.show(A, { by: 'drive' });
     await run(300);
     const asked = r.made.size;
-    assert.equal(asked, 17, 'the programs of all that may come are asked for at once: the hall, the flag, a unit, the shadows, the copy');
+    assert.equal(asked, 18, 'the programs of all that may come are asked for at once: the hall, the flag, a unit (one that is all there and one that fades, #495), the shadows, the copy');
     filesIn();
     for (let i = 0; i < 4; i++) { await run(100); await real(); }
     assert.ok(hall.parts.floor, 'the files are there');
@@ -538,7 +538,7 @@ test('the first picture: nothing is drawn while a file or a program is on its wa
     assert.ok(first > 0, 'a whole picture at last');
     for (const name of [...parts, 'outside', 'halos']) assert.deepEqual(before.filter((d) => d.seen.includes(hall.parts[name])).map((d) => d.seen.length), [1], `${name}: once, alone`);
     assert.ok(before.length >= parts.length + 5, 'a unit, its shade, the flag and the parked unit too');
-    assert.deepEqual(before.filter((d) => d.shades).map((d) => d.seen.length), [1], "the lights' shadow maps once, before a card can be the first to draw them");
+    assert.deepEqual(before.filter((d) => d.shades).map((d) => d.seen.length), [2], "the lights' shadow maps once, before a card can be the first to draw them");
     const rehearsed = r.draws.findLastIndex((d) => d.small);
     assert.ok(r.draws.slice(rehearsed + 1, first).filter((d) => d.seen[0]?.material.uniforms?.uStep).length >= 3 * 3, "the floor's shadow once in the rehearsal, besides the two of the first picture (three blurs each)");
     assert.deepEqual([hall.parts.shaft.visible, hall.parts.outside.visible, hall.parts.floor.frustumCulled], [false, stage.debug.door > 0, true], 'and all is as it was: no shaft while the lift is up, the view only through an open door');

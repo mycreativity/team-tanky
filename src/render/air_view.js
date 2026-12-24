@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sampleHeight } from '../world/level.js';
 import { RULES } from '../sim/rules.js';
-import { SIDES, SELECT_COLOR } from '../ui/sides.js';
+import { SELECT_COLOR, colourOf } from '../ui/sides.js';
 import { PAD_U, padOf } from '../sim/air.js';
 
 const BODY = ['#56705e', '#8c5d43']; // the side's tone: west green-grey, east rust
@@ -32,16 +32,16 @@ function box(w, h, d, x, y, z, c) {
   return g;
 }
 
-/** The helicopter's body for `side`: nose along +x, skids at y 0. */
-function bodyGeometry(side) {
-  const tone = BODY[side] ?? BODY[0], accent = SIDES[side]?.accent ?? '#ffffff', dark = '#1d2326', metal = '#3a3d3f';
+/** The helicopter's body for `side` with its stripe in `accent`: nose along +x, skids at y 0. */
+function bodyGeometry(side, accent) {
+  const tone = BODY[side] ?? BODY[0], dark = '#1d2326', metal = '#3a3d3f';
   return mergeGeometries([
     box(4.4, 1.9, 2.1, 0.2, 1.35, 0, tone), // cabin
     box(1.4, 1.2, 1.9, 2.6, 1.55, 0, dark), // the glass of the nose
     box(4.6, 0.55, 0.55, -4.2, 1.75, 0, tone), // tail boom
     box(0.9, 1.6, 0.18, -6.4, 2.45, 0, tone), // fin
     box(1.0, 0.18, 1.8, -6.3, 1.85, 0, tone), // tail plane
-    box(4.42, 0.32, 2.12, 0.2, 1.9, 0, accent), // the side's stripe
+    box(4.42, 0.32, 2.12, 0.2, 1.9, 0, accent), // its player's stripe
     box(0.9, 0.6, 0.9, -0.4, 2.45, 0, metal), // the rotor mast's housing
     box(4.2, 0.12, 0.14, 0.2, 0.06, 0.95, metal), box(4.2, 0.12, 0.14, 0.2, 0.06, -0.95, metal), // skids
     box(0.14, 0.55, 0.14, 1.2, 0.35, 0.95, metal), box(0.14, 0.55, 0.14, -0.8, 0.35, 0.95, metal), box(0.14, 0.55, 0.14, 1.2, 0.35, -0.95, metal), box(0.14, 0.55, 0.14, -0.8, 0.35, -0.95, metal),
@@ -84,13 +84,18 @@ export function createAirView(stage, level) {
   const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const blobMat = new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const ringMat = new THREE.MeshBasicMaterial({ color: SELECT_COLOR, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
-  const bodies = [bodyGeometry(0), bodyGeometry(1)];
+  const bodies = new Map(); // side and stripe -> geometry: baked colours, so one for each that is met
+  const bodyOf = (side) => {
+    const { hex } = colourOf(side), key = `${side} ${hex}`;
+    if (!bodies.has(key)) bodies.set(key, bodyGeometry(side, hex));
+    return bodies.get(key);
+  };
   const items = new Map(); // unit id -> {root, tilt, rotor, blob, ring, pos}
   const bases = new Map(); // airbase id -> {root, lamps}
   let animating = false;
 
   function make(u) {
-    const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Mesh(bodies[u.side] ?? bodies[0], bodyMat);
+    const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Mesh(bodyOf(u.side), bodyMat);
     body.castShadow = false;
     const rotor = rotorParts();
     rotor.position.set(-0.4, ROTOR_Y, 0);
@@ -100,7 +105,7 @@ export function createAirView(stage, level) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 40).rotateX(-Math.PI / 2), ringMat);
     ring.visible = false;
     group.add(root, blob, ring);
-    const it = { root, tilt, rotor, blob, ring, pos: { x: u.x, y: 0, z: u.z }, spin: 0 };
+    const it = { root, tilt, body, rotor, blob, ring, pos: { x: u.x, y: 0, z: u.z }, spin: 0 };
     items.set(u.id, it);
     return it;
   }
@@ -149,6 +154,7 @@ export function createAirView(stage, level) {
         it.pos.x = x; it.pos.y = y; it.pos.z = z;
         it.root.position.set(x, y, z);
         it.root.rotation.y = -h;
+        it.body.geometry = bodyOf(u.side);
         it.tilt.rotation.z = -PITCH * Math.min(1, Math.abs(u.speed ?? 0) / RULES[u.kind].flySpeed);
         const flying = u.mode === 'air';
         if (flying) { it.spin += SPIN * dt; animating = true; } else if (it.spin % (Math.PI / 2) > 0.01) { it.spin += Math.min(SPIN * dt * 0.3, Math.PI / 2 - (it.spin % (Math.PI / 2))); animating = true; }

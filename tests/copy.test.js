@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HINTS } from '../src/ui/hints.js';
-import { HOW_TO_PLAY, ROLES, GOAL, RINGS_NOTE, TANK_CARDS } from '../src/ui/how_to_play.js';
+import { HOW_TO_PLAY, ROLES, goalText, RINGS_NOTE, TANK_CARDS } from '../src/ui/how_to_play.js';
 import { reasonText } from '../src/ui/match_hud.js';
 import { TEXTS, endStats } from '../src/ui/moments.js';
 import { OPTION_DEFS } from '../src/ui/options_bar.js';
@@ -10,9 +10,9 @@ import { LABEL } from '../src/ui/edge_markers.js';
 
 test('no player-facing copy names the computer opponent', () => {
   const strings = [
-    ...Object.values(HINTS).map((h) => h.text),
+    ...Object.values(HINTS).map((h) => h.text).filter(Boolean),
     ...HOW_TO_PLAY.flatMap((c) => [c.title, c.text]),
-    ROLES, GOAL, RINGS_NOTE, ...TANK_CARDS.flatMap((c) => [c.name, c.at, c.role]),
+    ROLES, goalText(), RINGS_NOTE, ...TANK_CARDS.flatMap((c) => [c.name, c.at, c.role]),
     TEXTS.goal, ...Object.values(TEXTS.lines), ...Object.values(TEXTS.stats),
     ...OPTION_DEFS.map((d) => d.label),
     ...Object.values(LABEL),

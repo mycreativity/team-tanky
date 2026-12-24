@@ -55,7 +55,7 @@ test('a full state gives units with own routes, scorch, craters and the match cl
   // protocol's seconds left: `t` is match time, `time` the seconds left.
   assert.ok(f.t >= 5 && f.t < 6, `t ${f.t}`);
   assert.equal(f.time, 595);
-  for (const k of ['points', 'capture', 'score']) assert.equal(k in f, false, `no ${k} in a frame`);
+  for (const k of ['points', 'capture']) assert.equal(k in f, false, `no ${k} in a frame`);
   const g = v.frame(100.3);
   assert.equal(g.rebuild, false, 'rebuild only once');
 });

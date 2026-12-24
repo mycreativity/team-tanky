@@ -31,6 +31,7 @@ export const COMMANDER = player({
 });
 
 const TONIGHT = new Date().setHours(22, 15, 0, 0); // #480
+const offline = (code) => ({ ...code, state: { ...code.state, conn: 'offline' } });
 const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
 
 // The hangar's units as in the design's pictures (art/brand-v2/render/README.md): `stage` (stage/parking.js applyMadeStage).
@@ -187,7 +188,7 @@ export const STATES = {
   'J09a-left': ended(as(WIN, { reason: 'left', seconds: 214 })),
   'J09a-one': ended(as(WIN, { foe: { ...WIN.foe, buildingsLost: ['hq'] } })), // the HQ alone
   'J09b-left': ended(as(LOSS, { reason: 'left', seconds: 214, rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 } } })),
-  'J09b-time': ended(as(LOSS, { reason: 'time', why: 'damage', seconds: 900, me: { ...LOSS.me, baseDamage: 3100, hq: true }, foe: { ...LOSS.foe, baseDamage: 1200, hq: true } })), // more damage in all, less to their base
+  'J09b-time': ended(as(LOSS, { reason: 'time', why: 'damage', seconds: 900, me: { ...LOSS.me, hq: true }, foe: { ...LOSS.foe, hq: true } })), // they did more damage
   'J09c-time': ended(as(DRAW, { reason: 'time', seconds: 900 })),
   'J09c-server': ended(as(DRAW, { reason: 'server', seconds: 431 })),
   'J09a-long': ended(as(WIN, { foe: { ...WIN.foe, name: 'Marten_Armor_016', damage: 1234567, destroyed: 1234, lost: 999 }, me: numbers(987654, 4321, 1234) })),
@@ -272,6 +273,9 @@ export const STATES = {
   J05m: road(2215, 1240),
   J05p: road(2215, 1240, { over: at('commander') }),
   'J05p-full': road(2215, 1240, { loadout: ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'mortar'], over: at('commander') }), // PUT IN LOADOUT opens J04s
+  // #493: the message of a stop page, after a tap: a unit that is off, and a save that had no answer
+  'J05p-off': ((s) => ({ ...s, state: { ...s.state, switches: { ...OPEN, off: ['airdefence'] } } }))(road(2215, 1240, { over: at('commander') })),
+  'J05p-lost': ((s) => ({ ...s, answers: { 'loadout.set': () => ({ ok: false, error: 'timeout' }) } }))(road(2215, 1240, { over: at('commander') })),
   J05aa: road(2215, 1240, { loadout: row(['buggy', 'light', 'heavy', 'breaker', 'airdefence']), over: at('commander') }),
   J05ab: road(9200, 3120, WON_TOXIC),
   J05ac: road(9200, 3120, { ...WON_TOXIC, over: at('toxic') }),
@@ -298,6 +302,7 @@ export const STATES = {
   // The profile (#278). J05d: Commander, 2 215 points; the others are the edges of the bar.
   J05d: { route: 'profile', state: online(COMMANDER) }, // from the hangar's figure; from the road the back button leads to it
   'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
+  'J05d-wide': { route: 'profile', state: online(player({ ...COMMANDER, name: 'WWWWWWWWWWWWWWWW' })) }, // #493: sixteen of the widest letter
   'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
   'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Armor_016', rp: 17250, rank: 15, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
 
@@ -324,6 +329,20 @@ export const STATES = {
   J03k: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   'J03k-soon': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: null } } }) },
   'J03e-noai': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, ai: false } }), over: { route: 'settings', params: { tab: 'Game' } } },
+  // The messages (#492). `say`: [the word, {good}]; `update`: the app's line.
+  J03l: { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  J03m: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR }, say: ['Kestrel_77 has been challenged.', { good: true }] },
+  J03n: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT }, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes. A battle that runs is played to its end. See you all back in a bit.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR }, say: ['You and Kestrel_77 are friends.', { good: true }] },
+  'J03m-red': { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } }, say: ['Something went wrong on the server. Try again in a minute.'] },
+  'J03j-update': { route: 'hangar', state: online(COMMANDER), update: 'Update ready: close and reopen the app' },
+  'J03l-settings': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }), over: { route: 'settings', params: { tab: 'Game' } } },
+  J02d: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name'), { conn: 'offline' }) },
+  J04u: { route: 'loadout', params: { units: DESIGN_UNITS }, state: online(COMMANDER, { conn: 'offline' }) },
+  J05af: offline(lookCode({ what: 'camo' }, { sticker: 'anchor', camo: 'desert' })),
+  'J09a-offline': offline(ended(SCORED_WIN)),
+  'J06-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline', search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } } },
+  'J05l-offline': offline(road(2215, 1240, { over: { route: 'road_stop', params: { key: 'lieutenant' } } })),
+  J05ag: { route: 'profile', state: online(COMMANDER, { conn: 'offline' }) },
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
   // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.
   J00a: { loading: { mode: 'start', steps: { files: 1, hangar: 1, server: 0.425 } }, state: {} }, // 62 %

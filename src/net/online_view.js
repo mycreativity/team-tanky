@@ -30,6 +30,7 @@
 //             state and the due 'felled' events; a new array whenever one is added
 //   structures  the buildings this side knows of (protocol.js decodeStructure: with `powered`, a Plant `feeds`), `built` and `hp` eased
 //   result    null | {winner, reason}
+//   score     [side 0, side 1] the damage each side did (issue #356), as it was at the shown time `t`, so both phones show the same score at the same clock
 //   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, bought},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
 //   events    the match events that became due this frame (their snapshot's time passed),
@@ -126,7 +127,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
   let orders = NO_DRONES, aimed = NO_DRONES;
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null, orders: null, aimed: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, score: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null, orders: null, aimed: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   // The Kestrels' drones in the air (issue #263): a buffer of their own, interpolated as the tanks are (a drone as a tank: its height in `hp`,
   // diving in `mud`, the hits a Condor's can still take in `aboard`), and handed out as {x, y, z, heading, side, dive, kind ('uav' | 'bomber', #375), aim ({x, z} of an own Condor's drone, else null)} in `drones`, reused every frame.
@@ -150,6 +151,8 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
   let result = null;
   let resultT = null; // match time of the result, as far as this page knows it
   let stats = null;
+  let score = NO_SCORE; // as shown
+  const scores = []; // [{t, score}] of snapshots the shown time has not reached
   let side = null;
   let rebuild = false;
   let restamp = false; // a full state replaced the track log since the last frame
@@ -181,6 +184,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
     lastT = null;
     result = resultT = null;
     stats = null;
+    score = NO_SCORE; scores.length = 0;
     hasMatch = false;
     matchId = null; logId = null;
     rebuild = true;
@@ -292,6 +296,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       result = f.result ?? null;
       resultT = result ? (fresh ? f.t : resultT ?? f.t) : null;
       stats = f.stats ?? null;
+      score = f.score ?? NO_SCORE; scores.length = 0;
       side = f.side ?? side;
       hasMatch = true;
       rebuild = true;
@@ -313,6 +318,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       for (const id of Object.keys(routes)) if (!s.tanks.some((t) => String(t.id) === id)) delete routes[id]; // a tank that is gone: as a full state, own live tanks only
       money = s.money ?? money;
       rate = s.rate ?? rate;
+      if (s.score) scores.push({ t: s.t, score: s.score });
       if ('build' in s) build = s.build;
       time = s.time ?? null;
       lastT = s.t;
@@ -332,6 +338,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
         const p = pending.shift();
         release(p, events, p.t >= rt - STALE_EFFECTS);
       }
+      while (scores.length && scores[0].t <= rt) score = scores.shift().score;
       due.data = log.data;
       for (const u of units) {
         const r = routes[u.id];
@@ -362,7 +369,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.clock = result ? Math.min(view.t, resultT ?? view.t) : view.t; view.time = time;
       view.rest = !!result && (lastT === null || rt > lastT + REST_AFTER); view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.scorch = scorch; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events; view.drones = view.rest ? NO_DRONES : dronesOut; view.orders = result ? NO_DRONES : orders; view.aimed = result ? NO_DRONES : aimed;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.score = score; view.events = events; view.drones = view.rest ? NO_DRONES : dronesOut; view.orders = result ? NO_DRONES : orders; view.aimed = result ? NO_DRONES : aimed;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;
@@ -372,6 +379,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
   };
 }
 
+const NO_SCORE = [0, 0];
 const NO_DRONES = Object.freeze([]);
 const NO_EVENTS = Object.freeze([]);
 
@@ -419,7 +427,7 @@ export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = ()
       } else {
         wear.stampNew(f.tracks);
       }
-      if (f.events.length) { combat.onEvents(f.events); tanks.onHits?.(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(told(f.events)); }
+      if (f.events.length) { combat.onEvents(f.events, f.clock); tanks.onHits?.(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(told(f.events)); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (f.rebuild || f.scorch.length !== scorchCount) { scorchCount = f.scorch.length; combat.syncScorch(f.scorch); }

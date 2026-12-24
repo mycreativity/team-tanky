@@ -101,10 +101,6 @@ test('a frame in which nothing changes writes nothing to the page', () => {
   const n = writes;
   for (let i = 0; i < 20; i++) frame();
   assert.equal(writes, n);
-  p.mode.update({ open: false, placing: null, toolLine: 'Not in your loadout' });
-  assert.deepEqual([p.get('build-hint').hidden, p.get('build-hint').textContent], [false, 'Not in your loadout'], 'a notice has the line at the top to itself');
-  p.mode.update({ open: false, placing: 'plant', toolLine: 'Not in your loadout' });
-  assert.equal(p.get('build-hint').hidden, true, 'never beside the placing');
 });
 
 test('J08ak: a hall that makes nothing of the loadout has no tile, also not in the online menu; one that stands keeps it (#453)', () => {

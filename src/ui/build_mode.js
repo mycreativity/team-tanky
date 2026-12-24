@@ -9,7 +9,6 @@
 //     which has no front), [Cancel] and [Build] (setPlacement; onTurn, onCancel, onConfirm); at the bottom left the building's name and what to
 //     do; and beside the outline only the reason its place is refused for (setReason: ui/placing.js chipAt says where). The bar never
 //     covers the base, so the map keeps to itself what a tap or a drag there does.
-//   - The line at the top (#build-hint): a notice, while nothing is placed.
 
 import { BUILDINGS, STRUCTURE_MODEL, buyPicture } from '../render/model_files.js';
 import { formatPrice } from './money_format.js';
@@ -49,7 +48,7 @@ export const placeLine = (kind) => `Drag it, or tap a spot.${exitsOf(kind).lengt
 
 /**
  * @param {HTMLElement} menu the building menu (buy_panel.js #build-menu): the sheet goes in it, under the units row
- * @param {HTMLElement} layer the buttons' layer (#controls): the bar, the name, the reason and the line
+ * @param {HTMLElement} layer the buttons' layer (#controls): the bar, the name and the reason
  * @param {{onPick(kind), onConfirm(), onCancel(), onTurn?(), onBar?(on: boolean), clock?(): number}} o `onBar`: the bar came or went (the edge markers keep clear of it); `clock` in ms
  */
 export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTurn = () => {}, onBar = () => {}, clock = () => performance.now() }) {
@@ -58,10 +57,6 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
   sheet.setAttribute('role', 'group');
   sheet.setAttribute('aria-label', 'Place a building');
   sheet.hidden = true;
-  const line = document.createElement('div');
-  line.id = 'build-hint';
-  line.setAttribute('role', 'status');
-  line.hidden = true;
   const part = (tag, id, ...children) => { const e = document.createElement(tag); e.id = id; e.hidden = true; e.append(...children); return e; };
   const word = (cls, text = '') => { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; };
   let since = -Infinity; // when the bar came up
@@ -88,11 +83,11 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
   const reason = part('div', 'build-reason');
   reason.setAttribute('role', 'status');
   menu.appendChild(sheet);
-  layer.append(line, title, reason, bar);
+  layer.append(title, reason, bar);
 
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };
-  const shown = { sheet: false, hint: '', kind: null, ok: null, turn: true, reason: false, x: NaN, y: NaN, text: '', tone: null };
+  const shown = { sheet: false, kind: null, ok: null, turn: true, reason: false, x: NaN, y: NaN, text: '', tone: null };
   const sizes = new Map(); // a reason -> {w, h}: the chip's size with it, read once
 
   function buildCards(trial = false) {
@@ -117,9 +112,9 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
      * `open` the sheet is shown (the HQ menu is open), `placing` the kind being placed (or null), `money` this side's, `live(kind)` its live
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
      * `cost(kind)` its price for this side now, `offered(kind)` whether it has a tile at all (J08ak: a hall that makes nothing of the player's
-     * loadout has none, src/journey/data/halls.js; the other tiles close up), `toolLine` a line to show while nothing is placed (a refusal notice, or ''). Writes the DOM only on change.
+     * loadout has none, src/journey/data/halls.js; the other tiles close up). Writes the DOM only on change.
      */
-    update({ trial = false, open = false, placing = null, money = 0, live = () => 0, missing = () => null, cost = priceOf, offered = null, toolLine = '' }) {
+    update({ trial = false, open = false, placing = null, money = 0, live = () => 0, missing = () => null, cost = priceOf, offered = null }) {
       const key = `${Object.keys(STRUCTURES).join()}/${trial}`;
       if (key !== kindsKey) { kindsKey = key; buildCards(trial); }
       const sheetOn = cards.length > 0 && open && !placing;
@@ -136,8 +131,6 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
           c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one ${price > 0 ? `for ${formatPrice(price)}` : 'for free'}`}`);
         }
       }
-      const hint = placing ? '' : toolLine;
-      if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
     /**
      * What stands on the screen while `kind` is placed (null: nothing any more): the bar, without [Turn] for a kind that does not turn, and its name with what to do. `ok`: whether

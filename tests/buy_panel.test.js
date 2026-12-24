@@ -21,8 +21,8 @@ test('issue #90: the shown rate rises with the clock, +4K/s at 0:00, +5K/s at 5:
   const shown = new Set();
   for (let t = 0; t <= 600; t += 1) shown.add(formatRate(incomeAt(t)));
   assert.equal(shown.size, 21, `the text changes in 0.1K steps, about every 30 s: ${[...shown].join(' ')}`);
-  assert.equal(rateTitle('+4.5K/s'), 'Income +4.5K/s now, rising to +6K/s at 10:00');
-  assert.equal(rateTitle('+6K/s'), 'Income +6K/s');
+  assert.equal(rateTitle('+4.5K/s'), 'Income +4.5K/s now, rising to +12K/s at 10:00', 'with the double money of the end (#356)');
+  assert.equal(rateTitle('+12K/s'), 'Income +12K/s');
 });
 
 test('a buy button: ready, short with a fill of how close the money is, full at the cap', () => {
@@ -104,4 +104,25 @@ test('#386: the buttons are moved in the page itself (the keyboard and a screen 
   assert.equal(group.moves, 1, 'the same loadout in a new list (a reconnect): nothing moves, so the keyboard keeps its place');
   orderButtons(group, buttons, null, key);
   assert.deepEqual([shown(), group.moves], [BUY_KINDS, 2], 'the next match without one: cheap to expensive again');
+});
+
+test('#356: a ticking text stays in the text node it has', async () => {
+  const { tickText } = await import('../src/ui/tick_text.js');
+  const node = { nodeType: 3, data: '12K', nextSibling: null }, el = { firstChild: node, textContent: 'old' };
+  tickText(el, '13K');
+  assert.deepEqual([node.data, el.textContent], ['13K', 'old']);
+  const empty = { firstChild: null, textContent: '' };
+  tickText(empty, '1K');
+  assert.equal(empty.textContent, '1K');
+});
+
+test('#356: both pages hand the bar the score, the lead and the money factor of the moment shown', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const [page, score, time] of [['main.js', 'scoreOf\\(match\\)', 'shownTime\\(match\\)'], ['net/online_game.js', 'f\\.score', 'f\\.clock']]) {
+    const s = readFileSync(new URL(`../src/${page}`, import.meta.url), 'utf8').split('\n').map((l) => l.replace(/\/\/ .*$/, '')).join('\n');
+    const order = (...res) => { let at = 0; for (const re of res) { const m = new RegExp(re).exec(s.slice(at)); assert.ok(m, `${page}: ${re}`); at += m.index + m[0].length; } };
+    order(`hudArgs\\.score = ${score};`, 'hudArgs\\.lead = leadIn\\(news\\);', 'hud\\.update\\(hudArgs\\)');
+    assert.match(readFileSync(new URL('../src/ui/match_hud.js', import.meta.url), 'utf8'), /model\.update\(time, .*, lead, score\);/, 'the lines look at the score');
+    order(`buyArgs\\.factor = moneyFactor\\(${time}\\);`, 'play\\.buyPanel\\.update\\(buyArgs\\)');
+  }
 });

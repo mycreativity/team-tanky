@@ -183,7 +183,7 @@ export default {
       if (how !== 'in') return;
       if (store.get().player?.news?.loadout) actions?.seen?.('loadout');
       if (at === from) next();
-      toast(inWords(store.get(), kind));
+      toast(inWords(store.get(), kind), { good: true });
     }
     const busy = () => { const b = pane.querySelector?.('.rw-put'); if (b) { b.disabled = !!saving; b.classList.toggle('is-busy', !!saving); } };
 

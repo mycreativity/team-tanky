@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
+import { finalStart } from '../src/sim/final_phase.js';
 import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, hitSize, sizeOf, unseenSize } from '../src/render/blast_sizes.js';
 import { FILMS, RANK, createFilms, filmCell, justBlown, playBlast, playFilm, stepFilms } from '../src/render/blast_film.js';
 import { BLASTS, FIRE_MAX, K, PLUME } from '../src/render/combat_fx.js';
@@ -73,6 +74,23 @@ test('a shooter out of sight: by what its shell does there. More than a bullet d
   const lands = Object.fromEntries(GUNS.map((kind) => [kind, unseenSize({ ...told(kind), crater: rule(kind).crater })]));
   assert.deepEqual(Object.keys(lands).filter((kind) => lands[kind] === 'burst'), ['mortar', 'artillery', 'howitzer', 'atgm'], 'in the ground: by their splash, and a missile by its crater; an HQ\'s rocket and a drone leave one as a gun does');
   assert.deepEqual([unseenSize({}), unseenSize({ damage: 0, blast: 4 }), unseenSize({ damage: 0 }, 'heavy')], [null, 'burst', null], 'what it struck was gone already');
+});
+
+test('#356: on an HQ in the last three minutes the factor of its damage is taken out: a shell looks as it did before them', () => {
+  for (const factor of [2, 1.5, 10]) for (const kind of GUNS) {
+    const before = told(kind, 'building');
+    assert.equal(unseenSize({ ...before, damage: before.damage * factor, factor }, 'building'), unseenSize(before, 'building'), `${kind} x${factor}`);
+  }
+  const t = finalStart(), films = (time, kind, from = 'buggy', more = {}) => {
+    const s = scene({ kindOf: (i) => ({ [STRUCTURE_ID]: kind })[i] }), times = kind === 'hq' && time >= t && !more.after ? RULES.finalPhase.hq : 1, shell = told(from, 'building');
+    s.view.onEvents([{ type: 'shot', shell: 900, target: STRUCTURE_ID, to: { x: 100, y: 6.6, z: 100 } }], time); s.step();
+    s.view.onEvents([{ type: 'hit', id: STRUCTURE_ID, shell: 900, x: 100, y: 7.5, z: 100, hp: 80, ...shell, damage: shell.damage * times, ...more }], time); s.step();
+    return s.films().map((f) => +f.fire.toFixed(2));
+  };
+  assert.deepEqual([films(t - 1, 'hq'), films(t + 1, 'hq'), films(t + 1, 'plant')], [[], [], []], 'a Hare\'s bullets: sparks');
+  for (const from of ['light', 'heavy', 'atgm']) assert.deepEqual([films(t + 1, 'hq', from), films(t + 1, 'plant', from)], [films(t - 1, 'hq', from), films(t - 1, 'plant', from)], from);
+  assert.deepEqual(films(t + 1, 'hq', 'light', { after: true }), films(t - 1, 'hq', 'light'), 'after the result nothing is doubled');
+  for (const [page, call] of [['main.js', 'combat.onEvents(play.events, shownTime(match));'], ['net/online_view.js', 'combat.onEvents(f.events, f.clock);']]) assert.ok(readFileSync(new URL(`../src/${page}`, import.meta.url), 'utf8').includes(call), page);
 });
 
 test('the limits for a shooter out of sight follow the rules, that change while a page is open', () => {

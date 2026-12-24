@@ -182,7 +182,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, MAX_C
  *     `leftSeconds`; so two friends cannot give up in turns for a full win. `less`: 'left' says that this is why it was less;
  *     'computer': the computer by choice, whatever the outcome. A stand-in never gets a word a person would not get
  *   - counts for the stats: every battle; `won` and `destroyed` not for the computer by choice (deeds open stickers and camos).
- *     `hq`: the other HQ fell; `real`: a win that paid in full (players.js counts)
+ *     `hq`: the other HQ fell; `real`: a win that paid in full; `hits`, `hitsTaken` (#496): the shots that landed, mine and the other's (players.js counts)
  */
 export function rewardOf(result, rates, vs) {
   const damage = count(result.me?.damage);
@@ -198,7 +198,7 @@ export function rewardOf(result, rates, vs) {
     parts,
     damage,
     ...(chosen ? { less: 'computer' } : ranked && win < rates.win && { less: 'left' }),
-    counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, real: !chosen && result.outcome === 'win' && !short, hq: !chosen && !!result.foe?.buildingsLost?.includes('hq'), destroyed: chosen ? 0 : count(result.me?.destroyed) },
+    counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, real: !chosen && result.outcome === 'win' && !short, hq: !chosen && !!result.foe?.buildingsLost?.includes('hq'), destroyed: chosen ? 0 : count(result.me?.destroyed), hits: chosen ? 0 : count(result.me?.hits), hitsTaken: chosen ? 0 : count(result.foe?.hits) },
   };
 }
 
