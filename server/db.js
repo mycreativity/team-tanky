@@ -8,6 +8,7 @@
 //   - The match loop never waits for any of this.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
+import { ranks15 } from './ranks_15.js';
 
 const LOCK = 333; // pg_advisory_xact_lock(LOCK, the schema)
 const POOL = 5; // the database server is shared by every app on jarvis (100 connections)
@@ -15,7 +16,7 @@ const CONNECT_MS = 3000;
 const STATEMENT_MS = 5000;
 const AGAIN_MS = 1000; // after a first use that failed: until then every use fails at once
 
-/** Schema version n is the first n of these. Never change one that has been live; add one. */
+/** Schema version n is the first n of these, SQL or a function of the client. Never change one that has been live; add one. */
 export const MIGRATIONS = [
   `CREATE TABLE players (
      id text PRIMARY KEY,
@@ -276,6 +277,8 @@ export const MIGRATIONS = [
    INSERT INTO releases (id, at) SELECT release, min(ended) FROM games WHERE release IS NOT NULL AND release <> 'dev' AND ended IS NOT NULL GROUP BY release;`,
   // #466: until when a player is not in battles with people (server/journey/player_acts.js).
   'ALTER TABLE players ADD COLUMN paused_until timestamptz;',
+  // #452: fifteen ranks and the rank road.
+  ranks15,
 ];
 
 /** Whether `err` is a unique value that exists already. */
@@ -304,8 +307,9 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
     return promise;
   }
 
-  async function run(fn) {
-    const client = await pool.connect();
+  async function run(fn, client = null) {
+    const own = client; // the caller's: it ends it
+    client ??= await pool.connect();
     let broken = false;
     try {
       await client.query('BEGIN');
@@ -316,22 +320,31 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
     } catch (err) {
       try { await client.query('ROLLBACK'); } catch { broken = true; }
       throw err;
-    } finally { client.release(broken); }
+    } finally { if (!own) client.release(broken); }
   }
 
+  /**
+   * On a connection of its own, without the limits on a statement: a change to every row takes as long as it takes (#452). A pool's client
+   * cannot do it: `query_timeout` is fixed when it is made.
+   */
   async function migrate() {
+    const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: CONNECT_MS, keepAlive: true, application_name: 'wolfram-valley' });
+    client.on('error', () => {}); // its query fails, the process must not
+    try { await client.connect(); await schema(client); } finally { await client.end().catch(() => {}); }
+  }
+
+  async function schema(client) {
     await run(async () => {
-      const client = inside.getStore();
       await client.query('CREATE TABLE IF NOT EXISTS schema_version (version integer NOT NULL)');
       const from = (await client.query('SELECT version FROM schema_version')).rows[0]?.version ?? 0, to = migrations.length;
       if (from > to) throw new Error(`the database has schema ${from}, this server knows ${to}: a newer server made it`);
       if (from < to) {
-        for (let v = from; v < to; v++) await client.query(migrations[v]);
+        for (let v = from; v < to; v++) await (typeof migrations[v] === 'function' ? migrations[v](client) : client.query(migrations[v]));
         await client.query('DELETE FROM schema_version');
         await client.query('INSERT INTO schema_version VALUES ($1)', [to]);
         say(`database: schema ${from} -> ${to}`, 'database.schema', { from, to });
       }
-    });
+    }, client);
   }
 
   /** Resolves when the schema is up to date; a failure is tried again by the first caller after AGAIN_MS. */
@@ -354,6 +367,6 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
     transaction: (fn) => (inside.getStore() ? fn() : track((async () => { await ready(); return run(fn); })())),
     /** When everything asked so far is done, well or not. */
     async settled() { while (work.size) await Promise.allSettled([...work]); },
-    async close() { if (closed) return; closed = true; await pool.end(); },
+    async close() { if (closed) return; closed = true; await opening?.catch(() => {}); await pool.end(); },
   };
 }

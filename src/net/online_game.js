@@ -121,6 +121,7 @@ import { cardStateInto, missingFor } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
 import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
+import { hallOffered } from '../journey/data/halls.js';
 import { hqStatus, optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
@@ -470,6 +471,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   const known = { structures: [] }; // the known buildings as structures.js and power.js read them from a match
   /** The own finished building of `kind` on the picture, or null. */
   const own = (kind) => finishedOf(known, side, kind);
+  /** Whether the HQ menu has a tile for `kind`: a hall only when it makes something of the loadout, or stands already (J08ak). */
+  const offered = (kind) => !isExtension(kind) || hallOffered(kind, buyArgs.loadout, known.structures, side);
   let notice = '', noticeUntil = 0; // a refusal in words, for a few seconds
   const flash = (text) => { notice = text; noticeUntil = nowS() + 3.5; };
   const powerNow = createPowerSampler(), opening = createOpening();
@@ -797,7 +800,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(nowS(), penv, play.buildMode);
       const shownMenu = menu();
-      play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
+      play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf, offered });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       kestrel.frame(units, canBuild ? side : null, f.orders, f.aimed, f.ghosts, seenFoe);

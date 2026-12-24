@@ -6,6 +6,7 @@ import { RULES } from '../src/sim/rules.js';
 import { ADVICE, TYPED, PARTS, adviceOf, pathsOf, valueAt } from '../src/journey/data/advice.js';
 import { view, tap, numbersOf, buildingLine, question, afterBuy, shortLine, SAY } from '../src/journey/screens/unit/model.js';
 import { unitTable } from '../src/journey/screens/loadout/model.js';
+import { catalogOf } from '../src/journey/data/progress.js';
 import { createStore } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
@@ -13,7 +14,7 @@ import { createUnitSounds } from '../src/journey/screens/unit/sounds.js';
 
 const NB = '\u00a0';
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
-const CATALOG = { rev: 1, ranks: [{ id: 1, units: STARTERS }, { id: 5, units: ['artillery'] }], prices: { heavy: 1000 }, opens: {} };
+const CATALOG = { rev: 1, ranks: [{ id: 1, units: STARTERS }, { id: 7, units: ['artillery'] }], prices: { heavy: 1000 }, opens: {} };
 const row = (...k) => [...k, ...Array(6 - k.length).fill(null)];
 const player = (over = {}) => ({ rev: 1, id: 'p', name: 'Marten', setup: 'done', rp: 180, rank: 2, parts: 1200, units: STARTERS, loadout: row(...STARTERS), sticker: 'anchor', camo: 'woodland', stickers: [], camos: [], stats: { battles: 10, won: 5, destroyed: 1, parts: 900 }, lastParts: [86, 92, 95, 88, 89], news: { loadout: false, look: false }, account: null, ...over });
 const st = (over, extra = {}) => ({ conn: 'online', catalog: CATALOG, player: player(over), busy: null, ...extra });
@@ -133,7 +134,9 @@ test('the plate in every state', () => {
   assert.equal(shortLine(50, [90]), '50 short: about 1 battle.');
   assert.equal(b(st({ units: [...STARTERS, 'heavy'] }), 'heavy'), null, 'owned: into the loadout goes in the loadout (#427)');
   assert.equal(b(st(), 'mortar'), null, 'in the loadout: out of it goes there too');
-  assert.deepEqual(b(st(), 'artillery'), { mode: 'locked', label: 'Opens at Commander', tone: 'steel', lock: true, rank: 5 });
+  const fox = b({ ...st(), catalog: catalogOf() }, 'raider');
+  assert.deepEqual([fox.mode, fox.label], ['locked', 'Opens at 2\u00a0850 RP'], 'the Fox (#429) opens between two ranks: the points, not the next rank');
+  assert.deepEqual(b(st(), 'artillery'), { mode: 'locked', label: 'Opens at Commander', tone: 'steel', lock: true, rank: 7 });
   assert.equal(b(st({}, { conn: 'offline' }), 'heavy').off, true, 'without a connection the button is grey');
   assert.equal(b(st({}, { busy: 'buy:heavy' }), 'heavy').busy, true);
   assert.equal(V(st(), 'mortar').placed, true, 'In loadout beside the name');
@@ -190,7 +193,7 @@ test('buying twice quickly buys once; a refused purchase leaves the parts as the
   assert.equal(s2.get().busy, null);
   assert.deepEqual(afterBuy(answer), { say: SAY.parts });
   assert.equal(afterBuy({ ok: false, error: 'owned' }), null, 'owned: the first ask bought it');
-  assert.deepEqual(afterBuy({ ok: false, error: 'locked', rank: 5 }), { say: 'This unit opens at Commander.' });
+  assert.deepEqual(afterBuy({ ok: false, error: 'locked', rank: 7 }), { say: 'This unit opens at Commander.' });
   assert.deepEqual(afterBuy({ ok: false, error: 'server' }), { say: SAY.failed }, 'a refusal the server sent: nothing was paid');
 });
 

@@ -182,8 +182,8 @@ test('two players: first start, name, look, loadout, search, battle, result, rew
     const r = pushed[i];
     assert.ok(resultView(r, p.store.get().player), 'J09 can be drawn');
     assert.ok(r.rewards, 'the result carries what the player earned');
-    if (r.outcome === 'loss') assert.equal(r.rewards.rp.result, 0, 'a loss gives no rank points');
-    else assert.ok(r.rewards.rp.result > 0, 'a win or a draw against a person gives rank points');
+    const fought = r.me.damage >= 100; // #452: under it a draw or a defeat gives only the score
+    assert.equal(r.rewards.rp.result, { win: 50, draw: fought ? 30 : 0, loss: fought ? 20 : 0 }[r.outcome], `${r.outcome} with ${r.me.damage} damage`);
     await until('the player push', () => p.store.get().player.rp === r.rewards.after.rp);
     assert.deepEqual([p.store.get().player.rp, p.store.get().player.parts, p.store.get().player.rank], [r.rewards.after.rp, r.rewards.after.parts, r.rewards.after.rank]);
     assert.ok(stepsOf(r).length > 0 && rewardsView(r, p.store.get().catalog), 'J10 has something to show');

@@ -238,14 +238,14 @@ Everything the server keeps is in PostgreSQL (#333, `server/db.js`): players, re
 - **Without `DATABASE_URL`** the battle game runs (`?journey=0`), but the player journey, the game log and publishing are off. To run the whole game without jarvis, use the test container (see Tests): `DATABASE_URL=postgres://postgres:test@127.0.0.1:55433/postgres node server/main.js`.
 - **On your laptop with the database on jarvis:** `tools/dev.sh` (an SSH tunnel and the server, on http://localhost:8080; `PORT` for another port). It is the same database as the game on jarvis: a new migration changes it there too, and that game shows "Back in a moment" until the same version is deployed.
 - **When the database is gone** battles go on, journey pages say "Back in a moment", and results wait in memory until it is back. The server reconnects by itself.
-- **Schema:** `MIGRATIONS` in `server/db.js`, brought up to date at the first use. A change is a new entry at the end; never change one that has been live. An older server refuses a newer schema.
+- **Schema:** `MIGRATIONS` in `server/db.js`, brought up to date at the first use. A change is a new entry at the end, SQL or a function of the client; never change one that has been live. An older server refuses a newer schema.
 - **Writes** run one after the other under one lock (`transaction()`), also over two servers during a deploy. The match loop never waits for the database.
 
 ### The players (player journey, #266, #268)
 
 The server remembers players in PostgreSQL (see Database below). Name, rank points, parts, units, loadout, look and counters are in it; a player's token only as a hash. Every page of the game uses it (the journey; its hello says `journey: 1` and goes to `server/journey/`); every other connection (`?journey=0`, tests) goes to today's lobby.
 
-- **Messages:** `src/net/journey_protocol.js` (asks with an answer, pushes, the hangar's welcome); the page's side is `src/journey/link.js`. The server decides everything: a message can only ask for a name, a loadout, a look. Ranks, prices and rewards are in `src/journey/data/progress.js`, the 30 stickers and 12 camos with how each one opens in `src/journey/data/looks.js`.
+- **Messages:** `src/net/journey_protocol.js` (asks with an answer, pushes, the hangar's welcome); the page's side is `src/journey/link.js`. The server decides everything: a message can only ask for a name, a loadout, a look. The rank road (#452: fifteen ranks, the stops between them and what each gives, paid once by the server) is the table in `src/journey/data/road.js`; prices and rewards are in `src/journey/data/progress.js`, the insignia and camos with how each one opens in `src/journey/data/looks.js`. A page says in its hello how many `ranks` it knows; one that does not gets everything in the ten of before (`server/journey/views.js`).
 - **A change to a player** goes through `players.change(id, fn)` (`server/journey/players.js`): one transaction that reads, changes and writes.
 
 Tests: `tests/journey_data.test.js`, `journey_players.test.js` (the store), `journey_server.test.js` (asks, the real server), `journey_link.test.js`, and for the battles `journey_battles.test.js`, `journey_results.test.js`, `journey_rooms.test.js`.

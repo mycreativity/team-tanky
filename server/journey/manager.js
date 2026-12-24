@@ -65,13 +65,13 @@ import { createLobby, LEVEL_GRACE } from '../lobby.js';
 import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
-import { catalogOf } from '../../src/journey/data/progress.js';
-import { battleLooks, CAMOS, lookMet } from '../../src/journey/data/looks.js';
+import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
+import { KNOWN, battleLooks, knownTo, leastKnown } from '../../src/journey/data/looks.js';
 import { everHq, isExtension } from '../../src/sim/structures.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
-export const REACH = 1, REACH_EVERY = 3;
+export const REACH = 2, REACH_EVERY = 2; // of fifteen ranks (#452): about the same distance in rank points as 1 and 3 were of ten
 export const AWAY = 10; // seconds a search is kept without a connection
 export const COUNTDOWN_MS = 3000;
 export const GRACE = LEVEL_GRACE; // seconds after found that a slow player can hold up the other
@@ -135,6 +135,7 @@ export function numbersOf(match, side) {
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, note = () => {}, seal = () => null, gameLog = () => {},
+  knownOf = () => KNOWN, // (player): {camos, insignia}, how many of them all its pages know
   friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
   rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(), wall = Date.now, switches = OPEN,
 }) {
@@ -183,7 +184,7 @@ export function createManager({
     const second = b ? seat(b, 1 - side)
       : { player: null, side: 1 - side, person: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : a.again ? between(STAND_IN.ready) : botReady(random)) };
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
-    battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
+    battle.looks = looksOf(battle); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     if (direct) battle.direct = true;
     if (ofFriends) battle.ofFriends = true;
@@ -315,7 +316,7 @@ export function createManager({
     while (played.size > PLAYED) played.delete(played.keys().next().value);
     const away = new Map(order.map((s) => [s, {}]));
     const loadouts = b.loadouts = [0, 1].map((side) => loadoutOf(b, b.seats.find((s) => s.side === side))); // #271: fixed from here on
-    const looks = b.looks ??= battleLooks([0, 1].map((side) => lookOf(b.seats.find((s) => s.side === side)))); // #275: fixed at found (found() above), after the clash rule
+    const looks = b.looks ??= looksOf(b); // #275: fixed at found (found() above), after the clash rule
     const enter = (lobby, seat, conn) => { lobby.open(conn); lobby.message(conn, { type: 'hello', token: seat.token, level, profile: profileOf(seat) }); };
     inRoom(b, () => {
       const lobby = b.lobby = createLobby({
@@ -357,8 +358,10 @@ export function createManager({
     const p = seat?.me;
     if (p) return { sticker: p.sticker, camo: p.camo, camos: p.camos };
     const person = seat?.person; // the computer's: what is open at its rank (results.js createComputers)
-    return { sticker: person?.sticker, camo: person?.camo, camos: person ? CAMOS.filter((c) => lookMet(c, { rank: person.rank })).map((c) => c.id) : [] };
+    return { sticker: person?.sticker, camo: person?.camo, camos: person ? looksOfRank('camos', person.rank, catalog()) : [] };
   }
+  /** The looks of battle `b` by side, after the clash rule: only camos and insignia that the pages of both players know. */
+  const looksOf = (b) => { const known = leastKnown(humans(b).map((s) => knownOf(s.player))); return battleLooks([0, 1].map((side) => knownTo(lookOf(b.seats.find((s) => s.side === side)), known))); };
   /** The number of a published version ('<boot id>.<id>', main.js), 0 for the defaults; null when there is none. */
   const rulesId = (v) => { const n = Number(`${v?.version ?? ''}`.split('.').at(-1) || NaN); return Number.isInteger(n) ? n : null; };
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
@@ -553,7 +556,8 @@ export function createManager({
         const foe = foeOf(b, s);
         entries.push({
           player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns], offer,
-          play: { direct: !!b.ofFriends, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since) }, // #460
+          play: { direct: !!b.ofFriends, waited: b.direct || s.again || !(b.foundAt >= s.search?.since) ? null : Math.round(b.foundAt - s.search.since), // #460
+            units: Object.entries(m.stats[s.side].boughtBy).filter(([, n]) => n > 0).map(([kind]) => kind) }, // #452: for the deeds with a unit
           against: keyOf(foe, b.vs), counts: !(walked?.length === 2), // #354: both walked away: their two scores could not agree
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });

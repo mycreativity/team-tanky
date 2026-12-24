@@ -116,14 +116,18 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
     /**
      * `open` the sheet is shown (the HQ menu is open), `placing` the kind being placed (or null), `money` this side's, `live(kind)` its live
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
-     * `cost(kind)` its price for this side now, `toolLine` a line to show while nothing is placed (a refusal notice, or ''). Writes the DOM only on change.
+     * `cost(kind)` its price for this side now, `offered(kind)` whether it has a tile at all (J08ak: a hall that makes nothing of the player's
+     * loadout has none, src/journey/data/halls.js; the other tiles close up), `toolLine` a line to show while nothing is placed (a refusal notice, or ''). Writes the DOM only on change.
      */
-    update({ trial = false, open = false, placing = null, money = 0, live = () => 0, missing = () => null, cost = priceOf, toolLine = '' }) {
+    update({ trial = false, open = false, placing = null, money = 0, live = () => 0, missing = () => null, cost = priceOf, offered = null, toolLine = '' }) {
       const key = `${Object.keys(STRUCTURES).join()}/${trial}`;
       if (key !== kindsKey) { kindsKey = key; buildCards(trial); }
       const sheetOn = cards.length > 0 && open && !placing;
       if (sheetOn !== shown.sheet) { shown.sheet = sheetOn; sheet.hidden = !sheetOn; }
       if (sheetOn) for (const c of cards) {
+        const hidden = !!offered && !offered(c.kind);
+        if (hidden !== c.hidden) c.hidden = c.b.hidden = hidden;
+        if (hidden) continue;
         const price = cost(c.kind);
         cardStateInto(c.kind, money, live(c.kind), _c, missing(c.kind), price);
         if (_c.state !== c.state || price !== c.cost) {

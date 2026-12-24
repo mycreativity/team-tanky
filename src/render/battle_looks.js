@@ -39,7 +39,7 @@ export function lookFor(look, side = 0) {
   const cells = stickerCells(look.sticker);
   const mark = look.mark ? stickerCells(OWN_MARK[DEFAULT_LOGOS[side]?.emblem]) : null;
   const camo = camoOf(look.camo) ?? CAMOS[0];
-  return { tones: camo.tones, shape: camoShape(camo.id), colour: cells?.colour ?? 0, mono: (mark ?? cells)?.mono ?? STICKERS.length };
+  return { tones: camo.tones, shape: camoShape(camo.id), colour: cells?.colour ?? 0, mono: (mark ?? cells ?? stickerCells(STICKERS[0].id)).mono };
 }
 
 /**

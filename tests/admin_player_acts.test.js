@@ -28,7 +28,7 @@ async function setup(t) {
   let n = 0;
   env.say = async (c, m) => { journey.take(c, JSON.stringify(m), c.address); await journey.settled(); };
   env.ask = async (c, what, args = {}) => { const id = ++n; await env.say(c, { type: 'ask', id, do: what, ...args }); return c.got.find((m) => m.type === 'answer' && m.id === id); };
-  env.join = async (name) => { const c = { got: [], address: `10.0.0.${++n}`, token: `secret_token_of_${name}_`.padEnd(24, 'x') }; await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: c.token }); await env.ask(c, 'player.create', { name }); await env.ask(c, 'setup.done', { what: 'look' }); c.id = await players.idOf(c.token); await env.ask(c, 'app.front', { front: true }); c.got.length = 0; return c; };
+  env.join = async (name) => { const c = { got: [], address: `10.0.0.${++n}`, token: `secret_token_of_${name}_`.padEnd(24, 'x') }; await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, ranks: 15, token: c.token }); await env.ask(c, 'player.create', { name }); await env.ask(c, 'setup.done', { what: 'look' }); c.id = await players.idOf(c.token); await env.ask(c, 'app.front', { front: true }); c.got.length = 0; return c; };
   env.lines = () => db.query('SELECT what, player, reason, data FROM actions ORDER BY id');
   env.pass = async (s) => { for (const end = env.t + s; env.t < end;) { env.t += 0.25; journey.battles.tick(); await journey.settled(); } };
   return env;
@@ -37,15 +37,50 @@ const last = (c, type) => c.got.findLast((m) => m.type === type);
 
 test('a correction gives and never takes; the page of the player shows it at once', async (t) => {
   const env = await setup(t), ann = await env.join('Annika');
-  const points = (rp, parts, reason = 'lost by a restart') => env.act({ do: 'player.points', player: ann.id, rp, parts, reason });
+  const points = async (rp, parts, reason = 'lost by a restart') => { const p = await env.players.read(ann.id); return env.act({ do: 'player.points', player: ann.id, rp, parts, was: { rp: p.rp, parts: p.parts }, reason }); };
   assert.equal((await points(500, 40, '')).status, 400, 'no reason');
   assert.equal((await points(500, 40)).status, 200);
   await env.journey.settled();
   const p = last(ann, 'player').player;
-  assert.deepEqual([p.rp, p.parts, p.rank > 1, 'paused' in p], [500, 40, true, false]);
-  for (const [rp, parts] of [[499, 40], [500, 39], [500, 40], [1.5, 40], [2e9, 40]]) assert.equal((await points(rp, parts)).status, 409, `${rp} ${parts}`);
-  assert.deepEqual(await env.lines(), [{ what: 'player.points', player: ann.id, reason: 'lost by a restart', data: { rp: { from: 0, to: 500 }, parts: { from: 0, to: 40 } } }]);
-  assert.equal((await env.act({ do: 'player.points', player: 'nobody', rp: 1, parts: 1, reason: 'x' })).status, 409);
+  assert.deepEqual([p.rp, p.parts, p.rank, 'paused' in p], [500, 440, 4, false], 'and the 400 parts of the stops it passes');
+  for (const [rp, parts] of [[499, 440], [500, 439], [500, 440], [1.5, 440], [2e9, 440], [17501, 440], [500, 1000001]]) assert.equal((await points(rp, parts)).status, 409, `${rp} ${parts}`);
+  assert.deepEqual(await env.lines(), [{ what: 'player.points', player: ann.id, reason: 'lost by a restart', data: { rp: { from: 0, to: 500 }, parts: { from: 0, to: 40 }, road: { from: 0, to: 400 } } }]);
+  assert.equal((await env.act({ do: 'player.points', player: 'nobody', rp: 1, parts: 1, was: { rp: 0, parts: 0 }, reason: 'x' })).status, 409);
+});
+
+test('a correction from a page that is behind is refused: what the player paid since does not come back', async (t) => {
+  const env = await setup(t), ann = await env.join('Annika');
+  await env.players.change(ann.id, (p) => { p.rp = 400; p.parts = 1000; });
+  const { rp, parts } = await env.players.read(ann.id), was = { rp, parts }, correct = (more) => env.act({ do: 'player.points', player: ann.id, rp, parts: parts + 50, was, reason: 'r', ...more });
+  assert.equal((await correct({ was: undefined })).error, 'this page is an old one: load it again');
+  await env.players.change(ann.id, (p) => { p.parts -= 400; p.camos.push('drybed'); });
+  const no = await correct();
+  assert.deepEqual([no.status, no.error], [409, "The player's parts changed meanwhile: look again"]);
+  assert.equal((await env.players.read(ann.id)).parts, parts - 400);
+  await env.players.change(ann.id, (p) => { p.parts += 400; p.rp += 5; });
+  assert.equal((await correct({ rp: rp + 100 })).error, "The player's points changed meanwhile: look again");
+  assert.equal((await correct({ rp: rp + 100, was: { rp: rp + 5, parts: parts - 1 } })).error, "The player's parts changed meanwhile: look again");
+  assert.equal((await correct({ rp: rp + 5, was: { rp: rp + 5, parts } })).status, 200);
+});
+
+test('points that are corrected and the rank road (#452): up pays the stops as a battle does and tells the page; what was paid is never paid again, also when points went down', async (t) => {
+  const env = await setup(t), ann = await env.join('Annika');
+  const points = async (rp, parts) => { const { status } = await env.act({ do: 'player.points', player: ann.id, rp, parts, was: await env.players.read(ann.id).then((p) => ({ rp: p.rp, parts: p.parts })), reason: 'r' }); await env.journey.settled(); assert.equal(status, 200); return env.players.read(ann.id); };
+  let p = await points(100, 0);
+  assert.deepEqual([p.parts, p.stops, p.road, p.units.includes('lynx'), p.camos.includes('snow')], [100, ['rookie', 'parts-20', 'gunner', 'chevrons', 'corporal'], 100, true, true]);
+  assert.deepEqual([p.roadNews.parts, p.roadNews.stops, p.roadNews.units], [100, ['parts-20', 'gunner', 'chevrons', 'corporal'], ['lynx', 'laser']]);
+  assert.deepEqual(last(ann, 'player').player.roadNews, p.roadNews, 'the page shows it once, as what came outside a battle');
+  p = await points(100, 150);
+  assert.deepEqual([p.parts, p.roadNews.parts], [150, 100], 'parts alone: no stop');
+  p = await points(17000, 150); p = await points(17650, p.parts);
+  assert.deepEqual([p.rank, p.loopAt, p.road, p.parts], [15, 17600, 17650, 150 + 7450 - 100 + 400], 'to General and on: every stop, and two without end');
+  await env.db.query('UPDATE players SET rp = 90 WHERE id = $1', [ann.id]); // the control room does not take; by hand in the database it can be done
+  const low = (await env.players.change(ann.id)).player;
+  assert.deepEqual([low.rank, low.parts, low.units, low.camos, low.stickers, low.stops, low.road, low.loopAt], [2, p.parts, p.units, p.camos, p.stickers, p.stops, 17650, 17600], 'only the rank follows');
+  assert.ok(low.paidAhead.includes('parts-150'), 'the road shows them as had');
+  p = await points(17000, low.parts); p = await points(17650, low.parts);
+  assert.equal(p.parts, low.parts, 'up again: not a part more');
+  assert.equal((await points(17900, low.parts)).parts, low.parts + 200, 'only what is new');
 });
 
 test('a call sign is changed by the rules of names', async (t) => {
@@ -94,6 +129,7 @@ test('the download holds all that is kept of the player, and nothing of others',
   const { file } = await env.act({ do: 'player.download', player: ann.id, reason: 'asked for it' }), text = JSON.stringify(file);
   assert.deepEqual([file.player.name, file.friends.length, file.battles.length, file.results.length, file.speed.length, file.scores.length, file.devices.length], ['Annika', 1, 1, 1, 1, 1, 1]);
   assert.ok(file.owned.length > 3);
+  assert.deepEqual([file.player.road, file.player.stops, file.player.loop_at, 'counts' in file.player], [0, ['rookie'], 0, true], 'the rank road too (#452)');
   for (const other of ['Bobby', bob.id, 'phone of side 1']) assert.ok(!text.includes(other), other);
   const hash = (await env.db.query('SELECT hash FROM tokens WHERE player = $1', [ann.id]))[0].hash;
   assert.ok(!text.includes(hash) && !text.includes(ann.token), 'no secret');

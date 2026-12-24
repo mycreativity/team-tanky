@@ -2,7 +2,8 @@
 // holds more than one connection, so a result is stored at once all the same. A share is sent as {n, of}: the page decides whether that is
 // enough to judge. Days and weeks (from Monday) are the owner's (Europe/Amsterdam). Played = a row in `plays`; gone = GONE days without.
 // Nothing of `tokens`, and of `account` only whether there is one.
-import { rankOf } from '../src/journey/data/progress.js';
+import { RANK_COUNT, rankOf } from '../src/journey/data/progress.js';
+import { RANKS } from '../src/journey/data/ranks.js';
 import { createChanges } from './admin_changes.js';
 import { createTrace } from './admin_trace.js';
 import { dayOf } from './tally.js';
@@ -40,7 +41,7 @@ export function askOf(search) {
     vs: one('vs', VS, null),
     level: /^[a-z0-9_]{1,40}$/.test(search.get('level') ?? '') ? search.get('level') : null,
     phone: one('phone', ['iPhone', 'iPad', 'Android', 'Computer'], null),
-    rank: whole('rank', 1, 10, null),
+    rank: whole('rank', 1, RANK_COUNT, null),
     show: one('show', ['active', 'new', 'quiet', 'gone', 'look', 'invited'], null),
     sort: one('sort', ['last', 'name', 'rp', 'battles', 'won', 'length', 'joined'], 'last'),
     up: search.get('up') === '1',
@@ -155,7 +156,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
         ladder: await q(`WITH ${people(ask, 3)} SELECT greatest(width_bucket(w.rp, $1::int[]), 1) AS rank, count(*)::int AS n FROM who w
           WHERE EXISTS (SELECT 1 FROM plays y WHERE y.player = w.id AND y.at >= ${from('$2')}) GROUP BY 1 ORDER BY 1`, [marks, p.first, ask.phone]),
         sergeant: await one(`WITH ${people(ask, 2)}, r AS (SELECT w.id, extract(epoch FROM min(y.at) - w.created) / 86400 AS days FROM who w JOIN plays y ON y.player = w.id AND y.rp >= $1 GROUP BY w.id, w.created)
-          SELECT count(*)::int AS n, ${median('days')} AS days FROM r`, [marks[2], ask.phone]),
+          SELECT count(*)::int AS n, ${median('days')} AS days FROM r`, [marks[RANKS.findIndex((r) => r.stop === 'sergeant')], ask.phone]),
         much: { plays: histogram(plays, [1, 2, 4, 7, 12, 20, 30]), players: plays.length, battles: all, half, before: { players: earlier.length, battles: earlier.reduce((a, b) => a + b, 0) } },
       };
     },

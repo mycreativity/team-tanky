@@ -309,7 +309,7 @@ export async function startServer({
     apply: (own) => { journey.battles?.tune({ wait: own.wait && [own.wait, own.wait + WAIT_MORE], most: own.cap === undefined ? 0 : own.cap ?? Infinity }); book.on = own.logs ?? true; switches?.use(own); } });
   const heard = (doer) => async (args, tools) => { const out = await doer(args, tools); return out.error ? out : { ...out, after: () => { out.after?.(); alerts.recount().catch(() => {}); } }; };
   const adminApi = createAdminApi({ db, token: store ? token : null, catalog: progress.catalog, release, log, live: () => ({ ...journey.live(), cap: journey.battles?.load().cap ?? null, alerts: alerts.count(), controls: controls.values }) }); // #461
-  const playerActs = players && createPlayerActs({ players, journey: () => journey });
+  const playerActs = players && createPlayerActs({ players, journey: () => journey, catalog: progress.catalog });
   const acts = createActs({ db, token: store ? token : null, doers: { mark: heard(mark), alerts: heard(setAlertRules), control: controls.set, ...playerActs, ...(players && { 'player.delete': heard(playerActs['player.delete']) }) }, asks: { check: async () => ({ ok: await alerts.run() }) }, log }); // #464, #465
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`, 'server.failed', { err }); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }

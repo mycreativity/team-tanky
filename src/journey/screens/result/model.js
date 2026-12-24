@@ -2,11 +2,10 @@
 // (src/net/journey_protocol.js; `rewards` from #270): nothing is worked out again here, apart from the distance to the next rank, which is
 // the catalog's threshold less the server's points (as the profile does it).
 
-import { UNIT_KINDS } from '../../../sim/kinds.js';
-import { unitName, structureName } from '../../../ui/names.js';
+import { structureName, unitName } from '../../../ui/names.js';
 import { rankInfo, RANKS } from '../../data/ranks.js';
 import { STICKERS, CAMOS } from '../../data/looks.js';
-import { ROLES } from '../loadout/model.js';
+import { piece, roadOf, giftWords, giftsOfRanks, lookGift } from '../road/model.js';
 
 const TITLES = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
 const PLURAL = { Spy: 'spies' };
@@ -110,25 +109,28 @@ export function resultView(r, player = null) {
 }
 
 /**
- * The steps after J09: 'count' (J10a or b, counting), one 'rank:<id>' per new rank in order (J10c), 'units' when a rank gave units (J10d),
- * then 'done': the player is through, the hangar (#382; the debug list starts there to show J10a or b with all of it counted). Without rewards
- * there is nothing after J09: [].
+ * The steps after J09: 'count' (J10a or b, counting, with the piece of the rank road: J10e), 'rank:<id>' for the highest new rank with all that is new with
+ * it (J10c), 'looks' for what a deed gave (J10d), then 'done': the player is through, the hangar (#382; the debug list starts there to show J10a or b with
+ * all of it counted). Without rewards there is nothing after J09: [].
  */
 export function stepsOf(r) {
   const w = r?.rewards;
   if (!w) return [];
   const ranks = (w.ranks ?? []).filter((id) => Number.isInteger(id));
-  return ['count', ...ranks.map((id) => `rank:${id}`), ...(newUnits(w).some((k) => UNIT_KINDS.includes(k)) ? ['units'] : []), // J10d only for kinds of the game
-    ...(deedLooks(w).length ? ['looks'] : []), 'done'];
+  return ['count', ...(ranks.length ? [`rank:${Math.max(...ranks)}`] : []), ...(deedLooks(w).length ? ['looks'] : []), 'done'];
 }
 
-/** The looks of the rewards that no new rank gave: a deed's (battles played, won, units destroyed), shown on their own J10d. */
+/** Whether the count itself brings something new: a small stop of the rank road, or one without end (J10e). A rematch keeps it for the hangar (flow.js). */
+export function passedStops(r, catalog = null) {
+  const w = r?.rewards, big = new Set(roadOf(catalog).stops.filter((s) => s.rank).map((s) => s.id));
+  return (w?.stops ?? []).some((id) => !big.has(id)) || w?.loops > 0;
+}
+
+/** The looks a deed gave (battles played, won, units destroyed): those of the rank road show on J10c and J10e. */
 function deedLooks(w) {
-  const ranks = new Set(w?.ranks ?? []);
-  const of = (all, ids, what) => (ids ?? []).map((id) => lookOf(all, id)).filter((x) => x && !ranks.has(x.get.rank)).map((x) => ({ what, look: x }));
+  const of = (all, ids, what) => (ids ?? []).map((id) => all.find((x) => x.id === id)).filter((x) => x && !x.get.road).map((x) => ({ what, look: x }));
   return [...of(STICKERS, w?.stickers, 'sticker'), ...of(CAMOS, w?.camos, 'camo')];
 }
-const newUnits = (w) => (w?.units ?? []).filter((k) => typeof k === 'string');
 
 const pointsOf = (catalog, id) => catalog?.ranks?.find((x) => x.id === id)?.points ?? null;
 
@@ -136,94 +138,99 @@ const pointsOf = (catalog, id) => catalog?.ranks?.find((x) => x.id === id)?.poin
  * J10a and b: the lines, the bar and the plate, before and after the count. `counting`: the count before J10c, when the battle gave a new
  * rank: the rank of before, its bar filling up to its end (the new rank comes with J10c; after it, without `counting`, the new one shows).
  */
-export function rewardsView(r, catalog = null, { counting = false } = {}) {
+export function rewardsView(r, catalog = null, { counting = false, player = null } = {}) {
   const w = r?.rewards;
   if (!w) return null;
   const rp = w.rp ?? { result: 0, score: 0 };
-  const damage = short(w.damage ?? r.me?.damage ?? 0);
-  const lines = [];
-  if (rp.result > 0) lines.push({ id: 'result', label: r.outcome === 'draw' ? 'Draw' : 'Victory', note: '', value: `+${grouped(rp.result)} RP` });
-  if (rp.result > 0 || rp.score > 0) lines.push({ id: 'score', label: 'Score', note: `${damage} damage`, value: `+${grouped(rp.score)} RP` });
-  const nothing = !(rp.result > 0 || rp.score > 0 || w.parts > 0) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
+  const damage = grouped(Math.max(0, w.damage ?? r.me?.damage ?? 0));
+  const lines = [], label = { draw: 'Draw', loss: 'Defeat' }[r.outcome] ?? 'Victory';
+  if (w.less === 'computer') lines.push({ id: 'result', label, note: 'against the computer', value: 'No RP' }); // J10h: the player chose to fight it
+  else {
+    if (rp.result > 0) lines.push({ id: 'result', label, note: w.less === 'left' ? 'they left too soon' : '', value: `+${grouped(rp.result)} RP` }); // J10g
+    if (rp.result > 0 || rp.score > 0) lines.push({ id: 'score', label: 'Score', note: `${damage} damage`, value: `+${grouped(rp.score)} RP` });
+  }
+  const nothing = !(lines.length || w.parts > 0) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
   if (!nothing) lines.push({ id: 'parts', label: 'Parts', note: `${damage} damage`, value: `+${grouped(w.parts ?? 0)}` });
   const before = w.before ?? { rp: 0, rank: 1, parts: 0 }, after = w.after ?? before;
   const up = counting && after.rank > before.rank;
   const rank = rankInfo(up ? before.rank : after.rank).id, top = rank >= RANKS.length;
-  const here = pointsOf(catalog, rank) ?? 0, next = top ? null : pointsOf(catalog, rank + 1);
-  const span = next === null ? 0 : Math.max(1, next - here);
-  const share = (v) => (top ? 1 : span ? Math.min(1, Math.max(0, (v - here) / span)) : 0);
+  const next = top ? null : pointsOf(roadOf(catalog), rank + 1);
   return {
     code: r.outcome === 'win' ? 'J10a' : 'J10b',
     title: nothing ? 'Battle over' : r.outcome === 'loss' ? 'You still earned' : 'You earned',
     lines, nothing: nothing ? 'Nothing earned this time.' : '',
-    figure: rankInfo(rank).figure,
     rankLine: `${rankInfo(rank).name} \u00b7 ${grouped(after.rp)} RP`,
     toNext: up ? `${rankInfo(after.rank).name} reached` : top ? 'Highest rank' : next === null ? '' : `${grouped(Math.max(0, next - after.rp))} RP to ${rankInfo(rank + 1).name}`,
-    bar: { from: share(Math.max(here, before.rp)), to: up ? 1 : share(after.rp) }, // yellow up to `from`, the new part in bone up to `to`
+    road: roadPiece(r, catalog, player),
     parts: { from: before.parts, to: after.parts }, // the plate counts from one to the other: `to` is the server's total
   };
 }
 
-const lookOf = (all, id) => all.find((x) => x.id === id) ?? null;
-const lookFile = (x) => `assets/ui/journey/${x.file}`;
+export const PIECE_W = 446; // px: the rail on the panel
+const FROM = 20, ONE = [152, 330], NEXT = 243, MANY = [60, 152, 244], AFTER = 336; // px on the panel (J10a, J10e): the rail's start, one stop passed and the next, the next alone, more of them
+/**
+ * The piece of the rank road of this battle: {tiles: [{x, gift, state: 'done' | 'far', head, line}], more, from, to, rail}: the tiles' middles, and the shares of the rail that were yellow
+ * before the battle and are now. A stop passed is 'New'; the next one says how far it is.
+ */
+export function roadPiece(r, catalog = null, player = null) {
+  const w = r?.rewards, before = w?.before?.rp ?? 0, after = w?.after?.rp ?? before;
+  const p = piece(catalog, before, after, { units: player?.units, rank: w?.after?.rank }, { stops: w?.stops ?? null });
+  const at = p.passed.length === 1 ? [ONE[0]] : MANY.slice(0, p.passed.length), last = p.passed.length === 0 ? NEXT : p.passed.length === 1 ? ONE[1] : AFTER;
+  const words = (g) => (g.what === 'parts' ? `${grouped(g.parts)} parts` : g.name);
+  const tiles = p.passed.map((i, k) => ({ x: at[k], key: i.key, gift: i.gives[0], state: 'done', head: 'New', line: words(i.gives[0]) }));
+  if (p.next) tiles.push({ x: last, key: p.next.key, gift: p.next.main, state: 'far', head: words(p.next.main), line: `${grouped(p.next.points - after)} RP to go` });
+  const marks = [[p.start, FROM], ...p.passed.map((i, k) => [i.points, at[k]]), ...(p.next ? [[p.next.points, last]] : [])].filter(([v], i, l) => i === 0 || v > l[i - 1][0]);
+  const place = (v) => { // the points between two marks in proportion; past the last one: the end of the rail
+    for (let i = 1; i < marks.length; i++) if (v <= marks[i][0]) { const [a, xa] = marks[i - 1], [b, xb] = marks[i]; return xa + ((xb - xa) * Math.max(0, v - a)) / (b - a); }
+    return FROM + PIECE_W;
+  };
+  const share = (v) => (place(v) - FROM) / PIECE_W;
+  return { tiles, more: p.more, from: share(before), to: share(after), passedAt: p.passed.map((i) => share(i.points)) };
+}
 
-/** J10c for rank `id`: its name, the line, the figures before and now, and the looks it gave (from the rewards, so only what really came). */
-export function rankView(r, id, catalog = null) {
-  const w = r.rewards ?? {};
-  const now = rankInfo(id), was = rankInfo(Math.max(1, id - 1));
-  const of = catalog?.ranks?.find((x) => x.id === id);
-  const mine = (x) => (of ? of[x.list]?.includes(x.look.id) : x.look.get.rank === id); // a deed's look is not this rank's: it has its own step
-  const stickers = (w.stickers ?? []).map((s) => lookOf(STICKERS, s)).filter((x) => x && mine({ list: 'stickers', look: x }));
-  const camos = (w.camos ?? []).map((c) => lookOf(CAMOS, c)).filter((x) => x && mine({ list: 'camos', look: x }));
-  const parts = [...stickers.map((s) => `the ${s.name} insignia`), ...camos.map((c) => `the ${c.name} camo`)];
-  const words = list(parts);
+/** What one card of J10c or J10d can hold; more: the last one says how many. */
+export const CARDS = 4;
+/**
+ * J10c for rank `id`, the highest new one: its name, the line, the figures before and now, and everything new with it (`gifts`: units, camos, insignia, parts) on one screen,
+ * also of the ranks passed in the same battle. A unit the player had already is not new, nor a look the rewards do not name. `button`: about the unit, else the look.
+ */
+export function rankView(r, id, catalog = null, player = null) {
+  const w = r.rewards ?? {}, now = rankInfo(id), ids = (w.ranks ?? [id]).filter((x) => x <= id);
+  const was = rankInfo(Math.max(1, Math.min(w.before?.rank ?? id - 1, id - 1)));
+  const opens = roadOf(catalog).opens ?? {}; // for sale before this battle already (who was here before the road): not new
+  const fresh = { unit: (g) => (w.units ?? []).includes(g.kind) || (g.price > 0 && !player?.units?.includes(g.kind) && !(opens[g.kind] <= was.id)), camo: (g) => (w.camos ?? []).includes(g.id), sticker: (g) => (w.stickers ?? []).includes(g.id), parts: () => (w.roadParts ?? 0) > 0 };
+  const gifts = giftsOfRanks(catalog, ids).filter((g) => fresh[g.what](g));
+  const unit = gifts.find((g) => g.what === 'unit' && g.price > 0) ?? gifts.find((g) => g.what === 'unit'), look = gifts.find((g) => g.what === 'camo' || g.what === 'sticker');
   return {
     code: 'J10c',
     rank: `Rank ${now.id}`, name: now.name, figure: now.figure, before: was.figure,
-    line: `You have left the ${PLURAL[was.name] ?? `${was.name.toLowerCase()}s`} behind. Others see it on the loading screen and in the battle.`,
-    looks: [...stickers.map((s) => ({ what: 'sticker', name: s.name, src: lookFile(s) })), ...camos.map((c) => ({ what: 'camo', name: c.name, src: lookFile(c) }))],
-    looksLine: words ? `${words[0].toUpperCase()}${words.slice(1)}` : '',
+    line: `You have left the ${PLURAL[was.name] ?? `${was.name.toLowerCase()}s`} behind.`,
+    gifts: gifts.length > CARDS ? gifts.slice(0, CARDS - 1) : gifts, more: gifts.length > CARDS ? gifts.length - CARDS + 1 : 0,
+    button: unit ? (unit.price > 0 ? { label: `See the ${unit.name}`, route: 'unit', params: { kind: unit.kind } } : { label: 'To the loadout', route: 'loadout', news: 'loadout' })
+      : look ? { label: 'Show my look', route: 'look', news: 'look' } : null,
   };
 }
 
-const COUNT = ['', 'A new unit', 'Two new units', 'Three new units', 'Four new units'];
-/**
- * J10d: the units the new ranks gave, as the server sent them: kinds of the game in UNIT_KINDS order. `extra` [{kind, name, level, role}]:
- * made-up units of the debug states (the Rhino of the design is no kind yet), shown with the grey tank.
- */
-export function unitsView(r, extra = []) {
-  const w = r.rewards ?? {};
-  const made = extra.filter((u) => newUnits(w).includes(u.kind) && !UNIT_KINDS.includes(u.kind));
-  const kinds = UNIT_KINDS.filter((k) => newUnits(w).includes(k));
-  const top = rankInfo(w.after?.rank ?? w.ranks?.[w.ranks.length - 1] ?? 1);
-  const n = kinds.length + made.length;
-  const text = n === 1 ? 'It is yours now, free. Put it in your loadout to take it into battle.' : 'They are yours now, free. Put them in your loadout to take them into battle.';
-  return {
-    code: 'J10d',
-    rank: `Rank ${top.id} \u00b7 ${top.name}`, title: COUNT[n] ?? `${n} new units`, text,
-    units: [...kinds.map((kind) => ({ kind, name: unitName(kind), role: ROLES[kind] ?? 'New unit', src: `assets/ui/units/${kind}.png` })),
-      ...made.map((u) => ({ kind: u.kind, name: u.name, role: ROLES[u.kind] ?? u.role ?? 'New unit', src: null }))],
-    show: kinds[0] ?? null,
-  };
-}
-
-const DEED = { battles: (n) => `${grouped(n)} battles played`, won: (n) => `${grouped(n)} ${n === 1 ? 'victory' : 'victories'}`, destroyed: (n) => `${grouped(n)} units destroyed` };
+const DEED = { battles: (n) => `played ${grouped(n)} ${n === 1 ? 'battle' : 'battles'}`, won: (n) => `won ${grouped(n)} ${n === 1 ? 'battle' : 'battles'}`, destroyed: (n) => `destroyed ${grouped(n)} ${n === 1 ? 'unit' : 'units'}`,
+  wonWith: (n, kinds) => `won ${grouped(n)} ${n === 1 ? 'battle' : 'battles'} with the ${list(kinds.map(unitName))}`, hqs: (n) => `destroyed ${grouped(n)} ${n === 1 ? 'enemy HQ' : 'enemy HQs'}` };
 /** At most this many looks show on J10d: a veteran's first battle after the 100 insignia (#330) opens dozens at once; the rest is "and N more". */
 export const LOOKS_SHOWN = 8;
-/** J10d for looks a deed gave (no new rank): what earned them, the looks (at most LOOKS_SHOWN, `more` the rest), and Show my look. */
+/** J10d for the looks a deed gave: what the player did, the looks (at most LOOKS_SHOWN, `more` the rest), and Show my look. */
 export function looksView(r) {
   const found = deedLooks(r?.rewards);
-  const deeds = [...new Set(found.map(({ look }) => { const [k] = Object.keys(look.get); return DEED[k]?.(look.get[k]) ?? ''; }).filter(Boolean))].slice(-3);
-  const one = found.length === 1 ? found[0] : null;
+  const most = {}; // of each kind of deed the furthest one
+  for (const { look } of found) { const [k] = Object.keys(look.get); most[k] = Math.max(most[k] ?? 0, look.get[k]); }
+  const kinds = found.map(({ look }) => look.get.kind).filter(Boolean); // #472: the units whose own insignia came
+  const deeds = Object.keys(DEED).filter((k) => most[k]).map((k) => DEED[k](most[k], kinds)), more = Math.max(0, found.length - LOOKS_SHOWN);
+  const one = found.length === 1 ? lookGift(found[0].what, found[0].look.id) : null;
   const own = found.filter((x) => x.what === 'sticker'), camos = found.filter((x) => x.what === 'camo');
   const c = Math.max(Math.min(camos.length, LOOKS_SHOWN / 2), LOOKS_SHOWN - own.length); // too many: the last earned of both kinds, not the first insignia only
   const shown = found.length <= LOOKS_SHOWN ? found : [...own.slice(-(LOOKS_SHOWN - c) || own.length), ...camos.slice(-c || camos.length)];
   return {
-    code: 'J10d',
-    kicker: deeds.join(' \u00b7 ') || 'New in the hangar',
-    title: one ? `A new ${one.what === 'sticker' ? 'insignia' : one.what}` : 'New looks',
-    text: `${one ? 'It is' : 'They are'} yours now. Others see ${one ? 'it' : 'them'} on the loading screen and in the battle.`,
-    looks: shown.map(({ what, look }) => ({ what, id: look.id, name: look.name, src: lookFile(look) })),
-    more: Math.max(0, found.length - LOOKS_SHOWN),
+    code: 'J10d', kicker: 'Deed done',
+    title: one ? `New ${one.what === 'sticker' ? 'insignia' : 'camo'}` : 'New looks',
+    text: [`You ${list(deeds)}.`, one ? `The ${giftWords(one)} is yours.` : more ? `These and ${more} more are yours.` : 'They are yours.'],
+    looks: shown.map(({ what, look }) => lookGift(what, look.id)),
+    more,
   };
 }

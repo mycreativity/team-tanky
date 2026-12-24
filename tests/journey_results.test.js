@@ -7,7 +7,7 @@ import { GROW, KEEP_SEEN, PER_RANK, RELOOK, createComputers, createResults } fro
 import { randomProfile } from '../src/net/profile.js';
 import { judge, personaName } from '../server/journey/names.js';
 import { mulberry32 } from '../src/sim/rng.js';
-import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
+import { catalogOf, looksOfRank } from '../src/journey/data/progress.js';
 
 const TOKEN = 'secret_token_of_marten';
 const result = (id, foe = 'Kestrel_77') => ({ id, outcome: 'win', reason: 'buildings', seconds: 100, me: { damage: 900 }, foe: { name: foe, damage: 100 } });
@@ -56,13 +56,13 @@ test('only results that were seen are ever cleared away', async (t) => {
 });
 
 test('the computer\'s people: about the rank as a person found after a while, looks of that rank, they come back, and their names are taken for good', async (t) => {
-  const { players } = await store(t);
-  const computers = createComputers(players);
+  const { players } = await store(t), random = mulberry32(269); // the same people every time: a run without another look is 1 in some hundreds
+  const computers = createComputers(players, { random });
   const seen = new Map(), ranks = [0, 0, 0, 0, 0];
   let up = 0, relook = 0;
   for (let i = 0; i < 400; i++) {
     const p = await computers.pick({ rank: 1, not: ['Marten'] });
-    assert.ok(p.rank >= 1 && p.rank <= 4, `rank ${p.rank}`);
+    assert.ok(p.rank >= 1 && p.rank <= 2, `rank ${p.rank}`);
     ranks[p.rank]++;
     const before = seen.get(p.name);
     if (before) {
@@ -71,24 +71,43 @@ test('the computer\'s people: about the rank as a person found after a while, lo
       relook += p.sticker !== before.sticker || p.camo !== before.camo;
     }
     seen.set(p.name, p);
-    for (const [look, all] of [[p.sticker, STICKERS], [p.camo, CAMOS]]) { const { get } = all.find((l) => l.id === look); assert.ok(get.start || get.rank <= p.rank, look); }
+    for (const [look, all] of [[p.sticker, 'stickers'], [p.camo, 'camos']]) { assert.ok(looksOfRank(all, p.rank, catalogOf()).includes(look), look); }
   }
-  assert.ok(ranks[1] > 160 && ranks[2] > 40 && ranks[3] + ranks[4] > 10, `mostly near, sometimes 2 or 3 away: ${ranks}`);
-  assert.ok(seen.size >= 3 * PER_RANK && seen.size <= 6 * PER_RANK, `${seen.size}`);
+  assert.ok(ranks[1] > 160 && ranks[2] > 40, `mostly near, never 2 away from a new player (#452): ${ranks}`);
+  assert.ok(seen.size >= 2 * PER_RANK && seen.size <= 6 * PER_RANK, `${seen.size}`);
   assert.ok(up > 3 && up < 400 * GROW * 2, `ranks up: ${up}`);
   assert.ok(relook > 0 && relook < 400 * RELOOK * 3, `other looks: ${relook}`);
-  const again = createComputers(players).pick({ rank: 1, not: ['Marten'] });
+  const again = await createComputers(players, { random }).pick({ rank: 1, not: ['Marten'] });
   assert.ok(!seen.has(again.name) || again.rank >= seen.get(again.name).rank, 'kept in the store');
   const [name] = seen.keys();
   assert.equal(await players.idByName(name.toUpperCase()), 'computer');
   assert.deepEqual(await players.create({ token: 'secret_token_of_raven_', name, setup: 'look' }), { error: 'taken' });
   const not = [...seen.keys()];
   assert.ok(!not.includes((await computers.pick({ rank: 1, not })).name), 'all met or busy: a new one');
-  for (let i = 0; i < 100; i++) { const { rank } = await computers.pick({ rank: 10 }); assert.ok(rank >= 7 && rank <= 10, `rank ${rank}`); }
+  for (let i = 0; i < 100; i++) { const { rank } = await computers.pick({ rank: 15 }); assert.ok(rank >= 12 && rank <= 15, `rank ${rank}`); }
   const around = new Map();
   for (let i = 0; i < 2000; i++) { const d = (await computers.pick({ rank: 5 })).rank - 5; around.set(d, (around.get(d) ?? 0) + 1); }
   assert.deepEqual([...around.keys()].sort((x, y) => x - y), [-3, -2, -1, 0, 1, 2, 3]);
   assert.ok(around.get(0) > 600 && around.get(3) + around.get(-3) < 250, JSON.stringify([...around]));
+});
+
+test('a stand-in never has a name a person could not take, also when many are taken (#482)', async (t) => {
+  const players = createPlayers(await testDb(t)), rest = mulberry32(3), asked = [];
+  let draws = [];
+  const busy = { ...players, idByName: async (name) => {
+    asked.push(name);
+    if (asked.length > 21) return null;
+    if (asked.length === 21) draws = [0.9, 0.01, 0.01, 2.5 / 17, 0.75, 0, 0.000175]; // Kestrel_7 and 17 more: 717 reads as a refused word
+    return 'taken';
+  } };
+  const p = await createComputers(busy, { random: () => draws.shift() ?? rest() }).pick({ rank: 1 });
+  assert.equal(draws.length, 0);
+  for (const n of [...asked, p.name]) assert.equal(judge(n).name, n, n);
+  for (let i = 0; i < 1000; i++) { // each single word, which is also the last resort of personaName
+    let n = 0;
+    const name = personaName(() => [0.9, i / 1000, 0, 0][n++] ?? 0.5);
+    assert.deepEqual([judge(name).name, n], [name, 4], 'taken at the first try');
+  }
 });
 
 test('the names of the computer\'s people come in the forms people use, and every one is a name a person may take', async () => {

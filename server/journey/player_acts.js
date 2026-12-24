@@ -1,16 +1,19 @@
 // What the owner does for one player in the control room (#466, A03c): doers of server/admin_act.js, so each has a reason and a line in the
-// change log. A correction only gives: points never go down and nothing is taken away (players.js). A player that is deleted is gone for
+// change log. A correction only gives: points never go down and nothing is taken away (players.js). Points that go up pass the stops of the rank road as a battle does: each pays once (#452). A player that is deleted is gone for
 // good, with its name in the change log and in the results of others.
+import { catalogOf } from '../../src/journey/data/progress.js';
 import { judge } from './names.js';
 import { isTaken } from '../db.js';
 
-export const MOST = 1000000; // points or parts
+export const MOST = 1000000; // parts
+/** The most rank points a correction may bring a player with `rp` to: as many more as the last rank takes, so a slip of the finger is no endless road. */
+export const mostPoints = (rp, ranks) => rp + ranks.at(-1).points;
 export const GONE_NAME = 'Deleted_player'; // in the results of who played against it
 const DAY = 86400000, MAX_PAUSE = 365;
 const isId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
 
-/** `journey()`: server/journey/index.js, for who is here now. */
-export function createPlayerActs({ players, journey, now = Date.now }) {
+/** `journey()`: server/journey/index.js, for who is here now; `catalog()`: the ranks that count now. */
+export function createPlayerActs({ players, journey, now = Date.now, catalog = () => catalogOf() }) {
   const { db } = players;
   const NO_PLAYER = { error: 'this player is not there' };
   /** The name of `id` in the results of others. */
@@ -18,18 +21,25 @@ export function createPlayerActs({ players, journey, now = Date.now }) {
     WHERE r.vs = 'person' AND r.player <> $1 AND r.battle IN (SELECT battle FROM results WHERE player = $1 UNION SELECT battle FROM plays WHERE player = $1)`, [id, name]); // its own result may be gone already: only the newest stay
 
   return {
-    /** `rp` and `parts`: what the player has after it, never less than now. */
-    async 'player.points'({ player, rp, parts }) {
+    /**
+     * `rp` and `parts`: what the player has after it, never less than now; the stops it passes by it pay their parts on top. `was` {rp, parts}: what the
+     * page showed. A player that bought or earned something since is not corrected: the parts it paid would come back (#472).
+     */
+    async 'player.points'({ player, rp, parts, was }) {
       if (!isId(player)) return NO_PLAYER;
-      if (![rp, parts].every((n) => Number.isInteger(n) && n >= 0 && n <= MOST)) return { error: `whole numbers up to ${MOST}` };
+      if (![rp, parts].every((n) => Number.isInteger(n) && n >= 0) || parts > MOST) return { error: `whole numbers, and up to ${MOST} parts` };
+      if (!Number.isInteger(was?.rp) || !Number.isInteger(was?.parts)) return { error: 'this page is an old one: load it again' };
       const out = await players.change(player, (p) => {
+        const moved = [p.rp !== was.rp && 'points', p.parts !== was.parts && 'parts'].filter(Boolean);
+        if (moved.length) return { error: `The player's ${moved.join(' and ')} changed meanwhile: look again` };
         if (rp < p.rp || parts < p.parts) return { error: `a correction only gives: ${p.rp} points and ${p.parts} parts now` };
+        if (rp > mostPoints(p.rp, catalog().ranks)) return { error: `at most ${mostPoints(p.rp, catalog().ranks)} points at once` };
         if (rp === p.rp && parts === p.parts) return { error: 'nothing is changed' };
         p.rp = rp; p.parts = parts;
         return null;
-      });
+      }, { news: true });
       if (out.error) return out.error === 'no-player' ? NO_PLAYER : out;
-      return { subject: 'player', player, data: { rp: { from: out.was.rp, to: rp }, parts: { from: out.was.parts, to: parts } }, after: () => journey().changed(player) };
+      return { subject: 'player', player, data: { rp: { from: out.was.rp, to: rp }, parts: { from: out.was.parts, to: parts }, ...(out.got.parts && { road: { from: 0, to: out.got.parts } }) }, after: () => journey().changed(player) };
     },
 
     async 'player.name'({ player, name }) {

@@ -4,9 +4,10 @@ The camos with a shape of their own: the rule of camo_swatches.py on a larger pi
 battle (tools/blender/kit/paint_mask.py `_bands`: the nearest of jittered points in a turned, stretched frame, so every border is a
 straight line; 45 / 35 / 20 % of the three tones), each with its own seed, so two plain camos side by side do not show one pattern twice.
 
-    python3 tools/images/camo_wide.py            all 45 (a few minutes)
+    python3 tools/images/camo_wide.py            all of them (a few minutes)
+    python3 tools/images/camo_wide.py 46 70      those numbers
 """
-import os
+import os, sys
 import numpy as np
 from PIL import Image
 from camo_swatches import CAMOS, ROOT, h3, noise, paint, shape
@@ -15,6 +16,7 @@ W, H, SS = 720, 600, 2          # drawn twice as large and halved: smooth edges
 METRE = 90                      # pixels of the picture
 CELL, STRETCH, TURN, WARP = 1.2, 1.9, 0.5, 0.1
 SHARE = (0.45, 0.35, 0.2)
+NEARER = {'scales': 1.8, 'cracked': 1.4, 'stars': 1.3}  # #472: small drawings, seen from nearer by: calmer behind the names, and half the bytes
 
 
 def bands(x, y, seed):
@@ -46,9 +48,12 @@ if __name__ == '__main__':
     y, x = np.mgrid[0:H * SS, 0:W * SS] / (METRE * SS)
     y = 3.0 - y
     total = 0
+    lo, hi = [int(a) for a in sys.argv[1:3]] or (1, 999)
     for num, name, tones, form in CAMOS:
-        zone = shape(form, x, y, np.zeros_like(x)) if form else bands(x, y, best_seed(num, x, y))
+        if not lo <= num <= hi: continue
+        near = NEARER.get(form, 1)
+        zone = shape(form, x / near, y / near, np.zeros_like(x)) if form else bands(x, y, best_seed(num, x, y))
         out = os.path.join(ROOT, 'assets', 'ui', 'journey', f'wide-{num}.webp')
         Image.fromarray(paint(tones, zone)).resize((W, H), Image.LANCZOS).save(out, quality=60, method=6)
         total += os.path.getsize(out)
-    print(len(CAMOS), 'camos,', total // 1024, 'KB')
+    print('together', total // 1024, 'KB')

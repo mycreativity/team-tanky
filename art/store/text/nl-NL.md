@@ -28,7 +28,7 @@ KORTE POTJES, ECHTE GEVECHTEN
 Een gevecht duurt hooguit tien minuten. Gaat het HQ van de vijand eraan, dan is het klaar. Loopt de klok af, dan wint wie het andere HQ het hardst heeft geraakt. De laatste twee minuten zijn dus nooit rustig.
 
 JOUW HANGAR, JOUW KLEUREN
-Tussen de gevechten sta je in je eigen 3D-hangar. Klim op van Rookie tot General, speel nieuwe units vrij en geef je leger een van de 45 camo's en je eigen embleem. Ja, er zit een roze bij.
+Tussen de gevechten sta je in je eigen 3D-hangar. Klim op van Rookie tot General, speel nieuwe units vrij en geef je leger een van de 70 camo's en je eigen embleem. Ja, er zit een roze bij.
 
 SPEEL TEGEN JE VRIENDEN
 Stuur een vriend je link en daag die uit. Verloren? Vraag een rematch. De stand tussen jullie blijft bewaard.
@@ -44,7 +44,7 @@ Tot in de vallei, commandant.
 De eerste bèta van Wolfram Valley!
 • Gevechten 1 tegen 1 van hooguit tien minuten
 • 15 units, van snelle verkenners tot raketartillerie
-• Je eigen hangar met 45 camo's
+• Je eigen hangar met 70 camo's
 • Rangen van Rookie tot General
 • Daag vrienden uit met een link
 Bug gevonden, of is een unit veel te sterk? Laat het weten.

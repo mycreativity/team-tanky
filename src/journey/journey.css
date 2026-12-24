@@ -61,6 +61,26 @@
   --j-end-win: linear-gradient(90deg, rgba(20, 14, 6, 0.5) 0%, rgba(20, 14, 6, 0.34) 48%, rgba(20, 14, 6, 0) 66%), radial-gradient(ellipse 75% 95% at 74% 52%, rgba(245, 166, 40, 0) 45%, rgba(214, 120, 20, 0.3) 100%); /* behind J09: warm at the edges */
   --j-end-loss: linear-gradient(90deg, rgba(8, 12, 18, 0.62) 0%, rgba(8, 12, 18, 0.46) 48%, rgba(8, 12, 18, 0.04) 66%), radial-gradient(ellipse 70% 90% at 74% 52%, rgba(26, 48, 82, 0.2) 40%, rgba(10, 18, 32, 0.5) 100%); /* ... cold and darker */
   --j-end-draw: linear-gradient(90deg, rgba(16, 17, 18, 0.5) 0%, rgba(16, 17, 18, 0.34) 48%, rgba(16, 17, 18, 0) 66%), radial-gradient(ellipse 75% 95% at 74% 52%, rgba(60, 62, 66, 0.14) 45%, rgba(16, 17, 18, 0.4) 100%);
+  --road-ground: #171b1f;                      /* the rank road (J05h to J05q, J10; #453): under its picture */
+  --road-top: #47525c;                         /* a rank's panel on the road */
+  --road-foot: #23292f;
+  --road-small-top: #3f4a54;                   /* a small stop */
+  --road-small-foot: #22282e;
+  --road-done: #8b949c;                        /* the rim of what you have */
+  --road-far: #6b747c;                         /* ... of what is still locked */
+  --road-post: #59636c;
+  --road-light: linear-gradient(#6e7a84, #343c44); /* behind the figure */
+  --road-floor: linear-gradient(rgba(20, 23, 26, 0), rgba(20, 23, 26, 0.95));
+  --road-rail: linear-gradient(#7a858f, #2b3238);
+  --road-yellow: linear-gradient(#ffd93b, #d9a900);
+  --road-glow: 0 0 16px 1px rgba(245, 196, 0, 0.6);
+  --road-have: #1c3b27;                        /* the ground of the tick */
+  --road-bar-top: #2b3238;                     /* the bar with the goals */
+  --road-bar-line: #75808a;
+  --road-button: linear-gradient(#4a5661, #2a3138);
+  --road-box-top: #4a5661;                     /* the dialog of a stop */
+  --road-scrim: rgba(10, 11, 12, 0.72);
+  --road-plate: rgba(20, 23, 26, 0.8);
   --j-fast: 90ms ease-out;
   --j-move: 250ms ease-out;
 }
@@ -95,8 +115,8 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 .has-sheet .hangar { visibility: hidden; }
 /* J09g, the result without its battle (#454): the hangar's own buttons and plates go, its stage stays. */
 .j-screens:has(~ .j-over .result) .hangar { visibility: hidden; }
-/* J10c and J10d over the hangar (#308): the rewards dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
-.j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="units"], [data-step="looks"])) .hangar { visibility: hidden; }
+/* J10c, J10d and J10f over the hangar (#308): the dialog drops its backdrop there, so the hangar's own buttons and plates go; its stage stays. */
+.j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="looks"])) .hangar, .j-screens:has(~ .j-over .road-news) .hangar { visibility: hidden; }
 /* J10a and b: the rewards' counting plate (and its "short" line) stands on the hangar's own, so it is there once (#382). The hangar's buttons
    stay in sight behind the backdrop, Into battle too: the rewards are closed first (the owner, 22 December 2026). */
 .j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar .hangar-player :is(.parts-plate, .j-short) { visibility: hidden; }

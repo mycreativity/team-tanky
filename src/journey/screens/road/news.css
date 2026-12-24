@@ -1,0 +1,28 @@
+/* J10f (#453): the rank road came, and all of it that was passed is yours. Places are the design's at 844 x 390. */
+@import url('./road.css');
+.road-news { position: absolute; inset: 0; background: var(--j-screen-shade); text-align: center; font-weight: 400; }
+.road-news .j-safe { max-height: 390px; margin: auto 0; } /* a higher screen: in the middle */
+.road-news .j-safe > * { position: absolute; left: 0; right: 0; margin: 0; }
+.news-kicker { top: 14px; font: var(--weight-display) 23px/24px var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--accent); }
+.news-title { top: 38px; font: var(--weight-display) 50px/48px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
+.news-say { top: 96px; font-size: 13.5px; line-height: 18px; text-shadow: var(--j-words-steel); }
+.road-news .j-safe > .news-box { left: 50%; right: auto; top: 126px; width: 600px; height: 176px; max-width: calc(100% - 24px); margin-left: 0; translate: -50% 0; border: 2px solid var(--road-bar-line); border-radius: 10px; background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); }
+.road-news .j-safe > .news-box.is-low { height: 78px; top: 170px; }
+.news-top { display: flex; align-items: center; justify-content: space-around; gap: 10px; height: 68px; padding: 2px 18px 0; }
+.news-parts { display: flex; align-items: center; gap: 12px; text-align: left; }
+.news-parts b { display: block; font-size: 28px; line-height: 32px; font-weight: 900; color: var(--accent); }
+.news-parts small { display: block; white-space: nowrap; font-size: 12px; line-height: 15px; color: var(--on-glass-2); }
+.news-pin { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.news-pin .road-art { width: 52px; height: 52px; object-fit: contain; }
+.news-big { display: flex; justify-content: center; gap: 14px; padding: 0 14px; }
+.news-one { flex: 0 1 180px; min-width: 0; }
+.news-one .road-art { display: block; width: 100%; height: 82px; object-fit: contain; object-position: 50% 100%; }
+.news-one small { display: block; margin-top: 3px; font-size: 12px; line-height: 15px; }
+.news-more { align-self: center; font-size: 18px; font-weight: 700; }
+.news-buttons { bottom: 15px; display: flex; justify-content: center; gap: 15px; }
+.news-buttons .plate { --plate-h: 55px; }
+.news-buttons .plate-steel { width: 149px; }
+.news-buttons .plate-yellow { width: 225px; }
+.news-buttons .plate-label { font-size: 21px; letter-spacing: 0.04em; }
+@media (max-height: 385px) { .news-buttons { bottom: 8px; } }
+@media (max-height: 340px) { .road-news .j-safe { zoom: 0.82; } }

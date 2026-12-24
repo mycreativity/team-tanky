@@ -28,7 +28,7 @@ SHORT MATCHES, REAL FIGHTS
 A battle lasts ten minutes at most. Take out the enemy HQ and it's over. If the clock runs out, the side that did the most damage to the other HQ wins, so the last two minutes are never quiet.
 
 YOUR HANGAR, YOUR COLOURS
-Between battles you're in your own 3D hangar. Climb from Rookie to General, unlock new units, and paint your army with 45 camos and your own insignia. Yes, there's a pink one.
+Between battles you're in your own 3D hangar. Climb from Rookie to General, unlock new units, and paint your army with 70 camos and your own insignia. Yes, there's a pink one.
 
 PLAY YOUR FRIENDS
 Send a friend your link and challenge them. Lost? Hit rematch. The score between the two of you is kept.
@@ -44,7 +44,7 @@ See you in the valley, commander.
 First beta of Wolfram Valley!
 • 1 against 1 battles of ten minutes at most
 • 15 units, from fast scouts to rocket artillery
-• Your own hangar with 45 camos
+• Your own hangar with 70 camos
 • Ranks from Rookie to General
 • Challenge friends with a link
 Found a bug, or is a unit way too strong? Let us know.

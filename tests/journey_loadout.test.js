@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULES } from '../src/sim/rules.js';
+import { STOPS } from '../src/journey/data/road.js';
 import { view, tap, unitTable, catalogOf, chosenOf, rowOf } from '../src/journey/screens/loadout/model.js';
 
 const CATALOG = { rev: 1, ranks: [{ id: 1, units: ['buggy', 'mortar', 'lynx', 'light'] }, { id: 5, units: ['artillery'] }], prices: { heavy: 1000, zed: 600, ygg: 700 }, opens: { ygg: 3 } };
@@ -311,4 +312,11 @@ test('a unit for sale knows whether the player can pay it (#342)', () => {
   const t = heavy(10);
   assert.equal(t.canPay, false);
   assert.equal(heavy(10 ** 7).canPay, true);
+});
+
+test('the lists stand in the order of the rank road: what comes next stands next (#453)', () => {
+  const at = (k) => STOPS.find((s) => s.units?.includes(k)).points;
+  const kinds = unitTable().map((u) => u.kind);
+  assert.deepEqual(kinds.map(at), kinds.map(at).sort((a, b) => a - b));
+  assert.deepEqual(kinds.slice(0, 5), ['buggy', 'light', 'mortar', 'lynx', 'laser']);
 });

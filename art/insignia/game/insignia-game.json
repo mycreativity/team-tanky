@@ -1,0 +1,162 @@
+[
+ {
+  "id": "roadhare",
+  "name": "Road hare",
+  "sheet": 1,
+  "ref": "assets/ui/units/buggy.png",
+  "subject": "a leaping hare in profile at full stretch with long ears laid back, its hind legs flowing into one big rugged off-road wheel, dust streaks behind",
+  "accent": "amber yellow"
+ },
+ {
+  "id": "tubebeetle",
+  "name": "Tube beetle",
+  "sheet": 1,
+  "ref": "assets/ui/units/mortar.png",
+  "subject": "a rhinoceros beetle, the insect, seen from straight above: a round glossy black wing case split down the middle, six thin jointed insect legs, a small head whose one large upward horn is a short thick mortar barrel with a burst of fire at the muzzle; an insect, not a rhinoceros",
+  "accent": "blaze orange"
+ },
+ {
+  "id": "redgaze",
+  "name": "Red gaze",
+  "sheet": 1,
+  "ref": "assets/ui/units/laser.png",
+  "subject": "a gecko seen from straight above, bare natural skin with spots and nothing on its body, four feet with round spread toes, a curled tail, firing one thick straight laser beam from its open mouth to the top right corner",
+  "accent": "signal red"
+ },
+ {
+  "id": "ironbison",
+  "name": "Iron bison",
+  "sheet": 1,
+  "ref": "assets/ui/units/heavy.png",
+  "subject": "a bison head seen from the front built of riveted armour plate, and in place of horns two straight thick steel tank gun barrels with muzzle brakes that point up and outwards",
+  "accent": "brass yellow"
+ },
+ {
+  "id": "ironhorn",
+  "name": "Ironhorn",
+  "sheet": 1,
+  "ref": "assets/ui/units/breaker.png",
+  "subject": "a charging rhinoceros head in profile, its lower jaw is the heavy toothed dozer blade of image 2, broken wall stones flying",
+  "accent": "rust orange"
+ },
+ {
+  "id": "coil",
+  "name": "Coil",
+  "sheet": 1,
+  "ref": "assets/ui/units/atgm.png",
+  "subject": "a pit viper coiled round an upright anti-tank missile, its open mouth with long fangs striking forward at the top",
+  "accent": "crimson"
+ },
+ {
+  "id": "shellcatcher",
+  "name": "Shell catcher",
+  "sheet": 1,
+  "ref": "assets/ui/units/airdefence.png",
+  "subject": "a praying mantis facing the viewer, its two folded spiked forelegs crossing and crushing an artillery shell between them",
+  "accent": "amber yellow"
+ },
+ {
+  "id": "longbeak",
+  "name": "Long beak",
+  "sheet": 1,
+  "ref": "assets/ui/units/howitzer.png",
+  "subject": "a heron head and curved neck in profile, its long straight beak is a howitzer barrel with a muzzle brake and a puff of smoke",
+  "accent": "ice blue"
+ },
+ {
+  "id": "nightwatch",
+  "name": "Night watch",
+  "sheet": 1,
+  "ref": "assets/ui/units/radar.png",
+  "subject": "an owl face seen from the front with huge round eyes, both eyes are round radar screens with a sweep line and dots, ear tufts up",
+  "accent": "steel blue"
+ },
+ {
+  "id": "stingrack",
+  "name": "Sting rack",
+  "sheet": 1,
+  "ref": "assets/ui/units/artillery.png",
+  "subject": "a scorpion with open claws, its raised tail ends in a plain box with two rows of rocket tubes, one rocket leaving it; the sides of the box are smooth blank steel",
+  "accent": "blood red"
+ },
+ {
+  "id": "dronehawk",
+  "name": "Drone hawk",
+  "sheet": 2,
+  "ref": "assets/ui/units/uav.png",
+  "subject": "a kestrel hovering with spread wings seen from the front, gripping a small four-rotor drone in its talons",
+  "accent": "ice blue"
+ },
+ {
+  "id": "steelwing",
+  "name": "Steel wing",
+  "sheet": 2,
+  "ref": "assets/ui/units/bomber.png",
+  "subject": "a condor diving at the viewer with very wide wings, its left half a feathered bird, its right half the riveted steel delta wing of the drone of image 2",
+  "accent": "signal red"
+ },
+ {
+  "id": "flanker",
+  "name": "Flanker",
+  "sheet": 2,
+  "ref": "assets/ui/units/light.png",
+  "subject": "two jackal heads back to back in profile, one looking left and one right, with the wedge-nosed armoured car of image 2 seen from the front between and below them",
+  "accent": "rust orange"
+ },
+ {
+  "id": "longshot",
+  "name": "Long shot",
+  "sheet": 2,
+  "ref": "assets/ui/units/lynx.png",
+  "subject": "a lynx crouching on top of a very long tank gun barrel, seen from the side, looking along it, a flash at the muzzle",
+  "accent": "brass yellow"
+ },
+ {
+  "id": "hqdown",
+  "name": "HQ down",
+  "sheet": 2,
+  "ref": "assets/ui/buildings/base_hq.png",
+  "subject": "the headquarters building of image 2 bursting apart in a huge fireball, roof and wall pieces flying outwards",
+  "accent": "blaze orange"
+ },
+ {
+  "id": "badgerden",
+  "name": "Badger den",
+  "sheet": 2,
+  "ref": "assets/ui/buildings/turret_gun.png",
+  "subject": "a snarling badger head with its white stripes looking out from under the gun turret of image 2, the gun barrel straight above its nose",
+  "accent": "bone white"
+ },
+ {
+  "id": "dryriver",
+  "name": "Dry River",
+  "sheet": 2,
+  "ref": null,
+  "subject": "a round patch of a desert valley: a dry cracked riverbed winding between two dark cliffs towards a low sun, with two parallel chevron-shaped tread prints of one tank pressed in the mud, no rails, no sleepers",
+  "accent": "rust orange"
+ },
+ {
+  "id": "oneonone",
+  "name": "One on one",
+  "sheet": 2,
+  "ref": "assets/ui/units/heavy.png",
+  "subject": "two tanks seen from the side facing each other nose to nose, their long gun barrels crossed in an X above them, a spark where the barrels touch",
+  "accent": "signal red"
+ },
+ {
+  "id": "poppedtop",
+  "name": "Popped top",
+  "sheet": 2,
+  "ref": "assets/ui/units/heavy.png",
+  "subject": "a tank turret with its gun blown high into the air on a column of fire above a burnt-out tank hull",
+  "accent": "blaze orange"
+ },
+ {
+  "id": "crater",
+  "name": "Direct hit",
+  "sheet": 2,
+  "ref": null,
+  "subject": "a shell crater seen from above, a ragged ring of thrown-up earth with cracks running outwards and a glowing hot centre, a tank track leading into it and ending there",
+  "accent": "amber yellow"
+ }
+]

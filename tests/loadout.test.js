@@ -118,7 +118,7 @@ test('botLoadout: at most 6, heavies by rank, always a cannon unit, pure and see
   }
   assert.deepEqual(botLoadout(1, ['artillery']), ['artillery'], 'only the Scorpion at rank 1: it comes along anyway');
   assert.deepEqual(botLoadout(1, ['artillery', 'breaker', 'heavy']), ['breaker'], 'only heavies above the cap: one cannon unit comes along');
-  for (let rank = 1; rank <= 10; rank++) {
+  for (let rank = 1; rank <= 15; rank++) {
     for (let seed = 0; seed < 30; seed++) {
       const l = botLoadout(rank, all, { seed });
       assert.ok(l.length >= 1 && l.length <= LOADOUT_MAX);
@@ -132,7 +132,7 @@ test('botLoadout: at most 6, heavies by rank, always a cannon unit, pure and see
   assert.deepEqual(botLoadout(1, ['buggy', 'mortar']), ['buggy', 'mortar'], 'no cannon unit owned: what it has');
   assert.deepEqual(botLoadout(1, ['heavy', 'buggy']), ['heavy', 'buggy'], 'the only cannon unit is heavy: it comes along anyway');
   assert.equal(botHeavyMax(1), 0);
-  assert.equal(botHeavyMax(10), 3);
+  assert.deepEqual([3, 4, 7, 8, 11, 12, 15].map(botHeavyMax), [0, 1, 1, 2, 2, 3, 3]);
   // The seeds give mixed loadouts.
   const seen = new Set();
   for (let seed = 0; seed < 20; seed++) seen.add(botLoadout(8, all, { seed }).join());

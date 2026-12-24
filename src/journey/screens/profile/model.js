@@ -1,4 +1,4 @@
-// What the profile (J05d, #278) shows, without DOM: the player's rank, the bar to the next one, the ten portraits with the
+// What the profile (J05d, #278) shows, without DOM: the player's rank, the bar to the next one, the fifteen portraits with the
 // thresholds of the server's catalog (so a change in /admin shows here) and the four numbers. The rank is player.rank, never worked out here.
 import { RANKS, rankInfo } from '../../data/ranks.js';
 import { grouped } from '../../ui/dom.js';

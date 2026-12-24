@@ -10,7 +10,7 @@
 //
 // A rematch (#354): J09's two yeses take the battle straight to J07b, without J10. A result that gave nothing new is seen then; one with a new
 // rank, units or looks is kept `later` (also on the device, as the app may close in between): it comes when the player is back in the hangar,
-// the oldest first, from its J10c on. Continue on J09 tells the server that there is no rematch.
+// the oldest first, from its J10c on (from the count on when it passed a small stop of the rank road). Continue on J09 tells the server that there is no rematch.
 //
 // When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battlefield stays behind the card, #454), or whenever the
 // hangar is up with nothing on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
@@ -21,11 +21,12 @@
 //   after.check()        look again; it follows the store's results and connection and the router by itself
 //   after.busy           a result or its rewards are on screen
 
-import { stepsOf } from './model.js';
+import { stepsOf, passedStops } from './model.js';
 import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
 export const SEEN_KEY = 'wolfram.results.done';
 export const LATER_KEY = 'wolfram.results.later';
+export const ROAD_KEY = 'wolfram.road.news'; // the news of the road that was shown last (J10f)
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
 export const FAST_MS = 50; // a dialog that answers within this did not open
@@ -39,6 +40,8 @@ export function createResultFlow({
   let open = null; // the id on screen
   let endedAt = -Infinity, endedId = null; // the last battle's own end: when, and its id
   let times = PLAIN, holding = 0; // what follows it when (endTimes); above 0 while the HQ still goes up
+  let told = null; // the news of the road this page has told the server about since the last welcome: a server that refuses is not asked again and again
+  let leaving = false; // finish(id, route) is on its way to that route
   let showing = null; // a Promise while a screen of ours is being opened
 
   function read(at) { try { const v = JSON.parse(storage?.getItem(at) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
@@ -46,7 +49,7 @@ export function createResultFlow({
 
   const results = () => store.get().results ?? [];
   const ours = () => router.stack.some((r) => r === 'result' || r === 'rewards');
-  const idle = () => router.stack.length === 1 && router.stack[0] === 'hangar';
+  const idle = () => router.stack.length === 1 && router.stack[0] === 'hangar' && !router.opening && !leaving; // not when a tap on J10 is on its way to the road, a unit or the look
 
   /** Done ones that came back (a seen that never arrived): out of the store, and seen again. */
   function sweep() {
@@ -64,11 +67,32 @@ export function createResultFlow({
     const kept = !inBattle() && !store.get().battle ? results().find((x) => later_.has(x.id)) : null;
     const list = results().filter((x) => !later_.has(x.id));
     const r = kept ?? list.find((x) => x.id === open) ?? list.find((x) => x.id === current()) ?? list[0]; // the battle on screen first
-    if (!r) { open = null; return; }
+    if (!r) { open = null; roadNews(); return; }
     if (inBattle() && holding) return; // ended() looks again then
     const fresh = inBattle() && (now() - endedAt < ENDED_MS || (r.id === current() && !!memo.get(r.id)?.field)); // put back over its battlefield, however long it was open
     if (!(fresh || (!inBattle() && idle()))) return;
     show(r, fresh);
+  }
+
+  function tell(word) { if (store.get().conn !== 'online' || told === word) return; told = word; actions.roadSeen?.(); }
+
+  /** J10f (#453): what the rank road gave outside a battle, once, when the hangar is up with nothing on top and no result waits. Seen is kept on the device too: offline it does not come back. */
+  async function roadNews() {
+    const { player, battle } = store.get(), news = player?.roadNews;
+    if (!news || !idle() || inBattle() || battle) return;
+    const word = JSON.stringify([player.id, news]); // two accounts on one phone may have the same news
+    let had = null;
+    try { had = storage?.getItem(ROAD_KEY) ?? null; } catch { /* no storage: the server's word is enough */ }
+    if (had === word) { tell(word); return; }
+    const by = { player: false }; // the screen says so when the player closed it: an answer of null is also a file that did not come, or something else that took it away
+    showing = router.dialog('road_news', { news, by });
+    const answer = await showing;
+    showing = null;
+    if (!by.player) return; // not seen: it comes the next time the hangar is up
+    try { storage?.setItem(ROAD_KEY, word); } catch { /* as above */ }
+    tell(word);
+    if (answer === 'road') await router.open('road');
+    check();
   }
 
   async function show(r, fresh) {
@@ -76,7 +100,7 @@ export function createResultFlow({
     const m = memo.get(r.id) ?? { step: 'result', field: false, counted: false };
     memo.set(r.id, m);
     if (later_.has(r.id)) { // J09 and the count were passed by with the rematch: from the first new thing on
-      if (m.step === 'result') Object.assign(m, { step: 1, counted: true });
+      if (m.step === 'result') Object.assign(m, passedStops(r, store.get().catalog) ? { step: 0 } : { step: 1, counted: true }); // a small stop shows on the count itself (J10e)
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
     }
     if (m.step === 'result') {
@@ -124,9 +148,11 @@ export function createResultFlow({
     store.set({ results: results().filter((r) => r.id !== id) });
     actions.resultSeen?.(id);
     if (then === null) return; // the screen goes by the router's own back
+    leaving = then !== 'hangar';
     const home = router.home?.();
     Promise.resolve(home).then(() => {
-      if (then !== 'hangar') router.open(then);
+      if (leaving) router.open(then);
+      leaving = false;
       check(); // the next one, if more came in while the app was closed
     });
   }
@@ -141,7 +167,8 @@ export function createResultFlow({
 
   const offs = [
     store.on((s) => s.results, arrived),
-    store.on((s) => s.conn, () => check()), // online again: seen goes again for the ones that came back
+    store.on((s) => s.player?.roadNews, () => check()),
+    store.on((s) => s.conn, () => { told = null; check(); }), // online again: seen goes again for the ones that came back
     router.onChange?.(() => check()),
   ].filter(Boolean);
 
@@ -168,7 +195,7 @@ export function createResultFlow({
       if (!r || done.has(id)) return;
       memo.delete(id);
       if (open === id) open = null;
-      if (stepsOf(r).length > 2) { later_.add(id); keep(LATER_KEY, later_); } else finish(id, null);
+      if (stepsOf(r).length > 2 || passedStops(r, store.get().catalog)) { later_.add(id); keep(LATER_KEY, later_); } else finish(id, null);
     },
   };
   check(); // results the welcome brought before this was made: the app was closed after a battle

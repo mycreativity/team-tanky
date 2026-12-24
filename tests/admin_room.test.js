@@ -74,7 +74,7 @@ test('every page draws with an empty database', async (t) => {
 test('the numbers in the pages are those of the players: Ann, the ones who are quiet, the battle that was left', async (t) => {
   const { numbers, db, id } = await world(t), call = server(numbers, db);
   const ann = await html(`players/one?player=${id.Ann}`, call);
-  assert.match(ann, /Ann Sergeant, 350 points/);
+  assert.match(ann, /Ann Corporal, 100 points/);
   assert.match(await html('players/leaving', call), /Eve[\s\S]*9 days/);
   const left = await html('battles/all?vs=all&how=left', call);
   assert.match(left, /1 battle, the newest first/);

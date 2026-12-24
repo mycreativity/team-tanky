@@ -864,6 +864,7 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #buy, #build-sheet, #build-menu .menu-options { display: flex; gap: var(--dock-gap); }
 #buy { order: 1; }
 #build-sheet { order: 2; margin-left: var(--dock-gap); }
+#controls .build-card[hidden] { display: none; } /* a hall without a unit of the loadout (J08ak) */
 #build-menu .menu-options { order: 3; }
 #build-menu .menu-options:not(:empty) { margin-left: var(--dock-gap); }
 /* A build tile, 52 px: the picture on light steel (the dark units stand out), the price on a dark foot. States: 'ready';

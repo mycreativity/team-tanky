@@ -11,7 +11,7 @@
 //   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
 //   cards([kind], {sticker, camo}, fn(kind, src))   the units' card pictures in that look (cards.js), one a frame; returns stop()
 //   frame('hub' | 'unit' | 'full' | 'look' | 'first' | 'dim', {now})   the camera glides there (now: no glide); the parked units and the equipment only in hub and dim
-//   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle' | 'door', fn), kind, busy
+//   preload([kind]), quiet(on), still(on), suspend(), resume(), on('loading' | 'ready' | 'angle' | 'door', fn), kind, busy
 //
 // Drawing: only while something moves (a drive-in, the lift, the door, the camera and its run-out, the flag settling); then one last frame
 // and nothing until the next change. Only the full screen goes on: there the camera strolls round the unit until a finger takes it.
@@ -115,7 +115,7 @@ function wear(look, { sticker, camo }) {
 }
 
 /** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). `speed`: perf/hangar_speed.js, or null. */
-export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf, hall: hallFile = null, fine = true, speed: log = null }) {
+export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load: loadModel = loadUnit, shape: loadShape = shapeOf, hall: hallFile = null, fine = true, speed: log = null }) {
   if (!renderer) throw new Error('hangar: no renderer');
   const made = performance.now();
   // reduced motion: forced (&reduced=1) or the system's setting, followed when it changes
@@ -137,6 +137,20 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const look = createLookUniforms();
   const glow = { value: new THREE.Vector3() };
 
+  // A screen that covers the hangar whole (still(), #453) has the page for itself: what would load, be made or go to the graphics card waits for `clear()`.
+  let stillOn = false, free = null, letGo = null;
+  const clear = async () => { while (stillOn) await free; };
+  const load = (kind, lod) => (stillOn ? clear().then(() => loadModel(kind, lod)) : loadModel(kind, lod));
+  const shape = (kind) => (stillOn ? clear().then(() => loadShape(kind)) : loadShape(kind));
+  let late = 0, uploads = Promise.resolve();
+  /** A picture of the hall to the graphics card, not in one frame with all the others (#416); those that waited go one a frame. */
+  function upload(texture) {
+    const now = () => { if (!suspended) renderer.initTexture?.(texture); };
+    if (!stillOn && !late) { now(); return; }
+    late++;
+    uploads = uploads.then(async () => { await clear(); await nextFrame(); await clear(); late--; now(); });
+  }
+
   const loader = new THREE.TextureLoader();
   const tableShadow = createFloorShadow([TABLE.x - 12, TABLE.z - 9, 24]);
   const parkedShadow = createFloorShadow([6, -30, 30]);
@@ -147,7 +161,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const occ = { texture: tableShadow.texture, rect: tableShadow.rect, parked: parkedShadow.texture, parkedRect: parkedShadow.rect, parkedK: parkedFade };
   const hall = createHall({
     light, occ, load: hallFile, fine, onChange: wake,
-    onPicture: (texture) => { if (!suspended) renderer.initTexture?.(texture); }, // not in one frame with all the others (#416)
+    onPicture: upload,
   });
   scene.add(hall.root);
   const flag = createFlag({ light });
@@ -208,7 +222,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- drawing
   let raf = 0, dirtyShadow = true, parkedDirty = true;
-  function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
+  function wake() { if (!raf && !suspended && !stillOn) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
   const chain = createFrameChain(); // #445, the speed log: which of these frames have a frame time
   const logView = () => ({ ratio, ratioStart: ratioAtStart || ratio, drawW: target?.width ?? Math.round(width * ratio), drawH: target?.height ?? Math.round(height * ratio), reduced });
   function flushLog() { try { log?.flush(logView()); } catch (err) { console.warn('hangar: the speed record:', err); } }
@@ -303,7 +317,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   function tick(now) {
     raf = 0;
-    if (suspended) return;
+    if (suspended || stillOn) return;
     const dt = Math.max(0, Math.min(64, now - lastNow));
     lastNow = now;
     let moving = false, began = 0, ms = 0, stretch = 'rest';
@@ -441,13 +455,16 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
    * `wait`: so many ms the lod0 has for itself, so that nothing has to be exchanged in sight (#426).
    */
   async function modelFor(kind, lod0, wait = 0) {
-    if (lod0 && wait) { const fine = await Promise.race([load(kind, 0), pause(wait)]); if (fine) return fine; }
+    if (lod0 && wait) { const fine = await Promise.race([load(kind, 0), pause(wait)]); if (fine) { if (stillOn) await clear(); return fine; } }
     const [one, zero] = [load(kind, 1), lod0 ? load(kind, 0) : Promise.resolve(null)];
     const first = await Promise.race([zero.then((m) => m ?? one), one.then((m) => (m ? m : zero))]);
-    return first ?? (await zero) ?? (await one);
+    const best = first ?? (await zero) ?? (await one);
+    if (stillOn) await clear(); // who asked makes the unit of it now
+    return best;
   }
   function upgrade(kind, unit) {
-    load(kind, 0).then((m) => {
+    load(kind, 0).then(async (m) => {
+      if (stillOn) await clear();
       if (!m || current?.unit !== unit || current.lod === 0) return;
       if (move) { pendingUpgrade = m; return; }
       swapTo(m);
@@ -654,6 +671,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     parkedList = want;
     const models = await Promise.all(want.map((k) => (isKind(k) ? load(k, 1) : null)));
     const shapes = await Promise.all(want.map((k) => (isKind(k) ? shape(k) : null)));
+    if (stillOn) await clear();
     if (want !== parkedList) return;
     for (const u of parkedUnits) { parkedRoot.remove(u.group); u.dispose(); }
     parkedShadow.clear();
@@ -721,7 +739,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   flag.setSticker(null);
 
   // ---- the cards (#322)
-  const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended });
+  const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended && !stillOn });
   const resumed = []; // who waits for the renderer while the battle has it
   const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
   function cards(kinds, worn, fn) {
@@ -736,9 +754,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
           do {
             do await nextFrame(); while (move?.by === 'drive' && !stopped); // the drive-in keeps its frames for itself
             while (suspended && !stopped) await new Promise((done) => resumed.push(done));
+            if (stillOn) await clear();
             if (stopped) return;
             src = await cardsOf.draw(kind, worn);
-          } while (!src && suspended); // the battle took the renderer just before it: again when it is back
+          } while (!src && (suspended || stillOn)); // the battle took the renderer just before it, or the hangar was covered: again when it is back
         }
         if (stopped) return;
         if (src) fn(kind, src);
@@ -911,8 +930,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
     await standsNow;
     const going = () => !suspended && !isOpen; // open already: it took longer than SCENE_WAIT, and now a player looks
-    if (going()) await rehearse(renderer, firstDrawings(), going);
-  })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => {
+    do { if (stillOn) await clear(); if (going()) await rehearse(renderer, firstDrawings(), () => going() && !stillOn); } while (stillOn && going());
+  })().catch((err) => console.warn('hangar: its first picture:', err)), (async () => { do { await clear(); await pause(SCENE_WAIT); } while (stillOn); })()]).then(() => { // covered: the wait begins again after it
     isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose();
     warmUntil = performance.now() + WARM_MS;
     if (!suspended) log?.opened(performance.now(), performance.now() - made); // a battle came first: nobody saw it open
@@ -960,6 +979,18 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       quietOn = !!on_;
       if (quietOn) { sound.quiet(); if (move?.by === 'drive') endDrive(); }
       wake(); // one frame: the last picture
+    },
+    /** A screen covers the hangar whole (the rank road, #453): nothing is drawn, loaded or freed, no sound; off again draws one frame and is back at once. */
+    still(on_) {
+      if (stillOn === !!on_) return;
+      stillOn = !!on_;
+      if (stillOn) free = new Promise((done) => { letGo = done; }); else letGo();
+      el.classList.toggle('is-still', stillOn);
+      if (!stillOn) { wake(); return; }
+      if (move?.by === 'drive') endDrive();
+      sound.quiet();
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
     },
     suspend() {
       if (suspended) return;

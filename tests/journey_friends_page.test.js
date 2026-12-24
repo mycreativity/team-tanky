@@ -163,9 +163,9 @@ test('the list: who is ready first, then who is there, in a battle, and the rest
 
 test('the question: who began, and since when the other one is ready', () => {
   const wall = new Date(2026, 11, 22, 20, 30).getTime();
-  assert.deepEqual([question(friend({ at: 0, challenge: ask() }), { now: 0, wall })].map((q) => [q.title, q.line]), [['You are challenged', 'Corporal · ready to play now']]);
+  assert.deepEqual([question(friend({ at: 0, challenge: ask() }), { now: 0, wall })].map((q) => [q.title, q.line]), [['You are challenged', 'Gunner · ready to play now']]);
   const q = question(friend({ at: 0, challenge: ask({ first: false, now: false, ago: 900 }) }), { now: 60000, wall });
-  assert.deepEqual([q.title, q.line], ['Ready to play', 'Corporal · was ready at 20:14']);
+  assert.deepEqual([q.title, q.line], ['Ready to play', 'Gunner · was ready at 20:14']);
 });
 
 test('sharing: the sheet, closed without a word, else a copy', async () => {
