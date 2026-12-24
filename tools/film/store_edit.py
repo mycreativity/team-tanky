@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The edit of the Play Store trailer (#488) in FilmCraft: the film, the title over its last 4 seconds, the music under it; 28 s.
+"""The edit of the Play Store trailer (#488) in FilmCraft: the film, the title from 13.5 s on, the music under it; 17 s.
 
     python3 tools/film/store_edit.py <filmcraft-cli> <out folder> <film.mp4> <title.mov> <mix.wav> [name]
 
@@ -14,7 +14,7 @@ steps = [('file.newProject', dict(name='Wolfram Valley trailer')),
          ('file.import', dict(paths=[str(FILM), str(TITLE), str(MIX)])), # items 1, 2 and 3
          ('file.newSequence', dict(name='Trailer', width=w, height=h, fps=30, sampleRate=48000, video=2, audio=1)),
          ('timeline.place', dict(item=1, track='V1', seconds=0, insert=False, audio=False)),
-         ('timeline.place', dict(item=2, track='V2', seconds=24, insert=False, audio=False)),
+         ('timeline.place', dict(item=2, track='V2', seconds=13.5, insert=False, audio=False)),
          ('timeline.place', dict(item=3, track='A1', seconds=0, insert=False, video=False)),
          ('file.exportMedia', dict(path=str(OUT / f'{NAME}.mp4'), format='h264', width=w, height=h, fps=30, bitrateMode='vbr1Pass', bitrateKbps=16000 if h > 700 else 5000, wait=True))]
 script = OUT / f'{NAME}.jsonl'; script.write_text(''.join(json.dumps(dict(id=i, params=p)) + '\n' for i, p in steps))

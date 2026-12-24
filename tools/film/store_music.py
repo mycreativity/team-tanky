@@ -1,90 +1,172 @@
 #!/usr/bin/env python3
-"""The music and the sound of the Play Store cinematic (#488), made in SoundCraft.
+"""The music and the sound of the Play Store cinematic (#488): metal, put together in SoundCraft.
 
-    python3 tools/film/store_music.py <soundcraft-cli> <work folder>
+    python3 tools/film/store_music.py <soundcraft-cli> <work folder> <samples folder>
 
-Writes the notes (score.mid), the designed sounds (sfx/*.wav) and the script SoundCraft runs (steps.txt); then SoundCraft builds the session
-(store_music.scraft, open it in the app to change it) and bounces mix.wav. Python with numpy, and ffmpeg to read the game's own sounds.
-120 beats a minute, D minor; a bar is 2 s, so the film's moments are on bar lines: the hit at 10 s, the cut at 14 s, the title at 24 s.
+The band is played from recordings of real instruments, all CC0 (free, also for a commercial film), by Karoryfer Samples, github.com/sfzinstruments:
+karoryfer.black-and-green-guitars, karoryfer.black-and-blue-basses and karoryfer.big-rusty-drums, each in a folder of its own name; `--get` as fourth
+argument downloads the 546 files this needs (185 MB). This script plays the notes, runs the guitars through an amplifier and a cabinet, and writes a track per
+instrument; SoundCraft mixes them with the game's own sounds (store_music.scraft, open it in the app to change it) and bounces mix.wav.
+Python with numpy, and ffmpeg. 160 beats a minute, D minor, a bar is 1.5 s: the hit at 6 s, the cut at 7.5 s, the title at 13.5 s.
 """
-import json, struct, subprocess, sys, wave
+import json, re, subprocess, sys, wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 
-CLI, OUT = sys.argv[1], Path(sys.argv[2]).resolve()
+CLI, OUT, SAMPLES = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 AUDIO = Path(__file__).resolve().parents[2] / 'assets/audio'
-(OUT / 'sfx').mkdir(parents=True, exist_ok=True)
-RATE, LENGTH = 48000, 28.0
+(OUT / 'sfx').mkdir(parents=True, exist_ok=True); (OUT / 'band').mkdir(exist_ok=True)
+RATE, LENGTH, BAR = 48000, 17.0, 1.5
+STEP, TOTAL = BAR / 16, int(LENGTH * RATE)
 rng = np.random.default_rng(488)
 
-# ---------------------------------------------------------------- the notes: (beat, length in beats, pitch, how hard)
-D1, D2, D3, D4, D5 = 26, 38, 50, 62, 74
-score = {n: [] for n in ('Drone', 'Pulse', 'Strings', 'Braam', 'Bass', 'Brass', 'Lead', 'Taiko', 'Drums')}
-def note(track, at, long, pitch, hard=100): score[track].append((at, long, pitch, max(1, min(127, int(hard)))))
+# ---------------------------------------------------------------- the recordings
+GUITARS, BASSES, DRUMS = 'karoryfer.black-and-green-guitars', 'karoryfer.black-and-blue-basses', 'karoryfer.big-rusty-drums'
+NAMES = {n: i for i, n in enumerate(['c', 'db', 'd', 'eb', 'e', 'f', 'gb', 'g', 'ab', 'a', 'bb', 'b'])}
+pitch_of = lambda s: 12 * int(s[-1]) + NAMES[s[:-1]] # the files are named an octave above what sounds
+def needed(repo, p):
+    if m := re.match(r'Samples/(?:black|green)/(ord/twang|stac/staccato)_([a-g]b?\d)(_f)?_rr(\d)\.wav$', p): return (m[1][0] == 'o' and m[3] and int(m[4]) <= 2 and 40 <= pitch_of(m[2]) <= 78) or (m[1][0] == 's' and 40 <= pitch_of(m[2]) <= 52)
+    if m := re.match(r'Samples/darkblack/(?:reg|stac)/darkblack_([a-g]b?\d)_(?:f|stac)_rr[123]\.wav$', p): return 23 <= pitch_of(m[1]) <= 43
+    return repo == DRUMS and re.match(r'Samples/(kick_24/kick/(kick|oh)/k_vl1[34]_rr\d|snare_14/rimshot/(top|btm|oh)/sn_rims_vl[56]_rr\d|tom_(14|15|18|22)/center/(cl|oh)/t\d\d_vl[567]_rr\d|china_18/cn/oh/cn_vl5_rr\d|crash_17/cr/oh/cr_vl[45]_rr\d|crash_sizzle_17/cr/oh/crs_vl6_rr\d|crash_17/choke/oh/.*|hihat_14/(open|cl)/oh/ht_(open|cl)_vl6_rr\d|ride_22/bl/oh/rd_bl_vl4_rr\d)\.flac$', p)
+def download():
+    want = [(r, x['path']) for r in (GUITARS, BASSES, DRUMS) for x in json.loads(subprocess.run(['curl', '-sfL', f'https://api.github.com/repos/sfzinstruments/{r}/git/trees/main?recursive=1'], capture_output=True, check=True).stdout)['tree'] if needed(r, x['path'])]
+    def one(a):
+        f = SAMPLES / a[0] / a[1]; f.parent.mkdir(parents=True, exist_ok=True)
+        if not f.exists(): subprocess.run(['curl', '-sfL', '-o', f, f'https://raw.githubusercontent.com/sfzinstruments/{a[0]}/main/{a[1]}'], check=True)
+    with ThreadPoolExecutor(12) as pool: list(pool.map(one, want))
+if '--get' in sys.argv: download()
+cache = {}
+def load(path, channels=1):
+    if path not in cache:
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-ac', str(channels), '-ar', str(RATE), '-'], capture_output=True, check=True).stdout
+        x = np.frombuffer(raw, '<f4').astype(float).reshape(-1, channels).T
+        loud = np.abs(x).max(0); x = x[:, max(0, int(np.argmax(loud > loud.max() * 0.04)) - 40):] # from the stroke on
+        cache[path] = x[0] if channels == 1 else x
+    return cache[path]
+def table(folder, form):
+    out = {}
+    for f in sorted((SAMPLES / folder).glob('*')):
+        if m := re.match(form, f.name): out.setdefault(pitch_of(m[1]), []).append(f)
+    return out
+STRINGS = {(g, kind): table(f'{GUITARS}/Samples/{g}/{d}', form) for g in ('black', 'green') for kind, d, form in [('open', 'ord', r'twang_([a-g]b?\d)_f_rr'), ('mute', 'stac', r'staccato_([a-g]b?\d)_rr')]}
+STRINGS |= {('bass', kind): table(f'{BASSES}/Samples/darkblack/{d}', form) for kind, d, form in [('open', 'reg', r'darkblack_([a-g]b?\d)_f_rr'), ('mute', 'stac', r'darkblack_([a-g]b?\d)_stac_rr')]}
 
-note('Drone', 0, 19, D1, 80); note('Drone', 0, 19, D2, 70); note('Drone', 21, 7, D1, 70)
-for at, hard, long in [(0, 88, 3.5), (8, 100, 3.5), (12, 92, 3), (16, 112, 2.6), (28, 127, 3.5), (36, 118, 3), (44, 122, 3), (48, 127, 7)]:
-    for p in (D1, D2, D2 + 7, D3): note('Braam', at, long, p, hard)
-# the pulse: sixteenths that climb towards the hit, and carry the second half
-for i in range(8 * 4 - 1 + 44):
-    at = 0 + i * 0.25
-    if at >= 19: break
-    figure = [D3, D3, D3 + 7, D3, D3 + 3, D3, D3 + 7, D3 + 5] if at < 12 else [D3, D3 + 7, D4, D3 + 7, D3 + 8, D3 + 7, D4 + 3, D3 + 7]
-    note('Pulse', at, 0.16, figure[i % 8], 70 + at * 2 + (16 if i % 4 == 0 else 0))
-CHORDS = [(28, D2, (0, 3, 7)), (32, D2 + 3, (0, 4, 9)), (36, D2 - 4, (0, 4, 7)), (40, D2 - 2, (0, 4, 7)), (44, D2 - 5, (0, 4, 7))] # Dm, Dm over F, Bb, C, A
-for at, root, shape in CHORDS:
-    tones = [root + 24 + s for s in shape]
-    for i in range(16): note('Pulse', at + i * 0.25, 0.14, [tones[0], tones[1], tones[2], tones[1] + 12][i % 4] + (12 if i % 8 == 7 else 0), 66 + (22 if i % 4 == 0 else 0))
-    for t in tones: note('Strings', at, 3.95, t, 88); note('Strings', at, 3.95, t + 12, 74)
-    # the riff: gallop on the root, a lift at the end of the bar
-    low = root - 12
-    for beat, long, up in [(0, .4, 0), (.5, .2, 0), (.75, .2, 0), (1, .4, 0), (1.5, .4, 3 if root == D2 else 0), (2, .4, 0), (2.5, .2, 0), (2.75, .2, 0), (3, .4, 0), (3.5, .2, 7), (3.75, .2, 5)]:
-        note('Bass', at + beat, long, low + up, 118 if beat in (0, 2) else 100)
-    for beat, hard in [(0, 120), (1.5, 96), (2.5, 108)]:
-        for t in tones: note('Brass', at + beat, 0.42, t, hard)
-for at, long, p in [(28, 1.5, D4), (29.5, .5, D4 + 3), (30, 2, D4 + 7), (32, 1.5, D4 + 5), (33.5, .5, D4 + 3), (34, 1, D4 + 2), (35, 1, D4 - 2), (36, 1.5, D4 + 3), (37.5, .5, D4 + 5), (38, 2, D4 + 8),
-                    (40, 1.5, D4 + 5), (41.5, .5, D4 + 7), (42, 2, D4 + 10), (44, 1, D4 + 7), (45, 1, D4 + 11), (46, 2, D4 + 14), (48, 6, D5)]:
-    note('Lead', at, long * 0.97, p, 112); note('Lead', at, long * 0.97, p - 12, 100)
-for t in (D3, D3 + 7, D4, D4 + 7): note('Strings', 48, 6.5, t, 92)
-for t in (D3 + 7, D4, D4 + 3): note('Strings', 21, 6.6, t, 48) # after the blast: far and thin
-# drums: General MIDI, 36 kick, 38 snare, 41 43 45 47 50 toms, 49 crash, 42 hat
-def drum(at, p, hard, track='Taiko'): note(track, at, 0.2, p, hard)
-for at in (0, 8): drum(at, 41, 110); drum(at, 36, 110)
-for b in range(8, 16):
-    drum(b, 41, 84 + (b - 8) * 4)
-    if b % 2: drum(b + .5, 43, 74 + (b - 8) * 3); drum(b + .75, 43, 66 + (b - 8) * 3)
-for i in range(12): drum(16 + i * .25, 41 if i % 4 == 0 else 45, 72 + i * 4)
-for i in range(4): drum(18.5 + i * .125, 47, 100 + i * 6)
-for i in range(0, 32): drum(12 + i * .25 * (19 - 12) / 8, 42, 40 + i, 'Drums')
-for b in (24, 26, 27): drum(b, 41, 60 + (b - 24) * 12)
-for i in range(8): drum(27 + i * .125, 45 if i < 4 else 41, 70 + i * 7)
-for bar in range(5):
-    at = 28 + bar * 4
-    for beat in (0, .75, 1.5, 2, 2.75): drum(at + beat, 36, 124 if beat in (0, 2) else 104, 'Drums')
-    for beat in (1, 3): drum(at + beat, 38, 124, 'Drums'); drum(at + beat, 41, 120)
-    for i in range(8): drum(at + i * .5, 42, 78 if i % 2 else 58, 'Drums')
-    for beat, p, hard in [(0, 41, 122), (.5, 43, 84), (.75, 43, 92), (1.5, 45, 100), (2.25, 43, 88), (2.5, 41, 112), (3.25, 45, 92), (3.5, 45, 104), (3.75, 43, 112)]: drum(at + beat, p, hard)
-    if bar in (0, 2, 4): drum(at, 49, 118, 'Drums')
-for i in range(8): drum(46 + i * .25, 38, 84 + i * 5, 'Drums')
-for p in (36, 49): drum(48, p, 127, 'Drums')
-for p in (41, 43): drum(48, p, 127)
+def pluck(who, kind, pitch, seconds, take, vibrato=0.0):
+    """One string: the nearest recording, turned to the pitch wanted, stopped after so many seconds."""
+    notes = STRINGS[who, kind]; at = min(notes, key=lambda k: (abs(k - pitch), k)); files = notes[at]; x = load(files[take % len(files)])
+    n = int(seconds * RATE); t = np.arange(n) / RATE; speed = 2 ** ((pitch - at + vibrato * np.sin(2 * np.pi * 5.6 * t) * np.clip((t - 0.18) * 4, 0, 1)) / 12)
+    y = np.interp(np.cumsum(speed) - speed[0], np.arange(len(x)), x, right=0.0); y /= np.abs(x).max()
+    end = min(n, 420); y[-end:] *= np.linspace(1, 0, end); return y
 
-def varlen(n):
-    out = [n & 127]
-    while n := n >> 7: out.insert(0, n & 127 | 128)
-    return bytes(out)
-def midi(path):
-    def chunk(events, name):
-        body, last = varlen(0) + b'\xff\x03' + bytes([len(name)]) + name.encode(), 0
-        for at, data in sorted(events, key=lambda e: (e[0], e[1][0] & 0xF0 != 0x80)): body += varlen(at - last) + data; last = at
-        body += varlen(0) + b'\xff\x2f\x00'
-        return b'MTrk' + struct.pack('>I', len(body)) + body
-    parts = [chunk([(0, b'\xff\x51\x03' + (500000).to_bytes(3, 'big'))], 'Tempo')]
-    for i, (name, notes) in enumerate(score.items()):
-        ch = 9 if name in ('Taiko', 'Drums') else i
-        parts.append(chunk([e for at, long, p, v in notes for e in ((round(at * 480), bytes([0x90 | ch, p, v])), (round((at + long) * 480), bytes([0x80 | ch, p, 0])))], name))
-    path.write_bytes(b'MThd' + struct.pack('>IHHH', 6, 1, len(parts), 480) + b''.join(parts))
-midi(OUT / 'score.mid')
+# ---------------------------------------------------------------- what they play: (step of a sixteenth, length, 'x' muted or 'o' open, root)
+D, Eb, F, G, Ab, A, Bb, C = 38, 39, 41, 43, 44, 45, 46, 36
+gallop = lambda root, steps: [(s, 0.9, 'x', root) for s in steps]
+riff = {}
+riff[0] = [(0, 15.5, 'o', D)]
+riff[1] = gallop(D, (0, 2, 3, 4, 6, 7, 10, 11)) + [(8, 1.8, 'o', F), (12, 1.9, 'o', G), (14, 1.9, 'o', Ab)]
+riff[2] = gallop(D, (0, 2, 3, 4, 6, 7, 10, 11)) + [(8, 1.8, 'o', F), (12, 1.9, 'o', Eb), (14, 1.9, 'o', C)]
+riff[3] = [(0, 1.6, 'o', D)] # one blow, and then nothing: the Condor
+riff[4] = [(0, 8, 'o', D), (8, 4, 'o', Bb), (12, 3.8, 'o', C)]
+for bar, root in ((5, D), (6, Bb), (7, C)): riff[bar] = [(0, 3.8, 'o', root)] + gallop(root, (4, 6, 7, 8, 10, 11)) + [(12, 1.9, 'o', root), (14, 1.9, 'o', root)]
+riff[8] = [(0, 3.8, 'o', F), (4, 3.8, 'o', G), (8, 3.8, 'o', A), (12, 1.3, 'o', A), (13.33, 1.3, 'o', A), (14.67, 1.3, 'o', A)]
+riff[9] = [(0, 44, 'o', D)]
+melody = [(5, 0, 6, 74, 70), (5, 6, 2, 72, 69), (5, 8, 8, 69, 65), (6, 0, 4, 70, 67), (6, 4, 4, 74, 70), (6, 8, 8, 77, 74), (7, 0, 6, 76, 72), (7, 6, 2, 74, 70), (7, 8, 4, 72, 67), (7, 12, 4, 76, 72), (8, 0, 4, 77, 74), (8, 4, 4, 79, 76), (8, 8, 8, 81, 73), (9, 0, 34, 86, 81)]
+
+def put(track, at, y, gain=1.0):
+    i = int(at * RATE); j = min(track.shape[-1], i + y.shape[-1])
+    if i < j: track[..., i:j] += y[..., :j - i] * gain
+def lp(x, hz): f = np.fft.rfft(x); q = np.fft.rfftfreq(x.shape[-1], 1 / RATE); return np.fft.irfft(f / (1 + (q / hz) ** 4), x.shape[-1])
+
+def rhythm(who, seed):
+    """The rhythm guitar once through; another seed is another take, a few milliseconds and a few strokes different."""
+    r, x = np.random.default_rng(seed), np.zeros(TOTAL); count = seed
+    for bar, notes in riff.items():
+        for s, long, kind, root in notes:
+            at = max(0, bar * BAR + s * STEP + r.normal(0, 0.0035)); count += 1
+            for k, up in enumerate((0, 7, 12) if kind == 'o' else (0, 7)):
+                y = pluck(who, 'open' if kind == 'o' else 'mute', root + up, long * STEP, count + k)
+                if kind == 'x': t = np.arange(len(y)) / RATE; y = lp(y, 1500) * np.exp(-t * 16) * 1.5 # the palm on the strings
+                put(x, at + k * r.uniform(0.001, 0.004), y, [1, 0.85, 0.6][k])
+    return x
+
+def curve(points, n, rate):
+    """A cabinet or a tone knob, as (Hz, dB): a filter without delay before the stroke (minimum phase)."""
+    hz = np.fft.rfftfreq(n, 1 / rate); db = np.interp(np.log(np.maximum(hz, 1)), np.log([p[0] for p in points]), [p[1] for p in points]); c = np.fft.irfft(db / 20 * np.log(10), n)
+    c[1:n // 2] *= 2; c[n // 2 + 1:] = 0; return np.exp(np.fft.rfft(c))
+def through(x, points, rate=RATE): n = 2 ** int(np.ceil(np.log2(len(x) + 8192))); return np.fft.irfft(np.fft.rfft(x, n) * curve(points, n, rate), n)[:len(x)]
+PEDAL = [(20, -40), (90, -14), (180, -4), (500, 2), (900, 5), (1800, 4), (4000, 0), (9000, -12), (20000, -40)]
+CABINET = [(20, -40), (55, -16), (85, -1), (115, 4), (180, 1), (350, -4), (550, -5), (900, -3), (1500, 1), (2400, 7), (3600, 9), (4600, 5), (5600, -5), (6800, -19), (9000, -42), (20000, -70)]
+def amplifier(x, drive=34):
+    """A pedal that tightens the low end, two valves that clip (at four times the rate, or it hisses), and a cabinet with four 12 inch speakers."""
+    x = through(x / np.percentile(np.abs(x[x != 0]), 99), PEDAL); n = len(x); up = np.fft.irfft(np.fft.rfft(x), n * 4) * 4
+    up = np.tanh(drive * 0.22 * up); up = np.tanh(drive * 0.16 * (up + 0.12)) - np.tanh(drive * 0.16 * 0.12)
+    f = np.fft.rfft(up); y = np.fft.irfft(f[:n // 2 + 1], n) / 4; return through(y, CABINET)
+
+def write(name, x, folder='band'):
+    x = np.atleast_2d(x); x = np.vstack([x, x]) if x.shape[0] == 1 else x
+    with wave.open(str(OUT / folder / f'{name}.wav'), 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(RATE); w.writeframes((np.clip(x.T, -1, 1) * 32767).astype('<i2').tobytes())
+def level(x, peak=0.7): return x / np.abs(x).max() * peak
+sides = lambda x, pan: np.vstack([x * np.cos((pan + 1) * np.pi / 4), x * np.sin((pan + 1) * np.pi / 4)])
+
+def play_guitars():
+    takes = [('black', 1, -1.0, 1), ('green', 2, 1.0, 1), ('green', 3, -0.7, 0.6), ('black', 4, 0.7, 0.6)]
+    write('Guitars', level(sum(sides(level(amplifier(rhythm(who, seed), 30 if seed < 3 else 44)), pan) * gain for who, seed, pan, gain in takes)))
+    high, low = np.zeros(TOTAL), np.zeros(TOTAL)
+    for i, (bar, s, long, up, under) in enumerate(melody):
+        for x, p, who in ((high, up, 'black'), (low, under, 'green')): put(x, bar * BAR + s * STEP, pluck(who, 'open', p, long * STEP * 1.02, i, 0.32 if long >= 6 else 0.1))
+    lead = sides(level(amplifier(high, 26)), -0.28) + sides(level(amplifier(low, 26)), 0.32) * 0.8
+    echo = np.zeros_like(lead); gap = int(3 * STEP * RATE)
+    for k in (1, 2, 3): echo[:, gap * k:] += (lead if k % 2 == 0 else lead[::-1])[:, :-gap * k] * 0.32 ** k
+    write('Lead', level(lead + echo))
+def play_bass():
+    x = np.zeros(TOTAL); n = 0
+    for bar, notes in riff.items():
+        for s, long, kind, root in notes: n += 1; put(x, bar * BAR + s * STEP, pluck('bass', 'open' if kind == 'o' or long > 1 else 'mute', root - 12, long * STEP, n))
+    dirt = np.tanh(9 * through(x, [(20, -30), (120, -10), (400, 0), (1500, 4), (4000, -4), (8000, -30), (20000, -60)])); write('Bass', level(level(lp(x, 420)) + 0.42 * level(lp(dirt, 3800))))
+
+hits = {'kick': [], 'snare': [], 'toms': [], 'cymbals': []} # (seconds, what, how hard)
+def hit(part, bar, s, what, hard=1.0): hits[part].append((bar * BAR + s * STEP, what, hard))
+hit('kick', 0, 0, 'kick'); hit('cymbals', 0, 0, 'crash'); hit('cymbals', 0, 0, 'china', 0.8)
+for i, s in enumerate((8, 9, 10, 11, 12, 12.67, 13.33, 14, 14.67, 15.33)): hit('snare' if i % 3 != 2 else 'toms', 0, s, 'snare' if i % 3 != 2 else 't18', 0.55 + i * 0.05); hit('kick', 0, s, 'kick', 0.8)
+for bar in (1, 2):
+    for s in (0, 2, 3, 6, 7, 8, 10, 11, 14, 15): hit('kick', bar, s, 'kick', 1 if s in (0, 8) else 0.86)
+    for s in (4, 12): hit('snare', bar, s, 'snare')
+    for s in range(0, 16, 2): hit('cymbals', bar, s, 'hat', 0.75 if s % 4 else 1)
+    hit('cymbals', bar, 0, 'crash')
+hit('cymbals', 2, 12, 'china'); hit('cymbals', 2, 14, 'crash')
+for part, what in (('kick', 'kick'), ('snare', 'snare'), ('cymbals', 'choke')): hit(part, 3, 0, what)
+for part, what in (('kick', 'kick'), ('snare', 'snare'), ('cymbals', 'crash'), ('cymbals', 'sizzle'), ('cymbals', 'china')): hit(part, 4, 0, what)
+hit('kick', 4, 8, 'kick'); hit('snare', 4, 8, 'snare'); hit('cymbals', 4, 8, 'china')
+for i, (s, t) in enumerate([(12, 't14'), (12.67, 't14'), (13.33, 't15'), (14, 't18'), (14.67, 't18'), (15.33, 't22')]): hit('toms', 4, s, t); hit('kick', 4, s, 'kick', 0.8)
+for bar in (5, 6, 7):
+    for s in range(16): hit('kick', bar, s, 'kick', 1 if s % 4 == 0 else 0.84) # both feet
+    for s in (4, 12): hit('snare', bar, s, 'snare')
+    for s in range(0, 16, 2): hit('cymbals', bar, s, 'bell' if bar < 7 else 'china', 0.9 if s % 4 == 0 else 0.6)
+    hit('cymbals', bar, 0, 'crash')
+hit('snare', 7, 14, 'snare', .8); hit('snare', 7, 15, 'snare', .9)
+for s in (0, 4, 8, 12, 13.33, 14.67): hit('kick', 8, s, 'kick'); hit('snare', 8, s, 'snare'); hit('cymbals', 8, s, 'crash' if s < 12 else 'china')
+for s, t in ((2, 't14'), (3, 't15'), (6, 't15'), (7, 't18'), (10, 't18'), (11, 't22')): hit('toms', 8, s, t); hit('kick', 8, s, 'kick', .8)
+for part, what in (('kick', 'kick'), ('snare', 'snare'), ('toms', 't22'), ('cymbals', 'crash'), ('cymbals', 'sizzle'), ('cymbals', 'china')): hit(part, 9, 0, what)
+KIT = {'kick': [('kick_24/kick/kick/k_vl14*', 1), ('kick_24/kick/oh/k_vl14*', .35)], 'snare': [('snare_14/rimshot/top/sn_rims_vl6*', 1), ('snare_14/rimshot/btm/sn_rims_vl6*', .5), ('snare_14/rimshot/oh/sn_rims_vl6*', .8)],
+       **{t: [(f'tom_{t[1:]}/center/cl/{t}_vl[567]*', 1), (f'tom_{t[1:]}/center/oh/{t}_vl[567]*', .5)] for t in ('t14', 't15', 't18', 't22')},
+       'crash': [('crash_17/cr/oh/cr_vl5*', 1)], 'sizzle': [('crash_sizzle_17/cr/oh/crs_vl6*', 1)], 'china': [('china_18/cn/oh/cn_vl5*', .9)], 'choke': [('crash_17/choke/oh/*', 1)], 'hat': [('hihat_14/open/oh/ht_open_vl6*', .7)], 'bell': [('ride_22/bl/oh/rd_bl_vl4*', .9)]}
+SHAPE = {'kick': [(20, -12), (45, 3), (70, 6), (120, 0), (350, -11), (900, -5), (2500, 3), (4500, 10), (8000, 5), (20000, -6)], 'snare': [(20, -30), (120, -6), (200, 4), (450, -4), (1200, 0), (3500, 4), (7000, 6), (20000, 2)],
+         'toms': [(20, -14), (70, 3), (110, 4), (400, -8), (1500, 0), (4000, 6), (9000, 2), (20000, -4)], 'cymbals': [(20, -50), (250, -18), (500, -4), (3000, 0), (9000, 3), (20000, 2)]}
+PAN = {'t14': -0.45, 't15': -0.15, 't18': 0.25, 't22': 0.55, 'crash': -0.5, 'sizzle': 0.55, 'china': 0.45, 'hat': 0.35, 'bell': 0.3, 'choke': -0.3}
+def play_drums(part):
+    x, count = np.zeros((2, TOTAL)), {}
+    for at, what, hard in hits[part]:
+        k = count[what] = count.get(what, -1) + 1
+        for glob, gain in KIT[what]:
+            files = sorted((SAMPLES / DRUMS / 'Samples').glob(glob + '.flac')); y = load(files[k % len(files)], 2); y = y / np.abs(y).max(); p = PAN.get(what, 0)
+            put(x, max(0, at + rng.normal(0, 0.0015)), y * np.array([[1 - max(0, p)], [1 + min(0, p)]]), gain * hard)
+    x = np.vstack([through(c, SHAPE[part]) for c in x]); x = level(x, 1)
+    if part != 'cymbals': x = np.tanh(x * (2.4 if part == 'snare' else 1.9))
+    write(part.capitalize(), level(x))
+play_guitars(); play_bass()
+for part in hits: play_drums(part)
+BAND = ['Guitars', 'Lead', 'Bass', 'Kick', 'Snare', 'Toms', 'Cymbals']
 
 # ---------------------------------------------------------------- the sounds
 def save(name, x):
@@ -99,8 +181,8 @@ def swept(sec, f0, f1, curve=2):
         c = f0 * (f1 / f0) ** (k / (steps - 1)); w = np.clip(1 - np.abs(np.linspace(0, 1, n) * (steps - 1) - k), 0, 1); out += band(x, c * 0.6, c * 1.6) * w * np.sqrt(500 / c)
     return out / np.abs(out).max()
 def t_(sec): return np.arange(int(sec * RATE)) / RATE
-t = t_(3); save('riser', swept(3, 220, 7000) * (t / 3) ** 2.2 * 0.8)
-t = t_(2); save('swell', swept(2, 300, 5000) * (t / 2) ** 3 * 0.7)
+t = t_(1.4); save('swell', swept(1.4, 300, 6000) * (t / 1.4) ** 3 * 0.7)
+t = t_(1.6); save('dive', swept(1.6, 300, 1800) * (0.25 + 0.75 * t / 1.6) * np.minimum(1, (1.6 - t) * 8) * 0.55)
 t = t_(1.3); save('pass', swept(1.3, 2600, 260) * np.exp(-((t - 0.45) / 0.22) ** 2) * np.vstack([np.linspace(1, .35, len(t)), np.linspace(.35, 1, len(t))]))
 t = t_(3.2); phase = 2 * np.pi * np.cumsum(30 + 75 * np.exp(-t * 5)) / RATE; save('sub_drop', np.tanh(1.8 * np.sin(phase)) * np.exp(-t * 1.25) * 0.9)
 t = t_(3.6); save('ring', np.sin(2 * np.pi * 3150 * t) * np.exp(-t * 1.4) * 0.12 * np.minimum(1, t * 6)) # the ears after the blast
@@ -112,60 +194,35 @@ def game(name, gain=0, pan=0, low=20000):
     x = np.frombuffer(raw, '<f4').astype(float); x = band(x, 25, low) if low < 20000 else x; a = (pan + 1) * np.pi / 4
     y = np.vstack([np.cos(a) * x, np.sin(a) * x]) * 10 ** (gain / 20) * 1.2; y[:, -480:] *= np.linspace(1, 0, 480)
     label = f'{name}_{round(gain)}_{round(pan * 10)}_{low}'.replace('-', 'm'); save(label, y); return label
-
 events = [] # (seconds, the sound)
-for i, (at, pan) in enumerate([(.6, .2), (1.3, -.4), (1.9, .5), (2.6, -.1), (3.2, .3), (3.8, -.5), (4.3, .1)]): events.append((at, game(f'shot_heavy_b{i % 3 + 1}', -17 + i * 1.3, pan, 1400 + i * 300)))
-for i, (at, pan) in enumerate([(4.7, .5), (5.35, -.4), (6.0, .8), (6.45, -.8), (7.1, .7)]): events.append((at + 0.03, game(f'shot_heavy_b{i % 3 + 1}', -2 if i < 4 else -9, pan)))
-events += [(5.0, game('hit_armour_a1', -13, .3)), (5.7, game('miss_land_a1', -13, 0)), (6.75, game('hit_armour_a2', -14, .2)), (7.7, game('shot_heavy_b2', -12, .3, 5000)), (8.4, game('hit_armour_a3', -10, -.3)), (9.55, game('shot_heavy_b1', -9, .4, 7000))]
-events += [(7.95, game('bomber_howl_a1', -5, -.8)), (8.55, 'pass'), (7.0, 'riser'), (10.0, game('bomb_blast_a1', 3)), (10.0, game('hq_blast_a1', 2, 0)), (10.02, 'sub_drop'), (10.12, game('destroyed_a1', -3, -.4)), (10.5, game('destroyed_a2', -9, .4)), (10.35, 'ring'), (10.3, 'wind'), (12.0, 'swell')]
-events += [(14.05, game('shot_breaker_a1', -1, -.3)), (15.9, game('shot_breaker_a2', -3, -.3)), (17.8, game('shot_breaker_a1', -5, -.4)), (14.1, game('beam_hum_a1', -9, .3)), (15.3, game('beam_hiss_a1', -11, .5)), (16.6, game('beam_hum_a1', -11, 0)), (16.3, game('hit_armour_a2', -9, .4)),
-           (15.0, game('shot_missile_a1', -9, .3)), (18.7, game('destroyed_building_a1', -7, .2)), (20.4, game('shot_heavy_b1', -14, -.3, 3000)), (21.2, game('shot_heavy_b3', -15, .3, 2500)), (22.3, game('shot_howitzer_a1', -13, .1, 3000)), (22.0, 'swell'), (24.0, 'sub_drop'), (24.0, game('hq_blast_a1', -1)), (24.05, game('destroyed_building_a2', -6, .2))]
+def many(rows):
+    for at, name, *how in rows: events.append((at, name if name in ('swell', 'dive', 'pass', 'sub_drop', 'ring', 'wind') else game(name, *how)))
+many([(0, 'sub_drop'), (0, 'dive'), (.35, 'shot_howitzer_a1', -12, .2, 5000), (.8, 'shot_heavy_b1', -11, -.4, 4000)]) # the fall out of the sky
+many([(1.5, 'pass'), (1.62, 'shot_heavy_b2', -3, -.7), (2.1, 'miss_land_a1', -4, .6), (2.45, 'shot_heavy_b3', -3, .7), (2.8, 'destroyed_a3', -5, -.6), (3.1, 'shot_rocket_a1', -2, -.5), (3.2, 'shot_rocket_a2', -2, .5), (3.35, 'shot_rocket_a1', -3, .2), (3.5, 'shot_rocket_a2', -3, -.2),
+      (3.7, 'miss_land_a1', -5, -.5), (3.95, 'shot_heavy_b1', -2, .8), (4.2, 'destroyed_a1', -5, .4)]) # through the battle
+many([(4.55, 'bomber_howl_a1', -5, -.7), (4.6, 'swell'), (6, 'bomb_blast_a1', 3), (6, 'hq_blast_a1', 2), (6, 'sub_drop'), (6.1, 'destroyed_a2', -3, .4), (6.25, 'ring')]) # the Condor
+many([(7.55, 'shot_breaker_a1', 0, -.3), (8.3, 'hit_armour_a1', -6, .4), (8.75, 'destroyed_building_a1', -7, .2), (9.05, 'shot_rocket_a1', -1, -.6), (9.18, 'shot_rocket_a2', -1, -.2), (9.31, 'shot_rocket_a1', -2, .2), (9.44, 'shot_rocket_a2', -2, .5), (10.2, 'destroyed_building_a2', -7, .3),
+      (10.5, 'beam_hum_a1', -4, .3), (10.55, 'pass'), (11.3, 'shot_breaker_a2', -5, -.4), (12.1, 'shot_heavy_b2', -9, -.3, 5000), (12.1, 'swell'), (13.5, 'hq_blast_a1', 2), (13.5, 'sub_drop'), (13.55, 'destroyed_building_a2', -4, .2)]) # the HQ
 
 # ---------------------------------------------------------------- the session
 steps = []
 def do(command, **args): steps.append(f'{command} {json.dumps(args)}')
-do('file.import_midi', path=str(OUT / 'score.mid'))
-SYNTH = {
-    'Drone': dict(osc2_detune=11, osc2_semitones=-12, cutoff=260, resonance=12, filter_env_amount=0, amp_attack=900, amp_sustain=100, amp_release=900),
-    'Pulse': dict(osc2_detune=9, cutoff=900, resonance=22, filter_env_amount=34, amp_attack=2, amp_decay=140, amp_sustain=25, amp_release=90, filter_decay=110, filter_sustain=8),
-    'Strings': dict(osc2_detune=14, cutoff=2600, resonance=6, filter_env_amount=8, amp_attack=140, amp_sustain=92, amp_release=520),
-    'Braam': dict(osc2_wave=1, osc2_detune=17, cutoff=420, resonance=18, filter_env_amount=52, amp_attack=18, amp_decay=1600, amp_sustain=45, amp_release=1100, filter_attack=60, filter_decay=1500, filter_sustain=14),
-    'Bass': dict(osc2_wave=1, osc2_detune=8, cutoff=620, resonance=24, filter_env_amount=42, amp_attack=2, amp_decay=220, amp_sustain=60, amp_release=70, filter_decay=170, filter_sustain=22),
-    'Brass': dict(osc2_detune=12, cutoff=1100, resonance=14, filter_env_amount=46, amp_attack=9, amp_decay=300, amp_sustain=55, amp_release=160, filter_attack=22, filter_decay=260, filter_sustain=30),
-    'Lead': dict(osc2_detune=10, cutoff=1700, resonance=12, filter_env_amount=36, amp_attack=24, amp_sustain=88, amp_release=320, filter_attack=60, filter_decay=600, filter_sustain=55, glide=28),
-    'Taiko': dict(kick_tune=-7, kick_decay=900, tom_tune=-9, tom_decay=850),
-    'Drums': dict(kick_tune=-2, kick_decay=420, snare_tune=-3, snare_snappy=72, snare_decay=300, hat_decay=60, cymbal_decay=3200),
-}
-for track, params in SYNTH.items():
-    for p, v in params.items(): do('mix.instrument_param', track=track, param=p, value=v)
+do('track.new', rows=[dict(kind='audio', format='stereo', name=n) for n in BAND])
+for n in BAND: do('file.import_audio', path=str(OUT / 'band' / f'{n}.wav'), track=n, at={'seconds': 0}, new_tracks=False)
 CHAIN = {
-    'Drone': [('saturator', dict(drive=9, tone=5000, output=-4))],
-    'Pulse': [('saturator', dict(drive=6, output=-3)), ('eq_7band', dict(hpf_on=1, hpf_freq=140, high_shelf_gain=3))],
-    'Strings': [('eq_7band', dict(hpf_on=1, hpf_freq=200, high_mid_gain=2)), ('chorus', {})],
-    'Braam': [('saturator', dict(drive=20, bias=18, output=-9)), ('eq_7band', dict(low_mid_gain=-2, high_mid_freq=2200, high_mid_gain=4))],
-    'Bass': [('saturator', dict(drive=22, bias=12, tone=6500, output=-10)), ('compressor', dict(threshold=-18, ratio=5, attack=6, release=80, makeup=3))],
-    'Brass': [('saturator', dict(drive=11, output=-5)), ('eq_7band', dict(hpf_on=1, hpf_freq=130, high_mid_gain=3))],
-    'Lead': [('saturator', dict(drive=9, output=-4)), ('eq_7band', dict(hpf_on=1, hpf_freq=170, high_mid_gain=2))],
-    'Taiko': [('saturator', dict(drive=13, tone=7000, output=-4)), ('compressor', dict(threshold=-16, ratio=4, attack=14, release=120, makeup=4))],
-    'Drums': [('compressor', dict(threshold=-16, ratio=4, attack=10, release=90, makeup=3)), ('saturator', dict(drive=5, output=-2))],
+    'Guitars': [('eq_7band', dict(hpf_on=1, hpf_freq=85, low_mid_freq=300, low_mid_gain=-1.5, high_mid_freq=2800, high_mid_gain=1.5)), ('compressor', dict(threshold=-14, ratio=2, attack=20, release=120))],
+    'Lead': [('eq_7band', dict(hpf_on=1, hpf_freq=260, high_mid_freq=2500, high_mid_gain=2))],
+    'Bass': [('compressor', dict(threshold=-20, ratio=6, attack=8, release=90, makeup=4))],
+    'Kick': [('compressor', dict(threshold=-14, ratio=4, attack=12, release=60, makeup=2))],
+    'Snare': [('compressor', dict(threshold=-16, ratio=4, attack=9, release=80, makeup=3))],
+    'Toms': [('compressor', dict(threshold=-16, ratio=3, attack=12, release=110, makeup=2))],
 }
 for track, chain in CHAIN.items():
     for slot, (plugin, params) in enumerate(chain): do('mix.insert', track=track, slot=slot, plugin=plugin, params=params)
-LEVEL = {'Drone': -6, 'Pulse': -5, 'Strings': -15, 'Braam': -9, 'Bass': -9, 'Brass': -12, 'Lead': -8, 'Taiko': -4, 'Drums': -6}
-for track, db in LEVEL.items(): do('mix.volume', tracks=[track], db=db)
-# the music holds back until the hit, so the hit is the loudest thing of the film; and it makes room for the guns close by and for the Rhino
-RIDE = [(0, 0), (4, 0), (9.4, 1), (9.55, 0), (13.9, 0), (14, 0), (24, 0), (28, 0)]
-for gun in (4.73, 5.38, 6.03, 6.48): RIDE += [(gun - 0.02, None), (gun, -5), (gun + 0.25, -4), (gun + 0.42, None)]
-curve = sorted(p for p in RIDE if p[1] is not None and not 4.7 < p[0] < 7); base = lambda at: float(np.interp(at, [p[0] for p in curve], [p[1] for p in curve]))
-for track, db in LEVEL.items():
-    for at, by in sorted(RIDE, key=lambda p: p[0]): do('automation.set_point', track=track, param='volume', at={'seconds': at}, value=round(db + (base(at) if by is None else by), 2))
-# the pulse opens up as the camera comes down
-do('mix.insert', track='Pulse', slot=2, plugin='eq_1band', params=dict(type='Low Pass'))
-for at, hz in [(0, 900), (4, 2200), (9.5, 9000), (13.9, 9000), (14, 9000), (28, 9000)]: do('automation.set_point', track='Pulse', param='plugin:c:freq', at={'seconds': at}, value=hz)
-# one hall for all of it
+for track, db in {'Guitars': -4, 'Lead': -8.5, 'Bass': -6.5, 'Kick': -6, 'Snare': 1.5, 'Toms': 0, 'Cymbals': -3}.items(): do('mix.volume', tracks=[track], db=db)
 do('mix.new_bus', name='Hall', format='stereo'); do('track.new', kind='aux', format='stereo', name='Hall'); do('track.input', tracks=['Hall'], input='Hall')
-do('mix.insert', track='Hall', slot=0, plugin='plate_reverb', params=dict(mix=100, decay=3.4, pre_delay=28, damping=7000, low_cut=220))
-for track, db in {'Pulse': -17, 'Strings': -11, 'Braam': -10, 'Brass': -12, 'Lead': -10, 'Taiko': -13, 'Drums': -20}.items(): do('mix.send', track=track, slot=0, bus='Hall', level_db=db)
+do('mix.insert', track='Hall', slot=0, plugin='plate_reverb', params=dict(mix=100, decay=2.2, pre_delay=24, damping=7500, low_cut=260))
+for track, db in {'Guitars': -24, 'Lead': -13, 'Snare': -13, 'Toms': -14, 'Cymbals': -22}.items(): do('mix.send', track=track, slot=0, bus='Hall', level_db=db)
 # the sounds: as many tracks as sound at once
 lanes = []
 for at, name in sorted(events):
