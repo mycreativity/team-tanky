@@ -7,8 +7,8 @@ import { fakeTimers } from './helpers/fake_dom.js';
 
 const css = fs.readFileSync(new URL('../src/journey/ui/ui.css', import.meta.url), 'utf8');
 function rig() {
-  const time = fakeTimers(), s = { seen: true, calm: false, steps: 0, changed: null }, page = { hidden: false, addEventListener: (_, fn) => { s.changed = fn; } };
-  const clock = createFireClock({ seen: () => s.seen, calm: () => s.calm, wait: time.setTimer, stop: time.clearTimer, page });
+  const time = fakeTimers(), s = { seen: true, calm: false, fine: false, steps: 0, changed: null }, page = { hidden: false, addEventListener: (_, fn) => { s.changed = fn; } };
+  const clock = createFireClock({ seen: () => s.seen, calm: () => s.calm, fine: () => s.fine, wait: time.setTimer, stop: time.clearTimer, page });
   const part = () => ({ style: { opacity: '', _t: '', get transform() { return this._t; }, set transform(v) { this._t = v; s.steps++; } } });
   const fire = () => [{ flames: part(), one: part(), two: part(), smoke: part() }];
   const run = (ms) => { s.steps = 0; for (let i = 0; i < ms; i += 20) time.pass(20); return s.steps / 4; };
@@ -22,6 +22,9 @@ test('ten steps a second, all fires in one timer; none for a fire that is gone, 
   assert.equal(r.run(10000), 2 * (10000 / FRAME_MS));
   r.clock.set(b, null);
   assert.equal(r.run(1000), 10);
+  r.s.fine = true; r.run(200);
+  assert.ok(r.run(1000) >= 20, 'the high preset glides');
+  r.s.fine = false; r.run(200);
   assert.match(parts[0].flames.style.transform, /^translateX\(-?\d+px\)$/);
   a.isConnected = false; // its screen went
   r.run(1000);

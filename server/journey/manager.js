@@ -571,6 +571,7 @@ export function createManager({
     }
     for (const b of list) for (const s of humans(b)) friends.moved(s.player);
     save(entries);
+    if (list.some((b) => b.seats.some((s) => s.player === null))) track(computers.keep()); // #484: behind the results
   }
 
   /** One step of each battle that is over and still to be seen; returns how many. */

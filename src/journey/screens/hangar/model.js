@@ -5,6 +5,7 @@ import { rankInfo } from '../../data/ranks.js';
 import { view as profileView } from '../profile/model.js';
 import { fierceness, grows, ownFigure } from '../../data/rank_looks.js';
 import { stickerOf } from '../../data/looks.js';
+import { lookOfBattle } from '../result/model.js';
 import { asking } from '../../friends.js';
 import { OLD_WORDS, openLine, switchesOf, usable, whyNot } from '../../switches.js';
 
@@ -19,7 +20,7 @@ const DEFAULT_UNIT = 'light'; // the Jackal: a new player's first unit on the tu
 export function figureView(state, now = Date.now()) {
   const { player, figure, results } = state;
   if (!player) return null;
-  const own = ownFigure(player, now), wait = figure ? null : (results ?? []).find((r) => r.rewards?.look && (r.rewards.look.to > r.rewards.look.from || r.rewards.look.rank !== player.rank))?.rewards.look;
+  const own = ownFigure(player, now), wait = figure ? null : (results ?? []).map(lookOfBattle).find((k) => k && (k.to > k.from || k.rank !== player.rank));
   const f = figure ?? (wait ? { rank: wait.rank, look: wait.from } : own);
   if (!grows(f.rank)) return null;
   const s = stickerOf(player.sticker);

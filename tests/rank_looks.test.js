@@ -210,7 +210,7 @@ async function crowd(t) {
   const open = () => createComputers(players, { random: () => dice.list.shift() ?? 0.3, now: () => clock.t });
   const all = Array.from({ length: 200 }, (_, i) => ({ name: `Puma_${i}`, rank: 1 + (i % 6) }));
   await db.query("INSERT INTO computers (name_key, name, rank, sticker, camo) SELECT lower(x->>'name'), x->>'name', (x->>'rank')::int, 'bolt', 'woodland' FROM jsonb_array_elements($1) x", [JSON.stringify(all)]);
-  const c = { clock, db, dice, all, computers: open(), restart: async () => { await db.settled(); c.computers = open(); },
+  const c = { clock, db, dice, all, computers: open(), restart: async () => { await c.computers.keep(); c.computers = open(); },
     meet: (p) => c.computers.pick({ rank: p.rank, not: all.filter((x) => x.name !== p.name).map((x) => x.name) }) };
   return c;
 }
@@ -248,7 +248,7 @@ test('the first meeting is kept at once; a rank up starts at 0 and keeps the tim
   await c.db.query('ALTER TABLE computers RENAME TO away');
   const after = c.computers.fought(first, 2);
   assert.deepEqual(after.look, { rank: 1, n: first.look.n + 2, at: c.clock.t });
-  await c.db.settled();
+  await c.computers.keep();
   await c.db.query('ALTER TABLE away RENAME TO computers');
   assert.deepEqual((await c.meet(who)).look, after.look, 'known here, though not stored');
   const other = await c.meet(c.all[1]);

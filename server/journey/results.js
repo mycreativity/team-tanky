@@ -104,7 +104,7 @@ export function createComputers(players, { random = Math.random, now = Date.now,
   const { db } = players;
   const waiting = new Map(); // name key -> the look after its last battle, until it is stored: what a pick reads first
   /** Stores what waits. Another server may have had the same one meanwhile (a deploy): never less than what is there. */
-  const store = () => db.transaction(async () => {
+  const store = async () => waiting.size && db.transaction(async () => {
     const list = [...waiting];
     for (const [key, look] of list) {
       const [had] = await db.query('SELECT rank, look FROM computers WHERE name_key = $1', [key]);
@@ -140,12 +140,13 @@ export function createComputers(players, { random = Math.random, now = Date.now,
       await db.query('INSERT INTO computers (name_key, name, rank, sticker, camo, look) VALUES ($1, $2, $3, $4, $5, $6)', [made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo, JSON.stringify(made.look)]);
       return made;
     }),
-    /** `p` (from pick) comes out of a battle that ended at `at` (ms), in which it destroyed `destroyed` units: `p` as it is now, at once. It is stored behind it; what fails goes with the next one. */
+    /** `p` (from pick) comes out of a battle that ended at `at` (ms), in which it destroyed `destroyed` units: `p` as it is now, at once. keep() stores it. */
     fought(p, destroyed, at = now()) {
       const { n } = lookCount(p.look, p.rank), look = { rank: p.rank, n: n + destroyed, at };
       waiting.set(p.name.toLowerCase(), look);
-      store().catch((err) => log(`a computer's battle is not counted yet: ${err.code ?? err.message}`, 'result.uncounted', { err }));
       return { ...p, look };
     },
+    /** Stores what fought() said. Asked for after the results of the battle, so those are first in the line for the database. */
+    keep() { return store().catch((err) => log(`a computer's battle is not counted yet: ${err.code ?? err.message}`, 'result.uncounted', { err })); },
   };
 }

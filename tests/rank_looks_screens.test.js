@@ -46,6 +46,7 @@ test('a look in the rewards that is no look says nothing and changes nothing', (
   for (const over of [{ to: 9 }, { to: 1e9 }, { from: 0 }, { from: -3 }, { from: 3, to: 2 }, { to: 2.5 }, { to: '3' }, { next: 0 }, { next: 1.5 }, { next: 'x' }, { next: undefined }, { destroyed: -1 }, { destroyed: NaN }, { rank: 99 }]) {
     const x = odd(over), why = JSON.stringify(over);
     assert.deepEqual([lookOfBattle(x), newLooks(x), picturesAfter(x).figures.length, rewardsView(x).lines.some((l) => l.id === 'look')], [null, [], 0, false], why);
+    assert.equal(figureView({ ...STATES.J10o.state, results: [x] }).is.look, 3, `${why}: the hangar shows the look of now`);
   }
 });
 
