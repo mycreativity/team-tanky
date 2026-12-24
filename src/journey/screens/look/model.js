@@ -5,7 +5,7 @@
 // Some camos are for sale for parts (#472, J05r to J05v), and they are all that parts buy (#487): one plate, a question, then the server.
 
 import { switchesOf, whyNot } from '../../switches.js';
-import { STICKERS, CAMOS, deedOf, roadPoints } from '../../data/looks.js';
+import { STICKERS, CAMOS, deedOf, roadPoints, tilePicture } from '../../data/looks.js';
 import { TABS, howWords, orWords, progressWords, roadWords } from '../first_look/model.js';
 import { isShown } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
@@ -23,7 +23,6 @@ export const SAVED = 'Every change is saved at once.';
 const LIST = { sticker: STICKERS, camo: CAMOS };
 const OWN = { sticker: 'stickers', camo: 'camos' };
 const plural = (n, one, many) => `${grouped(n)} ${n === 1 ? one : many}`;
-const src = (look) => `assets/ui/journey/${look.file}`;
 
 /** What the player did for a deed: 'winning 125 battles'. */
 function didWords(get) {
@@ -139,7 +138,7 @@ export function view(state, local = {}) {
     look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null, ...(inspect && { [what]: inspect }) },
     units: (player?.loadout ?? []).filter((k) => k && isShown(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind, ...(switchesOf(state).off.includes(kind) && { off: true }) })),
     tiles: order.map((l) => ({
-      id: l.id, name: l.name, src: src(l), locked: !owned.has(l.id) && !forSale(l), price: forSale(l) ? l.get.price : null,
+      id: l.id, name: l.name, src: tilePicture(l), locked: !owned.has(l.id) && !forSale(l), price: forSale(l) ? l.get.price : null,
       selected: l.id === chosen && !inspect, chosen: l.id === chosen && !!inspect, inspected: l.id === inspect,
     })),
     offline: state.conn !== 'online',

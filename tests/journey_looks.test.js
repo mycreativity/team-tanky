@@ -15,7 +15,7 @@ import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { CAMOS, CAMO_SHAPES, KNOWN, KNOWN_BEFORE, leastKnown, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, knownTo, lookMet, stickerCells } from '../src/journey/data/looks.js';
+import { CAMOS, CAMO_SHAPES, KNOWN, KNOWN_BEFORE, leastKnown, STICKERS, camoOf, CLASH, CLEAR, LENT, battleLooks, camoDistance, fileNumber, knownLook, knownTo, lookMet, stickerCells, tilePicture } from '../src/journey/data/looks.js';
 import { RANK_COUNT, catalogOf, looksOfRank } from '../src/journey/data/progress.js';
 import { stopOfLook } from '../src/journey/data/road.js';
 import { STICKER_GRID } from '../src/ui/logos.js';
@@ -263,7 +263,18 @@ test('an app from before #472 is shown no insignia it does not have: the Anchor,
   assert.deepEqual([STICKERS[KNOWN_BEFORE.insignia - 1].get.wonWith, STICKERS[KNOWN_BEFORE.insignia].id, KNOWN], [undefined, 'roadhare', { camos: CAMOS.length, insignia: STICKERS.length }], 'new insignia go at the end of the list');
   for (const [i, s] of STICKERS.entries()) assert.equal(knownTo({ sticker: s.id, camo: 'galaxy' }, KNOWN_BEFORE).sticker, i < KNOWN_BEFORE.insignia ? s.id : 'anchor', s.id);
   assert.deepEqual(knownTo({ sticker: 'roadhare', camo: 'galaxy' }, { ...KNOWN, insignia: 100 }), { sticker: 'anchor', camo: 'galaxy' });
+  assert.deepEqual([...STICKERS.slice(-2)].map((s) => knownTo({ sticker: s.id, camo: 'galaxy' }, { ...KNOWN, insignia: 116 }).sticker), ['dryriver', 'anchor'], 'an app from before the Fox\'s (#486)');
   assert.deepEqual([leastKnown([]), leastKnown([KNOWN, KNOWN_BEFORE, { camos: 50, insignia: 90 }])], [KNOWN, { camos: 45, insignia: 90 }]);
+});
+
+test('a tile of a list shows a small picture of an insignia, 120 px: 40 px on a phone of three pixels a point (#486)', () => {
+  for (const l of [...STICKERS, ...CAMOS]) {
+    const b = fs.readFileSync(new URL(`../${tilePicture(l)}`, import.meta.url));
+    if (l.tones) { assert.equal(tilePicture(l), `assets/ui/journey/${l.file}`); continue; }
+    assert.equal(b.toString('latin1', 12, 16), 'VP8X', l.id);
+    assert.equal(Math.max(b.readUIntLE(24, 3), b.readUIntLE(27, 3)) + 1, 120, l.id);
+    assert.ok(b.length < 8000, `${l.id}: ${b.length} bytes`);
+  }
 });
 
 test('every look has its own picture, and no camo is a painted unit any more (#487)', () => {
