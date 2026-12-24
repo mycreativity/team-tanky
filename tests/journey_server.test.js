@@ -243,7 +243,7 @@ test('the token goes to nobody else and into no log, also when the store fails',
   assert.ok(!env.logs.join('\n').includes('secret_token'));
   for (const [c, m] of env.all) if (c !== b) assert.ok(!JSON.stringify(m).includes(OTHER));
   for (const [, m] of env.all) if (m.type !== 'welcome') assert.ok(!JSON.stringify(m).includes('secret_token'));
-  assert.deepEqual(Object.keys(person(await env.players.read(a.player.id))), ['name', 'rank', 'sticker', 'camo']);
+  assert.deepEqual(Object.keys(person(await env.players.read(a.player.id))), ['name', 'rank', 'sticker', 'camo', 'figure']);
 });
 
 // --- limits ---

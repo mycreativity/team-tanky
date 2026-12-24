@@ -15,7 +15,6 @@ import { playHorn } from './horn.js';
 import { setUnitPicture } from '../ui/unit_pictures.js';
 import { createLostConnection } from '../ui/lost_connection.js';
 import { warmSteel, JOURNEY_IMAGES } from '../ui/steel.js';
-import { rankInfo } from './data/ranks.js';
 import { createActions } from './actions.js';
 import { createRouter } from './router.js';
 import { createView } from './view.js';
@@ -41,6 +40,8 @@ import { ASK_MB, OLD_VIEW, closedView, tooOldView } from './screens/loading/mode
 import { OLD_WORDS, switchesOf, wallOf } from './switches.js';
 import { opening as decide } from './screens/start/model.js';
 import { createAudio } from '../audio/engine.js';
+import { ownFigure, figureFile, portraitFile } from './data/rank_looks.js';
+import { createPictures } from './screens/result/pictures.js';
 import { pageQuality } from '../render/preset_choice.js';
 import { getSetting, onSettingChange } from '../ui/settings.js';
 import { createAndroidGuide } from '../ui/android_guide.js';
@@ -78,6 +79,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safa
 params.get('insets')?.split(',').map(Number).forEach((px, i) => { if (Number.isFinite(px) && i < 4) html.style.setProperty(`--safe-${'trbl'[i]}`, `${px}px`); });
 
 let root0 = null; // #journey
+const lit = new Map(); // file -> Image: what a new look brought, held once it has come (#484)
 let host = null; // the battle's side (host.js), made before the hangar draws
 let trip = null; // trip.js: J06, J07, J03f and the way into a battle and back
 let sound = null; // the one AudioContext: the first tap unlocks it (so the drive-in after J02b is heard); the battle gets the same one
@@ -226,7 +228,7 @@ async function boot() {
   const made = code ? (await import('./debug/states.js')).STATES[code] : null;
   if (code && !made) throw new Error(`no made-up state ${code} in debug/states.js`);
   if (made?.loading) { madeLoading(made.loading); return; } // J00a to c are #loading itself: no screen, no router
-  const root = h('div', { id: 'journey', 'data-journey-ui': '', class: params.get('reduced') === '1' ? 'is-reduced' : null },
+  const root = h('div', { id: 'journey', 'data-journey-ui': '', class: params.get('reduced') === '1' ? 'is-reduced' : null, 'data-preset': pageQuality(params).preset.name },
     h('div', { class: 'j-stage' }), h('div', { class: 'j-screens' }), h('div', { class: 'j-over' }), h('div', { class: 'j-notes' }));
   document.body.append(root);
   root0 = root;
@@ -299,7 +301,7 @@ async function boot() {
   };
   store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
   drawCards();
-  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now
+  if (!made) after = createResultFlow({ store, router, actions, storage, pictures: createPictures({ load: (f) => { const i = new Image(); i.src = f; lit.set(f, i); return i.decode(); } }), inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done(), beside: (from, to) => host?.battle?.beside?.(from, to) }); // J09's Continue: the battle goes now
   if (window.wolframJourney) window.wolframJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
@@ -324,11 +326,13 @@ async function boot() {
     if (window.wolframJourney) window.wolframJourney.friends = friends;
   }
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
-  if (!made) setTimeout(() => { // J10c's figure: this rank's and the next one's, again when the rank changes
+  if (!made) setTimeout(() => { // the player's own figure as it is now, never all of them (#484); what a result changes comes with its card (screens/result/pictures.js)
     warmScreens();
-    const figures = (rank) => (rank ? [rank, rank + 1].flatMap((r) => { const k = rankInfo(r); return [k.figure, k.portrait]; }).map((f) => f.split('/').pop().replace('.webp', '')) : []);
-    warmSteel([...JOURNEY_IMAGES, ...figures(store.get().player?.rank)]);
-    store.on((s) => s.player?.rank ?? 0, (rank) => warmSteel(figures(rank)));
+    const warm = (files) => warmSteel(files.map((f) => f.split('/').pop().replace('.webp', '')));
+    const own = ({ rank, look }) => (rank ? [figureFile(rank, look), portraitFile(rank, look)] : []);
+    warmSteel(JOURNEY_IMAGES);
+    warm(own(ownFigure(store.get().player, Date.now())));
+    store.on((s) => { const f = ownFigure(s.player, 0); return s.player ? `${f.rank}|${f.look}` : ''; }, (_, s) => { if (s.player && !s.results.length && html.dataset.scene !== 'battle') warm(own(ownFigure(s.player, 0))); });
   }, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
   const drawn = Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   await (made ? Promise.race([drawn, new Promise((done) => setTimeout(done, 3000))]) : drawn); // a made-up look screen scrolls its grid: a picture that leaves it is never decoded

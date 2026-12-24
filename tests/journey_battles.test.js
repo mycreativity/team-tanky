@@ -195,7 +195,7 @@ test('two who search meet at once; the same side and id from found to the match'
   await env.search(b);
   const [fa, fb] = [last(a, 'found'), last(b, 'found')];
   assert.deepEqual(fa, { type: 'found', battle: fb.battle, level: 'valley_01', side: 1 - fb.side, me: fb.foe, foe: fb.me, looks: fb.looks }); // looks: tests/journey_looks.test.js
-  assert.deepEqual(fa.foe, { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland' });
+  assert.deepEqual(fa.foe, { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', figure: { look: 1, ago: 604800 } }); // #484
   await env.ask(a, 'battle.ready', { battle: fa.battle });
   await env.pass(2);
   assert.equal(count(a, 'countdown'), 0, 'one is not enough');
@@ -512,7 +512,7 @@ test('the result: outcome, reason and the numbers of both sides; a page that los
     assert.deepEqual(r, {
       type: 'result', id: battle, outcome, reason, ...(reason === 'time' && { why: 'damage' }), seconds: r.seconds,
       me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [], hq: true },
-      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], hq: true },
+      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', figure: { look: 1, ago: 604800 }, damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], hq: true },
       score: { me: score[0] += outcome === 'win', foe: score[1] += outcome === 'loss', draws: score[2] += outcome === 'draw' }, // #354
     });
     assert.equal(last(b, 'result').outcome, { win: 'loss', loss: 'win', draw: 'draw' }[outcome]);

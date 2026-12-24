@@ -38,8 +38,11 @@ export function createLimiter(now, max = 20000) {
   };
 }
 
-/** The player as the page gets it (journey_protocol.js Player): what is kept but not used on any screen yet stays here. */
-export function toPlayer({ stickerColour, settings, paused, stops, road, roadNews, ...player }) { return { ...player, ...(roadNews && { roadNews }) }; }
+/** The player as the page gets it (journey_protocol.js Player): what is kept but not used on any screen yet stays here. When it last fought goes as seconds ago (#484): the page counts on from there, whatever its clock says. */
+export function toPlayer({ stickerColour, settings, paused, stops, road, roadNews, counts, ...player }, now = Date.now()) {
+  const { rank, n, at } = counts.look;
+  return { ...player, counts: { ...counts, look: { rank, n, ago: at ? Math.max(0, Math.round((now - at) / 1000)) : null } }, ...(roadNews && { roadNews }) };
+}
 
 /**
  * answer(c, msg): carries out (async) a parsed ask of connection `c` {id: the player's id or null, token, address} and returns the answer without

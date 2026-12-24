@@ -1,0 +1,18 @@
+A 16:9 sheet of eight game sprites for a mobile tank strategy game: one armour plate that survives every battle and slowly turns into a gigantic armoured tortoise, shown at seven ages as it grows, plus one cell with loose parts. Painted game illustration with clean dark contour lines, chunky readable shapes, crisp edges and strong light from the upper left, exactly the painting style and level of detail of image 1. Take only the painting style from image 1, not its creature, not its horns and spines, not its rust-brown colour.
+
+This one is the opposite of the creature in image 1: calm, stubborn, unbreakable. It is made of thick cold blue-grey armour steel with olive paint worn off the edges, rows of big rivets, welded patches, shell dents and deep scratches. Its eyes are two warm yellow tank headlamps. The fresh weld seams shine cold blue-white in the last ages. It looks to the RIGHT in three-quarter view. Its outline is always a heavy low DOME.
+
+The sheet is a grid of 4 columns and 2 rows of equal cells. The whole background, in every cell and between the cells, is one flat pure magenta (#FF00FF), without shadow, ground or gradient. Each thing stands free in the middle of its own cell with a clear magenta margin all round it. Nothing crosses into another cell.
+
+Top row, from left to right:
+1. The new plate: one single clean, thick, slightly curved rectangular armour plate standing upright, straight edges, neat rivets along the rim, smooth unharmed steel.
+2. The same plate after its first battle: a bitten-off corner, three round shell dents, long scratches, a bent edge.
+3. The same plate, larger, with two crooked welded patches and a strip of spare track links bolted over the top, many dents; from underneath, two small headlamp eyes peek out of the dark.
+4. The young tortoise: that patched plate is now the shell on its back, four short thick steel legs like road-wheel arms, a blunt armoured head with two headlamp eyes.
+Bottom row, from left to right:
+5. The bulwark: a broad tortoise with a high domed shell of overlapping armour plates, side skirts of track links, unexploded shells stuck in the shell like thorns that could not get through, a short gun turret on top.
+6. The fortress: a huge tortoise whose shell is a stepped bunker with three gun turrets, sandbags, a searchlight and thick bolted plates, a ram plate in front of its chest, blue-white weld seams all over.
+7. The mountain: a colossal tortoise carrying a whole steel fortress on its shell, tower upon tower of armour, many turrets with long guns pointing forward, two bright searchlights, scars that shine blue-white, small wrecked shells and broken gun barrels sticking in its skin.
+8. Loose parts, six pieces apart from each other in two rows of three: six different round shell dents in steel, each a small torn crater with a rim glowing orange hot.
+
+Every age has its own unmistakable outline and is clearly larger and heavier than the one before. The steel is blank and unmarked and the cloth is blank. Flames and smoke are left out. No text, no lettering, no numbers, no logos, no insignia, no emblems, no crosses, no stars, no flags of countries, no watermark, no interface, no border, no people.

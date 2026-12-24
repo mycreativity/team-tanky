@@ -4,6 +4,7 @@
     python3 tools/images/journey_assets.py            all of them
     python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, welded, stickers, camos, scenes, road
 
+The looks 2 to 4 of a rank figure and the fire (#484) come from art/ranks-grow-484/game_files.py.
 Sizes are what a screen shows at 3x. Nothing in art/ is written. Needs Pillow with webp and numpy.
 
 The steel plates. A plate of any width may stretch neither its bolts nor its holes, welds and dents, so a plate is
@@ -244,4 +245,4 @@ SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portrait
 for name in sys.argv[1:] or SETS:
     SETS[name]()
 total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
-print(f'assets/ui/journey: {total / 1e6:.2f} MB of 5.2 MB')
+print(f'assets/ui/journey: {total / 1e6:.2f} MB of 6.8 MB')

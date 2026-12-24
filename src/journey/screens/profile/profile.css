@@ -29,6 +29,33 @@
 .pf-number { display: flex; flex-direction: column; justify-content: center; gap: 2px; height: 52px; padding: 0 10px; border: 1px solid var(--j-tile-line); border-radius: 8px; background: linear-gradient(var(--j-tile), var(--j-tile-foot)); min-width: 0; }
 .pf-value { max-width: 100%; white-space: nowrap; font-size: var(--pf-size, 28px); font-family: var(--font-display); font-weight: var(--weight-display); line-height: 28px; letter-spacing: 0.02em; }
 .pf-label { color: var(--j-dim); font-size: 12px; line-height: 14px; white-space: nowrap; }
+/* A rank that grows (#484, J05ao): the figure's face 100 px from the edge; what it has destroyed and its four looks beside the numbers */
+.pf-rf { --d: 342px; --fx: max(100px, var(--safe-l) + 80px); --fy: max(92px, 100% - var(--d)); }
+.has-looks .pf-numbers { grid-template-columns: 124px minmax(0, 1fr); gap: 10px; margin-top: 4px; }
+.pf-column { display: grid; align-content: space-between; height: 78px; }
+.pf-short { --cut: 7px; --line: 1px; position: relative; height: 18px; padding-left: 7px; background: linear-gradient(var(--j-tile), var(--j-tile-foot)); clip-path: polygon(var(--o, 0 0)); color: var(--j-dim); font-size: 11px; line-height: 18px; white-space: nowrap; }
+.pf-short::after { content: ""; position: absolute; inset: 0; background: var(--j-tile-line); clip-path: var(--ring, none); }
+.pf-short b { color: var(--on-glass); font: var(--weight-display) 15px/18px var(--font-display); letter-spacing: 0.02em; margin-right: 2px; }
+.pf-looks { height: 80px; padding: 0; }
+.pf-looks > :not(.j-rivet) { position: absolute; white-space: nowrap; }
+.pf-looks-count { left: 10px; top: 3px; font: var(--weight-display) 24px/28px var(--font-display); letter-spacing: 0.03em; }
+.pf-looks-who { left: 10px; top: 32px; font-size: 12px; line-height: 16px; color: var(--j-dim); }
+.pf-looks-next { left: 10px; top: 55px; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--accent); }
+.pf-looks-how { right: 10px; width: 232px; top: 2px; font-size: 12px; line-height: 16px; font-weight: 600; }
+.pf-looks-heads { right: 10px; top: 18px; display: flex; gap: 16px; }
+.pf-look-item { width: 46px; text-align: center; font-size: 12px; line-height: 14px; color: var(--j-dim); }
+.pf-look-head { position: relative; display: block; width: 46px; height: 46px; border-radius: 4px; overflow: hidden; }
+.pf-look-head img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pf-look-item.is-current { color: var(--accent); font-weight: 700; }
+.is-current > .pf-look-head::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 4px; }
+.pf-look-item.is-far .pf-look-head { background: var(--j-head-dark); }
+.is-far .pf-look-head img { filter: var(--j-head-shape); }
+/* narrower (J05ak, J05al): the words come nearer and the figure gives way behind them; 214 px at 844, 163 between two notches, 148 at 667 */
+.has-looks .pf-text { left: clamp(148px, calc(214px - (844px - 100%) * 0.464), 214px); right: clamp(8px, calc(36px - (844px - 100%) * 0.255), max(8px, 36px - var(--safe-r))); }
+.has-looks .pf-look { right: clamp(8px, calc(36px - (844px - 100%) * 0.255), max(8px, 36px - var(--safe-r))); }
+@media (max-width: 700px) { .pf-rf { --fx: max(76px, var(--safe-l) + 80px); } }
+@media (max-height: 385px) { .has-looks .pf-ladder { height: 164px; margin-top: 3px; padding-block: 4px; row-gap: 4px; } .has-looks .pf-numbers { margin-top: 3px; } }
+@media (max-height: 350px) { .has-looks .j-safe { zoom: 0.86; } }
 /* #347: top right, 220 x 56 at (588, 8); the name gives way to it */
 .pf-look { top: 8px; right: max(8px, calc(36px - var(--safe-r))); }
 .pf-look .plate { --plate-h: 56px; width: 220px; }
@@ -41,6 +68,8 @@
   .pf-road { width: 100%; font-size: 14px; }
   .pf-number { padding: 0 7px; }
   .pf-label { letter-spacing: -0.02em; }
+  .pf-looks-heads { gap: 8px; }
+  .pf-looks-how { width: 208px; }
 }
 @container (max-width: 470px) { .pf-rank-name { font-size: 12px; letter-spacing: 0; } }
-@media (max-width: 700px) { .pf-text { left: 196px; right: max(8px, calc(20px - var(--safe-r))); } .pf-look { right: max(8px, calc(20px - var(--safe-r))); } }
+@media (max-width: 700px) { .profile:not(.has-looks) .pf-text { left: 196px; right: max(8px, calc(20px - var(--safe-r))); } .profile:not(.has-looks) .pf-look { right: max(8px, calc(20px - var(--safe-r))); } }

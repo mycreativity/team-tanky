@@ -469,7 +469,9 @@ test('the computer you chose says yes within a second, never asks first, stays, 
   await env.ask(a, 'rematch.want', { battle });
   await env.pass(1.1);
   const found = last(a, 'found');
-  assert.deepEqual([found.foe, found.rematch.computer, found.rematch.difficulty, found.score], [foe, true, 'hard', { me: 1, foe: 0, draws: 0 }]);
+  const { figure, ...rest } = found.foe, { figure: before, ...was } = foe; // #484: what it destroyed counts, and it comes out of a battle
+  assert.ok(figure.look >= before.look && (figure.look === 1 || figure.ago < 120), JSON.stringify([before, figure]));
+  assert.deepEqual([rest, found.rematch.computer, found.rematch.difficulty, found.score], [was, true, 'hard', { me: 1, foe: 0, draws: 0 }]);
   await env.start(a);
   assert.deepEqual([env.m.battles[0].vs, env.m.battles[0].difficulty], ['computer', 'hard']);
 });
@@ -500,8 +502,9 @@ test('nothing tells the stand-in from a person in a rematch: the same messages w
 test('the result of a win against a stand-in is that of a win against a person: the same fields with the same values', async (t) => {
   const env = await setup(t, { progress: createProgress() });
   const a = await env.join('Marten'), solo = await env.join('Otter');
-  const same = ({ id, foe: { name, rank, sticker, camo, ...foe }, ...m }) => {
-    assert.ok([id, name, rank, sticker, camo].every((v) => v !== undefined));
+  const same = ({ id, foe: { name, rank, sticker, camo, figure, ...foe }, ...m }) => {
+    assert.ok([id, name, rank, sticker, camo, figure].every((v) => v !== undefined));
+    assert.deepEqual(Object.keys(figure), ['look', 'ago']);
     return { ...m, foe };
   };
   for (const [i, [reason, damage, less]] of [['base', 1500, undefined], ['left', 0, 'left'], ['left', 1500, undefined]].entries()) {

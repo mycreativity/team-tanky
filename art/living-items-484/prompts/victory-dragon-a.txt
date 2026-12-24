@@ -1,0 +1,18 @@
+A 16:9 sheet of eight game sprites for a mobile tank strategy game: a small victory flag that slowly turns into a gigantic golden dragon, shown at seven ages as it grows, plus one extra pose. Painted game illustration with clean dark contour lines, chunky readable shapes, crisp edges and strong light from the upper left, exactly the painting style and level of detail of image 1. Take only the painting style from image 1, not its creature, not its rust-brown colour.
+
+This one is proud, tall and splendid. The dragon is built of polished brass shell cases, gold and gunmetal, with rivets and armour scales; its wings are made of heavy deep royal blue banner cloth with golden fringes, stretched over gun barrels as wing bones. Its eyes shine white-gold. It looks to the RIGHT. Its outline is always TALL and upright, the later ones with wings spread wide.
+
+The sheet is a grid of 4 columns and 2 rows of equal cells. The whole background, in every cell and between the cells, is one flat pure magenta (#FF00FF), without shadow, ground or gradient. Each thing stands free in the middle of its own cell with a clear magenta margin all round it. Nothing crosses into another cell.
+
+Top row, from left to right:
+1. The first flag: a short crooked steel pole stuck in a small sandbag, with one small torn triangular blue pennant.
+2. The banner: a taller pole with a large square blue banner with golden fringe, and on top of the pole a small brass dragon head as an ornament, asleep, eyes closed.
+3. The hatchling: a small brass dragon has woken up and climbs coiled round the upper half of the pole, the blue banner hangs below it, one white-gold eye open.
+4. The young dragon: it sits upright on the broken-off pole, holding it in its claws, with two small wings of blue banner cloth half open.
+Bottom row, from left to right:
+5. The war dragon: standing upright on its hind legs, long neck, two large wings of blue banner cloth with golden fringe spread, a belt of brass shell cases round its chest.
+6. The champion: larger, very wide wings of layered blue banners with streaming ribbons, golden horns made of gun barrels, armour of gold scales, a long tail with a banner at its tip.
+7. The golden king: a colossal majestic dragon of shining gold, a crown of tall gun barrels on its head, four enormous wings of royal blue banners with golden fringes, streamers flying, white-gold light between its scales, mouth closed.
+8. The very same golden king as in cell 7, same size and same parts, now roaring to the right with its jaws wide open and white-gold light in its throat.
+
+Every age has its own unmistakable outline and is clearly larger and more splendid than the one before. The steel is blank and unmarked and the cloth is blank. Flames and smoke are left out. No text, no lettering, no numbers, no logos, no insignia, no emblems, no crosses, no stars, no flags of countries, no watermark, no interface, no border, no people.

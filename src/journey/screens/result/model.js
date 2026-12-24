@@ -4,6 +4,7 @@
 
 import { structureName, unitName } from '../../../ui/names.js';
 import { rankInfo, RANKS } from '../../data/ranks.js';
+import { LOOKS, figureFile, grows, portraitFile } from '../../data/rank_looks.js';
 import { STICKERS, CAMOS, deedOf } from '../../data/looks.js';
 import { stopOfLook } from '../../data/road.js';
 import { piece, roadOf, giftWords, giftsOfRanks, lookGift } from '../road/model.js';
@@ -139,6 +140,31 @@ function deedLooks(w) {
 
 const pointsOf = (catalog, id) => catalog?.ranks?.find((x) => x.id === id)?.points ?? null;
 
+/** What the units of this battle did for the rank figure (#484): {rank, from, to, n, destroyed, next, promoted}, or null (a rank with one look, a server from before, the computer). */
+export function lookOfBattle(r) {
+  const k = r?.rewards?.look;
+  const count = (v) => Number.isSafeInteger(v) && v >= 0, look = (v) => count(v) && v >= 1 && v <= LOOKS;
+  if (!k || !grows(k.rank) || !look(k.from) || !look(k.to) || k.to < k.from || !count(k.destroyed) || !(k.next === null || (count(k.next) && k.next > 0))) return null; // a wrong one: no line and no change
+  return { ...k, promoted: (r.rewards.after?.rank ?? k.rank) !== k.rank };
+}
+/** The looks this battle brought, in turn: [3] or [2, 3]. */
+export const newLooks = (r) => { const k = lookOfBattle(r); return k ? Array.from({ length: Math.max(0, k.to - k.from) }, (_, i) => k.from + 1 + i) : []; };
+/** The pictures that are new after result `r`: {figures, burst}, files. Nothing changed: none. */
+export function picturesAfter(r) {
+  const k = lookOfBattle(r), looks = newLooks(r), up = (r?.rewards?.ranks ?? []).length ? r.rewards.after?.rank : null;
+  return {
+    figures: [...looks.flatMap((n) => [figureFile(k.rank, n), portraitFile(k.rank, n)]), ...(up ? [figureFile(up), portraitFile(up)] : [])],
+    burst: looks.length ? ['blast-early', 'blast-late', 'sparks', 'flames', 'bed', 'rise', 'smoke', 'low'].map((f) => `assets/ui/journey/fire/${f}.webp`) : [],
+  };
+}
+/** The line under Parts: {id, label, note, value, tone: 'new' | 'far'}. */
+function lookLine(r) {
+  const k = lookOfBattle(r);
+  if (!k) return null;
+  const fresh = k.to > k.from; // a new rank starts over: what was still to go for the old one says nothing any more
+  return { id: 'look', label: 'Destroyed', note: `${grouped(k.destroyed)} this battle`, value: fresh ? 'New look!' : k.promoted ? '' : k.next === null ? 'Top look reached' : `${grouped(k.next)} to your next look`, tone: fresh ? 'new' : 'far' };
+}
+
 /**
  * J10a and b: the lines, the bar and the plate, before and after the count. `counting`: the count before J10c, when the battle gave a new
  * rank: the rank of before, its bar filling up to its end (the new rank comes with J10c; after it, without `counting`, the new one shows).
@@ -154,8 +180,10 @@ export function rewardsView(r, catalog = null, { counting = false, player = null
     if (rp.result > 0) lines.push({ id: 'result', label, note: w.less === 'left' ? 'they left too soon' : '', value: `+${grouped(rp.result)} RP` }); // J10g
     if (rp.result > 0 || rp.score > 0) lines.push({ id: 'score', label: 'Score', note: `${damage} damage`, value: `+${grouped(rp.score)} RP` });
   }
-  const nothing = !(lines.length || w.parts > 0) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
+  const nothing = !(lines.length || w.parts > 0 || newLooks(r).length) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
   if (!nothing) lines.push({ id: 'parts', label: 'Parts', note: `${damage} damage`, value: `+${grouped(w.parts ?? 0)}` });
+  const look = nothing ? null : lookLine(r);
+  if (look) lines.push(look);
   const before = w.before ?? { rp: 0, rank: 1, parts: 0 }, after = w.after ?? before;
   const up = counting && after.rank > before.rank;
   const rank = rankInfo(up ? before.rank : after.rank).id, top = rank >= RANKS.length;
@@ -207,7 +235,7 @@ export function rankView(r, id, catalog = null) {
   const units = gifts.filter((g) => g.what === 'unit'), look = gifts.find((g) => g.what === 'camo' || g.what === 'sticker');
   return {
     code: 'J10c',
-    rank: `Rank ${now.id}`, name: now.name, figure: now.figure, before: was.figure,
+    rank: `Rank ${now.id}`, name: now.name, figure: now.figure, before: was.figure, old: { rank: was.id, look: lookOfBattle(r)?.rank === was.id ? lookOfBattle(r).to : 1 },
     line: `You have left the ${PLURAL[was.name] ?? `${was.name.toLowerCase()}s`} behind.`,
     gifts: gifts.length > CARDS ? gifts.slice(0, CARDS - 1) : gifts, more: gifts.length > CARDS ? gifts.length - CARDS + 1 : 0,
     button: units.length === 1 ? { label: 'Put in loadout', put: units[0].kind } : units.length ? { label: 'To the loadout', route: 'loadout', news: 'loadout' }

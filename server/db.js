@@ -285,6 +285,9 @@ export const MIGRATIONS = [
   unitsGiven,
   // #496: hits landed and taken per player, from the results that are still there.
   hitsCounted,
+  // #484: what each of the computer's people destroyed in its rank and when it last fought {rank, n, at}, as `counts.look` of a player; null: not met since
+  // (server/journey/results.js createComputers begins it). Schema 13; back to 12: tools/db/undo_computer_looks.sql.
+  'ALTER TABLE computers ADD COLUMN look jsonb;',
 ];
 
 /** Whether `err` is a unique value that exists already. */

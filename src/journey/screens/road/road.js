@@ -5,8 +5,9 @@
 // out of sight BACK TO YOU stands in the head (J05z). The hangar is covered and draws nothing (stage.still). Points that come while it is open: the road is laid out again and what the
 // player looks at stays where it is; who stood at his own place goes along.
 
-import { h, iconButton, grouped } from '../../ui/index.js';
+import { h, iconButton, grouped, rankFigure, setHead } from '../../ui/index.js';
 import { rankInfo } from '../../data/ranks.js';
+import { figureView } from '../hangar/model.js';
 import { plan, goalsOf, distanceOf, near, leftFor, awayFrom, followerOf, aheadAndYours, underOf, giftWords } from './model.js';
 import { img, coin, giftPicture, typeLine, mark, tick, way, calm } from './parts.js';
 import { wanted } from './want.js';
@@ -135,8 +136,9 @@ export default {
       const r = rankInfo(player.rank);
       who.textContent = `${r.name} \u00b7 ${grouped(player.rp)} RP`;
       parts.textContent = grouped(player.parts);
-      if (face.getAttribute('src') !== r.portrait) face.src = mine.src = r.portrait;
-      const k = JSON.stringify([player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, player.units, player.stickers, player.camos]);
+      const f = figureView(state)?.is ?? { rank: r.id, look: 1 }; // the look he wears (#484); no fire here
+      for (const i of [face, mine]) setHead(i, i, f.rank, f.look);
+      const k = JSON.stringify([f.rank, f.look, f.sticker,player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, player.units, player.stickers, player.camos]);
       if (k === key) return;
       key = k;
       const old = p, held = old && width ? keepsAt(old) : null;
@@ -146,7 +148,7 @@ export default {
       line.replaceChildren(lit, dark, yellow, you);
       const d = distanceOf(p);
       you.setAttribute('aria-label', `You, ${grouped(player.rp)} rank points${d ? `, ${grouped(d.toGo)} ${d.to}` : ''}`);
-      you.replaceChildren(h('i', { class: 'road-glow' }), img(`${FIGURES}${r.name.toLowerCase()}.webp`, 'road-figure', r.portrait), h('i', { class: 'road-stand' }), h('span', { class: 'road-you-points' }, `You \u00b7 ${grouped(player.rp)} RP`),
+      you.replaceChildren(h('i', { class: 'road-glow' }), f.look > 1 ? rankFigure('road-rf').show({ ...f, fire: 0 }) : img(`${FIGURES}${r.name.toLowerCase()}.webp`, 'road-figure', r.portrait), h('i', { class: 'road-stand' }), h('span', { class: 'road-you-points' }, `You \u00b7 ${grouped(player.rp)} RP`),
         d && h('span', { class: 'road-distance' }, h('strong', {}, `${grouped(d.toGo)} RP`), h('span', {}, d.to)));
       goals.replaceChildren(...goalsOf(p, catalog).map(goal));
       if (!width) return;

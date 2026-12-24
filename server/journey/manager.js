@@ -51,6 +51,7 @@
 //   'wants', 'gone' or 'silent' (journey_protocol.js).
 //   The stand-in answers as a person would (STAND_IN) with the same messages: NOTHING here may tell the page it is the computer. The computer
 //   the player chose says yes within a second and never asks first.
+// Its figure (#484) grows with what it destroyed, as a person's does: results.js keeps it (`standIn.look`).
 // The score (#354) goes with `found`: what a player has against this opponent, read when the search began, only when they finished a battle.
 // The owner's switches (#480, server/switches.js): closed, nobody gets into a battle: no search, no friend, no rematch; what was found and does not
 //   count down yet is undone, and from the countdown on a battle is played to its end. A unit that is off is left out of every loadout when a room is
@@ -63,7 +64,7 @@ import { DIFFICULTIES } from '../../src/net/protocol.js';
 import crypto from 'node:crypto';
 import { createLobby, LEVEL_GRACE } from '../lobby.js';
 import { AVATAR_COUNT } from '../../src/net/profile.js';
-import { person } from './results.js';
+import { computerPerson, person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
 import { KNOWN, battleLooks, knownTo, leastKnown } from '../../src/journey/data/looks.js';
@@ -177,10 +178,10 @@ export function createManager({
   function found(a, b, direct = false, ofFriends = false) { // `ofFriends`: made by two friends, or a rematch of such a battle (#461)
     const t = now();
     const side = random() < 0.5 ? 0 : 1; // of the first
-    const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s, again: s.again });
+    const seat = (s, k) => ({ player: s.player, side: k, person: person(s.me, wall()), me: s.me, token: id24(), conns: new Set([s.conn]), ready: false, search: s, again: s.again });
     const first = seat(a, side);
     const second = b ? seat(b, 1 - side)
-      : { player: null, side: 1 - side, person: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : a.again ? between(STAND_IN.ready) : botReady(random)) };
+      : { player: null, side: 1 - side, person: computerPerson(a.standIn, wall()), standIn: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : a.again ? between(STAND_IN.ready) : botReady(random)) };
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
     battle.looks = looksOf(battle); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
@@ -439,7 +440,7 @@ export function createManager({
   function offerRematch(b) {
     const o = {
       id: b.id, vs: b.vs, ofFriends: !!b.ofFriends, difficulty: b.difficulty, since: null, until: now() + REMATCH_KEEP, waiting: humans(b).length, ready: false,
-      seats: b.seats.map((s) => ({ player: s.player, person: s.person, me: s.me, yes: null, goneAt: null })),
+      seats: b.seats.map((s) => ({ player: s.player, person: s.person, standIn: s.standIn, me: s.me, yes: null, goneAt: null })),
     };
     for (const s of people(o)) { leftRematch(s.player); offerOf.set(s.player, o); }
     offers.set(o.id, o);
@@ -496,7 +497,7 @@ export function createManager({
     const [a, b = null] = people(o).map((s) => {
       const foe = o.seats.find((x) => x !== s), { rp, parts } = s.rewards ?? {};
       return {
-        player: s.player, conn: conns.get(s), me: s.me, vs: o.vs === 'computer' ? 'computer' : 'any', difficulty: o.difficulty, standIn: bot?.person, since: t, botAt: Infinity,
+        player: s.player, conn: conns.get(s), me: s.me, vs: o.vs === 'computer' ? 'computer' : 'any', difficulty: o.difficulty, standIn: bot?.standIn, since: t, botAt: Infinity,
         scores: new Map(s.score ? [[keyOf(foe, o.vs), s.score]] : []),
         again: { battle: o.id, ...(rp && { rp: rp.result + rp.score, parts }), ...(o.vs === 'computer' && { computer: true, ...(o.difficulty && { difficulty: o.difficulty }) }) },
       };
@@ -545,6 +546,8 @@ export function createManager({
       const winner = r ? r.winner : left !== null ? 1 - left : null;
       const reason = left !== null || walked ? 'left' : r ? REASONS[r.reason] ?? 'buildings' : 'server';
       if (m) note('battle.end', { battle: b.id, reason, seconds: m.time, ...(winner !== null && { winner }) });
+      const bot = m && b.seats.find((s) => s.player === null);
+      if (bot) bot.standIn = computers.fought(bot.standIn, m.stats[bot.side].destroyed, wall()); // #484: kept as a person's is, on the side: before the offer, which may have it back at once
       const offer = m && r && left === null && !walked ? offerRematch(b) : null; // #354: nothing to offer when one left or the server ended it
       for (const s of humans(b)) {
         for (const conn of s.conns) {
@@ -568,6 +571,7 @@ export function createManager({
     }
     for (const b of list) for (const s of humans(b)) friends.moved(s.player);
     save(entries);
+    if (list.some((b) => b.seats.some((s) => s.player === null))) track(computers.keep()); // #484: behind the results
   }
 
   /** One step of each battle that is over and still to be seen; returns how many. */

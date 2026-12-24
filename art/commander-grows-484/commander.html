@@ -1,0 +1,105 @@
+<!doctype html><meta charset="utf-8"><title>#484 mock-up: the Commander grows</title>
+<!-- commander.html?s=vs|step|hangar|tour|sheet|black&t=<seconds> ; window.at(t) moves it. Pictures only, no game code. Still figures, layers that move over them. -->
+<link rel="stylesheet" href="../../style.css"><link rel="stylesheet" href="../../src/journey/journey.css"><link rel="stylesheet" href="../../src/journey/screens/versus/versus.css">
+<style>
+@font-face { font-family: BS; src: url(../../assets/fonts/BigShouldersDisplay-VF.woff2); font-weight: 100 900; }
+@font-face { font-family: CH; src: url(../../assets/fonts/Chivo-VF.woff2); font-weight: 100 900; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #101316; }
+#s { position: absolute; inset: 0; overflow: hidden; font-family: CH; color: #f0ece2; --font-display: BS; --font-body: CH; }
+#s img { display: block; max-width: none; } .abs { position: absolute; } .full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.versus { position: absolute; inset: 0; }
+.big { font-family: BS; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; line-height: 1; text-shadow: 0 2px 4px rgba(0,0,0,.8); } .y { color: #f5c400; }
+.boom { background: url(../living-items-484/img/web/boom.webp) 0 0 / 600% 300%; }
+.pp { position: absolute; width: 0; height: 0; } .pp > * { position: absolute; }
+.flame { -webkit-mask-image: radial-gradient(ellipse 46% 62% at 50% 38%, #000 62%, transparent 100%); background: url(img/web/flames.webp) 0 0 / 600% 200%; } .puff { background: url(img/web/smoke.webp) 0 0 / 100% 100%; } .ember { border-radius: 50%; }
+.lab { font-family: BS; font-weight: 800; font-size: 34px; text-transform: uppercase; line-height: 1; } .cap { font-size: 25px; line-height: 32px; color: #d9d5cb; } .h { font-family: BS; font-weight: 900; text-transform: uppercase; letter-spacing: .02em; line-height: 1; }
+</style><div id="s"></div><script src="dims.js"></script>
+<script>
+const q = Object.fromEntries(new URLSearchParams(location.search)), S = document.getElementById('s');
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), seg = (t, a, b) => clamp((t - a) / (b - a)), out = (x) => 1 - (1 - x) ** 3, mix = (a, b, p) => a + (b - a) * p;
+const el = (tag, css = '', cls = '', html = '') => { const e = document.createElement(tag); e.style.cssText = css; e.className = cls; e.innerHTML = html; return e; };
+const img = (src, css = '', cls = '') => { const e = el('img', css, cls); e.src = src; return e; };
+const rnd = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+// how much of the fire a step may show at all; 1: today's figure, none
+const MOST = { d1: 0, d2: .18, d3: .5, d4: .75, d5: 1, v5: 1, w5: 1, gen: 0, e2: .12, e3: .35, e4: .6, f2: 0, f3: 0, f4: 0, g2: 0, g3: 0, g4: 0, h2: 0, h3: 0, h4: 0, k2: 0, k3: 0, k4: 0 };
+// where flames stand, in px of the sheet from the middle of the cap's top edge: [x, y of the foot, height], behind him unless the fourth says front
+const SPOT = [[-175, 1275, 250, 1], [190, 1285, 260, 1], [-225, 590, 360], [225, 590, 380], [-200, 960, 440], [205, 960, 450], [-130, 470, 520], [150, 480, 540], [20, 1330, 210, 1], [-215, 1230, 470], [215, 1230, 480], [-10, 420, 460]];
+// the first flames to come and the last to go stand first; a figure without the long coat has them behind him
+const COUNT = { d3: 6, d4: 9, d5: 12 };
+/** The person: his cap's top middle at (x, y), `k` screen px per px of the sheet. at(t, fire 0..1): the fire is only layers; the figure itself never changes. */
+function person(id, x, y, k, { flip = false, bottom = 1310 } = {}) {
+  const d = DIMS[id], most = MOST[id], th = id[0], e = el('div', `left:${x}px;top:${y}px`, 'pp'), back = el('div', '', 'pp'), front = el('div', '', 'pp');
+  const halo = el('div', `left:${-620 * k}px;top:${-330 * k}px;width:${1240 * k}px;height:${1500 * k}px;background:radial-gradient(ellipse at 50% 52%, ${th === 'w' ? 'rgba(255,224,130,.75), rgba(255,200,60,.25) 42%, rgba(255,200,60,0) 68%' : th === 'v' ? 'rgba(170,215,255,.42), rgba(130,180,230,.15) 42%, rgba(130,180,230,0) 68%' : 'rgba(255,130,30,.8), rgba(255,80,10,.28) 42%, rgba(255,60,0,0) 68%'})`);
+  const rays = th === 'w' ? el('div', `left:${-760 * k}px;top:${-520 * k}px;width:${1520 * k}px;height:${1520 * k}px;background:repeating-conic-gradient(from 0deg, rgba(255,226,140,.55) 0 5deg, rgba(255,226,140,0) 9deg 20deg);-webkit-mask-image:radial-gradient(circle, #000 10%, transparent 68%)`) : null;
+  back.append(halo); if (rays) back.append(rays);
+  const puffs = [...Array(most && th !== 'w' ? 16 : 0)].map((_, i) => { const p = el('div', '', 'puff'); back.append(p); return p; });
+  const flames = th === 'd' && most > .4 ? SPOT.slice(0, COUNT[id]).map((f) => { const p = el('div', '', 'flame'); (f[3] && id !== 'd3' ? front : back).append(p); return p; }) : [];
+  const css = `left:${-d.cx * k}px;top:${-d.up * k}px;width:${d.w * k}px;height:${d.h * k}px;`, body = img(`img/web/${id}.webp`, css), glow = th === 'd' && most > .1 ? img(`img/web/${id}-glow.webp`, css + 'mix-blend-mode:screen') : null, shine = img(`img/web/${id}.webp`, css + 'mix-blend-mode:screen;opacity:0');
+  const embers = [...Array(most ? 46 : 0)].map((_, i) => { const p = el('div', '', 'ember'); (i % 3 ? front : back).append(p); return p; });
+  e.append(back, body, ...(glow ? [glow] : []), shine, front);
+  const o = { e, body, shine, at(t, fire = 1, { dx = 0, dy = 0, scale = 1, show = 1, dark = 1, lit = 0 } = {}) {
+    const f = fire * most, breathe = .5 + .5 * Math.sin(t * 2.1);
+    e.style.transform = `translate(${dx}px,${dy}px) scale(${(flip ? -1 : 1) * scale},${scale})`; e.style.opacity = show; body.style.filter = dark < 1 ? `brightness(${dark})` : ''; shine.style.opacity = lit;
+    halo.style.opacity = most ? clamp((.3 + .7 * fire) * most) * (.86 + .14 * breathe) : 0; if (rays) { rays.style.transform = `rotate(${t * 7}deg)`; rays.style.opacity = clamp((fire - .2) * 1.2); }
+    if (glow) glow.style.opacity = clamp((.62 + .38 * fire) * (.72 + .28 * breathe) * (most < .4 ? .8 : 1));
+    flames.forEach((p, i) => { const [fx, fy, fh] = SPOT[i], on = clamp(fire * 1.08 * flames.length + .7 - i), h = fh * k * (.34 + .66 * fire) * (.55 + .45 * most) * (.45 + .55 * on) * (1 + .07 * Math.sin(t * 7 + i * 2)), w = h * .72, n = Math.floor(t * 14 + i * 5) % 12;
+      p.style.cssText = `left:${fx * k - w / 2}px;top:${fy * k - h}px;width:${w}px;height:${h}px;opacity:${on > 0 ? Math.min(1, on * 2) * .95 : 0};background-position:${n % 6 * 20}% ${Math.floor(n / 6) * 100}%;transform:scaleX(${i % 2 ? -1 : 1})`; });
+    // low fire smokes the most; full fire burns it away
+    const sm = most * (th === 'v' ? .3 + .5 * fire : 1.25 - .7 * fire);
+    puffs.forEach((p, i) => { const c = (t * (.16 + .07 * fire) + rnd(i + 3)) % 1, s = (230 + 420 * c) * k, px = (rnd(i + 11) - .5) * 620 * k + Math.sin(c * 4 + i) * 40 * k, py = mix(260 + rnd(i) * 420, -330, c) * k; p.style.cssText = `left:${px - s / 2}px;top:${py - s / 2}px;width:${s}px;height:${s}px;transform:rotate(${i * 77 + t * 12}deg);opacity:${Math.sin(c * Math.PI) * sm}`; });
+    embers.forEach((p, i) => { const on = i < 3 + f * 43 && most, c = (t * (.22 + .2 * rnd(i + 60)) + rnd(i + 40)) % 1, s = (4 + 7 * rnd(i + 5)) * k * (1 - c * .5), fall = th === 'v', ex = ((rnd(i + 21) - .5) * 820 + Math.sin(c * 7 + i) * 46) * k, ey = (fall ? mix(330 + 120 * rnd(i), 1000, c * c) : mix(1150 - 500 * rnd(i + 2), -330, c)) * k, col = th === 'w' ? '#fff3b0;box-shadow:0 0 5px 1px #ffcf3a' : th === 'v' ? '#eaf6ff;box-shadow:0 0 5px 1px #7cc4ff' : '#ffc35a;box-shadow:0 0 5px 1px #ff5a00'; p.style.cssText = `left:${ex}px;top:${ey}px;width:${Math.max(1.4, s)}px;height:${Math.max(1.4, s)}px;opacity:${on ? (1 - c) * (th === 'w' ? .5 + .5 * Math.sin(t * 9 + i * 3) : 1) : 0};background:${col}`; });
+  } };
+  return o;
+}
+function boom(x, y, s, t0, dur = .9, host = S) { const e = el('div', `left:${x - s / 2}px;top:${y - s * .68}px;width:${s}px;height:${s}px`, 'abs boom'); host.append(e); return (t) => { const f = Math.floor((t - t0) / dur * 17); e.style.display = f < 0 || f > 17 ? 'none' : ''; e.style.backgroundPosition = `${(f % 6) * 20}% ${Math.floor(f / 6) * 50}%`; }; }
+/** Embers that burst off him at t0: up, out and down again. */
+function burst(x, y, n, t0, reach, host = S) { const L = [...Array(n)].map((_, i) => { const p = el('div', '', 'abs ember'); host.append(p); return p; }); return (t) => L.forEach((p, i) => { const u = t - t0, a = -Math.PI * (.05 + .9 * rnd(i + 70)), v = reach * (.5 + rnd(i + 80)), s = 2 + 3 * rnd(i + 90); p.style.cssText = `left:${x + Math.cos(a) * v * (1 - Math.exp(-u * 3))}px;top:${y + Math.sin(a) * v * (1 - Math.exp(-u * 3)) * .8 + 120 * u * u}px;width:${s}px;height:${s}px;opacity:${u > 0 ? clamp(1.5 - u) : 0};background:#ffd27a;box-shadow:0 0 7px 2px #ff6a00`; }); }
+const crop = (src, x, y, w, h, X, Y) => { const e = el('div', `left:${X}px;top:${Y}px;width:${w}px;height:${h}px;background:url(../brand-v2/screens/${src}.jpg) ${-x}px ${-y}px / 844px 390px`, 'abs'); S.append(e); return e; };
+const K = .318, SC = {}; // hub and J07: screen px per px of the sheet
+SC.vs = () => {
+  const me = q.me || 'd1', foe = q.foe || 'd5', J = '../../assets/ui/journey/', v = el('section', '', 'versus'); S.append(v);
+  const half = (c, n, tone) => `<div class="vs-half ${c}" style="background:${tone}"><img src="${J}wide-${n}.webp"></div>`, P = (c, n, r) => `<div class="vs-person ${c}"><strong class="vs-name">${n}</strong><span class="vs-rank">${r}</span></div>`;
+  v.innerHTML = half('is-own', 1, '#4a5a3e') + half('is-foe', +(q.fc || 14), '#7a2e28') + '<div class="vs-front"></div>';
+  const shade = el('div', '', 'vs-shade'), top = 29, B = person(foe, innerWidth - 122, top, K, { flip: true }), A = person(me, 124, top, K);
+  const light = el('div', 'inset:0;background:radial-gradient(ellipse 95% 120% at 86% 55%, rgba(255,190,90,.95), rgba(255,120,30,.5) 38%, rgba(255,90,10,.18) 68%, rgba(255,90,10,0) 90%);mix-blend-mode:screen', 'abs');
+  const lift = (o) => { o.e.style.zIndex = 0; return o; };
+  const behind = [boom(innerWidth - 122, 330, 470, 1.28, 1.25, v), boom(innerWidth - 205, 270, 300, 1.4, 1.05, v)]; v.append(lift(B).e, lift(A).e); const dust = boom(124, 372, 120, .5, .5, v);
+  v.append(shade, img(`${J}sticker-10.webp`, 'left:236px', 'vs-insignia'), img(`${J}sticker-7.webp`, 'right:252px', 'vs-insignia'), light);
+  const rest = el('div', '', '', '<p class="vs-line">DRY RIVER \u00b7 1 AGAINST 1 \u00b7 UP TO 10 MIN</p>' + `<div class="vs-band">${P('is-own', 'Marten', 'Commander')}<div class="vs-score"><p class="vs-tally"><b class="vs-mine">2</b><i>\u2013</i><b>2</b></p><p class="vs-caption">Battles between you two</p></div>${P('is-foe', 'Kestrel_77', 'Commander')}</div><div class="vs-middle">VS</div><div class="vs-load"><div style="height:8px;border:1px solid #8d939b;background:#14171a"><i style="display:block;height:100%;width:60%;background:#f5c400"></i></div><p class="vs-tip">A Hare sees 85 m but shoots only 25 m. Send it ahead and let your tanks fire.</p></div>`);
+  v.append(rest); const sp = [burst(124, 340, 9, .5, 60, v), burst(innerWidth - 122, 190, 46, 1.42, 250, v)], f0 = +(q.f || 1);
+  return (t) => {
+    const a = seg(t, .15, .5), b = seg(t, 1.35, 2.0), hit = (at, n) => (t > at ? Math.exp(-(t - at) * 7) * Math.sin((t - at) * 55) * n : 0), flash = t > 1.3 ? Math.exp(-(t - 1.3) * 2.3) * clamp((t - 1.3) * 20) : 0;
+    A.at(t, 1, { dy: -420 * (1 - a * a), dx: flash * -5, lit: flash * .55 });
+    B.at(t, t < 1.35 ? 0 : mix(1, f0, seg(t, 2.6, 4)), { show: t > 1.33 ? 1 : 0, scale: .84 + .16 * out(b), dy: -6 * (1 - b), dark: .04 + .96 * seg(t, 1.55, 2.25), lit: flash * .25 });
+    behind.forEach((f) => f(t)); dust(t); sp.forEach((f) => f(t)); light.style.opacity = flash * .9 + (t > 1.5 && foe === 'd5' ? .1 + .03 * Math.sin(t * 9) : 0);
+    v.style.transform = `translate(${hit(1.33, 8)}px,${hit(.5, 3) + hit(1.33, 10)}px)`;
+  };
+};
+/** The hangar with him in it, over today's figure, which he covers. */
+const stand = (id, x = 126) => { const p = person(id, x, 41, K); S.append(p.e); return p; };
+const button = () => crop('J03b', 0, 342, 186, 48, 0, 342);
+SC.hangar = () => {
+  S.append(img('img/web/hangar-empty.jpg', '', 'full')); const p = stand(q.me || 'd4', +(q.x || 126)); button(); crop('J03b', 0, 0, 58, 117, 0, 0);
+  const warm = el('div', 'inset:0;background:radial-gradient(ellipse 60% 100% at 15% 60%, rgba(255,140,50,.5), rgba(255,110,20,0));mix-blend-mode:screen', 'abs'); S.append(warm);
+  const w = el('div', 'left:300px;top:96px;font-size:46px', 'abs big'), wh = el('div', 'inset:0;background:radial-gradient(ellipse at 15% 55%, #fff, rgba(255,210,120,.75) 24%, rgba(255,150,40,0) 58%)', 'abs'); if (q.time) S.append(w); S.append(wh);
+  const sp = burst(126, 190, 40, 4.12, 230);
+  // q.time: the film. Right after a battle, then fast motion, then the next good battle
+  const KEY = [[0, 1], [.9, 1], [1.7, .6], [2.5, .3], [3.3, .15], [4.05, .15], [4.15, 1], [9, 1]];
+  return (t) => { let f = +(q.f || .6); if (q.time) { const i = KEY.findIndex(([a]) => a > t) - 1, [a, x] = KEY[Math.max(0, i)], [b, y] = KEY[Math.max(0, i) + 1]; f = mix(x, y, seg(t, a, b)); w.textContent = t < .9 ? 'After the battle' : t < 1.8 ? 'One hour later' : t < 2.6 ? 'One day later' : t < 4.05 ? 'One week later' : 'The next good battle'; sp(t); }
+    const fl = q.time ? clamp(1 - Math.abs(t - 4.1) * 8) : 0; wh.style.opacity = fl; p.at(t + 5, f, { dx: q.time && t > 3.8 && t < 4.1 ? Math.sin(t * 120) * 3 : 0, lit: fl * .5 }); warm.style.opacity = f * MOST[q.me || 'd4'] * .4; };
+};
+/** After the battle: J10a as it is, in the middle; he stands behind it at his own place in the hangar, his face free, and gives way to the panel. */
+SC.step = () => {
+  const from = q.from || 'd4', to = q.to || 'd5', n = q.n || 14; S.append(img('../brand-v2/screens/J03b.jpg', '', 'full'), el('div', 'inset:0;background:rgba(13,16,19,.62)', 'abs'));
+  const A = person(from, 108, 41, K), B = person(to, 108, 41, K), b1 = boom(108, 330, 520, 1.95, 1.0); S.append(A.e, B.e); const b2 = boom(108, 300, 380, 1.88, .5), sp = burst(108, 190, 44, 2.0, 230);
+  crop('J10a', 328, 14, 162, 62, 328, 14); crop('J10a', 179, 80, 486, 300, 179, 80);
+  const T = el('div', 'left:330px;width:147px;top:136px;text-align:right;font:700 13px/18px CH;white-space:nowrap', 'abs y'), wh = el('div', 'inset:0;background:radial-gradient(ellipse at 13% 55%, #fff, rgba(255,215,130,.8) 24%, rgba(255,150,40,0) 52%)', 'abs'); S.append(T, wh);
+  return (t) => { const run = out(seg(t, .5, 1.4)), sw = seg(t, 1.35, 1.95), on = t > 2; T.textContent = run > 0 ? `${Math.round(n * run)} wrecked` : '';
+    A.at(t, .3 + .5 * run, { dx: Math.sin(t * 115) * 4 * sw, show: on ? 0 : 1, lit: sw * .8 }); B.at(t, 1, { show: on ? 1 : 0, scale: 1 + .06 * Math.exp(-(t - 2) * 5), dark: .15 + .85 * seg(t, 2.05, 2.5) }); b1(t); b2(t); sp(t); wh.style.opacity = clamp(1 - Math.abs(t - 1.98) * 6); };
+};
+SC.tour = () => { S.append(img('../brand-v2/screens/J05h.jpg', '', 'full')); const c = el('div', 'left:0;top:0;width:844px;height:258px;overflow:hidden', 'abs'), p = person(q.me || 'd3', 253, 55, .247); c.append(p.e); S.append(c); crop('J05h', 0, 0, 230, 52, 0, 0); return (t) => p.at(t, +(q.f || .6)); };
+SC.black = () => { S.style.background = '#c9c6bf'; ['d1', 'd2', 'd3', 'd4', 'd5', 'v5', 'w5'].forEach((id, i) => { const p = person(id, 130 + i * 270, 80, K); p.e.querySelectorAll('.puff,.ember,.flame').forEach((x) => x.remove()); p.at(0, 0); p.body.style.filter = 'brightness(0)'; p.e.style.filter = ''; S.append(p.e); }); S.querySelectorAll('img[src*=glow], .pp > .pp').forEach((x) => { x.style.display = 'none'; }); return () => {}; };
+</script><script src="sheet.js"></script><script>
+window.at = SC[q.s || 'vs'](); window.at(+(q.t || 0));
+window.ready = Promise.all([document.fonts.load('800 20px BS'), document.fonts.load('600 14px CH'), ...[...document.images].map((i) => i.decode().catch(() => console.error('missing', i.src))), ...['img/web/flames.webp', 'img/web/smoke.webp', '../living-items-484/img/web/boom.webp'].map((s) => { const i = new Image(); i.src = s; return i.decode(); })]).then(() => true);
+</script>

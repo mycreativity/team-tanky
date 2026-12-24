@@ -1,0 +1,15 @@
+A 16:9 sheet of eight game sprites for a mobile tank strategy game. Painted game illustration with clean dark contour lines, chunky readable shapes, crisp edges and strong light from the upper left, exactly the painting style and level of detail of the creature in image 1.
+
+The sheet is a grid of 4 columns and 2 rows of equal cells. The whole background, in every cell and between the cells, is one flat pure magenta (#FF00FF), without shadow, ground or gradient. Each thing stands free in the middle of its own cell with a clear magenta margin all round it. Nothing crosses into another cell.
+
+Top row, from left to right:
+1. The pup of the creature in image 1, much younger: a stocky, cheeky head with two short thick legs, the skull is the torn angular armoured nose of a military scout car, one round shell-hole eye with fire behind it, an underjaw with teeth of track links, one road wheel at its cheek, and one short crooked gun barrel sticking up as a horn. No car windows, no civilian car. Looking to the right.
+2. The brute, between the pup and the creature in image 1: a whole ripped-off tank turret is its skull, with one burning round shell-hole eye in the side of the turret and the gun barrel stabbing forward over the snout like a tusk; a bulldozer blade with steel teeth is its underjaw, half open, orange glow in its throat; a hunched back of road wheels and torn tracks, two heavy front legs with claws. Looking to the right.
+3. A small machine: a little hand-cranked workshop engine with one gear, one piston and a short chimney, green enamel and copper pipes.
+4. The same machine grown gigantic: a roaring war factory engine as large as a house, six huge gears, rows of pistons, four tall chimneys, copper pipes, an open furnace door with white hot steel, a robot arm holding a new tank turret.
+Bottom row, from left to right:
+5. A small cracked round concrete and iron wrecking ball on a short chain.
+6. The same wrecking ball grown gigantic: a huge spiked iron ball on enormous chain links, with a broken concrete bunker wall, steel beams, a crushed radio mast and a satellite dish stuck to it.
+7. A small dented tank shell standing upright, cracked, held together with wire, a faint violet glow in the cracks.
+8. The same shell grown gigantic: a nearly broken giant shell held together by heavy chains and clamps, plates bursting off, blinding violet-white light blazing out of all cracks.
+The steel is blank and unmarked and the cloth is blank. Flames and smoke are left out. No text, no lettering, no numbers, no logos, no insignia, no emblems, no crosses, no stars, no flags of countries, no watermark, no interface, no border, no people.

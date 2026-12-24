@@ -1,0 +1,15 @@
+A 16:9 character sheet for a mobile tank strategy game, on flat pure magenta: one person, painted twice, side by side, large, cut off at the knees by the lower edge.
+
+Image 1 shows this person twice in the same, earlier look: a big bald man with freckles, an orange moustache and round welding goggles on his forehead. Take from image 1 the face, age, skin, hair and build, the realistic painting style, the size of the body and the light. The clothes, the gear and the pose must change clearly: this is a person who grows into something fiercer and more extreme, and more and more unlike anybody else in the game.
+
+The idea of this person: the mad bomber. The bigger the bang, the happier he is.
+
+Left, ruthless: the padded bomb disposal suit in dirty ochre yellow, scorched black on the shoulders, with a high armoured collar round his neck, the patch high on the chest; below it two rows of grey charges with red and black wires; a cable reel on his hip; one hand holds a plunger detonator against his side, the other hand strokes his long orange moustache. Goggles over his forehead, a sly, delighted smirk.
+
+Right, the final look, the most extreme, most imposing and most brutal: the bomb suit has become gigantic: ochre yellow armoured shoulder plates, a huge open collar, thick padded sleeves, everything burnt at the edges; the patch in the middle of the chest plate; bundles of charges, wires and clocks without numbers hang all round his waist; under one arm he carries a big round nosed dark green aircraft bomb with tail fins like a pet, in the other raised glove the plunger detonator. His moustache is singed and stands out wide, the round goggles are down over his eyes and shine, he laughs like a madman.
+
+The two must be clearly different from each other in outline, and from a standard soldier: no standard black plate carrier with three magazine pouches, no black combat uniform, no cartridge belt running diagonally over a vest. Everything is still real, heavy, worn, practical gear with believable weight, straps and buckles. The colours are dark and dusty, but with the own colour of this person clearly readable: ochre yellow, with red and black wires. Soft cool highlights on the outer edges. Clear neutral daylight from the upper left; no orange or red light, no coloured rim.
+
+On the chest of each of the two, in a place where nothing covers it, sits one blank round dark grey cloth patch with a thin stitched edge, about 100 pixels wide, flat, seen from the front, empty. The game puts an emblem on it. No strap, belt, hand, hair or weapon lies over it.
+
+An adult, human and unharmed: no blood, no fresh wounds. No headset, no eye patch. No flames, smoke or sparks in the air. The whole background stays one flat, even, pure magenta (#FF00FF), without shadow or gradient, with a wide clear magenta gap between the two and free space round every weapon. No cape, no knight's armour, no spikes, no skulls. No text, no lettering, no numbers, no logos, no crosses, no flags, no watermark, no interface, no border.

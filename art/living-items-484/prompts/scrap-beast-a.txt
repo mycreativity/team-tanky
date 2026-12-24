@@ -1,0 +1,18 @@
+A 16:9 sheet of eight game sprites for a mobile tank strategy game: one creature made only of wrecked tank parts, shown at seven ages as it grows, plus one extra pose. Painted game illustration with clean dark contour lines, chunky readable shapes, crisp edges and strong light from the upper left, in the same painted style as image 2. Take only the painting style from image 2, not the people.
+
+The creature is a predator's head and shoulders welded together from the wreckage of the vehicles in image 1: torn steel plates, road wheels, track links, gun barrels, turrets. Take only the shapes of the vehicles, their turrets, wheels, tracks and gun barrels from image 1, not their clean paint and not the grey background. The steel is burnt black and dark brown with rust, scraped edges of bare metal and a few patches of blistered olive paint. Deep inside, between the plates, it is glowing hot: ember orange in the first ages, molten yellow-white in the last. It is clearly the same creature every time: it always looks to the RIGHT in three-quarter view, with a heavy underjaw, and an eye that is a round shell hole with fire behind it.
+
+The sheet is a grid of 4 columns and 2 rows of equal cells. The whole background, in every cell and between the cells, is one flat pure magenta (#FF00FF), without shadow, ground or gradient. Each creature stands free in the middle of its own cell with a clear magenta margin all round it. Nothing crosses into another cell.
+
+Top row, from left to right:
+1. The first piece: one single torn, jagged armour plate standing upright, with one round shell hole; in the hole a small glowing ember like a sleepy eye. Nothing else.
+2. The hatchling: a low, small snapping jaw like a bear trap, made of two bent plates with thick bolts for teeth, one road wheel at its cheek, one glowing eye.
+3. The pup: a stocky head made of the smashed nose of a small wheeled car, teeth of track links, a rubber tyre on its neck, one short gun barrel sticking up as a crooked horn.
+4. The brute: a whole ripped-off tank turret is the skull, its gun barrel stabs forward over the snout like a tusk, the underjaw is a bulldozer blade with steel teeth, a hump of wheels and tracks behind it.
+Bottom row, from left to right:
+5. The furnace: a much broader beast, its two jaws are two wrecked tank hulls with teeth of big shells, a mane of seven bent gun barrels sweeps back from its neck like spines, the ribs of its throat glow like a furnace, heavy chains hang from it.
+6. The monster: two very long howitzer barrels curve up from its brow like the horns of a bull, whole tank turrets hang from its shoulders on chains as trophies, tank tracks run over its back as scales, molten metal drips from its teeth, two burning eyes.
+7. The colossus: towering and wide, a crown of many gun barrels and a broken radar dish and lattice mast rises above its brow, huge shoulders of stacked wrecked tanks, and a complete small tank is crushed between its teeth; the inside is white hot.
+8. The very same colossus as in cell 7, same size and same parts, now roaring with its jaws torn wide open, the small tank gone, a white hot throat between the shell teeth.
+
+Every age has its own unmistakable outline, each one larger, wilder and more spiky than the one before. Flames and smoke are left out: only the glow inside the steel. The steel is blank and unmarked. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border, no people.
