@@ -1,7 +1,7 @@
 """The Vulture (id airstrike, #437): a large heavy bomber on request, from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/airstrike.py -- \\
-        [--no-render] [--save-blend shots/blend/airstrike/NN-<step>.blend]
+        [--hub] [--no-render] [--save-blend shots/blend/airstrike/NN-<step>.blend]
 
 In the way of bomber.py. It is no unit of kinds.js: it never stands on the ground, so it has no wreck, number or wheels. Sculta makes the shapes, per level in
 tools/sculta/units/airstrike/lod<N>/: airstrike_body, and for the near level airstrike_door (the left bay door), airstrike_fan and airstrike_bomb, each at its own
@@ -11,6 +11,9 @@ airstrike_bomb.glb, the falling bomb, on a place of its own in the same mask.
 
 Nodes, near (NODES: name -> parent, pivot, half round): `body`; `door_left` and `door_right`, about x at the belly's edge, 0 shut, OPEN hanging down; `fan_1` to
 `fan_4`, about x. The doors share one mesh, and so do the fans. Medium and far have `body` only: the bay is shut and the fans stand still.
+
+The hub model, airstrike_lod0.glb with a 1024 px mask of its own, is not the aircraft (30 m wide): it is what stands on the hangar's lift, a cart with its eight
+bombs and a sign that shows what it does (lod0/airstrike_cart_lod0.sculta), one node `hull` as the hangar asks of a unit. `--hub` builds only that.
 """
 
 import math
@@ -50,6 +53,18 @@ TONES = {
     "glass": glow(tanks.GLASS), "rearlamp": glow(tanks.REAR_LAMP), "accent": paint(tone=hexc("#e6e6e6"), grime=0.0, ao_lo=0.8), "yellow": paint(tone=hexc("#d8ab1c"), grime=0.0, ao_lo=0.8),
 }
 
+HUB_LIMIT = 16000  # triangles of the cart with its sign (the design page)
+_army, _dust = mul3(tanks.NEUTRAL, 0.92), lambda lo, hi: lambda z: 1.0 - kit.smooth(lo, hi, z)
+_wheel = lambda tone, dust: lambda c: mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust * _dust(0.05, 0.7)(c.p.z)), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))  # noqa: E731
+HUB_TONES = {
+    "army": paint(tone=_army, grime=0.2, ao_lo=0.6), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.84), grime=0.2, ao_lo=0.6), "bomb": paint(tone=hexc("#6b7150"), grime=0.0, ao_lo=0.55),
+    "accent": TONES["accent"], "yellow": TONES["yellow"], "board": paint(tone=hexc("#d9a516"), grime=0.0, ao_lo=0.85), "floor": paint(tone=hexc("#5d5a4c"), grime=0.0, ao_lo=0.5),
+    "tyre": _wheel(hexc("#34322f"), 0.45), "rim": _wheel(hexc("#6d7159"), 0.3), "nut": _wheel(hexc("#a3a495"), 0.2),
+    "steel": metal(hexc("#8f908b"), 0.7), "steel2": metal(hexc("#4d5153"), 0.6), "dark": metal(hexc("#26292a"), 0.6), "saddle": metal(hexc("#34373a"), 0.55), "fin": metal(hexc("#5f6552"), 0.6),
+    "brass": metal(hexc("#a8894a"), 0.8), "strap": metal(hexc("#8d8058"), 0.75), "hose": metal(hexc("#1c1c1b"), 0.8), "rearlamp": glow(tanks.REAR_LAMP), "lamp": glow(tanks.LAMP),
+    "ink": metal(hexc("#191a1a"), 0.85), "red": metal(hexc("#b3261b"), 0.9), "flame": metal(hexc("#f0a528"), 0.9),
+}
+
 
 # ---------------------------------------------------------------------------
 # From Sculta to the kit
@@ -64,7 +79,7 @@ def place(part, lod, at=(0.0, 0.0, 0.0)):
         ids = [geo.vert(q + Vector(at), int(p[1:])) for q in pos]
         for a, b, c in tris:
             if (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]]).length > 1e-7:
-                geo.tri(ids[a], ids[b], ids[c], TONES[tone], "smooth")
+                geo.tri(ids[a], ids[b], ids[c], (TONES if lod else HUB_TONES)[tone], "smooth")
     return geo
 
 
@@ -149,8 +164,30 @@ def _marks(p, n, part, texel):
     return NONE_G
 
 
+def _cart_marks(p, n, part, texel):
+    """The hub model's: a locker door's outline and screws, the frame's bolts, tread on the deck, the bombs' joints."""
+    x, y, z, ay = p.x, p.y, p.z, abs(p.y)
+    w, b = max(0.014, 2.0 * texel), max(0.014, 1.6 * texel)
+    if part == 7:
+        if z > 0.85 and x > -2:  # a bomb: the seams where its tail cone and its nose join
+            k = min((x + 0.55, x - 1.65), key=abs)
+            return LINE_G if min(abs(k + 0.36), abs(k - 0.47)) < w / 2 else NONE_G
+        return uav._tread(x, y, texel) if n.z > 0.7 and z < 0.8 else NONE_G
+    if part != 0:
+        return NONE_G
+    if abs(n.y) > 0.7 and z < 0.76:
+        if ay > 1.1 and 0.2 < z < 0.64:
+            return LINE_G if _rect(x, z, -0.24, 1.24, 0.255, 0.585, w) else BOLT_G if _row(x, z, -0.2, 1.2, 9, 0.232, b) else NONE_G
+        if 0.8 < ay < 0.9 and z > 0.5:
+            return BOLT_G if _row(x, z, -1.8, 2.8, 24, 0.7, b) or _row(x, z, -1.8, 2.8, 24, 0.575, b) else NONE_G
+    return NONE_G
+
+
 paint_mask.MARKS[KIND] = _marks
 paint_mask.WEAR[KIND] = (0.07, 0.35)
+CART = KIND + "_cart"  # the hub model's mask: the same camouflage in patches for a cart of 5 m instead of 30 m of wing
+paint_mask.CAMO[CART] = {**paint_mask.CAMO[KIND], "cell": 1.1}
+paint_mask.MARKS[CART], paint_mask.WEAR[CART] = _cart_marks, paint_mask.WEAR[KIND]
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +214,35 @@ def build(lod):
                 g.nmode[i] = "soft"
         tanks.unjitter(g, every=True)
     return out
+
+
+def build_hub():
+    """The cart with its bombs and the sign as one Geo, unwrapped over a 1024 px mask of its own; the side's logo on both locker doors."""
+    if 0 not in _BUILT:
+        g = place("cart", 0)
+        uav.cull(g, "cart", 1.2)
+        for s in (1, -1):
+            tanks.logo_plate(g, (0.5, s * 1.163, 0.42), (0, s, 0), 0.31, 0, HUB_TONES["army2"])
+        kit.finalize([g], None, 0.6)
+        tanks.unjitter(g, every=True)
+        paint_mask.unwrap([g], paint_mask.HUB_REGION, tanks.HUB_MASK_SIZE, pack=paint_mask.pack_skyline)
+        _BUILT[0] = {"hull": g}
+    return _BUILT[0]["hull"]
+
+
+def hub():
+    """airstrike_lod0.glb and its mask; False when something is wrong with it."""
+    geo, path = build_hub(), mf.mask_png(mf.UNITS, ID, 0)
+    img = paint_mask.bake_mask([geo], [], CART, path, size=tanks.HUB_MASK_SIZE)
+    paint_mask.write_preview(os.path.join(SHOT_DIR, "%s_lod0_mask_channels.png" % ID), img, tanks.HUB_MASK_SIZE)
+    o = tanks.make_object_painted("hull", geo, Vector((0.0, 0.0, 0.0)), None)
+    kit.export([o], glb(0), texcoords=True)
+    tanks.remove_tank([o])
+    info = kit.inspect_glb(glb(0))
+    m = info["meshes"].get("hull", {"attrs": set(), "bad_normals": 0, "lo": [0], "hi": [0]})
+    ok = info["tris"] <= HUB_LIMIT and set(info["meshes"]) == {"hull"} and m["attrs"] == {"POSITION", "NORMAL", "COLOR_0", "_PART", "TEXCOORD_0", "TEXCOORD_1"} and not m["bad_normals"]
+    print("%-18s %6d %6d  %s  box %s..%s" % (ID + "_lod0", info["tris"], HUB_LIMIT, "OK" if ok else "!! %s" % info, [round(v, 2) for v in m["lo"]], [round(v, 2) for v in m["hi"]]))
+    return ok
 
 
 def unseen(geo, name):
@@ -366,6 +432,10 @@ def main():
             c = camo_share()
             best.append((abs(c[0] - 45) + abs(c[1] - 35) + abs(c[2] - 20) + wing_specks(), seed, c))
         print("SEEDS", sorted(best)[:8])
+        return
+    if not hub():
+        raise SystemExit(1)
+    if "--hub" in kit.ARGS:
         return
     bake([1, 2, 3], mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
     print("camouflage", camo_share())
