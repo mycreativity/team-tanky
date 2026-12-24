@@ -15,8 +15,8 @@ const T = (state, local, what) => tap(state, local, what, TABLE);
 
 test('the table: every kind with a level and the Vulture, never the Mule; made-up ones after', () => {
   const kinds = unitTable().map((u) => u.kind);
-  assert.deepEqual(kinds.sort(), ['airdefence', 'airstrike', 'artillery', 'atgm', 'bomber', 'breaker', 'buggy', 'heavy', 'howitzer', 'laser', 'light', 'lynx', 'mortar', 'radar', 'raider', 'uav']);
-  assert.equal(TABLE.length, 20); // the Vulture (#437), the Owl (#390), with the Fox (#429), the Condor (#375), with the Gecko (#349), the Viper (#262) and the Kestrel (#263)
+  assert.deepEqual(kinds.sort(), ['airdefence', 'airstrike', 'artillery', 'atgm', 'bomber', 'breaker', 'buggy', 'heavy', 'howitzer', 'laser', 'light', 'lynx', 'mortar', 'picket', 'radar', 'raider', 'uav']);
+  assert.equal(TABLE.length, 21); // the Armadillo (#431), the Vulture (#437), the Owl (#390), with the Fox (#429), the Condor (#375), with the Gecko (#349), the Viper (#262) and the Kestrel (#263)
 });
 
 test('nothing is chosen on opening, with room and full (#380)', () => {

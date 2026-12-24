@@ -344,9 +344,9 @@ export const HERON_MAX = 50;
 /**
  * The pair left out of the Heron's role check (issue #345, owner's comment of 22 December 2026): Heron against Rhino is a duel of two siege units, not a
  * fight in the open of a Heron against a fighting kind. With the Heron's shell at x1.0 to heavy armour (what it needs against a holding Bison line) the
- * Heron wins it. Every other pair stays under HERON_MAX.
+ * Heron wins it. The Armadillo (#431) stands still in the ground, and shells from above are its answer: that pair is meant to be the Heron's too. Every other pair stays under HERON_MAX.
  */
-export const HERON_EXEMPT_PAIRS = ['breaker'];
+export const HERON_EXEMPT_PAIRS = ['breaker', 'picket'];
 /** The kinds the Rhino loses to without escort (the same spec: "loses to Hares, Jackals, Lynxes and Bisons"). */
 export const RHINO_LOSES_TO = ['buggy', 'light', 'lynx', 'heavy'];
 /** The kinds that must each beat at least two others on the fixture (#345). The Heron and the Rhino are not among them: their spec has them lose in the open (the Heron at most half its fights, the Rhino to Hares, Jackals, Lynxes and Bisons). */

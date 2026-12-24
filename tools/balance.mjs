@@ -120,6 +120,7 @@ export const CASES = [
   { name: '4 Vipers v 5 Lynx, ambush 90 m', sides: [vipers(4), Array(5).fill('lynx')], d: 90, ambush: true },
   { name: '4 Vipers v 8B, ambush 90 m', sides: [vipers(4), Array(8).fill('buggy')], d: 90, ambush: true },
   { name: '4 Geckos v 4 Hares, 60 m', sides: [Array(4).fill('laser'), Array(4).fill('buggy')], d: 60 },
+  { name: '3 Armadillos v 2L, 60 m', sides: [Array(3).fill('picket'), lights(2)], d: 60 }, // issue #431; its own trials: tools/armadillo_trials.mjs
   { name: '3 Foxes v 1H, 60 m', sides: [Array(3).fill('raider'), heavies(1)], d: 60 }, // issue #429; its own trials: tools/fox_trials.mjs
   { name: '4 Vipers v 6 Beetles, 60 m', sides: [vipers(4), Array(6).fill('mortar')], d: 60 },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },

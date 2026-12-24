@@ -149,7 +149,7 @@ export const ADVICE = Object.freeze({
     minus: 'Fires only when it is dug in. What falls from above does full damage.',
     how: 'Place it where the enemy will pass. It digs itself in within {picket.digTime} s and fires from there.',
     good: 'A Jackal behind it, to chase what drives past.',
-    watch: 'On the road it cannot fire. Beetles and Herons hit it from above, and a Bison breaks it. At most {picket.max} a side.',
+    watch: 'While it drives it cannot fire. Beetles and Herons hit it from above, and a Bison breaks it. At most {picket.max} a side.',
     holds: [
       ['half the damage dug in', (R) => R.picket.dugShare === 0.5],
       ['fires only dug in', (R, K) => K.picket.digs === true && R.picket.digTime > 0],
@@ -219,7 +219,7 @@ export const ADVICE = Object.freeze({
     holds: [
       ['more damage to buildings', (R) => R.damageTable.demo.building > 1],
       ['weak against light units', (R) => R.damageTable.demo.light < 1],
-      ['the slowest', (R, K) => rankOf(R, K, 'breaker', speed, false) === 0],
+      ['among the three slowest', (R, K) => rankOf(R, K, 'breaker', speed, false) <= 2],
       ['cannot hit helicopters', (R, K) => K.breaker.noAir === true],
     ],
   },

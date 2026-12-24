@@ -1127,12 +1127,12 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
         queue = fresh; // what the bot sees now replaces what it had not sent yet
       }
       // An order whose tanks (or target) died since the think is dropped: the bot would not give it now.
-      // So is an attack on a tank that left the side's vision since (a player could not order it: lobby.js refuses it).
+      // So is an attack or a drone's strike on a tank that left the side's vision since (a player could not order it: lobby.js refuses it).
       const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
       const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
       const targetGone = (id) => (isBuildingId(id) ? !targetOf(match, id) : gone(id) || unseen(id));
       const faded = (o) => !(match.radar?.[bot.side]?.contacts ?? []).some((c) => Math.hypot(c.x - o.x, c.z - o.z) <= RULES.radar.contactReach); // a contact lives one turn of the beam (#403)
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attackContact' && faded(queue[0])) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attackContact' && faded(queue[0])) || ((queue[0].type === 'attack' || (queue[0].type === 'drone' && queue[0].target != null)) && targetGone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;

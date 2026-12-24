@@ -208,8 +208,8 @@ def stickers():
     for i in range(1, 119):
         im = load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA')
         if i > 100: im.thumbnail((408, 408), Image.LANCZOS)  # #472: 136 px at 3x, the largest a screen shows (J07)
-        if i > 117: im.thumbnail((330, 330), Image.LANCZOS)  # #431: a dense drawing; at 408 px and quality 80 it was 39 KB, twice the others, and the menu pictures have a limit
-        save(im, f'sticker-{i}', 80 if i < 118 else 66)
+        if i > 117: im.thumbnail((280, 280), Image.LANCZOS)  # #431: a dense drawing; at 408 px and quality 80 it was 39 KB, twice the others, and the menu pictures have a limit (now 12 KB)
+        save(im, f'sticker-{i}', *((80, 90) if i < 118 else (46, 40)))
         k = 120 / max(im.size)
         save(im.convert('RGBa').resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'), f'small/sticker-{i}', 60, 60)
 

@@ -42,7 +42,7 @@ export const dugIn = (known) => known.filter((e) => e.dug);
 
 /** Whether the bot of `side` buys an Armadillo, or what beats a row of them: a buy order, or null. `spare` the money it may spend, `others` its fighting units, `known` the enemies it remembers. */
 export function picketBuy(s, match, side, spare, others, known) {
-  if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return null;
+  if (liveCount(match, side) + pendingCount(match, side) + 1 >= RULES.unitCap) return null; // the last place stays free: the Mantis (bot.js aaStep) may take it in the same think
   const may = (kind, at) => spare >= RULES.cost[kind] && finishedOf(match, side, at) && allows(match.loadouts?.[side] ?? null, kind);
   if (dugIn(known).length >= ROW && pendingCount(match, side) === 0 && ownedCount(match, side, 'mortar') + ownedCount(match, side, 'howitzer') < KEEP) {
     if (may('mortar', 'extWheeled')) return { type: 'buy', kind: 'mortar', why: 'dug-in' };
