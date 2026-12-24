@@ -36,7 +36,7 @@ export async function go() {
   if (what === 'four') for (const [dx, dz] of [[-20, 11], [4, 13], [-8, -12], [18, -11]]) bomb(dx, dz);
   if (what === 'truck') { const { step } = globalThis.__film; truck.hp = 0.01; let fired = false; const gun = S.unitAt(m, side, 'heavy', x, z + 60 * back, 0); globalThis.__film.step = (ms) => { if (!fired) { fired = true; const rng = m.rng; m.rng = () => 0; Object.assign(gun, { x: truck.x - 12, z: truck.z }); const shell = S.fireShell(m, gun, truck); m.rng = rng; Object.assign(gun, { x, z: z + 60 * back }); shell.flight = 0.02; shell.t0 = m.time; } step(ms); }; }
   if (what === 'launch' || what === 'hits') {
-    truck.launch = what === 'hits' ? { x: x + 40 * back, z, bend: null } : { x: x + 30, z: z - 45 * back, bend: null };
+    truck.launch = what === 'hits' ? { x: x + 40 * back, z, bend: null } : { x: x + 42, z: z - 62 * back, bend: null };
     if (what === 'hits') {
       const { hitBomber } = await import('/src/sim/bomber.js'), { step } = globalThis.__film;
       let t = 0, k = 0;

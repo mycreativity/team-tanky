@@ -1608,8 +1608,8 @@ html[data-island="right"] #island { right: 0; }
 :is(#edge-markers [data-kind="lost"] .edge-pill, .kit-edge[data-kind="lost"]) { box-shadow: 0 0 0 1px rgba(var(--alert-rgb), 0.6); }
 :is(#edge-markers [data-kind="hq"] .edge-pill, .kit-edge[data-kind="hq"]) { box-shadow: 0 0 0 1.5px var(--enemy), 0 0 10px color-mix(in srgb, var(--enemy) 45%, transparent); }
 :is(#edge-markers [data-kind="hq"], .kit-edge[data-kind="hq"]) .edge-dot { border-radius: var(--radius-xs); background: var(--enemy); transform: rotate(45deg) scale(0.85); }
-:is(#edge-markers [data-kind="selected"] .edge-pill, .kit-edge[data-kind="selected"]) { box-shadow: 0 0 0 1px var(--select); }
-:is(#edge-markers [data-kind="selected"], .kit-edge[data-kind="selected"]) .edge-dot { background: var(--you); box-shadow: 0 0 0 1.5px var(--select); }
+:is(#edge-markers :is([data-kind="selected"], [data-kind="truck"]) .edge-pill, .kit-edge[data-kind="selected"]) { box-shadow: 0 0 0 1px var(--select); }
+:is(#edge-markers :is([data-kind="selected"], [data-kind="truck"]), .kit-edge[data-kind="selected"]) .edge-dot { background: var(--you); box-shadow: 0 0 0 1.5px var(--select); }
 /* One pulse per hit, then still: two identical keyframes, swapped to restart it without a layout read. */
 #edge-markers [data-pulse="a"] .edge-pill { animation: edge-pulse-a var(--dur-pulse) ease-out; }
 #edge-markers [data-pulse="b"] .edge-pill { animation: edge-pulse-b var(--dur-pulse) ease-out; }

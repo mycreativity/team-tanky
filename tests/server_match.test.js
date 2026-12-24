@@ -262,9 +262,10 @@ test('a Condor online (#375): the launch over the socket; the page sees the rail
     const { a, b, fa, fb } = await twoPlayers(server);
     const match = server.lobby.match, own = match.tanks.find((t) => t.side === 0);
     const truck = createTank({ id: match.nextId++, side: 0, kind: 'bomber', x: own.x, z: own.z, heading: 0 });
-    // A place 60 m off that an own scout stands beside, far from the enemy.
+    // A place just past the nearest reach that an own scout stands beside, far from the enemy.
+    const reach = RULES.bomber.reachMin + 2;
     const enemy = match.tanks.filter((t) => t.side === 1), far = (p) => Math.min(...enemy.map((t) => Math.hypot(t.x - p.x, t.z - p.z)));
-    const at = Array.from({ length: 24 }, (_, i) => ({ x: own.x + Math.cos(i * Math.PI / 12) * 60, z: own.z + Math.sin(i * Math.PI / 12) * 60 }))
+    const at = Array.from({ length: 24 }, (_, i) => ({ x: own.x + Math.cos(i * Math.PI / 12) * reach, z: own.z + Math.sin(i * Math.PI / 12) * reach }))
       .filter((p) => speedAt(match.nav, p.x, p.z) > 0).sort((p, q) => far(q) - far(p))[0];
     match.tanks.push(truck, createTank({ id: match.nextId++, side: 0, kind: 'light', x: at.x, z: at.z, heading: 0 }));
     const page = (c, full) => {

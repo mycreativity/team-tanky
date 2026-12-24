@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # The Condor's reach, 80 to 150 m with a route of at most 200 m (#446): J08m, J08n and J08o changed, J08ai and J08aj new.
+# And the truck of today, 5.9 m long (#469): photographed again, and at its own size in J08l and J08p.
 #
 #   python3 art/brand-v2/condor_reach_446.py
 #
@@ -7,13 +8,16 @@
 #   --file F.figcraft   edit another copy      --out DIR   write the pictures and prototype.html there instead
 #   --no-prototype      pictures only (faster, for a try)
 #
-# The pictures img/condor-reach-*.jpg and the lines over them (condor_reach_446.json) come from the game itself, valley_04 with the new numbers.
+# The pictures img/condor-reach-*.jpg and the lines over them (condor_reach_446.json) come from the game itself, valley_04.
 # How they were staged, in ?sandbox&debug&preset=high&level=valley_04 through tools/screenshot.mjs --phone --scale 2, the page's own buttons hidden:
-#   wide   view=105,118,270  844 x 390  trucks (112,172) and (60,166)  target (76,54)  bend (56,120)
-#   small  view=105,118,270  667 x 375  trucks (112,184) and (60,166)  the same target and bend
-#   near   view=84,66,130    844 x 390  trucks (112,186) and (60,166)  the same target, no bend
+#   wide   view=105,118,270  844 x 390  trucks (112,172) and (144,176)  target (80,57), on the enemy that was tapped  bend (56,120)
+#   small  view=105,118,270  667 x 375  trucks (112,184) and (144,176)  the same target and bend
+#   near   view=84,66,130    844 x 390  trucks (112,186) and (144,176)  target (76,54), no bend
 #   units:[[0,'heavy',92,138,-1.5],[0,'lynx',128,128,-1.6],[0,'light',62,84,-1.2],[0,'light',118,82,-1.9],[0,'airdefence',84,156,-1.5],[1,'lynx',70,60,1.6],[1,'heavy',80,57,1.3],[1,'mortar',76,47,1.6],[1,'laser',99,90,1.7]]   (side, kind, x, z, heading; the trucks head -1.57)
-# Made from .claude/skills/figcraft-design/template.py. Run it after condor_375.py and airstrike_437.py, should those ever run again.
+# On a busy machine the game lowers its own resolution and the picture is soft: check that tanky.renderer.getPixelRatio() is 2 when it is taken.
+# The first truck goes, for it is the nearest of the two that reach the target (sim/bomber.js checkLaunch): 119, 131 and 137 m; the second stands at 135, 135 and 140 m.
+# Made from .claude/skills/figcraft-design/template.py. Run it after condor_375.py and airstrike_437.py, should those ever run again,
+# and after condor_size_469.py, whose trucks in J08l and J08p it only sets to size.
 import argparse, base64, io, json, os, re, subprocess, sys
 
 from PIL import Image
@@ -174,7 +178,8 @@ says(m, ('solid at 90 m, dashed at 60 m.', 'solid at 150 m, dashed at 80 m (#446
 n = find('J08n · Battle')
 ground(n, 'wide', 1, True)
 says(n, ('The route stops growing at 130 m and the target stays within 90 m.',
-         'The route stops growing at 200 m and the target stays 80 to 150 m from the truck (#446; first 130, 60 and 90). Any part of the line on the screen can be dragged, not only the handle.'))
+         'The route stops growing at 200 m and the target stays 80 to 150 m from the truck (#446; first 130, 60 and 90). Any part of the line on the screen can be dragged, not only the handle.'),
+     ('The target is tapped: only the truck that goes keeps its ring.', 'The target is tapped: only the truck that goes keeps its ring. Here that is the one in the middle, 119 m away; the other reaches the target too, but stands at 135 m.'))
 
 # ---- J08o: the line for a target too close
 o = find('J08o · Battle')
@@ -182,6 +187,14 @@ near = [t['id'] for p in kids(o) if p['name'].startswith('State ·') for t in ki
 assert len(near) == 1, near
 put(near[0], characters=f'Too close: at least {NEAR} m')
 says(o, ('nearer than 60 m', f'nearer than {NEAR} m'))
+
+# ---- J08l and J08p: the truck of #469 at its own size on the ground it stands on (it had the 1.5 times of the stand-in before it)
+l = find('J08l · Battle')
+truck = kid(l, 'Condor (model)')
+TW = 26                                        # px: 5.9 m where 200 m are 844 px
+put(truck, x=170 - TW / 2, y=252 - TW * 236 / 321 / 2, width=TW, height=TW * 236 / 321)
+p = find('J08p · Battle')                      # both on the ground of the first: on that of the second it was as large as three trees
+one('image.replace', ids=[kid(kid(p, 'State · Empty, or loading: the same'), 'Background')], path=f'{IMG}/match-base.jpg')
 
 # ---- J08ai: an ordinary view at the target; the truck is off the screen
 ai = copy('J08n · Battle', OWN['J08ai'])
@@ -191,7 +204,7 @@ mark = new('frame', ai, 'Edge marker · the truck (touch 44 px)', at[0] - 22, at
 new('frame', mark, 'Edge pill', 9, 10, 26, 24, fill='#1C1F22E6', cornerRadius=6, cornerStyle='chamfer', stroke=YELLOW, strokeWeight=1, strokeAlign='inside')
 new('ellipse', mark, 'Edge dot', 15.5, 15.5, 13, 13, fill=YOU, stroke=YELLOW, strokeWeight=1.5, strokeAlign='inside')
 goto(mark, n)
-note(ai, "J08ai · A target tapped in an ordinary view, 130 m wide; the truck stands 137 m away, off the screen (#446). New here is only the marker at the screen's edge: while the button is armed, every loaded truck outside the view has one, and once a target is chosen only the truck that goes. It is the marker the game has for selected units outside the view (your colour, a yellow ring, 44 px to tap); arming deselects (#457), so nothing pointed at the truck any more, and with 80 and 150 m there is often no circle in view either. A tap on it glides the camera to the truck; the button stays armed and the target stays. The line runs off the screen to the truck. Its handle lies outside the view too, but any part of the line can be dragged. The thin line behind the enemy's base is the end of the reach. A target out of reach, too close or in the fog is answered in one line beside the button, as in J08o.")
+note(ai, "J08ai · A target tapped in an ordinary view, 130 m wide; the truck stands 137 m away, off the screen (#446). New here is only the marker at the screen's edge: while the button is armed, every loaded truck outside the view has one, and once a target is chosen only the truck that goes. It is the marker the game has for selected units outside the view (your colour, a yellow ring, 44 px to tap); arming deselects (#457), so nothing pointed at the truck any more, and with 80 and 150 m there is often no circle in view either. A tap on it glides the camera to the truck; the button stays armed and the target stays. It keeps clear of the buttons and of the words above CANCEL and LAUNCH. The line runs off the screen to the truck. Its handle lies outside the view too, but any part of the line can be dragged. The thin line behind the enemy's base is the end of the reach. A target out of reach, too close or in the fog is answered in one line beside the button, as in J08o.")
 
 # ---- J08aj: the smallest screen, the widest view
 aj = copy('J08n · Battle', OWN['J08aj'])
@@ -204,7 +217,7 @@ for k in kids(aj):
     elif k['name'] in ('Dock/Actions', 'Hint'): put(k['id'], x=get(k['id'])['x'] - (844 - W), y=get(k['id'])['y'] - (390 - H))
 note(aj, "J08aj · J08n on the smallest screen, 667 x 375, in the widest view of 270 m (#446). It shows more of the field from front to back than 844 x 390 does: up to 176 m, so a target at 150 m and its truck fit in one view. The buttons, the bar and the line above it have the places and sizes of J08n, from the right and the bottom edge.")
 
-shown = {'J08m': m, 'J08n': n, 'J08o': o, 'J08ai': ai, 'J08aj': aj}
+shown = {'J08l': l, 'J08p': p, 'J08m': m, 'J08n': n, 'J08o': o, 'J08ai': ai, 'J08aj': aj}
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
