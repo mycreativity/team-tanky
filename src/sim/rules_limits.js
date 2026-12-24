@@ -33,7 +33,8 @@ export const LIMITS = {
   ...Object.fromEntries(Object.entries({ minRange: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
   reloadJitter: SHARE, uphillMin: SHARE, heightBonusPerMetre: NONNEG, heightBonusMax: NONNEG, chaseLeash: NONNEG, treeCover: SHARE, splashFriendly: SHARE, movingDodge: SHARE, dodgeSpeed: POS,
-  matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
+  matchTime: POS, 'finalPhase.seconds': NONNEG, 'finalPhase.money': { min: 1, max: 10 }, 'finalPhase.hq': { min: 1, max: 10 }, // issue #356: 0 seconds, no final phase
+  'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
   'soot.factor': NONNEG, 'soot.hq': NONNEG, 'soot.structure': NONNEG,
   'wreckage.sinkTime': NONNEG, 'wreckage.pieces': { min: 3, max: 5, integer: true },
   'build.enemyStart': NONNEG, 'build.minGap': NONNEG, 'build.startShare': SHARE, 'build.maxTilt': NONNEG, 'build.fellMax': { min: 0, integer: true }, 'build.fellMargin': NONNEG,

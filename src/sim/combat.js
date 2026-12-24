@@ -180,6 +180,7 @@ import { BEAM_SLACK, beamBusy, droneInReach, inTheWay, landBeams, stepBeam } fro
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
+import { hqFactor } from './final_phase.js';
 import { airborne, isAir, mayAim } from './air.js'; // air.js imports from here too: safe, both are only used inside functions
 import { flightsBusy, stepFlights } from './airstrike.js'; // the Vulture (issue #437): the same
 import { bombOf, bombsBusy, railBusy, stepBombers } from './bomber.js'; // the Condor (issue #375): the same
@@ -765,7 +766,7 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
   for (const b of match.structures) {
     if (b.side === side || b.hp <= 0 || b.id === skip || b.ruin || isExtension(b.kind)) continue; // a hall: its HQ counts, once
     const part = nearestPart(match, b, x, z), gap = hqGap(part, x, z);
-    const amount = hqDamage !== null && b.kind === 'hq' ? (gap < r ? hqDamage : 0) : hurt(gap, buildingShare, 'building');
+    const amount = (hqDamage !== null && b.kind === 'hq' ? (gap < r ? hqDamage : 0) : hurt(gap, buildingShare, 'building')) * hqFactor(match, b);
     if (amount <= 0) continue;
     done += Math.min(amount, b.hp);
     countDamage(match, side, b, amount);
@@ -785,7 +786,8 @@ function nearestOnFootprint(b, x, z) {
 
 /**
  * A Viper's missile at a contact lands (issue #390, radar.js): it hits the enemy ground unit whose body covers the place now, the nearest one, for the damage of any Viper
- * missile; nothing is drawn for it. The shooter's side must not learn more from it than from a miss: the ground is marked alike, hit or not, and while it does not see the unit its 'hit'
+ * missile; nothing is drawn for it. The shooter's side learns from it that it struck something, and nothing else: its score goes up by the damage at once (#356, the owner's
+ * choice; how much depends on the armour and on the health that was left). The picture still tells no more than a miss: the ground is marked alike, hit or not, and while it does not see the unit its 'hit'
  * reads as that miss (`unseen`, vision.js maskEvent). The kill has no `by`, so it gives no rank; its scorch mark is `blind` for that side (explode).
  */
 function landAtPlace(match, s, dead) {
@@ -818,7 +820,7 @@ function landOne(match, s, dead) {
   const { level, events } = match;
   if (s.hit && isBuildingId(s.target)) {
     const struck = match.structures.find((k) => k.id === s.target), b = wholeOf(match, struck) ?? struck;
-    const dmg = s.damage * damageFactor(s.weapon, 'building'), damage = b.hp > 0 ? dmg : 0; // a shell landing after the building fell strikes the ruin
+    const dmg = s.damage * damageFactor(s.weapon, 'building') * hqFactor(match, b), damage = b.hp > 0 ? dmg : 0; // a shell landing after the building fell strikes the ruin
     countDamage(match, s.side, b, damage);
     damageStructure(match, b, dmg, s.shooter);
     events.push({ type: 'hit', id: b.id, side: b.side, kind: b.kind, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: b.hp, ...(s.splash > 0 && { blast: s.splash }) });

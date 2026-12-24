@@ -59,6 +59,7 @@ import * as THREE from 'three';
 import { applyHaze, SUN_DIR } from './stage.js';
 import { hushFilms, justBlown, playBlast, playFilm, playWave } from './blast_film.js';
 import { createFires } from './blast_fires.js';
+import { hqFactorAt } from '../sim/final_phase.js';
 import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, groundScale, hitSize, sizeOf, unseenSize } from './blast_sizes.js';
 import { createBlastFilmView } from './blast_film_view.js';
 import { HALO, beamLook } from './beam_look.js';
@@ -420,6 +421,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  let eventsAt = 0; // the match time of the events being drawn (onEvents)
   let lastNow = 0; // the drawn time of the last frame: a shot event's t0 when no shell has been seen
   const splashOf = new Map(); // shell id -> splash radius, seen in flight: sizes the landing blast whatever the event carries
   const lobbed = new Set(); // ids of Beetle mortar rounds (#143), from shells in flight and shot events: their hit and miss events carry no lob
@@ -566,7 +568,7 @@ export function createCombatView(stage, level, opts = {}) {
     const size = hitSize(droneIds.has(e.shell) ? 'uav' : firedBy.get(e.shell), isBuildingId(e.id));
     if (size !== undefined) return size;
     const struck = knownKind(e.id);
-    return unseenSize({ damage: e.damage, blast: reachOf(e), crater }, struck && armourOf(struck));
+    return unseenSize({ damage: e.damage, blast: reachOf(e), crater, factor: struck === 'hq' && !e.after ? hqFactorAt(eventsAt) : 1 }, struck && armourOf(struck));
   }
   /** A shell (event `e`) strikes armour or a wall: a short burst as large as the shell is heavy; only sparks for a bullet, for the edge of a blast that burst elsewhere and for a spot where one as large burns already. */
   function strike(e, ground) {
@@ -582,7 +584,9 @@ export function createCombatView(stage, level, opts = {}) {
     explode(GROUND_SIZE, e.x, e.y, e.z, e.y, scale, burst ? explode(BLAST_SIZES.burst, e.x, e.y, e.z, e.y, burst) : -1);
   }
 
-  function onEvents(events) {
+  /** `events` at match time `time` on the clock (default: the last frame's). */
+  function onEvents(events, time = lastNow) {
+    eventsAt = time;
     markLanes();
     for (let k = 0; k < events.length; k++) {
       const e = events[k];

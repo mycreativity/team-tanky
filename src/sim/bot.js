@@ -125,6 +125,8 @@
 // (src/sim/plans.js), and with the same order credit as a player (3 a second).
 
 import { RULES } from './rules.js';
+import { isFinal, leaderOf } from './final_phase.js';
+import { scoreOf } from './result.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderDeploy } from './match.js';
 import { KINDS, hasTubes } from './kinds.js';
@@ -809,6 +811,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       threatAt, raiderNear: foes.some((e) => distTo(e, home) <= HQ_DEFEND_R), hqHurtAt, defendUntil, striking, strikeable: foeHq.hp > 0,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length,
       noArtillery: !artillery, artyReady: ready.length,
+      behind: isFinal(match) && leaderOf(scoreOf(match)) === 1 - side, // issue #356: behind on the score in the final phase, as the bar shows a player
       loadout: match.loadouts?.[side] ?? null, // issue #271: the units it may buy (createMatch `loadouts`; null: every unit)
     };
   }

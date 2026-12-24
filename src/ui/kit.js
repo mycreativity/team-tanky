@@ -14,7 +14,7 @@
 // still: .is-pressed (:active), .is-focus (:focus-visible), .is-disabled, .is-selected.
 
 import { ICON_NAMES, icon } from './icons.js';
-import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
+import { OPPONENT, OWN, SELECT_COLOR, TARGET_COLOR } from './sides.js';
 import { createMatchHud } from './match_hud.js';
 import { createSettingsSheet } from './settings_sheet.js';
 import { createHowToPlay, makeHintRows } from './how_to_play.js';
@@ -29,6 +29,7 @@ import { createEdgeMarkers } from './edge_markers.js';
 import { createHealthBars } from './health_bars.js';
 import { helpText } from './help.js';
 import { HINTS } from './hints.js';
+import { finalStart, moneyFactor } from '../sim/final_phase.js';
 import { RULES } from '../sim/rules.js';
 
 // A made-up damage table (the values proposed in the wiki's Research-2026-12-12-unit-balance), so the kit shows the strong / weak
@@ -194,8 +195,9 @@ const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7 }, { des
 function hudIn(box, args) {
   const hud = createMatchHud({});
   into(box, hud.element, hud.momentsElement, hud.endElement);
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  hud.update({ time: 49, side: 0, score: [2303, 1160], hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
+  hud.update({ time: 49, side: 0, score: [2303, 1160], hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  delete document.documentElement.dataset.final; // one page, many stages: only a battle moves its lines down
   return hud;
 }
 
@@ -250,6 +252,13 @@ function match(root) {
   hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.structure.hq.hp * 0.2, RULES.structure.hq.hp], then: { time: RULES.matchTime - 59 } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute');
+  const late = finalStart(), rich = { money: 96000, rate: 10800, factor: moneyFactor(late), units: units(5, 0) };
+  box = stage(grid, 'The last three minutes begin (J08w, #356): the banner, the scores, the red clock, x2', 'dark');
+  hudIn(box, { time: late - 1, score: [4170, 4193], then: { time: late + 0.1 } });
+  controlsIn(box, 0, rich, false);
+  box = stage(grid, 'The lead changes in them (J08x, #356)', 'light');
+  hudIn(box, { time: RULES.matchTime - 47.1, score: [5312, 5180], then: { time: RULES.matchTime - 47, lead: 0 } });
+  controlsIn(box, 0, rich, false);
   box = stage(grid, 'An alert line about an attack on a building away from the base', 'light');
   hudIn(box, { hq: [RULES.structure.hq.hp * 0.6, RULES.structure.hq.hp], then: { hqHit: false, buildingHit: 'Plant' } });
   controlsIn(box, 0, undefined, false);
@@ -326,7 +335,7 @@ function menus(root) {
     box.append(el('div', 'kit-marks', `
       <span class="kit-square"></span><span class="kit-square"></span><span class="kit-square kit-square-no"></span>
       <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));
-    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
+    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your colour ${OWN.mark}.`));
   }
 }
 

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import zlib from 'node:zlib';
 import { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS, KEYLINE_DARK, KEYLINE_LIGHT, logoColour, resolveLogo } from '../src/ui/logos.js';
-import { SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
+import { OPPONENT, OWN, SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const lin = (c) => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
@@ -42,7 +42,8 @@ test('logos: 24 distinct emblems in a 6 x 4 grid, the defaults the anchor and th
   assert.equal(EMBLEM_GRID[0] * EMBLEM_GRID[1], EMBLEMS.length);
   assert.deepEqual(EMBLEMS.slice(0, 2), ['anchor', 'peak']);
   assert.deepEqual(DEFAULT_LOGOS.map((l) => l.emblem), ['anchor', 'peak']);
-  assert.deepEqual(DEFAULT_LOGOS.map((l) => l.colour), ['sky', 'white']);
+  assert.deepEqual(DEFAULT_LOGOS.map((l) => l.colour), ['sky', 'white'], 'the own army\'s and the opponent\'s (sides.js OWN, OPPONENT)');
+  assert.deepEqual([OWN, OPPONENT], [logoColour('sky'), logoColour('white')]);
 });
 
 test('logo colours: about eight, each with a keyline it clears by 3.5 and a screen mark; off the selection, target, hazard and refused colours, also for colour-blind players', () => {

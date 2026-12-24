@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoments, openingText, endStats, TEXTS, OPENING_S, HQ_ALERT_GAP, ownHqHit, workshopNews } from '../src/ui/moments.js';
+import { createMoments, openingText, endStats, TEXTS, OPENING_S, HQ_ALERT_GAP, ownHqHit, workshopNews, finalTexts, leadIn, LEAD_SHOWN_S, ALERT_SHOWN_S } from '../src/ui/moments.js';
 import { RULES } from '../src/sim/rules.js';
+import { BANNER_S, finalStart } from '../src/sim/final_phase.js';
 
 const END = { winner: 0, reason: 'base' };
 
 test('the opening names the two players and the goal, never a colour or a place (#186)', () => {
   assert.deepEqual(openingText(0, 'Marten', 'Kestrel_77'), { name: 'Marten vs Kestrel_77', goal: TEXTS.goal });
   assert.deepEqual(openingText(1), { name: 'You vs Enemy', goal: TEXTS.goal }, 'the sandbox: the names the dock shows');
-  assert.equal(TEXTS.goal, 'Destroy the enemy HQ.');
+  assert.equal(TEXTS.goal, 'Destroy their HQ. After 10 minutes, most damage wins.');
   assert.equal(openingText(null), null);
   assert.doesNotMatch(JSON.stringify(TEXTS), /Blue|White|west|east/i);
   const all = JSON.stringify(TEXTS).toLowerCase();
@@ -201,4 +202,119 @@ test('a new match forgets the alerts', () => {
 test('no upgrade news (#295) and no news of the removed Mule economy', () => {
   assert.equal(TEXTS.lines.workshopUpgraded, undefined);
   assert.ok(!/Mule|cable|repair|job/i.test(JSON.stringify(TEXTS)), 'no news of the removed Mule economy (#294)');
+});
+
+// --- issue #356: the last three minutes and a change of lead
+
+/** A model at match time `t`, primed; `at(t, {lead, attacks, news})` one frame for side 0. */
+function late(t) {
+  const m = createMoments(), at = (time, { lead = null, attacks = [], news = null, side = 0, result = null } = {}) => ({ ...m.update(time, side, result, false, null, news, attacks, lead) });
+  at(t);
+  return at;
+}
+const HIT = [{ id: 200001, hq: true, name: null, x: 1, z: 2 }];
+
+test('#356: the banner stands 4 s from 3:00 left; nothing comes over it; a page that comes back later does not see it', () => {
+  const T = finalStart(), at = late(T - 1);
+  assert.equal(at(T - 0.1).final, false);
+  assert.equal(at(T).final, true);
+  let s = at(T + 1, { attacks: HIT, news: 'extWheeledReady' });
+  assert.deepEqual([s.final, s.line, s.fired], [true, null, false]);
+  s = at(T + BANNER_S, { attacks: HIT });
+  assert.deepEqual([s.final, s.line, s.fired], [false, 'hqHit', true], 'the first hit after it');
+  assert.equal(late(T + 1)(T + 1.1).final, false);
+});
+
+test('#356: news waits for the banner', () => {
+  const T = finalStart(), at = late(T - 1);
+  at(T); at(T + 1, { news: 'extWheeledReady' });
+  assert.equal(at(T + BANNER_S).line, 'extWheeledReady');
+});
+
+test('#356: a change of lead is one line, for each side in its own words, with a sound once', () => {
+  assert.equal(leadIn([{ type: 'shot' }, { type: 'lead', side: 1 }]), 1);
+  assert.equal(leadIn([]), null);
+  for (const [side, line] of [[0, 'leadYou'], [1, 'leadEnemy']]) {
+    const m = createMoments();
+    m.update(500, side, null);
+    let s = m.update(501, side, null, false, null, null, [], 0);
+    assert.deepEqual([s.line, s.led], [line, true]);
+    s = m.update(501.1, side, null, false, null, null, []);
+    assert.equal(s.led, false);
+  }
+  assert.equal(TEXTS.lines.leadYou, 'You take the lead');
+  assert.equal(TEXTS.lines.leadEnemy.replace('{name}', 'Kestrel_77'), 'Kestrel_77 takes the lead');
+});
+
+test('#356: one slot: a lead waits for an alert, the newest counts, an old one is dropped; an alert replaces a lead; news waits for a lead', () => {
+  let at = late(500);
+  assert.equal(at(501, { attacks: HIT }).line, 'hqHit');
+  assert.deepEqual([at(502, { lead: 0 }).line, at(504, { lead: 1 }).line], ['hqHit', 'hqHit']);
+  assert.equal(at(501 + ALERT_SHOWN_S).line, 'leadEnemy', 'the newest');
+  at = late(500);
+  at(501, { attacks: HIT }); at(501.5, { lead: 0 }); at(504.9, { attacks: [{ ...HIT[0], id: 200002 }] });
+  assert.equal(at(508.9).line, 'hqHit', 'told too late it says nothing');
+  at = late(500);
+  assert.equal(at(501, { lead: 0 }).line, 'leadYou');
+  const s = at(502, { attacks: HIT });
+  assert.deepEqual([s.line, s.fired], ['hqHit', true]);
+  at = late(500);
+  at(501, { lead: 0 });
+  assert.equal(at(502, { news: 'extWheeledReady' }).line, 'leadYou');
+  assert.equal(at(501 + LEAD_SHOWN_S).line, 'extWheeledReady');
+  assert.equal(at(505, { result: END, lead: 1 }).line, null);
+});
+
+test('#356: the words follow the values of /admin', () => {
+  const was = { matchTime: RULES.matchTime, f: { ...RULES.finalPhase } };
+  try {
+    assert.deepEqual(finalTexts(), { title: 'Last 3 minutes', sub: 'Double money, and the HQs take double damage.' });
+    Object.assign(RULES.finalPhase, { seconds: 60, hq: 1, money: 3 });
+    assert.deepEqual(finalTexts(), { title: 'Last minute', sub: 'Triple money.' });
+    for (const [seconds, title] of [[1, 'Last second'], [0.4, 'Last second'], [2, 'Last 2 seconds'], [120, 'Last 2 minutes']]) { RULES.finalPhase.seconds = seconds; assert.equal(finalTexts().title, title); }
+    Object.assign(RULES.finalPhase, { seconds: 90, hq: 1.5, money: 1 });
+    assert.deepEqual(finalTexts(), { title: 'Last 1:30', sub: 'The HQs take 1.5 times the damage.' });
+    RULES.matchTime = 450;
+    assert.match(TEXTS.goal, /After 7:30, most damage wins/);
+    RULES.matchTime = 120; RULES.finalPhase.seconds = 180;
+    const at = late(0);
+    assert.equal(at(1).banner, true);
+    assert.equal(at(OPENING_S).final, true, 'a phase as long as the match: after the opening');
+    assert.equal(finalTexts().title, 'Last 2 minutes');
+  } finally { RULES.matchTime = was.matchTime; Object.assign(RULES.finalPhase, was.f); }
+});
+
+test('#356: a lead that waited is told only while that side is still ahead', () => {
+  const run = (side, scoreAt, until) => { // the lead of side 0 at 500.0, behind an alert since 499.9
+    const m = createMoments(), lines = [];
+    m.update(499.8, side, null, false, null, null, [], null, scoreAt(499.8));
+    for (let k = 1; k <= until; k++) {
+      const t = 499.8 + k / 10, s = m.update(t, side, null, false, null, null, k === 1 ? HIT : [], k === 2 ? 0 : null, scoreAt(t));
+      if (s.line !== lines.at(-1)) lines.push(s.line);
+    }
+    return lines;
+  };
+  const lost = (t) => (t < 500 ? [10, 20] : t < 502 ? [30, 20] : [30, 40]);
+  assert.deepEqual(run(0, lost, 80), ['hqHit'], 'lost again at 502: nothing');
+  assert.deepEqual(run(1, lost, 80), ['hqHit'], 'nor for the other');
+  assert.deepEqual(run(0, (t) => (t < 502 ? [30, 20] : [30, 30]), 80), ['hqHit'], 'a tie is nobody\'s lead');
+  assert.deepEqual(run(0, () => [30, 20], 80), ['hqHit', 'leadYou']);
+});
+
+test('"One minute left" is said at one minute, not by a page that comes back later in the last minute', () => {
+  const at = late(RULES.matchTime - 200);
+  assert.equal(at(RULES.matchTime - 20).line, null, 'a reconnect past it');
+  assert.equal(at(RULES.matchTime - 19.9).line, null);
+  assert.equal(late(RULES.matchTime - 61)(RULES.matchTime - 59.5).line, 'lastMinute', 'a slow frame');
+});
+
+test('#356: the end card starts with the two numbers of the bar', () => {
+  const s = { destroyed: 2, lost: 1, shots: 4, hits: 2, bought: 3 };
+  assert.deepEqual(endStats([s, s], 1, [2303, 1160])[0], { label: 'Damage done', you: '1160', enemy: '2303' });
+});
+
+test('#356: a new lead just as "One minute left" is said: one line, then the other', () => {
+  const t = RULES.matchTime - 60, seen = (steps) => { const at = late(t - 1), out = []; for (let k = 0; k < 80; k++) { const now = t - 0.5 + k * 0.1, l = at(now, { lead: steps(now) }).line; if (l !== out.at(-1)) out.push(l); } return out.filter(Boolean); };
+  const once = (from) => { let told = false; return (now) => (!told && now >= from ? ((told = true), 0) : null); };
+  for (const from of [t - 0.3, t, t + 1]) assert.deepEqual(seen(once(from)).sort(), ['lastMinute', 'leadYou'], `a lead ${(from - t).toFixed(1)} s from it`);
 });

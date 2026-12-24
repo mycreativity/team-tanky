@@ -12,13 +12,13 @@
 // unless ?tanklod=screen); the hidden-unit outline (story 13) is on every level. A kind with an lod3 (model_files.js LOD3, #238)
 // has three: lod1 near, lod2 medium, lod3 far, switching at setLod3Distances (props_layout.js lod3DistancesFor, by size on screen), each
 // switch with its own 5 % band (tank_instances.js lodLevels); kinds without one are as before. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
-// tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
+// tracks, turret, gun) in the same neutral paint and parts, so they take the player's colour too.
 //
 // Paint (src/ui/sides.js paintOf, issue #111): a unit's paint belongs to its kind, not its side. The models carry
 // a neutral paint, marked by _part (tanks.py: 0 hull, 2 turret, 3 gun), which the shader multiplies by the kind's
 // paint (the CAMO_KINDS: the side's camo scheme; the Hare galvanised steel; the buildings a neutral
 // olive concrete); _part 4 (stowage, racks) by FITTINGS (canvas khaki, every side), _part 6 (the Hare's pennant, the
-// base's flag) by the side's logo colour (SIDES accent).
+// base's flag) in its player's colour (sides.js colourOf).
 // Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) and the structures use
 // this material too (kind null: the building paint).
 // Mask (tools/blender/kit/paint_mask.py, assets/models/units/<id>/<id>_lod1_mask.png, TEXCOORD_0): on the
@@ -40,9 +40,9 @@
 //   u 4..5, v 0..1  a logo plate (issue #111: on the roof and the turret's or hull's sides, a painted part): the
 //                   side's logo (src/ui/logos.js), its emblem from the emblem atlas (assets/models/units/_shared/emblems.png,
 //                   6 x 4 cells: R the ink, G the keyline area; tools/images/emblem_atlas.py; loadTankEmblems) in
-//                   the logo colour, a keyline round it, and the plate discarded round the keyline: a decal over
+//                   its player's colour, a keyline round it, and the plate discarded round the keyline: a decal over
 //                   the face's own camo (the mask under a logo plate is the camo of its place). The logo is one
-//                   uniform set per side (setSideLogo; #124 sets a player's own). The shape tells the sides
+//                   uniform set per side (setSideLogo its emblem, sides.js colourOf its colour). The shape tells the sides
 //                   apart for colour-blind players. Without an atlas the plate is discarded. A plate whose UVs show
 //                   mirrored on screen (the sign of their screen-space derivatives) is read mirrored back, so an emblem never
 //                   reads the wrong way round, on either side of a unit or a flag
@@ -121,8 +121,8 @@ import { HOVER_R } from '../sim/uav.js';
 import { UNIT_KINDS, hasTubes, isStrike } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
-import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
-import { DEFAULT_LOGOS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, KEYLINE_DARK, STICKER_GRID, STICKER_INK, resolveLogo } from '../ui/logos.js';
+import { SIDES, SELECT_COLOR, TARGET_COLOR, STENCIL, colourOf, onViewer, paintOf } from '../ui/sides.js';
+import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, KEYLINE_DARK, STICKER_GRID, STICKER_INK, resolveLogo } from '../ui/logos.js';
 import { UNITS, modelName, maskName, matchModelNames, LOD3, DIGITS_NAME, EMBLEMS_NAME } from './model_files.js';
 import { camoTones, groundTones, lidTone } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
@@ -530,7 +530,7 @@ const TANK_FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
-uniform vec3 uPaint, uFit, uFlag; // the kind's paint, the fittings and the side's logo colour (pennant, flag) (linear)
+uniform vec3 uPaint, uFit, uFlag; // the kind's paint, the fittings and the player's colour (pennant, flag) (linear)
 uniform sampler2D uMask; // the kind's mask (paint_mask.py, opaque RGB): R camo zone, G markings, B wear
 uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): the plain paint
 uniform vec3 uCamo1, uCamo2; // the second and third tone by the mask's R (a camo kind: its side's scheme) (linear)
@@ -552,7 +552,7 @@ uniform vec4 uBoxN[${STICKER_BOXES}]; // the face's outward normal (along z: bot
 uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard, 11 cracked, 12 contour, 13 rain, 14 flames, 15 plates, 16 scales, 17 chevron, 18 veins, 19 scorched, 20 diamond, 21 stars, 22 fade (#472)
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
-uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
+uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the player's colour and its keyline (linear)
 varying vec2 vTankPlate;
 uniform highp sampler2D uSootMap; // the soot marks (t36): SOOT_MAX texels per row, one row per live tank (tank_view.js)
 varying vec3 vTankL;
@@ -738,7 +738,7 @@ const TANK_LIGHT = /* glsl */ `
   bool tankShaped = uLookOn * uLookShape > 0.5; // a camo with its own shape (#313): on every kind, over the mask's bands
   if (tankShaped) tankPaint = lookShaped(vTankL);
   else if (uLookOn * uCamoPattern > 0.5) tankPaint = lookPattern(vTankL); // the look's camo where the mask has no bands (#275)
-  vec3 tankFlag = uFlag; // the pennant and the base's flag: the side's logo colour
+  vec3 tankFlag = uFlag; // the pennant and the base's flag: the player's colour
   // The plates' atlas coordinate: x = (digit + fract(u)) / 10 jumps between slots, so the mip level
   // comes from the continuous u (derivatives here, outside every branch).
   vec2 plateDx = dFdx(vTankPlate) * vec2(0.1, 1.0), plateDy = dFdy(vTankPlate) * vec2(0.1, 1.0);
@@ -880,14 +880,14 @@ const TANK_LIGHT = /* glsl */ `
   }
 `;
 
-// The side's logo (uEmblem, uLogo, uKeyline, and uFlag: the pennant and the base's flag in the logo colour): one uniform
-// set per side, shared by every material of that side, so setSideLogo reaches the materials already made.
+// The side's logo (uEmblem, uLogo, uKeyline, and uFlag: the pennant and the base's flag in the same colour): one uniform
+// set per side, shared by every material of that side, so a new viewer (#481) and setSideLogo reach the materials already made.
 // Also the atlas the side's plates read (the emblems, or the stickers' while the side wears a look) and a look's full-colour cell.
 const LOGO_UNIFORMS = SIDES.map((s) => ({
-  uEmblem: { value: s.logo.emblem },
-  uLogo: { value: new THREE.Color(s.logo.colour.hex) },
-  uKeyline: { value: new THREE.Color(s.logo.colour.keyline) },
-  uFlag: { value: new THREE.Color(s.logo.colour.hex) },
+  uEmblem: { value: s.emblem },
+  uLogo: { value: new THREE.Color() }, // this, the keyline and the flag: paintLogo
+  uKeyline: { value: new THREE.Color() },
+  uFlag: { value: new THREE.Color() },
   uEmblems: { value: null },
   uEmblemGrid: { value: new THREE.Vector2(...EMBLEM_GRID) },
   uSticker: { value: -1 },
@@ -897,21 +897,29 @@ const LOOK_ON = SIDES.map(() => ({ value: 0 }));
 const LOOK_SHAPE = SIDES.map(() => ({ value: 0 })); // the look's camo shape (#313), by side
 const NO_LOOK = { value: 0 }; // a side that is neither 0 nor 1
 
-/** Side `side`'s logo colour as it is now (setSideLogo), a THREE.Color not to be changed: the drones' mark (drone_view.js, #263). */
+/** The colour of side `side`'s player as it is now (sides.js colourOf), a THREE.Color not to be changed: the drones' mark (drone_view.js, #263). */
 export function sideAccent(side) { return (LOGO_UNIFORMS[side] ?? LOGO_UNIFORMS[0]).uFlag.value; }
 
-/**
- * Sets side `side`'s logo, {emblem, colour} as logos.js ids (a player's profile, issue #124; an unknown id falls back to
- * the side's default), on every tank and building of that side.
- */
+const emblemOf = SIDES.map((s) => s.emblem); // by side, also while a look covers it
+
+/** Side `side`'s logo and flag in its player's colour (sides.js colourOf); a sticker (applyLogos) keeps its own colours, the flag never has any other. */
+function paintLogo(side) {
+  const u = LOGO_UNIFORMS[side], c = colourOf(side);
+  u.uFlag.value.set(c.hex);
+  if (u.uSticker.value >= 0) return;
+  u.uEmblem.value = emblemOf[side];
+  u.uLogo.value.set(c.hex);
+  u.uKeyline.value.set(c.keyline);
+}
+const paintLogos = () => LOGO_UNIFORMS.forEach((u, side) => paintLogo(side));
+paintLogos();
+onViewer(paintLogos); // the seat is known, or another one: on the materials already made, so nothing is built again
+
+/** Sets side `side`'s emblem, `logo.emblem` a logos.js id (unknown: the side's default), on every tank and building of that side. The colour is not a player's choice (#481). */
 export function setSideLogo(side, logo) {
-  const u = LOGO_UNIFORMS[side];
-  if (!u) return;
-  const l = resolveLogo(logo, side);
-  u.uEmblem.value = l.emblem;
-  u.uLogo.value.set(l.colour.hex);
-  u.uKeyline.value.set(l.colour.keyline);
-  u.uFlag.value.set(l.colour.hex);
+  if (!LOGO_UNIFORMS[side]) return;
+  emblemOf[side] = resolveLogo(logo, side).emblem;
+  paintLogo(side);
 }
 
 // The camo kinds' three tones per side (uPaint, uCamo1, uCamo2): one uniform set per side, shared by every
@@ -941,7 +949,7 @@ export function setCamoTones(tones) {
 
 // The looks (#275): module state, as the camo tones and the logos are. `ground`: the level's (camo_tones.js groundTones, from the last
 // createTankView's claim); `atlas`: the emblems' (the first material given one) and the stickers' (setSideLooks).
-const looks = { sides: [null, null], ground: null, emblems: null, stickers: null, wore: [false, false] };
+const looks = { sides: [null, null], ground: null, emblems: null, stickers: null };
 
 /** The emblem atlas (loadTankEmblems) for the sides without a look; the first one given counts (createTankMaterial, structure_view.js). */
 export function setBaseEmblems(texture) {
@@ -980,13 +988,11 @@ function applyLogos() {
       u.uSticker.value = look.colour;
       u.uLogo.value.set(STICKER_INK);
       u.uKeyline.value.set(KEYLINE_DARK);
-      looks.wore[side] = true;
     } else {
-      if (looks.wore[side]) setSideLogo(side, DEFAULT_LOGOS[side]); // back to the side's own (a logo set by setSideLogo stays otherwise)
-      looks.wore[side] = false;
       u.uEmblems.value = looks.emblems;
       u.uEmblemGrid.value.set(...EMBLEM_GRID);
       u.uSticker.value = -1;
+      paintLogo(side);
     }
   });
 }

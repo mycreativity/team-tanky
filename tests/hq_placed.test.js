@@ -7,7 +7,8 @@ import { baseDistance } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
-import { damageTaken } from '../src/sim/result.js';
+import { scoreOf } from '../src/sim/result.js';
+import { countDamage } from '../src/sim/stats.js';
 import { STRUCTURES, SQUARE, canPlace, damageStructure, footprint, frontDir, hqOf } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveBuilding, giveHq, stepRising, orderPlace } from './helpers/hq.js';
@@ -105,17 +106,18 @@ test('canPlace: a door that opens onto ground no unit can drive refuses, turned 
   assert.ok(canPlace(m, 0, 'hq', 168, 140, 0).ok, 'nothing drives out of an HQ (#400)');
 });
 
-test('the clock: the damage of the whole match counts, no more than the HQ had; a turret does not count', () => {
+test('the clock: the damage of the whole match counts, no more than an HQ had, and a placed turret counts too (#356)', () => {
   const m = fresh();
   const a = giveHq(m, 0); giveHq(m, 1);
   giveBuilding(m, 0, 'extWheeled', ...near(m, 0, 40, 40));
-  damageStructure(m, a, 400, 1);
-  assert.equal(damageTaken(m, 0), 400);
-  damageStructure(m, a, 5000, 1);
-  assert.equal(damageTaken(m, 0), RULES.structure.hq.hp, 'no more than it had');
-  damageStructure(m, hqOf(m, 1), 900, 1);
-  damageStructure(m, giveBuilding(m, 1, 'gunTurret', ...near(m, 1, 40, 40)), 300, 1);
-  assert.equal(damageTaken(m, 1), 900, 'a turret does not count');
+  const hit = (side, b, dmg) => { countDamage(m, side, b, dmg); damageStructure(m, b, dmg, 1); }; // as combat.js does
+  hit(1, a, 400);
+  assert.deepEqual(scoreOf(m), [0, 400]);
+  hit(1, a, 5000);
+  assert.deepEqual(scoreOf(m), [0, RULES.structure.hq.hp], 'no more than it had');
+  hit(0, hqOf(m, 1), 900);
+  hit(0, giveBuilding(m, 1, 'gunTurret', ...near(m, 1, 40, 40)), 30);
+  assert.deepEqual(scoreOf(m), [930, RULES.structure.hq.hp], 'the turret counts');
 });
 
 test('same seed and orders: the same match twice, with buildings placed, units bought and a building felled', () => {

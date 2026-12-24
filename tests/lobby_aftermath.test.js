@@ -61,8 +61,8 @@ const told = (c, type, from = 0) => of(c, 'snap', from).flatMap((s) => s.events)
 /** How a match can be decided; side 0 wins, but for `draw`. */
 const decide = {
   base(env) { damageStructure(env.lobby.match, hqOf(env.lobby.match, 1), 1e9, null); env.run(1); },
-  clock(env) { env.lobby.match.vitalDamage = [0, 100]; env.lobby.match.time = RULES.matchTime; env.run(1); },
-  draw(env) { env.lobby.match.vitalDamage = [50, 50]; env.lobby.match.time = RULES.matchTime; env.run(1); },
+  clock(env) { env.lobby.match.stats[0].damageDone = 100; env.lobby.match.time = RULES.matchTime; env.run(1); },
+  draw(env) { for (const s of env.lobby.match.stats) s.damageDone = 50; env.lobby.match.time = RULES.matchTime; env.run(1); },
 };
 
 test('after the result both players keep getting snapshots, of a battle that goes on, for AFTERMATH.seconds and no longer', () => {

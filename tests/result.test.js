@@ -8,6 +8,7 @@ import { RULES } from '../src/sim/rules.js';
 import { orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
 import { incomeAt, incomeRate } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
+import { countDamage } from '../src/sim/stats.js';
 import { damageStructure } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf, killHq } from './helpers/hq.js';
@@ -54,14 +55,14 @@ test('a fallen HQ with nothing else standing loses (base), both at once is a dra
   assert.deepEqual(duelResult(both), { winner: null, reason: 'draw' });
 });
 
-test('at matchTime the side that took more damage loses (damage), equal damage is a draw; the HQ kill wins over the clock', () => {
+test('at matchTime the side that did more damage wins (damage), equal damage is a draw; the HQ kill wins over the clock', () => {
   const m = duel();
   assert.equal(duelResult(m), null);
   m.time = RULES.matchTime;
   assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'equal start: a draw on the clock');
-  damageStructure(m, hqOf(m, 1), 5, null);
+  countDamage(m, 0, hqOf(m, 1), 5);
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'damage' });
-  damageStructure(m, hqOf(m, 0), 10, null);
+  countDamage(m, 1, m.tanks.find((t) => t.side === 0), 10);
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
   killHq(m, 1);
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'base' });
@@ -107,21 +108,4 @@ test('#294: no Mule rule: a side with no unit at all and its HQ standing stays i
   killHq(m, 0); killHq(m, 1);
   stepMatch(m);
   assert.deepEqual(m.result, { winner: null, reason: 'draw' });
-});
-
-test('#294: at matchTime the side whose HQ lost more hp (absolute) loses; damage to other buildings does not count; equal is a draw', () => {
-  const m = startDuel();
-  const plant = giveBuilding(m, 0, 'plant', hqOf(m, 0).x + 30, hqOf(m, 0).z + 30), hall = giveBuilding(m, 0, 'extWheeled', hqOf(m, 0).x + 30, hqOf(m, 0).z - 30);
-  damageStructure(m, plant, 400, null);
-  m.time = RULES.matchTime;
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'damage to a Plant is no HQ damage');
-  damageStructure(m, hall, 60, null);
-  assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' }, 'on an extension it is: the base is one whole (#385)');
-  damageStructure(m, hqOf(m, 0), 40, null);
-  damageStructure(m, hqOf(m, 1), 99, null);
-  assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' }, 'side 0 lost 1 hp more');
-  damageStructure(m, hqOf(m, 1), 1, null);
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'equal: a draw');
-  stepMatch(m);
-  assert.deepEqual(m.result, { winner: null, reason: 'damage' });
 });

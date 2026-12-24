@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { SIDES, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js';
+import { OPPONENT, OWN, SIDES, FITTINGS, BUILDING_PAINT, colourOf, setViewer } from '../src/ui/sides.js';
 import { UNITS, maskName } from '../src/render/model_files.js';
 import { KINDS } from '../src/sim/kinds.js';
 
@@ -15,7 +15,7 @@ const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, 
 const { contrastOf, lidTone, linearOf } = await import('../src/render/camo_tones.js');
 const { createLookUniforms, unitMaterial } = await import('../src/journey/stage/materials.js');
 const { CAMOS } = await import('../src/journey/data/looks.js');
-const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS, STICKER_GRID, STICKER_INK, KEYLINE_DARK } = await import('../src/ui/logos.js');
+const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, DEFAULT_LOGOS, STICKER_GRID, STICKER_INK, KEYLINE_DARK } = await import('../src/ui/logos.js');
 
 const shared = {};
 const close = (c, hex) => {
@@ -30,7 +30,7 @@ test('without a mask: uHasMask 0; no kind (a building, base_view.js and structur
     assert.equal(own.uMask.value, null);
     close(own.uPaint.value, BUILDING_PAINT);
     close(own.uFit.value, FITTINGS);
-    close(own.uFlag.value, SIDES[side].accent); // the flag and the pennant: the side's logo colour
+    close(own.uFlag.value, colourOf(side).hex); // the flag and the pennant: the player's colour
   }
   assert.equal(createTankMaterial(shared).userData.own.uHasMask.value, 0);
 });
@@ -45,7 +45,7 @@ test('paint per kind: the camo kinds their side scheme (shared uniforms), the ac
       close(own.uPaint.value, SIDES[side].camo[0]);
       close(own.uCamo1.value, SIDES[side].camo[1]);
       close(own.uCamo2.value, SIDES[side].camo[2]);
-      close(own.uFlag.value, SIDES[side].accent);
+      close(own.uFlag.value, colourOf(side).hex);
       close(own.uFit.value, FITTINGS);
     }
   }
@@ -202,32 +202,57 @@ test('the material: uNumber -1 and the atlases null by default; given, bound, wi
     assert.equal(own2.uEmblems.value, emblems);
     assert.equal(own2.uLogoOn.value, 1);
     assert.equal(own2.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[side].emblem), 'the side\'s default emblem');
-    assert.equal(own2.uLogo.value.getHexString(), new THREE.Color(SIDES[side].logo.colour.hex).getHexString());
-    assert.equal(own2.uFlag.value.getHexString(), new THREE.Color(SIDES[side].accent).getHexString(), 'the pennant in the logo colour');
+    assert.equal(own2.uLogo.value.getHexString(), new THREE.Color(colourOf(side).hex).getHexString());
+    assert.equal(own2.uFlag.value.getHexString(), new THREE.Color(colourOf(side).hex).getHexString(), 'the pennant in the logo colour');
     assert.deepEqual(own2.uEmblemGrid.value.toArray(), EMBLEM_GRID);
     assert.equal(own2.uNumber.value, -1, 'buildTank sets the number');
   }
 });
 
-test('setSideLogo: one side\'s logo on every material of that side at once (#124 sets a player\'s own); unknown ids fall back', () => {
+test('setSideLogo: one side\'s emblem on every material of that side at once, the colour stays its player\'s (#481); an unknown id falls back', () => {
   const a = createTankMaterial(shared, 1, new THREE.Texture(), null, { kind: 'light', emblems: new THREE.Texture() }).userData.own;
   const b = createTankMaterial(shared, 1, null).userData.own; // a building of side 1: its flag
   const other = createTankMaterial(shared, 0, null).userData.own;
-  const violet = LOGO_COLOURS.find((c) => c.id === 'violet');
   setSideLogo(1, { emblem: 'kraken', colour: 'violet' });
   try {
     for (const own of [a, b]) {
       assert.equal(own.uEmblem.value, EMBLEMS.indexOf('kraken'));
-      assert.equal(own.uLogo.value.getHexString(), new THREE.Color(violet.hex).getHexString());
-      assert.equal(own.uKeyline.value.getHexString(), new THREE.Color(violet.keyline).getHexString());
-      assert.equal(own.uFlag.value.getHexString(), new THREE.Color(violet.hex).getHexString());
+      close(own.uLogo.value, OPPONENT.hex);
+      close(own.uFlag.value, OPPONENT.hex);
     }
     assert.equal(other.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[0].emblem), 'the other side keeps its own');
-    setSideLogo(1, { emblem: 'no-such', colour: 'plaid' });
+    setViewer(1);
+    assert.equal(a.uEmblem.value, EMBLEMS.indexOf('kraken'), 'only the colour follows the viewer');
+    setSideLogo(1, { emblem: 'no-such' });
     assert.equal(a.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[1].emblem));
   } finally {
+    setViewer(null);
     setSideLogo(1, DEFAULT_LOGOS[1]);
   }
+});
+
+test('the viewer (#481): flags, stripes and emblems of the own army blue and the opponent\'s white, on the materials already made; emblem and camo stay the side\'s', () => {
+  const mask = new THREE.Texture(), emblems = new THREE.Texture(), stickers = new THREE.Texture();
+  const made = [0, 1].map((side) => [createTankMaterial(shared, side, mask, null, { kind: 'heavy', emblems }).userData.own, createTankMaterial(shared, side, mask).userData.own]);
+  const check = (viewer, look = [false, false]) => {
+    for (const side of [0, 1]) for (const own of made[side]) {
+      const c = side === (viewer ?? 0) ? OWN : OPPONENT, what = `side ${side} seen by ${viewer}`;
+      close(own.uFlag.value, c.hex);
+      close(own.uLogo.value, look[side] ? STICKER_INK : c.hex);
+      close(own.uKeyline.value, look[side] ? KEYLINE_DARK : c.keyline);
+      assert.equal(own.uEmblem.value, look[side] ? 39 : SIDES[side].emblem, what);
+    }
+    for (const side of [0, 1]) if (!look[side]) close(made[side][0].uPaint.value, SIDES[side].camo[0]);
+  };
+  const look = { tones: ['#b09a6e', '#8d7148', '#5f4c36'], colour: 9, mono: 39 };
+  try {
+    check(null);
+    for (const v of [1, 0, 1, null]) { setViewer(v); check(v); } // the seat comes late, a rematch the other way round, back, a spectator
+    setSideLooks([null, look], stickers); // a journey battle: the sticker keeps its own ink, the flag is the player's
+    for (const v of [1, 0, null, 1]) { setViewer(v); check(v, [false, true]); }
+    setSideLooks(null); // and without it the emblem is in the colour of now
+    check(1);
+  } finally { setSideLooks(null); setViewer(null); }
 });
 
 test("the shader: the plates' coordinate only where the geometry has uv1, two digits in the stencil over the paint, the logo as a decal, under mud and char", () => {

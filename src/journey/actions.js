@@ -9,6 +9,7 @@
 import { camoOf } from './data/looks.js';
 
 export const REMATCH_MS = 20000; // #354: how long a yes counts when the server has not said yet (server/journey/manager.js REMATCH_S)
+const LINE_MS = 4000; // a little longer than a line stays on the screen (ui/panels.js createToast)
 const LATE_MS = 1500; // ... and how long after it the page stops waiting for the server's word
 
 export function createActions({ store, link, onError = () => {}, now = () => performance.now(), setTimeout: later = globalThis.setTimeout.bind(globalThis) }) {
@@ -17,7 +18,8 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     try { return await link.ask(what, args); } catch { return { ok: false, error: 'offline' }; }
   };
 
-  async function atOnce(what, args, apply) {
+  /** `isDone(player)`: the player has what was asked for. Then no line about a failed save stays (#493: the save worked and only its answer was lost). */
+  async function atOnce(what, args, apply, isDone = null) {
     if (store.get().conn !== 'online' || !store.get().player) {
       const answer = { ok: false, error: store.get().player ? 'offline' : 'no-player' };
       onError(answer.error, what);
@@ -27,10 +29,19 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     const answer = await ask(what, args);
     store.settle(id, answer.player ?? null);
     if (!answer.ok) {
-      onError(answer.error, what);
+      const hide = onError(answer.error, what); // what takes the line away again
       await resync(answer.error); // saves that overlap: the screen must end up as the server has it, whatever order they answered in
+      if (isDone && typeof hide === 'function') whenDone(isDone, hide);
     }
     return answer;
+  }
+
+  /** `hide()` as soon as `isDone(player)`: at once, or with the welcome of the next connection, while the line can still be on the screen. */
+  function whenDone(isDone, hide) {
+    const done = () => { const { player } = store.get(); return !!player && isDone(player); };
+    if (done()) { hide(); return; }
+    const off = store.on((s) => s.player, () => { if (done()) { off(); hide(); } });
+    later(off, LINE_MS);
   }
 
   /** The server's player after a failed change (not when there is no connection: nothing could have been applied there that we can ask for). */
@@ -79,7 +90,7 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     /** This player goes on without a rematch of `battle` (Continue); a yes of its own goes with it. */
     leaveRematch: (battle) => ask('rematch.leave', { battle }),
     /** The whole row of six, null for a free place. */
-    setLoadout: (loadout) => atOnce('loadout.set', { loadout }, () => ({ loadout })),
+    setLoadout: (loadout) => atOnce('loadout.set', { loadout }, () => ({ loadout }), (p) => String(p.loadout) === String(loadout)),
     /** {sticker} or {camo}, or both. */
     setLook: (look) => atOnce('look.set', look, () => look),
     /** The NEW badge of 'loadout' or 'look' is seen. */

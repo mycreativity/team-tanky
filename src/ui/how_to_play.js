@@ -8,6 +8,7 @@
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
 // frames are asked for.
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
+import { finalTexts, matchLength } from './moments.js';
 import { UNIT_NAMES as U, structureName } from './names.js';
 import { icon } from './icons.js';
 import { unitPicture } from './unit_pictures.js';
@@ -28,7 +29,11 @@ const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hi
 export const ROLES = `${U.heavy}: long range, holds ground, beats Lynxes and Hares; Jackals up close beat it. ${U.light}: fast, cracks armour up close; a pack of Hares beats it. ${U.artillery}: rocket artillery from the wheeled extension; park it behind your front and deploy it: it fires by itself at what you see from ${RULES.artillery.minRange} to ${RULES.artillery.range} m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range that shreds Hares and Beetles and out-ranges a Badger turret; it loses to Bisons and Jackals. ${U.laser}: a small laser vehicle whose beam burns harder the longer it stays on one light unit, then has to cool; Jackals and Bisons beat it. ${U.atgm}: a missile tank hunter; stop it where Bisons come and it sets up and hides by itself, then fires at Bisons first, but not at anything nearer than ${RULES.atgm.minRange} m, and a fast Hare dodges its missile; Hares and Jackals beat it. ${U.airdefence}: air defence from the wheeled extension; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${U.uav}: a drone truck from the wheeled extension; let it stand behind your front and its rack opens; tap its button at the right edge, then the ground to watch it or an enemy you see to strike it, and nothing else. Its drones never leave by themselves; tap the grey button to buy new ones when the rack is empty. A Mantis or a Hare shoots drones down. ${U.bomber}: a truck with one large drone; tap the strike button, then a place you see where enemies stand together, and it blows up there, your own units too; pull sideways to bend its route, and tap the grey button to buy the next drone. ${U.howitzer}: a howitzer from the tracked extension that lobs shells ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m over cover at what your units see; keep a Hare in front and keep enemies away from it. ${U.breaker}: a slow heavy breaker from the tracked extension that wrecks buildings and turrets, shoves other units aside and cannot hit aircraft. ${U.raider}: fires six rockets in one burst, best at a ${U.heavy} or a ${U.atgm}, then has nothing to fire for ${RULES.raider.reload} s: drive it away while it reloads.`;
 
 /** The goal line under the title. */
-export const GOAL = 'Your HQ stands from the start. Destroy the enemy HQ to win; lose yours and you lose: it is never rebuilt. If 10 minutes run out first, the side whose HQ took more damage loses.';
+export const goalText = () => {
+  const { seconds, money, hq } = RULES.finalPhase, late = finalTexts();
+  const end = seconds > 0 && (money !== 1 || hq !== 1) ? ` ${late.title.replace('Last', 'In the last')}: ${late.sub[0].toLowerCase()}${late.sub.slice(1)}` : '';
+  return `Your HQ stands from the start. Destroy the enemy HQ to win; lose yours and you lose: it is never rebuilt. If ${matchLength()} ${matchLength().startsWith('1 ') ? 'runs' : 'run'} out first, the side that did most damage wins: units and buildings both count.${end}`;
+};
 /** The Tanks tab's line over the symbol list. */
 export const SYMBOLS_NOTE = 'Symbols over the units when zoomed out (Settings, Display, Unit symbols when zoomed out):';
 /** The ring legend: the Controls tab's last card ("Rings: " is its title). */
@@ -129,7 +134,7 @@ export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) {
   title.textContent = 'How to play';
   const goal = document.createElement('p');
   goal.className = 'htp-goal';
-  goal.textContent = GOAL;
+  goal.textContent = goalText();
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'htp-close';

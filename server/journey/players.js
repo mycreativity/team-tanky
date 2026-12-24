@@ -13,6 +13,8 @@
 //
 // `counts` {hqs: enemy HQs that fell, wonWith: {kind: battles won in which it bought this unit}}: for the deeds of #472 (looks.js `hqs`, `wonWith`).
 // As the other deeds: not against the computer by choice; a win that paid less (progress.js rewardOf `less`) is not one.
+// #496, kept from the first battle on for #484, raw, also not against the computer by choice: `hits` and `hitsTaken` (the `hits` of the Result's
+// me and foe, src/sim/stats.js) and `built` (units ordered and paid for in battles).
 //
 // A token is a player's secret: only its hash is kept.
 
@@ -49,7 +51,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
       lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account, paused: r.paused_until?.getTime() ?? null, // #466; written by player_acts.js, never here
       stops: r.stops, loopAt: r.loop_at, road: r.road, roadNews: r.road_news,
-      counts: { hqs: 0, wonWith: {}, ...r.counts },
+      counts: { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0, ...r.counts },
       ...(ahead.length && { paidAhead: ahead }), // paid, and moved up behind the player since (/admin): the road page shows them as had
     };
   }
@@ -87,7 +89,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
   /** A mistake in the server's own code must not reach the file: throws, and the transaction is rolled back. */
   function demand(p, was) {
     const whole = (n) => Number.isSafeInteger(n) && n >= 0;
-    if (![p.rp, p.parts, p.stats.battles, p.stats.won, p.stats.destroyed, p.stats.parts, ...p.lastParts, p.counts.hqs, ...Object.values(p.counts.wonWith)].every(whole)) throw new Error('a number of the player is not a whole number from 0');
+    if (![p.rp, p.parts, p.stats.battles, p.stats.won, p.stats.destroyed, p.stats.parts, ...p.lastParts, p.counts.hqs, p.counts.hits, p.counts.hitsTaken, p.counts.built, ...Object.values(p.counts.wonWith)].every(whole)) throw new Error('a number of the player is not a whole number from 0');
     if (was && p.rp < was.rp) throw new Error('rank points never go down');
     if (was && (p.loopAt < was.loopAt || p.road < was.road || was.stops.some((id) => !p.stops.includes(id)))) throw new Error('a stop that was paid stays paid');
     if (was && ['units', 'stickers', 'camos'].some((l) => was[l].some((id) => !p[l].includes(id)))) throw new Error('a player never loses what it has');
@@ -148,7 +150,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
         if ((await db.query('SELECT 1 FROM tokens WHERE hash = $1', [hash])).length) return { error: 'exists' };
         if (await idByName(name) !== null) return { error: 'taken' };
         const at = new Date(now());
-        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, road: -1, counts: { hqs: 0, wonWith: {} } };
+        const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, stops: [], loopAt: 0, road: -1, counts: { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0 } };
         settle(p, { news: false });
         p.loadout = Array.from({ length: LOADOUT_PLACES }, (_, i) => p.units[i] ?? null);
         [p.sticker] = p.stickers;

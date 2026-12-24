@@ -6,7 +6,7 @@ import { unitName, structureName } from '../ui/names.js';
 import { EXPLAIN, groupOf } from './groups.js';
 import { numberPaths } from './overrides.js';
 
-const VALUES = { // key: [name, measure]
+const VALUES = { // key (the last part, or the whole path): [name, measure]
   hp: ['Health', 'points'], size: ['Size', 'times'], damageSlow: ['Slower when damaged', 'share'], damageReload: ['Reloads slower when damaged', 'share'], bodyRadius: ['Body', 'm'], dodge: ['Dodge', 'share'],
   damage: ['Damage', 'points'], reload: ['Reload', 's'], range: ['Range', 'm'], minRange: ['Nearest shot', 'm'], accuracy: ['Aim', 'share'], accuracyFalloff: ['Aim lost far away', 'share'], moveFire: ['Aim while driving', 'share'], salvo: ['Shots in a burst', 'shots'], salvoGap: ['Between two shots', 's'],
   shellSpeed: ['Speed of the shell', 'm/s'], turretRate: ['Turret turns', 'rad/s'], splash: ['Blast', 'm'], splashShare: ['Damage of the blast', 'share'], splashFriendly: ['Blast on own units', 'share'], arc: ['Height of the arc', 'times'], buildingShare: ['Damage to buildings', 'share'], hqDamage: ['Damage to an HQ', 'points'],
@@ -15,7 +15,7 @@ const VALUES = { // key: [name, measure]
   stealth: ['Seen from', 'times'], hiddenStealth: ['Seen from while hidden', 'times'], revealTime: ['Seen after a shot', 's'], vision: ['Sees', 'm'],
   muzzleForward: ['Muzzle, forward', 'm'], muzzleHeight: ['Muzzle, height', 'm'], muzzlePivot: ['Muzzle, turning point', 'm'], crater: ['Crater', 'm'], bombCrater: ['Crater of the bomb', 'm'], droneCrater: ['Crater of a drone', 'm'], launchHeight: ['Launch height', 'm'], ruinHeight: ['Height of the ruin', 'share'],
   fill: ['Meter full at', 'health'], takenShare: ['Damage taken counts', 'times'],
-  cost: ['Price', ''], buildTime: ['Built in', 's'], droneCost: ['Price of a drone', ''], hqValue: ['Worth of an HQ', ''], matchTime: ['Length of a battle', 's'], income: ['Money at the start', 'a second'], incomeEnd: ['Money at the end', 'a second'], startMoney: ['Money to start with', ''],
+  cost: ['Price', ''], buildTime: ['Built in', 's'], droneCost: ['Price of a drone', ''], hqValue: ['Worth of an HQ', ''], matchTime: ['Length of a battle', 's'], 'finalPhase.seconds': ['Starts before the end', 's'], 'finalPhase.money': ['Money', 'times'], 'finalPhase.hq': ['Damage to an HQ', 'times'], income: ['Money at the start', 'a second'], incomeEnd: ['Money at the end', 'a second'], startMoney: ['Money to start with', ''],
 };
 const words = (key) => { const t = key.replace(/([A-Z])/g, ' $1').replace(/[._]/g, ' ').toLowerCase().trim(); return t[0].toUpperCase() + t.slice(1); };
 
@@ -46,7 +46,7 @@ export function valuesOf(defaults) {
     const unit = KINDS[first] ? first : ['cost', 'buildTime', 'vision'].includes(first) && KINDS[second] ? second : null; // price, building time and sight are of the unit
     const own = unit ? (first === unit ? path.slice(1).join('.') : first) : path.at(-1);
     const group = unit ? null : groupOf(first, second), money = isMoneyPath(key);
-    const [name, measure] = VALUES[own] ?? [words(own), ''];
+    const [name, measure] = VALUES[key] ?? VALUES[own] ?? [words(own), ''];
     let title = name;
     if (!unit) { // "Badger: damage", "Easy: think", "Mg against light"
       const inside = path.slice(0, -1).filter((p) => !['structure', 'bot', 'damageTable', 'cost', 'buildTime', 'vision', 'airstrike'].includes(p));

@@ -19,7 +19,7 @@
 //
 // A building that falls (damageStructure): its queue is lost with no refund (issue #295), also the units built and waiting inside. A tank
 // driving out keeps driving: the ruin's record steps its trip to the end (build.js).
-// match.vitalDamage [side 0, side 1]: the hit points its vital structures lost over the whole match (result.js, the clock).
+// match.vitalDamage [side 0, side 1]: the hit points its vital structures lost over the whole match (for tests and tools: the clock is decided on result.js scoreOf since #356).
 //
 // The HQ extensions, the halls (issue #295): 'extWheeled' builds the wheeled kinds, 'extTracked' the tracked ones (kinds.js buyAt). One of each a side
 // (cap 1), bought from the HQ menu, rising by itself, with its own queue (build.js). No building levels. The player places it as any building (issue #400):

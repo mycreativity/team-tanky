@@ -521,6 +521,18 @@ test('strike: with STRIKE_MIN combat tanks it orders an attack on the enemy HQ f
   }
 });
 
+test('#356: behind on the score in the last three minutes it strikes with its first group size; ahead, or before them, it waits for the big group', () => {
+  const few = RULES.bot.normal.groupFirst, late = RULES.matchTime - RULES.finalPhase.seconds + 60;
+  assert.ok(few < groupAt(late, RULES.bot.normal));
+  const strikes = (time, mine, theirs) => {
+    const m = strikeMatch(few), bot = createBot(0, { seed: STRAIGHT });
+    m.time = time; m.stats[0].damageDone = mine; m.stats[1].damageDone = theirs;
+    for (let i = 0; i < 5; i++) if (nextThink(m, bot).some((o) => o.type === 'attack' && o.target === hqOf(m, 1).id)) return true;
+    return false;
+  };
+  assert.deepEqual([strikes(late, 100, 200), strikes(late, 200, 100), strikes(late, 200, 200), strikes(late - 100, 100, 200)], [true, false, false, false]);
+});
+
 test('strike: an enemy HQ its side has not found yet (#232): the strike drives to the enemy start point, and attacks the HQ once it is seen', () => {
   const m = strikeMatch(STRIKE_MIN);
   const foeHq = hqOf(m, 1), start = baseOf(fixture, 1);

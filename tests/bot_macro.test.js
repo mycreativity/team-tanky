@@ -69,3 +69,12 @@ test('guard (hard): an enemy seen near its HQ is answered before any hit; normal
   assert.deepEqual(macroDecide(facts(threat), RULES.bot.hard), { act: 'defend' });
   assert.notDeepEqual(macroDecide(facts(threat), NORMAL), { act: 'defend' });
 });
+
+test('#356: behind on the score in the final phase it attacks with its first group size, not the late one; a raid at home still comes first', () => {
+  const late = { now: 500, fighting: NORMAL.groupFirst, fit: NORMAL.groupFirst, money: 0 };
+  assert.ok(NORMAL.groupFirst < groupAt(500, NORMAL));
+  assert.equal(macroDecide(facts({ ...late, behind: false }), NORMAL), null, 'ahead or even: it waits for the big group');
+  assert.deepEqual(macroDecide(facts({ ...late, behind: true }), NORMAL), { act: 'attack' });
+  assert.equal(macroDecide(facts({ ...late, behind: true, fit: 1 }), NORMAL), null, 'never a single unit');
+  assert.deepEqual(macroDecide(facts({ ...late, behind: true, raiderNear: true, hqHurtAt: 495 }), NORMAL), { act: 'defend' });
+});

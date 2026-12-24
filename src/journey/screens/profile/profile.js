@@ -28,6 +28,18 @@ export default {
         h('div', { class: 'pf-look' }, look)));
     let key = '';
 
+    /** A long call sign is drawn smaller until all of it fits its one line (#493, J05ai). */
+    function fit() {
+      name.style.fontSize = '';
+      if (!(name.scrollWidth > name.clientWidth) || !name.clientWidth) return;
+      let size = Math.floor(parseFloat(getComputedStyle(name).fontSize) * name.clientWidth / name.scrollWidth);
+      name.style.fontSize = `${size}px`;
+      while (name.scrollWidth > name.clientWidth && size > 12) name.style.fontSize = `${--size}px`; // the letters do not scale to the pixel
+    }
+    const watch = globalThis.ResizeObserver && new ResizeObserver(fit); // once it is on screen, and when the screen turns or changes size
+    watch?.observe(name);
+    globalThis.document?.fonts?.ready.then(fit); // the letter that comes late has another width
+
     function go() {
       const r = tap(store.get(), 'look');
       if (!r) return;
@@ -47,6 +59,7 @@ export default {
       key = k;
       if (figure.getAttribute('src') !== v.figure) figure.src = v.figure;
       name.textContent = v.name;
+      fit();
       rank.textContent = v.rankName;
       of.textContent = `Rank ${v.rank} of ${v.ladder.length}`;
       bar.set(v.bar);
@@ -59,6 +72,6 @@ export default {
       numbers.replaceChildren(...v.numbers.map((n) => h('div', { class: 'pf-number' }, h('span', { class: 'pf-value', style: `--pf-size:${valueSize(n.value)}px` }, grouped(n.value)), h('span', { class: 'pf-label' }, n.label))));
     }
 
-    return { el, refresh: draw }; // the router calls refresh on every change of the store, the catalog push too
+    return { el, refresh: draw, unmount() { watch?.disconnect(); } }; // the router calls refresh on every change of the store, the catalog push too
   },
 };

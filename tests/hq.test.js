@@ -8,7 +8,6 @@ import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderAttack, arcLength, shellAt } from '../src/sim/combat.js';
 import { hqGap, targetOf } from '../src/sim/hq.js';
 import { STRUCTURE_ID, damageStructure, hqState } from '../src/sim/structures.js';
-import { duelResult } from '../src/sim/result.js';
 import { createStats, tallyStep } from '../src/sim/stats.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -124,28 +123,15 @@ test('two HQs at 0 hp in one step: draw; an HQ dying in the step the clock runs 
   const late = matchWith(fixtureLevel(), [{ side: 0, kind: 'light', x: 200, z: 141 }], 'duel');
   late.time = RULES.matchTime;
   killHq(late, 1);
-  late.vitalDamage[0] = 5000; // and had taken more damage in all
+  late.stats[1].damageDone = 5000; // and had done more damage in all
   stepMatch(late);
   assert.deepEqual(late.result, { winner: 0, reason: 'base' });
   const late2 = matchWith(fixtureLevel(), [], 'duel');
   late2.time = RULES.matchTime;
   killHq(late2, 0);
-  late2.vitalDamage[1] = 5000; // the clock would have it the other way round
+  late2.stats[0].damageDone = 5000; // the clock would have it the other way round
   stepMatch(late2);
   assert.deepEqual(late2.result, { winner: 1, reason: 'base' });
-});
-
-test('at matchTime the side whose HQ took more damage loses (damage); equal damage is a draw', () => {
-  const m = matchWith(fixtureLevel(), [], 'duel');
-  m.time = RULES.matchTime - 1;
-  damageStructure(m, hqOf(m, 1), 1400, null);
-  assert.equal(duelResult(m), null);
-  m.time = RULES.matchTime;
-  assert.deepEqual(duelResult(m), { winner: 0, reason: 'damage' });
-  damageStructure(m, hqOf(m, 0), 1450, null);
-  assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
-  damageStructure(m, hqOf(m, 1), 50, null);
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'a draw on the clock (story 11: no winner, reason damage)');
 });
 
 test('RULES.matchTime is 600, duelStart no units (#294: the HQ stands from the start), startMoney 300K (#297), the HQ 2000 hp (#385: the health of the whole base)', () => {

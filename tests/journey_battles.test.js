@@ -98,8 +98,33 @@ test('only the units a player built count for their insignia: a win with two kin
   const env = await setup(t, { progress: createProgress() }), [a, b] = await env.joinAll(['Marten', 'Raven']);
   const battle = await env.fight(a, b), { match } = env.m.battles.find((x) => x.id === battle).lobby, { side } = last(a, 'found');
   Object.assign(match.stats[side].boughtBy, { light: 2, lynx: 1 });
+  Object.assign(match.stats[side], { bought: 3, hits: 12 }); match.stats[1 - side].hits = 5;
   await env.win(battle, side);
+  const figures = async (c) => { const { hits, hitsTaken, built } = (await env.players.read(c.id)).counts; return [hits, hitsTaken, built]; }; // #496
+  assert.deepEqual([await figures(a), await figures(b)], [[12, 5, 3], [5, 12, 0]]);
   assert.deepEqual([(await env.players.read(a.id)).counts.wonWith, (await env.players.read(b.id)).counts.wonWith], [{ light: 1, lynx: 1 }, {}]);
+});
+
+test('a result that turns out to be stored already, with a rank up: it still goes out, and the rematch is offered (#496)', async (t) => {
+  const env = await setup(t, { progress: createProgress() }), [a, b] = await env.joinAll(['Marten', 'Raven']);
+  await env.rank(a, 39); await env.rank(b, 39); // one win or draw from Gunner
+  const battle = await env.fight(a, b), { side } = last(a, 'found'), tx = env.players.transaction;
+  env.players.transaction = async (fn) => { env.players.transaction = tx; await tx(fn); throw Object.assign(new Error('the answer was lost'), { code: '08006' }); }; // stored, and the word of it did not come
+  await env.win(battle, side);
+  assert.ok((await env.players.read(a.id)).rank > 1, 'a rank up, or this tests nothing');
+  assert.deepEqual([count(a, 'result'), count(b, 'result'), env.logs.filter((l) => l.startsWith('after a result'))], [1, 1, []]);
+  assert.equal((await env.ask(a, 'rematch.want', { battle })).ok, true);
+});
+
+test('a result that cannot be stored as the server stops is in the log with all it takes to put it back, units built too (#496)', async (t) => {
+  const env = await setup(t, { progress: createProgress(), seal: (text) => text }), [a, b] = await env.joinAll(['Marten', 'Raven']);
+  const battle = await env.fight(a, b), { match } = env.m.battles.find((x) => x.id === battle).lobby, { side } = last(a, 'found');
+  Object.assign(match.stats[side], { bought: 3 });
+  env.players.transaction = async () => { throw Object.assign(new Error('the database is gone'), { code: '08006' }); };
+  env.m.stop();
+  await env.journey.settled();
+  const kept = env.logs.filter((l) => l.startsWith('lost unless')).flatMap((l) => JSON.parse(l.slice(l.indexOf('): ') + 3)));
+  assert.equal(kept.find((e) => e.player === a.id)?.play.built, 3);
 });
 
 // --- several battles ---
@@ -472,14 +497,13 @@ test('the result: outcome, reason and the numbers of both sides; a page that los
     const { match } = env.m.battles[0].lobby;
     Object.assign(match.stats[side], { damageDone: 1234.4, destroyed: 5, lost: 2, shots: 30, hits: 20 });
     Object.assign(match.structures.find((x) => x.kind === 'hq' && x.side === 1 - side), { hp: 0, ruin: true }); // the HQ is a building (#232)
-    match.vitalDamage[side] = 300.4; match.vitalDamage[1 - side] = 700; // what decides on time (#281): sent, so J09 shows it
     const { winner, reason: why } = result(side);
     await env.win(battle, winner, why);
     const r = last(a, 'result');
     assert.deepEqual(r, {
       type: 'result', id: battle, outcome, reason, ...(reason === 'time' && { why: 'damage' }), seconds: r.seconds,
-      me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [], baseDamage: 300, hq: true },
-      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], baseDamage: 700, hq: true },
+      me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [], hq: true },
+      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], hq: true },
       score: { me: score[0] += outcome === 'win', foe: score[1] += outcome === 'loss', draws: score[2] += outcome === 'draw' }, // #354
     });
     assert.equal(last(b, 'result').outcome, { win: 'loss', loss: 'win', draw: 'draw' }[outcome]);
