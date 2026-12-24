@@ -18,6 +18,7 @@
 
 import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf } from '../../src/journey/data/progress.js';
 import { camoOf } from '../../src/journey/data/looks.js';
+import { grows, lookCount, lookOf, toNextLook } from '../../src/journey/data/rank_looks.js';
 import { isKind } from '../../src/sim/kinds.js';
 import { createRulesStore } from '../rules_store.js';
 
@@ -42,7 +43,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
   const rates = () => ({ ...catalog().rewards });
 
   /** results.js `reward`: adds the battle's rank points, parts and stats to `p`; returns the start of the Result's rewards. */
-  function reward(p, result, { vs, rates: at = null, units = [], built = 0 }) {
+  function reward(p, result, { vs, rates: at = null, units = [], built = 0, when = 0 }) {
     const r = rewardOf(result, at ?? rates(), vs);
     p.rp += r.rp.result + r.rp.score;
     p.parts += r.parts;
@@ -56,7 +57,11 @@ export function createProgress({ db = null, log = () => {} } = {}) {
     p.counts.hitsTaken += r.counts.hitsTaken;
     if (vs !== 'computer') p.counts.built += built;
     if (r.counts.real) for (const k of units) p.counts.wonWith[k] = (p.counts.wonWith[k] ?? 0) + 1;
-    return { rp: r.rp, parts: r.parts, damage: r.damage, ...(r.less && { less: r.less }) };
+    // #484: what it destroyed in this rank. `p.rank` is still the rank of before: a battle that brings a promotion counts for that one, and the new one begins at 0 (rank_looks.js lookCount)
+    const { rank } = p, { n } = lookCount(p.counts.look, rank), now = n + r.counts.destroyed;
+    p.counts.look = { rank, n: now, at: when };
+    const look = grows(rank) && vs !== 'computer' ? { rank, from: lookOf(rank, n), to: lookOf(rank, now), n: now, destroyed: r.counts.destroyed, next: toNextLook(rank, now) } : null;
+    return { rp: r.rp, parts: r.parts, damage: r.damage, ...(r.less && { less: r.less }), ...(look && { look }) };
   }
 
   /** results.js `finish`: the rewards with what they opened, from the player before (`was`) and after the change. */

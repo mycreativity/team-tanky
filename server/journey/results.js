@@ -13,6 +13,7 @@
 // names count as taken (players.js idByName), also after the battle: otherwise asking for the name of a past opponent would tell.
 
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
+import { computerFigure, figureFor, lookOf, told } from '../../src/journey/data/rank_looks.js';
 import { judge, personaName } from './names.js';
 
 const LADDER = catalogOf(); // the road of the defaults: what a computer person of a rank could wear
@@ -23,11 +24,16 @@ export const GROW = 0.08, RELOOK = 0.03; // the chance, each time one comes back
 /** The score of one row of `scores` as the page gets it (journey_protocol.js Score): mine first. */
 const toScore = (r) => ({ me: r.won, foe: r.lost, draws: r.drawn });
 
-/** What another player may see of a player. */
-export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
+/** What another player may see of a player. `now` (ms): for how long ago its last battle was (#484). */
+export const person = ({ name, rank, sticker, camo, counts }, now = Date.now()) => ({ name, rank, sticker, camo, figure: figureFor({ rank, counts }, now) });
+/** The same of one of the computer's people: the same fields. `after` {destroyed, ago}: it comes straight out of a battle (a rematch), in which it destroyed units as a person does. */
+export function computerPerson(p, now = Date.now(), after = null) {
+  const { n, look, ago } = computerFigure(p, now), { name, rank, sticker, camo } = p;
+  return { name, rank, sticker, camo, figure: after ? told(lookOf(rank, n + after.destroyed), after.ago) : { look, ago } };
+}
 
 /**
- * `reward(p, result, {vs, side, rates, units, built})` (#270, progress.js; `units`: the kinds it bought, `built`: how many units, #496) changes the player `p` in place, as in players.change, and returns the
+ * `reward(p, result, {vs, side, rates, units, built, when})` (#270, progress.js; `units`: the kinds it bought, `built`: how many units, #496; `when`: now, in ms, #484) changes the player `p` in place, as in players.change, and returns the
  * Result's `rewards` (or null). `result` has everything else; `vs` is 'person', 'stand-in' (a computer that came by itself: rewards as
  * for a person) or 'computer' (the player chose it), and is never sent to a page; `rates` the catalog's rewards of when the battle began
  * (null: the ones of now). `finish(rewards, was, player, got)` then adds what the change opened (the player before and after it, road and
@@ -56,7 +62,7 @@ export function createResults(players, { now = Date.now, reward = null, finish =
       const [had] = await db.query('SELECT result, rewards FROM results WHERE player = $1 AND battle = $2', [player, result.id]);
       if (had) return { result: toResult(had), changed: false };
       let rewards = null;
-      const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates, units: play.units, built: play.built }) ?? null; });
+      const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates, units: play.units, built: play.built, when: now() }) ?? null; });
       if (out.error) return null;
       if (rewards && finish) rewards = finish(rewards, out.was, out.player, out.got);
       if (against !== null) {

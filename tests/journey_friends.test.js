@@ -68,8 +68,8 @@ test('a link makes two players friends, both ways, and challenges the one who se
   assert.equal(await env.code(a), code, 'the same link every time');
   const out = await env.ask(b, 'invite.open', { code });
   assert.deepEqual([out.ok, out.friend, out.fresh, out.state], [true, { id: a.id, name: 'Marten', rank: 1 }, true, 'asked']);
-  assert.deepEqual(await env.friends(a), [{ id: b.id, name: 'Raven', rank: 1, state: 'hangar', seen: 0, challenge: { state: 'ask', first: true, now: true, ago: 0 } }]);
-  assert.deepEqual(await env.friends(b), [{ id: a.id, name: 'Marten', rank: 1, state: 'hangar', seen: 0, challenge: { state: 'waiting', first: false, now: true, ago: 0 } }]);
+  assert.deepEqual(await env.friends(a), [{ id: b.id, name: 'Raven', rank: 1, figure: { look: 1, ago: 604800 }, state: 'hangar', seen: 0, challenge: { state: 'ask', first: true, now: true, ago: 0 } }]);
+  assert.deepEqual(await env.friends(b), [{ id: a.id, name: 'Marten', rank: 1, figure: { look: 1, ago: 604800 }, state: 'hangar', seen: 0, challenge: { state: 'waiting', first: false, now: true, ago: 0 } }]);
   assert.deepEqual(last(a, 'friend').friend.challenge.state, 'ask', 'the sender hears it at once');
   assert.equal((await env.ask(b, 'invite.open', { code })).fresh, false, 'again: friends already, a challenge all the same');
   assert.equal((await env.friends(a)).length, 1);
