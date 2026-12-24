@@ -924,7 +924,7 @@ third = [c['id'] for c in kids(unit) if c['name'] == 'Level bar']
 for bar in third: put(bar, fill=GOLD)
 camo = kid(f, 'New camo · Fleck')
 i = kid(camo, 'Pattern · fleck'); at = position(camo, i); drop(i)
-city = Image.open(os.path.join(IMG, 'road', 'camo-city.webp')).convert('RGB')
+city = Image.open(os.path.join(GAME, 'camo-4.webp')).convert('RGB')
 q = min(city.width / 134, city.height / 102)
 place(camo, 'Pattern · city', city.crop((0, 0, round(134 * q), round(102 * q))), 0, 0, 134, 102, at)
 put(camo, name='New camo · City'); put(kid(camo, 'FLECK'), characters='CITY')
