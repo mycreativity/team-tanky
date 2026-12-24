@@ -19,7 +19,7 @@
 .is-current .pf-portrait { border: 3px solid var(--accent); }
 .is-current .pf-rank-name { color: var(--accent); }
 .is-locked .pf-portrait img { opacity: 0.6; }
-.pf-road { justify-self: center; width: 69px; height: 76px; display: flex; flex-direction: column; align-items: center; padding-top: 16px; gap: 15px; border: 1.6px solid var(--accent); border-radius: 8px; background: var(--road-button); font: var(--weight-display) 15px/15px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.pf-road { justify-self: center; width: 69px; height: 76px; display: flex; flex-direction: column; align-items: center; padding-top: 16px; gap: 9px; border: 1.6px solid var(--accent); border-radius: 8px; background: var(--road-button); font: var(--weight-display) 15px/17px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .pf-road:active { background: var(--road-foot); }
 .pf-road-mark { color: var(--accent); height: 12px; }
 .pf-road-mark svg { display: block; }

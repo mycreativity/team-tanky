@@ -35,7 +35,7 @@ export default {
       router.open(r.open);
     }
 
-    /** The rank road (#453), at the player's own place or at rank `id`; back goes to it when it is right under this screen. */
+    /** The Tour of Duty (#453, #487), at the player's own place or at rank `id`; back goes to it when it is right under this screen. */
     function road(id = null) { toRoad(router, id === null ? null : roadOf(store.get().catalog).stops.find((s) => s.rank === id)?.id ?? null); }
 
     function draw(state) {
@@ -55,7 +55,7 @@ export default {
       ladder.replaceChildren(...v.ladder.map((r) => h('button', { type: 'button', class: `pf-rank-item is-${r.state}`, ...(r.state === 'current' && { 'aria-current': 'true' }), onclick: () => road(r.id) },
         h('span', { class: 'pf-portrait' }, h('img', { src: r.portrait, alt: '' }), r.state === 'locked' && h('span', { class: 'pf-lock', 'aria-label': 'Not reached yet', role: 'img', html: LOCK })),
         h('span', { class: 'pf-rank-name' }, r.name), h('span', { class: 'pf-rank-points' }, r.points === null ? '\u2013' : grouped(r.points)))),
-        h('button', { type: 'button', class: 'pf-road', onclick: () => road() }, h('span', { class: 'pf-road-mark', 'aria-hidden': 'true', html: '<svg viewBox="0 0 43 12" width="43" height="12" fill="none" stroke="currentColor" stroke-width="4"><path d="M0 6H43M6 0V12M21.5 0V12M37 0V12"/></svg>' }), h('span', {}, 'The road')));
+        h('button', { type: 'button', class: 'pf-road', onclick: () => road() }, h('span', { class: 'pf-road-mark', 'aria-hidden': 'true', html: '<svg viewBox="0 0 43 12" width="43" height="12" fill="none" stroke="currentColor" stroke-width="4"><path d="M0 6H43M6 0V12M21.5 0V12M37 0V12"/></svg>' }), h('span', {}, 'Tour of', h('br'), 'Duty')));
       numbers.replaceChildren(...v.numbers.map((n) => h('div', { class: 'pf-number' }, h('span', { class: 'pf-value', style: `--pf-size:${valueSize(n.value)}px` }, grouped(n.value)), h('span', { class: 'pf-label' }, n.label))));
     }
 

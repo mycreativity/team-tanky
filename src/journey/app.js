@@ -265,7 +265,8 @@ async function boot() {
     warmSteel([...JOURNEY_IMAGES, ...figures(store.get().player?.rank)]);
     store.on((s) => s.player?.rank ?? 0, (rank) => warmSteel(figures(rank)));
   }, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
-  await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  const drawn = Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  await (made ? Promise.race([drawn, new Promise((done) => setTimeout(done, 3000))]) : drawn); // a made-up look screen scrolls its grid: a picture that leaves it is never decoded
   if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
   if (!['update', 'ask'].includes(opening.mode)) opening.hide({ now: !!made }); // J00b stays until the app has reloaded

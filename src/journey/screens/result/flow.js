@@ -10,7 +10,7 @@
 //
 // A rematch (#354): J09's two yeses take the battle straight to J07b, without J10. A result that gave nothing new is seen then; one with a new
 // rank, units or looks is kept `later` (also on the device, as the app may close in between): it comes when the player is back in the hangar,
-// the oldest first, from its J10c on (from the count on when it passed a small stop of the rank road). Continue on J09 tells the server that there is no rematch.
+// the oldest first, from its J10c on (from the count on when it passed a small stop of the Tour of Duty). Continue on J09 tells the server that there is no rematch.
 //
 // When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battlefield stays behind the card, #454), or whenever the
 // hangar is up with nothing on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
@@ -22,11 +22,13 @@
 //   after.busy           a result or its rewards are on screen
 
 import { stepsOf, passedStops } from './model.js';
+import { newsView, refundView } from '../road/model.js';
 import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
 export const SEEN_KEY = 'wolfram.results.done';
 export const LATER_KEY = 'wolfram.results.later';
 export const ROAD_KEY = 'wolfram.road.news'; // the news of the road that was shown last (J10f)
+export const REFUND_KEY = 'wolfram.road.refund'; // the same for the parts that came back (J10i)
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
 export const FAST_MS = 50; // a dialog that answers within this did not open
@@ -40,6 +42,7 @@ export function createResultFlow({
   let open = null; // the id on screen
   let endedAt = -Infinity, endedId = null; // the last battle's own end: when, and its id
   let times = PLAIN, holding = 0; // what follows it when (endTimes); above 0 while the HQ still goes up
+  const shown = {}; // the word of what this page showed last, by key: the device may have no storage
   let told = null; // the news of the road this page has told the server about since the last welcome: a server that refuses is not asked again and again
   let leaving = false; // finish(id, route) is on its way to that route
   let showing = null; // a Promise while a screen of ours is being opened
@@ -76,22 +79,27 @@ export function createResultFlow({
 
   function tell(word) { if (store.get().conn !== 'online' || told === word) return; told = word; actions.roadSeen?.(); }
 
-  /** J10f (#453): what the rank road gave outside a battle, once, when the hangar is up with nothing on top and no result waits. Seen is kept on the device too: offline it does not come back. */
+  /**
+   * What the Tour of Duty gave outside a battle, once, when the hangar is up with nothing on top and no result waits: first the parts that came back for units (J10i, #487), then the rest
+   * (J10f, #453). The server lets go of both together, so it hears it when both are answered; what was seen is kept on the device too: offline it does not come back.
+   */
   async function roadNews() {
     const { player, battle } = store.get(), news = player?.roadNews;
     if (!news || !idle() || inBattle() || battle) return;
     const word = JSON.stringify([player.id, news]); // two accounts on one phone may have the same news
-    let had = null;
-    try { had = storage?.getItem(ROAD_KEY) ?? null; } catch { /* no storage: the server's word is enough */ }
-    if (had === word) { tell(word); return; }
+    const had = (key) => { try { return shown[key] === word || storage?.getItem(key) === word; } catch { return shown[key] === word; } };
+    const next = refundView(news) && !had(REFUND_KEY) ? { route: 'road_refund', key: REFUND_KEY } : newsView(news) && !had(ROAD_KEY) ? { route: 'road_news', key: ROAD_KEY } : null;
+    if (!next) { tell(word); return; }
     const by = { player: false }; // the screen says so when the player closed it: an answer of null is also a file that did not come, or something else that took it away
-    showing = router.dialog('road_news', { news, by });
+    showing = router.dialog(next.route, { news, by });
     const answer = await showing;
     showing = null;
     if (!by.player) return; // not seen: it comes the next time the hangar is up
-    try { storage?.setItem(ROAD_KEY, word); } catch { /* as above */ }
-    tell(word);
+    shown[next.key] = word;
+    try { storage?.setItem(next.key, word); } catch { /* as above */ }
+    if (next.route === 'road_news' || !newsView(news) || had(ROAD_KEY)) tell(word);
     if (answer === 'road') await router.open('road');
+    else if (answer === 'camos') await router.open('look', { what: 'camo' }); // what is left comes when the hangar is back
     check();
   }
 
