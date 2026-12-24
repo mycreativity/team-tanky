@@ -130,6 +130,7 @@ test('#450: under a look a unit\'s own plates (numbers and logos) are silent; a 
   assert.match(f, /if \(tankLook && uPlateLogo <= 0\.0 && vTankPlate\.x > -0\.5\) discard;/, 'every plate of a unit, only with a look');
   for (const kind of Object.keys(KINDS)) assert.equal(createTankMaterial(shared, 0, null, null, { kind }).userData.own.uPlateLogo.value, 0, kind);
   assert.equal(createTankMaterial(shared, 0).userData.own.uPlateLogo.value, FLAG_LOGO, 'a building: its flag');
+  assert.equal(createTankMaterial(shared, 0, null, null, { kind: 'airstrike' }).userData.own.uPlateLogo.value, FLAG_LOGO, 'the Vulture (#437): its wings and its cart');
   assert.ok(FLAG_LOGO > 0.8 && FLAG_LOGO < 0.9, 'about 15 % smaller');
   assert.match(f, /float plateSpan = tankLook \? max\(uPlateLogo, 0\.01\) : 1\.0;/, 'without a look the emblem fills its plate');
   assert.match(f, /vec2 local = \(vTankPlate - vec2\(4\.5, 0\.5\)\) \/ plateSpan \+ 0\.5;/, 'about the middle of the plate');

@@ -22,7 +22,7 @@
 // {type: 'strikeHit' | 'strikeDown', id, side, by, x, y, z} and {type: 'strikeBomb', side, flight, x, y, z, r} both sides.
 // No randomness here.
 
-import { RULES } from './rules.js';
+import { RULES, stripLength } from './rules.js';
 import { SIM_DT } from './drive.js';
 import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
@@ -48,8 +48,7 @@ const outside = (L, x, z) => Math.max(L.minX - x, x - L.minX - L.width, L.minZ -
 const landsAt = (f, i) => f.t0 + f.lead + (i * f.gap) / f.speed;
 const letGoAt = (f, i) => landsAt(f, i) - f.bombFall;
 
-/** Metres from the strip's first edge to its last. */
-export const stripLength = (rule = RULES.airstrike) => (rule.bombs - 1) * rule.gap + 2 * rule.blastRadius;
+export { stripLength };
 
 /** The strip from its first edge (x, z) in the direction `heading` on `level`, moved inwards when it would leave the field: {x, z, heading, length, middle: {x, z}, bombs: [{x, z}]}, or null for no numbers. */
 export function stripOf(level, x, z, heading, rule = RULES.airstrike) {

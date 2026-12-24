@@ -1,6 +1,6 @@
 // What the hangar (J03) shows and does, without DOM (#274). `state` is the store's; the screen only draws and calls.
 
-import { isKind } from '../../../sim/kinds.js';
+import { isShown } from '../../../sim/kinds.js';
 import { rankInfo } from '../../data/ranks.js';
 import { view as profileView } from '../profile/model.js';
 import { asking } from '../../friends.js';
@@ -56,7 +56,7 @@ export function tapUnit(state, hit) {
   if (hit?.where === 'door') return { door: true }; // the roller door, up or down (#407)
   if (!hit || !hit.kind || !state.player) return null;
   if (hit.where === 'turntable') return { open: 'unit', params: { kind: hit.kind } };
-  return hit.where === 'parked' && isKind(hit.kind) ? { turntable: hit.kind } : null;
+  return hit.where === 'parked' && isShown(hit.kind) ? { turntable: hit.kind } : null;
 }
 
 export const TAP_MOVE = 8, TAP_MS = 300; // px and ms: a press that moved or lasted more is a drag or a hold, not a tap (#343)
@@ -65,7 +65,7 @@ export const isTap = (down, up) => up.t - down.t <= TAP_MS && Math.hypot(up.x - 
 
 /** The unit on the turntable: the last one if it is still in the loadout, else the Jackal, else the first place. */
 export function turntableUnit(player, last = null) {
-  const own = (player?.loadout ?? []).filter((k) => k && isKind(k));
+  const own = (player?.loadout ?? []).filter((k) => k && isShown(k));
   if (last && own.includes(last)) return last;
   return own.includes(DEFAULT_UNIT) ? DEFAULT_UNIT : own[0] ?? DEFAULT_UNIT;
 }
@@ -73,7 +73,7 @@ export function turntableUnit(player, last = null) {
 /** What the stage is told: the unit on the turntable, the parked ones in bay order, the look. */
 export function stageOf(player, last = null) {
   const kind = turntableUnit(player, last);
-  const parked = (player?.loadout ?? []).filter((k) => k && isKind(k) && k !== kind).slice(0, PARKED_MAX);
+  const parked = (player?.loadout ?? []).filter((k) => k && isShown(k) && k !== kind).slice(0, PARKED_MAX);
   return { kind, parked, look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null } };
 }
 

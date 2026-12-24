@@ -364,3 +364,5 @@ export function hurtShare(kind, hp) {
   const max = RULES[kind]?.hp;
   return max > 0 ? Math.min(1, Math.max(0, 1 - hp / max)) : 0;
 }
+/** Metres from the first edge of a Vulture's strip (issue #437) to its last. Here, so the hangar can say it without the battle's code. */
+export const stripLength = (rule = RULES.airstrike) => (rule.bombs - 1) * rule.gap + 2 * rule.blastRadius;

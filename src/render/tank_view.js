@@ -118,7 +118,7 @@ import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../worl
 import { RULES, bodyRadiusOf, tubesOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { HOVER_R } from '../sim/uav.js';
-import { UNIT_KINDS, hasTubes } from '../sim/kinds.js';
+import { UNIT_KINDS, hasTubes, isStrike } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
@@ -1026,7 +1026,7 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uLookOn: LOOK_ON[side] ?? NO_LOOK,
     uLookShape: LOOK_SHAPE[side] ?? { value: 0 },
     uCamoPattern: { value: colours.camo ? 0 : 1 },
-    uPlateLogo: { value: kind ? 0 : FLAG_LOGO },
+    uPlateLogo: { value: kind && !isStrike(kind) ? 0 : FLAG_LOGO }, // the Vulture (#437) wears a look's sticker on its own plates: on the aircraft's wings and the cart's lockers
     ...stickerBoxes(kind), // side 0 (no kind in the table, the buildings) none
     uLook0: camoOfSide.uPaint,
     uLook1: camoOfSide.uCamo1,

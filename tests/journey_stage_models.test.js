@@ -18,7 +18,7 @@ globalThis.self ??= globalThis; // GLTFLoader
 globalThis.fetch = async (url) => (String(url).endsWith('sizes.json')
   ? Response.json({ files: Object.fromEntries(listed.map((f) => [f, 1])) })
   : new Response(readFileSync(new URL(String(url), root))));
-const { loadUnit } = await import('../src/journey/stage/models.js');
+const { loadUnit, loadCard, shapeOf, lod0InMemory } = await import('../src/journey/stage/models.js');
 const { makeUnit } = await import('../src/journey/stage/hangar.js');
 const { createLightUniforms, createLookUniforms } = await import('../src/journey/stage/materials.js');
 const { loadKitModel } = await import('../src/render/props_view.js');
@@ -54,6 +54,17 @@ for (const kind of players) for (const lod of [0, 1]) {
     assert.equal(meshes.length, parts.length, 'and nothing else');
   });
 }
+
+test('the Vulture (#437): the cart is its one model in the hall, whatever is asked; the aircraft is only for its card', async () => {
+  const cart = await loadUnit('airstrike', 1), plane = await loadCard('airstrike');
+  assert.ok(cart && plane, 'both load');
+  assert.equal(await loadUnit('airstrike', 0), cart);
+  assert.deepEqual([cart.lod, plane.lod], [0, 1], 'a cart with lod 0 is never changed for a finer model');
+  assert.ok(!lod0InMemory().includes('airstrike'), 'and takes no place of the hub models');
+  assert.equal(await loadCard('heavy'), await loadUnit('heavy', 1), 'a unit has the same model for both');
+  const wide = (g) => { g.computeBoundingBox(); return g.boundingBox.max.z - g.boundingBox.min.z; };
+  assert.ok(wide(await shapeOf('airstrike')) < 6, 'its shadow is the cart\'s, not the wings\'');
+});
 
 const part = async (kind, name) => (await loadKitModel(modelName(UNITS, kind, 1))).parts.find((p) => p.name === name);
 

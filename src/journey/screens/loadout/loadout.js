@@ -5,14 +5,14 @@
 // together and the heads and the rack stay. The detail page is #277 (screens/unit).
 
 import { h, plate, iconButton, partsPlate, unitTile, place, panel, levelBars } from '../../ui/index.js';
-import { isKind } from '../../../sim/kinds.js';
+import { isShown } from '../../../sim/kinds.js';
 import { TURNTABLE_KEY } from '../hangar/model.js';
 import { view, tap, unitTable, SAY } from './model.js';
 
 const HOLD_MS = 500; // holding a tile opens the detail page
 const MOVED = 8; // px: a finger that moved this far is a scroll, not a hold
 const MOVE_MS = 250; // a tile to its new spot
-const picture = (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null);
+const picture = (kind) => (isShown(kind) ? `assets/ui/units/${kind}.png` : null);
 const remember = (kind) => { try { localStorage.setItem(TURNTABLE_KEY, kind); } catch { /* no storage: the hangar takes its own choice */ } };
 
 export default {
@@ -62,7 +62,7 @@ export default {
 
     function tileOf(t) {
       const el = unitTile({
-        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, off: t.off, state: t.status === 'buy' && !t.canPay ? 'is-short' : '', // a price out of reach is grey (#342)
+        name: t.name, kind: isShown(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, off: t.off, state: t.status === 'buy' && !t.canPay ? 'is-short' : '', // a price out of reach is grey (#342)
         onTap: () => { if (held === t.kind) { held = null; return; } go({ unit: t.kind }); },
         onInfo: () => go({ info: t.kind }),
       });
@@ -147,7 +147,7 @@ export default {
       rackEl.querySelector('.lo-places')?.remove();
       const slots = h('div', { class: 'lo-places' },
         ...v.places.map((p) => {
-          const bay = place({ n: p.n, name: p.kind ? p.name : null, kind: isKind(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, off: p.off, state: p.pulse ? 'is-pulse' : p.offer ? 'is-open' : '', onTap: () => go({ place: p.n }) });
+          const bay = place({ n: p.n, name: p.kind ? p.name : null, kind: isShown(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, off: p.off, state: p.pulse ? 'is-pulse' : p.offer ? 'is-open' : '', onTap: () => go({ place: p.n }) });
           if (p.kind) bay.dataset.lo = p.kind;
           return bay;
         }),

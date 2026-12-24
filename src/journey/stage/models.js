@@ -3,6 +3,8 @@
 //   lod2   only its shape, for the soft shadows on the floor (shadow.js)
 //   lod0   the hub model, where assets/sizes.json lists one (so a new lod0 is used as soon as it is in the list, with no change
 //          here). At most LOD0_KEEP in memory: the one not seen longest is dropped, its geometry and textures freed.
+// A strike (the Vulture, #437) is a flying aircraft from lod1 on; in the hall stands its lod0, the cart with its bombs. That is its one model
+// here at any lod asked for, kept like a lod1. The aircraft is only for its card (loadCard).
 // A model that cannot be loaded is null; nothing here throws.
 
 import * as THREE from 'three';
@@ -13,6 +15,7 @@ import { atgmPose, HANGAR_STAND } from '../../render/atgm_pose.js';
 import { mastPose } from '../../render/radar_pose.js';
 import { uavPose } from '../../render/uav_pose.js';
 import { backFor } from './frames.js';
+import { isStrike } from '../../sim/kinds.js';
 
 export const LOD0_KEEP = 3;
 const SIZES = 'assets/sizes.json';
@@ -83,7 +86,7 @@ async function build(kind, lod) {
   const parts = standing(kind, model.parts);
   const find = (n) => parts.find((p) => p.name === n);
   const held = HELD.has(kind);
-  const hull = find('hull'), turret = held ? undefined : find('turret'), gun = held ? undefined : find('gun');
+  const hull = find('hull') ?? find('body'), turret = held ? undefined : find('turret'), gun = held ? undefined : find('gun');
   if (!hull) return null;
   const at = (p) => new THREE.Vector3().setFromMatrixPosition(p.matrix);
   const turretAt = turret ? at(turret) : new THREE.Vector3();
@@ -125,6 +128,7 @@ const kept = new Map(); // `${kind}/${lod}` -> Promise<model|null>
 const seen = new Map(); // kind -> time its lod0 was last asked for
 /** The model of `kind` at `lod` (1 or 0); lod0 only when there is one (else null at once). */
 export function loadUnit(kind, lod = 1) {
+  if (isStrike(kind)) return keep(`${kind}/cart`, () => build(kind, 0));
   const key = `${kind}/${lod}`;
   if (lod === 0) {
     seen.set(kind, performance.now());
@@ -134,13 +138,20 @@ export function loadUnit(kind, lod = 1) {
       kept.set(key, p);
       trimLod0(kind);
     }
-  } else if (!kept.has(key)) {
-    // a model that did not load is not kept: a later show tries again
-    const p = build(kind, lod).catch(() => null).then((m) => { if (!m && kept.get(key) === p) kept.delete(key); return m; });
+    return kept.get(key);
+  }
+  return keep(key, () => build(kind, lod));
+}
+/** The model kept under `key`; one that did not load is not kept: a later show tries again. */
+function keep(key, make) {
+  if (!kept.has(key)) {
+    const p = make().catch(() => null).then((m) => { if (!m && kept.get(key) === p) kept.delete(key); return m; });
     kept.set(key, p);
   }
   return kept.get(key);
 }
+/** The model of `kind` for its card: the match model, of a strike the aircraft. */
+export const loadCard = (kind) => (isStrike(kind) ? keep(`${kind}/1`, () => build(kind, 1)) : loadUnit(kind, 1));
 /** The lod0 models in memory now (loaded or on their way). */
 export const lod0InMemory = () => [...kept.keys()].filter((k) => k.endsWith('/0')).map((k) => k.split('/')[0]);
 
@@ -170,14 +181,17 @@ export function dropLod0(kind) {
     masks.delete(name);
   });
 }
-/** Around a battle: every lod0 goes (the battle keeps the lod1 it shares). */
-export function dropAllLod0() { for (const k of lod0InMemory()) dropLod0(k); }
+/** Around a battle: every lod0 goes (the battle keeps the lod1 it shares). A strike's cart leaves only the GPU, which gets it again with the next frame: a parked one still stands there. */
+export function dropAllLod0() {
+  for (const k of lod0InMemory()) dropLod0(k);
+  for (const [key, p] of kept) if (key.endsWith('/cart')) p.then((m) => { if (m) for (const x of [m.hull, m.mask, ...m.legs.map((l) => l.geometry)]) x?.dispose(); });
+}
 
-/** The shape of a unit for the floor's soft shadows: its lod2 in one position-only geometry in the model's frame, or null. */
+/** The shape of a unit for the floor's soft shadows: its lod2 (a strike's cart: its lod0) in one position-only geometry in the model's frame, or null. */
 const shapes = new Map();
 export function shapeOf(kind) {
   if (!shapes.has(kind)) {
-    const p = loadKitModel(modelName(UNITS, kind, 2)).then((m) => {
+    const p = loadKitModel(modelName(UNITS, kind, isStrike(kind) ? 0 : 2)).then((m) => {
       if (!m) { if (shapes.get(kind) === p) shapes.delete(kind); return null; } // not kept: a later ask tries again
       const all = [];
       const v = new THREE.Vector3(), parts = standing(kind, m.parts), posed = readyPose(kind, parts);
