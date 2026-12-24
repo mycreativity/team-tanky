@@ -45,7 +45,7 @@ _spec = importlib.util.spec_from_file_location("model_files", os.path.join(ROOT,
 MF = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(MF)
 
-SHOT_NAMES = ["hero", "side", "low", "rear", "top", "wheels", "deck", "glacis", "game"]
+SHOT_NAMES = ["hero", "side", "low", "rear", "top", "wheels", "deck", "glacis", "game", "below"]
 DEFAULT_SHOTS = "hero,side,low,rear"
 
 
@@ -364,7 +364,7 @@ def sky_world():
     sun.rotation_euler = (math.pi / 2 - SUN_ELEV, 0, SUN_ROT + math.pi / 2)
     sc.collection.objects.link(sun)
 
-    bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, 0))
+    bpy.ops.mesh.primitive_plane_add(size=3000 if IDENT in FLIES else 200, location=(0, 0, -FLIES.get(IDENT, 0.0)))
     ground = bpy.context.active_object
     gm = bpy.data.materials.new("ground"); gm.use_nodes = True
     gn, gl = gm.node_tree.nodes, gm.node_tree.links.new
@@ -428,6 +428,7 @@ def _ease(k, a, b):
 
 
 RAIL_OPEN, RAIL_HINGE, RAM_FOOT, RAM_REACH = math.radians(30), (-2.55, 1.35), (-1.0, 1.35), 2.5  # the Condor's (#375, #469): twins of tools/blender/kit/bomber.py and src/render/bomber_pose.js
+BAY_OPEN, FLIES = math.radians(95), {"airstrike": 35.0}  # the Vulture's (#437): twin of tools/blender/kit/airstrike.py OPEN; the height a unit flies at, so the ground lies that far below it
 UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/uav.py OPEN and src/render/uav_pose.js
 
 
@@ -464,6 +465,12 @@ def set_pose(turret_deg, gun_deg):
         objs["ram_rod"].location = (x, 0, z)
         objs["drone"].hide_render = ARGS.aboard < 1
         return
+    if "door_left" in objs:  # the Vulture (#437): the bomb doors down by --unfold, each fan at another angle
+        for name in ("door_left", "door_right"):
+            objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = (BAY_OPEN * min(1.0, max(0.0, ARGS.unfold)), 0, math.pi * (name == "door_right"))
+        for k in range(1, 5):
+            objs["fan_%d" % k].rotation_mode = "XYZ"; objs["fan_%d" % k].rotation_euler = (0.2 * k, 0, 0)
+        return
     if "bank_l" in objs:  # the Kestrel: both banks out by --unfold (glTF import keeps the node axes: + about X lifts the left bank's top outward only negated)
         a = UAV_OPEN * min(1.0, max(0.0, ARGS.unfold))
         objs["bank_l"].rotation_mode = "XYZ"; objs["bank_l"].rotation_euler = (-a, 0, 0)
@@ -490,6 +497,7 @@ SHOT = {
     "wheels": (66, 3, 50, 4.0, 18, 0, 0.90, (0.45, 0.9, 0.15), (0.5, 0.2, 0.3)),
     "deck":   (93, 31, 45, 5.6, 25, 0, 0.90, (0.25, 0.5, 0.65), (0.4, 0.8, 0.25)),
     "glacis": (40, 25, 50, 5.6, 25, 0, 0.90, (0.85, 0.5, 0.4), (0.3, 1.0, 0.4)),
+    "below":  (35, -24, 50, 11.0, 0, 0, 0.85, (0.5, 0.5, 0.5), None),  # only for what flies: the belly and its doors
     "game":   (180, 59, 45, 11.0, 0, 0, 0.75, (0.5, 0.5, 0.3), None),  # the RTS view: from behind and above, nose up the frame
 }
 
@@ -538,7 +546,7 @@ def render_sky():
     for name in ARGS.shots:
         az, el, lens, fstop, turret, gun, fill, centre, size = SHOT[name]
         set_pose(turret, gun)
-        pos, look = fit_camera(box, az, el, lens, fill, centre, size, RES)
+        pos, look = fit_camera(box, az, el, lens, fill * (1.35 if IDENT in FLIES else 1), centre, size, RES)  # wings leave the corners of their box empty
         cam.location, target.location = pos, look
         cam.data.lens, cam.data.dof.aperture_fstop = lens, fstop
         sc.render.filepath = os.path.join(OUT, "%s_lod%d_%s_side%d.png" % (IDENT, LOD, name, SIDE))

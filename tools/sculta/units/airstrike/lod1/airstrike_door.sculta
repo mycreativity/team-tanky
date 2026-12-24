@@ -1,0 +1,2 @@
+# The Vulture's left bay door (#437), shut: flat under the belly, its hinge along X through the origin, reaching to the middle (-Y). The right one is this one turned half round.
+p0_door = extrude2d([(3.0, 0), (3.0, -0.74), (-3.0, -0.74), (-3.0, 0)], -0.07, 0) | mat("p0_army2", color=(0.35, 0.39, 0.29))

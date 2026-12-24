@@ -95,7 +95,7 @@ if (process.argv[2] === '--duels') {
   v = wins([of(4, 'light'), ['airdefence', ...of(5, 'light')]], { spare: [money, 0] }); put('650K: a flight and four Jackals v a Mantis and five Jackals: wins', 'at most 50', v, v <= 50);
   v = wins([of(4, 'light'), [...of(6, 'light'), 'buggy']], { spare: [money, 0] }); put('650K: a flight and four Jackals v six Jackals and a Hare: wins (no demand)', '-', v, null);
   const escort = ['buggy', ...of(3, 'light')];
-  v = wins([escort, ['bomber', ...escort]], { gap: 60, back: 25, spare: [2 * money, 3] }); put('500K of Vulture (two flights) v 500K of Condor (four drones), each with a Hare and three Jackals: the Vulture wins', '40-60', v, v >= 40 && v <= 60);
+  v = wins([escort, ['bomber', ...escort]], { gap: A.loadTime, back: 25, spare: [2 * money, 3] }); put('500K of Vulture (two flights) v 500K of Condor (four drones), each with a Hare and three Jackals: the Vulture wins', '40-60', v, v >= 40 && v <= 60);
 
   if (process.argv.includes('--fights')) process.exit(0);
   const jobs = Math.max(1, Math.min(8, availableParallelism() - 2)), n = Math.ceil((2 * seeds) / jobs);

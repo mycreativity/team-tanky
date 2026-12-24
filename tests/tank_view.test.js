@@ -155,7 +155,7 @@ test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser', 'bomber', 'radar', 'raider']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
   // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
   const dir = new URL('../assets/models/units/', import.meta.url);
-  const files = fs.readdirSync(dir).filter((id) => id !== '_shared' && id !== 'salvage').flatMap( // the Mule's model stays on disk, unused since #294
+  const files = fs.readdirSync(dir).filter((id) => !['_shared', 'salvage', 'airstrike'].includes(id)).flatMap( // the Mule's model stays on disk, unused since #294; the Vulture (#437) is no tank and brings its own mask
     (id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));
   assert.deepEqual([...names].sort(), files.sort());
 });

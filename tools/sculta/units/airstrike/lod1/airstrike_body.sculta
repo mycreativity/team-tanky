@@ -1,0 +1,30 @@
+# The Vulture (#437), near: a large heavy bomber without a crew, after the approved block-out: 22 m long, 30 m wide, long swept wings, four engines under them, one tall fin.
+# Frame: Z up, metres, the body's axis at z = 0, flies +X first. The fans, the bay doors and the bomb are parts of their own (tools/blender/kit/airstrike.py).
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+# a wing's section: nose, back and trailing edge at height z, h thick
+def rib(le, te, z, h) = [(le, z), (le - 0.06 * (le - te), z + 0.36 * h), (le - 0.22 * (le - te), z + 0.58 * h), (le - 0.68 * (le - te), z + 0.4 * h), (te, z + 0.03), (te, z - 0.03), (le - 0.5 * (le - te), z - 0.34 * h), (le - 0.08 * (le - te), z - 0.3 * h)]
+BODY = [(0, -11), (0.3, -11), (0.55, -9.8), (0.95, -7.6), (1.28, -5), (1.45, -2), (1.45, 5.6), (1.36, 7.4), (1.12, 9), (0.78, 10.1), (0.4, 10.75), (0, 11)]
+p0_body = revolve(BODY, segs=16) | rot(0, 90, 0) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_wing = loft([(-14.0, rib(-1.6, -3.6, 0.98, 0.24)), (-9.2, rib(0.526, -2.64, 0.88, 0.42)), (-4.0, rib(2.829, -1.6, 0.78, 0.66)), (-1.35, rib(4.0, -1.45, 0.73, 0.82)), (1.35, rib(4.0, -1.45, 0.73, 0.82)), (4.0, rib(2.829, -1.6, 0.78, 0.66)), (9.2, rib(0.526, -2.64, 0.88, 0.42)), (14.0, rib(-1.6, -3.6, 0.98, 0.24))]) | rot(90, 0, 0) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p6_wing_tips = [loft([(14.0, rib(-1.6, -3.6, 0.98, 0.24)), (15.0, rib(-2.2, -3.75, 1.0, 0.12))]) | rot(90, 0, 0), loft([(-15.0, rib(-2.2, -3.75, 1.0, 0.12)), (-14.0, rib(-1.6, -3.6, 0.98, 0.24))]) | rot(90, 0, 0)] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the flaps' rails: they stick out behind the wing
+p0_rails = [loft([(-1.0, [(-0.02, -0.02), (0.02, -0.02), (0, 0.02)]), (-0.1, [(-0.13, -0.2), (0.13, -0.2), (0, 0.16)]), (0.9, [(-0.1, -0.12), (0.1, -0.12), (0, 0.14)])]) | rot(90, 0, 90) | move(x, s * y, 0.66 + 0.02 * y) for (x, y, s) in [(-1.75, 2.9, 1), (-1.75, 2.9, -1), (-1.95, 6.7, 1), (-1.95, 6.7, -1), (-2.75, 11.0, 1), (-2.75, 11.0, -1)]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+ENGINES = [(2.3, 5.0, -0.45), (2.3, -5.0, -0.45), (0.4, 9.2, -0.3), (0.4, -9.2, -0.3)]
+p0_pylons = [slab_y([(0.8, 0.4), (0.3, 1.3), (-2.6, 1.3), (-1.4, 0.4)], -0.13, 0.13) | move(a, b, c) for (a, b, c) in ENGINES] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_cowls = [revolve([(0, -0.7), (0.62, -0.7), (0.76, -0.1), (0.8, 0.8), (0.76, 1.35), (0.6, 1.35), (0.6, 0.95), (0, 0.95)], segs=12) | rot(0, 90, 0) | move(a, b, c) for (a, b, c) in ENGINES] | mat("p0_cowl", color=(0.40, 0.43, 0.33))
+p5_lips = [revolve([(0.6, 1.3), (0.76, 1.3), (0.74, 1.52), (0.67, 1.62), (0.6, 1.5), (0.6, 1.3)], segs=12) | rot(0, 90, 0) | move(a, b, c) for (a, b, c) in ENGINES] | mat("p5_steel", color=(0.55, 0.55, 0.53))
+p5_nozzles = [revolve([(0, -2.05), (0.12, -1.6), (0.3, -1.25), (0.42, -1.25), (0.44, -1.6), (0.5, -1.6), (0.61, -0.6), (0, -0.6)], segs=10) | rot(0, 90, 0) | move(a, b, c) for (a, b, c) in ENGINES] | mat("p5_burnt", color=(0.25, 0.23, 0.21))
+# the tail
+def fin(le, te, h) = [(le, 0), (le - 0.3 * (le - te), h), (te, 0.02), (te, -0.02), (le - 0.3 * (le - te), -h)]
+p0_tail = loft([(-5.2, fin(-9.6, -11.0, 0.06)), (0, fin(-7.6, -10.4, 0.17)), (5.2, fin(-9.6, -11.0, 0.06))]) | rot(90, 0, 0) | move(0, 0, 0.32) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_fin = loft([(0.3, fin(-5.6, -10.6, 0.2)), (1.3, fin(-7.0, -10.7, 0.17)), (4.4, fin(-9.2, -11.0, 0.09))]) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p6_fin_tip = loft([(4.4, fin(-9.2, -11.0, 0.09)), (5.1, fin(-9.75, -11.1, 0.06))]) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# no crew: a dark sensor band in place of a cockpit, an eye under the chin, a dome for the link on the back
+p5_sensor = revolve([(0, 8.7), (1.2, 8.7), (0.87, 9.95), (0, 9.95)], segs=16) | rot(0, 90, 0) | intersect(box(1.3, 1.9, 0.6, at=(9.35, 0, 0.98))) | mat("p5_glass", color=(0.10, 0.12, 0.14))
+p5_chin = sphere(0.5, segs=8, at=(8.0, 0, -1.15)) | mat("p5_glass", color=(0.10, 0.12, 0.14))
+p0_dome = loft([(-1.7, [(-0.05, 0), (0.05, 0), (0.04, 0.03), (-0.04, 0.03)]), (-0.6, [(-0.5, 0), (0.5, 0), (0.3, 0.4), (-0.3, 0.4)]), (0.6, [(-0.55, 0), (0.55, 0), (0.34, 0.5), (-0.34, 0.5)]), (1.5, [(-0.25, 0), (0.25, 0), (0.12, 0.12), (-0.12, 0.12)])]) | rot(90, 0, 90) | move(6.0, 0, 1.25) | mat("p0_cowl", color=(0.40, 0.43, 0.33))
+p5_blades = [slab_y([(0.3, 0), (-0.1, 0.45), (-0.35, 0.45), (-0.3, 0)], -0.03, 0.03) | move(x, 0, 1.38) for x in [3.0, -3.2]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_beacon = cyl(0.12, 0.2, segs=6, at=(-1.2, 0, 1.5)) | mat("p5_rearlamp", color=(0.60, 0.10, 0.06))
+# the bomb bay: a flat belly, dark inside; its doors are a part of their own
+p0_belly = extrude2d([(5.2, 0.45), (4.7, 0.85), (-1.7, 0.85), (-2.6, 0.45), (-2.6, -0.45), (-1.7, -0.85), (4.7, -0.85), (5.2, -0.45)], -1.52, -1.0) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_bay = box(6.0, 1.5, 0.1, at=(1.5, 0, -1.49)) | mat("p5_dark", color=(0.07, 0.08, 0.08))

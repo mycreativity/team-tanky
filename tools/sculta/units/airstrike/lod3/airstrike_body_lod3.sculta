@@ -1,0 +1,13 @@
+# The Vulture (#437), far: from 140 m. Only what makes its outline: body, wings, engines, tail and the player's colour. The same outer box as near.
+def rib(le, te, z, h) = [(le, z), (le - 0.35 * (le - te), z + 0.55 * h), (te, z), (le - 0.35 * (le - te), z - 0.3 * h)]
+def fin(le, te, h) = [(le, 0), (le - 0.35 * (le - te), h), (te, 0), (le - 0.35 * (le - te), -h)]
+ENGINES = [(2.3, 5.0, -0.45), (2.3, -5.0, -0.45), (0.4, 9.2, -0.3), (0.4, -9.2, -0.3)]
+p0_body = revolve([(0, -11), (0.4, -11), (1.45, -2), (1.45, 5.6), (1.0, 9.4), (0, 11)], segs=8) | rot(0, 90, 0) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_wing = loft([(-14.0, rib(-1.6, -3.6, 0.98, 0.24)), (-4.0, rib(2.829, -1.6, 0.78, 0.66)), (-1.35, rib(4.0, -1.45, 0.73, 0.82)), (1.35, rib(4.0, -1.45, 0.73, 0.82)), (4.0, rib(2.829, -1.6, 0.78, 0.66)), (14.0, rib(-1.6, -3.6, 0.98, 0.24))]) | rot(90, 0, 0) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p6_wing_tips = [loft([(14.0, rib(-1.6, -3.6, 0.98, 0.24)), (15.0, rib(-2.2, -3.75, 1.0, 0.12))]) | rot(90, 0, 0), loft([(-15.0, rib(-2.2, -3.75, 1.0, 0.12)), (-14.0, rib(-1.6, -3.6, 0.98, 0.24))]) | rot(90, 0, 0)] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p0_cowls = [revolve([(0, -1.4), (0.45, -1.4), (0.8, 0.5), (0.74, 1.4), (0, 1.4)], segs=6) | rot(0, 90, 0) | move(a, b, c) for (a, b, c) in ENGINES] | mat("p0_cowl", color=(0.40, 0.43, 0.33))
+p5_lips = [cyl(0.7, 0.3, segs=6, axis=x, at=(a + 1.47, b, c)) for (a, b, c) in ENGINES] | mat("p5_steel", color=(0.55, 0.55, 0.53))
+p5_mouths = [cyl(0.56, 0.06, segs=6, axis=x, at=(a + 1.61, b, c)) for (a, b, c) in ENGINES] | mat("p5_dark", color=(0.07, 0.08, 0.08))
+p0_tail = loft([(-5.2, fin(-9.6, -11.0, 0.06)), (0, fin(-7.6, -10.4, 0.17)), (5.2, fin(-9.6, -11.0, 0.06))]) | rot(90, 0, 0) | move(0, 0, 0.32) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_fin = loft([(0.3, fin(-5.6, -10.6, 0.2)), (4.4, fin(-9.2, -11.0, 0.09))]) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p6_fin_tip = loft([(4.4, fin(-9.2, -11.0, 0.09)), (5.1, fin(-9.75, -11.1, 0.06))]) | mat("p6_accent", color=(0.31, 0.72, 0.96))
