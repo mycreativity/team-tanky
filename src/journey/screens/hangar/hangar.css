@@ -1,11 +1,17 @@
 /* The hangar (#267, provisional: #274 makes J03). */
-.hangar-figure { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; width: 209px; pointer-events: none; }
+/* The figure (#489): its box starts at 10.5 % and ends at the screen's bottom. A picture higher than the box hangs out below (a phone); a
+   lower one (a tablet) is pushed down, so its cut edge is never above the bottom, whatever the picture's height. It grows with a large
+   screen: --fig-w is 209 px on a phone, and 21 vw on a tablet so that it stays clear of the unit on the lift. */
+.hangar { --fig-w: max(209px, min(21vw, 44vh)); }
+.hangar-figure-box { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; bottom: 0; width: var(--fig-w); display: flex; flex-direction: column; pointer-events: none; }
+.hangar-figure { flex: none; width: 100%; margin-top: auto; }
 .hangar .j-safe > * { position: absolute; }
 .hangar-menu { top: 6px; left: 6px; }
 .hangar-friends { top: 64px; left: 6px; } /* #399 */
 .hangar-asking { position: absolute; top: -6px; right: -4px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 4px; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px); background: var(--accent); color: var(--j-ink); font: 700 13px/22px var(--font-body); text-align: center; }
 .hangar-player { top: 0; right: 0; display: grid; justify-items: end; gap: 6px; }
-.hangar-figure-tap { position: absolute; left: max(2px, calc(24px - var(--safe-l))); top: 10.5%; width: 209px; height: 66%; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; } /* over the figure's body: a tap opens the profile (#342) */
+/* over the figure's body: a tap opens the profile (#342). Its top follows the picture's (about 1.84 x its width high) */
+.hangar-figure-tap { position: absolute; left: max(2px, calc(24px - var(--safe-l))); top: max(10.5%, calc(100% - var(--fig-w) * 1.84)); width: var(--fig-w); height: 66%; max-height: calc(var(--fig-w) * 1.5); min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; }
 .hangar-look { left: 0; bottom: 0; }
 .hangar-look .plate { width: 186px; }
 .hangar-look .plate-face { justify-content: flex-start; padding: 0 0 0 27px; gap: 6px; } /* between the patch and the bullet hole (#436) */
