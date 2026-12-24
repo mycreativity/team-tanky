@@ -15,7 +15,7 @@ const LOOK = {
   linePx: 1.6, blastPx: 1.3, fill: 0.2,
   edgePx: 1.4, edge: 0.3, // the dark edge under a line, that keeps it readable on any ground
 };
-const CAPACITY = 12288; // vertices: four trucks' rings, or a route and many blasts, each with its edge; what is over is left out
+export const CAPACITY = 12288; // vertices: both trucks' rings at 150 and 80 m (3900 each) and seven blasts (580 each), or one truck's, the longest route and more, each with its edge; what is over is left out (tests/condor_ui.test.js)
 
 const POINT_VERTEX = /* glsl */ `
 attribute float aKind;

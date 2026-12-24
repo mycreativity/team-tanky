@@ -540,10 +540,10 @@ test('a Condor\'s drone (#375) takes the base its hqDamage once: between the HQ 
     assert.equal(HQ_HP() - hq.hp, B.hqDamage, out ? 'beside a hall' : 'between the two');
   }
   const { m, hq, hall, watched } = setup(), h = hall.extTracked;
-  const truck = unit(m, 0, 'bomber', hq, 0, 80, { deploy: 2, unfold: 1, aboard: 1 });
+  const truck = unit(m, 0, 'bomber', hq, 0, B.reachMin + 25, { deploy: 2, unfold: 1, aboard: 1 }); // past its nearest reach, also of a hall in front
   hq.seen[0] = h.seen[0] = true;
   assert.deepEqual(orderLaunch(m, 0, { target: h.id, ids: [truck.id] }).ok, true);
-  for (let i = 0; i < 14 / SIM_DT; i++) stepMatch(m);
+  for (let i = 0; i < (B.openTime + (B.reachMin + 45) / B.flySpeed) / SIM_DT; i++) stepMatch(m);
   assert.equal(truck.aboard, 0);
   assert.equal(HQ_HP() - hq.hp, B.hqDamage);
 });

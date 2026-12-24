@@ -5,7 +5,8 @@
 //   the button ready while a loaded truck lives; else the price of a drone while none loads (a tap buys it for one empty truck, emptyTruck), else the bar of the first
 //              to be ready. The rules are sim/bomber.js orderLoad's; the truck needs not be selected.
 //   armed      every loaded truck shows its reach. A tap picks a place (an enemy: where it stands at that moment), the nearest loaded truck that reaches it goes.
-//   planning   only that truck keeps its ring; its route with the blast at the end. Dragging the line pulls one bend (down, move, up: input/gestures.js claim);
+//              A loaded truck outside the view has the marker at the screen's edge (pointsAt, design J08ai): a tap on it glides the camera there.
+//   planning   only that truck keeps its ring, and its marker; its route with the blast at the end. Dragging the line pulls one bend (down, move, up: input/gestures.js claim);
 //              a tap elsewhere moves the target. The truck that goes stays the same while it can; when it is lost or drives out of reach the next one takes over, else a
 //              line says why and the plan goes (the button stays armed).
 //   the tick   sends the place, the bend and that truck; the column is disarmed. The cross stops it.
@@ -151,6 +152,12 @@ export function createCondor({ level, visible, launch, load = () => ({ ok: false
     /** The launch being planned ({x, z, truck, shown, route}) or null: the cross and the tick show. */
     get plan() { return plan; },
     get dragging() { return !!grab?.moved; },
+    /** Whether own unit `id` has the marker at the screen's edge while it is outside the view (main.js markIn, J08ai): each loaded truck while armed, once a target is chosen only the one that goes. */
+    pointsAt(id) {
+      if (!armed || (plan && plan.truck !== id)) return false;
+      for (let i = 0; i < units.length; i++) { const t = units[i]; if (t.id === id) return t.side === side && t.aboard > 0 && t.hp > 0 && isBomber(t.kind); }
+      return false;
+    },
     look,
     /** What the button shows with `money` in hand (strike_buttons.js update): null without a truck. The same object each time. */
     button(money) {
