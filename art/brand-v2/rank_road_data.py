@@ -41,7 +41,7 @@ MARKS = {
 
 # what a unit costs to unlock, in parts (0: given). The rule: up to Corporal every unit is free, because a beginner has no parts; after that a
 # medium unit costs 600; of the heavy ones the Bison costs 500, as the first thing to buy, and the two dearest in a battle, the Rhino and the Scorpion, come with the rank.
-PARTS = {'buggy': 0, 'light': 0, 'lynx': 0, 'mortar': 0, 'laser': 0, 'heavy': 500, 'breaker': 0, 'atgm': 600, 'airdefence': 600, 'howitzer': 600, 'uav': 600, 'radar': 600, 'bomber': 600, 'artillery': 0}
+PARTS = {'buggy': 0, 'light': 0, 'lynx': 0, 'mortar': 0, 'laser': 0, 'heavy': 500, 'breaker': 0, 'atgm': 600, 'airdefence': 600, 'raider': 600, 'howitzer': 600, 'uav': 600, 'radar': 600, 'bomber': 600, 'artillery': 0}
 def node(js):
     r = os.path.abspath(ROOT); return json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js.replace('ROOT', r)]))
 # the game's own words and prices: kind -> name, type, hall, price in the battle in K, price in parts, level ('Light', 'Medium', 'Heavy'), level bars
@@ -78,8 +78,9 @@ STOPS = [
     (2000, ('unit', 'airdefence'), ('camo', 'splinter')),
     (2250, ('parts', 250)),
     (2550, ('insignia', 'tank')),
-    (2850, ('camo', 'arrowhead')),
-    (3150, ('insignia', 'fist')),
+    (2850, ('unit', 'raider')),
+    (3070, ('camo', 'arrowhead')),
+    (3290, ('insignia', 'fist')),
     (3500, ('unit', 'howitzer'), ('camo', 'arctic')),
     (3700, ('insignia', 'map')),
     (3950, ('camo', 'chart')),
@@ -125,10 +126,10 @@ RATES = {'win': 50, 'draw': 30, 'loss': 20, 'rpPer': 100, 'partsPer': 30, 'lossF
 # place of parts; fifteen more are for sale for parts (src/journey/data/looks.js `price`).
 
 # Units in the making: the stop where each would come. Not in the pictures.
-LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Fox', 2850, '#429; Arrowhead moves one stop'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
+LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
 ANSWERS = [  # what a unit brings, and the units that answer it
     ('heavy', ['light', 'mortar', 'atgm']), ('breaker', ['light', 'mortar', 'lynx', 'buggy']), ('atgm', ['buggy', 'light', 'lynx']), ('mortar', ['buggy', 'lynx']), ('lynx', ['light']), ('laser', ['light']),
-    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('artillery', ['airdefence', 'buggy'])]
+    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('raider', ['buggy', 'laser', 'lynx']), ('artillery', ['airdefence', 'buggy'])]
 
 RANK_AT = {p: n for n, p in RANKS}
 def rank_at(rp): return [n for n, p in RANKS if p <= rp][-1]

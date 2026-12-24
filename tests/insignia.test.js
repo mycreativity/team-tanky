@@ -44,6 +44,7 @@ test('small: at most a tenth of the vehicle, and alike in metres', () => {
   }
 });
 
+const meshOf = (kind, node) => (kind === 'raider' && node === 'turret' ? 'gun' : node); // the Fox's launcher (#429) is a mesh and a frame of its own; the shader knows it by its part
 const isPlate = (t) => t.uv1 && t.uv1[0][0] >= 0; // the plates are not drawn on a side with a look
 const nodesOf = (name) => { // [{node, at}]: the meshes with their place; a turned node (none of the hull or turret) is left out of the view from outside
   const { json } = readGlb(name), out = [];
@@ -65,20 +66,20 @@ for (const kind of DRAWN) {
       const meshes = nodesOf(name).map((m) => ({ ...m, tris: nodeTriangles(name, m.node).filter((t) => !isPlate(t)) }));
       for (const [node, c, n0, size] of STICKERS_AT[kind]) for (const mirror of isSide(n0) ? [1, -1] : [1]) {
         const n = [n0[0], n0[1], n0[2] * mirror], centre = [c[0], c[1], c[2] * mirror], { right, up } = axes(n), half = size / 2;
-        const home = meshes.find((m) => m.node === node).at;
+        const own = meshOf(kind, node), home = meshes.find((m) => m.node === own).at;
         const points = [];
         for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) if (Math.hypot(i, j) <= 6.5) points.push({ u: i / 6 * half, v: j / 6 * half, d: -Infinity, hit: null });
         for (const m of meshes) for (const t of m.tris) {
-          const own = t.p.map((p) => p.map((v, k) => v - centre[k]));
-          const face = cross(own[1].map((v, k) => v - own[0][k]), own[2].map((v, k) => v - own[0][k])), len = Math.hypot(...face);
+          const rel = t.p.map((p) => p.map((v, k) => v - centre[k]));
+          const face = cross(rel[1].map((v, k) => v - rel[0][k]), rel[2].map((v, k) => v - rel[0][k])), len = Math.hypot(...face);
           if (len < 1e-10) continue;
           const flat = Math.abs(dot(face, n)) / len, paint = t.part === 0 || t.part === 2 || t.part === 3;
           const inSquare = (q) => [right, up].every((ax) => Math.min(...q.map((p) => dot(p, ax))) < half && Math.max(...q.map((p) => dot(p, ax))) > -half);
           // what the shader paints: a face of any mesh, in that mesh's own frame
-          if (m.node !== node && paint && (t.part === 2) === (node === 'turret') && t.part !== 3 && flat >= 0.92 && own.every((p) => Math.abs(dot(p, n)) <= 0.06) && inSquare(own))
+          if (m.node !== own && paint && (t.part === 2) === (node === 'turret') && t.part !== 3 && flat >= 0.92 && rel.every((p) => Math.abs(dot(p, n)) <= 0.06) && inSquare(rel))
             assert.fail(`${kind} lod${lod}: an insignia would show on ${m.node} too`);
           if (m.turned) continue;
-          const seen = own.map((p) => p.map((v, k) => v + m.at[k] - home[k]));
+          const seen = rel.map((p) => p.map((v, k) => v + m.at[k] - home[k]));
           if (!inSquare(seen)) continue;
           const q = seen.map((p) => [dot(p, right), dot(p, up), dot(p, n)]);
           const area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
@@ -95,7 +96,7 @@ for (const kind of DRAWN) {
         let seams = 0;
         for (const { d, hit, u, v } of points) {
           const spot = `${where} at ${u.toFixed(2)}, ${v.toFixed(2)}`;
-          assert.ok(hit && hit.m.node === node, `${spot}: ${hit ? `covered by ${hit.m.node}` : 'off the unit'}`);
+          assert.ok(hit && hit.m.node === own, `${spot}: ${hit ? `covered by ${hit.m.node}` : 'off the unit'}`);
           assert.ok(hit.t.part === (node === 'turret' ? 2 : 0), `${spot}: part ${hit.t.part}, not the paint`);
           assert.ok(Math.abs(d) <= 0.05 && hit.flat >= 0.95, `${spot}: over an edge (${d.toFixed(3)} m, ${hit.flat.toFixed(2)})`);
           const uv = [0, 1].map((k) => hit.w.reduce((sum, w, i) => sum + w * hit.t.uv0[i][k], 0));

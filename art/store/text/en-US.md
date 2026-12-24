@@ -13,7 +13,7 @@ Wolfram Valley is a real-time strategy game made for your phone. No waiting for 
 
 What do you buy first? A cheap Hare to scout the riverbed? A pair of Jackals to hit them before they're ready? Or do you hold out, save up and roll in with Bisons? Your money keeps coming, theirs does too. Whoever spends it smarter wins.
 
-FOURTEEN UNITS, FOURTEEN JOBS
+FIFTEEN UNITS, FIFTEEN JOBS
 • Battle tanks that knock down trees and walk straight at the enemy
 • Artillery that hits from behind a hill, as long as someone spots for it
 • Drones you send out yourself, and the Mantis that shoots shells and rockets out of the sky
@@ -28,7 +28,7 @@ SHORT MATCHES, REAL FIGHTS
 A battle lasts ten minutes at most. Take out the enemy HQ and it's over. If the clock runs out, the side that did the most damage to the other HQ wins, so the last two minutes are never quiet.
 
 YOUR HANGAR, YOUR COLOURS
-Between battles you're in your own 3D hangar. Climb from Rookie to General, unlock new units, and paint your army with 45 camos and your own insignia. Yes, there's a pink one.
+Between battles you're in your own 3D hangar. Climb from Rookie to General, unlock new units, and paint your army with 70 camos and your own insignia. Yes, there's a pink one.
 
 PLAY YOUR FRIENDS
 Send a friend your link and challenge them. Lost? Hit rematch. The score between the two of you is kept.
@@ -43,8 +43,8 @@ See you in the valley, commander.
 ## Release notes (500)
 First beta of Wolfram Valley!
 • 1 against 1 battles of ten minutes at most
-• 14 units, from fast scouts to rocket artillery
-• Your own hangar with 45 camos
+• 15 units, from fast scouts to rocket artillery
+• Your own hangar with 70 camos
 • Ranks from Rookie to General
 • Challenge friends with a link
 Found a bug, or is a unit way too strong? Let us know.

@@ -48,7 +48,7 @@ test('every module can be imported, and every unit, building and model folder is
 });
 
 test('the kit states a near and a far limit for every unit and building', () => {
-  for (const t of idsOf(tree)) { const l = kitLimits(tree, t.group, t.id); assert.ok(l[1] > 0 && l[2] > 0, t.id); }
+  for (const t of idsOf(tree).filter((t) => tree.m.kinds.KINDS[t.kind]?.model !== false)) { const l = kitLimits(tree, t.group, t.id); assert.ok(l[1] > 0 && l[2] > 0, t.id); }
 });
 
 test('a gap shows: a missing file, a missing registration, a file over its limit', () => {

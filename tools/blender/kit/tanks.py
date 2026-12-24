@@ -285,7 +285,7 @@ NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] 
 # and the far one (lod3) has its limit in model_files.py LOD3
 LIMITS = {"tank_heavy": (4500, 1800), "tank_light": (4000, 1600), "tank_salvage": (5500, 2000), "tank_mortar": (3500, 1400),
           "tank_lynx": (4000, 1400), "tank_artillery": (4000, 1800)}
-CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx", "tank_airdefence", "tank_breaker", "tank_howitzer", "tank_uav", "tank_atgm", "tank_laser", "tank_buggy", "tank_bomber", "tank_radar"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx, the Mantis, the Rhino, the Heron, the Viper (tracked_units.py), the Kestrel (uav.py): the kinds with camo
+CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx", "tank_airdefence", "tank_breaker", "tank_howitzer", "tank_uav", "tank_atgm", "tank_laser", "tank_buggy", "tank_bomber", "tank_radar", "tank_raider"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx, the Mantis, the Rhino, the Heron, the Viper (tracked_units.py), the Kestrel (uav.py): the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
 paint_mask.NO_CAMO.update(k for k in KINDS if k not in CAMO_KINDS)
 MASKED = set(KINDS)  # kinds with a paint mask (assets/models/units/<id>/<id>_lod1_mask.png) and TEXCOORD_0/1 in their GLBs

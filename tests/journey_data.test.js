@@ -44,10 +44,10 @@ test('the deeds are in the order of earning (the road has its own), and somethin
 
 test('the looks of #472: ten camos on the road and fifteen for sale from Sergeant on; an insignia for winning with each unit, HQ down and Dry River', () => {
   const sale = CAMOS.filter((c) => c.get.price), counted = STICKERS.filter((s) => s.get.wonWith);
-  assert.deepEqual(['drizzle', 'arrowhead', 'chart', 'fjord', 'reptile', 'frostbite', 'thunder', 'magma', 'ghostfire', 'onyx'].map((id) => stopOfLook('camos', id).points), [1250, 2850, 3950, 4960, 6350, 8750, 10800, 13200, 15300, 16100]);
+  assert.deepEqual(['drizzle', 'arrowhead', 'chart', 'fjord', 'reptile', 'frostbite', 'thunder', 'magma', 'ghostfire', 'onyx'].map((id) => stopOfLook('camos', id).points), [1250, 3070, 3950, 4960, 6350, 8750, 10800, 13200, 15300, 16100]);
   assert.deepEqual([sale.length, sale.reduce((n, c) => n + c.get.price, 0), Math.min(...sale.map((c) => c.get.from))], [15, 21100, 4]);
   assert.ok(STICKERS.every((s) => !s.get.price), 'only camos are for sale');
-  assert.deepEqual(counted.map((s) => s.get.kind).sort(), [...UNIT_KINDS].sort(), 'every unit once');
+  assert.deepEqual(counted.map((s) => s.get.kind).sort(), UNIT_KINDS.filter((k) => k !== 'raider').sort(), 'every unit once; the Fox has none yet (#486)');
   const most = { rp: 1e6, stats: { battles: 1e6, won: 1e6, destroyed: 1e6 }, counts: { hqs: 1e6, wonWith: Object.fromEntries(UNIT_KINDS.map((k) => [k, 1e6])) } };
   const all = earned(most, catalogOf());
   assert.deepEqual([all.stickers.length, all.camos.length], [116, 55], 'what is for sale is never given');

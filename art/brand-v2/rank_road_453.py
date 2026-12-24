@@ -233,11 +233,12 @@ def rank_panel(parent, x, rp, gives, state):
 
 def small_stop(parent, x, rp, gives, state):
     """A small stop: one thing on a tile of 76 (a camo: 112), its name under the rail."""
-    what, i = gives[0]; w = 112 if what == 'camo' else 80; h = 84 if what == 'camo' else 76; y = RAIL - 26 - h
+    what, i = gives[0]; wide = what in ('camo', 'unit'); w = 112 if wide else 80; h = 84 if wide else 76; y = RAIL - 26 - h
     new('rectangle', parent, 'Post', x + w / 2 - 3, RAIL - 28, 6, 30, fill=YELLOW if state == 'done' else '#59636C')
     p = box(parent, f'Stop {spaced(rp)} · {i}', x, y, w, h, down('#3F4A54', '#22282E'), 10, look_of(state) if state == 'next' else '#8B949C' if state == 'done' else LINE, 3 if state == 'next' else 1.6, clip=True, **({'effects': GLOW} if state == 'next' else {}))
     if what == 'parts': picture(p, 'coin', '', w / 2 - 19, 9, 38, 38, 'Icon/Coin'); text(p, f'+{i}', 0, 50, 15, BONE, 700, w=w, align='center')
     elif what == 'insignia': picture(p, 'insignia', i, 10, 8, w - 20, h - 16)
+    elif what == 'unit': picture(p, 'unit', i, 6, 4, w - 12, 56, foot=True); price_tag(p, i, w - 23 if i in EARLY else w - 32, 65)
     else: picture(p, 'camo', i, 6, 8, w - 12, h - 18, foot=True)
     badge(p, w - 24, 4, state)
     return w
@@ -245,7 +246,7 @@ def small_stop(parent, x, rp, gives, state):
 def label(parent, x, w, rp, gives, state, loop=False):
     """Under the rail: the points and what the stop is."""
     what, i = gives[0]; big = rp in RANK_AT and not loop
-    s = '' if big else 'Parts' if what == 'parts' else NAMES[what][i]['name']
+    s = '' if big else 'Parts' if what == 'parts' else UNITS[i][0] if what == 'unit' else NAMES[what][i]['name']
     text(parent, f'{spaced(rp)}', x - 20, RAIL + 21, 13, YELLOW if state == 'next' else BONE if state == 'done' else '#C9C6BF', 700, w=w + 40, align='center')
     if big: s = f'Rank {[p for _, p in RANKS].index(rp) + 1}'
     text(parent, s, x - 20, RAIL + 37, 12, GREY, w=w + 40, align='center')
@@ -261,7 +262,7 @@ def plan(rp, loops):
     x, out, me, nxt = 24, [], None, None
     for s in road_stops(rp, loops):
         if s[0] > rp and nxt is None: me, x, nxt = x + 42, x + 100, s
-        w = (512 if s[0] == 0 else 292) if s[0] in RANK_AT and not s[2] else 112 if s[1][0][0] == 'camo' else 80
+        w = (512 if s[0] == 0 else 292) if s[0] in RANK_AT and not s[2] else 112 if s[1][0][0] in ('camo', 'unit') else 80
         out.append((x, w, s, 'done' if s[0] <= rp else 'next' if s is nxt else 'far')); x += w + 22
     return out, me, x
 
@@ -581,7 +582,7 @@ def column(f, level, status):
     if units: drop(*[k['id'] for k in kids(l) if k['name'] == 'All in your loadout'])
     for n, u in enumerate(units):
         name = UNITS[u][0]; t = next((k['id'] for k in kids(l) if k['name'].split(' → ')[0] == f'Tile/Unit · {name}'), None)
-        line = {'own': UNITS[u][1].upper(), 'buy': f'BUY {spaced(UNITS[u][4])}', 'locked': f'RANK {rank_no(UNIT_AT[u])}'}[status[u]]
+        line = {'own': UNITS[u][1].upper(), 'buy': f'BUY {spaced(UNITS[u][4])}', 'locked': f'RANK {rank_no(UNIT_AT[u])}' if UNIT_AT[u] in RANK_AT else f'{spaced(UNIT_AT[u])} RP'}[status[u]]
         if t and not any(get(k['id']).get('characters') == line for k in kids(t)): drop(t); t = None
         if not t and status[u] == 'locked':
             t = bring(locked_tile, l, f'Tile/Unit · {name} → J04i'); put(t, width=tw)

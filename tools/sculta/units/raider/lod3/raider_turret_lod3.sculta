@@ -1,0 +1,10 @@
+# The Fox (id raider, #429), far: the node turret, the launcher's foot, in the vehicle's frame. It turns about Z at (-1.01, 0).
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+LX = -1.01
+PX = LX - 0.55
+LZ = 1.72
+DK = 1.165
+p5_ring = cyl(0.56, 0.1, segs=8, at=(LX, 0, DK + 0.02)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p3_base = box(0.92, 1.18, 0.1, at=(LX - 0.02, 0, DK + 0.11)) | mat("p3_army2", color=(0.36, 0.38, 0.28))
+def arm(s) = slab_y([(PX - 0.22, DK + 0.05), (LX + 0.42, DK + 0.05), (LX + 0.42, DK + 0.2), (PX + 0.1, LZ + 0.15), (PX - 0.1, LZ + 0.15)], s * 0.6 - 0.045, s * 0.6 + 0.045)
+p3_arms = [arm(1), arm(-1)] | mat("p3_army2", color=(0.36, 0.38, 0.28))

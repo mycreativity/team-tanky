@@ -123,7 +123,7 @@
 //            plates (tank.serial: the shown tactical number 10..99 since #111, offset per match by unitNumber in
 //            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none), rank 0..3 (src/sim/rank.js: own units
 //            and seen enemy units only, as every field here; a fog-memory ghost carries 0), aboard 0 | 1 only on a Condor's
-//            (issue #375): its drone on the rail, to whoever sees the truck, a ghost's as last seen; its rail is deploy and unfold. Protocol 24 (issue #294) dropped the Mule's
+//            (issue #375): its drone on the rail, to whoever sees the truck, a ghost's as last seen; its rail is deploy and unfold. On a Fox's (issue #429) 0..6: the rockets in its launcher, to whoever sees it. Protocol 24 (issue #294) dropped the Mule's
 //            tow, auto, repair and upgraded fields.
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
@@ -202,8 +202,8 @@
 // decodeSnap and decodeFull turn the tuples back into objects for the page.
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
-import { RULES } from '../sim/rules.js';
-import { hasDrones, isAmbush, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
+import { RULES, tubesOf } from '../sim/rules.js';
+import { hasDrones, hasTubes, isAmbush, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
 import { launcherBusy } from '../sim/atgm.js';
 import { aimOf, noseAt, readyOf, seesDrone, waitingOf } from '../sim/uav.js';
 import { emptyOf } from '../sim/loading.js';
@@ -273,9 +273,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * instead of `make`, what an own drone was sent at in its tuple, the field `orders`. A page of 30 has no KINDS or RULES for it and breaks on its units.
  * 32 (#390, #401): the Owl, a new kind `radar` (track code 17), its mast on the tank tuple's deploy and unfold; the events 'contact' and 'radarSeen', the order
  * 'attackContact' and its refusal. A page of 31 has no KINDS or RULES for it and breaks on its units.
+ * 33 (#429): the Fox, a new kind `raider` (track code 18, the damage row `rocket`), the rockets in its
+ * launcher as `aboard` on the tank tuple. A page of 32 has no KINDS or RULES for it and breaks on its units.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 33;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -413,7 +415,7 @@ const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], h
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0, ...(isBomber(t.kind) ? [t.aboard ? 1 : 0] : [])];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0, ...(isBomber(t.kind) ? [t.aboard ? 1 : 0] : hasTubes(t.kind) ? [tubesOf(t)] : [])];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */

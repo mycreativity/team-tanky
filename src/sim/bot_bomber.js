@@ -4,8 +4,9 @@
 //     hard two; with its wheeled extension and a loadout that allows it. With ESCORT fighting units and ahead it saves for it, and for the next drone (bomberSaves).
 //   - Launch (bomberStep): at the largest group (GROUP or more within GROUP_R m) that has stood still STILL s in sight, else at a turret or the Plant it has seen; never where an own unit is
 //     within SAFE m of the place, never at the HQ. On normal and hard the route bends round the Hares, Geckos and Mantises it has seen (routeFor: the least metres in their reach).
-//   - The truck stands BACK m behind its line and APART m from own units; a loaded one comes up to where it reaches a turret it knows, but never past LINE m behind the line.
-//   - An empty truck buys its next drone where it is while it still has a reason to launch, and keeps its place BACK m behind the line, without coming up to a turret, until it is loaded.
+//   - The truck stands `backOf` m behind its line, so that what fights that line is past its nearest reach (issue #446), and APART m from own units. A loaded one goes to where it reaches
+//     the first target it knows, no nearer than it may launch from: forwards never past LINE m behind the line, backwards as far as its base.
+//   - An empty truck buys its next drone where it is while it still has a reason to launch, and keeps its place behind the line, without going to a target, until it is loaded.
 //   - Against one (bomberDodge): own units near the way ahead of a drone it is shown drive out sideways, sooner on a higher difficulty (REACT); Hares and Geckos near its way go for it.
 //     The page tells a player no more than that: how long the drone still flies it knows only from the dive, or from the moment the warning began.
 
@@ -24,16 +25,19 @@ export const STILL = 3; // seconds a group must have stood still
 export const GROUP = 2, GROUP_BUY = 3; // units of a group worth a drone, and of one worth the truck
 export const GROUP_R = 9; // metres from the middle of a group to its members
 export const SAFE = 18; // metres from the place to the nearest own unit
-export const BACK = 35, LINE = 20; // metres behind its line the loaded truck stands, and at least
+export const LINE = 20; // metres behind its line the loaded truck stays at least
+export const backOf = () => Math.max(LINE, RULES.bomber.reachMin - 15); // metres behind its line it stands: an enemy that fights its line, 21 m or more past it, is in reach
+const HOME = 16; // metres in front of the middle of its HQ it stands at least
 export const ESCORT = 5, AHEAD = 2, SAVE_FROM = 100000; // units with a gun it has before it saves for a Condor (without saving the mix spends everything: it never has 300K)
 export const APART = 18; // metres from own units
 export const REACT = { easy: 3, normal: 4.5, hard: 6 }; // seconds before it lands that its units begin to move (of the warnTime they are shown it at least)
-const REACH_IN = 6; // metres inside the furthest reach it aims from
+const REACH_IN = 6; // metres inside its nearest and its furthest reach it places itself
 const MOVE_ON = 25, RESEND = 8; // metres its spot must move, and seconds between two move orders of a truck
 const MOVED = 1.5; // metres a unit may shift and still stand
 const CLEAR = 7; // metres past the blast a unit drives
 const HUNT = 45; // metres from the drone's way a Hare or a Gecko goes for it
-const BENDS = [12, 24, 36, 48]; // metres beside the straight line it tries a bend at
+const ASIDE = [0, 20, -20, 40, -40]; // metres beside the line between the bases it may stand
+const BENDS = [12, 24, 36, 48, 60, 72]; // metres beside the straight line it tries a bend at
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const round = (v) => Math.round(v * 100) / 100;
@@ -127,7 +131,8 @@ export function bomberStep(s, match, { side, geo, mine, fighting, known, used, u
   const safe = (p) => match.tanks.every((t) => t.side !== side || t.hp <= 0 || dist(t, p) >= SAFE);
   const foeHqs = match.structures.filter((b) => b.kind === 'hq' && b.side !== side && b.seen?.[side]);
   const good = targets.filter((p) => safe(p) && foeHqs.every((b) => hqGap(b, p.x, p.z) > 0));
-  for (const [key, at] of s.sent) if (now - at > 20) s.sent.delete(key);
+  const flight = rule.openTime + rule.routeMax / rule.flySpeed + 4; // s from an order until its drone has landed at the latest
+  for (const [key, at] of s.sent) if (now - at > flight) s.sent.delete(key);
 
   for (const t of trucks) {
     if (orders.length >= max || used.has(t.id) || t.launch) continue;
@@ -143,19 +148,31 @@ export function bomberStep(s, match, { side, geo, mine, fighting, known, used, u
       orders.push({ type: 'launch', x: round(at.x), z: round(at.z), ...(bend && { bend }), ids: [t.id], why: 'condor-launch' });
       continue;
     }
-    // Its place: BACK m behind the line, or, loaded, up to where it reaches the first building it knows.
+    // Its place: backOf m behind the line, or, loaded, the nearest to it from where it reaches the first target it can (nearReach, farReach).
     const along = (p) => (p.x - geo.own.x) * geo.ux + (p.z - geo.own.z) * geo.uz, across = (p) => (p.x - geo.own.x) * geo.nx + (p.z - geo.own.z) * geo.nz;
     let front = along(geo.site);
     for (const u of fighting) front = Math.max(front, along(u));
-    let k = Math.max(16, front - BACK), side0 = 0;
-    const goal = t.aboard && good.find((p) => !('n' in p));
-    if (goal) {
-      const v = Math.max(-40, Math.min(40, across(goal))), need = along(goal) - Math.sqrt(Math.max(0, (rule.reachMax - REACH_IN) ** 2 - (across(goal) - v) ** 2));
-      if (need <= front - LINE) { k = Math.max(16, Math.min(need, front - LINE)); side0 = v; }
-    }
-    const spots = [0, 20, -20, 40, -40].map((v) => ({ x: geo.own.x + geo.ux * k + geo.nx * (side0 + v), z: geo.own.z + geo.uz * k + geo.nz * (side0 + v) }));
+    const k = Math.max(HOME, front - backOf()), most = Math.max(HOME, front - LINE);
+    const spot = (at, v) => ({ x: geo.own.x + geo.ux * at + geo.nx * v, z: geo.own.z + geo.uz * at + geo.nz * v });
     const apart = (p) => others.every((u) => dist(u, p) >= APART) && trucks.every((u) => u === t || dist(s.spot.get(u.id) ?? u, p) >= APART);
-    const m = s.spot.get(t.id), want = m && dist(m, spots[0]) <= MOVE_ON && apart(m) ? m : spots.find(apart) ?? spots[0];
+    const m = s.spot.get(t.id), nearReach = rule.reachMin + REACH_IN, farReach = rule.reachMax - REACH_IN;
+    const serves = (p, goal) => { const d = dist(p, goal); return d >= nearReach - 0.1 && d <= farReach + 0.1; };
+    let want = null;
+    if (t.aboard) for (const goal of good) {
+      const a = along(goal), c = across(goal), spots = [];
+      for (const v of ASIDE) {
+        const far = Math.sqrt(farReach ** 2 - (c - v) ** 2), close = Math.sqrt(Math.max(0, nearReach ** 2 - (c - v) ** 2)); // metres along to the target at most and at least, from that far aside
+        const at = Math.min(Math.max(k, a - far), a - close); // NaN: too far aside
+        if (at >= HOME && at <= most) spots.push(spot(at, v));
+      }
+      if (!spots.length) continue;
+      want = m && dist(m, spots[0]) <= MOVE_ON && serves(m, goal) && apart(m) ? m : spots.find(apart) ?? spots[0];
+      break;
+    }
+    if (!want) {
+      const spots = ASIDE.map((v) => spot(k, v));
+      want = m && dist(m, spots[0]) <= MOVE_ON && apart(m) ? m : spots.find(apart) ?? spots[0];
+    }
     if (dist(t, want) > 6) move(t, want, 'condor-place');
   }
 

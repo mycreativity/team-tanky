@@ -26,10 +26,10 @@
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
 import { nearSight, seesTank, unitDeathSeen, visibleTo } from './vision.js';
-import { stealthOf, stealthOfUnit } from './rules.js';
+import { stealthOf, stealthOfUnit, tubesOf } from './rules.js';
 import { footprintSeen } from './structures.js';
 import { KIND_CODE, STAMP_FLOATS, STAMP_SIDE1, stampCode } from './drive.js';
-import { UNIT_KINDS, isBomber } from './kinds.js';
+import { UNIT_KINDS, hasTubes, isBomber } from './kinds.js';
 
 export const RECHECK_S = 0.5;
 const BUCKET = 32; // metres: hidden stamps are kept in squares this wide, and a square no viewer comes near is skipped whole
@@ -96,6 +96,7 @@ export function createFogMemory(side) {
       g.id = t.id; g.side = t.side; g.kind = t.kind; g.serial = t.serial ?? 0; g.x = t.x; g.z = t.z; g.heading = t.heading; g.turret = t.turret; g.hp = t.hp; g.mud = t.mud;
       g.exit = t.exit ? { ...t.exit } : null; g.deploy = t.deploy ?? 0; g.unfold = t.unfold ?? 0;
       if (isBomber(t.kind)) g.aboard = t.aboard; // a Condor: loaded or empty as last seen (#375)
+      if (hasTubes(t.kind)) g.aboard = tubesOf(t); // a Fox: its launcher full or empty as last seen (#429)
       tanks.set(t.id, g);
     }
     ghosts.length = 0;

@@ -10,7 +10,7 @@ import { UNITS, modelName } from '../src/render/model_files.js';
 import { cross, nodeTriangles, readGlb } from './helpers/glb.js';
 
 const row = (xs, height, y, node = 'hull', from = [0, 0], radius = height) => xs.map((x) => ({ x: x - from[0], up: height - from[1], radius, y, node }));
-// the wheels as the kit places them (tanks.py LIGHT_WHEELS_X, buggy.py WHEEL_X, airdefence.py and bomber.py WHEELS): x, the axle's height (also
+// the wheels as the kit places them (tanks.py LIGHT_WHEELS_X, buggy.py and raider.py WHEEL_X, airdefence.py and bomber.py WHEELS): x, the axle's height (also
 // the radius, unless it is given), the middle's distance from the centre line, the node they are in
 // (the trailer's wheels in its own frame, from the hitch at x -1.2, height 0.9)
 const WHEELS = {
@@ -18,6 +18,7 @@ const WHEELS = {
   buggy: row([1.22, -1.18], 0.48, 0.9),
   airdefence: [...row([4.5, 3.2, 0.7, -0.55], 0.55, 1.22), ...row([-3.3, -4.35], 0.45, 1.03, 'trailer', [-1.2, 0.9])],
   lynx: row([1.6, 0.7, -0.2, -1.1], 0.395, 1.07, 'hull', [0, 0], 0.3), // tracked, without skirts (#449): tanks.py LYNX_ROAD
+  raider: [...row([1.27], 0.5, 0.93), ...row([-1.22], 0.5, 1.02)],
   bomber: row([0.85, -1.08, -2.2], 0.54, 1.02),
   // the Lynx's gear, moved back 0.33 (atgm.py GEAR_DX): road wheels, idler, sprocket; `deep`: the rays start between the arms and the wheels
   atgm: [...row([1.27, 0.37, -0.53, -1.43], 0.395, 1.07, 'hull', [0, 0], 0.3), ...row([2.02], 0.55, 1.07, 'hull', [0, 0], 0.18),

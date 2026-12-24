@@ -195,7 +195,7 @@ export const CAMOS = Object.freeze([
   look('drizzle', 'Drizzle', 'camo-47.webp', { road: true }, ['#4e554a', '#9e978f', '#b5b4a5'], 'rain'), // at 1250
   look('patchwork', 'Patchwork', 'camo-48.webp', { price: 600, from: 7 }, ['#834325', '#7da2a9', '#141616'], 'plates'),
   look('burnt', 'Burnt out', 'camo-49.webp', { price: 600, from: 7 }, ['#6b7058', '#2b211b', '#a8532a'], 'scorched'),
-  look('arrowhead', 'Arrowhead', 'camo-50.webp', { road: true }, ['#5a5f45', '#34382a', '#d0c090'], 'chevron'), // at 2850
+  look('arrowhead', 'Arrowhead', 'camo-50.webp', { road: true }, ['#5a5f45', '#34382a', '#d0c090'], 'chevron'), // at 3070
   look('rattler', 'Rattler', 'camo-51.webp', { price: 800, from: 8 }, ['#c8b48c', '#6a4428', '#ece2c4'], 'diamond'),
   look('chart', 'Chart', 'camo-52.webp', { road: true }, ['#b9cc8a', '#ded6ae', '#8a5228'], 'contour'), // at 3950
   look('patina', 'Patina', 'camo-53.webp', { price: 800, from: 9 }, ['#58b096', '#7a4a2a', '#2c2018'], 'scorched'),

@@ -44,7 +44,7 @@ export const TUNING = Object.freeze({
   parts: Object.fromEntries(STOPS.map((s) => [s.id, s.parts ?? 0])),
   loop: { ...LOOP },
   opens: Object.fromEntries(KINDS.map((k) => [k, STOPS.find((s) => s.units?.includes(k))?.id ?? ''])),
-  prices: Object.fromEntries(KINDS.map((k) => [k, { heavy: 500, atgm: 600, airdefence: 600, howitzer: 600, uav: 600, radar: 600, bomber: 600 }[k] ?? 0])), // a medium unit 600; the Bison, the first to buy, 500
+  prices: Object.fromEntries(KINDS.map((k) => [k, { heavy: 500, atgm: 600, airdefence: 600, raider: 600, howitzer: 600, uav: 600, radar: 600, bomber: 600 }[k] ?? 0])), // a medium unit 600; the Bison, the first to buy, 500
 });
 
 /** The limits of each part of TUNING: [min, max], whole numbers. `opens` has none: the id of a stop, or ''. */

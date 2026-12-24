@@ -21,8 +21,8 @@ export const FROM_TEN = Object.freeze([1, 3, 4, 6, 7, 8, 10, 11, 13, 15]);
 const TEN = {
   rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
   points: { 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000 },
-  opens: { buggy: 1, mortar: 1, lynx: 1, light: 1, laser: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, airdefence: 1, atgm: 1, uav: 1, bomber: 1, radar: 1 },
-  prices: { howitzer: 600, heavy: 1000, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600, buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0, artillery: 0, breaker: 0 },
+  opens: { buggy: 1, mortar: 1, lynx: 1, light: 1, laser: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, airdefence: 1, atgm: 1, uav: 1, bomber: 1, radar: 1, raider: 1 },
+  prices: { howitzer: 600, heavy: 1000, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600, buggy: 0, mortar: 0, lynx: 0, light: 0, laser: 0, artillery: 0, breaker: 0, raider: 0 },
 };
 /** The looks that stand on the road now, by their old rule. The other ones are deeds as before. */
 const LOOKS = [
@@ -45,11 +45,11 @@ const NEW_RANKS = ['gunner', 'demolisher', 'ace', 'major', 'brigadier'];
 const LADDER = ['gunner', 'corporal', 'sergeant', 'demolisher', 'marine', 'commander', 'lieutenant', 'ace', 'captain', 'spy', 'major', 'colonel', 'brigadier', 'general']; // rising; before them the Rookie, at 0
 const FIRST_UNITS = ['buggy', 'light', 'mortar']; // what a new player gets: at the first stop and free, whatever was published
 const MOST = 1e7; // points
-const PRICES = { ...TEN.prices, heavy: 500 };
+const PRICES = { ...TEN.prices, heavy: 500, raider: 600 };
 const ROAD = { // with the ten camos of #472, which came in the same release: they took the place of parts, and three stops moved for them
   'parts-20': 20, gunner: 40, chevrons: 70, corporal: 100, 'parts-150': 150, shell: 200, swamp: 260, binoculars: 310, sergeant: 350, 'parts-410': 410,
   cannons: 470, 'parts-530': 530, demolisher: 600, grenade: 660, shadow: 740, wolf: 820, marine: 900, bayonet: 1050, drizzle: 1250, 'parts-1650': 1450,
-  dune: 1650, scorpion: 1850, commander: 2000, 'parts-2250': 2250, tank: 2550, arrowhead: 2850, fist: 3150, lieutenant: 3500, map: 3700, chart: 3950,
+  dune: 1650, scorpion: 1850, commander: 2000, 'parts-2250': 2250, tank: 2550, fox: 2850, arrowhead: 3070, fist: 3290, lieutenant: 3500, map: 3700, chart: 3950,
   gunship: 4220, ace: 4500, goggles: 4700, fjord: 4960, medal: 5230, captain: 5500, radar: 5900, reptile: 6350, 'parts-7200': 6800, hive: 7200, eagle: 7600,
   spy: 8000, bat: 8350, frostbite: 8750, moonwolf: 9150, 'parts-9550': 9550, major: 10000, laurel: 10400, thunder: 10800, lion: 11200, lava: 11600,
   colonel: 12000, 'parts-12400': 12400, knight: 12800, magma: 13200, phoenix: 13650, 'parts-14050': 14050, brigadier: 14500, griffin: 14900, ghostfire: 15300,
@@ -142,6 +142,7 @@ export async function ranks15(client) {
   // 1. what was open already
   const rights = LOOKS.map(([what, id, by, need]) => (by === 'rank' ? [what, id, 'rp', pointsAt(ten, need)] : [what, id, by, need]));
   for (const [kind, rank] of Object.entries(ten.opens)) if (rank > 0 && !ten.prices[kind]) rights.push(['unit', kind, 'rp', pointsAt(ten, rank)]);
+  rights.push(['unit', 'raider', 'rp', 0]); // the Fox (#429) was free for everybody on the last day of the ten ranks: who is here has it, whatever /admin had made of it
   await q(`WITH fresh AS (
       INSERT INTO owned (player, what, id, since)
         SELECT p.id, r.what, r.id, now() FROM players p JOIN unnest($1::text[], $2::text[], $3::text[], $4::bigint[]) AS r (what, id, by, need)

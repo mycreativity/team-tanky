@@ -109,6 +109,15 @@ rank_no = lambda rp: sum(p <= rp for _, p in RANKS)
 
 for name in OWN.values(): drop(*[k['id'] for k in kids(page) if k['name'] == name])
 frames = lambda f: [k for k in kids(f) if k['type'] == 'FRAME']
+# the tab's name is the game's: Insignia
+def texts(i):
+    for k in kids(i):
+        if k['type'] == 'TEXT': yield k['id']
+        elif k['type'] in ('FRAME', 'GROUP', 'INSTANCE', 'COMPONENT'): yield from texts(k['id'])
+TABS = [k for k in kids(page) if re.match(r'J02b |J05[a-g] |J05[r-w] ', k['name'])]
+for k in TABS:
+    for i in texts(k['id']):
+        if get(i)['characters'] in ('STICKER', 'STICKERS'): put(i, name='INSIGNIA', characters='INSIGNIA')
 like = lambda f, start: next(k['id'] for k in kids(f) if k['name'].startswith(start))
 def webp(path): return base64.b64encode(open(path, 'rb').read()).decode()
 def swatch(w, x):

@@ -162,7 +162,7 @@ export const RULES = {
   // beam count 1, a Mantis rocket `mantisHits`); then it falls on for `fallTime` s and explodes there. The enemy is shown it where it sees the ground under it and in its last `warnTime` s, but
   // never by that warning in its first `hideRun` m. A new drone costs `droneCost`, aboard `loadTime` s later, wherever the truck is and also while it drives.
   bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 2.95, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 4, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
-    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 60, reachMax: 90, routeMax: 130, flySpeed: 10, flyHeight: 20, launchHeight: 2.89, diveRun: 24,
+    openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 80, reachMax: 150, routeMax: 200, flySpeed: 10, flyHeight: 20, launchHeight: 2.89, diveRun: 24,
     hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
   // The Owl (issue #390; src/sim/radar.js; wiki Spec-2026-12-22-radar-design): a light radar vehicle, unarmed (range, damage, reload 0). Standing, its mast comes up by
   // itself in `openTime` s; an order to drive lowers it first in `foldTime` s. With the mast up its beam goes round once every `turn` s and finds every enemy ground
@@ -170,6 +170,10 @@ export const RULES = {
   // An order on a contact counts within `contactReach` m of it. bodyRadius and turnRadius are the builder's (a hull of 4.78 x 2.37 m), not the spec's.
   radar: { hp: 70, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 2.4, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.4, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 3, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, revealTime: 0,
     radius: 120, turn: 3, openTime: 4, foldTime: 2, contactReach: 2, helpers: 2 },
+  // The Fox (issue #429; wiki Spec-2026-12-23-fox-design): `salvo` straight rockets in one burst, then `reload` s in which it can only drive away. A burst that is cut
+  // off costs the full reload too (as every burst). Its launcher turns about a point `muzzlePivot` m behind the middle and comes up in `liftTime` s before a burst (combat.js
+  // stepLift); the muzzle numbers are the model's, launcher up (render/raider_pose.js).
+  raider: { hp: 60, speedFactor: 1.45, range: 40, minRange: 12, damage: 8, reload: 10, liftTime: 0.25, shellSpeed: 60, bodyRadius: 2, turretRate: 2, muzzleForward: 0.88, muzzlePivot: -1.01, muzzleHeight: 2.08, crater: 0.4, uphillK: 1.4, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, turnRadius: 3, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.8, accuracyFalloff: 0.4, moveFire: 0.6, size: 0.9, salvo: 6, salvoGap: 0.12, revealTime: 0, stealth: 1 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -199,6 +203,7 @@ export const RULES = {
     howitzer: { light: 0.5, medium: 1, heavy: 1.0, building: 1.5 },
     laser: { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
     bomb: { light: 1, medium: 1, heavy: 1, building: 1.5 }, // the Condor's drone (#375); the HQ takes RULES.bomber.hqDamage instead
+    rocket: { light: 1, medium: 0.75, heavy: 1.5, building: 0.75 }, // the Fox (#429): a hunter of Bisons. medium 0.75: at 0.8 three that stood still beat two Jackals too often
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },
@@ -271,6 +276,7 @@ export const RULES = {
     laser: 60000, // the Gecko (#349)
     bomber: 200000, // the Condor (#375), one drone aboard; a new drone: bomber.droneCost
     radar: 180000, // the Owl (#390)
+    raider: 70000, // the Fox (#429)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 15, // live tanks plus queued units a side may have at most
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
@@ -279,6 +285,7 @@ export const RULES = {
     laser: 3, // the Gecko (#349)
     bomber: 8, // the Condor (#375)
     radar: 7, // the Owl (#390)
+    raider: 4, // the Fox (#429)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   doorTime: 1, // seconds the garage door takes to open, and to close
@@ -290,6 +297,7 @@ export const RULES = {
     laser: 50, // the Gecko (#349)
     bomber: 40, // the Condor (#375); its drone sees nothing
     radar: 40, // the Owl (#390): what it sees itself; its beam: radar.radius
+    raider: 60, // the Fox (#429)
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
@@ -336,6 +344,8 @@ export const dodgeOf = (kind) => RULES[kind]?.dodge ?? RULES.movingDodge;
 /** Shots per burst and the gap between them (issue #166); a turret or the HQ launcher has no kind rule and fires single shots. */
 export const salvoOf = (kind) => RULES[kind]?.salvo ?? 1;
 export const salvoGapOf = (kind) => RULES[kind]?.salvoGap ?? 0.25;
+/** The rockets in a Fox's launcher (issue #429): what a running burst still has to fire, none while it reloads, else all. */
+export const tubesOf = (t) => t.aboard ?? (t.burst ? t.burst.left : t.reload > 0 ? 0 : salvoOf(t.kind)); // `aboard`: as sent to a page or remembered; nothing known: loaded
 // Issue #167: the factor on an enemy's vision radius at which this kind is seen (1 = as today), and the seconds a shot reveals it (0 = none).
 export const stealthOf = (kind) => RULES[kind]?.stealth ?? 1;
 /** The same for one unit (or a fog-memory ghost) as it stands now: a set-up Viper (issue #262, deploy 2) its kind's hiddenStealth, else stealthOf. */

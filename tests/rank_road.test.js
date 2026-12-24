@@ -52,7 +52,7 @@ test('at General every unit and every look of the road is given or can be bought
 test('what a new player has, and what each rank opens', () => {
   assert.deepEqual(C.ranks[0].units, ['buggy', 'light', 'mortar']);
   assert.deepEqual([C.ranks[1].units, C.ranks[2].units, C.ranks[4].units, C.ranks[12].units], [['lynx'], ['laser'], ['breaker'], ['artillery']]);
-  assert.deepEqual(C.opens, { heavy: 4, atgm: 6, airdefence: 7, howitzer: 8, uav: 9, radar: 10, bomber: 11 });
+  assert.deepEqual(C.opens, { heavy: 4, atgm: 6, airdefence: 7, raider: 8, howitzer: 8, uav: 9, radar: 10, bomber: 11 });
 });
 
 test('a stop, a look or a unit is added by data alone: a unit on a small stop counts for the rank after it', () => {
@@ -288,6 +288,20 @@ test('an older app: ten ranks in all it is told, no road, everything it earns', 
   assert.deepEqual([last(old).ranks.length, last(old).prices.uav, last(page).ranks.length], [10, 700, 15]);
 });
 
+test('the Fox: locked for a new player until 2 850 points, on the page and in an older app; in neither does it come by itself', async (t) => {
+  const { players, say } = await hangar(t), old = [], page = [];
+  await say(old, hello('Marten', { ranks: undefined })); await say(old, { type: 'ask', id: 1, do: 'player.create', name: 'Marten' });
+  assert.deepEqual([old[0].catalog.opens.raider, old[0].catalog.prices.raider], [6, 600], 'Lieutenant in its numbers');
+  await say(page, hello('Marten'));
+  const id = await players.idOf(hello('Marten').token), at = (rp) => players.change(id, (p) => { p.rp = rp; p.parts = 3000; });
+  const buy = async (c, n) => (await say(c, { type: 'ask', id: n, do: 'unit.buy', kind: 'raider' }));
+  await at(2849);
+  assert.deepEqual([(await buy(old, 2)).error, (await buy(page, 2)).error], ['locked', 'locked']);
+  assert.ok(!(await at(2850)).player.units.includes('raider'), 'for sale, not given');
+  const { error, player } = await buy(old, 3);
+  assert.deepEqual([error, player.units.includes('raider')], [undefined, true]);
+});
+
 test('an older app: opponents, friends and results in ten ranks; the points of a defeat are no victory; the ranks of units are left alone', () => {
   assert.deepEqual(RANKS.map((r) => oldRank(r.id)), [1, 1, 2, 3, 3, 4, 5, 6, 6, 7, 8, 8, 9, 9, 10]);
   assert.equal(forOldApp({ type: 'found', me: { rank: 15 }, foe: { rank: 5 } }).foe.rank, 3);
@@ -332,6 +346,7 @@ test('the HQ menu: only the halls that make something of the loadout, and those 
   assert.deepEqual(hallsShown(['buggy', 'light', 'mortar']), ['extWheeled']);
   assert.deepEqual(hallsShown(['buggy', 'lynx']), ['extWheeled', 'extTracked']);
   assert.deepEqual(hallsShown(['heavy']), ['extTracked']);
+  assert.deepEqual([hallsShown(['raider']), hallsShown(['heavy', 'raider'])], [['extWheeled'], ['extWheeled', 'extTracked']], 'the Fox (#429) comes from the wheeled hall');
   assert.deepEqual(hallsShown(['buggy'], ['extTracked']), ['extWheeled', 'extTracked']);
   assert.deepEqual(hallsShown(null), ['extWheeled', 'extTracked']);
   assert.equal(rankOf(at('general'), C.ranks), RANKS.length);

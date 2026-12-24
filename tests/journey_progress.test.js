@@ -35,10 +35,10 @@ test('the defaults: the ladder of the wiki, the Bison for parts at Sergeant, the
   const stop = (id) => PROGRESS.stops.find((s) => s.id === id);
   assert.deepEqual(PROGRESS.stops.filter((s) => s.rank).map((r) => r.points), [0, 40, 100, 350, 600, 900, 2000, 3500, 4500, 5500, 8000, 10000, 12000, 14500, 17000]);
   assert.deepEqual([stop('rookie').units, stop('gunner').units, stop('sergeant').units, stop('colonel').units], [['buggy', 'light', 'mortar'], ['lynx'], ['heavy'], ['artillery']]);
-  assert.deepEqual(PROGRESS.prices, { heavy: 500, howitzer: 600, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }); // the Viper (#262): the Heron's price // the Kestrel (#263)
+  assert.deepEqual(PROGRESS.prices, { heavy: 500, howitzer: 600, airdefence: 600, raider: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }); // the Viper (#262): the Heron's price // the Kestrel (#263)
   assert.deepEqual(PROGRESS.rewards, { win: 50, draw: 30, loss: 20, payFrom: 100, leftWin: 10, leftDamage: 1000, leftSeconds: 180, rpPer: 100, partsPer: 30 });
   const c = catalogOf();
-  assert.deepEqual([c.prices, c.opens, c.ranks[12].units], [PROGRESS.prices, { heavy: 4, atgm: 6, airdefence: 7, howitzer: 8, uav: 9, radar: 10, bomber: 11 }, ['artillery']], 'the Heron and the Rhino (#179, #180), the Mantis (#246) the Viper (#262) and the Kestrel (#263) are kinds');
+  assert.deepEqual([c.prices, c.opens, c.ranks[12].units], [PROGRESS.prices, { heavy: 4, atgm: 6, airdefence: 7, raider: 8, howitzer: 8, uav: 9, radar: 10, bomber: 11 }, ['artillery']], 'the Heron and the Rhino (#179, #180), the Mantis (#246) the Viper (#262) and the Kestrel (#263) are kinds');
 });
 
 test('a diff of the numbers: whole numbers in their limits, the ladder rises, unknown parts refused', async () => {
@@ -407,7 +407,7 @@ test('the real server: /admin/api/progress publishes with the token, kept in the
   const ok = await request(server.port, 'POST', '/admin/api/progress', { diff: { opens: { artillery: 'rookie', heavy: 'rookie' }, prices: { artillery: 500 } }, note: 'a Scorpion for parts' }, ADMIN);
   assert.equal(ok.status, 200);
   const pushed = await b.next((m) => m.type === 'catalog');
-  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 500, howitzer: 600, artillery: 500, airdefence: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }]);
+  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 500, howitzer: 600, artillery: 500, airdefence: 600, raider: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }]);
   assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for parts');
   assert.ok(logs.some((l) => /^progress published: version 1 at \S+: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
   assert.ok(!logs.join('\n').includes(ADMIN), 'never the token');

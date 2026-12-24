@@ -36,7 +36,7 @@ async function before(place, rows, points = OLD_POINTS) {
   }
   return db;
 }
-const own = async (db, id, list) => { for (const x of list) await db.query('INSERT INTO owned VALUES ($1, $2, $3, now())', [id, [...START, ...SOLD, 'artillery', 'breaker'].includes(x) && !['mortar_look', 'lynx_look'].includes(x) ? 'unit' : isCamo(x) || CAMOS.some((c) => c.id === x) ? 'camo' : 'sticker', x]); };
+const own = async (db, id, list) => { for (const x of list) await db.query('INSERT INTO owned VALUES ($1, $2, $3, now())', [id, [...START, ...SOLD, 'artillery', 'breaker', 'raider'].includes(x) && !['mortar_look', 'lynx_look'].includes(x) ? 'unit' : isCamo(x) || CAMOS.some((c) => c.id === x) ? 'camo' : 'sticker', x]); };
 const owned = async (db, id) => new Set((await db.query('SELECT what, id FROM owned WHERE player = $1', [id])).map((r) => `${r.what} ${r.id}`));
 const store = (db, progress = createProgress()) => createPlayers(db, { catalog: progress.catalog });
 
@@ -103,6 +103,24 @@ test('early rights: the units of before are for sale at the first rank and the S
   await players.change(fresh.id, (p) => { p.parts = 5000; p.rp = 2000; });
   assert.deepEqual([(await buy(fresh.id, 'uav')).error, (await buy(fresh.id, 'uav')).rank, (await buy(fresh.id, 'artillery')).rank], ['locked', 9, 13]);
   assert.equal((await buy(fresh.id, 'airdefence')).error, undefined);
+});
+
+test('the Fox (#429): free for everybody under the ten ranks, so each player of then has it, once and for good; a new one finds it on the road', async (t) => {
+  for (const diff of [null, { prices: { raider: 700 } }, { opens: { raider: 0 } }]) {
+    const place = await testSchema(t), old = await before(place, [{ rp: 0, unsettled: true }, { rp: 2900, units: ['raider'] }, { rp: 17000 }]);
+    const picked = ['raider', 'buggy', null, null, null, null];
+    await old.query("UPDATE players SET loadout = $1 WHERE id = 'p1'", [JSON.stringify(picked)]);
+    if (diff) await old.query("INSERT INTO published VALUES ('progress', 1, now(), '', 1000, $1)", [diff]);
+    const db = place.open(), players = store(db);
+    for (const id of ['p0', 'p1', 'p2']) assert.ok((await players.change(id)).player.units.includes('raider'), `${id} ${JSON.stringify(diff)}`);
+    assert.deepEqual((await players.read('p1')).loadout, picked);
+    const { player: fresh } = await players.create({ token: 'x'.repeat(24), name: 'Fresh', setup: 'done' });
+    assert.ok(!fresh.units.includes('raider') && !fresh.loadout.includes('raider'));
+    await db.transaction(() => db.query(fs.readFileSync(new URL('../tools/db/undo_ranks_15.sql', import.meta.url), 'utf8')));
+    const back = place.open({ migrations: MIGRATIONS.slice(0, NINE) });
+    assert.deepEqual((await back.query("SELECT player FROM owned WHERE id = 'raider' ORDER BY player")).map((r) => r.player), ['p0', 'p1', 'p2'], 'the way back takes it from nobody');
+    assert.deepEqual((await back.query("SELECT loadout FROM players WHERE id = 'p1'"))[0].loadout, picked);
+  }
 });
 
 const PUBLISHED = { rewards: { win: 25, partsPer: 25 }, points: { 4: 1000, 10: 20000 }, opens: { atgm: 3, uav: 0, heavy: 2 }, prices: { heavy: 800, atgm: 400 } };
@@ -266,7 +284,7 @@ test('whatever was published on the ten ranks becomes a road that /admin takes, 
     let p = 14; // room for the five new ones below
     const gap = [2, 5, 400, 1e5][i % 4], points = Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => [r, p += 1 + upTo(gap)])), diff = { points, rewards: {}, prices: {}, opens: {} };
     for (const k of ['win', 'draw', 'rpPer', 'partsPer']) if (random() < 0.4) diff.rewards[k] = upTo(1001);
-    for (const k of [...START, ...SOLD, 'artillery', 'breaker']) { if (random() < 0.3) diff.prices[k] = upTo(2000); if (random() < 0.3) diff.opens[k] = upTo(11); }
+    for (const k of [...START, ...SOLD, 'artillery', 'breaker', 'raider']) { if (random() < 0.3) diff.prices[k] = upTo(2000); if (random() < 0.3) diff.opens[k] = upTo(11); }
     const ranks = check(diff);
     for (const [r, at] of Object.entries(points)) assert.ok(rankOf(at, ranks) >= FROM_TEN[r - 1], `rank ${r}: ${JSON.stringify(points)}`);
     if (i % 5 === 0) { for (const of of Object.values(diff)) for (const k of Object.keys(of)) if (random() < 0.3) of[k] = junk[upTo(junk.length)]; check(diff); }

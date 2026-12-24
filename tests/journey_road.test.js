@@ -44,7 +44,7 @@ test('a new player with 0, exactly on a stop, one short of a rank', () => {
   assert.equal(Math.round(homeAt(667)), 285);
   assert.deepEqual([item(at(2000), 'commander').state, at(2000).next.key], ['done', 'parts-2250'], 'on the stop: it is his');
   const [stop, unit] = goalsOf(at(1999), C, { units: [] });
-  assert.deepEqual([stop.name, stop.toGo, stop.head, unit.head, unit.name], ['Mantis', 1, 'Next stop', 'The unit after it', 'Heron']);
+  assert.deepEqual([stop.name, stop.toGo, stop.head, unit.head, unit.name], ['Mantis', 1, 'Next stop', 'The unit after it', 'Fox']);
   assert.ok(stop.share < 1 && stop.share > 0.98);
 });
 
@@ -124,8 +124,8 @@ test('the piece of the road of a battle: what was passed, three at most, and the
 });
 
 test('units the player may buy before their stop (who was here before the road): the road agrees with the loadout for every unit', () => {
-  const early = { heavy: 0, howitzer: 0, airdefence: 0, atgm: 0, uav: 0, bomber: 0, radar: 0, artillery: 2000, breaker: 2000 }, mine = catalogFor(C, { early }), shop = shopOf(mine);
-  for (const [rp, rank] of [[0, 1], [162, 3], [900, 6], [2215, 7], [12000, 13]]) for (const bought of [[], ['howitzer', 'heavy']]) {
+  const early = { heavy: 0, howitzer: 0, airdefence: 0, atgm: 0, uav: 0, bomber: 0, radar: 0, artillery: 2000, breaker: 2000 }, mine = catalogFor(C, { early }), shop = shopOf(mine), at0 = (tile) => tile.points ?? C.ranks.find((r) => r.id === tile.rank).points;
+  for (const [rp, rank] of [[0, 1], [162, 3], [900, 6], [2215, 7], [2849, 7], [2850, 7], [12000, 13]]) for (const bought of [[], ['howitzer', 'heavy']]) {
     const units = [...bought, ...mine.ranks.filter((r) => r.id <= rank).flatMap((r) => r.units)]; // the server gives what a rank gives
     const player = { rp, rank, parts: 900, units, loadout: [] }, p = plan(mine, player), pages = pagesOf(p);
     for (const { item: i, gift } of pages.filter((q) => q.gift.what === 'unit')) {
@@ -133,7 +133,7 @@ test('units the player may buy before their stop (who was here before the road):
       assert.equal(forSale(gift), tile.status === 'buy', `${rp} ${gift.kind}: BUY on the road is buy in the loadout`);
       assert.equal(v.camoAt, v.camo && gift.open && i.points > rp ? i.points : 0, `${rp} ${gift.kind}: when its camo comes`);
       if (tile.status === 'buy') assert.deepEqual([v.toGo, v.price, v.button.route, v.yours], [undefined, tile.price, 'unit', false], `${rp} ${gift.kind}`);
-      else if (tile.status === 'locked') assert.deepEqual([v.toGo, v.opensAt, v.button], [C.ranks.find((r) => r.id === tile.rank).points - rp, C.ranks.find((r) => r.id === tile.rank).points, null], `${rp} ${gift.kind}`);
+      else if (tile.status === 'locked') assert.deepEqual([v.toGo, v.opensAt, v.button], [at0(tile) - rp, at0(tile), null], `${rp} ${gift.kind}`);
       else if (units.includes(gift.kind)) assert.deepEqual([v.yours, v.button.route], [true, 'loadout'], `${rp} ${gift.kind}`);
     }
     for (const g of goalsOf(p, mine)) if (g.art?.what === 'unit') assert.ok(!g.art.open && !g.art.have && g.toGo > 0, `${rp}: ${g.name} is still locked`);

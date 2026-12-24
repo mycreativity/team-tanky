@@ -19,6 +19,8 @@ import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 
 const B = () => RULES.bomber;
+const CLOSE = () => B().reachMin + 5; // metres a raid starts from unless it says so: past the nearest reach, whichever way the truck is shaken
+const REACHES = () => [B().reachMin + 2, Math.round((B().reachMin + B().reachMax) / 2), B().reachMax - 2]; // near, middle and far
 const share = (n, of) => Math.round((100 * n) / of);
 
 /** A match with the Condor's side `w`: `at(along, across)` metres from the middle of `arena`, along towards the enemy. */
@@ -40,7 +42,7 @@ export function field(arena, seed) {
  * One drone from `d` m at the middle of `targets` [[kind, along, across]] (from that point), with `guards` the same; `flee` {after}: the targets drive away that many
  * seconds after the drone is shown to them. `bend`: round the guards (bot_bomber.js routeFor). {through, dead (targets), hurt, shown (s before it lands)}
  */
-export function raid(arena, { d = 80, targets, guards = [], flee = null, bend = false }, seed) {
+export function raid(arena, { d = CLOSE(), targets, guards = [], flee = null, bend = false }, seed) {
   const { m, at, add } = field(arena, seed), c = add(0, 'bomber', -d / 2, 0, 0), T = at(d / 2, 0);
   const foes = targets.map(([k, a, b]) => add(1, k, d / 2 + a, b, 0.5)), g = guards.map(([k, a, b]) => add(1, k, d / 2 + a, b, 0.5));
   for (const t of foes) { t.reload = 1e9; if (t.kind === 'airdefence') { t.deploy = 0; t.unfold = 0; } } // a target drives: packed
@@ -89,7 +91,7 @@ function siege(m, c, foes, more, aim) {
 
 /** A Condor with `more` drones to buy at two Badgers `gap` m apart with `guards` beside them (siege). */
 export function badgers(arena, guards, seed, more = 1, gap = 24) {
-  const { m, at, add } = field(arena, seed), d = 80, c = add(0, 'bomber', -d / 2, 0, 0);
+  const { m, at, add } = field(arena, seed), d = CLOSE(), c = add(0, 'bomber', -d / 2, 0, 0);
   const towers = [-1, 1].map((s) => { const p = at(d / 2, s * gap / 2), b = addStructure(m, 1, 'gunTurret', footprint(m.level, 'gunTurret', p.x, p.z, 0), { cost: 0, buildTime: 0 }); b.built = 1; b.hp = RULES.structure.gunTurret.hp; b.powered = true; b.seen = [true, true]; return b; });
   for (const [k, a, b] of guards) add(1, k, d / 2 + a, b, 0.5).reload = 1e9;
   return siege(m, c, towers, more, (left) => left[0]);
@@ -97,7 +99,7 @@ export function badgers(arena, guards, seed, more = 1, gap = 24) {
 
 /** The same at a group of `n` `kind`s side by side, `step` m between their middles, that stays put: each drone at the place with the most of them near. */
 export function group(arena, kind, n, seed, more, step = 8) {
-  const { m, add } = field(arena, seed), d = 80, c = add(0, 'bomber', -d / 2, 0, 0);
+  const { m, add } = field(arena, seed), d = CLOSE(), c = add(0, 'bomber', -d / 2, 0, 0);
   const foes = Array.from({ length: n }, (_, i) => add(1, kind, d / 2, (i - (n - 1) / 2) * step, 0.5));
   for (const t of foes) t.reload = 1e9;
   const near = (p, left) => left.filter((t) => Math.hypot(t.x - p.x, t.z - p.z) <= B().blastRadius * 0.7).length;
@@ -163,7 +165,7 @@ export function condorAtHq(level) {
       if (Math.round(m.time / SIM_DT) % 15) break;
       if (!t.aboard) { if (orderLoad(m, 0, t.id).ok) money -= B().droneCost; continue; }
       if (t.launch) continue;
-      if (Math.hypot(t.x - foe.x, t.z - foe.z) <= B().reachMax) { if (orderLaunch(m, 0, { x: foe.x, z: foe.z, ids: [t.id] }).ok) drones++; } else if (!t.path) orderMove(m, 0, [t.id], foe.x + u.x * 84, foe.z + u.z * 84 + (t.id % 2 ? 6 : -6));
+      if (Math.hypot(t.x - foe.x, t.z - foe.z) <= B().reachMax) { if (orderLaunch(m, 0, { x: foe.x, z: foe.z, ids: [t.id] }).ok) drones++; } else if (!t.path) orderMove(m, 0, [t.id], foe.x + u.x * (B().reachMax - 6), foe.z + u.z * (B().reachMax - 6) + (t.id % 2 ? 6 : -6));
     }
     stepMatch(m); drainEvents(m);
   }
@@ -202,13 +204,16 @@ export function condorTrials(arena, seeds) {
   const within = (v, a, b) => v >= a && v <= b;
   const still = share(many({ targets: PAIR }).filter((r) => r.dead === 2).length, seeds);
   put('a', 'two Jackals that stand: both destroyed', '100 %', `${still} %`, still === 100);
-  for (const d of [60, 90]) { const v = share(many({ d, targets: PAIR, flee: { after: 2 } }).filter((r) => r.dead > 0).length, seeds); put('a', `two Jackals that drive off 2 s after it is shown, from ${d} m: one or both destroyed`, '0 %', `${v} %`, v === 0); }
+  for (const d of REACHES()) { const v = share(many({ d, targets: PAIR, flee: { after: 2 } }).filter((r) => r.dead > 0).length, seeds); put('a', `two Jackals that drive off 2 s after it is shown, from ${d} m: one or both destroyed`, '0 %', `${v} %`, v === 0); }
   const through = (c) => share(many({ targets: PAIR, ...c }).filter((r) => r.through).length, seeds);
-  let v = through({ guards: [['buggy', 5, 0]] }); put('b', 'a group with one Hare: gets through', '60-85 %', `${v} %`, within(v, 60, 85));
-  v = through({ guards: [['buggy', 5, 0], ['buggy', -5, 0]] }); put('b', 'a group with two Hares: gets through', '15-40 %', `${v} %`, within(v, 15, 40));
-  v = through({ guards: [['airdefence', 12, 0]] }); put('b', 'under a Mantis with four rockets: gets through', 'at most 20 %', `${v} %`, v <= 20);
-  v = through({ guards: [['laser', 5, 0]] }); put('b', 'a group with one Gecko: gets through (no demand in the design)', '-', `${v} %`, null);
-  v = through({ guards: [['laser', 5, 0], ['laser', -5, 0]] }); put('b', 'a group with two Geckos: gets through (no demand in the design)', '-', `${v} %`, null);
+  let v = 0;
+  for (const d of REACHES()) { // what gets through does not depend on the distance (#446)
+    v = through({ d, guards: [['buggy', 5, 0]] }); put('b', `a group with one Hare, from ${d} m: gets through`, '60-85 %', `${v} %`, within(v, 60, 85));
+    v = through({ d, guards: [['buggy', 5, 0], ['buggy', -5, 0]] }); put('b', `a group with two Hares, from ${d} m: gets through`, '15-40 %', `${v} %`, within(v, 15, 40));
+    v = through({ d, guards: [['airdefence', 12, 0]] }); put('b', `under a Mantis with four rockets, from ${d} m: gets through`, 'at most 20 %', `${v} %`, v <= 20);
+    v = through({ d, guards: [['laser', 5, 0]] }); put('b', `a group with one Gecko, from ${d} m: gets through (no demand in the design)`, '-', `${v} %`, null);
+    v = through({ d, guards: [['laser', 5, 0], ['laser', -5, 0]] }); put('b', `a group with two Geckos, from ${d} m: gets through (no demand in the design)`, '-', `${v} %`, null);
+  }
   const fell = (guards) => Array.from({ length: seeds }, (_, i) => badgers(arena, guards, i + 1).fell.length);
   // The owner (22 December 2026) keeps the turrets as they are: no demand on c with Hares any more, the numbers stay in view.
   let f = fell([['buggy', -6, 4], ['buggy', -6, -4]]);
@@ -224,7 +229,7 @@ export function condorTrials(arena, seeds) {
   }
   const line = { guards: [['buggy', -40, 0]] }, straight = through(line), bent = through({ ...line, bend: true });
   put('d', 'one Hare half way under the straight line: bent round it v straight over it', 'more often', `${bent} % v ${straight} %`, bent > straight);
-  for (const d of [60, 80, 90]) {
+  for (const d of REACHES()) {
     // The units that must fold first (Scorpion, Mantis, Kestrel, Condor) may be caught: the Condor is there for them (owner, 22 December 2026).
     const bad = UNIT_KINDS.filter((k) => !FOLDS.includes(k)).map((k) => [k, Math.max(...Array.from({ length: Math.min(8, seeds) }, (_, i) => raid(arena, { d, targets: [[k, 0, 0]], flee: { after: 0 } }, i + 1).hurt))]).filter(([, h]) => h > 0);
     put('e', `every unit that need not fold first and starts to drive when it is shown gets out, from ${d} m`, 'no harm', bad.length ? bad.map(([k, h]) => `${k} loses ${Math.round(100 * h)} %`).join(', ') : 'no harm', !bad.length);
@@ -235,6 +240,11 @@ export function condorTrials(arena, seeds) {
   even('a Condor v a Kestrel, each with a Hare and three Jackals (560K a side), all attack at once: the Condor wins', {});
   even('the same, the Condor launches first and its escort waits for the drone', { first: true });
   even('the same, and the Kestrel\'s side holds its place', { first: true, holds: 1 });
+  for (const back of [50, 80]) { // #446: what the long reach is for, the truck further behind its line (a Kestrel too); above, 25 m behind it, the reach makes no difference
+    even(`the first, both trucks ${back} m behind their line`, { back });
+    even(`the second, both trucks ${back} m behind their line`, { back, first: true });
+    even(`the third, both trucks ${back} m behind their line`, { back, first: true, holds: 1 });
+  }
   v = wins([['bomber', 'light'], of(5, 'buggy')]); put('h', 'opening, 300K: a Condor and a Jackal v five Hares: wins', 'at most 50 %', `${v} %`, v <= 50);
   v = wins([['bomber', 'light'], of(5, 'laser')]); put('h', 'opening, 300K: a Condor and a Jackal v five Geckos: wins', 'at most 50 %', `${v} %`, v <= 50);
   return rows;

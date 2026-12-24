@@ -244,6 +244,11 @@ export const STATES = {
   'J04o-rear': unitCode('heavy', {}, { out: true }, { stage: { show: 'heavy', view: { az: 150, el: 16 } } }),
   J04q: unitCode('radar', { parts: 700, rp: 5500, rank: 10 }), // the Owl (#390)
   'J04q-field': unitCode('radar', { parts: 700, rp: 5500, rank: 10 }, { tab: 'field' }),
+  J04p: unitCode('raider', { parts: 700, rp: 2850, rank: 7 }, { tab: 'field' }), // the Fox (#429): its words; the design's J04p is a sheet, its panel is this one
+  'J04p-main': unitCode('raider', { parts: 700, rp: 2850, rank: 7 }),
+  'J04p-locked': unitCode('raider', { parts: 700 }),
+  'J04p-out': unitCode('raider', {}, { out: true }),
+  'J04p-rear': unitCode('raider', {}, { out: true }, { stage: { show: 'raider', view: { az: 150, el: 16 } } }),
   J04h: unitCode('mortar', BOUGHT, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
   J04i: unitCode('artillery', { parts: 0 }),
   J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },
@@ -278,6 +283,7 @@ export const STATES = {
   'J05l-sticker': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'tank' } } }),
   'J05l-general': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'general' } } }),
   'J05h-on': road(2000, 1240), // exactly on a stop
+  'J05h-fox': road(2900, 1240), // past the Fox's stop between two ranks, not bought: BUY on it
   'J05h-short': road(1999, 1240), // one point short of a rank
   'J05k-far': road(50000, 99999, { units: CATALOG.stops.flatMap((x) => x.units ?? []), loopAt: 49700 }),
   'J05h-far': road(2215, 1240, { params: { key: 'general' } }),
