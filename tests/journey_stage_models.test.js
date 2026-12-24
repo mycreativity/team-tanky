@@ -128,6 +128,20 @@ test('a unit that is all there is drawn without a discard, one that fades with i
   }
 });
 
+test('the cart of the Vulture (#437): only its sticker plates are drawn with a discard, and every triangle once', async () => {
+  const model = await loadUnit('airstrike', 0), sorted = (g) => { const i = [...g.getIndex().array]; return i.map((_, k) => (k % 3 ? null : i.slice(k, k + 3).join())).filter(Boolean).sort(); };
+  const before = sorted(model.hull), fade = { value: 1 }, unit = makeUnit(model, { ...stage(), fade }), g = model.hull, uv1 = g.getAttribute('uv1');
+  assert.deepEqual(sorted(g), before);
+  assert.deepEqual(g.groups.map((x) => x.materialIndex), [0, 1]);
+  for (const { start, count, materialIndex } of g.groups) for (let i = start; i < start + count; i++) assert.equal(uv1.getX(g.getIndex().getX(i)) > -0.5, materialIndex === 1);
+  assert.ok(g.groups[1].count < g.groups[0].count / 20, 'a few triangles');
+  const drawn = [];
+  unit.group.traverse((o) => { if (o.isMesh) drawn.push(o.material); });
+  for (const [body, plates] of drawn) assert.deepEqual([body, plates].map((m) => /\bdiscard\b/.test(shadersOf(m).fragmentShader)), [false, true]);
+  fade.value = 0.5; unit.settle();
+  unit.group.traverse((o) => { if (o.isMesh) assert.ok(!Array.isArray(o.material), 'fading: all of it with the one that can'); });
+});
+
 test("on a phone the lamps' light on a unit is worked out per corner, on the laptop per pixel (#495)", async () => {
   const model = await loadUnit('light', 1);
   const phone = shadersOf(makeUnit(model, { ...stage(), fine: false }).material), laptop = shadersOf(makeUnit(model, stage()).material);

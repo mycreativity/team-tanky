@@ -1818,7 +1818,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 @keyframes strike-full { 50% { transform: scale(1.18); } }
 /* The places inside are the design's, from the button's edge (its 1 px border taken off). */
 #controls .strike-button > span { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; pointer-events: none; }
-#controls .strike-button > .strike-level { top: 0; bottom: 0; overflow: hidden; border-radius: calc(var(--radius-tile) - 1px); }
+#controls .strike-button > .strike-level { top: 0; bottom: 0; overflow: hidden; border-radius: var(--radius-tile); }
 #controls .strike-button.full > .strike-level { display: none; }
 .strike-level .strike-rise { position: absolute; inset: 0; box-sizing: border-box; border-top: 2px solid var(--accent); background: rgba(var(--accent-rgb), 0.35); transform: translateY(100%); transition: transform 0.4s ease-out; }
 #controls .strike-button .strike-icon { top: 2px; height: 28px; }

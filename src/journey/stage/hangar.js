@@ -56,18 +56,32 @@ const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artille
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;
 
+/** `g` with its plates (TEXCOORD_1) as its last triangles, in a group of their own: 0 the unit, 1 its plates. */
+export function platesApart(g) {
+  const uv1 = g.getAttribute('uv1'), index = g.getIndex();
+  if (g.groups.length || !uv1 || !index) return g;
+  const own = [], plates = [];
+  for (let i = 0; i < index.count; i += 3) (uv1.getX(index.getX(i)) > -0.5 ? plates : own).push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  index.array.set([...own, ...plates]);
+  index.needsUpdate = true;
+  g.addGroup(0, own.length, 0);
+  if (plates.length) g.addGroup(own.length, plates.length, 1);
+  return g;
+}
+
 /** A unit's meshes from a loaded model: {group, turret, material, model, dispose}. Shares geometry with the model cache. */
 export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() }, fine = true }) {
   // two materials: one that can fade, and one for a unit that is all there, much cheaper to draw (materials.js `solid`, #495)
   const worn = { kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow, fine };
-  const airy = unitMaterial(worn), solid = airy.userData.own.uPlateLogo.value > 0 ? airy : unitMaterial({ ...worn, solid: true }), meshes = [];
+  const airy = unitMaterial(worn), solid = unitMaterial({ ...worn, solid: true }), meshes = [];
+  const plated = airy.userData.own.uPlateLogo.value > 0, whole = plated ? [solid, airy] : solid; // the Vulture's plates are drawn (#437): those alone with the dear one
   for (const m of [airy, solid]) m.userData.own.uNumber.value = numberOf(model.kind);
-  let material = fade.value < 1 ? airy : solid;
+  let material = fade.value < 1 ? airy : whole;
   const group = new THREE.Group();
   const body = new THREE.Group();
   body.position.y = -model.foot;
   group.add(body);
-  const mesh = (g, m4) => { const x = new THREE.Mesh(g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; meshes.push(x); return x; };
+  const mesh = (g, m4) => { const x = new THREE.Mesh(plated ? platesApart(g) : g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; meshes.push(x); return x; };
   body.add(mesh(model.hull, model.hullMatrix));
   let turret = null;
   if (model.turret) {
@@ -84,9 +98,9 @@ export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { val
   for (const l of model.legs) body.add(mesh(l.geometry, l.matrix));
   return {
     group, turret, model,
-    get material() { return material; },
+    get material() { return material[0] ?? material; },
     /** Before a drawing: the material its fade asks for. */
-    settle() { const now = fade.value < 1 ? airy : solid; if (now !== material) { material = now; for (const m of meshes) m.material = now; } },
+    settle() { const now = fade.value < 1 ? airy : whole; if (now !== material) { material = now; for (const m of meshes) m.material = now; } },
     dispose() { airy.dispose(); solid.dispose(); },
   };
 }
