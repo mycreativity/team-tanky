@@ -7,7 +7,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES, maxOf } from '../src/sim/rules.js';
 import { KINDS, UNIT_KINDS, digs } from '../src/sim/kinds.js';
 import { createTank } from '../src/sim/drive.js';
-import { drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderBuild, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { matchBusy, orderAttack } from '../src/sim/combat.js';
 import { dugShare, fromAbove } from '../src/sim/dig.js';
 import { checkDiff } from '../src/sim/rules_diff.js';
@@ -68,6 +68,31 @@ test('a move order brings it out first, in 1.5 s, and its protection stops at on
   assert.ok(Math.abs(m.time - from - R.outTime) < 0.15, `${(m.time - from).toFixed(2)} s`);
   run(m, 40, () => a.deploy === 2);
   assert.ok(Math.hypot(a.x - 130, a.z - 100) < 4 && a.deploy === 2, 'and it digs in where it was sent');
+});
+
+test('a dug-in row stays in the ground for its own traffic, which finds a way round it (review of #431)', () => {
+  const { m, a } = field([], true), row = [a, ...[92, 108, 116].map((z, i) => Object.assign(createTank({ id: 510 + i, side: 0, kind: 'picket', x: 100, z }), { deploy: 2, unfold: 1 }))];
+  const own = [96, 104, 112].map((z, i) => createTank({ id: 520 + i, side: 0, kind: 'heavy', x: 70, z }));
+  m.tanks = [...row, ...own];
+  orderMove(m, 0, own.map((t) => t.id), 140, 104);
+  for (let i = 0; i < 30 * 60 && (i < 5 || own.some((t) => t.path)); i++) { stepMatch(m); for (const t of row) assert.deepEqual([t.deploy, t.x, t.path], [2, 100, null], `${m.time.toFixed(1)} s`); }
+  assert.deepEqual(own.map((t) => t.x > 120), [true, true, true], own.map((t) => `${t.x.toFixed(0)}, ${t.z.toFixed(0)}`).join(' | '));
+});
+
+test('dug-in ones before the door of its hall: a new unit comes out and none of them moves', () => {
+  const m = hqMatch(level, nav, { mode: 'sandbox', seed: 5, scrap: false }), hq = hqOf(m, 0);
+  m.money[0] = 1e7;
+  let ok = false;
+  for (let dir = 0; dir < 4 && !ok; dir++) for (const [dx, dz] of [[14, 0], [-14, 0], [0, 14], [0, -14]]) if (!ok) ok = orderBuild(m, 0, 'extTracked', hq.x + dx, hq.z + dz, dir).ok;
+  assert.ok(ok);
+  run(m, 12);
+  const hall = m.structures.find((b) => b.kind === 'extTracked'), c = Math.cos(hall.heading), s = Math.sin(hall.heading), u = hall.length / 2;
+  m.tanks = [[5, -4], [5, 2], [11, -4], [11, 2]].map(([f, l], i) => Object.assign(createTank({ id: 700 + i, side: 0, kind: 'picket', x: hall.x + c * (u + f) - s * l, z: hall.z + s * (u + f) + c * l }), { deploy: 2, unfold: 1 }));
+  const row = [...m.tanks];
+  assert.ok(orderBuy(m, 0, 'heavy').ok);
+  run(m, 40, () => m.tanks.some((t) => t.kind === 'heavy' && !t.exit));
+  assert.ok(m.tanks.some((t) => t.kind === 'heavy' && !t.exit), 'it is out');
+  assert.ok(row.every((t) => t.deploy === 2));
 });
 
 test('stopped half out of its hole it digs on from where it got to', () => {

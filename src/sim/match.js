@@ -101,7 +101,7 @@
 // to it clear (LANE_SHARE of the two radii off every body). A tank standing in the way keeps the unit waiting
 // inside. No randomness.
 
-import { mainRegion, regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
+import { cellIndex, mainRegion, regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { nextSerial } from './unit_numbers.js';
@@ -155,6 +155,8 @@ const YIELD_CLEAR = 1; // metres beyond the two radii between a yield point and 
 const YIELD_STEP = 2; // metres between the points tried along the mover's route
 const YIELD_SEARCH = 80; // metres of the mover's route searched for room to the side
 const YIELD_AROUND = 24; // metres around the idle tank searched when the route has no room
+const DUG_LAST = 1e4; // makeRoom: added to a dug-in Armadillo's distance, so everybody else goes first
+const ROUND_CLEAR = 0.6, ROUND_MOVED = 4; // metres beyond the two radii on the way round a dug-in Armadillo, and between two places a way round is looked for from (#431)
 const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
 const YIELD_MOVED = 8; // metres from where it failed that count as having moved: more than a wheeled unit's shuffle
 const ARRIVE_NEAR = 1; // metres; a tank without a path this close to its slot is parked on it
@@ -416,7 +418,8 @@ export function spawnSpot(match, building, kind) {
 
 /**
  * A finished unit cannot get out (no free spot): the idle own tank nearest the building's front drives
- * off the apron, to a free point just beyond the search area. One tank at a time.
+ * off the apron, to a free point just beyond the search area. One tank at a time. A dug-in Armadillo only when nobody else is there (#431): else a hall
+ * walled in by them would never open again.
  */
 function makeRoom(match, building) {
   const b = building.build, side = building.side;
@@ -424,10 +427,10 @@ function makeRoom(match, building) {
   if (busy && busy.hp > 0 && busy.path && busy.held < YIELD_AFTER) return; // one at a time, unless it is stuck
   const h = building.heading, u = building.length / 2, lane = DOORS_OF[building.kind][0].v;
   const fx = building.x + Math.cos(h) * u - Math.sin(h) * lane, fz = building.z + Math.sin(h) * u + Math.cos(h) * lane;
-  let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
+  let idle = null, best = Infinity;
   for (const t of match.tanks) {
-    const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && !t.launch && d < best) { idle = t; best = d; }
+    const d = Math.hypot(t.x - fx, t.z - fz) + (digs(t.kind) && t.deploy === 2 ? DUG_LAST : 0);
+    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && !t.launch && d < best && d % DUG_LAST < SPAWN_SEARCH + EXIT_RUN) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -536,7 +539,7 @@ export function stepField(match) {
       else endAttack(t);
       match.events.push({ type: 'halted', id: t.id });
     }
-    else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
+    else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies, mayPlan);
   }
   stepRadar(match); // the Owls' beams (radar.js), before anything fires
   if (match.combat) stepCombat(match);
@@ -555,11 +558,11 @@ function boxedIn(t) {
  * an attack order, not near the mover's destination: it gets a short order to a point clear
  * of the mover's route (see the header). Nothing happens when there is no such point.
  */
-function giveWay(match, mover, bodies) {
+function giveWay(match, mover, bodies, mayPlan) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
   if (idle.launch) return; // a Condor about to launch stays where it is (#375)
-  if (digs(idle.kind) && idle.deploy && idle.reload > 0) return; // an Armadillo in a fight stays in its hole; else it comes out and makes way (#431)
+  if (digs(idle.kind) && idle.deploy) { if (idle.deploy === 2) goRound(match, mover, mayPlan); if (idle.deploy === 2 || idle.reload > 0) return; } // a dug-in Armadillo stays until its player orders it away: the others drive round it; one that still digs makes way (#431)
   if ((idle.deploy && !hasDrones(idle.kind) && !isBomber(idle.kind) && !digs(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (mover.yielding && boxedIn(idle)) return; // it could not give way before and still stands there (#430)
@@ -567,6 +570,31 @@ function giveWay(match, mover, bodies) {
   const nav = match.nav;
   const p = yieldPoint(nav, mover, idle, bodies);
   if (p && planRoute(nav, idle, p.x, p.z).ok) idle.yielding = true;
+}
+
+/**
+ * `mover`, held by a dug-in Armadillo of its side, gets a new route to where it was going, round every dug-in one of its side: a search in which their
+ * places count as blocked ground. Without such a route (a gap one unit wide) nothing happens and it gives up as before
+ * anything else that stands still, and its player sees that.
+ */
+function goRound(match, mover, mayPlan) {
+  const last = mover.round;
+  if (last && last.toX === mover.dest.x && last.toZ === mover.dest.z && within(mover.x - last.x, mover.z - last.z, ROUND_MOVED)) return; // the last way round did not get it out of here: no other one from the same place
+  if (!mayPlan(mover)) return;
+  mover.round = { x: mover.x, z: mover.z, toX: mover.dest.x, toZ: mover.dest.z };
+  const nav = match.nav, was = [], D = mover.dest;
+  for (const t of match.tanks) {
+    if (t.side !== mover.side || t.hp <= 0 || !digs(t.kind) || t.deploy !== 2) continue;
+    const both = bodyRadius(mover) + bodyRadius(t), r = Math.min(both + ROUND_CLEAR, Math.hypot(t.x - D.x, t.z - D.z) - 2 * nav.cell), touch = Math.hypot(t.x - mover.x, t.z - mover.z) - nav.cell;
+    for (let z = t.z - r; z <= t.z + r; z += nav.cell) for (let x = t.x - r; x <= t.x + r; x += nav.cell) {
+      const d = Math.hypot(x - t.x, z - t.z);
+      if (d > r || (d >= touch && within(x - mover.x, z - mover.z, ROUND_MOVED))) continue; // where it stands now it may leave, away from the hole
+      const o = cellIndex(nav, x, z);
+      if (o >= 0 && nav.speed[o] > 0) { was.push([o, nav.speed[o]]); nav.speed[o] = 0; }
+    }
+  }
+  planRoute(nav, mover, mover.dest.x, mover.dest.z); // refused: it keeps the route it has
+  for (const [o, v] of was) nav.speed[o] = v;
 }
 
 /** A tank's group slot, when it still has that order (its destination is the slot), else null. */
