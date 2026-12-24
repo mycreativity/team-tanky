@@ -7,7 +7,7 @@
 // Insignia and camos are those the battle shows: the server's looks after #275's clash rule, from `found` (model.js lookOf); else the person's own.
 // The pictures come by themselves (app.js asks for them during the horn): a half shows its camo's base tone until then.
 
-import { cx, h, progressBar } from '../../ui/index.js';
+import { cx, h, progressBar, rankFigure } from '../../ui/index.js';
 import { view, countOf } from './model.js';
 
 const TICK_MS = 100; // the bar and the countdown; nothing else moves
@@ -20,7 +20,7 @@ const tally = (s) => s && h('div', { class: 'vs-score', role: 'group', 'aria-lab
 
 const side = (v) => (v.own ? 'is-own' : 'is-foe');
 const half = (v) => h('div', { class: `vs-half ${side(v)}`, style: v.camo && `background: ${v.camo.tone}` }, v.camo && h('img', { src: v.camo.src, alt: '', onerror: (e) => e.target.remove() })); // no picture: the base tone, without the browser's broken-image mark
-const figure = (v) => h('img', { class: `vs-figure ${side(v)}`, src: v.figure, alt: '' });
+const figure = (v) => (v.grown ? rankFigure(`vs-rf ${side(v)}`).show(v.grown) : h('img', { class: `vs-figure ${side(v)}`, src: v.figure, alt: '' }));
 const insignia = (v) => v.sticker && h('img', { class: `vs-insignia ${side(v)}`, src: v.sticker, alt: '' });
 const person = (v, gain = '') => h('div', { class: `vs-person ${side(v)}` },
   h('strong', { class: cx('vs-name', [...v.name].length > LONG && 'is-long') }, v.name), h('span', { class: 'vs-rank' }, v.rank), gain && h('span', { class: 'vs-gain' }, gain));
@@ -57,9 +57,8 @@ export default {
         drawn = key;
         el.replaceChildren(...[
           half(v.me), half(v.foe), h('div', { class: 'vs-front', 'aria-hidden': 'true' }), h('div', { class: 'vs-shade', 'aria-hidden': 'true' }),
-          figure(v.me), figure(v.foe), insignia(v.me), insignia(v.foe),
           h('p', { class: 'vs-line' }, v.line),
-          h('div', { class: cx('vs-band', (v.gain || v.score?.draws) && 'is-tall') }, person(v.me, v.gain), tally(v.score), person(v.foe), v.note && h('p', { class: 'vs-note' }, v.note)),
+          h('div', { class: cx('vs-in', (v.me.grown || v.foe.grown) && 'is-looks', v.note && 'has-note') }, figure(v.me), figure(v.foe), insignia(v.me), insignia(v.foe), h('div', { class: cx('vs-band', (v.gain || v.score?.draws) && 'is-tall') }, person(v.me, v.gain), tally(v.score), person(v.foe), v.note && h('p', { class: 'vs-note' }, v.note))),
           middle,
           h('div', { class: 'vs-load' }, bar, h('p', { class: 'vs-tip' }, v.tip)),
         ].filter(Boolean));

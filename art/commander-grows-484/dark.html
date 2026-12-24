@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:BS;src:url(../../assets/fonts/BigShouldersDisplay-VF.woff2);font-weight:100 900}@font-face{font-family:CH;src:url(../../assets/fonts/Chivo-VF.woff2);font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;width:2400px;background:#14181b;color:#f0ece2;font-family:CH;padding:36px 40px}h1{font:900 88px/1 BS;color:#f5c400;margin:0;text-transform:uppercase}p{font-size:32px;margin:8px 0 26px;color:#d9d5cb}
+.r{display:flex;gap:10px}.c{flex:1;position:relative;height:1130px;overflow:hidden;background:linear-gradient(#7a868e,#4a555d)}.c i{position:absolute;inset:0;background:url(../brand-v2/img/end-defeat.jpg) 86% 50%/auto 125%}.c b{position:absolute;inset:0;background:radial-gradient(ellipse 75% 60% at 50% 75%,rgba(255,110,20,.5),transparent 75%);mix-blend-mode:screen}
+.c img{position:absolute;bottom:0;left:50%;transform:translateX(-50%)}.l{flex:1;text-align:center;font:800 46px/1.2 BS;text-transform:uppercase;padding:14px 0 26px}.l span{display:block;font:400 27px/1.3 CH;text-transform:none;color:#d9d5cb}
+.f{height:560px}</style>
+<h1>Destruction: he rules</h1><p>The same man, only real equipment. Each step he is more brutal. Dark clothes, tattoos, and your own insignia on his vest.</p><div class="r" id="a"></div><div class="r" id="b"></div><h1 style='font-size:60px'>In the hangar</h1><p style='margin-bottom:14px'>The insignia on his vest is the one the player chose, here the anchor of the flag behind him.</p><div class="r" id="c"></div>
+<script>
+const L=[['d1',0,0,'Today','new player'],['h2',0,0,'Hardened','sleeves up, first tattoos, a grenade'],['h3',0,0,'Ruthless','heavy vest, ammunition belt, contempt'],['h4',0,0,'He rules','tank shell, arms full of ink, a snarl']];
+const H={d1:960,h2:960,h3:960,h4:960}, FX={d1:0,h2:0,h3:0,h4:0};
+for(const [n,o,g,t,s] of L){a.innerHTML+=`<div class=c><i style="opacity:${o}"></i><b style="opacity:${g}"></b><img src="img/${n=='d1'?'web/d1.webp':'web/'+n+'.webp'}" style="height:${H[n]}px${n=='h4'?';left:47%':''}"></div>`;b.innerHTML+=`<div class=l>${t}<span>${s}</span></div>`;}
+for(const i of [2,3,4])c.innerHTML+=`<img src="shots/ha-k${i}.jpg" style="width:766px">`;window.ready=1;window.at=()=>{};</script>

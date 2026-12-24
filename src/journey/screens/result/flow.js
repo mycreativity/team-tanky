@@ -21,7 +21,7 @@
 //   after.check()        look again; it follows the store's results and connection and the router by itself
 //   after.busy           a result or its rewards are on screen
 
-import { stepsOf, passedStops } from './model.js';
+import { stepsOf, passedStops, newLooks } from './model.js';
 import { newsView, refundView } from '../road/model.js';
 import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
@@ -34,7 +34,7 @@ export const ENDED_MS = 15000; // the result push may come this long after the b
 export const FAST_MS = 50; // a dialog that answers within this did not open
 
 export function createResultFlow({
-  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, beside = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
+  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, beside = () => {}, pictures = null, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
 }) {
   const done = new Set(read(SEEN_KEY));
   const later_ = new Set(read(LATER_KEY)); // results whose new things wait for the hangar
@@ -110,14 +110,16 @@ export function createResultFlow({
     const m = memo.get(r.id) ?? { step: 'result', field: false, counted: false };
     memo.set(r.id, m);
     if (later_.has(r.id)) { // J09 and the count were passed by with the rematch: from the first new thing on
-      if (m.step === 'result') Object.assign(m, passedStops(r, store.get().catalog) ? { step: 0 } : { step: 1, counted: true }); // a small stop shows on the count itself (J10e)
+      if (m.step === 'result') Object.assign(m, passedStops(r, store.get().catalog) || newLooks(r).length ? { step: 0 } : { step: 1, counted: true }); // a small stop and a new look (#484) show on the count itself (J10e)
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
     }
     if (m.step === 'result') {
       showing = Promise.resolve();
       m.field = fresh;
       const t0 = now();
-      const answer = await router.dialog('result', { id: r.id, field: fresh, flow: api });
+      const card = router.dialog('result', { id: r.id, field: fresh, flow: api });
+      pictures?.(r); // the card stands: the end of the battle is over (#484)
+      const answer = await card;
       showing = null;
       if (answer === 'rematch') return; // rematched() has seen to the result
       if (open !== r.id || done.has(r.id)) return;
@@ -140,6 +142,7 @@ export function createResultFlow({
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; } // J07 under it (the trip kept it, #279): the hangar first
     }
     const t0 = now();
+    pictures?.(r);
     showing = router.dialog('rewards', { id: r.id, flow: api }); // over the hangar (#305); it answers when it is closed
     await showing;
     showing = null;
@@ -183,6 +186,8 @@ export function createResultFlow({
   ].filter(Boolean);
 
   const api = {
+    /** Resolves when the pictures of result `r` are here (pictures.js); null: nobody fetches them. */
+    pictures,
     /** `result`: the match's, or the record of the server (battle_end.js reads both). Said again, the last one counts: the battle draws its end a moment after the push. */
     ended(result = null) {
       endedAt = now(); endedId = current(); times = endTimes(result);
@@ -205,7 +210,7 @@ export function createResultFlow({
       if (!r || done.has(id)) return;
       memo.delete(id);
       if (open === id) open = null;
-      if (stepsOf(r).length > 2 || passedStops(r, store.get().catalog)) { later_.add(id); keep(LATER_KEY, later_); } else finish(id, null);
+      if (stepsOf(r).length > 2 || passedStops(r, store.get().catalog) || newLooks(r).length) { later_.add(id); keep(LATER_KEY, later_); } else finish(id, null);
     },
   };
   check(); // results the welcome brought before this was made: the app was closed after a battle

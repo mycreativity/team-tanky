@@ -13,6 +13,7 @@
 // names count as taken (players.js idByName), also after the battle: otherwise asking for the name of a past opponent would tell.
 
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
+import { figureFor, firstLook, lookCount } from '../../src/journey/data/rank_looks.js';
 import { judge, personaName } from './names.js';
 
 const LADDER = catalogOf(); // the road of the defaults: what a computer person of a rank could wear
@@ -23,11 +24,13 @@ export const GROW = 0.08, RELOOK = 0.03; // the chance, each time one comes back
 /** The score of one row of `scores` as the page gets it (journey_protocol.js Score): mine first. */
 const toScore = (r) => ({ me: r.won, foe: r.lost, draws: r.drawn });
 
-/** What another player may see of a player. */
-export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
+/** What another player may see of a player. `now` (ms): for how long ago its last battle was (#484). */
+export const person = ({ name, rank, sticker, camo, counts }, now = Date.now()) => ({ name, rank, sticker, camo, figure: figureFor({ rank, counts }, now) });
+/** The same of one of the computer's people {name, rank, sticker, camo, look}: `look` is what `counts.look` is of a player, so the two cannot differ (#484). */
+export const computerPerson = ({ look, ...p }, now = Date.now()) => person({ ...p, counts: { look } }, now);
 
 /**
- * `reward(p, result, {vs, side, rates, units, built})` (#270, progress.js; `units`: the kinds it bought, `built`: how many units, #496) changes the player `p` in place, as in players.change, and returns the
+ * `reward(p, result, {vs, side, rates, units, built, when})` (#270, progress.js; `units`: the kinds it bought, `built`: how many units, #496; `when`: now, in ms, #484) changes the player `p` in place, as in players.change, and returns the
  * Result's `rewards` (or null). `result` has everything else; `vs` is 'person', 'stand-in' (a computer that came by itself: rewards as
  * for a person) or 'computer' (the player chose it), and is never sent to a page; `rates` the catalog's rewards of when the battle began
  * (null: the ones of now). `finish(rewards, was, player, got)` then adds what the change opened (the player before and after it, road and
@@ -56,7 +59,7 @@ export function createResults(players, { now = Date.now, reward = null, finish =
       const [had] = await db.query('SELECT result, rewards FROM results WHERE player = $1 AND battle = $2', [player, result.id]);
       if (had) return { result: toResult(had), changed: false };
       let rewards = null;
-      const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates, units: play.units, built: play.built }) ?? null; });
+      const out = await players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates, units: play.units, built: play.built, when: now() }) ?? null; });
       if (out.error) return null;
       if (rewards && finish) rewards = finish(rewards, out.was, out.player, out.got);
       if (against !== null) {
@@ -93,31 +96,57 @@ export const RANK_SPREAD = [[0, 40], [1, 20], [-1, 20], [2, 7], [-2, 7], [3, 3],
 /** The highest rank the computer has against a player of `rank`: a Rookie and a Gunner never meet its heavy tanks. */
 export const highest = (rank) => Math.min(LADDER.ranks.length, rank + (rank <= 2 ? 1 : 3));
 
-/** pick({rank, not}) resolves to a Person for the computer, about this rank (RANK_SPREAD and highest), with a name outside `not` (the busy ones). */
-export function createComputers(players, { random = Math.random } = {}) {
+/**
+ * pick({rank, not}) resolves to one of the computer's people {name, rank, sticker, camo, look}, about this rank (RANK_SPREAD and highest), with a name outside
+ * `not` (the busy ones). `look` {rank, n, at} (#484) is kept as a player's: begun once (firstLook), then every battle adds to it, and a new rank starts at 0.
+ */
+export function createComputers(players, { random = Math.random, now = Date.now, log = () => {} } = {}) {
   const { db } = players;
+  const waiting = new Map(); // name key -> the look after its last battle, until it is stored: what a pick reads first
+  /** Stores what waits. Another server may have had the same one meanwhile (a deploy): never less than what is there. */
+  const store = async () => waiting.size && db.transaction(async () => {
+    const list = [...waiting];
+    for (const [key, look] of list) {
+      const [had] = await db.query('SELECT rank, look FROM computers WHERE name_key = $1', [key]);
+      if (!had) continue;
+      const old = lookCount(had.look, had.rank), mine = lookCount(look, had.rank);
+      await db.query('UPDATE computers SET look = $1 WHERE name_key = $2', [JSON.stringify({ rank: had.rank, n: Math.max(old.n, mine.n), at: Math.max(old.at, mine.at) }), key]);
+    }
+    return list;
+  }).then((list) => { for (const [key, look] of list) if (waiting.get(key) === look) waiting.delete(key); });
   const any = (list) => list[Math.floor(random() * list.length)];
   return {
     pick: ({ rank, not = [] }) => db.transaction(async () => {
       const top = highest(rank), spread = RANK_SPREAD.filter(([d]) => rank + d >= 1 && rank + d <= top);
       let roll = random() * spread.reduce((n, [, w]) => n + w, 0), near = rank;
       for (const [d, w] of spread) if ((roll -= w) < 0) { near = rank + d; break; }
-      const known = await db.query('SELECT name, rank, sticker, camo FROM computers WHERE rank = $1 ORDER BY name_key', [near]);
+      const known = await db.query('SELECT name, rank, sticker, camo, look FROM computers WHERE rank = $1 ORDER BY name_key', [near]);
       const free = known.filter((p) => !not.includes(p.name));
       const open = (looks, at = near) => any(looksOfRank(looks, at, LADDER));
       if (free.length && known.length >= PER_RANK) {
         const p = { ...any(free) }; // it plays on, as a person does: now and then a rank up, and rarely another look
         const grows = p.rank < top && random() < GROW, looks = random() < RELOOK;
-        if (grows) p.rank++;
+        const key = p.name.toLowerCase(), had = waiting.get(key) ?? p.look;
+        p.look = had ? lookCount(had, p.rank) : firstLook(p, now());
+        if (grows) p.look = lookCount(p.look, ++p.rank);
         if (looks) { if (random() < 0.5) p.sticker = open('stickers', p.rank); else p.camo = open('camos', p.rank); }
-        if (grows || looks) await db.query('UPDATE computers SET rank = $1, sticker = $2, camo = $3 WHERE name_key = $4', [p.rank, p.sticker, p.camo, p.name.toLowerCase()]);
+        if (grows || looks || !had) await db.query('UPDATE computers SET rank = $1, sticker = $2, camo = $3, look = $4 WHERE name_key = $5', [p.rank, p.sticker, p.camo, JSON.stringify(p.look), key]);
         return p;
       }
       let name = personaName(random);
       for (let i = 0; judge(name).name !== name || await players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
       const made = { name, rank: near, sticker: open('stickers'), camo: open('camos') };
-      await db.query('INSERT INTO computers (name_key, name, rank, sticker, camo) VALUES ($1, $2, $3, $4, $5)', [made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo]);
+      made.look = firstLook(made, now());
+      await db.query('INSERT INTO computers (name_key, name, rank, sticker, camo, look) VALUES ($1, $2, $3, $4, $5, $6)', [made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo, JSON.stringify(made.look)]);
       return made;
     }),
+    /** `p` (from pick) comes out of a battle that ended at `at` (ms), in which it destroyed `destroyed` units: `p` as it is now, at once. keep() stores it. */
+    fought(p, destroyed, at = now()) {
+      const { n } = lookCount(p.look, p.rank), look = { rank: p.rank, n: n + destroyed, at };
+      waiting.set(p.name.toLowerCase(), look);
+      return { ...p, look };
+    },
+    /** Stores what fought() said. Asked for after the results of the battle, so those are first in the line for the database. */
+    keep() { return store().catch((err) => log(`a computer's battle is not counted yet: ${err.code ?? err.message}`, 'result.uncounted', { err })); },
   };
 }

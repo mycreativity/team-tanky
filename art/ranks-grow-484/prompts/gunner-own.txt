@@ -1,0 +1,15 @@
+A 16:9 character sheet for a mobile tank strategy game, on flat pure magenta: one person, painted twice, side by side, large, cut off at the knees by the lower edge.
+
+Image 1 shows this person twice in the same, earlier look: a huge, very heavy and strong man with a broad face and black hair in a topknot. Take from image 1 the face, age, skin, hair and build, the realistic painting style, the size of the body and the light. The clothes, the gear and the pose must change clearly: this is a person who grows into something fiercer and more extreme, and more and more unlike anybody else in the game.
+
+The idea of this person: the human gun. The strongest of all, who carries what normally sits on a tank.
+
+Left, ruthless: dark olive tank top with broad leather braces, the patch on the brace over his chest, thick leather bracers on the forearms, an extra long belt of very large brass rounds hanging loosely round his neck and shoulders like a heavy scarf, below the patch nothing; one enormous brass shell under each arm. He stands broad, neck pulled in, a silent, crushing stare.
+
+Right, the final look, the most extreme, most imposing and most brutal: bare chested under a wide leather and steel weapon harness with the patch in the middle, belly and chest like a wall, big arms with tattoos of falling shells (plain pictures, no tribal patterns); in both hands at his hip a massive heavy machine gun taken from a tank, as long as he is wide, with a thick belt of giant brass rounds that runs from it over his forearm to a steel ammunition drum on his back. The topknot has come loose, he roars with rage, mouth wide open.
+
+The two must be clearly different from each other in outline, and from a standard soldier: no standard black plate carrier with three magazine pouches, no black combat uniform, no cartridge belt running diagonally over a vest. Everything is still real, heavy, worn, practical gear with believable weight, straps and buckles. The colours are dark and dusty, but with the own colour of this person clearly readable: shining brass against dark olive and bare brown skin. Soft cool highlights on the outer edges. Clear neutral daylight from the upper left; no orange or red light, no coloured rim.
+
+On the chest of each of the two, in a place where nothing covers it, sits one blank round dark grey cloth patch with a thin stitched edge, about 100 pixels wide, flat, seen from the front, empty. The game puts an emblem on it. No strap, belt, hand, hair or weapon lies over it.
+
+An adult, human and unharmed: no blood, no fresh wounds. No headset, no eye patch. No flames, smoke or sparks in the air. The whole background stays one flat, even, pure magenta (#FF00FF), without shadow or gradient, with a wide clear magenta gap between the two and free space round every weapon. No cape, no knight's armour, no spikes, no skulls. No text, no lettering, no numbers, no logos, no crosses, no flags, no watermark, no interface, no border.
