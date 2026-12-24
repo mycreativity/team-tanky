@@ -27,7 +27,7 @@
 //     lod3 (model_files.js LOD3, #238) has a medium level from setLod3Distances' mid to its far (by size on screen), each switch with a 5 % band, at setLod3Distances.
 //   - HQ: its model, doors and launcher are drawn by base_view.js; here only what stands round it (scaffold, dust, rubble, the pad and
 //     the cleared props), its ghost and its selection.
-//   - Ghost: the same box in the side colour, see-through (GHOST_OPACITY), unlit; its squares are placement_view.js's
+//   - Ghost: the same box in the player's colour, see-through (GHOST_OPACITY), unlit; its squares are placement_view.js's
 //     (pale squares, rust where in the way).
 //   - Selected: the footprint outline in white.
 // Damage smoke comes from the combat view (health_bars.js smokePoints: 2 or 3 roof points per damaged building).
@@ -51,9 +51,9 @@ import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
 import { rangeRings } from './range_rings.js';
 import { createPlacementView } from './placement_view.js';
-import { SIDES, SELECT_COLOR, BUILDING_PAINT } from '../ui/sides.js';
+import { SELECT_COLOR, BUILDING_PAINT, colourOf } from '../ui/sides.js';
 
-export const GHOST_OPACITY = 0.22; // #235: a quiet shape in the side colour; the squares on the ground say whether it fits
+export const GHOST_OPACITY = 0.22; // #235: a quiet shape in the player's colour; the squares on the ground say whether it fits
 const RUIN_DARK = 0.25, RUIN_SINK = 0.3, RUIN_TILT = (3 * Math.PI) / 180;
 const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
@@ -552,13 +552,13 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         if (it.tu.rocket) it.tu.launch = launchPitch(e);
       }
     },
-    /** The ghost at footprint `f` ({x, z, heading, length, width, height}) in `side`'s colour; null hides it. Its squares: setPlacement. */
+    /** The ghost at footprint `f` ({x, z, heading, length, width, height}) in the colour of `side`'s player; null hides it. Its squares: setPlacement. */
     setGhost(f, side = 0) {
       ghost.visible = !!f;
       if (!f) return;
       ghost.scale.set(f.length, f.height, f.width);
       frame(ghost, f, baseGroundRange(level, f)[1]);
-      ghostMat.color.set(SIDES[side]?.mark ?? '#ffffff');
+      ghostMat.color.set(colourOf(side).mark);
     },
     /** The switches in metres of a model with an lod3 (#238; main.js sets props_layout.js lod3DistancesFor), for every building now and later. */
     setLod3Distances(mid, far) {

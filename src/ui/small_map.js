@@ -11,7 +11,7 @@ import { beamAngle } from '../sim/radar.js';
 import { isExtension } from '../sim/structures.js';
 import { viewAxes, viewYaw } from '../render/view_yaw.js';
 import { levelMapPicture } from '../net/levels.js';
-import { SIDE_COLOR } from './sides.js';
+import { colourOf } from './sides.js';
 
 export const REDRAW_MS = 100;
 const MAX_RATIO = 2; // canvas pixels to a CSS px: more is not to be seen in dots of 5 px
@@ -72,7 +72,7 @@ function mastPath(ctx) {
 
 /** Draws `state` (mapKey) on `ctx`, whose unit is a CSS px; the ground is under it, on another canvas. */
 export function drawMap(ctx, frame, state) {
-  const { owl, side } = state, you = SIDE_COLOR[side], foe = SIDE_COLOR[1 - side], { toMap, k } = frame;
+  const { owl, side } = state, you = colourOf(side).mark, foe = colourOf(1 - side).mark, { toMap, k } = frame;
   const dot = (p, r, colour, alpha = 1) => {
     const m = toMap(p.x, p.z);
     ctx.globalAlpha = alpha;

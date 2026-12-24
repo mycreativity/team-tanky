@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { sampleHeight } from '../world/level.js';
-import { SIDE_COLOR, TARGET_COLOR } from '../ui/sides.js';
+import { OPPONENT, OWN, TARGET_COLOR, isOwn } from '../ui/sides.js';
 
 export const MARKS_MAX = 48; // more enemy units than a side may have, and the rest
 // Half the quad per kind, CSS px: a flat one lies along the view's axes on the ground, seen from the game's angle it is about 0.77 as high as wide.
@@ -93,7 +93,7 @@ export function createContactMarks(level) {
   geometry.setAttribute('aAlpha', alpha);
   geometry.instanceCount = 0;
   const material = new THREE.ShaderMaterial({
-    uniforms: { uHeight: { value: 390 }, uRight: { value: new THREE.Vector2(1, 0) }, uInk: { value: raw(SIDE_COLOR[1]) }, uOrder: { value: raw(TARGET_COLOR) } },
+    uniforms: { uHeight: { value: 390 }, uRight: { value: new THREE.Vector2(1, 0) }, uInk: { value: raw(OPPONENT.mark) }, uOrder: { value: raw(TARGET_COLOR) } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -101,7 +101,7 @@ export function createContactMarks(level) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 59; // over the ground, the units and the fog; under a Condor's handle
   mesh.visible = false;
-  const size = new THREE.Vector2(), inks = SIDE_COLOR.map(raw);
+  const size = new THREE.Vector2(), own = raw(OWN.mark), opponent = raw(OPPONENT.mark);
   mesh.onBeforeRender = (renderer, scene, camera) => {
     material.uniforms.uHeight.value = renderer.getSize(size).y;
     const e = camera.matrixWorld.elements, l = Math.hypot(e[0], e[2]) || 1;
@@ -118,7 +118,7 @@ export function createContactMarks(level) {
       mesh.visible = n > 0;
       geometry.instanceCount = n;
       if (!n) return;
-      material.uniforms.uInk.value = inks[look.foe]; // the enemy's own colour
+      material.uniforms.uInk.value = isOwn(look.foe) ? own : opponent; // the enemy's colour (blue only in the sandbox, seen from side 1)
       for (let i = 0; i < n; i++) {
         const m = look.marks[i];
         at.setXYZW(i, m.x, (level ? sampleHeight(level, m.x, m.z) : 0) + 0.3, m.z, m.kind);

@@ -7,6 +7,7 @@ import { SETTING_DEFAULTS, createSettings, SETTINGS_KEY } from '../src/ui/settin
 import {
   SYMBOL_FADE_FROM, SYMBOL_FADE_TO, SYMBOL_SIZE, SYMBOL_KINDS, symbolAlpha, symbolBoxInto, symbolSvg, hasSymbol, createUnitSymbols,
 } from '../src/ui/unit_symbols.js';
+import { OPPONENT, OWN, setViewer } from '../src/ui/sides.js';
 
 globalThis.addEventListener ??= () => {};
 /** Symbols on a view that only notes what it is asked: `on` the symbols of the last frame [{left, top, kind, side}], `calls` the draw calls. */
@@ -158,4 +159,14 @@ test('a symbol under the match HUD is hidden, as the bar is', () => {
 test('the legend lists the kinds with a symbol in the game', () => {
   assert.match(symbolSvg('light'), /^<svg/);
   assert.ok(symbolSvg('light', 1).length > 50);
+});
+
+test('the own symbols are blue and the opponent\'s white on both sides of the map, with the view that was made before the seat was known (#481)', () => {
+  const { view, frame } = symbols(), units = [unit({ id: 1, side: 0 }), unit({ id: 2, side: 1 })];
+  const colours = () => frame(units).map((s) => view.look.colours[s.side]);
+  try {
+    assert.deepEqual(colours(), [OWN.mark, OPPONENT.mark], 'nobody at the screen: side 0 blue');
+    for (const side of [1, 0, 1]) { setViewer(side); assert.deepEqual(colours(), side ? [OPPONENT.mark, OWN.mark] : [OWN.mark, OPPONENT.mark], `playing side ${side}`); }
+    assert.equal(view.made, 1, 'nothing made again');
+  } finally { setViewer(null); }
 });
