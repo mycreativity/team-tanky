@@ -287,3 +287,9 @@ test('#356: the end card starts with the two numbers of the bar', () => {
   const s = { destroyed: 2, lost: 1, shots: 4, hits: 2, bought: 3 };
   assert.deepEqual(endStats([s, s], 1, [2303, 1160])[0], { label: 'Damage done', you: '1160', enemy: '2303' });
 });
+
+test('#356: a new lead just as "One minute left" is said: one line, then the other', () => {
+  const t = RULES.matchTime - 60, seen = (steps) => { const at = late(t - 1), out = []; for (let k = 0; k < 80; k++) { const now = t - 0.5 + k * 0.1, l = at(now, { lead: steps(now) }).line; if (l !== out.at(-1)) out.push(l); } return out.filter(Boolean); };
+  const once = (from) => { let told = false; return (now) => (!told && now >= from ? ((told = true), 0) : null); };
+  for (const from of [t - 0.3, t, t + 1]) assert.deepEqual(seen(once(from)).sort(), ['lastMinute', 'leadYou'], `a lead ${(from - t).toFixed(1)} s from it`);
+});

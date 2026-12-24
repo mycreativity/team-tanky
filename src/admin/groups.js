@@ -197,7 +197,7 @@ const E = {
   'cost.artillery': `Price of a ${U.artillery}. Higher: rarer artillery.`,
   'buildTime.artillery': `Seconds the wheeled extension needs to build one ${U.artillery}. Higher: it arrives later.`,
   'vision.hq': 'Metres round a finished HQ that its side sees. Higher: attackers are spotted further out.',
-  'structure.hq.hp': 'Health of the base: a hit on the HQ or on one of its two extensions comes off this number, and they fall together. The side whose HQ falls has lost (on time: the side whose HQ lost more). Higher: fights run longer; lower: quicker rushes win.',
+  'structure.hq.hp': 'Health of the base: a hit on the HQ or on one of its two extensions comes off this number, and they fall together. The side whose HQ falls has lost (on time the most damage wins, and a hit on the base counts in it). Higher: fights run longer; lower: quicker rushes win.',
   'structure.hq.ruinHeight': 'Metres the ruin of an HQ stands high: lower shots are stopped by it, higher ones pass over. The broken walls and the fallen tower stand about this high, as high as the HQ itself counts.',
   'structure.extWheeled.cost': `Price of the wheeled extension, bought from the HQ menu; it makes the wheeled units (${U.buggy}, ${U.raider}, ${U.light}, ${U.mortar}, ${U.artillery}). Higher: a later first unit.`,
   'structure.extWheeled.buildTime': 'Seconds the wheeled extension takes to rise once bought. Higher: a later first unit.',
