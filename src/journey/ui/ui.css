@@ -267,22 +267,18 @@
 .rf-side.is-left { left: calc(var(--fx, 0px) - 180px - var(--fl, 0px)); transform: scaleX(-1); }
 .rf-side.is-right { left: calc(var(--fx, 0px) + var(--fr, 0px)); }
 .is-mirrored .rf-side.is-left { left: auto; right: calc(var(--fx, 0px) - 180px - var(--fl, 0px)); transform: none; }
-.rf-side i, .rf-side i::before, .rf-side i::after { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; }
+.rf-side i { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; }
 .rf-fierce { position: absolute; inset: 0; opacity: var(--burn, 0); }
-.rf-smoke { left: 2px; bottom: -6px; width: 170px; height: 190px; background-image: url("../../../assets/ui/journey/fire/smoke.webp"); animation: rf-drift 5s ease-in-out infinite alternate; }
+.rf-smoke { left: 2px; bottom: -6px; width: 170px; height: 190px; background-image: url("../../../assets/ui/journey/fire/smoke.webp"); }
 .rf-bed { left: 41px; bottom: 6px; width: 110px; height: 28px; background-image: url("../../../assets/ui/journey/fire/bed.webp"); }
 .rf-rise { left: 49px; bottom: 22px; width: 100px; height: 190px; }
-.rf-rise::before, .rf-rise::after { content: ""; inset: 0; background-image: url("../../../assets/ui/journey/fire/rise.webp"); animation: rf-rise 3.6s linear infinite; }
-.rf-rise::after { opacity: 0; animation-delay: -1.8s; }
+.rf-embers { inset: 0; background-image: url("../../../assets/ui/journey/fire/rise.webp"); }
+.rf-embers.is-two { opacity: 0; }
 .rf-flames { left: 48px; bottom: 18px; width: 90px; height: 60px; overflow: hidden; }
-.rf-flames::before { content: ""; left: 0; top: 0; width: 720px; height: 60px; background-image: url("../../../assets/ui/journey/fire/flames.webp"); animation: rf-burn 800ms steps(8) infinite; }
+.rf-strip { left: 0; top: 0; width: 720px; height: 60px; background-image: url("../../../assets/ui/journey/fire/flames.webp"); }
+#journey:not([data-preset="low"], .is-reduced) .is-moving :is(.rf-smoke, .rf-embers, .rf-strip) { will-change: transform, opacity; } /* fire_clock.js steps them: a layer each, so a step paints nothing */
 .rf-low { left: 22px; bottom: 2px; width: 130px; height: 130px; opacity: calc(1 - var(--burn, 0)); background-image: url("../../../assets/ui/journey/fire/low.webp"); }
 .is-right .rf-smoke { display: none; } /* the tank stands there */
-@keyframes rf-burn { to { transform: translateX(-720px); } }
-@keyframes rf-rise { from { transform: translateY(46px); opacity: 0; } 25%, 60% { opacity: 1; } to { transform: translateY(-46px); opacity: 0; } }
-@keyframes rf-drift { from { transform: translateY(10px); } to { transform: translateY(-14px); } }
-/* the low preset: one still picture of the fire */
-#journey[data-preset="low"] .rf-side i, #journey[data-preset="low"] .rf-side i::before, #journey[data-preset="low"] .rf-side i::after { animation: none; }
 /* nobody sees it: a list lies over the hangar, or a battle is on */
 .has-sheet .rf-fire, html[data-scene="battle"] .j-screens .rf-fire { display: none; }
 /* A new look (rewards.js): sparks, a blast with the new figure as a shadow in it, and then he stands there. Behind the figure; the first sparks before him. */

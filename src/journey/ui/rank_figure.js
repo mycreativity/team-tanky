@@ -1,7 +1,7 @@
 // The figure of a rank as it stands on a screen (#484): the picture of its look, the player's insignia on its patch, and its fire behind it. Style: ui.css (.rf).
 // The element covers its screen and takes no tap; the screen's CSS says where the face stands (--fx, --fy: from its own side and the top), how many px there
 // are from the eyes to the feet (--d) and where the floor is (--foot, from the bottom). Everything else comes from data/rank_looks.js.
-// The fire is a few small pictures that move by transform and opacity alone; `data-preset="low"` on #journey and reduced motion hold it still.
+// The fire is a few small pictures that step by transform and opacity alone, ten times a second (fire_clock.js); the low preset, reduced motion and a fire that has nearly died down stand still.
 //
 //   const f = rankFigure('hangar-rf'); f.show({rank, look, sticker, fire: 0..1, sides?, mirrored?, moment?, held?})
 //     sticker  a file (looks.js) or null     fire   0: none; else how fierce (fierceness())     sides  'both' | 'outer' (versus)
@@ -10,13 +10,24 @@
 
 import { h } from './dom.js';
 import { figureFile, placeOf, portraitFile } from '../data/rank_looks.js';
+import { STILL_UNDER, createFireClock } from './fire_clock.js';
 
 const PATCH = 1.62; // the insignia's larger side, in radii of the patch
 const pct = (v) => `${Math.round(v * 1e4) / 100}%`;
 
-const half = (side) => h('div', { class: `rf-side is-${side}` },
-  h('div', { class: 'rf-fierce' }, h('i', { class: 'rf-smoke' }), h('i', { class: 'rf-bed' }), h('i', { class: 'rf-rise' }), h('i', { class: 'rf-flames' })),
-  h('i', { class: 'rf-low' }));
+let clock = null; // one for every fire on the page
+
+/** One side of the fire: {el, parts: what the clock moves}. */
+function half(side) {
+  const parts = { smoke: h('i', { class: 'rf-smoke' }), one: h('i', { class: 'rf-embers' }), two: h('i', { class: 'rf-embers is-two' }), flames: h('i', { class: 'rf-strip' }) };
+  return { parts, el: h('div', { class: `rf-side is-${side}` },
+    h('div', { class: 'rf-fierce' }, parts.smoke, h('i', { class: 'rf-bed' }), h('i', { class: 'rf-rise' }, parts.one, parts.two), h('i', { class: 'rf-flames' }, parts.flames)),
+    h('i', { class: 'rf-low' })) };
+}
+function fireOf(sides) {
+  const list = [half('left'), sides !== 'outer' && half('right')].filter(Boolean);
+  return Object.assign(h('div', { class: 'rf-fire' }, ...list.map((s) => s.el)), { sides, parts: list.map((s) => s.parts) });
+}
 
 export function rankFigure(className = '') {
   const el = h('div', { class: `rf ${className}`.trim(), 'aria-hidden': 'true' });
@@ -26,7 +37,7 @@ export function rankFigure(className = '') {
     if (k === key) return el;
     key = k;
     const p = f && placeOf(f.rank, f.look);
-    if (!p) { el.replaceChildren(); src = ''; body = img = patch = fire = burst = null; return el; }
+    if (!p) { clock?.set(el, null); el.replaceChildren(); src = ''; body = img = patch = fire = burst = null; return el; }
     if (!body) { img = h('img', { class: 'rf-img', alt: '' }); body = h('div', { class: 'rf-body' }, img); }
     const file = figureFile(f.rank, f.look), [w, ht, x, y] = p.box;
     if (file !== src) { src = file; img.setAttribute('src', file); }
@@ -38,7 +49,11 @@ export function rankFigure(className = '') {
     } else patch = null;
     const burns = f.fire > 0 && !!p.fire;
     if (!burns) fire = null;
-    else if (fire?.sides !== f.sides) fire = Object.assign(h('div', { class: 'rf-fire' }, half('left'), f.sides !== 'outer' && half('right')), { sides: f.sides });
+    else if (fire?.sides !== f.sides) fire = fireOf(f.sides);
+    const moves = burns && f.fire >= STILL_UNDER;
+    fire?.classList.toggle('is-moving', moves);
+    if (moves) clock ??= createFireClock();
+    clock?.set(el, moves ? fire.parts : null);
     burst = f.moment ? burst ?? h('div', { class: 'rf-burst' }, h('i', { class: 'rf-early' }), h('i', { class: 'rf-late' }), h('i', { class: 'rf-sparks' })) : null;
     el.className = ['rf', className, f.mirrored && 'is-mirrored', p.feet && 'is-feet', f.look > 1 && 'is-grown', f.held && 'is-held', f.moment && `is-${f.moment}`].filter(Boolean).join(' ');
     const [l, r, l6, r6, v, v6] = p.fire ?? [0, 0, 0, 0, 0, 0];
