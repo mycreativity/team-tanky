@@ -208,6 +208,10 @@
   --danger: var(--alert);
 }
 
+/* An older Chrome or WebView (126, on an Android phone that is not up to date) puts a grid or flex button's content at its top by itself: as in
+   a current one instead (#494). No weight, so every rule of a button's own still wins. */
+:where(button) { align-items: normal; }
+
 html,
 body {
   margin: 0;

@@ -2,16 +2,16 @@
 // stays in sight (its turntable and its buttons too) behind a dimmed backdrop. Closing it is the result seen (flow.finish).
 // J10a/b: the lines come in one by one (200 ms each), the parts count up in the plate top right, then the bar fills; a tap skips to the end.
 // They have no button of their own (the owner, #382): the X and Back close them at once, a tap on the backdrop once the count is over, and
-// then the hangar's Into battle is there. The bar is the piece of the rank road of this battle, with the stops it passed (J10e) and the next one; a tap
-// on it opens the road. What is new comes first, by itself or when they are closed: the new rank with its units and looks (J10c), then the looks of a
+// then the hangar's Into battle is there. The bar is the piece of the Tour of Duty of this battle, with the stops it passed (J10e) and the next one; a tap
+// on it opens the road. What is new comes first, by itself or when they are closed: the new rank with its units and looks (J10c; PUT IN LOADOUT is done here, with a full loadout in J04s over it, #487), then the looks of a
 // deed (J10d); after the last of those comes the hangar. With reduced motion everything is there at once.
 // Every number is the server's (result/model.js); the flow (result/flow.js) keeps the step, so a dialog that is put back starts there.
 
 import { h, plate, panel, partsPlate, iconButton, grouped } from '../../ui/index.js';
 import { rewardsView, rankView, looksView, stepsOf } from '../result/model.js';
-import { img, giftPicture, typeLine, priceTag, mark } from '../road/parts.js';
+import { img, giftPicture, typeLine, mark } from '../road/parts.js';
+import { inWords, isSaved, putInLoadout } from '../loadout/put.js';
 import { createRewardSounds } from './sounds.js';
-import { shortOffer } from '../unit/model.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
 
@@ -20,7 +20,7 @@ const ease = (t) => 1 - (1 - t) ** 3;
 
 export default {
   route: 'rewards', kind: 'dialog', css: new URL('./rewards.css', import.meta.url).href,
-  create({ store, router, stage, actions, close = () => {}, sound = null, params = {} }) {
+  create({ store, router, stage, actions, toast = () => {}, close = () => {}, sound = null, params = {} }) {
     const state0 = store.get();
     const r = (state0.results ?? []).find((x) => x.id === params.id) ?? null;
     const flow = params.flow ?? null;
@@ -28,7 +28,7 @@ export default {
     const steps = stepsOf(r);
     let at = typeof memo.step === 'number' ? memo.step : Math.max(0, steps.indexOf(params.step ?? 'count'));
     let counted = memo.counted || at > 0;
-    let frame = 0, timer = 0, gone = false, away = false;
+    let frame = 0, timer = 0, gone = false, away = false, placing = null, saving = null; // placing: the unit that a full loadout is open for (J04s); saving: the unit whose save is not answered yet
     const sounds = createRewardSounds(sound);
 
     const el = h('section', { class: 'rewards', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rewards' });
@@ -37,23 +37,19 @@ export default {
     const final = rewardsView(r, state0.catalog, { player: state0.player }), during = rewardsView(r, state0.catalog, { counting: true, player: state0.player }); // a new rank shows from J10c on
     let v = during;
     // ---- J10a/b
-    // the store's player already holds the parts after the battle (the server sends it with the result; the hangar behind shows the total), while
-    // the plate counts up from v.parts.from: the pill is worked out from v.parts.to and appears when the count is done (#342)
-    const shortLine = state0.player ? shortOffer({ ...state0, player: { ...state0.player, parts: final.parts.to } })?.text ?? null : null;
-    const pill = shortLine ? h('p', { class: 'j-short', hidden: !counted }, shortLine) : null;
     const parts = partsPlate({ parts: counted ? v.parts.to : v.parts.from });
     const lines = v.lines.map((l) => h('div', { class: `rw-line rw-${l.id}` }, h('span', { class: 'rw-label' }, l.label), h('span', { class: 'rw-note' }, l.note), h('span', { class: 'rw-value' }, l.value)));
     const old = h('i', { class: 'rw-old' }), fresh = h('i', { class: 'rw-new' });
     const rankName = h('span', { class: 'rw-rank-name' }), nextLine = h('span', { class: 'rw-next' });
-    const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Your way on the rank road', 'aria-valuemin': 0, 'aria-valuemax': 100 }, old, fresh);
+    const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Your way on your Tour of Duty', 'aria-valuemin': 0, 'aria-valuemax': 100 }, old, fresh);
     const tiles = v.road.tiles.map((t) => {
       const g = t.gift, el = h('span', { class: `rw-stop is-${t.state}`, style: `left:${t.x}px` }, h('i', { class: 'rw-post' }),
         h('span', { class: 'j-cut rw-tile' }, g && giftPicture(g, `is-${g.what}`), g?.what === 'parts' && h('b', {}, `+${grouped(g.parts)}`), mark('far')),
         h('span', { class: 'rw-stop-words' }, h('b', {}, t.head), h('span', {}, t.line)));
       return el;
     });
-    const road = h('button', { type: 'button', class: `rw-road${v.road.tiles.length > 2 ? ' is-many' : ''}`, 'aria-label': `On your road: ${v.road.tiles.map((t) => `${t.head}, ${t.line}`).join('. ')}`, onclick: (e) => { e.stopPropagation(); toRoad(); } },
-      h('span', { class: 'rw-road-head' }, 'On your road'), v.road.more ? h('span', { class: 'rw-road-more' }, `+${v.road.more} more`) : null, ...tiles, bar);
+    const road = h('button', { type: 'button', class: `rw-road${v.road.tiles.length > 2 ? ' is-many' : ''}`, 'aria-label': `On your Tour of Duty: ${v.road.tiles.map((t) => `${t.head}, ${t.line}`).join('. ')}`, onclick: (e) => { e.stopPropagation(); toRoad(); } },
+      h('span', { class: 'rw-road-head' }, 'On your Tour of Duty'), v.road.more ? h('span', { class: 'rw-road-more' }, `+${v.road.more} more`) : null, ...tiles, bar);
     const x = iconButton({ name: 'close', label: 'Close', onTap: next });
     x.classList.add('rw-close');
     const earned = h('div', { class: 'rw-earned' },
@@ -65,7 +61,7 @@ export default {
         road));
     // ---- J10c and J10d: made when their step comes
     const pane = h('div', { class: 'rw-pane' });
-    const counter = h('div', { class: 'rw-count' }, parts, pill);
+    const counter = h('div', { class: 'rw-count' }, parts);
     // J10a/b: the counting plate stands exactly on the hangar's own, which is hidden meanwhile (journey.css), so the parts are on the screen
     // once, with a long name or on any screen size (#382). Measured when a size changes, never per frame; without it rewards.css has the place.
     let watch = null;
@@ -111,7 +107,7 @@ export default {
       rankName.textContent = v.rankLine;
       nextLine.textContent = v.toNext;
       bar.setAttribute('aria-valuenow', String(Math.round(v.road.to * 100)));
-      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.road.to, true); if (pill) pill.hidden = false; return; }
+      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.road.to, true); return; }
       count();
     }
 
@@ -145,7 +141,6 @@ export default {
       for (const l of lines) l.classList.add('is-in');
       parts.set(v.parts.to);
       setBar(v.road.to);
-      if (pill) pill.hidden = false;
       if (more()) timer = setTimeout(() => { timer = 0; next(); }, NEXT_MS); // J10c or J10d comes by itself
     }
 
@@ -163,15 +158,38 @@ export default {
       draw();
     }
 
-    /** One new thing as a card: a unit with its type and price, a camo on the Bison, an insignia, the parts. */
+    /** One new thing as a card: a unit with its type, a camo as its pattern, an insignia, the parts. */
     const card = (g, small) => h('div', { class: `rw-card is-${g.what}` },
       h('span', { class: 'rw-card-picture' }, giftPicture(g)),
-      h('span', { class: 'rw-card-words' }, h('b', {}, g.what === 'parts' ? `+${grouped(g.parts)}` : g.name), g.what === 'unit' && priceTag(g.price),
+      h('span', { class: 'rw-card-words' }, h('b', {}, g.what === 'parts' ? `+${grouped(g.parts)}` : g.name),
         g.what === 'unit' ? typeLine(small ? { ...g, level: '' } : g) : h('small', {}, { camo: 'Camo', sticker: 'Insignia', parts: 'Parts' }[g.what])));
-    const go = (b) => { next(); openOver(b.route, b.news, b.params); };
+    const go = (b) => {
+      if (!b.put) { next(); openOver(b.route, b.news, b.params); return; }
+      if (!saving) wait(b.put, putInLoadout({ store, actions, router, toast }, b.put));
+    };
+    /**
+     * J10c waits for `answer` (put.js) with its button grey: in, then on to what is next with a line that says so; else it stays (the reason was toasted) and the button works again.
+     * Who tapped Later meanwhile is not taken further.
+     */
+    async function wait(kind, answer) {
+      const from = at;
+      saving = kind;
+      busy();
+      const how = await answer;
+      saving = null;
+      if (gone) return;
+      busy();
+      if (how === 'full') { placing = kind; away = true; }
+      if (how !== 'in') return;
+      if (store.get().player?.news?.loadout) actions?.seen?.('loadout');
+      if (at === from) next();
+      toast(inWords(store.get(), kind));
+    }
+    const busy = () => { const b = pane.querySelector?.('.rw-put'); if (b) { b.disabled = !!saving; b.classList.toggle('is-busy', !!saving); } };
 
+    const action = (b) => { const el = plate({ label: b.label, tone: 'yellow', size: 'l', onTap: () => go(b) }); if (b.put) el.classList.add('rw-put'); return el; };
     function drawRank(id) {
-      const k = rankView(r, id, store.get().catalog, state0.player), small = k.gifts.length + (k.more ? 1 : 0) > 2;
+      const k = rankView(r, id, store.get().catalog), small = k.gifts.length + (k.more ? 1 : 0) > 2;
       pane.replaceChildren(
         h('img', { class: 'rw-was', alt: '', src: k.before }), h('img', { class: 'rw-now', alt: '', src: k.figure }),
         h('div', { class: 'rw-text rw-rank-text' },
@@ -179,8 +197,9 @@ export default {
           k.gifts.length ? h('p', { class: 'rw-also-head' }, 'New with this rank') : null,
           h('div', { class: `rw-cards${small ? ' is-tight' : ''}` }, ...k.gifts.map((g) => card(g, small)), k.more ? h('div', { class: 'rw-card is-more' }, `+${k.more} more`) : null)),
         h('div', { class: 'rw-buttons rw-buttons-wide' }, ...(k.button
-          ? [plate({ label: 'Later', size: 'l', onTap: next }), plate({ label: k.button.label, tone: 'yellow', size: 'l', onTap: () => go(k.button) })]
+          ? [plate({ label: 'Later', size: 'l', onTap: next }), action(k.button)]
           : [plate({ label: more() ? 'Next' : 'Continue', tone: 'yellow', size: 'l', onTap: next })])));
+      busy();
       pane.classList.toggle('is-calm', calm());
       sounds.drum(); // the new figure steps into the light
     }
@@ -213,6 +232,7 @@ export default {
 
     /** The result is seen (here and on the server) and the dialog goes; the router puts the hangar back on its own. */
     function finish() {
+      gone = true; // an answer that comes later (wait) moves nothing any more
       flow?.finish(params.id, null);
       close(null);
     }
@@ -233,10 +253,13 @@ export default {
         }
       },
       refresh() { // back from the look or the loadout: the hangar's frame again
-        if (!away) return;
+        if (!away || el.hidden) return;
         away = false;
         stage?.frame('hub');
         stage?.quiet(false);
+        const kind = placing;
+        placing = null; // back without a choice: the rank stays, and nothing changed
+        if (kind && store.get().player?.loadout?.includes(kind)) wait(kind, isSaved(store, kind).then((ok) => (ok ? 'in' : 'failed')));
       },
       back() {
         if (more()) { next(); return true; }

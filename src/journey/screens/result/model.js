@@ -4,7 +4,8 @@
 
 import { structureName, unitName } from '../../../ui/names.js';
 import { rankInfo, RANKS } from '../../data/ranks.js';
-import { STICKERS, CAMOS } from '../../data/looks.js';
+import { STICKERS, CAMOS, deedOf } from '../../data/looks.js';
+import { stopOfLook } from '../../data/road.js';
 import { piece, roadOf, giftWords, giftsOfRanks, lookGift } from '../road/model.js';
 
 const TITLES = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
@@ -109,7 +110,7 @@ export function resultView(r, player = null) {
 }
 
 /**
- * The steps after J09: 'count' (J10a or b, counting, with the piece of the rank road: J10e), 'rank:<id>' for the highest new rank with all that is new with
+ * The steps after J09: 'count' (J10a or b, counting, with the piece of the Tour of Duty: J10e), 'rank:<id>' for the highest new rank with all that is new with
  * it (J10c), 'looks' for what a deed gave (J10d), then 'done': the player is through, the hangar (#382; the debug list starts there to show J10a or b with
  * all of it counted). Without rewards there is nothing after J09: [].
  */
@@ -120,16 +121,20 @@ export function stepsOf(r) {
   return ['count', ...(ranks.length ? [`rank:${Math.max(...ranks)}`] : []), ...(deedLooks(w).length ? ['looks'] : []), 'done'];
 }
 
-/** Whether the count itself brings something new: a small stop of the rank road, or one without end (J10e). A rematch keeps it for the hangar (flow.js). */
-export function passedStops(r, catalog = null) {
-  const w = r?.rewards, big = new Set(roadOf(catalog).stops.filter((s) => s.rank).map((s) => s.id));
-  return (w?.stops ?? []).some((id) => !big.has(id)) || w?.loops > 0;
+/** The small stops the battle passed that brought something: parts, or a unit or a look the rewards name. The server names every stop, also one whose look the player had by its deed (#487): nothing new is shown for that. */
+function newStops(w, catalog) {
+  const brought = (s) => !s.rank && (s.parts > 0 || ['units', 'camos', 'stickers'].some((list) => s[list]?.some((id) => w[list]?.includes(id))));
+  return roadOf(catalog).stops.filter((s) => w?.stops?.includes(s.id) && brought(s)).map((s) => s.id);
 }
 
-/** The looks a deed gave (battles played, won, units destroyed): those of the rank road show on J10c and J10e. */
+/** Whether the count itself brings something new: a small stop of the Tour of Duty, or one without end (J10e). A rematch keeps it for the hangar (flow.js). */
+export const passedStops = (r, catalog = null) => newStops(r?.rewards, catalog).length > 0 || r?.rewards?.loops > 0;
+
+/** The looks a deed gave, with that deed: [{what, look, deed: {won: 125}}]. Those of the Tour of Duty show on J10c and J10e; one with two ways (#487) is a deed's unless its stop was passed in the same battle. */
 function deedLooks(w) {
-  const of = (all, ids, what) => (ids ?? []).map((id) => all.find((x) => x.id === id)).filter((x) => x && !x.get.road).map((x) => ({ what, look: x }));
-  return [...of(STICKERS, w?.stickers, 'sticker'), ...of(CAMOS, w?.camos, 'camo')];
+  const of = (all, ids, what, list) => (ids ?? []).map((id) => all.find((x) => x.id === id)).filter(Boolean)
+    .map((look) => ({ what, look, deed: !look.get.road ? look.get : w.stops?.includes(stopOfLook(list, look.id)?.id) ? null : deedOf(look) })).filter((x) => x.deed);
+  return [...of(STICKERS, w?.stickers, 'sticker', 'stickers'), ...of(CAMOS, w?.camos, 'camo', 'camos')];
 }
 
 const pointsOf = (catalog, id) => catalog?.ranks?.find((x) => x.id === id)?.points ?? null;
@@ -169,12 +174,12 @@ export function rewardsView(r, catalog = null, { counting = false, player = null
 export const PIECE_W = 446; // px: the rail on the panel
 const FROM = 20, ONE = [152, 330], NEXT = 243, MANY = [60, 152, 244], AFTER = 336; // px on the panel (J10a, J10e): the rail's start, one stop passed and the next, the next alone, more of them
 /**
- * The piece of the rank road of this battle: {tiles: [{x, gift, state: 'done' | 'far', head, line}], more, from, to, rail}: the tiles' middles, and the shares of the rail that were yellow
+ * The piece of the Tour of Duty of this battle: {tiles: [{x, gift, state: 'done' | 'far', head, line}], more, from, to, rail}: the tiles' middles, and the shares of the rail that were yellow
  * before the battle and are now. A stop passed is 'New'; the next one says how far it is.
  */
 export function roadPiece(r, catalog = null, player = null) {
   const w = r?.rewards, before = w?.before?.rp ?? 0, after = w?.after?.rp ?? before;
-  const p = piece(catalog, before, after, { units: player?.units, rank: w?.after?.rank }, { stops: w?.stops ?? null });
+  const p = piece(catalog, before, after, { units: player?.units, stickers: player?.stickers, camos: player?.camos, loopAt: player?.loopAt, rank: w?.after?.rank }, { stops: w?.stops ? newStops(w, catalog) : null });
   const at = p.passed.length === 1 ? [ONE[0]] : MANY.slice(0, p.passed.length), last = p.passed.length === 0 ? NEXT : p.passed.length === 1 ? ONE[1] : AFTER;
   const words = (g) => (g.what === 'parts' ? `${grouped(g.parts)} parts` : g.name);
   const tiles = p.passed.map((i, k) => ({ x: at[k], key: i.key, gift: i.gives[0], state: 'done', head: 'New', line: words(i.gives[0]) }));
@@ -192,21 +197,20 @@ export function roadPiece(r, catalog = null, player = null) {
 export const CARDS = 4;
 /**
  * J10c for rank `id`, the highest new one: its name, the line, the figures before and now, and everything new with it (`gifts`: units, camos, insignia, parts) on one screen,
- * also of the ranks passed in the same battle. A unit the player had already is not new, nor a look the rewards do not name. `button`: about the unit, else the look.
+ * also of the ranks passed in the same battle. What the rewards do not name the player had already. `button`: {label, put: kind} for the one new unit; more at once: the loadout; none: the look.
  */
-export function rankView(r, id, catalog = null, player = null) {
+export function rankView(r, id, catalog = null) {
   const w = r.rewards ?? {}, now = rankInfo(id), ids = (w.ranks ?? [id]).filter((x) => x <= id);
   const was = rankInfo(Math.max(1, Math.min(w.before?.rank ?? id - 1, id - 1)));
-  const opens = roadOf(catalog).opens ?? {}; // for sale before this battle already (who was here before the road): not new
-  const fresh = { unit: (g) => (w.units ?? []).includes(g.kind) || (g.price > 0 && !player?.units?.includes(g.kind) && !(opens[g.kind] <= was.id)), camo: (g) => (w.camos ?? []).includes(g.id), sticker: (g) => (w.stickers ?? []).includes(g.id), parts: () => (w.roadParts ?? 0) > 0 };
+  const fresh = { unit: (g) => (w.units ?? []).includes(g.kind), camo: (g) => (w.camos ?? []).includes(g.id), sticker: (g) => (w.stickers ?? []).includes(g.id), parts: () => (w.roadParts ?? 0) > 0 };
   const gifts = giftsOfRanks(catalog, ids).filter((g) => fresh[g.what](g));
-  const unit = gifts.find((g) => g.what === 'unit' && g.price > 0) ?? gifts.find((g) => g.what === 'unit'), look = gifts.find((g) => g.what === 'camo' || g.what === 'sticker');
+  const units = gifts.filter((g) => g.what === 'unit'), look = gifts.find((g) => g.what === 'camo' || g.what === 'sticker');
   return {
     code: 'J10c',
     rank: `Rank ${now.id}`, name: now.name, figure: now.figure, before: was.figure,
     line: `You have left the ${PLURAL[was.name] ?? `${was.name.toLowerCase()}s`} behind.`,
     gifts: gifts.length > CARDS ? gifts.slice(0, CARDS - 1) : gifts, more: gifts.length > CARDS ? gifts.length - CARDS + 1 : 0,
-    button: unit ? (unit.price > 0 ? { label: `See the ${unit.name}`, route: 'unit', params: { kind: unit.kind } } : { label: 'To the loadout', route: 'loadout', news: 'loadout' })
+    button: units.length === 1 ? { label: 'Put in loadout', put: units[0].kind } : units.length ? { label: 'To the loadout', route: 'loadout', news: 'loadout' }
       : look ? { label: 'Show my look', route: 'look', news: 'look' } : null,
   };
 }
@@ -219,8 +223,8 @@ export const LOOKS_SHOWN = 8;
 export function looksView(r) {
   const found = deedLooks(r?.rewards);
   const most = {}; // of each kind of deed the furthest one
-  for (const { look } of found) { const [k] = Object.keys(look.get); most[k] = Math.max(most[k] ?? 0, look.get[k]); }
-  const kinds = found.map(({ look }) => look.get.kind).filter(Boolean); // #472: the units whose own insignia came
+  for (const { deed } of found) { const [k] = Object.keys(deed); most[k] = Math.max(most[k] ?? 0, deed[k]); }
+  const kinds = found.map(({ deed }) => deed.kind).filter(Boolean); // #472: the units whose own insignia came
   const deeds = Object.keys(DEED).filter((k) => most[k]).map((k) => DEED[k](most[k], kinds)), more = Math.max(0, found.length - LOOKS_SHOWN);
   const one = found.length === 1 ? lookGift(found[0].what, found[0].look.id) : null;
   const own = found.filter((x) => x.what === 'sticker'), camos = found.filter((x) => x.what === 'camo');

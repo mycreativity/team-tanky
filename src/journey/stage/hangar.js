@@ -57,14 +57,17 @@ const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37)
 const rad = (deg) => deg * Math.PI / 180;
 
 /** A unit's meshes from a loaded model: {group, turret, material, model, dispose}. Shares geometry with the model cache. */
-export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() } }) {
-  const material = unitMaterial({ kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow });
-  material.userData.own.uNumber.value = numberOf(model.kind);
+export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() }, fine = true }) {
+  // two materials: one that can fade, and one for a unit that is all there, much cheaper to draw (materials.js `solid`, #495)
+  const worn = { kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow, fine };
+  const airy = unitMaterial(worn), solid = airy.userData.own.uPlateLogo.value > 0 ? airy : unitMaterial({ ...worn, solid: true }), meshes = [];
+  for (const m of [airy, solid]) m.userData.own.uNumber.value = numberOf(model.kind);
+  let material = fade.value < 1 ? airy : solid;
   const group = new THREE.Group();
   const body = new THREE.Group();
   body.position.y = -model.foot;
   group.add(body);
-  const mesh = (g, m4) => { const x = new THREE.Mesh(g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; return x; };
+  const mesh = (g, m4) => { const x = new THREE.Mesh(g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; meshes.push(x); return x; };
   body.add(mesh(model.hull, model.hullMatrix));
   let turret = null;
   if (model.turret) {
@@ -79,7 +82,13 @@ export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { val
     body.add(mount);
   }
   for (const l of model.legs) body.add(mesh(l.geometry, l.matrix));
-  return { group, turret, material, model, dispose() { material.dispose(); } };
+  return {
+    group, turret, model,
+    get material() { return material; },
+    /** Before a drawing: the material its fade asks for. */
+    settle() { const now = fade.value < 1 ? airy : solid; if (now !== material) { material = now; for (const m of meshes) m.material = now; } },
+    dispose() { airy.dispose(); solid.dispose(); },
+  };
 }
 
 /** What every mesh of a unit has (its file's attributes, all floats), for a stand-in: the programs go by it, and what the graphics card makes at a first drawing. A test compares it with the models. */
@@ -89,9 +98,13 @@ function standInUnit(worn) {
   const g = new THREE.BufferGeometry();
   for (const [name, size] of Object.entries(UNIT_BARE)) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
   g.setIndex([0, 1, 2]);
-  const mesh = new THREE.Mesh(g, unitMaterial({ kind: 'light', mask: null, digits: null, fade: { value: 1 }, ...worn }));
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
+  const [mesh, solid] = [false, true].map((s) => {
+    const m = new THREE.Mesh(g, unitMaterial({ kind: 'light', mask: null, digits: null, fade: { value: 1 }, solid: s, ...worn }));
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = false;
+    return m;
+  });
+  mesh.add(solid);
   return mesh;
 }
 
@@ -309,6 +322,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     setCamera(cam);
     if (dirtyShadow) { tableShadow.draw(renderer); renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     if (parkedDirty) { parkedShadow.draw(renderer); parkedDirty = false; }
+    for (const u of [current?.unit, ...fading.map((f) => f.unit), ...parkedUnits]) u?.settle();
     drawScene();
     toCanvas();
     frames++;
@@ -411,7 +425,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // ---- showing units
   let upgrading = false; // the same unit in a finer model: the player's view stays
   function place(kind, model, fade = 1) {
-    const unit = makeUnit(model, { look, light, glow, fade: { value: fade } });
+    const unit = makeUnit(model, { look, light, glow, fine, fade: { value: fade } });
     const back = model.back;
     unit.group.position.x = -back;
     unit.group.rotation.y = 0;
@@ -679,7 +693,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     parkedUnits = [];
     models.forEach((m, i) => {
       if (!m) return;
-      const u = makeUnit(m, { look, light, glow, fade: parkedFade });
+      const u = makeUnit(m, { look, light, glow, fine, fade: parkedFade });
       u.group.traverse((o) => { o.castShadow = o.receiveShadow = false; });
       // the middle of its footprint on the bay's point, the nose to the lane (render_unit-park.patch park(): heading 180)
       const b = new THREE.Box3().setFromBufferAttribute(m.hull.getAttribute('position')).applyMatrix4(m.hullMatrix);
@@ -740,7 +754,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   flag.setSticker(null);
 
   // ---- the cards (#322)
-  const cardsOf = createCards({ renderer, load: cardModel, atlas, makeUnit, wear, mayDraw: () => !suspended && !stillOn });
+  const cardsOf = createCards({ renderer, load: cardModel, atlas, makeUnit: (model, worn) => makeUnit(model, { ...worn, fine }), wear, mayDraw: () => !suspended && !stillOn });
   const resumed = []; // who waits for the renderer while the battle has it
   const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
   function cards(kinds, worn, fn) {
@@ -897,7 +911,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   // for the graphics card at a first drawing too. A hangar that opens before that is done (after SCENE_WAIT, or a battle came between) draws
   // each thing for the first time in sight, as it did before #416.
   let isOpen = false, lookSet = null, parkedSet = null, standsNow = null;
-  const anyUnit = standInUnit({ look, light, glow }); // kept: with it the units' programs stay, whatever unit goes
+  const anyUnit = standInUnit({ look, light, glow, fine }); // kept: with it the units' programs stay, whatever unit goes
   const anyShade = new THREE.Mesh(anyUnit.geometry, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: anyUnit.material.side })); // a unit as WebGLShadowMap draws it
   const small = smoothTarget(1, 1), smallShade = new THREE.WebGLRenderTarget(1, 1); // of the same kind as what the scene and the lights' shadow maps are drawn into: only that counts
   const inScene = (root, into = target) => ({ root, camera, target: into, lights: scene });
@@ -1046,7 +1060,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       stage.suspend();
       if (log) globalThis.document?.removeEventListener?.('visibilitychange', onHidden);
       clearTable();
-      hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose(); anyUnit.material.dispose(); anyShade.material.dispose();
+      hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose(); anyUnit.traverse((o) => o.material.dispose()); anyShade.material.dispose();
       el.remove();
     },
   };

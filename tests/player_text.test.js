@@ -53,3 +53,27 @@ test('player text: the scan itself sees a banned word in a string and ignores on
   const code = strip("const a = 'Tap your Mule'; // the Mule went\n/* Workshop */ const b = 'ok';");
   assert.equal([...code.matchAll(STRING)].filter((m) => BANNED.test(m[1] ?? m[2] ?? m[3])).length, 1);
 });
+
+// #487: the rank road is called Tour of Duty wherever a player reads it. Files, fields and comments may keep the old name; the strings may not.
+const OLD_ROAD = /\brank[ -]roads?\b|\b(?:on|along|of|to) (?:the|your) road\b|\byour road\b|\bthe road (?:goes|gives|brings)\b/i;
+const NO_PLAYER = ['src/journey/data/progress.js: ${where} must be a stop of the road']; // what /admin says about a change that cannot be
+const TREES = ['src/ui', 'src/journey', 'src/net', 'src/data'];
+
+test('player text: the rank road is called Tour of Duty (#487)', () => {
+  const found = [];
+  let tour = 0;
+  for (const dir of TREES.filter((d) => fs.existsSync(path.join(ROOT, d)))) for (const file of files(dir)) {
+    for (const m of strip(fs.readFileSync(path.join(ROOT, file), 'utf8')).matchAll(STRING)) {
+      const text = m[1] ?? m[2] ?? m[3];
+      const line = `${file}: ${text.slice(0, 100)}`;
+      if (OLD_ROAD.test(text) && !NO_PLAYER.includes(line)) found.push(line);
+      if (/Tour of Duty/.test(text)) tour++;
+    }
+  }
+  const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  if (/\brank road\b/i.test(page)) found.push('index.html');
+  assert.deepEqual(found, [], 'a player reads "Tour of Duty"');
+  assert.ok(tour > 8, 'the scan reads the texts of the screens');
+  for (const old of ['On the rank road at 820 RP', 'Your rank road', 'To the road', 'The road goes on without end']) assert.ok(OLD_ROAD.test(old), old);
+  for (const fine of ['The road beside the river', 'On your Tour at 9 550 RP']) assert.ok(!OLD_ROAD.test(fine), fine);
+});

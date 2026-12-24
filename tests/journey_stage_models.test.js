@@ -98,3 +98,60 @@ test("the Viper's arm, radar and launcher stand raised, as before", async () => 
     assert.ok(same(of(it)[0].matrixWorld, it.matrix.clone().multiply(new THREE.Matrix4().makeRotationZ(p[name].z))), name);
   }
 });
+
+/** The two shaders of a unit's material as three.js would hand them to the graphics card (before its own #includes). */
+function shadersOf(material) {
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+  material.onBeforeCompile(shader, {});
+  return shader;
+}
+
+test('a unit that is all there is drawn without a discard, one that fades with it (#495)', async () => {
+  const model = await loadUnit('light', 1), fade = { value: 1 };
+  for (const fine of [true, false]) {
+    fade.value = 1;
+    const unit = makeUnit(model, { ...stage(), fade, fine }), whole = unit.material, a = shadersOf(whole);
+    assert.doesNotMatch(a.fragmentShader, /\bdiscard\b/);
+    assert.match(a.vertexShader, /vTankPlate\.x > -0\.5\) gl_Position/, 'its silent plates fold away instead');
+    fade.value = 0.5;
+    unit.settle();
+    const b = shadersOf(unit.material);
+    assert.notEqual(unit.material, whole);
+    assert.match(b.fragmentShader, /\bdiscard\b/);
+    assert.doesNotMatch(b.vertexShader, /gl_Position = vec4\(0\.0/);
+    unit.group.traverse((o) => { if (o.isMesh) assert.equal(o.material, unit.material); });
+    assert.equal(a.uniforms.uNumber.value, b.uniforms.uNumber.value);
+    assert.notEqual(whole.customProgramCacheKey(), unit.material.customProgramCacheKey());
+    fade.value = 1;
+    unit.settle();
+    assert.equal(unit.material, whole);
+  }
+});
+
+test("on a phone the lamps' light on a unit is worked out per corner, on the laptop per pixel (#495)", async () => {
+  const model = await loadUnit('light', 1);
+  const phone = shadersOf(makeUnit(model, { ...stage(), fine: false }).material), laptop = shadersOf(makeUnit(model, stage()).material);
+  const main = (glsl) => glsl.slice(glsl.indexOf('vec3 hangarDiffuse('));
+  assert.doesNotMatch(main(phone.fragmentShader), /hangarQuad\(/);
+  assert.equal(phone.vertexShader.match(/hangarQuad\(vTankP/g).length, 4);
+  assert.equal(main(laptop.fragmentShader).match(/hangarQuad\(P/g).length, 4);
+  assert.doesNotMatch(laptop.vertexShader, /hangarQuad/);
+});
+
+test("a unit's plates are triangles of their own: folding them away bends no other (#495)", async () => {
+  let plates = 0;
+  for (const kind of players) for (const lod of [0, 1]) {
+    const name = modelName(UNITS, kind, lod);
+    if (!listed.includes(`assets/models/${name}.glb`)) continue;
+    for (const { name: part, geometry } of (await loadKitModel(name)).parts) {
+      const uv = geometry.getAttribute('uv1'), index = geometry.getIndex();
+      if (!uv) continue;
+      for (let i = 0; i < (index?.count ?? uv.count); i += 3) {
+        const on = [0, 1, 2].filter((k) => uv.getX(index ? index.getX(i + k) : i + k) > -0.5).length;
+        assert.ok(on === 0 || on === 3, `${name} ${part}: triangle ${i / 3} is half a plate`);
+        plates += on === 3;
+      }
+    }
+  }
+  assert.ok(plates > 0);
+});

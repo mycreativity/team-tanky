@@ -266,6 +266,8 @@ test('an app from before #472 is shown no insignia it does not have: the Anchor,
   assert.deepEqual([leastKnown([]), leastKnown([KNOWN, KNOWN_BEFORE, { camos: 50, insignia: 90 }])], [KNOWN, { camos: 45, insignia: 90 }]);
 });
 
-test('every camo of the rank road has its picture there', () => {
-  for (const c of CAMOS.filter((x) => x.get.road)) assert.ok(fs.existsSync(new URL(`../assets/ui/journey/road/camo-${c.id}.webp`, import.meta.url)), c.id);
+test('every look has its own picture, and no camo is a painted unit any more (#487)', () => {
+  const dir = new URL('../assets/ui/journey/', import.meta.url);
+  for (const l of [...CAMOS, ...STICKERS]) assert.ok(fs.existsSync(new URL(l.file, dir)), l.id);
+  assert.deepEqual(fs.readdirSync(new URL('road/', dir)).filter((f) => f.startsWith('camo-')), [], 'the pictures of a Bison in every camo cost 0.3 MB and nothing shows them');
 });

@@ -32,12 +32,12 @@ export function iconButton({ name, label, onTap = null, disabled = false, state 
     own ? h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, 26) }) : glyph(name, 26));
 }
 
-/** What the player has in parts. With `onTap` a button with a chevron (the hub's opens the loadout, #342), else a plain group. `set(n)` changes the number. */
+/** What the player has in parts. With `onTap` a button with a chevron (the hub's opens the camos, #487), else a plain group. `set(n)` changes the number. */
 export function partsPlate({ parts = 0, onTap = null, disabled = false } = {}) {
   const number = h('span', { class: 'parts-number' }, grouped(parts));
   const face = h('span', { class: 'plate-face' }, h('img', { class: 'parts-coin', src: 'assets/ui/journey/part-coin.webp', alt: '', width: 30, height: 30 }), number);
   const el = onTap
-    ? h('button', { type: 'button', class: 'parts-plate is-button is-seamless', disabled, onclick: onTap, 'aria-label': 'Parts, open the loadout' }, art(), face, h('span', { class: 'parts-go' }, glyph('next', 24)))
+    ? h('button', { type: 'button', class: 'parts-plate is-button is-seamless', disabled, onclick: onTap, 'aria-label': 'Parts, open your camos' }, art(), face, h('span', { class: 'parts-go' }, glyph('next', 24)))
     : h('div', { class: 'parts-plate is-seamless', role: 'group', 'aria-label': 'Parts' }, art(), face);
   el.set = (n) => { number.textContent = grouped(n); };
   return el;

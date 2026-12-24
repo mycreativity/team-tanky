@@ -1,4 +1,4 @@
-/* The unit page (J04e to J04l, S3; #277). Sizes are those of art/brand-v2/screens/J04e.jpg at 844 x 390 (the picture is 2 x). The panel and
+/* The unit page (J04e to J04i, S3; #277). Sizes are those of art/brand-v2/screens/J04e.jpg at 844 x 390 (the picture is 2 x). The panel and
    the buttons stay inside the safe edges (S3); the turn layer and the hint follow the turntable, which the stage keeps where the picture has it. */
 /* #347: the side panel is the Your look panel (ui.css .j-side, J05a): --side-w wide, the buttons beside it measure from it (J04e: 8 px between) */
 .unit { --un-r: max(4px, calc(8px - var(--safe-r))); --un-l: max(2px, calc(6px - var(--safe-l))); --un-b: max(0px, calc(8px - var(--safe-b))); --un-w: var(--side-w); --un-beside: calc(var(--side-w) + 16px); }
@@ -10,14 +10,6 @@
 
 /* the hint has its place on the page with the panel; the handle and the sliding are the kit's (ui.css, #427) */
 .unit.is-out .un-hint { visibility: hidden; }
-
-/* J04l: how far it still is, at the top left of the panel */
-.un-short { --cut: 8px; --line: 1.5px; --fill: var(--j-tile-foot); --edge: var(--accent); top: 8px; right: var(--un-beside); width: 250px; height: 33px; margin: 0; display: grid; place-items: center; padding: 0 12px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; white-space: nowrap; }
-.un-short { position: absolute; isolation: isolate; }
-.un-short::before, .un-short::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0; }
-.un-short::before { clip-path: polygon(var(--o)); background: var(--edge); }
-.un-short::after { inset: var(--line); clip-path: polygon(var(--o)); background: var(--fill); }
-.un-short[hidden] { display: none; }
 
 /* the panel: tabs first, then the name (20 px class, "In loadout" at its right), level and role, the content from y 110, the building line at the foot */
 .un-panel { padding: 10px calc(12px + var(--side-island)) 0 12px; }
@@ -69,8 +61,9 @@
 .un-main .plate { width: 100%; --plate-h: 56px; }
 .un-main .plate-face { padding: 0 18px; gap: 10px; }
 .un-main .plate-label { font-size: 25px; letter-spacing: 0.03em; }
-.un-main .is-locked .plate-label { font-size: 18.5px; letter-spacing: 0.01em; }
-.un-main .is-locked.is-long .plate-label { font-size: 17px; letter-spacing: 0; } /* the longest rank names (Opens at Lieutenant) */
+.un-main .is-put .plate-label { font-size: 23px; } /* PUT IN LOADOUT, clear of the bolts */
+.un-main .is-locked .plate-label { font-size: 17px; letter-spacing: 0.01em; }
+.un-main .is-locked.is-long .plate-label { font-size: 15.5px; letter-spacing: 0; } /* the longest rank names (Unlocks at Lieutenant) */
 .un-main .is-locked .plate-face { gap: 8px; padding: 0 14px; }
 .un-plate.is-locked .plate-face { color: var(--on-glass); }
 
@@ -79,10 +72,6 @@
 .un-hint.is-moving { visibility: hidden; }
 .unit .un-hint.is-gone { opacity: 0; }
 .un-chevron { display: inline-grid; }
-
-/* J04k: the question over the page */
-.unit-buy .dialog-box { width: min(440px, 100%); }
-.unit-buy .dialog-text { max-width: none; }
 
 /* J04j (debug/unit_texts.js): every unit's words on one sheet, each card as wide as the panel */
 .unit-texts { overflow: auto; padding: 10px 14px; background: var(--glass-solid); }

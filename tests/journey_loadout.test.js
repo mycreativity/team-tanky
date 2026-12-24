@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULES } from '../src/sim/rules.js';
 import { STOPS } from '../src/journey/data/road.js';
-import { view, tap, unitTable, catalogOf, chosenOf, rowOf } from '../src/journey/screens/loadout/model.js';
+import { view, tap, unitTable, catalogOf, chosenOf, rowOf, firstFree } from '../src/journey/screens/loadout/model.js';
 
-const CATALOG = { rev: 1, ranks: [{ id: 1, units: ['buggy', 'mortar', 'lynx', 'light'] }, { id: 5, units: ['artillery'] }], prices: { heavy: 1000, zed: 600, ygg: 700 }, opens: { ygg: 3 } };
+const CATALOG = { rev: 1, ranks: [{ id: 1, units: ['buggy', 'mortar', 'lynx', 'light'] }, { id: 3, units: ['ygg'] }, { id: 5, units: ['artillery'] }], prices: { heavy: 1000, zed: 600 }, opens: {} }; // the prices are of a server from before #487: read by nothing
 const EXTRA = [{ kind: 'zed', name: 'Zed', level: 'medium' }, { kind: 'ygg', name: 'Ygg', level: 'heavy' }, { kind: 'own7', name: 'Seventh', level: 'light' }, { kind: 'own8', name: 'Eighth', level: 'light' }];
 const TABLE = unitTable(EXTRA);
 const OWN4 = ['buggy', 'mortar', 'lynx', 'light'];
@@ -174,27 +174,35 @@ test('a seventh unit with a full rack: the places pulse, one tap swaps, cancel a
   assert.equal(T(s, {}, { outside: true }), null);
 });
 
-test('a unit to buy and a locked unit: any tap opens the detail page, nothing is saved, nothing is put in', () => {
+test('a locked unit says where it unlocks: any tap opens its page, nothing is saved, nothing is put in', () => {
   const s = st(row('buggy', 'mortar'));
   const v = view(s, {}, TABLE);
   const tile = (k) => v.columns.flatMap((c) => c.tiles).find((t) => t.kind === k);
-  assert.equal(tile('heavy').status, 'buy');
-  assert.equal(tile('heavy').line, 'Buy 1\u00a0000');
-  assert.equal(tile('artillery').status, 'locked');
-  assert.equal(tile('artillery').line, 'Rank 5');
-  assert.equal(tile('ygg').status, 'locked'); // for sale from rank 3
-  assert.equal(tile('ygg').line, 'Rank 3');
-  assert.equal(tile('zed').status, 'buy');
-  for (const k of ['heavy', 'artillery', 'ygg', 'zed']) {
-    const r = T(s, {}, { unit: k });
-    assert.deepEqual(r, { open: { route: 'unit', params: { kind: k } } });
-  }
+  assert.deepEqual(['artillery', 'ygg'].map((k) => [tile(k).status, tile(k).line]), [['locked', 'Rank 5'], ['locked', 'Rank 3']]);
+  for (const k of ['artillery', 'ygg']) assert.deepEqual(T(s, {}, { unit: k }), { open: { route: 'unit', params: { kind: k } } });
   assert.deepEqual(T(s, {}, { info: 'light' }).open, { route: 'unit', params: { kind: 'light' } }); // the round i, on any tile
 });
 
-test('a kind with neither a price nor a rank is hidden', () => {
-  const v = view(st(row('buggy')), {}, TABLE);
-  assert.equal(v.columns.flatMap((c) => c.tiles).some((t) => t.kind === 'own7'), false);
+test('a unit is locked or yours, never for sale (#487); one above the rank that was bought before stays an ordinary unit; one that nothing gives is hidden', () => {
+  for (const parts of [0, 10 ** 7]) {
+    const tiles = view(st(row('buggy'), { parts }, [...OWN4, 'artillery']), {}, TABLE).columns.flatMap((c) => c.tiles);
+    assert.deepEqual([...new Set(tiles.map((t) => t.status))].sort(), ['locked', 'own']);
+    assert.equal(tiles.find((t) => t.kind === 'artillery').status, 'own', 'rank 1, and it is his');
+    for (const k of ['own7', 'zed', 'heavy']) assert.equal(tiles.some((t) => t.kind === k), false, `${k}: a price is no way to a unit`);
+    assert.doesNotMatch(JSON.stringify(tiles), /[Bb]uy|price|canPay/);
+  }
+});
+
+test('PUT IN LOADOUT of another screen: the first free place; with six the unit is chosen, and one tap on a place swaps it (J04s, #487)', () => {
+  assert.deepEqual(firstFree(row('buggy', 'mortar'), 'own7'), row('buggy', 'mortar', 'own7'));
+  assert.deepEqual(firstFree(['buggy', null, 'light', null, null, null], 'own7'), ['buggy', 'own7', 'light', null, null, null]);
+  assert.deepEqual(firstFree(row(), 'own7'), row('own7'));
+  const six = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery'], s = st(six, {}, [...six, 'own7']), local = { chosen: null, pending: 'own7', put: true };
+  assert.equal(firstFree(six, 'own7'), null);
+  const v = view(s, local, TABLE);
+  assert.deepEqual([v.side.title, v.side.body, v.side.buttons.map((b) => b.id), v.places.every((p) => p.pulse)], ['Place the Seventh', 'Full. Tap the unit it replaces.', ['cancel'], true]);
+  assert.deepEqual(T(s, local, { place: 6 }).loadout, ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'own7']);
+  assert.equal(view(st(row('buggy'), {}, [...OWN4, 'own7']), local, TABLE).side.body, 'Tap a place.', 'one came free meanwhile');
 });
 
 test('a tile at home says its role', () => {
@@ -263,8 +271,8 @@ test('no player: an empty view and no taps', () => {
 
 test('the catalog is read through one function', () => {
   const c = catalogOf(CATALOG);
-  assert.deepEqual([c.price('heavy'), c.price('light'), c.opens('ygg'), c.opens('heavy'), c.givenAt('artillery'), c.givenAt('heavy')], [1000, null, 3, 1, 5, null]);
-  assert.equal(catalogOf(null).price('heavy'), null);
+  assert.deepEqual([c.givenAt('light'), c.givenAt('ygg'), c.givenAt('artillery'), c.givenAt('heavy')], [1, 3, 5, null]);
+  assert.equal(catalogOf(null).givenAt('heavy'), null);
 });
 
 test('overlapping saves: A fails slowly while B succeeds, and screen and server end up the same', async () => {
@@ -303,19 +311,12 @@ test('#295: an owned Rhino is an ordinary unit: no coming soon, it can be put in
   assert.equal(tile.status, 'own');
   assert.equal(tile.soon, undefined);
   const page = unitPage.view(s, { kind: 'breaker' }, TABLE);
-  assert.equal(page.button, null, 'owned: no plate (#427)');
+  assert.equal(page.button.mode, 'put', 'yours, not in the loadout: one tap puts it in (#487)');
   assert.doesNotMatch(page.building, /Coming soon/);
 });
 
-test('a unit for sale knows whether the player can pay it (#342)', () => {
-  const heavy = (parts) => view(st(row('buggy'), { parts }), {}, unitTable()).columns.flatMap((c) => c.tiles).find((t) => t.status === 'buy');
-  const t = heavy(10);
-  assert.equal(t.canPay, false);
-  assert.equal(heavy(10 ** 7).canPay, true);
-});
-
-test('the lists stand in the order of the rank road: what comes next stands next (#453)', () => {
-  const at = (k) => STOPS.find((s) => s.units?.includes(k))?.points ?? Infinity; // the Vulture (#437) is on the road with #487: until then last
+test('the lists stand in the order of the Tour of Duty: what comes next stands next (#453)', () => {
+  const at = (k) => STOPS.find((s) => s.units?.includes(k)).points;
   const kinds = unitTable().map((u) => u.kind);
   assert.deepEqual(kinds.map(at), kinds.map(at).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
   assert.deepEqual(kinds.slice(0, 5), ['buggy', 'light', 'mortar', 'lynx', 'laser']);

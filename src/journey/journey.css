@@ -70,9 +70,13 @@
   --road-far: #6b747c;                         /* ... of what is still locked */
   --road-post: #59636c;
   --road-light: linear-gradient(#6e7a84, #343c44); /* behind the figure */
-  --road-floor: linear-gradient(rgba(20, 23, 26, 0), rgba(20, 23, 26, 0.95));
   --road-rail: linear-gradient(#7a858f, #2b3238);
   --road-yellow: linear-gradient(#ffd93b, #d9a900);
+  --road-here: linear-gradient(#ffd93b, #e0b000);  /* the player's plate and what leads to him (#487) */
+  --road-lit: linear-gradient(rgba(245, 196, 0, 0.03), rgba(245, 196, 0, 0.18)); /* the ground behind him, and ahead */
+  --road-dark: rgba(7, 8, 10, 0.4);
+  --road-halo: radial-gradient(closest-side, rgba(245, 196, 0, 0.28), rgba(245, 196, 0, 0.1) 50%, rgba(245, 196, 0, 0));
+  --road-plank: rgba(20, 23, 26, 0.9);         /* under a camo's name on its pattern */
   --road-glow: 0 0 16px 1px rgba(245, 196, 0, 0.6);
   --road-have: #1c3b27;                        /* the ground of the tick */
   --road-bar-top: #2b3238;                     /* the bar with the goals */

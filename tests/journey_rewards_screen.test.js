@@ -13,6 +13,8 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') this.className = v; }
   getAttribute(k) { return this.attrs[k] ?? null; }
   removeAttribute(k) { delete this.attrs[k]; }
+  querySelector(sel) { return all(this, sel.slice(1))[0] ?? null; } // '.class'
+  replaceWith() {}
   addEventListener(t, fn) { this.listeners.set(t, fn); }
   append(...c) { this.children.push(...c); }
   replaceChildren(...c) { this.children = c; }
@@ -26,19 +28,25 @@ Object.assign(globalThis, {
 });
 
 const { createStore } = await import('../src/journey/store.js');
+const { createActions } = await import('../src/journey/actions.js');
+const { NONE } = await import('../src/journey/switches.js');
+const { saveRow } = await import('../src/journey/screens/loadout/put.js');
 const { STATES } = await import('../src/journey/debug/states.js');
 const { default: rewards, NEXT_MS } = await import('../src/journey/screens/rewards/rewards.js');
 
-function open(t, code = 'J10a-count') {
+const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+
+function open(t, code = 'J10a-count', edit = (state) => state) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const calls = [], { state, over } = STATES[code];
+  const calls = [], saved = [], said = [], { over } = STATES[code], state = edit(STATES[code].state);
   const flow = { memo: () => ({ step: null, counted: false }), finish: () => calls.push('seen') };
-  const router = { open: async (route) => { calls.push(route); return true; } };
-  const screen = rewards.create({ store: createStore({ initial: state }), router, stage: null, close: () => calls.push('closed'), params: { ...over.params, step: 'count', flow } });
+  const router = { open: async (route, params) => { calls.push(route); opened.push(params); return true; } }, opened = [];
+  const store = createStore({ initial: state }), actions = { setLoadout: async (row) => { saved.push(row); return { ok: true }; }, seen: () => calls.push('news') };
+  const screen = rewards.create({ store, router, actions, toast: (x) => said.push(x), stage: null, close: () => calls.push('closed'), params: { ...over.params, step: 'count', flow } });
   screen.mount();
   const one = (cls) => all(screen.el, cls)[0];
   const button = (label) => all(screen.el, 'plate').find((p) => all(p, 'plate-label').some((l) => l.textContent === label || l.children.includes(label)));
-  return { screen, calls, button, cross: one('rw-close'), beside: one('rw-backdrop'), number: () => one('parts-number').textContent, lines: () => all(screen.el, 'rw-line').filter((l) => l._cls.has('is-in')).length, one };
+  return { store, actions, saved, said, opened, screen, calls, button, cross: one('rw-close'), beside: one('rw-backdrop'), number: () => one('parts-number').textContent, lines: () => all(screen.el, 'rw-line').filter((l) => l._cls.has('is-in')).length, one };
 }
 
 test('the rewards have no button of their own; a tap beside the panel skips the count, the next one closes them', (t) => {
@@ -67,7 +75,7 @@ test('the cross and Back close the rewards at once, also while the count runs', 
   b.screen.unmount();
 });
 
-test('a new rank comes before the hangar: by itself after the count, or at once with the cross; after it the hangar, not the panel again', (t) => {
+test('a new rank comes before the hangar: by itself after the count, or at once with the cross; after it the hangar, not the panel again', async (t) => {
   const r = open(t, 'J10c');
   r.beside.click();
   t.mock.timers.tick(NEXT_MS);
@@ -83,12 +91,107 @@ test('a new rank comes before the hangar: by itself after the count, or at once 
   t.mock.timers.reset();
   const l = open(t, 'J10c');
   l.cross.click();
-  l.button('See the Viper').click();
-  assert.deepEqual(l.calls, ['seen', 'closed', 'unit'], 'its page opens over the hangar');
+  l.button('Put in loadout').click();
+  await settle();
+  assert.deepEqual([l.saved, l.calls, l.said], [[['buggy', 'light', 'heavy', 'breaker', 'lynx', 'atgm']], ['news', 'seen', 'closed'], ['The Viper is in your loadout.']], 'one tap: in the free place, saved, and on');
   t.mock.timers.reset();
   const road = open(t);
   road.one('rw-road').listeners.get('click')({ stopPropagation() {} });
   assert.deepEqual(road.calls, ['seen', 'closed', 'road'], 'a tap on the piece of the road opens it');
+});
+
+test('PUT IN LOADOUT with six in it: the loadout opens with the unit chosen; back without a choice nothing changed, with one the rewards go on (J10c, J04s)', async (t) => {
+  const r = open(t, 'J10c-full');
+  r.cross.click();
+  r.button('Put in loadout').click();
+  await settle();
+  assert.deepEqual([r.calls, r.opened, r.saved, r.screen.step], [['loadout'], [{ pending: 'atgm', put: true }], [], 'rank:6']);
+  r.screen.refresh(r.store.get()); // back, no place taken
+  assert.deepEqual([r.screen.step, r.said, !!r.button('Put in loadout')], ['rank:6', [], true]);
+  r.button('Put in loadout').click();
+  await settle();
+  r.store.set({ player: { ...r.store.get().player, loadout: ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'atgm'] } });
+  r.screen.refresh(r.store.get());
+  await settle();
+  assert.deepEqual([r.said, r.calls.slice(-2)], [['The Viper is in your loadout.'], ['seen', 'closed']]);
+});
+
+test('PUT IN LOADOUT without a connection says so and changes nothing', async (t) => {
+  const r = open(t, 'J10c', (s) => ({ ...s, conn: 'offline' }));
+  r.cross.click();
+  r.button('Put in loadout').click();
+  await settle();
+  assert.deepEqual([r.saved, r.calls, r.said, r.screen.step], [[], [], ['No connection. This needs the server.'], 'rank:6']);
+});
+
+/** The real actions on a server whose answer to loadout.set comes when the test says so; every other ask gets `rest`. */
+function slow(t, code = 'J10c', edit) {
+  const r = open(t, code, edit), waits = [];
+  const real = createActions({ store: r.store, onError: (error) => r.said.push(error), link: { ask: (what) => (what === 'loadout.set' ? new Promise((done) => waits.push(done)) : Promise.resolve({ ok: false, error: 'timeout' })) } });
+  r.actions.setLoadout = real.setLoadout;
+  r.cross.click();
+  return { ...r, waits };
+}
+
+test('J10c says that the unit is in only when the server has it; a save that times out leaves the screen, with the message and the button (#487)', async (t) => {
+  const r = slow(t), button = () => r.button('Put in loadout');
+  button().click();
+  await settle();
+  assert.deepEqual([r.waits.length, r.said, r.calls, r.screen.step, button().disabled], [1, [], [], 'rank:6', true], 'asked: nothing is said yet');
+  button().click(); // a second tap while it is asked
+  await settle();
+  assert.deepEqual([r.waits.length, r.said, r.calls], [1, [], []]);
+  r.waits[0]({ ok: false, error: 'timeout' });
+  await settle();
+  assert.deepEqual([r.said, r.calls, r.screen.step, button().disabled, r.store.get().player.loadout.includes('atgm')], [['timeout'], [], 'rank:6', false, false]);
+  button().click();
+  await settle();
+  r.waits[1]({ ok: true, player: { ...r.store.get().player } });
+  await settle();
+  assert.deepEqual([r.said, r.calls.slice(-2)], [['timeout', 'The Viper is in your loadout.'], ['seen', 'closed']]);
+});
+
+test('Later while the save is asked goes on; the answer takes nobody further', async (t) => {
+  const r = slow(t);
+  r.button('Put in loadout').click();
+  r.button('Later').click();
+  assert.deepEqual(r.calls, ['seen', 'closed']);
+  r.waits[0]({ ok: true, player: { ...r.store.get().player } });
+  await settle();
+  assert.deepEqual(r.calls.filter((c) => c !== 'news'), ['seen', 'closed'], 'closed once');
+});
+
+test('a place taken in the full loadout (J04s): the rewards go on after the answer of that save, and stay when it fails', async (t) => {
+  for (const ok of [true, false]) {
+    const r = slow(t, 'J10c-full'), row = ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'atgm'];
+    r.button('Put in loadout').click();
+    await settle();
+    saveRow(r.actions, row); // what loadout.js does with the tap on a place
+    r.screen.refresh(r.store.get()); // and back at once
+    await settle();
+    assert.deepEqual([r.said, r.screen.step, r.button('Put in loadout').disabled], [[], 'rank:6', true]);
+    r.waits[0](ok ? { ok: true, player: { ...r.store.get().player } } : { ok: false, error: 'timeout' });
+    await settle();
+    assert.deepEqual([r.said, r.calls.includes('closed'), r.button('Put in loadout').disabled], ok ? [['The Viper is in your loadout.'], true, false] : [['timeout'], false, false]);
+    t.mock.timers.reset();
+  }
+});
+
+test('a new unit that is switched off (#480) goes in all the same, and the line says that it is off', async (t) => {
+  const r = open(t, 'J10c', (s) => ({ ...s, switches: { ...NONE, off: ['atgm'] } }));
+  r.cross.click();
+  r.button('Put in loadout').click();
+  await settle();
+  assert.deepEqual([r.saved.length, r.said, r.calls.slice(-1)], [1, ['The Viper is in your loadout, off for now.'], ['closed']]);
+  t.mock.timers.reset();
+  const full = open(t, 'J10c-full', (s) => ({ ...s, switches: { ...NONE, off: ['atgm'] } })); // by way of J04s
+  full.cross.click();
+  full.button('Put in loadout').click();
+  await settle();
+  full.store.set({ player: { ...full.store.get().player, loadout: ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'atgm'] } });
+  full.screen.refresh(full.store.get());
+  await settle();
+  assert.deepEqual([full.said, full.calls.slice(-1)], [['The Viper is in your loadout, off for now.'], ['closed']]);
 });
 
 test('a tap beside the panel reaches the backdrop: what holds the panel covers the screen and lets it through', () => {

@@ -21,9 +21,10 @@
 //   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
 //   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
 //         they are not paid again
-//   RoadNews {stops: [id], loops, parts, units: [kind], stickers: [id], camos: [id], back?: parts}: what the rank road gave outside a battle and this
+//   RoadNews {stops: [id], loops, parts, units: [kind], stickers: [id], camos: [id], back?: parts, refund?: {parts, units: [kind]}}: what the rank road gave outside a battle and this
 //         player has not been shown (the road came, or changed): the stops passed, how many without end, their parts together (in `parts`
-//         already), and only the units and looks the player did not have. `back`: parts given back because a unit it bought costs less now.
+//         already), and only the units and looks the player did not have. `back`: parts given back, because a unit it bought cost less later (#452) or is no longer
+//         sold (#487); of that `refund` {parts, units: [kind]} is what came back for the units it bought, when units stopped being sold.
 //         It stays, and grows, until news.seen 'road'
 // Every ask may be sent twice without harm. The asks of #268:
 //   player.get                         -> player; 'no-player'
@@ -71,10 +72,11 @@
 //        `baseDamage`: hit points this side's HQ lost (what decides on time, why 'damage'); `hq`: it ever built an HQ (why 'hq':
 //        at time-up a side that never did loses to one that did, src/sim/result.js)
 // The ask and push of #270 (server/journey/progress.js):
-//   unit.buy       kind                -> player. 'parts' with `missing` (how many more) and `price`; 'locked' with `rank` (the rank that
-//                                         opens it) when it is not for sale yet or is given by a rank; 'owned' (with `player`): asked twice,
-//                                         the first one bought it; 'unknown'. Price check and payment are one step: never twice, never below 0
-//   look.buy       camo                -> player, who wears it at once (#472). The errors of unit.buy; 'locked' without `rank`: not for sale at all
+//   unit.buy       kind                -> never bought (#487), only an app of before asks it: 'owned' (with `player`), or 'locked' with `rank`, the rank that has it at
+//                                         the latest; 'unknown'. Nothing is ever paid
+//   look.buy       camo, price?        -> player, who wears it at once (#472). `price`: what the page shows; 'bad' when that is not the price of now. Without it (an app
+//                                         of before #487) the camo costs the lower of the price of then and of now. 'parts' with `missing` (how many more) and `price`; 'locked' with `rank` (from
+//                                         which it is for sale), without: not for sale at all; 'owned' (with `player`): asked twice, the first one bought it; 'unknown'. Price check and payment are one step: never twice, never below 0
 //   {type: 'catalog', catalog}         the ranks, prices or rates changed in /admin (the welcome has it too)
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
@@ -155,7 +157,7 @@ export const ASKS = {
   'rematch.want': { need: { battle: isText } },
   'rematch.leave': { need: { battle: isText } },
   'unit.buy': { need: { kind: isText } },
-  'look.buy': { need: { camo: isText } },
+  'look.buy': { need: { camo: isText }, may: { price: Number.isInteger } },
   'app.front': { need: { front: isYesNo } },
   'friends.get': {},
   'invite.link': {},

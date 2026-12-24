@@ -23,3 +23,6 @@
 @media (max-width: 760px) { .look-screen .look-buy { bottom: calc(var(--look-foot) + 40px); } } /* no room beside the status line: above it */
 .look-units { left: 8px; right: calc(var(--look-panel) + 12px); bottom: 8px; height: var(--look-foot); display: grid; grid-template-columns: repeat(6, minmax(44px, 88px)); gap: 3px; pointer-events: auto; }
 .unit-card.place { width: 100%; height: 100%; }
+/* J05s: the question over the page */
+.camo-buy .dialog-box { width: min(440px, 100%); }
+.camo-buy .dialog-text { max-width: none; }

@@ -59,3 +59,7 @@ test('the old page names the journey only behind the switch', () => {
     if (f !== 'src/net/journey_protocol.js') assert.deepEqual(from, [], `${f} imports it`);
   }
 });
+
+test('an older Chrome (126) does not put the words at the top of a button: its own align-items is taken away, with no weight (#494)', () => {
+  assert.match(bare(read('style.css')), /(^|\})\s*:where\(button\) \{ align-items: normal; \}/m);
+});

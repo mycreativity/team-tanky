@@ -1,6 +1,6 @@
-// Ranks, parts, rewards and buying units (#270), decided by the server.
+// Ranks, parts, rewards and buying camos (#270, #472), decided by the server. A unit is never bought (#487): its stop gives it.
 //
-// The numbers (src/journey/data/progress.js TUNING: the points and parts of the road's stops, which stop opens which unit, prices, reward rates) are kept like the
+// The numbers (src/journey/data/progress.js TUNING: the points and parts of the road's stops, which stop gives which unit, reward rates) are kept like the
 // battle rules: a store of versions (server/rules_store.js, kind 'progress'), changed in /admin
 // (POST /admin/api/progress). The newest version counts:
 //   - for every battle that begins after it (manager.js keeps the rates of a battle from its start to its end);
@@ -12,13 +12,17 @@
 // end is reported twice or after a restart). reward() adds rank points, parts and the stats; finish() then writes what that opened, taken
 // from the player before and after the change, so it can never differ from what the player really got.
 //
-// unit.buy, and look.buy for a camo (#472): the price check and the payment are one players.change, which is one transaction with the write lock taken before the
+// look.buy (#472): the price check and the payment are one players.change, which is one transaction with the write lock taken before the
 // read (server/db.js): two taps, two devices or two server processes never pay twice and never go below zero.
+// unit.buy is still answered, for an app of before #487 that asks: 'owned' or 'locked', and nothing is paid.
 
-import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf, unitFrom } from '../../src/journey/data/progress.js';
+import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf } from '../../src/journey/data/progress.js';
 import { camoOf } from '../../src/journey/data/looks.js';
 import { isKind } from '../../src/sim/kinds.js';
 import { createRulesStore } from '../rules_store.js';
+
+/** What the camos cost until #487: an app of then shows these (its looks.js) and says no price in its ask. */
+const BEFORE_487 = { drybed: 400, patchwork: 600, burnt: 600, rattler: 800, patina: 800, giraffe: 1000, regatta: 1000, nightfall: 1200, jade: 1200, harlequin: 1500, peacock: 1500, koi: 2000, galaxy: 2000, hotrod: 2500, wyvern: 4000 };
 
 /**
  * The progress numbers in `db` (null: in memory, the defaults until something is published); store.load() reads them.
@@ -61,30 +65,26 @@ export function createProgress({ db = null, log = () => {} } = {}) {
     return { ...rewards, before: at(was), after: at(player), ranks, units: fresh('units'), stickers: fresh('stickers'), camos: fresh('camos'), stops: got.stops, loops: got.loops, roadParts: got.parts };
   }
 
-  /** The asks unit.buy and look.buy (ask.js `more`). */
+  /** The asks look.buy and unit.buy (ask.js `more`). */
   const asks = {
     'unit.buy': async (c, { kind }, { change, players, toPlayer }) => {
       if (!isKind(kind)) return { error: 'unknown' };
-      const out = await change(c, (p) => {
-        if (p.units.includes(kind)) return { error: 'owned' };
-        const c = catalog(), price = c.prices[kind];
-        const rank = c.opens[kind] ?? c.ranks.find((r) => r.units.includes(kind))?.id;
-        if (!(price > 0) || p.rp < unitFrom(kind, c, p.early)) return { error: 'locked', ...(rank && { rank }) };
-        if (p.parts < price) return { error: 'parts', missing: price - p.parts, price };
-        p.parts -= price;
-        p.units.push(kind);
-        return null;
-      });
-      return out.error === 'owned' ? { ...out, player: toPlayer(await players.read(c.id)) } : out; // asked twice: the first one bought it
+      const out = await change(c); // what its stops give comes first: it may have the unit by now
+      if (out.error) return out;
+      if (out.player.units.includes(kind)) return { ...out, error: 'owned' };
+      const rank = catalog().ranks.find((r) => r.units.includes(kind))?.id;
+      return { error: 'locked', ...(rank && { rank }) };
     },
     // A camo with a price in looks.js. The army wears it at once; a second ask changes nothing, also not what is worn by then.
-    'look.buy': async (c, { camo }, { change, players, toPlayer }) => {
+    // `price`: what the page shows. Nobody pays more than that: without it the page is one of before #487, with the prices of then.
+    'look.buy': async (c, { camo, price: shown }, { change, players, toPlayer }) => {
       const look = camoOf(camo);
       if (!look) return { error: 'unknown' };
       const out = await change(c, (p) => {
         if (p.camos.includes(camo)) return { error: 'owned' };
-        const { price, from } = look.get;
+        const { from } = look.get, price = shown === undefined ? Math.min(look.get.price, BEFORE_487[camo] ?? look.get.price) : look.get.price;
         if (!(price > 0)) return { error: 'locked' };
+        if (shown !== undefined && shown !== price) return { error: 'bad' };
         if (p.rank < from) return { error: 'locked', rank: from };
         if (p.parts < price) return { error: 'parts', missing: price - p.parts, price };
         p.parts -= price;
