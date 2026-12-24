@@ -4,8 +4,9 @@
 #
 #   python3 art/brand-v2/last_minutes_356.py
 #
-# Makes J08v to J08y on the Screens page, from copies of J08f and J08a. The bar in them is a copy of its own: the shared component stays as it is until
-# the owner has approved this. Kept as a script for the reason given in condor_375.py: the journey screens live in the binary .figcraft and build.mjs
+# Makes J08v to J08y on the Screens page, from copies of J08f and J08a, and puts the rule in the words of J08a, J09a to J09g and How to play (Small screens
+# page). The bar in J08v to J08y is a copy of its own: the shared component stays as it is until the owner has seen it in the game. Kept as a script for the
+# reason given in condor_375.py: the journey screens live in the binary .figcraft and build.mjs
 # would drop them. After a merge, take the other branch's .figcraft and run this again; it removes what an earlier run made first.
 #   --file F.figcraft   edit another copy      --out DIR   write the pictures and prototype.html there instead
 #   --no-prototype      pictures only (faster, for a try)
@@ -237,12 +238,48 @@ line(y + 228, 'The end card, on the clock', 'Time is up. You did more damage.  /
 put(Y, height=y + 264)
 
 NOTES = {
-    V: "J08v · The score in the top bar, the whole battle (#356). Under each name stands all damage that player did: to units and to buildings. After 10 minutes the higher number wins. The number of whoever is ahead stands on a plate in that player's colour, so you see it without reading. The bars beside the clock stay what they are: the health of each HQ; an HQ that falls ends the battle at once. The number counts up with every hit. It also counts a hit in the fog: you learn that you hit something, not what or where (choice for the owner).",
+    V: "J08v · The score in the top bar, the whole battle (#356). Under each name stands all damage that player did: to units and to buildings. After 10 minutes the higher number wins. The number of whoever is ahead stands on a plate in that player's colour, so you see it without reading. The bars beside the clock stay what they are: the health of each HQ; an HQ that falls ends the battle at once. The number counts up with every hit. It also counts a hit in the fog: you learn that you hit something, not what or where (approved by the owner, 23 December 2026).",
     W: "J08w · The last three minutes begin (#356). The names make way for the scores, the clock gets a red plate, both players earn double (the mark x2 behind the money) and both HQs take double damage. The banner stands 4 seconds; who is ahead stands in the bar. The computer attacks in these minutes when it is behind.",
     X: "J08x · The lead changes in the last three minutes (#356): one line, 2.5 seconds, on both phones, with a sound and a short vibration. Never more than one line at a time, and at most one change of lead every 5 seconds; then the newest counts. Nothing to tap. Before the last three minutes only the plate moves to the other number.",
     Y: "J08y · The bar in every state and every line of #356. In the last ten seconds the clock grows a little and beats once a second.",
 }
 for i, label in NOTES.items(): one('annotation.add', id=i, label=label, category='custom-1')
+
+# ---- the same rule in the words of other screens: the opening, the end card, the rules
+def texts_in(i, out=None):
+    out = [] if out is None else out
+    n = get(i)
+    if n['type'] == 'TEXT': out.append((i, n.get('characters') or n['name']))
+    for k in n.get('children') or []: texts_in(k['id'], out)
+    return out
+shown = {'J08v': V, 'J08w': W, 'J08x': X, 'J08y': Y}
+A = find('J08a ·')
+for i, s in texts_in(A):
+    if s == 'Destroy the enemy HQ.': put(i, characters='Destroy their HQ. After 10 minutes, most damage wins.')
+shown['J08a'] = A
+FULL = {'12.4K': '12431', '7.9K': '7904'}
+for code in ('J09a', 'J09b', 'J09c', 'J09d', 'J09e', 'J09f', 'J09g'):
+    f = find(f'{code} ·')
+    changed = False
+    for i, s in texts_in(f):
+        to = 'Damage done' if s == 'Base damage done' else FULL.get(s) or (str(int(float(s[:-1]) * 1000) + 3) if re.fullmatch(r'\d+(\.\d+)?K', s) else None)
+        if to: put(i, characters=to); changed = True
+    shown[code] = f
+small = next(p['id'] for p in one('page.list') if p['name'].endswith('· Small screens'))
+one('page.select', id=small)
+for k in kids(small):
+    for i, s in texts_in(k['id']):
+        if s.startswith('Your HQ stands from the start.'):
+            put(i, characters='Your HQ stands from the start. Destroy the enemy HQ to win; lose yours and you lose. If 10 minutes run out first, the side that did most damage wins: units and buildings both count. In the last 3 minutes money is doubled, and the HQs take double damage.')
+one('page.select', id=page)
+
+# A screen on top of another one is invisible in `info`: stop before the file is saved.
+boxes = {k['id']: (k['name'], get(k['id'])['absoluteBounds']) for k in kids(page)}
+for i in shown.values():
+    name, a = boxes[i]
+    for j, (other, b) in boxes.items():
+        if j != i and a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width'] and a['y'] < b['y'] + b['height'] and b['y'] < a['y'] + a['height']:
+            sys.exit(f'"{name}" lies on "{other}": move it; nothing was saved')
 
 tool('save_file', path=FILE)
 
@@ -251,7 +288,7 @@ def jpeg(png, quality):
     Image.open(io.BytesIO(png)).convert('RGB').save(out, 'JPEG', quality=quality)
     return out.getvalue()
 
-for key, i in (('J08v', V), ('J08w', W), ('J08x', X), ('J08y', Y)):
+for key, i in shown.items():
     png = base64.b64decode(one('file.export', ids=[i], format='png', scale=2)['data'])
     open(os.path.join(SHOTS, key + '.jpg'), 'wb').write(jpeg(png, 86))
 if not args.no_prototype:
