@@ -40,3 +40,11 @@ Result of `commander-dark`: dark cloth, believable ink, a real snarl. Wrong: the
 hand in `dark.py` (eye patch from `commander-colour`, chest from the middle man). `dark_cut.py` lays an insignia of the game on the blank patch. $0.04.
 The credit is now $0.99, just under the $1.00 that was to be kept: the log lags one call behind. No more calls until the owner tops up.
 For the final at 2K: ask again for the eye patch and one belt, and lighter edges on the black cloth.
+
+The owner on `commander-dark`: "yes, this is him". Credit topped up.
+Finals: `commander-final.txt` (16:9, 2K, reference `img/ref/dark-repaired-2k.png`: a redraw of the approved sheet; changes only the middle face and the edge light)
+and `commander-first.txt` (9:16, 2K, reference `img/ref/one.png`: today's Commander without headset, with the blank patch).
+Risks: drift from what was approved, the eye patch or second belt again, a filled patch.
+
+Finals: as approved, sharper; the middle face is cold now. `commander-final` left the patch off the last man: `final_cut.py` copies it from the middle man, cuts all four
+and writes `img/final/look1..4.png` and `looks.json` (place of the patch). Both calls together $0.11.
