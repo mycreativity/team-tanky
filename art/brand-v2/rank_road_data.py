@@ -39,13 +39,11 @@ MARKS = {
     'General': 'M6.2 6.7L7.63 10.53L11.72 10.71L8.52 13.25L9.61 17.19L6.2 14.94L2.79 17.19L3.88 13.25L0.68 10.71L4.77 10.53ZM17.8 6.7L19.23 10.53L23.32 10.71L20.12 13.25L21.21 17.19L17.8 14.94L14.39 17.19L15.48 13.25L12.28 10.71L16.37 10.53Z',
 }
 
-# what a unit costs to unlock, in parts (0: given). The rule: up to Corporal every unit is free, because a beginner has no parts; after that a
-# medium unit costs 600; of the heavy ones the Bison costs 500, as the first thing to buy, and the two dearest in a battle, the Rhino and the Scorpion, come with the rank.
-PARTS = {'buggy': 0, 'light': 0, 'lynx': 0, 'mortar': 0, 'laser': 0, 'heavy': 500, 'breaker': 0, 'atgm': 600, 'airdefence': 600, 'raider': 600, 'howitzer': 600, 'uav': 600, 'radar': 600, 'bomber': 600, 'artillery': 0}
+PARTS = {}  # none since #487: a unit is given at its stop
 def node(js):
     r = os.path.abspath(ROOT); return json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js.replace('ROOT', r)]))
 # the game's own words and prices: kind -> name, type, hall, price in the battle in K, price in parts, level ('Light', 'Medium', 'Heavy'), level bars
-UNITS = {k: (n, role, hall, cost, PARTS.get(k), level, bars) for k, n, role, hall, cost, level, bars in node("""
+UNITS = {k: (n, role, hall, cost, PARTS.get(k, 0), level, bars) for k, n, role, hall, cost, level, bars in node("""
 import { ROLES, LEVEL_NAMES, LEVEL_BARS } from 'ROOT/src/journey/screens/loadout/model.js'; import { KINDS, UNIT_KINDS } from 'ROOT/src/sim/kinds.js';
 import { RULES } from 'ROOT/src/sim/rules.js'; import { unitName } from 'ROOT/src/ui/names.js';
 console.log(JSON.stringify(UNIT_KINDS.map((k) => [k, unitName(k), ROLES[k], KINDS[k].buyAt === 'extWheeled' ? 'wheels' : 'tracks', RULES.cost[k] / 1000, LEVEL_NAMES[KINDS[k].level], LEVEL_BARS[KINDS[k].level]])));""")}
@@ -92,34 +90,40 @@ STOPS = [
     (5500, ('unit', 'radar'), ('camo', 'navy')),
     (5900, ('insignia', 'radar')),
     (6350, ('camo', 'reptile')),
-    (6800, ('parts', 500)),
+    (6800, ('insignia', 'owl')),
     (7200, ('camo', 'hive')),
     (7600, ('insignia', 'eagle')),
     (8000, ('unit', 'bomber'), ('camo', 'carbon')),
     (8350, ('insignia', 'bat')),
     (8750, ('camo', 'frostbite')),
     (9150, ('insignia', 'moonwolf')),
-    (9550, ('parts', 400)),
-    (10000, ('parts', 1000), ('camo', 'tiger')),
+    (9550, ('camo', 'toxic')),
+    (10000, ('parts', 500), ('camo', 'tiger')),
     (10400, ('insignia', 'laurel')),
     (10800, ('camo', 'thunder')),
     (11200, ('insignia', 'lion')),
     (11600, ('camo', 'lava')),
     (12000, ('unit', 'artillery'), ('camo', 'blood')),
-    (12400, ('parts', 500)),
+    (12400, ('camo', 'leopard')),
     (12800, ('insignia', 'knight')),
     (13200, ('camo', 'magma')),
     (13650, ('insignia', 'phoenix')),
-    (14050, ('parts', 500)),
-    (14500, ('parts', 1500), ('camo', 'royal')),
+    (14050, ('camo', 'dazzle')),
+    (14500, ('parts', 750), ('camo', 'royal')),
     (14900, ('insignia', 'griffin')),
     (15300, ('camo', 'ghostfire')),
     (15700, ('insignia', 'samurai')),
     (16100, ('camo', 'onyx')),
     (16550, ('insignia', 'crown')),
-    (17000, ('parts', 2000), ('camo', 'gold'), ('insignia', 'goldeagle')),
+    (17000, ('parts', 1000), ('camo', 'gold'), ('insignia', 'goldeagle')),
 ]
-LOOP_STEP, LOOP_PARTS = 300, 200  # after General: every 300 points 200 parts, without end
+LOOP_STEP, LOOP_PARTS = 300, 100  # after General: every 300 points 100 parts, without end (#487; it was 200)
+
+# #487: a unit is given at its stop and never bought, so parts buy camos only. The camos for sale: parts, and the rank from which. Owl, Toxic, Leopard and
+# Dazzle stand on the road and keep their deed as well: whichever comes first gives the look.
+SALE = {'drybed': (150, 3), 'patchwork': (300, 4), 'burnt': (450, 5), 'rattler': (650, 6), 'patina': (900, 7), 'giraffe': (1100, 8), 'regatta': (1300, 9), 'nightfall': (1500, 10),
+        'jade': (1800, 11), 'harlequin': (2100, 11), 'peacock': (2400, 12), 'koi': (2800, 13), 'galaxy': (3300, 13), 'hotrod': (4000, 14), 'wyvern': (6000, 15)}
+BOTH = ('owl', 'toxic', 'leopard', 'dazzle')
 RATES = {'win': 50, 'draw': 30, 'loss': 20, 'rpPer': 100, 'partsPer': 30, 'lossFrom': 100}  # lossFrom: damage below which a defeat gives no 20
 
 # The looks that are not on the road are earned with a deed, as now, and are not sold (owner, 23 December 2026). Ten camos of #472 stand on it, each in
@@ -135,7 +139,10 @@ RANK_AT = {p: n for n, p in RANKS}
 def rank_at(rp): return [n for n, p in RANKS if p <= rp][-1]
 def looks():
     js = "import('%s/src/journey/data/looks.js').then(m=>console.log(JSON.stringify({insignia:m.STICKERS,camo:m.CAMOS})))" % os.path.abspath(ROOT)
-    return json.loads(subprocess.check_output(['node', '-e', js]))
+    l = json.loads(subprocess.check_output(['node', '-e', js]))
+    for x in l['camo']:
+        if x['id'] in SALE: x['get'] = {'price': SALE[x['id']][0], 'from': SALE[x['id']][1]}
+    return l
 def deed_battles(get):  # as looks.js counts them: half won, 17 units destroyed a battle
     k, n = next(iter(get.items()))
     return {'battles': n, 'won': 2 * n, 'destroyed': n / 17, 'wonWith': 6 * n, 'hqs': 3 * n}.get(k, 1e6)  # #472: a unit's own deed about 30 battles, HQs a guess; a look for sale: last
@@ -215,11 +222,11 @@ def main():
                 print(f"| {rank_at(s[0])} | {s[0]} | {' / '.join(f'{n(s[0], w):.0f}' for w in (.3, .5, .7))} | **{v[0]}** | {v[5]} · {v[1]} | {v[4] or 'free'} | {v[3]:.0f}K | {v[2]} | {c['wheels']} / {c['tracks']} |")
     deeds = [x for x in L['insignia'] if x['id'] not in road['insignia'] and 'start' not in x['get']]
     units = sum(v[4] for v in UNITS.values())
-    print(f'\nto buy: units {units}\n')
-    print('MONEY\n| Rank | From battles, 50 % won | From the road | Together | Units to buy so far |\n|---|---|---|---|---|')
+    print(f'\nto buy: camos {sum(p for p, _ in SALE.values())}\n')
+    print('MONEY\n| Rank | From battles, 50 % won | From the road | Together | Camos for sale so far |\n|---|---|---|---|---|')
     for r, p, b in money:
         f = n(p, .5) * per(.5, parts); g = sum(x[1] for t in STOPS if t[0] <= p for x in t[1:] if x[0] == 'parts')
-        print(f'| {r} | {f:.0f} | {g} | {f + g:.0f} | {b} |')
+        print(f'| {r} | {f:.0f} | {g} | {f + g:.0f} | {sum(q for q, k in SALE.values() if RANKS[k - 1][1] <= p)} |')
     lp = n(LOOP_STEP, .5)
     print(f'\nloop: a stop every {lp:.1f} battles (50 %), {per(.5, parts) + LOOP_PARTS / lp:.0f} parts a battle')
     print('\nMOVED from deeds to the road'); 
