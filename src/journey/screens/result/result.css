@@ -54,7 +54,8 @@
 .rs-go .plate-yellow.is-counting .plate-face { color: var(--j-ink); text-shadow: none; }
 .rs-go .plate.is-counting .plate-label { font-variant-numeric: tabular-nums; }
 .rs-who { position: relative; }
-.rs-emote { position: absolute; right: -26px; bottom: calc(100% - 6px); width: 84px; height: 84px; pointer-events: none; }
+/* J09h draws the stills 84 px, with their margin; a playing emote fills its box, so 64 px here: the same size on the screen, in the same place over the portrait */
+.rs-emote { position: absolute; right: -16px; bottom: calc(100% + 39px); width: 64px; height: 64px; pointer-events: none; }
 .rs-card .emote-choice { position: absolute; left: calc(100% + 9px); bottom: 5px; }
 .rs-card .emote-choice[hidden] { display: none; }
 /* a small phone: the card leaves two fifths of the battlefield free, not a third */
