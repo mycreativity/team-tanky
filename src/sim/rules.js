@@ -168,7 +168,7 @@ export const RULES = {
   // after the payment, the first at that match time. `leadTime` s after the order its first bomb lands, the last `straightTime` of them on a straight course, at `speed` m/s and
   // `height` m up. `bombs` bombs, `gap` m apart, each let go `bombFall` s before it lands: `damage` at its centre (x the damage table's `bomb` row), falling in a straight line to nothing
   // `blastRadius` m from a unit's edge, on friend (`splashFriendly`) and foe; the HQ takes `hqDamage` a bomb. Only a Mantis can shoot it down, with `hits` rockets; it falls for `fallTime` s.
-  airstrike: { cost: 250000, loadTime: 60, leadTime: 10, straightTime: 6, speed: 25, height: 35, bombs: 8, gap: 8, bombFall: 0.8, damage: 160, blastRadius: 12, splashFriendly: 1, hqDamage: 8, crater: 2.5, treeRadius: 5, hits: 3, fallTime: 2 },
+  airstrike: { cost: 250000, loadTime: 120, leadTime: 10, straightTime: 6, speed: 25, height: 35, bombs: 8, gap: 8, bombFall: 0.8, damage: 160, blastRadius: 12, splashFriendly: 1, hqDamage: 8, crater: 2.5, treeRadius: 5, hits: 3, fallTime: 2 },
   // The Owl (issue #390; src/sim/radar.js; wiki Spec-2026-12-22-radar-design): a light radar vehicle, unarmed (range, damage, reload 0). Standing, its mast comes up by
   // itself in `openTime` s; an order to drive lowers it first in `foldTime` s. With the mast up its beam goes round once every `turn` s and finds every enemy ground
   // unit within `radius` m that its side does not see. Within its own circle deployed Mantises and the `helpers` nearest set-up Vipers add theirs.
