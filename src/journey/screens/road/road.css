@@ -182,5 +182,5 @@
 @media (prefers-reduced-motion: reduce) { .road-sheet { animation: none; } }
 @media (max-width: 620px) { .road-card { zoom: 0.92; } }
 /* #493 (J05ah): while a stop is open the line is a strip over the whole foot, under the stop: it covers no word or button of the stop, and the two goals behind it give way */
-#journey:has(.road-dialog:not([hidden])) .j-toast:not([hidden]) { display: grid; align-content: center; left: 0; bottom: 0; translate: none; box-sizing: border-box; width: 100%; max-width: none; min-height: 48px; padding: 8px max(12px, var(--safe-r)) max(8px, var(--safe-b)) max(12px, var(--safe-l)); clip-path: none; text-align: center; }
+#journey:has(.road-dialog:not([hidden])) .j-toast:not([hidden]) { display: grid; align-content: center; left: 0; bottom: 0; translate: none; box-sizing: border-box; width: 100%; max-width: none; min-height: 48px; padding: 8px max(12px, var(--safe-r)) max(8px, var(--safe-b)) max(12px, var(--safe-l)); clip-path: none; text-align: center; font-weight: 400; }
 #journey:has(.road-dialog:not([hidden])):has(.j-toast:not([hidden])) .road-goals { visibility: hidden; } /* no half of their words above the strip on a phone with a home bar */
