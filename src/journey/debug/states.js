@@ -175,7 +175,7 @@ const grew = (outcome, damage, [rp, rank, parts], was, n, up = null) => {
 };
 const told = (r, rp, parts, n, step = 'done', held = null, over = {}) => earned(r, step, fought(rp, parts, n, over), held ? { held } : {});
 const NEAR = grew('loss', 1000, [205, 3, 310], 12, 13), THIRD = grew('win', 3240, [235, 3, 343], 13, 20), ALL_FOUR = grew('loss', 1000, [490, 4, 987], 26, 30), TWO_LOOKS = grew('loss', 1000, [44, 2, 117], 0, 5);
-const PROMOTED = grew('win', 3240, [317, 3, 451], 20, 26, { ranks: [4], units: ['heavy'], camos: ['city'], stops: ['sergeant'] });
+const GUNNER_TOP = grew('win', 1000, [44, 2, 117], 5, 8), PROMOTED = grew('win', 3240, [317, 3, 451], 20, 26, { ranks: [4], units: ['heavy'], camos: ['city'], stops: ['sergeant'] });
 const GUNNER = { name: COMMANDER.name, rank: 2, sticker: 'wolf', camo: 'woodland' }, DEMOLISHER = { name: 'Kestrel_77', rank: 5, sticker: 'skull', camo: 'brush' };
 const looksMeet = (me, foe, over = {}) => ({ route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, me: { ...GUNNER, figure: me }, foe: { ...DEMOLISHER, figure: foe }, score: EVEN, ...over } }, state: online(COMMANDER) });
 const TOP = { look: 4, ago: 0 };
@@ -195,6 +195,7 @@ export const STATES = {
   J10r: told(ALL_FOUR, 520, 1020, 30),
   J10s: told(TWO_LOOKS, 74, 150, 5, 'done', { look: 2, moment: 'lit' }), J10t: told(TWO_LOOKS, 74, 150, 5, 'done', { look: 3, moment: 'stand' }),
   J10v: told(PROMOTED, 399, 559, 0, 'done', { look: 4, moment: 'stand' }), J10w: told(PROMOTED, 399, 559, 0, 'rank:4', null, { news: { loadout: true, look: true } }),
+  'J10t-top': told(GUNNER_TOP, 98, 150, 8, 'done', { look: 4, moment: 'stand' }), // the Gunner with his machine gun, as small as in the hangar
   'J10o-count': told(THIRD, 317, 451, 20, 'count'), 'J10s-count': told(TWO_LOOKS, 74, 150, 5, 'count'), 'J10v-count': told(PROMOTED, 399, 559, 0, 'count'), // they play by themselves
   J05ao: { route: 'profile', state: online(fought(205, 310, 12, { stats: { battles: 5, won: 2, destroyed: 43, parts: 400 } })) },
   'J05ao-top': { route: 'profile', state: online(inLook('demolisher', 4, { name: 'WWWWWWWWWWWWWWWW', stats: { battles: 1141, won: 984, destroyed: 11010, parts: 113900 } })) },

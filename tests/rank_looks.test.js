@@ -10,6 +10,11 @@ import { createPlayers } from '../server/journey/players.js';
 import { createResults, computerPerson, person } from '../server/journey/results.js';
 import { createProgress } from '../server/journey/progress.js';
 import { forOldApp } from '../server/journey/views.js';
+import { toPlayer } from '../server/journey/ask.js';
+import { figureView } from '../src/journey/screens/hangar/model.js';
+import { looksOf } from '../src/journey/screens/profile/model.js';
+import { newLooks, rewardsView } from '../src/journey/screens/result/model.js';
+import { view as versusView } from '../src/journey/screens/versus/model.js';
 import { testDb } from './helpers/db.js';
 
 const ROOT = new URL('../', import.meta.url);
@@ -96,7 +101,7 @@ async function store(t, progress = createProgress()) {
   const clock = { t: 1e12 }, db = await testDb(t), players = createPlayers(db, { catalog: progress.catalog });
   const results = createResults(players, { reward: progress.reward, finish: progress.finish, now: () => clock.t });
   const { id } = (await players.create({ token: 'secret_token_of_marten', name: 'Marten', setup: 'done' })).player;
-  return { clock, db, players, id, read: () => players.read(id), set: (fn) => players.change(id, fn), save: async (result, vs = 'person') => (await results.save({ player: id, side: 0, vs, result })).result.rewards };
+  return { clock, db, players, results, id, read: () => players.read(id), set: (fn) => players.change(id, fn), save: async (result, vs = 'person') => (await results.save({ player: id, side: 0, vs, result })).result.rewards };
 }
 
 test('battle after battle: the count of the rank, the look before and after, and how far the next one is', async (t) => {
@@ -160,4 +165,17 @@ test('an app of ten ranks reads its result as before', () => {
   const look = { rank: 5, from: 1, to: 2, n: 6, destroyed: 6, next: 12 };
   const told = forOldApp({ type: 'result', id: 'x', outcome: 'win', me: {}, foe: { rank: 5 }, rewards: { rp: { result: 50, score: 1 }, ranks: [], look } });
   assert.deepEqual([told.foe.rank, told.rewards.rp.result], [3, 50]);
+});
+
+test('from the server to the screens, as it goes over the wire: the same fields on both sides', async (t) => {
+  const wire = (x) => JSON.parse(JSON.stringify(x)), s = await store(t);
+  await s.set((p) => { p.rp = 100; });
+  const { result } = await s.results.save({ player: s.id, side: 0, vs: 'person', result: end(15) }), r = wire(result), p = await s.read(), player = wire(toPlayer(p));
+  assert.deepEqual(newLooks(r), [2, 3]);
+  assert.deepEqual(rewardsView(r).lines.at(-1), { id: 'look', label: 'Destroyed', note: '15 this battle', value: 'New look!', tone: 'new' });
+  assert.deepEqual([figureView({ player, results: [r] }, s.clock.t).is.look, figureView({ player, results: [] }, s.clock.t).is.look, figureView({ player, results: [] }, s.clock.t).is.fire], [1, 3, 1]);
+  assert.deepEqual([looksOf(player).count, looksOf(player).next], [15, '10 to the next']);
+  const v = versusView({ battle: { id: 'b', me: wire(person(p, s.clock.t + 3600e3)), foe: wire(computerPerson({ name: 'Osprey', rank: 5, sticker: 'skull', camo: 'brush' }, s.clock.t)) }, player });
+  assert.deepEqual([v.me.grown.look, v.me.grown.fire], [3, 0.6]);
+  assert.ok(v.foe.grown.look >= 1);
 });

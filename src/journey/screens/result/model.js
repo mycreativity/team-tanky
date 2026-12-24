@@ -179,7 +179,7 @@ export function rewardsView(r, catalog = null, { counting = false, player = null
     if (rp.result > 0) lines.push({ id: 'result', label, note: w.less === 'left' ? 'they left too soon' : '', value: `+${grouped(rp.result)} RP` }); // J10g
     if (rp.result > 0 || rp.score > 0) lines.push({ id: 'score', label: 'Score', note: `${damage} damage`, value: `+${grouped(rp.score)} RP` });
   }
-  const nothing = !(lines.length || w.parts > 0) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
+  const nothing = !(lines.length || w.parts > 0 || newLooks(r).length) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
   if (!nothing) lines.push({ id: 'parts', label: 'Parts', note: `${damage} damage`, value: `+${grouped(w.parts ?? 0)}` });
   const look = nothing ? null : lookLine(r);
   if (look) lines.push(look);
