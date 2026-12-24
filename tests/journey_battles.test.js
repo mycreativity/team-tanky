@@ -98,7 +98,10 @@ test('only the units a player built count for their insignia: a win with two kin
   const env = await setup(t, { progress: createProgress() }), [a, b] = await env.joinAll(['Marten', 'Raven']);
   const battle = await env.fight(a, b), { match } = env.m.battles.find((x) => x.id === battle).lobby, { side } = last(a, 'found');
   Object.assign(match.stats[side].boughtBy, { light: 2, lynx: 1 });
+  Object.assign(match.stats[side], { bought: 3, hits: 12 }); match.stats[1 - side].hits = 5;
   await env.win(battle, side);
+  const figures = async (c) => { const { hits, hitsTaken, built } = (await env.players.read(c.id)).counts; return [hits, hitsTaken, built]; }; // #496
+  assert.deepEqual([await figures(a), await figures(b)], [[12, 5, 3], [5, 12, 0]]);
   assert.deepEqual([(await env.players.read(a.id)).counts.wonWith, (await env.players.read(b.id)).counts.wonWith], [{ light: 1, lynx: 1 }, {}]);
 });
 

@@ -115,10 +115,11 @@ test('how much: the price of then, or what the player\'s parts say it paid when 
 });
 
 test('and back to schema 10: nobody loses anything, and the way forward pays only for what was bought in between', async (t) => {
-  assert.deepEqual([TEN, MIGRATIONS.length], [10, 11], 'a schema that came in between: the numbers in tools/db/undo_units_given.sql too');
+  assert.equal(TEN, 10, 'a schema that came in between: the numbers in tools/db/undo_units_given.sql too');
   const place = await testSchema(t);
   await (await before(place, [{ rp: 400, earned: 1500, parts: 900, units: ['uav'] }])).close();
-  const db = place.open(), { players } = answers(db);
+  const eleven = MIGRATIONS.slice(0, TEN + 1); // the server of schema 11: a later one goes back with its own script first
+  const db = place.open({ migrations: eleven }), { players } = answers(db);
   const { player: p } = await players.change('p0');
   assert.ok(p.units.includes('heavy'), 'given at Sergeant');
   const { player: fresh } = await players.create({ token: 'x'.repeat(24), name: 'Fresh', setup: 'done' });
@@ -129,7 +130,7 @@ test('and back to schema 10: nobody loses anything, and the way forward pays onl
   assert.deepEqual([(await row(ten, 'p0')).parts, (await ten.query("SELECT 1 FROM owned WHERE player = 'p0' AND id IN ('uav', 'heavy')")).length, (await row(ten, 'p0')).early], [p.parts, 2, EARLY]);
   await ten.query("UPDATE players SET parts = parts - 600 WHERE id = 'p0'"); // the old server sells a Viper
   await ten.query("INSERT INTO owned VALUES ('p0', 'unit', 'atgm', now())");
-  const had = (await row(ten, fresh.id)).parts, forward = place.open();
+  const had = (await row(ten, fresh.id)).parts, forward = place.open({ migrations: eleven });
   assert.deepEqual([(await row(forward, 'p0')).parts, (await row(forward, fresh.id)).parts], [p.parts, had]);
   assert.deepEqual((await row(forward, 'p0')).road_news.refund, { parts: 1200, units: ['uav', 'atgm'] });
 });
