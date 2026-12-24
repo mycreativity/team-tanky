@@ -1,8 +1,12 @@
-"""The sixteen chosen insignia of #472: cut from their sheets, and the reference sheets for their stencils.
+"""The insignia of the game's own units and battles (#472, the Fox and three redrawn ones #486): cut from their sheets, and the reference sheets for their stencils.
 
     python3 art/insignia/game/cut_game.py refs       ->  game/patch-<id>.png, game/stencil-ref-<1|2>.png (4 x 2)
     python3 art/insignia/game/cut_game.py stencils   ->  game/stencil-<id>.png, from img/raw/game-stencil-<1|2>.png
-    python3 art/insignia/game/cut_game.py numbers     ->  copies them to img/patch-<n>.png and img/stencil-<n>.png, n from 101 on (src/journey/data/looks.js)"""
+    python3 art/insignia/game/cut_game.py numbers     ->  copies them to img/patch-<n>.png and img/stencil-<n>.png, n from 101 on (src/journey/data/looks.js)
+    python3 art/insignia/game/cut_game.py refs-486 | stencils-486   ->  the same for the sheet of #486: NEW below, stencil-ref-3.png (2 x 2)
+
+A redrawn one has a file of its own (patch-<id>-2.png), so the first drawing stays here; img/patch-<n>.png is only a copy of the one in use.
+A new unit: its cell in a NEW of its own sheet, its id at the end of ORDER. Needs scipy."""
 import os, shutil, sys
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +19,10 @@ PICK = {'roadhare': ('game-patch-1', 0, 0), 'flanker': ('game-patch-3', 1, 3), '
         'shellcatcher': ('game-patch-1', 1, 1), 'longbeak': ('game-patch-3', 0, 0), 'dronehawk': ('game-patch-2', 0, 0), 'nightwatch': ('game-patch-1', 1, 3),
         'steelwing': ('game-patch-2', 0, 1), 'stingrack': ('game-patch-fix-b', 0, 2), 'hqdown': ('game-patch-2', 0, 4), 'dryriver': ('game-patch-fix-b', 0, 3)}
 MORE = {'oneonone': ('game-patch-3', 1, 2), 'poppedtop': ('game-patch-3', 1, 4), 'badgerden': ('game-patch-2', 1, 0)}  # good too, kept in reserve
+
+NEW = {'foxfire': ('game-patch-4', 1, 0), 'flanker-2': ('game-patch-4', 0, 1), 'longshot-2': ('game-patch-4', 0, 2), 'steelwing-2': ('game-patch-4', 0, 3)}  # #486
+AGAIN = {'flanker': 'flanker-2', 'longshot': 'longshot-2', 'steelwing': 'steelwing-2'}  # which drawing is in use
+ORDER = [*PICK, 'foxfire']  # 101, 102, ...: new ones at the end
 
 
 def rows(sheet):
@@ -48,6 +56,21 @@ def lighter(c, lo, hi, top):
     return Image.fromarray(a.astype(np.uint8))
 
 
+def red_feathers(c, edge, gain):
+    """Steel wing's bird half in signal red, as in its first drawing: black feathers vanish on dark paint. `edge`: the seam between bird and machine, (x, y) shares from top to bottom."""
+    import numpy as np
+    a = np.array(c).astype(float); h, w = a.shape[:2]; yy, xx = np.mgrid[:h, :w]
+    seam = np.interp(yy / h, [y for _, y in edge], [x for x, _ in edge]) * w
+    l = a[..., :3].mean(-1); plain = np.ptp(a[..., :3], axis=-1) < 45
+    k = np.clip((l - 44) / 24, 0, 1) * plain * (l < 150) * np.clip(seam - xx, 0, 1)  # the lines stay dark, the white collar white
+    red = np.stack([l * gain, l * gain * .24, l * gain * .21], -1)
+    a[..., :3] = np.clip(a[..., :3] * (1 - k[..., None]) + red * k[..., None], 0, 255)
+    return Image.fromarray(a.astype(np.uint8))
+
+
+SEAM = [(.565, 0), (.565, .42), (.545, .6), (.51, .80), (.51, 1)]
+
+
 def finish(i, c):
     if i == 'ironhorn': c = fill(c)
     return lighter(c, *LIGHTER[i]) if i in LIGHTER else c
@@ -56,8 +79,17 @@ def finish(i, c):
 if __name__ == '__main__':
     ids = list(PICK)
     if sys.argv[1] == 'numbers':
-        for k, i in enumerate(ids):
-            for kind in ('patch', 'stencil'): shutil.copyfile(os.path.join(HERE, f'{kind}-{i}.png'), os.path.join(HERE, '..', 'img', f'{kind}-{101 + k}.png'))
+        for k, i in enumerate(ORDER):
+            for kind in ('patch', 'stencil'): shutil.copyfile(os.path.join(HERE, f'{kind}-{AGAIN.get(i, i)}.png'), os.path.join(HERE, '..', 'img', f'{kind}-{101 + k}.png'))
+    elif sys.argv[1] == 'refs-486':
+        ref = Image.new('RGB', (2 * 450 + 36, 2 * 450 + 36), (255, 0, 255))
+        for k, (i, (s, r, c)) in enumerate(NEW.items()):
+            im = rows(s)[r][c]; (red_feathers(im, SEAM, 1.8) if i == 'steelwing-2' else im).save(os.path.join(HERE, f'patch-{i}.png'))
+            cell = Image.new('RGB', (450, 450), (0, 255, 0)); im.thumbnail((370, 370), Image.LANCZOS)
+            cell.paste(im, ((450 - im.width) // 2, (450 - im.height) // 2), im); ref.paste(cell, (12 + k % 2 * 462, 12 + k // 2 * 462))
+        ref.save(os.path.join(HERE, 'stencil-ref-3.png'))
+    elif sys.argv[1] == 'stencils-486':
+        for i, c in zip(NEW, [c for r in rows('game-stencil-3') for c in r], strict=True): (red_feathers(c, SEAM, 1.8) if i == 'steelwing-2' else c).save(os.path.join(HERE, f'stencil-{i}.png'))
     elif sys.argv[1] == 'refs':
         got = {s: rows(s) for s in {v[0] for v in [*PICK.values(), *MORE.values()]}}
         for i, (s, r, c) in {**PICK, **MORE}.items(): got[s][r][c].save(os.path.join(HERE, f'patch-{i}.png'))
