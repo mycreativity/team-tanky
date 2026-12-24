@@ -119,6 +119,10 @@ test('clock: one warning when the clock passes 1:00, not at a load inside the la
   late.cues.clock(570, null, 0); // a page that loaded into the last minute
   late.cues.clock(571, null, 0);
   assert.deepEqual(late.played, []);
+  const back = rig();
+  back.cues.clock(400, null, 0);
+  back.cues.clock(580, null, 0); // a connection that comes back in the last minute (#356)
+  assert.deepEqual(back.played, []);
   r.cues.clock(600, { winner: 0, reason: 'damage' }, 0);
   r.cues.clock(0, null, 0); // rematch
   r.advance(500);

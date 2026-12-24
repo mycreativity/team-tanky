@@ -77,9 +77,11 @@ const ROUNDED = 0.01; // the numbers of an event come over the network rounded t
  *   'hit'    more than that: a Jackal's and a Badger's on anything heavier, and always a Lynx's (15, 10, 5, 15), a Bison's (20 to 75), a Rhino's (15 to 150) and a Hornet's
  *   'burst'  a splash that reaches further than a Rhino's 2 m: a Beetle's (3), a Heron's (4), a Scorpion's (5). Or none at all and still more than any gun without one
  *            does (9, 12.5, 15, 10; a crater of 0.8 m): only a Viper's missile (40, 50, 100, 30; 1 m), the rocket of an HQ and a Kestrel's drone do that
+ * `factor`: what that damage was multiplied by (the HQ's in the last minutes, #356, final_phase.js hqFactorAt): the shell is as large as without it.
  * So an unseen shell looks like a seen one or smaller, never larger (tests/blast_sizes.test.js has the whole table).
  */
-export function unseenSize({ damage = 0, blast = 0, crater = 0 }, armour) {
+export function unseenSize({ damage: told = 0, blast = 0, crater = 0, factor = 1 }, armour) {
+  const damage = told / factor;
   const turret = RULES.structure.gunTurret, bullet = harm('buggy', RULES.buggy, armour), gun = Math.max(bullet, harm('gunTurret', turret, armour));
   if (blast > RULES.breaker.splash || (!blast && (damage > gun + ROUNDED || crater > turret.crater + ROUNDED))) return 'burst';
   return damage > bullet + ROUNDED ? 'hit' : null;

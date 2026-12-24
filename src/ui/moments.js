@@ -38,7 +38,7 @@ import { RULES } from '../sim/rules.js';
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { structureName, unitName } from './names.js';
 import { shownNumber } from '../sim/unit_numbers.js';
-import { BANNER_S, LEAD_GAP, finalStart } from '../sim/final_phase.js';
+import { BANNER_S, LEAD_GAP, finalStart, leaderOf } from '../sim/final_phase.js';
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
 export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
@@ -46,6 +46,7 @@ export const ALERT_GAP = 10; // #280: seconds of match time between two alerts f
 export const ALERT_SHOWN_S = 4; // how long the alert shows (style.css --dur-line)
 export const LEAD_SHOWN_S = 2.5; // how long a change of lead shows (style.css --dur-lead)
 const LAST_MINUTE = 60; // seconds left
+export const LATE_S = 2; // seconds after 1:00 left the line may still come: a page that comes back later in the last minute says nothing (also cues.js)
 const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new match (not interpolation jitter)
 
 export const TEXTS = {
@@ -64,18 +65,20 @@ export const TEXTS = {
 };
 
 const TIMES = { 2: 'Double', 3: 'Triple' };
-const clockWords = (s) => (s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : s < 60 ? `${s} seconds` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+const clockWords = (s) => (s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : s < 60 ? `${s} second${s === 1 ? '' : 's'}` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+
+const whole = (seconds) => Math.max(1, Math.round(seconds)); // never "0 minutes"
 
 /** "10 minutes" (RULES.matchTime, which /admin can change; "7:30" when it is no whole number of them). */
-export const matchLength = () => clockWords(Math.round(RULES.matchTime));
+export const matchLength = () => clockWords(whole(RULES.matchTime));
 
 /** The banner of the final phase, by its values (RULES.finalPhase): {title: 'Last 3 minutes', sub: 'Double money, and the HQs take double damage.'}. */
 export function finalTexts() {
-  const { seconds, money, hq } = RULES.finalPhase, left = Math.round(Math.min(seconds, RULES.matchTime));
+  const { seconds, money, hq } = RULES.finalPhase, left = whole(Math.min(seconds, RULES.matchTime));
   const pay = money === 1 ? '' : `${TIMES[money] ?? `${money} times the`} money`;
   const hits = hq === 1 ? '' : `the HQs take ${TIMES[hq]?.toLowerCase() ?? `${hq} times the`} damage`;
   const sub = pay && hits ? `${pay}, and ${hits}.` : pay ? `${pay}.` : hits ? `${hits[0].toUpperCase()}${hits.slice(1)}.` : 'Most damage wins.';
-  return { title: `Last ${left === 60 ? 'minute' : clockWords(left)}`, sub };
+  return { title: `Last ${left === 60 ? 'minute' : left === 1 ? 'second' : clockWords(left)}`, sub };
 }
 
 const isSide = (s) => s === 0 || s === 1;
@@ -164,8 +167,8 @@ export function createMoments() {
   return {
     /** The last state {banner, line, seq}. */
     get state() { return out; },
-    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame, `buildingHit` the name of your placed building hit this frame (or null), `lead` the side that took the lead this frame (or null). */
-    update(t, side, result, hqHit = false, buildingHit = null, news = null, attacks = null, lead = null) {
+    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame, `buildingHit` the name of your placed building hit this frame (or null), `lead` the side that took the lead this frame (or null), `score` [side 0, side 1] as shown (null: not known). */
+    update(t, side, result, hqHit = false, buildingHit = null, news = null, attacks = null, lead = null, score = null) {
       out.fired = out.led = false;
       let newsName = null;
       if (news && typeof news === 'object') { newsName = news.name; news = news.line; } // a rank-up carries its unit's name (issue #169)
@@ -181,7 +184,7 @@ export function createMoments() {
       } else {
         const from = Math.max(OPENING_S, finalStart()); // a phase as long as the match: after the opening
         if (prevT < from && time >= from) { finalAt = from; out.line = null; }
-        if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE && time >= finalAt + BANNER_S) raise('lastMinute', time);
+        if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE && left > LAST_MINUTE - LATE_S && time >= finalAt + BANNER_S) raise('lastMinute', time);
       }
       out.final = primed && time < finalAt + BANNER_S;
       if (isSide(lead) && primed) { leader = lead; leadAt = time; }
@@ -205,7 +208,7 @@ export function createMoments() {
       }
       const leads = out.line === 'leadYou' || out.line === 'leadEnemy', shows = time - lineAt < (leads ? LEAD_SHOWN_S : ALERT_SHOWN_S);
       if (alerted) held = null; // an alert is on screen this frame: it wins over the other news of the same frame
-      else if (leader !== null && time - leadAt > LEAD_GAP) leader = null;
+      else if (leader !== null && (time - leadAt > LEAD_GAP || (!shows && score && leaderOf(score) !== leader))) leader = null; // too old, or no longer true when its turn comes
       else if (leader !== null && !shows) {
         raise(leader === side ? 'leadYou' : 'leadEnemy', time);
         out.led = true; leader = null;
