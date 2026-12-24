@@ -258,7 +258,6 @@
 
 /* J03j (#480): a message of the owner, under the profile plate, beside the figure */
 .hangar-message { --cut: 8px; --line: 1px; --line-colour: var(--j-panel-line); box-sizing: border-box; top: 98px; right: 12px; width: min(570px, calc(100% - 274px)); min-height: 46px; display: flex; align-items: center; clip-path: polygon(var(--o)); background: var(--j-pill); }
-.hangar.has-pill .hangar-message { top: 138px; } /* under the pill of the cheapest unit */
 .hangar-message[hidden] { display: none; }
 .hangar-message::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--accent); }
 .hangar-message::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); pointer-events: none; }

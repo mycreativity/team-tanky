@@ -55,7 +55,7 @@ export default {
     // a tap on the hangar ends the drive-in at once; a tap (#343: under 8 px, 300 ms) on a unit opens its page or swaps it onto the lift; on the roller door it opens or shuts it (#407)
     let press = null;
     el.addEventListener('pointerdown', (e) => {
-      const control = e.target?.closest?.('button, a, input, [role="button"], .j-short, .player-block'); // the pill and the gaps of the plates take no tap (#342)
+      const control = e.target?.closest?.('button, a, input, [role="button"], .player-block'); // the gaps of the plates take no tap (#342)
       press = control && control !== el ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, drive: !!stage?.busy };
       stage?.skip();
     });
@@ -94,7 +94,6 @@ export default {
       mode = 'player';
       parts.figure = h('img', { class: 'hangar-figure', alt: '' });
       parts.figureTap = h('button', { type: 'button', class: 'hangar-figure-tap', 'aria-label': 'Profile', onclick: () => go('profile') }); // a real button: the stage's turnable() leaves it alone, a drag over it still turns the unit (#342)
-      parts.pill = h('p', { class: 'j-short', role: 'status', hidden: true });
       parts.look = plate({ label: 'Change look', size: 's', seamless: true, icon: glyph('brush', 20), onTap: () => go('look') });
       const loadout = loadoutBay({ onTap: () => go('loadout') });
       parts.loadout = loadout.querySelector('.plate');
@@ -139,11 +138,9 @@ export default {
         if (key !== who) { // the name, the rank or the points: the block is made again (rare); the parts alone are set in place
           who = key;
           parts.block = playerBlock({ ...state.player, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('road'), onParts: () => go('parts') });
-          parts.player.replaceChildren(parts.block, parts.pill);
+          parts.player.replaceChildren(parts.block);
         } else parts.block.setParts(v.parts);
         grey(parts.block.parts, v.loadout.disabled); // the parts plate is the Loadout button's twin (#342)
-        parts.pill.hidden = !v.short;
-        parts.pill.textContent = v.short ?? '';
         if (parts.asking !== v.asking) {
           parts.asking = v.asking;
           parts.friends.querySelector('.hangar-asking')?.remove();
@@ -151,7 +148,6 @@ export default {
           parts.friends.setAttribute('aria-label', v.asking ? `Friends, ${v.asking} waiting for your answer` : 'Friends');
         }
         tell(state);
-        el.classList.toggle('has-pill', !!v.short);
         const shut = v.closed ? `${v.closed.head}|${v.closed.line}` : '';
         if ((parts.shut ?? '') !== shut) {
           parts.shut = shut;
