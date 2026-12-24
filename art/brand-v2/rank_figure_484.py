@@ -144,7 +144,8 @@ def dressed(n, sticker, k, mirrored=False, fade=False):
 # ---- the fire: flames low beside the legs, embers on the floor and rising, a little smoke. Its own picture, behind the figure.
 FW, FH = 360, 240       # screen px; the floor line lies 20 px above the bottom, the figure's middle in the middle
 
-def fire(fierce):
+def fire(fierce, only=0):
+    """`only`: -1 or 1 keeps the left or the right side of it: on the versus screen the outer one, clear of the bar and the words."""
     rnd = random.Random(484)
     K = 2
     im = Image.new('RGBA', (FW * K, FH * K))
@@ -153,6 +154,7 @@ def fire(fierce):
     mid, floor = FW / 2, FH - 20
     def paste(p, x, y, alpha=1.0):
         if alpha != 1: p.putalpha(p.getchannel('A').point(lambda v: min(255, round(v * alpha))))
+        if only and (x + p.width / K / 2 - mid) * only < 0: return
         layer = Image.new('RGBA', im.size)
         layer.paste(p, (round(x * K), round(y * K)))
         im.alpha_composite(layer)
@@ -172,7 +174,8 @@ def fire(fierce):
             paste(f.resize((round(w * K), round(h * K)), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.2)), mid + dx - w / 2, floor - h + rnd.uniform(-2, 5), .86)
     dots = Image.new('RGBA', im.size)
     d = ImageDraw.Draw(dots)
-    def dot(x, y, r, col): d.ellipse(((x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K), fill=col)
+    def dot(x, y, r, col):
+        if not only or (x - mid) * only > 0: d.ellipse(((x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K), fill=col)
     for i in range(46 if fierce else 22):               # the bed on the floor
         x = mid + (-1 if i % 2 else 1) * rnd.uniform(52, 140)
         dot(x, floor + rnd.uniform(-4, 9), rnd.uniform(.8, 2.4), rnd.choice(('#ff7a1a', '#ffb347', '#c8390c') if fierce else ('#a8320c', '#7a2408', '#d8601a')))
@@ -185,6 +188,7 @@ def fire(fierce):
     return im
 
 FIERCE, LOW = fire(True), fire(False)
+OUTER = {-1: fire(True, -1), 1: fire(True, 1)}
 
 # ---- layers
 def place(f, name, im, x, y, w, h, index=None, **enc):
@@ -199,7 +203,7 @@ def figure_name(n): return f'Rank figure · {RANK} · look {n}'
 def stand(f, n, sticker, cx, top, k, index, flame=None, floor=345, mirrored=False, fade=False, side=''):
     """The fire (if any) and over it the figure, at place `index` among the layers of the screen."""
     if flame is not None:
-        place(f, f'Fire · {"fierce" if flame is FIERCE else "nearly out"}{side}', flame, cx - FW / 2, floor + 20 - FH, FW, FH, index)
+        place(f, f'Fire · {"nearly out" if flame is LOW else "fierce"}{side}', flame, cx - FW / 2, floor + 20 - FH, FW, FH, index)
         index += 1
     im, c, w, h = dressed(n, sticker, k, mirrored, fade)
     return place(f, figure_name(n) + side, im, cx - c, top, w, h, index)
@@ -287,12 +291,12 @@ shown = {}
 
 # ---- the hangar. Looks 1 to 3 stand where today's figure stands; look 4 stands further right: its shell clears the buttons at the top left.
 K, TOP = 412 / 1310, 41
-def hangar(code, src, n, flame, w=844, h=390, dx=0, name=None):
+def hangar(code, src, n, flame, w=844, h=390, dx=0, name=None, top=TOP):
     f = fresh(src, code, w, h) if src else None
     old = kid(f, 'Rank figure')
     at = position(f, old)
     drop(old)
-    stand(f, n, ANCHOR, (153 if n == 4 else 129) + dx, TOP, K, at, flame, floor=h - 45)
+    stand(f, n, ANCHOR, (153 if n == 4 else 129) + dx, top, K, at, flame, floor=h - 45)
     plate(f, n, name)
     shown[code] = f
     return f
@@ -312,11 +316,11 @@ for k in kids(battle): put(k['id'], visible=True)
 put(kid(f, 'Wall lamp (battle ready)'), visible=True)
 put(battle, opacity=1)
 old = kid(f, 'Rank figure'); at = position(f, old); drop(old)
-stand(f, 4, ANCHOR, 153, TOP, K, at, FIERCE, floor=330)
+stand(f, 4, ANCHOR, 153, 62, K, at, FIERCE, floor=330)     # lower: the cap stays clear of the parts plate
 plate(f, 4, LONG)
 shown['J03r'] = f
 note(f, 'J03r · J03p on the smallest screen, 667 x 375, with the widest call sign of 16 characters: the name is set smaller. The figure lies under every button. (#484)')
-f = hangar('J03s', 'Edge · Hangar', 4, FIERCE, 852, 393, dx=37, name=LONG)
+f = hangar('J03s', 'Edge · Hangar', 4, FIERCE, 852, 393, dx=59, name=LONG)
 note(f, 'J03s · J03p on a phone with a notch: the figure moves in with the buttons. (#484)')
 
 # ---- the versus screen: your look against theirs, each with their own insignia on the vest
@@ -357,7 +361,7 @@ def versus(code, W, H, safe, them):
     k = .29 if small else .32
     cx = safe + (108 if small else 130)
     for own, n, sticker, side in ((True, 1, WOLF, ' · you'), (False, 4, SKULL, ' · them')):
-        stand(f, n, sticker, cx if own else W - cx, 14, k, len(kids(f)), FIERCE if n > 1 else None, floor=H - 48, mirrored=not own, fade=True, side=side)
+        stand(f, n, sticker, cx if own else W - cx, 14, k, len(kids(f)), OUTER[-1 if own else 1] if n > 1 else None, floor=H - 48, mirrored=not own, fade=True, side=side)
         iw = 80 if small else 118
         x = (safe + (196 if small else 250))
         e = Image.open(os.path.join(GAME, f'sticker-{sticker}.webp')).convert('RGBA')
@@ -487,7 +491,7 @@ def profile(code, W, H, safe, n, count, numbers, name='MARTEN'):
     put(kid(f, 'Shade'), width=W, height=H)
     old = kid(f, 'Figure · Commander'); at = position(f, old); drop(old)
     k = (378 if (W, H) != (667, 375) else 354) / 1310
-    stand(f, n, ANCHOR, (103 if not small else safe + (70 if not safe else 80)), 12 if n < 4 else 58, k, at)
+    stand(f, n, ANCHOR, (103 if not small else safe + (70 if not safe else 80)), 58, k, at)          # below the back button
     put(kid(f, 'Button/Back (steel) → J05h'), x=safe + 6)
     t = kid(f, 'MARTEN'); put(t, characters=name, x=x0)
     fit(t, cw - 236)
