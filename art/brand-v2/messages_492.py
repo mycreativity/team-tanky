@@ -160,6 +160,18 @@ def masters():
     master('Battle/Word', 1212, 968, 'No route there', fill=None)
     words(root, 'Label · NOTICE AND WORD', 'NOTICE · WORD · ATTACK · DARK GLASS, AS WIDE AS THEIR WORDS · A RED DOT WHEN IT IS WRONG (J12a, J08aq)', 960, 1044, 11, DIM, 400)
 masters()
+# what the family replaces: on the page with the atoms the new line and word stand in the place of the old alert and banner, then the old masters go
+atoms = next(p['id'] for p in one('page.list') if p['name'].endswith('· Atoms'))
+def everywhere(i, name):
+    n = get(i)
+    if n['name'] == name: return [i]
+    return [x for k in n.get('children', []) if n['type'] != 'INSTANCE' for x in everywhere(k['id'], name)]
+on(atoms)
+top = kids(atoms)[0]['id']
+for island in everywhere(top, 'On the island'):
+    for before, kind, x, y in (('Toast/Alert', 'Toast/Attack', 624, 48), ('Banner', 'Toast/Word', 640, 210)):
+        for i in [k['id'] for k in kids(island) if k['name'] == before]:
+            drop(i); one('instance.create', component=MASTER[kind], x=x, y=y, parent=island)
 on(page)
 
 def lay(parent, kind, s, name, right=None, cx=None, x=None, y=None, bottom=None, maxw=490, tone=None, cross=True):
@@ -271,15 +283,19 @@ clear(ba, 'Alert ground', 'Toast/Alert', 'Line · attack')
 attack(ba)
 note(ba, 'J08f · Your HQ is hit where you do not look (#280). The line approved by the owner on 24 December 2026 (#492): the only message on red, 31 px high (the tap is 44). A tap goes there. 4 seconds, at most once in 10. Another building of yours: the same line in glass with a red sign. A sign over a unit (Hidden, No power, a bar) that would lie under a line is not drawn while the line is there, as under the bar at the top.')
 
+# J08a says the goal in a line of glass; the names stand in the bar at the top already
+b0 = find('J08a · Battle')
+clear(b0, 'Banner', 'Line'); line(b0, 'Destroy the enemy HQ')
+note(b0, "J08a · The start. Your HQ stands and the camera is on it. A line under the clock says what to do, 4 seconds (#492; the names stand in the bar at the top already); the first hint stands at the foot: 'Tap your HQ, then an extension' (J08al). A tap on the HQ opens its menu (J08c). The two bars beside the clock are the health of both HQs. Top right, under the money: the power your buildings use and what you make.")
 bh = copy('J08a · Battle', OWN['J08al'])
-clear(bh, 'Banner'); answer(bh, 'Tap your HQ, then an extension')
+clear(bh, 'Line'); answer(bh, 'Tap your HQ, then an extension')
 note(bh, 'J08al · A hint (#492): only words, 13 px, with a small yellow dot and the shadow of the other loose words; no plate, no picture of the Host. At the foot in the middle, 22 px from the edge. It goes when you have done it. At most two lines.')
 bn = copy('J08f ', OWN['J08am'])
 clear(bn, 'Line'); answer(bn, 'No route there', refused=True)
 note(bn, 'J08am · An order that cannot be done (#492): the same words with a red dot, 4 seconds. It takes the place of a hint, which comes back after.')
 bl = copy('J08f ', OWN['J08an'])
 clear(bl, 'Line'); line(bl, 'Bison #15 reached rank 1')
-note(bl, 'J08an · A line (#492): something happened, 4 seconds, in glass. The owner has not said anything about it yet.')
+note(bl, 'J08an · A line (#492): something happened, 4 seconds, in glass. A higher one takes its place at once (your HQ, another building, one minute left, an extension, a rank); a lower one waits, at most 4 seconds.')
 bo = copy('J08f ', OWN['J08ao'])
 clear(bo, 'Battle log'); take(like(find('J08ab '), 'Battle log'), bo, 0, 228)
 take(like(find('J08ab '), 'Small map'), bo, 12, 96)
@@ -307,9 +323,34 @@ lay(bs, 'Battle/Word', 'Drive the Condor closer', 'Word', right=774, y=163, tone
 bb = copy('J08f ', TMP + ' building')
 clear(bb, 'Line'); attack(bb, 'Your Badger is under attack', hq=False)
 bg = copy('J08a · Battle', TMP + ' opening')
-clear(bg, 'Banner'); line(bg, 'Destroy the enemy HQ')
+
 bv = copy('J08u ', TMP + ' small'); clear(bv, 'Dock/Actions', 'Power line'); answer(bv, 'No route there', refused=True)
 bw = copy('J08n ', TMP + ' launch'); answer(bw, 'Only at a place you see', refused=True, bar=True)
+
+# ---- the older screens that still showed the old hint or a loose answer
+def more(f, says):
+    label = get(f)['annotations'][0]['label']
+    if says not in label: note(f, label + ' ' + says)
+old_g = find('J08g ')
+clear(old_g, 'Toast/Hint', 'Word'); answer(old_g, 'Power is used up: build a Plant', bar=True)
+more(old_g, 'The hint stands over the bar (#492).')
+old_t = find('J08t '); q = like(old_t, 'State · reloading')
+clear(q, 'Hint', 'Word'); lay(q, 'Battle/Word', 'Reloading', 'Word', cx=422 - 225, bottom=315 - 60, tone=RED)
+more(old_t, 'The answer is a word with a red dot, without a plate; it rises off the targets and off the Viper that is selected (#492).')
+old_o = find('J08ah ')
+for screen, says, bottom in (('Screen · the mast is up', 'What the radar finds stands on the small map', 368), ('Screen · a Viper has targets', 'Tap a target the radar found', 315)):
+    q = like(old_o, screen); clear(q, 'Hint', 'Word'); lay(q, 'Battle/Word', says, 'Word', cx=422, bottom=bottom)
+more(old_o, 'Words without a plate, at the foot; over a Viper that is selected (#492).')
+older = {}
+for code in ('J08o ', 'J08r '):                  # the answer beside a strike button: the same word, with the red dot
+    older[code] = find(code)
+    for state in kids(older[code]):
+        if not state['name'].startswith('State'): continue
+        for reason in kids(state['id']):
+            if reason['name'] != 'Reason' or reason['type'] != 'TEXT': continue
+            n = get(reason['id']); drop(reason['id'])
+            lay(state['id'], 'Battle/Word', n['characters'], 'Reason', right=n['x'] + n['width'], y=n['y'] - 2, tone=RED)
+    more(older[code], 'The answer is a word with a red dot, 4 seconds (#492).')
 
 # ---- the boards
 def shoot(i): return Image.open(io.BytesIO(base64.b64decode(one('file.export', ids=[i], format='png', scale=2)['data']))).convert('RGB')
@@ -397,7 +438,7 @@ head(e, 'WHAT GOES', 628, 1456, 20)
 para(e, 'Goes', 'The plate and the picture of the Host in a hint. The plate of a refusal. The capitals under the clock. The large names at the start.', 628, 1484, 588, 13, BONE, 400)
 head(e, 'WHAT STAYS', 628, 1550, 20)
 para(e, 'Stays', 'The log, as it is: eight lines, the clock times, everything it says today. The signs on the thing itself: the markers at the edge of the screen, No power, Hidden, the reason beside a building that cannot stand there, the words at the launch and build bars, what is selected. The window Connection lost (J08j).', 628, 1578, 588, 13, BONE, 400)
-note(e, 'J08aq · Not a screen: the messages of a battle before and after #492, and their rules. Waits for the owner.')
+note(e, 'J08aq · Not a screen: the messages of a battle before and after #492, and their rules. Approved by the owner on 24 December 2026.')
 
 # ---- J08aa, the board of what the corner, the hints and the lines say: its three pictures and their words
 aa = find('J08aa ')
@@ -413,7 +454,7 @@ for start, says in (('The Host speaks', 'Only words, no plate. It goes away when
 for old, says in (('No route there (red edge)', None), ('YOUR HQ IS UNDER ATTACK (J08f)', 'Your HQ is under attack (J08f)\nYour Badger is under attack\nWheeled extension ready\nTracked extension ready\nBison #15 reached rank 1\nOne minute left')):
     t = named(old); put(t, characters=says or get(t)['characters'].replace(' (red edge)', ''))
 
-shown = {'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J08ar': br, 'J08as': bt, 'J08at': bu, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w}
+shown = {'J08a': b0, 'J08g': old_g, 'J08o': older['J08o '], 'J08r': older['J08r '], 'J08t': old_t, 'J08ah': old_o, 'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J08ar': br, 'J08as': bt, 'J08at': bu, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w}
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
@@ -424,6 +465,9 @@ for i in shown.values():
         if j != i and a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width'] and a['y'] < b['y'] + b['height'] and b['y'] < a['y'] + a['height']:
             sys.exit(f'"{name}" lies on "{other}": move it; nothing was saved')
 
+on(comps)                                        # nothing uses them any more
+clear(root, 'Toast/Hint', 'Toast/Alert', 'Banner')
+on(page)
 tool('save_file', path=FILE)
 
 def jpeg(png, quality):
