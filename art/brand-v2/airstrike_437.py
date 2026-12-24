@@ -352,7 +352,7 @@ say_as(glass, 'HEAVY · BATTLE TANK', 'HEAVY · BOMBER')
 say_as(glass, 'Most health of all units, and fells single pines.', 'Eight heavy bombs in a row, on the place and in the direction you draw.')
 say_as(glass, 'One of the slowest units.', 'Only one a battle, and you must earn it first.')
 say_as(glass, 'Tank Works · 250K · 15 s', 'No building, no money: fill its meter')
-drop(begins(page1, 'Button · BUY'))            # nothing is for sale (#487), and a unit goes into the loadout on the loadout screen only (the owner, 24 December 2026)
+drop(begins(page1, 'Button · PUT IN LOADOUT'))            # nothing is for sale (#487), and a unit goes into the loadout on the loadout screen only (the owner, 24 December 2026)
 
 head('2 · In the field (J04f)', 876, 14)
 glass = lay(begins(find('J04f · Unit'), 'Panel (glass)'), hs, 'Panel (glass) · Vulture · field', 876, 40)
