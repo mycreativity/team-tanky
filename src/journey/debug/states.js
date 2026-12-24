@@ -284,6 +284,8 @@ export const STATES = {
   J05i: road(0, 0),
   J05j: road(4430, 1980),
   J05k: road(17420, 5310, { loopAt: 17300 }),
+  J05n: road(1300, 840), // the Armadillo's stop (#431) is the next one
+  'J05n-stop': road(1300, 840, { over: at('armadillo') }),
   J05l: road(2215, 1240, { over: { route: 'road_stop', params: { key: 'lieutenant' } } }),
   J05m: road(2215, 1240),
   J05p: road(2215, 1240, { over: at('commander') }),
