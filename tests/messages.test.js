@@ -1,6 +1,7 @@
 // The one family of messages (#492, design J12a, J08aq): which one shows, for how long, what takes its place, and where it stands.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createMessage, createSlot, createWord, durationOf, LONG_CHARS, LONG_MS, LOST_SHORT, LOST_TEXT, noticeOf, showStop, WORD_MS } from '../src/ui/messages.js';
 import { createNotices } from '../src/journey/notices.js';
 import { createMoments, HQ_ALERT_GAP, LINE_ORDER, LINE_S, lineText } from '../src/ui/moments.js';
