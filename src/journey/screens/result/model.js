@@ -61,6 +61,12 @@ export function rematchView(r, rematch = null) {
   };
 }
 
+export const COUNT_MS = 3000; // J09h (#503): Rematch and Continue wait this long, so an emote can be sent and seen
+/** What the buttons still count at `now` for a card that first showed at `from` (null: nothing to wait for): 3, 2, 1, or 0: they work. Nobody waits for who is gone (`state` of rematchView). */
+export const countOf = (from, now, state = null) => (from === null || !here(state) ? 0 : Math.max(0, Math.ceil((from + COUNT_MS - now) / 1000)));
+/** Whether the other one is still at the card, for all this page knows: then emotes go to and fro. */
+export const here = (state) => state === null || state === 'wants' || state === 'asked';
+
 /** The line under the title of J09, for every ending (the plan's decision 8 for a defeat on time). */
 export function lineOf(r) {
   const me = r.me ?? {}, foe = r.foe ?? {};
@@ -123,7 +129,7 @@ export function stepsOf(r) {
 
 /** The small stops the battle passed that brought something: parts, or a unit or a look the rewards name. The server names every stop, also one whose look the player had by its deed (#487): nothing new is shown for that. */
 function newStops(w, catalog) {
-  const brought = (s) => !s.rank && (s.parts > 0 || ['units', 'camos', 'stickers'].some((list) => s[list]?.some((id) => w[list]?.includes(id))));
+  const brought = (s) => !s.rank && (s.parts > 0 || ['units', 'camos', 'stickers', 'emotes'].some((list) => s[list]?.some((id) => w[list]?.includes(id))));
   return roadOf(catalog).stops.filter((s) => w?.stops?.includes(s.id) && brought(s)).map((s) => s.id);
 }
 
@@ -179,7 +185,7 @@ const FROM = 20, ONE = [152, 330], NEXT = 243, MANY = [60, 152, 244], AFTER = 33
  */
 export function roadPiece(r, catalog = null, player = null) {
   const w = r?.rewards, before = w?.before?.rp ?? 0, after = w?.after?.rp ?? before;
-  const p = piece(catalog, before, after, { units: player?.units, stickers: player?.stickers, camos: player?.camos, loopAt: player?.loopAt, rank: w?.after?.rank }, { stops: w?.stops ? newStops(w, catalog) : null });
+  const p = piece(catalog, before, after, { units: player?.units, stickers: player?.stickers, camos: player?.camos, emotes: player?.emotes, loopAt: player?.loopAt, rank: w?.after?.rank }, { stops: w?.stops ? newStops(w, catalog) : null });
   const at = p.passed.length === 1 ? [ONE[0]] : MANY.slice(0, p.passed.length), last = p.passed.length === 0 ? NEXT : p.passed.length === 1 ? ONE[1] : AFTER;
   const words = (g) => (g.what === 'parts' ? `${grouped(g.parts)} parts` : g.name);
   const tiles = p.passed.map((i, k) => ({ x: at[k], key: i.key, gift: i.gives[0], state: 'done', head: 'New', line: words(i.gives[0]) }));
@@ -202,7 +208,7 @@ export const CARDS = 4;
 export function rankView(r, id, catalog = null) {
   const w = r.rewards ?? {}, now = rankInfo(id), ids = (w.ranks ?? [id]).filter((x) => x <= id);
   const was = rankInfo(Math.max(1, Math.min(w.before?.rank ?? id - 1, id - 1)));
-  const fresh = { unit: (g) => (w.units ?? []).includes(g.kind), camo: (g) => (w.camos ?? []).includes(g.id), sticker: (g) => (w.stickers ?? []).includes(g.id), parts: () => (w.roadParts ?? 0) > 0 };
+  const fresh = { unit: (g) => (w.units ?? []).includes(g.kind), camo: (g) => (w.camos ?? []).includes(g.id), sticker: (g) => (w.stickers ?? []).includes(g.id), emote: (g) => (w.emotes ?? []).includes(g.id), parts: () => (w.roadParts ?? 0) > 0 };
   const gifts = giftsOfRanks(catalog, ids).filter((g) => fresh[g.what](g));
   const units = gifts.filter((g) => g.what === 'unit'), look = gifts.find((g) => g.what === 'camo' || g.what === 'sticker');
   return {

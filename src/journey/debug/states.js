@@ -21,7 +21,7 @@ const START = unitsAt(0), HAVE = unitsAt(2215); // a new player's; the Commander
 
 const player = (over) => freeze({
   rev: 1, id: 'p1', name: 'Marten', setup: 'done', rp: 0, rank: 1, parts: 0, units: START, loadout: row(START),
-  sticker: 'anchor', camo: 'woodland', stickers: ['anchor'], camos: ['woodland'], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null, ...over,
+  sticker: 'anchor', camo: 'woodland', stickers: ['anchor'], camos: ['woodland'], emotes: ['salute'], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null, ...over,
 });
 /** A new player (J03a). */
 export const ROOKIE = player();
@@ -29,6 +29,7 @@ export const ROOKIE = player();
 export const COMMANDER = player({
   rp: 2215, rank: 7, parts: 1240, units: HAVE, loadout: row(['buggy', 'light', 'heavy', 'breaker', 'lynx']), stickers: given(2215, 'stickers'), camos: given(2215, 'camos'),
   stats: { battles: 141, won: 84, destroyed: 1010, parts: 13900 }, lastParts: [124, 98, 140, 61, 110], account: 'apple',
+  emotes: ['salute', 'locked', 'crushed'],
 });
 
 const TONIGHT = new Date().setHours(22, 15, 0, 0); // #480
@@ -117,7 +118,7 @@ const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = u
 const FOE = { name: 'Kestrel_77', rank: 6, sticker: 'skull', camo: 'desert' };
 const numbers = (damage, destroyed, lost, buildingsLost = []) => ({ damage, destroyed, lost, shots: destroyed * 9, hits: destroyed * 5, buildingsLost });
 const fight = (id, outcome, reason, seconds, me, foe, rewards) => freeze({ id, outcome, reason, seconds, me, foe: { ...FOE, ...foe }, ...(rewards && { rewards }) });
-const NONE = { ranks: [], units: [], stickers: [], camos: [], stops: [], loops: 0, roadParts: 0 };
+const NONE = { ranks: [], units: [], stickers: [], camos: [], emotes: [], stops: [], loops: 0, roadParts: 0 };
 const pay = (outcome, damage) => ({ rp: { result: CATALOG.rewards[outcome], score: Math.floor(damage / CATALOG.rewards.rpPer) }, parts: Math.floor(damage / CATALOG.rewards.partsPer), damage });
 /** The rewards of a battle from {rp, rank, parts}, `over` on top. */
 const gains = (outcome, damage, [rp, rank, parts], over = {}) => {
@@ -136,18 +137,19 @@ const MARINE_UP = fight('b-marine', 'win', 'time', 600, numbers(3240, 9, 4), num
 const FIRST_UP = fight('b-first', 'win', 'buildings', 640, numbers(6000, 12, 3), numbers(900, 3, 12, ['hq']), // a new player's best first battle: two ranks at once
   gains('win', 6000, [0, 1, 0], { ranks: [2, 3], units: ['lynx', 'laser'], stickers: ['chevrons'], camos: ['desert', 'snow'], stops: ['parts-20', 'gunner', 'chevrons', 'corporal'], roadParts: 100 }));
 const GENERAL_UP = fight('b-general', 'win', 'buildings', 702, numbers(3240, 12, 7), numbers(2100, 7, 12, ['hq']), gains('win', 3240, [16940, 14, 5000], { ranks: [15], stickers: ['goldeagle'], camos: ['gold'], stops: ['general'], roadParts: 1000 }));
+const FIRST_EMOTE = fight('b-emote', 'win', 'buildings', 702, numbers(1240, 6, 4), numbers(900, 4, 6, ['hq']), gains('win', 1240, [84, 2, 219], { stops: ['locked-on'], emotes: ['locked'] })); // #503
 const DEED = fight('b-deed', 'win', 'buildings', 702, numbers(3240, 12, 7), numbers(2100, 7, 12, ['hq']), gains('win', 3240, [2297, 7, 1598], { camos: ['urban'] }));
 const MANY_STOPS = fight('b-stops', 'win', 'buildings', 702, numbers(18000, 40, 7), numbers(2100, 7, 12, ['hq']), gains('win', 18000, [355, 4, 100], { stops: ['parts-410', 'cannons', 'parts-530'], roadParts: 350, stickers: ['cannons'] }));
 const as = (r, over) => freeze({ ...r, ...over });
 /** J09 with result `r`; `rematch` as the store has it (J09d to J09f): `left` of an asked one holds the bar still. */
 const REMATCHES = { 'rematch.want': () => ({ ok: true, ms: 20000 }) };
-const ended = (r, p = COMMANDER, rematch = null) => ({ route: 'hangar', state: online(p, { results: [r], ...(rematch && { rematch: { battle: r.id, ...rematch } }) }), over: { route: 'result', params: { id: r.id } }, answers: REMATCHES });
+const ended = (r, p = COMMANDER, rematch = null, params = { field: true }) => ({ route: 'hangar', state: online(p, { results: [r], ...(rematch && { rematch: { battle: r.id, ...rematch } }) }), over: { route: 'result', params: { id: r.id, ...params } }, answers: REMATCHES });
 const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { results: [r] }), answers: saves(online(p)), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 // #487: a look with two ways, won by its deed in this battle; its stop lies ahead
 const DEED_TWO = fight('b-two', 'win', 'buildings', 702, numbers(3240, 12, 7), numbers(2100, 7, 12, ['hq']), gains('win', 3240, [9118, 11, 1598], { camos: ['toxic'] }));
 
 // The rank road (#453): the real catalog. The Commander of the pictures; the others are the hard cases.
-const traveller = (rp, parts, over = {}) => player({ ...COMMANDER, rp, parts, rank: CATALOG.ranks.findLast((r) => r.points <= rp).id, units: unitsAt(rp), stickers: given(rp, 'stickers'), camos: given(rp, 'camos'), ...over });
+const traveller = (rp, parts, over = {}) => player({ ...COMMANDER, rp, parts, rank: CATALOG.ranks.findLast((r) => r.points <= rp).id, units: unitsAt(rp), stickers: given(rp, 'stickers'), camos: given(rp, 'camos'), emotes: ['salute', ...given(rp, 'emotes')], ...over });
 const road = (rp, parts, { params = {}, over = null, conn = 'online', ...rest } = {}) => { const state = online(traveller(rp, parts, rest), { conn }); return { route: 'road', params, state, answers: saves(state), ...(over && { over }) }; };
 const at = (key) => ({ route: 'road_stop', params: { key } });
 const WON_TOXIC = { stats: { ...COMMANDER.stats, battles: 230, won: 126 }, camos: [...given(9200, 'camos'), 'toxic'] }; // #487: Toxic by its deed, its stop at 9 550 ahead
@@ -160,6 +162,7 @@ const HUNDREDS = Array.from({ length: 200 }, (_, i) => friend(`n${i}`, `Longest_
 const asked = (f, still = { now: 0, wall: new Date(2026, 11, 22, 20, 14).getTime() }) => ({ route: 'hangar', state: online(COMMANDER, { friends: [f] }), over: { route: 'challenge', params: { friend: f, still } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } });
 
 const NEWS = freeze({ stops: ['parts-20', 'parts-150', 'grenade', 'bayonet'], loops: 0, parts: 1000, units: [], stickers: ['grenade', 'bayonet'], camos: ['rust', 'shadow', 'splinter'] });
+const NEW_EMOTES = freeze({ stops: ['locked-on', 'crushed'], loops: 0, parts: 0, units: [], stickers: [], camos: [], emotes: ['locked', 'crushed'] });
 const REFUND = freeze({ stops: [], loops: 0, parts: 0, units: [], stickers: [], camos: [], back: 1700, refund: { parts: 1700, units: ['heavy', 'atgm', 'airdefence'] } });
 const BOTH_NEWS = freeze({ ...NEWS, back: 3700, refund: { parts: 3500, units: ['heavy', 'breaker', 'atgm', 'airdefence', 'howitzer'] } }); // J10i, then J10f
 const MORE_NEWS = freeze({ ...NEWS, parts: 6150, units: ['laser'], stickers: given(12100, 'stickers').slice(8), camos: given(12100, 'camos').slice(3) });
@@ -181,7 +184,8 @@ export const STATES = {
   J09d: ended(SCORED_WIN, COMMANDER, { state: 'wants' }),
   J09e: ended(SCORED_WIN, COMMANDER, { state: 'asked', left: 14000 }),
   J09f: ended(SCORED_WIN, COMMANDER, { state: 'gone' }),
-  J09g: ended(SCORED_WIN), // as J09a: without its battle every one of them stands over the hangar
+  J09h: ended(SCORED_WIN, COMMANDER, null, { field: true, count: 3 }), // #503: the buttons count
+  J09g: ended(SCORED_WIN, COMMANDER, null, {}), // as J09a: without its battle every one of them stands over the hangar
   'J09-silent': ended(SCORED_WIN, COMMANDER, { state: 'silent' }),
   'J09d-long': ended(LONG_WIN, COMMANDER, { state: 'wants' }),
   'J09e-long': ended(LONG_WIN, COMMANDER, { state: 'asked', left: 9000 }),
@@ -219,6 +223,8 @@ export const STATES = {
   J10f: { route: 'hangar', state: online(traveller(2215, 2240, { roadNews: NEWS })), over: { route: 'road_news', params: { news: NEWS } }, stage: { show: 'artillery', frame: 'unit', parked: FULL_BAYS, look: ANCHOR } },
   'J10f-many': { route: 'hangar', state: online(traveller(12100, 9000, { roadNews: MORE_NEWS })), over: { route: 'road_news', params: { news: MORE_NEWS } } },
   'J10f-parts': { route: 'hangar', state: online(traveller(30, 100)), over: { route: 'road_news', params: { news: { stops: ['parts-20'], loops: 0, parts: 100, units: [], stickers: [], camos: [] } } } },
+  J10y: { route: 'hangar', state: online(traveller(2215, 1240, { roadNews: NEW_EMOTES })), over: { route: 'road_news', params: { news: NEW_EMOTES } }, stage: { show: 'artillery', frame: 'unit', parked: FULL_BAYS, look: ANCHOR } }, // #503: past the stops already
+  J10x: earned(FIRST_EMOTE, 'done', traveller(152, 260)),
   J10i: { route: 'hangar', state: online(traveller(2215, 2940, { roadNews: REFUND })), over: { route: 'road_refund', params: { news: REFUND } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   'J10i-many': { route: 'hangar', state: online(traveller(2215, 5940, { roadNews: BOTH_NEWS })), over: { route: 'road_refund', params: { news: BOTH_NEWS } } },
   J06: { route: 'hangar', state: online(COMMANDER, { search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR, door: false } },
@@ -296,6 +302,9 @@ export const STATES = {
   J05ae: road(16480, 28750, { params: { key: 'colonel' } }),
   'J05h-above': road(2215, 1240, { units: [...HAVE, 'howitzer', 'uav'] }), // bought before #487: two units of ranks to come
   'J05l-above': road(2215, 1240, { units: [...HAVE, 'howitzer', 'uav'], over: at('lieutenant') }),
+  J05aq: road(4300, 1240, { over: { route: 'road_stop', params: { key: 'iron-skull' } } }), // #503
+  'J05aq-far': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'iron-skull' } } }),
+  J05ar: road(1090, 640),
   J05q: road(2215, 1240, { over: { route: 'road_stop', params: { key: 'shadow' } } }),
   'J05l-yours': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'sergeant' } } }),
   'J05l-parts': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'parts-2250' } } }),

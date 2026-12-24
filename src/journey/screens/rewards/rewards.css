@@ -150,3 +150,5 @@
   .rw-text:is(.rw-rank-text, .rw-deed-text) { zoom: 0.82; top: 10px; }
 }
 @media (max-width: 700px) { .is-tight .rw-card-picture { width: 52px; } .is-tight .rw-card-picture .road-art:not(.road-cloth) { left: 2px; width: 48px; } .is-tight .rw-card-words { left: 59px; } }
+
+.rw-tile .road-art.is-emote { left: 9px; top: 5px; width: 62px; height: 62px; } /* #503, J10x */

@@ -136,7 +136,7 @@ export default {
       who.textContent = `${r.name} \u00b7 ${grouped(player.rp)} RP`;
       parts.textContent = grouped(player.parts);
       if (face.getAttribute('src') !== r.portrait) face.src = mine.src = r.portrait;
-      const k = JSON.stringify([player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, player.units, player.stickers, player.camos]);
+      const k = JSON.stringify([player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, player.units, player.stickers, player.camos, player.emotes]);
       if (k === key) return;
       key = k;
       const old = p, held = old && width ? keepsAt(old) : null;

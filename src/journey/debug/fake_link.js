@@ -13,6 +13,7 @@ export function createFakeLink(answers = {}) {
       return () => listeners.get(type).delete(fn);
     },
     say(type, message = {}) { for (const fn of [...(listeners.get(type) ?? [])]) fn(type === 'conn' ? message : { type, ...message }); },
+    emote(id) { this.say('emote', { battle: null, mine: true, id }); return true; },
     connect: null,
   };
 }

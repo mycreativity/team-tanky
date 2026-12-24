@@ -162,7 +162,7 @@ export default {
     const card = (g, small) => h('div', { class: `rw-card is-${g.what}` },
       h('span', { class: 'rw-card-picture' }, giftPicture(g)),
       h('span', { class: 'rw-card-words' }, h('b', {}, g.what === 'parts' ? `+${grouped(g.parts)}` : g.name),
-        g.what === 'unit' ? typeLine(small ? { ...g, level: '' } : g) : h('small', {}, { camo: 'Camo', sticker: 'Insignia', parts: 'Parts' }[g.what])));
+        g.what === 'unit' ? typeLine(small ? { ...g, level: '' } : g) : h('small', {}, { camo: 'Camo', sticker: 'Insignia', emote: 'Emote', parts: 'Parts' }[g.what])));
     const go = (b) => {
       if (!b.put) { next(); openOver(b.route, b.news, b.params); return; }
       if (!saving) wait(b.put, putInLoadout({ store, actions, router, toast }, b.put));

@@ -174,6 +174,7 @@ import { createHud } from './ui/hud.js';
 import { colourOf } from './ui/sides.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto } from './ui/match_hud.js';
+import { createEmoteBar } from './ui/emote_bar.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createStrikeButtons } from './ui/strike_buttons.js';
@@ -535,7 +536,7 @@ async function main() {
   // fire or lost, your selected tanks, and the Condor's trucks while its button is armed (#446), when out of view.
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
-  let marks = null, smallMap = null;
+  let marks = null, smallMap = null, emoteBar = null;
   const viewProj = new THREE.Matrix4();
   const alertVP = new THREE.Matrix4();
   /** True when the world point is on screen (the attack alert, #280 J08f, is for an attack outside the view). */
@@ -1143,6 +1144,7 @@ async function main() {
         requestRender();
       },
     });
+    if (host?.emotes) { play.hud.element.dataset.emotes = ''; emoteBar = createEmoteBar({ hud: play.hud.element, emotes: host.emotes }); } // #503
     play.bars = createHealthBars(document.body, { avoid: play.hud.element, line: () => play.hud.lineBox }); // no bar over the HUD's labels, nor under the line of the battle
     play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
@@ -1222,7 +1224,7 @@ async function main() {
     getApp.addEventListener('click', () => { sheet.close(); androidGuide.open(); });
     sheet.addRow(getApp);
   }
-  const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
+  const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close(), emotes: !!host?.emotes });
   for (const row of hintRows.rows) sheet.addRow(row);
   sheet.onOpen(hintRows.refresh);
   if (leaveSource) { // J08h / J08i: under the hint rows, in the Game tab; the question is over the battle (the sentence about parts: only in the journey)
@@ -1362,6 +1364,7 @@ async function main() {
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
       sheet.close();
+      emoteBar?.close();
       back?.sync(); // no battle on screen: the guard of back goes
     },
     /** For tests and measurements. */

@@ -4,12 +4,15 @@
 // Its words and numbers come from model.js; the flow (flow.js) decides when it opens and what Continue leads to.
 
 import { h, plate, panel } from '../../ui/index.js';
-import { resultView, rematchView } from './model.js';
+import { EMOTES, emoteName, stopOfEmote } from '../../data/emotes.js';
+import { createChoice } from '../../../ui/emote_choice.js';
+import { giftWords, emoteGift, roadOf } from '../road/model.js';
+import { COUNT_MS, countOf, grouped, here, resultView, rematchView } from './model.js';
 import { REMATCH_MS } from '../../actions.js';
 
 export default {
   route: 'result', kind: 'dialog', css: new URL('./result.css', import.meta.url).href,
-  create({ store, actions, params = {}, close }) {
+  create({ store, actions, params = {}, close, emotes = null, toast = () => {} }) {
     const state = store.get();
     const r = (state.results ?? []).find((x) => x.id === params.id) ?? null;
     const v = resultView(r, state.player);
@@ -21,7 +24,8 @@ export default {
       close('continue');
     };
     if (!v) return { el: h('div', { class: 'result', role: 'dialog', 'aria-label': 'Battle result' }), mount() { queueMicrotask(() => close(null)); } };
-    const cell = (who) => h('div', { class: `rs-who rs-${who === v.me ? 'me' : 'foe'}` }, h('span', { class: 'rs-portrait' }, h('img', { src: who.portrait, alt: '' })), h('span', { class: 'rs-name' }, who.name));
+    const boxes = { me: h('div', { class: 'rs-emote' }), foe: h('div', { class: 'rs-emote' }) }; // #503: above the portrait of who sent it
+    const cell = (who) => h('div', { class: `rs-who rs-${who === v.me ? 'me' : 'foe'}` }, boxes[who === v.me ? 'me' : 'foe'], h('span', { class: 'rs-portrait' }, h('img', { src: who.portrait, alt: '' })), h('span', { class: 'rs-name' }, who.name));
     const s = v.score;
     const score = s && h('div', { class: 'rs-score', role: 'group', 'aria-label': s.spoken },
       h('p', { class: 'rs-tally', 'aria-hidden': 'true' }, h('b', { class: 'rs-mine' }, s.me), h('i', {}, '\u2013'), h('b', {}, s.foe), s.draws && h('small', {}, s.draws)),
@@ -32,14 +36,27 @@ export default {
     const again = plate({ label: 'Rematch', size: 'l', onTap: () => { if (!leaving) actions?.rematch?.(r.id); } });
     const on = plate({ label: 'Continue', tone: 'yellow', size: 'l', onTap: go });
     again.classList.add('rs-again');
+    // J09h: over its battlefield both buttons count down once; a card that is put back (flow.js memo) does not begin again
+    const memo = params.field ? params.flow?.memo?.(r.id) : null;
+    const from = memo ? memo.countFrom ??= performance.now() : null;
+    let tick = null;
+    const locked = (id) => { const s = roadOf(store.get().catalog).stops.find((x) => x.id === stopOfEmote(id)); toast(s ? `${emoteName(id)}: on your Tour of Duty at ${grouped(s.points)} RP` : giftWords(emoteGift(id))); };
+    const choice = emotes && params.field && createChoice({ ids: EMOTES.map((e) => e.id), owned: emotes.owned(), onPick: (id) => { emotes.send(id); }, onLocked: locked });
     let until = null;
     function ask(now = store.get()) {
-      const m = rematchView(r, now.rematch);
+      const m = rematchView(r, now.rematch), n = params.count ?? countOf(from, performance.now(), m.state);
+      clearTimeout(tick); tick = null;
+      if (n > 0 && !params.count) tick = setTimeout(() => { if (!leaving) ask(); }, Math.max(20, from + COUNT_MS - (n - 1) * 1000 - performance.now() + 5));
+      if (choice) { choice.el.hidden = !here(m.state); choice.set(emotes.ready && now.conn === 'online'); }
       if (line.textContent !== m.line) line.textContent = m.line;
       line.dataset.state = m.state ?? '';
-      again.disabled = m.disabled;
+      again.disabled = m.disabled || n > 0;
+      on.disabled = n > 0;
+      again.classList.toggle('is-counting', n > 0); on.classList.toggle('is-counting', n > 0);
+      const go = on.querySelector?.('.plate-label');
+      if (go) go.textContent = n ? `Continue\u2002${n}` : 'Continue';
       const word = again.querySelector?.('.plate-label'); // (a test's stand-in for the DOM has none)
-      if (word) word.textContent = m.label;
+      if (word) word.textContent = n ? `${m.label}\u2002${n}` : m.label;
       for (const [button, yellow] of [[again, m.yellow], [on, !m.yellow]]) {
         button.classList.toggle('plate-yellow', yellow);
         button.classList.toggle('plate-steel', !yellow);
@@ -64,8 +81,9 @@ export default {
         h('div', { class: 'rs-head', role: 'row' }, h('span', { role: 'columnheader' }, score), cell(v.me), cell(v.foe)),
         ...v.rows.map((row) => h('div', { class: 'rs-row', role: 'row' }, h('span', { class: 'rs-label', role: 'rowheader' }, row.label), h('span', { class: 'rs-me', role: 'cell' }, row.me), h('span', { class: 'rs-foe', role: 'cell' }, row.foe)))),
       h('div', { class: 'rs-ask' }, line, bar),
-      h('div', { class: 'rs-go' }, again, on));
+      h('div', { class: 'rs-go' }, again, on), choice && choice.el);
     ask();
+    const offs = [];
     let placed = false;
     /** Tells the battle where the card lies, so what was destroyed stands beside it (#355): once, not before it is in sight (in mount() the router still hides it: it has no size there, #425), and again when the screen has turned. */
     function place(again = false) {
@@ -90,8 +108,21 @@ export default {
         }
         ask(state);
       },
-      mount() { if (params.field) globalThis.addEventListener?.('resize', turned); },
-      unmount() { globalThis.removeEventListener?.('resize', turned); },
+      mount() {
+        if (params.field) globalThis.addEventListener?.('resize', turned);
+        if (!choice) return;
+        emotes.load(); // there already, but for a page that came straight to its card
+        offs.push(emotes.onReady(() => { if (!leaving) ask(); }), emotes.onShow((m) => {
+          if (leaving || (m.battle ?? r.id) !== r.id) return false;
+          emotes.play(boxes[m.mine ? 'me' : 'foe'], m.id);
+          return true;
+        }));
+      },
+      unmount() {
+        clearTimeout(tick);
+        for (const off of offs) off();
+        globalThis.removeEventListener?.('resize', turned);
+      },
     };
   },
 };

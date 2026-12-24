@@ -4,6 +4,7 @@
 //
 //   const host = createHost({canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload})
 //                                beforeReload: main.js calls it before a reload of its own (another preset), so trip.js can mark the battle
+//                                emotes: emotes.js of the journey (#503), for the bar of the battle
 //                                onSpeed(battle, record): how fast a battle ran (#384), for the server
 //   host.renderer, host.page     the page's renderer and its quality (render/preset_choice.js); the hangar draws with both
 //   host.preload()               J06 (#279): the battle's code, and the level's files into the HTTP cache; nothing is built
@@ -25,14 +26,14 @@ import { getSetting, onSettingChange } from '../ui/settings.js';
 export const noOverlay = () => ({ set() {}, model: null, pictures: () => Promise.resolve() });
 
 export function createHost({
-  canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed,
+  canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed, emotes = null,
   load = () => import('../main.js'), // a test passes its own
   level = DEFAULT_LEVEL, fetchFn = (url) => globalThis.fetch(url, { priority: 'low' }),
   page = pageQuality(params),
   renderer = createRenderer(canvas, { antialias: page.quality.effects !== 'on' }), // fixed for the renderer's life, as in createStage
   audio = createAudio({ phone: page.phone, settings: { getSetting, onSettingChange } }),
 }) {
-  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed, parked: true };
+  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed, emotes, parked: true };
   globalThis.wolframHost = globalThis.tankyHost = lent; // the old name for branches from before #477
   let starting = null, battle = null, asks = null, loaded = null, fetched = false;
   return {
@@ -42,6 +43,7 @@ export function createHost({
     /** What the battle's own start screen would call: {onPlay, onPlayBot, onRematch, …}; null before start(). */
     get asks() { return asks; },
     preload() {
+      emotes?.load(); // #503
       loaded ??= load().catch((err) => { loaded = null; throw err; });
       loaded.catch(() => {}); // start() says it
       if (fetched || battle) return;
