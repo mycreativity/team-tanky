@@ -170,7 +170,8 @@ test('what is counted for the deeds to come: fallen HQs and the units bought in 
   await save('win', 'buildings', hq); await save('win', 'time', {}, 'stand-in', ['light']); await save('draw', 'buildings', hq);
   await save('loss', 'buildings'); await save('win', 'left', { seconds: 20 }); await save('win', 'buildings', hq, 'computer');
   const p = await s.read();
-  assert.deepEqual(p.counts, { hqs: 2, wonWith: { light: 2, buggy: 1 }, hits: 0, hitsTaken: 0, built: 0 });
+  const { look, ...deeds } = p.counts; // `look`: the rank figure (#484), rank_looks.test.js
+  assert.deepEqual([deeds, look.rank], [{ hqs: 2, wonWith: { light: 2, buggy: 1 }, hits: 0, hitsTaken: 0, built: 0 }, p.rank]);
   assert.deepEqual(toPlayer(p).counts, p.counts, 'the look screen says how far a deed is (#472)');
 });
 
