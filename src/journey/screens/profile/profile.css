@@ -33,3 +33,14 @@
 .pf-look { top: 8px; right: max(8px, calc(36px - var(--safe-r))); }
 .pf-look .plate { --plate-h: 56px; width: 220px; }
 .pf-look .plate.is-off { opacity: 0.6; }
+/* 667 px (#487): the text comes nearer to the figure, and the names of the ranks stand in the narrow letter, so none touches the next one and the button stays in its cell */
+.pf-text { container-type: inline-size; }
+@container (max-width: 520px) {
+  .pf-ladder { padding: 8px 3px; }
+  .pf-rank-name { font: var(--weight-display) 13px/14px var(--font-display); letter-spacing: 0.01em; }
+  .pf-road { width: 100%; font-size: 14px; }
+  .pf-number { padding: 0 7px; }
+  .pf-label { letter-spacing: -0.02em; }
+}
+@container (max-width: 470px) { .pf-rank-name { font-size: 12px; letter-spacing: 0; } }
+@media (max-width: 700px) { .pf-text { left: 196px; right: max(8px, calc(20px - var(--safe-r))); } .pf-look { right: max(8px, calc(20px - var(--safe-r))); } }
