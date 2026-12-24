@@ -2,7 +2,7 @@
 // road in the rewards. The rules of the road itself: rank_road.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, goalsOf, pagesOf, pageView, pageAt, near, followerOf, leftFor, piece, alsoOf, underOf, giftWords, roadOf, homeAt } from '../src/journey/screens/road/model.js';
+import { plan, goalsOf, pagesOf, pageView, pageAt, near, followerOf, forSale, leftFor, piece, alsoOf, underOf, giftWords, roadOf, homeAt } from '../src/journey/screens/road/model.js';
 import { catalogOf } from '../src/journey/data/progress.js';
 import { catalogFor } from '../server/journey/views.js';
 import { tileOf, catalogOf as shopOf, unitTable, rowOf } from '../src/journey/screens/loadout/model.js';
@@ -130,6 +130,8 @@ test('units the player may buy before their stop (who was here before the road):
     const player = { rp, rank, parts: 900, units, loadout: [] }, p = plan(mine, player), pages = pagesOf(p);
     for (const { item: i, gift } of pages.filter((q) => q.gift.what === 'unit')) {
       const tile = tileOf(unitTable().find((u) => u.kind === gift.kind), player, shop, rowOf(player)), v = pageView({ item: i, gift }, p);
+      assert.equal(forSale(gift), tile.status === 'buy', `${rp} ${gift.kind}: BUY on the road is buy in the loadout`);
+      assert.equal(v.camoAt, v.camo && gift.open && i.points > rp ? i.points : 0, `${rp} ${gift.kind}: when its camo comes`);
       if (tile.status === 'buy') assert.deepEqual([v.toGo, v.price, v.button.route, v.yours], [undefined, tile.price, 'unit', false], `${rp} ${gift.kind}`);
       else if (tile.status === 'locked') assert.deepEqual([v.toGo, v.opensAt, v.button], [C.ranks.find((r) => r.id === tile.rank).points - rp, C.ranks.find((r) => r.id === tile.rank).points, null], `${rp} ${gift.kind}`);
       else if (units.includes(gift.kind)) assert.deepEqual([v.yours, v.button.route], [true, 'loadout'], `${rp} ${gift.kind}`);
