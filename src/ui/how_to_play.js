@@ -89,7 +89,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Who makes what',
-    text: `Build the wheeled extension from the HQ menu for wheeled units: Hare, Fox, Jackal, Beetle and the Scorpion; the tracked extension for tracked ones: Lynx, Viper, Bison, Heron and Rhino. The extensions stand within ${RULES.build.hallRadius} m of your HQ, turrets and Plants within ${RULES.build.hqRadius} m. Tap an extension to buy units.`,
+    text: `Build the wheeled extension from the HQ menu for wheeled units: Hare, Fox, Jackal, Beetle and the Scorpion; the tracked extension for tracked ones: Armadillo, Lynx, Viper, Bison, Heron and Rhino. The extensions stand within ${RULES.build.hallRadius} m of your HQ, turrets and Plants within ${RULES.build.hqRadius} m. Tap an extension to buy units.`,
     art: svg(`${BASE_ART(24, 40, 'htp-you')}${BASE_ART(60, 40, 'htp-you')}${BASE_ART(96, 40, 'htp-you')}`),
   },
   {

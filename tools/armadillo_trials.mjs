@@ -1,6 +1,6 @@
 // The Armadillo's trial fights (issue #431; wiki Spec-2026-12-23-armadillo-design, "Trial fights to pass"), in the real sim on the live level, seeded, half of them
 // with the sides changed over. The goals were written down before the first run.
-//   node tools/armadillo_trials.mjs [hold|answer|attack|road|hq|enemyhq|pass|column|all] [seeds, default 40] [first seed, default 1] [only, e.g. light,heavy]
+//   node tools/armadillo_trials.mjs [hold|answer|attack|road|hq|enemyhq|pass|column|all|duels] [seeds, default 40] [first seed, default 1] [only, e.g. light,heavy]
 //   hold     three (210K) or four (280K) stand dug in and get no orders; the enemy comes for about the same money (the money is printed: whole units)
 //   answer   four dug in against what a player should answer with: Beetles or a Heron with a Hare that spots, one Bison, two Bisons, a Rhino, a Scorpion, Kestrels
 //   attack   both sides attack each other (duel_matrix.mjs duel): it must drive, dig and fire
@@ -8,6 +8,7 @@
 //   hq       a row before its own HQ: four Armadillos and two Jackals, or five Jackals, against the same attackers for 120 s
 //   enemyhq  four from 40 m at an enemy HQ with only its launcher, and three Jackals to compare
 //   pass     the enemy is ordered at the HQ past three dug in at the middle crossing: who comes nearer than its own range + 5 m
+//   duels    whole matches between two computers, both with a loadout of six; `none`, `one` (side seed % 2 has the Armadillo in the Gecko's place) and `both` (not in `all`)
 //   column   five own Bisons ordered through a dug-in row of four, through four idle Jackals, and with nobody there
 // P='{"hp":80,"row":{"light":1}}' changes RULES.picket and its row of the damage table for one run.
 
@@ -23,6 +24,7 @@ import { hqGap } from '../src/sim/hq.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { RULES } from '../src/sim/rules.js';
 import { DEFAULT_LEVEL } from '../src/net/levels.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { NAME, countFor, duel, levelArena } from './duel_matrix.mjs';
 import { GAP } from './balance.mjs';
 
@@ -145,6 +147,21 @@ export function column(arena, row, seed) {
 const ALIKE = { light: [210, 3], lynx: [210, 3], buggy: [210, 3], laser: [210, 3], raider: [210, 3], mortar: [210, 3], atgm: [280, 4] };
 const ANSWERS = [[['mortar', 2], ['buggy', 1]], [['mortar', 3], ['buggy', 1]], [['howitzer', 1], ['buggy', 1]], [['heavy', 1]], [['heavy', 1], ['buggy', 1]], [['heavy', 2]], [['breaker', 1]], [['artillery', 1], ['buggy', 1]], [['uav', 1], ['buggy', 1]], [['raider', 4]], [['light', 3]], [['light', 2], ['mortar', 1]]];
 
+/** One whole match between two computers: {winner, time, reason, bought: [n, n] Armadillos, whole: the most dug in at once}. */
+function whole(arena, seed, who) {
+  const six = ['buggy', 'light', 'mortar', 'lynx', 'heavy', 'laser'], other = six.map((k) => (k === 'laser' ? ID : k));
+  const loadouts = [0, 1].map((s) => (who === 'both' || (who === 'one' && s === seed % 2) ? other : six));
+  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'duel', seed, loadouts }), drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s })));
+  const bought = [0, 0]; let most = 0;
+  while (!m.result && m.time < RULES.matchTime + 1) {
+    for (const d of drivers) d.step(m);
+    stepMatch(m);
+    for (const e of drainEvents(m)) if (e.type === 'queued' && e.kind === ID) bought[e.side]++;
+    most = Math.max(most, m.tanks.filter((t) => t.kind === ID && t.deploy === 2 && t.hp > 0).length);
+  }
+  return { winner: m.result?.winner ?? null, time: m.time, reason: m.result?.reason ?? 'none', bought, most };
+}
+
 export async function main([what = 'all', count = '40', first = '1', only = ''] = []) {
   if (process.env.P) { const { row, ...rest } = JSON.parse(process.env.P); Object.assign(RULES[ID], rest); Object.assign(RULES.damageTable[ID], row); }
   const seeds = Array.from({ length: +count }, (_, i) => i + +first), on = (k) => what === 'all' || what === k, arena = await levelArena(DEFAULT_LEVEL);
@@ -186,6 +203,11 @@ export async function main([what = 'all', count = '40', first = '1', only = ''] 
   if (on('pass')) for (const [kind, n] of [['light', 2], ['lynx', 2], ['buggy', 3], ['laser', 3], ['heavy', 1]]) {
     const r = seeds.map((s) => pass(arena, kind, n, s));
     out(`pass 3 dug in v ${n} ${NAME[kind]}`, `${mean(r, (x) => x.past).toFixed(1)} of ${n} get past, ${mean(r, (x) => x.own).toFixed(1)} of 3 left`);
+  }
+  if (what === 'duels') for (const who of want ?? ['none', 'one', 'both']) {
+    const r = seeds.map((s) => whole(arena, s, who)), t = r.map((x) => x.time).sort((a, b) => a - b), has = r.filter((x, i) => x.winner === seeds[i] % 2).length, why = {};
+    for (const x of r) why[x.reason] = (why[x.reason] ?? 0) + 1;
+    out(`duels ${who}`, `${who === 'one' ? `the side with it wins ${Math.round((100 * has) / r.length)} %, ` : ''}${(mean(r, (x) => x.time) / 60).toFixed(1)} min on average, median ${(t[t.length >> 1] / 60).toFixed(1)}, ${mean(r, (x) => x.bought[0] + x.bought[1]).toFixed(1)} bought a match, at most ${Math.max(...r.map((x) => x.most))} dug in at once, ${JSON.stringify(why)}`);
   }
   if (on('column')) {
     const [none, idle, dug] = [null, 'light', ID].map((row) => seeds.map((x) => column(arena, row, x))), all = (r) => `${mean(r, (x) => x.there).toFixed(1)} of 5 in ${mean(r, (x) => x.time).toFixed(0)} s`;

@@ -320,7 +320,7 @@ const BREAKER = {
   splash: `Radius in metres round where a ${U.breaker} shell lands within which enemies take damage. Higher: it hurts what stands round a building too.`,
 };
 // The damage table (issue #164): weapon type x armour class.
-const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket', demo: 'demolition gun',
+const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket', demo: 'demolition gun', picket: 'short gun',
   missile: 'guided anti-tank missile', // the Viper (#262)
   drone: 'diving drone', // issue #263
   howitzer: 'howitzer shell', // issue #345
@@ -470,7 +470,21 @@ const RAIDER = {
   muzzleHeight: 'Metres above the ground where the rockets leave the tubes.',
   crater: 'Radius in metres of the crater one rocket that misses digs. Looks only.',
 };
-const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER, bomber: BOMBER, radar: RADAR, raider: RAIDER }; // per-kind overrides of the tank lines
+// The Armadillo (issue #431): it digs itself in, and fires only from its hole.
+const PICKET = {
+  hp: `Health of the ${U.picket}. Dug in, straight shots count for picket.dugShare of their damage, so it lasts as if it had more.`,
+  range: `How far the ${U.picket} fires, in metres, once it is dug in. Past a ${U.light} (35), short of a ${U.lynx} (48) and a ${U.heavy} (55). Higher: harder to pass.`,
+  damage: `Health one shot of the ${U.picket} takes off the target, times the picket row of the damage table.`,
+  reload: `Seconds between two shots of a ${U.picket} that is dug in. Lower: it stops more; a row of them becomes a wall sooner.`,
+  digTime: `Seconds the ${U.picket} takes to dig itself in, by itself, once it stands; it cannot fire until then. Higher: the enemy has longer to catch it in the open.`,
+  outTime: `Seconds the ${U.picket} takes to come out of its hole before it drives off. Higher: harder to move a row.`,
+  dugShare: `Share of the damage a dug-in ${U.picket} takes from a straight shot: 0.5 is half, 1 is all. What falls from above (${U.mortar}, ${U.howitzer}, ${U.artillery}, ${H}, drones, bombs) always does full damage. Lower: a stronger wall.`,
+  max: `How many ${U.picket}s one side can have, those being built included. Higher: a longer row, a slower battle.`,
+  muzzleForward: 'Metres from the point its turret turns about to the end of the gun. It only moves where the shots start.',
+  muzzlePivot: 'Metres in front of the middle of the body where its turret turns. It only moves where the shots start.',
+  muzzleHeight: 'Metres above the ground where the shot leaves the gun when it is dug in.',
+};
+const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER, bomber: BOMBER, radar: RADAR, raider: RAIDER, picket: PICKET }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -527,6 +541,9 @@ Object.assign(EXPLAIN, {
   'cost.raider': `Price of a ${U.raider} (wheeled extension). Higher: fewer of them early.`,
   'buildTime.raider': `Seconds the wheeled extension needs to build one ${U.raider}. Higher: the first ones arrive later.`,
   'vision.raider': `Metres round a ${U.raider} that its side sees. Above its range: it finds its own targets.`,
+  'cost.picket': `Price of a ${U.picket} (tracked extension). Higher: a row costs more than what breaks it.`,
+  'buildTime.picket': `Seconds the tracked extension needs to build one ${U.picket}. Higher: the first ones arrive later.`,
+  'vision.picket': `Metres round a ${U.picket} that its side sees. Above its range: it finds its own targets.`,
   'cost.uav': `Price of a ${U.uav} (wheeled extension, at most two a side). Higher: fewer drone raids.`,
   'buildTime.uav': `Seconds the wheeled extension needs to build one ${U.uav}. Higher: it arrives later.`,
   'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,

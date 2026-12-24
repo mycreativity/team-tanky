@@ -48,6 +48,7 @@ const SHAPES = {
   radar: [['path', 'd="M9 8.4v5.6M5.6 4.9A4.9 4.9 0 0 0 5.6 11.2M12.4 4.9A4.9 4.9 0 0 1 12.4 11.2"', false], ['circle', 'cx="9" cy="8" r=".7"', false]], // Owl (#390): a mast that sends, the mark of an enemy's in small
   laser: [['circle', 'cx="5.4" cy="9" r="2.1"', true], ['path', 'd="M7.5 9h7M12 5.4v7.2"', false]], // Gecko (#349): a lens, its beam and where it strikes
   raider: [['path', 'd="M5.4 13.4V8.2a3.6 3.6 0 0 1 7.2 0V13"', false], ['path', 'd="M10 10.6 12.6 13.4 15.2 10.6"', false]], // Fox (#429): it goes there and comes back
+  picket: [['path', 'd="M5.2 11.2a3.8 3.8 0 0 1 7.6 0z"', true], ['path', 'd="M3.4 13.8h11.2"', false]], // Armadillo (#431): a round back in the ground
 };
 export const SYMBOL_KINDS = Object.freeze(Object.keys(SHAPES));
 

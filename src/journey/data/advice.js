@@ -144,6 +144,19 @@ export const ADVICE = Object.freeze({
       ['drives away faster than a Bison and a Lynx', (R) => R.raider.speedFactor > Math.max(R.heavy.speedFactor, R.lynx.speedFactor)],
     ],
   },
+  picket: { // the Armadillo (#431; wiki Spec-2026-12-23-armadillo-design; the design's J04w), written for it in the same voice
+    plus: 'Dug in, a straight shot does it only half the damage.',
+    minus: 'Fires only when it is dug in. What falls from above does full damage.',
+    how: 'Place it where the enemy will pass. It digs itself in within {picket.digTime} s and fires from there.',
+    good: 'A Jackal behind it, to chase what drives past.',
+    watch: 'On the road it cannot fire. Beetles and Herons hit it from above, and a Bison breaks it. At most {picket.max} a side.',
+    holds: [
+      ['half the damage dug in', (R) => R.picket.dugShare === 0.5],
+      ['fires only dug in', (R, K) => K.picket.digs === true && R.picket.digTime > 0],
+      ['a Beetle and a Heron shoot from above', (R) => R.mortar.minRange > 0 && R.howitzer.minRange > 0],
+      ['a Bison outranges it', (R) => R.heavy.range > R.picket.range],
+    ],
+  },
   laser: { // the Gecko (#349; wiki Spec-2026-12-22-gecko-design), written for it in the same voice
     plus: 'Never misses, and burns harder the longer it stays on one target.',
     minus: 'Overheats after {laser.heatTime} s of fire.',
@@ -181,7 +194,7 @@ export const ADVICE = Object.freeze({
     holds: [
       ['second in health, after the Rhino', (R, K) => rankOf(R, K, 'heavy', (r, k) => r[k].hp) === 1],
       ['fells pines', (R, K) => K.heavy.fells === true],
-      ['among the three slowest', (R, K) => rankOf(R, K, 'heavy', speed, false) <= 2],
+      ['among the four slowest', (R, K) => rankOf(R, K, 'heavy', speed, false) <= 3],
       ['a Hornet turret reaches further', (R) => R.structure.rocketTurret.range > R.heavy.range],
     ],
   },

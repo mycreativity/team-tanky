@@ -250,6 +250,11 @@ export const STATES = {
   'J04p-locked': unitCode('raider'),
   'J04p-out': unitCode('raider', {}, { out: true }),
   'J04p-rear': unitCode('raider', {}, { out: true }, { stage: { show: 'raider', view: { az: 150, el: 16 } } }),
+  J04w: unitCode('picket', { rp: 1350, rank: 6 }, { tab: 'field' }), // the Armadillo (#431): its words; the design's J04w is a sheet, its panel is this one
+  'J04w-main': unitCode('picket', { rp: 1350, rank: 6 }),
+  'J04w-locked': unitCode('picket'),
+  'J04w-out': unitCode('picket', {}, { out: true }),
+  'J04w-rear': unitCode('picket', {}, { out: true }, { stage: { show: 'picket', view: { az: 150, el: 16 } } }),
   J04t: unitCode('airstrike', VULTURE), // the Vulture (#437): its cart on the lift
   'J04t-field': unitCode('airstrike', VULTURE, { tab: 'field' }),
   'J04t-out': unitCode('airstrike', VULTURE, { out: true }),

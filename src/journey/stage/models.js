@@ -14,6 +14,7 @@ import { UNITS, modelName, maskName, DIGITS_HUB_NAME } from '../../render/model_
 import { atgmPose, HANGAR_STAND } from '../../render/atgm_pose.js';
 import { mastPose } from '../../render/radar_pose.js';
 import { uavPose } from '../../render/uav_pose.js';
+import { EARTH } from '../../render/picket_pose.js';
 import { backFor } from './frames.js';
 import { isStrike } from '../../sim/kinds.js';
 
@@ -47,11 +48,32 @@ function digitsOf(lod) {
 // Heron's gun lies in its travel lock (howitzer_pose.js: `aim` is 0 below ready 0.6).
 const HELD = new Set(['airdefence', 'howitzer']);
 
+/** `g` without the faces of `_part` value `part`: a geometry of its own, for the file's is the battle's too. */
+export function withoutPart(g, part) {
+  const tag = g.getAttribute('_part'), index = g.getIndex(), n = index ? index.count : tag.count, at = new Map(), order = [];
+  for (let i = 0; i < n; i++) {
+    const v = index ? index.getX(i) : i;
+    if (Math.round(tag.getX(v)) === part) continue; // a face is of one part
+    if (!at.has(v)) at.set(v, at.size);
+    order.push(at.get(v));
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const b = new THREE.BufferAttribute(new Float32Array(at.size * a.itemSize), a.itemSize);
+    for (const [from, to] of at) for (let k = 0; k < a.itemSize; k++) b.setComponent(to, k, a.getComponent(from, k));
+    out.setAttribute(name, b);
+  }
+  out.setIndex(order);
+  out.computeBoundingBox(); out.computeBoundingSphere();
+  return out;
+}
+
 /**
- * A model's parts as the hangar shows the unit: as in the file, but the Owl's antenna (#404) is tilted back round its pin as it is at work (the file
+ * A model's parts as the hangar shows the unit: as in the file, but an Armadillo (#431) without the bank of earth that lies under its hull, and the Owl's antenna (#404) is tilted back round its pin as it is at work (the file
  * has the mast up, the wings open and the antenna upright, to the front). New parts where they differ: the file's own are the battle's too.
  */
 export function standing(kind, parts) {
+  if (kind === 'picket') return parts.map((p) => (p.name === 'hull' ? { ...p, geometry: withoutPart(p.geometry, EARTH) } : p));
   const pin = kind === 'radar' && parts.find((p) => p.name === 'panel')?.matrix;
   if (!pin) return parts;
   const tilt = pin.clone().multiply(new THREE.Matrix4().makeRotationZ(mastPose(1).tilt)).multiply(pin.clone().invert());
@@ -176,6 +198,7 @@ export function dropLod0(kind) {
   p?.then((m) => {
     if (!m) return;
     dropKitModel(m.name);
+    m.hull.dispose(); // an Armadillo's is its own (standing)
     const name = maskName(UNITS, kind, 0);
     masks.get(name)?.then((t) => t?.dispose());
     masks.delete(name);
