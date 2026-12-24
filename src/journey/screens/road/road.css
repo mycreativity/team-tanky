@@ -1,4 +1,4 @@
-/* The rank road (J05h to J05q) and its news (J10f), #453. Places are the design's at 844 x 390 (art/brand-v2/rank_road_453.py); road.js moves
+/* The rank road, Tour of Duty to a player (J05h to J05q, J05z to J05ae; #453, #487). Places are the design's at 844 x 390 (art/brand-v2/tour_of_duty_487.py); road.js moves
    and zooms the line on other heights. While the road scrolls nothing is painted again: no filter, no blur, no shadow that changes; the
    ground and the rail stand still behind the scroller and the line is one layer. */
 :is(.road, .road-dialog) { font-weight: 400; }
@@ -9,7 +9,11 @@
 .road-line { position: absolute; top: 0; left: 0; height: 318px; }
 .road-rail { position: absolute; left: 0; width: 100%; height: 318px; pointer-events: none; }
 .road-rail::before { content: ""; position: absolute; inset: 259px 0 auto; height: 20px; box-sizing: border-box; background: linear-gradient(var(--j-tile-edge), var(--j-tile-edge)) 0 5px / 100% 10px no-repeat, var(--road-rail); border: 1px solid var(--j-tile-edge); border-width: 1px 0; background-origin: border-box; }
-.road-way { position: absolute; left: -200px; top: 264px; height: 10px; background: var(--road-yellow); }
+.road-way { position: absolute; left: -200px; top: 261px; height: 16px; background: var(--road-yellow); }
+/* the ground behind the player is lit, what lies ahead is dark; both go along with the line */
+.road-lit, .road-dark { position: absolute; top: 56px; height: 206px; pointer-events: none; }
+.road-lit { left: -200px; background: var(--road-lit); }
+.road-dark { right: 0; background: var(--road-dark); }
 
 /* ---- A stop */
 .road-item { position: absolute; top: 0; height: 318px; text-align: center; }
@@ -25,78 +29,81 @@
 .road-box::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring, none); background: var(--rim); }
 .road-stop:active .road-box::after { background: var(--on-glass); }
 .road-box > * { position: absolute; }
-.road-light { inset: 2px auto 2px 2px; width: 104px; background: var(--road-light); }
-.road-figure { left: 1px; bottom: 0; width: 108px; height: 172px; object-fit: contain; object-position: 50% 100%; }
-.road-floor { inset: auto 0 0; height: 38px; background: var(--road-floor); }
-.road-name { left: 114px; top: 9px; font: var(--weight-display) 23px/24px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
-.road-units { left: 114px; top: 32px; display: flex; gap: 10px; }
-.road-unit { position: relative; flex: none; width: 172px; height: 128px; }
-.road-unit:not(:only-child) { width: 122px; }
-.road-unit .road-art { position: absolute; left: -6px; bottom: 40px; width: calc(100% + 6px); height: 88px; object-fit: contain; object-position: 50% 100%; }
-.road-unit:not(:only-child) .road-art { left: 0; width: 100%; height: 84px; }
-.road-unit[data-kind="radar"] .road-art { left: 24px; height: 93px; } /* the Owl's mast stands beside the name of the rank */
-.road-unit-name { position: absolute; inset: 88px 4px auto 0; display: flex; justify-content: space-between; align-items: center; height: 20px; }
-.road-unit-name b { font: var(--weight-display) 21px/20px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
-.road-price { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; line-height: 16px; }
-.road-free { color: var(--j-here); text-transform: uppercase; }
-.road-buy { justify-content: center; min-width: 66px; box-sizing: border-box; padding: 0 6px; height: 21px; border-radius: 5px; background: var(--road-yellow); color: var(--j-ink); font-size: 12px; font-weight: 900; text-transform: uppercase; }
-.road-coin { display: block; flex: none; }
-.road-type { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; line-height: 14px; letter-spacing: 0; text-transform: uppercase; white-space: nowrap; }
-.road-type .level-bars { flex: none; }
-.road-unit .road-type { position: absolute; left: 0; top: 111px; }
-.road-also { left: 114px; top: 164px; right: 8px; display: flex; align-items: center; gap: 7px; height: 19px; font-size: 12px; line-height: 15px; white-space: nowrap; }
-.road-cloth { width: 19px; height: 19px; border-radius: 3px; object-fit: cover; flex: none; }
-.road-camo { inset: 0; }
-.road-camo > * { position: absolute; }
-.road-camo .road-art { left: 108px; top: 33px; width: 178px; height: 92px; object-fit: contain; }
-.road-camo.has-pin .road-art { width: 134px; left: 110px; }
-.road-camo .road-with.road-with { left: auto; right: 6px; top: 40px; width: 50px; height: 50px; }
+.road-portrait { left: 9px; top: 8px; width: 32px; height: 32px; object-fit: cover; border-radius: 5px; background: var(--road-light); }
+.road-name { left: 49px; top: 12px; font: var(--weight-display) 23px/24px var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; }
 .is-next .road-name { color: var(--accent); }
-.road-camo b { left: 114px; top: 128px; font: var(--weight-display) 20px/20px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
-.road-sum { left: 114px; right: 10px; top: 158px; display: flex; align-items: center; gap: 7px; font-size: 12px; line-height: 16px; white-space: nowrap; }
-.road-camo:not(.has-pin) .road-sum-parts { font-size: 16px; }
-.road-sum-parts { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700; color: var(--accent); }
+.road-units { left: 8px; top: 46px; display: flex; gap: 6px; }
+.road-unit { position: relative; flex: none; width: 170px; height: 132px; }
+.is-many .road-unit { width: 126px; }
+.road-unit .road-art { position: absolute; left: 0; top: 0; width: 100%; height: 84px; object-fit: contain; object-position: 50% 100%; }
+.road-unit b { position: absolute; left: 4px; top: 88px; font: var(--weight-display) 21px/22px var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
+.road-unit .road-type { position: absolute; left: 4px; top: 114px; }
+/* the camo of a rank: a field of its pattern at the right, its name on a plank over the foot */
+.road-camo { right: 2px; top: 46px; bottom: 2px; width: 104px; }
+.road-cloth { width: 100%; height: 100%; object-fit: cover; }
+.road-camo .road-cloth { position: absolute; inset: 0; }
+.road-plank { position: absolute; inset: auto 0 0; height: 42px; box-sizing: border-box; padding: 3px 0 0 9px; background: var(--road-plank); }
+.road-plank > * { display: block; white-space: nowrap; }
+.road-plank b { font: var(--weight-display) 17px/19px var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; }
+.road-plank small, .road-sum small { font-size: 12px; line-height: 15px; color: var(--j-bar-line); }
+/* a rank without a unit: its parts, large; General's insignia beside them */
+.road-sum { left: 8px; top: 46px; width: 164px; bottom: 2px; text-align: center; }
+.road-sum > *, .road-sum > * > * { position: absolute; left: 0; right: 0; }
+.road-sum .road-coin { top: 10px; margin: 0 auto; }
+.road-sum-parts { inset: 0; }
+.road-sum-parts b { top: 74px; font-size: 26px; line-height: 32px; font-weight: 900; color: var(--accent); }
+.road-sum-parts small { top: 107px; }
+.road-sum-pin { inset: 0 auto 0 0; width: 92px; }
+.road-sum-pin .road-pin { top: 6px; left: 10px; width: 62px; height: 62px; object-fit: contain; }
+.road-sum-pin b { top: 72px; font-size: 13px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+.road-sum-pin small { top: 88px; }
+.has-pin .road-sum-parts { inset: 0 0 0 auto; width: 82px; }
+.has-pin .road-sum-parts .road-coin { top: 29px; left: 0; right: auto; }
+.has-pin .road-sum-parts b { top: 28px; left: 23px; font-size: 17px; line-height: 21px; font-weight: 700; text-align: left; white-space: nowrap; }
+.has-pin .road-sum-parts small { top: 50px; left: 23px; text-align: left; }
+.road-coin { display: block; flex: none; }
+.road-type { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; line-height: 14px; letter-spacing: 0; text-transform: uppercase; white-space: nowrap; }
+.road-type .level-bars { flex: none; }
 
-.is-small .road-art { left: 50%; top: 7px; width: 40px; height: 40px; translate: -50% 0; object-fit: contain; }
-.is-small .road-pin { top: 11px; width: 54px; height: 54px; }
-.is-small.is-camo .road-art, .is-small.is-unit .road-art { top: 6px; width: 104px; height: 72px; }
-.is-small .road-art:has(~ .road-price).road-art { top: 4px; height: 58px; } /* the Fox (#429): a unit between two ranks, with its price */
-.is-small .road-price { left: 50%; bottom: 4px; translate: -50% 0; }
-.is-small .is-other { border-radius: 6px; object-fit: cover; }
-.road-plus { inset: 51px 0 auto; text-align: center; font-size: 15px; line-height: 16px; font-weight: 700; }
-.road-mark { right: 7px; top: 8px; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1.2px solid var(--road-far); border-radius: 50%; corner-shape: round; background: var(--j-free); color: var(--on-glass); }
+.is-small .road-art { left: 50%; top: 9px; width: 38px; height: 38px; translate: -50% 0; object-fit: contain; }
+.is-small .road-pin { top: 8px; width: 60px; height: 60px; }
+.is-small.is-unit .road-art { top: 12px; width: 102px; height: 64px; object-position: 50% 100%; }
+.is-small .road-cloth { left: 0; top: 0; width: 100%; height: 100%; translate: none; object-fit: cover; }
+.road-plus { inset: 50px 0 auto; text-align: center; font-size: 15px; line-height: 16px; font-weight: 700; }
+.road-mark { right: 8px; top: 12px; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1.2px solid var(--road-far); border-radius: 50%; corner-shape: round; background: var(--j-free); color: var(--on-glass); }
 .is-small .road-mark { right: 4px; top: 4px; }
 .road-mark.is-done { border-color: var(--j-here); background: var(--road-have); color: var(--j-here); }
 .road-mark svg { display: block; }
 
-.road-post { position: absolute; left: calc(50% - 3px); top: 234px; width: 6px; height: 28px; background: var(--road-post); }
+.road-post { position: absolute; left: calc(50% - 3px); top: 234px; width: 6px; height: 30px; background: var(--road-post); }
 .is-done > .road-post { background: var(--accent); }
-.road-bolt { position: absolute; left: calc(50% - 8px); top: 261px; width: 16px; height: 16px; --cut: 5px; background: var(--road-far); clip-path: polygon(5px 0, 11px 0, 16px 5px, 16px 11px, 11px 16px, 5px 16px, 0 11px, 0 5px); }
-.road-bolt::after { content: ""; position: absolute; inset: 2px; background: var(--j-free); clip-path: polygon(4px 0, 8px 0, 12px 4px, 12px 8px, 8px 12px, 4px 12px, 0 8px, 0 4px); }
-.is-next > .road-bolt { background: var(--accent); }
-.is-done > .road-bolt { background: var(--j-tile-edge); }
-.is-done > .road-bolt::after { background: var(--accent); }
+.road-bolt { position: absolute; left: calc(50% - 9px); top: 260px; display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid var(--road-far); border-radius: 50%; corner-shape: round; background: var(--j-free); color: var(--j-ink); }
+.is-next > .road-bolt { border-color: var(--accent); }
+.is-done > .road-bolt { border-color: var(--j-tile-edge); background: var(--j-here); }
+.road-bolt svg { display: block; }
 .road-points { position: absolute; left: -20px; right: -20px; top: 283px; font-size: 13px; line-height: 16px; font-weight: 700; color: var(--j-bar-line); }
 .is-done > .road-points { color: var(--on-glass); }
 .is-next > .road-points { color: var(--accent); }
 .road-under { position: absolute; left: -20px; right: -20px; top: 299px; font-size: 12px; line-height: 15px; color: var(--on-glass-2); white-space: nowrap; }
+.road-under.is-yours { color: var(--j-here); }
 
-/* ---- The player on the road */
-.road-you { position: absolute; top: 118px; width: 84px; height: 200px; margin-left: -42px; text-align: center; color: var(--accent); }
-.road-you > * { position: absolute; left: 0; right: 0; }
-.road-you b { top: 2px; font-size: 13px; line-height: 16px; font-weight: 700; text-transform: uppercase; }
-.road-you-face { --f: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); top: 22px; width: 60px; height: 60px; margin: 0 auto; background: var(--accent); clip-path: var(--f); }
-.road-you-face img { position: absolute; inset: 3px; width: 54px; height: 54px; object-fit: cover; background: var(--road-light); clip-path: polygon(8px 0, 46px 0, 54px 8px, 54px 46px, 46px 54px, 8px 54px, 0 46px, 0 8px); }
-.road-pole { top: 82px; width: 4px; height: 78px; margin: 0 auto; background: var(--accent); }
-.road-pole::before { content: ""; position: absolute; left: -8px; top: 0; width: 20px; height: 9px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
-.road-you strong { top: 164px; font-size: 16px; line-height: 18px; font-weight: 700; }
-.road-you small { top: 182px; font-size: 12px; line-height: 15px; }
+/* ---- The player on the line: larger than any stop, on a lit stand, and beside him how far the next rank is. Still pictures that go along with the line. */
+.road-you { position: absolute; top: 0; width: 0; height: 318px; pointer-events: none; }
+.road-you > * { position: absolute; }
+.road-glow { left: -110px; top: 62px; width: 220px; height: 220px; background: var(--road-halo); }
+.road-figure { left: -84px; top: 54px; width: 168px; height: 212px; object-fit: contain; object-position: 50% 100%; }
+.road-stand { left: -46px; top: 261px; width: 92px; height: 24px; background: var(--accent); clip-path: polygon(8px 0, 84px 0, 100% 100%, 0 100%); }
+.road-you-points { left: -60px; top: 284px; width: 120px; height: 25px; border-radius: 6px; background: var(--road-here); color: var(--j-ink); font-size: 14px; line-height: 25px; font-weight: 900; text-align: center; text-transform: uppercase; white-space: nowrap; }
+.road-distance { left: 74px; top: 62px; white-space: nowrap; }
+.road-distance > * { display: block; }
+.road-distance strong { font: var(--weight-display) 40px/48px var(--font-display); letter-spacing: 0.03em; color: var(--accent); }
+.road-distance span { margin: -2px 0 0 1px; font-size: 16px; line-height: 20px; font-weight: 700; }
 
 /* ---- What stands still: the head and the goals */
 .road-head { pointer-events: none; bottom: auto; height: 60px; }
 .road-head > * { position: absolute; pointer-events: auto; }
 .road-back { left: 6px; top: 6px; }
-.road-title { left: 68px; top: 9px; }
+.road-title { left: 68px; top: 8px; }
 .road-title h1 { margin: 0; font: var(--weight-display) 26px/26px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 .road-who { margin: 2px 0 0; font-size: 13px; line-height: 17px; font-weight: 700; text-transform: uppercase; color: var(--accent); white-space: nowrap; }
 .road-parts, .road-profile { --c: 9px; top: 7px; width: 108px; height: 46px; display: flex; align-items: center; justify-content: center; border: 1.2px solid var(--road-post); border-radius: 9px; background: var(--road-plate); }
@@ -104,23 +111,33 @@
 .road-profile { right: 10px; gap: 7px; border: 1.6px solid var(--road-done); background: var(--road-button); font: var(--weight-display) 17px/1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 .road-profile:active { background: var(--road-foot); }
 .road-face { width: 32px; height: 32px; object-fit: cover; background: var(--road-light); border-radius: 4px; }
+/* BACK TO YOU (J05z, J05ae): only while the figure is out of sight; the arrow stands on the side where the player is */
+.road-home { right: 246px; top: 7px; width: 166px; height: 46px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-radius: 9px; background: var(--road-here); color: var(--j-ink); font: var(--weight-display) 17px/1 var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
+.road-home[hidden] { display: none; }
+.road-home:active { background: var(--accent-press); }
+.road-home img { width: 32px; height: 32px; object-fit: cover; border-radius: 5px; background: var(--road-light); }
+.road-arrow, .road-arrow svg { display: block; }
+.road-home:not([data-side="left"]) .road-arrow:first-child, .road-home:not([data-side="right"]) .road-arrow:last-child { display: none; }
+.road-home[data-side="right"] img { order: 1; }
+.road-home[data-side="right"] .road-arrow { order: 2; }
 .road-goals { position: absolute; inset: auto var(--safe-r) var(--safe-b) var(--safe-l); height: 54px; display: flex; text-align: left; isolation: isolate; }
 .road-goals::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--safe-r)) calc(-1 * var(--safe-b)) calc(-1 * var(--safe-l)); background: linear-gradient(var(--road-bar-top), var(--j-free)); border-top: 1.2px solid var(--road-bar-line); } /* the bar runs to the edges, its words do not */
 .road-goal { position: relative; flex: 1 1 0; min-width: 0; }
 .road-goal + .road-goal::before { content: ""; position: absolute; left: -1px; top: 7px; width: 2px; height: 38px; background: var(--road-post); }
 .road-goal-art { position: absolute; left: 14px; top: 5px; width: 52px; height: 42px; }
 .road-goal-art .road-art { width: 100%; height: 100%; object-fit: contain; }
+.road-goal-art .road-cloth { position: absolute; left: 6px; top: 2px; width: 40px; height: 40px; border-radius: 5px; object-fit: cover; }
 .road-goal-words { position: absolute; left: 74px; right: 20px; top: 5px; white-space: nowrap; }
 .road-goal small { display: block; font-size: 12px; line-height: 15px; color: var(--on-glass-2); }
 .road-goal-words > small { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
 .road-goal b { font: var(--weight-display) 18px/21px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
-.road-goal i { margin-left: 9px; font-size: 12px; font-style: normal; color: var(--on-glass-2); }
+.road-goal i { margin-left: 8px; font-size: 12px; font-style: normal; font-weight: 700; text-transform: uppercase; }
 .road-goal-go { position: absolute; right: 20px; top: 8px; text-align: right; }
-.road-goal-go strong { font-size: 18px; line-height: 20px; font-weight: 700; color: var(--accent); }
+.road-goal-go strong { font-size: 19px; line-height: 20px; font-weight: 900; color: var(--accent); }
 .road-way-bar { position: absolute; left: 74px; right: 20px; top: 44px; height: 4px; background: var(--j-tile-edge); overflow: hidden; }
 .road-way-bar i { position: absolute; inset: 0; margin: 0; background: var(--accent); transform-origin: 0 50%; }
 
-/* ---- One stop, near (J05l, J05p, J05q): stop.js */
+/* ---- One stop, near (J05l, J05p, J05q, J05aa, J05ac): stop.js */
 .road-dialog { position: absolute; inset: 0; background: var(--road-scrim); }
 .road-card { position: absolute; left: 50%; top: 50%; width: 580px; height: 274px; margin: -137px 0 0 -290px; touch-action: pan-y; }
 .road-sheet { --cut: 12px; --line: 2px; position: absolute; inset: 0; clip-path: polygon(var(--o, 0 0)); background: linear-gradient(var(--road-box-top), var(--road-foot)); }
@@ -128,6 +145,7 @@
 .road-sheet > * { position: absolute; }
 .road-window { inset: 0 auto 0 0; width: 294px; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
 .road-window .road-art { position: absolute; left: 14px; top: 40px; width: 268px; height: 190px; object-fit: contain; }
+.road-window .road-cloth { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
 .road-window .road-pin, .road-window .is-parts { left: 74px; top: 62px; width: 148px; height: 148px; }
 .road-page { inset: 0 20px 0 312px; }
 .road-page > * { position: absolute; margin: 0; }
@@ -136,19 +154,23 @@
 .road-page .road-type { top: 90px; }
 .road-text { top: 112px; width: 250px; font-size: 13px; line-height: 18px; }
 .road-page:has(.road-act) .road-text { line-height: 17px; }
-.road-page .road-way-bar { left: 0; right: 0; top: 192px; height: 8px; outline: 1px solid var(--road-bar-line); }
-.road-go { top: 205px; font-size: 15px; line-height: 18px; font-weight: 700; color: var(--accent); }
-.road-opens { top: 206px; right: 0; font-size: 12px; line-height: 16px; color: var(--on-glass-2); }
-.road-cost { left: 0; right: 0; top: 231px; height: 28px; display: flex; align-items: center; gap: 9px; font-size: 13px; }
-.road-cost .road-price { font-size: 15px; }
-.road-cost.is-high { top: 186px; }
-.road-yours { display: flex; align-items: center; gap: 6px; translate: 0 -10px; font-weight: 700; color: var(--j-here); }
-.road-with-camo { position: absolute; left: 164px; display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.road-page .road-way-bar { left: 0; right: 0; top: 213px; height: 8px; outline: 1px solid var(--road-bar-line); }
+.road-at { top: 186px; display: flex; align-items: center; gap: 7px; font-size: 15px; line-height: 19px; font-weight: 700; white-space: nowrap; }
+.road-lock svg { display: block; }
+.has-or .road-at { top: 169px; } /* two ways to a look: the deed under the points */
+.road-or { top: 190px; left: 17px; font-size: 13px; line-height: 17px; color: var(--accent); white-space: nowrap; }
+.road-go { top: 232px; font-size: 15px; line-height: 18px; font-weight: 700; color: var(--accent); }
+.road-yours { top: 187px; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 17px; font-weight: 700; white-space: nowrap; color: var(--j-here); }
+.road-with { left: 166px; top: 230px; height: 28px; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.road-with.is-high { top: 180px; }
+.road-with-parts, .road-with-camo { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 13px; }
+.road-with-parts { font-size: 15px; font-weight: 700; }
 .road-with-camo small { display: block; font-size: 12px; color: var(--on-glass-2); }
-.road-with-camo:has(small) { left: 140px; line-height: 15px; }
-.road-with-camo img { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; }
-.road-act { left: 0; top: 217px; width: 248px; height: 46px; border-radius: 9px; background: var(--road-yellow); color: var(--j-ink); font: var(--weight-display) 18px/1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
+.road-with-camo .road-cloth { width: 28px; height: 28px; border-radius: 4px; }
+.road-act { left: 0; top: 215px; width: 248px; height: 48px; border-radius: 9px; background: var(--road-here); color: var(--j-ink); font: var(--weight-display) 18px/1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 .road-act:active { background: var(--accent-press); }
+.road-act.is-steel { background: var(--road-button); border: 1.5px solid var(--road-done); color: var(--on-glass); }
+.road-act.is-steel:active { background: var(--road-foot); }
 .road-close { position: absolute; right: -2px; top: -8px; width: 52px; height: 52px; display: grid; place-items: center; border: 2px solid var(--j-bar-line); border-radius: 9px; background: var(--road-button); }
 .road-close:active { background: var(--road-foot); }
 .road-sheet.comes-next { animation: road-next 160ms ease-out; }

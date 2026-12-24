@@ -1,4 +1,4 @@
-/* J10f (#453): the rank road came, and all of it that was passed is yours. Places are the design's at 844 x 390. */
+/* J10f (#453): the Tour of Duty came, and all of it that was passed is yours; J10i (#487, .is-refund): parts that came back. Places are the design's at 844 x 390. */
 @import url('./road.css');
 .road-news { position: absolute; inset: 0; background: var(--j-screen-shade); text-align: center; font-weight: 400; }
 .road-news .j-safe { max-height: 390px; margin: auto 0; } /* a higher screen: in the middle */
@@ -17,8 +17,23 @@
 .news-big { display: flex; justify-content: center; gap: 14px; padding: 0 14px; }
 .news-one { flex: 0 1 180px; min-width: 0; }
 .news-one .road-art { display: block; width: 100%; height: 82px; object-fit: contain; object-position: 50% 100%; }
+.news-one .road-cloth { width: 130px; height: 78px; margin: 2px auto; box-sizing: border-box; border: 1.4px solid var(--road-done); border-radius: 8px; object-fit: cover; }
 .news-one small { display: block; margin-top: 3px; font-size: 12px; line-height: 15px; }
 .news-more { align-self: center; font-size: 18px; font-weight: 700; }
+.is-refund .news-kicker { top: 15px; font-size: 17px; }
+.is-refund .news-title { font-size: 44px; }
+.is-refund .news-say { font-size: 14px; }
+.is-refund .news-top { justify-content: center; }
+.is-refund .news-parts { gap: 10px; }
+.is-refund .news-parts b { font-size: 34px; line-height: 40px; }
+.is-refund .news-parts small { padding-top: 8px; font-size: 13px; }
+.news-units { display: flex; justify-content: center; gap: 12px; padding: 6px 14px 0; }
+.news-unit { position: relative; flex: 0 1 152px; min-width: 0; height: 90px; box-sizing: border-box; border: 1.4px solid var(--road-done); border-radius: 8px; background: var(--road-button); text-align: left; }
+.news-unit > * { position: absolute; }
+.news-unit .road-art { left: 8%; top: 5px; width: 84%; height: 58px; object-fit: contain; object-position: 50% 100%; }
+.news-unit b { left: 9px; top: 65px; font: var(--weight-display) 16px/20px var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; }
+.news-unit .road-mark { right: 5px; top: 5px; }
+.news-unit.news-more { display: grid; place-items: center; }
 .news-buttons { bottom: 15px; display: flex; justify-content: center; gap: 15px; }
 .news-buttons .plate { --plate-h: 55px; }
 .news-buttons .plate-steel { width: 149px; }

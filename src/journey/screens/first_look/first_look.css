@@ -14,6 +14,8 @@
 .look-name { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 18px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; }
 .look-count { color: var(--j-dim); font-weight: var(--weight-label); font-size: 14px; }
 .look-line { margin: 2px 0 0; min-height: 1.2em; font-size: 12px; line-height: 1.2; }
+.look-or { margin: 0; }
+.look-or[hidden] { display: none; }
 .look-line.is-locked { color: var(--on-glass-dim); }
 .look-grid { flex: 1; min-height: 0; margin-top: 3px; display: grid; grid-template-columns: repeat(5, 48px); grid-auto-rows: 48px; gap: 6px; align-content: start; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 0 0; margin-right: calc(var(--look-island) - 8px); scrollbar-width: thin; scrollbar-color: var(--j-tile-line) transparent; }
 .look-go { right: 8px; bottom: 10px; }
