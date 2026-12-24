@@ -53,7 +53,7 @@ test('the fill-in gives the sum of the stored results, as the live count does, a
   for (const [n, [vs, mine, theirs]] of BATTLES.entries()) await put(n, vs, resultOf(n, mine, theirs));
   await put(9, 'person', { id: 'battle_9', outcome: 'draw', me: {}, foe: { name: 'Raven' } }); // a result without figures
 
-  const db = place.open(), players = createPlayers(db);
+  const twelve = { migrations: MIGRATIONS.slice(0, ELEVEN + 1) }, db = place.open(twelve), players = createPlayers(db);
   const counts = async (id) => { const { look, ...c } = (await players.read(id)).counts; return c; }; // look: #484
   assert.deepEqual(await counts(then.ann), { hqs: 2, wonWith: { light: 3 }, hits: 37, hitsTaken: 20, built: 0 });
   assert.deepEqual(await counts(then.bob), { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0 });
@@ -67,7 +67,7 @@ test('the fill-in gives the sum of the stored results, as the live count does, a
   await db.transaction(() => db.query(UNDO));
   const back = place.open({ migrations: MIGRATIONS.slice(0, ELEVEN) });
   assert.equal((await back.query('SELECT version FROM schema_version'))[0].version, 11);
-  assert.equal((await place.open().query("SELECT counts->>'hits' AS hits FROM players WHERE id = $1", [then.ann]))[0].hits, '41');
+  assert.equal((await place.open(twelve).query("SELECT counts->>'hits' AS hits FROM players WHERE id = $1", [then.ann]))[0].hits, '41');
 });
 
 test('what a hit is: a shell or missile that strikes its target, on a unit or a building; a blast round it is none', () => {
