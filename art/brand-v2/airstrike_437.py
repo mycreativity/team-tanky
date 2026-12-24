@@ -352,9 +352,7 @@ say_as(glass, 'HEAVY · BATTLE TANK', 'HEAVY · BOMBER')
 say_as(glass, 'Most health of all units, and fells single pines.', 'Eight heavy bombs in a row, on the place and in the direction you draw.')
 say_as(glass, 'One of the slowest units.', 'Only one a battle, and you must earn it first.')
 say_as(glass, 'Tank Works · 250K · 15 s', 'No building, no money: fill its meter')
-buy = begins(page1, 'Button · BUY')
-put(buy, name='Button · PUT IN LOADOUT')
-say_as(buy, next(k['name'] for k in kids(buy) if k['name'].startswith('BUY')), 'PUT IN LOADOUT')   # nothing is for sale any more (#487)
+drop(begins(page1, 'Button · BUY'))            # nothing is for sale (#487), and a unit goes into the loadout on the loadout screen only (the owner, 24 December 2026)
 
 head('2 · In the field (J04f)', 876, 14)
 glass = lay(begins(find('J04f · Unit'), 'Panel (glass)'), hs, 'Panel (glass) · Vulture · field', 876, 40)
@@ -391,7 +389,7 @@ head('4 · Its other words', 420, 448)
 pairs(hs, [('TIP (before a battle, J07)', 'Damage you do and damage you take fill the Vulture. You have one a battle: keep it for the moment that counts.')], 420, 474, 356)
 pairs(hs, [('ITS BUTTON, HELD (battle)', f'A heavy bomber, once a battle. Fighting fills its button: damage you do, and damage you take even faster. Full? Tap it, then drag a strip of 80 x 24{NB}m: where the bombs fall and which way it flies. Your side must see the middle. '
            f'The first bomb falls 10{NB}s later. The bombs hit friend and foe, not your own buildings. A Mantis shoots it down with 3 hits.')], 800, 474, 364)
-note(hs, "J04t · Not a screen: what the Vulture (#437) adds to the hangar's screens. No new button, plate or gesture: 1 is J04e, 2 is J04f's panel, 3 is J04a's column and a place of the rack. It is a unit as the others: given at its stop and never bought (#487), one of the six places of the loadout, and only who has it in the loadout has its button in the battle (J08af). On the lift stands a cart with its eight bombs and a sign that shows what it does, for the aircraft is 30 m wide; the tile, the rack and the button show the aircraft. Its page has no bars: none of its numbers compares with a unit on the ground. It opens at rank 12, Major, which gives no unit today [call]. J04s is #487's.")
+note(hs, "J04t · Not a screen: what the Vulture (#437) adds to the hangar's screens. No new button, plate or gesture: 1 is J04e, 2 is J04f's panel, 3 is J04a's column and a place of the rack. It is a unit as the others: given at its stop and never bought (#487), one of the six places of the loadout. Its page has no plate: a unit goes into the loadout on the loadout screen only (the owner, 24 December 2026); and only who has it in the loadout has its button in the battle (J08af). On the lift stands a cart with its eight bombs and a sign that shows what it does, for the aircraft is 30 m wide; the tile, the rack and the button show the aircraft. Its page has no bars: none of its numbers compares with a unit on the ground. It opens at rank 12, Major, which gives no unit today [call]. J04s is #487's.")
 
 shown = {**changed, 'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag, 'J04t': hs}
 # ======================================================================================================================
