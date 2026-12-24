@@ -9,6 +9,7 @@ import { testDb } from './helpers/db.js';
 import { startServer } from '../server/main.js';
 import { connectGame } from '../src/net/client.js';
 import { createLink } from '../src/journey/link.js';
+import { CAMOS, STICKERS } from '../src/journey/data/looks.js';
 import { catalogOf } from '../src/journey/data/progress.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -108,6 +109,7 @@ test('the hello says journey: 1 and how many ranks the page knows; no answer in 
   const env = world();
   env.up();
   assert.deepEqual([env.ws.sent[0].type, env.ws.sent[0].journey, env.ws.sent[0].ranks], ['hello', 1, 15], 'without `ranks` the server tells it of ten (#452)');
+  assert.deepEqual([env.ws.sent[0].camos, env.ws.sent[0].insignia], [CAMOS.length, STICKERS.length], 'without them the server takes it for an app from before #472');
   const first = env.link.ask('player.get');
   env.pass(8000);
   assert.deepEqual(await first, { ok: false, error: 'timeout' });
