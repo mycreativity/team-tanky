@@ -240,7 +240,7 @@ async function boot() {
     context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), shared: () => friends?.shared(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; messages.check(); trip?.check(); friends?.check(); wall(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; if (top && (top.kind !== 'dialog' || top.route === 'result')) root.dataset.place = top.route; messages.check(); trip?.check(); friends?.check(); wall(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
   trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });

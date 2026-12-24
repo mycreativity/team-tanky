@@ -106,21 +106,22 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 
 /* The messages (#492, notices.js; design J12a, J12b). The word: low in the middle, over the hangar's buttons and every window. The notice: between the
    screens and the windows; in the hangar under the name plate, elsewhere the two words "No connection" in the one place of the head that is free on
-   every phone. Over a sheet's dark part (settings) and beside the result it lies above the window. */
+   every phone. `data-place` (app.js): the screen, also while a dialog stands over it. Over a sheet's dark part (settings) and beside the result it lies above the window. */
 .j-notes .msg { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 94px); translate: -50% 0; max-width: min(490px, calc(100% - var(--safe-l) - var(--safe-r) - 24px)); animation: j-fade var(--j-fast); }
 .j-notices { position: absolute; inset: 0; pointer-events: none; isolation: isolate; }
 .j-notices .msg { position: absolute; top: calc(var(--safe-t) + 8px); left: 50%; translate: -50% 0; }
-[data-route="hangar"] .j-notices .msg { top: calc(var(--safe-t) + 98px); left: auto; right: calc(var(--safe-r) + 10px); translate: none; max-width: min(490px, calc(100% - var(--safe-l) - var(--safe-r) - 246px)); }
-[data-route="name"] .j-notices .msg { top: calc(var(--safe-t) + 15px); left: auto; right: calc(var(--safe-r) + 14px); translate: none; }
-[data-route="loadout"] .j-notices .msg { top: calc(var(--safe-t) + 13px); left: calc(var(--safe-l) + 194px); translate: none; }
+[data-place="hangar"] .j-notices .msg { top: calc(var(--safe-t) + 98px); left: auto; right: calc(var(--safe-r) + 10px); translate: none; max-width: min(490px, calc(100% - var(--safe-l) - var(--safe-r) - 246px)); }
+[data-place="name"] .j-notices .msg { top: calc(var(--safe-t) + 15px); left: auto; right: calc(var(--safe-r) + 14px); translate: none; }
+[data-place="loadout"] .j-notices .msg { top: calc(var(--safe-t) + 13px); left: calc(var(--safe-l) + 194px); translate: none; }
 #journey.is-lost .lo-lines { visibility: hidden; } /* the two lines about the first unit stand there; they come back with the connection */
-[data-route]:is([data-route="look"], [data-route="first_look"], [data-route="unit"]) .j-notices .msg { top: calc(var(--safe-t) + 50px); left: auto; right: calc(var(--side-w) + var(--safe-r) + 20px); translate: none; }
-[data-route="friends"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: calc(var(--safe-l) + 194px); translate: none; }
-[data-route="road"] .j-notices .msg { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 244px); translate: none; } /* beside the longest rank under the title */
-[data-route="settings"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: auto; right: calc(392px + var(--safe-r) + max(0px, var(--island-r) - 16px)); translate: none; }
-[data-route="profile"] .j-notices .msg { top: auto; bottom: calc(var(--safe-b) + 11px); left: calc(var(--safe-l) + 103px); }
-[data-route]:is([data-route="settings"], [data-route="result"]) .j-notices { z-index: 1; }
-[data-route="versus"] .j-notices { display: none; } /* while a battle loads a lost connection is J08j */
+[data-place]:is([data-place="look"], [data-place="first_look"], [data-place="unit"]) .j-notices .msg { top: calc(var(--safe-t) + 50px); left: auto; right: calc(var(--side-w) + var(--safe-r) + 20px); translate: none; }
+[data-place="friends"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: calc(var(--safe-l) + 194px); translate: none; }
+[data-place="road"] .j-notices .msg { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 244px); translate: none; } /* beside the longest rank under the title */
+[data-place="settings"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: auto; right: calc(392px + var(--safe-r) + max(0px, var(--island-r) - 16px)); translate: none; }
+[data-place="profile"] .j-notices .msg { top: auto; bottom: calc(var(--safe-b) + 11px); left: calc(var(--safe-l) + 103px); }
+[data-place]:is([data-place="settings"], [data-place="result"]) .j-notices { z-index: 1; }
+[data-place="result"] .j-notices .msg { left: auto; right: calc(var(--safe-r) + 12px); translate: none; } /* beside its title, over the battlefield (#454) */
+[data-place="versus"] .j-notices { display: none; } /* while a battle loads a lost connection is J08j */
 /* Two layers in a screen: pictures run on to the edge of the glass; what can be tapped or read stays inside the safe edges. */
 .j-safe { position: absolute; inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
 

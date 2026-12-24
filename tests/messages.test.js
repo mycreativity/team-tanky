@@ -5,6 +5,7 @@ import { createMessage, createSlot, createWord, durationOf, LONG_CHARS, LONG_MS,
 import { createNotices } from '../src/journey/notices.js';
 import { createMoments, HQ_ALERT_GAP, LINE_ORDER, LINE_S, lineText } from '../src/ui/moments.js';
 import { createHints, HINTS } from '../src/ui/hints.js';
+import { createHealthBars } from '../src/ui/health_bars.js';
 import { wordPlace } from '../src/ui/hints_view.js';
 import { RULES } from '../src/sim/rules.js';
 import { fakeDom, fakeTimers } from './helpers/fake_dom.js';
@@ -104,14 +105,14 @@ test('a stop fills the page: what is wrong, and one button', () => {
 });
 
 // ---- The hangar's (journey/notices.js)
-function hangar(state) {
+function hangar(state, storage = null) {
   const { doc, writes, reset } = fakeDom(), root = doc.createElement('div'), kept = new Map();
   for (const name of ['j-screens', 'j-over', 'j-notes']) { const n = doc.createElement('div'); n.className = name; root.append(n); }
-  root.dataset.route = 'hangar';
+  root.dataset.place = 'hangar';
   let now = { conn: 'online', switches: null, ...state };
   const subs = [];
   const store = { get: () => now, on: (pick, fn) => subs.push(fn), set(s) { now = { ...now, ...s }; for (const fn of subs) fn(); } };
-  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) };
+  storage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) };
   const m = createNotices({ root, store, storage, doc });
   m.check();
   const el = root.find('j-notices').children[0];
@@ -125,9 +126,8 @@ test('the message of the owner goes with its cross and does not come back; a new
   assert.equal(p.text(), null);
   p.store.set({ switches: { message: { ...MESSAGE } } });
   assert.equal(p.text(), null, 'the same message, sent again');
-  const next = createNotices({ root: hangar({}).root, store: p.store, storage: p.storage, doc: p.doc });
-  next.check();
-  assert.equal(p.text(), null, 'nor after a restart');
+  const again = hangar({ switches: { message: MESSAGE } }, p.storage);
+  assert.equal(again.text(), null, 'nor after a restart');
   p.store.set({ switches: { message: { id: 'b', text: 'Another one.' } } });
   assert.equal(p.text(), 'Another one.');
 });
@@ -137,12 +137,12 @@ test('the connection notice comes and goes by itself, over what was there', () =
   p.store.set({ conn: 'offline' });
   assert.equal(p.text(), LOST_TEXT.offline);
   assert.equal(p.root.classList.contains('is-lost'), true);
-  p.root.dataset.route = 'friends'; p.m.check();
+  p.root.dataset.place = 'friends'; p.m.check();
   assert.equal(p.text(), LOST_SHORT);
   p.store.set({ conn: 'online' });
   assert.equal(p.text(), null, 'the message is the hangar\'s');
   assert.equal(p.root.classList.contains('is-lost'), false);
-  p.root.dataset.route = 'hangar'; p.m.check();
+  p.root.dataset.place = 'hangar'; p.m.check();
   assert.equal(p.text(), MESSAGE.text);
 });
 
@@ -276,4 +276,25 @@ test('the word stands in the middle at the foot, clear of the log, the open bar 
   assert.equal(wordPlace(200, 18, { ...wide, bars: [{ top: 313 }] }).bottom, 304, 'above the building menu');
   assert.equal(wordPlace(200, 18, { ...small, bars: [{ top: 298 }], words: [{ left: 400, right: 560, top: 272, bottom: 290 }] }).bottom, 269, 'above "Power: 1 of 6 used"');
   assert.equal(wordPlace(200, 18, { ...wide, words: [{ left: 700, right: 830, top: 350, bottom: 366 }] }).bottom, 368, 'words further away do not lift it');
+});
+
+test('under the line of the battle no sign is drawn, HIDDEN nor NO POWER, and it comes back', () => {
+  const { doc } = fakeDom(), saved = { document: globalThis.document, listen: globalThis.addEventListener };
+  globalThis.document = doc; globalThis.addEventListener = () => {};
+  try {
+    let line = null, reads = 0;
+    const bars = createHealthBars(doc.body, { line: () => { reads++; return line; } });
+    const items = [{ x: 422, y: 60, fill: 1, tone: 'ok', tag: 'Hidden' }, { x: 100, y: 200, fill: 1, tone: 'ok', tag: 'Hidden' }];
+    const shown = () => bars.element.children.map((b) => !b.hidden).slice(0, 2);
+    bars.update(items, 2);
+    assert.deepEqual(shown(), [true, true]);
+    line = { left: 305, right: 539, top: 39, bottom: 70 };
+    bars.update(items, 2);
+    assert.deepEqual(shown(), [false, true]);
+    line = null;
+    bars.update(items, 2);
+    assert.deepEqual(shown(), [true, true]);
+    reads = 0; bars.update(items, 0);
+    assert.equal(reads, 0, 'without units nothing is asked');
+  } finally { globalThis.document = saved.document; globalThis.addEventListener = saved.listen; }
 });

@@ -13,6 +13,7 @@ export function fakeDom() {
         toggle: (c, yes = !classes.has(c)) => { writes++; if (yes) classes.add(c); else classes.delete(c); } },
       setAttribute(k, v) { writes++; attrs[k] = v; }, getAttribute: (k) => attrs[k] ?? null,
       append(...c) { writes++; el.children.push(...c); }, replaceChildren(...c) { writes++; el.children = c; },
+      appendChild(c) { el.append(c); return c; },
       insertBefore(c, before) { writes++; const i = el.children.indexOf(before); el.children.splice(i < 0 ? el.children.length : i, 0, c); },
       addEventListener(type, fn) { (on[type] ??= []).push(fn); },
       click() { el.onclick?.({}); for (const fn of on.click ?? []) fn({ stopPropagation() {} }); },
