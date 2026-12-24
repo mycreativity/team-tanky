@@ -171,7 +171,6 @@
   --dur-fade: 0.2s;               /* a hint or card fading in or out */
   --dur-pulse: 0.6s;              /* an edge marker's one pulse at a hit */
   --dur-banner: 0.4s;             /* the opening banner fading in and out */
-  --dur-lead: 2.5s;               /* a change of lead (#356; ui/moments.js LEAD_SHOWN_S) */
   --dur-wait: 1.6s;               /* one sweep of the waiting card's progress mark */
   /* hand-made touches: the marker circle round the chosen island (a mask, coloured by --accent) and the Host's eye */
   --scribble-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60' preserveAspectRatio='none'%3E%3Cpath d='M58 5C30 3 6 12 5 30c-1 16 22 25 54 25 34 0 57-9 56-26C114 13 90 4 52 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
@@ -1136,17 +1135,7 @@ html[data-final] { --under-hud: calc(var(--safe-t) + 50px); --msg-row: 50px; }
 #match-moments .match-final.on { opacity: 1; visibility: visible; transition: opacity var(--dur-banner) ease-out; }
 #match-moments .match-final-title { font: 900 30px/36px var(--font-display); text-transform: uppercase; white-space: nowrap; }
 #match-moments .match-final-sub { font: var(--weight-label) 13.5px/17px var(--font-body); }
-/* A change of lead (J08x): in the place of the line, with a look of its own. Its plate: battle_steel.css. */
-#match-moments .match-lead { --side: var(--you); position: absolute; left: 50%; top: var(--under-hud); transform: translateX(-50%); max-width: 94%; box-sizing: border-box; height: 42px; padding: 0 18px 0 17px;
-  display: flex; align-items: center; gap: 13px; color: var(--on-glass); font: var(--weight-display) 19.6px/1.1 var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; white-space: nowrap; opacity: 0; }
-#match-moments .match-lead[data-line="leadEnemy"] { --side: var(--enemy); }
-#match-moments .icon-lead { flex: none; color: var(--side); }
-/* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
-#match-moments .match-lead.on[data-run="a"] { animation: moment-lead-a var(--dur-lead) ease-out both; }
-#match-moments .match-lead.on[data-run="b"] { animation: moment-lead-b var(--dur-lead) ease-out both; }
-@keyframes moment-lead-a { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
-@keyframes moment-lead-b { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
-#match-moments :is(.match-final, .match-lead).on ~ .msg { transition: none; } /* one thing at a time: a line does not fade out under them */
+#match-moments .match-final.on ~ .msg { transition: none; } /* one thing at a time: a line does not fade out under it */
 /* No hint beside a banner; the answer to a tap (red) shows, at the foot. */
 html:is([data-final="banner"], :has(#match-moments:not([hidden]) .match-banner.on)) #hint:not([data-tone="red"]) { visibility: hidden; opacity: 0; transition: none; }
 
@@ -1628,7 +1617,6 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#options, .option-status) { dis
 /* ---- Motion: none for those who ask. The sweeps stand still, the cards and bubbles just appear. ---- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  #match-moments .match-lead.on { animation-duration: var(--dur-lead) !important; } /* it still has to leave after its 2.5 s */
 }
 
 /* ---- The kit page (?kit, src/ui/kit.js): every component above in every state, over a light and a dark still of the island.
@@ -1787,17 +1775,17 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 #health-bars .health-tag[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { #build-sheet[data-start="true"] .build-card:not([hidden]) { animation: none; } }
 
-/* ---- The strike buttons at the right edge (issue #378, ui/strike_buttons.js; design screens J08l to J08q): 64 x 64 px each, at fixed places
-   (0 is [Drone], 1 below it [Condor]), so one that comes or goes never moves the other. Armed: a 3 px yellow ring inside. Grey: empty, with
-   the price of the next, or loading, with a bar that fills. No words (#395). They stand at half height, so they keep clear of a camera island on the right (#324). ---- */
+/* ---- The strike buttons at the right edge (issue #378, ui/strike_buttons.js; design screens J08l to J08q, J08ad to J08ag): 48 x 48 px each (#437; first 64), at fixed places
+   (0 is [Drone], 1 below it [Condor], 2 [Vulture]), so one that comes or goes never moves the other. Armed: a 3 px yellow ring inside. Grey: empty, with
+   the price of the next, or loading, with a bar that fills; the Vulture's, a level that rises with the fighting, and full the whole button is yellow (J08af). No words (#395). They stand at half height, so they keep clear of a camera island on the right (#324). ---- */
 #controls .strike-button {
   position: absolute;
   right: max(var(--edge) + var(--safe-r), var(--island-r));
   top: calc(var(--safe-t) + 92px);
   box-sizing: border-box;
-  width: 64px;
-  min-width: 64px;
-  height: 64px;
+  width: 48px;
+  min-width: 48px;
+  height: 48px;
   padding: 0;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-tile);
@@ -1807,28 +1795,37 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
   cursor: pointer;
   touch-action: manipulation;
 }
-#controls .strike-button[data-place="1"] { top: calc(var(--safe-t) + 168px); }
+#controls .strike-button[data-place="1"] { top: calc(var(--safe-t) + 148px); }
+#controls .strike-button[data-place="2"] { top: calc(var(--safe-t) + 204px); }
 #controls .strike-button[hidden] { display: none; }
 #controls .strike-button.armed { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); } /* with the border: 3 px */
 #controls .strike-button.grey { color: var(--strike-off); }
+#controls .strike-button.full:not(.armed) { border-color: var(--accent); background: var(--accent); color: rgb(var(--glass-rgb)); }
+#controls .strike-button.full:not(.armed) :is(.gap, .edge) { --glass-rgb: var(--accent-rgb); }
+#controls .strike-button.pulse { animation: strike-full 0.6s ease-in-out 3; }
+@keyframes strike-full { 50% { transform: scale(1.18); } }
 /* The places inside are the design's, from the button's edge (its 1 px border taken off). */
 #controls .strike-button > span { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; pointer-events: none; }
-#controls .strike-button .strike-icon { top: 4px; height: 38px; }
-#controls .strike-button .strike-icon svg { display: block; width: 38px; height: 38px; margin: 0 auto; }
-#controls .strike-button[data-under="none"] .strike-icon { top: 6px; height: 50px; } /* nothing under it: larger */
-#controls .strike-button[data-under="none"] .strike-icon svg { width: 50px; height: 50px; }
+#controls .strike-button > .strike-level { top: 0; bottom: 0; overflow: hidden; border-radius: var(--radius-tile); }
+#controls .strike-button.full > .strike-level { display: none; }
+.strike-level .strike-rise { position: absolute; inset: 0; box-sizing: border-box; border-top: 2px solid var(--accent); background: rgba(var(--accent-rgb), 0.35); transform: translateY(100%); transition: transform 0.4s ease-out; }
+#controls .strike-button .strike-icon { top: 2px; height: 28px; }
+#controls .strike-button .strike-icon svg { display: block; width: 28px; height: 28px; margin: 0 auto; }
+#controls .strike-button[data-under="none"] .strike-icon { top: 4px; height: 38px; } /* nothing under it: larger */
+#controls .strike-button[data-under="none"] .strike-icon svg { width: 38px; height: 38px; }
 .strike-icon .ink { fill: currentColor; }
 .strike-icon .gap { fill: rgb(var(--glass-rgb)); stroke: none; } /* the button's ground, seen through the drone */
 .strike-icon .edge { stroke: rgb(var(--glass-rgb)); }
-#controls .strike-button .strike-text { top: 42px; font: var(--weight-label) var(--text-m)/15px var(--font-body); color: var(--accent); }
+#controls .strike-button .strike-text { top: 29px; font: var(--weight-label) var(--text-xs)/15px var(--font-body); color: var(--accent); }
 #controls .strike-button.short .strike-text { color: var(--alert); }
-#controls .strike-button > .strike-bar { top: 47px; left: 8px; right: 8px; height: 6px; background: var(--strike-track); overflow: hidden; }
+#controls .strike-button > .strike-bar { top: 35px; left: 6px; right: 6px; height: 5px; background: var(--strike-track); overflow: hidden; }
 #controls .strike-button:not([data-under="bar"]) > .strike-bar { display: none; } /* so it is there at once when it comes, without sliding in */
 .strike-bar .strike-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; transition: transform 1s linear; } /* one step a second (ui/strike_buttons.js) */
-@media (prefers-reduced-motion: reduce) { .strike-bar .strike-fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .strike-bar .strike-fill, .strike-level .strike-rise { transition: none; } #controls .strike-button.pulse { animation: none; } }
 /* Why a button did nothing: a word of the family (ui/messages.css) 10 px left of it, level with it. */
-#controls .strike-reason { position: absolute; right: calc(max(var(--edge) + var(--safe-r), var(--island-r)) + 74px); top: calc(var(--safe-t) + 124px); transform: translateY(-50%); white-space: nowrap; pointer-events: none; }
-#controls .strike-reason[data-place="1"] { top: calc(var(--safe-t) + 200px); }
+#controls .strike-reason { position: absolute; right: calc(max(var(--edge) + var(--safe-r), var(--island-r)) + 58px); top: calc(var(--safe-t) + 116px); transform: translateY(-50%); white-space: nowrap; pointer-events: none; }
+#controls .strike-reason[data-place="1"] { top: calc(var(--safe-t) + 172px); }
+#controls .strike-reason[data-place="2"] { top: calc(var(--safe-t) + 228px); }
 #controls .strike-reason[hidden] { display: none; }
 html[data-lobby]:not([data-lobby="playing"]) #controls :is(.strike-button, .strike-reason) { display: none; }
 

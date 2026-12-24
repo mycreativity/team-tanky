@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { RULES } from '../src/sim/rules.js';
-import { UNIT_KINDS } from '../src/sim/kinds.js';
+import { SHOWN_KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { view as searchView, clock, battleLine } from '../src/journey/screens/search/model.js';
 import { view as versusView, picturesOf, tipOf, countOf, TIPS } from '../src/journey/screens/versus/model.js';
 import { runningText, leftOf } from '../src/journey/screens/running/model.js';
@@ -48,7 +48,8 @@ test('J07: every unit kind has a tip of two plain sentences; the same battle alw
     assert.ok(tip.endsWith('.') && !/[{}]|undefined|NaN/.test(tip), k);
     for (const path of pathsOf(TIPS[k]).filter((x) => x !== 'name')) assert.ok(Number.isFinite(valueAt(path)), `${k}: ${path} is a rule`);
   }
-  assert.equal(Object.keys(TIPS).sort().join(), [...UNIT_KINDS].sort().join(), 'one per unit');
+  assert.equal(Object.keys(TIPS).sort().join(), [...SHOWN_KINDS].sort().join(), 'one per unit, and the Vulture');
+  assert.equal(tipOf(['airstrike'], 'b'), 'Damage you do and damage you take fill the Vulture. You have one a battle: keep it for the moment that counts.', '#437');
   const row = ['buggy', 'light', 'heavy', 'artillery'];
   assert.equal(tipOf(row, 'abc'), tipOf(row, 'abc'));
   assert.ok(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => tipOf(row, id))).size > 1, 'battles differ');

@@ -5,7 +5,7 @@ import { RULES } from '../sim/rules.js';
 import { ARMOURS, KINDS, STRUCTURE_WEAPON, UNIT_KINDS, WEAPONS } from '../sim/kinds.js';
 import { UNIT_NAMES as U, DEFENCE_NAME as H, structureName } from '../ui/names.js';
 
-export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), dragonfly: `${U.dragonfly} (trial, sandbox only)`, hq: 'Base' };
+export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), airstrike: U.airstrike, dragonfly: `${U.dragonfly} (trial, sandbox only)`, hq: 'Base' };
 export const BY_KEY = {
   income: 'Money and buying', incomeEnd: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
@@ -476,6 +476,27 @@ for (const kind of UNIT_KINDS) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
   }
 }
+// The Vulture (issue #437, src/sim/airstrike.js): a bomber on request, no unit.
+const STRIKE = {
+  fill: `Health points of damage that fill the meter of the ${U.airstrike}; full, a side may send one, once a match. Higher: it comes later in a match, or never.`,
+  takenShare: 'How many times damage a side takes counts for its meter; damage it does to an enemy it sees counts once. Higher: the side that is losing gets it sooner.',
+  leadTime: 'Seconds from the order to the first bomb. Higher: more warning for the enemy, and a longer way to fly (speed times this).',
+  straightTime: 'Seconds of that in a straight line towards the strip: from then on the enemy can read the line and drive out. Higher: easier to escape.',
+  speed: 'Metres a second it flies. Higher: the bombs follow each other faster and a Mantis has it in reach for a shorter time.',
+  height: 'Metres it flies over the ground in the middle of the strip. Looks, and how far a Mantis rocket has to climb.',
+  bombs: 'Bombs in one flight. Higher: a longer strip that does more.',
+  gap: 'Metres between two bombs. Higher: a longer strip with weaker spots between the blasts.',
+  bombFall: 'Seconds a bomb falls. What has been let go lands, also when the aircraft is shot down.',
+  damage: 'Damage at the centre of one bomb, before the damage table (its `bomb` row); neighbouring bombs add up. Higher: kills heavier units.',
+  blastRadius: 'Metres from a bomb to the edge of a unit at which its damage has fallen to nothing. Higher: a wider strip, harder to drive out of.',
+  splashFriendly: 'Share of a bomb that own units take (own buildings never). 1: keep your own line out of the strip; 0: no friendly fire.',
+  hqDamage: 'Health one bomb takes from the enemy HQ at most. Higher: strikes decide matches at the HQ.',
+  crater: 'Radius in metres of the crater of one bomb. Looks only.',
+  treeRadius: 'Metres round a bomb within which pines fall. Higher: a strip clears more cover.',
+  hits: `Rockets of a ${U.airdefence} that must hit to shoot it down. Higher: harder to stop.`,
+  fallTime: 'Seconds it still falls after it was shot down; its wreck does no damage. Looks only.',
+};
+for (const k of Object.keys(RULES.airstrike)) EXPLAIN[`airstrike.${k}`] = STRIKE[k];
 // The Dragonfly trial (issue #265, src/sim/air.js): only the sandbox sells it.
 const AIR = {
   muzzleHeight: 'Metres under (0) or over its flying height where its rockets leave. It only moves where they appear, not how they hit.',

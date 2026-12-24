@@ -129,5 +129,13 @@ const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medi
   raider: 'light', // the Fox (#429): 70K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
-/** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for any other kind. */
-export const levelOf = (kind) => KINDS[kind]?.level ?? null;
+/** What a loadout may hold beside units (issue #437): the Vulture, a bomber on request (airstrike.js). No unit: no building, body or model on the ground, so it has no row in KINDS. */
+export const STRIKES = { airstrike: { level: 'heavy', weapon: 'bomb', strike: true } };
+/** Everything that may stand in a loadout: the unit kinds and the strikes. */
+export const LOADOUT_TABLE = { ...KINDS, ...STRIKES };
+export const isStrike = (kind) => typeof kind === 'string' && Object.hasOwn(STRIKES, kind);
+/** What the hangar, the loadout and the unit page show: the unit kinds and the strikes. */
+export const SHOWN_KINDS = [...UNIT_KINDS, ...Object.keys(STRIKES)];
+export const isShown = (kind) => isKind(kind) || isStrike(kind);
+/** The loadout level of a unit kind or a strike ('light' | 'medium' | 'heavy'), null for any other kind. */
+export const levelOf = (kind) => LOADOUT_TABLE[kind]?.level ?? null;

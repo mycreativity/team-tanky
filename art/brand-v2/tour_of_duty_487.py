@@ -384,7 +384,7 @@ while start < end - 30:
 put(f, width=W, height=len(cuts) * 270 + 20, fill='#1B1F23')
 for k, (a, b) in enumerate(cuts):
     g = new('frame', f, f'Row {k + 1}', 0, k * 270 - 44, W, 330, fills=[], clip=False); road(g, 2215, a, W, 4, last=b)
-note(f, 'J05n · Not a screen: the whole Tour of Duty from Rookie to General and on, cut in rows, with every stop (#453, #487). The player stands at 2 215 points. The list is art/brand-v2/rank_road_data.py. New with #487: Owl at 6 800, Toxic at 9 550, Leopard at 12 400 and Dazzle at 14 050 in the place of parts, and 500, 750 and 1 000 parts at Major, Brigadier and General. Not in the game yet (#487).')
+note(f, 'J05n · Not a screen: the whole Tour of Duty from Rookie to General and on, cut in rows, with every stop (#453, #487). The player stands at 2 215 points. The list is art/brand-v2/rank_road_data.py. New with #487: Owl at 6 800, Toxic at 9 550, Leopard at 12 400 and Dazzle at 14 050 in the place of parts, and 750 and 1 000 parts at Brigadier and General. The Vulture (#437) stands at Major. Not in the game yet (#487).')
 
 # ---- J05d: the tile that leads to it
 src05 = find('J05d'); lad = kid(src05, 'Ladder · fifteen ranks'); b = like(lad, 'Button · T'); put(b, name='Button · TOUR OF DUTY → J05h')

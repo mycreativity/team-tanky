@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { PLATE, FOCAL, EYE, YAW, PITCH, TABLE } from './frames.js';
 import { createLightUniforms, createLookUniforms } from './materials.js';
+import { isStrike } from '../../sim/kinds.js';
 
 export const CARD_W = 288, CARD_H = 200; // more than three pixels a point for the rack's places (80 x 56)
 export const KEEP = 160; // pictures kept; the one not asked for longest goes
@@ -92,12 +93,17 @@ export function createCards({ renderer, load, atlas, makeUnit, wear, mayDraw = (
 
   function unitOf(kind) {
     if (!units.has(kind)) {
-      const p = load(kind, 1).then((model) => {
+      const p = load(kind).then((model) => {
         if (!model) { units.delete(kind); return null; } // a later ask tries again
         const unit = makeUnit(model, { look, light });
         const turn = new THREE.Group();
         turn.rotation.y = -Math.PI / 2; // the nose at the player
         unit.group.position.x = -model.back;
+        if (isStrike(kind)) { // the Vulture (#437): in a bank and nearer to its side, so its wings show; made small, or it stands out of the light
+          turn.rotation.set(0.38, -Math.PI / 2 + 0.75, -0.1, 'YXZ');
+          turn.scale.setScalar(0.24);
+          turn.position.y = 0.4;
+        }
         turn.add(unit.group);
         return { group: turn, cut: cutOf(turn) };
       });

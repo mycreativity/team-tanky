@@ -18,7 +18,7 @@
 
 import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf } from '../../src/journey/data/progress.js';
 import { camoOf } from '../../src/journey/data/looks.js';
-import { isKind } from '../../src/sim/kinds.js';
+import { isShown } from '../../src/sim/kinds.js';
 import { createRulesStore } from '../rules_store.js';
 
 /** What the camos cost until #487: an app of then shows these (its looks.js) and says no price in its ask. */
@@ -71,7 +71,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
   /** The asks look.buy and unit.buy (ask.js `more`). */
   const asks = {
     'unit.buy': async (c, { kind }, { change, players, toPlayer }) => {
-      if (!isKind(kind)) return { error: 'unknown' };
+      if (!isShown(kind)) return { error: 'unknown' };
       const out = await change(c); // what its stops give comes first: it may have the unit by now
       if (out.error) return out;
       if (out.player.units.includes(kind)) return { ...out, error: 'owned' };

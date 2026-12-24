@@ -2056,6 +2056,248 @@
       }
     },
     {
+      "name": "vulture_jets",
+      "when": "a Vulture in the air (#437), from the moment it is sent; both players hear it",
+      "category": "flight",
+      "bus": "effects",
+      "gain": 0.8,
+      "bitrate": "40k",
+      "loop": true,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Four heavy jets, synthesised: a deep roar, the air behind it and two turbines a little out of tune",
+          "loop": {
+            "len": 4,
+            "xfade": 0.8
+          },
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 4.8,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 41,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": 0,
+                  "af": "bandpass=f=150:width_type=q:w=0.7"
+                },
+                {
+                  "synth": {
+                    "len": 4.8,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 42,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -5,
+                  "af": "bandpass=f=420:width_type=q:w=0.8"
+                },
+                {
+                  "synth": {
+                    "len": 4.8,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 43,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -17,
+                  "af": "bandpass=f=1500:width_type=q:w=0.9"
+                },
+                {
+                  "synth": {
+                    "len": 4.8,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 92.25,
+                        "amp": 1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 95.5,
+                        "amp": 0.8,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 184.5,
+                        "amp": 0.5,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 191.25,
+                        "amp": 0.4,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1212.25,
+                        "amp": 0.1,
+                        "attack": 0.002,
+                        "decay": 1000
+                      },
+                      {
+                        "kind": "tone",
+                        "freq": 1231.5,
+                        "amp": 0.08,
+                        "attack": 0.002,
+                        "decay": 1000
+                      }
+                    ]
+                  },
+                  "gain": -15
+                }
+              ]
+            }
+          ],
+          "af": "lowpass=f=3200"
+        }
+      }
+    },
+    {
+      "name": "vulture_whistle",
+      "when": "a Vulture lets its bombs go (#437): once for the whole strip",
+      "category": "flight",
+      "bus": "effects",
+      "gain": 0.7,
+      "bitrate": "64k",
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Falling bombs, synthesised: whistles that sink one after the other",
+          "max": 3,
+          "fade": 0.5,
+          "keep": true,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 3,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "at": 0.0,
+                        "freq": 1750,
+                        "freq2": 620,
+                        "glide": 0.95,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      },
+                      {
+                        "kind": "tone",
+                        "at": 0.32,
+                        "freq": 1750,
+                        "freq2": 620,
+                        "glide": 0.95,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      },
+                      {
+                        "kind": "tone",
+                        "at": 0.64,
+                        "freq": 1750,
+                        "freq2": 620,
+                        "glide": 0.95,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      },
+                      {
+                        "kind": "tone",
+                        "at": 0.96,
+                        "freq": 1750,
+                        "freq2": 620,
+                        "glide": 0.95,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      },
+                      {
+                        "kind": "tone",
+                        "at": 1.28,
+                        "freq": 1750,
+                        "freq2": 620,
+                        "glide": 0.95,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      },
+                      {
+                        "kind": "tone",
+                        "at": 1.6,
+                        "freq": 1750,
+                        "freq2": 620,
+                        "glide": 0.95,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      },
+                      {
+                        "kind": "tone",
+                        "at": 1.92,
+                        "freq": 1750,
+                        "freq2": 620,
+                        "glide": 0.95,
+                        "amp": 0.8,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      }
+                    ]
+                  },
+                  "gain": -8,
+                  "af": "vibrato=f=11:d=0.12,lowpass=f=2600"
+                },
+                {
+                  "synth": {
+                    "len": 3,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 44,
+                        "amp": 0.6,
+                        "attack": 0.3,
+                        "decay": 6
+                      }
+                    ]
+                  },
+                  "gain": -14,
+                  "af": "bandpass=f=1100:width_type=q:w=1.2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "sea",
       "when": "behind everything: surf, loud where the camera is near water",
       "category": "sea",

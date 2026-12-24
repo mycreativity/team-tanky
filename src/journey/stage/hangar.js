@@ -22,7 +22,7 @@
 // Debug (?screen=...&debug, tests): hold(ms) stops the clock of the running drive-in or lift at `ms`, for the pictures of J03d and J04h.
 
 import * as THREE from 'three';
-import { KINDS, isKind } from '../../sim/kinds.js';
+import { KINDS, isShown, isStrike } from '../../sim/kinds.js';
 import { stickerOf, stickerCells, camoOf, camoShape, CAMOS } from '../data/looks.js';
 import { lidTone } from '../../render/camo_tones.js';
 import { STICKERS_FILE } from '../../ui/logos.js';
@@ -33,7 +33,7 @@ import { createLightUniforms, createLookUniforms, unitMaterial, setDoor, HALL } 
 import { createHall, DOOR_BOX } from './hall.js';
 import { createFlag } from './flag.js';
 import { createFloorShadow } from './shadow.js';
-import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
+import { loadUnit, loadCard, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
 import { createHallSound } from './hall_sound.js';
 import { createCards } from './cards.js';
 import { createFrameChain } from '../../perf/hangar_speed.js';
@@ -56,18 +56,32 @@ const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artille
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;
 
+/** `g` with its plates (TEXCOORD_1) as its last triangles, in a group of their own: 0 the unit, 1 its plates. */
+export function platesApart(g) {
+  const uv1 = g.getAttribute('uv1'), index = g.getIndex();
+  if (g.groups.length || !uv1 || !index) return g;
+  const own = [], plates = [];
+  for (let i = 0; i < index.count; i += 3) (uv1.getX(index.getX(i)) > -0.5 ? plates : own).push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  index.array.set([...own, ...plates]);
+  index.needsUpdate = true;
+  g.addGroup(0, own.length, 0);
+  if (plates.length) g.addGroup(own.length, plates.length, 1);
+  return g;
+}
+
 /** A unit's meshes from a loaded model: {group, turret, material, model, dispose}. Shares geometry with the model cache. */
 export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() }, fine = true }) {
   // two materials: one that can fade, and one for a unit that is all there, much cheaper to draw (materials.js `solid`, #495)
   const worn = { kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow, fine };
-  const airy = unitMaterial(worn), solid = airy.userData.own.uPlateLogo.value > 0 ? airy : unitMaterial({ ...worn, solid: true }), meshes = [];
+  const airy = unitMaterial(worn), solid = unitMaterial({ ...worn, solid: true }), meshes = [];
+  const plated = airy.userData.own.uPlateLogo.value > 0, whole = plated ? [solid, airy] : solid; // the Vulture's plates are drawn (#437): those alone with the dear one
   for (const m of [airy, solid]) m.userData.own.uNumber.value = numberOf(model.kind);
-  let material = fade.value < 1 ? airy : solid;
+  let material = fade.value < 1 ? airy : whole;
   const group = new THREE.Group();
   const body = new THREE.Group();
   body.position.y = -model.foot;
   group.add(body);
-  const mesh = (g, m4) => { const x = new THREE.Mesh(g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; meshes.push(x); return x; };
+  const mesh = (g, m4) => { const x = new THREE.Mesh(plated ? platesApart(g) : g, material); if (m4) { x.matrixAutoUpdate = false; x.matrix.copy(m4); } x.castShadow = x.receiveShadow = true; x.frustumCulled = false; meshes.push(x); return x; };
   body.add(mesh(model.hull, model.hullMatrix));
   let turret = null;
   if (model.turret) {
@@ -84,9 +98,9 @@ export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { val
   for (const l of model.legs) body.add(mesh(l.geometry, l.matrix));
   return {
     group, turret, model,
-    get material() { return material; },
+    get material() { return material[0] ?? material; },
     /** Before a drawing: the material its fade asks for. */
-    settle() { const now = fade.value < 1 ? airy : solid; if (now !== material) { material = now; for (const m of meshes) m.material = now; } },
+    settle() { const now = fade.value < 1 ? airy : whole; if (now !== material) { material = now; for (const m of meshes) m.material = now; } },
     dispose() { airy.dispose(); solid.dispose(); },
   };
 }
@@ -128,7 +142,7 @@ function wear(look, { sticker, camo }) {
 }
 
 /** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). `speed`: perf/hangar_speed.js, or null. */
-export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load: loadModel = loadUnit, shape: loadShape = shapeOf, hall: hallFile = null, fine = true, speed: log = null }) {
+export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load: loadModel = loadUnit, card: loadCardModel = loadCard, shape: loadShape = shapeOf, hall: hallFile = null, fine = true, speed: log = null }) {
   if (!renderer) throw new Error('hangar: no renderer');
   const made = performance.now();
   // reduced motion: forced (&reduced=1) or the system's setting, followed when it changes
@@ -154,6 +168,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   let stillOn = false, free = null, letGo = null;
   const clear = async () => { while (stillOn) await free; };
   const load = (kind, lod) => (stillOn ? clear().then(() => loadModel(kind, lod)) : loadModel(kind, lod));
+  const cardModel = (kind) => (stillOn ? clear().then(() => loadCardModel(kind)) : loadCardModel(kind));
   const shape = (kind) => (stillOn ? clear().then(() => loadShape(kind)) : loadShape(kind));
   let late = 0, uploads = Promise.resolve();
   /** A picture of the hall to the graphics card, not in one frame with all the others (#416); those that waited go one a frame. */
@@ -505,7 +520,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   function show(kind, opts = {}) {
     const { by = 'stand', lod0 = true } = opts;
     return new Promise((resolve) => {
-      if (!isKind(kind)) { resolve('missing'); return; }
+      if (!isShown(kind)) { resolve('missing'); return; }
       const w = { kind, lod0, resolve, seq: ++seq };
       if (wanted) finish(wanted, 'replaced');
       if (move?.by === 'drive') endDrive({ takeover: true }); // any new show takes over a drive-in: the unit stands on the table, the engine stops
@@ -514,7 +529,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       emit('loading', kind);
       if (by === 'lift' && current && !reduced) { startLift(w); return; }
       if (by === 'lift' && current && reduced) { crossFade(w); return; }
-      if (by === 'drive' && !reduced) { startDrive(w); return; }
+      if (by === 'drive' && !reduced && !isStrike(kind)) { startDrive(w); return; } // a strike's cart has no engine: it stands there
       standsNow = stand(w);
     });
   }
@@ -683,8 +698,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const want = (list ?? []).slice(0, BAYS.length);
     if (want.join() === parkedList.join()) return;
     parkedList = want;
-    const models = await Promise.all(want.map((k) => (isKind(k) ? load(k, 1) : null)));
-    const shapes = await Promise.all(want.map((k) => (isKind(k) ? shape(k) : null)));
+    const models = await Promise.all(want.map((k) => (isShown(k) ? load(k, 1) : null)));
+    const shapes = await Promise.all(want.map((k) => (isShown(k) ? shape(k) : null)));
     if (stillOn) await clear();
     if (want !== parkedList) return;
     for (const u of parkedUnits) { parkedRoot.remove(u.group); u.dispose(); }
@@ -753,18 +768,18 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   flag.setSticker(null);
 
   // ---- the cards (#322)
-  const cardsOf = createCards({ renderer, load, atlas, makeUnit: (model, worn) => makeUnit(model, { ...worn, fine }), wear, mayDraw: () => !suspended && !stillOn });
+  const cardsOf = createCards({ renderer, load: cardModel, atlas, makeUnit: (model, worn) => makeUnit(model, { ...worn, fine }), wear, mayDraw: () => !suspended && !stillOn });
   const resumed = []; // who waits for the renderer while the battle has it
   const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
   function cards(kinds, worn, fn) {
     let stopped = false;
     (async () => {
       await opened; // what is in sight has the line for itself (#426)
-      for (const kind of kinds.filter(isKind)) {
+      for (const kind of kinds.filter(isShown)) {
         let src = cardsOf.has(kind, worn);
         if (!src) {
           while (wanted && !stopped) await nextFrame(); // a unit on its way in too
-          await load(kind, 1); // before the frame it is drawn in
+          await cardModel(kind); // before the frame it is drawn in
           do {
             do await nextFrame(); while (move?.by === 'drive' && !stopped); // the drive-in keeps its frames for itself
             while (suspended && !stopped) await new Promise((done) => resumed.push(done));
@@ -986,7 +1001,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       wake();
     },
     preload(kinds) {
-      const list = (kinds ?? []).filter(isKind);
+      const list = (kinds ?? []).filter(isShown);
       Promise.all(list.map((k) => load(k, 1))).then(() => list.slice(0, 3).forEach((k) => load(k, 0)));
     },
     quiet(on_) {

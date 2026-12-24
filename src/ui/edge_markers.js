@@ -17,7 +17,7 @@ import { MARKER_MAX, MARKER_R } from './awareness.js';
 import { colourOf } from './sides.js';
 
 export const LABEL = { hit: 'Your tank under fire', hq: 'Your base is under attack', lost: 'Your tank lost', truck: 'Your Condor with a drone', selected: 'Your selected tanks' };
-const KEEP_OUT = ['#match-hud', '#menu-button', '#select-box', '#small-map', '#side-switch', '#hud', '#money', '#build-menu', '#options', '#launch-dock', '#launch-dock .launch-hint', '#build-bar', '#build-title', '#controls .context-status', '#island', '.strike-button[data-place="0"]', '.strike-button[data-place="1"]'];
+const KEEP_OUT = ['#match-hud', '#menu-button', '#select-box', '#small-map', '#side-switch', '#hud', '#money', '#build-menu', '#options', '#launch-dock', '#launch-dock .launch-hint', '#build-bar', '#build-title', '#controls .context-status', '#island', '#strike-drone', '#strike-condor', '#strike-vulture'];
 
 /**
  * @param {{onTap(x: number, z: number): void, parent?: HTMLElement}} opts

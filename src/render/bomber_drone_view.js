@@ -69,34 +69,52 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(wxz.x, terrainSurface(wxz) + 0.15, wxz.y, 1.0); // a little over the ground: a road's edge between two vertices may not cut through it
 }
 `;
+const DRONE_OUTLINE = /* glsl */ `
+float inside(vec2 p) {
+  float x = p.x / 0.6, side = abs(p.y) / 0.38;
+  float wing = min(min((1.5 - 1.046 * side - x) * 0.31, (x + 2.2 + 0.24 * side) * 0.6), (3.3 - side) * 0.38);
+  float body = 0.26 - length(vec2(max(abs(p.x) - 1.03, 0.0) * 0.43, p.y)); // narrower to nose and tail; its softest edge ends just inside the plane
+  return max(wing, body);
+}
+`;
 const SHADOW_FRAGMENT = /* glsl */ `
 varying vec2 vQ;
 varying vec2 vLook;
 void main() {
-  float x = vQ.x / 0.6, side = abs(vQ.y) / 0.38;
-  float wing = min(min((1.5 - 1.046 * side - x) * 0.31, (x + 2.2 + 0.24 * side) * 0.6), (3.3 - side) * 0.38);
-  float body = 0.26 - length(vec2(max(abs(vQ.x) - 1.03, 0.0) * 0.43, vQ.y)); // narrower to nose and tail; its softest edge ends just inside the plane
-  float a = smoothstep(-vLook.y, vLook.y, max(wing, body));
+  float a = smoothstep(-vLook.y, vLook.y, inside(vQ));
   gl_FragColor = vec4(vec3(1.0 - vLook.x * a), 1.0);
 }
 `;
 
-function createShadows(u) {
-  const plane = new THREE.PlaneGeometry(5, 3.7, 16, 16);
+/** The shadows of a kind of flyer straight under it on the drawn ground, one draw call. `u`: the terrain's uniforms; `size`: metres of the plane along and across it; `outline`: GLSL
+ * `float inside(vec2 p)`, metres inside its outline at p (nose +x). {mesh, fit(room), set(i, x, z, heading, dark, scale, soft), show(count)}; the Vulture's too (airstrike_view.js). */
+export function createFlyerShadows(u, { size = [5, 3.7], outline = DRONE_OUTLINE, grid = 16 } = {}) {
+  const plane = new THREE.PlaneGeometry(size[0], size[1], grid, grid);
   plane.rotateX(-Math.PI / 2);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', plane.getAttribute('position'));
   geometry.setIndex(plane.getIndex());
   const material = new THREE.ShaderMaterial({
     uniforms: { uHeight: u.uHeight, uHeightOffset: u.uHeightOffset, uGrid: u.uGrid, uGridSize: u.uGridSize, uPlace: u.uPlace, uRings: u.uRings, uStripRect: u.uStripRect, uStripStep: u.uStripStep, uStripN: u.uStripN },
-    vertexShader: TERRAIN_GLSL.vertexPars + SHADOW_VERTEX, fragmentShader: SHADOW_FRAGMENT,
+    vertexShader: TERRAIN_GLSL.vertexPars + SHADOW_VERTEX, fragmentShader: outline + SHADOW_FRAGMENT,
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, // ground * shadow
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'bomber drone shadows';
   mesh.renderOrder = 3; // over the contact blobs
-  return mesh;
+  mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+  let at = null, look = null;
+  return {
+    mesh,
+    fit(room) {
+      const attr = (name, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(room * n), n).setUsage(THREE.DynamicDrawUsage); geometry.setAttribute(name, a); return a; };
+      at = attr('aAt', 4); look = attr('aLook', 2);
+      geometry.instanceCount = 0; mesh.visible = false;
+    },
+    set(i, x, z, heading, dark, scale, soft) { at.setXYZW(i, x, z, heading, dark); look.setXY(i, scale, soft); },
+    show(count) { geometry.instanceCount = count; mesh.visible = count > 0; if (count) at.needsUpdate = look.needsUpdate = true; },
+  };
 }
 
 /**
@@ -109,8 +127,8 @@ export function createBomberDrones(stage, model) {
   const plain = look ? null : new THREE.MeshLambertMaterial({ vertexColors: true });
   const discMaterial = applyHaze(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); // flat: one pass shows both sides
   let cap = 0, bodies = [], discs = null;
-  const shadows = look?.terrain ? createShadows(look.terrain) : null;
-  if (shadows) { shadows.frustumCulled = false; shadows.matrixAutoUpdate = false; stage.scene.add(shadows); }
+  const shadows = look?.terrain ? createFlyerShadows(look.terrain) : null;
+  if (shadows) stage.scene.add(shadows.mesh);
 
   const instanced = (geometry, material, name) => {
     const mesh = new THREE.InstancedMesh(geometry, material, cap);
@@ -141,11 +159,7 @@ export function createBomberDrones(stage, model) {
     });
     discs = instanced(discGeometry(), discMaterial, 'bomber drone propellers');
     discs.renderOrder = 9; // see-through: after the ground's marks
-    if (shadows) {
-      for (const [name, size] of [['aAt', 4], ['aLook', 2]]) shadows.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(cap * size), size).setUsage(THREE.DynamicDrawUsage));
-      shadows.geometry.instanceCount = 0;
-      shadows.visible = false;
-    }
+    shadows?.fit(cap);
   }
   make(ROOM);
   const _s = {};
@@ -154,7 +168,7 @@ export function createBomberDrones(stage, model) {
   return {
     get bodies() { return bodies; },
     get discs() { return discs; },
-    get shadows() { return shadows; },
+    get shadows() { return shadows?.mesh ?? null; },
     get flying() { return flying; },
     /** Draws the records of `list` with kind 'bomber' (the others are drone_view.js's). */
     update(list, time) {
@@ -163,7 +177,7 @@ export function createBomberDrones(stage, model) {
       if (!n && !flying) return;
       if (n > cap) make(Math.max(n, cap * 2));
       flying = 0;
-      const each = [0, 0], at = shadows?.geometry.getAttribute('aAt'), size = shadows?.geometry.getAttribute('aLook');
+      const each = [0, 0];
       for (const d of list) {
         if (d.kind !== 'bomber') continue;
         const side = d.side === 1 ? 1 : 0, i = flying++;
@@ -172,16 +186,15 @@ export function createBomberDrones(stage, model) {
         discs.setMatrixAt(i, _m.multiply(_spin));
         if (!shadows) continue;
         shadowOf(d.dive, _s);
-        at.setXYZW(i, d.x, d.z, d.heading ?? 0, _s.dark);
-        size.setXY(i, _s.size, _s.soft);
+        shadows.set(i, d.x, d.z, d.heading ?? 0, _s.dark, _s.size, _s.soft);
       }
       bodies.forEach((m, side) => { m.count = each[side]; m.visible = each[side] > 0; m.instanceMatrix.needsUpdate = true; });
       discs.count = flying; discs.visible = flying > 0; discs.instanceMatrix.needsUpdate = true;
-      if (shadows) { shadows.geometry.instanceCount = flying; shadows.visible = flying > 0; at.needsUpdate = true; size.needsUpdate = true; }
+      shadows?.show(flying);
     },
     dispose() {
       clear();
-      if (shadows) { stage.scene.remove(shadows); shadows.geometry.dispose(); shadows.material.dispose(); }
+      if (shadows) { stage.scene.remove(shadows.mesh); shadows.mesh.geometry.dispose(); shadows.mesh.material.dispose(); }
       base.dispose(); plain?.dispose(); discMaterial.dispose();
       flying = 0;
     },

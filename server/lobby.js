@@ -134,6 +134,7 @@ import { orderMove, orderAttack, orderBuy, orderBuild, orderDeploy, stepMatch, d
 import { aftermathBusy, stepAftermath } from '../src/sim/aftermath.js';
 import { orderDrone } from '../src/sim/uav.js';
 import { orderLaunch, orderLoad } from '../src/sim/bomber.js';
+import { orderAirstrike } from '../src/sim/airstrike.js'; // the Vulture (issue #437)
 import { orderContact } from '../src/sim/radar.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION, DIFFICULTIES } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
@@ -491,6 +492,9 @@ export function createLobby({
     else if (o.type === 'launch') { // issue #375: a Condor's drone
       const r = orderLaunch(match, c.side, o);
       if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, launch: true, ...(o.target === undefined && { x: o.x, z: o.z }) });
+    } else if (o.type === 'strike') { // issue #437: a Vulture
+      const r = orderAirstrike(match, c.side, o);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, strike: true });
     } else if (o.type === 'load') {
       const r = orderLoad(match, c.side, o.id);
       if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, load: o.id });
@@ -618,7 +622,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone' || msg.type === 'launch' || msg.type === 'load' || msg.type === 'attackContact') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone' || msg.type === 'launch' || msg.type === 'load' || msg.type === 'attackContact' || msg.type === 'strike') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

@@ -8,7 +8,7 @@
 
 import { h, iconButton, panel, tabs as tabBar, levelBars, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
-import { isKind } from '../../../sim/kinds.js';
+import { isShown } from '../../../sim/kinds.js';
 import { unitTable } from '../loadout/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { putHere } from '../loadout/put.js';
@@ -16,7 +16,7 @@ import { view, tap, SAY, TABS } from './model.js';
 import { bigPlate } from './plate.js';
 import { createUnitSounds } from './sounds.js';
 
-const picture = (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null);
+const picture = (kind) => (isShown(kind) ? `assets/ui/units/${kind}.png` : null);
 const small = (name, size) => h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, size) });
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
 const chevron = (name, size = 14) => h('span', { class: `un-chevron un-chevron-${name}`, 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${name === 'prev' ? 'M15.8 3L6 12L15.8 21L18.4 18.3L11.6 12L18.4 5.7Z' : 'M8.2 3L18 12L8.2 21L5.6 18.3L12.4 12L5.6 5.7Z'}"/></svg>` });
@@ -71,8 +71,8 @@ export default {
     function numbers(v) {
       if (!v.numbers) return [h('p', { class: 'un-none' }, 'The numbers come when this unit is built.'), h('p', { class: 'un-building' }, v.building)];
       return [
-        h('dl', { class: 'un-rows' }, ...v.numbers.map((r) => h('div', { class: 'un-row' },
-          h('dt', {}, r.name), h('dd', { class: 'un-bar', style: `--bar: ${r.bar}`, 'aria-hidden': 'true' }, h('i')), h('dd', { class: 'un-value' }, r.value)))),
+        h('dl', { class: 'un-rows' }, ...v.numbers.map((r) => h('div', { class: r.bar === null ? 'un-row is-words' : 'un-row' },
+          h('dt', {}, r.name), r.bar !== null && h('dd', { class: 'un-bar', style: `--bar: ${r.bar}`, 'aria-hidden': 'true' }, h('i')), h('dd', { class: 'un-value' }, r.value)))),
         h('ul', { class: 'un-points' }, v.plus && h('li', { class: 'is-plus' }, v.plus), v.minus && h('li', { class: 'is-minus' }, v.minus)),
         h('p', { class: 'un-building' }, v.building),
       ];

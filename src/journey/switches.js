@@ -6,6 +6,10 @@ export const NONE = Object.freeze({ closed: null, message: null, off: Object.fre
 /** The switches of a state of the store; an older server says nothing of them. */
 export const switchesOf = (state) => state?.switches ?? NONE;
 
+/** Why nothing can be asked of the server now, as the screens' SAY has the words: never 'offline' while the server answers (#498). */
+export const whyNot = (conn) => (conn === 'maintenance' || conn === 'old' ? conn : 'offline');
+export const OLD_WORDS = 'Update the game first.';
+
 /** 'Open again at about 22:15.' in the player's own time, with the day when that is not today; '' when no time was given. */
 export function openLine(closed, { now = Date.now(), timeZone } = {}) {
   if (!closed?.at) return '';

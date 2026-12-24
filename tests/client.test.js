@@ -281,6 +281,23 @@ test('watchdog: a silent playing connection is replaced; idle silence is fine', 
   c.close();
 });
 
+test('#498: a server on another protocol during a battle: the page does not reconnect over and over', () => {
+  const w = fakeWorld();
+  let outdated = 0;
+  const c = connectGame(w.options({ watchdogMs: 4000, onOutdated: () => { outdated++; } }));
+  w.last.open();
+  w.last.receive(welcome('playing', { protocol: PROTOCOL_VERSION }));
+  c.reconnect(); // the deploy
+  w.last.open();
+  w.last.receive(welcome('playing', { protocol: PROTOCOL_VERSION + 1 }));
+  const n = w.sockets.length;
+  assert.equal(c.state, null, 'no battle any more');
+  w.advance(60000);
+  assert.equal(w.sockets.length, n, 'the watchdog leaves it alone');
+  assert.equal(outdated, 1);
+  c.close();
+});
+
 test('wake lock for a seated player while waiting, playing or ended; released otherwise; asked again when visible', async () => {
   const w = fakeWorld();
   const c = connectGame(w.options());

@@ -91,7 +91,7 @@ export function createTrip({
     else later(() => { if (token === mine && phase === 'searching') openSearch(); }, queueMs); // waiting for a place: J06 says so, with Cancel
     link.ask('search.start', { vs, ...(vs === 'computer' && AI_DIFFICULTIES.includes(difficulty) && { difficulty }) }).then((a) => {
       if (a.ok || token !== mine || phase !== 'searching') return;
-      if (a.error === 'offline' || a.error === 'timeout') return; // the link asks again by itself when the connection is back
+      if (a.error === 'offline' || a.error === 'old' || a.error === 'timeout') return; // the link asks again by itself when the connection is back
       toHangar();
       if (a.error === 'in-battle' && a.battle) store.set({ battle: { ...a.battle, phase: 'running', at: now() } }); // J03f (check)
       else ui.say(a.error);

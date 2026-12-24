@@ -1850,6 +1850,67 @@
       ]
     },
     {
+      "sound": "vulture_jets",
+      "when": "a Vulture in the air (#437), from the moment it is sent; both players hear it",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Four heavy jets, synthesised: a deep roar, the air behind it and two turbines a little out of tune",
+          "line": {
+            "name": "vulture_jets",
+            "files": [
+              "vulture_jets_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.8,
+            "loop": true
+          },
+          "measured": [
+            {
+              "lufs": -27.1,
+              "tp": -13.9,
+              "limited": 0,
+              "len": 4.02,
+              "centroid": 1125,
+              "kb": 21.2,
+              "seam": 0.27,
+              "dip": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "vulture_whistle",
+      "when": "a Vulture lets its bombs go (#437): once for the whole strip",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Falling bombs, synthesised: whistles that sink one after the other",
+          "line": {
+            "name": "vulture_whistle",
+            "files": [
+              "vulture_whistle_a1.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.7
+          },
+          "measured": [
+            {
+              "lufs": -27,
+              "tp": -19.1,
+              "limited": 0,
+              "len": 2.86,
+              "centroid": 1820,
+              "kb": 24.9
+            }
+          ]
+        }
+      ]
+    },
+    {
       "sound": "sea",
       "when": "behind everything: surf, loud where the camera is near water",
       "pick": "b",

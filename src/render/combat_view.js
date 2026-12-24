@@ -66,6 +66,7 @@ import { HALO, beamLook } from './beam_look.js';
 import { createWreckageView } from './wreckage_view.js';
 import { DEBRIS, createDebris } from './blast_debris.js';
 import { sampleHeight } from '../world/level.js';
+import { WATER_LEVEL } from '../world/navgrid.js';
 import {
   KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, tubeTrailShare, emitBlast, emitChimney, emitCollapse, PLUME, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
@@ -294,7 +295,14 @@ export function createCombatView(stage, level, opts = {}) {
   /** Sets a ruin on fire, or the ground where something stood (blast_fires.js light); until the film is here with the flames of a plume. */
   const setFire = (x, y, z, size, how) => { if (films.ready) fires.light(x, y, z, size, how); else startPlume(fx, x, y, z, 0, size); };
 
-  const bombers = createBomberFx({ fx, films, debris, groundAt: (x, z) => sampleHeight(level, x, z) }); // the Condor (#375)
+  /** A Vulture that was shot down reaches the ground (#437): it burns out there, without damage and without a mark. */
+  function crash(x, z) {
+    const y = sampleHeight(level, x, z);
+    if (y < WATER_LEVEL) { emitBlast(fx, 'water', x, WATER_LEVEL, z, WATER_LEVEL, Math.random, 2.6); return; }
+    if (films.ready) explode(BLAST_SIZES.building, x, y, z, y); else emitBlast(fx, 'destroyed', x, y + 1.6, z, y, Math.random, BUILDING_BLAST);
+    setFire(x, y, z, 1.6, { spot: true, wait: 1.5 });
+  }
+  const bombers = createBomberFx({ fx, films, debris, groundAt: (x, z) => sampleHeight(level, x, z), crash }); // the Condor (#375) and the Vulture (#437)
 
   // ---- Particles
   const colorsA = KINDS.map((k) => new THREE.Color(COLORS[k][0]));
@@ -622,7 +630,9 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         }
         case 'bombBlast': bombers.blast(e); break; // the Condor's explosion and its drone (#375)
-        case 'droneHit': bombers.hit(e); break;
+        case 'droneHit': case 'strikeHit': bombers.hit(e); break;
+        case 'strikeBomb': bombers.blast(e); break; // the Vulture's (#437): its bombs, its hits and its fall
+        case 'strikeDown': bombers.down(e); break;
         case 'droneDown': // issue #263: a drone shot down: a small burst in the air
           if (e.kind === 'bomber') { bombers.down(e); break; }
           if (films.ready) explodeAt(BLAST_SIZES.hit, e.x, e.y, e.z, groundAt(e.x, e.z), 0.9);
@@ -690,9 +700,9 @@ export function createCombatView(stage, level, opts = {}) {
   /**
    * One drawn frame: the shells at match time `now` (drawn time), the particles moved on by
    * `dt` seconds (default: the wall time since the last call). Pass no shells once the match
-   * has a result (its frozen shells are never drawn). `drones`: those in the air the side is shown (#375: a Condor's smokes and burns).
+   * has a result (its frozen shells are never drawn). `drones`: those in the air the side is shown (#375: a Condor's smokes and burns); `aircraft`: the Vultures in the air (#437).
    */
-  function update(shells, now, dt, camera = null, units = null, beams = null, drones = null) {
+  function update(shells, now, dt, camera = null, units = null, beams = null, drones = null, aircraft = null) {
     if (dt === undefined) {
       const t = performance.now() / 1000;
       dt = wallLast ? t - wallLast : 0;
@@ -722,8 +732,8 @@ export function createCombatView(stage, level, opts = {}) {
       debris.update(dt);
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       if (beams) beamFx(beams, dt);
-      if (camera && drones?.length) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      bombers.update(units, drones, dt, camera ? onScreen : undefined);
+      if (camera && (drones?.length || aircraft?.length)) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      bombers.update(units, drones, dt, camera ? onScreen : undefined, aircraft);
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();

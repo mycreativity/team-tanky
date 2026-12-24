@@ -118,7 +118,7 @@ import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../worl
 import { RULES, bodyRadiusOf, tubesOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { HOVER_R } from '../sim/uav.js';
-import { UNIT_KINDS, hasTubes } from '../sim/kinds.js';
+import { UNIT_KINDS, hasTubes, isStrike } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, STENCIL, colourOf, onViewer, paintOf } from '../ui/sides.js';
@@ -1032,7 +1032,7 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uLookOn: LOOK_ON[side] ?? NO_LOOK,
     uLookShape: LOOK_SHAPE[side] ?? { value: 0 },
     uCamoPattern: { value: colours.camo ? 0 : 1 },
-    uPlateLogo: { value: kind ? 0 : FLAG_LOGO },
+    uPlateLogo: { value: kind && !isStrike(kind) ? 0 : FLAG_LOGO }, // the Vulture (#437) wears a look's sticker on its own plates: on the aircraft's wings and the cart's lockers
     ...stickerBoxes(kind), // side 0 (no kind in the table, the buildings) none
     uLook0: camoOfSide.uPaint,
     uLook1: camoOfSide.uCamo1,
@@ -1270,6 +1270,18 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
         vertex(x + Math.cos(a) * r, z + Math.sin(a) * r, 0, 0, 0, 0, 0, 2, rgb, alpha);
       }
       for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
+    /** A filled strip with round ends (a flat tint) that follows the ground: from the middle (x, z) of its first end `length` metres in the direction `heading`, `r` metres to either side: a Vulture's bombs (#437). */
+    capsule(x, z, heading, length, r, hex, alpha, across = 8) {
+      const cap = 8, mid = Math.max(1, Math.ceil((length - 2 * r) / FILL_STEP)), n = 2 * cap + mid, per = across + 1; // rows in a round end and between them
+      if (verts + (n + 1) * per > capacity) return;
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace), base = verts, cos = Math.cos(heading), sin = Math.sin(heading);
+      for (let i = 0; i <= n; i++) {
+        const k = Math.min(1, i / cap, (n - i) / cap), a = (k * Math.PI) / 2, w = r * Math.sin(a), in_ = r * (1 - Math.cos(a)); // half the width here, and how far in from its end
+        const u = i < cap ? in_ : i > cap + mid ? length - in_ : r + ((length - 2 * r) * (i - cap)) / mid;
+        for (let j = 0; j <= across; j++) { const v = w * ((2 * j) / across - 1); vertex(x + u * cos - v * sin, z + u * sin + v * cos, 0, 0, 0, 0, 0, 2, rgb, alpha); }
+      }
+      for (let i = 0; i < n; i++) for (let j = 0; j < across; j++) { const a = base + i * per + j; quad(a, a + 1, a + per, a + per + 1); }
     },
     /** #172: a selected shooter's range rings round (x, z): `max` metres solid in the selection yellow, `min` metres (when > 0) dashed red. No allocation. */
     rangeRings(x, z, max, min) {
@@ -1696,7 +1708,18 @@ export function createTankView(stage, level, models, opts = {}) {
   }
   for (const kind of KINDS) for (const side of [0, 1]) lookFor(kind, kits.get(kind), side);
   // What drone_view.js needs to draw a Condor's drone in the air as it lay on its truck (#375): the kind's material and the drawn ground.
-  stage.unitLook = { materialOf: (kind, side) => lookFor(kind, kits.get(kind), side).material, terrain: opts.terrain?.uniforms ?? null };
+  // A kind that is no unit (the Vulture, #437) has no kit here: its material alone, with its own mask.
+  const flying = new Map();
+  const flyingMaterial = (kind, side) => {
+    const key = `${kind}|${side}`;
+    if (!flying.has(key)) {
+      const m = createTankMaterial(shared, side, models.get(maskName(UNITS, kind, 1)) ?? null, digits, { kind, emblems, sootMap }), compile = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, renderer) => { compile(shader, renderer); shader.uniforms.uFogAmt = { value: 0 }; }; // it flies over the fog of war, and is the warning: never greyed. The program stays the units'
+      flying.set(key, m);
+    }
+    return flying.get(key);
+  };
+  stage.unitLook = { materialOf: (kind, side) => (kits.has(kind) ? lookFor(kind, kits.get(kind), side).material : flyingMaterial(kind, side)), terrain: opts.terrain?.uniforms ?? null };
   // Pack at every render with its camera; update only packs itself without the hook (repack).
   const renderHook = stage.onRender?.((camera) => packAll(camera)) ?? null;
   const repack = () => { if (!renderHook) packAll(); };
@@ -2277,6 +2300,7 @@ export function createTankView(stage, level, models, opts = {}) {
       renderHook?.();
       for (const p of pools) { group.remove(p.mesh); p.mesh.dispose(); p.geometry.dispose(); }
       for (const look of lookOf.values()) look.material.dispose();
+      for (const m of flying.values()) m.dispose();
       silhouette?.dispose(); hiddenMaterial.dispose(); dropSoot();
       for (const o of [marks?.mesh, blobs?.mesh]) if (o) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
     },
