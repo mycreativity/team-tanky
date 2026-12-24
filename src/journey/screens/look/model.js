@@ -7,7 +7,7 @@
 import { switchesOf, whyNot } from '../../switches.js';
 import { STICKERS, CAMOS, deedOf, roadPoints } from '../../data/looks.js';
 import { TABS, howWords, orWords, progressWords, roadWords } from '../first_look/model.js';
-import { isKind } from '../../../sim/kinds.js';
+import { isShown } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
 import { battlesFor, catalogOf, lookAt } from '../../data/progress.js';
 import { grouped } from '../../ui/dom.js';
@@ -137,7 +137,7 @@ export function view(state, local = {}) {
     sale: inspect ? saleOf(state, shown, false) : null,
     status: inspect ? `You keep wearing ${list.find((l) => l.id === chosen)?.name ?? 'your own'}.` : SAVED,
     look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null, ...(inspect && { [what]: inspect }) },
-    units: (player?.loadout ?? []).filter((k) => k && isKind(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind, ...(switchesOf(state).off.includes(kind) && { off: true }) })),
+    units: (player?.loadout ?? []).filter((k) => k && isShown(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind, ...(switchesOf(state).off.includes(kind) && { off: true }) })),
     tiles: order.map((l) => ({
       id: l.id, name: l.name, src: src(l), locked: !owned.has(l.id) && !forSale(l), price: forSale(l) ? l.get.price : null,
       selected: l.id === chosen && !inspect, chosen: l.id === chosen && !!inspect, inspected: l.id === inspect,

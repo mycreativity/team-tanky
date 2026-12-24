@@ -460,6 +460,8 @@ CAMO = {
                     "turn": (0.55, -0.2, 0.12)},  # the Condor (bomber.py)
     "tank_radar": {"style": "bands", "cell": 1.5, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 125,
                    "turn": (0.5, -0.2, 0.12)},  # the Owl (radar.py)
+    "tank_airstrike": {"style": "bands", "cell": 3.6, "stretch": 1.9, "warp": 0.2, "share": (0.45, 0.35), "seed": 29,
+                       "turn": (0.55, -0.1, 0.06)},  # the Vulture (airstrike.py): bands for 30 m of wing
     # outside tanks.CAMO_KINDS (NO_CAMO): kept for the record, unused
     "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},
 }

@@ -234,6 +234,30 @@ async function play([a, b], m, side) {
     await mark('its drone strikes');
     await sleep(9000);
   }
+  if (RULES.airstrike) { // the Vulture (#437): one drops its strip, one is shot down; an older --root has none
+    const { hitFlight, orderAirstrike } = await from('src/sim/airstrike.js');
+    const at = spot(44, 0), send = (who) => {
+      if (m.loadouts) m.loadouts = m.loadouts.map((l) => l && [...l, 'airstrike']);
+      m.strikeCharge[who] = RULES.airstrike.fill; m.strikeUsed[who] = false;
+      const sent = orderAirstrike(m, who, { x: at.x, z: at.z, heading: fwd + Math.PI / 2 });
+      if (!sent.ok) throw new Error(`the Vulture was not sent: ${sent.reason}`);
+      return m.flights.find((f) => f.id === sent.id);
+    };
+    await mark('a Vulture comes');
+    for (const p of [a, b]) await p.look(at.x, at.z, 110);
+    send(side);
+    await sleep(8500);
+    await mark('its bombs fall');
+    await sleep(2200);
+    await a.shot('vulture');
+    await sleep(6000);
+    await mark('an enemy Vulture is shot down');
+    const f = send(enemy);
+    await sleep(6500);
+    for (let k = 0; k < 3; k++) { hitFlight(m, f, spy.id); await sleep(500); }
+    await a.shot('vulture_down');
+    await sleep(4000);
+  }
   await mark('no power');
   for (const s of m.structures) if (s.side === side && s.kind === 'plant') S.damageStructure(m, s, 1e9, null);
   await sleep(2500);

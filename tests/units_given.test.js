@@ -222,9 +222,9 @@ test('who passed the changed stops already: nobody pays back, a paid stop pays n
   assert.deepEqual([deed.stickers.includes('owl'), stop.got, stop.player.stickers.length - deed.stickers.length], [true, { stops: ['owl'], loops: 0, parts: 0 }, 0]);
 });
 
-test('the part stops: 500 at Major, 750 at Brigadier, 1 000 at General, then 100 every 300 points', () => {
+test('the part stops: 750 at Brigadier, 1 000 at General, then 100 every 300 points', () => {
   const c = catalogOf(), parts = (id) => c.stops.find((s) => s.id === id).parts;
-  assert.deepEqual([parts('major'), parts('brigadier'), parts('general'), c.loop], [500, 750, 1000, { from: 17000, step: 300, parts: 100 }]);
+  assert.deepEqual([parts('brigadier'), parts('general'), c.loop], [750, 1000, { from: 17000, step: 300, parts: 100 }]);
 });
 
 test('parts earned against camos for sale, for who wins half: from Corporal on one can be bought, and at General not all of them', () => {
@@ -233,4 +233,18 @@ test('parts earned against camos for sale, for who wins half: from Corporal on o
   assert.deepEqual([rows.at(-1).open, rows.at(-1).price], [15, 28750]);
   assert.ok(rows.at(-1).earned > 24000 && rows.at(-1).earned < rows.at(-1).price, `${rows.at(-1).earned} at General`);
   for (const r of rows.filter((x) => x.open)) assert.ok(r.earned >= Math.min(...CAMOS.filter((c) => c.get.price).map((c) => c.get.price)), `${r.rank}: one can be bought`);
+});
+
+test('who passed Major while it paid 500 parts gets the Vulture at the next hello (#437), keeps the parts, and can put it in the loadout', async (t) => {
+  const db = (await testSchema(t)).open(), { players, ask } = answers(db);
+  const { player: { id } } = await players.create({ token: 'x', name: 'Tester', setup: 'done' });
+  const { player: past } = await players.change(id, (p) => { p.rp = 12000; });
+  await db.query("DELETE FROM owned WHERE player = $1 AND id = 'airstrike'", [id]); // as before #437: the stop is in `stops`, its parts are paid
+  assert.ok(past.stops.includes('major'));
+  const { player } = await players.change(id);
+  assert.ok(player.units.includes('airstrike'));
+  assert.equal(player.parts, past.parts);
+  const loadout = ['airstrike', 'light', null, null, null, null], out = await ask(id, 'loadout.set', { loadout });
+  assert.equal(out.error, undefined);
+  assert.deepEqual((await players.change(id)).player.loadout, loadout);
 });

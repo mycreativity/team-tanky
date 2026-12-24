@@ -50,7 +50,7 @@ function boxModel(kind) {
 function stageWith(opts = {}) {
   const asked = [];
   const load = async (kind, lod) => { asked.push(`${kind}/${lod}`); return lod === 1 ? boxModel(kind) : null; };
-  const stage = createStage({ root: new El('div'), renderer, load, shape: async () => null, hall: async () => { throw new Error('no hall in this test'); }, ...opts });
+  const stage = createStage({ root: new El('div'), renderer, load, card: (kind) => (opts.load ?? load)(kind, 1), shape: async () => null, hall: async () => { throw new Error('no hall in this test'); }, ...opts });
   return { stage, asked };
 }
 const atRest = (stage) => stage.debug.pose.every((v) => Math.abs(v) < 1e-9);

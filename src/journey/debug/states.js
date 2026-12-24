@@ -3,13 +3,13 @@
 //   code: {route, params?, state, over?: {route, params}}   `over`: a dialog on top
 // The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Mantis does not exist yet.
 
-import { isKind } from '../../sim/kinds.js';
+import { isShown } from '../../sim/kinds.js';
 import { STICKERS, battleLooks, camoOf } from '../data/looks.js';
 import { catalogOf, earned as rights } from '../data/progress.js';
 import { NONE as OPEN } from '../switches.js';
 import { BROKEN_TEXT, NEEDED_TEXT, STORE_TEXT } from '../../platform/live_update.js';
 
-const KNOWN = (kinds) => kinds.filter(isKind);
+const KNOWN = (kinds) => kinds.filter(isShown);
 const PLACES = 6;
 const row = (kinds) => { const k = KNOWN(kinds); return [...k, ...Array(PLACES - k.length).fill(null)]; };
 const freeze = (o) => Object.freeze(o);
@@ -50,7 +50,7 @@ const answers = (error) => ({ 'name.check': () => ({ ok: false, error }) });
 // The loadout (#276). Every unit of the pictures is a kind now (the Heron `howitzer` and the Rhino `breaker` since #179 and #180, the Mantis
 // `airdefence` since #246), so no made-up unit is left; the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
 const DESIGN_UNITS = [];
-const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isKind filter: the made-up kinds stay
+const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isShown filter: the made-up kinds stay
 const atCommander = (loadout) => online(loadoutPlayer(HAVE, loadout));
 const SAME_ROW = ['buggy', 'light', 'heavy', 'breaker', 'atgm']; // J04b and J04c: the Hare, the Jackal, the Bison, the Rhino, the Viper; the Beetle, the Lynx and the Gecko are at home
 const FULL_ROW = [...SAME_ROW, 'lynx']; // J04d and J04m
@@ -110,6 +110,7 @@ const buyCode = (params, over = {}, extra = {}) => { const state = online(player
 
 // The unit page (#277, #487). The new player of J04a about ten battles later (rank 4: the Bison is his, and not in the loadout yet). J04j: every text together (debug/unit_texts.js).
 const unitState = (over, conn = 'online') => online(player({ rp: 360, rank: 4, parts: 1200, units: unitsAt(over.rp ?? 360), stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { conn });
+const VULTURE = { rp: 10000, rank: 12, units: [...HAVE, 'airstrike'], loadout: ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'airstrike'] };
 const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = unitState(over, extra.conn); return { route: 'unit', params: { units: DESIGN_UNITS, kind, ...params }, state, answers: saves(state), stage: { look: ANCHOR, ...extra.stage } }; };
 // The result and the rewards (#281, #453). The numbers of the pictures, with the game's own rates; the server sends them, nothing is worked out on
 // the page. J09: over the hangar, as after a break; J10: `step` is where it starts.
@@ -249,6 +250,14 @@ export const STATES = {
   'J04p-locked': unitCode('raider'),
   'J04p-out': unitCode('raider', {}, { out: true }),
   'J04p-rear': unitCode('raider', {}, { out: true }, { stage: { show: 'raider', view: { az: 150, el: 16 } } }),
+  J04t: unitCode('airstrike', VULTURE), // the Vulture (#437): its cart on the lift
+  'J04t-field': unitCode('airstrike', VULTURE, { tab: 'field' }),
+  'J04t-out': unitCode('airstrike', VULTURE, { out: true }),
+  'J04t-rear': unitCode('airstrike', VULTURE, { out: true }, { stage: { show: 'airstrike', view: { az: 150, el: 16 } } }),
+  'J04t-locked': unitCode('airstrike'),
+  'J04t-loadout': { route: 'loadout', state: online(ROOKIE) }, // still to earn
+  'J04t-rack': withSaves({ route: 'loadout', params: { chosen: 6 }, state: online(loadoutPlayer(VULTURE.units, VULTURE.loadout, { rp: 10000, rank: 12 })) }),
+  'J04t-hub': { route: 'hangar', state: online(loadoutPlayer(VULTURE.units, VULTURE.loadout, { rp: 10000, rank: 12 })), stage: { show: 'heavy', parked: ['airstrike', 'light', 'lynx'], look: ANCHOR } },
   J04h: unitCode('mortar', {}, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
   J04i: unitCode('artillery'),
   J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },
@@ -280,6 +289,8 @@ export const STATES = {
   J05aa: road(2215, 1240, { loadout: row(['buggy', 'light', 'heavy', 'breaker', 'airdefence']), over: at('commander') }),
   J05ab: road(9200, 3120, WON_TOXIC),
   J05ac: road(9200, 3120, { ...WON_TOXIC, over: at('toxic') }),
+  'J05l-vulture': road(9200, 3120, { ...WON_TOXIC, over: at('major') }), // the Vulture (#437), still to come
+  'J05aa-vulture': road(10040, 3120, { ...WON_TOXIC, units: VULTURE.units, over: at('major') }), // and given
   'J05l-two': road(2215, 1240, { stats: { ...COMMANDER.stats, won: 34 }, over: at('toxic') }), // locked, with two ways
   J05z: road(2215, 1240, { params: { key: 'ace' } }),
   J05ae: road(16480, 28750, { params: { key: 'colonel' } }),

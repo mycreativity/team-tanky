@@ -1,6 +1,6 @@
 // What every menu and options-bar button is and does (story 15): the long-press tooltip and the buttons' aria-describedby.
 // The texts live here, in one place; the numbers come from RULES, so they stay in step with the admin's rules.
-// A button gets `describe(el, key)` (keys: 'unit:<kind>', 'structure:<kind>', 'option:<id>', 'close'); installHelp() once on
+// A button gets `describe(el, key)` (keys: 'unit:<kind>', 'structure:<kind>', 'option:<id>', 'strike:airstrike', 'close'); installHelp() once on
 // the page shows the tooltip after LONG_MS of a press (touch or mouse) or of the mouse resting on it. A press that showed the
 // tooltip does not click the button; letting go closes it. Pure part (helpText, HELP_KEYS) has Node tests.
 
@@ -51,6 +51,8 @@ export const droneRefusal = (reason) => ({ drones: 'No drone ready', range: 'Out
 /** Why a Condor's launch was refused (issue #375, bomber.js orderLaunch's reasons), for the line on screen. */
 export const launchRefusal = (reason) => ({ drones: 'No Condor with a drone', near: `Too close: at least ${RULES.bomber.reachMin} m`, range: 'Drive the Condor closer',
   seen: 'Only at a place you see', invalid: 'Not a target you see', long: 'That bend makes the route too long', offline: 'Not connected' })[reason] ?? 'That cannot be done';
+/** Why a Vulture was not sent (issue #437, airstrike.js orderAirstrike's reasons), for the line on screen; `fill`: how full its meter is, in percents. */
+export const strikeRefusal = (reason, fill = 0) => ({ seen: 'Your side must see the middle', filling: `Fight to fill it · ${fill}%`, loadout: 'Not in your loadout', offline: 'Not connected' })[reason] ?? 'That cannot be done';
 /** Why new drones were not loaded (issues #375 and #396, loading.js orderLoad's reasons). */
 export const loadRefusal = (reason) => ({ loaded: 'It has a drone already', flying: 'All drones are in the air', money: 'Not enough money', offline: 'Not connected' })[reason] ?? 'That cannot be done';
 
@@ -82,7 +84,7 @@ export function counterText(kind, table = RULES.damageTable, names = true) {
 }
 
 /** Every key a button may have (for the test that each one has a text). */
-export const HELP_KEYS = [...UNIT_KINDS.map((k) => `unit:${k}`), ...Object.keys(STRUCTURES).map((k) => `structure:${k}`), ...Object.keys(OPTION).map((k) => `option:${k}`), 'close'];
+export const HELP_KEYS = [...UNIT_KINDS.map((k) => `unit:${k}`), ...Object.keys(STRUCTURES).map((k) => `structure:${k}`), ...Object.keys(OPTION).map((k) => `option:${k}`), 'strike:airstrike', 'close'];
 
 /** The tooltip's text for `key` ('' for an unknown one); a unit's or turret's ends with its strong / weak line by `table` (counterText). */
 export function helpText(key, table = RULES.damageTable) {
@@ -99,6 +101,10 @@ export function helpText(key, table = RULES.damageTable) {
     return `${structureName(id)}. ${role} ${made}.${tail(counterText(id, table))} One that falls stays as a ruin that nobody can clear or build on.`;
   }
   if (type === 'option' && OPTION[id]) return typeof OPTION[id] === 'function' ? OPTION[id]() : OPTION[id];
+  if (type === 'strike' && id === 'airstrike') {
+    const r = RULES.airstrike;
+    return `A heavy bomber, once a battle. Fighting fills its button: damage you do, and damage you take even faster. Full? Tap it, then drag a strip of ${(r.bombs - 1) * r.gap + 2 * r.blastRadius} x ${2 * r.blastRadius} m: where the bombs fall and which way it flies. Your side must see the middle. The first bomb falls ${r.leadTime} s later. The bombs hit friend and foe, not your own buildings. A ${UNIT_NAMES.airdefence} shoots it down with ${r.hits} hits.`;
+  }
   if (type === 'close') return 'Close this menu (Esc). A tap on the ground closes it too.';
   return '';
 }

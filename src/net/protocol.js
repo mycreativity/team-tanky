@@ -37,6 +37,7 @@
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
 //   {type: 'launch', target?, x?, z?, bend?, ids?}  issue #375: a Condor's drone flies to the place (x, z), or to where the enemy `target` stands now; `bend` {x, z} the
 //                                  point its route curves through (absent: straight); `ids` the sender's Condors that may send it (absent: any; bomber.js orderLaunch)
+//   {type: 'strike', x, z, heading}  issue #437: the sender sends its one Vulture, that drops its strip of bombs from (x, z) in the direction `heading` (airstrike.js orderAirstrike)
 //   {type: 'attackContact', ids, x, z}  issue #390: the sender's set-up Vipers `ids` fire a missile at the radar contact at (x, z), a place its Owl gave it (radar.js orderContact)
 //   {type: 'load', id}             issues #375, #396: the sender's empty Condor or Kestrel `id` buys a drone for each empty place, wherever it is (loading.js orderLoad)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
@@ -99,6 +100,8 @@
 //       A drone order refused (uav.js orderDrone, issue #263): 'invalid' | 'drones' (none ready) | 'range'; x and z for a watch order.
 //   {type: 'refused', reason, launch: true, x?, z?}
 //       A launch refused (bomber.js orderLaunch, issue #375): 'invalid' | 'drones' (no loaded Condor) | 'near' | 'range' | 'seen' | 'long' (the bend); x and z when it named a place.
+//   {type: 'refused', reason, strike: true}
+//       A Vulture refused (airstrike.js orderAirstrike, issue #437): 'loadout' | 'invalid' | 'used' | 'filling' (its meter) | 'seen' (the middle of the strip).
 //   {type: 'refused', reason, contact: true, x, z}
 //       An order on a radar contact refused (radar.js orderContact, issue #390): 'invalid' | 'old' (no contact there any more) | 'setup' | 'reload' | 'far' | 'near', the last four of the nearest Viper.
 //       Never a word on what stands there.
@@ -140,6 +143,10 @@
 //            An own Kestrel's (#397) has [..., 0, target or -1, x, z] while it is not on its way back: the enemy it was sent at with the place it goes for it, or the place
 //            it was sent to (uav.js aimOf). The enemy never gets that.
 //   orders   (issue #397, full and snap; absent when none, and for no side) [target or -1, x, z] per own drone order that waits for a truck to send it (its rack still opens)
+//   flights  (issue #437, full and snap; absent when none) [id, side, x, y, z, heading, hits, falling 0/1, bay -1..8 (airstrike.js bayOf)(, stripX, stripZ, stripHeading)] per Vulture in the air, both sides', to everyone:
+//            the aircraft is never hidden. Its strip only to its own side, until the last bomb (airstrike.js stripOf makes it from these); the enemy never gets it, in no field and no event
+//   strike   (issue #437, full and snap; absent when 0) how full the receiver's meter is, whole percents (100: it may send its Vulture), -1 once it has sent it (airstrike.js strikeFill): own only. It never counts damage
+//            to what the receiver does not see
 //   beams    (issue #349, full and snap; absent when none) [id, target or -1, power 0..1, heat 0..1, hot 0/1] per Gecko in `tanks` that fires or is warm (src/sim/laser.js).
 //   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
 //            A Kestrel's route also carries `drones` (how many it can send now), `aboard`, `load` (whole seconds of loading left, 0 none) and `empty` (the places a tap
@@ -210,6 +217,7 @@ import { hasDrones, hasTubes, isAmbush, isAntiAir, isBeam, isBomber, isKind } fr
 import { launcherBusy } from '../sim/atgm.js';
 import { scoreOf } from '../sim/result.js';
 import { aimOf, noseAt, readyOf, seesDrone, waitingOf } from '../sim/uav.js';
+import { bayOf, strikeFill, stripLive } from '../sim/airstrike.js'; // the Vulture (issue #437)
 import { emptyOf } from '../sim/loading.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
@@ -281,9 +289,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * launcher as `aboard` on the tank tuple. A page of 32 has no KINDS or RULES for it and breaks on its units.
  * 34 (#356): all damage decides on the clock and the last minutes count double: `score` in full and snap, the event 'lead', RULES.finalPhase. A page of 33 would still
  * draw the battle, but say that the HQ's damage decides, and show neither the score nor why the money doubles.
+ * 35 (#437): the Vulture: `flights` and `strike` in full and snap, the order 'strike' and its refusal, its events, RULES.airstrike, and `airstrike` in a loadout. A page of 34
+ * would not show the aircraft that bombs it.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 34;
+export const PROTOCOL_VERSION = 35;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -360,6 +370,8 @@ export function parseClientMessage(text) {
       if (m.target !== undefined && m.target !== null) return Number.isSafeInteger(m.target) ? { type: 'launch', target: m.target, ...more } : null;
       return coord(m.x) && coord(m.z) ? { type: 'launch', x: m.x, z: m.z, ...more } : null;
     }
+    case 'strike': // issue #437: a Vulture
+      return coord(m.x) && coord(m.z) && coord(m.heading) ? { type: 'strike', x: m.x, z: m.z, heading: m.heading } : null;
     case 'load': // issue #375: an empty Condor buys a new drone
       return Number.isSafeInteger(m.id) ? { type: 'load', id: m.id } : null;
     default:
@@ -393,6 +405,11 @@ function dronesFor(match, side) {
   }
   return out;
 }
+/** The Vultures in the air (issue #437): both sides' to everyone, the strip only for its own side (and with the whole match) until its last bomb. */
+const flightsFor = (match, side) => (match.flights ?? []).filter((f) => f.phase !== 'gone').map((f) => [f.id, f.side, r2(f.x), r2(f.y), r2(f.z), r3(f.heading), f.hits, f.phase === 'fall' ? 1 : 0, bayOf(f, match.time),
+  ...(stripLive(f) && ((side !== 0 && side !== 1) || f.side === side) ? [r2(f.strip.x), r2(f.strip.z), r3(f.strip.heading)] : [])]);
+const NO_FLIGHTS = [];
+const decodeFlights = (list) => (list?.length ? list.map((a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], hits: a[6], falling: a[7] === 1, bay: a[8], strip: a.length > 9 ? { x: a[9], z: a[10], heading: a[11] } : null })) : NO_FLIGHTS);
 /** Where a Condor's drone was sent: the end of its route, also while it falls short of it (`to` is then where it comes down). */
 const sentTo = ({ path }) => { const p = path[path.length - 1]; return [r2(p.x), r2(p.z)]; };
 /** What an own Kestrel drone was sent at, for the end of its tuple (#397); nothing on its way back. */
@@ -656,12 +673,13 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
 }
 
 /** The tanks the `side` sees as tuples, and (issue #263) the Kestrels' drones in the air it sees and the racks of its own Kestrels (an enemy's
- * rack count is never sent: the page shows it full), and its waiting drone orders (#397): {tanks, beams?, drones?, racks?, orders?}. */
+ * rack count is never sent: the page shows it full), its waiting drone orders (#397), the Vultures and its own meter (#437): {tanks, beams?, drones?, racks?, orders?, flights?, strike?}. */
 function seenTanks(match, side) {
   const eyes = eyesOf(match, side);
   const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, eyes, t)), racks = racksOf(side === 0 || side === 1 ? seen.filter((t) => t.side === side) : seen), drones = dronesFor(match, eyes);
+  const flights = flightsFor(match, eyes), strike = side === 0 || side === 1 ? strikeFill(match, side) : 0; // #437
   const beams = beamsOf(seen), orders = waitingOf(match, side).map((o) => [o.target ?? -1, r2(o.x), r2(o.z)]);
-  return { tanks: seen.map(tankTuple), ...(beams.length && { beams }), ...(drones.length && { drones }), ...(racks.length && { racks }), ...(orders.length && { orders }) };
+  return { tanks: seen.map(tankTuple), ...(beams.length && { beams }), ...(drones.length && { drones }), ...(racks.length && { racks }), ...(orders.length && { orders }), ...(flights.length && { flights }), ...(strike !== 0 && { strike }) };
 }
 
 /** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank}. */
@@ -682,7 +700,7 @@ const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memo
 
 /** A received snap with its tanks and shells as objects (ghosts always a list; structures and scorch only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: withBeams(withRacks(msg.tanks.map(decodeTank), msg.racks), msg.beams), drones: (msg.drones ?? []).map(decodeDrone), orders: decodeOrders(msg.orders), ghosts: withRacks(decodeGhosts(msg.ghosts), null), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.scorch && { scorch: msg.scorch.map(decodeMark) }) };
+  return { ...msg, tanks: withBeams(withRacks(msg.tanks.map(decodeTank), msg.racks), msg.beams), drones: (msg.drones ?? []).map(decodeDrone), orders: decodeOrders(msg.orders), flights: decodeFlights(msg.flights), strike: msg.strike ?? 0, ghosts: withRacks(decodeGhosts(msg.ghosts), null), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.scorch && { scorch: msg.scorch.map(decodeMark) }) };
 }
 
 /** A received full state with its tanks, shells, craters and marks as objects. */
@@ -692,6 +710,7 @@ export function decodeFull(msg) {
     tanks: withBeams(withRacks(msg.tanks.map(decodeTank), msg.racks), msg.beams),
     drones: (msg.drones ?? []).map(decodeDrone),
     orders: decodeOrders(msg.orders),
+    flights: decodeFlights(msg.flights), strike: msg.strike ?? 0,
     shells: msg.shells.map(decodeShell),
     ghosts: withRacks(decodeGhosts(msg.ghosts), null),
     structures: (msg.structures ?? []).map(decodeStructure),

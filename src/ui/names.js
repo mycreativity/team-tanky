@@ -5,6 +5,7 @@ export const UNIT_NAMES = { light: 'Jackal', heavy: 'Bison', buggy: 'Hare', mort
   uav: 'Kestrel', // issue #263
   laser: 'Gecko', // issue #349
   bomber: 'Condor', // issue #375
+  airstrike: 'Vulture', // issue #437: no unit, a bomber on request (sim/kinds.js STRIKES)
   radar: 'Owl', // issue #390
   raider: 'Fox', // issue #429
 }; // the Scorpion: "HIMARS" is never shown on screen (owner)

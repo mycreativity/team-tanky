@@ -10,10 +10,10 @@
 // and the build time in the battle. Whether a unit is owned, in the loadout or locked is the loadout's own rule (tileOf), so the
 // tile and the page never disagree.
 
-import { KINDS, isBeam } from '../../../sim/kinds.js';
-import { RULES } from '../../../sim/rules.js';
+import { KINDS, isBeam, isStrike } from '../../../sim/kinds.js';
+import { RULES, stripLength } from '../../../sim/rules.js';
 import { GROUND_SPEED } from '../../../world/level.js';
-import { structureName } from '../../../ui/names.js';
+import { structureName, unitName } from '../../../ui/names.js';
 import { unitTable, catalogOf, tileOf, rowOf, LEVEL_NAMES, LEVEL_BARS } from '../loadout/model.js';
 import { adviceOf, figure } from '../../data/advice.js';
 import { RANKS, rankInfo } from '../../data/ranks.js';
@@ -49,8 +49,20 @@ function droneOf(r) {
   return null;
 }
 
-/** The five numbers of `kind`: [{id, name, value, bar 0..1}], null for a unit the rules do not have yet (a draft). */
+/** The rows of a strike (the Vulture, #437, J04t): no bars, there is no unit to measure it against. */
+function strikeNumbers(r) {
+  return [
+    ['bombs', 'Bombs', `${r.bombs}`],
+    ['damage', 'Damage', `${figure(r.damage)} a bomb, ${figure(r.blastRadius)} m round`],
+    ['strip', 'Strip', `${figure(stripLength(r))} x ${figure(2 * r.blastRadius)} m, where you see`],
+    ['arrives', 'Arrives', `after ${figure(r.leadTime)} s`],
+    ['health', 'Health', `${r.hits} hits of a ${unitName('airdefence')}`],
+  ].map(([id, name, value]) => ({ id, name, value, bar: null }));
+}
+
+/** The five numbers of `kind`: [{id, name, value, bar 0..1, null for a row without a bar}], null for a unit the rules do not have yet (a draft). */
 export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
+  if (isStrike(kind)) return strikeNumbers(rules[kind]);
   if (!has(rules, kind) || !kinds[kind]?.level) return null; // a kind without a level has no page
   const all = pool(rules, kinds);
   const r = rules[kind];
@@ -85,6 +97,7 @@ export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
 
 /** "Tracked extension · 250K · 15 s": the building that makes it (#295), the price and the build time in the battle. */
 export function buildingLine(unit, { rules = RULES, kinds = KINDS } = {}) {
+  if (isStrike(unit.kind)) return 'No building, no money: fill its meter';
   const k = kinds[unit.kind] ?? { buyAt: unit.buyAt };
   const cost = rules.cost?.[unit.kind] ?? unit.cost, time = rules.buildTime?.[unit.kind];
   const where = k.buyAt ? structureName(k.buyAt) : null;

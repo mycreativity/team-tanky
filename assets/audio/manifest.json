@@ -233,6 +233,23 @@
       "gain": 0.55
     },
     {
+      "name": "vulture_jets",
+      "files": [
+        "vulture_jets_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.8,
+      "loop": true
+    },
+    {
+      "name": "vulture_whistle",
+      "files": [
+        "vulture_whistle_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.7
+    },
+    {
       "name": "sea",
       "files": [
         "sea_b1.m4a"

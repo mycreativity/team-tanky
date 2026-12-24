@@ -7,7 +7,7 @@ import { plan, distanceOf, goalsOf, pagesOf, pageView, pageAt, near, followerOf,
 import { catalogOf } from '../src/journey/data/progress.js';
 import { tileOf, catalogOf as unlocksOf, unitTable, rowOf } from '../src/journey/screens/loadout/model.js';
 import { CAMOS } from '../src/journey/data/looks.js';
-import { UNIT_KINDS } from '../src/sim/kinds.js';
+import { SHOWN_KINDS } from '../src/sim/kinds.js';
 
 const C = catalogOf();
 const at = (rp, over = {}) => plan(C, { rp, rank: 1, units: [], ...over });
@@ -107,7 +107,7 @@ test('the words of a stop', () => {
 
 test('a tap on a stop: locked or yours, never for sale; every unit has a page, Rookie\'s three each (J05l, J05p, J05q)', () => {
   const units = [...C.ranks.filter((r) => r.id <= 7).flatMap((r) => r.units)], player = { rp: 2215, rank: 7, units, loadout: ['light', null, null, null, null, null], stickers: [], camos: [], stats: { won: 34 } }, p = at(2215, player), pages = pagesOf(p);
-  assert.deepEqual(pages.filter((q) => q.gift.what === 'unit').map((q) => q.gift.kind).sort(), [...UNIT_KINDS].sort());
+  assert.deepEqual(pages.filter((q) => q.gift.what === 'unit').map((q) => q.gift.kind).sort(), [...SHOWN_KINDS].sort());
   assert.deepEqual(pages.slice(0, 3).map((q) => q.gift.kind), ['buggy', 'light', 'mortar']);
   const see = (key, kind) => pageView(pages[pageAt(pages, key, kind)], p, player);
   const heron = see('lieutenant');
@@ -119,7 +119,9 @@ test('a tap on a stop: locked or yours, never for sale; every unit has a page, R
   assert.deepEqual([see('shadow').button.params.what, see('shadow').yours, see('wolf').button.params.what], ['camo', 'Yours', 'sticker']);
   assert.deepEqual([see('parts-1650').button, see('parts-1650').yours], [null, 'Yours']);
   const major = see('major');
-  assert.deepEqual([major.name, major.type, major.art.src], ['Tiger', 'Camo', `assets/ui/journey/${CAMOS.find((c) => c.id === 'tiger').file}`], 'a camo is its own pattern');
+  assert.deepEqual([major.name, major.yours, major.camo.name], ['Vulture', null, 'Tiger'], 'the Vulture is given like a unit (#437)');
+  const shadow = see('shadow');
+  assert.deepEqual([shadow.type, shadow.art.src], ['Camo', `assets/ui/journey/${CAMOS.find((c) => c.id === 'shadow').file}`], 'a camo is its own pattern');
   for (const q of pages) {
     const v = pageView(q, p, player);
     assert.ok(!('price' in v), q.item.key);

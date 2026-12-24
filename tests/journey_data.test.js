@@ -6,7 +6,7 @@ import { catalogOf, lookAt, rankOf, earned } from '../src/journey/data/progress.
 import { stopOfLook } from '../src/journey/data/road.js';
 import { parseJourneyMessage, checkName, nameFromProfile, loadoutError } from '../src/net/journey_protocol.js';
 import { cleanName, randomProfile } from '../src/net/profile.js';
-import { UNIT_KINDS, isKind } from '../src/sim/kinds.js';
+import { UNIT_KINDS, isKind, isShown } from '../src/sim/kinds.js';
 
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
@@ -68,7 +68,7 @@ test('the progress of a look: "6 of 10"', () => {
 test('the catalog names only kinds the game has, never the Mule; the start units exist', () => {
   const c = catalogOf();
   const kinds = [...c.ranks.flatMap((r) => r.units)];
-  for (const k of kinds) assert.ok(isKind(k) && k !== 'salvage', k);
+  for (const k of kinds) assert.ok(isShown(k) && k !== 'salvage', k);
   assert.equal(new Set(kinds).size, kinds.length, 'once');
   assert.deepEqual(c.ranks[0].units, ['buggy', 'light', 'mortar']);
   assert.ok(c.ranks[12].units.includes('artillery'), 'the Scorpion at Colonel');

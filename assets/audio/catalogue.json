@@ -1221,6 +1221,40 @@
       ]
     },
     {
+      "id": "vulture.jets.a1",
+      "name": "Jets, Vulture (loop): Four heavy jets, synthesised: a deep roar, the air behind it and two turbines a little out of tune",
+      "group": "Combat",
+      "category": "flight",
+      "sound": "vulture_jets",
+      "candidate": "a",
+      "file": "vulture_jets_a1.m4a",
+      "duration": 4.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Vulture in the air (#437), from the moment it is sent; both players hear it"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "vulture.whistle.a1",
+      "name": "Falling bombs, Vulture: Falling bombs, synthesised: whistles that sink one after the other",
+      "group": "Combat",
+      "category": "flight",
+      "sound": "vulture_whistle",
+      "candidate": "a",
+      "file": "vulture_whistle_a1.m4a",
+      "duration": 2.86,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a Vulture lets its bombs go (#437): once for the whole strip"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
       "id": "sea.b1",
       "name": "Sea surf (loop): Gentle ocean waves (kkenny101)",
       "group": "Ambience",

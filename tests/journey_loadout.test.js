@@ -13,10 +13,10 @@ const row = (...k) => [...k, ...Array(6 - k.length).fill(null)];
 const st = (loadout, over = {}, units = OWN4) => ({ conn: 'online', catalog: CATALOG, player: { rank: 1, parts: 1240, units, loadout, ...over } });
 const T = (state, local, what) => tap(state, local, what, TABLE);
 
-test('the table: every kind with a level, never the Mule; made-up ones after', () => {
+test('the table: every kind with a level and the Vulture, never the Mule; made-up ones after', () => {
   const kinds = unitTable().map((u) => u.kind);
-  assert.deepEqual(kinds.sort(), ['airdefence', 'artillery', 'atgm', 'bomber', 'breaker', 'buggy', 'heavy', 'howitzer', 'laser', 'light', 'lynx', 'mortar', 'radar', 'raider', 'uav']);
-  assert.equal(TABLE.length, 19); // the Owl (#390), with the Fox (#429), the Condor (#375), with the Gecko (#349), the Viper (#262) and the Kestrel (#263)
+  assert.deepEqual(kinds.sort(), ['airdefence', 'airstrike', 'artillery', 'atgm', 'bomber', 'breaker', 'buggy', 'heavy', 'howitzer', 'laser', 'light', 'lynx', 'mortar', 'radar', 'raider', 'uav']);
+  assert.equal(TABLE.length, 20); // the Vulture (#437), the Owl (#390), with the Fox (#429), the Condor (#375), with the Gecko (#349), the Viper (#262) and the Kestrel (#263)
 });
 
 test('nothing is chosen on opening, with room and full (#380)', () => {
@@ -318,6 +318,6 @@ test('#295: an owned Rhino is an ordinary unit: no coming soon, it can be put in
 test('the lists stand in the order of the Tour of Duty: what comes next stands next (#453)', () => {
   const at = (k) => STOPS.find((s) => s.units?.includes(k)).points;
   const kinds = unitTable().map((u) => u.kind);
-  assert.deepEqual(kinds.map(at), kinds.map(at).sort((a, b) => a - b));
+  assert.deepEqual(kinds.map(at), kinds.map(at).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
   assert.deepEqual(kinds.slice(0, 5), ['buggy', 'light', 'mortar', 'lynx', 'laser']);
 });

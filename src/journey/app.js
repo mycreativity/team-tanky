@@ -45,7 +45,7 @@ import { pageQuality } from '../render/preset_choice.js';
 import { getSetting, onSettingChange } from '../ui/settings.js';
 import { createAndroidGuide } from '../ui/android_guide.js';
 import { progress } from '../level/loading.js';
-import { isKind, UNIT_KINDS } from '../sim/kinds.js';
+import { isShown, SHOWN_KINDS } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
 import { gameSocketUrl, isApp, isIOSApp, serverBase } from '../platform/app.js';
@@ -236,7 +236,7 @@ async function boot() {
   const still = params.get('stage') === 'placeholder';
   if (!still && !host) { try { makeHost(); } catch (err) { console.warn('no renderer:', err); } } // the hangar draws with the battle's renderer (#272)
   const stage = await pickStage({
-    root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still,
+    root: root.querySelector('.j-stage'), pictureOf: (kind) => (isShown(kind) ? `assets/ui/units/${kind}.png` : null), still,
     renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1', // the system's setting the stage follows itself
     fine: !host || host.page.quality.textures === 'high', // the hall's pictures at full size
     maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
@@ -277,7 +277,7 @@ async function boot() {
   const drawCards = () => { // every unit's picture in the look the player wears (#322), the loadout's first: a battle may start soon
     const { player } = store.get();
     stopCards();
-    if (player) stopCards = stage.cards([...new Set([...player.loadout.filter(Boolean), ...UNIT_KINDS])], { sticker: player.sticker, camo: player.camo }, setUnitPicture);
+    if (player) stopCards = stage.cards([...new Set([...player.loadout.filter(Boolean), ...SHOWN_KINDS])], { sticker: player.sticker, camo: player.camo }, setUnitPicture);
   };
   store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, drawCards);
   drawCards();

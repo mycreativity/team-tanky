@@ -1,0 +1,86 @@
+# What stands on the hangar's lift for the Vulture (#437), the hub model: a cart with its eight bombs and a sign that shows what it does; the aircraft itself is
+# far too large. After blockout/airstrike_cart_blockout.sculta, which the owner chose. Within 8.5 x 3.5 m, on a lift of 10.34 x 4.94 m.
+# Frame: Z up, metres, the ground at z = 0, the towbar to +X, the sign across the back. Materials p<_PART>_<tone>: airstrike.py HUB_TONES.
+# A ring's profile ends where it starts: an open one is closed with a disc.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+AXLES = [2.1, -1.1]
+WHEELS = [(2.1, 1), (2.1, -1), (-1.1, 1), (-1.1, -1)]
+
+# ---- the frame: a deck with a raised edge, two beams and cross-members under it, leaf springs, axles, the front one's turntable ----
+p7_deck = box(4.72, 1.62, 0.04, at=(0.5, 0, 0.7)) | mat("p7_floor", color=(0.42, 0.41, 0.35))
+p0_sides = [box(4.8, 0.08, 0.2, at=(0.5, s * 0.84, 0.64)) | bevel(all, 0.015) for s in [1, -1]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_ends = [box(0.08, 1.6, 0.2, at=(x, 0, 0.64)) for x in [2.86, -1.86]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p6_edges = [box(1.55, 0.03, 0.09, at=(x, s * 0.89, 0.66)) for (x, s) in [(0.5, 1), (0.5, -1)]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_beams = [box(4.6, 0.1, 0.16, at=(0.5, s * 0.42, 0.6)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_cross = [box(0.12, 0.8, 0.12, at=(x, 0, 0.6)) for x in [1.2, 0.0]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_axles = cyl(0.06, 1.9, segs=8, axis="y", at=[(x, 0, 0.38) for x in AXLES]) | smooth(50) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_springs = [slab_y([(x - 0.42, 0.52), (x, 0.42), (x + 0.42, 0.52), (x + 0.42, 0.57), (x, 0.49), (x - 0.42, 0.57)], s * 0.66 - 0.04, s * 0.66 + 0.04) for (x, s) in WHEELS] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_rings = [torus(0.045, 0.012, segs=8, rings=5, at=(x, s * 0.885, 0.62), rot=(90, 0, 0)) for (x, s) in [(1.45, 1), (1.45, -1), (-0.45, 1), (-0.45, -1), (2.72, 1), (2.72, -1), (-1.74, 1), (-1.74, -1)]] | mat("p5_steel", color=(0.46, 0.45, 0.43))
+
+# ---- wheels: tyre with a groove either side of its tread, pressed rim, hub and nuts; a mudguard over each ----
+_tyre = revolve([(0.2, -0.13), (0.33, -0.15), (0.37, -0.12), (0.38, -0.06), (0.36, -0.05), (0.36, -0.035), (0.38, -0.025), (0.38, 0.025), (0.36, 0.035), (0.36, 0.05), (0.38, 0.06), (0.37, 0.12), (0.33, 0.15), (0.2, 0.13), (0.2, -0.13)], segs=20) | rot(-90, 0, 0) | smooth(35) | mat("p1_tyre", color=(0.17, 0.17, 0.16))
+_rim = revolve([(0, -0.1), (0.21, -0.1), (0.225, 0.14), (0.195, 0.14), (0.175, 0.07), (0.1, 0.05), (0.075, 0.12), (0, 0.13)], segs=16) | rot(-90, 0, 0) | smooth(35) | mat("p1_rim", color=(0.43, 0.44, 0.35))
+_nuts = [cyl(0.017, 0.03, segs=5, axis="y", at=(0.135 * cos(k * pi / 3), 0.07, 0.135 * sin(k * pi / 3))) for k in range(6)] | mat("p1_nut", color=(0.45, 0.45, 0.41))
+p1_tyres = [_tyre | rot(0, 0, 90 - 90 * s) | move(x, s * 1.05, 0.38) for (x, s) in WHEELS] | mat("p1_tyre", color=(0.17, 0.17, 0.16))
+p1_rims = [_rim | rot(0, 0, 90 - 90 * s) | move(x, s * 1.05, 0.38) for (x, s) in WHEELS] | mat("p1_rim", color=(0.43, 0.44, 0.35))
+p1_nuts = [_nuts | rot(0, 0, 90 - 90 * s) | move(x, s * 1.05, 0.38) for (x, s) in WHEELS] | mat("p1_nut", color=(0.45, 0.45, 0.41))
+def arc(x, z, r, a0, a1, n) = [(x + r * cos((a0 + (a1 - a0) * i / n) * pi / 180), z + r * sin((a0 + (a1 - a0) * i / n) * pi / 180)) for i in range(n + 1)]
+p0_guards = [slab_y(arc(x, 0.38, 0.455, 25, 155, 8) + arc(x, 0.38, 0.43, 155, 25, 8), s * 1.05 - 0.17, s * 1.05 + 0.17) for (x, s) in WHEELS] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+
+# ---- a tool locker on both sides between the wheels (the sticker goes on its door), hinges and catches; chocks at the back wheels ----
+p0_lockers = [box(1.6, 0.34, 0.42, at=(0.5, s * 0.99, 0.42)) | bevel(all, 0.02) for s in [1, -1]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_hinges = [cyl(0.018, 0.14, segs=6, axis="x", at=(x, s * 1.165, 0.61)) for (x, s) in [(0.0, 1), (1.0, 1), (0.0, -1), (1.0, -1)]] | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p5_catches = [box(0.07, 0.03, 0.1, at=(x, s * 1.165, 0.28)) for (x, s) in [(-0.1, 1), (1.1, 1), (-0.1, -1), (1.1, -1)]] | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p7_chocks = [slab_y([(-1.66, 0), (-1.42, 0), (-1.46, 0.12), (-1.5, 0.17)], s * 1.05 - 0.13, s * 1.05 + 0.13) for s in [1, -1]] | mat("p7_yellow", color=(0.90, 0.72, 0.05))
+
+# ---- the front: the towbar with its eye, a jack with a small wheel, a brake hose; behind: lamps ----
+p5_towbar = [tube([(2.84, s * 0.6, 0.58), (4.05, 0, 0.47)], r=0.05, segs=8) for s in [1, -1]] | smooth(50) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_eye = [torus(0.12, 0.04, segs=14, rings=8, at=(4.24, 0, 0.47)), box(0.16, 0.16, 0.12, at=(4.05, 0, 0.47))] | smooth(50) | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p5_tie = box(0.06, 0.62, 0.06, at=(3.5, 0, 0.52)) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_jack = [cyl(0.045, 0.62, segs=10, at=(3.72, 0, 0.52)), cyl(0.028, 0.2, segs=8, at=(3.72, 0, 0.2)), tube([(3.72, 0, 0.83), (3.72, 0, 0.87), (3.72, 0.17, 0.87), (3.72, 0.17, 0.94)], r=0.014, segs=6)] | smooth(50) | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p5_jack_wheel = cyl(0.1, 0.07, segs=12, axis="y", at=(3.72, 0, 0.1)) | mat("p5_hose", color=(0.09, 0.09, 0.09))
+p5_hose = tube([(2.88, 0.2, 0.62), (3.1, 0.12, 0.42), (3.5, 0.06, 0.4), (4.0, 0.12, 0.56)], r=0.018, segs=6) | mat("p5_hose", color=(0.09, 0.09, 0.09))
+p5_lamps = [box(0.05, 0.2, 0.1, at=(-1.92, s * 0.66, 0.64)) for s in [1, -1]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+
+# ---- four saddles, cut round for the bombs they carry, on a foot along the deck ----
+SADDLES = [-0.98, -0.02, 1.22, 2.18]
+SADDLE = [(-1.24, 0.72), (1.24, 0.72), (1.24, 1.0)] + arc(0.88, 1.18, 0.3, 325, 200, 8) + [(0.56, 1.44)] + arc(0.32, 1.66, 0.3, 315, 215, 6) + arc(-0.32, 1.66, 0.3, 325, 225, 6) + [(-0.56, 1.44)] + arc(-0.88, 1.18, 0.3, 340, 215, 8) + [(-1.24, 1.0)]
+p5_saddles = [slab_x(SADDLE, x - 0.06, x + 0.06) for x in SADDLES] | mat("p5_saddle", color=(0.17, 0.18, 0.18))
+p5_feet = [box(0.26, 1.5, 0.03, at=(x, 0, 0.735)) for x in SADDLES] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+
+# ---- the eight bombs, nose to +X: body, fuze, two lugs, the yellow band, four fins in a drum; a strap at both saddles ----
+SPOTS = [(-0.55, 0.88, 1.18), (-0.55, -0.88, 1.18), (-0.55, 0.32, 1.66), (-0.55, -0.32, 1.66), (1.65, 0.88, 1.18), (1.65, -0.88, 1.18), (1.65, 0.32, 1.66), (1.65, -0.32, 1.66)]
+def every(m) = [m | move(a, b, c) for (a, b, c) in SPOTS]
+p7_bombs = every(revolve([(0, -0.86), (0.13, -0.86), (0.2, -0.62), (0.265, -0.38), (0.29, -0.14), (0.29, 0.46), (0.272, 0.62), (0.225, 0.78), (0.15, 0.92), (0.09, 0.97), (0, 0.97)], segs=20) | rot(0, 90, 0) | smooth(50)) | mat("p7_bomb", color=(0.35, 0.39, 0.29))
+p5_fuzes = every(revolve([(0, 0.95), (0.075, 0.95), (0.07, 1.0), (0.035, 1.06), (0, 1.07)], segs=10) | rot(0, 90, 0) | smooth(40)) | mat("p5_brass", color=(0.55, 0.46, 0.25))
+p5_lugs = every(box(0.09, 0.03, 0.06, at=[(-0.12, 0, 0.31), (0.24, 0, 0.31)])) | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p7_bands = every(revolve([(0.27, 0.5), (0.291, 0.5), (0.28, 0.6), (0.26, 0.6), (0.27, 0.5)], segs=20) | rot(0, 90, 0) | smooth(50)) | mat("p7_yellow", color=(0.90, 0.72, 0.05))
+p5_fins = every([box(0.34, 0.54, 0.02, at=(-0.84, 0, 0)), box(0.34, 0.02, 0.54, at=(-0.84, 0, 0))] | rot(45, 0, 0)) | mat("p5_fin", color=(0.30, 0.32, 0.27))
+p5_drums = every(revolve([(0.255, -1.03), (0.275, -1.03), (0.275, -0.86), (0.255, -0.86), (0.255, -1.03)], segs=16) | rot(0, 90, 0) | smooth(50)) | mat("p5_fin", color=(0.30, 0.32, 0.27))
+_strap = revolve([(0.285, -0.035), (0.303, -0.035), (0.303, 0.035), (0.285, 0.035), (0.285, -0.035)], segs=16) | rot(0, 90, 0) | smooth(50) | mat("p5_strap", color=(0.55, 0.50, 0.36))
+p5_straps = [_strap | move(x, 0.88, 1.18) for x in SADDLES] + [_strap | move(x, -0.88, 1.18) for x in SADDLES] + [_strap | move(x, 0.32, 1.66) for x in SADDLES] + [_strap | move(x, -0.32, 1.66) for x in SADDLES] | mat("p5_strap", color=(0.55, 0.50, 0.36))
+
+# ---- the sign, the same on both faces: the aircraft from above, its row of blasts and the way it flies ----
+SX = -3.5
+UP = 0.9
+def onto(m) = m | rot(90, 0, 90) | move(SX, 0, UP)
+p5_posts = [box(0.12, 0.12, 4.1, at=(SX, s * 1.64, 2.08)) | bevel(vertical, 0.02) for s in [1, -1]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_feet2 = [box(1.2, 0.2, 0.06, at=(SX, s * 1.64, 0.03)) for s in [1, -1]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_braces = [slab_y([(SX + t * 0.5, 0.05), (SX + t * 0.56, 0.05), (SX + t * 0.05, 0.95), (SX + t * 0.05, 0.84)], s * 1.64 - 0.03, s * 1.64 + 0.03) for (s, t) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_foot_bolts = [cyl(0.03, 0.04, segs=6, at=(SX + t * 0.5, s * 1.69, 0.07)) for (s, t) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p5_low_bar = box(0.07, 3.2, 0.07, at=(SX, 0, 0.6)) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+def plate(w, h, r) = [(w - r, -h), (w, r - h), (w, h - r), (w - r, h), (r - w, h), (-w, h - r), (-w, r - h), (r - w, -h)]
+p5_frame = onto(extrude2d(plate(1.7, 1.17, 0.12), -0.07, 0.07, holes=[plate(1.62, 1.09, 0.1)]) | move(0, 2.15, 0)) | mat("p5_ink", color=(0.08, 0.08, 0.08))
+p7_board = onto(extrude2d(plate(1.64, 1.11, 0.1), -0.045, 0.045) | move(0, 2.15, 0)) | mat("p7_board", color=(0.93, 0.74, 0.03))
+p5_line = onto(extrude2d(plate(1.53, 1.0, 0.08), -0.055, 0.055, holes=[plate(1.5, 0.97, 0.07)]) | move(0, 2.15, 0)) | mat("p5_ink", color=(0.08, 0.08, 0.08))
+p5_frame_bolts = [cyl(0.028, 0.18, segs=6, axis="x", at=(SX, y, z + UP)) for (y, z) in [(1.64, 1.4), (-1.64, 1.4), (1.64, 2.9), (-1.64, 2.9)]] | mat("p5_steel", color=(0.46, 0.45, 0.43))
+p5_plane = onto(extrude2d([(0.600, 2.420), (0.551, 2.469), (0.459, 2.496), (0.222, 2.501), (0.162, 2.628), (0.232, 2.641), (0.232, 2.739), (0.114, 2.739), (0.060, 2.857), (0.130, 2.868), (0.130, 2.965), (0.011, 2.965), (-0.105, 3.230), (-0.197, 3.230), (-0.081, 2.636), (-0.070, 2.501), (-0.265, 2.496), (-0.421, 2.479), (-0.513, 2.701), (-0.589, 2.701), (-0.567, 2.447), (-0.567, 2.393), (-0.589, 2.139), (-0.513, 2.139), (-0.421, 2.361), (-0.265, 2.344), (-0.070, 2.339), (-0.081, 2.204), (-0.197, 1.610), (-0.105, 1.610), (0.011, 1.875), (0.130, 1.875), (0.130, 1.972), (0.060, 1.983), (0.114, 2.101), (0.232, 2.101), (0.232, 2.199), (0.162, 2.212), (0.222, 2.339), (0.459, 2.344), (0.551, 2.371)], -0.06, 0.06) | move(0, -2.42, 0) | scale(0.877, 0.877, 1) | move(0, 2.35, 0)) | mat("p5_ink", color=(0.08, 0.08, 0.08))
+def star(x, r0, r1, n, t) = extrude2d([(((r0 + r1) / 2 + (r0 - r1) / 2 * cos(k * pi)) * cos(k * pi / n), ((r0 + r1) / 2 + (r0 - r1) / 2 * cos(k * pi)) * sin(k * pi / n)) for k in range(2 * n)], -t, t) | move(x, 1.385, 0)
+p5_blasts = onto([star(-1.3 + 0.33 * i, 0.185, 0.11, 8, 0.058) for i in range(8)]) | mat("p5_red", color=(0.72, 0.12, 0.06))
+p5_hearts = onto([star(-1.3 + 0.33 * i, 0.075, 0.045, 6, 0.064) for i in range(8)]) | mat("p5_flame", color=(0.95, 0.62, 0.12))
+p5_arrow = onto(extrude2d([(1.22, 1.235), (1.46, 1.385), (1.22, 1.535)], -0.06, 0.06)) | mat("p5_ink", color=(0.08, 0.08, 0.08))
+# two lamps on arms over each face
+p5_arms = [tube([(SX, y, 4.2), (SX + t * 0.2, y, 4.36), (SX + t * 0.42, y, 4.32)], r=0.018, segs=6) for (y, t) in [(0.8, 1), (-0.8, 1), (0.8, -1), (-0.8, -1)]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_hoods = [box(0.16, 0.34, 0.07, at=(SX + t * 0.46, y, 4.3), rot=(0, t * 28, 0)) for (y, t) in [(0.8, 1), (-0.8, 1), (0.8, -1), (-0.8, -1)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_bulbs = [box(0.11, 0.28, 0.02, at=(SX + t * 0.44, y, 4.26), rot=(0, t * 28, 0)) for (y, t) in [(0.8, 1), (-0.8, 1), (0.8, -1), (-0.8, -1)]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))

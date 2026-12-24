@@ -30,6 +30,7 @@
 /* A long value (the Mantis's "none on the ground", #246) keeps its one line: the bar gives way, down to nothing; the value column is as
    wide as its words. #283: journey_check measures every unit's page, tests/journey_unit.test.js keeps every value short enough for it. */
 .un-row { display: grid; grid-template-columns: 66px minmax(0, 128px) max-content; align-items: center; height: 24px; }
+.un-row.is-words { grid-template-columns: 66px minmax(0, 1fr); } /* the Vulture (#437, J04t): words, no bar */
 .un-row dt { color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.07em; text-transform: uppercase; }
 .un-row dd { margin: 0; }
 .un-row .un-bar { position: relative; height: 4px; margin-right: 6px; background: var(--j-tile-line); }

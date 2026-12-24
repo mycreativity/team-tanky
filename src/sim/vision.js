@@ -219,6 +219,9 @@ export function eventVisibleTo(match, side, e) {
     case 'droneLaunch': case 'droneHome': case 'droneDropped': return e.side === side;
     case 'droneLost': case 'droneDown': return e.side === side || (e.seenBy?.[side] ?? visibleTo(match, side, e.x, e.z)); // a Condor's drone down: as its hits
     case 'droneShot': return e.side === side || visibleTo(match, side, e.x, e.z) || visibleTo(match, side, e.to.x, e.to.z);
+    // The Vulture's (issue #437, airstrike.js): that one was sent is its own side's news; the aircraft and its bombs are seen by both, also over the fog.
+    case 'strikeSent': return e.side === side;
+    case 'strikeHit': case 'strikeDown': case 'strikeBomb': return true;
     case 'contact': return e.side === side; // the Owl's (issue #390, radar.js): what its beam found, for its own side only
     case 'radarSeen': return e.side !== side; // ... and what its beam gives away, for the other side only
     case 'rank': return e.side === side; // issue #169: a rank-up is news for its own side; the enemy sees the rank on a seen unit's tuple
@@ -280,7 +283,7 @@ export function maskEvent(match, side, e) {
   }
   // A Hare's burst at a drone (issue #263): a hidden Hare's id and muzzle are dropped; a drone shot down names its shooter only when seen.
   if (e.type === 'droneShot' && e.side !== side && hiddenTank(match, side, e.id)) { const { id, x, y, z, ...rest } = e; return rest; }
-  if ((e.type === 'droneDown' || e.type === 'droneHit') && 'by' in e && e.by < STRUCTURE_ID && hiddenTank(match, side, e.by) && !match.tanks.some((k) => k.id === e.by && k.side === side)) { const { by, ...rest } = e; return rest; }
+  if ((e.type === 'droneDown' || e.type === 'droneHit' || e.type === 'strikeHit' || e.type === 'strikeDown') && 'by' in e && e.by < STRUCTURE_ID && hiddenTank(match, side, e.by) && !match.tanks.some((k) => k.id === e.by && k.side === side)) { const { by, ...rest } = e; return rest; }
   if (e.type === 'destroyed' && e.by >= STRUCTURE_ID) { // a building's kill: its id only once seen
     if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
     const { by, ...rest } = e; return rest;

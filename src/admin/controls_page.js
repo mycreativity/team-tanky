@@ -1,13 +1,13 @@
 // Controls (#467, #480, A10): switches of the live game. What a player sees of them: art/brand-v2/screens J00d, J00e, J03j, J03k and J04r.
 import { LEVELS } from '../net/levels.js';
-import { KINDS } from '../sim/kinds.js';
+import { SHOWN_KINDS } from '../sim/kinds.js';
 import { unitName } from '../ui/names.js';
 import { button, card, clock, esc, icon, meters, nothing, plural, share, unitPic, when } from './kit.js';
 import { askWhy } from './publish_dialog.js';
 
 const WAITS = [5, 10, 15, 20, 30, 45, 60, 90, 120], CAPS = [5, 10, 20, 40, 80, 150, 300];
 const people = (n) => `${plural(n.online, 'player')} online, ${plural(n.battles, 'battle')} running${n.battles ? `, the longest ${clock(n.longest)}` : ''}${n.searching ? `, ${n.searching} searching` : ''}`;
-const UNITS = Object.keys(KINDS).filter((k) => KINDS[k].level), TEXT_MAX = 120;
+const UNITS = SHOWN_KINDS, TEXT_MAX = 120;
 const ms = (text) => (text ? new Date(text).getTime() : null); // a field of the browser, in the owner's own time
 const at = (t) => when(t, { time: true });
 /** What players see now of a message. */

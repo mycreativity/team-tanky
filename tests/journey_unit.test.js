@@ -100,6 +100,17 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.equal(buildingLine({ kind: 'mantis', level: 'heavy', buyAt: 'extTracked', cost: 250000 }), 'Tracked extension \u00b7 250K', 'a made-up unit: its building, no level');
 });
 
+test('the Vulture (#437, J04t): rows of words without bars, its own building line and no plate for who has it', () => {
+  const s = st({ units: [...STARTERS, 'airstrike'], loadout: row('airstrike') }), v = V(s, 'airstrike');
+  assert.deepEqual(v.numbers.map((r) => [r.name, r.value, r.bar]), [['Bombs', '8', null], ['Damage', '160 a bomb, 12 m round', null], ['Strip', '80 x 24 m, where you see', null], ['Arrives', 'after 10 s', null], ['Health', '3 hits of a Mantis', null]]);
+  assert.deepEqual([v.name, v.level, v.role, v.building, v.button, v.placed], ['Vulture', 'Heavy', 'Bomber', 'No building, no money: fill its meter', null, true]);
+  assert.equal(v.plus, 'Eight heavy bombs in a row, on the place and in the direction you draw.');
+  assert.deepEqual(V(s, 'airstrike', 'field').field.map((f) => f.id), ['how', 'good', 'watch']);
+  withRule('airstrike.bombs', 6, () => assert.equal(V(s, 'airstrike').numbers[2].value, '64 x 24 m, where you see'));
+  const locked = { ...st(), catalog: { ...CATALOG, ranks: [...CATALOG.ranks, { id: 12, units: ['airstrike'] }] } };
+  assert.deepEqual([V(locked, 'airstrike').button.mode, V(locked, 'airstrike').button.rank], ['locked', 12]);
+});
+
 test('a changed number in RULES shows on the page without another change', () => {
   const s = st();
   withRule('heavy.range', 57, () => {

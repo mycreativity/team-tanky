@@ -44,9 +44,9 @@ def node(js):
     r = os.path.abspath(ROOT); return json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js.replace('ROOT', r)]))
 # the game's own words and prices: kind -> name, type, hall, price in the battle in K, price in parts, level ('Light', 'Medium', 'Heavy'), level bars
 UNITS = {k: (n, role, hall, cost, PARTS.get(k, 0), level, bars) for k, n, role, hall, cost, level, bars in node("""
-import { ROLES, LEVEL_NAMES, LEVEL_BARS } from 'ROOT/src/journey/screens/loadout/model.js'; import { KINDS, UNIT_KINDS } from 'ROOT/src/sim/kinds.js';
+import { ROLES, LEVEL_NAMES, LEVEL_BARS } from 'ROOT/src/journey/screens/loadout/model.js'; import { KINDS, SHOWN_KINDS, levelOf } from 'ROOT/src/sim/kinds.js';
 import { RULES } from 'ROOT/src/sim/rules.js'; import { unitName } from 'ROOT/src/ui/names.js';
-console.log(JSON.stringify(UNIT_KINDS.map((k) => [k, unitName(k), ROLES[k], KINDS[k].buyAt === 'extWheeled' ? 'wheels' : 'tracks', RULES.cost[k] / 1000, LEVEL_NAMES[KINDS[k].level], LEVEL_BARS[KINDS[k].level]])));""")}
+console.log(JSON.stringify(SHOWN_KINDS.map((k) => [k, unitName(k), ROLES[k], KINDS[k]?.buyAt === 'extWheeled' ? 'wheels' : 'tracks', (RULES.cost[k] ?? 0) / 1000, LEVEL_NAMES[levelOf(k)], LEVEL_BARS[levelOf(k)]])));""")}
 
 # ---- the stops: points, then what they give: ('unit', kind) ('camo', id) ('insignia', id) ('parts', n). A rank's stop has the rank's points.
 STOPS = [
@@ -98,7 +98,7 @@ STOPS = [
     (8750, ('camo', 'frostbite')),
     (9150, ('insignia', 'moonwolf')),
     (9550, ('camo', 'toxic')),
-    (10000, ('parts', 500), ('camo', 'tiger')),
+    (10000, ('unit', 'airstrike'), ('camo', 'tiger')),  # the Vulture (#437), in the place of 500 parts
     (10400, ('insignia', 'laurel')),
     (10800, ('camo', 'thunder')),
     (11200, ('insignia', 'lion')),
@@ -130,7 +130,7 @@ RATES = {'win': 50, 'draw': 30, 'loss': 20, 'rpPer': 100, 'partsPer': 30, 'lossF
 # place of parts; fifteen more are for sale for parts (src/journey/data/looks.js `price`).
 
 # Units in the making: the stop where each would come. Not in the pictures.
-LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Vulture', 10000, '#437'), ('Bear', 14500, '#433')]
+LATER = [('Weasel', 260, 'on hold (#348)'), ('Armadillo', 1450, '#431'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Bear', 14500, '#433')]
 ANSWERS = [  # what a unit brings, and the units that answer it
     ('heavy', ['light', 'mortar', 'atgm']), ('breaker', ['light', 'mortar', 'lynx', 'buggy']), ('atgm', ['buggy', 'light', 'lynx']), ('mortar', ['buggy', 'lynx']), ('lynx', ['light']), ('laser', ['light']),
     ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('raider', ['buggy', 'laser', 'lynx']), ('artillery', ['airdefence', 'buggy'])]

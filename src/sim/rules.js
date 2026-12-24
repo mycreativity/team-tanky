@@ -164,6 +164,11 @@ export const RULES = {
   bomber: { hp: 100, speedFactor: 0.8, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 2.95, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 4, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 1, size: 1, stealth: 1, revealTime: 0,
     openTime: 3, foldTime: 2, droneCost: 100000, loadTime: 25, reachMin: 80, reachMax: 150, routeMax: 200, flySpeed: 10, flyHeight: 20, launchHeight: 2.89, diveRun: 24,
     hits: 3, mantisHits: 2, fallTime: 1, bombDamage: 250, blastRadius: 14, hqDamage: 30, bombCrater: 5, treeRadius: 8, hideRun: 20, warnTime: 6 },
+  // The Vulture (issue #437; src/sim/airstrike.js; wiki Spec-2026-12-23-vulture-design): a bomber on request, no unit. A side sends one a match, for no money, once its
+  // meter holds `fill`: health it takes off the enemy counts once, health it loses `takenShare` times. `leadTime` s after the order its first bomb lands, the last `straightTime` of them on a straight course, at `speed` m/s and
+  // `height` m up. `bombs` bombs, `gap` m apart, each let go `bombFall` s before it lands: `damage` at its centre (x the damage table's `bomb` row), falling in a straight line to nothing
+  // `blastRadius` m from a unit's edge, on friend (`splashFriendly`) and foe; the HQ takes `hqDamage` a bomb. Only a Mantis can shoot it down, with `hits` rockets; it falls for `fallTime` s.
+  airstrike: { fill: 2000, takenShare: 1.5, leadTime: 10, straightTime: 6, speed: 25, height: 35, bombs: 8, gap: 8, bombFall: 0.8, damage: 160, blastRadius: 12, splashFriendly: 1, hqDamage: 8, crater: 2.5, treeRadius: 5, hits: 3, fallTime: 2 },
   // The Owl (issue #390; src/sim/radar.js; wiki Spec-2026-12-22-radar-design): a light radar vehicle, unarmed (range, damage, reload 0). Standing, its mast comes up by
   // itself in `openTime` s; an order to drive lowers it first in `foldTime` s. With the mast up its beam goes round once every `turn` s and finds every enemy ground
   // unit within `radius` m that its side does not see. Within its own circle deployed Mantises and the `helpers` nearest set-up Vipers add theirs.
@@ -362,3 +367,5 @@ export function hurtShare(kind, hp) {
   const max = RULES[kind]?.hp;
   return max > 0 ? Math.min(1, Math.max(0, 1 - hp / max)) : 0;
 }
+/** Metres from the first edge of a Vulture's strip (issue #437) to its last. Here, so the hangar can say it without the battle's code. */
+export const stripLength = (rule = RULES.airstrike) => (rule.bombs - 1) * rule.gap + 2 * rule.blastRadius;
