@@ -321,6 +321,7 @@ export const STATES = {
   // what the owner switched (#480)
   J03j: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   'J03j-long': { route: 'hangar', state: online(ROOKIE, { switches: { ...OPEN, message: { id: 0, text: 'W'.repeat(30) + ' and the longest message there can be, of a hundred and twenty letters, on two lines or on three' } } }) },
+  'J03j-poor': { route: 'hangar', state: online(player({ ...COMMANDER, parts: 5 }), { switches: { ...OPEN, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }, // no unit for sale can be paid: nothing about it, and the message in its own place (#491)
   J03k: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   'J03k-soon': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: null } } }) },
   'J03e-noai': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, ai: false } }), over: { route: 'settings', params: { tab: 'Game' } } },

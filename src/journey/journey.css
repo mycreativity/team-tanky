@@ -119,7 +119,7 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 .j-screens:has(~ .j-over .rewards:is([data-step="rank"], [data-step="looks"])) .hangar, .j-screens:has(~ .j-over .road-news) .hangar { visibility: hidden; }
 /* J10a and b: the rewards' counting plate (and its "short" line) stands on the hangar's own, so it is there once (#382). The hangar's buttons
    stay in sight behind the backdrop, Into battle too: the rewards are closed first (the owner, 22 December 2026). */
-.j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar .hangar-player :is(.parts-plate, .j-short) { visibility: hidden; }
+.j-screens:has(~ .j-over .rewards:is([data-step="count"], [data-step="done"])) .hangar .hangar-player .parts-plate { visibility: hidden; }
 
 /* J06 into J07 (#279): the screen goes dark for a moment, then J07 is there. Under the strip and the toast. */
 .j-fade { position: absolute; inset: 0; z-index: 1; background: var(--glass-solid); opacity: 0; transition: opacity 300ms ease-in-out; }

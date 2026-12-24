@@ -188,13 +188,8 @@ test('isTap: under 8 px and 300 ms (#343)', async () => {
   assert.equal(isTap(d, { x: 10, y: 10, t: TAP_MS + 1 }), false, 'held: not a tap');
 });
 
-test('view().short: the cheapest unit for sale, not owned, not locked by rank, out of reach (#342)', () => {
-  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, heavy: 1000, mortar: 300 }, opens: { heavy: 9 } };
-  const p = (over) => ({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [], ...over });
-  const short = (player, cat = catalog) => view(online(player, { catalog: cat })).short;
-  assert.match(short(p()), /: 200 short$/, 'mortar at 300 is the cheapest; heavy is locked by rank');
-  assert.equal(short(p({ parts: 5000 })), null, 'payable');
-  assert.equal(short(p(), null), null, 'no catalog');
-  assert.equal(short(p(), { ranks: [], prices: {}, opens: {} }), null, 'no price');
-  assert.equal(short(p({ units: ['buggy', 'mortar', 'light', 'heavy'] })), null, 'all owned');
+test('the hangar says nothing about a unit that is out of reach (#491)', () => {
+  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, mortar: 300 }, opens: {} };
+  const v = view(online({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [] }, { catalog }));
+  assert.doesNotMatch(JSON.stringify(v), /\bshort\b/);
 });

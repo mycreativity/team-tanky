@@ -4,7 +4,6 @@ import { isKind } from '../../../sim/kinds.js';
 import { rankInfo } from '../../data/ranks.js';
 import { view as profileView } from '../profile/model.js';
 import { asking } from '../../friends.js';
-import { shortOffer } from '../unit/model.js';
 import { openLine, switchesOf, usable } from '../../switches.js';
 
 export const TURNTABLE_KEY = 'wolfram.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
@@ -19,7 +18,7 @@ export function view(state) {
   return {
     empty: null, offline,
     name: player.name, rank: player.rank, rankName: rankInfo(player.rank).name, figure: rankInfo(player.rank).figure, rp: player.rp, parts: player.parts,
-    bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, short: shortOffer(state)?.text ?? null, // the profile plate's bar and line, the pill of the cheapest unit out of reach (#342)
+    bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, // the profile plate's bar and line (#342)
     asking: asking(state.friends), // the number on the people button (#399)
     newLoadout: !!player.news?.loadout, newLook: !!player.news?.look,
     closed: closed && { head: 'Closed for a moment', line: openLine(closed) }, // J03k (#480)
