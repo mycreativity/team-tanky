@@ -266,7 +266,7 @@ export function connectGame({
         attempt = 0;
         if (typeof msg.token === 'string' && TOKEN.test(msg.token)) lastToken = msg.token;
         tokenStored = writeToken(storage, msg.token);
-        if (Number.isSafeInteger(msg.protocol) && msg.protocol !== PROTOCOL_VERSION) { onOutdated?.(msg.protocol); return; } // a new server: reload (issue #32)
+        if (Number.isSafeInteger(msg.protocol) && msg.protocol !== PROTOCOL_VERSION) { state = null; wake(false); onOutdated?.(msg.protocol); return; } // a new server: reload (issue #32). The battle is over: a state left at 'playing' would have the watchdog reconnect every few seconds (#498)
         if (elsewhere(msg)) return;
         state = msg.state ?? null;
         wake((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
