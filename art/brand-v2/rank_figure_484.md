@@ -362,3 +362,22 @@ The look 1 rows above are measured on the cut final cropped to its alpha box (`r
 - Not drawn, computed only: every other row, among them Gunner look 4 at 667 and notch, versus with a notch, and the profile at 667 and notch.
 - Commander and higher: the profile (J05d), the rewards (J10a) and the hangar stay as they are today. No steps, no row of looks, no line.
 - Name plate at a promotion: it shows the new rank and its portrait from the first moment, also while the old rank's last look plays.
+
+## 14. Narrow screens: under 740 px wide in landscape (J10x to J10z, drawn at 667 x 375)
+
+Only when the battle reached a new look. Without one the panel is there at once. From 740 px wide on: section 10.
+
+| t (s) | what |
+|---|---|
+| 0.0 | the hangar dimmed (#0D1013, alpha 0.72) over everything but the figure; the figure lit, in the old look, at its hangar place (section 3); no panel; sparks start |
+| 0.6 - 1.1 | blast and shadow as in section 10, centred on the figure's face x |
+| 1.2 | the new look stands, fire fierce; name plate portrait changes |
+| 1.2 x n + 0.4 | the panel comes in with everything filled in (n = number of new looks, each 1.2 s, one after the other); 1.6 s for one look, 2.8 s for two, 4.0 s for three |
+| any tap | skips to the panel at once, with the figure in its last look; the tap does nothing else |
+| promotion | the old rank's looks play like this without panel, hold 0.8 s, then J10c as on a wide screen |
+
+| item at 667 x 375 | value |
+|---|---|
+| panel | 486 x 318, x 90.5, y 48 (bottom 366); as J10 otherwise |
+| layer order | hangar and its plates and buttons, dim, blast, sparks, figure, (fire behind the figure), panel |
+| fire floor y | 330 |
