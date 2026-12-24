@@ -11,7 +11,7 @@ const picture = (src, kind = null) => h('span', { class: 'tile-picture' }, src ?
 const LINES = { placed: 'check', locked: 'lock' };
 
 /**
- * A unit in the list. status 'own' | 'placed' (in the loadout: dim, a green line) | 'buy' | 'locked'; line: 'Place 2', 'Mortar', 'Buy 600',
+ * A unit in the list. status 'own' | 'placed' (in the loadout: dim, a green line) | 'locked'; line: 'Place 2', 'Mortar',
  * 'Rank 5'. onInfo: the (i) in the corner, a button of its own.
  */
 export function unitTile({ name, kind = null, src = null, status = 'own', line = '', isNew = false, selected = false, disabled = false, onTap = null, onInfo = null, state = '' }) {

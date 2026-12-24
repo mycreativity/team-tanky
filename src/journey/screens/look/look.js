@@ -4,16 +4,15 @@
 // sent: it ends with a tap on an own one, another tab or leaving. The cards at the bottom are the units of the loadout in the look that is
 // shown (stage/cards.js); a tap puts that unit on the turntable. No Save button: back returns to the hangar. The tank turns by dragging.
 // The panel slides out on its handle or by a swipe (J05g, #427): the title, the line and the cards go too, a preview stays.
-// A camo for sale shows its price on the tile and, while it is looked at, the unit page's plate (J05r to J05v, #472): Buy asks first, waits for
+// A camo for sale shows its price on the tile and, while it is looked at, its plate (J05r to J05v, #472): Buy asks first, waits for
 // the server, and the army wears it at once; the store's `busy` makes a second tap send nothing.
 // The panel's parts are the first look's (J02b, first_look.css).
 
 import { h, iconButton, panel, tabs, lookTile, nearPictures, unitCard, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { unitPicture } from '../../../ui/unit_pictures.js';
-import { view, tap, buyTap, TABS, stickersToPreload } from './model.js';
-import { afterBuy, SAY } from '../unit/model.js';
-import { salePlate } from '../unit/plate.js';
+import { view, tap, buyTap, afterBuy, SAY, TABS, stickersToPreload } from './model.js';
+import { bigPlate } from '../unit/plate.js';
 import { createUnitSounds } from '../unit/sounds.js';
 import { turntableUnit, stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 
@@ -25,7 +24,7 @@ export default {
   create({ router, store, actions, stage, sound = null, toast = () => {} }) {
     const local = { what: 'sticker', inspect: null, kind: null };
     const grid = h('div', { class: 'look-grid', role: 'group' });
-    const name = h('h2', { class: 'look-name' }), count = h('span', { class: 'look-count' }), line = h('p', { class: 'look-line' });
+    const name = h('h2', { class: 'look-name' }), count = h('span', { class: 'look-count' }), line = h('p', { class: 'look-line' }), or = h('p', { class: 'look-line look-or is-locked', hidden: true });
     const tab = tabs({ items: TABS, selected: 'sticker', label: 'What to change', onChange(id) { local.what = id; local.inspect = null; grid.scrollTop = 0; draw(store.get()); } });
     const mark = h('span', { class: 'look-preview' }, 'Preview'), words = h('span');
     const status = h('p', { class: 'look-status j-goes', role: 'status' }, mark, words);
@@ -33,7 +32,7 @@ export default {
     const bar = h('div', { class: 'look-bar', 'aria-hidden': 'true', hidden: true }, h('i')); // the scroll indicator
     const turn = h('div', { class: 'look-turn', 'aria-hidden': 'true' });
     const title = h('h1', { class: 'look-title j-goes' }, 'Your look');
-    const box = panel({ tone: 'glass', class: 'j-side look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, grid, bar);
+    const box = panel({ tone: 'glass', class: 'j-side look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, or, grid, bar);
     const el = h('section', { class: 'first-look look-screen', 'aria-label': 'Your look' });
     const buy = h('div', { class: 'un-main look-buy j-slide' });
     const side = slidePanel({ el, box, also: [title, status, units, buy], words: ['Hide the looks', 'Show the looks'], onSlide: (out) => stage?.frame?.(out ? 'full' : 'look') });
@@ -54,11 +53,13 @@ export default {
       name.textContent = v.head.name;
       count.textContent = `${v.count.have} of ${v.count.total}`;
       line.textContent = v.head.line;
+      or.textContent = v.head.or ?? '';
+      or.hidden = !v.head.or; // J05ad: the other way to it
       line.classList.toggle('is-locked', v.head.locked);
       mark.hidden = !v.preview;
       if (words.textContent !== v.status) words.textContent = v.status;
       const nextBuy = JSON.stringify(v.sale);
-      if (nextBuy !== buyKey) { buyKey = nextBuy; buy.replaceChildren(...(v.sale ? [salePlate(v.sale, () => purchase())] : [])); }
+      if (nextBuy !== buyKey) { buyKey = nextBuy; buy.replaceChildren(...(v.sale ? [bigPlate(v.sale, () => purchase())] : [])); }
       const nextUnits = JSON.stringify(v.units);
       if (nextUnits !== unitsKey) {
         unitsKey = nextUnits;
@@ -119,15 +120,15 @@ export default {
       draw(store.get());
     }
 
-    /** Buy: the question (J05s), then the server. As the unit page's (unit.js). */
+    /** Buy: the question (J05s), then the server. */
     async function purchase() {
       const camo = local.inspect;
       const did = (what) => { const r = buyTap(store.get(), { ...local, what: 'camo', inspect: camo }, what); if (r?.click) sounds.dull(); if (r?.say) toast(SAY[r.say]); return r; };
       if (!did({ button: 'main' })?.ask) return;
-      if (await router.dialog('unit_buy', { look: camo }) !== 'yes' || !mounted) return;
+      if (await router.dialog('camo_buy', { look: camo }) !== 'yes' || !mounted) return;
       if (!did({ buy: 'yes' })?.buy) return;
       const result = await actions.buyLook(camo);
-      const after = afterBuy(result, 'camo');
+      const after = afterBuy(result);
       if (after?.resync) actions.refreshPlayer?.(); // no answer: the server's player says whether it went through
       if (!mounted) return;
       if (after) { toast(after.say); sounds.dull(); return; }
