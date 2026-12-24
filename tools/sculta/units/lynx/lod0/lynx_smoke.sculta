@@ -1,0 +1,8 @@
+# A bank of the Lynx's smoke dischargers for the hub model (#449): three short tubes on a bracket, for the turret's side. One part at
+# its own origin: the side behind the bracket's middle, X out of it, -Y to the front, Z up; the tubes point out, forward and up.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p5_bracket = box(0.05, 0.33, 0.07, at=(0.02, 0, 0)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+_tube = cyl(0.04, 0.18, segs=8, axis=x) | rot(0, -30, 0) | rot(0, 0, -40) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6) | smooth(40)
+tubes = inst(_tube, at=[(0.09, -0.11 + 0.11 * i, 0.035) for i in range(3)])
+_mouth = cyl(0.029, 0.01, segs=6, axis=x) | rot(0, -30, 0) | rot(0, 0, -40) | mat("p5_dark", color=(0.05, 0.05, 0.05), roughness=0.9)
+mouths = inst(_mouth, at=[(0.09 + 0.09 * 0.663, -0.11 + 0.11 * i - 0.09 * 0.557, 0.035 + 0.045) for i in range(3)])

@@ -250,7 +250,7 @@ test('your look: a locked look is shown and never sent; leaving puts the worn on
   screen.unmount();
   screen.el.remove();
   assert.deepEqual(shown.look, worn);
-  assert.deepEqual(shown.parked, own.filter((k) => k !== own[1]).slice(0, 4), 'the unit on the turntable stands in no bay');
+  assert.deepEqual(shown.parked, own.filter((k) => k !== own[1]).slice(0, 5), 'the unit on the turntable stands in no bay');
   assert.deepEqual(sent, []);
   assert.equal(r.subs(), 0);
   assert.equal(offs, 1);

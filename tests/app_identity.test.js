@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { serveStatic } from '../server/static.js';
 
@@ -30,8 +31,8 @@ function pngSize(buf) {
 }
 
 test('the manifest names the game and opens it as a landscape app', () => {
-  assert.equal(manifest.name, 'Team Tanky');
-  assert.equal(manifest.short_name, 'Team Tanky');
+  assert.equal(manifest.name, 'Wolfram Valley');
+  assert.equal(manifest.short_name, 'Wolfram Valley');
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.orientation, 'landscape');
@@ -61,8 +62,8 @@ test('the other icons have their sizes: favicon 32, apple-touch-icon 180 (opaque
 });
 
 test('index.html links the icons and the manifest and carries the brand name', () => {
-  assert.match(html, /<title>Team Tanky<\/title>/);
-  assert.match(html, /apple-mobile-web-app-title" content="Team Tanky"/);
+  assert.match(html, /<title>Wolfram Valley<\/title>/);
+  assert.match(html, /apple-mobile-web-app-title" content="Wolfram Valley"/);
   assert.match(html, /<meta name="theme-color" content="#101112"/);
   assert.match(html, /<meta name="description" content="[^"]{20,}"/);
   assert.match(html, /rel="manifest" href="\.\/assets\/manifest\.webmanifest"/);
@@ -88,4 +89,21 @@ test('the server serves the manifest and the icons with the right content types'
     assert.equal(r.headers.get('content-type'), type, p);
   }
   assert.deepEqual(await (await get('/assets/manifest.webmanifest')).json(), manifest);
+});
+
+test('#477: what a device kept under the old name moves once; what it already has under the new name wins', () => {
+  const code = /<script>\n([\s\S]*?)<\/script>/.exec(html)[1];
+  const page = (kept) => { // Object.keys of a real Storage gives its keys
+    const s = Object.create({ getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; }, setItem(k, v) { this[k] = String(v); } });
+    return Object.assign(s, kept);
+  };
+  const s = page({ 'tanky.token': 'secret', 'tanky.settings': '{"sound":0.2}', 'wolfram.settings': '{"sound":1}', other: 'x' });
+  vm.runInNewContext(code, { localStorage: s });
+  assert.equal(s['wolfram.token'], 'secret');
+  assert.equal(s['wolfram.settings'], '{"sound":1}');
+  assert.equal(s['tanky.token'], 'secret', 'the old one stays');
+  delete s['wolfram.token']; // signed out
+  vm.runInNewContext(code, { localStorage: s });
+  assert.equal(s['wolfram.token'], undefined, 'it does not come back');
+  assert.doesNotThrow(() => vm.runInNewContext(code, {}), 'no storage');
 });

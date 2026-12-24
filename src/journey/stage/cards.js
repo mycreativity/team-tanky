@@ -33,6 +33,7 @@ function cardLight() {
   u.uQ_fill.value = facing(FILL, 7, 4); u.uL_fill.value.set(3, 3.2, 3.6);
   u.uL_side.value.set(0, 0, 0);
   u.uBounce.value = 0.3; u.uEnv.value.set(0.16, 0.17, 0.18); u.uHaze.value.w = 0;
+  u.uUnit.value.set(1.25, 1); // the key light is in the door's place: all of it
   return u;
 }
 

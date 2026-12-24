@@ -9,7 +9,7 @@
 //   setAngle(deg), setLook({sticker, camo}), setParked([kind]), setFlag(on), preloadStickers([id])
 //   cards([kind], look, fn)         none here: the units keep their files' pictures; returns stop()
 //   frame('hub' | 'unit' | 'full' | 'look' | 'first' | 'dim')     where the unit stands in the picture, or the hangar dimmed
-//   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
+//   preload([kind]), quiet(on), still(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
 
 import { h } from '../ui/dom.js';
 import { stickerOf } from '../data/looks.js';
@@ -36,7 +36,7 @@ export function createStage({ root, pictureOf = () => null }) {
     preloadStickers() {}, cards: () => () => {},
     setFlag(on) { flag.hidden = !on; },
     frame(name) { el.dataset.frame = name; },
-    preload() {}, quiet() {}, suspend() { el.hidden = true; }, resume() { el.hidden = false; },
+    preload() {}, quiet() {}, still(on) { el.classList.toggle('is-still', !!on); }, suspend() { el.hidden = true; }, resume() { el.hidden = false; },
     on: () => () => {},
     get kind() { return kind; }, busy: false,
   };

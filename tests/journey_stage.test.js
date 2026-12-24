@@ -7,6 +7,7 @@ import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
 import { PLATE, TABLE, BAYS, toPlate, standing, backFor } from '../src/journey/stage/frames.js';
 import { FRAMES, REACH, ROOM, PANEL, firstView, keep, eyeOf, edgeOf, between } from '../src/journey/stage/camera.js';
+import { uavPose } from '../src/render/uav_pose.js';
 import { DRIVE, LIFT, DOOR, driveAt, liftDown, liftUp, doorAt, runOut, swayAt, ease } from '../src/journey/stage/motion.js';
 
 const root = new URL('../', import.meta.url);
@@ -14,7 +15,7 @@ const file = (p) => new URL(p, root);
 const sizes = JSON.parse(fs.readFileSync(file('assets/sizes.json'), 'utf8')).files; // what models.js reads to find a lod0
 
 // ---- a small glTF reader: every mesh's points in the model's frame, with the turret turned by `turretDeg`
-function points(path, turretDeg = 0, only = null) {
+function points(path, turretDeg = 0, only = null, open = null) {
   const buf = fs.readFileSync(path);
   const jsonLen = buf.readUInt32LE(12);
   const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
@@ -37,7 +38,9 @@ function points(path, turretDeg = 0, only = null) {
   };
   const walk = (n, toParent, inTurret) => {
     const node = gltf.nodes[n];
-    const t = node.translation ?? [0, 0, 0], q = node.rotation ?? [0, 0, 0, 1], s = node.scale ?? [1, 1, 1];
+    const t = node.translation ?? [0, 0, 0], s = node.scale ?? [1, 1, 1];
+    const a = open?.[node.name]; // rad about x
+    const q = a === undefined ? node.rotation ?? [0, 0, 0, 1] : [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
     const toWorld = (p) => { const r = rot(q, [p[0] * s[0], p[1] * s[1], p[2] * s[2]]); return toParent([r[0] + t[0], r[1] + t[1], r[2] + t[2]]); };
     const here = toWorld([0, 0, 0]);
     const turret = inTurret ?? (node.name === 'turret' ? here : null);
@@ -61,26 +64,24 @@ function points(path, turretDeg = 0, only = null) {
   return xz;
 }
 
-// The Mantis (#246) is a truck with a trailer, and the hangar draws only hull, turret, gun and legs (#394 brings the trailer).
-const NOT_ON_STAGE = ['airdefence'];
-const modelled = UNIT_KINDS.filter((k) => KINDS[k].model !== false && !NOT_ON_STAGE.includes(k));
+const modelled = UNIT_KINDS.filter((k) => KINDS[k].model !== false);
 const glb = (kind, lod) => file(`assets/models/${modelName(UNITS, kind, lod)}.glb`);
 const hasLod0 = (kind) => `assets/models/${modelName(UNITS, kind, 0)}.glb` in sizes;
 /** Half the length and half the width of a unit round the place it stands on, as hangar.js measures it. */
 function sizeOf(kind) {
-  const xz = points(glb(kind, hasLod0(kind) ? 0 : 1)), back = backFor(xz);
+  const xz = points(glb(kind, hasLod0(kind) ? 0 : 1), 0, null, kind === 'uav' ? uavPose({ unfold: 1 }) : null), back = backFor(xz);
   let l = 0, w = 0;
   for (let i = 0; i < xz.length; i += 2) { l = Math.max(l, Math.abs(xz[i] - back)); w = Math.max(w, Math.abs(xz[i + 1])); }
   return { l, w, h: 2.6 };
 }
 const sizesOf = new Map(modelled.map((k) => [k, sizeOf(k)]));
-const LONG = new Set(['howitzer']); // the Heron is 11 m with its gun: the barrel reaches over the lift's edge, the wheels stand on it
-const WINGED = new Set(['bomber']); // the Condor's drone (#375) reaches over the edge, high above the floor: its truck stands on it
+const LONG = new Set(['howitzer', 'airdefence']); // 11 m: the Heron's barrel, the Mantis's bumper and trailer's end (#394) reach over the lift's edge, the wheels stand on it
+const WINGED = new Set(['uav']); // the Kestrel's open rack (#440) reaches over the edge, high above the floor: the truck stands on it
 
 test('every unit with a model stands on the lift, its gun included', () => {
   assert.ok(modelled.length >= 6);
   for (const [kind, size] of sizesOf) {
-    const w = WINGED.has(kind) ? Math.max(...points(glb(kind, 0), 0, 'hull').filter((_, i) => i % 2).map(Math.abs)) : size.w;
+    const w = WINGED.has(kind) ? Math.max(...points(glb(kind, hasLod0(kind) ? 0 : 1), 0, 'hull').filter((_, i) => i % 2).map(Math.abs)) : size.w;
     assert.ok(w > 1 && w <= TABLE.w, `${kind}: ${w.toFixed(2)} m to its side, the lift has ${TABLE.w}`);
     if (!LONG.has(kind)) assert.ok(size.l <= TABLE.l, `${kind}: ${size.l.toFixed(2)} m to its end, the lift has ${TABLE.l}`);
   }
@@ -120,6 +121,20 @@ test('the hub lets a finger look a little aside; the unit page all the way round
   assert.equal(keep({ ...unit, az: unit.az + 170 }, 'unit', unit, size).az, unit.az + 170);
   assert.ok(keep({ ...unit, dist: 1 }, 'unit', unit, size).dist < unit.dist * 0.8);
   assert.ok(keep({ ...unit, el: 30 }, 'unit', unit, size).el > unit.el + 10, 'up');
+});
+
+test('a unit taller than the view (the Owl with its mast up, #404) is looked at from further off, its top and its wheels in the picture; the others are framed as before', () => {
+  for (const name of ['unit', 'full']) for (const [width, height] of [[844, 390], [740, 360], [1180, 820]]) {
+    for (const [kind, size] of [...sizesOf, ['the Mantis', { l: 5.68, w: 1.6, h: 4.08 }], ['the Jackal', { l: 3.02, w: 1.6, h: 3.83 }], ['the Beetle', { l: 3, w: 1.6, h: 3.92 }]] /* the tallest, with their aerials */) assert.ok(firstView(name, { width, height, size }).ty <= 1.5, `${kind} in ${name}`);
+    const size = { l: 2.6, w: 1.6, h: 4.17 }, v = firstView(name, { width, height, size }), el = v.el * Math.PI / 180;
+    const eye = [v.dist * Math.cos(el), v.ty + v.dist * Math.sin(el)]; // metres before the unit's middle, metres up
+    const onScreen = (ahead, up) => { // its share of the screen from the top
+      const f = eye[0] - ahead, u = up - eye[1], depth = f * Math.cos(el) - u * Math.sin(el);
+      return v.at[1] - (u * Math.cos(el) + f * Math.sin(el)) / depth / v.tan / 2;
+    };
+    assert.ok(onScreen(0.4, size.h) > 0.03, `${name} ${width} x ${height}: the antenna's top at ${onScreen(0.4, size.h).toFixed(2)}`);
+    assert.ok(onScreen(1.6, 0) < 0.99, `${name} ${width} x ${height}: the nearest wheel's foot at ${onScreen(1.6, 0).toFixed(2)}`);
+  }
 });
 
 test('beside the panel the unit stands in the middle of what is left; the full screen has it in the middle', () => {

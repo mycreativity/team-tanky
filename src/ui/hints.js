@@ -13,6 +13,11 @@
 //   select   until a tank is selected
 //   move     while something is selected, until a move order (an attack order ends it too)
 //   attack   once an enemy has come into view, while something is selected, until an attack order
+//   owlMap   "What the radar finds stands on the small map" (#402, design J08ah): while the mast of an own Owl is up, until a contact has stood on the small map for
+//            FOUND_MS while this line showed
+//   owlTarget "Tap a target the radar found": while a selected, set-up Viper can fire at one, until a target is tapped (event 'target')
+//            Both stand after the opening and the first orders, which a player needs before an Owl means anything, and before sight, hills, base and tips: those
+//            are true all battle long and can wait, a target is gone within seconds. A line in answer to a tap and "No route there" go over them, as over every hint.
 //   sight    "You can only hit what you can see", once a tank of yours holds fire on a target it
 //            cannot see (event 'noSight', from groundEvent; line of sight, polish task 18)
 //   hills    "Hills slow you down", once a tank of yours drives up a grade of HILL_GRADE or more
@@ -21,10 +26,11 @@
 //   tips     after the third single selection of the match
 //   tooClose "Too close: Viper cannot fire inside 15 m" (#346): not in the list and never saved as seen: an attack order on a target
 //            inside the minimum range of an ordered unit (tooCloseText; event 'tooClose' with the line) shows it for 4 s over every other hint
+//   line     the same place and time for "Reloading" and "Contact lost" (a tap on a radar contact, #390). They answer a tap, so they show with hints off too (J08ah)
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
 // Events: 'select' (one tank selected), 'selectMany' ([Box], a double tap), 'move', 'attack', 'refused',
-// 'noSight', 'uphill', 'tooClose' (event(name, text): the line to show).
+// 'noSight', 'uphill', 'target' (a tap on a target of the Owl), 'tooClose' and 'line' (event(name, text): the line to show).
 // frame(now ms, selected count, enemy in view, match time s, game (mule_ui.js createOpening; the opening steps)) once per drawn frame
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
 
@@ -33,7 +39,7 @@ import { UNIT_NAMES as U } from './names.js';
 import { RULES } from '../sim/rules.js';
 import { hasGun } from '../sim/combat.js';
 import { hqGap } from '../sim/hq.js';
-export const HINT_ORDER = ['noRoute', 'workshop', 'buy', 'plant', 'scorpion', 'viper', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'tips'];
+export const HINT_ORDER = ['noRoute', 'workshop', 'buy', 'plant', 'scorpion', 'viper', 'select', 'move', 'attack', 'owlMap', 'owlTarget', 'sight', 'hills', 'base', 'tips'];
 export const HINTS = {
   noRoute: { text: 'No route there', ms: 4000 },
   tooClose: { text: 'Too close', ms: 4000 }, // #346: the line itself comes with the event (tooCloseText); not in HINT_ORDER, never saved as seen
@@ -45,6 +51,8 @@ export const HINTS = {
   select: { text: 'Tap one of your tanks to select it', ms: 30000 },
   move: { text: 'Tap the ground to send it there', ms: 20000 },
   attack: { text: 'Tap an enemy to attack it', ms: 20000 },
+  owlMap: { text: 'What the radar finds stands on the small map', ms: 60000 },
+  owlTarget: { text: 'Tap a target the radar found', ms: 60000 },
   sight: { text: 'You can only hit what you can see', ms: 6000 },
   hills: { text: 'Hills slow you down', ms: 5000 },
   base: { text: 'Destroy the enemy HQ to win', ms: 8000 },
@@ -52,6 +60,7 @@ export const HINTS = {
 };
 export const TIPS_AFTER_SINGLES = 3;
 export const BASE_AFTER_S = 120; // seconds of match time before the base hint
+export const FOUND_MS = 6000; // contacts on the small map for so long under the owlMap line: seen
 const MAX_GAP_MS = 250; // a longer gap between frames (hidden tab, idle page) counts as this much shown time
 export const HILL_GRADE = 0.15; // a grade (rise per metre along the heading) this steep or more counts as a hill
 const HILL_SPEED = 0.5; // m/s; a tank this fast or faster is driving
@@ -108,7 +117,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
   const shown = {}; // id -> ms shown this match
   let running = false, current = null, last = null;
   let selected = 0, enemy = false, matchTime = 0, game = null;
-  let singles = 0, refused = false, noSight = false, uphill = false, closeText = ''; // closeText: the 'tooClose' line while it shows
+  let singles = 0, refused = false, noSight = false, uphill = false, closeText = '', answer = false, found = 0; // closeText: the 'tooClose' line while it shows; answer: it is a 'line', which shows with hints off too; found: ms of contacts under owlMap
 
   const eligible = (id) => {
     const selFighters = game ? game.selectedFighters : selected;
@@ -122,6 +131,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       case 'select': return selected === 0 && (!game || game.fighters > 0);
       case 'move': return selFighters > 0;
       case 'attack': return enemy && selFighters > 0;
+      case 'owlMap': return !!game && !!game.owlUp;
+      case 'owlTarget': return !!game && !!game.owlTarget;
       case 'sight': return noSight;
       case 'hills': return uphill;
       case 'base': return matchTime >= BASE_AFTER_S;
@@ -135,9 +146,9 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
   };
   function evaluate() {
     let next = null;
-    if (running && enabled()) {
-      if (closeText) next = 'tooClose';
-      else for (const id of HINT_ORDER) if (!done.has(id) && eligible(id)) { next = id; break; }
+    if (running && closeText && (answer || enabled())) next = 'tooClose';
+    else if (running && enabled()) {
+      for (const id of HINT_ORDER) if (!done.has(id) && eligible(id)) { next = id; break; }
     }
     if (next === current) return current;
     current = next;
@@ -149,19 +160,21 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     get current() { return current; },
     /** A match this player plays begins: counters afresh, the seen list kept. */
     start() {
-      running = true; last = null; selected = 0; enemy = false; matchTime = 0; game = null; singles = 0; refused = false; noSight = false; uphill = false; closeText = '';
+      running = true; last = null; selected = 0; enemy = false; matchTime = 0; game = null; singles = 0; refused = false; noSight = false; uphill = false; closeText = ''; found = 0;
       for (const id of HINT_ORDER) shown[id] = 0;
       evaluate();
     },
     stop() { running = false; last = null; closeText = ''; evaluate(); },
+    /** Whether the line on screen is one of the Owl's (its two hints, "Reloading", "Contact lost"): it stays low while there are targets, and off them (hints_view.js). */
+    get low() { return current === 'owlMap' || current === 'owlTarget' || (current === 'tooClose' && answer); },
     /** The line on screen for `id` (the 'tooClose' line is the one given with its event). */
     textOf(id) { return id === 'tooClose' && closeText ? closeText : HINTS[id].text; },
     event(name, text = '') {
       if (!running) return;
-      if (name === 'tooClose') { // a refusal in words, not a first-match hint: while hints are off it is dropped, and it is never saved as seen
-        if (!text || !enabled()) return;
+      if (name === 'tooClose' || name === 'line') { // a refusal in words, not a first-match hint: never saved as seen; 'tooClose' is dropped while hints are off
+        if (!text || (name === 'tooClose' && !enabled())) return;
         const again = current === 'tooClose' && closeText !== text;
-        closeText = text; shown.tooClose = 0;
+        closeText = text; answer = name === 'line'; shown.tooClose = 0;
         if (again) onChange(current); // the line changed under a showing one: the view writes the new text
         evaluate();
         return;
@@ -170,6 +183,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       else if (name === 'selectMany') { selected = Math.max(selected, 2); if (!game) markSeen('select'); }
       else if (name === 'move') { if (!game || game.selectedFighters > 0) markSeen('move'); }
       else if (name === 'attack') { markSeen('attack'); markSeen('move'); }
+      else if (name === 'target') markSeen('owlTarget');
       else if (name === 'refused') refused = !done.has('noRoute');
       else if (name === 'noSight') noSight = true;
       else if (name === 'uphill') uphill = true;
@@ -188,7 +202,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       }
       if (enemyVisible) enemy = true; // once seen, kept for the match
       if (game ? game.selectedFighters > 0 : selected > 0) markSeen('select');
-      if (current && enabled() && (shown[current] += dt) >= HINTS[current].ms) {
+      if (current === 'owlMap' && enabled() && game?.owlFound && (found += dt) >= FOUND_MS) markSeen('owlMap');
+      else if (current && (enabled() || current === 'tooClose') && (shown[current] += dt) >= HINTS[current].ms) {
         if (current === 'tooClose') closeText = '';
         else markSeen(current);
         if (current === 'noRoute') refused = false;
@@ -199,12 +214,14 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     refresh() { return evaluate(); },
     /** "Show hints again": every hint comes back. */
     reset() {
-      done.clear();
+      done.clear(); found = 0;
       for (const id of HINT_ORDER) shown[id] = 0;
       onSeen([]);
       evaluate();
     },
     remaining() { return HINT_ORDER.length - done.size; },
+    /** Whether frame() has something to do: a hint may still come, or a line is on the screen and must go again. */
+    get busy() { return done.size < HINT_ORDER.length || !!current; },
     seenIds() { return [...done]; },
   };
   for (const id of HINT_ORDER) shown[id] = 0;

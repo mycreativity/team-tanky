@@ -1,0 +1,31 @@
+# The Owl (id radar, #404), second round: choice C, folding wings: a middle panel and two tapering side panels on hinges, 22 degrees back at work; folded they lie over the middle. Drawn at work.
+# Frame of the head: the pin at the origin, the face to +X, +Y left, Z up. Materials: g_ parts are the turning base (node turn), h_ parts the panel (node panel),
+# l_ and r_ the two wings; b_ parts belong to the hull (the posts the folded panel lies on); the preview reads the node from the part's name.
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 0) | rot(0, 0, 90)
+def cutrect(w, h, c) = [(w - c, -h), (w, c - h), (w, h - c), (w - c, h), (c - w, h), (-w, h - c), (-w, c - h), (c - w, -h)]
+W = 22
+g_drum = [cyl(0.21, 0.1, segs=16, at=(0, 0, -0.18)), cyl(0.2, 0.05, segs=16, at=(0, 0, -0.11))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+g_beam = box(0.2, 0.62, 0.09, at=(0, 0, -0.115)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+g_arms = [extrude2d([(-0.1, -0.16), (0.1, -0.16), (0.075, 0.05), (0.035, 0.09), (-0.035, 0.09), (-0.075, 0.05)], s * 0.28 - 0.035, s * 0.28 + 0.035) | rot(90, 0, 0) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+h_axle = cyl(0.035, 0.7, segs=8, axis=y, at=(0, 0, 0)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+h_plate = box(0.05, 1.3, 1.44, at=(0.285, 0, 0)) | mat("p7_orange", color=(0.67, 0.38, 0.22))
+h_frame = extrude2d([(-0.68, -0.75), (0.68, -0.75), (0.68, 0.75), (-0.68, 0.75)], 0.22, 0.36, holes=[[(-0.6, -0.67), (0.6, -0.67), (0.6, 0.67), (-0.6, 0.67)]]) | rot(90, 0, 0) | rot(0, 0, 90) | mat("p7_edge", color=(0.45, 0.24, 0.14))
+h_modules = box(0.05, 0.54, 0.4, at=[(0.32, y, z) for (y, z) in [(-0.29, -0.44), (0.29, -0.44), (-0.29, 0), (0.29, 0), (-0.29, 0.44), (0.29, 0.44)]]) | mat("p7_face", color=(0.67, 0.38, 0.22))
+h_ribs = [box(0.14, 1.3, 0.07, at=(0.2, 0, 0.42)), box(0.14, 1.3, 0.07, at=(0.2, 0, -0.42)), box(0.14, 0.07, 1.3, at=(0.2, 0.2, 0)), box(0.14, 0.07, 1.3, at=(0.2, -0.2, 0))] | mat("p7_rib", color=(0.4, 0.2, 0.12))
+h_coolers = box(0.2, 0.26, 0.6, at=[(0.17, 0.46, 0), (0.17, -0.46, 0)]) | mat("p5_box", color=(0.36, 0.38, 0.33))
+h_hinges = cyl(0.045, 0.24, segs=8, at=[(0.36, s * 0.72, z) for (s, z) in [(1, -0.45), (1, 0.45), (-1, -0.45), (-1, 0.45)]]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# a wing in the plane of the middle panel, from its hinge line (0, 0): y outwards; 0.68 wide, 1.44 high at the hinge, 0.9 at its end
+def outline(d) = [(0.03 + d, d - 0.72), (0.68 - d, d * 1.4 - 0.45), (0.68 - d, 0.45 - d * 1.4), (0.03 + d, 0.72 - d)]
+_plate = slab_x(outline(0.03), -0.09, -0.05) | mat("p7_orange", color=(0.67, 0.38, 0.22))
+_frame = extrude2d(outline(0), -0.12, -0.005, holes=[outline(0.075)]) | rot(90, 0, 0) | rot(0, 0, 90) | mat("p7_edge", color=(0.45, 0.24, 0.14))
+_mods = [slab_x([(0.13, 0.03), (0.58, 0.03), (0.58, 0.35), (0.13, 0.53)], -0.07, -0.025), slab_x([(0.13, -0.53), (0.58, -0.35), (0.58, -0.03), (0.13, -0.03)], -0.07, -0.025)] | mat("p7_face", color=(0.67, 0.38, 0.22))
+_ribs = [box(0.07, 0.6, 0.06, at=(-0.12, 0.35, 0.3)), box(0.07, 0.6, 0.06, at=(-0.12, 0.35, -0.3)), box(0.07, 0.06, 0.95, at=(-0.12, 0.45, 0))] | mat("p7_rib", color=(0.4, 0.2, 0.12))
+l_plate = _plate | rot(0, 0, W) | move(0.36, 0.72, 0)
+l_frame = _frame | rot(0, 0, W) | move(0.36, 0.72, 0)
+l_mods = _mods | rot(0, 0, W) | move(0.36, 0.72, 0)
+l_ribs = _ribs | rot(0, 0, W) | move(0.36, 0.72, 0)
+r_plate = _plate | rot(180, 0, 0) | rot(0, 0, -W) | move(0.36, -0.72, 0)
+r_frame = _frame | rot(180, 0, 0) | rot(0, 0, -W) | move(0.36, -0.72, 0)
+r_mods = _mods | rot(180, 0, 0) | rot(0, 0, -W) | move(0.36, -0.72, 0)
+r_ribs = _ribs | rot(180, 0, 0) | rot(0, 0, -W) | move(0.36, -0.72, 0)
+b_posts = box(0.09, 0.08, 0.2, at=[(0.52, 0.43, 1.28), (0.52, -0.43, 1.28), (-0.46, 0.43, 1.28), (-0.46, -0.43, 1.28)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))

@@ -16,7 +16,7 @@ import { GROUND_SPEED } from '../../../world/level.js';
 import { structureName } from '../../../ui/names.js';
 import { unitTable, catalogOf, tileOf, rowOf, LEVEL_NAMES, LEVEL_BARS } from '../loadout/model.js';
 import { adviceOf, figure } from '../../data/advice.js';
-import { rankInfo } from '../../data/ranks.js';
+import { RANKS, rankInfo } from '../../data/ranks.js';
 import { battlesFor } from '../../data/progress.js';
 import { grouped } from '../../ui/dom.js';
 
@@ -28,7 +28,7 @@ const KMH = 3.6;
 const VOLLEY_S = 10; // a reload this long: the damage is told per volley ("120 / 20 s"), a per-second figure would mean nothing
 export const SAY = Object.freeze({
   offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.',
-  parts: 'Not enough parts yet.', locked: (rank) => `This unit opens at ${rankInfo(rank).name}.`,
+  parts: 'Not enough parts yet.', locked: (rank, what = 'unit') => `This ${what} opens at ${rankInfo(rank).name}.`,
   failed: 'The purchase did not go through. Nothing was paid.', unsure: 'Not sure it went through. Check your parts.',
 });
 
@@ -73,6 +73,10 @@ export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
     values.damage = ['none on the ground', 0];
     values.range = [`${figure(r.radius)} m, in the air`, share(r.radius, direct)];
   }
+  if (kinds[kind].radar) { // the Owl (#390): no damage at all; its range is what its radar finds
+    values.damage = ['none', 0];
+    values.range = [`${figure(r.radius)} m, by radar`, share(r.radius, direct)];
+  }
   const drone = droneOf(r);
   if (drone) {
     values.damage = [`${figure(drone.damage)} a drone`, share(drone.damage / drone.every, best((k) => dps(rules, k)))];
@@ -89,13 +93,13 @@ export function buildingLine(unit, { rules = RULES, kinds = KINDS } = {}) {
   return [where, Number.isFinite(cost) ? kilo(cost) : null, Number.isFinite(time) ? `${figure(time)} s` : null].filter(Boolean).join(' \u00b7 ');
 }
 
-/** The one plate: {mode, label, tone, off, busy, lock}, null for a unit the player has. `off`: grey, a tap says why or clicks. */
-function buttonOf(state, tile) {
+/** The one plate: {mode, label, tone, off, busy, lock}, null for a unit the player has. `off`: grey, a tap says why or clicks. A camo for sale has the same (look/model.js). */
+export function buttonOf(state, tile) {
   if (tile.status === 'placed' || tile.status === 'own') return null; // into and out of the loadout is the loadout's (#427)
   const offline = state.conn !== 'online';
   const busy = state.busy === `buy:${tile.kind}`;
   if (tile.status === 'soon') return { mode: 'locked', label: tile.soon, tone: 'steel', lock: true, soon: true }; // the Rhino until #249: nothing to do
-  if (tile.status === 'locked') return { mode: 'locked', label: `Opens at ${rankInfo(tile.rank).name}`, tone: 'steel', lock: true, rank: tile.rank };
+  if (tile.status === 'locked') return { mode: 'locked', label: `Opens at ${tile.points ? `${grouped(tile.points)} RP` : rankInfo(tile.rank).name}`, tone: 'steel', lock: true, rank: tile.rank };
   const short = Math.max(0, tile.price - state.player.parts);
   const label = `Buy \u00b7 ${grouped(tile.price)}`;
   return short > 0 ? { mode: 'short', label, tone: 'steel', off: true, short } : { mode: 'buy', label, tone: 'yellow', off: offline || busy, busy };
@@ -133,7 +137,7 @@ export function view(state, local, table = unitTable(), { rules = RULES, kinds =
   if (!player) return { empty: true };
   const unit = table.find((x) => x.kind === local.kind);
   if (!unit) return { empty: true };
-  const tile = tileOf(unit, player, catalogOf(state.catalog), rowOf(player)) ?? { kind: unit.kind, status: 'locked', rank: 10 }; // a unit that is neither given nor sold: nothing to buy
+  const tile = tileOf(unit, player, catalogOf(state.catalog), rowOf(player)) ?? { kind: unit.kind, status: 'locked', rank: RANKS.length }; // a unit that is neither given nor sold: nothing to buy
   const words = adviceOf(unit.kind, { rules, kinds }) ?? {};
   const button = buttonOf(state, tile);
   return {
@@ -157,21 +161,23 @@ export function tap(state, local, what, table = unitTable()) {
   const v = view(state, local, table);
   if (v.empty) return null;
   if (what.tab) return what.tab === v.tab || !TABS.some((t) => t.id === what.tab) ? null : { local: { ...local, tab: what.tab } };
-  const b = v.button;
-  if (!b) return null;
-  const server = state.conn === 'maintenance' ? 'maintenance' : 'offline';
+  const did = v.button && press(state, v.button, what);
+  return did ? { ...did, ...(did.buy && { buy: v.kind }) } : null;
+}
+
+/** What a tap on the plate `b` (buttonOf) or the question's answer does: as tap, `buy` true. */
+export function press(state, b, what) {
+  const offline = state.conn !== 'online', server = state.conn === 'maintenance' ? 'maintenance' : 'offline';
   if (what.button === 'main') {
     if (b.mode === 'locked') return null; // a plate, not a button
     if (b.mode === 'short') return { click: 'dull' }; // the button does nothing but a dull click (J04l)
     if (b.busy) return null;
-    if (v.offline) return { click: 'dull', say: server };
-    if (b.mode === 'buy') return { ask: 'unit_buy' };
-    return null;
+    if (offline) return { click: 'dull', say: server };
+    return { ask: 'unit_buy' };
   }
   if (what.buy === 'yes') {
     if (b.mode !== 'buy' || b.busy) return null; // bought in the meantime, or already on its way: once
-    if (v.offline) return { say: server };
-    return { buy: v.kind };
+    return offline ? { say: server } : { buy: true };
   }
   return null;
 }
@@ -186,15 +192,15 @@ export function question(state, kind, table = unitTable()) {
 }
 
 /**
- * What the page does after an answer to unit.buy: null when nothing went wrong, else {say, resync}. Only a refusal the server sent says
+ * What the page does after an answer to unit.buy (or look.buy, `what` 'camo'): null when nothing went wrong, else {say, resync}. Only a refusal the server sent says
  * "Nothing was paid"; no answer in time, or a connection that dropped while it was asked, may have bought it: `resync` asks player.get.
  * (Before asking, the page itself stops a purchase without a connection, so an 'offline' answer is one that dropped on the way.)
  */
-export function afterBuy(answer) {
+export function afterBuy(answer, what = 'unit') {
   if (answer.ok || answer.error === 'owned' || answer.error === 'busy') return null; // owned: the first of two asks bought it
   if (answer.error === 'timeout' || answer.error === 'offline') return { say: SAY.unsure, resync: true };
   if (answer.error === 'parts') return { say: SAY.parts };
-  if (answer.error === 'locked') return { say: SAY.locked(answer.rank ?? 10) };
+  if (answer.error === 'locked') return { say: SAY.locked(answer.rank ?? RANKS.length, what) };
   if (answer.error === 'maintenance') return { say: SAY.maintenance };
   return { say: SAY.failed };
 }

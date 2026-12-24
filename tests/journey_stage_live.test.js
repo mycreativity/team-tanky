@@ -10,7 +10,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const noop = () => {};
 const quiet = new Proxy({}, { get: (_, k) => (k === 'canvas' ? null : k === 'getImageData' || k === 'createImageData' ? () => ({ data: new Uint8ClampedArray(64 * 64 * 4) }) : noop) });
 class El {
-  constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.hidden = false; this.width = 1; this.height = 1; this.clientWidth = 844; this.clientHeight = 390; }
+  constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.classList = { toggle: noop, add: noop }; this.hidden = false; this.width = 1; this.height = 1; this.clientWidth = 844; this.clientHeight = 390; }
   setAttribute(k, v) { this[k] = v; }
   addEventListener(type, fn) { if (this.tag === 'img' && type === 'error') queueMicrotask(() => fn({})); } removeEventListener() {} // no picture loads here, and it says so
   append(...c) { this.children.push(...c); }
@@ -416,6 +416,21 @@ test('a search that shuts the door on a loading drive-in: the finer model still 
   stage.dispose();
 });
 
+test('the Owl stands in the hangar with its antenna tilted back round its pin; the parts it shares with the battle stay as they were (#404)', async () => {
+  const { standing } = await import('../src/journey/stage/models.js');
+  const part = (name, x, y, z) => ({ name, geometry: null, matrix: new THREE.Matrix4().makeTranslation(x, y, z) });
+  const parts = [part('hull', 0, 0, 0), part('mast_4', 0.03, 3.19, 0), part('panel', 0.03, 3.42, 0), part('wing_l', 0.39, 3.42, -0.84), part('wing_r', 0.39, 3.42, 0.84)];
+  const shown = standing('radar', parts), at = (p, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(p.matrix);
+  assert.equal(shown[0], parts[0]);
+  assert.equal(shown[1], parts[1], 'the mast stays');
+  assert.ok(at(shown[2], 0, 0, 0).distanceTo(new THREE.Vector3(0.03, 3.42, 0)) < 1e-9, 'the pin stays');
+  const top = at(shown[2], 0, 1, 0); // the panel's upper edge goes back and down
+  assert.ok(Math.abs(top.x - 0.03 + Math.sin(Math.PI / 12)) < 1e-9 && Math.abs(top.y - 3.42 - Math.cos(Math.PI / 12)) < 1e-9, `${top.x}, ${top.y}`);
+  for (const [i, z] of [[3, -0.84], [4, 0.84]]) assert.ok(at(shown[i], 0, 0, 0).distanceTo(at(shown[2], 0.36, 0, z)) < 1e-9, `${shown[i].name} stays on its hinge`);
+  assert.ok(at(parts[2], 0, 1, 0).distanceTo(new THREE.Vector3(0.03, 4.42, 0)) < 1e-9, 'the file\'s own part');
+  assert.equal(standing('heavy', parts), parts);
+});
+
 test('a drive-in waits for the hub model, the hall and the parked units; nothing is exchanged during it or after it (#426)', async () => {
   const gate = () => { let go; const p = new Promise((ok) => { go = ok; }); return [p, go]; };
   const [fine, fineIn] = gate(), [hall, hallIn] = gate(), [bay, bayIn] = gate();
@@ -592,4 +607,105 @@ test('a battle that comes during the first picture: nothing is drawn or asked fo
       stage.dispose();
     }
   } finally { globalThis.Image = image; }
+});
+
+/** Draws the strolling full screen for `ms` with `each` ms a frame. */
+async function stroll(ms, each) {
+  for (const end = clock + ms; clock < end;) {
+    clock += each;
+    const due = frames; frames = [];
+    for (const fn of due) fn(clock);
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
+test('a hangar that misses 30 frames a second lowers its ratio in steps, down to 1, and never raises it (#447)', async () => {
+  globalThis.devicePixelRatio = 2.625;
+  const set = [], own = new Proxy(renderer, { get: (o, k) => (k === 'setPixelRatio' ? (v) => set.push(v) : o[k]) });
+  const { stage } = stageWith({ renderer: own, maxRatio: 1.5 });
+  try {
+    await stage.show(A);
+    stage.frame('full');
+    await stroll(12000, 1000 / 60);
+    assert.equal(stage.debug.ratio, 1.5, 'fast enough: as sharp as the preset allows');
+    await stroll(1300, 40);
+    assert.equal(stage.debug.ratio, 1.25, 'one step after some thirty slow frames');
+    await stroll(6000, 40);
+    assert.equal(stage.debug.ratio, 1, 'the lowest step');
+    await stroll(20000, 1000 / 144);
+    assert.equal(stage.debug.ratio, 1, 'fast again: it stays');
+    stage.suspend();
+    set.length = 0;
+    stage.resume();
+    assert.deepEqual(set, [1], 'after a battle its own ratio again, the lowered one');
+  } finally { globalThis.devicePixelRatio = 1; stage.dispose(); }
+});
+
+test('rests, a hitch and a phone held at 30 do not lower the ratio (#447)', async () => {
+  globalThis.devicePixelRatio = 3;
+  const { stage } = stageWith({ maxRatio: 2 });
+  try {
+    await stage.show(A);
+    stage.frame('full');
+    await stroll(10000, 1000 / 30);
+    assert.equal(stage.debug.ratio, 2, '30 a second is not missed');
+    stage.frame('hub');
+    await run(2000);
+    for (let i = 0; i < 60; i++) { clock += 400; stage.frame(i % 2 ? 'unit' : 'hub'); await run(34); } // short movements with a rest before each
+    assert.equal(stage.debug.ratio, 2, 'a rest is no slow frame');
+    stage.frame('full');
+    await run(3000);
+    clock += 200;
+    await run(3000);
+    assert.equal(stage.debug.ratio, 2, 'one hitch is not either');
+  } finally { globalThis.devicePixelRatio = 1; stage.dispose(); }
+});
+
+test('covered by the rank road (still, #453) nothing is loaded, made or sent to the graphics card; it all goes on after it', async () => {
+  let fineIn; const fine = new Promise((ok) => { fineIn = ok; });
+  const asked = [], sent = [];
+  const card = new Proxy(renderer, { get: (o, k) => (k === 'initTexture' ? (t) => sent.push(t) : o[k]) });
+  const { stage } = stageWith({ renderer: card, load: async (kind, lod) => { asked.push(`${kind}/${lod}`); if (lod === 0) { if (kind !== A) return null; await fine; return { ...boxModel(kind), lod: 0 }; } return boxModel(kind); } });
+  await stage.show(A);
+  await run(100);
+  assert.equal(stage.debug.current.lod, 1);
+  stage.still(true);
+  asked.length = sent.length = 0;
+  const on = stage.debug.onTable, drawn = stage.debug.frames;
+  fineIn(); // the finer model was on its way when the road opened
+  stage.setParked([B, C]);
+  const next = stage.show(D);
+  await run(12000); // longer than the painted picture waits
+  assert.deepEqual([asked, sent, stage.debug.onTable, stage.debug.current.lod, stage.debug.frames], [[], [], on, 1, drawn]);
+  stage.still(false);
+  await run(3000);
+  assert.equal(await next, 'done');
+  assert.equal(stage.kind, D);
+  assert.ok(asked.includes(`${B}/1`) && asked.includes(`${C}/1`) && asked.includes(`${D}/1`), asked.join());
+  assert.equal(frames.length, 0, 'at rest again');
+  stage.dispose();
+});
+
+test('the finer model that came while the road was open comes in after it; a hangar that was covered at its very start still opens', async () => {
+  let fineIn; const fine = new Promise((ok) => { fineIn = ok; });
+  const { stage } = stageWith({ load: async (kind, lod) => { if (lod === 0) { await fine; return { ...boxModel(kind), lod: 0 }; } return boxModel(kind); } });
+  let isOpen = false;
+  stage.opened.then(() => { isOpen = true; });
+  stage.still(true); // the road, right after a cold start
+  const first = stage.show(A);
+  await run(2000);
+  assert.deepEqual([stage.kind, isOpen], [null, false]);
+  stage.still(false);
+  await first; // the finer model has its own time for itself
+  await run(1000);
+  assert.deepEqual([stage.kind, stage.debug.current.lod, isOpen], [A, 1, true]);
+  stage.still(true);
+  fineIn();
+  await run(500);
+  assert.equal(stage.debug.current.lod, 1, 'not under the road');
+  stage.still(false);
+  await run(2000);
+  assert.equal(stage.debug.current.lod, 0);
+  assert.equal(stage.debug.onTable, 1);
+  stage.dispose();
 });

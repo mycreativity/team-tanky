@@ -11,7 +11,7 @@
 //   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
 //   cards([kind], {sticker, camo}, fn(kind, src))   the units' card pictures in that look (cards.js), one a frame; returns stop()
 //   frame('hub' | 'unit' | 'full' | 'look' | 'first' | 'dim', {now})   the camera glides there (now: no glide); the parked units and the equipment only in hub and dim
-//   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle' | 'door', fn), kind, busy
+//   preload([kind]), quiet(on), still(on), suspend(), resume(), on('loading' | 'ready' | 'angle' | 'door', fn), kind, busy
 //
 // Drawing: only while something moves (a drive-in, the lift, the door, the camera and its run-out, the flag settling); then one last frame
 // and nothing until the next change. Only the full screen goes on: there the camera strolls round the unit until a finger takes it.
@@ -36,6 +36,8 @@ import { createFloorShadow } from './shadow.js';
 import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
 import { createHallSound } from './hall_sound.js';
 import { createCards } from './cards.js';
+import { createFrameChain } from '../../perf/hangar_speed.js';
+import { createResolutionController } from '../../render/adaptive_resolution.js';
 import { askPrograms, rehearse, only } from './programs.js';
 import { h } from '../ui/dom.js';
 
@@ -44,17 +46,18 @@ const STICKER_PICTURES = 'assets/ui/journey/';
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
 const TABLE_HALL = { x: HALL.x, y: HALL.y + 1.5, z: HALL.z, w: 7, d: 10 }; // the lamps over the lift, and the floods beside it
 const SCENE_WAIT = 15000; // ms the painted picture stays over a hangar that is slow to load, at the most (#426)
+const WARM_MS = 1000; // #447: after the hall opens or comes back from a battle: programs and textures still arrive
 const FINE_WAIT = 8000; // ms a drive-in waits for the unit's hub model (lod0), at the most; then its match model comes
 const LIFT_WAIT = 1500; // the same at the bottom of the lift
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const DOOR_FIRST = 850; // ms the roller door has before a unit drives in under it
-const DOOR_KEY = 'tanky.door'; // '0': the player shut the roller door
+const DOOR_KEY = 'wolfram.door'; // '0': the player shut the roller door
 const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;
 
 /** A unit's meshes from a loaded model: {group, turret, material, model, dispose}. Shares geometry with the model cache. */
-function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() } }) {
+export function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new THREE.Vector3() } }) {
   const material = unitMaterial({ kind: model.kind, mask: model.mask, digits: model.digits, look, light, fade, glow });
   material.userData.own.uNumber.value = numberOf(model.kind);
   const group = new THREE.Group();
@@ -68,6 +71,7 @@ function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new
     turret = new THREE.Group();
     turret.add(mesh(model.turret));
     if (model.gun) { const g = mesh(model.gun); g.position.copy(model.gunAt); turret.add(g); }
+    for (const r of model.riders ?? []) turret.add(mesh(r.geometry, r.matrix)); // the Rhino's barrel
     const mount = new THREE.Group(); // its place, and the way a raised one is turned before the stage turns `turret` itself
     mount.position.copy(model.turretAt);
     if (model.stand) { mount.rotation.y = model.stand.yaw; turret.rotation.z = model.stand.tilt; }
@@ -110,9 +114,10 @@ function wear(look, { sticker, camo }) {
   if (cells) { look.uEmblem.value = cells.mono; look.uSticker.value = cells.colour; }
 }
 
-/** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). */
-export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf, hall: hallFile = null, fine = true }) {
+/** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). `speed`: perf/hangar_speed.js, or null. */
+export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load: loadModel = loadUnit, shape: loadShape = shapeOf, hall: hallFile = null, fine = true, speed: log = null }) {
   if (!renderer) throw new Error('hangar: no renderer');
+  const made = performance.now();
   // reduced motion: forced (&reduced=1) or the system's setting, followed when it changes
   const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   let reduced = !!forceReduced || !!motionQuery?.matches;
@@ -132,6 +137,20 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const look = createLookUniforms();
   const glow = { value: new THREE.Vector3() };
 
+  // A screen that covers the hangar whole (still(), #453) has the page for itself: what would load, be made or go to the graphics card waits for `clear()`.
+  let stillOn = false, free = null, letGo = null;
+  const clear = async () => { while (stillOn) await free; };
+  const load = (kind, lod) => (stillOn ? clear().then(() => loadModel(kind, lod)) : loadModel(kind, lod));
+  const shape = (kind) => (stillOn ? clear().then(() => loadShape(kind)) : loadShape(kind));
+  let late = 0, uploads = Promise.resolve();
+  /** A picture of the hall to the graphics card, not in one frame with all the others (#416); those that waited go one a frame. */
+  function upload(texture) {
+    const now = () => { if (!suspended) renderer.initTexture?.(texture); };
+    if (!stillOn && !late) { now(); return; }
+    late++;
+    uploads = uploads.then(async () => { await clear(); await nextFrame(); await clear(); late--; now(); });
+  }
+
   const loader = new THREE.TextureLoader();
   const tableShadow = createFloorShadow([TABLE.x - 12, TABLE.z - 9, 24]);
   const parkedShadow = createFloorShadow([6, -30, 30]);
@@ -142,7 +161,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   const occ = { texture: tableShadow.texture, rect: tableShadow.rect, parked: parkedShadow.texture, parkedRect: parkedShadow.rect, parkedK: parkedFade };
   const hall = createHall({
     light, occ, load: hallFile, fine, onChange: wake,
-    onPicture: (texture) => { if (!suspended) renderer.initTexture?.(texture); }, // not in one frame with all the others (#416)
+    onPicture: upload,
   });
   scene.add(hall.root);
   const flag = createFlag({ light });
@@ -177,6 +196,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- state
   let width = 1, height = 1, ratio = 1;
+  // #447: the pixel ratio goes down a step when 30 frames a second is missed, and never up again while the page lives: a picture that gets
+  // sharper and softer in turns is worse than a soft one. The battle has a controller of its own (main.js).
+  let steps = null, stepsOf = 0, lower = false, ratioAtStart = 0; // the controller and the screen it is for; a step to take before the next picture; the ratio this visit began with
+  let warmUntil = 0; // until then a frame says nothing about the phone's speed
   let target = null;
   let frameName = 'hub', size = null, home = firstView('hub'), cam = home, camFrom = home, camTo = home, glideAt = -1;
   let current = null; // {kind, unit, lod, back}
@@ -199,7 +222,12 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   // ---- drawing
   let raf = 0, dirtyShadow = true, parkedDirty = true;
-  function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
+  function wake() { if (!raf && !suspended && !stillOn) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
+  const chain = createFrameChain(); // #445, the speed log: which of these frames have a frame time
+  const logView = () => ({ ratio, ratioStart: ratioAtStart || ratio, drawW: target?.width ?? Math.round(width * ratio), drawH: target?.height ?? Math.round(height * ratio), reduced });
+  function flushLog() { try { log?.flush(logView()); } catch (err) { console.warn('hangar: the speed record:', err); } }
+  const onHidden = () => { if (!document.hidden) return; chain.cut(); flushLog(); ratioAtStart = ratio; };
+  if (log) globalThis.document?.addEventListener?.('visibilitychange', onHidden);
   function smoothTarget(w, hgt) {
     const t = new THREE.WebGLRenderTarget(w, hgt, { samples: 4, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.texture.colorSpace = THREE.SRGBColorSpace;
@@ -207,10 +235,13 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     t.isXRRenderTarget = true; // as render/effects.js: compiled as for the canvas, the bytes are the canvas's
     return t;
   }
-  function resize() {
-    width = Math.max(1, root.clientWidth || innerWidth);
-    height = Math.max(1, root.clientHeight || innerHeight);
-    ratio = Math.min(devicePixelRatio || 1, maxRatio);
+  /** The canvas and the hangar's target at the ratio of now. */
+  function fitRatio() {
+    const screen = devicePixelRatio || 1;
+    if (stepsOf !== screen) { stepsOf = screen; steps = createResolutionController({ devicePixelRatio: screen, cap: maxRatio, mayRaise: () => false }); }
+    ratio = Math.min(screen, steps.ratio); // a screen under 1 is drawn as it is
+    ratioAtStart ||= ratio;
+    lower = false;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     const w = Math.round(width * ratio), hgt = Math.round(height * ratio);
@@ -218,6 +249,11 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       target?.dispose();
       target = smoothTarget(w, hgt);
     }
+  }
+  function resize() {
+    width = Math.max(1, root.clientWidth || innerWidth);
+    height = Math.max(1, root.clientHeight || innerHeight);
+    fitRatio();
     aim({ now: true, stay: true }); // a turned phone keeps the player's view
     parkedFade.value = PARKED_IN.has(frameName) ? 1 : 0; parkedAt = -1;
     parkedRoot.visible = parkedFade.value > 0;
@@ -268,6 +304,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   let frames = 0;
   function render() {
+    if (lower) fitRatio(); // here and not when it was decided: a canvas of another size is empty until it is drawn
     setCamera(cam);
     if (dirtyShadow) { tableShadow.draw(renderer); renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     if (parkedDirty) { parkedShadow.draw(renderer); parkedDirty = false; }
@@ -280,18 +317,32 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
 
   function tick(now) {
     raf = 0;
-    if (suspended) return;
+    if (suspended || stillOn) return;
     const dt = Math.max(0, Math.min(64, now - lastNow));
     lastNow = now;
-    let moving = false;
+    let moving = false, began = 0, ms = 0, stretch = 'rest';
+    const counts = isOpen && held === null && !quietOn;
+    if (counts) {
+      log?.begin();
+      began = performance.now(); // after begin(), which may wait for the graphics card
+      ms = chain.ms(now);
+      if (ms > 0 && now >= warmUntil && steps.frame(ms) !== null) lower = true;
+      stretch = move || doorMove ? 'arrive' : dragging || speed || climb ? 'turn' : 'rest'; // as it stands before the update ends a movement
+    }
     try {
       moving = update(held === null ? now : held.now, dt) && held === null;
       if (isOpen) render(); // before that the painted picture is over it
     } catch (err) { // a lost context or a bad frame: no loop of errors; the next wake() draws again
       console.warn('hangar: a frame failed', err);
+      chain.cut();
       return;
     }
-    if (moving && !quietOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
+    const goesOn = moving && !quietOn;
+    if (goesOn && !raf) raf = requestAnimationFrame(tick); // a wake() inside the update asked for it already: one loop, not two
+    if (!counts) { chain.cut(); return; }
+    chain.drawn(now, goesOn);
+    log?.frame(now, ms, stretch, frameName, current?.kind, parkedRoot.visible ? parkedUnits.length : 0, performance.now() - began);
+    if (!goesOn && !dragging) log?.rest(now);
   }
 
   /** Advances everything to `now`; true while something still moves. */
@@ -404,13 +455,16 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
    * `wait`: so many ms the lod0 has for itself, so that nothing has to be exchanged in sight (#426).
    */
   async function modelFor(kind, lod0, wait = 0) {
-    if (lod0 && wait) { const fine = await Promise.race([load(kind, 0), pause(wait)]); if (fine) return fine; }
+    if (lod0 && wait) { const fine = await Promise.race([load(kind, 0), pause(wait)]); if (fine) { if (stillOn) await clear(); return fine; } }
     const [one, zero] = [load(kind, 1), lod0 ? load(kind, 0) : Promise.resolve(null)];
     const first = await Promise.race([zero.then((m) => m ?? one), one.then((m) => (m ? m : zero))]);
-    return first ?? (await zero) ?? (await one);
+    const best = first ?? (await zero) ?? (await one);
+    if (stillOn) await clear(); // who asked makes the unit of it now
+    return best;
   }
   function upgrade(kind, unit) {
-    load(kind, 0).then((m) => {
+    load(kind, 0).then(async (m) => {
+      if (stillOn) await clear();
       if (!m || current?.unit !== unit || current.lod === 0) return;
       if (move) { pendingUpgrade = m; return; }
       swapTo(m);
@@ -617,6 +671,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     parkedList = want;
     const models = await Promise.all(want.map((k) => (isKind(k) ? load(k, 1) : null)));
     const shapes = await Promise.all(want.map((k) => (isKind(k) ? shape(k) : null)));
+    if (stillOn) await clear();
     if (want !== parkedList) return;
     for (const u of parkedUnits) { parkedRoot.remove(u.group); u.dispose(); }
     parkedShadow.clear();
@@ -641,7 +696,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     wake();
   }
 
-  // ---- the look (#275): the stickers' atlas (full colour on the plates that face up, the one-colour mark on the sides, as in the battle) and
+  // ---- the look (#275): the stickers' atlas (one on each side and at most one on top, as in the battle: tank_view.js STICKERS_AT) and
   // the sticker's own picture on the flag. Both change in the same frame: a tap only sets uniforms and draws the flag's canvas once the
   // picture is there; preload() fetches them before (the look screens, for every sticker the player has).
   let stickerId = null, lookAsk = 0;
@@ -684,7 +739,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   flag.setSticker(null);
 
   // ---- the cards (#322)
-  const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended });
+  const cardsOf = createCards({ renderer, load, atlas, makeUnit, wear, mayDraw: () => !suspended && !stillOn });
   const resumed = []; // who waits for the renderer while the battle has it
   const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
   function cards(kinds, worn, fn) {
@@ -699,9 +754,10 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
           do {
             do await nextFrame(); while (move?.by === 'drive' && !stopped); // the drive-in keeps its frames for itself
             while (suspended && !stopped) await new Promise((done) => resumed.push(done));
+            if (stillOn) await clear();
             if (stopped) return;
             src = await cardsOf.draw(kind, worn);
-          } while (!src && suspended); // the battle took the renderer just before it: again when it is back
+          } while (!src && (suspended || stillOn)); // the battle took the renderer just before it, or the hangar was covered: again when it is back
         }
         if (stopped) return;
         if (src) fn(kind, src);
@@ -789,6 +845,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       sound.unlock?.();
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       lastT = e.timeStamp; vx = vy = 0; speed = climb = 0; dragging = true;
+      chain.touch();
       if (fingers.size === 2) apart = spread();
       try { target_.setPointerCapture?.(e.pointerId); } catch { /* a pointer that is gone already */ }
     };
@@ -797,6 +854,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (!f || move) return;
       const dx = e.clientX - f.x, dy = e.clientY - f.y, dtm = Math.max(1, e.timeStamp - lastT);
       f.x = e.clientX; f.y = e.clientY; lastT = e.timeStamp;
+      chain.moved(e);
       if (fingers.size === 2) { const now = spread(); if (now > 0 && apart > 0) go(0, 0, now / apart); apart = now; vx = vy = 0; return; }
       go(-dx * ROUND_PER_PX, dy * UP_PER_PX);
       vx = 0.6 * vx - 0.4 * dx * ROUND_PER_PX / dtm; vy = 0.6 * vy + 0.4 * dy * UP_PER_PX / dtm;
@@ -810,7 +868,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       speed = slow ? 0 : vx; climb = slow ? 0 : vy;
       wake();
     };
-    const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); };
+    const wheel = (e) => { if ((REACH[frameName] ?? REACH.hub).zoom[0] === 1) return; e.preventDefault(); touchedAt = performance.now(); chain.moved(e); go(0, 0, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); };
     const touch = target_.style.touchAction;
     target_.style.touchAction = 'none'; // a finger moves the camera; the page does not scroll or zoom under it
     const all = [['pointerdown', down], ['pointermove', moveH], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['wheel', wheel]];
@@ -872,8 +930,13 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     for (let was; was !== parkedSet;) { was = parkedSet; await lookSet; await was; } // a list that came meanwhile counts too
     await standsNow;
     const going = () => !suspended && !isOpen; // open already: it took longer than SCENE_WAIT, and now a player looks
-    if (going()) await rehearse(renderer, firstDrawings(), going);
-  })().catch((err) => console.warn('hangar: its first picture:', err)), pause(SCENE_WAIT)]).then(() => { isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose(); wake(); });
+    do { if (stillOn) await clear(); if (going()) await rehearse(renderer, firstDrawings(), () => going() && !stillOn); } while (stillOn && going());
+  })().catch((err) => console.warn('hangar: its first picture:', err)), (async () => { do { await clear(); await pause(SCENE_WAIT); } while (stillOn); })()]).then(() => { // covered: the wait begins again after it
+    isOpen = true; dirtyShadow = parkedDirty = true; small.dispose(); smallShade.dispose();
+    warmUntil = performance.now() + WARM_MS;
+    if (!suspended) log?.opened(performance.now(), performance.now() - made); // a battle came first: nobody saw it open
+    wake();
+  });
   opened.then(() => hall.ready).then((ok) => { if (ok) requestAnimationFrame(() => requestAnimationFrame(() => still.classList?.add('is-gone'))); }); // drawn under it first
 
   const stage = {
@@ -917,11 +980,26 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (quietOn) { sound.quiet(); if (move?.by === 'drive') endDrive(); }
       wake(); // one frame: the last picture
     },
+    /** A screen covers the hangar whole (the rank road, #453): nothing is drawn, loaded or freed, no sound; off again draws one frame and is back at once. */
+    still(on_) {
+      if (stillOn === !!on_) return;
+      stillOn = !!on_;
+      if (stillOn) free = new Promise((done) => { letGo = done; }); else letGo();
+      el.classList.toggle('is-still', stillOn);
+      if (!stillOn) { wake(); return; }
+      if (move?.by === 'drive') endDrive();
+      sound.quiet();
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    },
     suspend() {
       if (suspended) return;
       suspended = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      chain.cut();
+      flushLog(); // the visit is over (#445)
+      ratioAtStart = 0;
       if (move?.by === 'drive') endDrive();
       sound.quiet();
       el.hidden = true;
@@ -939,6 +1017,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       if (!suspended) return;
       suspended = false;
       el.hidden = false;
+      warmUntil = performance.now() + WARM_MS;
       claim();
       aim({ now: true });
       doorHeld = false;
@@ -957,13 +1036,14 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       wake();
     },
     /** For tests and measurements. */
-    debug: { tableShadow, parkedShadow, get frames() { return frames; }, hall, camera, get view() { return { ...cam, eye: eyeOf(cam) }; }, get home() { return home; }, get size() { return size; }, get door() { return doorOpen; }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angleOf(); }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); }, get pose() { return [...unitPose.position.toArray(), unitPose.rotation.x, unitPose.rotation.y, unitPose.rotation.z]; }, get fade() { return current ? fadeOf(current.unit).value : null; }, get fades() { return fading.map((f) => fadeOf(f.unit).value); } },
+    debug: { tableShadow, parkedShadow, get frames() { return frames; }, hall, camera, get view() { return { ...cam, eye: eyeOf(cam) }; }, get home() { return home; }, get size() { return size; }, get ratio() { return ratio; }, get door() { return doorOpen; }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angleOf(); }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); }, get pose() { return [...unitPose.position.toArray(), unitPose.rotation.x, unitPose.rotation.y, unitPose.rotation.z]; }, get fade() { return current ? fadeOf(current.unit).value : null; }, get fades() { return fading.map((f) => fadeOf(f.unit).value); } },
     get kind() { return current?.kind ?? null; },
     get busy() { return busy(); },
     dispose() {
       removeEventListener('resize', onResize);
       motionQuery?.removeEventListener?.('change', onMotion);
       stage.suspend();
+      if (log) globalThis.document?.removeEventListener?.('visibilitychange', onHidden);
       clearTable();
       hall.dispose(); flag.dispose(); cardsOf.dispose(); tableShadow.dispose(); parkedShadow.dispose(); anyUnit.material.dispose(); anyShade.material.dispose();
       el.remove();

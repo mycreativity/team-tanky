@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { endTimes } from '../src/ui/battle_end.js';
-import { createTrip, LOST_MS, HORN_MS, QUEUE_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
+import { createTrip, STAY_MS, LOST_MS, HORN_MS, QUEUE_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE } from '../src/journey/debug/states.js';
@@ -16,7 +16,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 /** A sessionStorage stand-in. */
 const memory = (items = {}) => ({ items, getItem: (k) => items[k] ?? null, setItem: (k, v) => { items[k] = String(v); }, removeItem: (k) => { delete items[k]; } });
 
-function setup({ built = false, answers = {}, battle = null, startFails = false, session = null, wall = () => 1e12, fadeMs = 0 } = {}) {
+function setup({ built = false, answers = {}, battle = null, startFails = false, session = null, wall = () => 1e12, fadeMs = 0, meet = null } = {}) {
   const log = [], timers = new Map();
   let t = 0, id = 0;
   const link = createFakeLink(answers);
@@ -37,6 +37,7 @@ function setup({ built = false, answers = {}, battle = null, startFails = false,
     search: () => { log.push('J06'); route = 'search'; return new Promise((r) => { dialogs.search = r; }); },
     closeSearch: () => { if (dialogs.search) { log.push('J06 closed'); const r = dialogs.search; dialogs.search = null; route = 'hangar'; r(null); } },
     horn: () => log.push('horn'),
+    ...(meet && { meet: (b) => { log.push(`pictures ${b.foe.name}`); meet(b); } }),
     versus: (b) => { log.push(`J07 ${b.foe.name}`); route = 'versus'; if (dialogs.search) { const r = dialogs.search; dialogs.search = null; r(null); } },
     home: () => { log.push('home'); route = 'hangar'; },
     running: (b) => { log.push(`J03f ${b.id}`); route = 'running'; return new Promise((r) => { dialogs.running = r; }); },
@@ -45,16 +46,18 @@ function setup({ built = false, answers = {}, battle = null, startFails = false,
     say: (what) => log.push(`say ${what}`),
     inHangar: () => route === 'hangar',
     ...(fadeMs && { fade: () => { log.push('fade'); return new Promise((r) => { timers.set(++id, { fn: r, at: t + fadeMs }); }); } }),
+    resultUp: () => w9.card,
     lost: (on) => { if (on !== lostOn) log.push(on ? 'J08j' : 'J08j closed'); lostOn = on; },
   };
   let lostOn = false;
+  const w9 = { card: false }; // J09 is on the screen
   const trip = createTrip({
     store, link, host, ui, now: () => t, hornMs: HORN_MS, session, wall,
     setTimeout: (fn, ms) => { timers.set(++id, { fn, at: t + ms }); return id; }, clearTimeout: (n) => timers.delete(n),
   });
   const answer = (name, value) => { const r = dialogs[name]; dialogs[name] = null; route = 'hangar'; r(value); };
   const pass = (ms) => { t += ms; for (const [n, x] of [...timers].sort((a, b) => a[1].at - b[1].at)) if (x.at <= t && timers.delete(n)) x.fn(); };
-  return { log, link, store, host, trip, ui, dialogs, answer, pass, finishLoad: () => resolveStart?.(), asked: () => link.asked.map((a) => a.do) };
+  return { card: (on) => { w9.card = on; }, log, link, store, host, trip, ui, dialogs, answer, pass, finishLoad: () => resolveStart?.(), asked: () => link.asked.map((a) => a.do) };
 }
 
 test('a whole battle: J06, the horn, J07 while the level loads, ready, the countdown, the battle on the room\'s playing, the hangar after the result', async () => {
@@ -114,7 +117,7 @@ test('Fight the AI (#283): no J06 and no horn, search.start asks for the compute
   assert.ok(w.log.includes('J06'));
   w.link.say('found', found('b2'));
   assert.equal(w.trip.battle.vs, undefined, 'a battle found by Into battle says nothing of who it is (#269)');
-  assert.equal(versusView({ battle: w.trip.battle, player: ROOKIE }).foe.rank, 'Marine'); // rank 4
+  assert.equal(versusView({ battle: w.trip.battle, player: ROOKIE }).foe.rank, 'Sergeant'); // rank 4
 });
 
 test('Fight the AI while every place is taken (BATTLE_CAP): after QUEUE_MS J06 shows, with Cancel; a found then goes to J07 without the horn', async () => {
@@ -539,5 +542,58 @@ test('a rematch (#354): from the battle that just ended, or from the hangar, str
     w.link.say('search', { state: 'stopped', elapsed: 0 });
     assert.equal(w.trip.phase, 'hangar');
     assert.equal(w.store.get().battle, null);
+  }
+});
+
+/** A battle of `w` that has just ended with `result`. */
+async function played(w, result) {
+  w.trip.search();
+  w.link.say('found', found()); w.link.battle = 'b1';
+  w.pass(HORN_MS); await tick();
+  w.link.say('room', { state: 'playing' });
+  w.link.say('room', { state: 'ended' });
+  if (result) w.link.say('result', result);
+  w.log.length = 0;
+}
+
+test('#454: the battlefield stays behind J09 for as long as it is open, and goes with Continue', async () => {
+  for (const result of [WON, { ...WON, outcome: 'loss' }, { ...WON, reason: 'time' }, { id: 'b1', outcome: 'draw', reason: 'time' }, { id: 'b1', outcome: 'draw', reason: 'server' }]) {
+    const w = setup({ built: true });
+    await played(w, result);
+    w.card(true);
+    for (let i = 0; i < 300; i++) w.pass(STAY_MS); // five minutes
+    assert.deepEqual([w.trip.phase, w.log], ['over', []], JSON.stringify(result));
+    w.card(false);
+    w.trip.done();
+    assert.deepEqual([w.trip.phase, w.log], ['hangar', ['park', 'home']]);
+    for (let i = 0; i < 5; i++) w.pass(STAY_MS);
+    assert.deepEqual(w.log, ['park', 'home'], 'once');
+  }
+});
+
+test('#454: a battlefield without J09 is never where it ends (#361): no result, one that cannot open, or one that is gone', async () => {
+  const none = setup({ built: true });
+  await played(none, null); // the push never comes
+  none.pass(AFTER);
+  assert.deepEqual([none.trip.phase, none.log], ['hangar', ['park', 'home']]);
+  const gone = setup({ built: true });
+  await played(gone, WON);
+  gone.card(true);
+  gone.pass(AFTER); gone.pass(STAY_MS);
+  gone.card(false); gone.pass(STAY_MS); // back on J09: it is away for a moment and put back
+  gone.card(true); gone.pass(STAY_MS);
+  assert.equal(gone.trip.phase, 'over', 'put back: it stays');
+  gone.card(false); gone.pass(STAY_MS); gone.pass(STAY_MS);
+  assert.deepEqual([gone.trip.phase, gone.log], ['hangar', ['park', 'home']], 'gone for good');
+});
+
+test('J07\'s pictures (#456) are asked for at the found, before the horn ends; nothing waits for them, also when that fails', async () => {
+  for (const meet of [() => new Promise(() => {}), () => { throw new Error('no'); }]) {
+    const w = setup({ meet });
+    w.trip.search();
+    w.link.say('found', found());
+    assert.ok(w.log.includes('pictures Kestrel_77') && w.log.includes('horn') && !w.log.includes('J07 Kestrel_77'), w.log.join());
+    w.pass(HORN_MS);
+    assert.deepEqual(w.log.filter((l) => l !== 'J06 closed').slice(-2), ['J07 Kestrel_77', 'start']);
   }
 });

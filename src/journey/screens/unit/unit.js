@@ -6,22 +6,19 @@
 //
 // Buying waits for the server (actions.buy): the store's `busy` makes a second tap send nothing. Bought: a clang, and the plate goes.
 
-import { h, plate, iconButton, panel, tabs as tabBar, levelBars, slidePanel } from '../../ui/index.js';
+import { h, iconButton, panel, tabs as tabBar, levelBars, slidePanel } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { isKind } from '../../../sim/kinds.js';
 import { unitTable } from '../loadout/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { view, tap, afterBuy, SAY, TABS } from './model.js';
+import { salePlate } from './plate.js';
 import { createUnitSounds } from './sounds.js';
 
 const picture = (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null);
 const small = (name, size) => h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, size) });
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
 const chevron = (name, size = 14) => h('span', { class: `un-chevron un-chevron-${name}`, 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${name === 'prev' ? 'M15.8 3L6 12L15.8 21L18.4 18.3L11.6 12L18.4 5.7Z' : 'M8.2 3L18 12L8.2 21L5.6 18.3L12.4 12L5.6 5.7Z'}"/></svg>` });
-
-/** The main button as a steel plate that is not a button (locked: J04i). */
-const notePlate = (label) => h('div', { class: `plate plate-steel plate-l un-plate is-locked${label.length > 18 ? ' is-long' : ''}`, role: 'note' },
-  h('span', { class: 'plate-art', 'aria-hidden': 'true' }, h('i')), h('span', { class: 'plate-face' }, small('lock', 17), h('span', { class: 'plate-words' }, h('span', { class: 'plate-label' }, label))));
 
 export default {
   route: 'unit', kind: 'screen', css: new URL('./unit.css', import.meta.url).href, stage: { frame: 'unit', quiet: false },
@@ -101,15 +98,6 @@ export default {
     }
     const field = (v) => [...v.field.map((f) => h('section', { class: `un-field un-field-${f.id}` }, h('h2', {}, f.title), h('p', {}, f.text))), v.building && h('p', { class: 'un-building' }, v.building)]; // J04f: the building line is at the foot of this tab too (#347)
 
-    function mainOf(v) {
-      const b = v.button;
-      if (b.mode === 'locked') return notePlate(b.label);
-      const p = plate({ label: b.label, tone: b.tone, size: 'l', note: b.note ?? null, busy: !!b.busy, onTap: () => go({ button: 'main' }) });
-      p.classList.add('un-plate', `is-${b.mode}`);
-      if (b.off) { p.classList.add('is-off'); p.setAttribute('aria-disabled', 'true'); } // grey, still tappable: the tap clicks or says why
-      return p;
-    }
-
     function draw(state) {
       const v = view(state, local, table);
       if (v.empty) return;
@@ -128,7 +116,7 @@ export default {
         fit();
       }
       const b = JSON.stringify(v.button);
-      if (b !== mainKey) { mainKey = b; main.replaceChildren(...(v.button ? [mainOf(v)] : [])); }
+      if (b !== mainKey) { mainKey = b; main.replaceChildren(...(v.button ? [salePlate(v.button, () => go({ button: 'main' }))] : [])); }
     }
 
     /** Words that do not fit the panel (a long text of a unit to come, the Mantis's #246) are set tighter, never cut (#283). */

@@ -10,6 +10,7 @@ import { createPlayers } from '../server/journey/players.js';
 import { testDb } from './helpers/db.js';
 import { SNAP_EVERY } from '../server/lobby.js';
 import { ABANDONED, ANY_RANK, AWAY, COUNTDOWN_MS, GRACE, MAX_RESULTS, avatarOf, botReady, createLoad } from '../server/journey/manager.js';
+import { createProgress } from '../server/journey/progress.js';
 import { DEFAULTS } from '../server/rules_store.js';
 import { RULES } from '../src/sim/rules.js';
 import { setRules } from '../src/sim/rules_diff.js';
@@ -19,6 +20,7 @@ import { createBot } from '../src/sim/bot.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
+import { CAMOS } from '../src/journey/data/looks.js';
 import { AFTERMATH } from '../src/sim/aftermath.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
@@ -30,18 +32,18 @@ const copyNav = () => structuredClone(nav);
 const NAMES = ['Marten', 'Raven', 'Otter', 'Puma', 'Wren', 'Stoat', 'Badger', 'Viper'];
 const tokenOf = (name) => `secret_token_of_${name.toLowerCase()}_`.padEnd(24, 'x');
 
-async function setup(t, { db = null, seed = 1, reward, random = mulberry32(seed), ...battles } = {}) {
+async function setup(t, { db = null, seed = 1, reward, random = mulberry32(seed), progress = null, ...battles } = {}) {
   const env = { t: 0, logs: [], games: [], all: [], players: createPlayers(db ?? await testDb(t)), refuse: false };
   env.journey = createJourney({
-    players: env.players, log: (l) => env.logs.push(l), now: () => env.t, random, reward,
+    players: env.players, log: (l) => env.logs.push(l), now: () => env.t, random, reward: reward ?? progress?.reward, progress,
     send: (c, m) => { const copy = JSON.parse(JSON.stringify(m)); c.got.push(copy); env.all.push([c, copy]); return true; },
     battles: { createMatch: () => hqMatch(level, copyNav(), { mode: 'duel', seed: 1 }), createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', gameLog: (g) => env.games.push(g), cap: 20, ...battles },
   });
   env.m = env.journey.battles;
   env.say = async (c, m) => { env.journey.take(c, JSON.stringify(m), '1.2.3.4'); await env.journey.settled(); };
-  env.join = async (name, resume) => {
+  env.join = async (name, resume, knows = {}) => {
     const c = { got: [], name };
-    await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name), ...(resume && { resume }) });
+    await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name), ...knows, ...(resume && { resume }) });
     c.welcome = c.got[0];
     if (!c.welcome.player) { await env.ask(c, 'player.create', { name }); c.got.length = 0; }
     c.id = await env.players.idOf(tokenOf(name));
@@ -65,6 +67,40 @@ const last = (c, type) => c.got.findLast((m) => m.type === type);
 const count = (c, type) => c.got.filter((m) => m.type === type).length;
 const nothing = { searches: 0, battles: 0, players: 0, rooms: 0, unsaved: 0 };
 const size = (env) => { const { conns, ...rest } = env.m.size; return rest; };
+
+// --- the looks of #472 and pages that do not know them ---
+
+const NOW = { ranks: 15, camos: 70, insignia: 116 };
+const wear = (env, c, sticker, camo) => env.players.change(c.id, (p) => { p.stickers.push(sticker); p.camos.push(camo); p.sticker = sticker; p.camo = camo; });
+const looksIn = (c) => [last(c, 'found').looks, last(c, 'full').looks];
+
+test('a new camo and insignia go only to a battle in which every page knows them; a page that says no numbers is an old one', async (t) => {
+  for (const [knows, second, want] of [
+    [NOW, null, ['roadhare', 'galaxy']],
+    [{ ranks: 15 }, null, ['anchor', 'old']], // the other player's app is from before #472
+    [{ ranks: 15 }, NOW, ['anchor', 'old']], // on two devices: the one that came last does not speak for the other
+    [NOW, { ranks: 15 }, ['anchor', 'old']],
+    [{ ...NOW, insignia: 100 }, null, ['anchor', 'galaxy']],
+  ]) {
+    const env = await setup(t), a = await env.join('Marten', null, NOW), b = await env.join('Raven', null, knows);
+    if (second) await env.join('Raven', null, second);
+    await wear(env, a, 'roadhare', 'galaxy');
+    await env.fight(a, b);
+    const why = JSON.stringify([knows, second]), side = last(a, 'found').side;
+    for (const looks of [...looksIn(a), ...looksIn(b)]) {
+      const { sticker, camo } = looks[side];
+      assert.deepEqual([sticker, CAMOS.findIndex((x) => x.id === camo) < 45 ? 'old' : camo], want, why);
+    }
+  }
+});
+
+test('only the units a player built count for their insignia: a win with two kinds is a win for two', async (t) => {
+  const env = await setup(t, { progress: createProgress() }), [a, b] = await env.joinAll(['Marten', 'Raven']);
+  const battle = await env.fight(a, b), { match } = env.m.battles.find((x) => x.id === battle).lobby, { side } = last(a, 'found');
+  Object.assign(match.stats[side].boughtBy, { light: 2, lynx: 1 });
+  await env.win(battle, side);
+  assert.deepEqual([(await env.players.read(a.id)).counts.wonWith, (await env.players.read(b.id)).counts.wonWith], [{ light: 1, lynx: 1 }, {}]);
+});
 
 // --- several battles ---
 
@@ -490,7 +526,7 @@ test('the rewards of #270 are in the same step as the result, once, and the play
   const a = await env.join('Marten'), b = await env.join('Raven');
   await env.win(await env.fight(a, b), last(a, 'found').side);
   assert.deepEqual(seen.sort(), [['Marten', 'win', 'person'], ['Raven', 'loss', 'person']]);
-  assert.deepEqual([last(a, 'result').rewards, last(a, 'player').player.parts], [{ parts: 7 }, 7]);
+  assert.deepEqual([last(a, 'result').rewards, last(a, 'player').player.parts], [{ parts: 7, ranks: [] }, 7]);
   await env.win(await env.solo(a), 0);
   await env.win(await env.solo(a, 'any'), 0);
   assert.deepEqual(seen.slice(2).map((s) => s[2]), ['computer', 'stand-in']);
@@ -801,7 +837,7 @@ test('each room on the rules it started with: two versions side by side give wha
 });
 
 test('a battle nobody of its own has been connected to for 2 minutes gives up its place, but only to somebody in line: the longest empty first, a defeat for who walked away', async (t) => {
-  const env = await setup(t, { cap: 2 });
+  const lines = [], env = await setup(t, { cap: 2, gameLog: (g) => lines.push(g) });
   const [a, b, c, d, e] = await env.joinAll(NAMES);
   // The 10-minute tempo of #297 lets the computer finish an idle HQ inside this test's minutes: give the HQs health that outlasts them.
   const hqHp = RULES.structure.hq.hp;
@@ -819,6 +855,7 @@ test('a battle nobody of its own has been connected to for 2 minutes gives up it
     const [r] = (await env.join(name)).welcome.results;
     assert.deepEqual([r.id, r.outcome, r.reason], [pvp, 'loss', 'left'], name);
   }
+  assert.deepEqual(lines.map((g) => [g.battle, g.reason, g.winner]), [[pvp, 'abandoned', null]], 'in the game log too (#461)');
   await env.search(e, 'computer');
   await env.pass(ABANDONED + 5);
   assert.equal(last(e, 'search').state, 'busy', 'somebody is still in it: it stays');

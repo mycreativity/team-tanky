@@ -103,6 +103,9 @@ const ATGM = {
   minRange: `Metres round the ${U.atgm} inside which it cannot fire, by itself or on an order (the missile needs room to find its target). Higher: easier to rush; 0: it may fire at its own feet.`,
   shellSpeed: 'How fast the missile flies, in m/s. Lower: longer flights, more time for a Mantis to stop it.',
   arc: 'How high the missile flies at full range, as a share of the distance. The arc grows from 0 (flat) at minRange to this share at range. Looks and flight time; above 0 a Mantis may stop it.',
+  radarRange: `Metres a set-up ${U.atgm} fires at what its side sees inside the circle of its own ${U.radar}, and at a contact on an order. Its hit chance keeps falling beyond range.`,
+  contactArc: 'How high a missile at a radar contact flies: this share of the distance. Higher: over higher hills, and longer in the air.',
+  contactWait: `Seconds a ${U.atgm} waits at most for its launcher to point at an ordered contact; then the order ends. Lower: only contacts it nearly faces.`,
   dodge: `Share of the hit chance a ${U.atgm} missile loses on a Hare at top speed (less on a slower unit). 0: speed does not matter; 1: never hit. Other weapons use movingDodge.`,
   setupTime: `Seconds the ${U.atgm} must stand still before it can fire: its launcher rises. Higher: it must pick its spot and wait; 0: it can stop, shoot and drive on.`,
   foldTime: `Seconds the launcher takes to fold before the ${U.atgm} drives off. Higher: it gets away later.`,
@@ -193,7 +196,7 @@ const E = {
   'vision.hq': 'Metres round a finished HQ that its side sees. Higher: attackers are spotted further out.',
   'structure.hq.hp': 'Health of the base: a hit on the HQ or on one of its two extensions comes off this number, and they fall together. The side whose HQ falls has lost (on time: the side whose HQ lost more). Higher: fights run longer; lower: quicker rushes win.',
   'structure.hq.ruinHeight': 'Metres the ruin of an HQ stands high: lower shots are stopped by it, higher ones pass over. The broken walls and the fallen tower stand about this high, as high as the HQ itself counts.',
-  'structure.extWheeled.cost': `Price of the wheeled extension, bought from the HQ menu; it makes the wheeled units (${U.buggy}, ${U.light}, ${U.mortar}, ${U.artillery}). Higher: a later first unit.`,
+  'structure.extWheeled.cost': `Price of the wheeled extension, bought from the HQ menu; it makes the wheeled units (${U.buggy}, ${U.raider}, ${U.light}, ${U.mortar}, ${U.artillery}). Higher: a later first unit.`,
   'structure.extWheeled.buildTime': 'Seconds the wheeled extension takes to rise once bought. Higher: a later first unit.',
   'structure.extWheeled.ruinHeight': 'Metres the ruin of the wheeled extension stands high: lower shots are stopped by it, higher ones pass over. Matches the model.',
   'vision.extWheeled': 'Metres round a finished wheeled extension that its side sees.',
@@ -321,12 +324,13 @@ const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercin
   turret: 'turret gun', // issue #345
   laser: 'laser beam', // the Gecko (#349)
   bomb: 'winged drone', // the Condor (#375)
+  rocket: 'straight rocket', // the Fox (#429)
 };
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
 const ARMOUR_TEXT = { light: 'light armour', medium: 'medium armour', heavy: 'heavy armour', building: 'buildings' };
 const victims = (a) => (a === 'building' ? 'every building' : who((k) => KINDS[k].armour === a));
-for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit or splash. Above 1: strong against it, below 1: weak (tooltips, How to play).`;
+for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit or splash. Above 1: strong, below 1: weak (tooltips, How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
 // The Mantis (issue #246, src/sim/airdefence.js): no gun; deployed, it shoots enemy shells and rockets out of the air.
@@ -424,7 +428,46 @@ const BOMBER = {
   hideRun: 'Metres of its route at the start on which the warning of warnTime never shows the drone, so it does not give the truck\'s place away.',
   warnTime: 'Seconds before the blast from which the enemy is always shown the drone, also under the fog. Higher: more time to drive away.',
 };
-const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER, bomber: BOMBER }; // per-kind overrides of the tank lines
+// The Owl (issue #390, src/sim/radar.js): no gun; a mast with a turning radar.
+const RADAR = {
+  hp: `Health of the ${U.radar}. Light armour: keep it behind the line.`,
+  range: `Not used: the ${U.radar} has no gun; its beam reaches radius.`,
+  damage: `Not used: the ${U.radar} has no gun and never fires.`,
+  reload: `Not used: the ${U.radar} has no gun and never fires.`,
+  shellSpeed: `Not used: the ${U.radar} has no gun and never fires.`,
+  crater: `Not used: the ${U.radar} has no gun and never fires.`,
+  muzzleForward: `Not used: the ${U.radar} has no gun and never fires.`,
+  muzzleHeight: `Not used: the ${U.radar} has no gun and never fires.`,
+  turretRate: `Not used: the ${U.radar} has no turret; its panel follows the beam.`,
+  splash: `Not used: the ${U.radar} has no gun and never fires.`,
+  splashShare: `Not used: the ${U.radar} has no gun and never fires.`,
+  splashFriendly: `Not used: the ${U.radar} has no gun and never fires.`,
+  revealTime: `Not used: the ${U.radar} never fires. The enemy sees its beam on the small map while it works.`,
+  radius: 'Metres round it within which its beam finds enemy ground units its side does not see, also behind a hill. Higher: it can stay further from the front.',
+  turn: 'Seconds the beam takes to go round once: each unit gives one contact a turn. Higher: older contacts, easier to drive away from.',
+  openTime: 'Seconds the mast takes to come up by itself once it stands. Higher: it must stand longer before it finds anything.',
+  foldTime: 'Seconds the mast takes to go down before it can drive. Higher: harder to run when found.',
+  contactReach: `Metres round a contact within which an order for a ${U.atgm} missile counts as one on that contact. Higher: a less exact tap or an older place still counts.`,
+  helpers: `How many set-up ${U.atgm}s, the nearest ones inside its circle, add the circle of their own small radar. 0: none; every deployed ${U.airdefence} there always does.`,
+};
+// The Fox (issue #429): six straight rockets in one burst, then a long reload.
+const RAIDER = {
+  hp: `Health of the ${U.raider}. Two Bison shells destroy it.`,
+  range: `How far the ${U.raider}'s rockets reach, in metres. A little past a ${U.light} (35), short of a ${U.lynx} (48) and a ${U.heavy} (55).`,
+  liftTime: `Seconds its launcher takes to come up before the first rocket of a burst; both players see it. Higher: more warning; 0: it fires at once.`,
+  minRange: `Metres round the ${U.raider} inside which it cannot fire, by itself or on an order; a burst stops when its target comes that near. Higher: easier to rush; 0: it may fire at its own feet.`,
+  damage: `Health one rocket takes off the target, times the rocket row of the damage table. One burst is salvo times this. Higher: a ${U.heavy} falls in fewer bursts.`,
+  reload: `Seconds after the last rocket of a burst until the ${U.raider} fires again; a burst that is cut off costs them too. Higher: it must stay away longer; lower: standing still pays.`,
+  salvo: 'Rockets in one burst. Higher: more damage at once, and more shells for the phone to draw (96 at most).',
+  salvoGap: 'Seconds between two rockets of a burst (rounded up to whole steps of 1/30 s). Higher: a longer burst, in which the enemy can get away.',
+  shellSpeed: 'How fast the rockets fly, in m/s. Higher: they land sooner, and fewer are in the air together.',
+  splash: 'Radius in metres round where a rocket lands within which enemies take damage. Higher: it hurts groups more.',
+  muzzleForward: 'Metres from the point its launcher turns about to the front of the tubes. It only moves where the rockets start.',
+  muzzlePivot: 'Metres in front of (or, below 0, behind) the middle of the body where its launcher turns. It only moves where the rockets start.',
+  muzzleHeight: 'Metres above the ground where the rockets leave the tubes.',
+  crater: 'Radius in metres of the crater one rocket that misses digs. Looks only.',
+};
+const KIND_EXPLAIN = { mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, laser: LASER, bomber: BOMBER, radar: RADAR, raider: RAIDER }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -478,12 +521,18 @@ Object.assign(EXPLAIN, {
   'cost.laser': `Price of a ${U.laser} (tracked extension). It is the cheap unit of a tracked start. Higher: fewer of them early.`,
   'buildTime.laser': `Seconds the tracked extension needs to build one ${U.laser}. Higher: the first ones arrive later.`,
   'vision.laser': `Metres round a ${U.laser} that its side sees.`,
+  'cost.raider': `Price of a ${U.raider} (wheeled extension). Higher: fewer of them early.`,
+  'buildTime.raider': `Seconds the wheeled extension needs to build one ${U.raider}. Higher: the first ones arrive later.`,
+  'vision.raider': `Metres round a ${U.raider} that its side sees. Above its range: it finds its own targets.`,
   'cost.uav': `Price of a ${U.uav} (wheeled extension, at most two a side). Higher: fewer drone raids.`,
   'buildTime.uav': `Seconds the wheeled extension needs to build one ${U.uav}. Higher: it arrives later.`,
   'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,
   'cost.bomber': `Price of a ${U.bomber} with one drone aboard (wheeled extension, at most two a side). Higher: fewer big blasts.`,
   'buildTime.bomber': `Seconds the wheeled extension needs to build one ${U.bomber}. Higher: it arrives later.`,
   'vision.bomber': `Metres round a ${U.bomber} that its side sees. Its drone sees nothing.`,
+  'cost.radar': `Price of a ${U.radar} (wheeled extension, at most one a side). Higher: later contacts.`,
+  'buildTime.radar': `Seconds the wheeled extension needs to build one ${U.radar}. Higher: it arrives later.`,
+  'vision.radar': `Metres round a ${U.radar} that its side sees. What its beam finds further away stays unseen: a place without a name.`,
   'buggy.droneReach': `Metres over the ground within which a ${U.buggy}'s machine gun shoots at an enemy drone by itself (issue #263).`,
   'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it droneReload. 0.4 since #338: two Hares answer four drones.`,
   'buggy.droneReload': `Seconds a ${U.buggy}'s machine gun reloads after a burst at a drone (#170; its own timer: it may fire at a drone during the ground reload, not in a ground burst). Higher: fewer tries at a passing drone.`,

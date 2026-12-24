@@ -8,10 +8,10 @@ the emblem atlas's cell size and margin (src/ui/logos.js EMBLEM_CELL, EMBLEM_MAR
 samples it as it samples the emblems:
 
   COLS x ROWS cells of CELL px, row by row from the top left; cell n - 1 is stencil-<n>.png (src/journey/data/looks.js `file`):
-  - rows 0 to 9, cells 0 to 99: the stencil in full colour, RGBA (straight alpha). Under alpha 0 the colour of the nearest edge
+  - the upper half, cells 0 to 119 (116 in use): the stencil in full colour, RGBA (straight alpha). Under alpha 0 the colour of the nearest edge
     is carried outward, so filtering and the mips give no dark fringe where a decoder keeps it (WebKit premultiplies and loses it:
     the shader cuts at alpha 0.5, so only the anti-aliased edge is a little darker there).
-  - rows 10 to 19, cells 100 to 199: the one-colour mark in the emblem atlas's code, opaque (alpha 255): R the ink, G the keyline area.
+  - the lower half, from cell 120: the one-colour mark in the emblem atlas's code, opaque (alpha 255): R the ink, G the keyline area.
     The ink is the light part of the stencil inside its silhouette (BORDER: a stencil has no die-cut border to take off), so its drawing stays (a wolf
     keeps its eyes and teeth); a sticker whose light part is small (a red star) keeps all but its dark lines, and one that is dark
     all over (the raven) its whole silhouette. The keyline is the whole silhouette. The shader draws the ink in the sticker ink colour over the
@@ -25,8 +25,9 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ART = os.path.join(ROOT, 'art', 'insignia', 'img')
 OUT = os.path.join(ROOT, 'assets', 'models', 'units', '_shared', 'stickers.png')
-COUNT = 100
-COLS, ROWS, CELL, MARGIN = 10, 20, 64, 3  # = STICKER_GRID, EMBLEM_CELL, EMBLEM_MARGIN (src/ui/logos.js; 200 cells: 100 colour, 100 marks)
+COUNT = 116
+COLS, ROWS, CELL, MARGIN = 10, 24, 64, 3  # = STICKER_GRID, EMBLEM_CELL, EMBLEM_MARGIN (src/ui/logos.js)
+HALF = COLS * ROWS // 2  # the cell of the first mark
 WORK = 512  # the working size of a sticker before the downsample
 BORDER = 0.0  # share of WORK: a border taken off the silhouette for the one-colour ink; the stencils have no die-cut border
 DARK, SHARE = 60, 0.25  # below DARK a line; the ink covers at least SHARE of the inside, else the next rule
@@ -113,9 +114,9 @@ def main():
         sq = square(os.path.join(ART, f'stencil-{n}.png'))
         place(sq, colour, n - 1, 'RGBA')
         ink, area = mono(sq)
-        place(ink, r, COUNT + n - 1, 'L')
-        place(ImageChops.lighter(area, ink), g, COUNT + n - 1, 'L')
-    top = COUNT // COLS * CELL
+        place(ink, r, HALF + n - 1, 'L')
+        place(ImageChops.lighter(area, ink), g, HALF + n - 1, 'L')
+    top = ROWS // 2 * CELL
     full = bleed(colour.crop((0, 0, COLS * CELL, top)))
     marks = Image.merge('RGBA', (r, g, Image.new('L', r.size, 0), Image.new('L', r.size, 255))).crop((0, top, COLS * CELL, ROWS * CELL))
     atlas = Image.new('RGBA', colour.size, (0, 0, 0, 0))

@@ -119,23 +119,24 @@ test('the last player is kept on the device, without the open changes', async ()
   const next = createStore({ storage });
   assert.deepEqual(next.get().player.loadout, ROOKIE.loadout);
   assert.equal(next.get().conn, 'connecting');
-  storage.setItem('tanky.player', '{broken');
+  storage.setItem('wolfram.player', '{broken');
   assert.equal(createStore({ storage }).get().player, null);
 });
 
 test('a kept player that misses a field a screen reads is dropped', async (t) => {
   const players = createPlayers(await testDb(t));
   const real = JSON.parse(JSON.stringify(toPlayer((await players.create({ token: 'a_token_for_this_test', name: 'Marten', setup: 'look' })).player)));
-  const kept = (p) => { const storage = memory(); storage.setItem('tanky.player', JSON.stringify(p)); return createStore({ storage }).get().player; };
+  const kept = (p) => { const storage = memory(); storage.setItem('wolfram.player', JSON.stringify(p)); return createStore({ storage }).get().player; };
   for (const p of [real, ROOKIE, COMMANDER]) { assert.ok(isPlayer(p)); assert.deepEqual(kept(p), JSON.parse(JSON.stringify(p))); }
-  for (const field of Object.keys(real)) { const { [field]: gone, ...rest } = real; assert.equal(kept(rest), null, `without ${field}`); }
+  // One kept by the app of before #452 has no loopAt, which no screen reads, and no counts (#472), which count as 0.
+  for (const field of Object.keys(real).filter((f) => !['loopAt', 'counts'].includes(f))) { const { [field]: gone, ...rest } = real; assert.equal(kept(rest), null, `without ${field}`); }
   for (const wrong of [{ loadout: ['light'] }, { news: {} }, { stats: { battles: 1 } }, { rank: '5' }, { units: null }]) assert.equal(kept({ ...real, ...wrong }), null, JSON.stringify(wrong));
   for (const p of [null, 5, 'x', []]) assert.equal(kept(p), null);
 });
 
-test('ten ranks, each with a figure and a portrait on disk', async () => {
-  assert.equal(RANKS.length, 10);
-  assert.equal(rankInfo(5).name, 'Commander');
+test('fifteen ranks, each with a figure and a portrait on disk', async () => {
+  assert.equal(RANKS.length, 15);
+  assert.equal(rankInfo(7).name, 'Commander');
   assert.equal(rankInfo(99).name, 'General');
   for (const r of RANKS) for (const f of [r.figure, r.portrait]) assert.ok(existsSync(new URL(`../${f}`, import.meta.url)), f);
 });

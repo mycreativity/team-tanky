@@ -1,7 +1,7 @@
 // The options bar: action tiles for what the selected units can be set to, in the dock flush with the bottom right corner
 // (style.css #options, issue #106: the same place the building menu uses, never both at once). A tile is 52 px: an icon and a
 // short word, or the price for an option that costs money (optionTile); the whole label ("Upgrade · 200K") is its name and
-// tooltip. The selection's line (the Scorpion, the Mantis, a turret, the units' numbers) sits left of the dock with no panel (.option-status).
+// tooltip. The selection's line (the Scorpion, the Mantis, the Owl, a turret, the units' numbers) sits left of the dock with no panel (.option-status).
 // One def per option; a unit kind that needs a new option adds a def, this code stays.
 // The pure part (OPTION_DEFS, optionButtons, toggleTarget) has Node tests; createOptionsBar is the
 // thin DOM layer, which writes the DOM only when the list of buttons or a state changes.
@@ -15,7 +15,7 @@ import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { isSource, sidePower } from '../sim/power.js';
 import { describe, hideHelp } from './help.js';
-import { deploys, isAntiAir, isManual } from '../sim/kinds.js';
+import { deploys, isAntiAir, isManual, isRadar } from '../sim/kinds.js';
 import { waitOf } from '../sim/artillery.js';
 import { rocketsOf } from '../sim/airdefence.js';
 import { shownNumber } from '../sim/unit_numbers.js';
@@ -58,6 +58,13 @@ export function airDefenceStatus(u) {
   if (u.deploy !== 2) return 'Deploy to protect';
   const r = rocketsOf(u);
   return `${r.ready} of ${r.max} rockets${r.next !== null ? ` · next in ${Math.max(1, Math.ceil(r.next))} s` : ''}`;
+}
+
+/** The line of a selected Owl `u` (issue #390, design J08ac): "Setting up 40 %", "Radar working", "Folding"; '' while it drives (its name and number then) and for another kind. */
+export function radarStatus(u) {
+  if (!u || !isRadar(u.kind)) return '';
+  if (u.deploy === 1) return `Setting up ${Math.min(99, Math.floor(100 * (u.unfold ?? 0)))} %`;
+  return u.deploy === 2 ? 'Radar working' : u.deploy === 3 ? 'Folding' : '';
 }
 
 /** The line of a selected building `s` (a turret: its name and health; one that makes units: see below) with its own build queue `build` ({queue, left}): '' when it has nothing to say. */
@@ -187,7 +194,7 @@ export function createOptionsBar(parent, { onToggle }) {
   element.setAttribute('role', 'toolbar');
   element.setAttribute('aria-label', 'Options for the selected tanks');
   element.hidden = true;
-  const status = document.createElement('div'); // the selection's line (the Scorpion, the Mantis, a turret, the numbers), left of the dock
+  const status = document.createElement('div'); // the selection's line (the Scorpion, the Mantis, the Owl, a turret, the numbers), left of the dock
   status.className = 'context-status option-status';
   status.setAttribute('aria-live', 'polite');
   status.hidden = true;
@@ -215,6 +222,7 @@ export function createOptionsBar(parent, { onToggle }) {
       });
       for (let k = 0; k < selected.length && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k]); // the Scorpion's line (story 01)
       for (let k = 0; k < selected.length && !note; k++) if (isAntiAir(selected[k].kind) && !selected[k].building) note = airDefenceStatus(selected[k]); // the Mantis's (issue #246)
+      for (let k = 0; k < selected.length && !note; k++) if (isRadar(selected[k].kind) && !selected[k].building) note = radarStatus(selected[k]); // the Owl's (issue #390)
       if (!note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
       const key = note;
       const rank = key ? selectionRank(selected) : 0; // #169: the one selected unit's chevrons over whichever line shows (a Scorpion's too)

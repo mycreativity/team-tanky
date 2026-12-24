@@ -54,9 +54,9 @@ const GAP_M = 80; // metres between the two groups
 const ROW = 5; // units across in a row at most
 const MARGIN = 10; // win-share points for W / L
 const SPACING = GAP; // metres between neighbours in a row (tools/balance.mjs)
-export const KINDS_IN = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'howitzer', 'breaker', 'atgm', 'laser'];
+export const KINDS_IN = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'howitzer', 'breaker', 'atgm', 'laser', 'raider'];
 export const CORE = ['light', 'heavy', 'buggy', 'mortar', 'lynx'];
-export const NAME = { light: 'Jackal', heavy: 'Bison', buggy: 'Hare', mortar: 'Beetle', lynx: 'Lynx', howitzer: 'Heron', breaker: 'Rhino', atgm: 'Viper', laser: 'Gecko' };
+export const NAME = { light: 'Jackal', heavy: 'Bison', buggy: 'Hare', mortar: 'Beetle', lynx: 'Lynx', howitzer: 'Heron', breaker: 'Rhino', atgm: 'Viper', laser: 'Gecko', raider: 'Fox' };
 export const ARENA_LEVELS = ['valley_01', 'valley_02', 'valley_03', 'valley_04', 'island_01', 'island_02', 'island_03'];
 
 /** How many units of `kind` `budget` buys. */
@@ -350,7 +350,7 @@ export const HERON_EXEMPT_PAIRS = ['breaker'];
 /** The kinds the Rhino loses to without escort (the same spec: "loses to Hares, Jackals, Lynxes and Bisons"). */
 export const RHINO_LOSES_TO = ['buggy', 'light', 'lynx', 'heavy'];
 /** The kinds that must each beat at least two others on the fixture (#345). The Heron and the Rhino are not among them: their spec has them lose in the open (the Heron at most half its fights, the Rhino to Hares, Jackals, Lynxes and Bisons). */
-export const FIGHTERS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'atgm', 'laser'];
+export const FIGHTERS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'atgm', 'laser', 'raider'];
 
 /**
  * The role checks of #345 on one matrix (every arena): the Heron wins at most HERON_MAX % against every kind, and every kind of

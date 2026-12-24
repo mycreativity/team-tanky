@@ -28,7 +28,7 @@ const PATHS = { // 24 x 24
 };
 export const glyph = (name, size = 20, d = PATHS[name]) => h('span', { class: `j-icon j-icon-${name}`, 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path fill-rule="evenodd" d="${d}"/></svg>` });
 
-/** The mark of a rank (1..10; anything else gives the nearest, like rankInfo). */
+/** The mark of a rank (1..15; anything else gives the nearest, like rankInfo). */
 export const rankGlyph = (rank, size = 16) => glyph('rank', size, RANK_MARKS[rankInfo(rank).id - 1]);
 
 /** How heavy a unit is: one, two or three bars lit. */

@@ -433,6 +433,14 @@
       "gain": 1
     },
     {
+      "name": "cue_contact/a",
+      "files": [
+        "cue_contact_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.55
+    },
+    {
       "name": "cue_win/a",
       "files": [
         "cue_win_a1.m4a"
@@ -2468,6 +2476,35 @@
               "len": 0.33,
               "centroid": 1433,
               "kb": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_contact",
+      "when": "the Owl's radar finds something after a turn without (#390): a soft ping",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Soft radar ping, synthesised",
+          "line": {
+            "name": "cue_contact",
+            "files": [
+              "cue_contact_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.55
+          },
+          "measured": [
+            {
+              "lufs": -29,
+              "tp": -12.3,
+              "limited": 0,
+              "len": 0.67,
+              "centroid": 1205,
+              "kb": 4.7
             }
           ]
         }

@@ -1,0 +1,19 @@
+# The Fox (id raider, #429), far: the node gun, the launcher box, level, in the vehicle's frame. It tilts about Y at (-1.56, 0, 1.72).
+# The parts p11 to p16 are the six rockets, in the near one's order (../lod1/raider_gun.sculta); the openings behind them are dark discs.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+LX = -1.01
+LZ = 1.72
+def put(m) = m | move(LX, 0, LZ)
+HOLES = [(-0.31, 0.155), (0, 0.155), (0.31, 0.155), (-0.31, -0.155), (0, -0.155), (0.31, -0.155)]
+p2_box = put(box(1.715, 0.98, 0.67, at=(-0.0825, 0, 0))) | mat("p2_box", color=(0.25, 0.28, 0.21))
+p2_frame = put(box(0.16, 1.1, 0.74, at=(0.84, 0, 0))) | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p6_band = put(box(0.1, 1.03, 0.725, at=(0.52, 0, 0))) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_holes = put(cyl(0.13, 0.024, segs=6, axis=x, at=[(0.918, y, z) for (y, z) in HOLES])) | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p5_sight = put(box(0.24, 0.2, 0.14, at=(0.74, 0.32, 0.4))) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+def tip(y, z) = put(revolve([(0, 0.9), (0.115, 0.9), (0, 1.115)], segs=4) | smooth(60) | rot(0, 90, 0) | move(0, y, z))
+p11_rocket = tip(-0.31, 0.155) | mat("p11_tip", color=(0.58, 0.155, 0.11))
+p12_rocket = tip(0.31, -0.155) | mat("p12_tip", color=(0.58, 0.155, 0.11))
+p13_rocket = tip(0.31, 0.155) | mat("p13_tip", color=(0.58, 0.155, 0.11))
+p14_rocket = tip(-0.31, -0.155) | mat("p14_tip", color=(0.58, 0.155, 0.11))
+p15_rocket = tip(0, 0.155) | mat("p15_tip", color=(0.58, 0.155, 0.11))
+p16_rocket = tip(0, -0.155) | mat("p16_tip", color=(0.58, 0.155, 0.11))

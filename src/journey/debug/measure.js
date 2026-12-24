@@ -16,9 +16,9 @@ export function measureTouch(root, box = root) {
     if (!b.getClientRects().length || getComputedStyle(b).visibility === 'hidden' || b.closest('[inert]')) continue;
     count++;
     b.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-    const frame = box.getBoundingClientRect(), r = b.getBoundingClientRect(), name = `${b.getAttribute('aria-label') || b.textContent.trim() || b.className} (${Math.round(r.width)} x ${Math.round(r.height)})`;
+    const frame = box.getBoundingClientRect(), r = b.getBoundingClientRect(), line = !!b.closest('.road-scroll') /* a line that runs from edge to edge: every stop can be scrolled free of them */, name = `${b.getAttribute('aria-label') || b.textContent.trim() || b.className} (${Math.round(r.width)} x ${Math.round(r.height)})`;
     if (r.width < MIN - 0.01 || r.height < MIN - 0.01) wrong.push(`too small: ${name}`);
-    if (box !== document.body && (r.left < frame.left + safe.l - 0.5 || r.right > frame.right - safe.r + 0.5 || r.top < frame.top + safe.t - 0.5 || r.bottom > frame.bottom - safe.b + 0.5)) wrong.push(`in the unsafe edge: ${name}`);
+    if (box !== document.body && ((!line && (r.left < frame.left + safe.l - 0.5 || r.right > frame.right - safe.r + 0.5)) || r.top < frame.top + safe.t - 0.5 || r.bottom > frame.bottom - safe.b + 0.5)) wrong.push(`in the unsafe edge: ${name}`);
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (hit && !b.contains(hit)) wrong.push(`under ${hit.className || hit.id || hit.tagName}: ${name}`); // its middle belongs to something else
   }
@@ -52,7 +52,7 @@ export async function measureUnitFit() {
   let checked = 0;
   const seen = new Set(), units = unitTable();
   for (const u of units) {
-    await window.tankyJourney.router.replace('unit', { kind: u.kind });
+    await window.wolframJourney.router.replace('unit', { kind: u.kind });
     await frame();
     page = document.querySelector('.unit:not([hidden])');
     panel = page.querySelector('.un-panel'); body = page.querySelector('.un-body');

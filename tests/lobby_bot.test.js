@@ -174,6 +174,7 @@ test('takeover during play: a second player\'s Play takes the bot\'s side at onc
   const m = env.lobby.match;
   const before = new Map(m.tanks.filter((t) => t.side === 1).map((t) => [t.id, { x: t.x, z: t.z }]));
   assert.ok(m.tanks.some((t) => t.side === 1 && (t.path || t.target !== null)), 'the bot\'s tanks had orders');
+  const viper = m.tanks.find((t) => t.side === 1), other = m.tanks.find((t) => t.side === 0); viper.mark = { x: 1, z: 1, until: Infinity }; other.mark = { x: 2, z: 2, until: Infinity }; // shots waiting at a contact (radar.js, #401)
   const driver = env.lobby.bot;
   const b = env.join();
   assert.deepEqual(standing(env.last(b)), { type: 'welcome', token: env.token(b), side: null, state: 'idle', level: 'fixture', protocol: PROTOCOL_VERSION }, 'Play is open to a visitor during a bot match');
@@ -182,6 +183,7 @@ test('takeover during play: a second player\'s Play takes the bot\'s side at onc
   assert.ok(env.lobby.match === m, 'the same match goes on');
   assert.equal(env.lobby.botSide, null);
   assert.equal(env.lobby.bot, null, 'the bot stops');
+  assert.equal(viper.mark, null, 'its waiting shot at a contact too'); assert.ok(other.mark, 'not one of the other side'); other.mark = null;
   assert.equal(env.lobby.state, 'playing');
   assert.deepEqual(standing(env.last(b)), { type: 'welcome', token: env.token(b), side: 1, state: 'playing', level: 'fixture', protocol: PROTOCOL_VERSION });
   const full = env.last(b, 'full');
@@ -465,7 +467,7 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   assert.deepEqual([g.level, g.seed, g.winner, g.reason, g.sides[1].hq], ['fixture', 1, 0, 'base', 0]);
   assert.deepEqual(g.sides.map((s) => s.hqState), ['standing', 'fallen']);
   assert.deepEqual(g.sides.map((s) => s.player), ['human', 'bot']);
-  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0 });
+  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0, radar: 0, raider: 0 });
   assert.equal(g.sides[0].spent, 200);
   assert.ok(!Number.isNaN(Date.parse(g.ended)));
   env.lobby.close(a);

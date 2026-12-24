@@ -9,7 +9,7 @@ import { WebSocket } from 'ws';
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { validateDiff, numberPaths, migrateDiff } from '../src/sim/rules_diff.js';
 import { LIMITS, limitError, describeLimit, isMoneyPath } from '../src/sim/rules_limits.js';
-import { createRulesStore, DEFAULTS, MAX_NOTE, MAX_VERSIONS, STALE_ADMIN } from '../server/rules_store.js';
+import { createRulesStore, DEFAULTS, MAX_NOTE, MAX_VERSIONS, NEWER, STALE_ADMIN } from '../server/rules_store.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createGameLog } from '../server/game_log.js';
 import { createRulesSync } from '../src/net/rules_sync.js';
@@ -60,7 +60,7 @@ test('the store keeps an append-only history in the database, also from two serv
   assert.equal(ids[1].note.length, MAX_NOTE);
 });
 
-test('without the database: no publish and no crash; the oldest versions are dropped past the cap', async (t) => {
+test('without the database: no publish and no crash; past the cap the oldest versions are only in the database', async (t) => {
   const place = await testSchema(t), db = place.open(), logs = [];
   await db.close();
   const s = createRulesStore({ db, log: (m) => logs.push(m) });
@@ -74,7 +74,7 @@ test('without the database: no publish and no crash; the oldest versions are dro
   assert.equal(mem.current().id, MAX_VERSIONS + 3);
   const kept = await stored(t, [{ id: 1, diff: {}, moneyScale: MONEY_SCALE }, { id: MAX_VERSIONS, diff: {}, moneyScale: MONEY_SCALE }]);
   await kept.s.publish({});
-  assert.deepEqual((await kept.db.query('SELECT id FROM published ORDER BY id')).map((r) => r.id), [MAX_VERSIONS, MAX_VERSIONS + 1]);
+  assert.deepEqual((await kept.db.query('SELECT id FROM published ORDER BY id')).map((r) => r.id), [1, MAX_VERSIONS, MAX_VERSIONS + 1]);
 });
 
 test('the client sync applies a published diff and takes it off again', () => {
@@ -343,4 +343,13 @@ test('issue #385: a stored version that still names the halls\' own health loads
   const cleaned = cleanOldDiff(diff, DEFAULTS);
   assert.deepEqual(cleaned.diff, kept);
   assert.deepEqual(cleaned.left.sort(), ['structure.extTracked.hp', 'structure.extWheeled.hp']);
+});
+
+test('a publish made on another version than the live one is refused: it would undo what came in between (#462)', async (t) => {
+  const { s } = await stored(t);
+  const [one, two] = await Promise.all([s.publish({ light: { hp: 150 } }, 'a', 0), s.publish({ light: { hp: 160 } }, 'b', 0)]); // two tabs at once
+  assert.equal(one.version.id, 1);
+  assert.equal(two.error, NEWER);
+  assert.equal((await s.publish({ light: { hp: 160 } }, 'b', 1)).version.id, 2);
+  assert.equal((await s.publish({}, 'no base')).version.id, 3, 'not asked: as before');
 });

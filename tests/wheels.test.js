@@ -3,10 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid, cellIndex, speedAt } from '../src/world/navgrid.js';
-import { createTank, createTrackLog, planRoute, reach, stepDrive, bodyRadius } from '../src/sim/drive.js';
+import { createTank, createTrackLog, planRoute, reach, stepDrive, bodyRadius, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
+import { createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
+import { extensionSpot, orderBuild } from '../src/sim/structures.js';
 
 const WHEELED = UNIT_KINDS.filter((k) => KINDS[k].buyAt === 'extWheeled');
 const X = 200, Z = 141; // open ground of the fixture
@@ -127,4 +131,84 @@ test('shut in before and behind it keeps its gear, and backs out once the way be
     for (let i = 0, x = t.x; i < 3 * 30; i++) { step(); back = Math.max(back, x - t.x); } // then it drives round the one before it
     assert.ok(back > 1, `${kind}: backed out ${back.toFixed(1)} m`);
   }
+});
+
+/** Metres the unit `t` backs up on its way to (x, z), and where it ends. */
+function backsUp(nav, t, x, z, others = []) {
+  const goal = planRoute(nav, t, x, z);
+  assert.ok(goal.ok);
+  let back = 0;
+  for (let i = 0; t.path && i < 30 * 40; i++) {
+    const px = t.x, pz = t.z;
+    stepDrive(nav, t, RULES[t.kind].speedFactor, others, createTrackLog());
+    if (t.reverse) back += Math.hypot(t.x - px, t.z - pz);
+  }
+  return { back, off: t.path ? Infinity : Math.hypot(t.x - goal.dest.x, t.z - goal.dest.z) };
+}
+
+test('with room it drives a bend and never backs up for a place 25 m away or more, whichever way (#470)', () => {
+  const nav = fresh();
+  for (const kind of WHEELED) for (const b of BEARINGS) for (const d of [25, 40]) {
+    const r = backsUp(nav, createTank({ id: 1, side: 0, kind, x: X, z: Z }), X + Math.cos(b) * d, Z + Math.sin(b) * d);
+    assert.ok(r.back === 0 && r.off <= 0.9, `${kind} ${b.toFixed(2)} ${d}: ${JSON.stringify(r)}`);
+  }
+});
+
+test('a corner of its route inside its turning circle: with room a bend forward, between walls it backs up (#470)', () => {
+  for (const kind of WHEELED) {
+    const R = RULES[kind].turnRadius, open = fresh();
+    // The route's first corner lies close beside the unit: a long wall it goes round ends there.
+    const corner = (nav) => wall(nav, (x, z) => x < X + 0.6 * R && x > X - 30 && z > Z + 0.6 * R + 1 && z < Z + 0.6 * R + 3);
+    corner(open);
+    const free = backsUp(open, createTank({ id: 1, side: 0, kind, x: X, z: Z }), X - 10, Z + 25);
+    assert.ok(free.back === 0 && free.off <= 0.9, `${kind} open: ${JSON.stringify(free)}`);
+    const shut = fresh(); // a dead end: no room for any bend
+    wall(shut, (x, z) => (x > X + 1.5 && x < X + 6 && Math.abs(z - Z) < 8) || (x > X - 12 && x < X + 6 && Math.abs(z - Z) > 2.5 && Math.abs(z - Z) < 8));
+    const tight = backsUp(shut, createTank({ id: 1, side: 0, kind, x: X, z: Z }), X - 25, Z + 10);
+    assert.ok(tight.back > 3 && tight.off <= 0.9, `${kind} shut in: ${JSON.stringify(tight)}`);
+  }
+});
+
+test('on a bend it keeps its route: no planning again, and it arrives, also when it may rarely plan (#470)', () => {
+  let bends = 0, plans = 0;
+  for (const kind of WHEELED) for (const [dx, dz] of [[-15, 18], [-8, 25], [0, 18]]) {
+    const R = RULES[kind].turnRadius, nav = fresh();
+    wall(nav, (x, z) => x < X + 0.6 * R && x > X - 15 && z > Z + 0.6 * R + 1 && z < Z + 0.6 * R + 3);
+    const t = createTank({ id: 1, side: 0, kind, x: X, z: Z });
+    assert.ok(planRoute(nav, t, X + dx, Z + dz).ok);
+    let path = t.path, last = null, i = 0, gaveUp = false;
+    for (; t.path && i < 1800; i++) {
+      gaveUp = stepDrive(nav, t, RULES[kind].speedFactor, [], createTrackLog(), () => i % 15 === 0) || gaveUp; // one search in 15 steps, as in a crowded match
+      if (t.bend && t.bend !== last) { bends++; last = t.bend; }
+      if (t.path && t.path !== path) { plans++; path = t.path; }
+    }
+    assert.ok(!t.path && !gaveUp && Math.hypot(t.x - X - dx, t.z - Z - dz) < 1.5, `${kind} ${dx}, ${dz}: it arrives`);
+  }
+  assert.ok(bends >= WHEELED.length && plans <= 2, `${bends} bends, planned again ${plans} times`); // planning only when a bend is cut short; dropping points too early planned on every step
+});
+
+test('out of its hall on the level played: it drives off forwards, whichever way it is sent (#470)', async () => {
+  const level = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, DEFAULT_LEVEL);
+  let runs = 0, backed = 0;
+  for (const kind of WHEELED) {
+    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 7 }), steps = (n) => { for (let i = 0; i < n; i++) stepMatch(m); drainEvents(m); };
+    m.money = [5e7, 5e7];
+    const at = extensionSpot(m.structures.find((s) => s.kind === 'hq' && s.side === 0), 'extWheeled');
+    assert.ok(orderBuild(m, 0, 'extWheeled', at.x, at.z, at.dir).ok);
+    steps(Math.round((RULES.structure.extWheeled.buildTime + 0.5) / SIM_DT));
+    assert.ok(orderBuy(m, 0, kind).ok);
+    let t = null;
+    for (let i = 0; i < 1800 && !(t && !t.exit); i++) { steps(1); t = m.tanks.find((k) => k.side === 0 && k.kind === kind); }
+    const rest = structuredClone(t);
+    for (let a = 0; a < 16; a++) {
+      Object.assign(t, structuredClone(rest));
+      const g = t.heading + (a * Math.PI) / 8;
+      if (!orderMove(m, 0, [t.id], t.x + Math.cos(g) * 40, t.z + Math.sin(g) * 40).ok || !t.path) continue;
+      let back = 0;
+      for (let i = 0; t.path && i < 1800; i++) { const x = t.x, z = t.z; steps(1); if (t.reverse) back += Math.hypot(t.x - x, t.z - z); }
+      assert.equal(t.path, null, `${kind} ${a}: it arrives`);
+      runs++; if (back > 0.3) backed++;
+    }
+  }
+  assert.ok(runs >= 100 && backed <= 0.03 * runs, `${backed} of ${runs} backed up`); // 57 % of the big ones before
 });

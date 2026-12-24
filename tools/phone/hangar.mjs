@@ -40,7 +40,7 @@ async function serve(rev) {
 }
 
 const inPage = (ms) => `(async () => {
-  const { stage } = window.tankyJourney, canvas = [...document.querySelectorAll('canvas')].find((c) => c.getContext('webgl2')), gl = canvas.getContext('webgl2');
+  const { stage } = window.wolframJourney, canvas = [...document.querySelectorAll('canvas')].find((c) => c.getContext('webgl2')), gl = canvas.getContext('webgl2');
   const px = new Uint8Array(4), pick = (list, part) => { const s = [...list].sort((a, b) => a - b); return +s[Math.min(s.length - 1, Math.floor(s.length * part))].toFixed(1); };
   let calls = 0, tris = 0;
   for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
@@ -97,7 +97,7 @@ try {
     if (!new RegExp(`\\b${screen}\\b`).test(states)) { console.log(`${row}  this version has no such screen`); continue; }
     await send('Page.navigate', { url: `http://localhost:${s.port}/?journey=1&screen=${screen}&preset=${preset}&debug` });
     let ready = false;
-    for (let i = 0; i < 80 && !ready; i++) { await sleep(500); ready = await ev(`!!(window.tankyJourney?.stage?.kind && !tankyJourney.stage.busy && [...document.querySelectorAll('canvas')].some((c) => c.getContext('webgl2')))`).catch(() => false); }
+    for (let i = 0; i < 80 && !ready; i++) { await sleep(500); ready = await ev(`!!(window.wolframJourney?.stage?.kind && !wolframJourney.stage.busy && [...document.querySelectorAll('canvas')].some((c) => c.getContext('webgl2')))`).catch(() => false); }
     if (!ready) { console.log(`${row}  the hangar was not there after 40 s`); continue; }
     await sleep(2000); // the finer model, the hall's pictures, the camera's glide
     const r = await ev(inPage(Number(o.seconds) * 500));

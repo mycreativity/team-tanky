@@ -3,7 +3,7 @@
 // rest says how to get it. The tank turns by dragging. [To the hangar] saves (setup.done) and the hangar drives the Jackal in (J03d).
 // The live sticker and camo on the 3D tank are the stage's (#272, #275); the stand-in shows the sticker on the flag.
 
-import { h, plate, iconButton, glyph, panel, tabs, lookTile } from '../../ui/index.js';
+import { h, plate, iconButton, glyph, panel, tabs, lookTile, nearPictures } from '../../ui/index.js';
 import { view, tap, TABS } from './model.js';
 import { turntableUnit } from '../hangar/model.js';
 import { errorWords } from '../start/model.js';
@@ -29,6 +29,7 @@ export default {
     let key = '';
     const off = [];
 
+    const pictures = nearPictures(grid);
     function draw(state) {
       const v = view(state, local);
       subtitle.textContent = v.subtitle;
@@ -40,8 +41,9 @@ export default {
       if (next !== key) { // only when something changed: a rebuilt grid would jump back to the top
         key = next;
         const top = grid.scrollTop;
-        grid.replaceChildren(...v.tiles.map((t) => lookTile({ what: v.what, name: t.name, src: t.src, selected: t.selected, locked: t.locked, onTap: () => choose(t.id) })));
+        grid.replaceChildren(...v.tiles.map((t) => lookTile({ what: v.what, later: true, name: t.name, src: t.src, selected: t.selected, locked: t.locked, onTap: () => choose(t.id) })));
         grid.scrollTop = top;
+        pictures();
       }
       bearing();
       go.disabled = state.conn !== 'online' || state.busy === 'setup' || !state.player;
@@ -84,7 +86,7 @@ export default {
     return {
       el,
       mount() {
-        requestAnimationFrame(bearing); // the size is known once it is on screen
+        requestAnimationFrame(() => { bearing(); pictures(); }); // the size is known once it is on screen
         stage?.setParked([]);
         stage?.setFlag(true);
         onStage();

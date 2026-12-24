@@ -4,7 +4,7 @@
 .start-shade { position: absolute; inset: 0; background: linear-gradient(90deg, var(--glass-solid) 0%, var(--j-start-fade) 38%, transparent 70%); }
 .start .j-safe > * { position: absolute; }
 .start-mark { top: 30px; left: max(32px, var(--island-l)); }
-.start-title { top: 92px; left: max(32px, var(--island-l)); margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 66px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--on-glass); white-space: nowrap; }
+.start-title { top: 92px; left: max(32px, var(--island-l)); margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: min(56px, calc(8.64vw - 17px)); line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--on-glass); white-space: nowrap; }
 .start-title span { color: var(--accent); }
 .start-line, .start-hint { left: max(36px, var(--island-l) + 4px); margin: 0; font-weight: var(--weight-label); font-size: 12px; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
 .start-line { top: 164px; font-weight: var(--weight-label); color: var(--on-glass-dim); }

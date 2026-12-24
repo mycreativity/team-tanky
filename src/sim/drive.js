@@ -11,8 +11,8 @@
 //     it plans again from where it stands. The nose turns at most RULES[kind].turnRate rad/s (1.6; the Hare 3, #340).
 //   - Wheels (#350): a kind with RULES[kind].turnRadius turns only while it rolls, at most the metres driven / turnRadius,
 //     and never on the spot. In a bend it keeps at least WHEEL_CREEP of its speed. `reverse` is its gear (chooseGear): it
-//     backs up, its nose swinging towards its way, when its next waypoint lies inside its turning circle or something
-//     stands before its nose; it drives tail first to a destination close behind it, or out of a lane too narrow to turn in. It stands still before it changes
+//     backs up, its nose swinging towards its way, when its next waypoint lies inside its turning circle and there is no room
+//     to drive a bend forward instead (planBend, #470: straight on for a bit, then round), or something stands before its nose; it drives tail first to a destination close behind it, or out of a lane too narrow to turn in. It stands still before it changes
 //     gear. Jammed, it backs up only with room behind (roomInGear), so shut in before and behind (#430) it rests in forward (stranded: in its gear). `speed` stays positive: travelOf gives the direction it moves in. It has also arrived when it passes
 //     its destination within WHEEL_ARRIVE metres, and gives up after WHEEL_STALL seconds without coming HELD_PROGRESS nearer.
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
@@ -168,6 +168,10 @@ const WHEEL_HELD = 0.2; // a held wheeled tank that rolls counts this share of t
 const GEAR_ROOM = 0.1; // metres a jammed wheeled unit needs the other way to shift into that gear (#430)
 const WHEEL_WAIT = 0.7; // seconds held by a unit on its way before a wheeled one backs up to get round it
 const TAIL_FIRST = 2.2; // rad off the nose: a destination this far behind it, within 2.5 turning radii, is driven to tail first
+// A bend forward in place of backing up (#470, planBend), in turning radii: how far it may drive straight on first, in steps of BEND_STEP; how much
+// longer than its route the way may be; and it is only for a way at least BEND_WAY long (a short hop is quicker backwards).
+const BEND_RUN = 3, BEND_STEP = 0.5, BEND_EXTRA = 4, BEND_WAY = 2.5;
+const BEND_WIDE = 1.05; // the bend is planned this much wider than the tightest
 const NEAR_SLACK = 1; // metres added to every radius gatherNear is asked for (rounding)
 
 /**
@@ -196,17 +200,19 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     yielding: false, yieldSpot: null, // giving way (#430, match.js): its order is to give way; where it last failed to, {x, z}
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
-    reverse: false, gearRun: 1, backRun: 0, jammed: false, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to keep to it at least, the last step was refused; seconds without progress
+    reverse: false, gearRun: 1, backRun: 0, jammed: false, bend: null, stall: 0, stallLeft: 0, stallPath: null, stallDest: null, // wheels (#350): backing up, metres since the last gear change, metres to keep to it at least, the last step was refused; the bend it drives in place of backing up (planBend); seconds without progress
     dodging: false, // it steered past others in its last step: it lets go of the bends of its route near it (#351)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
-    target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
+    target: null, attackAngle: null, reload: 0, burst: null, chase: null, lost: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
     ...(KINDS[kind]?.deploys && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }),
     ...(KINDS[kind]?.drones && { deploy: 0, unfold: 0, aboard: RULES[kind].startDrones, load: 0, coming: 0, revealUntil: -Infinity }), // the Kestrel (issue #263, uav.js): its rack (as the Scorpion's legs), drones aboard, seconds of a paid loading left and what it brings (loading.js)
     ...(KINDS[kind]?.bomber && { deploy: 0, unfold: 0, aboard: 1, load: 0, launch: null, revealUntil: -Infinity }), // the Condor (issue #375, bomber.js): its rail, its drone, the loading, a waiting launch
+    ...(KINDS[kind]?.radar && { deploy: 0, unfold: 0, revealUntil: -Infinity }), // the Owl (issue #390, radar.js): its mast
     ...(KINDS[kind]?.antiAir && { rockets: RULES[kind].rockets, rearm: RULES[kind].rearm, aaGap: 0 }), // the Mantis (issue #246, airdefence.js): rockets ready, seconds to the next, seconds to its next launch // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
     ...(KINDS[kind]?.beam && { beam: null, heat: 0, hot: false, revealUntil: -Infinity }), // the Gecko (issue #349, laser.js): its beam and its heat
-    ...(KINDS[kind]?.ambush && { deploy: 0, unfold: 0, wire: null, revealUntil: -Infinity }), // the Viper (issue #262, atgm.js): its set-up, its missile in the air
+    ...(KINDS[kind]?.tubes && { unfold: 0 }), // the Fox (issue #429, combat.js stepLift): its launcher, 0 level .. 1 up
+    ...(KINDS[kind]?.ambush && { deploy: 0, unfold: 0, wire: null, mark: null, revealUntil: -Infinity }), // the Viper (issue #262, atgm.js): its set-up, its missile in the air, the contact it is to fire at (radar.js)
   };
 }
 
@@ -339,8 +345,12 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
       }
     }
     if (!waiting) {
-      dropPassedPoints(nav, tank, fells);
-      target = pickTarget(nav, tank, fells);
+      if (tank.bend && tank.bend.path !== tank.path) tank.bend = null; // a new order or route
+      if (tank.bend) target = tank.path[tank.bend.at]; // out of sight until it is round: no reason to plan again
+      else {
+        dropPassedPoints(nav, tank, fells);
+        target = pickTarget(nav, tank, fells);
+      }
       if (!target) {
         // Lost sight of the path (the ground changed): plan again from here.
         if (mayPlan && !mayPlan(tank)) waiting = true;
@@ -369,8 +379,18 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   const want = Math.atan2(target.z - tank.z, target.x - tank.x);
   const accel = RULES[tank.kind].accel, maxTurn = RULES[tank.kind].turnRate * SIM_DT, radius = RULES[tank.kind].turnRadius ?? 0;
   let diff = wrapAngle(want - tank.heading), shift = false; // shift: brake for a gear change
-  if (radius && !waiting) {
-    const gear = chooseGear(tank, stranded ? target : tank.path[0], diff, radius, stranded, nav);
+  if (tank.bend && (waiting || stranded || avoiding || tank.jammed || tank.reverse)) tank.bend = null;
+  if (tank.bend) diff = tank.bend.run > 0 ? 0 : tank.bend.turn * Math.min(tank.bend.sweep, STOP_ERROR);
+  else if (radius && !waiting) {
+    let gear = chooseGear(tank, stranded ? target : tank.path[0], diff, radius, stranded, nav);
+    if (gear.reverse && !tank.reverse && !tank.jammed && !stranded && !avoiding && left >= BEND_WAY * radius) {
+      if (others.grid) gatherNear(tank, r, others, Math.max(nearRadius, (BEND_RUN + 2 * BEND_WIDE) * radius + GAP + maxReach + NEAR_SLACK), ignores); // every body the bend can come near
+      tank.bend = planBend(nav, tank, radius, left);
+    }
+    if (tank.bend) {
+      gear = FORWARD;
+      diff = tank.bend.run > 0 ? 0 : tank.bend.turn * Math.min(tank.bend.sweep, STOP_ERROR);
+    }
     if (gear.reverse !== tank.reverse) {
       if (tank.speed === 0) { tank.reverse = gear.reverse; tank.gearRun = 0; tank.backRun = tank.jammed ? 0.6 * radius : 0; tank.jammed = false; } else shift = true;
     }
@@ -388,6 +408,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
   if (radius) wanted = ground * (tank.reverse ? WHEEL_BACK : Math.max(WHEEL_CREEP, 1 - error / WHEEL_ERROR));
   if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * accel * (radius ? Math.max(left, WHEEL_ARRIVE) : left)));
+  if (tank.bend) wanted = Math.min(wanted, RULES[tank.kind].turnRate * BEND_WIDE * radius); // faster it would swing wider than the bend it planned
   if (waiting || shift) wanted = 0;
   // ... and braking in time for others ahead along the nose.
   let heldBy = false;
@@ -422,7 +443,13 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
     else if (bumped) { tank.speed = 0; heldBy = true; holder = bumped; }
     else { tank.x = nx; tank.z = nz; moved = step; }
     if (radius) {
-      if (moved > 0) { tank.turret = wrapAngle(tank.turret + turn); tank.gearRun += moved; } else { tank.heading = was; turn = 0; tank.jammed = true; }
+      if (moved > 0) {
+        tank.turret = wrapAngle(tank.turret + turn); tank.gearRun += moved;
+        const b = tank.bend;
+        if (b && (b.run > 0 ? (b.run -= moved) <= 0 && b.sweep <= 0 : (b.sweep -= Math.abs(turn)) <= 1e-6)) { // driven: on along the route, from the point it now looks at
+          tank.path.splice(0, b.at); tank.bend = null;
+        }
+      } else { tank.heading = was; turn = 0; tank.jammed = true; }
     }
   }
 
@@ -459,7 +486,64 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
 /** The world angle a tank moves in: its heading, or the other way when it backs up. */
 export const travelOf = (tank) => (tank.reverse ? tank.heading + Math.PI : tank.heading);
 
-const GEAR = { reverse: false, tail: false };
+const GEAR = { reverse: false, tail: false }, FORWARD = Object.freeze({ reverse: false, tail: false });
+
+/**
+ * A bend forward for a wheeled tank that would back up (#470): straight on for `run` metres, then `sweep` radians round to `turn` (1: heading up), until it
+ * looks along the straight line to one of the next points of its path. The shortest over drivable ground and clear of every standing body, or null: no room,
+ * or a long way round. `at` is that point's place in `path`: the points before it are dropped once the bend is
+ * driven, not sooner, so a bend broken off leaves the route as it was. {run, turn, sweep, at, path}
+ */
+function planBend(nav, tank, radius, left) {
+  const r = BEND_WIDE * radius, h = tank.heading, c = Math.cos(h), n = Math.sin(h), path = tank.path;
+  let best = null, bestWay = left + BEND_EXTRA * radius, skipped = Math.hypot(path[0].x - tank.x, path[0].z - tank.z);
+  for (let k = 0; k < Math.min(3, path.length); k++) {
+    if (k) skipped += Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z);
+    const p = path[k], rest = left - skipped;
+    for (let run = 0; run <= BEND_RUN * radius; run += BEND_STEP * radius) {
+      const q = { x: tank.x + c * run, z: tank.z + n * run };
+      if (run > 0 && !roomAlong(nav, tank, tank, q)) break;
+      for (let turn = -1; turn <= 1; turn += 2) {
+        const mx = q.x - turn * r * n, mz = q.z + turn * r * c, dx = p.x - mx, dz = p.z - mz, d2 = dx * dx + dz * dz; // the circle's middle
+        if (d2 < r * r) continue;
+        const line = Math.sqrt(d2 - r * r), sweep = turnOf(turn * (Math.atan2(dz, dx) + turn * Math.atan2(r, line) - h));
+        const way = run + r * sweep + line + rest;
+        if (way >= bestWay || !roomRound(nav, tank, q, h, turn, r, sweep, p)) continue;
+        best = { run, turn, sweep, at: k, path }; bestWay = way;
+      }
+    }
+  }
+  return best;
+}
+
+/** `a` brought to 0..2 pi. */
+const turnOf = (a) => a - Math.floor(a / (2 * Math.PI)) * 2 * Math.PI;
+
+/** True when the bend from `q` (heading `h`) and the straight line from its end to `p` are free. */
+function roomRound(nav, tank, q, h, turn, r, sweep, p) {
+  const pieces = Math.max(1, Math.ceil((sweep * r) / 1.5));
+  let a = q;
+  for (let i = 1; i <= pieces; i++) {
+    const g = h + (turn * sweep * i) / pieces, b = { x: q.x + turn * r * (Math.sin(g) - Math.sin(h)), z: q.z - turn * r * (Math.cos(g) - Math.cos(h)) };
+    if (!roomAlong(nav, tank, a, b)) return false;
+    a = b;
+  }
+  return segmentClear(nav, a, p);
+}
+
+/** True when the tank can drive the straight piece a-b: over drivable ground, and past every standing body near it. */
+function roomAlong(nav, tank, a, b) {
+  if (!segmentClear(nav, a, b)) return false;
+  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
+  for (let k = 0; k < nearCount; k++) {
+    const o = near[k];
+    if (o.path) continue; // on its way: the speed cap and the steering look after it
+    const u = Math.min(1, Math.max(0, ((o.x - a.x) * dx + (o.z - a.z) * dz) / l2)), ex = o.x - a.x - dx * u, ez = o.z - a.z - dz * u;
+    const R = nearReach[k] + GAP;
+    if (ex * ex + ez * ez < R * R && (o.x - a.x) * dx + (o.z - a.z) * dz > 0) return false;
+  }
+  return true;
+}
 
 /**
  * The gear of a wheeled tank (see the header): {reverse, tail}, tail: the tail, not the nose, is to point at the target.

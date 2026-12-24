@@ -8,7 +8,8 @@
 // are attack targets, the structure view draws what the side knows (own, seen, ruins) with the doors, damaged
 // buildings smoke. No three.js here: main.js passes the structure view (render/structure_view.js) in, so tests drive it with a stub.
 
-import { canPlace, capCount, capOf, finishedOf, missingUnlock, orderBuild, placeTerms, structureMaxHp } from '../sim/structures.js';
+import { canPlace, capCount, capOf, finishedOf, isExtension, missingUnlock, orderBuild, placeTerms, structureMaxHp } from '../sim/structures.js';
+import { hallOffered } from '../journey/data/halls.js';
 import { createPlacing, orderState, outlineStart } from './placing.js';
 import { createPlaceScreen } from './place_screen.js';
 import { cardStateInto } from './build_mode.js';
@@ -84,7 +85,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (r.ok) { leave(); wake(); } else spot.refused(r.reason, stateNow());
       return r;
     },
-    /** Debug (tanky.sandbox.placeAt): the outline at (x, z) facing `dir`. */
+    /** Debug (wolfram.sandbox.placeAt): the outline at (x, z) facing `dir`. */
     placeAt(x, z, dir = 0) { return spot.set(x, z, dir); },
     /** [Turn] and the R key: a quarter turn. */
     turn() { if (spot.turn()) cues?.fire('button'); },
@@ -148,7 +149,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(clock, env, buildMode);
       const menu = api.menu();
-      buildMode?.update({ trial: !!m.trial, open: menu === 'hq', placing: spot.kind, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
+      buildMode?.update({ trial: !!m.trial, open: menu === 'hq', placing: spot.kind, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf, offered: (k) => !isExtension(k) || hallOffered(k, m.loadouts?.[s] ?? null, m.structures, s) });
     },
     /** Health bar slots for the known buildings (damaged, building up: health_bars.js buildingBar) via `place(s) -> slot | null`. */
     barsInto(place) {

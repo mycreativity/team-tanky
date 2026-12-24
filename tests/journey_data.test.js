@@ -2,46 +2,65 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STICKERS, CAMOS, stickerOf, lookProgress, lookMet } from '../src/journey/data/looks.js';
-import { PROGRESS, catalogOf, rankOf, earned } from '../src/journey/data/progress.js';
+import { catalogOf, lookAt, rankOf, earned } from '../src/journey/data/progress.js';
+import { stopOfLook } from '../src/journey/data/road.js';
 import { parseJourneyMessage, checkName, nameFromProfile, loadoutError } from '../src/net/journey_protocol.js';
 import { cleanName, randomProfile } from '../src/net/profile.js';
-import { isKind } from '../src/sim/kinds.js';
+import { UNIT_KINDS, isKind } from '../src/sim/kinds.js';
 
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
-test('100 insignia (#330) and 45 camos (#331), each with its own id, name and picture and exactly one rule', () => {
-  for (const [list, n, kind] of [[STICKERS, 100, 'sticker'], [CAMOS, 45, 'camo']]) {
+test('116 insignia (#330, #472) and 70 camos (#331, #472), each with its own id, name and picture and exactly one rule', () => {
+  const whole = (n) => Number.isInteger(n) && n > 0;
+  const rules = { start: (g) => g.start === true, road: (g) => g.road === true, price: (g) => whole(g.price) && whole(g.from) && g.from <= 15, wonWith: (g) => whole(g.wonWith) && isKind(g.kind) };
+  for (const [list, n, kind] of [[STICKERS, 116, 'sticker'], [CAMOS, 70, 'camo']]) {
     assert.equal(list.length, n);
     for (const key of ['id', 'name']) assert.equal(new Set(list.map((l) => l[key])).size, n, key);
     assert.deepEqual(list.map((l) => l.file).sort(), Array.from({ length: n }, (_, i) => `${kind}-${i + 1}.webp`).sort());
     for (const l of list) {
-      assert.equal(Object.keys(l.get).length, 1, l.id);
-      const [[what, value]] = Object.entries(l.get);
-      assert.ok(what === 'start' ? value === true : ['rank', 'battles', 'won', 'destroyed'].includes(what) && Number.isInteger(value) && value > 0, l.id);
+      const [what, ...more] = Object.keys(l.get);
+      assert.deepEqual(more, { price: ['from'], wonWith: ['kind'] }[what] ?? [], l.id);
+      assert.ok(rules[what] ? rules[what](l.get) : ['battles', 'won', 'destroyed', 'hqs'].includes(what) && whole(l.get[what]), l.id);
     }
   }
 });
 
-test('what the design fixes: six stickers and one camo at the start, Desert 2, Wolf and Swamp 4, Eagle 8', () => {
+test('what the design fixes: six stickers and one camo at the start; Desert at Gunner, Swamp, Wolf and Eagle on stops of their own (#452)', () => {
   assert.deepEqual(start(STICKERS), ['anchor', 'mountain', 'bolt', 'star', 'crosshair', 'shield']);
   assert.deepEqual(start(CAMOS), [CAMOS[0].id]);
-  const at = (list, id) => list.find((l) => l.id === id).get;
-  assert.deepEqual([at(CAMOS, 'desert'), at(CAMOS, 'swamp'), at(STICKERS, 'wolf'), at(STICKERS, 'eagle')], [{ rank: 2 }, { rank: 4 }, { rank: 4 }, { rank: 8 }]);
+  for (const [list, all] of [['stickers', STICKERS], ['camos', CAMOS]]) for (const l of all) assert.equal(!!l.get.road, !l.get.start && !!stopOfLook(list, l.id), `${l.id}: of the road, and on it`);
+  assert.deepEqual([['camos', 'desert'], ['camos', 'swamp'], ['stickers', 'wolf'], ['stickers', 'eagle']].map(([list, id]) => stopOfLook(list, id).points), [40, 260, 820, 7600]);
 });
 
-test('the lists are in the order of earning, and something opens regularly', () => {
-  // A player who wins half, earns 15 points and destroys 17 units a battle (#270 measured).
-  const at = ({ get }) => (get.start ? 0 : get.rank ? PROGRESS.ranks[get.rank - 1].points / 15 : get.won ? get.won * 2 : get.battles ?? get.destroyed / 17);
-  for (const list of [STICKERS, CAMOS]) for (let i = 1; i < list.length; i++) assert.ok(at(list[i]) >= at(list[i - 1]), list[i].id);
+test('the deeds are in the order of earning (the road has its own), and something opens regularly', () => {
+  // A player who wins half and destroys 17 units a battle; the points of the road at the pace of #453.
+  const at = (l) => lookAt(l, catalogOf());
+  for (const list of [STICKERS, CAMOS]) { const of = list.filter((l) => l.id !== 'dryriver' && (l.get.start || l.get.battles || l.get.won || l.get.destroyed)); for (let i = 1; i < of.length; i++) assert.ok(at(of[i]) >= at(of[i - 1]), of[i].id); }
   const all = [...STICKERS, ...CAMOS].map(at).sort((a, b) => a - b);
   for (let i = 1; i < all.length; i++) if (all[i] < 100) assert.ok(all[i] - all[i - 1] <= 25, `nothing opens between battle ${all[i - 1]} and ${all[i]}`);
-  assert.ok(all.at(-1) > 1000);
+  const deeds = [...STICKERS, ...CAMOS].filter((l) => l.get.battles || l.get.won || l.get.destroyed).map(at);
+  assert.equal(Math.round(Math.max(...deeds)), 1000, 'the last deed at about 1000 battles (#472)');
+});
+
+test('the looks of #472: ten camos on the road and fifteen for sale from Sergeant on; an insignia for winning with each unit, HQ down and Dry River', () => {
+  const sale = CAMOS.filter((c) => c.get.price), counted = STICKERS.filter((s) => s.get.wonWith);
+  assert.deepEqual(['drizzle', 'arrowhead', 'chart', 'fjord', 'reptile', 'frostbite', 'thunder', 'magma', 'ghostfire', 'onyx'].map((id) => stopOfLook('camos', id).points), [1250, 3070, 3950, 4960, 6350, 8750, 10800, 13200, 15300, 16100]);
+  assert.deepEqual([sale.length, sale.reduce((n, c) => n + c.get.price, 0), Math.min(...sale.map((c) => c.get.from))], [15, 21100, 4]);
+  assert.ok(STICKERS.every((s) => !s.get.price), 'only camos are for sale');
+  assert.deepEqual(counted.map((s) => s.get.kind).sort(), UNIT_KINDS.filter((k) => k !== 'raider').sort(), 'every unit once; the Fox has none yet (#486)');
+  const most = { rp: 1e6, stats: { battles: 1e6, won: 1e6, destroyed: 1e6 }, counts: { hqs: 1e6, wonWith: Object.fromEntries(UNIT_KINDS.map((k) => [k, 1e6])) } };
+  const all = earned(most, catalogOf());
+  assert.deepEqual([all.stickers.length, all.camos.length], [116, 55], 'what is for sale is never given');
+  const one = earned({ rp: 0, stats: {}, counts: { hqs: 9, wonWith: { buggy: 5, light: 4 } } }, catalogOf()).stickers;
+  assert.ok(one.includes('roadhare') && !one.includes('flanker') && !one.includes('hqdown'));
+  assert.deepEqual(lookProgress(stickerOf('roadhare'), { counts: { hqs: 0, wonWith: { buggy: 2 } } }), { what: 'wonWith', have: 2, need: 5 });
+  assert.deepEqual(lookProgress(stickerOf('hqdown'), {}), { what: 'hqs', have: 0, need: 10 }, 'a player kept by an older app has no counts');
 });
 
 test('the progress of a look: "6 of 10"', () => {
   assert.deepEqual(lookProgress(stickerOf('paw'), { rank: 1, stats: { won: 6 } }), { what: 'won', have: 6, need: 10 });
   assert.equal(lookMet(stickerOf('paw'), { rank: 1, stats: { won: 10 } }), true);
-  assert.equal(lookMet(stickerOf('wolf'), { rank: 3, stats: {} }), false);
+  assert.equal(lookMet(stickerOf('wolf'), { rp: 819, stats: {} }), false);
   assert.equal(stickerOf('nope'), null);
 });
 
@@ -50,20 +69,20 @@ test('the catalog names only kinds the game has, never the Mule; the start units
   const kinds = [...c.ranks.flatMap((r) => r.units), ...Object.keys(c.prices)];
   for (const k of kinds) assert.ok(isKind(k) && k !== 'salvage', k);
   assert.equal(new Set(kinds).size, kinds.length, 'given or sold, not both');
-  assert.deepEqual(c.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light', 'laser']);
-  assert.ok(c.ranks[4].units.includes('artillery'));
-  assert.equal(c.prices.heavy, 1000);
+  assert.deepEqual(c.ranks[0].units, ['buggy', 'light', 'mortar']);
+  assert.ok(c.ranks[12].units.includes('artillery'), 'the Scorpion at Colonel');
+  assert.equal(c.prices.heavy, 500);
   assert.deepEqual([c.ranks[0].stickers.length, c.ranks[0].camos.length], [6, 1]);
-  assert.deepEqual([c.ranks[3].stickers, c.ranks[3].camos], [['wolf'], ['swamp']]);
+  assert.deepEqual([c.ranks[3].stickers, c.ranks[3].camos], [[], ['city']]);
 });
 
-test('ranks: the points of the ladder, ten at most', () => {
-  const { ranks } = catalogOf();
-  assert.deepEqual([0, 99, 100, 349, 350, 899, 900, 1999, 2000, 16999, 17000, 1e9].map((rp) => rankOf(rp, ranks)), [1, 1, 2, 2, 3, 3, 4, 4, 5, 9, 10, 10]);
-  const e = earned({ rp: 900, stats: { battles: 5, won: 0, destroyed: 0 } }, ranks);
-  assert.equal(e.rank, 4);
+test('ranks: the points of the ladder, fifteen at most', () => {
+  const catalog = catalogOf(), { ranks } = catalog;
+  assert.deepEqual([0, 39, 40, 99, 100, 349, 350, 599, 600, 900, 1999, 2000, 16999, 17000, 1e9].map((rp) => rankOf(rp, ranks)), [1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 14, 15, 15]);
+  const e = earned({ rp: 900, stats: { battles: 5, won: 0, destroyed: 0 } }, catalog);
+  assert.equal(e.rank, 6);
   assert.ok(e.stickers.includes('wolf') && e.stickers.includes('flame') && !e.stickers.includes('paw'));
-  assert.deepEqual(e.camos, ['woodland', 'desert', 'snow', 'swamp']);
+  assert.deepEqual(e.camos, ['woodland', 'desert', 'snow', 'swamp', 'city', 'rust', 'shadow', 'fleck']);
 });
 
 test('names: 2 to 16 letters, digits or _; every one of them is valid in the old game, and old names can come along', () => {
@@ -76,6 +95,7 @@ test('names: 2 to 16 letters, digits or _; every one of them is valid in the old
 test('the parser: a journey hello, asks, and nothing else', () => {
   const p = (m) => parseJourneyMessage(JSON.stringify(m));
   assert.deepEqual(p({ type: 'hello', token: 'tok_abcdefgh12', v: 15, journey: 1 }), { type: 'hello', token: 'tok_abcdefgh12', v: 15, journey: 1 });
+  assert.equal(p({ type: 'hello', token: 'tok_abcdefgh12', v: 15, journey: 1, ranks: 15 }).ranks, 15, 'how many ranks the page knows (#452)');
   assert.equal(p({ type: 'hello', token: 'tok_abcdefgh12', v: 15 }), null, 'the old hello is not ours');
   assert.equal(p({ type: 'hello', token: '<bad>', v: 15, journey: 1 }), null);
   assert.equal(p({ type: 'buy', kind: 'light' }), null);
@@ -129,12 +149,12 @@ test('camo shapes (#313): each named shape is one the shader draws; none, or an 
   assert.equal(camoShape('no such camo'), 0);
 });
 
-test('the 20 camos of #331: each has a shape of its own and is at least CLASH from every other camo', async () => {
-  const { CLASH, camoDistance, fileNumber } = await import('../src/journey/data/looks.js');
-  const added = CAMOS.filter((c) => fileNumber(c) > 25);
+test('the 20 camos of #331: each has a shape of its own and is no near twin of another camo', async () => {
+  const { camoDistance, fileNumber } = await import('../src/journey/data/looks.js');
+  const added = CAMOS.filter((c) => fileNumber(c) > 25 && fileNumber(c) <= 45); // those of #472: journey_looks.test.js
   assert.equal(added.length, 20);
   for (const a of added) {
     assert.ok(a.shape, a.id);
-    for (const b of CAMOS) if (b !== a) assert.ok(camoDistance(a.id, b.id) >= CLASH, `${a.id} and ${b.id} too alike`);
+    for (const b of CAMOS) if (b !== a) assert.ok(camoDistance(a.id, b.id) >= 0.09, `${a.id} and ${b.id} too alike`);
   }
 });

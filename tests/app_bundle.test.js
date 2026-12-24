@@ -81,7 +81,7 @@ function request(rawPath, { method = 'GET', headers = {} } = {}) {
 }
 
 test('/app/latest.json: bundleId, protocol, minShell and the files url, open to any origin', async () => {
-  const r = await request('/app/latest.json', { headers: { Host: 'tanky.example', 'X-Forwarded-Proto': 'https' } });
+  const r = await request('/app/latest.json', { headers: { Host: 'wolfram.example', 'X-Forwarded-Proto': 'https' } });
   assert.equal(r.status, 200);
   assert.match(r.headers['content-type'], /^application\/json/);
   assert.equal(r.headers['access-control-allow-origin'], '*');
@@ -90,7 +90,7 @@ test('/app/latest.json: bundleId, protocol, minShell and the files url, open to 
   assert.match(j.bundleId, /^[0-9a-f]{16}$/);
   assert.equal(j.protocol, PROTOCOL_VERSION);
   assert.equal(j.minShell, APP_MIN_SHELL);
-  assert.equal(j.url, 'https://tanky.example/app/files');
+  assert.equal(j.url, 'https://wolfram.example/app/files');
   const plain = JSON.parse((await request('/app/latest.json', { headers: { Host: 'h:1' } })).body);
   assert.equal(plain.url, 'http://h:1/app/files');
 });

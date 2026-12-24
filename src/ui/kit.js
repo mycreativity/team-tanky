@@ -50,7 +50,7 @@ const el = (tag, className = '', html = '') => {
 const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--accent', '--accent-press', '--alert', '--warn', '--you', '--enemy',
   '--select', '--target', '--place-pale', '--place-rust', '--team-blue', '--team-brood', '--team-strays'];
 const TYPE = [
-  ['kit-title', '--text-wordmark', 'Team Tanky', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
+  ['kit-title', '--text-wordmark', 'Wolfram Valley', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
   ['kit-title', '--text-banner', 'Victory · Defeat · Stalemate', ''],
   ['kit-note', '--text-note', 'Steel, smoke and one valley.', 'Big Shoulders Display: notes and stickers. A few words.'],
   ['kit-body', '--text-body', 'Tap one of your tanks to select it', 'Chivo 500: all other text. 12 px and up.'],
@@ -304,6 +304,9 @@ function menus(root) {
   menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: '', levels: { hq: 1 } },
     { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'extTracked' ? 'hq' : null) });
   tip(box, 'unit:light', 470, 96);
+  box = stage(grid, 'HQ menu for a loadout without a unit on tracks (J08ak, #453): no tracked hall, the other tiles close up', 'dark');
+  menuIn(box, { money: 300000, rate: 2500, units: units(3, 0), menu: 'hq', status: '' },
+    { open: true, money: 300000, live: () => 0, missing: () => null, offered: (k) => k !== 'extTracked' });
   box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
   menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
     { open: true, money: 900000, live: (k) => (k === 'extWheeled' ? 99 : 0), missing: () => null });
@@ -336,7 +339,7 @@ const LEVELS = [
 ];
 
 function endCards(root) {
-  const s = section(root, 'The end card', 'Win over the victory picture, lose over the defeat picture, draw over the dimmed island, with the reasons and the statistics; the arena choice under [Fight again] online.');
+  const s = section(root, 'The end card', 'Over the dimmed battlefield, with the reasons and the statistics; the arena choice under [Fight again] online.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const cases = [
@@ -410,7 +413,7 @@ function sheets(root) {
   const loadingIn = (b, error) => {
     const l = el('div', error ? 'is-error' : '', `
       <img id="loading-mark" src="./assets/ui/mark.svg" alt="" width="72" height="72">
-      <h1 id="loading-title">Team <span class="wordmark-accent">Tanky</span></h1>
+      <h1 id="loading-title">Wolfram <span class="wordmark-accent">Valley</span></h1>
       <div id="loading-bar"><div id="loading-fill" style="transform: scaleX(0.62)"></div></div>
       <p id="loading-line">${error ? 'levels/island_03/height.u16 could not be loaded (404)' : 'Loading trees and rocks…'}</p>
       <p id="loading-aside" aria-hidden="true">Stay tuned.</p>
@@ -441,12 +444,12 @@ export async function openKitPage() {
   for (const id of ['view', 'vignette', 'message', 'note', 'rotate']) document.getElementById(id)?.remove();
   const root = el('main');
   root.id = 'kit';
-  root.append(el('h1', 'kit-title', 'Team <span class="wordmark-accent">Tanky</span> interface kit'));
+  root.append(el('h1', 'kit-title', 'Wolfram <span class="wordmark-accent">Valley</span> interface kit'));
   root.append(el('p', 'kit-text', 'Every component of style.css in every state, over the island’s brightest sand and darkest forest. A stage is a phone in landscape: 844 x 390 px. wiki Art-Brand is the source.'));
   document.body.append(root);
   if (new URLSearchParams(location.search).get('kit') !== 'journey') for (const part of [tokens, icons, buttons, match, menus, endCards, sheets]) part(root);
   await (await import('../journey/ui/kit_page.js')).addJourneyKit(root); // the screens outside the battle (#267); ?kit=journey shows only them
-  for (const key of ['tanky.tab.settings', 'tanky.tab.debug', 'tanky.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
+  for (const key of ['wolfram.tab.settings', 'wolfram.tab.debug', 'wolfram.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
   document.activeElement?.blur?.();
   scrollTo(0, 0);
   await document.fonts?.ready;

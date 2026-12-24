@@ -114,9 +114,9 @@ async function signUp(p, name) {
 
 /** Page `p` in the hangar: every unit stands there once, and the camera takes each of its views (#416). */
 async function throughHangar(p) {
-  await p.until(`document.querySelector('.stage-hangar.is-gone') && tankyJourney.stage.kind && !tankyJourney.stage.busy`, 40000, 'the hangar with its unit');
+  await p.until(`document.querySelector('.stage-hangar.is-gone') && wolframJourney.stage.kind && !wolframJourney.stage.busy`, 40000, 'the hangar with its unit');
   await p.ev(`(async () => {
-    const s = tankyJourney.stage, was = s.kind, drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const s = wolframJourney.stage, was = s.kind, drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     for (const kind of ${JSON.stringify(KINDS)}) { await s.show(kind, { by: 'stand' }); await drawn(); }
     for (const view of ['unit', 'look', 'full', 'hub']) { s.frame(view, { now: true }); await drawn(); }
     await s.show(was, { by: 'stand' });
@@ -227,7 +227,7 @@ async function play([a, b], m, side) {
     add(side, 'bomber', spot(-4, -34), fwd);
     await sleep(6000); // its rail goes up
     await mark('a Condor launches');
-    const sent = orderLaunch(m, side, { target: spy.id });
+    const sent = orderLaunch(m, side, spot(80, 0)); // 90 m from the truck (its nearest reach is 80, #446), in sight of `eye`
     if (!sent.ok) throw new Error(`the Condor did not launch: ${sent.reason}`);
     await sleep(3000);
     await a.shot('condor');
@@ -289,7 +289,7 @@ fs.mkdirSync(out, { recursive: true });
 await admin(`CREATE SCHEMA ${schema}`);
 const db = openDb(`${DB}?options=${encodeURIComponent(`-c search_path=${schema}`)}`);
 const server = await startServer({ port: 0, host: '127.0.0.1', root, db, log: () => {} });
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-first-times-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-first-times-'));
 const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--mute-audio',
   '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
 const gone = new Promise((r) => chrome.once('exit', r));
@@ -315,21 +315,21 @@ try {
   let battle = null;
   for (let i = 0; i < 400 && !battle; i++) { await sleep(100); battle = server.journey.battles.battles.find((x) => x.stage === 'running' && x.lobby?.match); }
   if (!battle) throw new Error('no battle');
-  await Promise.all(pages.map((p) => p.until(`tanky.sandbox?.state === 'playing' && tanky.sandbox.structures.length > 0`, 60000 * slow, 'the battle')));
-  await Promise.all(pages.map((p) => p.ev(`tanky.setPanel?.(false)`)));
+  await Promise.all(pages.map((p) => p.until(`wolfram.sandbox?.state === 'playing' && wolfram.sandbox.structures.length > 0`, 60000 * slow, 'the battle')));
+  await Promise.all(pages.map((p) => p.ev(`wolfram.setPanel?.(false)`)));
   await sleep(opt.start ? 3000 : 5000); // the opening banner
   await pages[0].shot('start');
   const side = battle.seats.find((s) => s.person.name === 'Marten').side;
   console.log(`page a plays side ${side}`); // the seat is drawn: compare pictures of runs with the same side
-  if (opt.heavy) await pages[0].ev(`(() => { const r = tanky.renderer, set = r.setPixelRatio.bind(r); r.setPixelRatio = () => set(5); // past what the game would choose
-    tanky.resolution.frame = () => null; tanky.frameCap.draw = () => true; r.setPixelRatio(); tanky.effects.resize(); tanky.render(); globalThis.__heavy = true; })()`);
+  if (opt.heavy) await pages[0].ev(`(() => { const r = wolfram.renderer, set = r.setPixelRatio.bind(r); r.setPixelRatio = () => set(5); // past what the game would choose
+    wolfram.resolution.frame = () => null; wolfram.frameCap.draw = () => true; r.setPixelRatio(); wolfram.effects.resize(); wolfram.render(); globalThis.__heavy = true; })()`);
   if (!opt.start) await play(pages, battle.lobby.match, side);
   const late = [];
   for (const p of pages) {
     const log = await p.ev('globalThis.__gpu');
     fs.writeFileSync(path.join(out, `${p.name}.json`), JSON.stringify(log));
     const rows = stages(log);
-    if (p.name === 'a') { print(rows, opt.webkit); console.log(`preparing took ${Math.round(await p.ev('tanky.prewarm?.ms ?? 0'))} ms`); }
+    if (p.name === 'a') { print(rows, opt.webkit); console.log(`preparing took ${Math.round(await p.ev('wolfram.prewarm?.ms ?? 0'))} ms`); }
     if (rows.length < 2) throw new Error(`${p.name}: the battle never came on screen`);
     if (p.name === 'a' && opt.webkit) printWait(rows);
     if (p.name === 'a' && opt.webkit && rows.slice(1).every((r) => !r.busy.length)) { console.log('FAIL: no frame of the battle was measured'); code = 1; }

@@ -1,0 +1,6 @@
+# A rubber mud flap behind the Lynx's track for the hub model (#449). One part at its own origin: the rear fender's lower edge above its middle,
+# hanging down (-Z), the outer face towards -X.
+# Materials "p<_PART>_<tone>": tanks.py HUB_TONES.
+p1_flap = extrude2d([(-0.2, 0.0), (0.2, 0.0), (0.2, -0.18), (0.17, -0.21), (-0.17, -0.21), (-0.2, -0.18)], -0.01, 0.01) | rot(90, 0, 90)
+  | mat("p1_rubber", color=(0.18, 0.18, 0.17), roughness=0.9)
+p5_strip = box(0.03, 0.4, 0.03, at=(-0.005, 0, -0.01)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

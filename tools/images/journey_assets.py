@@ -2,7 +2,7 @@
 """The images of the player journey (#267): assets/ui/journey/*.webp out of art/brand-v2/img and art/hub/img.
 
     python3 tools/images/journey_assets.py            all of them
-    python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, welded, stickers, camos, scenes
+    python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, welded, stickers, camos, scenes, road
 
 Sizes are what a screen shows at 3x. Nothing in art/ is written. Needs Pillow with webp and numpy.
 
@@ -20,6 +20,8 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from rank_pictures import FINALS, figure, portrait
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 IMG = os.path.join(ROOT, 'art', 'brand-v2', 'img')
 OUT = os.path.join(ROOT, 'assets', 'ui', 'journey')
@@ -27,13 +29,7 @@ PLATE_H = 216  # px: 72 px at 3x, the highest plate ([Into battle])
 PITCH = 134  # px in the source between two bolts of the middle
 MID = 8  # px of even middle in a file
 
-RANKS = {  # id: (figure, portrait); the order and the names are src/journey/data/ranks.js
-    'rookie': ('rookie-final-c', 'rookie-avatar-l-2'), 'corporal': ('corporal-final', 'ranks-ladder-1'),
-    'sergeant': ('sergeant-final', 'ranks-ladder-2'), 'marine': ('marine-final', 'ranks-special-1'),
-    'commander': ('commander-final-d', 'commander-avatar-l-2'), 'lieutenant': ('lieutenant-final', 'ranks-ladder-3'),
-    'captain': ('captain-final', 'ranks-ladder-6'), 'spy': ('spy-final', 'ranks-special-2'),
-    'colonel': ('colonel-final', 'ranks-special-3'), 'general': ('general-final', 'ranks-special-4'),
-}
+RANKS = list(FINALS)  # the ranks in the game: src/journey/data/ranks.js
 # colour: source, the clean middle (x from, to), its bolts (top, bottom: x, y), the ends (left cut, right cut)
 PLATES = {
     'steel': dict(src='plate-steel-b', clean=(382, 782), bolts=((582, 22), (582, 255)), ends=dict(s=(249, 914), m=(249, 782), l=(382, 782))),
@@ -197,37 +193,49 @@ def welded():
 
 
 def figures():
-    for rank, (figure, _) in RANKS.items():
-        im = load(figure).convert('RGBA')
-        save(im if im.width <= 610 else fit(im, 610), f'figure-{rank}', 80)
+    for rank in RANKS:
+        save(figure(rank), f'figure-{rank}', 80)
 
 
 def portraits():
-    for rank, (_, portrait) in RANKS.items():
-        im = load(portrait).convert('RGB')
-        s = min(im.size)
-        save(fit(im.crop(((im.width - s) // 2, 0, (im.width + s) // 2, s)), 168), f'portrait-{rank}', 80)
+    for rank in RANKS:
+        save(fit(portrait(rank), 168), f'portrait-{rank}', 80)
 
 
 def stickers():
-    """The 100 insignia (#330): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp."""
-    for i in range(1, 101):
-        save(load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA'), f'sticker-{i}', 80)
+    """The 116 insignia (#330, #472): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp."""
+    for i in range(1, 117):
+        im = load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA')
+        if i > 100: im.thumbnail((408, 408), Image.LANCZOS)  # #472: 136 px at 3x, the largest a screen shows (J07)
+        save(im, f'sticker-{i}', 80)
 
 
 def camos():
-    for i in range(1, 46):  # the 45 camos of src/journey/data/looks.js (#331)
+    for i in range(1, 71):  # the 70 camos of src/journey/data/looks.js (#331, #472)
         save(fit(load(f'camo-{i}').convert('RGB'), 192), f'camo-{i}', 74)
 
 
 def scenes():
     save(load('hangar-4', os.path.join(ROOT, 'art', 'hub', 'img')).convert('RGB'), 'hangar', 80)
-    for name in ('end-victory', 'end-defeat', 'match-wide'): # J09a, J09b (#281); J07 (#279) and J09c (#281)
+    for name in ('match-wide',): # behind the name (J02); J09 stands over the battlefield itself (#454)
         save(load(name).convert('RGB'), name, 72)
 
 
-SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portraits=portraits, stickers=stickers, camos=camos, scenes=scenes)
+def road():
+    """The rank road (#453): what it draws at 108 to 268 px wide, as files of its own, each loaded when its stop comes near. The units and the
+    Bison in every camo are the design's pictures (art/brand-v2/img/road); the rank figures to the waist, 324 wide."""
+    src = os.path.join(IMG, 'road')
+    os.makedirs(os.path.join(OUT, 'road'), exist_ok=True)
+    for f in sorted(os.listdir(src)):
+        im = Image.open(os.path.join(src, f))
+        save(fit(im, 440) if im.width > 440 and f.startswith('unit-') else im, 'road/' + f[:-5], 76)
+    for rank in RANKS:
+        im = figure(rank)
+        save(fit(im.crop((0, 0, im.width, round(im.width * 1.28))), 324), f'road/figure-{rank}', 76)
+
+
+SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portraits=portraits, stickers=stickers, camos=camos, scenes=scenes, road=road)
 for name in sys.argv[1:] or SETS:
     SETS[name]()
 total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
-print(f'assets/ui/journey: {total / 1e6:.2f} MB of 4 MB')
+print(f'assets/ui/journey: {total / 1e6:.2f} MB of 5.2 MB')

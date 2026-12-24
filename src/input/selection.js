@@ -27,10 +27,12 @@
 // - Double tap on the ground (story 15): a second ground tap within doubleTapMs and GROUND_DOUBLE_PX of the first clears the
 //   selection ({select: []}). The first tap stays a plain tap (with a selection it has sent the move: waiting for a second
 //   tap would delay every move order). A tap on a unit, or a box, starts over.
+// - A radar contact (#390, `contact`: the target ui/owl.js finds under the finger), no unit there and a Viper selected: {contact: {ids: the Vipers, ...}}. The other selected units take the
+//   tap as a plain drive; the Vipers never do, also one the target is out of reach for: it would leave its ambush. A lost one (`state` 'lost') orders nothing at all.
 // - The selection keeps only live tanks of the side tapping (pruned at every tap).
 
 import { hasGun } from '../sim/combat.js';
-import { hasDrones } from '../sim/kinds.js';
+import { hasDrones, isAmbush } from '../sim/kinds.js';
 import { isExtension } from '../sim/structures.js';
 
 const GROUND_DOUBLE_PX = 30; // how far apart the two taps of a ground double tap may be (a quick re-aim elsewhere is a new move, not a deselect)
@@ -114,9 +116,9 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
      * `screenOf(unit) -> {x, y, r?}` (r: the tank's radius on screen in px; null when behind
      * the camera), `visibleIds` the ids on
      * screen (array or Set), `ground` {x, z} under the tap or null, `now` in ms.
-     * `lost`: enemies just gone into the fog. Returns {lost: enemy} | {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} and / or {strike: {ids, target}} (selected Kestrels, issue #263) | null.
+     * `lost`: enemies just gone into the fog; `contact`: a radar contact under the tap {x, z, state} or null. Returns {lost: enemy} | {contact: {ids, x, z, state}, move?} | {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} and / or {strike: {ids, target}} (selected Kestrels, issue #263) | null.
      */
-    tap({ x, y, units, side, screenOf, visibleIds, ground, now, lost = [] }) {
+    tap({ x, y, units, side, screenOf, visibleIds, ground, now, lost = [], contact = null }) {
       prune(units, side);
       const live = units.filter((u) => u.hp > 0);
       const drones = selected.length > 0 && selected.every((id) => hasDrones(live.find((u) => u.id === id)?.kind));
@@ -147,6 +149,12 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       }
       const fled = drones && lost.length ? hit(x, y, lost, screenOf, side, DRONE_REACH_PX) : null;
       if (fled) { lastGround = null; return { lost: fled }; }
+      const vipers = contact ? selected.filter((id) => isAmbush(live.find((u) => u.id === id)?.kind)) : [];
+      if (vipers.length) {
+        lastGround = null;
+        const rest = ground && contact.state !== 'lost' ? selected.filter((id) => !vipers.includes(id)) : [];
+        return { contact: { ids: vipers, x: contact.x, z: contact.z, state: contact.state }, ...(rest.length && { move: { ids: rest, x: ground.x, z: ground.z } }) };
+      }
       const double = lastGround && now - lastGround.now <= doubleTapMs && Math.hypot(x - lastGround.x, y - lastGround.y) <= GROUND_DOUBLE_PX;
       lastGround = double ? null : { x, y, now };
       if (double) { selected = []; return { select: [] }; }

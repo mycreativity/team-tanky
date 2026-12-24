@@ -6,7 +6,7 @@ import { view as profileView } from '../profile/model.js';
 import { asking } from '../../friends.js';
 import { shortOffer } from '../unit/model.js';
 
-export const TURNTABLE_KEY = 'tanky.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
+export const TURNTABLE_KEY = 'wolfram.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
 export const PARKED_MAX = 5; // the bays that show (J03a)
 const DEFAULT_UNIT = 'light'; // the Jackal: a new player's first unit on the turntable
 
@@ -40,7 +40,7 @@ export function tap(state, what) {
   if (v.empty) return what === 'menu' ? { open: 'settings' } : null;
   if (NEEDS_SERVER.includes(what) && v.offline) return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
   if (what === 'battle') return v.battle?.busy ? null : { battle: true };
-  const route = { menu: 'settings', friends: 'friends', profile: 'profile', loadout: 'loadout', parts: 'loadout', look: 'look' }[what];
+  const route = { menu: 'settings', friends: 'friends', profile: 'profile', road: 'road', loadout: 'loadout', parts: 'loadout', look: 'look' }[what];
   if (!route) return null;
   const seen = ((what === 'loadout' || what === 'parts') && v.newLoadout) || (what === 'look' && v.newLook) ? (what === 'parts' ? 'loadout' : what) : null;
   return seen ? { open: route, seen } : { open: route };

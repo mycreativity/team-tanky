@@ -1,0 +1,19 @@
+A 16:9 concept sheet for a game artist: six clearly different design proposals for one small military radar vehicle in a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+
+The vehicle's role, the same in all six proposals: a small unarmed scout vehicle that parks behind a hill and turns a radar antenna round to find the enemy. It carries no gun and no missiles at all. It is compact and short, about the size of a small car, only four or five metres long, and the raised radar antenna is the biggest and boldest thing on it, clearly larger than the body, so that the shape is recognised at once from far away and from above. Each proposal shows the antenna raised and at work. Paint: dark olive green and earth brown woodland camouflage with black-green shadows, the antenna in plain matt grey-green, dusty tyres and tracks, and plain blank unmarked armour plates. All hatches are closed. The parts are few, thick and sturdy.
+
+Every cell shows one whole vehicle from the same camera: a three-quarter view from the front left, looking down at about 35 degrees, centred, at the same scale, with its soft shadow on the ground. The whole antenna fits inside the cell with room above it.
+
+The cells, in reading order:
+1. A short armoured car on four wheels with one wide, flat, rectangular radar panel standing upright on a thick short mast behind the cab.
+2. A small, low tracked carrier with a large round shallow dish antenna, tilted slightly upward, on a sturdy turning pedestal.
+3. A light four-wheeled truck with a short cab and a wide, curved, open lattice antenna, like a slice of a bowl made of thick steel bars, on a turning base on its load bed.
+4. A small unmanned tracked robot vehicle without a cab, carrying one big smooth pale ball-shaped radar dome on a short neck.
+5. A small unmanned vehicle on six equal wheels without a cab, with two large round flat radar discs side by side on one short mast, like the two wide eyes of an owl.
+6. A short boxy armoured car on four wheels with a tall slim folding mast that carries one long horizontal bar antenna, like the turning radar bar of a ship, wider than the vehicle.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no crosses, no flags, no people, no watermark, no interface, no border.

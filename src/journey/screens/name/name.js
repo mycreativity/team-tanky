@@ -1,7 +1,7 @@
 // J02a and J02c: your name (#273). The name is checked while typing (model.js: a pause, the last answer wins); Next works when the text is
 // free; a taken name brings three free ones, one tap away. The field, the message and Next sit in the top half, because the phone's
 // keyboard covers the rest. The player exists already (J01 made it, with a call sign of the server): the field starts with a name
-// from today's game ('tanky.profile'), else with that call sign.
+// from today's game ('wolfram.profile'), else with that call sign.
 
 import { h, plate, iconButton, glyph } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';

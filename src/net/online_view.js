@@ -338,10 +338,11 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
         if (r) { // a Scorpion's reload and why it holds its fire (story 01, issue #231)
           u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null;
           if (r.reload !== undefined) { u.reload = r.reload; u.wait = r.wait ?? null; } else if ('reload' in u) { delete u.reload; delete u.wait; }
+          if (r.busy) u.busy = true; else if ('busy' in u) delete u.busy; // a Viper that cannot fire yet (issue #390)
           if (r.rockets !== undefined) { u.rockets = r.rockets; u.rearm = r.rearm; } else if ('rockets' in u) { delete u.rockets; delete u.rearm; } // a Mantis (issue #246)
           if (r.drones !== undefined) { u.drones = r.drones; u.empty = r.empty; } else if ('drones' in u) { delete u.drones; delete u.empty; } // a Kestrel (issues #263, #396)
           if (r.load !== undefined) { u.load = r.load; if (r.load > 0) loadedAt.set(u.id, now); else if (r.drones === undefined && !(u.aboard > 0) && now - (loadedAt.get(u.id) ?? -1) < LOAD_GAP) u.load = 0.01; u.launch = r.launch ?? null; } else if ('load' in u) { delete u.load; delete u.launch; } // a Condor (issue #375) or a Kestrel, whose route holds its count too: nothing to bridge
-        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.rockets; delete u.rearm; delete u.drones; delete u.empty; delete u.load; delete u.launch; } // pooled unit: no route keys from an earlier frame
+        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.busy; delete u.reload; delete u.wait; delete u.rockets; delete u.rearm; delete u.drones; delete u.empty; delete u.load; delete u.launch; } // pooled unit: no route keys from an earlier frame
       }
       ghostsShown.length = 0;
       for (const g of ghosts) { let live = false; for (const u of units) if (u.id === g.id) { live = true; break; } if (!live) ghostsShown.push(g); } // a few ghosts: no Set (clearing one allocates)

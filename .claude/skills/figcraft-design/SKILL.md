@@ -1,6 +1,6 @@
 ---
 name: figcraft-design
-description: Use when changing Team Tanky's FigCraft design (art/brand-v2, the .figcraft file, a picture in art/brand-v2/screens, a J-code such as J08ab), before any UX change in the game (AGENTS.md rule 13), when a merge conflicts on team-tanky-brand-v2.figcraft or prototype.html, or when two branches or laptops change the design at the same time.
+description: Use when changing Wolfram Valley's FigCraft design (art/brand-v2, the .figcraft file, a picture in art/brand-v2/screens, a J-code such as J08ab), before any UX change in the game (AGENTS.md rule 13), when a merge conflicts on team-tanky-brand-v2.figcraft or prototype.html, or when two branches or laptops change the design at the same time.
 ---
 
 # Change the FigCraft design
@@ -36,6 +36,7 @@ python3 art/brand-v2/<name>_<issue>.py                # the real file, all pictu
 - **Find layers by name, never by id.** Two branches give the same id to different layers.
 - **A second run changes nothing more.** New frames: list them in `OWN`, they are removed first. A change inside an existing screen: set a value instead of adding to it, or remove your own layer by its name first.
 - **Touch only what the issue is about.** Something that is on many screens (top bar, tile, button) you change in its master on the Components page.
+- **No screen on top of another.** The template stops when one of `shown` overlaps; keep that check in your script.
 - **Write the picture of every screen that looks different now,** also other people's: put them in `shown`.
 
 Examples to read: new screens `condor_375.py`, masters `battle_410.py`, one part on many screens `plates_436.py`, another background `halls_400.py`.
@@ -47,7 +48,7 @@ Examples to read: new screens `condor_375.py`, masters `battle_410.py`, one part
 - No text under 12 px. Fonts are in `art/brand-v2/fonts` and must be installed: FigCraft draws a missing one in another font without an error. The template stops when one is missing.
 - The note on a frame says what the player sees, what a tap does and what comes next, with the issue number.
 - Backgrounds are real pictures of the game, 844 x 390 at 2x, as **JPEG** in `art/brand-v2/img/`.
-- **Size.** The file was 99.3 MB on 23 December 2026 and grew 9 MB that day. GitHub, our mirror, refuses a file from about 104 MB. Use a background that is in the file already when you can. Above 102 MB: stop and tell the owner.
+- **Size.** 40 MB since #442 (it was 99 MB). `python3 art/brand-v2/shrink_figcraft.py` makes the PNGs in the file JPEG (opaque) or WebP (transparent), with as many pixels; run it last, before the commit; a second run changes nothing. Put new pictures in as JPEG or WebP. GitHub, our mirror, refuses a file from about 104 MB: above 80 MB, stop and tell the owner.
 
 ## Merging
 
@@ -56,7 +57,8 @@ Do this when `main` has another version of the design, also when git reports no 
 ```
 git merge origin/main                                 # conflict on the .figcraft, often on prototype.html and screens/
 git checkout --theirs -- <each conflicted file under art/brand-v2/figcraft and art/brand-v2/screens>
-python3 art/brand-v2/<name>_<issue>.py                # your change again, on main's file
+python3 art/brand-v2/<name>_<issue>.py                # your change again, on main's file; run it twice, the number of layers stays the same
+python3 art/brand-v2/shrink_figcraft.py               # the PNGs your change brought, smaller
 $F info $D | grep -E 'nodes,|FRAME'                   # main's new screens and yours are both there
 git add art/brand-v2 && git commit
 ```

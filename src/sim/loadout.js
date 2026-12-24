@@ -95,30 +95,30 @@ export function loadoutSummary(loadout, { kinds = KINDS, rules = RULES } = {}) {
   return { needs, first, mark, marked: !!first && first.cost >= mark };
 }
 
-/** Heavy units a computer opponent of `rank` (1..10) brings at most: none at the first two ranks, then more as it climbs. */
-export const botHeavyMax = (rank) => (rank <= 2 ? 0 : rank <= 4 ? 1 : rank <= 7 ? 2 : 3);
+/** Heavy units a computer opponent of `rank` (1..15) brings at most: none up to Corporal, one up to Commander, two up to Spy, then three. */
+export const botHeavyMax = (rank) => (rank <= 3 ? 0 : rank <= 7 ? 1 : rank <= 11 ? 2 : 3);
 
 /**
- * The loadout of a computer opponent of `rank` (1..10) that has `units` (the kinds it owns or has unlocked; the Mule and unknown kinds are
+ * The loadout of a computer opponent of `rank` (1..15) that has `units` (the kinds it owns or has unlocked; the Mule and unknown kinds are
  * ignored): at most LOADOUT_MAX of them, at most botHeavyMax(rank) heavy, and always a gun unit (a cannon,
  * light or medium first) when it has one, so it can fight from the start. `seed` (optional) shuffles the choice for variety; without it
  * `units` keep their order. Pure. Never empty, never null: when the rank's heavy cap leaves nothing (only heavy units owned) the first
- * of them comes along anyway, a cannon unit first; with no loadout kind owned at all (only the Mule) the cheapest light or medium cannon
+ * of them comes along anyway, a cannon unit first; with no loadout kind owned at all (only the Mule), or only the Owl, the cheapest light or medium cannon
  * unit of `kinds` (by first-unit cost), else the cheapest unit.
  */
 export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RULES } = {}) {
+  const unarmed = (k) => kinds[k].radar || kinds[k].strike; // the Owl shoots at nothing (#390), a Vulture (#437) is no unit
   let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds));
-  if (pool.every((k) => kinds[k].strike)) pool = []; // never a computer with only a strike (#437): it could buy no unit
-  if (!pool.length) {
+  if (pool.every(unarmed)) { // nothing, or only an Owl or a Vulture
     const cost = (k) => firstCostOf(k, { kinds, rules }) ?? Infinity;
-    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds) && !kinds[k].strike).sort((a, b) => cost(a) - cost(b));
+    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds) && !unarmed(k)).sort((a, b) => cost(a) - cost(b));
     pool = [all.find((k) => kinds[k].gun === 'cannon' && kinds[k].level !== 'heavy') ?? all[0]];
   }
   if (seed !== null) { const rng = mulberry32(seed); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
   pool = [...pool.filter((k) => !kinds[k].ambush), ...pool.filter((k) => kinds[k].ambush)]; // the Viper (#262) only in a place nothing else takes: the trained bot cannot buy it yet (#251), only its hand rules (bot_viper.js)
   const fighter = (k) => kinds[k].gun === 'cannon';
   const core = pool.find((k) => fighter(k) && kinds[k].level !== 'heavy') ?? pool.find(fighter);
-  const out = core ? [core] : pool.filter((k) => !kinds[k].strike).slice(0, 1);
+  const out = core ? [core] : [];
   let heavies = core && kinds[core].level === 'heavy' ? 1 : 0;
   const cap = Math.max(botHeavyMax(rank), heavies);
   for (const k of pool) {
@@ -127,6 +127,6 @@ export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RU
     if (kinds[k].level === 'heavy') { if (heavies >= cap) continue; heavies++; }
     out.push(k);
   }
-  if (!out.length) out.push(pool.find((k) => kinds[k].gun === 'cannon') ?? pool[0]); // only heavies above the rank's cap: one comes along
+  if (out.every((k) => kinds[k].strike)) out.unshift(pool.find((k) => kinds[k].gun === 'cannon') ?? pool.find((k) => !kinds[k].strike)); // only heavies above the rank's cap: one comes along; never a Vulture (#437) alone
   return normalLoadout(out, kinds);
 }

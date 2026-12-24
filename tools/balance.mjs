@@ -20,6 +20,9 @@
 //   node tools/balance.mjs --condor [seeds]  the Condor's trials (issue #375, tools/condor_trials.mjs); default 40 seeds a trial
 //   node tools/balance.mjs --condor-duels [seeds] [--from <seed>] [--difficulty <d>]  whole matches between two computers on the level played, one side allowed Condors
 //                                            (the odd seeds side 1), and the same seeds with none; default 40
+//   node tools/balance.mjs --owl [seeds] [--from <seed>] [--no-contacts] [--gap <m>]  the Owl's fights at equal money (issue #403, tools/owl_trials.mjs); default 100 seeds a cell; --no-contacts: its Vipers do not fire at contacts; --gap: metres between the lines (80; from 100 on its Vipers do not reach the other line)
+//   node tools/balance.mjs --owl-duels [seeds] [--from <seed>] [--difficulty <d>] [--all-units] [--owl-from <n>] [--arm <name[,name]>] [--swap]  whole matches between two computers on the level played: each seed with no Owl, one on side 0, one on side 1
+//                                            and both; one line of JSON a match; default 40. --all-units: every unit in the loadout instead of six; --owl-from: it buys at n fighting units instead of five
 //                                            --tank-works-2: a finished Tank Works is level 2 at once (until #249 adds the upgrade)
 //                                            --swap: side 0 takes the massif base (swapBases), to tell the base's share from the side index's
 //                                            --from <seed>: the first seed (default 1), to spread a long run over processes
@@ -68,7 +71,7 @@ import { fixtureLevel } from './level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-export const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9, laser: 8 }; // metres between neighbours in a line
+export const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9, laser: 8, raider: 8 }; // metres between neighbours in a line
 
 /**
  * side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders,
@@ -117,6 +120,7 @@ export const CASES = [
   { name: '4 Vipers v 5 Lynx, ambush 90 m', sides: [vipers(4), Array(5).fill('lynx')], d: 90, ambush: true },
   { name: '4 Vipers v 8B, ambush 90 m', sides: [vipers(4), Array(8).fill('buggy')], d: 90, ambush: true },
   { name: '4 Geckos v 4 Hares, 60 m', sides: [Array(4).fill('laser'), Array(4).fill('buggy')], d: 60 },
+  { name: '3 Foxes v 1H, 60 m', sides: [Array(3).fill('raider'), heavies(1)], d: 60 }, // issue #429; its own trials: tools/fox_trials.mjs
   { name: '4 Vipers v 6 Beetles, 60 m', sides: [vipers(4), Array(6).fill('mortar')], d: 60 },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
 ];
@@ -279,7 +283,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0, radar: 0, raider: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -308,7 +312,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav} / ${x.laser} / ${x.bomber}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav} / ${x.laser} / ${x.bomber} / ${x.raider}`;
   return [
     '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Kestrel, side 0 | side 1 | Scorpion volleys 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|',
@@ -364,6 +368,17 @@ async function main() {
     return;
   }
   if (argv.includes('--baseline') && !argAfter(argv, '--baseline')) throw new Error('--baseline needs a file: node tools/balance.mjs [seeds] --baseline <file.json>');
+  if (argv[0] === '--owl') {
+    const { owlTrials } = await import('./owl_trials.mjs'), seeds = Number(argv[1]) || 100;
+    console.log(`The Owl's fights at equal money, ${seeds} seeds a row, fixture.\n\n| plan | instead of the Owl | the Owl's side wins (95 %) | draws | missiles at contacts / hits | the Owl lived | s |\n|---|---|---|---|---|---|---|`);
+    for (const r of owlTrials((await arenas())[0], seeds, { from: Number(argAfter(argv, '--from')) || 1, contacts: !argv.includes('--no-contacts'), gap: Number(argAfter(argv, '--gap')) || 80 })) console.log(`| ${r.plan} | ${r.instead} | ${r.share} % (${r.low}-${r.high}) | ${r.draws} | ${r.shots} / ${r.hits} | ${r.owl} % | ${r.time} |`);
+    return;
+  }
+  if (argv[0] === '--owl-duels') {
+    const { ARMS, SIX, owlDuel } = await import('./owl_trials.mjs'), seeds = Number(argv[1]) || 40, from = Number(argAfter(argv, '--from')) || 1, disk = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL), level = argv.includes('--swap') ? swapBases(disk) : disk;
+    for (let seed = from; seed < from + seeds; seed++) for (const arm of argAfter(argv, '--arm')?.split(',') ?? Object.keys(ARMS)) console.log(JSON.stringify({ level: DEFAULT_LEVEL, ...owlDuel(level, seed, { arm, difficulty: argAfter(argv, '--difficulty') ?? 'normal', ...(!argv.includes('--all-units') && { loadout: SIX }), ...(argv.includes('--owl-from') && { owlFrom: Number(argAfter(argv, '--owl-from')) }) }) }));
+    return;
+  }
   const baselineFile = argAfter(argv, '--baseline');
   const seeds = Number(argv.find((a, i) => /^\d+$/.test(a) && argv[i - 1] !== '--baseline')) || 40;
   const baseline = baselineFile && fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')) : null;

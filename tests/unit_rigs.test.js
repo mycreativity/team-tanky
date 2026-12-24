@@ -9,6 +9,11 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { UNITS, matchModelNames } from '../src/render/model_files.js';
 import { RAM, LIFT } from '../src/render/breaker_pose.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
+import { createTank } from '../src/sim/drive.js';
+import { encodeSnap, decodeSnap } from '../src/net/protocol.js';
+import { createSnapshotBuffer } from '../src/net/interp.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
@@ -78,7 +83,7 @@ async function model(name) {
   gltf.scene.traverse((o) => { if (o.isMesh) parts.push({ name: o.name, geometry: o.geometry, matrix: o.matrixWorld.clone() }); });
   return { parts };
 }
-const models = new Map(await Promise.all(['howitzer', 'breaker'].flatMap((k) => matchModelNames(UNITS, k)).map(async (n) => [n, await model(n)])));
+const models = new Map(await Promise.all(['howitzer', 'breaker', 'artillery', 'raider'].flatMap((k) => matchModelNames(UNITS, k)).map(async (n) => [n, await model(n)])));
 
 function setup(kind) {
   const level = fixtureLevel();
@@ -151,4 +156,63 @@ test('Rhino in the view: six parts drawn; the ram lower when it pushes, higher i
   play(view, unit, 3);
   assert.equal(view.animating, false);
   view.dispose();
+});
+
+test('a destroyed Scorpion and Fox (#429) throw their launcher too: it is a mesh of its own, and the pieces of a wreck come from the turret', () => {
+  for (const kind of ['artillery', 'raider']) {
+    const { view } = setup(kind), of = (name) => models.get(`units/${kind}/${kind}_lod1`).parts.find((p) => p.name === name).geometry;
+    const count = (g) => (g.index ?? g.getAttribute('position')).count;
+    assert.equal(count(view.wreckParts(kind).top), count(of('turret')) + count(of('gun')), kind);
+    view.dispose();
+  }
+});
+
+// #429: the pictures of the finished Fox showed no red tips. It was the picture tool (it held every unit in a reload), but nothing would have failed had the game lost them.
+/** The Fox as the view draws it at `level` (0 near, 1 medium, 2 far): the rockets left that reach the shader, and per rocket in the model its colour. */
+function foxDrawn(u, level) {
+  const map = fixtureLevel(), hooks = [];
+  map.height.data.fill(0);
+  const stage = { shadows: 'off', addMover: () => () => {}, invalidateShadow() {}, staticCaster() {}, onRender(fn) { hooks.push(fn); return () => {}; } };
+  const view = createTankView(stage, map, models, {}), x = map.minX + 80, z = map.minZ + 80;
+  view.setLod3Distances(...[[1e6, 2e6], [0.001, 1e6], [0.001, 0.002]][level]);
+  const camera = new THREE.PerspectiveCamera(50, 1.5, 0.5, 2000);
+  camera.position.set(x + 20, 60, z); camera.lookAt(x, 0, z); camera.updateMatrixWorld();
+  view.update([{ hp: 60, x, z, prevX: x, prevZ: z, heading: 0, prevHeading: 0, turret: 0, prevTurret: 0, ...u }], 1);
+  for (const fn of hooks) fn(camera);
+  let left = null; const tips = new Map();
+  for (const m of view.group.children.filter((o) => o.isInstancedMesh && o.visible && o.count > 0 && !o.name.endsWith('caster'))) {
+    const { _part: part, color, aTankPlate } = m.geometry.attributes;
+    for (let i = 0; part && color && i < part.count; i++) if (part.getX(i) > 10.5) {
+      left = aTankPlate.getW(0);
+      const k = Math.round(part.getX(i)) - 10, c = [color.getX(i), color.getY(i), color.getZ(i)];
+      if (!tips.has(k) || c[0] - c[1] > tips.get(k)[0] - tips.get(k)[1]) tips.set(k, c); // its reddest corner
+    }
+  }
+  view.dispose();
+  return { left, tips };
+}
+
+test('a Fox just built is drawn with its six red rockets, own and enemy, in the sandbox and online, near, medium and far; empty after a burst (#429)', () => {
+  const ground = fixtureLevel(), match = hqMatch(ground, buildNavGrid(ground), { mode: 'sandbox', seed: 5, scrap: false });
+  for (const side of [0, 1]) { const hq = hqOf(match, side); hq.x = 100; hq.z = 104 - 8 * side; } // near, so that each side sees it
+  const online = (viewer) => (t) => { // over the wire and through the page's buffer
+    const buf = createSnapshotBuffer({ delay: 0.1 }), tank = decodeSnap(JSON.parse(JSON.stringify(encodeSnap(Object.assign(match, { tanks: [t] }), [], 0, viewer)))).tanks[0];
+    buf.push({ t: 1, tanks: [tank] }, 1); buf.push({ t: 1.1, tanks: [tank] }, 1.1);
+    return { ...buf.sample(1.15)[0] };
+  };
+  for (const side of [0, 1]) {
+    const built = createTank({ id: 7, side, kind: 'raider', x: 100, z: 100 }), place = ({ x, z, prevX, prevZ, heading, prevHeading, turret, prevTurret, ...u }) => u;
+    for (const level of [0, 1, 2]) for (const [where, of] of [['sandbox', (t) => t], ['online, own', online(side)], ['online, enemy', online(1 - side)]]) {
+      const what = `side ${side}, ${where}, level ${level}`, { left, tips } = foxDrawn(place(of(built)), level);
+      assert.equal(left, 6, `${what}: just built`);
+      assert.deepEqual([...tips.keys()].sort(), [1, 2, 3, 4, 5, 6], what);
+      for (const [k, [r, g, b]] of tips) assert.ok(r > 3 * g && r > 3 * b, `${what}: rocket ${k} is red, not ${[r, g, b].map((v) => v.toFixed(2))}`);
+      assert.equal(foxDrawn(place(of({ ...built, reload: 9 })), level).left, 0, `${what}: after its burst`);
+      assert.equal(foxDrawn(place(of({ ...built, reload: 0 })), level).left, 6, `${what}: after its reload`);
+    }
+  }
+  assert.equal(foxDrawn({ id: 7, side: 0, kind: 'raider' }, 0).left, 6, 'nothing known about it: loaded');
+  const buf = createSnapshotBuffer({ delay: 0.1 }), bare = { id: 7, side: 1, kind: 'raider', x: 0, z: 0, heading: 0, turret: 0, hp: 60, mud: 0 };
+  buf.push({ t: 1, tanks: [bare] }, 1); buf.push({ t: 1.1, tanks: [bare] }, 1.1);
+  assert.equal(buf.sample(1.15)[0].aboard, 6, 'a snapshot without a count: loaded');
 });

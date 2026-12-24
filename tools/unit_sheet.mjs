@@ -41,7 +41,7 @@ if (!three) console.log(`${id} has no lod3 declared: every picture shows its nea
 
 /** Runs in the page: places everything round (x, z), hides the interface, waits for the fog and the models. */
 async function stage({ kind, unit, beside, crowd, level, x, z }) {
-  const t = window.tanky, s = t.sandbox;
+  const t = window.wolfram, s = t.sandbox;
   const { STRUCTURES, footprint } = await import('/src/sim/structures.js');
   const { RULES } = await import('/src/sim/rules.js');
   let ready = null;
@@ -63,7 +63,8 @@ async function stage({ kind, unit, beside, crowd, level, x, z }) {
     }
   }
   if (!crowd) row(beside, unit ? -8 : -12, 10);
-  const held = s.match.tanks.map((u) => [u, { x: u.x, z: u.z, heading: 2.4, turret: 2.4, speed: 0, path: null, dest: null, target: null, chase: null, reload: 1e6, ...('unfold' in u ? { deploy: u === ready ? 2 : 0, unfold: u === ready ? 1 : 0 } : {}) }]);
+  const held = s.match.tanks.map((u) => [u, { x: u.x, z: u.z, heading: 2.4, turret: 2.4, speed: 0, path: null, dest: null, target: null, chase: null, burst: null, reload: 0, ...('unfold' in u ? { deploy: u === ready ? 2 : 0, unfold: u === ready ? 1 : 0 } : {}) }]);
+  s.match.combat = false; // nobody fires, and everybody is loaded: a Fox that reloads has an empty launcher (#429)
   const hold = () => held.forEach(([u, at]) => Object.assign(u, at)); // nobody drives off, aims or fires
   hold();
   setInterval(hold, 10);

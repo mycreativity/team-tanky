@@ -15,8 +15,8 @@
 // A question comes once for every yes of the friend, also over a restart of the app (kept on the device). Put away without an answer it stays in
 // the list and on the people button.
 
-export const INVITE_KEY = 'tanky.invite';
-export const ASKED_KEY = 'tanky.asked'; // {friend: the time of the yes that the question was put for}
+export const INVITE_KEY = 'wolfram.invite';
+export const ASKED_KEY = 'wolfram.asked'; // {friend: the time of the yes that the question was put for}
 const CODE = /^[A-Za-z0-9]{6,32}$/;
 const SAME_MS = 10000; // two times of a yes this close are the same yes: the server says how long ago it was, in whole seconds
 
@@ -141,6 +141,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
     async renew() { const a = await link.ask('invite.renew'); if (!a.ok) onError(a.error); return a; },
     link: () => link.ask('invite.link'),
     shared() {
+      link.ask('invite.shared'); // only counted (#460)
       if (router.current?.route === 'friends') router.home(); // else the player, or a question, went on already
       if (shown) say('sent'); else sent = true;
     },

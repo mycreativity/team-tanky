@@ -26,7 +26,7 @@ test('unit texts take their numbers from RULES', () => {
 });
 
 import { ROLE, STRUCTURE_ROLE, installHelp, describe, hideHelp, LONG_MS } from '../src/ui/help.js';
-import { UNIT_KINDS } from '../src/sim/kinds.js';
+import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 
 test('every unit kind and structure kind has a role line', () => {
   for (const k of UNIT_KINDS) assert.ok(ROLE[k]?.length > 10, `role of ${k}`);
@@ -153,4 +153,10 @@ test('#400: the help says that the player places every building, the extensions 
   const card = (title) => HOW_TO_PLAY.find((c) => c.title === title).text;
   assert.match(card('Your base'), /drag it or tap a spot.*Build/, 'how a building is placed (J08b)');
   assert.match(card('Who makes what'), new RegExp(`extensions stand within ${RULES.build.hallRadius} m of your HQ, turrets and Plants within ${RULES.build.hqRadius} m`));
+});
+
+test('the Owl (#390), its tile held: the words of J04q with the numbers of the rules, and what they claim', () => {
+  assert.ok(helpText('unit:radar').startsWith('Owl. Radar vehicle, unarmed. Where it stands its mast comes up by itself in 4 s. Then it finds enemy units within 120 m, also in the fog, and the small map shows where they are, not what they are. A deployed Mantis and set-up Vipers in that circle add their own. A set-up Viper can fire at what it finds, up to 100 m away. It finds no drones and no Viper that hides. The enemy sees where a working radar stands. The mast goes down before it drives. Only one a side. Built at the wheeled extension.'));
+  assert.equal(KINDS.radar.max, 1);
+  assert.match(helpText('structure:extWheeled'), /builds the wheeled units: Hare, Fox, Jackal, Beetle, Scorpion, Mantis, Kestrel, Condor and Owl\. /);
 });

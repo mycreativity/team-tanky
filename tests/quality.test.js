@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, AUTO_EXPIRY_MS, PIXEL_RATIO_CAP,
+  QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, AUTO_EXPIRY_MS, PIXEL_RATIO_CAP, PIXEL_RATIO_START,
   PRESETS, PRESET_NAMES, choosePreset, isPhone, isWeakGpu, isPreset, zoomLimits, ZOOM_LIMITS,
 } from '../src/render/quality.js';
 
@@ -32,6 +32,8 @@ test('formatQuality keeps only the layers off their default, and parses back', (
 test('resolution layer caps the pixel ratio at 1, 1.5 or 2', () => {
   assert.equal(parseQuality(null).resolution, 'high');
   assert.deepEqual(PIXEL_RATIO_CAP, { low: 1, medium: 1.5, high: 2 });
+  assert.deepEqual(PIXEL_RATIO_START, { low: 1.5, medium: 1.5, high: 2 }); // #444
+  assert.deepEqual(Object.keys(PIXEL_RATIO_START).sort(), Object.keys(PRESETS).sort());
   for (const l of QUALITY_LAYERS.find((x) => x.name === 'resolution').levels) assert.ok(PIXEL_RATIO_CAP[l] > 0);
 });
 

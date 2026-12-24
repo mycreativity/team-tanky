@@ -1,7 +1,9 @@
 // The messages of the player journey (#268), next to those of src/net/protocol.js on the same WebSocket. Pure: the page
 // (src/journey/link.js), the server (server/journey/) and the tests share it. The old page does not load this file.
 //
-//   -> {type: 'hello', token?, v, level?, resume?, journey: 1}       the first message; without `journey` it is today's lobby
+//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 116}   the first message; without `journey` it is today's lobby;
+//        without `ranks` (how many ranks this page knows, #452) it is an app from when there were ten: it is told ten (server/journey/views.js);
+//        `camos`: how many camos it knows (#472): a battle shows it no newer ones (looks.js knownTo)
 //   <- {type: 'welcome', token, protocol, side: null, state: 'hub', level: null, rules?, player: Player | null, catalog, battle, results}
 //        `player` null: this token has no player yet (J01); a hello never makes one. state 'maintenance' in place of 'hub': the server
 //        cannot reach its player store; then `player` is null too and says NOTHING about this token, so never show J01 on it.
@@ -10,7 +12,16 @@
 //   <- {type: 'player', player}                                      the player changed on another connection, or by a battle
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
-//         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account}
+//         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
+//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}}}
+//   counts (#472): enemy HQs that fell, and battles won in which the player bought this unit: for the looks with those deeds
+//   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
+//   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
+//         they are not paid again
+//   RoadNews {stops: [id], loops, parts, units: [kind], stickers: [id], camos: [id], back?: parts}: what the rank road gave outside a battle and this
+//         player has not been shown (the road came, or changed): the stops passed, how many without end, their parts together (in `parts`
+//         already), and only the units and looks the player did not have. `back`: parts given back because a unit it bought costs less now.
+//         It stays, and grows, until news.seen 'road'
 // Every ask may be sent twice without harm. The asks of #268:
 //   player.get                         -> player; 'no-player'
 //   player.create  name?               -> player. Without a name the server picks a free call sign and setup is 'name' (the name screen
@@ -20,7 +31,7 @@
 //   loadout.set    loadout             -> player. The whole row of six, null for a free place. 'empty', 'double', 'not-owned', 'unknown'
 //   look.set       sticker?, camo?     -> player. 'locked', 'unknown'
 //   setup.done     what: 'name'|'look' -> player. That step of the first start is done: 'name' keeps the name as it is
-//   news.seen      what: 'loadout'|'look' -> player
+//   news.seen      what: 'loadout'|'look'|'road' -> player
 // The asks of #269 (what happens: server/journey/manager.js):
 //   search.start   vs: 'any'|'computer', difficulty?: 'easy'|'normal'|'hard' (#302: the computer's, only read for vs 'computer') -> {}, then `search`. Again: the same search goes on, on the connection that asked last.
 //                                         'in-battle' (with `battle`: Running), 'restarting'
@@ -32,6 +43,11 @@
 // The ask of #384 (server/speed_log.js):
 //   battle.speed   battle, speed       -> {}: how fast the battle ran on this page; again for the same battle: it takes the place. 'over'
 //                                         (not in that battle, or from before the server started), 'bad', 'rate'. The page reads no answer
+// The ask of #445 (server/speed_log.js):
+//   hangar.speed   speed               -> {}: how fast the hangar ran in one visit of this page; 'bad', 'rate'. The page reads no answer
+// The asks of #464 (server/crash_log.js); the page reads no answer:
+//   app.open                           -> {}: the app was opened; only counted
+//   app.crash      crash, battle?      -> {}: what went wrong (src/perf/crash_record.js); 'bad', 'rate'
 // The pushes of #269:
 //   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
 //                                         a search.stop: another device took it over, or the server goes down
@@ -52,16 +68,20 @@
 //   unit.buy       kind                -> player. 'parts' with `missing` (how many more) and `price`; 'locked' with `rank` (the rank that
 //                                         opens it) when it is not for sale yet or is given by a rank; 'owned' (with `player`): asked twice,
 //                                         the first one bought it; 'unknown'. Price check and payment are one step: never twice, never below 0
+//   look.buy       camo                -> player, who wears it at once (#472). The errors of unit.buy; 'locked' without `rank`: not for sale at all
 //   {type: 'catalog', catalog}         the ranks, prices or rates changed in /admin (the welcome has it too)
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
-//        units, stickers, camos: [id] new}. The units are the player's at once and are not put in the loadout.
+//        units, stickers, camos: [id] new, stops: [id] of the rank road passed (a rank's too), loops: how many without end, roadParts: what those
+//        stops gave (#452; in after.parts, not in `parts`), less?: 'left' | 'computer': the win paid rewards.leftWin of the catalog, because the other one left before
+//        it was a battle; or the player chose to fight the computer, which gives no rank points (never told of a stand-in)}. The units are the player's at once and are not put in the loadout.
 // The asks and pushes of #393 (server/journey/friends.js). `friend`: a player's id, which only friends get.
 //   app.front      front: bool         -> {}. The app is on the screen, or went to the back. After every welcome with a player, and at each
 //                                         change: without it this player counts as away and is never put into a battle by a friend
 //   friends.get                        -> friends: [Friend]
 //   invite.link                        -> code: this player's link, the same every time
 //   invite.renew                       -> code: the one before stops working. 'rate'
+//   invite.shared                      -> {}: the player's link went to the share sheet, only counted (#460)
 //   invite.open    code                -> friend: {id, name, rank}, fresh: were they no friends yet, state. Friends, and a yes as challenge.send.
 //                                         'no-invite', 'own', 'setup' (a name and a look first), 'full', 'in-battle', 'rate'
 //   friend.remove  friend              -> {}. That player cannot use this one's link any more
@@ -119,7 +139,7 @@ export const ASKS = {
   'loadout.set': { need: { loadout: isRow } },
   'look.set': { may: { sticker: isText, camo: isText } },
   'setup.done': { need: { what: oneOf('name', 'look') } },
-  'news.seen': { need: { what: oneOf('loadout', 'look') } },
+  'news.seen': { need: { what: oneOf('loadout', 'look', 'road') } },
   'search.start': { need: { vs: oneOf('any', 'computer') }, may: { difficulty: () => true } }, // an unknown value is dropped by the manager (normal), never a refused ask,
   'search.stop': {},
   'battle.ready': { need: { battle: isText } },
@@ -129,15 +149,20 @@ export const ASKS = {
   'rematch.want': { need: { battle: isText } },
   'rematch.leave': { need: { battle: isText } },
   'unit.buy': { need: { kind: isText } },
+  'look.buy': { need: { camo: isText } },
   'app.front': { need: { front: isYesNo } },
   'friends.get': {},
   'invite.link': {},
   'invite.renew': {},
+  'invite.shared': {},
   'invite.open': { need: { code: isText } },
   'friend.remove': { need: { friend: isText } },
   'challenge.send': { need: { friend: isText } },
   'challenge.answer': { need: { friend: isText, yes: isYesNo } },
   'battle.speed': { need: { battle: isText, speed: isObject } }, // #384: what of it is kept: src/perf/speed_record.js
+  'hangar.speed': { need: { speed: isObject } }, // #445: the same, of a visit to the hangar
+  'app.open': {}, // #464
+  'app.crash': { need: { crash: isObject }, may: { battle: isText } }, // what of it is kept: src/perf/crash_record.js
 };
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */
@@ -161,7 +186,7 @@ export function parseJourneyMessage(text) {
   if (m.type === 'ask') return parseAsk(m);
   if (m.type !== 'hello' || m.journey !== 1) return null;
   const hello = parseClientMessage(text); // the same checks as any hello
-  return hello && { ...hello, journey: 1 };
+  return hello && { ...hello, journey: 1, ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }) };
 }
 
 /**
@@ -176,7 +201,7 @@ export function checkName(text) {
   return { name };
 }
 
-/** A name from before the journey (localStorage 'tanky.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
+/** A name from before the journey (localStorage 'wolfram.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
 export const nameFromProfile = (name) => String(name ?? '').trim().replace(/[\s-]+/g, '_');
 
 /** Whether `kind` can stand in a loadout: every kind of the game but the Mule, which always comes along. */

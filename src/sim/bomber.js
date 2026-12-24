@@ -47,14 +47,14 @@ import { blast } from './combat.js'; // combat.js imports from here too: safe, b
 
 const EPS = 1e-6;
 export const ROUTE_KNOTS = 72; // pieces of a route
-export const RAIL_AT = -1.4; // metres from the truck's centre to the drone on the raised rail, along its heading (src/render/bomber_pose.js; RULES.bomber.launchHeight up)
-export const SLIDE = 5.3; // metres it goes straight on along the rail, at the rail's angle: by then its tail is past the rail's end
+export const RAIL_AT = -1.08; // metres from the truck's centre to the drone on the raised rail, along its heading (src/render/bomber_pose.js; RULES.bomber.launchHeight up)
+export const SLIDE = 3.2; // metres it goes straight on along the rail, at the rail's angle: by then its tail is past the rail's end
 const RAIL_SLOPE = Math.tan(Math.PI / 6); // the raised rail: 30 degrees
 const TURN_R = 8, TURN_KNOTS = 40; // metres, the turn towards its route after the rail, and at most so many pieces of it
 const TAU = 2 * Math.PI;
 export const DIVE_SLOPE = Math.tan((55 * Math.PI) / 180); // the slope the view draws at dive 1 (src/render/bomber_drone_view.js BOMBER_DIVE); noseOf counts in it
 const CLIMB_RUN = 28; // metres after the rail over which it climbs to its flying height, never much steeper than the rail
-const WING = 3, CLEAR = 1.5, STEEP = 2.5; // metres beside a house it keeps over it, metres it keeps above, and the steepest it climbs or dives for that
+const WING = 2.2, CLEAR = 1.5, STEEP = 2.5; // metres beside a house it keeps over it, metres it keeps above, and the steepest it climbs or dives for that
 const SOOT_SHARE = 0.6; // the soot mark's radius, of the blast's
 const LONG_SLACK = 1.05; // a bend asked this much too long is pulled in, not refused: the page measured from where it drew the truck
 const DRIFT = 1; // metres out of reach that a truck pushed aside may launch from

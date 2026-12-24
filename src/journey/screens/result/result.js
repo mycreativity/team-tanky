@@ -1,13 +1,11 @@
 // The result (J09a victory, J09b defeat, J09c draw; #281): what happened, the score between the two, the numbers of both sides, and two buttons:
 // Rematch (#354; J09d they ask first, J09e waiting, J09f nobody to play again) and Continue to the rewards. A dialog,
-// so it also shows over the battle (.j-over): the battle stays in sight behind the card for `wait` ms, then the picture fades in.
+// so it also shows over the battle (.j-over): behind the card the battlefield stays (`field`, #454), or it is the hangar when there is none (J09g).
 // Its words and numbers come from model.js; the flow (flow.js) decides when it opens and what Continue leads to.
 
 import { h, plate, panel } from '../../ui/index.js';
 import { resultView, rematchView } from './model.js';
 import { REMATCH_MS } from '../../actions.js';
-
-const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export default {
   route: 'result', kind: 'dialog', css: new URL('./result.css', import.meta.url).href,
@@ -15,7 +13,7 @@ export default {
     const state = store.get();
     const r = (state.results ?? []).find((x) => x.id === params.id) ?? null;
     const v = resultView(r, state.player);
-    let timer = 0, leaving = false;
+    let leaving = false;
     const go = () => {
       if (leaving) return;
       leaving = true;
@@ -23,7 +21,6 @@ export default {
       close('continue');
     };
     if (!v) return { el: h('div', { class: 'result', role: 'dialog', 'aria-label': 'Battle result' }), mount() { queueMicrotask(() => close(null)); } };
-    const picture = h('img', { class: 'rs-picture', src: v.picture, alt: '', decoding: 'async' });
     const cell = (who) => h('div', { class: `rs-who rs-${who === v.me ? 'me' : 'foe'}` }, h('span', { class: 'rs-portrait' }, h('img', { src: who.portrait, alt: '' })), h('span', { class: 'rs-name' }, who.name));
     const s = v.score;
     const score = s && h('div', { class: 'rs-score', role: 'group', 'aria-label': s.spoken },
@@ -70,15 +67,16 @@ export default {
       h('div', { class: 'rs-go' }, again, on));
     ask();
     let placed = false;
-    /** Tells the battle where the card lies, so the burning HQ moves beside it (#355): once, and not before it is in sight. In mount() the router still hides it: it has no size there (#425). */
-    function place() {
-      if (placed || !params.wait) return;
+    /** Tells the battle where the card lies, so what was destroyed stands beside it (#355): once, not before it is in sight (in mount() the router still hides it: it has no size there, #425), and again when the screen has turned. */
+    function place(again = false) {
+      if ((placed && !again) || !params.field) return;
       const { left, right } = card.getBoundingClientRect();
       if (!(right > left)) return;
       placed = true;
       params.flow?.beside?.(left / globalThis.innerWidth, right / globalThis.innerWidth);
     }
-    const el = h('div', { class: `result is-${v.outcome}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rs-title', 'data-code': v.code }, picture, h('div', { class: 'j-safe' }, card));
+    const turned = () => place(true);
+    const el = h('div', { class: `result is-${v.outcome}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rs-title', 'data-code': params.field ? v.code : 'J09g' }, h('div', { class: 'j-safe' }, card));
     return {
       el,
       refresh(state) {
@@ -92,12 +90,8 @@ export default {
         }
         ask(state);
       },
-      mount() {
-        el.classList.toggle('is-calm', calm());
-        if (!params.wait) { el.classList.add('is-pictured'); return; }
-        timer = setTimeout(() => { timer = 0; el.classList.add('is-pictured'); }, params.wait);
-      },
-      unmount() { clearTimeout(timer); timer = 0; },
+      mount() { if (params.field) globalThis.addEventListener?.('resize', turned); },
+      unmount() { globalThis.removeEventListener?.('resize', turned); },
     };
   },
 };

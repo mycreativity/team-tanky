@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SENT_S, createCondor, emptyTruck, keepBend } from '../src/ui/condor.js';
+import { createAwareness } from '../src/ui/awareness.js';
 import { RULES } from '../src/sim/rules.js';
 import { routeLength } from '../src/sim/bomber.js';
 import { createTank } from '../src/sim/drive.js';
@@ -13,6 +14,12 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createOnlineView } from '../src/net/online_view.js';
+import { register } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { createEdgeMarkers } from '../src/ui/edge_markers.js';
+
+register('./helpers/three_loader.mjs', import.meta.url);
+const { CAPACITY, createCondorMarks } = await import('../src/render/condor_marks.js');
 
 const truck = (id, x, z, o = {}) => ({ id, side: 0, kind: 'bomber', x, z, heading: 0, hp: 100, aboard: 1, load: 0, launch: null, path: null, speed: 0, ...o });
 const { reachMin: NEAR, reachMax: FAR } = RULES.bomber, MID = (NEAR + FAR) / 2; // tunable: no metres typed here
@@ -132,7 +139,7 @@ test('refusals: out of reach, too near, not seen; it stays armed and an earlier 
 
 test('the line: a drag bends it, clamped at the longest route; the handle stays on the line; elsewhere the page pans', () => {
   const p = page([truck(1, 0, 0)]);
-  p.arm(); p.tap(80, 0);
+  p.arm(); p.tap(MID, 0);
   assert.equal(p.c.down(160, 200), false, 'beside the line: 50 m off');
   assert.equal(p.c.down(120, 21), true, 'within 22 px of the line');
   p.c.move(120, 27);
@@ -156,7 +163,7 @@ test('the line: a drag bends it, clamped at the longest route; the handle stays 
 
 test('a short tap on the line is a tap; a hold, the handle or a lost pointer is not', () => {
   const p = page([truck(1, 0, 0)]);
-  p.arm(); p.tap(80, 0);
+  p.arm(); p.tap(MID, 0);
   assert.equal(p.c.down(280, 0, 0), true); assert.equal(p.c.up(120), true);
   p.c.down(280, 0, 0); assert.equal(p.c.up(900), false);
   p.c.down(280, 0, 0); assert.equal(p.c.up(100, true), false);
@@ -166,6 +173,108 @@ test('a short tap on the line is a tap; a hold, the handle or a lost pointer is 
   const h = p.c.look.handle;
   p.c.down(h.x * PX, h.z * PX, 0); assert.equal(p.c.up(100), false);
   assert.equal(p.c.holding, false);
+});
+
+const source = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+/** What main.js gives the edge markers to ask of a page (its markIn), with `play` as the page: its own text, so that a wire cut there fails here. */
+function wired(play) {
+  const page = source('main.js'), at = page.indexOf('const markIn = {'), text = page.slice(at + 'const markIn = '.length, page.indexOf('\n  };', at) + 4);
+  assert.ok(at > 0);
+  const { selected, trucks } = new Function('play', 'viewProj', `return ${text}`)(play, { elements: null });
+  return { selected, trucks };
+}
+/** A page's screen: 200 x 100 m round (x, z) from straight above, 800 x 400 px (as tests/awareness.test.js), and the markers on its edge. */
+function edge(p) {
+  const a = createAwareness(), m = (x, z) => { const k = new Array(16).fill(0); k[0] = 1 / 100; k[12] = -x / 100; k[9] = -1 / 50; k[13] = z / 50; k[15] = 1; return k; };
+  let now = 0;
+  return (x = 0, z = 0, events = [], picked = () => false) => {
+    const n = a.update({ now: now += 0.1, side: 0, units: p.units, events, ...wired({ selection: { has: picked }, condor: p.c }), matrix: m(x, z), width: 800, height: 400, ring: { left: 30, top: 30, right: 770, bottom: 370 } });
+    return a.markers.slice(0, n).map((k) => [k.kind, k.key, k.count]);
+  };
+}
+
+test('J08ai: armed, each loaded truck outside the view has the edge marker; with a target only the one that goes; none without', () => {
+  const p = page([truck(1, 0, 0), truck(2, 0, 200), truck(3, 0, -200, { aboard: 0 }), truck(4, 0, 220, { aboard: 0, load: 5 }), truck(5, 300, 0, { side: 1 })]), at = edge(p);
+  const AWAY = [400, 0]; // a view with none of them in it
+  assert.deepEqual(at(...AWAY), [], 'not armed');
+  p.arm();
+  assert.deepEqual(at(...AWAY).map((k) => k[1]).sort(), [1, 2], 'the loaded ones; none for an empty one, one that loads or the enemy\'s');
+  assert.deepEqual(at(0, 0), [['truck', 2, 1]], 'none for one in view');
+  p.tap(MID, 0);
+  assert.equal(p.c.plan.truck, 1);
+  assert.deepEqual(at(...AWAY), [['truck', 1, 1]], 'the one that goes');
+  p.c.strike.tap({ x: 0, y: 0, units: [], side: 0, screenOf: () => null, ground: { x: 0, z: 200 + MID } }); p.frame();
+  assert.deepEqual([p.c.plan.truck, at(...AWAY)], [2, [['truck', 2, 1]]], 'another target, another truck');
+  assert.deepEqual(at(...AWAY, [{ type: 'hit', id: 2, side: 0 }]), [['hit', 2, 1]], 'under fire comes first, one marker a truck');
+  p.c.cancel(); p.frame();
+  assert.equal(at(...AWAY).filter((k) => k[0] === 'truck').length, 0, 'cancelled');
+  assert.deepEqual(at(...AWAY, [], (id) => id === 1).filter((k) => k[1] === 1), [['selected', 1, 1]], 'a selected one keeps the marker of its own');
+  p.arm(); p.tap(MID, 0); p.c.confirm(); p.frame();
+  assert.equal(p.c.pointsAt(1) || p.c.pointsAt(2), false, 'launched');
+});
+
+test('J08ai: the marker goes with its truck: dead, or its drone away', () => {
+  const p = page([truck(1, 0, 0), truck(2, 0, 20)]);
+  p.arm(); p.tap(MID, 0);
+  p.units[0].hp = 0; p.frame();
+  assert.deepEqual([p.c.pointsAt(1), p.c.pointsAt(2)], [false, true], 'the next truck takes over, and its marker with it');
+  p.units[1].aboard = 0; p.frame();
+  assert.equal(p.c.pointsAt(2), false);
+  const q = page([truck(1, 0, 0, { side: 1 })]); q.side = 1; q.frame(); q.arm();
+  assert.equal(q.c.pointsAt(1), true, 'side 1 the same');
+});
+
+test('J08ai: both pages hand their Condor to the markers, keep it up to date every frame, and have the markers measure again when the dock comes or goes', () => {
+  const body = (f, a, b) => { const s = source(f), i = s.indexOf(a); assert.ok(i > 0, `${f}: ${a}`); return s.slice(i, s.indexOf(b, i)); };
+  assert.match(body('main.js', 'function markFrame()', '\n  }'), /awareness\.update\(markIn\)/);
+  for (const [f, frame] of [['main.js', /\bcondor\.frame\(match\.tanks, match\.result \? null : side, match\.drones\)/], ['net/online_game.js', /\bcondor\.frame\(units, canBuild \? side : null, flying\)/]]) {
+    const s = source(f);
+    assert.match(s, /^    condor, kestrel, owl\b/m, `${f}: play.condor`);
+    assert.match(s, frame, `${f}: every frame`);
+    assert.match(s, /play\.launchDock\.set\(!!condor\.plan\)\) play\.barChanged = true/, f);
+  }
+});
+
+/** Just enough of a page for ui/edge_markers.js: elements with the boxes of `boxes` ({selector: [left, top, right, bottom]}). */
+function fakePage(boxes, W, H) {
+  const rect = ([left, top, right, bottom]) => ({ left, top, right, bottom });
+  const make = () => { const el = { dataset: {}, attrs: {}, style: { setProperty() {} }, append() {}, appendChild() {}, addEventListener() {}, setAttribute(k, v) { el.attrs[k] = v; }, getBoundingClientRect: () => rect([8, 8, W - 8, H - 8]) }; return el; };
+  const body = make(), made = [];
+  return { made, document: { body, createElement: (tag) => { const el = make(); el.tag = tag; made.push(el); return el; }, querySelector: (s) => (boxes[s] ? { hidden: false, getBoundingClientRect: () => rect(boxes[s]) } : null) } };
+}
+
+// The boxes as measured in the game with a launch planned: the strike button, the dock and the line above it.
+const SCREENS = [
+  [667, 375, { '.strike-button[data-place="0"]': [591, 168, 655, 232], '#launch-dock': [490, 300, 667, 375], '#launch-dock .launch-hint': [520, 279, 661, 295] }],
+  [844, 390, { '.strike-button[data-place="0"]': [768, 168, 832, 232], '#launch-dock': [667, 315, 844, 390], '#launch-dock .launch-hint': [697, 294, 838, 310] }],
+];
+test('J08ai: the marker keeps clear of "Drag the line to bend it" on both screens, and is called what it is', () => {
+  for (const [W, H, boxes] of SCREENS) {
+    const { made, document } = fakePage(boxes, W, H), was = [globalThis.document, globalThis.addEventListener];
+    Object.assign(globalThis, { document, addEventListener() {} });
+    try {
+      const marks = createEdgeMarkers({ onTap() {} }), lay = marks.layout(), a = createAwareness(), k = new Array(16).fill(0), hint = boxes['#launch-dock .launch-hint'];
+      Object.assign(k, { 0: 1 / 100, 9: -1 / 50, 15: 1 });
+      for (let deg = 0; deg < 360; deg++) {
+        const u = { id: 1, side: 0, hp: 1, x: 400 * Math.cos(deg * Math.PI / 180), z: 400 * Math.sin(deg * Math.PI / 180) };
+        const n = a.update({ now: 1, side: 0, units: [u], trucks: () => true, matrix: k, width: W, height: H, ...lay }), m = a.markers[0];
+        assert.equal(n, 1);
+        for (const [name, b] of Object.entries(boxes)) assert.ok(m.x + 22 <= b[0] || m.x - 22 >= b[2] || m.y + 22 <= b[1] || m.y - 22 >= b[3], `${W} x ${H}, ${deg} degrees: on ${name} at ${m.x}, ${m.y}`);
+        marks.update(a.markers, n, 0);
+      }
+      assert.ok(hint[2] > hint[0]);
+      const button = made.find((el) => el.tag === 'button');
+      assert.deepEqual([button.dataset.kind, button.attrs['aria-label']], ['truck', 'Your Condor with a drone']);
+    } finally { [globalThis.document, globalThis.addEventListener] = was; }
+  }
+});
+
+test('the marks have room for both trucks\' rings and every blast, and for the longest route', () => {
+  const u = new Proxy({}, { get: () => ({ value: null }) }), marks = createCondorMarks({ heights: null }, u), mesh = marks.group.children[0];
+  const drawn = (look) => { marks.update({ rev: Math.random(), dim: false, rings: [], route: null, handle: null, target: null, marks: [], ...look }); return mesh.geometry.drawRange.count; };
+  const ring = drawn({ rings: [{ x: 0, z: 0 }] }), blast = drawn({ marks: [{ x: 0, z: 0 }] }), four = Array.from({ length: 4 }, (_, i) => ({ x: i * 9, z: 0 }));
+  assert.ok(ring > 0 && blast > 0);
+  assert.equal(drawn({ rings: four.slice(0, 2), marks: four }), 2 * ring + 4 * blast, `nothing left out of ${CAPACITY} vertices`);
 });
 
 test('another target keeps the bend only while it lies on the way', () => {

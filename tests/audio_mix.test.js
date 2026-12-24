@@ -231,6 +231,13 @@ test('the manifest (#355): three unit blasts, a falling building and the HQ blas
   }
 });
 
+test("events (#429): a Fox's rockets play shot_rocket too, sharper and softer than a Scorpion's", () => {
+  const s = { name: '', gain: 0, rate: 0 }, of = (kind) => { eventSound([{ type: 'shot', id: 7 }], 0, () => kind, s); return { ...s }; };
+  const fox = of('raider'), scorpion = of('artillery');
+  assert.equal(fox.name, scorpion.name);
+  assert.ok(fox.rate > scorpion.rate && fox.gain < scorpion.gain);
+});
+
 test('events (story 01): a Scorpion\'s rockets play shot_rocket; its deploy event plays deploy_servo, folding a little lower', () => {
   const kindOf = (id) => (id === 7 ? 'artillery' : 'light');
   const s = { name: '', gain: 0, rate: 0 };

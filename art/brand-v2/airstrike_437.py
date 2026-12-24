@@ -210,6 +210,8 @@ def battle(name):
     f = copy('J08n · Battle', name)
     gone = ('Range ·', 'Blast ·', 'Route', 'Target', 'Condor (', 'Handle', 'Strike ·', 'Hint')
     drop(*[k['id'] for k in kids(f) if k['name'].startswith(gone)])
+    b = kid(f, 'Background')                   # J08n stands on another ground since #446: the strip was drawn on this one
+    one('image.replace', ids=[b], path=os.path.join(IMG, 'match-wide.jpg'))
     put(deep(f, '201K'), characters='301K')    # enough for a flight
     return f
 
