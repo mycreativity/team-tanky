@@ -70,3 +70,4 @@
   .versus { --edge: 8px; --figure: 168px; --band: 82px; --patch: 148px; --patch-w: 104px; --patch-h: 128px; --patch-y: 52px; --vs: 92px; --name: 26px; --name-long: 19px; }
   .vs-load { width: 360px; }
 }
+@media (max-width: 700px) { .is-looks ~ .vs-middle { top: calc(113px + var(--drop)); font-size: 80px; } } /* J07h */

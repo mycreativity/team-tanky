@@ -94,9 +94,9 @@
 /* the old figure keeps his face in view beside the new one's head: tall enough for that, never further left than 0.14 of the new height */
 .rw-was { left: max(var(--fig-h) * -0.14, var(--fig-x) - var(--fig-h) * 0.333); width: calc(var(--fig-h) * 0.455); height: calc(var(--fig-h) * 0.9); animation: rw-back 700ms ease-out both; }
 .rw-now { left: var(--fig-x); width: calc(var(--fig-h) * 0.533); height: var(--fig-h); filter: var(--j-plate-shadow); animation: rw-forward 700ms 150ms ease-out both; }
-/* ... or in the last look he reached (#484): from the ratio of that picture, its middle where the narrow one's is */
+/* ... or in the last look he reached (#484): from the ratio of that picture, behind the new one's shoulder */
 .rw-was.rf { inset: 0; width: auto; height: auto; --d: calc(var(--fig-h) * 0.896 / var(--h, 1)); --u: var(--d); transform-origin: 50px 60%; }
-.rw-was.rf > .rf-body { left: calc(var(--fig-x) + var(--fig-h) * 0.08 - var(--w, 1) * var(--u) / 2); top: auto; bottom: calc(0px - var(--safe-b)); }
+.rw-was.rf > .rf-body { left: calc(var(--fig-x) + var(--fig-h) * 0.102 - var(--w, 1) * var(--u) / 2); top: auto; bottom: calc(var(--fig-h) * 0.136 - var(--safe-b)); }
 @keyframes rw-back { from { filter: none; translate: 40px 0; scale: 1.15; } }
 @keyframes rw-forward { from { opacity: 0; filter: brightness(0.4); } }
 .rw-pane.is-calm > * { animation: none; }

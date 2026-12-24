@@ -126,7 +126,7 @@ export default {
         const f = v.figure, figure = f ? parts.grown : parts.plain;
         if (f) { parts.grown.show(f.is); parts.grown.dataset.place = f.place; } else if (parts.plain.getAttribute('src') !== v.plain) parts.plain.setAttribute('src', v.plain);
         if (figure !== parts.figure) { parts.figure.replaceWith(figure); parts.figure = figure; }
-        const face = f ? { rank: f.is.rank, look: f.is.look } : { rank: v.rank, look: 1 }; // the head on the plate goes with the figure
+        const face = { rank: v.rank, look: f?.is.rank === v.rank ? f.is.look : 1 }; // the head on the plate goes with the figure; after a promotion it is the new rank's from the first moment
         const key = `${v.name}|${v.rank}|${v.rp}|${v.bar}|${v.toNextLine}|${face.rank}|${face.look}`;
         if (key !== who) { // the name, the rank or the points: the block is made again (rare); the parts alone are set in place
           who = key;

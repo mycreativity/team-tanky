@@ -32,7 +32,7 @@ const { createActions } = await import('../src/journey/actions.js');
 const { NONE } = await import('../src/journey/switches.js');
 const { saveRow } = await import('../src/journey/screens/loadout/put.js');
 const { STATES } = await import('../src/journey/debug/states.js');
-const { default: rewards, NEXT_MS } = await import('../src/journey/screens/rewards/rewards.js');
+const { default: rewards, NEXT_MS, LIT_MS, LOOK_MS, STAND_MS } = await import('../src/journey/screens/rewards/rewards.js');
 
 const settle = async () => { for (let i = 0; i < 20; i++) await null; };
 
@@ -198,4 +198,39 @@ test('a tap beside the panel reaches the backdrop: what holds the panel covers t
   const css = fs.readFileSync(new URL('../src/journey/screens/rewards/rewards.css', import.meta.url), 'utf8');
   assert.match(css, /\.rewards \.j-safe \{ pointer-events: none; \}/);
   assert.match(css, /\.rw-panel, \.rw-pane \{ pointer-events: auto; \}/);
+});
+
+test('a new look (#484) plays by itself after the count: sparks, the blast, he stands; two in turn; a rank comes when he has stood there a moment', (t) => {
+  const r = open(t, 'J10s-count'), worn = () => { const f = r.store.get().figure; return `${f.look} ${f.moment}`; };
+  assert.equal(worn(), '1 null', 'as he was, while it counts');
+  r.beside.click();
+  assert.equal(worn(), '1 lit');
+  t.mock.timers.tick(LIT_MS); assert.equal(worn(), '2 blast');
+  t.mock.timers.tick(LOOK_MS - LIT_MS); assert.equal(worn(), '2 lit');
+  t.mock.timers.tick(LIT_MS); assert.equal(worn(), '3 blast');
+  t.mock.timers.tick(LOOK_MS - LIT_MS); assert.equal(worn(), '3 stand');
+  t.mock.timers.tick(10 * NEXT_MS); assert.deepEqual(r.calls, [], 'he stays until the player closes it');
+  r.screen.unmount(); assert.equal(r.store.get().figure, null, 'the hangar shows his own again');
+  t.mock.timers.reset();
+  const up = open(t, 'J10v-count');
+  up.beside.click();
+  t.mock.timers.tick(LIT_MS); t.mock.timers.tick(LOOK_MS - LIT_MS);
+  assert.equal(up.screen.step, 'count');
+  t.mock.timers.tick(STAND_MS); assert.equal(up.screen.step, 'rank:4');
+});
+
+test('a tap skips a new look, and closing never waits for it (#484)', (t) => {
+  const r = open(t, 'J10s-count');
+  r.beside.click(); r.beside.click();
+  assert.deepEqual([r.store.get().figure.look, r.store.get().figure.moment, r.calls], [3, null, []], 'the first tap ends the count, the next one the change');
+  r.beside.click();
+  assert.deepEqual(r.calls, ['seen', 'closed']);
+  t.mock.timers.reset();
+  const x = open(t, 'J10s-count');
+  x.beside.click(); x.cross.click();
+  assert.deepEqual(x.calls, ['seen', 'closed']);
+  t.mock.timers.reset();
+  const up = open(t, 'J10v-count');
+  up.beside.click(); up.cross.click();
+  assert.equal(up.screen.step, 'rank:4', 'the cross goes on to the rank at once');
 });
