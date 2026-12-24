@@ -191,6 +191,8 @@ import { createHealthBars, unitBarInto, hiddenTag, BAR_MAX, BAR_ABOVE } from './
 import { createUnitSymbols } from './ui/unit_symbols.js';
 import { createSymbolView } from './render/symbol_view.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
+import { moneyFactor } from './sim/final_phase.js';
+import { scoreOf } from './sim/result.js';
 import { aftermathBusy, shownTime, stepAftermath, told } from './sim/aftermath.js';
 import { fallAfter } from './ui/battle_end.js';
 import { doorWanted } from './sim/doors.js';
@@ -216,7 +218,7 @@ import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createSmallMap } from './ui/small_map.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
 import { enemyInView, groundEvent, tooCloseText } from './ui/hints.js';
-import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks } from './ui/moments.js';
+import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks, leadIn } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
 import { hitChance } from './sim/combat.js';
@@ -1538,7 +1540,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, stats: null, score: null, lead: null, hq: [null, null], hqHit: false, buildingHit: null, news: null }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
@@ -1772,12 +1774,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList), rest ? null : droneList);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
-        hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);
+        hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);
         hudArgs.buildingHit = ownBuildingHit(news, side, build.known); hudArgs.news = workshopNews(news, side);
         if (!(fallAfter(match.result) > 0)) hqLeftInto(hudArgs.hq, build.known); // an HQ that only falls after the result keeps its meter
         hudArgs.attacks = ownAttacks(news, side, build.known, alertInView); // #280
-        play.hud.update(hudArgs);
+        hudArgs.score = scoreOf(match); hudArgs.lead = leadIn(news); // #356
+        if (play.hud.update(hudArgs)) play.barChanged = true;
         if (play.hud.moments.fired) cues.fire('hq_hit');
+        if (play.hud.moments.led) cues.fire('lead');
       }
       if (play.optionsBar) {
         selUnits.length = 0;
@@ -1788,7 +1792,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.loadout = match.loadouts?.[side] ?? null; // #271: none in the sandbox
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.factor = moneyFactor(shownTime(match)); buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.loadout = match.loadouts?.[side] ?? null; // #271: none in the sandbox
         buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         const open = buyArgs.menu && finishedOf(match, side, buyArgs.menu);

@@ -2,14 +2,17 @@
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
 //   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
 //     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
-//     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (10:00),
+//     label "You" in your side's colour; under the name the score), your bar, the clock "m:ss" counting down from RULES.matchTime (10:00),
 //     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.structure.hq.hp full; update's `hq` is
 //     [hp0, hp1] from hqLeftInto; each fill hugs its side's end and shrinks towards it): the health of the whole base, a hit on a hall of the HQ too
 //     (issue #385). Then the plate runs on under the money
 //     (ui/buy_panel.js #money), which keeps its own module and is pinned by CSS over the plate's reserved right end (the menu
 //     button, #menu-button, is its own dock at the top left), so this element's box (an edge-marker keep-out) never changes width.
-//   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
-//     (the live tanks), skipped without them.
+//   - the score (issue #356, J08v): under each name the damage that side did (update's `score`, src/sim/result.js scoreOf), the number that decides on the
+//     clock; whoever is ahead has it on a plate in his colour (none on a tie). It took the place of the force count's dots.
+//   - the final phase (J08w; src/sim/final_phase.js), by the clock alone, so a page that comes back in it shows it too: `data-final` on the bar and on <html>: the
+//     scores in the names' place, the clock on a red plate, in its last ten seconds larger and beating; `data-more` while the money is multiplied: room for the mark
+//     in the money panel (buy_panel.js). update returns true when the bar's box changed: an edge-marker keep-out, measured again by the page.
 //   - the match's moments (ui/moments.js, task 08) in their own layer (#match-moments, so the
 //     HUD's box never changes): the opening banner in the upper
 //     middle (your team and side in your colour, the goal under it) and the alert line centred under the dock, no panel:
@@ -31,14 +34,16 @@
 
 import { RULES } from '../sim/rules.js';
 import { SIDE_COLOR } from './sides.js';
-import { createForceCount } from './force_count.js';
-import { createMoments, openingText, endStats, TEXTS } from './moments.js';
+import { inFinal, leaderOf, moneyFactor } from '../sim/final_phase.js';
+import { createMoments, openingText, endStats, finalTexts, TEXTS } from './moments.js';
 import { icon } from './icons.js';
 import { endTimes, fallAfter } from './battle_end.js';
 import { cleanProfile, avatarUrl } from '../net/profile.js';
 
 const TIME_SLACK = 1e-6; // as result.js: the float sum of the steps may fall this short of matchTime
 const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
+const LAST_SECONDS = 10; // seconds left from which the clock of the final phase beats
+const NO_SCORE = [0, 0];
 export const REMATCH_ARM_MS = 700; // [Rematch] ignores taps this long after the end card appears
 export const END_DELAY_MS = 1200; // the end card appears this long after the result (a destroyed tank's fireball lasts up to 0.8 s)
 
@@ -130,9 +135,9 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime, hq =
   switch (result.reason) {
     case 'base': // #294: the HQ is the only building that counts; it stands from the start and is never rebuilt
       return won ? 'The enemy HQ is destroyed.' : 'Your HQ is destroyed.';
-    case 'damage': // the damage to the HQ (sim/result.js damageTaken); no winner: equal
-      if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
-      return won ? 'Time ran out; the enemy HQ had taken more damage.' : 'Time ran out; your HQ had taken more damage.';
+    case 'damage': // all damage (sim/result.js scoreOf, #356); no winner: equal
+      if (result.winner !== 0 && result.winner !== 1) return 'Time is up. The damage is equal.';
+      return won ? 'Time is up. You did more damage.' : 'Time is up. They did more damage.';
     case 'left': // #176: the other player left the running match
       return won ? 'Your opponent left the match.' : 'You left the match.';
     case 'draw':
@@ -142,21 +147,25 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime, hq =
   }
 }
 
+/** Two chevrons up: a change of lead (J08x). */
+const LEAD_ICON = '<svg class="icon-lead" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M0 7 L7 0 L14 7 M0 14 L7 7 L14 14" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>';
+
 /**
  * @param {{onRematch?: () => void}} [opts]
  * @returns {{element: HTMLElement, endElement: HTMLElement, momentsElement: HTMLElement,
  *   update({time, side, result, units, stats, hq, hqHit}): void}}
  */
 export function createMatchHud({ onRematch, onAlert = null } = {}) {
+  const root = document.documentElement;
   const element = document.createElement('div');
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');
   element.innerHTML = `
-    <div class="match-player player-you" data-player="you"><img class="player-face" alt="" hidden><span class="side-label side-you">You</span></div>
+    <div class="match-player player-you" data-player="you"><img class="player-face" alt="" hidden><span class="player-words"><span class="side-label side-you">You</span><span class="match-score" aria-label="Your damage">0</span></span></div>
     <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
     <div class="match-clock" role="timer" aria-label="Time left"><span class="match-time">10:00</span></div>
     <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
-    <div class="match-player player-enemy" data-player="enemy"><img class="player-face" alt="" hidden><span class="side-label side-enemy">Enemy</span></div>`;
+    <div class="match-player player-enemy" data-player="enemy"><img class="player-face" alt="" hidden><span class="player-words"><span class="side-label side-enemy">Enemy</span><span class="match-score" aria-label="Their damage">0</span></span></div>`;
   const end = document.createElement('div');
   end.id = 'match-end';
   end.hidden = true;
@@ -179,6 +188,7 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
   const fillYou = $(meterYou, '.hq-fill'), fillEnemy = $(meterEnemy, '.hq-fill');
   const labelYou = $(element, '.side-you'), labelEnemy = $(element, '.side-enemy');
   const faceYou = $(element, '.player-you .player-face'), faceEnemy = $(element, '.player-enemy .player-face');
+  const scoreYou = $(element, '.player-you .match-score'), scoreEnemy = $(element, '.player-enemy .match-score');
   const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason'), kicker = $(end, '.match-end-kicker');
   const table = $(end, '.match-end-stats'), tableBody = $(table, 'tbody');
   $(table, '.stats-you').textContent = TEXTS.stats.you;
@@ -187,17 +197,16 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
   moments.id = 'match-moments';
   moments.innerHTML = `
     <div class="match-banner" role="status"><div class="match-banner-name"></div><div class="match-banner-goal"></div></div>
-    <div class="match-line" role="status">${icon('alert', 22)}<span class="match-line-text"></span>${icon('alert', 22)}<span class="match-line-go">${icon('next', 22)}</span></div>`;
+    <div class="match-final" role="status"><div class="match-final-title"></div><div class="match-final-sub"></div></div>
+    <div class="match-line" role="status">${LEAD_ICON}${icon('alert', 22)}<span class="match-line-text"></span>${icon('alert', 22)}<span class="match-line-go">${icon('next', 22)}</span></div>`;
   const banner = $(moments, '.match-banner'), bannerName = $(moments, '.match-banner-name'), bannerGoal = $(moments, '.match-banner-goal');
+  const finalBanner = $(moments, '.match-final'), finalTitle = $(moments, '.match-final-title'), finalSub = $(moments, '.match-final-sub');
   const line = $(moments, '.match-line'), lineText = $(moments, '.match-line-text');
   const model = createMoments();
   let lastTime = 0, lastSide = 0;
   let alertTarget = null; // #280 (J08f): where a tap on an attack alert glides the camera
   line.addEventListener('click', () => { if (alertTarget && onAlert) onAlert(alertTarget.x, alertTarget.z); });
   let endTimer = 0; // the pending appearance of the end card
-  const force = createForceCount();
-  labelYou.after(force.you); // beside the name, on its line (style.css .match-player)
-  labelEnemy.after(force.enemy);
   let shownAt = null; // performance.now() when the end card last appeared
   let lastLiveAt = null; // performance.now() of the last frame drawn with a side and no result (see endCardDelay)
   $(end, '.match-end-rematch').addEventListener('click', () => {
@@ -228,8 +237,8 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
     get moments() { return model.state; },
     /** Test hook (?debug, wolfram.moments.alert): an attack alert for a building at world (x, z), as if it was hit out of view now. */
     alert(x, z, { hq = true, name = null } = {}) { this.update({ time: lastTime, side: lastSide, attacks: [{ id: 1e9, hq, name, x, z }] }); },
-    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, players = null } = {}) {
-      if (units) force.update(units, side);
+    update({ time = 0, side = 0, result = null, stats = null, score = NO_SCORE, lead = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, players = null } = {}) {
+      const wasFinal = shown.final, wasMore = shown.more;
       const who = playerLabels(players, side); // issue #109: names and avatars online, "You" / "Enemy" in the sandbox
       set('playerYou', `${who.you.name}|${who.you.avatar}`, () => showPlayer(labelYou, faceYou, $(table, '.stats-you'), who.you));
       set('playerEnemy', `${who.enemy.name}|${who.enemy.avatar}`, () => showPlayer(labelEnemy, faceEnemy, $(table, '.stats-enemy'), who.enemy));
@@ -238,26 +247,41 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
       set('hqYou', pYou, (v) => { fillYou.style.transform = `scaleX(${v / 100})`; meterYou.setAttribute('aria-valuenow', v); meterYou.classList.toggle('hq-low', v <= 25); });
       set('hqEnemy', pEnemy, (v) => { fillEnemy.style.transform = `scaleX(${v / 100})`; meterEnemy.setAttribute('aria-valuenow', v); meterEnemy.classList.toggle('hq-low', v <= 25); });
       const left = timeLeft(time);
+      const sYou = score[mine], sEnemy = score[1 - mine], ahead = leaderOf(score); // whole numbers: written only when one changes
+      set('scoreYou', sYou, (v) => { scoreYou.textContent = v; });
+      set('scoreEnemy', sEnemy, (v) => { scoreEnemy.textContent = v; });
+      set('ahead', ahead === null ? '' : ahead === mine ? 'you' : 'enemy', (v) => { element.dataset.ahead = v; });
+      set('wide', sYou > 9999 || sEnemy > 9999, (v) => element.toggleAttribute('data-wide', v));
+      const seated = side === 0 || side === 1, final = seated && inFinal(time);
+      set('final', final, (v) => { element.toggleAttribute('data-final', v); moments.toggleAttribute('data-final', v); });
+      set('more', final && moneyFactor(time) > 1, (v) => element.toggleAttribute('data-more', v));
+      set('beat', final && !result && left <= LAST_SECONDS, (v) => element.toggleAttribute('data-beat', v));
       set('clock', clockSeconds(left), () => { clockText.textContent = formatClock(left); });
-      set('warm', left <= LAST_MINUTE && !result, (v) => clock.classList.toggle('match-clock-late', v));
+      set('warm', left <= LAST_MINUTE && !result && !final, (v) => clock.classList.toggle('match-clock-late', v));
       set('side', side, (v) => {
         element.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
         element.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
         moments.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
+        moments.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
         end.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]); // the statistics' column marks
         end.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
       });
-      set('opening', who.you.name + '\n' + who.enemy.name + (side === 1 ? 1 : 0), () => { // a string key, built only here: the names change rarely
+      set('opening', who.you.name + '\n' + who.enemy.name + (side === 1 ? 1 : 0) + RULES.matchTime, () => { // a string key, built only here: the names change rarely
         const o = openingText(side === 1 ? 1 : 0, who.you.name, who.enemy.name);
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
       });
       lastTime = time; lastSide = side;
-      const m = model.update(time, side, result, hqHit, buildingHit, news, attacks);
+      const m = model.update(time, side, result, hqHit, buildingHit, news, attacks, lead);
+      set('finalBanner', m.final, (v) => {
+        if (v) { const t = finalTexts(); finalTitle.textContent = t.title; finalSub.textContent = t.sub; }
+        finalBanner.classList.toggle('on', v);
+      });
+      set('top', final ? (m.final ? 'banner' : 'on') : '', (v) => { if (v) root.dataset.final = v; else delete root.dataset.final; }); // what stands under the clock moves down with its plate (style.css)
       set('banner', m.banner, (v) => banner.classList.toggle('on', v));
       if (m.seq !== shown.lineSeq) {
         shown.lineSeq = m.seq;
-        lineText.textContent = TEXTS.lines[m.line].replace('{name}', m.name ?? '');
+        lineText.textContent = TEXTS.lines[m.line].replace('{name}', (m.line === 'leadEnemy' ? who.enemy.name : m.name) ?? '');
         alertTarget = m.fired && m.target ? { x: m.target.x, z: m.target.z } : null; // a newer line that is not an alert is not a button
         if (alertTarget) line.dataset.tap = ''; else delete line.dataset.tap;
         line.dataset.line = m.line; // style.css: a line about an attack or a loss shows the alert mark
@@ -290,7 +314,7 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
           title.textContent = resultTitle(result, side);
           reason.textContent = reasonText(result, side, time, undefined, hq);
           end.dataset.outcome = result.winner === side ? 'win' : result.winner === 0 || result.winner === 1 ? 'lose' : 'draw';
-          const rows = endStats(stats, side);
+          const rows = endStats(stats, side, score);
           table.hidden = !rows;
           tableBody.replaceChildren(...(rows ?? []).map((r) => {
             const tr = document.createElement('tr');
@@ -304,6 +328,7 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
           }));
         }
       }
+      return wasFinal !== shown.final || wasMore !== shown.more;
     },
   };
 }

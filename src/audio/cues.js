@@ -5,7 +5,7 @@
 //
 // API (task 08's match moments use the same object):
 //   cues.fire(name)               one cue by name (CUES): 'select' 'move' 'attack' 'refused' 'buy' 'button'
-//                                 'tank_lost' 'last_minute' 'contact' 'win' 'lose'
+//                                 'tank_lost' 'last_minute' 'lead' 'contact' 'win' 'lose'
 //                                 'draw'. True when it sounded or buzzed; false when the repeat guard
 //                                 held it back (the same cue within MIN_GAP_MS) or the name is unknown.
 //   cues.select(ids)              a tap's {select: ids}: 'select' once; a double-tap that grows the first
@@ -53,6 +53,7 @@ export const CUES = {
   tank_lost: { sound: 'cue_tank_lost', haptic: 'long' },
   hq_hit: { sound: 'cue_plateau_lost', haptic: 'long' }, // your base is hit
   last_minute: { sound: 'cue_last_minute', haptic: null },
+  lead: { sound: 'cue_contact', haptic: 'double' }, // issue #356: the lead changed in the final phase (ui/moments.js `led`)
   contact: { sound: 'cue_contact', haptic: null }, // the Owl's radar finds something after a quiet turn (#390, ui/owl.js)
   win: { sound: 'cue_win', haptic: 'long' },
   lose: { sound: 'cue_lose', haptic: 'long' },
