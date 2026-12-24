@@ -712,7 +712,7 @@ def head5(rank, n, size, bare=False):
     return g
 
 # rank: number, points now, points of the rank, of the next one, its name, parts
-STATE = {'rookie': (1, 30, 0, 40, 'Gunner', '180'), 'gunner': (2, 75, 40, 100, 'Corporal', '310'), 'corporal': (3, 205, 100, 350, 'Sergeant', '650'),
+STATE = {'rookie': (1, 30, 0, 40, 'Gunner', '90'), 'gunner': (2, 75, 40, 100, 'Corporal', '210'), 'corporal': (3, 205, 100, 350, 'Sergeant', '310'),
          'sergeant': (4, 470, 350, 600, 'Demolisher', '920'), 'demolisher': (5, 720, 600, 900, 'Marine', '1 240')}
 def plate5(f, rank, n, rp=None, name=None):
     """The name plate: portrait, mark, rank and points."""
@@ -730,9 +730,10 @@ def plate5(f, rank, n, rp=None, name=None):
     put(mark, opacity=0)
     glyph = [c['id'] for c in kids(f) if c['name'] == 'Rank glyph']
     if glyph:
-        g = get(glyph[0]); x, y = g['x'], g['y']
+        g = get(glyph[0]); x, y, at = g['x'], g['y'], position(f, glyph[0])
         drop(glyph[0])
         i = new('vector', f, 'Rank glyph', x, y, path=MARKS[rank.title()], fill=GOLD)
+        one('node.reparent', ids=[i], parent=f, index=at)      # in its old place: under the scrim where there is one
         b0 = get(i)
         kx = 14 / 24
         put(i, width=b0['width'] * kx, height=b0['height'] * kx)
@@ -753,7 +754,7 @@ def hangar5(code, rank, n, w=844, h=390, safe=0, name=None):
         put(battle, opacity=1)
     old = kid(f, 'Rank figure'); at = position(f, old); drop(old)
     k = scale5(rank, n)
-    fx = face_x(rank, n, k, 132, 332 if w != 667 else 282, 108 if w != 667 else 100) + safe
+    fx = face_x(rank, n, k, 132, 332 if w == 844 else 282, 108 if w == 844 else 96) + safe     # small and notched: as far left as the buttons allow
     stand5(f, rank, n, ANCHOR, fx, EYES, k, at, FIERCE if n > 1 else None, floor=h - 45)
     plate5(f, rank, n, name=name)
     put(kid(kid(f, 'Plate/Parts'), 'Money'), characters=STATE[rank][5])
@@ -808,7 +809,7 @@ def rewards5(code, value, color=BONE):
     place(card, 'unit · heavy', bison, (80 - bison.width * s) / 2, (74 - bison.height * s) / 2 + 2, bison.width * s, bison.height * s)
     put(kid(f, 'Plate/Parts · counting, on the hangar’s own'), opacity=1)
     money = [c for c in kids(kid(f, 'Plate/Parts · counting, on the hangar’s own')) if c['type'] == 'TEXT']
-    put(money[0]['id'], characters='758')
+    put(money[0]['id'], characters=str(int(STATE['corporal'][5]) + 108))     # this battle's parts on the wallet of the other screens
     return f
 
 def behind5(f, n, flame):
@@ -881,7 +882,7 @@ ns = {k_: v for k_, v in vars(rank_road_data).items() if not k_.startswith('__')
 ns.update({k_: v for k_, v in globals().items() if k_ in ('io', 'os', 'base64', 'json', 'Image', 'one', 'get', 'kids', 'put', 'drop', 'new', 'note', 'copy', 'find', 'page', 'IMG', 'HERE', 'ROOT')})
 ns.update(figure=rank_pictures.figure, portrait=rank_pictures.portrait, ASSETS=GAME, OWN={'J05ap': OWN['J05ap']}, RENAMED={}, GONE=())
 exec(src, ns)
-f = ns['screen']('J05ap', 205, 400)
+f = ns['screen']('J05ap', STATE['corporal'][1], int(STATE['corporal'][5]))
 me = ns['plan'](205, 3)[1]
 off = max(0, me - 844 * .3)
 g = ns['road'](f, 205, off, 844, 3)
