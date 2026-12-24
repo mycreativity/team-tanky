@@ -126,3 +126,21 @@ test("on a phone the lamps' light on a unit is worked out per corner, on the lap
   assert.equal(main(laptop.fragmentShader).match(/hangarQuad\(P/g).length, 4);
   assert.doesNotMatch(laptop.vertexShader, /hangarQuad/);
 });
+
+test("a unit's plates are triangles of their own: folding them away bends no other (#495)", async () => {
+  let plates = 0;
+  for (const kind of players) for (const lod of [0, 1]) {
+    const name = modelName(UNITS, kind, lod);
+    if (!listed.includes(`assets/models/${name}.glb`)) continue;
+    for (const { name: part, geometry } of (await loadKitModel(name)).parts) {
+      const uv = geometry.getAttribute('uv1'), index = geometry.getIndex();
+      if (!uv) continue;
+      for (let i = 0; i < (index?.count ?? uv.count); i += 3) {
+        const on = [0, 1, 2].filter((k) => uv.getX(index ? index.getX(i + k) : i + k) > -0.5).length;
+        assert.ok(on === 0 || on === 3, `${name} ${part}: triangle ${i / 3} is half a plate`);
+        plates += on === 3;
+      }
+    }
+  }
+  assert.ok(plates > 0);
+});
