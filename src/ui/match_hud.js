@@ -39,6 +39,7 @@ import { createMoments, openingText, endStats, finalTexts, TEXTS } from './momen
 import { icon } from './icons.js';
 import { endTimes, fallAfter } from './battle_end.js';
 import { cleanProfile, avatarUrl } from '../net/profile.js';
+import { tickText } from './tick_text.js';
 
 const TIME_SLACK = 1e-6; // as result.js: the float sum of the steps may fall this short of matchTime
 const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
@@ -248,15 +249,15 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
       set('hqEnemy', pEnemy, (v) => { fillEnemy.style.transform = `scaleX(${v / 100})`; meterEnemy.setAttribute('aria-valuenow', v); meterEnemy.classList.toggle('hq-low', v <= 25); });
       const left = timeLeft(time);
       const sYou = score[mine], sEnemy = score[1 - mine], ahead = leaderOf(score); // whole numbers: written only when one changes
-      set('scoreYou', sYou, (v) => { scoreYou.textContent = v; });
-      set('scoreEnemy', sEnemy, (v) => { scoreEnemy.textContent = v; });
+      set('scoreYou', sYou, (v) => tickText(scoreYou, v));
+      set('scoreEnemy', sEnemy, (v) => tickText(scoreEnemy, v));
       set('ahead', ahead === null ? '' : ahead === mine ? 'you' : 'enemy', (v) => { element.dataset.ahead = v; });
       set('wide', sYou > 9999 || sEnemy > 9999, (v) => element.toggleAttribute('data-wide', v));
       const seated = side === 0 || side === 1, final = seated && inFinal(time);
       set('final', final, (v) => { element.toggleAttribute('data-final', v); moments.toggleAttribute('data-final', v); });
       set('more', final && moneyFactor(time) > 1, (v) => element.toggleAttribute('data-more', v));
       set('beat', final && !result && left <= LAST_SECONDS, (v) => element.toggleAttribute('data-beat', v));
-      set('clock', clockSeconds(left), () => { clockText.textContent = formatClock(left); });
+      set('clock', clockSeconds(left), () => tickText(clockText, formatClock(left)));
       set('warm', left <= LAST_MINUTE && !result && !final, (v) => clock.classList.toggle('match-clock-late', v));
       set('side', side, (v) => {
         element.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);

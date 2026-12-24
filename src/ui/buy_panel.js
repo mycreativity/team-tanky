@@ -31,6 +31,7 @@
 // helpers (moneyText, buyStateInto, liveOf) have Node tests; the DOM is made only by
 // createBuyPanel.
 
+import { tickText } from './tick_text.js';
 import { RULES } from '../sim/rules.js';
 import { canAfford } from '../sim/money.js';
 import { formatMoney, formatPrice, formatRate } from './money_format.js';
@@ -224,8 +225,8 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
      */
     update({ money: cash = 0, rate = 0, factor = 1, side = 0, units = null, build = null, levels = null, menu: open = null, status = '', options = [], loadout = null } = {}) {
       const whole = formatMoney(wholeMoney(cash)), r = formatRate(rate);
-      if (whole !== shown.money) { shown.money = whole; amount.textContent = whole; }
-      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; money.title = rateTitle(r, factor); }
+      if (whole !== shown.money) { shown.money = whole; tickText(amount, whole); }
+      if (r !== shown.rate) { shown.rate = r; tickText(rateEl, r); money.title = rateTitle(r, factor); }
       if (factor !== shown.factor) { shown.factor = factor; factorEl.hidden = factor === 1; factorEl.textContent = `x${factor}`; money.toggleAttribute('data-more', factor > 1); money.title = rateTitle(r, factor); } // issue #356: the final phase
       const live = liveOf(units, side) + pendingOf(build);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); countBox.classList.toggle('at-cap', live >= RULES.unitCap); }

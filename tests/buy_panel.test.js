@@ -105,3 +105,13 @@ test('#386: the buttons are moved in the page itself (the keyboard and a screen 
   orderButtons(group, buttons, null, key);
   assert.deepEqual([shown(), group.moves], [BUY_KINDS, 2], 'the next match without one: cheap to expensive again');
 });
+
+test('#356: a ticking text stays in the text node it has', async () => {
+  const { tickText } = await import('../src/ui/tick_text.js');
+  const node = { nodeType: 3, data: '12K', nextSibling: null }, el = { firstChild: node, textContent: 'old' };
+  tickText(el, '13K');
+  assert.deepEqual([node.data, el.textContent], ['13K', 'old']);
+  const empty = { firstChild: null, textContent: '' };
+  tickText(empty, '1K');
+  assert.equal(empty.textContent, '1K');
+});
