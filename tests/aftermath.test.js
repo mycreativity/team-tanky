@@ -72,7 +72,7 @@ test('the HQ that stands when the match is decided cannot fall any more', () => 
 
 test('decided on the clock, the loser\'s HQ goes up a moment later, once, and it counts for nobody', () => {
   const m = fight();
-  m.vitalDamage[1] += 100; // side 1 took more damage
+  m.stats[0].damageDone += 100; // side 0 did more damage
   m.time = RULES.matchTime;
   stepMatch(m);
   assert.deepEqual(m.result, { winner: 0, reason: 'damage' });
@@ -93,7 +93,7 @@ test('a side that left loses its HQ too; a draw on the clock fells none', () => 
   run(left, AFTERMATH.seconds);
   assert.ok(!hqOf(left, 0) && hqOf(left, 1));
   const draw = fight();
-  draw.vitalDamage = [50, 50];
+  draw.stats[0].damageDone = draw.stats[1].damageDone = 50;
   draw.result = { winner: null, reason: 'damage' };
   run(draw, AFTERMATH.seconds);
   assert.ok(hqOf(draw, 0) && hqOf(draw, 1));

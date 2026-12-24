@@ -31,8 +31,9 @@
 // helpers (moneyText, buyStateInto, liveOf) have Node tests; the DOM is made only by
 // createBuyPanel.
 
+import { tickText } from './tick_text.js';
 import { RULES } from '../sim/rules.js';
-import { canAfford } from '../sim/money.js';
+import { canAfford, rateAt } from '../sim/money.js';
 import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { unitPicture } from './unit_pictures.js';
 import { article, structureName, tileName, unitName } from './names.js';
@@ -66,9 +67,9 @@ export function moneyText(money, rate) {
   return `${formatMoney(wholeMoney(money))} · ${formatRate(rate)}`;
 }
 
-/** The rate's tooltip (issue #90: the income rises with the clock): "Income +4.1K/s now, rising to +6K/s at 10:00". */
+/** The rate's tooltip (issue #90: the income rises with the clock; #356: with the factor of the last minutes): "Income +4.1K/s now, rising to +12K/s at 10:00". */
 export function rateTitle(shownRate) {
-  const end = formatRate(RULES.incomeEnd ?? RULES.income), at = `${Math.floor(RULES.matchTime / 60)}:${String(Math.floor(RULES.matchTime % 60)).padStart(2, '0')}`;
+  const end = formatRate(rateAt(RULES.matchTime)), at = `${Math.floor(RULES.matchTime / 60)}:${String(Math.floor(RULES.matchTime % 60)).padStart(2, '0')}`;
   return shownRate === end ? `Income ${end}` : `Income ${shownRate} now, rising to ${end} at ${at}`;
 }
 
@@ -164,7 +165,8 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
   money.id = 'money';
   money.setAttribute('role', 'status');
   money.setAttribute('aria-label', 'Your money');
-  money.innerHTML = `<span class="money-cash">${icon('money', 18)}<span class="money-amount">0</span><span class="money-rate">+0/s</span></span><span class="money-count" aria-label="Tanks">${icon('unit', 16)}<span class="money-count-n">0/8</span></span>`;
+  money.innerHTML = `<span class="money-cash">${icon('money', 18)}<span class="money-amount">0</span><span class="money-rate">+0/s</span><span class="money-factor" hidden></span></span><span class="money-count" aria-label="Tanks">${icon('unit', 16)}<span class="money-count-n">0/8</span></span>`;
+  const factorEl = money.querySelector('.money-factor');
   const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate'), countEl = money.querySelector('.money-count-n'), countBox = money.querySelector('.money-count');
   const row = parent.querySelector('.context-row') ?? parent; // ui/hud.js: the bottom right row of a line and a dock
 
@@ -207,7 +209,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
   parent.appendChild(money);
   row.append(statusBox, menu);
 
-  const shown = { money: -1, rate: -1, live: -1, menu: null, loadout: null, order: BUY_KINDS.join(), status: '', options: '' };
+  const shown = { money: -1, rate: -1, factor: 1, live: -1, menu: null, loadout: null, order: BUY_KINDS.join(), status: '', options: '' };
   const _s = { state: 'short', fill: 0 };
   const _q = { head: null, progress: 0 };
   let noteText = '';
@@ -221,10 +223,11 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
      * `menu` a building that makes units (isProducer) or null: the open menu; `status` its line; `options` the building's option buttons
      * (options_bar.js optionButtons: [Upgrade]). The rest: the money and the buttons' states (see the header).
      */
-    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, levels = null, menu: open = null, status = '', options = [], loadout = null } = {}) {
+    update({ money: cash = 0, rate = 0, factor = 1, side = 0, units = null, build = null, levels = null, menu: open = null, status = '', options = [], loadout = null } = {}) {
       const whole = formatMoney(wholeMoney(cash)), r = formatRate(rate);
-      if (whole !== shown.money) { shown.money = whole; amount.textContent = whole; }
-      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; money.title = rateTitle(r); }
+      if (whole !== shown.money) { shown.money = whole; tickText(amount, whole); }
+      if (r !== shown.rate) { shown.rate = r; tickText(rateEl, r); money.title = rateTitle(r); }
+      if (factor !== shown.factor) { shown.factor = factor; factorEl.hidden = factor === 1; factorEl.textContent = `x${factor}`; money.toggleAttribute('data-more', factor > 1); } // issue #356: the final phase
       const live = liveOf(units, side) + pendingOf(build);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); countBox.classList.toggle('at-cap', live >= RULES.unitCap); }
       if (open !== shown.menu || loadout !== shown.loadout) { // #271: the loadout is one list for a match (a new full state may bring another)

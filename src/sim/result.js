@@ -9,7 +9,9 @@
 //      rebuilt. Both HQs down in the same step: a draw, {winner: null, reason: 'draw'}. This comes before the clock, so the HQ
 //      dying in the step the clock runs out still wins;
 //   2. at RULES.matchTime (match.time >= matchTime, with TIME_SLACK for the float sum of the
-//      steps), reason 'damage': the side whose HQ lost more hit points (absolute, damageTaken) loses; equal damage:
+//      steps), reason 'damage': the side with the higher score wins (issue #356, the owner: "all damage"). The score (scoreOf) is all the health a
+//      side took off enemy units and buildings (stats.js damageDone: no more than was left, nothing for its own units, a hall counts as its HQ), as
+//      the whole number the bar and the result card show: what a player reads is what decides. Equal scores:
 //      {winner: null, reason: 'damage'} (a draw on the clock; 'draw' is only the double kill of rule 1, so the page tells the two
 //      apart by the reason).
 // A side with no tanks and no money is not out: its buildings are the life.
@@ -24,10 +26,9 @@ import { RULES } from './rules.js';
 import { standing } from './structures.js';
 
 const TIME_SLACK = 1e-6; // seconds; the float sum of SIM_DT steps may fall this short of matchTime
-const DAMAGE_SLACK = 1e-6; // hp; float sums of the hits
 
-/** Hit points the HQ of `side` lost over the whole match (structures.js damageStructure: its vital buildings, the HQ alone). */
-export const damageTaken = (match, side) => match.vitalDamage[side];
+/** The score [side 0, side 1] that decides on the clock (see the header): the one place that rounds it. */
+export const scoreOf = (match) => [Math.round(match.stats?.[0].damageDone ?? 0), Math.round(match.stats?.[1].damageDone ?? 0)];
 
 /** The duel result for the match as it stands (see the header), or null while it runs. */
 export function duelResult(match) {
@@ -35,8 +36,8 @@ export function duelResult(match) {
   if (!up0 && !up1) return { winner: null, reason: 'draw' };
   if (!up0 || !up1) return { winner: up0 ? 0 : 1, reason: 'base' };
   if (match.time < RULES.matchTime - TIME_SLACK) return null;
-  const d0 = damageTaken(match, 0), d1 = damageTaken(match, 1);
-  return { winner: Math.abs(d0 - d1) <= DAMAGE_SLACK ? null : d0 < d1 ? 0 : 1, reason: 'damage' };
+  const [s0, s1] = scoreOf(match);
+  return { winner: s0 === s1 ? null : s0 > s1 ? 0 : 1, reason: 'damage' };
 }
 
 /** Sets match.result and adds the 'ended' event when the duel is decided (see the header). */

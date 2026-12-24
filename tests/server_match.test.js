@@ -176,7 +176,8 @@ test('two players get sides 0 and 1 and snaps start', async () => {
     }
     assert.equal(fa.side, 0);
     assert.equal(fb.side, 1);
-    for (const f of [fa, fb]) for (const k of ['points', 'capture', 'score']) assert.equal(k in f, false, `no ${k} in a full state`);
+    for (const f of [fa, fb]) for (const k of ['points', 'capture']) assert.equal(k in f, false, `no ${k} in a full state`);
+    assert.deepEqual([fa.score, fb.score], [[0, 0], [0, 0]]); // #356
     // Own routes only: a sees its five tanks' routes, b its own.
     assert.deepEqual(Object.keys(fa.routes).map(Number).sort((p, q) => p - q), fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]));
     assert.deepEqual(Object.keys(fb.routes).map(Number).sort((p, q) => p - q), fb.tanks.filter((t) => t[1] === 1).map((t) => t[0]));

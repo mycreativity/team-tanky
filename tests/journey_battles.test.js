@@ -497,14 +497,13 @@ test('the result: outcome, reason and the numbers of both sides; a page that los
     const { match } = env.m.battles[0].lobby;
     Object.assign(match.stats[side], { damageDone: 1234.4, destroyed: 5, lost: 2, shots: 30, hits: 20 });
     Object.assign(match.structures.find((x) => x.kind === 'hq' && x.side === 1 - side), { hp: 0, ruin: true }); // the HQ is a building (#232)
-    match.vitalDamage[side] = 300.4; match.vitalDamage[1 - side] = 700; // what decides on time (#281): sent, so J09 shows it
     const { winner, reason: why } = result(side);
     await env.win(battle, winner, why);
     const r = last(a, 'result');
     assert.deepEqual(r, {
       type: 'result', id: battle, outcome, reason, ...(reason === 'time' && { why: 'damage' }), seconds: r.seconds,
-      me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [], baseDamage: 300, hq: true },
-      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], baseDamage: 700, hq: true },
+      me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [], hq: true },
+      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], hq: true },
       score: { me: score[0] += outcome === 'win', foe: score[1] += outcome === 'loss', draws: score[2] += outcome === 'draw' }, // #354
     });
     assert.equal(last(b, 'result').outcome, { win: 'loss', loss: 'win', draw: 'draw' }[outcome]);

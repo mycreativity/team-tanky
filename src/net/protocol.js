@@ -79,10 +79,10 @@
 //       only those from `stamps.from` on, for a page that still holds the ones before (its hello's
 //       `resume`, or the stamps this connection was sent before it backed up): the page then keeps
 //       its log and adds them. Everything else is always whole. `level` as in the welcome.
-//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, scorch?, build?, time, events, stamps}
+//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, score?, structures?, scorch?, build?, time, events, stamps}
 //       Every step (about 30 a second) while the match runs, and for the seconds after its result (issue #355,
 //       src/sim/aftermath.js): what moved, the events of the steps since the last snap, and only the track stamps the client has not had yet.
-//       Since protocol 5 (issue #114) routes, `structures`, `scorch` (protocol 24) and `build` are sent only when
+//       Since protocol 5 (issue #114) routes, `structures`, `scorch` (protocol 24), `build` and `score` are sent only when
 //       they changed for that connection since its last full or snap: `routesChanged` holds the routes
 //       (as in `routes`) of only the tanks whose route changed (the page keeps the others, and drops a
 //       tank's when it is no longer among the snap's `tanks`), the others are whole when present
@@ -158,6 +158,9 @@
 //   money    [side 0, side 1] each side's money (src/sim/money.js), a whole number (x1000 since protocol 2, issue #32: a JSON number, no
 //            field width); the enemy's is null for a player (a spectator gets both)
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
+//   score    (issue #356) [side 0, side 1] the damage each side did, whole numbers: what decides on the clock (src/sim/result.js scoreOf). In every full, in a snap when it
+//            changed; the same to both sides and a spectator. It counts a hit in the fog at once (the owner, 23 December 2026): it tells that something was hit and
+//            for how much, and nothing else does: no event, place or kind goes with it. So a missile at a radar contact (attackContact) that struck shows in the score, though its event reads as a miss. {type: 'lead', side}: in the final phase another side is ahead (src/sim/final_phase.js), to everyone
 //   build    the receiver's own build queues by the building that makes them, {hq, extWheeled, extTracked}: each {queue: [kind, ...] (first is
 //            being built), left: seconds left of the first, ready: units finished and waiting to drive out} (src/sim/build.js), null without
 //            that building finished; `build` itself is null without a side. The enemy's are not sent
@@ -205,6 +208,7 @@ import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES, tubesOf } from '../sim/rules.js';
 import { hasDrones, hasTubes, isAmbush, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
 import { launcherBusy } from '../sim/atgm.js';
+import { scoreOf } from '../sim/result.js';
 import { aimOf, noseAt, readyOf, seesDrone, waitingOf } from '../sim/uav.js';
 import { emptyOf } from '../sim/loading.js';
 import { waitOf } from '../sim/artillery.js';
@@ -275,9 +279,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * 'attackContact' and its refusal. A page of 31 has no KINDS or RULES for it and breaks on its units.
  * 33 (#429): the Fox, a new kind `raider` (track code 18, the damage row `rocket`), the rockets in its
  * launcher as `aboard` on the tank tuple. A page of 32 has no KINDS or RULES for it and breaks on its units.
+ * 34 (#356): all damage decides on the clock and the last minutes count double: `score` in full and snap, the event 'lead', RULES.finalPhase. A page of 33 would still
+ * draw the battle, but say that the HQ's damage decides, and show neither the score nor why the money doubles.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 33;
+export const PROTOCOL_VERSION = 34;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -484,7 +490,7 @@ export function stampLog(match, side, memory = null) {
  * whenever a message made with it was not sent.
  */
 export function createKnown() {
-  return { routes: new Map(), structures: null, scorch: null, build: null };
+  return { routes: new Map(), structures: null, scorch: null, build: null, score: null };
 }
 
 /** `routes` as sent to a connection that knows `known`: only the changed ones (null: none); `known` then holds them all. */
@@ -589,8 +595,8 @@ function roundDeep(v) {
  */
 export function encodeFull(match, side = null, state = null, level = null, memory = null, { from = 0, known = null } = {}) {
   const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
-  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), scorch = scorchOf(match, mem);
-  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); known.scorch = scorch.length; changed(known, 'build', build); }
+  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), scorch = scorchOf(match, mem), score = scoreOf(match);
+  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); known.scorch = scorch.length; changed(known, 'build', build); changed(known, 'score', score); }
   return {
     type: 'full',
     side, state, level, mode: match.mode,
@@ -604,6 +610,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     scorch,
     money: moneyOf(match, side),
     rate: rateOf(match, side),
+    score,
     build,
     structures,
     felled: (mem ? mem.felled : match.felled ?? []).map(felledTuple),
@@ -629,7 +636,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
   const scorch = !known || known.scorch !== (mem ? mem.scorch : match.scorch ?? []).length ? scorchOf(match, mem) : null; // the whole list, when it grew
   if (known && scorch) known.scorch = scorch.length;
-  const routesChanged = known ? changedRoutes(all, known) : null;
+  const routesChanged = known ? changedRoutes(all, known) : null, score = scoreOf(match);
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
@@ -639,6 +646,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     shells: shellsFor(match, eyes).map(shellTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
+    ...((!known || changed(known, 'score', score)) && { score }),
     ...((!known || changed(known, 'build', build)) && { build }),
     ...((!known || changed(known, 'structures', structures)) && { structures }),
     ...(scorch && { scorch }),

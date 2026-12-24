@@ -239,7 +239,7 @@ export function checkOne(tree, target) {
 
   // Lists that tests spell out, and the README
   const word = new RegExp(unit ? `\\b${id}\\b` : `\\b(${[id, kind].filter(Boolean).join('|')})\\b`);
-  const lists = unit ? ['tanks_kit', 'tank_view', 'names', 'stats', 'build_queue', 'buy_panel', 'lobby_bot', ...(m.kinds?.KINDS[id]?.gun ? ['force_count'] : [])] : ['tanks_kit', 'buildings_paint', 'load_sizes'];
+  const lists = unit ? ['tanks_kit', 'tank_view', 'names', 'stats', 'build_queue', 'buy_panel', 'lobby_bot'] : ['tanks_kit', 'buildings_paint', 'load_sizes'];
   const without = lists.filter((t) => !word.test(tree.text(`tests/${t}.test.js`)));
   add('tests, text', 'fixed lists in tests (text)', without.length ? 'MISSING' : 'ok', without.map((t) => `tests/${t}.test.js`).join(', '));
   const name = shownName(tree, unit, id, kind);

@@ -355,22 +355,22 @@ test('a connection stale across a rematch gets every stamp of the new match', ()
 test('snaps send routes, structures, scorch and build queues only on a change, and a page ends up with exactly what the whole snap tells', () => {
   const env = setup();
   const state = new Map(); // conn -> {side, routes, structures, scorch, build}: what a page holds
-  const seen = { routesChanged: 0, structures: 0, build: 0, snaps: 0, whole: 0, sent: 0 };
+  const seen = { routesChanged: 0, structures: 0, build: 0, score: 0, snaps: 0, whole: 0, sent: 0 };
   env.onSend = (conn, raw) => {
     const msg = wire(raw);
-    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, scorch: msg.scorch, build: msg.build }); return; }
+    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, scorch: msg.scorch, build: msg.build, score: msg.score }); return; }
     if (msg.type !== 'snap') return;
     const s = state.get(conn);
     assert.equal(msg.routes, undefined, 'never every route in a snap');
-    for (const k of ['routesChanged', 'structures', 'build']) if (k in msg) seen[k]++;
+    for (const k of ['routesChanged', 'structures', 'build', 'score']) if (k in msg) seen[k]++;
     Object.assign(s.routes, msg.routesChanged);
     for (const id of Object.keys(s.routes)) if (!msg.tanks.some((t) => String(t[0]) === id)) delete s.routes[id];
-    for (const k of ['structures', 'scorch', 'build']) if (k in msg) s[k] = msg[k];
+    for (const k of ['structures', 'scorch', 'build', 'score']) if (k in msg) s[k] = msg[k];
     // The whole snap, as it was sent before issue #114 (and as the fog rules make it): encoded again for this side at this moment.
     const whole = wire(encodeSnap(env.lobby.match, [], 0, s.side, env.lobby.memories[s.side]));
-    assert.deepEqual({ routes: s.routes, structures: s.structures, scorch: s.scorch, build: s.build }, { routes: whole.routes, structures: whole.structures, scorch: whole.scorch, build: whole.build });
+    assert.deepEqual({ routes: s.routes, structures: s.structures, scorch: s.scorch, build: s.build, score: s.score }, { routes: whole.routes, structures: whole.structures, scorch: whole.scorch, build: whole.build, score: whole.score });
     for (const k of Object.keys(msg)) if (!['routesChanged', 'events', 'stamps'].includes(k)) assert.deepEqual(msg[k], whole[k], `${k} as in the whole snap`);
-    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'scorch', 'build'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
+    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'scorch', 'build', 'score'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
     seen.snaps++;
     seen.sent += JSON.stringify(msg).length;
     seen.whole += JSON.stringify({ ...whole, events: msg.events, stamps: msg.stamps }).length;
@@ -395,12 +395,13 @@ test('snaps send routes, structures, scorch and build queues only on a change, a
   env.run(60);
   let dropped = 0;
   env.refuse = (conn, msg) => conn === a && msg.type === 'snap' && dropped++ < 3;
+  m.stats[1].damageDone += 40; // while its snaps are refused: the full that follows tells it (#356)
   env.run(120);
   env.refuse = () => false;
   strike(m, m.tanks.find((t) => t.side === 0 && t.hp > 0).id); // a tank is destroyed: its route goes
   env.run(120);
   assert.ok(seen.snaps > 1000, `${seen.snaps} snaps checked`);
-  for (const k of ['routesChanged', 'build']) assert.ok(seen[k] > 0 && seen[k] < seen.snaps / 2, `${k} in ${seen[k]} of ${seen.snaps} snaps`);
+  for (const k of ['routesChanged', 'build', 'score']) assert.ok(seen[k] > 0 && seen[k] < seen.snaps / 2, `${k} in ${seen[k]} of ${seen.snaps} snaps`);
   assert.ok(seen.structures > 0 && seen.structures < seen.snaps, `structures in ${seen.structures} of ${seen.snaps} snaps (a turret under construction and its turning head change them often here)`);
   assert.ok(seen.sent < seen.whole * 0.8, `${seen.sent} bytes sent, ${seen.whole} as whole snaps`);
   assert.ok(env.sent.get(a).filter((x) => x.type === 'full').length >= 2, 'the refused connection got a full');

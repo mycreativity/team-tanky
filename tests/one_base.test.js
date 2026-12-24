@@ -391,7 +391,7 @@ test('one hall goes at the first moment, a rising one too, and a base without ha
 test('decided on the clock the loser\'s halls go with its HQ, the winner\'s base stands', () => {
   const { m, watched } = setup({ mode: 'duel' });
   for (const kind of EXTENSIONS) giveExtension(m, 0, { kind });
-  m.vitalDamage[1] += 100;
+  m.stats[0].damageDone += 100;
   m.time = RULES.matchTime;
   stepMatch(m);
   assert.deepEqual(m.result, { winner: 0, reason: 'damage' });
