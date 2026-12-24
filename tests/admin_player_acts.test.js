@@ -37,7 +37,7 @@ const last = (c, type) => c.got.findLast((m) => m.type === type);
 
 test('a correction gives and never takes; the page of the player shows it at once', async (t) => {
   const env = await setup(t), ann = await env.join('Annika');
-  const points = (rp, parts, reason = 'lost by a restart') => env.act({ do: 'player.points', player: ann.id, rp, parts, reason });
+  const points = async (rp, parts, reason = 'lost by a restart') => { const p = await env.players.read(ann.id); return env.act({ do: 'player.points', player: ann.id, rp, parts, was: { rp: p.rp, parts: p.parts }, reason }); };
   assert.equal((await points(500, 40, '')).status, 400, 'no reason');
   assert.equal((await points(500, 40)).status, 200);
   await env.journey.settled();
@@ -45,12 +45,27 @@ test('a correction gives and never takes; the page of the player shows it at onc
   assert.deepEqual([p.rp, p.parts, p.rank, 'paused' in p], [500, 440, 4, false], 'and the 400 parts of the stops it passes');
   for (const [rp, parts] of [[499, 440], [500, 439], [500, 440], [1.5, 440], [2e9, 440], [17501, 440], [500, 1000001]]) assert.equal((await points(rp, parts)).status, 409, `${rp} ${parts}`);
   assert.deepEqual(await env.lines(), [{ what: 'player.points', player: ann.id, reason: 'lost by a restart', data: { rp: { from: 0, to: 500 }, parts: { from: 0, to: 40 }, road: { from: 0, to: 400 } } }]);
-  assert.equal((await env.act({ do: 'player.points', player: 'nobody', rp: 1, parts: 1, reason: 'x' })).status, 409);
+  assert.equal((await env.act({ do: 'player.points', player: 'nobody', rp: 1, parts: 1, was: { rp: 0, parts: 0 }, reason: 'x' })).status, 409);
+});
+
+test('a correction from a page that is behind is refused: what the player paid since does not come back', async (t) => {
+  const env = await setup(t), ann = await env.join('Annika');
+  await env.players.change(ann.id, (p) => { p.rp = 400; p.parts = 1000; });
+  const { rp, parts } = await env.players.read(ann.id), was = { rp, parts }, correct = (more) => env.act({ do: 'player.points', player: ann.id, rp, parts: parts + 50, was, reason: 'r', ...more });
+  assert.equal((await correct({ was: undefined })).error, 'this page is an old one: load it again');
+  await env.players.change(ann.id, (p) => { p.parts -= 400; p.camos.push('drybed'); });
+  const no = await correct();
+  assert.deepEqual([no.status, no.error], [409, "The player's parts changed meanwhile: look again"]);
+  assert.equal((await env.players.read(ann.id)).parts, parts - 400);
+  await env.players.change(ann.id, (p) => { p.parts += 400; p.rp += 5; });
+  assert.equal((await correct({ rp: rp + 100 })).error, "The player's points changed meanwhile: look again");
+  assert.equal((await correct({ rp: rp + 100, was: { rp: rp + 5, parts: parts - 1 } })).error, "The player's parts changed meanwhile: look again");
+  assert.equal((await correct({ rp: rp + 5, was: { rp: rp + 5, parts } })).status, 200);
 });
 
 test('points that are corrected and the rank road (#452): up pays the stops as a battle does and tells the page; what was paid is never paid again, also when points went down', async (t) => {
   const env = await setup(t), ann = await env.join('Annika');
-  const points = async (rp, parts) => { const { status } = await env.act({ do: 'player.points', player: ann.id, rp, parts, reason: 'r' }); await env.journey.settled(); assert.equal(status, 200); return env.players.read(ann.id); };
+  const points = async (rp, parts) => { const { status } = await env.act({ do: 'player.points', player: ann.id, rp, parts, was: await env.players.read(ann.id).then((p) => ({ rp: p.rp, parts: p.parts })), reason: 'r' }); await env.journey.settled(); assert.equal(status, 200); return env.players.read(ann.id); };
   let p = await points(100, 0);
   assert.deepEqual([p.parts, p.stops, p.road, p.units.includes('lynx'), p.camos.includes('snow')], [100, ['rookie', 'parts-20', 'gunner', 'chevrons', 'corporal'], 100, true, true]);
   assert.deepEqual([p.roadNews.parts, p.roadNews.stops, p.roadNews.units], [100, ['parts-20', 'gunner', 'chevrons', 'corporal'], ['lynx', 'laser']]);

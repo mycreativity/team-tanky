@@ -21,11 +21,17 @@ export function createPlayerActs({ players, journey, now = Date.now, catalog = (
     WHERE r.vs = 'person' AND r.player <> $1 AND r.battle IN (SELECT battle FROM results WHERE player = $1 UNION SELECT battle FROM plays WHERE player = $1)`, [id, name]); // its own result may be gone already: only the newest stay
 
   return {
-    /** `rp` and `parts`: what the player has after it, never less than now; the stops it passes by it pay their parts on top. */
-    async 'player.points'({ player, rp, parts }) {
+    /**
+     * `rp` and `parts`: what the player has after it, never less than now; the stops it passes by it pay their parts on top. `was` {rp, parts}: what the
+     * page showed. A player that bought or earned something since is not corrected: the parts it paid would come back (#472).
+     */
+    async 'player.points'({ player, rp, parts, was }) {
       if (!isId(player)) return NO_PLAYER;
       if (![rp, parts].every((n) => Number.isInteger(n) && n >= 0) || parts > MOST) return { error: `whole numbers, and up to ${MOST} parts` };
+      if (!Number.isInteger(was?.rp) || !Number.isInteger(was?.parts)) return { error: 'this page is an old one: load it again' };
       const out = await players.change(player, (p) => {
+        const moved = [p.rp !== was.rp && 'points', p.parts !== was.parts && 'parts'].filter(Boolean);
+        if (moved.length) return { error: `The player's ${moved.join(' and ')} changed meanwhile: look again` };
         if (rp < p.rp || parts < p.parts) return { error: `a correction only gives: ${p.rp} points and ${p.parts} parts now` };
         if (rp > mostPoints(p.rp, catalog().ranks)) return { error: `at most ${mostPoints(p.rp, catalog().ranks)} points at once` };
         if (rp === p.rp && parts === p.parts) return { error: 'nothing is changed' };
