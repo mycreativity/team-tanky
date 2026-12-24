@@ -335,6 +335,8 @@ export const STATES = {
   J03n: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT }, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes. A battle that runs is played to its end. See you all back in a bit.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR }, say: ['You and Kestrel_77 are friends.', { good: true }] },
   'J03m-red': { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } }, say: ['Something went wrong on the server. Try again in a minute.'] },
   'J03j-update': { route: 'hangar', state: online(COMMANDER), update: 'Update ready: close and reopen the app' },
+  J01c: { route: 'start', state: online(null), update: 'Update the app in the Play Store' }, // #498
+  J02e: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: free, update: 'Update the app in the Play Store' },
   'J03l-settings': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }), over: { route: 'settings', params: { tab: 'Game' } } },
   J02d: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name'), { conn: 'offline' }) },
   J04u: { route: 'loadout', params: { units: DESIGN_UNITS }, state: online(COMMANDER, { conn: 'offline' }) },
@@ -378,3 +380,5 @@ export const STATES = {
   'J05c-won': lookCode({ what: 'sticker', inspect: 'mine' }), // a deed: 'Win 59 battles · 34 of 59'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };
+// #498 (J12b): the app's line on every other screen: '<code>-update'. The loadout and the result show none.
+for (const code of ['J02b', 'J05b', 'J04e', 'J05d', 'J11a', 'J05h', 'J03e', 'J04d', 'J09a']) STATES[`${code}-update`] = { ...STATES[code], update: 'Update the app in the Play Store', ...(code === 'J04e' && { say: ['The server did not answer. Try again.'] }) };

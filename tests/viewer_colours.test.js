@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
+import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { OPPONENT, OWN, setViewer } from '../src/ui/sides.js';
 
@@ -36,6 +37,23 @@ test('the bar, the lines, the end card and the edge markers: you blue on both si
     assert.deepEqual(shown(0), all(BLUE));
     assert.deepEqual(shown(1), all({ '--you': OPPONENT.mark, '--enemy': OWN.mark }));
   } finally { setViewer(null); }
+});
+
+test('a change of lead is a line of the family, with a dot in the colour of whoever takes it, and goes after 2.5 s (#498)', () => {
+  const made = [], make = document.createElement;
+  document.createElement = () => { const el = element(); made.push(el); return el; };
+  try {
+    const hud = createMatchHud(), line = made.find((el) => el.className === 'msg msg-is-line'), words = () => made.find((el) => el.className === 'msg-text').textContent;
+    const on = new Set(); line.classList.add = (c) => on.add(c); line.classList.remove = (c) => on.delete(c);
+    const start = RULES.matchTime - RULES.finalPhase.seconds + 20, at = (time, more) => hud.update({ time, side: 0, players: [{ name: 'Marten', avatar: 1 }, { name: 'Kestrel_77', avatar: 2 }], ...more });
+    at(start); at(start + 0.1, { lead: 0, score: [30, 20] });
+    assert.deepEqual([line.dataset.tone, words(), on.has('on')], ['you', 'You take the lead', true]);
+    at(start + 2.7, { score: [30, 20] });
+    assert.equal(on.has('on'), false);
+    at(start + 8, { lead: 1, score: [30, 40] });
+    assert.deepEqual([line.dataset.tone, words(), on.has('on')], ['enemy', 'Kestrel_77 takes the lead', true]);
+    at(start + 11, { score: [30, 40] });
+  } finally { document.createElement = make; }
 });
 
 test('the online page says whose screen it is: at the welcome when no battle is on screen, else with the new battle; the sandbox never does', () => {

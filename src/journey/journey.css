@@ -106,7 +106,7 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 [data-journey-ui] [hidden] { display: none !important; }
 
 /* The messages (#492, notices.js; design J12a, J12b). The word: low in the middle, over the hangar's buttons and every window. The notice: between the
-   screens and the windows; in the hangar under the name plate, elsewhere the two words "No connection" in the one place of the head that is free on
+   screens and the windows; in the hangar under the name plate, elsewhere the two words "No connection", or the app's line in a few words (notices.js UPDATE_ROOM), in the one place of the head that is free on
    every phone. `data-place` (app.js): the screen, also while a dialog stands over it. Over a sheet's dark part (settings) and beside the result it lies above the window. */
 .j-notes .msg { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 94px); translate: -50% 0; max-width: min(490px, calc(100% - var(--safe-l) - var(--safe-r) - 24px)); animation: j-fade var(--j-fast); }
 .j-notices { position: absolute; inset: 0; pointer-events: none; isolation: isolate; }
@@ -116,6 +116,7 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 [data-place="loadout"] .j-notices .msg { top: calc(var(--safe-t) + 13px); left: calc(var(--safe-l) + 194px); translate: none; }
 #journey.is-lost .lo-lines { visibility: hidden; } /* the two lines about the first unit stand there; they come back with the connection */
 [data-place]:is([data-place="look"], [data-place="first_look"], [data-place="unit"]) .j-notices .msg { top: calc(var(--safe-t) + 50px); left: auto; right: calc(var(--side-w) + var(--safe-r) + 20px); translate: none; }
+[data-place="first_look"][data-place] .j-notices .msg { top: calc(var(--safe-t) + 66px); } /* its title has a second line (#498) */
 [data-place="friends"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: calc(var(--safe-l) + 194px); translate: none; }
 [data-place="road"] .j-notices .msg { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 244px); translate: none; } /* beside the longest rank under the title */
 [data-place="settings"] .j-notices .msg { top: calc(var(--safe-t) + 14px); left: auto; right: calc(392px + var(--safe-r) + max(0px, var(--island-r) - 16px)); translate: none; }

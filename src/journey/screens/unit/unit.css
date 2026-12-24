@@ -66,9 +66,9 @@
 .un-main .is-locked .plate-face { gap: 8px; padding: 0 14px; }
 .un-plate.is-locked .plate-face { color: var(--on-glass); }
 
-/* #493 (J04v): the word of this page stands at the top of what the panel leaves free, beside Back and under "No connection": it covers no word and no button */
+/* #493 (J04v): the word of this page stands at the top of what the panel leaves free, beside Back and under a notice ("No connection", "Update the app"): it covers no word and no button */
 #journey:has(.unit:not([hidden])) .j-notes .msg { top: calc(var(--safe-t) + 48px); bottom: auto; left: calc(var(--safe-l) + 60px + (100% - var(--safe-l) - var(--safe-r) - var(--side-w) - 68px) / 2); max-width: calc(100% - var(--safe-l) - var(--safe-r) - var(--side-w) - 76px); }
-#journey.is-lost:has(.unit:not([hidden])) .j-notes .msg { top: calc(var(--safe-t) + 89px); }
+#journey.has-notice:has(.unit:not([hidden])) .j-notes .msg { top: calc(var(--safe-t) + 89px); }
 
 /* the hint on the lift's front edge, in the middle of what the panel leaves free: "drag to look round"; gone once the player did (J04g) */
 .un-hint { position: absolute; left: calc((100% - var(--un-beside)) / 2); top: calc(77.2% - var(--safe-l) * 0.48); translate: -50% -50%; margin: 0; display: flex; align-items: center; gap: 12px; pointer-events: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }

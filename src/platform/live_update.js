@@ -42,6 +42,9 @@ export const STORE_TEXT_IOS = 'Install a new build of the app';
 export const BROKEN_TEXT = 'The server has a broken update; try again later';
 export const UPDATING_TEXT = 'Updating…';
 export const RESTART_TEXT = 'Update ready: close and reopen the app';
+const SHORT_TEXTS = { [STORE_TEXT]: 'Update the app', [STORE_TEXT_IOS]: 'Update the app', [BROKEN_TEXT]: 'Update failed', [RESTART_TEXT]: 'Reopen the app' };
+/** The same in a few words, for a screen without room for the whole line (#498, J12b). */
+export const shortOf = (text) => SHORT_TEXTS[text] ?? text;
 export const IOS_SWITCH_KEY = 'wolfram.update.ios'; // 'try:<id>' while an in-process switch runs, 'restart:<id>' once it rolled back (#304)
 export const SKIP_CHECK_KEY = 'wolfram.update.skip'; // sessionStorage, iOS: this page start is a redeploy's reload, not an app start
 const SETTLE_MS = 300; // iOS: the old page's wait between letting go of its WebGL contexts and reload()
