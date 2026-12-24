@@ -169,12 +169,13 @@ function randomToken() {
  * `botProfile`: the {name, avatar} of the computer opponent (else a random one per match); `abandonTime`: seconds in place of
  * RULES.abandonTime, null: the match goes on without anybody; `onEnd({match, result, left})`: once per match, after everybody has been
  * told: `result` null when it was cleared without one, `left` the side that left or null (#269: the rooms of server/journey/manager.js).
+ * `shut(computer)`: the owner closed the game, or (`computer`) switched off playing the computer (#480): no new match begins; one that runs goes on.
  * `newMatchId()`: a name for each match (8-64 letters, digits, '_' or '-'; random, so a page never resumes a match of a server before a restart).
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side, opts) => defaultCreateBot(side, opts), log = () => {}, gameLog = () => {},
   random = Math.random, profileRandom = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null, newMatchId = randomToken,
-  botProfile = null, abandonTime, onEnd = null,
+  botProfile = null, abandonTime, onEnd = null, shut = () => false,
 }) {
   // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
   // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
@@ -596,6 +597,7 @@ export function createLobby({
         return;
       }
       if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
+      if ((['play', 'playBot', 'rematch'].includes(msg.type) && shut(false)) || ((msg.type === 'playBot' || (msg.type === 'rematch' && closed)) && shut(true))) return welcome(conn);
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level, msg.difficulty);
       if (msg.type === 'leave') return leave(conn, c);
@@ -684,7 +686,7 @@ export function createLobby({
     tick() {
       if (state === 'ended') retryStale();
       if (state === 'idle') return;
-      if (state === 'waiting' && botWait !== null && waitingSince !== null && present(seats[0] ? 0 : 1) && now() - waitingSince >= botWait) {
+      if (state === 'waiting' && !shut(false) && botWait !== null && waitingSince !== null && present(seats[0] ? 0 : 1) && now() - waitingSince >= botWait) {
         startBotMatch();
         return;
       }
