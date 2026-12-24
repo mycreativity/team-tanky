@@ -12,7 +12,7 @@ import { OPPONENT, OWN, setViewer } from '../src/ui/sides.js';
 globalThis.addEventListener ??= () => {};
 /** Symbols on a view that only notes what it is asked: `on` the symbols of the last frame [{left, top, kind, side}], `calls` the draw calls. */
 function symbols({ avoid, width = 130, enabled = true } = {}) {
-  const view = { made: 0, gone: 0, calls: [], slots: [], measure() {}, put(i, left, top, shape, side) { this.slots[i] = { left, top, kind: SYMBOL_KINDS[shape], side }; }, draw(n, alpha) { this.calls.push({ n, alpha }); }, dispose() { this.gone++; } };
+  const view = { made: 0, gone: 0, calls: [], slots: [], measure() {}, put(i, left, top, shape, side) { this.slots[i] = { left, top, kind: SYMBOL_KINDS[shape] ?? 'picket', side }; }, draw(n, alpha) { this.calls.push({ n, alpha }); }, dispose() { this.gone++; } };
   const sym = createUnitSymbols((look) => { view.made++; view.look = look; return view; }, { avoid });
   if (enabled) sym.setEnabled(true);
   const frame = (units, seen = null, place = at(100, 100), w = width) => { sym.setViewWidth(w); sym.draw(units, seen, place); sym.render(); return view.slots.slice(0, sym.shown); };
@@ -52,7 +52,7 @@ test('switching on makes the view once, switching off lets it go', () => {
   const { sym, view, frame } = symbols();
   sym.setEnabled(true);
   assert.equal(view.made, 1, 'no second view');
-  assert.ok(view.look.max >= 40 && view.look.paint.length === SYMBOL_KINDS.length, 'room for every unit of both sides, every shape');
+  assert.ok(view.look.max >= 40 && view.look.paint.length === SYMBOL_KINDS.length + 1, 'room for every unit of both sides, every shape and the Armadillo\'s second');
   frame([unit({})]);
   sym.setEnabled(false);
   assert.equal(view.gone, 1);
@@ -169,4 +169,14 @@ test('the own symbols are blue and the opponent\'s white on both sides of the ma
     for (const side of [1, 0, 1]) { setViewer(side); assert.deepEqual(colours(), side ? [OPPONENT.mark, OWN.mark] : [OWN.mark, OPPONENT.mark], `playing side ${side}`); }
     assert.equal(view.made, 1, 'nothing made again');
   } finally { setViewer(null); }
+});
+
+test('the Armadillo (#431): another shape while it is not dug in, for both sides, in the same draw call', () => {
+  const { view, frame } = symbols(), made = [];
+  view.put = (i, left, top, shape) => { made[i] = shape; };
+  frame([0, 1, 2, 3].map((deploy) => unit({ id: deploy, kind: 'picket', side: deploy % 2, deploy })));
+  const ready = SYMBOL_KINDS.indexOf('picket');
+  assert.deepEqual(made, [SYMBOL_KINDS.length, SYMBOL_KINDS.length, ready, SYMBOL_KINDS.length]);
+  assert.equal(view.calls.length, 1);
+  assert.match(symbolSvg('picket'), /fill-opacity="1"/, 'the help shows it dug in');
 });
