@@ -4,6 +4,10 @@ D = json.loads(open('dims.js').read().split('DIMS = ')[1].rstrip(';\n'))
 g = Image.open('../brand-v2/img/ranks-final-general-2.png').convert('RGBA'); g = g.crop(g.getbbox()); g = g.resize((round(g.width * 1310 / g.height), 1310), Image.LANCZOS); g.resize((round(g.width * .7), 917), Image.LANCZOS).save('img/web/gen.webp', quality=80)
 D['gen'] = dict(w=g.width, h=1310, cx=g.width / 2, up=0, kb=43)
 top = open('dims.js').read().split('var DIMS')[0]; open('dims.js', 'w').write(top + 'var DIMS = ' + json.dumps(D) + ';\n')
+# the yellow mark on the blue pennant says nothing and might be read as a flag: painted blue
+import numpy as np
+w = Image.open('img/cut/w5.png'); A = np.asarray(w).copy(); y0, y1, x0, x1 = 1056, 1122, 406, 439; P = A[y0:y1, x0:x1, :3].astype(float); m = np.clip((P[..., 0] - P[..., 2] - 10) / 50, 0, 1)[..., None]; A[y0:y1, x0:x1, :3] = P * (1 - m) + (np.array([58, 112, 205]) * (P.mean(-1, keepdims=True) / 190).clip(.5, 1.1)) * m
+w = Image.fromarray(A, 'RGBA'); w.save('img/cut/w5.png'); w.convert('RGBa').resize((round(w.width * .7), round(w.height * .7)), Image.LANCZOS).convert('RGBA').save('img/web/w5.webp', quality=80); w.crop((330, 1000, 480, 1200)).resize((600, 800)).save('shots/pennant.png')
 raw = {n: (f, i) for f, l in (('steps-234', ['d2', 'd3', 'd4']), ('tops', ['d5', 'v5', 'w5'])) for i, n in enumerate(l)}
 S = Image.new('RGB', (7 * 420, 860), (64, 70, 76))
 for i, n in enumerate(['d1', 'd2', 'd3', 'd4', 'd5', 'v5', 'w5']):

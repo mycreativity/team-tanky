@@ -88,15 +88,14 @@ SC.hangar = () => {
   return (t) => { let f = +(q.f || .6); if (q.time) { const i = KEY.findIndex(([a]) => a > t) - 1, [a, x] = KEY[Math.max(0, i)], [b, y] = KEY[Math.max(0, i) + 1]; f = mix(x, y, seg(t, a, b)); w.textContent = t < .9 ? 'After the battle' : t < 1.8 ? 'One hour later' : t < 2.6 ? 'One day later' : t < 4.05 ? 'One week later' : 'The next good battle'; sp(t); }
     const fl = q.time ? clamp(1 - Math.abs(t - 4.1) * 8) : 0; wh.style.opacity = fl; p.at(t + 5, f, { dx: q.time && t > 3.8 && t < 4.1 ? Math.sin(t * 120) * 3 : 0, lit: fl * .5 }); warm.style.opacity = f * MOST[q.me || 'd4'] * .4; };
 };
-/** After the battle: J10a with its panel to the right, he stands where he always stands. */
+/** After the battle: J10a as it is, in the middle; he stands behind it at his own place in the hangar, his face free, and gives way to the panel. */
 SC.step = () => {
   const from = q.from || 'd4', to = q.to || 'd5', n = q.n || 14; S.append(img('../brand-v2/screens/J03b.jpg', '', 'full'), el('div', 'inset:0;background:rgba(13,16,19,.62)', 'abs'));
-  const A = person(from, 158, 62, K * .95), B = person(to, 158, 62, K * .95), b1 = boom(158, 330, 520, 1.95, 1.0); S.append(A.e, B.e); const b2 = boom(158, 300, 380, 1.88, .5);
-  const foot = el('div', 'left:0;bottom:0;width:360px;height:120px;background:linear-gradient(rgba(13,16,19,0), rgba(13,16,19,.92) 62%)', 'abs'); S.append(foot);
-  crop('J10a', 328, 14, 162, 62, 328, 14); crop('J10a', 179, 80, 486, 300, 350, 80);
-  const T = el('div', 'left:0;width:340px;top:340px;text-align:center;font-size:34px', 'abs big y'), wh = el('div', 'inset:0;background:radial-gradient(ellipse at 19% 55%, #fff, rgba(255,215,130,.8) 26%, rgba(255,150,40,0) 60%)', 'abs'); S.append(T, wh); const sp = burst(158, 200, 44, 2.0, 230);
-  return (t) => { const run = out(seg(t, .5, 1.4)), sw = seg(t, 1.35, 1.95), on = t > 2; T.textContent = run > 0 ? `+${Math.round(n * run)} wrecked` : '';
-    A.at(t, .3 + .5 * run, { dx: Math.sin(t * 115) * 4 * sw, show: on ? 0 : 1, lit: sw * .8 }); B.at(t, 1, { show: on ? 1 : 0, scale: 1 + .06 * Math.exp(-(t - 2) * 5), dark: .15 + .85 * seg(t, 2.05, 2.5) }); b1(t); b2(t); sp(t); wh.style.opacity = clamp(1 - Math.abs(t - 1.98) * 6); S.style.transform = t > 1.95 ? `translate(0,${Math.exp(-(t - 1.95) * 7) * Math.sin(t * 60) * 7}px)` : ''; };
+  const A = person(from, 108, 41, K), B = person(to, 108, 41, K), b1 = boom(108, 330, 520, 1.95, 1.0); S.append(A.e, B.e); const b2 = boom(108, 300, 380, 1.88, .5), sp = burst(108, 190, 44, 2.0, 230);
+  crop('J10a', 328, 14, 162, 62, 328, 14); crop('J10a', 179, 80, 486, 300, 179, 80);
+  const T = el('div', 'left:330px;width:147px;top:136px;text-align:right;font:700 13px/18px CH;white-space:nowrap', 'abs y'), wh = el('div', 'inset:0;background:radial-gradient(ellipse at 13% 55%, #fff, rgba(255,215,130,.8) 24%, rgba(255,150,40,0) 52%)', 'abs'); S.append(T, wh);
+  return (t) => { const run = out(seg(t, .5, 1.4)), sw = seg(t, 1.35, 1.95), on = t > 2; T.textContent = run > 0 ? `${Math.round(n * run)} wrecked` : '';
+    A.at(t, .3 + .5 * run, { dx: Math.sin(t * 115) * 4 * sw, show: on ? 0 : 1, lit: sw * .8 }); B.at(t, 1, { show: on ? 1 : 0, scale: 1 + .06 * Math.exp(-(t - 2) * 5), dark: .15 + .85 * seg(t, 2.05, 2.5) }); b1(t); b2(t); sp(t); wh.style.opacity = clamp(1 - Math.abs(t - 1.98) * 6); };
 };
 SC.tour = () => { S.append(img('../brand-v2/screens/J05h.jpg', '', 'full')); const c = el('div', 'left:0;top:0;width:844px;height:258px;overflow:hidden', 'abs'), p = person(q.me || 'd3', 253, 55, .247); c.append(p.e); S.append(c); crop('J05h', 0, 0, 230, 52, 0, 0); return (t) => p.at(t, +(q.f || .6)); };
 SC.black = () => { S.style.background = '#c9c6bf'; ['d1', 'd2', 'd3', 'd4', 'd5', 'v5', 'w5'].forEach((id, i) => { const p = person(id, 130 + i * 270, 80, K); p.e.querySelectorAll('.puff,.ember,.flame').forEach((x) => x.remove()); p.at(0, 0); p.body.style.filter = 'brightness(0)'; p.e.style.filter = ''; S.append(p.e); }); S.querySelectorAll('img[src*=glow], .pp > .pp').forEach((x) => { x.style.display = 'none'; }); return () => {}; };
