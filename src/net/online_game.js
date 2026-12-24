@@ -379,11 +379,11 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onRestart() { // a redeploy: new files, and the old match is gone; in the app the new files are a live update
       if (host?.onRestart) { host.onRestart(); return; }
-      if (isApp()) appReload(appUpdate(false)); else location.reload();
+      if (isApp()) appReload(appUpdate(false)).catch((err) => console.warn('live update:', err)); else location.reload();
     },
     onOutdated() { // a server on another protocol (issue #32, net/outdated.js): reload at most once a minute, else a visible [Reload]
       if (host?.onOutdated) { host.onOutdated(); return; }
-      if (isApp()) { appReload(appUpdate(true)); return; } // the app: the server's new bundle, else "Updating…" (platform/live_update.js)
+      if (isApp()) { appReload(appUpdate(true)).catch((err) => console.warn('live update:', err)); return; } // the app: the server's new bundle, else "Updating…" (platform/live_update.js)
       let storage = null;
       try { storage = sessionStorage; } catch { /* private mode */ }
       outdatedAction({ storage, nowMs: Date.now(), doc: document, reload: () => location.reload() });
@@ -745,7 +745,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get seated() { return seated(); },
     leave,
     /** The lobby state of the last welcome, or null before one (the app's live update switches only outside a match). */
-    get lobbyState() { return state; },
+    get lobbyState() { return joining ? 'waiting' : state; },
     /** The socket is open right now (#280: the lost-connection question of J08j). */
     get connected() { return connected; },
     /** The app's live update: hold the Play card (a broken server bundle). */

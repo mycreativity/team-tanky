@@ -9,6 +9,7 @@
 //   download   the new bundle is fetched and set as the next; outside a match (canSwitchNow) the
 //              socket is closed and the WebView reloads into it, else it applies at the next start.
 //   store      the server's bundle needs a newer app: a notice, nothing downloaded.
+//   retry      a server on another protocol and nothing newer to be had: createUpdateRetry looks again by itself (#112).
 //   broken     the server's bundle was rolled back here and blocked, and this bundle speaks another
 //              protocol: a notice, and the Play card stays disabled.
 //   iOS        the same in-process switch (#304), with two additions. Before reload() the old page
@@ -112,6 +113,7 @@ export async function checkForUpdate({ LiveUpdate, fetchJson, fetchText = null, 
   const { bundleId: reported = null } = (await LiveUpdate.getCurrentBundle()) ?? {};
   const { bundleIds: blocked = [] } = (await LiveUpdate.getBlockedBundles()) ?? {};
   const { versionCode } = (await LiveUpdate.getVersionCode()) ?? {};
+  if (!Number.isFinite(Number(versionCode ?? NaN))) console.warn('live update: the app did not say its version code; it counts as new enough:', versionCode);
   let latest = null;
   try { latest = latestOf(await fetchJson(`${base}/app/latest.json`)); } catch { latest = null; }
   // Current when either id matches: the plugin's is authoritative for a downloaded bundle (its own
@@ -123,7 +125,7 @@ export async function checkForUpdate({ LiveUpdate, fetchJson, fetchText = null, 
   if (update) {
     const total = await downloadSize({ fetchJson, fetchText, url: latest.url });
     update.decided?.();
-    if ((total === null || total > (update.askAbove ?? Infinity)) && !(await update.confirm?.(total))) { update.end?.('declined'); return { action: 'none' }; } // an unknown size asks too
+    if ((total === null || total > (update.askAbove ?? Infinity)) && !(await update.confirm?.(total, latest.bundleId))) { update.end?.('declined'); return { action: 'none', declined: true }; } // an unknown size asks too
     update.begin?.({ total: total ?? 0, bundleId: latest.bundleId });
     let listener = null;
     try { listener = await LiveUpdate.addListener?.('downloadBundleProgress', (e) => update.progress?.({ done: e?.downloadedBytes ?? 0, total: e?.totalBytes || total || 0 })); } catch { listener = null; }
@@ -237,6 +239,9 @@ function untilMatchEnds(getLobbyState, watch) {
   });
 }
 
+/** Resolves at once, or when `busy()` no longer holds (#112). */
+const untilFree = (busy, watch) => (busy?.() ? untilMatchEnds(() => (busy() ? 'playing' : null), watch) : null);
+
 function stored(g) {
   try { return g.localStorage?.getItem(IOS_SWITCH_KEY) ?? null; } catch { return null; }
 }
@@ -332,11 +337,13 @@ export async function startLiveUpdates({ g = globalThis, getLobbyState = () => n
  * onRestart and onOutdated in the app: a check, then LiveUpdate.reload() when a bundle was set
  * (now or earlier), else location.reload(). `outdated` (a server on another protocol) with no new
  * bundle does not reload the same files: the store or broken text, else NEEDED_TEXT, and Play held; "Updating…" while it looks.
- * The lobby state is not consulted: after a redeploy or a protocol change the match is gone.
+ * `busy` (#112): the page's own word on what a reload would throw away (a search, an accepted challenge, a battle); it waits for that. Without it
+ * nothing is asked: after a redeploy or a protocol change the old page's match is gone.
+ * Resolves to what it did when `outdated`: 'switch' | 'restart' | 'store' | 'broken' | 'declined' | 'none' (createUpdateRetry looks again).
  * iOS checks only when the app starts: a redeploy waits for a start-up check that still runs, but starts none,
  * and the page it reloads skips its own. Outside the app: location.reload(), as before.
  */
-export async function appReload({ g = globalThis, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, outdated = false, reload = () => g.location.reload(), ...opts } = {}) {
+export async function appReload({ g = globalThis, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, outdated = false, reload = () => g.location.reload(), busy = null, watch = intervalWatch, ...opts } = {}) {
   const LiveUpdate = isApp(g) ? plugin('LiveUpdate', g) : null;
   if (!LiveUpdate) { reload(); return; }
   delete opts.getLobbyState;
@@ -348,21 +355,81 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
     if (needsRestart(bundleId, g)) { // iOS, its in-process switch rolled back (see the header); Play waits for the restart only when this bundle cannot talk to the server
       notice(RESTART_TEXT);
       if (outdated) holdPlay();
-      return;
+      return 'restart';
     }
+    await untilFree(busy, watch);
     try {
       await switchTo(LiveUpdate, closeSocket, g, bundleId);
-      return;
+      return 'switch';
     } catch (err) {
       console.warn('live update: reload() failed:', err);
     }
   }
   if (!outdated) {
+    await untilFree(busy, watch);
     if (noCheck) try { g.sessionStorage?.setItem(SKIP_CHECK_KEY, '1'); } catch { /* no storage: the reloaded page checks */ }
     reload();
     return;
   }
   notice(r?.action === 'store' ? (isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT) : r?.action === 'broken' ? BROKEN_TEXT : NEEDED_TEXT);
   holdPlay();
-  return r?.action; // 'store': the page may open it (#480)
+  return r?.declined ? 'declined' : r?.action === 'store' || r?.action === 'broken' ? r.action : 'none'; // 'store': the page may open it (#480)
+}
+
+export const RETRY_FIRST_MS = 30000;
+export const RETRY_MAX_MS = 300000;
+export const RETRIED_KEY = 'wolfram.update.retried'; // sessionStorage: the bundle a retry switched to, so that one that does not solve it is not switched to again and again
+/** How long until look number `attempt` (0, 1, ...): 30 s, doubling to 5 minutes, and half of it more or less: after a deploy every app waits for the same server. */
+export const retryDelay = (attempt, random = Math.random) => Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** attempt) * (0.5 + random());
+
+/**
+ * In the app, while the server is on another protocol and nothing newer could be had (appReload said 'none'): looks again by itself (#112).
+ * Nothing shows meanwhile: no download screen and no other text, until there is something to say. A download that the player would be asked
+ * about is not begun here, but for one they said yes to (`agreed`). Nothing runs while the page is hidden or `busy`.
+ *   const retry = createUpdateRetry({ waiting, busy, notice, closeSocket });
+ *   retry.start()   after a look that found nothing; again while it waits changes nothing
+ *   retry.stop()    it is solved, or there is nothing to wait for
+ * @param {{waiting: () => boolean, busy?: () => boolean, agreed?: (bundleId: string) => boolean, askAbove?: number}} opts
+ *   waiting: the server still answers on another protocol; asked again after every wait, so a retry that comes late does nothing
+ */
+export function createUpdateRetry({ g = globalThis, doc = g.document, waiting, busy = () => false, agreed = () => false, askAbove = Infinity, notice = () => {}, closeSocket = () => {},
+  random = Math.random, setTimeout: later = (fn, ms) => setTimeout(fn, ms), clearTimeout: cancel = (t) => clearTimeout(t), ...opts }) {
+  let on = false, timer = null, attempt = 0, looking = false;
+  const hidden = () => doc?.visibilityState === 'hidden';
+  const unset = () => { if (timer !== null) cancel(timer); timer = null; };
+  const plan = () => { if (on && timer === null && !looking && !hidden()) timer = later(tick, retryDelay(attempt, random)); };
+  const seen = () => { if (hidden()) unset(); else plan(); };
+  function stop() { on = false; attempt = 0; unset(); doc?.removeEventListener?.('visibilitychange', seen); }
+
+  async function tick() {
+    timer = null;
+    if (!waiting()) { stop(); return; }
+    if (!busy()) {
+      looking = true;
+      try { await look(); } catch (err) { console.warn('live update: the retry failed:', err); } finally { looking = false; }
+      attempt++;
+    }
+    plan();
+  }
+  async function look() {
+    const LiveUpdate = isApp(g) ? plugin('LiveUpdate', g) : null;
+    if (!LiveUpdate) { stop(); return; }
+    let r = null, unknown = false; // unknown: the size could not be read this time, so it may be a big one
+    if (!nextSet.has(LiveUpdate)) r = await check(LiveUpdate, g, { ...opts, update: { askAbove, confirm: (total, id) => { unknown = total === null; return agreed(id); } } }); // one at a time with any other look
+    if (!on) return;
+    if (!waiting() || (r?.declined && !unknown)) { stop(); return; }
+    if (r?.action === 'store' || r?.action === 'broken') { notice(r.action === 'broken' ? BROKEN_TEXT : isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT); stop(); return; } // only a deploy helps now, and that is a new welcome
+    const bundleId = nextSet.get(LiveUpdate);
+    if (!bundleId || busy() || hidden()) return; // it is kept: the next look switches
+    if (needsRestart(bundleId, g)) { notice(RESTART_TEXT); stop(); return; }
+    let store = null;
+    try { store = g.sessionStorage ?? null; } catch { /* no storage */ }
+    if (!store || store.getItem(RETRIED_KEY) === bundleId) { stop(); return; }
+    store.setItem(RETRIED_KEY, bundleId);
+    try { await switchTo(LiveUpdate, closeSocket, g, bundleId); stop(); } catch (err) { store.removeItem(RETRIED_KEY); throw err; }
+  }
+  return {
+    start() { if (on) return; on = true; doc?.addEventListener?.('visibilitychange', seen); plan(); },
+    stop,
+  };
 }

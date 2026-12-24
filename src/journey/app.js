@@ -50,7 +50,7 @@ import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
 import { gameSocketUrl, isApp, isIOSApp, serverBase } from '../platform/app.js';
 import { followLinks } from '../platform/app_links.js';
-import { UPDATING_TEXT, appReload, needsRestart, startLiveUpdates } from '../platform/live_update.js';
+import { UPDATING_TEXT, appReload, createUpdateRetry, needsRestart, startLiveUpdates } from '../platform/live_update.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
 
 const params = new URLSearchParams(location.search);
@@ -100,12 +100,21 @@ const firstScreen = new Promise((done) => { shown = done; });
 let decided; // the check for a new version has an answer (app only; the opening waits for it a moment, J00b)
 const checked = new Promise((done) => { decided = done; });
 let updateFailed = 0, began = false, restart = false; // restart: this download applies only at the next start (iOS, #304)
+/** A reload would throw this away (#112): a search, a found battle, the battle, its result, or a challenge being answered. Not against a server on another protocol: nothing can be played there. */
+const busy = () => link?.conn !== 'old' && ((!!trip && trip.phase !== 'hangar') || !!friends?.busy);
+let agreed = null; // the big download the player said yes to
 const update = { // J00b (#273): platform/live_update.js tells, screens/loading/loading.js shows
   askAbove: ASK_MB * 1e6, decided: () => decided(),
-  confirm: (bytes) => isIOSApp() || opening.ask(bytes), // iOS downloads without asking (#304)
-  begin: ({ total, bundleId }) => { began = true; restart = needsRestart(bundleId); opening.update({ done: 0, total, restart }); }, progress: (p) => opening.update({ ...p, restart }),
+  confirm: async (bytes, id) => { // iOS downloads without asking (#304)
+    const yes = isIOSApp() || (!busy() && await opening.ask(bytes));
+    if (yes) agreed = id;
+    return yes;
+  },
+  begin({ total, bundleId }) { began = true; restart = needsRestart(bundleId); this.progress({ done: 0, total }); },
+  progress(p) { if (!busy()) opening.update({ ...p, restart }); else if (opening.shown && opening.mode === 'update') leaveOpening(); }, // never over a search or a battle (#112)
   end(how) {
     if (how === 'declined') { leaveOpening(); return; }
+    if (busy()) { if (opening.shown && opening.mode === 'update') leaveOpening(); return; }
     if (how !== 'failed') return; // done: the app reloads into it, or (`restart`) the screen says to close and open the game
     if (link?.conn === 'old') { leaveOpening(); return; } // the server is there: J00f, or the hangar with the update text, never No connection (#498)
     if (++updateFailed >= UPDATE_TRIES) { leaveOpening(); return; }
@@ -115,11 +124,16 @@ const update = { // J00b (#273): platform/live_update.js tells, screens/loading/
 let messages = null, updateLine = null; // notices.js; the app's line may come before the page is there
 const updates = {
   update,
-  getLobbyState: () => (!trip || trip.phase === 'hangar' ? 'idle' : 'playing'), // from the search to the result: no reload
+  getLobbyState: () => ((trip && trip.phase !== 'hangar') || friends?.busy ? 'playing' : 'idle'), // from the search to the result: no reload
+  busy,
   notice: (text) => { updateLine = text; messages?.update(text); wall(); }, holdPlay: () => { held = true; },
   closeSocket: () => { link?.close?.(); host?.battle?.play.closeSocket(); },
 };
 firstScreen.then(() => startLiveUpdates(updates)).catch((err) => console.warn('live update:', err));
+
+// A server on another protocol and nothing newer to be had: the app looks again by itself, and nothing shows meanwhile (#112)
+const retry = createUpdateRetry({ waiting: () => link?.conn === 'old', busy: () => busy() || ['found', 'rejoin', 'battle', 'over'].includes(trip?.phase), askAbove: update.askAbove, agreed: (id) => isIOSApp() || id === agreed, notice: updates.notice, closeSocket: updates.closeSocket });
+const lookAgain = (how) => { if (how === 'none') retry.start(); else retry.stop(); };
 
 let renewing = false, missed = false; // missed: the server came back while the search for its other version still ran
 /** The server came back from an update, or is on another protocol (`outdated`): new files, as in src/net/online_game.js. */
@@ -129,7 +143,10 @@ async function renew(outdated) {
   trip?.mark(); // a reload that stays: from a battle straight back into it (trip.js BACK_KEY)
   await firstScreen; // the check would call the bundle good
   if (isApp()) {
-    await appReload({ ...updates, outdated, ...(outdated && onlyOld()) });
+    try {
+      const how = await appReload({ ...updates, outdated, reload() { trip?.mark(); location.reload(); }, ...(outdated && onlyOld()) });
+      if (outdated) lookAgain(how);
+    } catch (err) { console.warn('live update:', err); }
     renewing = false;
     if (missed) { missed = false; renew(false); }
     return;
@@ -144,6 +161,7 @@ const onlyOld = () => ({ notice: (text) => { if (link?.conn === 'old') updates.n
 /** The server is on this version again: the text, the hold and the browser's stop go. */
 function notOldAnymore() {
   held = false;
+  retry.stop();
   updates.notice(null);
   document.getElementById('message').hidden = true;
 }
@@ -188,12 +206,12 @@ async function updateNow() {
   try {
     if (!isApp()) { location.reload(); return; }
     if (link?.conn === 'old') { // J00f: look again; when only a newer app can load it, that app (it is not in the Play Store yet)
-      if (tooOldView(updateLine).get) window.open(APK, '_blank'); else await appReload({ ...updates, outdated: true, ...onlyOld() });
+      if (tooOldView(updateLine).get) window.open(APK, '_blank'); else lookAgain(await appReload({ ...updates, outdated: true, ...onlyOld() }));
       return;
     }
     const how = await appReload({ ...updates, outdated: true, notice() {}, holdPlay() {} }); // without a new version J00e stays, and the server says when it may play again
     if (how === 'store' && !isIOSApp()) window.open(PLAY_PAGE, '_blank');
-  } finally { updating = false; }
+  } catch (err) { console.warn('live update:', err); } finally { updating = false; }
 }
 /** J00d asks again, by itself and at a tap. */
 const askOpen = () => { if (link?.conn === 'online') link.ask('switches.get').then((a) => { if (a.ok) wall(a.switches); }); else link?.retry?.(); };

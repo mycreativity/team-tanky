@@ -40,6 +40,8 @@ const BAD = new Set(['no', 'fell', 'no-invite', 'full', 'over']); // it did not 
 /** How many friends wait for an answer: the number on the people button. */
 export const asking = (friends) => (friends ?? []).filter((f) => f.challenge?.state === 'ask').length;
 
+const BEGUN_MS = 5000;
+
 export function createFriendsFlow({ store, link, router, toast, free, onError = () => {}, storage = null, now = () => performance.now(), wall = Date.now, wait = setTimeout }) {
   let shown = true; // the app is on the screen
   let sent = false; // the link was sent, and the player is not back in the app yet
@@ -48,6 +50,8 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
   let card = null; // the friend the question is open for
   let asked = null; // while the question is open, and its answer on its way: a promise of that answer
   let opening = false;
+  let sending = 0; // a yes or a challenge on its way to the server
+  let begun = -Infinity; // the server said that a battle begins; its `found` comes with that
   let held = []; // news that waits: for the end of a battle, or for the one before it
   let saying = false;
   let again = -Infinity; // a link is not tried before this
@@ -115,7 +119,9 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
   }
 
   async function yes(what, friend, args = {}) {
-    const a = await link.ask(what, { friend: friend.id, ...args });
+    sending++;
+    const a = await link.ask(what, { friend: friend.id, ...args }).finally(() => { sending--; });
+    if (a.ok && a.state === 'battle') begun = now();
     if (a.ok) { if (a.state && a.state !== 'battle') say(a.state, friend.name); } else if (SAY[a.error]) say(a.error); else onError(a.error);
     return a;
   }
@@ -155,6 +161,8 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
       if (router.current?.route === 'challenge') router.back({ force: true });
     },
     get asked() { return asked; },
+    /** Something a reload would throw away (#112): the question that is open, an answer on its way, a battle that is about to be found. */
+    get busy() { return !!asked || opening || sending > 0 || now() - begun < BEGUN_MS; },
     get pending() { return code; },
     off() { for (const off of offs.splice(0)) off(); },
   };
