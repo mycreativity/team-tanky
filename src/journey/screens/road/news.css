@@ -34,10 +34,10 @@
 .news-unit b { left: 9px; top: 65px; font: var(--weight-display) 16px/20px var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; }
 .news-unit .road-mark { right: 5px; top: 5px; }
 .news-unit.news-more { display: grid; place-items: center; }
-.news-buttons { bottom: 15px; display: flex; justify-content: center; gap: 15px; }
+.news-buttons { bottom: max(0px, 15px - var(--safe-b)); display: flex; justify-content: center; gap: 15px; }
 .news-buttons .plate { --plate-h: 55px; }
 .news-buttons .plate-steel { width: 149px; }
 .news-buttons .plate-yellow { width: 225px; }
 .news-buttons .plate-label { font-size: 21px; letter-spacing: 0.04em; }
-@media (max-height: 385px) { .news-buttons { bottom: 8px; } }
+@media (max-height: 385px) { .news-buttons { bottom: max(0px, 8px - var(--safe-b)); } }
 @media (max-height: 340px) { .road-news .j-safe { zoom: 0.82; } }
