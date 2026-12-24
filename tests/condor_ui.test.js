@@ -231,7 +231,7 @@ test('J08ai: both pages hand their Condor to the markers, keep it up to date eve
     const s = source(f);
     assert.match(s, /^    condor, kestrel, owl\b/m, `${f}: play.condor`);
     assert.match(s, frame, `${f}: every frame`);
-    assert.match(s, /play\.launchDock\.set\(!!condor\.plan\)\) play\.barChanged = true/, f);
+    assert.match(s, /play\.launchDock\.set\(condor\.plan \? 'condor' : vulture\.plan \? 'vulture' : null\)\) play\.barChanged = true/, f);
   }
 });
 
@@ -245,8 +245,8 @@ function fakePage(boxes, W, H) {
 
 // The boxes as measured in the game with a launch planned: the strike button, the dock and the line above it.
 const SCREENS = [
-  [667, 375, { '.strike-button[data-place="0"]': [591, 168, 655, 232], '#launch-dock': [490, 300, 667, 375], '#launch-dock .launch-hint': [520, 279, 661, 295] }],
-  [844, 390, { '.strike-button[data-place="0"]': [768, 168, 832, 232], '#launch-dock': [667, 315, 844, 390], '#launch-dock .launch-hint': [697, 294, 838, 310] }],
+  [667, 375, { '#strike-condor': [607, 148, 655, 196], '#launch-dock': [490, 300, 667, 375], '#launch-dock .launch-hint': [520, 279, 661, 295] }],
+  [844, 390, { '#strike-condor': [784, 148, 832, 196], '#launch-dock': [667, 315, 844, 390], '#launch-dock .launch-hint': [697, 294, 838, 310] }],
 ];
 test('J08ai: the marker keeps clear of "Drag the line to bend it" on both screens, and is called what it is', () => {
   for (const [W, H, boxes] of SCREENS) {

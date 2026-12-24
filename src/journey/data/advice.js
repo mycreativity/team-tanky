@@ -210,6 +210,17 @@ export const ADVICE = Object.freeze({
       ['cannot hit helicopters', (R, K) => K.breaker.noAir === true],
     ],
   },
+  airstrike: { // the Vulture (#437, J04t): no unit, a strike
+    plus: '{airstrike.bombs|count} heavy bombs in a row, on the place and in the direction you draw.',
+    minus: 'Only one a battle, and you must earn it first.',
+    how: 'Damage you do and damage you take fill its button. Full? Tap it and draw the strip over what stands still.',
+    good: 'A Hare in front: you must see the middle of the strip.',
+    watch: 'You have one a battle. The first bomb falls after {airstrike.leadTime} s and everybody hears it come. The bombs hit your own units too.',
+    holds: [
+      ['damage you take fills it too', (R) => R.airstrike.takenShare > 0],
+      ['hits your own units', (R) => R.airstrike.splashFriendly > 0],
+    ],
+  },
   artillery: {
     plus: 'Hits groups from behind the front.',
     minus: 'Must deploy first; needs others to see.',

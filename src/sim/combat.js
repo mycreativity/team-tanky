@@ -182,6 +182,7 @@ import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
 import { hqFactor } from './final_phase.js';
 import { airborne, isAir, mayAim } from './air.js'; // air.js imports from here too: safe, both are only used inside functions
+import { flightsBusy, stepFlights } from './airstrike.js'; // the Vulture (issue #437): the same
 import { bombOf, bombsBusy, railBusy, stepBombers } from './bomber.js'; // the Condor (issue #375): the same
 import { markOf, owlFor, radarBusy, rangeOf } from './radar.js'; // the Owl (issue #390): the same
 import { dronesBusy, rackBusy, stepDrones } from './uav.js'; // uav.js imports from here too: safe, both are only used inside functions
@@ -552,6 +553,7 @@ export function stepCombat(match) {
   }
   // The Condors (issue #375, bomber.js): a destroyed loaded truck explodes, launches, their drones fly and strike.
   stepBombers(match, dead);
+  stepFlights(match, dead); // the Vultures (issue #437, airstrike.js): they fly on, their bombs land
   // The Kestrels' drones (issue #263, uav.js): orders sent, legs flown, dives strike; the Hares fire at drones in reach (before their own guns).
   stepDrones(match, dead);
 
@@ -1044,7 +1046,7 @@ export function amongTrees(level, x, z, fallen = null, felled = null) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || dronesBusy(match) || bombsBusy(match) || buildBusy(match) || treesFalling(match) || hallsFalling(match)) return true;
+  if (match.shells.length || dronesBusy(match) || bombsBusy(match) || flightsBusy(match) || buildBusy(match) || treesFalling(match) || hallsFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (combat && hasTubes(t.kind) && t.unfold > 0) || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : isRadar(t.kind) ? radarBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;

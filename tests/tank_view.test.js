@@ -130,6 +130,7 @@ test('#450: under a look a unit\'s own plates (numbers and logos) are silent; a 
   assert.match(f, /if \(tankLook && uPlateLogo <= 0\.0 && vTankPlate\.x > -0\.5\) discard;/, 'every plate of a unit, only with a look');
   for (const kind of Object.keys(KINDS)) assert.equal(createTankMaterial(shared, 0, null, null, { kind }).userData.own.uPlateLogo.value, 0, kind);
   assert.equal(createTankMaterial(shared, 0).userData.own.uPlateLogo.value, FLAG_LOGO, 'a building: its flag');
+  assert.equal(createTankMaterial(shared, 0, null, null, { kind: 'airstrike' }).userData.own.uPlateLogo.value, FLAG_LOGO, 'the Vulture (#437): its wings and its cart');
   assert.ok(FLAG_LOGO > 0.8 && FLAG_LOGO < 0.9, 'about 15 % smaller');
   assert.match(f, /float plateSpan = tankLook \? max\(uPlateLogo, 0\.01\) : 1\.0;/, 'without a look the emblem fills its plate');
   assert.match(f, /vec2 local = \(vTankPlate - vec2\(4\.5, 0\.5\)\) \/ plateSpan \+ 0\.5;/, 'about the middle of the plate');
@@ -155,7 +156,7 @@ test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser', 'bomber', 'radar', 'raider']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
   // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
   const dir = new URL('../assets/models/units/', import.meta.url);
-  const files = fs.readdirSync(dir).filter((id) => id !== '_shared' && id !== 'salvage').flatMap( // the Mule's model stays on disk, unused since #294
+  const files = fs.readdirSync(dir).filter((id) => !['_shared', 'salvage', 'airstrike'].includes(id)).flatMap( // the Mule's model stays on disk, unused since #294; the Vulture (#437) is no tank and brings its own mask
     (id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));
   assert.deepEqual([...names].sort(), files.sort());
 });

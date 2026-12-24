@@ -15,6 +15,8 @@
 .msg-text { min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
 .msg-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); }
 .msg[data-tone="red"] .msg-dot { background: var(--alert); }
+.msg[data-tone="you"] .msg-dot { background: var(--you); }
+.msg[data-tone="enemy"] .msg-dot { background: var(--enemy); }
 .msg-sign { flex: none; display: none; }
 .msg-horn { margin-top: 3px; color: var(--accent); fill: currentColor; }
 .msg-alert { margin-top: 2px; fill: currentColor; }

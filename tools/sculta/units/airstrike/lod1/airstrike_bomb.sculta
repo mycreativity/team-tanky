@@ -1,0 +1,4 @@
+# One of the Vulture's eight bombs as it falls (#437): 2.2 m long, nose +X, its middle at the origin. As on the cart in the hangar.
+p0_bomb = revolve([(0, -0.9), (0.14, -0.9), (0.3, -0.3), (0.3, 0.5), (0.17, 0.95), (0, 1.1)], segs=10) | rot(0, 90, 0) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p7_band = cyl(0.31, 0.12, segs=10, axis=x, at=(0.4, 0, 0)) | mat("p7_yellow", color=(0.90, 0.72, 0.05))
+p5_fins = [box(0.45, 0.64, 0.03, at=(-0.86, 0, 0)), box(0.45, 0.03, 0.64, at=(-0.86, 0, 0))] | mat("p5_dark", color=(0.10, 0.11, 0.11))

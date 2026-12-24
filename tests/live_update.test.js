@@ -8,8 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import {
-  decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId, runningBundle,
-  needsRestart, STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT, IOS_SWITCH_KEY,
+  decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, createUpdateRetry, retryDelay, RETRIED_KEY, RETRY_MAX_MS, ownBundleId, runningBundle,
+  needsRestart, STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, NEEDED_TEXT, RESTART_TEXT, IOS_SWITCH_KEY,
 } from '../src/platform/live_update.js';
 import { showUpdateNotice } from '../src/platform/update_notice.js';
 import { fakeDom } from './helpers/fake_dom.js';
@@ -242,13 +242,13 @@ test('appReload (redeploy): no new bundle → location.reload()', async () => {
   assert.ok(!LiveUpdate.names().includes('reload'));
 });
 
-test('appReload (protocol mismatch): no new bundle → "Updating…", Play held, no reload of the same files', async () => {
+test('appReload (protocol mismatch): no new bundle → a new start looks again, Play held, no reload of the same files', async () => {
   const LiveUpdate = fakeLiveUpdate({ downloadFails: true });
   const g = fakeApp(LiveUpdate, { latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
   const notices = [];
   let held = 0;
   await appReload({ g, getLobbyState: () => null, notice: (t) => notices.push(t), holdPlay: () => held++, outdated: true });
-  assert.deepEqual(notices, [UPDATING_TEXT]);
+  assert.deepEqual(notices, [UPDATING_TEXT, NEEDED_TEXT], 'Updating… only while it looks (#498)');
   assert.equal(UPDATING_TEXT, 'Updating…');
   assert.equal(held, 1);
   assert.deepEqual(g.reloads, []);
@@ -261,7 +261,7 @@ test('appReload (protocol mismatch): blocked bundle → the broken text, store �
   await appReload({ g: fakeApp(LiveUpdate, { latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } }), notice: (t) => notices.push(t), outdated: true });
   const L2 = fakeLiveUpdate();
   await appReload({ g: fakeApp(L2, { latest: { ...LATEST, minShell: 9 } }), notice: (t) => notices.push(t), outdated: true });
-  assert.deepEqual(notices, [BROKEN_TEXT, STORE_TEXT]);
+  assert.deepEqual(notices, [UPDATING_TEXT, BROKEN_TEXT, UPDATING_TEXT, STORE_TEXT]);
 });
 
 test('appReload: a bundle set earlier (start-up, mid-match) is switched to even when the re-download is refused', async () => {
@@ -458,7 +458,7 @@ test('iOS: appReload on a protocol mismatch checks and switches in-process, no l
   let held = 0, closed = 0;
   await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, closeSocket: () => closed++, outdated: true });
   assert.equal(LiveUpdate.names().at(-1), 'reload');
-  assert.deepEqual(notices, []);
+  assert.deepEqual(notices, [UPDATING_TEXT]);
   assert.equal(held, 0);
   assert.equal(closed, 1);
   assert.deepEqual(g.reloads, []);
@@ -472,7 +472,7 @@ test('iOS: appReload on a protocol mismatch for a bundle whose switch rolled bac
   await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, outdated: true });
   assert.ok(LiveUpdate.names().includes('setNextBundle'));
   assert.ok(!LiveUpdate.names().includes('reload'));
-  assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.deepEqual(notices, [UPDATING_TEXT, RESTART_TEXT]);
   assert.equal(held, 1);
   assert.deepEqual(g.reloads, []);
 });
@@ -524,4 +524,206 @@ test('Android (getPlatform android): startLiveUpdates and appReload still switch
   assert.equal(L2.names().at(-1), 'reload');
   assert.deepEqual(g.reloads, []);
   assert.deepEqual(notices, []);
+});
+
+// ---- the retry (#112), with a clock of our own
+const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); };
+function clock() {
+  const due = new Map();
+  let t = 0, n = 0;
+  return {
+    setTimeout: (fn, ms) => { due.set(++n, { fn, at: t + ms }); return n; }, clearTimeout: (id) => due.delete(id),
+    get waiting() { return due.size; },
+    async pass(ms) {
+      const end = t + ms;
+      for (;;) {
+        const next = [...due].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next) break;
+        due.delete(next[0]); t = next[1].at; next[1].fn(); await settle();
+      }
+      t = end;
+    },
+  };
+}
+const NEWER = { ...LATEST, protocol: PROTOCOL_VERSION + 1 };
+function waitingApp({ plugin = {}, app = {}, ...opts } = {}) {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16), ...plugin }), c = clock(), server = { latest: new Error('away'), looks: 0, files: [] };
+  const g = fakeApp(LiveUpdate, app), own = g.fetch;
+  g.fetch = async (url) => {
+    if (String(url).endsWith('/app/files')) return { ok: server.files !== null, json: async () => server.files };
+    if (!String(url).endsWith('/app/latest.json')) return own(url);
+    server.looks++;
+    if (server.latest instanceof Error) throw server.latest;
+    return { ok: true, json: async () => server.latest };
+  };
+  const ears = new Set(), doc = { visibilityState: 'visible', addEventListener: (type, fn) => ears.add(fn), removeEventListener: (type, fn) => ears.delete(fn) };
+  const p = { LiveUpdate, c, server, g, ears, old: true, busy: false, notices: [], closed: 0, downloads: () => LiveUpdate.names().filter((n) => n === 'downloadBundle').length, switched: () => LiveUpdate.names().filter((n) => n === 'reload').length };
+  p.show = (on) => { doc.visibilityState = on ? 'visible' : 'hidden'; for (const fn of [...ears]) fn(); };
+  p.retry = createUpdateRetry({ g, doc, waiting: () => p.old, busy: () => p.busy, notice: (t) => p.notices.push(t), closeSocket: () => p.closed++, random: () => 0.5, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, ...opts });
+  return p;
+}
+
+test('the wait: 30 s, doubling to 5 minutes, and spread so that not every app comes at once (#112)', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 50].map((n) => retryDelay(n, () => 0.5)), [30000, 60000, 120000, 240000, 300000, 300000]);
+  assert.deepEqual([retryDelay(0, () => 0), retryDelay(0, () => 0.999)].map(Math.round), [15000, 44970]);
+  assert.equal(RETRY_MAX_MS, 300000);
+});
+
+test('the retry looks again with longer waits, says nothing meanwhile, and switches when there is a version (#112)', async () => {
+  const p = waitingApp();
+  p.retry.start(); p.retry.start();
+  assert.equal(p.c.waiting, 1, 'one timer, however often it is started');
+  await p.c.pass(29999); assert.equal(p.server.looks, 0);
+  await p.c.pass(1); assert.equal(p.server.looks, 1);
+  await p.c.pass(59999); assert.equal(p.server.looks, 1);
+  await p.c.pass(1); assert.equal(p.server.looks, 2);
+  p.server.latest = NEWER;
+  await p.c.pass(120000);
+  assert.deepEqual([p.downloads(), p.switched(), p.closed, p.notices.length, p.g.reloads.length, p.c.waiting, p.ears.size], [1, 1, 1, 0, 0, 0, 0]);
+});
+
+test('the retry: a download that fails is tried again, and the same files are never loaded again (#112)', async () => {
+  const p = waitingApp({ plugin: { downloadFails: true } });
+  p.server.latest = NEWER;
+  p.retry.start();
+  await p.c.pass(90000);
+  assert.deepEqual([p.downloads(), p.switched()], [2, 0]);
+  const same = waitingApp({ plugin: { current: NEWER.bundleId } });
+  same.server.latest = NEWER;
+  same.retry.start();
+  await same.c.pass(3600000);
+  assert.ok(same.server.looks > 5);
+  assert.deepEqual([same.downloads(), same.switched(), same.g.reloads], [0, 0, []]);
+});
+
+test('the retry switches to one bundle once: when it did not help, no reload loop (#112)', async () => {
+  const p = waitingApp({ app: { stored: null } });
+  p.server.latest = NEWER;
+  p.g.sessionStorage.setItem(RETRIED_KEY, NEWER.bundleId); // the page before this one went there
+  p.retry.start();
+  await p.c.pass(3600000);
+  assert.deepEqual([p.switched(), p.g.reloads, p.c.waiting], [0, [], 0]);
+});
+
+test('the retry stops when it is solved, also while it looks (#112)', async () => {
+  const p = waitingApp();
+  p.retry.start(); p.retry.stop();
+  assert.deepEqual([p.c.waiting, p.ears.size], [0, 0]);
+  p.retry.start(); p.old = false;
+  await p.c.pass(3600000);
+  assert.deepEqual([p.server.looks, p.c.waiting], [0, 0]);
+  p.old = true; p.server.latest = NEWER;
+  p.LiveUpdate.downloadBundle = async () => { p.old = false; };
+  p.retry.start();
+  await p.c.pass(30000);
+  assert.deepEqual([p.switched(), p.c.waiting], [0, 0], 'the server came back on this version during the download');
+});
+
+test('the retry does nothing in a battle and while the page is hidden (#112)', async () => {
+  const p = waitingApp();
+  p.busy = true;
+  p.retry.start();
+  await p.c.pass(600000);
+  assert.equal(p.server.looks, 0);
+  p.busy = false;
+  await p.c.pass(30000);
+  assert.equal(p.server.looks, 1, 'the wait did not grow in the battle');
+  p.show(false);
+  assert.equal(p.c.waiting, 0, 'no timer');
+  await p.c.pass(3600000);
+  assert.equal(p.server.looks, 1);
+  p.show(true);
+  p.server.latest = NEWER;
+  p.LiveUpdate.downloadBundle = async () => { p.LiveUpdate.calls.push(['downloadBundle']); p.busy = true; }; // a battle begins during the download
+  await p.c.pass(60000);
+  assert.deepEqual([p.downloads(), p.switched()], [1, 0]);
+  p.busy = false;
+  await p.c.pass(120000);
+  assert.deepEqual([p.downloads(), p.switched()], [1, 1], 'what was downloaded is kept');
+});
+
+test('the retry and another look share one download (#112)', async () => {
+  const p = waitingApp();
+  let release;
+  p.server.latest = NEWER;
+  p.LiveUpdate.downloadBundle = (arg) => { p.LiveUpdate.calls.push(['downloadBundle', arg]); return new Promise((r) => { release = r; }); };
+  p.retry.start();
+  await p.c.pass(30000);
+  const other = appReload({ g: p.g, outdated: true });
+  await settle();
+  release();
+  assert.equal(await other, 'switch');
+  await settle();
+  assert.deepEqual([p.downloads(), p.switched()], [1, 1]);
+});
+
+test('the retry never asks: a big download only when the player said yes to it before (#112)', async () => {
+  const no = waitingApp({ askAbove: -1 });
+  no.server.latest = NEWER;
+  no.retry.start();
+  await no.c.pass(3600000);
+  assert.deepEqual([no.downloads(), no.server.looks, no.c.waiting], [0, 1, 0]);
+  const unknown = waitingApp({ askAbove: 1e6 });
+  Object.assign(unknown.server, { latest: NEWER, files: null });
+  unknown.retry.start();
+  await unknown.c.pass(30000);
+  assert.deepEqual([unknown.downloads(), unknown.c.waiting], [0, 1], 'its size could not be read: later again');
+  unknown.server.files = [{ href: 'x', checksum: '1', sizeInBytes: 5 }];
+  await unknown.c.pass(60000);
+  assert.equal(unknown.switched(), 1);
+  const yes = waitingApp({ askAbove: -1, agreed: (id) => id === NEWER.bundleId });
+  yes.server.latest = NEWER;
+  yes.retry.start();
+  await yes.c.pass(30000);
+  assert.deepEqual([yes.downloads(), yes.switched()], [1, 1]);
+});
+
+test('the retry: a newer app is needed, or the bundle is broken: it says so and stops (#112)', async () => {
+  for (const [latest, plugin, text] of [[{ ...NEWER, minShell: 9 }, {}, STORE_TEXT], [NEWER, { blocked: [NEWER.bundleId] }, BROKEN_TEXT]]) {
+    const p = waitingApp({ plugin });
+    p.server.latest = latest;
+    p.retry.start();
+    await p.c.pass(3600000);
+    assert.deepEqual([p.notices, p.server.looks, p.c.waiting], [[text], 1, 0]);
+  }
+});
+
+test('the retry in the browser does nothing', async () => {
+  const c = clock(), g = { fetch: () => assert.fail('no look'), location: { reload: () => assert.fail('no reload') } };
+  createUpdateRetry({ g, doc: null, waiting: () => true, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout }).start();
+  await c.pass(3600000);
+  assert.equal(c.waiting, 0);
+});
+
+test('appReload waits for a search, an accepted challenge or a battle, with a new bundle and without one (#112)', async () => {
+  for (const current of ['a'.repeat(16), LATEST.bundleId]) {
+    const LiveUpdate = fakeLiveUpdate({ current }), g = fakeApp(LiveUpdate);
+    let busy = true, look = null;
+    const done = appReload({ g, busy: () => busy, watch: (fn) => { look = fn; return () => { look = null; }; } });
+    await settle();
+    look();
+    assert.deepEqual([LiveUpdate.names().includes('reload'), g.reloads], [false, []]);
+    busy = false; look();
+    await done;
+    assert.equal(LiveUpdate.names().includes('reload') || g.reloads.length === 1, true);
+    assert.equal(look, null, 'it stops looking');
+  }
+});
+
+test('appReload says what it did; a download put off is not looked for again', async () => {
+  const run = (latest, plugin = {}, opts = {}) => appReload({ g: fakeApp(fakeLiveUpdate({ current: 'a'.repeat(16), ...plugin }), { latest }), outdated: true, ...opts });
+  assert.equal(await run(NEWER), 'switch');
+  assert.equal(await run(new Error('away')), 'none');
+  assert.equal(await run(NEWER, { downloadFails: true }), 'none');
+  assert.equal(await run({ ...NEWER, minShell: 9 }), 'store');
+  assert.equal(await run(NEWER, { blocked: [NEWER.bundleId] }), 'broken');
+  assert.equal(await run(NEWER, {}, { update: { askAbove: -1, confirm: async () => false } }), 'declined');
+});
+
+test('a version code that is missing is logged and counts as new enough (#112)', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const LiveUpdate = fakeLiveUpdate();
+  LiveUpdate.getVersionCode = async () => ({});
+  assert.equal((await checkForUpdate({ LiveUpdate, fetchJson: async () => LATEST, protocol: PROTOCOL_VERSION, base: '' })).action, 'download');
+  assert.match(String(warn.mock.calls[0].arguments[0]), /version code/);
 });

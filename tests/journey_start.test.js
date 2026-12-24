@@ -37,6 +37,9 @@ test('the second launch: a kept player goes straight to the hangar, also before 
 test('without a connection and without a player: J00c, with its own words for maintenance', () => {
   assert.deepEqual(opening({ conn: 'offline', player: null }), { wait: 'offline' });
   assert.deepEqual(opening({ conn: 'maintenance', player: null }), { wait: 'maintenance' });
+  assert.deepEqual(opening({ conn: 'old', player: null }), { wait: 'old' }, 'J00f, not J00c (#498)');
+  assert.deepEqual(opening({ conn: 'old', player: { ...ROOKIE, setup: 'look' } }), { wait: 'old' });
+  assert.deepEqual(opening({ conn: 'old', player: ROOKIE }), { route: 'hangar' });
   assert.equal(offlineView({ conn: 'maintenance' }).line, 'Back in a moment. We are working on the game.');
   assert.equal(offlineView({ conn: 'offline', seconds: 8 }).foot, 'It tries again by itself in 8 seconds.');
   assert.equal(offlineView({ seconds: 1 }).foot, 'It tries again by itself in 1 second.');
@@ -187,6 +190,7 @@ test('the field: an answer to Next is about the name that was sent, and never ca
 test('errors of the first-start screens: maintenance and offline have their own words', () => {
   assert.equal(errorWords('maintenance'), 'Back in a moment. We are working on the game.');
   assert.equal(errorWords('offline'), 'No connection. Nothing changed.');
+  assert.equal(errorWords('old'), 'Update the game first.');
   assert.equal(errorWords('rate'), 'Too many tries. Wait a minute.');
   assert.equal(errorWords('whatever'), 'That did not work. Try again.');
 });

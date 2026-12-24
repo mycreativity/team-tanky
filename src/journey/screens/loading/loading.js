@@ -7,7 +7,7 @@
 //   opening.update(view)       J00b: the download {done, total, restart}
 //   opening.ask(bytes)         J00b: the question before a big download; Promise of true (download) or false
 //   opening.offline(conn)      J00c: 'offline' | 'maintenance'; tries again every RETRY_S seconds by itself, and at a tap
-//   opening.wall(mode, view)   J00d 'closed': asks again every RETRY_S seconds, and at a tap. J00e 'old': a tap updates (`renew`)
+//   opening.wall(mode, view)   J00d 'closed': asks again every RETRY_S seconds, and at a tap. J00e and J00f 'old': a tap updates (`renew`)
 //   opening.shown              whether it is on the screen
 //   opening.hide()             the screen goes (it fades), opening.reset() gives #loading back to the battle's load
 //   opening.mode               'start' | 'update' | 'ask' | 'offline' | 'closed' | 'old'

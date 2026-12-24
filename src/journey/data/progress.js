@@ -22,7 +22,7 @@
 // The rates (#453): 37 real battles of December 2026, MEASURED below. A battle must move the marker, a defeat too. When the battle changes, measure
 // again and set the numbers in /admin; the pace beside each stop there is battlesTo().
 
-import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
+import { isKind, isShown, SHOWN_KINDS } from '../../sim/kinds.js';
 import { STICKERS, CAMOS, deedOf, lookMet, roadPoints } from './looks.js';
 import { LOOP, STOPS } from './road.js';
 import { RANKS } from './ranks.js';
@@ -30,9 +30,9 @@ import { RANKS } from './ranks.js';
 export const LOADOUT_PLACES = 6;
 export const RANK_COUNT = RANKS.length;
 
-const KINDS = [...new Set([...STOPS.flatMap((s) => s.units ?? []), ...UNIT_KINDS])]; // in the order of the road
+const KINDS = [...new Set([...STOPS.flatMap((s) => s.units ?? []), ...SHOWN_KINDS])]; // in the order of the road
 /** Units of the road that are not kinds yet: their numbers wait in TUNING until the kind exists. */
-export const FUTURE_KINDS = KINDS.filter((k) => !isKind(k));
+export const FUTURE_KINDS = KINDS.filter((k) => !isShown(k));
 const START = STOPS.find((s) => s.rank && s.points === 0); // where everybody begins
 const STOP_IDS = STOPS.map((s) => s.id);
 const rankId = new Map(RANKS.map((r) => [r.stop, r.id]));
@@ -101,7 +101,7 @@ export function checkTuning(diff, defaults = TUNING) {
 /** The catalog for `values` (PROGRESS, or that with the server's changes): only kinds that exist. */
 export function catalogOf(values = PROGRESS, rev = 1) {
   const stops = values.stops.map(({ id, points, rank, parts, ...lists }) => {
-    const units = lists.units.filter(isKind);
+    const units = lists.units.filter(isShown);
     return { id, points, ...(rank && { rank }), ...(units.length && { units }), ...(lists.stickers.length && { stickers: lists.stickers }), ...(lists.camos.length && { camos: lists.camos }), ...(parts > 0 && { parts }) };
   });
   const ranks = stops.filter((s) => s.rank).map((s) => ({ id: s.rank, points: s.points, units: [], stickers: s.stickers ?? [], camos: s.camos ?? [] })).sort((a, b) => a.id - b.id);

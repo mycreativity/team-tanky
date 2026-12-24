@@ -6,7 +6,7 @@ import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
 import { RANKS } from '../src/journey/data/ranks.js';
 import { hallsShown } from '../src/journey/data/halls.js';
 import { PROGRESS, TUNING, battlesTo, catalogOf, checkTuning, loopStops, looksOfRank, progressOf, rankOf, rewardOf, tuningOf } from '../src/journey/data/progress.js';
-import { UNIT_KINDS } from '../src/sim/kinds.js';
+import { SHOWN_KINDS } from '../src/sim/kinds.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createJourney } from '../server/journey/index.js';
 import { createPlayers } from '../server/journey/players.js';
@@ -29,7 +29,7 @@ test('the road: 15 ranks, each id once, everything on it exists and stands there
   assert.deepEqual(RANKS.map((r) => r.name), ['Rookie', 'Gunner', 'Corporal', 'Sergeant', 'Demolisher', 'Marine', 'Commander', 'Lieutenant', 'Ace', 'Captain', 'Spy', 'Major', 'Colonel', 'Brigadier', 'General']);
   const once = (list) => { assert.equal(new Set(list).size, list.length); return [...list].sort(); };
   once(STOPS.map((s) => s.id));
-  assert.deepEqual(once(STOPS.flatMap((s) => s.units ?? [])), [...UNIT_KINDS].sort(), 'every unit');
+  assert.deepEqual(once(STOPS.flatMap((s) => s.units ?? [])), [...SHOWN_KINDS].sort(), 'every unit');
   for (const [list, looks] of [['stickers', STICKERS], ['camos', CAMOS]]) {
     assert.deepEqual(once(STOPS.flatMap((s) => s[list] ?? [])), looks.filter((l) => l.get.road || l.get.start).map((l) => l.id).sort(), 'the looks with get.road, and no other');
     for (const l of looks) assert.equal(!!stopOfLook(list, l.id), !!(l.get.road || l.get.start), l.id);
@@ -37,16 +37,16 @@ test('the road: 15 ranks, each id once, everything on it exists and stands there
   for (const s of STOPS) assert.ok(s.parts || s.units || s.camos || s.stickers, `${s.id} gives nothing`);
 });
 
-test('at General every unit is given, and the stops have paid 3 300 parts', () => {
-  assert.deepEqual(C.ranks.flatMap((r) => r.units).sort(), [...UNIT_KINDS].sort());
-  assert.equal(C.stops.reduce((n, s) => n + (s.parts ?? 0), 0), 3300);
+test('at General every unit is given, and the stops have paid 2 800 parts', () => {
+  assert.deepEqual(C.ranks.flatMap((r) => r.units).sort(), [...SHOWN_KINDS].sort());
+  assert.equal(C.stops.reduce((n, s) => n + (s.parts ?? 0), 0), 2800);
 });
 
 test('what a new player has, and what each rank opens', () => {
   assert.deepEqual(C.ranks[0].units, ['buggy', 'light', 'mortar']);
   assert.deepEqual([C.ranks[1].units, C.ranks[2].units, C.ranks[4].units, C.ranks[12].units], [['lynx'], ['laser'], ['breaker'], ['artillery']]);
   const rankFor = (k) => C.ranks.find((r) => r.units.includes(k)).id;
-  assert.deepEqual(['heavy', 'atgm', 'airdefence', 'raider', 'howitzer', 'uav', 'radar', 'bomber'].map(rankFor), [4, 6, 7, 8, 8, 9, 10, 11]);
+  assert.deepEqual(['heavy', 'atgm', 'airdefence', 'raider', 'howitzer', 'uav', 'radar', 'bomber', 'airstrike'].map(rankFor), [4, 6, 7, 8, 8, 9, 10, 11, 12]);
   assert.deepEqual([C.prices, C.opens], [{}, {}], 'nothing is for sale (#487)');
 });
 
@@ -302,7 +302,7 @@ test('an older app: opponents, friends and results in ten ranks; the points of a
 
 test('the computer: its units and heavy ones by rank; a Rookie and a Gunner never meet a tank of 220K from it', async (t) => {
   assert.deepEqual([1, 2, 3, 4].map((r) => botUnits(C, r).length), [3, 4, 5, 6]);
-  assert.deepEqual(botUnits(C, 15).sort(), [...UNIT_KINDS].sort());
+  assert.deepEqual(botUnits(C, 15).sort(), [...SHOWN_KINDS].sort());
   assert.deepEqual(RANKS.map((r) => botHeavyMax(r.id)), [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
   assert.deepEqual([1, 2, 3, 13, 15].map(highest), [2, 3, 6, 15, 15]);
   assert.equal(Math.max(...RANK_SPREAD.map(([d]) => d)), 3);

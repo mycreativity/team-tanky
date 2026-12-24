@@ -2,8 +2,9 @@
 // thresholds of the server's catalog (so a change in /admin shows here) and the four numbers. The rank is player.rank, never worked out here.
 import { RANKS, rankInfo } from '../../data/ranks.js';
 import { grouped } from '../../ui/dom.js';
+import { OLD_WORDS } from '../../switches.js';
 
-export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
+export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.', old: OLD_WORDS });
 
 /** The points of rank `id` in the catalog (null when the catalog does not know it). */
 export const pointsOf = (catalog, id) => catalog?.ranks?.find((r) => r.id === id)?.points ?? null;
@@ -41,6 +42,6 @@ export function view(state) {
 export function tap(state, what) {
   if (what !== 'look') return null;
   if (state.conn === 'offline') return { say: 'offline' };
-  if (state.conn === 'maintenance') return { say: 'maintenance' };
+  if (state.conn === 'maintenance' || state.conn === 'old') return { say: state.conn };
   return { open: 'look' };
 }

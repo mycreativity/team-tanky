@@ -16,7 +16,7 @@
 //   - the match's moments (ui/moments.js, task 08; #492) in their own layer (#match-moments, so the HUD's box never changes): the opening banner in the upper middle
 //     (the names, the goal), the banner of the final phase, and one line at a time centred under the dock. A line is one of the family of messages
 //     (ui/messages.js): dark glass with a dot; an attack on your HQ on red, on another building with a red sign, and both are a tap of 44 px (update's `attacks`;
-//     onAlert glides there). A change of lead (J08x, #356) has a look of its own, in the same place. A line hides by a timer too, when no frame comes any
+//     onAlert glides there). A change of lead (J08x, #356) is one too, with a dot in the colour of whoever takes it (#498). A line hides by a timer too, when no frame comes any
 //     more. `lineBox` is where it (or the final banner) stands, for the signs over the units (health_bars.js). syncMatchHud (play_overlay.js) hides the layer with the HUD.
 //   - the end screen once there is a result (brand B, #108): "Match result · m:ss", "Victory" / "Defeat" /
 //     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
@@ -147,9 +147,6 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime, hq =
   }
 }
 
-/** Two chevrons up: a change of lead (J08x). */
-const LEAD_ICON = '<svg class="icon-lead" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M0 7 L7 0 L14 7 M0 14 L7 7 L14 14" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>';
-
 /**
  * @param {{onRematch?: () => void}} [opts]
  * @returns {{element: HTMLElement, endElement: HTMLElement, momentsElement: HTMLElement,
@@ -197,16 +194,14 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
   moments.id = 'match-moments';
   moments.innerHTML = `
     <div class="match-banner" role="status"><div class="match-banner-name"></div><div class="match-banner-goal"></div></div>
-    <div class="match-final" role="status"><div class="match-final-title"></div><div class="match-final-sub"></div></div>
-    <div class="match-lead" role="status">${LEAD_ICON}<span class="match-lead-text"></span></div>`;
+    <div class="match-final" role="status"><div class="match-final-title"></div><div class="match-final-sub"></div></div>`;
   const banner = $(moments, '.match-banner'), bannerName = $(moments, '.match-banner-name'), bannerGoal = $(moments, '.match-banner-goal');
   const finalBanner = $(moments, '.match-final'), finalTitle = $(moments, '.match-final-title'), finalSub = $(moments, '.match-final-sub');
-  const leadLine = $(moments, '.match-lead'), leadText = $(moments, '.match-lead-text');
   const model = createMoments();
   let lastTime = 0, lastSide = 0;
-  const line = createMessage('line', { onTap: () => { const at = model.state.target; if (lineOn === line && at && onAlert) onAlert(at.x, at.z); } });
+  const line = createMessage('line', { onTap: () => { const at = model.state.target; if (lineOn && at && onAlert) onAlert(at.x, at.z); } });
   moments.append(line);
-  let lineOn = null, lineTimer = null, lineBox = null, finalBox = null, framed = 0; // lineOn: the element that shows, `line` or `leadLine`; framed: when update last ran
+  let lineOn = false, lineTimer = null, lineBox = null, finalBox = null, framed = 0; // framed: when update last ran
   /** Without frames (a match that stands still, a lost connection) the line goes too. */
   function lineOver() {
     lineTimer = null;
@@ -215,20 +210,16 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
   function hideLine() {
     clearTimeout(lineTimer); lineTimer = null;
     if (!lineOn) return;
-    lineOn.classList.remove('on');
-    lineOn = lineBox = null;
+    line.classList.remove('on');
+    lineOn = false; lineBox = null;
   }
+  const LINE_TONES = { hqHit: 'attack', leadYou: 'you', leadEnemy: 'enemy' }; // a lead: a dot in the colour of whoever takes it (#498)
   function showLine(m, enemy) {
-    const lead = m.line === 'leadYou' || m.line === 'leadEnemy', el = lead ? leadLine : line, text = lineText(m, enemy);
-    if (lineOn !== el) hideLine();
+    const lead = m.line === 'leadYou' || m.line === 'leadEnemy';
     clearTimeout(lineTimer);
     lineTimer = setTimeout(lineOver, (lead ? LEAD_SHOWN_S : LINE_S) * 1000);
-    if (lead) {
-      leadText.textContent = text;
-      leadLine.dataset.line = m.line;
-      leadLine.dataset.run = leadLine.dataset.run === 'a' ? 'b' : 'a'; // restarts the fade
-    } else line.set({ text, tone: !m.target ? 'yellow' : m.line === 'hqHit' ? 'attack' : 'building' }); // the same words: nothing is written
-    if (!lineOn) { lineOn = el; el.classList.add('on'); }
+    line.set({ text: lineText(m, enemy), tone: m.target || lead ? LINE_TONES[m.line] ?? 'building' : 'yellow' }); // the same words: nothing is written
+    if (!lineOn) { lineOn = true; line.classList.add('on'); }
     lineBox = null;
   }
   let endTimer = 0; // the pending appearance of the end card
@@ -263,10 +254,10 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
     /** The box of the line that shows, or of the final phase's banner (CSS px), or null; the layout is read once for each. */
     get lineBox() {
       if (shown.finalBanner) return finalBox ??= finalBanner.getBoundingClientRect();
-      return lineOn ? lineBox ??= lineOn.getBoundingClientRect() : null;
+      return lineOn ? lineBox ??= line.getBoundingClientRect() : null;
     },
     /** Whether an attack is being announced: a new hint waits for it (hints.js). */
-    get alerting() { return !!lineOn && (model.state.line === 'hqHit' || model.state.line === 'buildingHit'); },
+    get alerting() { return lineOn && (model.state.line === 'hqHit' || model.state.line === 'buildingHit'); },
     /** Test hook (?debug, wolfram.moments.alert): an attack alert for a building at world (x, z), as if it was hit out of view now. */
     alert(x, z, { hq = true, name = null } = {}) { this.update({ time: lastTime, side: lastSide, attacks: [{ id: 1e9, hq, name, x, z }] }); },
     update({ time = 0, side = 0, result = null, stats = null, score = NO_SCORE, lead = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, players = null } = {}) {

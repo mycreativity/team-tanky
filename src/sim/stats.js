@@ -29,6 +29,7 @@
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result; the seconds the battle plays on (aftermath.js) count for nothing.
 
 import { UNIT_KINDS } from './kinds.js';
+import { chargeStrike } from './airstrike.js'; // the Vulture's meter (issue #437); it imports from here through combat.js: safe, only used inside functions
 import { STRUCTURES, isBuildingId, isExtension } from './structures.js';
 
 const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
@@ -40,7 +41,9 @@ export function createStats() {
 
 /** `side` is about to take `amount` off the health of `victim` (a unit or a building). */
 export function countDamage(match, side, victim, amount) {
-  if (!match.stats?.[side] || victim.side === side || isExtension(victim.kind)) return; // a hall is hit as its HQ; one that outlives it (the same step) has only a share as hp
+  if (isExtension(victim.kind)) return; // a hall is hit as its HQ; one that outlives it (the same step) has only a share as hp
+  chargeStrike(match, side, victim, amount);
+  if (!match.stats?.[side] || victim.side === side) return;
   match.stats[side].damageDone = (match.stats[side].damageDone ?? 0) + Math.max(0, Math.min(amount, victim.hp));
 }
 

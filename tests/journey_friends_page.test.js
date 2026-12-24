@@ -275,3 +275,17 @@ test('the link was sent (#434): the hangar with a word, once the app is back on 
   env.flow.shared();
   assert.deepEqual([home, env.toasts.length], [2, 3]);
 });
+
+test('busy (#112): from the question until the battle of the yes is found, so no update reloads the app in between', async () => {
+  let reply;
+  const env = rig({ friends: [friend({ challenge: ask() })], answers: { 'challenge.answer': () => new Promise((r) => { reply = r; }) } });
+  assert.equal(env.flow.busy, false);
+  await env.welcome();
+  assert.equal(env.flow.busy, true, 'the question is open');
+  env.dialogs[0].answer(true); await settle();
+  assert.equal(env.flow.busy, true, 'the yes is on its way');
+  reply({ ok: true, state: 'battle' }); await settle();
+  assert.equal(env.flow.busy, true, 'the battle comes');
+  env.t += 5000;
+  assert.equal(env.flow.busy, false, 'it did not come');
+});

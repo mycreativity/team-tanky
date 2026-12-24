@@ -7,6 +7,7 @@
 // Offline:  'offline' at once, nothing changes and nothing is queued.
 
 import { camoOf } from './data/looks.js';
+import { whyNot } from './switches.js';
 
 export const REMATCH_MS = 20000; // #354: how long a yes counts when the server has not said yet (server/journey/manager.js REMATCH_S)
 const LINE_MS = 6500; // a little longer than a word stays on the screen (src/ui/messages.js LONG_MS)
@@ -14,14 +15,14 @@ const LATE_MS = 1500; // ... and how long after it the page stops waiting for th
 
 export function createActions({ store, link, onError = () => {}, now = () => performance.now(), setTimeout: later = globalThis.setTimeout.bind(globalThis) }) {
   const ask = async (what, args) => {
-    if (store.get().conn !== 'online') return { ok: false, error: store.get().conn === 'maintenance' ? 'maintenance' : 'offline' };
+    if (store.get().conn !== 'online') return { ok: false, error: whyNot(store.get().conn) };
     try { return await link.ask(what, args); } catch { return { ok: false, error: 'offline' }; }
   };
 
   /** `isDone(player)`: the player has what was asked for. Then no line about a failed save stays (#493: the save worked and only its answer was lost). */
   async function atOnce(what, args, apply, isDone = null) {
     if (store.get().conn !== 'online' || !store.get().player) {
-      const answer = { ok: false, error: store.get().player ? 'offline' : 'no-player' };
+      const answer = { ok: false, error: !store.get().player ? 'no-player' : store.get().conn === 'old' ? 'old' : 'offline' };
       onError(answer.error, what);
       return answer;
     }
@@ -46,7 +47,7 @@ export function createActions({ store, link, onError = () => {}, now = () => per
 
   /** The server's player after a failed change (not when there is no connection: nothing could have been applied there that we can ask for). */
   async function resync(error) {
-    if (error === 'offline' || error === 'maintenance' || error === 'no-player') return;
+    if (error === 'offline' || error === 'old' || error === 'maintenance' || error === 'no-player') return;
     const answer = await ask('player.get', {});
     if (answer.ok && answer.player) store.setPlayer(answer.player);
   }
@@ -78,7 +79,7 @@ export function createActions({ store, link, onError = () => {}, now = () => per
     const answer = await ask('rematch.want', { battle });
     if (!asked(battle)) return answer; // a push was first
     if (answer.ok) { if (Number.isFinite(answer.ms)) waitFor(battle, answer.ms); return answer; }
-    const lost = ['offline', 'timeout', 'server', 'maintenance'].includes(answer.error);
+    const lost = ['offline', 'old', 'timeout', 'server', 'maintenance'].includes(answer.error);
     // 'over' says what the rematch came to, when the server still knows; else, and from a server that knows no rematch, 'off': dimmed, no line
     store.set({ rematch: lost ? (was?.battle === battle ? was : null) : { battle, state: answer.state ?? 'off' } });
     if (lost) onError(answer.error, 'rematch.want');

@@ -69,7 +69,7 @@ export default {
       if (answer.error === 'no-player') answer = await actions.createPlayer(name); // the server's store was reset: make the player again, with this name
       if (answer.error === 'busy') return;
       if (answer.ok || (answer.error === 'exists' && store.get().player)) { router.replace(after(store.get().player)); return; }
-      if (['offline', 'timeout', 'maintenance', 'server'].includes(answer.error)) toast(errorWords(answer.error));
+      if (['offline', 'timeout', 'maintenance', 'server', 'old'].includes(answer.error)) toast(errorWords(answer.error));
       field$.apply(answer.error, answer, name);
     }
 
