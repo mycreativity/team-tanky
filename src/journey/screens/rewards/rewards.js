@@ -17,6 +17,7 @@ import { createRewardSounds } from './sounds.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
 export const LIT_MS = 600, LOOK_MS = 1200, STAND_MS = 800; // a new look (#484): sparks, then the blast, then he stands; before J10c or J10d comes he stands a moment longer
+export const PICTURES_MS = 400; // the most a new look waits for its pictures (result/pictures.js); they are there since the result card, as a rule
 
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const ease = (t) => 1 - (1 - t) ** 3;
@@ -105,7 +106,12 @@ export default {
           timer = setTimeout(() => { if (k + 1 < looks.length) play(k + 1); else { stand('stand'); after(STAND_MS); } }, LOOK_MS - LIT_MS);
         }, LIT_MS);
       };
-      play(0);
+      const ready = flow?.pictures?.(r);
+      if (!ready) { play(0); return; }
+      let begun = false;
+      const begin = () => { if (begun || gone || !playing) return; begun = true; clearTimeout(timer); play(0); };
+      timer = setTimeout(begin, PICTURES_MS);
+      ready.then(begin);
     }
     /** J10c or J10d comes by itself. */
     function after(ms) { timer = more() ? setTimeout(() => { timer = 0; next(); }, ms) : 0; }

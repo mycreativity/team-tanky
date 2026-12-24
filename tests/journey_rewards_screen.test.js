@@ -32,14 +32,14 @@ const { createActions } = await import('../src/journey/actions.js');
 const { NONE } = await import('../src/journey/switches.js');
 const { saveRow } = await import('../src/journey/screens/loadout/put.js');
 const { STATES } = await import('../src/journey/debug/states.js');
-const { default: rewards, NEXT_MS, LIT_MS, LOOK_MS, STAND_MS } = await import('../src/journey/screens/rewards/rewards.js');
+const { default: rewards, NEXT_MS, LIT_MS, LOOK_MS, STAND_MS, PICTURES_MS } = await import('../src/journey/screens/rewards/rewards.js');
 
 const settle = async () => { for (let i = 0; i < 20; i++) await null; };
 
-function open(t, code = 'J10a-count', edit = (state) => state) {
+function open(t, code = 'J10a-count', edit = (state) => state, more = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const calls = [], saved = [], said = [], { over } = STATES[code], state = edit(STATES[code].state);
-  const flow = { memo: () => ({ step: null, counted: false }), finish: () => calls.push('seen') };
+  const flow = { memo: () => ({ step: null, counted: false }), finish: () => calls.push('seen'), ...more };
   const router = { open: async (route, params) => { calls.push(route); opened.push(params); return true; } }, opened = [];
   const store = createStore({ initial: state }), actions = { setLoadout: async (row) => { saved.push(row); return { ok: true }; }, seen: () => calls.push('news') };
   const screen = rewards.create({ store, router, actions, toast: (x) => said.push(x), stage: null, close: () => calls.push('closed'), params: { ...over.params, step: 'count', flow } });
@@ -233,4 +233,23 @@ test('a tap skips a new look, and closing never waits for it (#484)', (t) => {
   const up = open(t, 'J10v-count');
   up.beside.click(); up.cross.click();
   assert.equal(up.screen.step, 'rank:4', 'the cross goes on to the rank at once');
+});
+
+test('a new look waits for its pictures, at most a moment; closing or a tap meanwhile plays nothing any more (#484)', async (t) => {
+  let here;
+  const waits = () => open(t, 'J10s-count', undefined, { pictures: () => new Promise((done) => { here = done; }) }), worn = (r) => r.store.get().figure?.moment;
+  const a = waits(); a.beside.click();
+  assert.equal(worn(a), null);
+  here(); await null;
+  assert.equal(worn(a), 'lit');
+  t.mock.timers.tick(LIT_MS); assert.equal(worn(a), 'blast', 'once, not twice');
+  t.mock.timers.reset();
+  const b = waits(); b.beside.click();
+  t.mock.timers.tick(PICTURES_MS); assert.equal(worn(b), 'lit', 'too slow: it goes on without');
+  here(); await null;
+  t.mock.timers.tick(LIT_MS); assert.equal(worn(b), 'blast');
+  t.mock.timers.reset();
+  const c = waits(); c.beside.click(); c.beside.click();
+  here(); await null;
+  assert.deepEqual([c.store.get().figure.look, worn(c)], [3, null], 'skipped: he stands');
 });

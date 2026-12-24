@@ -8,6 +8,8 @@ import { view as profileView, looksOf } from '../src/journey/screens/profile/mod
 import { view as versusView, picturesOf } from '../src/journey/screens/versus/model.js';
 import { lookOfBattle, newLooks, passedStops, picturesAfter, rankView, rewardsView } from '../src/journey/screens/result/model.js';
 import { createResultFlow } from '../src/journey/screens/result/flow.js';
+import { createStore } from '../src/journey/store.js';
+import { createPictures } from '../src/journey/screens/result/pictures.js';
 
 const NOW = Date.now();
 const plain = (s) => s.replace(/\u00a0/g, ' ');
@@ -107,4 +109,29 @@ test('the profile: this rank\'s count, what is left and the four heads', () => {
   assert.equal(looksOf(STATES['J05ao-top'].state.player).next, 'All four reached');
   assert.deepEqual([profileView(STATES.J05d.state).looks, profileView(STATES.J05d.state).grown], [null, null]);
   assert.equal(profileView(STATES.J05ao.state).numbers.find((n) => n.id === 'destroyed').value, 43);
+});
+
+test('the pictures of a change are asked for when the result card stands, not while the battle still plays its end, and once', async () => {
+  const r = result('J10s'), asked = [], quiet = [], late = [];
+  const pictures = createPictures({ load: async (f) => { asked.push(f); }, idle: (fn) => quiet.push(fn) });
+  const store = createStore({ initial: { conn: 'online', results: [] } });
+  let answer = null;
+  const router = { stack: ['hangar'], onChange: () => () => {}, home: async () => {}, dialog: (route) => { router.stack.push(route); return new Promise((done) => { answer = done; }); } };
+  const flow = createResultFlow({ store, router, actions: {}, pictures, inBattle: () => true, current: () => r.id, setTimeout: (fn) => late.push(fn) });
+  flow.ended(r);
+  store.set({ results: [r] });
+  await null;
+  assert.deepEqual([quiet.length, asked.length], [0, 0], 'the HQ still goes up');
+  late.shift()();
+  assert.deepEqual([router.stack.at(-1), quiet.length, asked.length], ['result', 1, 0], 'the card stands: at the next quiet moment');
+  const ready = pictures(r);
+  quiet.shift()();
+  await ready;
+  const { figures, burst } = picturesAfter(r);
+  assert.deepEqual(asked, [...figures, ...burst]);
+  assert.equal(pictures(r), ready);
+  assert.equal(quiet.length, 0);
+  await pictures(result('J10n')); // nothing changed: nothing asked
+  assert.equal(quiet.length, 0);
+  flow.stop();
 });

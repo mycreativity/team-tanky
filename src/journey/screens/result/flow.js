@@ -34,7 +34,7 @@ export const ENDED_MS = 15000; // the result push may come this long after the b
 export const FAST_MS = 50; // a dialog that answers within this did not open
 
 export function createResultFlow({
-  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, beside = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
+  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, beside = () => {}, pictures = null, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
 }) {
   const done = new Set(read(SEEN_KEY));
   const later_ = new Set(read(LATER_KEY)); // results whose new things wait for the hangar
@@ -117,7 +117,9 @@ export function createResultFlow({
       showing = Promise.resolve();
       m.field = fresh;
       const t0 = now();
-      const answer = await router.dialog('result', { id: r.id, field: fresh, flow: api });
+      const card = router.dialog('result', { id: r.id, field: fresh, flow: api });
+      pictures?.(r); // the card stands: the end of the battle is over (#484)
+      const answer = await card;
       showing = null;
       if (answer === 'rematch') return; // rematched() has seen to the result
       if (open !== r.id || done.has(r.id)) return;
@@ -140,6 +142,7 @@ export function createResultFlow({
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; } // J07 under it (the trip kept it, #279): the hangar first
     }
     const t0 = now();
+    pictures?.(r);
     showing = router.dialog('rewards', { id: r.id, flow: api }); // over the hangar (#305); it answers when it is closed
     await showing;
     showing = null;
@@ -183,6 +186,8 @@ export function createResultFlow({
   ].filter(Boolean);
 
   const api = {
+    /** Resolves when the pictures of result `r` are here (pictures.js); null: nobody fetches them. */
+    pictures,
     /** `result`: the match's, or the record of the server (battle_end.js reads both). Said again, the last one counts: the battle draws its end a moment after the push. */
     ended(result = null) {
       endedAt = now(); endedId = current(); times = endTimes(result);
