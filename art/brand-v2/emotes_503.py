@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Emotes (#503): a mark on your own portrait in every battle, new J08av, J08aw, J08ax, J08ay, J09h, J05aq, J05ar and J10x; the choice on J09a to J09e; a row in J03e and J08h.
+# Emotes (#503): a mark on your own portrait in every battle, new J08av, J08aw, J08ax, J08ay, J09h, J05aq, J05ar, J10x and J10y; the choice on J09a to J09e; a row in J03e and J08h.
 #
 #   python3 art/brand-v2/emotes_503.py
 #
@@ -97,7 +97,7 @@ def copy(start, name):
 # ====  the change  ====================================================================================================
 OWN = {'J08av': 'J08av · Battle · emotes: the choice', 'J08aw': 'J08aw · Battle · emotes: what both players see', 'J08ax': 'J08ax · Battle · emotes on 667 x 375',
        'J08ay': 'J08ay · Battle · the four emotes, step by step', 'J09h': 'J09h · End · emotes, the buttons count down',
-       'J05aq': 'J05aq · Tour of Duty · a tap on an emote', 'J05ar': 'J05ar · Tour of Duty · the emotes on the road', 'J10x': 'J10x · Rewards · an emote earned'}
+       'J05aq': 'J05aq · Tour of Duty · a tap on an emote', 'J05ar': 'J05ar · Tour of Duty · the emotes on the road', 'J10x': 'J10x · Rewards · an emote earned', 'J10y': 'J10y · Rewards · emotes, for who was past their stops'}
 for name in OWN.values():                      # what an earlier run made goes first, so a second run makes no doubles
     drop(*[k['id'] for k in kids(page) if k['name'] == name])
 
@@ -244,7 +244,15 @@ note(f, 'J05ar · Where the emotes stand. The first is early (a few battles), th
 f = copy('J10e ', OWN['J10x'])
 r = like(f, 'Rewards'); t = like(r, 'Stop · 250'); clear(t, 'coin', '+250'); emote(t, 'locked', 9, 5, 62)
 put(like(r, '250 parts'), characters='Locked on')
-note(f, 'J10x · An emote earned in a battle: a stop like every other. A player who was past the stop when emotes came reads it once in the hangar, in the sheet of J10f and J10i.')
+note(f, 'J10x · An emote earned in a battle: a stop like every other. A player who was past the stop when emotes came reads it once in the hangar: J10y.')
+
+f = copy('J10f ', OWN['J10y'])
+put(like(f, 'You destroyed') if any(k['name'].startswith('You destroyed') for k in kids(f)) else next(k['id'] for k in kids(f) if k['type'] == 'TEXT' and round(k['y']) == 96), characters='New: emotes. Tap your portrait in a battle to send one.')
+put(like(f, 'DEED DONE'), characters='COMMANDER · RANK 7 OF 15')
+b = like(f, 'What you passed'); drop(*[k['id'] for k in kids(b)])
+for n, (id, name) in enumerate([('locked', 'Locked on emote'), ('crushed', 'Crushed emote')]):
+    emote(b, id, 134 + n * 194, 10, 134); para(b, name, name, 111 + n * 194, 148, 180, 12, BONE, align='center')
+note(f, 'J10y · Once, for who was past the stops of the emotes when they came: J10f with only what is new. Without parts and insignia the pictures take the whole panel, and the line says how an emote is sent. See your tour opens the road.')
 
 shown = {c: find(n) for c, n in OWN.items()}  # code -> frame: the pictures to write, also of changed screens of others
 shown.update({c: find(c + ' ') for c in ('J08e', 'J08h', 'J03e', 'J09a', 'J09b', 'J09c', 'J09d', 'J09e')})
