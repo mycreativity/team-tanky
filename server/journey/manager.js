@@ -68,6 +68,7 @@ import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
 import { KNOWN, battleLooks, knownTo, leastKnown } from '../../src/journey/data/looks.js';
 import { everHq, isExtension } from '../../src/sim/structures.js';
+import { scoreOf } from '../../src/sim/result.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -119,8 +120,8 @@ export const avatarOf = (name) => 1 + ([...name].reduce((h, c) => (h * 31 + c.ch
 export function numbersOf(match, side) {
   const s = match.stats[side];
   const gone = [...(match.hqs ?? []).filter((h) => h.hp <= 0), ...(match.structures ?? []).filter((b) => b.ruin && !isExtension(b.kind))].filter((b) => b.side === side);
-  return { damage: Math.round(s.damageDone), destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, buildingsLost: [...new Set(gone.map((b) => b.kind ?? 'hq'))],
-    baseDamage: Math.round(match.vitalDamage?.[side] ?? 0), hq: everHq(match, side) }; // what decides on time (src/sim/result.js): its HQ's lost hit points (#294: only the HQ is vital), and whether it ever had an HQ
+  return { damage: scoreOf(match)[side], destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, buildingsLost: [...new Set(gone.map((b) => b.kind ?? 'hq'))],
+    hq: everHq(match, side) }; // `damage` is the score that decides on the clock (src/sim/result.js, #356); whether it ever had an HQ
 }
 
 /**

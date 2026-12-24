@@ -727,7 +727,7 @@ test('same seed, same orders gives the same match', () => {
     const enemy = m.tanks.find((t) => t.side === 1);
     if (enemy) orderAttack(m, 0, ids(0), enemy.id);
     events.push(...run(m, 40, 900));
-    damageStructure(m, hqOf(m, 1), 900, null); m.time = RULES.matchTime - SIM_DT; // the clock decides: the side whose buildings took more damage loses
+    damageStructure(m, hqOf(m, 1), 900, null); m.stats[0].damageDone += 900; m.time = RULES.matchTime - SIM_DT; // the clock decides: the side that did the most damage wins (#356)
     events.push(...run(m, 0.1, 2000));
     return { m, events };
   };

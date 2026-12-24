@@ -112,6 +112,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
+import { stepLead } from './final_phase.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
@@ -182,7 +183,8 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
     power: null, // who gets power (src/sim/power.js)
     result: null,
-    vitalDamage: [0, 0], // per side: hit points its vital buildings lost so far (structures.js damageStructure; result.js)
+    vitalDamage: [0, 0], // per side: hit points its HQ lost so far (structures.js damageStructure); it decides nothing since #356 (result.js scoreOf)
+    lead: null, // who is ahead in the final phase, as told (final_phase.js)
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
     moneyCarry: [0, 0], // per side: the income's part of a whole not paid yet (money.js stepMoney; issue #32)
     rate: [0, 0], // money a second per side, as last credited (money.js)
@@ -485,6 +487,7 @@ export function stepMatch(match) {
   if (match.mode === 'duel') {
     stepMoney(match);
     stepResult(match);
+    stepLead(match);
   }
   tallyStep(match, from);
 }

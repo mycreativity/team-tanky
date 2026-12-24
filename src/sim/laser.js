@@ -30,6 +30,7 @@ import { baseAimPoint } from './sight.js';
 import { damageStructure, isBuildingId } from './structures.js';
 import { rankReload } from './rank.js';
 import { countDamage } from './stats.js';
+import { hqFactor } from './final_phase.js';
 import { hitDrone, isTarget, seesDrone } from './uav.js'; // it imports combat.js, which imports here: safe, used inside a function only
 
 const EPS = 1e-6;
@@ -122,7 +123,7 @@ export function stepBeam(match, t, target, due, drone = false, part = null) {
 export function landBeams(match, due, dead) {
   for (const { shooter: t, target: o, part = o, amount } of due) {
     if (o.hp <= 0 || o.ruin) continue; // another beam of this step was first
-    const fixed = isBuildingId(o.id), damage = amount * damageFactor(weaponOf(t.kind), fixed ? 'building' : armourOf(o.kind));
+    const fixed = isBuildingId(o.id), damage = amount * damageFactor(weaponOf(t.kind), fixed ? 'building' : armourOf(o.kind)) * (fixed ? hqFactor(match, o) : 1);
     countDamage(match, t.side, o, damage);
     const at = fixed ? baseAimPoint(part, t.x, t.z) : o, d = Math.hypot(at.x - t.x, at.z - t.z) || 1;
     const where = { x: at.x, y: sampleHeight(match.level, at.x, at.z) + HIT_HEIGHT, z: at.z };

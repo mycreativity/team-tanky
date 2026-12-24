@@ -215,6 +215,9 @@ export const RULES = {
   // Taken once at load: a later change to light.speedFactor (an admin or published diff) leaves it alone; it is a knob of its own there.
   dodgeSpeed: GROUND_SPEED.grass * light.speedFactor,
   matchTime: 600, // seconds in a duel (issue #297: 10 minutes on the small valley)
+  // The final phase (issue #356; src/sim/final_phase.js): the last `seconds` of the clock. Both sides earn `money` times as much and both HQs take `hq` times
+  // the damage. 3 minutes and not 2: in 3200 battles of the computer 10 in 100 more ended with an HQ that fell; from 2:00 on none did.
+  finalPhase: { seconds: 180, money: 2, hq: 2 },
   duelStart: { light: 0, heavy: 0 }, // units per side at the start of a match, round its start point (issue #294: none; the HQ stands from the start, createMatch placeStartHq)
   soot: { factor: 1.3, hq: 14, structure: 8 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's and a destroyed building's scorch radius in metres (permanent, picture only)
   wreckage: { sinkTime: 30, pieces: 4 }, // #296: the pieces a destroyed unit leaves (client only, they block nothing): seconds they take to sink into the ground, and how many (3 to 5)

@@ -12,9 +12,11 @@
 // in 1/STEPS_PER_SECOND units of money): each step adds the rate to the carry and pays the whole units in
 // it, so money stays an integer and a second pays exactly the rate (2500 a second: 83 or 84 a step).
 // It starts at RULES.startMoney.
+// In the final phase (issue #356, final_phase.js) the rate is RULES.finalPhase.money times that of the clock (rateAt).
 
 import { SIM_DT } from './drive.js';
 import { RULES } from './rules.js';
+import { moneyFactor } from './final_phase.js';
 
 export const STEPS_PER_SECOND = Math.round(1 / SIM_DT); // 30: the carry's unit is 1/30 of a unit of money
 
@@ -28,8 +30,11 @@ export function incomeAt(time) {
   return Math.max(0, Math.floor(start + (end - start) * share));
 }
 
-/** The rate at the start of a match: RULES.income. */
-export const incomeRate = () => incomeAt(0);
+/** What a side earns a second at match time `time`: incomeAt, times the factor of the final phase; a whole number. */
+export const rateAt = (time) => Math.floor(incomeAt(time) * moneyFactor(time));
+
+/** The rate at the start of a match: RULES.income (times the factor when the final phase is the whole match). */
+export const incomeRate = () => rateAt(0);
 
 /** Whether `money` buys a tank of `kind`. */
 export function canAfford(money, kind) {
@@ -39,7 +44,7 @@ export function canAfford(money, kind) {
 
 /** One step of income for both sides at the match's clock; match.rate is the rate credited. */
 export function stepMoney(match) {
-  const carry = match.moneyCarry, rate = incomeAt(match.time);
+  const carry = match.moneyCarry, rate = rateAt(match.time);
   for (let side = 0; side < 2; side++) {
     match.rate[side] = rate;
     carry[side] += rate;
