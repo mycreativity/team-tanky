@@ -2,6 +2,7 @@
 // The screens are the real ones, on a small stand-in for the DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.listeners = new Map(); this.style = { setProperty() {}, removeProperty() {} }; this.dataset = {}; this.hidden = false; this._cls = new Set(); this.textContent = ''; this.innerHTML = ''; }
@@ -40,6 +41,7 @@ const { createActions } = await import('../src/journey/actions.js');
 const { createFakeLink } = await import('../src/journey/debug/fake_link.js');
 const { STATES } = await import('../src/journey/debug/states.js');
 const { createToast } = await import('../src/journey/ui/panels.js');
+const { default: profile } = await import('../src/journey/screens/profile/profile.js');
 const { default: stop } = await import('../src/journey/screens/road/stop.js');
 const { default: unitPage } = await import('../src/journey/screens/unit/unit.js');
 
@@ -120,3 +122,38 @@ for (const [where, page] of [['the stop page', onStop], ['the unit page', onUnit
     assert.deepEqual([r.inRow(), r.error()], [false, 'timeout']);
   });
 }
+
+test('the line is taken away only by who said it: a newer line stays', () => {
+  const notes = new El('div'), toast = createToast(notes), line = notes.children[0];
+  const hide = toast('The server did not answer. Try again.');
+  const newer = toast('Your new link is ready.');
+  hide();
+  assert.deepEqual([line.hidden, line.textContent], [false, 'Your new link is ready.']);
+  newer();
+  assert.equal(line.hidden, true);
+});
+
+test('a call sign that does not fit its line is drawn smaller until it does (J05ai); a short one is left alone', (t) => {
+  define('getComputedStyle', (el) => ({ fontSize: el.style.fontSize || '42px' }));
+  t.after(() => { delete globalThis.getComputedStyle; });
+  for (const [em, size] of [[8.2, '26px'], [4, '']]) { // the width of the name in its own letter size; its line is 219 px (667 x 375)
+    const state = structuredClone(STATES['J05d-top'].state), store = createStore({ initial: state });
+    const s = profile.create({ store, router: { open() {}, back() {} }, params: {} });
+    const name = find(s.el, 'pf-name');
+    Object.defineProperties(name, { clientWidth: { get: () => 219 }, scrollWidth: { get: () => Math.max(219, Math.ceil(parseFloat(name.style.fontSize || '42') * em)) } });
+    s.refresh(store.get());
+    assert.equal(name.style.fontSize ?? '', size);
+    s.unmount();
+  }
+});
+
+// The place of the line is CSS alone, which node cannot lay out: these keep the rules that give it its place. The pictures of #493 show what they do.
+test('the line has a place of its own on a stop page (J05ah) and on the unit page (J04v)', () => {
+  const rules = (file) => new Map([...fs.readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^([^{}@\n][^{}\n]*?)\s*\{([^{}]*)\}/gm)].map(([, sel, body]) => [sel, body]));
+  const road = rules('../src/journey/screens/road/road.css'), unit = rules('../src/journey/screens/unit/unit.css');
+  const strip = road.get('#journey:has(.road-dialog:not([hidden])) .j-toast:not([hidden])');
+  for (const part of [/\bbottom: 0;/, /\bleft: 0;/, /\bwidth: 100%;/]) assert.match(strip ?? '', part);
+  assert.match(road.get('#journey:has(.road-dialog:not([hidden])):has(.j-toast:not([hidden])) .road-goals') ?? '', /visibility: hidden/);
+  const top = unit.get('#journey:has(.unit:not([hidden])) .j-toast');
+  for (const part of [/\btop: /, /\bbottom: auto;/, /max-width: [^;]*--side-w/, /left: [^;]*--side-w/]) assert.match(top ?? '', part);
+});
