@@ -7,6 +7,7 @@
 //   createWreckageView({partsOf, groundAt, emit}) (emit: {smoke(x, y, z, dt), ember(x, y, z, strength)}, the effects on the pieces) -> {group, spawn(e), update(dt), reset(), dispose(), readonly active, readonly count}
 //   partsOf(kind): {hull, top, turretAt} geometries of the unit's model (tank_view.js wreckParts), or null: the unit leaves no pieces.
 
+import { EARTH } from './picket_pose.js'; // the Armadillo's bank of earth (#431): no piece of a wreck
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { RULES } from '../sim/rules.js';
@@ -67,7 +68,7 @@ export function piecesOf(parts, n) {
   hull.computeBoundingBox();
   const m = hull.boundingBox.getCenter(new THREE.Vector3());
   const add = (keep) => { const g = slice(hull, keep); if (g) out.push(centred(g)); };
-  const gear = (x, y, z, q) => q === GEAR, body = (x, y, z, q) => q !== GEAR;
+  const gear = (x, y, z, q) => q === GEAR, body = (x, y, z, q) => q !== GEAR && q !== EARTH;
   if (parts.top) out.push(centred(parts.top.clone(), parts.turretAt ?? null));
   add((x, y, z, q) => gear(x, y, z, q) && z >= m.z);
   if (n >= 4) add((x, y, z, q) => gear(x, y, z, q) && z < m.z);

@@ -559,7 +559,8 @@ function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
   if (idle.launch) return; // a Condor about to launch stays where it is (#375)
-  if ((idle.deploy && !hasDrones(idle.kind) && !isBomber(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
+  if (digs(idle.kind) && idle.deploy && idle.reload > 0) return; // an Armadillo in a fight stays in its hole; else it comes out and makes way (#431)
+  if ((idle.deploy && !hasDrones(idle.kind) && !isBomber(idle.kind) && !digs(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (mover.yielding && boxedIn(idle)) return; // it could not give way before and still stands there (#430)
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }

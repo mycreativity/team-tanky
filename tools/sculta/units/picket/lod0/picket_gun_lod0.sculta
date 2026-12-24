@@ -1,0 +1,6 @@
+# The Armadillo's gun (#431), hub: as the near one (../lod1), a mantlet with cheeks, a sleeve, a brake with two slots a side.
+p3_mantlet = box(0.24, 0.42, 0.28, at=(1.14, 0, 1.58)) | bevel(all, 0.03) | mat("p3_army2", color=(0.33, 0.36, 0.27))
+p3_sleeve = cyl(0.13, 0.16, segs=24, axis=x, at=(1.32, 0, 1.58)) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p3_barrel = cyl(0.1, 0.62, segs=24, axis=x, at=(1.5, 0, 1.58)) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p3_brake = cyl(0.15, 0.3, segs=24, axis=x, at=(1.9, 0, 1.58)) | cut(cyl(0.08, 0.2, segs=24, axis=x, at=(2.0, 0, 1.58))) | cut(box(0.05, 0.4, 0.14, at=[(1.84, 0, 1.58), (1.95, 0, 1.58)])) | mat("p3_army2", color=(0.33, 0.36, 0.27))
+p5_bore = cyl(0.078, 0.02, segs=20, axis=x, at=(1.8, 0, 1.58)) | mat("p5_dark", color=(0.05, 0.05, 0.05))

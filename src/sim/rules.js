@@ -181,8 +181,9 @@ export const RULES = {
   // stepLift); the muzzle numbers are the model's, launcher up (render/raider_pose.js).
   raider: { hp: 60, speedFactor: 1.45, range: 40, minRange: 12, damage: 8, reload: 10, liftTime: 0.25, shellSpeed: 60, bodyRadius: 2, turretRate: 2, muzzleForward: 0.88, muzzlePivot: -1.01, muzzleHeight: 2.08, crater: 0.4, uphillK: 1.4, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, turnRadius: 3, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.8, accuracyFalloff: 0.4, moveFire: 0.6, size: 0.9, salvo: 6, salvoGap: 0.12, revealTime: 0, stealth: 1 },
   // The Armadillo (issue #431; dig.js; wiki Spec-2026-12-23-armadillo-design): standing it digs itself in over `digTime` s, on a route it comes out first in
-  // `outTime` s. It fires only dug in; then what flies straight does `dugShare` of its damage, what comes from above all of it. At most `max` a side.
-  picket: { hp: 70, speedFactor: 0.7, range: 45, damage: 7, reload: 1.4, digTime: 4, outTime: 1.5, dugShare: 0.5, max: 4, shellSpeed: 100, bodyRadius: 2.4, turretRate: 1.5, muzzleForward: 2.0, muzzleHeight: 1.4, crater: 0.6, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.4, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
+  // `outTime` s. It fires only dug in; then what flies straight does `dugShare` of its damage, what comes from above all of it. At most `max` a side. Its
+  // turret turns `muzzlePivot` m ahead of the middle; the muzzle's height is that of the hull in its hole (render/picket_pose.js).
+  picket: { hp: 70, speedFactor: 0.7, range: 45, damage: 7, reload: 1.4, digTime: 4, outTime: 1.5, dugShare: 0.5, max: 4, shellSpeed: 100, bodyRadius: 2.4, turretRate: 1.5, muzzleForward: 1.5, muzzlePivot: 0.55, muzzleHeight: 1.03, crater: 0.6, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.4, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -213,7 +214,7 @@ export const RULES = {
     laser: { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
     bomb: { light: 1, medium: 1, heavy: 1, building: 1.5 }, // the Condor's drone (#375); the HQ takes RULES.bomber.hqDamage instead
     rocket: { light: 1, medium: 0.75, heavy: 1.5, building: 0.75 }, // the Fox (#429): a hunter of Bisons. medium 0.75: at 0.8 three that stood still beat two Jackals too often
-    picket: { light: 1.5, medium: 1, heavy: 0.5, building: 0.25 }, // the Armadillo (#431): the Lynx's row, but next to nothing against buildings: it holds ground, it takes none
+    picket: { light: 1, medium: 1, heavy: 0.5, building: 0.2 }, // the Armadillo (#431): a small gun that holds ground and takes none: next to nothing against buildings, no answer to a Bison
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },

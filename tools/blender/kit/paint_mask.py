@@ -456,6 +456,8 @@ CAMO = {
                    "turn": (0.55, 0.2, -0.12)},  # the Hare (buggy.py)
     "tank_raider": {"style": "bands", "cell": 1.3, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 1645,
                     "turn": (-0.55, 0.2, 0.12)},  # the Fox (raider.py)
+    "tank_picket": {"style": "bands", "cell": 1.5, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 368,
+                    "turn": (0.5, 0.2, -0.12)},  # the Armadillo (picket.py)
     "tank_bomber": {"style": "bands", "cell": 1.8, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 62,
                     "turn": (0.55, -0.2, 0.12)},  # the Condor (bomber.py)
     "tank_radar": {"style": "bands", "cell": 1.5, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 125,
