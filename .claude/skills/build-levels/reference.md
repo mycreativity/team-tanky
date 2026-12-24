@@ -10,7 +10,7 @@ The frame of `valley_02` to `valley_04` sets tempo, building room and camera. Ke
 | Bases | exactly one `bay` (side 0, south, (105, 201)) and one `massif` (side 1, north, (105, 51)), 150 m apart, `startRadius` 12 | `level.base(...)` |
 | Grid fit | even size; x 105 is odd, so the HQ (8 squares of 2 m wide) snaps to equal places | `valley_02/build.py` |
 | Flat pad round each HQ | at least 40 x 30 m, less than 0.5 m height difference, all drivable, nothing that blocks within 4 m of it | `valley_03.test.js` |
-| Building room | Plant and turrets within 40 m of the HQ (`hqRadius`), extensions within 24 m (`hallRadius`), never within 100 m of the enemy start (`enemyStart`), tilt at most 3 m (`maxTilt`), 4 turrets a side (`turretCap`) | `RULES.build` in `src/sim/rules.js` |
+| Building room | Plant and turrets within 40 m of the HQ (`hqRadius`), extensions within 24 m (`hallRadius`), the Plant (`awayFromEnemy` in `STRUCTURES`) never within 100 m of the enemy start (`enemyStart`), tilt at most 3 m (`maxTilt`), 4 turrets a side (`turretCap`) | `RULES.build` in `src/sim/rules.js` |
 | Computer's places | Plant 22 m behind its HQ, turrets 26 m to each side | `PLACES` in `src/sim/bot_build.js` |
 | Camera | `level.camera = "behind"`: each player looks from behind the own base; north is -z | `src/render/view_yaw.js` |
 | Opening view | `level.view = (x, z, width)`; `valley_04`: (105, 126, 200) | |
@@ -97,7 +97,7 @@ The adaptive resolution can lower the ratio further.
 ### What #497 changed
 
 1. `medium` and `low` got `groundShadow: mask` and `shadowTaps: screen`.
-2. `medium` on an Adreno 642L also gets `ground: light` (`isMidGpu`, `src/render/preset_choice.js`). No other phone does.
+2. `medium` on an Adreno 642L also gets `ground: light` (`isMidGpu` in `src/render/quality.js`, used by `preset_choice.js`). No other phone does.
 3. An Adreno with a letter after its number (619L) now counts as weak and gets `low`.
 
 Galaxy A52s (Adreno 642L), in the app's WebView, 20 against 20 firing on `valley_04`, 823 x 384, pixel ratio 1.5, fps at 130 m / 200 m wide:
@@ -127,6 +127,7 @@ A related lesson from the hangar on the same phone (#495): a unit shader with `d
 | GPU memory | not recorded (`valley_03`: 175.9 MiB `medium`, 81.9 `low`, #357) |
 
 - **Ground mesh:** phones draw it on a 4 m lattice. Where the height is more than 1 m off it in three joined 8 m blocks, a finer patch comes in (`src/render/rim_strips.js`). `valley_04` keeps its shapes within `MESH_OFF` (`to_mesh()`) and its steep sides at less than 1 m of fall per metre.
+- **Far bake:** on a level with a `field` it takes over from about a 115 m view width on a phone (`FAR_SWITCH.field`, `src/render/ground_far.js`). The README's table is for `island_03`.
 - **Props:** house, tree and rock-pile kinds need a middle and a far model (`MID_KINDS`, `hasFarModel` in `src/render/props_layout.js`). The distances are set by size on screen; a level sets nothing.
 - **Decals:** the grass lips along roads are about 170 triangles each; `valley_04` has none along its roads.
 - **Small props:** `valley_04` sets `level.detail_rule = lambda *_: None` and places every prop by hand.
@@ -163,6 +164,7 @@ The list comes from the commit that made `valley_04` live (`47305715`) and its n
 | `tests/bot_valley.test.js` | `SOUTH` = the share you measured; check the first-shot band (75 to 150 s); header numbers |
 | `tests/level_select.test.js`, `app_bundle.test.js`, `protocol_version.test.js`, `analytics.test.js`, `camo_tones.test.js` | name the level or the version |
 | `tools/duel_matrix.mjs` | `ARENA_LEVELS` |
+| `server/main.js`, `src/main.js` | comments that name the level, only |
 | `README.md`, wiki `Game-Overview` (Levels) | the new level |
 
 Then AGENTS.md rule 7: merge, the full `npm test` once, push `main`, check `/version.txt`. Afterwards read the speed records of the first battles (Dashboard of `/admin`, Speed).

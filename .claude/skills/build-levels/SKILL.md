@@ -12,7 +12,7 @@ The example is `levels/valley_04` ("Dry River", the only level in the game). Rea
 ## The owner's rules
 
 - **Fair, but not symmetric** (#388). No mirrored or half-turned copies of land, roads, houses or rocks. Each side asks for a slightly different approach. Nothing looks staged: the land looks like land. Measuring proves that it is fair.
-  - Old pages and tests ask for half-turn symmetry (Spec of 18 December, `tests/valley_01` to `valley_03.test.js`, `island_03`). That is replaced.
+  - Old pages and tests ask for half-turn symmetry (Spec of 18 December, `tests/valley_01.test.js` to `tests/valley_03.test.js`, `island_03`). That is replaced.
 - **Never touch an existing level.** Do not run its `build.py` and do not overwrite its exported files. A new level is a new folder, started from an earlier script.
 - **Few and big things, existing models.** Nothing small that blocks. A new kind of prop costs draw calls and download.
 - **Fast on phones** (AGENTS.md rule 12): at least 30 fps on the iPhone 16 and the OnePlus 7. When looks and speed clash, speed wins.
@@ -33,15 +33,15 @@ Stop at every **owner** line and wait for the answer. Show pictures.
 
 ## Fairness
 
-`checkLevel` (`src/world/level_check.js`) must return `[]`. That only proves the level is playable: it allows the two sides to differ by a factor of 1.25 in drive time to the middle.
+`checkLevel` (`src/world/level_check.js`) must return `[]`. Set `field` in `level.json`: without it the check also demands water deeper than 3 m and ground 8 m higher within 40 m of the bases. That only proves the level is playable: it allows the two sides to differ by a factor of 1.25 in drive time to the middle.
 
 The real bar is the table. It comes from the text of #388. **`tests/valley_04.test.js` is cited by the code, the wiki and #388, but it was never committed, and no tool for most of these measures is in the repo.** Write `tests/<name>.test.js` with them yourself. Start from `tests/valley_03.test.js` (frame, pads, one closed field, ways across, HQ placing) and drop its twin and half-turn tests.
 
 | Quantity | Limit | valley_04, south / north (#388) | How |
 |---|---|---|---|
-| Sheltered spots on the flanks | at least 8 % of spots; sides within 10 %; each side one piece of 120 m2 or more | 442 / 446 m2 | For each flank spot, count the enemy's firing spots within 55 m that have a clear line (`src/sim/sight.js`). Sheltered: fewer than 2 in 5. |
+| Sheltered spots on the flanks | at least 8 % of spots; sides within 10 %; each side one piece of 120 m2 or more | 442 / 446 m2 | Flank spots: x under 70 or over 140 m, z 80 to 172 m. For each, count the enemy's firing spots within 55 m that have a clear line (`src/sim/sight.js`). Sheltered: fewer than 2 in 5. |
 | Drive to a flank place where two Kestrels reach the enemy HQ | within 10 % | 9.2 / 9.6 s | `findNavPath` |
-| A Viper spot that sees a ford; two ways into each place for the widest unit | each side has them | yes | sight, then block one way and route again |
+| A Viper spot that sees a ford; two ways into each place for the widest unit | each side has them | yes | sight within the Viper's 70 m (a Kestrel strikes up to 120 m); then block one way and route again |
 | Drive from own HQ to each crossing | within 4 % | 0.8 to 2.1 % apart | `findNavPath` |
 | A way round against the village road | at most 1.2 times | not recorded | close the other crossings, then route |
 | Lines of fire on the crossings | within 10 % | 8.3 % apart | sight |
@@ -58,7 +58,7 @@ The real bar is the table. It comes from the text of #388. **`tests/valley_04.te
 
 **The key lesson: on a mid-range phone, the ground was the most expensive thing in a full fight, not the units.** Galaxy A52s, `medium`, 20 against 20 on `valley_04`: without the ground 59.8 fps (the cap is 60), without the units 29.9, without the effects 34.4, without the interface 25.9 (#497).
 
-Props are not free: the iPhone research of 15 December 2026 found trees and rocks the largest part, on the older and much bigger `island_03`.
+Props are not free. On the iPhone 16, on the much bigger `island_03`, trees and rocks looked like the largest part (a noisy estimate, 15 December 2026). That was before #210 gave phones impostors and earlier far models.
 
 Keep two things apart:
 
@@ -82,7 +82,7 @@ So: do not add a texture or shader step for one level, keep few kinds of props (
 | One navigation grid for many duels | Buildings of earlier matches stay as walls: 40.3 % instead of 46.4 % (#388). Build or clone the grid per duel. |
 | Reading duels by side index only | `balance.mjs` reports side 0 and 1. South's share is side 0 without `--swap` plus side 1 with `--swap`. |
 | Small duel samples | 48 duels a way swing by 7 points. |
-| Room behind the HQs differs | On `island_03` the computer's Workshop stood in the enemy's path for one side only: side 0 won about 70 %. Twin room alone was not enough; a layout elsewhere still gave 62 %. |
+| Room behind the HQs differs | On `island_03` the computer's Workshop stood in the enemy's path for one side only: side 0 won about 70 %. The same twin rooms with another scrap layout still gave one side 62 %. The Workshop is gone: check the `PLACES` spots of the Plant and turrets on both sides. |
 | The far bake with its defaults | Side 0, 0.125 m, 6x6. `valley_04` uses 0.08 m, 8x8, and both sides. |
 | A level without a far bake | All tests pass; `medium` is 1.2 to 1.7 ms a frame slower (#388). |
 | Changing anything after the bake | `tests/ground_far.test.js` fails: bake again. |
