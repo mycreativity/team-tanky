@@ -108,7 +108,7 @@ def jpeg(png, quality):
     Image.open(io.BytesIO(png)).convert('RGB').save(out, 'JPEG', quality=quality)
     return out.getvalue()
 # ====  the change  ====================================================================================================
-OWN = {'J05z': 'J05z · Tour of Duty · scrolled away, the way back to you', 'J05aa': 'J05aa · Tour of Duty · the unit just put in the loadout',
+OWN = {'J05ae': 'J05ae · Tour of Duty · scrolled away, on 667 x 375', 'J05z': 'J05z · Tour of Duty · scrolled away, the way back to you', 'J05aa': 'J05aa · Tour of Duty · the unit just put in the loadout',
        'J05ab': 'J05ab · Tour of Duty · a stop ahead that is yours already', 'J05ac': 'J05ac · Tour of Duty · a tap on a look that is yours by its deed', 'J05ad': 'J05ad · Look · a camo with two ways to get it',
        'J04s': 'J04s · Loadout · full, after PUT IN LOADOUT', 'J10i': 'J10i · Rewards · your parts are back'}
 RENAMED = {'J05h': 'on the way', 'J05i': 'a new player', 'J05j': 'a new rank is near', 'J05k': 'General, the road without end', 'J05l': 'a tap on a unit to come', 'J05m': 'on 667 x 375',
@@ -337,6 +337,7 @@ road_screen('J05j', 4430, 1980, "J05j · A new rank is near (#453, #487): the Ac
 road_screen('J05k', 17420, 5310, f"J05k · At General (#453, #487) there is no next rank: the large number counts to the next stop of the road without end, {LOOP_PARTS} parts every {LOOP_STEP} rank points (it was 200). Of the passed ones only the last stays on the line, and four to come.", loops=5)
 road_screen('J05m', 2215, 1240, 'J05m · Tour of Duty on the smallest screen, 667 x 375 (#453, #487): the same sizes, less of the line in sight.', W=667, H=375, at=plan(2215, 3)[1] - 170)
 road_screen('J05z', 2215, 1240, 'J05z · Scrolled away (#487): as soon as the figure is out of sight, BACK TO YOU stands in the head, with your face and an arrow to the side where you are; 166 x 46 px, and there is room for it on 667 x 375 too (between the name and the parts). A tap brings the line back to your own place in 300 ms, at once with reduced motion. It goes when you are in sight again.', at=next(x for x, _, s, _ in plan(2215, 3)[0] if s[0] == 4500) - 276, back='left')
+road_screen('J05ae', 16480, 28750, 'J05ae · J05z on the smallest screen, 667 x 375 (#487), with the longest line under the name and five figures of parts: BACK TO YOU stands between them, 166 x 46 px. Here the player is ahead, so the arrow stands on the right and points there.', W=667, H=375, at=next(x for x, _, s, _ in plan(16480, 3)[0] if s[0] == 12000) - 150, back='right')
 TOXIC = (('camo', 'toxic'),)
 road_screen('J05ab', 9200, 3120, "J05ab · A stop ahead whose look you have by its deed already (#487). Four looks have two ways: the Owl insignia (180 battles, or 6 800 RP), and the camos Toxic (125 wins, or 9 550 RP), Leopard (330 battles, or 12 400 RP) and Dazzle (400 battles, or 14 050 RP); whichever comes first gives it. Here Toxic: ticked as yours though it lies ahead, and the next stop is the one after it. When the player passes it nothing is given or counted: it is not in the rewards (J10e) and gives no screen of its own.", mine=TOXIC)
 
@@ -424,13 +425,23 @@ def owned_tiles(f):
         if i and get(i)['characters'].startswith('BUY '):
             s = ROLE.get(re.split(' · | → ', t['name'])[1], 'New unit').upper(); put(i, characters=s, name=s)
             if model: put(i, fills=get(role(model))['fills'], fontWeight=get(role(model)).get('fontWeight', 400)); put(ground(t['id']), fills=get(ground(model))['fills'])
-YOURS = 'A unit is locked or yours (#487): a locked one says the rank or the points of its stop, a unit of yours its type. Nothing is for sale.'
+def clear_of_rim(f):
+    """The two lines of a tile stand 3.5 px higher, on every tile, so that the yellow rim of the chosen one (3 px, inside) stays clear of the type and nothing jumps."""
+    for t in [k for k in walk(f) if k['name'].startswith('Tile/Unit ·')]:
+        low = [(k, get(k['id'])) for k in kids(t['id'])]; low = [(k, g) for k, g in low if g['y'] > 50 and k['name'] != 'Foot']; up = min(g['y'] for _, g in low) - 53.5 if low else 0
+        for k, g in low:
+            if up: put(k['id'], y=g['y'] - up)
+            if k['name'] == 'AIR DEFENCE': put(k['id'], letterSpacing='-4%')
+    for t in [k for k in walk(f) if re.match(r'Place \d ·', k['name'])]:   # the same for the name in the six places
+        for k in kids(t['id']):
+            if k['type'] == 'TEXT' and get(k['id'])['y'] > 60: put(k['id'], y=73)
+YOURS = 'A unit is locked or yours (#487): a locked one says the rank or the points of its stop, a unit of yours its type. Nothing is for sale. The two lines of a tile stand 3.5 px higher than before, on every tile, so the yellow rim of a chosen one stays clear of the type.'
 def add_note(f, s, *swaps):
     old = (get(f).get('annotations') or [{'label': ''}])[0]['label'].split(' [#487] ')[0]
     for a, b in swaps: old = re.sub(a, b, old)
     note(f, old + ' [#487] ' + s + ' Not in the game yet.')
 for code in ('J04a', 'J04b', 'J04c', 'J04d', 'J04m', 'J04n', 'J04q', 'S2'):
-    R[code] = f = find('Edge · Loadout' if code == 'S2' else code + ' '); owned_tiles(f)
+    R[code] = f = find('Edge · Loadout' if code == 'S2' else code + ' '); owned_tiles(f); clear_of_rim(f)
     if code != 'S2': add_note(f, YOURS, (r' A Commander: the Viper is bought, the Mantis is for sale since this rank, the Scorpion comes at Colonel\.', ' A Commander: the Mantis came with this rank, the Scorpion comes at Colonel.'))
 for k in walk(R['S2']):   # 73 px wide beside a notch: the longest type stays on one line
     if k['type'] == 'TEXT' and k['name'] == 'AIR DEFENCE': put(k['id'], letterSpacing='-4%', x=-3, width=79)
@@ -440,6 +451,7 @@ if not f:
     a, b = (next(k['id'] for k in walk(f) if k['name'].startswith(f'Tile/Unit · {n}')) for n in ('Beetle', 'Mantis')); ga, gb = get(a), get(b)
     for i, s in ((a, gb), (b, ga)): put(i, strokes=s['strokes'], strokeWeight=s['strokeWeight'], effects=s.get('effects', []))
     say(f, 'PLACE THE BEETLE', 'PLACE THE MANTIS'); say(f, 'Tap a place.', 'Full. Tap the unit it replaces.')
+clear_of_rim(f)
 note(f, 'J04s · After PUT IN LOADOUT (J05p, J04e, J10c) with six units in the loadout (#487): the loadout opens with the unit chosen, as if it was tapped there (J04m). The six places are lit; a tap on one puts the unit there, and the one that stood there goes back to its list. CANCEL or Back: back to where you came from, nothing changed. Not in the game yet (#487).')
 
 # ---- the unit page: PUT IN LOADOUT in the place of BUY
@@ -523,8 +535,13 @@ for k in list(walk(like(f, 'Units of your loadout'))):
 note(f, 'J05ad · A look with two ways (#487), still locked: the line under the name says the stop of the Tour of Duty, and a second one the deed with how far it is. Whichever comes first gives it. Only the Owl insignia and the camos Toxic, Leopard and Dazzle have two ways. When it is yours, the line says how it came: "Earned on your Tour of Duty, 9 550 RP" or "Earned for winning 125 battles". Not in the game yet (#487).')
 
 # ---- what a tap opens, and the words of the notes of other screens
-goto(kid(R['J05z'], 'Button · BACK TO YOU → J05h'), R['J05h'])
-for code in ('J05h', 'J05i', 'J05j', 'J05k', 'J05m', 'J05z', 'J05ab'):
+goto(kid(R['J05z'], 'Button · BACK TO YOU → J05h'), R['J05h']); goto(kid(R['J05ae'], 'Button · BACK TO YOU → J05h'), R['J05m'])
+for code in ('J03a', 'J03b', 'J03d', 'J03g', 'J11d', 'Edge · Hangar'):   # parts buy camos only, so the hangar's parts plate leads there
+    f = find(code if code.startswith('Edge') else code + ' '); goto(like(f, 'Plate/Parts'), R['J05b'])
+    old = (get(f).get('annotations') or [{'label': ''}])[0]['label'].split(' [#487] ')[0]
+    old = re.sub(r'a tap opens the loadout \((?:J04a|J04b|the loadout)\)', 'a tap opens your look on its camo tab (J05b), because parts buy camos only (#487)', old).replace('the plate with the parts (display only for now)', 'the plate with the parts')
+    note(f, old + ' [#487] A tap on the parts plate opens your look on its camo tab (J05b); Back comes back here. It opened the loadout. Not in the game yet.')
+for code in ('J05h', 'J05i', 'J05j', 'J05k', 'J05m', 'J05z', 'J05ab', 'J05ae'):
     f = R[code]; goto(kid(f, 'Button · PROFILE → J05d'), src05); goto(like(f, 'Button/Back'), find('J03b '))
 for k in kids(kid(R['J05h'], 'Road (scrolls)')):
     if k['name'].startswith('Stop '): goto(k['id'], R['J05p'] if 'Commander' in k['name'] else R['J05l'])
