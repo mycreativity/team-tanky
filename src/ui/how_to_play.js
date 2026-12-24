@@ -32,7 +32,7 @@ export const ROLES = `${U.heavy}: long range, holds ground, beats Lynxes and Har
 export const goalText = () => {
   const { seconds, money, hq } = RULES.finalPhase, late = finalTexts();
   const end = seconds > 0 && (money !== 1 || hq !== 1) ? ` ${late.title.replace('Last', 'In the last')}: ${late.sub[0].toLowerCase()}${late.sub.slice(1)}` : '';
-  return `Your HQ stands from the start. Destroy the enemy HQ to win; lose yours and you lose: it is never rebuilt. If ${matchLength()} run out first, the side that did most damage wins: units and buildings both count.${end}`;
+  return `Your HQ stands from the start. Destroy the enemy HQ to win; lose yours and you lose: it is never rebuilt. If ${matchLength()} ${matchLength().startsWith('1 ') ? 'runs' : 'run'} out first, the side that did most damage wins: units and buildings both count.${end}`;
 };
 /** The Tanks tab's line over the symbol list. */
 export const SYMBOLS_NOTE = 'Symbols over the units when zoomed out (Settings, Display, Unit symbols when zoomed out):';

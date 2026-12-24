@@ -30,6 +30,7 @@
 
 import { RULES } from '../sim/rules.js';
 import { fallAfter } from '../ui/battle_end.js';
+import { LATE_S } from '../ui/moments.js';
 
 export const MIN_GAP_MS = 100; // no cue repeats faster than ten times a second
 export const HQ_ALERT_GAP_MS = 10000; // as moments.js HQ_ALERT_GAP
@@ -159,7 +160,7 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
       ended = false;
       due = null;
       const left = RULES.matchTime - time;
-      if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) { fire('last_minute'); voice?.say('last_minute'); }
+      if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE && left > LAST_MINUTE - LATE_S) { fire('last_minute'); voice?.say('last_minute'); }
       prevLeft = left;
     },
 

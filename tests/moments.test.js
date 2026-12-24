@@ -271,6 +271,7 @@ test('#356: the words follow the values of /admin', () => {
     assert.deepEqual(finalTexts(), { title: 'Last 3 minutes', sub: 'Double money, and the HQs take double damage.' });
     Object.assign(RULES.finalPhase, { seconds: 60, hq: 1, money: 3 });
     assert.deepEqual(finalTexts(), { title: 'Last minute', sub: 'Triple money.' });
+    for (const [seconds, title] of [[1, 'Last second'], [0.4, 'Last second'], [2, 'Last 2 seconds'], [120, 'Last 2 minutes']]) { RULES.finalPhase.seconds = seconds; assert.equal(finalTexts().title, title); }
     Object.assign(RULES.finalPhase, { seconds: 90, hq: 1.5, money: 1 });
     assert.deepEqual(finalTexts(), { title: 'Last 1:30', sub: 'The HQs take 1.5 times the damage.' });
     RULES.matchTime = 450;
@@ -281,6 +282,30 @@ test('#356: the words follow the values of /admin', () => {
     assert.equal(at(OPENING_S).final, true, 'a phase as long as the match: after the opening');
     assert.equal(finalTexts().title, 'Last 2 minutes');
   } finally { RULES.matchTime = was.matchTime; Object.assign(RULES.finalPhase, was.f); }
+});
+
+test('#356: a lead that waited is told only while that side is still ahead', () => {
+  const run = (side, scoreAt, until) => { // the lead of side 0 at 500.0, behind an alert since 499.9
+    const m = createMoments(), lines = [];
+    m.update(499.8, side, null, false, null, null, [], null, scoreAt(499.8));
+    for (let k = 1; k <= until; k++) {
+      const t = 499.8 + k / 10, s = m.update(t, side, null, false, null, null, k === 1 ? HIT : [], k === 2 ? 0 : null, scoreAt(t));
+      if (s.line !== lines.at(-1)) lines.push(s.line);
+    }
+    return lines;
+  };
+  const lost = (t) => (t < 500 ? [10, 20] : t < 502 ? [30, 20] : [30, 40]);
+  assert.deepEqual(run(0, lost, 80), ['hqHit'], 'lost again at 502: nothing');
+  assert.deepEqual(run(1, lost, 80), ['hqHit'], 'nor for the other');
+  assert.deepEqual(run(0, (t) => (t < 502 ? [30, 20] : [30, 30]), 80), ['hqHit'], 'a tie is nobody\'s lead');
+  assert.deepEqual(run(0, () => [30, 20], 80), ['hqHit', 'leadYou']);
+});
+
+test('"One minute left" is said at one minute, not by a page that comes back later in the last minute', () => {
+  const at = late(RULES.matchTime - 200);
+  assert.equal(at(RULES.matchTime - 20).line, null, 'a reconnect past it');
+  assert.equal(at(RULES.matchTime - 19.9).line, null);
+  assert.equal(late(RULES.matchTime - 61)(RULES.matchTime - 59.5).line, 'lastMinute', 'a slow frame');
 });
 
 test('#356: the end card starts with the two numbers of the bar', () => {

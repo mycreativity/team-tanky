@@ -273,7 +273,7 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
         bannerGoal.textContent = o.goal;
       });
       lastTime = time; lastSide = side;
-      const m = model.update(time, side, result, hqHit, buildingHit, news, attacks, lead);
+      const m = model.update(time, side, result, hqHit, buildingHit, news, attacks, lead, score);
       set('finalBanner', m.final, (v) => {
         if (v) { const t = finalTexts(); finalTitle.textContent = t.title; finalSub.textContent = t.sub; }
         finalBanner.classList.toggle('on', v);
