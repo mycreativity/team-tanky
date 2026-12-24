@@ -26,7 +26,8 @@ Stop at every **owner** line and wait for the answer. Show pictures.
 5. Medium (lod2) and far (lod3), made from the near model; for a building also its ruin.
 6. The sheet (below) and one realistic render. **Owner approves the finished look.**
 7. Hub model (lod0), made from the approved near model. **Owner approves one render.** It may be an issue of its own; name that issue in your report.
-8. Checker, the table, the wiki pages.
+8. The insignia of the unit (below): a unit is not finished without it.
+9. Checker, the table, the wiki pages.
 
 ## Four levels, always
 
@@ -98,6 +99,18 @@ kill $pid
 **Read every picture.** The tool says so when the id has no lod3 declared; then you are looking at the near model at every width. The HQ, and states other than wreck and ruin, you photograph with `tools/screenshot.mjs`.
 
 The owner gets: the six pictures, one realistic render of the near model, and the states that apply.
+
+## The insignia of the unit
+
+Every unit has one, earned by winning 5 battles in which it was built (#472, #486). `tests/journey_data.test.js` fails for a unit in `UNIT_KINDS` without one. What a player calls as a strike (`STRIKES`, the Vulture) is not in that list: ask in its issue.
+
+1. **Subject:** the animal of its name joined with the one part that tells the unit from the others (the Fox: its box of six rockets). A vehicle or part is **that unit's own**: the right number of wheels, tracks or not, its turret, its launcher. Render the model in plain grey, about 400 px, as reference; the 160 px pictures of `assets/ui/units` are too small and gave a Jackal with four wheels.
+2. **Draw** with the skill `generate-images`: a patch sheet, then a stencil sheet made from the chosen patches (`art/insignia/prompts/game-patch-4.txt`, `game-stencil-3.txt`, about $0.08 together). Two versions of each on one sheet give a choice. Light faces on a machine in the stencil: dark ones vanish on dark paint.
+3. **Cut** with `art/insignia/game/cut_game.py` (`ORDER`, at the end), then `COUNT` in `tools/images/sticker_atlas.py`, the range in `tools/images/journey_assets.py` (`stickers`), run both, and `node tools/write_sizes.mjs`. A redrawn one gets a new file name in `art/`; the first drawing stays.
+4. **At the end of `STICKERS`** in `src/journey/data/looks.js`, never in between: an app that does not know it yet shows the Anchor (`knownTo`). The number of insignia is also in `src/net/journey_protocol.js` and the tests.
+5. **Look** at 30 px on dark, green, sand and white paint, on a flag, on a unit and beside the others.
+
+The atlas holds 120; 117 are in use. The 121st needs two more rows in `STICKER_GRID` (`src/ui/logos.js`), in each half one, and moves the marks.
 
 ## Traps the checker does not see
 

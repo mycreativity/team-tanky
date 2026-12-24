@@ -70,9 +70,18 @@ const size = (env) => { const { conns, ...rest } = env.m.size; return rest; };
 
 // --- the looks of #472 and pages that do not know them ---
 
-const NOW = { ranks: 15, camos: 70, insignia: 116 };
+const NOW = { ranks: 15, camos: 70, insignia: 117 };
 const wear = (env, c, sticker, camo) => env.players.change(c.id, (p) => { p.stickers.push(sticker); p.camos.push(camo); p.sticker = sticker; p.camo = camo; });
 const looksIn = (c) => [last(c, 'found').looks, last(c, 'full').looks];
+
+test('the insignia of the Fox (#486) is the Anchor in a battle with an app of 116 insignia', async (t) => {
+  for (const [insignia, want] of [[117, 'foxfire'], [116, 'anchor']]) {
+    const env = await setup(t), a = await env.join('Marten', null, NOW), b = await env.join('Raven', null, { ...NOW, insignia });
+    await wear(env, a, 'foxfire', 'galaxy');
+    await env.fight(a, b);
+    for (const looks of [...looksIn(a), ...looksIn(b)]) assert.deepEqual(looks[last(a, 'found').side], { sticker: want, camo: 'galaxy' });
+  }
+});
 
 test('a new camo and insignia go only to a battle in which every page knows them; a page that says no numbers is an old one', async (t) => {
   for (const [knows, second, want] of [

@@ -400,6 +400,7 @@ export const STATES = {
   J05ad: buyCode({ what: 'camo', inspect: 'toxic' }), // #487: two ways to it
   J05v: buyCode({ what: 'camo' }, { parts: 640, camo: 'patchwork', camos: [...BUYER.camos, 'patchwork'] }),
   J05w: buyCode({ what: 'sticker', inspect: 'roadhare' }, { camo: 'woodland' }),
+  J05aq: buyCode({ what: 'sticker', inspect: 'foxfire' }, { camo: 'woodland' }), // #486: the insignia of the Fox
   J05f: { ...lookCode({ what: 'camo' }, { camo: 'desert' }), stage: { show: 'light' } }, // the own camo on another unit (#322)
   'J05c-won': lookCode({ what: 'sticker', inspect: 'mine' }), // a deed: 'Win 59 battles · 34 of 59'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
