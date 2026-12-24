@@ -30,8 +30,11 @@ export const isFinal = (match) => match.mode === 'duel' && !match.result && inFi
 /** What the income of match time `time` is multiplied by. */
 export const moneyFactor = (time) => (inFinal(time) ? RULES.finalPhase.money : 1);
 
+/** The same for a hit on an HQ. */
+export const hqFactorAt = (time) => (inFinal(time) ? RULES.finalPhase.hq : 1);
+
 /** What a hit on `building` is multiplied by: the HQ's factor in the phase (a hall is hit as its HQ, structures.js wholeOf), else 1. */
-export const hqFactor = (match, building) => (STRUCTURES[building.kind]?.vital && isFinal(match) ? RULES.finalPhase.hq : 1);
+export const hqFactor = (match, building) => (STRUCTURES[building.kind]?.vital && isFinal(match) ? hqFactorAt(match.time) : 1);
 
 /** The side that is ahead on `score` [side 0, side 1], or null. */
 export const leaderOf = (score) => (score[0] === score[1] ? null : score[0] > score[1] ? 0 : 1);

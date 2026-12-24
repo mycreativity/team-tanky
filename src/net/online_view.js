@@ -427,7 +427,7 @@ export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = ()
       } else {
         wear.stampNew(f.tracks);
       }
-      if (f.events.length) { combat.onEvents(f.events); tanks.onHits?.(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(told(f.events)); }
+      if (f.events.length) { combat.onEvents(f.events, f.clock); tanks.onHits?.(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(told(f.events)); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (f.rebuild || f.scorch.length !== scorchCount) { scorchCount = f.scorch.length; combat.syncScorch(f.scorch); }

@@ -1724,7 +1724,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       const news = told(play.events); // without what happened after the result
       if (play.events.length) {
-        combat.onEvents(play.events);
+        combat.onEvents(play.events, shownTime(match));
         tanks.onHits(play.events);
         bases.onEvents(play.events); // an HQ's shot snaps its launcher onto the target and kicks it
         structView.onEvents(play.events); // a turret's shot kicks its head (story 05)
