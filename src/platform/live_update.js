@@ -359,4 +359,5 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
   }
   notice(r?.action === 'store' ? (isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT) : r?.action === 'broken' ? BROKEN_TEXT : UPDATING_TEXT);
   holdPlay();
+  return r?.action; // 'store': the page may open it (#480)
 }

@@ -4,6 +4,7 @@
 // (player.stickers, player.camos).
 // Some camos are for sale for parts (#472, J05r to J05v), and they are all that parts buy (#487): one plate, a question, then the server.
 
+import { switchesOf } from '../../switches.js';
 import { STICKERS, CAMOS, deedOf, roadPoints } from '../../data/looks.js';
 import { TABS, howWords, orWords, progressWords, roadWords } from '../first_look/model.js';
 import { isKind } from '../../../sim/kinds.js';
@@ -136,7 +137,7 @@ export function view(state, local = {}) {
     sale: inspect ? saleOf(state, shown, false) : null,
     status: inspect ? `You keep wearing ${list.find((l) => l.id === chosen)?.name ?? 'your own'}.` : SAVED,
     look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null, ...(inspect && { [what]: inspect }) },
-    units: (player?.loadout ?? []).filter((k) => k && isKind(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind })),
+    units: (player?.loadout ?? []).filter((k) => k && isKind(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind, ...(switchesOf(state).off.includes(kind) && { off: true }) })),
     tiles: order.map((l) => ({
       id: l.id, name: l.name, src: src(l), locked: !owned.has(l.id) && !forSale(l), price: forSale(l) ? l.get.price : null,
       selected: l.id === chosen && !inspect, chosen: l.id === chosen && !!inspect, inspected: l.id === inspect,

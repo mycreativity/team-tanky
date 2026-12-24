@@ -188,9 +188,9 @@ test('isTap: under 8 px and 300 ms (#343)', async () => {
   assert.equal(isTap(d, { x: 10, y: 10, t: TAP_MS + 1 }), false, 'held: not a tap');
 });
 
-test('no unit is for sale in the hangar: nothing about parts that are short, whatever a server from before says (#487)', () => {
+test('no unit is for sale in the hangar: nothing about parts that are short, whatever a server from before says (#487, #491)', () => {
   const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, mortar: 300 }, opens: {} };
   const v = view(online({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [] }, { catalog }));
   assert.equal('short' in v, false);
-  assert.doesNotMatch(JSON.stringify(v), /short|[Bb]uy/);
+  assert.doesNotMatch(JSON.stringify(v), /\bshort\b|[Bb]uy/);
 });

@@ -19,6 +19,7 @@ import { routeOf } from '../src/admin/admin_page.js';
 import { SECTIONS, BATTLE, kindsOf, valuesOf } from '../src/admin/rule_values.js';
 import { crashTitle, logsPage } from '../src/admin/logs_page.js';
 import { changedRules, moved, perSecond, place } from '../src/admin/rules_page.js';
+import { NO_SWITCH } from '../server/controls.js';
 import { controlsPage } from '../src/admin/controls_page.js';
 import { speedPage } from '../src/admin/speed_page.js';
 import { TODAY, world } from './helpers/admin_world.js';
@@ -43,7 +44,7 @@ const server = (numbers, db) => async (path) => {
   const url = new URL(path, 'http://x'), part = url.pathname.replace('/admin/api/', '');
   if (part === 'games') return { ok: true, status: 200, data: { games: (await db.query('SELECT record, ended FROM games ORDER BY id')).map((g) => ({ ...g.record, ended: new Date().toISOString() })) } };
   if (part === 'speeds') { const all = (await db.query('SELECT at, level, record FROM speeds')).map((s) => ({ ...s.record, level: s.level, v: EVIL, time: new Date().toISOString() })); return { ok: true, status: 200, data: { speeds: all, hangar: all, all, allHangar: all } }; }
-  if (part === 'now') return { ok: true, status: 200, data: { online: 2, searching: 1, battles: 1, longest: 61, release: 'bbbbbbb', controls: { wait: 15, cap: null, logs: true } } };
+  if (part === 'now') return { ok: true, status: 200, data: { online: 2, searching: 1, battles: 1, longest: 61, release: 'bbbbbbb', controls: { wait: 15, cap: null, logs: true, ...NO_SWITCH } } };
   if (part === 'rules') return { ok: true, status: 200, data: { enabled: true, current: null, history: [] } };
   const data = await numbers[part]({ ...askOf(url.searchParams), game: Number(url.searchParams.get('game')) || 0, battle: url.searchParams.get('battle'), search: url.searchParams });
   return data ? { ok: true, status: 200, data } : { ok: false, status: 404, data: null };

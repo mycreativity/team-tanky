@@ -15,7 +15,7 @@ html[data-journey] #loading-foot:empty { display: none; }
 html[data-journey] #loading-aside { order: 8; margin-top: 11px; letter-spacing: 0.12em; }
 html[data-journey] #loading-again, html[data-journey] #loading-ask { order: 6; }
 html[data-journey] #loading-again { --plate-h: 56px; width: 200px; margin-top: 10px; }
-html[data-journey] #loading[data-mode="offline"] #loading-line { margin-top: 12px; }
+html[data-journey] #loading:is([data-mode="offline"], [data-mode="closed"], [data-mode="old"]) #loading-line { margin-top: 12px; }
 html[data-journey] #loading-ask { display: flex; gap: 14px; margin-top: 14px; }
 html[data-journey] #loading-ask .plate { --plate-h: 52px; min-width: 150px; }
 html[data-journey] #loading-ask .plate-yellow { min-width: 200px; }
@@ -32,15 +32,15 @@ html[data-journey] #loading[data-mode="update"] #loading-percent { margin-top: 1
 html[data-journey] #loading[data-mode="update"] #loading-line { margin-top: 21px; }
 html[data-journey] #loading[data-mode="update"] #loading-bar { margin-top: 14px; }
 html[data-journey] #loading[data-mode="update"] #loading-foot { font-size: 12px; margin-top: 12px; }
-html[data-journey] #loading[data-mode="offline"] :is(#loading-bar, #loading-percent, #loading-aside, #loading-ask) { display: none; }
-html[data-journey] #loading[data-mode="offline"] #loading-head { margin-top: 11px; }
-html[data-journey] #loading[data-mode="offline"] #loading-foot { margin-top: 12px; color: var(--j-faint); font-size: 13px; }
+html[data-journey] #loading:is([data-mode="offline"], [data-mode="closed"], [data-mode="old"]) :is(#loading-bar, #loading-percent, #loading-aside, #loading-ask) { display: none; }
+html[data-journey] #loading:is([data-mode="offline"], [data-mode="closed"], [data-mode="old"]) #loading-head { margin-top: 11px; }
+html[data-journey] #loading:is([data-mode="offline"], [data-mode="closed"], [data-mode="old"]) #loading-foot { margin-top: 12px; color: var(--j-faint); font-size: 13px; }
 html[data-journey] #loading[data-mode="ask"] :is(#loading-bar, #loading-percent, #loading-aside, #loading-again, #loading-foot) { display: none; }
 html[data-journey] #loading[data-mode="ask"] #loading-line { margin-top: 12px; }
 html[data-journey] #loading #loading-line { max-width: 90vw; }
 @media (max-height: 430px) { html[data-journey] #loading-mark { width: 58px; height: 58px; } html[data-journey] #loading { gap: 0; } }
 html[data-journey] #loading.is-error :is(#loading-percent, #loading-head, #loading-foot, #loading-again, #loading-ask) { display: none; } /* the page's own 'could not be loaded' (index.html) */
-html[data-journey] #loading[data-mode="offline"] { padding-bottom: 22px; }
+html[data-journey] #loading:is([data-mode="offline"], [data-mode="closed"], [data-mode="old"]) { padding-bottom: 22px; }
 
 /* #303: key art behind J00b (update, ask): four pictures crossfade, 6 s each; a shade keeps the text readable on every one */
 html[data-journey] #loading-art { display: none; }
@@ -58,3 +58,4 @@ html[data-journey] #loading-art::after { content: ''; position: absolute; inset:
 }
 html[data-journey] #loading.is-calm #loading-art img { animation: none; }
 html[data-journey] #loading.is-calm #loading-art img:first-child { opacity: 1; }
+html[data-journey] #loading:is([data-mode="closed"], [data-mode="old"]) #loading-foot { color: var(--j-dim); font-size: 12px; } /* #480 */

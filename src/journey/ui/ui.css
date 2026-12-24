@@ -189,6 +189,10 @@
 [data-journey-ui] .tile-picture img { display: block; width: 80px; height: 50px; max-width: 100%; object-fit: contain; object-position: 50% 100%; filter: var(--j-unit-shadow); }
 .tile-blank { color: var(--j-tile-line); opacity: 0.6; }
 .place .tile-blank { color: var(--j-tank-off); opacity: 1; }
+.tile-picture.is-off { position: relative; }
+[data-journey-ui] .tile-picture.is-off > :not(.tile-off) { opacity: 0.3; } /* J04r (#480) */
+.tile-off { --cut: 5px; --line: 1px; --line-colour: var(--accent); position: absolute; z-index: 1; inset: 0; top: 7px; margin: auto; display: grid; place-items: center; width: 40px; height: 20px; clip-path: polygon(var(--o)); background: var(--j-pill); color: var(--accent); font: var(--weight-label) 12px/1 var(--font-body); letter-spacing: 0.06em; text-transform: uppercase; }
+.tile-off::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); }
 .tile-words { display: grid; align-content: center; justify-items: center; height: 30px; gap: 1px; text-align: center; }
 .unit-tile .tile-words { box-sizing: border-box; padding-bottom: 1px; } /* where the design has them: under the picture's edge, and clear of the rim of a chosen tile (#487) */
 .tile-name { font-weight: var(--weight-label); font-size: 12px; line-height: 1.05; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
@@ -248,3 +252,19 @@
 @keyframes j-from-right { from { translate: 24px 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { [data-journey-ui] *, [data-journey-ui] *::before, [data-journey-ui] *::after { animation: none !important; transition: none !important; } }
 .is-reduced *, .is-reduced *::before, .is-reduced *::after { animation: none !important; transition: none !important; }
+
+/* J03j (#480): a message of the owner, under the profile plate, beside the figure */
+.hangar-message { --cut: 8px; --line: 1px; --line-colour: var(--j-panel-line); box-sizing: border-box; top: 98px; right: 12px; width: min(570px, calc(100% - 274px)); min-height: 46px; display: flex; align-items: center; clip-path: polygon(var(--o)); background: var(--j-pill); }
+.hangar-message[hidden] { display: none; }
+.hangar-message::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--accent); }
+.hangar-message::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); pointer-events: none; }
+.hangar-message p { flex: 1; min-width: 0; margin: 0; padding: 6px 0 6px 17px; font: var(--weight-label) 13px/17px var(--font-body); color: var(--on-glass); overflow-wrap: anywhere; }
+.hangar-message button { flex: none; width: 44px; height: 44px; color: var(--j-dim); font-size: 22px; line-height: 1; }
+/* J03k (#480): closed. The plate stays, dim, with the words over it */
+.battle-bay.is-closed .bay-lamp { display: none; }
+.battle-bay.is-closed .plate { opacity: 0.35; }
+.bay-closed { --cut: 8px; --line: 1px; --line-colour: var(--j-panel-line); position: absolute; right: 8px; bottom: 12px; box-sizing: border-box; width: 264px; height: 56px; padding: 0 16px; display: grid; align-content: center; gap: 3px; clip-path: polygon(var(--o)); background: var(--j-pill); }
+.bay-closed::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); }
+.bay-closed[hidden] { display: none; }
+.bay-closed b { font: var(--weight-label) 15px/18px var(--font-body); }
+.bay-closed span { font-size: 13px; line-height: 16px; color: var(--j-dim); }

@@ -6,6 +6,7 @@
 import { isKind } from '../../sim/kinds.js';
 import { STICKERS, battleLooks, camoOf } from '../data/looks.js';
 import { catalogOf, earned as rights } from '../data/progress.js';
+import { NONE as OPEN } from '../switches.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
@@ -29,6 +30,7 @@ export const COMMANDER = player({
   stats: { battles: 141, won: 84, destroyed: 1010, parts: 13900 }, lastParts: [124, 98, 140, 61, 110], account: 'apple',
 });
 
+const TONIGHT = new Date().setHours(22, 15, 0, 0); // #480
 const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
 
 // The hangar's units as in the design's pictures (art/brand-v2/render/README.md): `stage` (stage/parking.js applyMadeStage).
@@ -253,6 +255,8 @@ export const STATES = {
   J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE) }),
   J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'lynx' }, state: atCommander(SAME_ROW) }),
   J04c: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atCommander(SAME_ROW) }),
+  J04r: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: { ...atCommander(SAME_ROW), switches: { ...OPEN, off: ['light'] } } }), // #480
+  'J04r-home': withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: { ...atCommander(SAME_ROW), switches: { ...OPEN, off: ['mortar', 'light', 'heavy'] } } }),
   J04d: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atCommander(FULL_ROW) }),
   J04m: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'mortar' }, state: atCommander(FULL_ROW) }),
   J04s: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'airdefence', put: true }, state: atCommander(FULL_ROW) }), // #487: PUT IN LOADOUT with six in it
@@ -313,6 +317,13 @@ export const STATES = {
   J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
   S1: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }, // with &insets=0,59,21,59 (top, right, bottom, left)
   'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Armor_016', parts: 99999, rp: 17000, rank: 15 })) }, // the longest name and the most parts
+  // what the owner switched (#480)
+  J03j: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  'J03j-long': { route: 'hangar', state: online(ROOKIE, { switches: { ...OPEN, message: { id: 0, text: 'W'.repeat(30) + ' and the longest message there can be, of a hundred and twenty letters, on two lines or on three' } } }) },
+  'J03j-poor': { route: 'hangar', state: online(player({ ...COMMANDER, parts: 5 }), { switches: { ...OPEN, message: { id: 0, text: 'Tonight at 22:00 the game is closed for ten minutes.' } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }, // no unit for sale can be paid: nothing about it, and the message in its own place (#491)
+  J03k: { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: TONIGHT } } }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  'J03k-soon': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, closed: { at: null } } }) },
+  'J03e-noai': { route: 'hangar', state: online(COMMANDER, { switches: { ...OPEN, ai: false } }), over: { route: 'settings', params: { tab: 'Game' } } },
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
   // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.
   J00a: { loading: { mode: 'start', steps: { files: 1, hangar: 1, server: 0.425 } }, state: {} }, // 62 %
@@ -321,6 +332,9 @@ export const STATES = {
   'J00b-ios': { loading: { mode: 'update', done: 30e6, total: 30e6, restart: true }, state: {} },
   J00c: { loading: { mode: 'offline', conn: 'offline', seconds: 8 }, state: {} },
   'J00c-maintenance': { loading: { mode: 'offline', conn: 'maintenance', seconds: 8 }, state: {} },
+  J00d: { loading: { mode: 'closed', closed: { at: TONIGHT } }, state: {} },
+  'J00d-soon': { loading: { mode: 'closed', closed: { at: null } }, state: {} },
+  J00e: { loading: { mode: 'old' }, state: {} },
   J01: { route: 'start', state: online(null) },
   J02a: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: free },
   J02c: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: taken },

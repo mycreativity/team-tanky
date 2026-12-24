@@ -364,7 +364,7 @@ text(d, '1 285 RP to go', 312, 233, 15, YELLOW, 700); with_camo(d, 'arctic', 230
 note(f, "J05l · A tap on a unit to come (#453, #487): what it is, large; its type; what the unit page says about it; where it unlocks, and how far that is. No price: at its stop it is yours. With the camo of the rank. A swipe left or right goes to the next stop; Rookie's three units have a page each. The cross, Back or a tap beside it closes it. A camo or an insignia to come has the same lines, a camo as its pattern in the whole window. Not in the game yet (#487).")
 f, d = dialog('J05p', 'COMMANDER · RANK 7', 'MANTIS', ('unit', 'airdefence'), 'PUT IN LOADOUT → J05aa')
 type_line(d, 'airdefence', 312, 92); text(d, SAYS['airdefence'], 312, 112, 13, BONE, w=250, lineHeight='130%'); yours(d, 'Yours', 188); with_camo(d, 'splinter', 180)
-note(f, 'J05p · A unit whose stop is passed (#487): "Yours", and PUT IN LOADOUT in one tap. With a free place it goes in the first free one, saved at once, and the page stays: J05aa. With six in the loadout: J04s, where you choose the tile to replace. In the loadout already: J05aa from the start. Not in the game yet (#487).')
+note(f, 'J05p · A unit whose stop is passed (#487): "Yours", and PUT IN LOADOUT in one tap. With a free place it goes in the first free one, saved at once, and the page stays: J05aa. With six in the loadout: J04s, where you choose the tile to replace. In the loadout already: J05aa from the start. When the save fails, the button is back and a line says why. A unit that is off for now (#480) goes in all the same and keeps its place; a line says "The Viper is in your loadout, off for now." Not in the game yet (#487).')
 f, d = dialog('J05aa', 'COMMANDER · RANK 7', 'MANTIS', ('unit', 'airdefence'), 'TO THE LOADOUT → J04b', steel=True)
 type_line(d, 'airdefence', 312, 92); text(d, SAYS['airdefence'], 312, 112, 13, BONE, w=250, lineHeight='130%'); yours(d, 'In your loadout', 188); with_camo(d, 'splinter', 180)
 note(f, 'J05aa · J05p after the tap, or for a unit that is in the loadout already (#487): the tick says so, one click of steel, and the button becomes the steel TO THE LOADOUT (J04). Not in the game yet (#487).')
@@ -397,7 +397,7 @@ f = R['J10c'] = find('J10c '); drop(*[k['id'] for k in kids(f) if k['name'] in (
 u = box(f, 'New unit · Viper', 235, 158, 226, 148, '#23272B', 8, '#8B949C', 2, clip=True); new('rectangle', u, 'Window', 0, 0, 226, 102, fills=down('#D2D0C9', '#A5A49E')); picture(u, 'unit', 'atgm', 10, 4, 206, 96, foot=True); title(u, 'VIPER', 12, 106, 20); type_line(u, 'atgm', 12, 129)
 u = box(f, 'New camo · Fleck', 475, 158, 134, 148, '#23272B', 8, '#8B949C', 2, clip=True); pattern(u, 'fleck', 0, 0, 134, 102); title(u, 'FLECK', 12, 106, 20); text(u, 'Camo', 12, 129, 12, '#C9C6BF')
 b = like(f, 'Button · SEE THE VIPER') if any(k['name'].startswith('Button · SEE') for k in kids(f)) else like(f, 'Button · PUT IN LOADOUT'); put(b, name='Button · PUT IN LOADOUT → J03b'); say(b, 'SEE THE VIPER', 'PUT IN LOADOUT')
-note(f, 'J10c · A new rank (#453, #487): the rank, its unit and its camo on one screen, centred, after the count of J10a. The unit is yours at once, without a price; the camo is its pattern. PUT IN LOADOUT: with a free place the unit goes in it and the hangar comes, with the line "The Viper is in your loadout."; with six in the loadout J04s comes first. LATER: the hangar, with NEW on the loadout (J03g). A rank without a unit has SHOW MY LOOK. Not in the game yet (#487).')
+note(f, 'J10c · A new rank (#453, #487): the rank, its unit and its camo on one screen, centred, after the count of J10a. The unit is yours at once, without a price; the camo is its pattern. PUT IN LOADOUT: with a free place the unit goes in it and the hangar comes, with the line "The Viper is in your loadout."; with six in the loadout J04s comes first. The line and the way on come after the answer of the server: when the save fails, this screen stays with the message, and the button works again. A unit that is off for now (#480) goes in all the same and keeps its place; the line says "The Viper is in your loadout, off for now." LATER: the hangar, with NEW on the loadout (J03g). A rank without a unit has SHOW MY LOOK. Not in the game yet (#487).')
 f = R['J10f'] = find('J10f '); put(f, name='J10f · Rewards · Tour of Duty opens for a player who was here before')
 for a, b in (('THE RANK ROAD', 'TOUR OF DUTY'), ('SEE THE ROAD', 'SEE YOUR TOUR')): say(f, a, b)
 put(like(f, 'Button · SEE'), name='Button · SEE YOUR TOUR → J05h'); q = kid(f, 'What you passed'); drop(*[k['id'] for k in kids(q) if k['name'].startswith(('camo ·', 'Pattern ·'))])
@@ -440,7 +440,7 @@ def add_note(f, s, *swaps):
     old = (get(f).get('annotations') or [{'label': ''}])[0]['label'].split(' [#487] ')[0]
     for a, b in swaps: old = re.sub(a, b, old)
     note(f, old + ' [#487] ' + s + ' Not in the game yet.')
-for code in ('J04a', 'J04b', 'J04c', 'J04d', 'J04m', 'J04n', 'J04q', 'S2'):
+for code in ('J04a', 'J04b', 'J04c', 'J04d', 'J04m', 'J04n', 'J04q', 'J04r', 'S2'):
     R[code] = f = find('Edge · Loadout' if code == 'S2' else code + ' '); owned_tiles(f); clear_of_rim(f)
     if code != 'S2': add_note(f, YOURS, (r' A Commander: the Viper is bought, the Mantis is for sale since this rank, the Scorpion comes at Colonel\.', ' A Commander: the Mantis came with this rank, the Scorpion comes at Colonel.'))
 for k in walk(R['S2']):   # 73 px wide beside a notch: the longest type stays on one line
@@ -459,7 +459,7 @@ def put_plate(f, dest='J04g'):
     b = like(f, 'Button · BUY') if any(k['name'].startswith('Button · BUY') for k in kids(f)) else like(f, 'Button · PUT IN LOADOUT'); put(b, name=f'Button · PUT IN LOADOUT → {dest}', interactions=[])
     t = next(k['id'] for k in kids(b) if k['type'] == 'TEXT'); put(t, characters='PUT IN LOADOUT', name='PUT IN LOADOUT'); return b
 f = R['J04e'] = find('J04e '); put(f, name='J04e · Unit · numbers, yours'); plate_ = put_plate(f)
-note(f, 'J04e · The page of a unit that is yours and not in the loadout (#487): PUT IN LOADOUT, one tap, saved at once. With a free place the plate goes and the page says IN LOADOUT with a tick (J04g); with six in the loadout J04s comes. Units have no price in parts any more, so BUY, its question (J04k) and the line about too few parts (J04l) are gone. The numbers and the rest of the page as they were. Not in the game yet (#487).')
+note(f, 'J04e · The page of a unit that is yours and not in the loadout (#487): PUT IN LOADOUT, one tap, saved at once. With a free place the plate goes and the page says IN LOADOUT with a tick (J04g); with six in the loadout J04s comes. A unit that is off for now (#480) goes in all the same and keeps its place; a line says "The Viper is in your loadout, off for now." Units have no price in parts any more, so BUY, its question (J04k) and the line about too few parts (J04l) are gone. The numbers and the rest of the page as they were. Not in the game yet (#487).')
 f = R['J04f'] = find('J04f '); put(f, name='J04f · Unit · in the field, yours')
 if not any(k['name'].startswith('Button · PUT') for k in kids(f)):
     i = one('edit.duplicate', ids=[plate_], map=True)['map'][str(plate_)]; one('node.reparent', ids=[i], parent=f); put(i, x=332, y=326)
@@ -536,7 +536,7 @@ note(f, 'J05ad · A look with two ways (#487), still locked: the line under the 
 
 # ---- what a tap opens, and the words of the notes of other screens
 goto(kid(R['J05z'], 'Button · BACK TO YOU → J05h'), R['J05h']); goto(kid(R['J05ae'], 'Button · BACK TO YOU → J05h'), R['J05m'])
-for code in ('J03a', 'J03b', 'J03d', 'J03g', 'J11d', 'Edge · Hangar'):   # parts buy camos only, so the hangar's parts plate leads there
+for code in ('J03a', 'J03b', 'J03d', 'J03g', 'J03j', 'J03k', 'J11d', 'Edge · Hangar'):   # parts buy camos only, so the hangar's parts plate leads there
     f = find(code if code.startswith('Edge') else code + ' '); goto(like(f, 'Plate/Parts'), R['J05b'])
     old = (get(f).get('annotations') or [{'label': ''}])[0]['label'].split(' [#487] ')[0]
     old = re.sub(r'a tap opens the loadout \((?:J04a|J04b|the loadout)\)', 'a tap opens your look on its camo tab (J05b), because parts buy camos only (#487)', old).replace('the plate with the parts (display only for now)', 'the plate with the parts')
@@ -556,7 +556,7 @@ SENTENCES = (   # what the notes said about buying a unit, and the old name
     (r" When a unit is for sale that the player cannot pay yet, one small line sits under the plates \(#342\):.*?No line when the player can pay everything that is for sale\.", ''),
     (r" When a unit is for sale that the player cannot pay yet, one small line sits under the plates \(#342\):.*?under the profile plate\.", ''),
     (r" Here the player can pay everything that is for sale, so the line under the plates is not shown\.", ''),
-    (r" When the cheapest unit for sale is still out of reach, the line of #342 shows.*?so none shows here\.", ''),
+    (r" When the cheapest unit for sale is still out of reach, (?:the line of #342 shows|one small line shows under the counting plate).*?so none shows here\.", ''),
     (r"or a bought unit that was never placed", 'or a unit of yours that was never placed'),
     (r"a tap on a unit to buy or locked does too", 'a tap on a locked unit does too'),
     (r"what is at home, to buy and locked,", 'what is at home and locked,'),

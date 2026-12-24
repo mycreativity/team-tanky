@@ -129,7 +129,7 @@ export function createAnswers({ players, now, random = Math.random, limits = LIM
     'news.seen': (c, { what }) => change(c, (p) => { if (what === 'road') p.roadNews = null; else p.news[what] = false; }),
     ...more,
   };
-  const WITHOUT_PLAYER = new Set(['player.create', 'name.check']);
+  const WITHOUT_PLAYER = new Set(['player.create', 'name.check', 'switches.get', 'app.version']);
 
   return async (c, msg) => {
     if (msg.error) return { error: msg.error };

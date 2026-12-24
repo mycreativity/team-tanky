@@ -65,7 +65,7 @@ export default {
         unitsKey = nextUnits;
         const old = new Map([...units.children].map((el) => [el.dataset.kind, el.querySelector('img').src]));
         units.replaceChildren(...v.units.map((u) => {
-          const card = unitCard({ name: u.name, src: old.get(u.kind) ?? unitPicture(u.kind), selected: u.selected, onTap: () => turnTo(u.kind) });
+          const card = unitCard({ name: u.name, src: old.get(u.kind) ?? unitPicture(u.kind), selected: u.selected, off: u.off, onTap: () => turnTo(u.kind) });
           card.dataset.kind = u.kind;
           return card;
         }));
