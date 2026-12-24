@@ -3,7 +3,7 @@
 //
 //   - a layer of its own (#emote-layer) that takes no taps but on the tiles, so the bar's box, a keep-out for the signs at the edge, stays what it is;
 //   - outside the lines under the clock: yours ends at your portrait's right edge, theirs begins at the left edge of their portrait. While the banner of the
-//     last minutes stands it plays under that; the opening banner is lower and in nobody's way (emotes.css);
+//     last minutes stands it plays under that; over the opening banner it is 64 px, not 84 (emotes.css);
 //   - the choice goes after a pick, a tap beside it or OPEN_MS;
 //   - the places are read when one opens or plays, never per frame.
 import { EMOTES } from '../journey/data/emotes.js';
@@ -58,7 +58,9 @@ export function createEmoteBar({ hud, emotes, doc = document }) {
   emotes.onShow(({ mine, id }) => {
     if (hud.hidden) return false;
     place();
-    return !!emotes.play(boxes[mine ? 'you' : 'enemy'], id);
+    const box = boxes[mine ? 'you' : 'enemy'];
+    box.classList.toggle('is-small', !!doc.querySelector('#match-moments .match-banner.on'));
+    return !!emotes.play(box, id);
   });
   // the pictures of the tiles, before the first tap
   for (const { id } of EMOTES) if (emotes.owned().includes(id)) new Image().src = `assets/ui/emotes/${id}.webp`;
