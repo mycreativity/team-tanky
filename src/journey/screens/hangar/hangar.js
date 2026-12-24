@@ -115,7 +115,7 @@ export default {
         offs.push(store.on((s) => JSON.stringify(stageOf(s.player, last())), stageNow));
         const offTurn = stage?.turnable?.(el); // drag the hangar to look round it (J03a); the buttons over it stay buttons (#272)
         if (typeof offTurn === 'function') offs.push(offTurn);
-        clock = setInterval(() => { const f = !el.hidden && mode === 'player' ? figureView(store.get()) : null; if (f) parts.grown.show(f.is); }, FIRE_MS);
+        clock = setInterval(() => { const f = !el.hidden && mode === 'player' ? figureView(store.get()) : null; if (f && !f.over) parts.grown.show(f.is); }, FIRE_MS);
       },
       unmount() { clearInterval(clock); for (const off of offs.splice(0)) off(); },
       refresh(state) {
@@ -125,7 +125,7 @@ export default {
         if (mode !== 'player') make(v, state);
         const f = v.figure;
         parts.figure.hidden = !!f;
-        parts.grown.show(f?.is ?? null);
+        parts.grown.show(f && !f.over ? f.is : null);
         parts.grown.dataset.place = f?.place ?? '';
         if (!f && parts.figure.getAttribute('src') !== v.plain) parts.figure.src = v.plain;
         const face = { rank: v.rank, look: f?.is.rank === v.rank ? f.is.look - (f.is.moment === 'blast' ? 1 : 0) : 1 }; // the head on the plate goes with the figure; after a promotion it is the new rank's from the first moment, and a new look's comes when he stands there

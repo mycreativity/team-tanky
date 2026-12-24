@@ -6,6 +6,7 @@
 // on it opens the road. What is new comes first, by itself or when they are closed: the new rank with its units and looks (J10c; PUT IN LOADOUT is done here, with a full loadout in J04s over it, #487), then the looks of a
 // deed (J10d); after the last of those comes the hangar. With reduced motion everything is there at once.
 // A new look of the rank figure (#484) comes between the count and J10c: he changes in the hangar beside the panel; a tap skips it and closing never waits for it.
+// On a narrow screen (NARROW) the panel would lie over his face: there he changes first, alone in the dimmed hangar, and the panel comes in after it, filled in (J10aa to J10ac).
 // Every number is the server's (result/model.js); the flow (result/flow.js) keeps the step, so a dialog that is put back starts there.
 
 import { h, plate, panel, partsPlate, iconButton, grouped, rankFigure } from '../../ui/index.js';
@@ -17,6 +18,7 @@ import { createRewardSounds } from './sounds.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
 export const LIT_MS = 600, LOOK_MS = 1200, STAND_MS = 800; // a new look (#484): sparks, then the blast, then he stands; before J10c or J10d comes he stands a moment longer
+export const NARROW = '(max-width: 739.98px) and (orientation: landscape)', PANEL_MS = 400; // ... and there the panel comes this long after the last look
 export const PICTURES_MS = 400; // the most a new look waits for its pictures (result/pictures.js); they are there since the result card, as a rule
 
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -84,8 +86,12 @@ export default {
 
     // ---- the figure in the hangar behind the panel (#484). It wears what it wore before the battle, then every new look in turn, by itself; the hangar draws it (hangar/model.js figureView).
     const looked = lookOfBattle(r), looks = newLooks(r);
+    const first = looks.length > 0 && !!globalThis.matchMedia?.(NARROW).matches; // he first, then the panel; this dialog draws him then, over its dark, and the hangar does not
+    const he = first ? rankFigure('hangar-rf rw-he') : null;
+    if (he) { el.classList.add('is-first'); backdrop.after?.(he); }
+    const alone = (on) => { if (first) { earned.hidden = on; counter.hidden = on; el.classList.toggle('is-alone', on); } };
     let playing = false;
-    const wear = (look, moment = null, held = false) => { if (looked) store.set({ figure: { rank: looked.rank, look, moment, held } }); };
+    const wear = (look, moment = null, held = false) => { if (looked) { store.set({ figure: { rank: looked.rank, look, moment, held, ...(first && { over: true }) } }); he?.show(figureView(store.get())?.is ?? null); } };
     /** The end of it: the highest look stands there. */
     function stand(moment = null) {
       playing = false;
@@ -103,7 +109,7 @@ export default {
         wear(looks[k] - 1, 'lit');
         timer = setTimeout(() => {
           wear(looks[k], 'blast');
-          timer = setTimeout(() => { if (k + 1 < looks.length) play(k + 1); else { stand('stand'); after(STAND_MS); } }, LOOK_MS - LIT_MS);
+          timer = setTimeout(() => { if (k + 1 < looks.length) play(k + 1); else { stand('stand'); told(); } }, LOOK_MS - LIT_MS);
         }, LIT_MS);
       };
       const ready = flow?.pictures?.(r);
@@ -113,6 +119,14 @@ export default {
       timer = setTimeout(begin, PICTURES_MS);
       ready.then(begin);
     }
+    /** He stands: what is next. Alone, the panel, or J10c for who has a new rank; a tap until then skips to it. */
+    function told() {
+      if (!first) { after(STAND_MS); return; }
+      playing = true;
+      timer = setTimeout(goOn, promoted() ? STAND_MS : PANEL_MS);
+    }
+    const promoted = () => !!steps[at + 1]?.startsWith('rank:');
+    function goOn() { timer = 0; playing = false; if (promoted()) next(); else { alone(false); after(NEXT_MS); } }
     /** J10c or J10d comes by itself. */
     function after(ms) { timer = more() ? setTimeout(() => { timer = 0; next(); }, ms) : 0; }
 
@@ -135,6 +149,7 @@ export default {
       const onEarned = s === 'count' || s === 'done';
       earned.hidden = !onEarned;
       backdrop.hidden = !onEarned;
+      if (he) he.hidden = !onEarned;
       pane.hidden = onEarned;
       el.dataset.code = onEarned ? v.code : s === 'looks' ? 'J10d' : 'J10c';
       if (onEarned) drawEarned(); else if (s === 'looks') drawLooks(); else drawRank(Number(s.slice(5)));
@@ -145,14 +160,20 @@ export default {
       rankName.textContent = v.rankLine;
       nextLine.textContent = v.toNext;
       bar.setAttribute('aria-valuenow', String(Math.round(v.road.to * 100)));
-      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.road.to, true); if (params.held) hold(params.held); else stand(); return; }
+      const plays = first && !counted && !memo.looked && !calm();
+      if (counted || plays) {
+        for (const l of lines) l.classList.add('is-in');
+        parts.set(v.parts.to); setBar(v.road.to, true);
+        if (plays) { counted = memo.counted = true; alone(true); change(); } else if (params.held) hold(params.held); else stand();
+        return;
+      }
       count();
     }
 
     /** One moment of a change, standing still: for a picture of it. */
-    function hold({ look, moment }) { el.classList.add('is-lifted', 'is-told'); wear(look, moment, true); }
+    function hold({ look, moment }) { alone(true); el.classList.add('is-lifted', 'is-told'); wear(look, moment, true); }
     /** A tap while a new look comes: he stands there at once. */
-    function skip() { clearTimeout(timer); timer = 0; stand(); after(STAND_MS); }
+    function skip() { clearTimeout(timer); timer = 0; stand(); if (first) goOn(); else after(STAND_MS); }
 
     /** The count: lines, then parts, then the bar; requestAnimationFrame only while something moves. */
     function count() {

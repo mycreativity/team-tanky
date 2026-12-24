@@ -13,8 +13,8 @@ export const PARKED_MAX = 5; // the bays that show (J03a)
 const DEFAULT_UNIT = 'light'; // the Jackal: a new player's first unit on the turntable
 
 /**
- * The figure of the player (#484) for ui/rank_figure.js, with `place` 'hangar' | 'rewards'; null for a rank with one look. `state.figure` {rank, look, moment?, held?} is what the
- * rewards show while they are open. Before they are, a battle that is not told yet leaves him as he was: the change is seen where it is told.
+ * The figure of the player (#484) for ui/rank_figure.js, with `place` 'hangar' | 'rewards'; null for a rank with one look. `state.figure` {rank, look, moment?, held?, over?} is what the
+ * rewards show while they are open; `over`: they draw him themselves (a narrow screen). Before they are, a battle that is not told yet leaves him as he was: the change is seen where it is told.
  */
 export function figureView(state, now = Date.now()) {
   const { player, figure, results } = state;
@@ -24,7 +24,7 @@ export function figureView(state, now = Date.now()) {
   if (!grows(f.rank)) return null;
   const s = stickerOf(player.sticker);
   return {
-    place: figure ? 'rewards' : 'hangar',
+    place: figure && !figure.over ? 'rewards' : 'hangar', ...(figure?.over && { over: true }),
     is: { rank: f.rank, look: f.look, sticker: s ? `assets/ui/journey/${s.file}` : null, fire: f.look < 2 || f.moment === 'blast' ? 0 : figure ? 1 : Math.round(fierceness(own.ago) * 100) / 100, sides: 'both', moment: f.moment ?? null, held: !!f.held },
   };
 }

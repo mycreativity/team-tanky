@@ -182,7 +182,15 @@ const GUNNER = { name: COMMANDER.name, rank: 2, sticker: 'wolf', camo: 'woodland
 const looksMeet = (me, foe, over = {}) => ({ route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, me: { ...GUNNER, figure: me }, foe: { ...DEMOLISHER, figure: foe }, score: EVEN, ...over } }, state: online(COMMANDER) });
 const TOP = { look: 4, ago: 0 };
 
+/** Every rank that grows in its last look, reached in this battle: behind the rewards (`J10-top-gunner`), and stepping back at the promotion (`J10-up-gunner`). */
+const LAST_LOOKS = Object.fromEntries(Object.entries(GROWS).flatMap(([name, [rp, parts]]) => {
+  const { id } = CATALOG.ranks.findLast((r) => r.points <= rp), n = stepsOfRank(id)[2], next = CATALOG.ranks[id];
+  return [[`J10-top-${name}`, told(grew('win', 1000, [rp - 1, id, parts], n - 1, n), rp, parts, n, 'done', { look: 4, moment: 'stand' })],
+    [`J10-up-${name}`, told(grew('win', 3240, [next.points - 5, id, parts], n - 1, n, { ranks: [id + 1], units: [], camos: [], stops: [] }), next.points + 77, parts, 0, `rank:${id + 1}`)]];
+}));
+
 export const STATES = {
+  ...LAST_LOOKS,
   J03t: grownHangar('rookie', 4), J03u: grownHangar('gunner', 4), J03v: grownHangar('corporal', 4), J03w: grownHangar('sergeant', 4), J03x: grownHangar('demolisher', 4),
   J03y: grownHangar('corporal', 1), J03z: grownHangar('corporal', 2), J03aa: grownHangar('corporal', 3),
   J03ab: grownHangar('rookie', 4, { name: 'WWWWWWWWWWWWWWWW' }), J03ad: grownHangar('demolisher', 4, { name: 'WWWWWWWWWWWWWWWW' }), // 667 x 375; J03ac and J03ae are these with &insets=0,59,21,59
@@ -194,6 +202,7 @@ export const STATES = {
   'J07g-rematch': looksMeet({ look: 3, ago: 0 }, { look: 3, ago: 40 }, { rematch: { battle: 'b-win', rp: 25, parts: 124 } }),
   J10n: told(NEAR, 235, 343, 13),
   J10o: told(THIRD, 317, 451, 20, 'done', { look: 2, moment: 'lit' }), J10p: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'blast' }), J10q: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'stand' }),
+  J10aa: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'blast' }), J10ab: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'stand' }), J10ac: told(THIRD, 317, 451, 20), // at 667 x 375
   J10r: told(ALL_FOUR, 520, 1020, 30),
   J10s: told(TWO_LOOKS, 74, 150, 5, 'done', { look: 2, moment: 'lit' }), J10t: told(TWO_LOOKS, 74, 150, 5, 'done', { look: 3, moment: 'stand' }),
   J10v: told(PROMOTED, 399, 559, 0, 'done', { look: 4, moment: 'stand' }), J10w: told(PROMOTED, 399, 559, 0, 'rank:4', null, { news: { loadout: true, look: true } }),
