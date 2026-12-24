@@ -3,7 +3,7 @@
 
     python3 tools/images/store_pictures.py      (needs Pillow)
 
-Reads art/store/src (pictures of the game: tools/film/store_scenes.js and tools/screenshot.mjs) and writes art/store/play.
+Reads art/store/src (pictures of the game: tools/film/store_scenes.js and tools/screenshot.mjs; the commands are on the wiki page Art-Play-Store) and writes art/store/play.
 Google's sizes (support.google.com/googleplay/android-developer/answer/9866151): icon 512 PNG of 1 MB at most, feature graphic 1024 x 500 without
 transparency, phone 16:9 from 1920 x 1080 (2 to 8), tablets 16:9 from 1080 px (at least 4). No "best", "new", "free", no call to install.
 """
@@ -17,10 +17,10 @@ YELLOW, LIGHT, DARK = '#F5C400', '#F4EFE4', '#101112'
 # the white words, then the yellow ones
 LINES = {
     'en-US': {'clash': ('Ten minutes.', 'One valley.'), 'siege': ('Take their HQ', 'before they take yours'), 'base': ('Build your base,', 'pick your army'),
-              'hangar': ('Your units,', 'your hangar'), 'camo': ('45 camos.', 'Make it yours'), 'barrage': ('Let the', 'big guns talk'),
+              'hangar': ('Your units,', 'your hangar'), 'camo': ('70 camos.', 'Make it yours'), 'barrage': ('Let the', 'big guns talk'),
               'versus': ('You against', 'their best plan'), 'ranks': ('From Rookie', 'to General')},
     'nl-NL': {'clash': ('Tien minuten.', 'Eén vallei.'), 'siege': ('Pak hun HQ', 'voor ze dat van jou pakken'), 'base': ('Bouw je basis,', 'kies je leger'),
-              'hangar': ('Jouw units,', 'jouw hangar'), 'camo': ("45 camo's.", 'Maak het van jou'), 'barrage': ('Laat het', 'zware geschut spreken'),
+              'hangar': ('Jouw units,', 'jouw hangar'), 'camo': ("70 camo's.", 'Maak het van jou'), 'barrage': ('Laat het', 'zware geschut spreken'),
               'versus': ('Jij tegen', 'hun beste plan'), 'ranks': ('Van Rookie', 'tot General')},
 }
 PHONE = ['clash', 'siege', 'base', 'hangar', 'camo', 'barrage', 'versus', 'ranks']
