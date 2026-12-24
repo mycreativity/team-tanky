@@ -164,6 +164,20 @@ test('a release that adds stops and mixes the list: found by id; who is past a n
   assert.equal((await players.change(id, (q) => { q.rp = 525; })).got.parts, 900, 'moved up, and now passed');
 });
 
+test('the Armadillo (#431) came later: who is past its stop has it at the next visit, is told so, and may put it in his loadout', async (t) => {
+  let c = catalogOf({ ...progressOf(), stops: progressOf().stops.filter((s) => s.id !== 'armadillo') });
+  const players = createPlayers(await testDb(t), { catalog: () => c });
+  const { player: { id } } = await players.create({ token: 't'.repeat(24), name: 'Marten', setup: 'done' });
+  await players.change(id, (p) => { p.rp = 2100; });
+  const { player: before } = await players.change(id, (p) => { p.roadNews = null; });
+  assert.ok(!before.units.includes('picket'));
+  c = catalogOf();
+  const { player } = await players.change(id);
+  assert.deepEqual([player.units.includes('picket'), player.roadNews.units, player.parts], [true, ['picket'], before.parts]);
+  const put = await players.change(id, (p) => { p.loadout = ['light', 'picket', ...p.loadout.slice(2).map(() => null)]; });
+  assert.equal(put.player.loadout[1], 'picket');
+});
+
 test('what is counted for the deeds to come: fallen HQs and the units bought in a won battle; not the computer by choice, not a win that paid less; no page gets them', async (t) => {
   const db = await testDb(t), s = await store(db), results = createResults(s.players, { reward: s.progress.reward, finish: s.progress.finish });
   const save = (outcome, reason, more = {}, vs = 'person', units = ['light', 'buggy']) => { const r = end(outcome, 0, reason); return results.save({ player: s.id, side: 0, vs, play: { units }, result: { ...r, ...more, foe: { ...r.foe, ...more.foe } } }); };
@@ -171,8 +185,10 @@ test('what is counted for the deeds to come: fallen HQs and the units bought in 
   await save('win', 'buildings', hq); await save('win', 'time', {}, 'stand-in', ['light']); await save('draw', 'buildings', hq);
   await save('loss', 'buildings'); await save('win', 'left', { seconds: 20 }); await save('win', 'buildings', hq, 'computer');
   const p = await s.read();
-  assert.deepEqual(p.counts, { hqs: 2, wonWith: { light: 2, buggy: 1 }, hits: 0, hitsTaken: 0, built: 0 });
-  assert.deepEqual(toPlayer(p).counts, p.counts, 'the look screen says how far a deed is (#472)');
+  const { look, ...deeds } = p.counts; // `look`: the rank figure (#484), rank_looks.test.js
+  assert.deepEqual([deeds, look.rank], [{ hqs: 2, wonWith: { light: 2, buggy: 1 }, hits: 0, hitsTaken: 0, built: 0 }, p.rank]);
+  const { look: told, ...page } = toPlayer(p).counts;
+  assert.deepEqual([page, told.n], [deeds, look.n], 'the look screen says how far a deed is (#472)');
 });
 
 test('what waits from before is not the reward of the next battle', async (t) => {

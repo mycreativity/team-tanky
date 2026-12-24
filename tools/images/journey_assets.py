@@ -4,6 +4,7 @@
     python3 tools/images/journey_assets.py            all of them
     python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, welded, stickers, camos, scenes, road
 
+The looks 2 to 4 of a rank figure and the fire (#484) come from art/ranks-grow-484/game_files.py.
 Sizes are what a screen shows at 3x. Nothing in art/ is written. Needs Pillow with webp and numpy.
 
 The steel plates. A plate of any width may stretch neither its bolts nor its holes, welds and dents, so a plate is
@@ -203,12 +204,13 @@ def portraits():
 
 
 def stickers():
-    """The 117 insignia (#330, #472, #486): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp; and small/sticker-<n>.webp
+    """The 118 insignia (#330, #472, #486, #431): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp; and small/sticker-<n>.webp
     for the lists, whose tiles are 40 px: 120 px at 3x, a quarter of the bytes and of the memory."""
-    for i in range(1, 118):
+    for i in range(1, 119):
         im = load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA')
         if i > 100: im.thumbnail((408, 408), Image.LANCZOS)  # #472: 136 px at 3x, the largest a screen shows (J07)
-        save(im, f'sticker-{i}', 80)
+        if i > 117: im.thumbnail((280, 280), Image.LANCZOS)  # #431: a dense drawing; at 408 px and quality 80 it was 39 KB, twice the others, and the menu pictures have a limit (now 12 KB)
+        save(im, f'sticker-{i}', *((80, 90) if i < 118 else (46, 40)))
         k = 120 / max(im.size)
         save(im.convert('RGBa').resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'), f'small/sticker-{i}', 60, 60)
 
@@ -243,4 +245,4 @@ SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portrait
 for name in sys.argv[1:] or SETS:
     SETS[name]()
 total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
-print(f'assets/ui/journey: {total / 1e6:.2f} MB of 5.2 MB')
+print(f'assets/ui/journey: {total / 1e6:.2f} MB of 6.8 MB')

@@ -1,0 +1,4 @@
+# The Armadillo's gun (#431), medium: as the near one's (../lod1), in the vehicle's frame.
+p3_mantlet = box(0.24, 0.42, 0.28, at=(1.14, 0, 1.58)) | mat("p3_army2", color=(0.33, 0.36, 0.27))
+p3_barrel = cyl(0.1, 0.62, segs=6, axis=x, at=(1.5, 0, 1.58)) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p3_brake = cyl(0.15, 0.3, segs=8, axis=x, at=(1.9, 0, 1.58)) | mat("p3_army2", color=(0.33, 0.36, 0.27))

@@ -438,7 +438,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); it keeps its
 // markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber', 'radar', 'raider']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber', 'radar', 'raider', 'picket']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = {}; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];

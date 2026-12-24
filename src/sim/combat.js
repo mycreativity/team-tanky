@@ -168,7 +168,7 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, dodgeOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
-import { KINDS, armourOf, hasTubes, holdsPlace, isAmbush, hasArcRamp, hasDrones, isBomber, isAntiAir, isBeam, isIndirect, isManual, isRadar, weaponOf } from './kinds.js';
+import { KINDS, armourOf, hasTubes, digs, holdsPlace, isAmbush, hasArcRamp, hasDrones, isBomber, isAntiAir, isBeam, isIndirect, isManual, isRadar, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
@@ -176,6 +176,7 @@ import { hqGap, nearestPart, targetOf } from './hq.js';
 import { STRUCTURES, boxesPast, damageStructure, hallsFalling, isBuildingId, isExtension, isKnown, partsOf, sightBoxes, wholeOf } from './structures.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
+import { digBusy, dugShare, fromAbove } from './dig.js';
 import { BEAM_SLACK, beamBusy, droneInReach, inTheWay, landBeams, stepBeam } from './laser.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
@@ -673,7 +674,7 @@ export function stepCombat(match) {
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
     const tubes = hasTubes(t.kind);
     if (tubes) stepLift(t, rule, aim !== null && (t.burst !== null || t.reload <= EPS));
-    if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t)) && (!tubes || t.unfold >= 1)) {
+    if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t)) && (!tubes || t.unfold >= 1) && (!digs(t.kind) || t.deploy === 2)) { // an Armadillo fires only dug in (dig.js)
       const shell = fireShell(match, t, aim, rule, null, part);
       if (ambush) arm(t, shell); // its missile, on a wire (atgm.js)
     }
@@ -730,7 +731,7 @@ function land(match, s, dead) {
   if (s.contact && !s.cut) { landAtPlace(match, s, dead); return; } // a Viper's missile at a contact (radar.js); one whose wire was cut is a plain miss
   landOne(match, s, dead);
   if (!(s.splash > 0)) return;
-  const done = blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead, s.buildingShare ?? 1, s.weapon, s.friendly);
+  const done = blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead, s.buildingShare ?? 1, s.weapon, s.friendly, null, fromAbove(s));
   if (s.arty && match.stats && (s.side === 0 || s.side === 1)) match.stats[s.side].artyDamage = (match.stats[s.side].artyDamage ?? 0) + done; // story 01: a Scorpion rocket's damage
 }
 
@@ -742,9 +743,10 @@ function land(match, s, dead) {
  * `dead` with `by`. Buildings take `buildingShare` of their amount (the Scorpion's rockets: half, story 01).
  * Every amount is times damageFactor(weapon, the victim's armour) (issue #164; no weapon: 1).
  * `hqDamage` (the Condor's, issue #375): what an HQ within `r` takes instead, whatever the distance (null: as any building).
+ * `above` (issue #431): it came from above, so an Armadillo's hole does not help (dig.js); false: a dug-in one takes its share.
  * Order: match.tanks, then match.structures. No rng. Returns the damage done in all.
  */
-export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly, hqDamage = null) {
+export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly, hqDamage = null, above = true) {
   const { level, events } = match;
   let done = 0;
   const hurt = (d, f, armour) => (d >= r ? 0 : dmg * share * (1 - d / r) * f * damageFactor(weapon, armour)); // at `d` metres
@@ -754,7 +756,7 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
     if (f <= 0) continue;
     const cover = RULES[t.kind]?.coverShare; // story 02's marines: among trees a squad takes only this share
     if (cover != null && amongTrees(level, t.x, t.z, match.fallen, match.nav?.felled)) f *= cover;
-    const amount = hurt(Math.max(0, Math.hypot(t.x - x, t.z - z) - bodyRadius(t)), f, armourOf(t.kind));
+    const amount = hurt(Math.max(0, Math.hypot(t.x - x, t.z - z) - bodyRadius(t)), f, armourOf(t.kind)) * dugShare(t, above);
     if (amount <= 0) continue;
     done += Math.min(amount, t.hp);
     countDamage(match, side, t, amount);
@@ -800,7 +802,7 @@ function landAtPlace(match, s, dead) {
     if (d <= bodyRadius(o) && d < td) { t = o; td = d; }
   }
   if (t) {
-    const seen = seesTank(match, s.side, t), damage = s.damage * damageFactor(s.weapon, armourOf(t.kind)), dl = Math.hypot(x - s.from.x, z - s.from.z) || 1;
+    const seen = seesTank(match, s.side, t), damage = s.damage * damageFactor(s.weapon, armourOf(t.kind)) * dugShare(t, fromAbove(s)), dl = Math.hypot(x - s.from.x, z - s.from.z) || 1;
     countDamage(match, s.side, t, damage);
     t.hp -= damage;
     events.push(Object.defineProperties({ type: 'hit', id: t.id, shell: s.id, x, y: y + HIT_HEIGHT, z, dx: (x - s.from.x) / dl, dz: (z - s.from.z) / dl, damage, hp: Math.max(0, t.hp) },
@@ -830,7 +832,7 @@ function landOne(match, s, dead) {
   if (s.hit && !inBay) {
     const t = liveTank(match, s.target);
     if (t) {
-      const damage = s.damage * damageFactor(s.weapon, armourOf(t.kind));
+      const damage = s.damage * damageFactor(s.weapon, armourOf(t.kind)) * dugShare(t, fromAbove(s));
       countDamage(match, s.side, t, damage);
       t.hp -= damage;
       const dl = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) || 1; // the shell's way, for the soot mark on the tank (view)
@@ -1049,7 +1051,7 @@ export function matchBusy(match) {
   if (match.shells.length || dronesBusy(match) || bombsBusy(match) || flightsBusy(match) || buildBusy(match) || treesFalling(match) || hallsFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (combat && hasTubes(t.kind) && t.unfold > 0) || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : isRadar(t.kind) ? radarBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (combat && hasTubes(t.kind) && t.unfold > 0) || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : isRadar(t.kind) ? radarBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t)) || (digs(t.kind) && digBusy(t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's

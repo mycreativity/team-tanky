@@ -99,6 +99,7 @@
 .profile-next { font-weight: 400; font-size: 12px; line-height: 9px; color: var(--j-dim); white-space: nowrap; }
 .profile-face { flex: none; width: 53px; height: 53px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
 .profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
+.profile-face.rf-ground img { scale: 1; } /* cut for this frame already */
 .profile-words { flex: none; width: 180px; height: 51px; margin-top: 1px; display: flex; flex-direction: column; justify-content: space-between; } /* four lines as high as the portrait: every line's box is as high as its capitals */
 .profile-plate .j-icon-next { margin: 14.5px 0 0 -7px; }
 .profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 20px); line-height: 15px; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
@@ -252,3 +253,53 @@
 .battle-bay.is-closed .plate { opacity: 0.35; }
 /* the sign itself: src/ui/messages.css */
 .bay-closed { right: 140px; bottom: 20px; translate: 50% 0; }
+
+/* ---- The figure of a rank (#484, rank_figure.js). --u: px from the eyes to the feet; every size of the picture is a share of it. The fire's pictures are
+   drawn for the right of a figure, on a field of 180 x 240 with the floor 20 px above its foot; on the left they are mirrored. */
+.rf { --u: calc(var(--d, 0px) * var(--b, 1)); position: absolute; inset: 0; pointer-events: none; }
+.rf-body { position: absolute; left: calc(var(--fx, 0px) - var(--x, 0) * var(--u)); top: calc(var(--fy, 0px) - var(--y, 0) * var(--u)); width: calc(var(--w, 1) * var(--u)); height: calc(var(--h, 1) * var(--u)); }
+.is-mirrored > .rf-body { left: auto; right: calc(var(--fx, 0px) - var(--x, 0) * var(--u)); }
+.rf-img { display: block; width: 100%; height: 100%; }
+.is-mirrored .rf-img { transform: scaleX(-1); }
+.rf-patch { position: absolute; left: var(--px, 0%); top: var(--py, 0%); width: var(--pr, 0%); aspect-ratio: 1; object-fit: contain; transform: translate(-50%, -50%); }
+.is-mirrored .rf-patch { left: auto; right: var(--px, 0%); transform: translate(50%, -50%); }
+.rf-side { position: absolute; bottom: calc(var(--foot, 0px) - 20px); width: 180px; height: 240px; }
+.rf-side.is-left { left: calc(var(--fx, 0px) - 180px - var(--fl, 0px)); transform: scaleX(-1); }
+.rf-side.is-right { left: calc(var(--fx, 0px) + var(--fr, 0px)); }
+.is-mirrored .rf-side.is-left { left: auto; right: calc(var(--fx, 0px) - 180px - var(--fl, 0px)); transform: none; }
+.rf-side i { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; }
+.rf-fierce { position: absolute; inset: 0; opacity: var(--burn, 0); }
+.rf-smoke { left: 2px; bottom: -6px; width: 170px; height: 190px; background-image: url("../../../assets/ui/journey/fire/smoke.webp"); }
+.rf-bed { left: 41px; bottom: 6px; width: 110px; height: 28px; background-image: url("../../../assets/ui/journey/fire/bed.webp"); }
+.rf-rise { left: 49px; bottom: 22px; width: 100px; height: 190px; }
+.rf-embers { inset: 0; background-image: url("../../../assets/ui/journey/fire/rise.webp"); }
+.rf-embers.is-two { opacity: 0; }
+.rf-flames { left: 48px; bottom: 18px; width: 90px; height: 60px; overflow: hidden; }
+.rf-strip { left: 0; top: 0; width: 720px; height: 60px; background-image: url("../../../assets/ui/journey/fire/flames.webp"); }
+#journey:not([data-preset="low"], .is-reduced) .is-moving :is(.rf-smoke, .rf-embers, .rf-strip) { will-change: transform, opacity; } /* fire_clock.js steps them: a layer each, so a step paints nothing */
+.rf-low { left: 22px; bottom: 2px; width: 130px; height: 130px; opacity: calc(1 - var(--burn, 0)); background-image: url("../../../assets/ui/journey/fire/low.webp"); }
+.is-right .rf-smoke { display: none; } /* the tank stands there */
+/* nobody sees it: a list lies over the hangar, or a battle is on */
+.has-sheet .rf-fire, html[data-scene="battle"] .j-screens .rf-fire { display: none; }
+/* A new look (rewards.js): sparks, a blast with the new figure as a shadow in it, and then he stands there. Behind the figure; the first sparks before him. */
+.rf-burst { position: absolute; left: var(--fx, 0px); top: var(--fy, 0px); width: 0; height: 0; }
+.is-lit > .rf-burst { z-index: 1; }
+.rf-burst i { position: absolute; background-size: 100% 100%; }
+.rf-early, .rf-late { left: -190px; top: -68px; width: 380px; height: 380px; opacity: 0; }
+.rf-early { background-image: url("../../../assets/ui/journey/fire/blast-early.webp"); }
+.rf-late { background-image: url("../../../assets/ui/journey/fire/blast-late.webp"); }
+.rf-sparks { left: -180px; top: -83px; width: 360px; height: 360px; opacity: 0; background-image: url("../../../assets/ui/journey/fire/sparks.webp"); }
+.is-lit .rf-sparks { left: -192px; top: -73px; opacity: 1; transform: scale(0.68); animation: rf-lit 600ms ease-out both; }
+.is-blast .rf-early { opacity: 1; animation: rf-early 600ms ease-out both; }
+.is-blast .rf-late { animation: rf-late 600ms ease-out both; }
+.is-blast .rf-sparks { opacity: 1; animation: rf-lit-blast 600ms ease-out both; }
+.is-blast > .rf-body { filter: var(--j-shadow-man); }
+.is-stand .rf-sparks { top: -73px; transform: scale(0.79); animation: rf-out 900ms ease-out both; }
+.is-stand.is-held .rf-sparks { opacity: 0.8; }
+.is-held .rf-burst i { animation: none; }
+@keyframes rf-lit { from { transform: scale(0.15); opacity: 0; } 30% { opacity: 1; } }
+@keyframes rf-early { from { transform: scale(0.35); opacity: 1; } 60% { opacity: 1; } to { transform: scale(1.06); opacity: 0; } }
+@keyframes rf-late { from, 25% { transform: scale(0.7); opacity: 0; } 65% { opacity: 1; } to { transform: scale(1.12); opacity: 0; } }
+@keyframes rf-lit-blast { from { transform: scale(0.3); } }
+@keyframes rf-out { from { transform: scale(0.6); opacity: 1; } to { transform: scale(0.95); opacity: 0; } }
+[data-journey-ui] .rf-ground { background: var(--j-head-ground); }

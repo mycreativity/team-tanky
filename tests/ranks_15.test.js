@@ -90,7 +90,7 @@ test('two real ones: 162 points after 29 battles, and 5 600 points', async (t) =
   await before(place, [{ rp: 162, battles: 29, won: 9, destroyed: 210, parts: 340, looks: ['helmet', 'flame', 'skull', 'dogtags', 'fleck', 'ocean'] }, { rp: 5600, battles: 200, won: 110, destroyed: 3400, parts: 900, units: ['heavy', 'atgm'], looks: ['rust', 'splinter'] }]);
   const players = store(open10(place)), one = toPlayer((await players.change('p0')).player), two = toPlayer((await players.change('p1')).player);
   assert.deepEqual([one.rank, one.parts, one.roadNews], [3, 340 + 250, { stops: ['rookie', 'parts-20', 'gunner', 'chevrons', 'corporal', 'locked-on', 'parts-150'], loops: 0, parts: 250, units: [], stickers: [], camos: ['snow'], emotes: ['locked'] }]);
-  assert.deepEqual([two.rank, two.parts, two.roadNews.back, two.roadNews.parts, two.roadNews.units], [10, 900 + 1050 + 500, 500, 1050, ['airdefence', 'howitzer', 'uav', 'radar']]);
+  assert.deepEqual([two.rank, two.parts, two.roadNews.back, two.roadNews.parts, two.roadNews.units], [10, 900 + 1050 + 500, 500, 1050, ['picket', 'airdefence', 'howitzer', 'uav', 'radar']]); // the Armadillo (#431): a stop that came later, and who is past it has it
   assert.ok(!('early' in one) && !('stops' in one), 'the server\'s own');
 });
 
@@ -220,8 +220,8 @@ test('what the deeds to come count is filled for the past: fallen HQs from the b
   await play('f', null, 'person', 'win', 'buildings'); // before #460: no side, no log that names it
   await play('g', 0, 'person', 'win', 'left'); await game('g', { sides: 'odd' }); await game(null, {});
   const db = open10(place), players = store(db);
-  assert.deepEqual((await players.read('p0')).counts, { hqs: 3, wonWith: { light: 2, lynx: 1 }, hits: 0, hitsTaken: 0, built: 0 });
-  assert.deepEqual((await players.read('p1')).counts, { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0 });
+  assert.deepEqual((await players.read('p0')).counts, { hqs: 3, wonWith: { light: 2, lynx: 1 }, hits: 0, hitsTaken: 0, built: 0, look: { rank: 4, n: 0, at: 0 } });
+  assert.deepEqual((await players.read('p1')).counts, { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0, look: { rank: 1, n: 0, at: 0 } });
 });
 
 test('a change that fails half way leaves schema 9 as it was', async (t) => {
@@ -247,7 +247,7 @@ test('published numbers in the words of the road: nothing published is nothing, 
 test('the road the migration writes to is the one it comes with: every stop of it, in the same order, also when the ranks were moved (#472)', () => {
   const order = (c) => c.stops.toSorted((a, b) => a.points - b.points).map((x) => x.id), stops = catalogOf(progressOf(TUNING)).stops;
   const points = { 2: 200, 3: 700, 4: 1800, 5: 4000, 6: 7000, 7: 11000, 8: 16000, 9: 24000, 10: 34000 }; // everything twice as far
-  const road = toRoad({ points }), c = catalogOf(progressOf(tuningOf(road))), later = ['owl', 'toxic', 'leopard', 'dazzle', 'locked-on', 'crushed', 'iron-skull']; // #487: in the place of GONE; #503: the emotes
+  const road = toRoad({ points }), c = catalogOf(progressOf(tuningOf(road))), later = ['owl', 'toxic', 'leopard', 'dazzle', 'armadillo', 'locked-on', 'crushed', 'iron-skull']; // #487: in the place of GONE; #431: a new stop
   assert.deepEqual(Object.keys(road.points).sort(), stops.map((x) => x.id).filter((id) => id !== 'rookie' && !later.includes(id)).concat(GONE).sort(), 'no stop is forgotten and none is unknown');
   for (const x of stops) if (!later.includes(x.id)) assert.equal(c.stops.find((y) => y.id === x.id).points, 2 * x.points, x.id);
   const near = catalogOf(progressOf(tuningOf(toRoad({ points: { 5: 2600, 6: 3000, 10: 20000 } }))));

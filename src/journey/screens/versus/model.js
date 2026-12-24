@@ -12,6 +12,7 @@ import { unitName } from '../../../ui/names.js';
 import { fill } from '../../data/advice.js';
 import { rankInfo } from '../../data/ranks.js';
 import { camoOf, fileNumber, knownLook, stickerOf } from '../../data/looks.js';
+import { figureFile, figureOf, fierceness, grows } from '../../data/rank_looks.js';
 import { battleLine } from '../search/model.js';
 import { grouped, scoreView } from '../result/model.js';
 
@@ -29,6 +30,7 @@ export const TIPS = Object.freeze({
   bomber: 'A {name} flies to a place {bomber.reachMin} to {bomber.reachMax} m away and blows up what stands there. Aim where enemies stand together.', // issue #375
   radar: 'An {name} finds units up to {radar.radius} m away, also in the fog. It has no gun: park it behind your front and let its mast come up.', // issue #390
   raider: 'A {name} fires {raider.salvo} rockets, then reloads for {raider.reload} s. Hit a Bison, drive away, and come back loaded.', // issue #429
+  picket: 'An {name} fires only when it is dug in. Place it where they must pass and let it dig for {picket.digTime} s.', // issue #431
   laser: 'A {name} burns harder the longer it stays on one target, for {laser.heatTime} s at a time. Pick a Hare or a Beetle and stay on it.', // issue #349
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
   airstrike: 'Damage you do and damage you take fill the {name}. You have one a battle: keep it for the moment that counts.', // issue #437
@@ -56,7 +58,9 @@ const wide = (c) => (c ? { src: `assets/ui/journey/wide-${fileNumber(c)}.webp`, 
 
 const side = (p, own, look) => {
   const r = rankInfo(p?.rank ?? 1), s = stickerOf(look?.sticker ?? p?.sticker);
-  return { name: p?.name ?? '', rank: r.name, figure: r.figure, sticker: s ? `assets/ui/journey/${s.file}` : null, camo: wide(camoOf(look?.camo ?? p?.camo)), own };
+  const sticker = s ? `assets/ui/journey/${s.file}` : null, f = figureOf(p); // #484: the look he has reached, and how long ago he last fought; nothing from a server of before it: look 1, no fire
+  const grown = grows(r.id) ? { rank: r.id, look: f.look, sticker, fire: f.look > 1 ? Math.round(fierceness(f.ago) * 100) / 100 : 0, sides: 'outer', mirrored: !own } : null;
+  return { name: p?.name ?? '', rank: r.name, figure: figureFile(r.id, f.look), grown, sticker, camo: wide(camoOf(look?.camo ?? p?.camo)), own };
 };
 
 /** The look the battle shows for one side (#275, after the server's clash rule): `battle.looks` by side, when `found` brought them. */

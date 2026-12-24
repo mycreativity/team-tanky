@@ -1,0 +1,18 @@
+A square sheet of sixteen small game sprites for a mobile tank strategy game. Painted game illustration with clean dark contour lines, chunky readable shapes, crisp edges and strong light from the upper left, exactly the painting style of the creature in image 1. Take only the painting style from image 1.
+
+The sheet is a grid of 4 columns and 4 rows of equal cells. The whole background, in every cell and between the cells, is one flat pure magenta (#FF00FF), without shadow, ground or gradient. Each thing stands free in the middle of its own cell with a clear magenta margin all round it. Nothing crosses into another cell.
+
+Rows 1 and 2 are eight war medals. They are not coins and not real-world orders: each is a small, thick, sculpted piece of plain silver-grey steel with its own bold outline, seen straight from the front, hanging from one short steel chain link at its top. They must be told apart when they are only 20 pixels high, so each is one simple shape:
+1. a stopwatch with a lightning bolt through it
+2. a horseshoe
+3. three shells side by side in a fan
+4. a broken arrow, mended with a clamp, pointing steeply up
+5. an hourglass
+6. the head of a hare with long ears, seen from the side
+7. an open bear trap with big teeth
+8. a pair of blank dog tags
+
+Row 3 is loose burnt black and rusty scrap steel: a road wheel; a bent gun barrel; a ripped-off small tank turret; a strip of torn track links.
+Row 4: one long waving royal blue cloth ribbon with a golden end; one small royal blue pennant with golden fringe on a short brass rod; one crooked square olive steel patch with thick rivets; one brass tank shell with a bent grey nose.
+
+Everything is blank and unmarked. Flames and smoke are left out. No text, no lettering, no numbers, no clock figures, no logos, no crosses, no stars, no eagles, no watermark, no interface, no border, no people.

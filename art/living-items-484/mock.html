@@ -1,0 +1,166 @@
+<!doctype html><meta charset="utf-8"><title>#484 mock-up: living items</title>
+<!-- One screen of the mock-up at one moment: mock.html?s=vs|earn|unlock|choose|hangar|friends&t=<seconds>&... ; window.at(t) moves it. Pictures only, no game code. -->
+<link rel="stylesheet" href="../../style.css"><link rel="stylesheet" href="../../src/journey/journey.css"><link rel="stylesheet" href="../../src/journey/screens/versus/versus.css">
+<style>
+@font-face { font-family: BS; src: url(../../assets/fonts/BigShouldersDisplay-VF.woff2); font-weight: 100 900; }
+@font-face { font-family: CH; src: url(../../assets/fonts/Chivo-VF.woff2); font-weight: 100 900; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #101316; }
+#s { position: absolute; inset: 0; overflow: hidden; font-family: CH; color: #f0ece2; --font-display: BS; --font-body: CH; }
+#s img { display: block; }
+.abs { position: absolute; } .full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dim { position: absolute; inset: 0; background: rgba(13,16,19,.62); }
+.big { font-family: BS; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; line-height: 1; text-shadow: 0 2px 4px rgba(0,0,0,.8); }
+.y { color: #f5c400; }
+.item { position: absolute; transform-origin: 50% 100%; }
+.item > * { position: absolute; }
+.item .body { left: 0; bottom: 0; filter: drop-shadow(0 5px 5px rgba(0,0,0,.55)); }
+.item .glow { left: 0; bottom: 0; mix-blend-mode: screen; }
+.puff { border-radius: 50%; background: radial-gradient(circle, rgba(52,46,42,.75), rgba(40,36,34,.35) 45%, rgba(30,28,28,0) 70%); }
+.ember { border-radius: 50%; background: #ffb340; box-shadow: 0 0 5px 1px #ff6a00; }
+.boom { background: url(img/web/boom.webp) 0 0 / 600% 300%; }
+.btn { position: absolute; display: grid; place-items: center; background-size: 100% 100%; font-family: BS; font-weight: 800; font-size: 21px; letter-spacing: .04em; }
+.btn.yl { background-image: url(../../assets/ui/journey/plate-yellow-l.webp); color: #101112; } .btn.st { background-image: url(../../assets/ui/journey/plate-steel-m.webp); }
+  .versus { position: absolute; inset: 0; }
+/* J07 with an item: it stands ON the band, in the place of the insignia; the insignia sits as a patch at the band's end */
+.vs-band { height: 74px !important; } .vs-insignia.now { display: none; }
+.patch { position: absolute; width: 42px; height: 46px; object-fit: contain; top: calc(207px + var(--drop)); filter: var(--j-army-patch); z-index: 2; }
+.vs-person.is-own { left: 20px !important; } .vs-person.is-foe { right: 26px !important; }
+.vs-person .what { display: block; font-weight: 700; font-size: 13px; line-height: 17px; color: #f5c400; white-space: nowrap; }
+.tile { position: absolute; top: 74px; width: 252px; height: 292px; background: linear-gradient(#38424b, #1f242a); outline: 1px solid #7d8791; border-radius: 8px; text-align: center; overflow: hidden; }
+.tile.on { outline: 2.5px solid #f5c400; } .tile.no { background: linear-gradient(#23292e, #15191c); outline-color: #4a5158; }
+.tile p { position: absolute; left: 8px; right: 8px; margin: 0; }
+</style><div id="s"></div>
+<script>
+var q = Object.fromEntries(new URLSearchParams(location.search)), S = document.getElementById('s');
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), seg = (t, a, b) => clamp((t - a) / (b - a)), out = (x) => 1 - (1 - x) ** 3, back = (x) => 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2;
+const el = (tag, css = '', cls = '', html = '') => { const e = document.createElement(tag); e.style.cssText = css; e.className = cls; e.innerHTML = html; return e; };
+const img = (src, css = '', cls = '') => { const e = el('img', css, cls); e.src = src; return e; };
+const rnd = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+// width / height of each picture, for the layout without waiting for it
+const AR = { 'iron-1': 436/542, 'iron-2': 484/600, 'iron-3': 769/713, 'iron-4': 633/548, 'iron-5': 647/680, 'iron-6': 680/716, 'iron-7': 684/807, 'beast-1': 383/455, 'beast-2': 362/268, 'beast-3': 569/650, 'beast-4': 664/703, 'beast-5': 898/697, 'beast-6': 715/763, 'beast-7': 678/856, 'beast-7-roar': 611/859,
+  'dragon-1': 299/475, 'dragon-2': 342/634, 'dragon-3': 313/601, 'dragon-4': 504/571, 'dragon-5': 549/730, 'dragon-6': 740/776, 'dragon-7': 735/829, 'dragon-7-roar': 737/824 };
+const TALL = { iron: [56, 72, 92, 98, 128, 156, 192], beast: [58, 54, 90, 116, 134, 164, 200], dragon: [70, 96, 110, 118, 146, 172, 204] }; // the height on J07: the size itself tells the age
+const NAMES = { iron: ['New Plate', 'Dented Plate', 'Patched Plate', 'Iron Tortoise', 'Shell Catcher', 'Walking Bunker', 'Moving Mountain'], beast: ['Hot Scrap', 'Snapper', 'Scrap Pup', 'Spike Back', 'Blade Jaw', 'Fire Bull', 'Scrap King'], dragon: ['First Flag', 'Proud Banner', 'Flag Thief', 'Young Dragon', 'War Dragon', 'Iron Champion', 'Golden King'] };
+const kind = (id) => id.split('-')[0], stage = (id) => +id.split('-')[1], nameOf = (id) => NAMES[kind(id)][stage(id) - 1];
+const TONE = { bronze: 'sepia(1) saturate(2.6) hue-rotate(-20deg) brightness(.82)', silver: 'brightness(1.15)', gold: 'sepia(1) saturate(4.2) hue-rotate(4deg) brightness(1.15)' };
+const FILE = { 'iron-2': 'iron-2b', 'iron-3': 'iron-3b' }; // plates.py: these two needed an outline of their own
+/** A living item with its feet at (x, y), h high. at(t): it breathes, its glow pulses, smoke and sparks rise. `dents`: how many fresh ones, the last glows. */
+function item(id, x, y, h, { flip = false, dents = 0, adds = 0, medals = [] } = {}) {
+  const w = h * AR[id], k = kind(id), n = stage(id), e = el('div', `left:${x - w / 2}px;top:${y - h}px;width:${w}px;height:${h}px`, 'item');
+  const smoke = [], sparks = [];
+  if (k === 'beast' && n >= 4) for (let i = 0; i < n * 2 - 3; i++) { const p = el('div', '', 'puff'); e.append(p); smoke.push(p); }
+  // what a battle adds between two ages: a piece of scrap stuck in the beast's back, a ribbon or a pennant on the dragon's; the newest shines
+  const SP = k === 'beast' ? [['barrel', -.02, .02, -62], ['wheel', -.08, .34, 0], ['track', .16, -.12, -40], ['barrel', .3, -.2, -30], ['turret', -.16, .6, 0]] : [['ribbon', -.22, .22, 0], ['pennant', .62, -.1, 24], ['ribbon', .7, .2, 60], ['pennant', -.1, -.06, -36]];
+  const add = SP.slice(0, adds).map(([a, ax, ay, deg], i) => { const s = Math.max(h, w) * .34, d = img(`img/web/bit-${a}.webp`, `left:${ax * w}px;top:${ay * h}px;height:${s}px;transform:rotate(${deg}deg);filter:${i === adds - 1 ? `drop-shadow(0 0 6px ${k === 'beast' ? '#ff7a10' : '#ffe27a'}) brightness(1.3)` : 'brightness(.92)'}`); e.append(d); return d; });
+  const b = img(`img/web/${FILE[id] ?? id}.webp`, `width:${w}px;height:${h}px`, 'body'), g = img(`img/web/${FILE[id] ?? id}-glow.webp`, `width:${w}px;height:${h}px`, 'glow'); e.append(b, g);
+  const AT = [[.3,.3],[.68,.55],[.4,.72],[.7,.24],[.25,.52],[.55,.42],[.5,.86],[.78,.75]];
+  const D = AT.slice(0, dents).map(([dx, dy], i) => { const d = img(`img/web/dent-${i % 6 + 1}.webp`, `left:${dx * w - h * .06}px;top:${dy * h - h * .06}px;width:${h * .12}px`); e.append(d); return d; });
+  if (medals.length) { // on a chain below the shell, in front of the legs: they never cover what grew
+    const x0 = w * .06, x1 = w * .94, yy = h * .7, s = Math.min(h * .2, w / 6.4), sag = h * .07, c = el('div', 'left:0;top:0'); c.innerHTML = `<svg width="${w}" height="${h}" style="overflow:visible"><path d="M${x0} ${yy} Q${w / 2} ${yy + sag * 2} ${x1} ${yy}" fill="none" stroke="#14171a" stroke-width="5"/><path d="M${x0} ${yy} Q${w / 2} ${yy + sag * 2} ${x1} ${yy}" fill="none" stroke="#b9c0c6" stroke-width="3" stroke-dasharray="5 2.5"/></svg>`; e.append(c);
+    medals.forEach(([m, tone], i) => { const u = medals.length === 1 ? .5 : (i + .5) / medals.length, xx = x0 + (x1 - x0) * u, y2 = yy + sag * 4 * u * (1 - u); e.append(img(`img/web/medal-${m}.webp`, `left:${xx - s / 2}px;top:${y2 - 3}px;width:${s}px;height:${s * 1.25}px;object-fit:contain;filter:${TONE[tone]} drop-shadow(0 2px 2px #000)`)); });
+  }
+  if ((k === 'beast' && n >= 2) || (k === 'dragon' && n >= 6)) for (let i = 0; i < n * 2; i++) { const p = el('div', '', 'ember'); e.append(p); sparks.push(p); }
+  return { e, w, h, b, g, D, at(t, { shift = [0, 0], scale = [1, 1], bright = 1, show = 1 } = {}) {
+    const br = 1 + Math.sin(t * 2.6) * .012;
+    e.style.transform = `translate(${shift[0]}px,${shift[1]}px) scale(${(flip ? -1 : 1) * scale[0]},${scale[1] * br})`; e.style.opacity = show;
+    b.style.filter = bright === 0 ? 'brightness(0) drop-shadow(0 0 5px rgba(255,120,20,.9))' : bright !== 1 ? `brightness(${bright})` : ''; g.style.opacity = bright === 0 ? .9 : .35 + .55 * (.5 + .5 * Math.sin(t * 4.2 + n));
+    smoke.forEach((p, i) => { const c = (t * .42 + rnd(i)) % 1, s = h * (.2 + .34 * c); p.style.cssText = `width:${s}px;height:${s}px;left:${w * (.2 + .5 * rnd(i + 9)) - s / 2 - c * 22}px;top:${h * .22 - c * h * .5 - s / 2}px;opacity:${Math.sin(c * Math.PI) * .8}`; });
+    sparks.forEach((p, i) => { const c = (t * .55 + rnd(i + 40)) % 1, s = 1.4 + 1.8 * rnd(i + 5); p.style.cssText = `width:${s}px;height:${s}px;left:${w * (.15 + .7 * rnd(i + 21)) + Math.sin(c * 6 + i) * 6}px;top:${h * (.6 - c * .9)}px;opacity:${(1 - c) * .95};${k === 'dragon' ? 'background:#fff3b0;box-shadow:0 0 5px 1px #ffd23a' : ''}`; });
+  } };
+}
+/** The game's own explosion at (x, y), size s, from second t0. */
+function boom(x, y, s, t0, dur = .9) { const e = el('div', `left:${x - s / 2}px;top:${y - s * .68}px;width:${s}px;height:${s}px`, 'abs boom'); S.append(e); return (t) => { const f = Math.floor((t - t0) / dur * 17); e.style.display = f < 0 || f > 17 ? 'none' : ''; e.style.backgroundPosition = `${(f % 6) * 20}% ${Math.floor(f / 6) * 50}%`; }; }
+var SC = {};
+SC.vs = () => {
+  const me = q.me || 'iron-4', foe = q.foe || 'beast-7', J = '../../assets/ui/journey/', small = innerWidth < 819, k = small ? .82 : 1;
+  const v = el('section', '', 'versus'); S.append(v);
+  const half = (c, n, tone) => `<div class="vs-half ${c}" style="background:${tone}"><img src="${J}wide-${n}.webp"></div>`;
+  const P = (c, name, rank, what) => `<div class="vs-person ${c}"><strong class="vs-name ${name.length > 12 ? 'is-long' : ''}">${name}</strong><span class="vs-rank">${rank}</span><span class="what">${what}</span></div>`;
+  const line = nameOf; // the name alone: the size of the thing says the rest
+  v.innerHTML = half('is-own', q.mc || 1, '#4a5a3e') + half('is-foe', q.fc || 15, '#c27a2c') + '<div class="vs-front"></div><div class="vs-shade"></div>'
+    + `<img class="vs-figure is-own" src="${J}figure-${q.mf || 'commander'}.webp"><img class="vs-figure is-foe" src="${J}figure-${q.ff || 'general'}.webp">`
+    + '<p class="vs-line">DRY RIVER \u00b7 1 AGAINST 1 \u00b7 UP TO 10 MIN</p>'
+    + `<div class="vs-band">${P('is-own', q.mn || 'Marten', q.mr || 'Commander', line(me, q.mw || '2 140 hits taken'))}<div class="vs-score"><p class="vs-tally"><b class="vs-mine">2</b><i>\u2013</i><b>2</b></p><p class="vs-caption">Battles between you two</p></div>${P('is-foe', q.fn || 'Kestrel_77', q.fr || 'General', line(foe, q.fw || '10 412 wrecked'))}</div>`
+    + `<div class="vs-middle">VS</div><div class="vs-load"><div style="height:8px;border:1px solid #8d939b;background:#14171a"><i style="display:block;height:100%;width:60%;background:#f5c400"></i></div><p class="vs-tip">A Hare sees 85 m but shoots only 25 m. Send it ahead and let your tanks fire.</p></div>`;
+  const cs = getComputedStyle(v), px = (n) => parseFloat(cs.getPropertyValue(n)), bandL = px('--edge') + px('--band');
+  v.append(img(`${J}sticker-${q.ms || 10}.webp`, `left:${bandL - 28}px`, 'patch'), img(`${J}sticker-${q.fs || 7}.webp`, `right:${bandL - 28}px`, 'patch'));
+  for (const n of v.querySelectorAll('.vs-name')) if (n.scrollWidth > n.clientWidth) n.style.setProperty('--fit', String(n.clientWidth / n.scrollWidth * .98));
+  const drop = Math.max(-12, Math.min(0, (innerHeight - 390) / 2)), gy = 213 + drop, cx = px('--edge') + px('--patch') + px('--patch-w') / 2 + (small ? 2 : -2);
+  const push = (id) => (stage(id) >= 6 ? (small ? -4 : 6) : 0);
+  const A = item(me, cx + push(me), gy, TALL[kind(me)][stage(me) - 1] * k), roar = AR[foe + '-roar'] ? foe + '-roar' : null;
+  const F = item(foe, innerWidth - cx - push(foe), gy, TALL[kind(foe)][stage(foe) - 1] * k, { flip: true }), R = roar && item(roar, innerWidth - cx - push(foe) + 4, gy, TALL[kind(foe)][stage(foe) - 1] * k, { flip: true });
+  const mid = v.querySelector('.vs-middle'); v.insertBefore(A.e, mid); v.insertBefore(F.e, mid); if (R) v.insertBefore(R.e, mid);
+  const fire = kind(foe) === 'beast' ? [0, 1, 2, 3, 4].map((i) => boom(innerWidth - cx - 88 - i * 40, gy - 78 + i * 8, 90 + i * 34, 2.35 + i * .07, .75)) : [];
+  const dust = [boom(cx, gy + 8, 150, .72, .7), boom(innerWidth - cx, gy + 14, 260, 1.42, .6)];
+  v.dataset.x = 1; const front = v.querySelector('.vs-band'); [...S.querySelectorAll(':scope > .boom')].slice(-2).forEach((d) => v.insertBefore(d, front)); const fig = [...v.querySelectorAll('.vs-figure')];
+  return (t) => {
+    const a = seg(t, .45, .78), f = seg(t, 1.1, 1.48), land = (x, at, big) => (t > at ? Math.exp(-(t - at) * 9) * Math.sin((t - at) * 55) * big : 0);
+    fig[0].style.translate = `${-260 * (1 - out(seg(t, 0, .4)))}px 0`; fig[1].style.translate = `${260 * (1 - out(seg(t, 0, .4)))}px 0`;
+    const open = t > 2.25 && t < 3.35;
+    const sq = (at) => (t > at ? 1 - Math.exp(-(t - at) * 10) * Math.cos((t - at) * 26) * .16 : 1);
+    A.at(t, { shift: [open ? -6 * Math.sin((t - 2.25) * 40) * (3.35 - t) : 0, -330 * (1 - a * a)], scale: [2 - sq(.78), sq(.78)], show: a > 0 ? 1 : 0, bright: t > 2.55 ? .35 + .65 * seg(t, 2.9, 4.1) : 1 });
+    F.at(t, { shift: [0, -380 * (1 - f * f)], scale: [2 - sq(1.48), sq(1.48)], show: f > 0 && !(open && R) ? 1 : 0 });
+    if (R) R.at(t, { show: open ? 1 : 0, scale: [1 + .05 * Math.sin(seg(t, 2.25, 3.35) * Math.PI), 1 + .05 * Math.sin(seg(t, 2.25, 3.35) * Math.PI)] });
+    dust.forEach((d) => d(t)); fire.forEach((d) => d(t));
+    v.style.transform = `translate(${land(0, 1.48, 7) + (open ? Math.sin(t * 90) * 2 : 0)}px,${land(0, .78, 3) + land(0, 1.48, 9)}px)`;
+  };
+};
+const hangar = (dim, pic = 'J03b') => { S.append(img(`../brand-v2/screens/${pic}.jpg`, '', 'full')); if (dim) S.append(el('div', '', 'dim')); };
+const crop = (src, x, y, w, h, X, Y) => { const e = el('div', `left:${X}px;top:${Y}px;width:${w}px;height:${h}px;background:url(../brand-v2/screens/${src}.jpg) ${-x}px ${-y}px / 844px 390px`, 'abs'); S.append(e); return e; };
+/** J10a with the item beside the panel. from -> to; `n`: what this battle added, `word`; kind of hits: shells (iron), wrecks (beast), ribbons (dragon) */
+SC.earn = () => {
+  const from = q.from || 'iron-2', to = q.to || from, n = +(q.n || 93), word = q.word || 'hits taken', had = +(q.had || 3), k = kind(from);
+  hangar(true); crop('J10a', 328, 14, 162, 62, 328, 14); crop('J10a', 179, 80, 486, 300, 12, 80);
+  S.append(el('div', 'left:498px;top:0;width:346px;height:390px;background:linear-gradient(rgba(13,16,19,.55) 60px, rgba(13,16,19,.1) 130px, rgba(13,16,19,.1) 260px, rgba(13,16,19,.9) 318px)', 'abs'));
+  S.append(el('div', 'left:498px;top:70px;width:346px;height:320px;background:radial-gradient(ellipse at 50% 60%, rgba(255,214,140,.30), rgba(255,190,90,0) 66%)', 'abs'));
+  const X = 672, Y = 322, H = { iron: [190, 206, 216, 200, 222, 232, 246], beast: [170, 150, 200, 210, 200, 226, 246], dragon: [180, 214, 222, 216, 232, 236, 246] }[k];
+  const burst = boom(X, Y + 6, 360, 1.98, .62); const medal = q.medal; const A = item(from, X, Y, H[stage(from) - 1], { dents: k === 'iron' && !medal && stage(from) < 4 ? had + 2 : 0, medals: medal ? (+q.t > 2.4 ? [['blitz', 'silver'], ['trap', 'bronze'], [medal, 'gold']] : [['blitz', 'silver'], ['trap', 'bronze']]) : [] }), B = to !== from ? item(to, X, Y, H[stage(to) - 1]) : null; S.append(A.e); if (B) S.append(B.e);
+  const bits = { iron: ['bit-shell'], beast: ['bit-wheel', 'bit-turret', 'bit-barrel', 'bit-track'], dragon: ['bit-ribbon', 'bit-pennant'] }[k], fly = [...Array(6)].map((_, i) => { const e = img(`img/web/${bits[i % bits.length]}.webp`, `height:${k === 'iron' ? 26 : 44}px`, 'abs'); S.append(e); return e; });
+  const pings = fly.map((_, i) => boom(X + (rnd(i + 3) - .5) * 90, Y - 60 - rnd(i + 7) * 90, 64, .75 + i * .16, .4)), white = el('div', 'inset:0;background:radial-gradient(ellipse at 80% 60%, #fff, rgba(255,220,150,.7) 30%, rgba(255,180,60,0) 62%)', 'abs'); S.append(white);
+  const T = el('div', `left:498px;width:346px;top:334px;text-align:center;font-size:34px`, 'abs big y'), N = el('div', `left:498px;width:346px;top:20px;text-align:center;font-size:42px`, 'abs big'); S.append(T, N);
+  const M = medal && img(`img/web/medal-${medal}.webp`, `left:${X - 60}px;top:0;width:120px;height:140px;object-fit:contain`, 'abs'); if (M) S.append(M);
+  return (t) => {
+    if (M) { const p = seg(t, 1.2, 1.75), z = seg(t, 2.05, 2.4); M.style.transform = `translate(0,${-150 + 230 * out(p) + 90 * z}px) scale(${Math.cos((1 - out(seg(t, 1.2, 2.05))) * 9) * (1 - .7 * z)},${1 - .7 * z})`; M.style.filter = `${TONE.gold} drop-shadow(0 0 12px rgba(255,210,90,.8))`; M.style.opacity = t > 1.2 && t <= 2.4 ? 1 : 0; N.textContent = t > 1.75 ? 'Not a scratch!' : ''; }
+    const run = out(seg(t, .75, 1.75)), hit = fly.reduce((s, _, i) => { const d = t - (.78 + i * .16); return s + (d > 0 ? Math.exp(-d * 16) * Math.sin(d * 70) * 5 : 0); }, 0);
+    const change = B && t > 2.05, swell = B ? seg(t, 1.7, 2.05) : 0;
+    A.at(t, { shift: [hit + (swell ? Math.sin(t * 110) * 4 * swell : 0), 0], bright: 1 + swell * 2.4, scale: [1 + swell * .08, 1 + swell * .08], show: change ? 0 : 1 });
+    A.D.forEach((d, i) => { const fresh = i >= had, at = .8 + (i - had) * .35; d.style.opacity = fresh ? (t > at ? 1 : 0) : 1; d.style.filter = fresh ? `drop-shadow(0 0 ${7 + 3 * Math.sin(t * 6)}px #ff7a10) brightness(1.25)` : 'saturate(.12) brightness(.6)'; });
+    if (B) { const g = back(seg(t, 2.05, 2.45)); B.at(t, { show: change ? 1 : 0, scale: [.55 + .45 * g, .55 + .45 * g] }); burst(t); } else burst(-9);
+    white.style.opacity = B ? clamp(1 - Math.abs(t - 2.07) * 7) * .95 : 0;
+    fly.forEach((e, i) => { const p = seg(t, .42 + i * .16, .78 + i * .16), sx = k === 'iron' ? 900 : 500 + rnd(i) * 340, sy = k === 'iron' ? 60 + rnd(i + 2) * 230 : -50, x = sx + (X + (rnd(i + 3) - .5) * 70 - sx) * p, y = sy + (Y - 60 - rnd(i + 7) * 80 - sy) * p; e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.transform = `rotate(${k === 'iron' ? Math.atan2(Y - 90 - sy, X - sx) * 57.3 + 48 : p * 400 + i * 50}deg)`; e.style.opacity = p > 0 && p < 1 ? 1 : 0; });
+    pings.forEach((p) => p(k === 'dragon' ? -9 : t));
+    T.textContent = run > 0 ? `+${Math.round(n * run)} ${word}` : ''; T.style.transform = `scale(${1 + .15 * Math.exp(-Math.abs(t - 1.75) * 7)})`;
+    if (!M) N.textContent = change ? nameOf(to) + '!' : ''; N.style.transform = M ? '' : `scale(${1 + .6 * (1 - out(seg(t, 2.1, 2.4)))})`;
+  };
+};
+SC.unlock = () => {
+  const ids = (q.ids || 'beast-1,beast-2').split(','), last = ids.at(-1), line = q.line || 'Grows when you wreck things.', got = q.got || 'You already wrecked 35!';
+  hangar(true, q.bg || 'J03a'); S.append(el('div', '', 'dim')); S.append(el('div', 'left:172px;top:40px;width:500px;height:320px;background:radial-gradient(ellipse at 50% 55%, rgba(255,140,40,.34), rgba(255,120,20,0) 66%)', 'abs'));
+  const top = el('div', 'left:0;right:0;top:18px;text-align:center;font-size:24px', 'abs big y', 'New item'), nm = el('div', 'left:0;right:0;top:42px;text-align:center;font-size:48px', 'abs big'), say = el('div', 'left:0;right:0;top:288px;text-align:center;font-weight:600;text-shadow:0 1px 3px #000', 'abs'); S.append(top);
+  const H = { beast: [120, 140, 180, 196, 190, 200, 200], dragon: [120, 176, 186, 186, 196, 196, 200] }[kind(last)], its = ids.map((id) => item(id, 422, 280, H[stage(id) - 1])); its.forEach((i) => S.append(i.e));
+  const b = its.map((_, i) => boom(422, 290, 320, 1.0 + i * .75, .9)), wh = el('div', 'inset:0;background:radial-gradient(ellipse at 50% 55%, #fff, rgba(255,200,110,.7) 26%, rgba(255,160,40,0) 60%)', 'abs');
+  S.append(wh, nm, say); const b1 = el('div', 'left:204px;top:320px;width:204px;height:55px', 'btn st', q.keep || 'KEEP MY PLATE'), b2 = el('div', 'left:424px;top:320px;width:216px;height:55px', 'btn yl', 'SHOW THIS ONE'); S.append(b1, b2);
+  return (t) => {
+    const i = t < 1 ? -1 : Math.min(its.length - 1, Math.floor((t - 1) / .75)), end = 1 + (its.length - 1) * .75;
+    its.forEach((it, j) => { const on = i < 0 ? j === its.length - 1 : j === i, g = i < 0 ? 1 : back(seg(t, 1 + j * .75, 1.35 + j * .75)); it.at(t, { show: on ? 1 : 0, bright: i < 0 ? 0 : 1, shift: [i < 0 ? Math.sin(t * 60) * 3 * t : 0, 0], scale: [.6 + .4 * g, .6 + .4 * g] }); });
+    b.forEach((f) => f(t)); wh.style.opacity = Math.max(...its.map((_, j) => clamp(1 - Math.abs(t - 1 - j * .75) * 6))) * .9;
+    const done = t > end + .45; nm.textContent = done ? nameOf(last) : ''; say.textContent = done ? line : i >= 0 ? got : ''; say.style.color = done ? '#f0ece2' : '#f5c400'; say.className = done ? 'abs' : 'abs big'; say.style.fontWeight = done ? 600 : 800; say.style.top = done ? '290px' : '48px'; say.style.fontSize = done ? '18px' : '36px';
+    b1.style.opacity = b2.style.opacity = seg(t, end + .6, end + .8);
+  };
+};
+SC.choose = () => {
+  hangar(true, 'J03a'); S.append(el('div', '', 'dim')); S.append(el('div', 'left:0;right:0;top:20px;text-align:center;font-size:38px', 'abs big', 'Your item'));
+  const its = [['iron-3', 'on', 'Patched Plate', 'Grows when you get hit.'], ['beast-2', '', 'Snapper', 'Grows when you wreck things.'], ['dragon-3', 'no', '', '']].map(([id, c, n, l], i) => {
+    const d = el('div', `left:${28 + i * 268}px`, `tile ${c}`); S.append(d); const it = item(id, 126, 176, [136, 116, 150][i]); d.append(it.e);
+    d.append(el('p', 'top:186px;font-size:26px', 'big', n || 'Comes at 2 250 RP'), el('p', 'top:214px;font-size:14px', '', l || 'Keep playing. It is already growing.'));
+    if (c === 'on') d.append(el('p', 'top:250px;font-size:17px;font-weight:700;color:#7bd88f', '', '\u2713 Shown now')); else if (!c) d.append(el('div', 'left:20px;top:234px;width:212px;height:52px', 'btn yl', 'SHOW THIS ONE'));
+    return [it, c];
+  });
+  return (t) => its.forEach(([it, c]) => { it.at(t, { bright: c === 'no' ? 0 : 1 }); if (c === 'no') { it.b.style.filter = 'brightness(0) drop-shadow(0 0 2px #8b949c)'; it.g.style.opacity = 0; } });
+};
+SC.hangar = () => { hangar(false); const a = item(q.me || 'iron-4', 258, 334, +(q.h || 92)); S.append(a.e); return (t) => a.at(t); };
+SC.friends = () => { S.append(img('../brand-v2/screens/J11a.jpg', '', 'full')); const I = [['beast-7', 118, 66], ['iron-4', 180, 44], ['dragon-2', 242, 50], ['iron-1', 305, 34]].map(([id, y, h]) => { const i = item(id, 238, y, h); S.append(i.e); return i; }); return (t) => I.forEach((i) => i.at(t)); };
+</script><script src="sheet.js"></script><script>
+window.at = SC[q.s || 'vs'](); window.at(+(q.t || 0));
+window.ready = Promise.all([document.fonts.load('800 20px BS'), document.fonts.load('600 14px CH'), ...[...document.images].map((i) => i.decode().catch(() => console.error('missing', i.src)))]).then(() => true);
+</script>

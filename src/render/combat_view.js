@@ -74,6 +74,7 @@ import {
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
 import { createBomberFx } from './bomber_fx.js';
+import { createDigFx } from './dig_fx.js';
 import { armourOf, hasTubes, isAmbush, shotOf } from '../sim/kinds.js';
 import { createTubes, tubeTip } from './raider_pose.js';
 
@@ -302,6 +303,7 @@ export function createCombatView(stage, level, opts = {}) {
     if (films.ready) explode(BLAST_SIZES.building, x, y, z, y); else emitBlast(fx, 'destroyed', x, y + 1.6, z, y, Math.random, BUILDING_BLAST);
     setFire(x, y, z, 1.6, { spot: true, wait: 1.5 });
   }
+  const digging = createDigFx({ fx, groundAt: (x, z) => sampleHeight(level, x, z) }); // an Armadillo in the ground (#431)
   const bombers = createBomberFx({ fx, films, debris, groundAt: (x, z) => sampleHeight(level, x, z), crash }); // the Condor (#375) and the Vulture (#437)
 
   // ---- Particles
@@ -732,8 +734,9 @@ export function createCombatView(stage, level, opts = {}) {
       debris.update(dt);
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       if (beams) beamFx(beams, dt);
-      if (camera && (drones?.length || aircraft?.length)) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      if (camera && (drones?.length || aircraft?.length || digging.busy(units))) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       bombers.update(units, drones, dt, camera ? onScreen : undefined, aircraft);
+      digging.update(units, dt, camera ? onScreen : undefined);
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();

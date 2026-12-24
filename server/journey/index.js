@@ -67,7 +67,7 @@ export function createJourney({
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
     ...(switches && { switches, tooOld: (conn) => !!conns.get(conn)?.outdated }), send, log, note, seal, now, wall, random, rates: progress?.rates, catalog, ...battles, players,
-    results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random }),
+    results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random, log }),
     push, changed: (player) => pushPlayer(toPlayer(player)), knownOf: (id) => leastKnown([...conns.values()].filter((c) => c.id === id).map((c) => c.known)),
     friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => { friends.moved(p); catchUp(p); }, began: (seats) => friends.began(seats), fell: (...a) => friends.fell(...a), tick: () => friends.tick() },
   });

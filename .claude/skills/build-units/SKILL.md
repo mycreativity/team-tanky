@@ -110,7 +110,7 @@ Every unit has one, earned by winning 5 battles in which it was built (#472, #48
 4. **At the end of `STICKERS`** in `src/journey/data/looks.js`, never in between: an app that does not know it yet shows the Anchor (`knownTo`). The number of insignia is also in `src/net/journey_protocol.js` and the tests.
 5. **Look** at 30 px on dark, green, sand and white paint, on a flag, on a unit and beside the others.
 
-The atlas holds 120; 117 are in use. The 121st needs two more rows in `STICKER_GRID` (`src/ui/logos.js`), in each half one, and moves the marks.
+The atlas holds 120; 118 are in use. The 121st needs two more rows in `STICKER_GRID` (`src/ui/logos.js`), in each half one, and moves the marks.
 
 ## Traps the checker does not see
 

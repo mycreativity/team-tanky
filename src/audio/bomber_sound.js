@@ -1,4 +1,4 @@
-// The Condor's sounds that go on (issue #375; wiki Spec-2026-12-22-condor-design): the motor of its rail (and of the Owl's mast, #390), the launch, a new drone locked on the rail, and its
+// The Condor's sounds that go on (issue #375; wiki Spec-2026-12-22-condor-design): the motor of its rail (and of the Owl's mast, #390, and an Armadillo that digs itself in, #431), the launch, a new drone locked on the rail, and its
 // drone in the air: a heavy propeller that rises, with a howl over it, in the dive. soundscape.js calls it with the engines; tests drive it with a fake `audio`.
 //
 // The Vulture (#437) too: its jets, which both players hear from the moment it is sent, a whistle as its bombs leave it, and the bang when it comes down burning.
@@ -7,7 +7,7 @@
 // sight falls silent, and a truck that was not in sight just before says nothing of its launch (render/bomber_fx.js createTruckWatch). The explosion and the
 // hits are events (mix.js eventSound).
 
-import { isBomber, isRadar } from '../sim/kinds.js';
+import { digs, isBomber, isRadar } from '../sim/kinds.js';
 import { createTruckWatch } from '../render/bomber_fx.js';
 
 export const BOMBER_SOUNDS = Object.freeze({ prop: 'bomber_prop', howl: 'bomber_howl', rail: 'bomber_rail', launch: 'bomber_launch', loaded: 'bomber_loaded', jets: 'vulture_jets', whistle: 'vulture_whistle', crash: 'destroyed' });
@@ -16,6 +16,7 @@ const PROP = { rate: [0.92, 1.55], level: [0.7, 1] }; // level flight, the end o
 const HOWL = { rate: [0.6, 1.5], level: 1 };
 const RAIL = { up: [0.92, 1.12], down: 0.8 }; // the motor labours up and runs easy down
 const MAST = { rate: 1.45, level: 0.6 }; // the Owl's mast (#390) has the same motor, but lighter: higher and softer
+const DIG = { rate: 0.62, level: 0.75 }; // an Armadillo in the ground (#431): the same motor under load, low and grinding
 const JETS = { floor: 0.22, level: 1, falls: 1.25 }; // heard at least this loud wherever the player looks: it is the warning; the pitch as it falls
 const TAU = 0.09; // s
 
@@ -68,12 +69,12 @@ export function createBomberSounds({ audio, names = BOMBER_SOUNDS }) {
       }
       for (const [id, p] of planes) if (p.seen) p.seen = false; else { planes.delete(id); if (p.falling) audio.play(names.crash, p); }
       rails.length = 0;
-      for (const u of inSight.units) if ((isBomber(u.kind) || isRadar(u.kind)) && u.hp > 0 && (u.deploy === 1 || u.deploy === 3)) { placeAt(u.x, u.z, spot); if (spot.gain > 0) rails.push({ u, gain: spot.gain }); }
+      for (const u of inSight.units) if ((isBomber(u.kind) || isRadar(u.kind) || digs(u.kind)) && u.hp > 0 && (u.deploy === 1 || u.deploy === 3)) { placeAt(u.x, u.z, spot); if (spot.gain > 0) rails.push({ u, gain: spot.gain }); }
       rails.sort((a, b) => b.gain - a.gain);
       for (const { u } of rails.slice(0, RAILS_MAX)) {
         placeAt(u.x, u.z, spot);
         const rate = u.deploy === 1 ? RAIL.up[0] + (RAIL.up[1] - RAIL.up[0]) * (u.unfold ?? 0) : RAIL.down;
-        if (isRadar(u.kind)) ask(`rail ${u.id}`, names.rail, MAST.level, rate * MAST.rate); else ask(`rail ${u.id}`, names.rail, 1, rate);
+        if (isRadar(u.kind)) ask(`rail ${u.id}`, names.rail, MAST.level, rate * MAST.rate); else if (digs(u.kind)) ask(`rail ${u.id}`, names.rail, DIG.level, rate * DIG.rate); else ask(`rail ${u.id}`, names.rail, 1, rate);
       }
       for (const [key, l] of loops) if (!want.has(key)) { l.stop(); loops.delete(key); }
       for (const [key, w] of want) {

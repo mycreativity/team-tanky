@@ -41,6 +41,7 @@ export const STOPS = Object.freeze([
   { id: 'bayonet', points: 1050, stickers: ['bayonet'] },
   { id: 'crushed', points: 1150, emotes: ['crushed'] },
   { id: 'drizzle', points: 1250, camos: ['drizzle'] },
+  { id: 'armadillo', points: 1350, units: ['picket'] },
   { id: 'parts-1650', points: 1450, parts: 200 },
   { id: 'dune', points: 1650, camos: ['dune'] },
   { id: 'scorpion', points: 1850, stickers: ['scorpion'] },

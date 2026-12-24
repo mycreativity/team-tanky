@@ -12,7 +12,7 @@ test('a new player: figure of the rank, parts, no NEW', () => {
   const v = view(online(ROOKIE));
   assert.equal(v.empty, null);
   assert.equal(v.rankName, 'Rookie');
-  assert.match(v.figure, /figure-rookie/);
+  assert.deepEqual([v.figure.place, v.figure.is.rank, v.figure.is.look, v.figure.is.fire], ['hangar', 1, 1, 0]);
   assert.equal(v.newLoadout || v.newLook, false);
   assert.equal(v.battle.disabled, false);
 });

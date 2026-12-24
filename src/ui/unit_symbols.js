@@ -15,7 +15,7 @@
 // screen. Nothing is drawn for a unit that is dead, unseen, off screen, or of a kind without a shape.
 // Per frame: setViewWidth, draw (left out when a battle shows none), and render once the frame is on the canvas.
 
-import { KINDS } from '../sim/kinds.js';
+import { KINDS, digs } from '../sim/kinds.js';
 import { RULES } from '../sim/rules.js';
 import { OWN, OPPONENT, isOwn } from './sides.js';
 import { BAR_BOX, RANK_BOXES, barUnder, AVOID_MARGIN } from './health_bars.js';
@@ -29,7 +29,7 @@ const MAX_SYMBOLS = Math.max(64, 2 * RULES.unitCap);
 const EDGE = '#10151a', EDGE_OPACITY = 0.6, EDGE_WIDTH = 3.6, LINE_WIDTH = 1.8, FILL_OPACITY = 0.4; // in units of the box
 
 // The shapes, in an 18 x 18 box, one family: every shape is a line of 1.8 with round joins and, where it is a closed
-// area, a faint fill of the same tint (a filled block would weigh far more than a chevron). Each is [tag, attributes, closed].
+// area, a faint fill of the same tint (a filled block would weigh far more than a chevron). Each is [tag, attributes, closed (a number: how full, in place of FILL_OPACITY)].
 // Fixed centre, about 9 x 9 units of ink.
 const SHAPES = {
   buggy: [['path', 'd="M3.8 12 9 6.4l5.2 5.6"', false]], // Hare: a chevron, quick
@@ -48,8 +48,14 @@ const SHAPES = {
   radar: [['path', 'd="M9 8.4v5.6M5.6 4.9A4.9 4.9 0 0 0 5.6 11.2M12.4 4.9A4.9 4.9 0 0 1 12.4 11.2"', false], ['circle', 'cx="9" cy="8" r=".7"', false]], // Owl (#390): a mast that sends, the mark of an enemy's in small
   laser: [['circle', 'cx="5.4" cy="9" r="2.1"', true], ['path', 'd="M7.5 9h7M12 5.4v7.2"', false]], // Gecko (#349): a lens, its beam and where it strikes
   raider: [['path', 'd="M5.4 13.4V8.2a3.6 3.6 0 0 1 7.2 0V13"', false], ['path', 'd="M10 10.6 12.6 13.4 15.2 10.6"', false]], // Fox (#429): it goes there and comes back
+  picket: [['path', 'd="M5.2 11.2a3.8 3.8 0 0 1 7.6 0z"', 1], ['path', 'd="M3.4 13.8h11.2"', false]], // Armadillo (#431): a round back in the ground, filled: dug in, it fires
 };
 export const SYMBOL_KINDS = Object.freeze(Object.keys(SHAPES));
+// Not dug in (driving, digging, coming out) it cannot fire and has no protection: an open arc, one shape more in the same sheet, so no draw call more.
+SHAPES.picketUp = [['path', 'd="M4 12.6a5 5 0 0 1 10 0"', false]];
+const PAINTED = [...SYMBOL_KINDS, 'picketUp'];
+/** The shape over unit `u`: its kind's, or the open arc of an Armadillo that is not dug in. */
+export const shapeOf = (u) => (digs(u.kind) && u.deploy !== 2 ? 'picketUp' : u.kind);
 
 /** Whether a kind of the game has a symbol (its shape is drawn and the kind exists in kinds.js). */
 export const hasSymbol = (kind) => Object.hasOwn(SHAPES, kind) && Object.hasOwn(KINDS, kind);
@@ -72,7 +78,7 @@ export function symbolBoxInto(x, y, rank, out) {
 }
 
 // Presentation attributes, not CSS classes: the rules of a style sheet do not reach the shapes of a <symbol> that a <use> draws.
-const parts = (kind, pass) => SHAPES[kind].map(([tag, attrs, closed]) => `<${tag} ${attrs}${pass === 'tint' && closed ? ` fill="currentColor" fill-opacity="${FILL_OPACITY}"` : ''}/>`).join('');
+const parts = (kind, pass) => SHAPES[kind].map(([tag, attrs, closed]) => `<${tag} ${attrs}${pass === 'tint' && closed ? ` fill="currentColor" fill-opacity="${closed === true ? FILL_OPACITY : closed}"` : ''}/>`).join('');
 const group = (kind) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="${EDGE}" stroke-opacity="${EDGE_OPACITY}" stroke-width="${EDGE_WIDTH}">${parts(kind, 'edge')}</g><g stroke="currentColor" stroke-width="${LINE_WIDTH}">${parts(kind, 'tint')}</g></g>`;
 const SVG_ATTRS = 'viewBox="0 0 18 18" width="15" height="15"';
 
@@ -97,12 +103,12 @@ function paintShape(ctx, kind) {
   const shapes = SHAPES[kind].map((s) => ({ path: outline(s), closed: s[2] }));
   ctx.strokeStyle = `rgba(0, 0, 0, ${EDGE_OPACITY})`; ctx.lineWidth = EDGE_WIDTH;
   for (const { path } of shapes) ctx.stroke(path);
-  ctx.strokeStyle = '#fff'; ctx.fillStyle = `rgba(255, 255, 255, ${FILL_OPACITY})`; ctx.lineWidth = LINE_WIDTH;
-  for (const { path, closed } of shapes) { if (closed) ctx.fill(path); ctx.stroke(path); }
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = LINE_WIDTH;
+  for (const { path, closed } of shapes) { if (closed) { ctx.fillStyle = `rgba(255, 255, 255, ${closed === true ? FILL_OPACITY : closed})`; ctx.fill(path); } ctx.stroke(path); }
 }
-/** What render/symbol_view.js createSymbolView needs: the shapes in SYMBOL_KINDS order, their size and their colours. */
-export const symbolLook = () => ({ paint: SYMBOL_KINDS.map((kind) => (ctx) => paintShape(ctx, kind)), size: SYMBOL_SIZE, colours: [OWN.mark, OPPONENT.mark], edge: EDGE, max: MAX_SYMBOLS });
-const SHAPE_AT = Object.fromEntries(SYMBOL_KINDS.map((kind, i) => [kind, i]));
+/** What render/symbol_view.js createSymbolView needs: the shapes in PAINTED order, their size and their colours. */
+export const symbolLook = () => ({ paint: PAINTED.map((kind) => (ctx) => paintShape(ctx, kind)), size: SYMBOL_SIZE, colours: [OWN.mark, OPPONENT.mark], edge: EDGE, max: MAX_SYMBOLS });
+const SHAPE_AT = Object.fromEntries(PAINTED.map((kind, i) => [kind, i]));
 
 /**
  * @param {(look: object) => {put: Function, draw: Function, measure: Function, dispose: Function}} makeView render/symbol_view.js, asked for when the symbols go on
@@ -150,7 +156,7 @@ export function createUnitSymbols(makeView, { avoid = null } = {}) {
         const rank = u.rank > 0 ? Math.min(3, u.rank | 0) : 0;
         symbolBoxInto(_at.x, _at.y, rank, _box);
         if (avoidRect && barUnder(0, 0, avoidRect, AVOID_MARGIN, _box)) continue;
-        view.put(shown++, _box.left, _box.top, SHAPE_AT[u.kind], isOwn(u.side) ? 0 : 1);
+        view.put(shown++, _box.left, _box.top, SHAPE_AT[shapeOf(u)], isOwn(u.side) ? 0 : 1);
       }
     },
     /** For prewarm.js (#418): one symbol nobody can see, drawn while the page loads; WebKit prepares a program at its first drawing. */

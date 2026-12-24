@@ -42,7 +42,7 @@ const exiting = (m, side) => m.tanks.find((t) => t.side === side && t.exit);
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('RULES: build times (0.6 times the old ones, issue #297) and a queue of 5', () => {
-  assert.deepEqual(RULES.buildTime, { light: 5, heavy: 9, buggy: 3, mortar: 4, lynx: 5, artillery: 12, howitzer: 8, breaker: 13, airdefence: 9, dragonfly: 9, atgm: 5, uav: 8, laser: 3, bomber: 8, radar: 7, raider: 4 }); // dragonfly: the sandbox-only trial (issue #265)
+  assert.deepEqual(RULES.buildTime, { light: 5, heavy: 9, buggy: 3, mortar: 4, lynx: 5, artillery: 12, howitzer: 8, breaker: 13, airdefence: 9, dragonfly: 9, atgm: 5, uav: 8, laser: 3, bomber: 8, radar: 7, raider: 4, picket: 4 }); // dragonfly: the sandbox-only trial (issue #265)
   assert.equal(RULES.buildQueueMax, 5);
 });
 
@@ -282,7 +282,7 @@ test('the protocol carries the own queue and the exit of a unit; a reconnect get
 
 test('buy panel helpers: counts per kind, the head\'s progress, a full queue and the limit', () => {
   const out = { light: 0, heavy: 0, salvage: 0, buggy: 0, head: null, progress: 0 };
-  assert.deepEqual(queueInfoInto(null, out), { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0, radar: 0, raider: 0, head: null, progress: 0 });
+  assert.deepEqual(queueInfoInto(null, out), { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0, radar: 0, raider: 0, picket: 0, head: null, progress: 0 });
   queueInfoInto({ queue: ['heavy', 'light', 'light'], left: RULES.buildTime.heavy / 4, ready: 1 }, out);
   assert.deepEqual([out.light, out.heavy, out.salvage, out.head], [2, 1, 0, 'heavy']);
   assert.ok(Math.abs(out.progress - 0.75) < 1e-9);

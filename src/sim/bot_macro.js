@@ -25,7 +25,7 @@
 // group size, `firstStrike` the match second of its first attack at the earliest, `sloppy` the share of focus fire on another enemy in range than the weakest, `notice` the chance per think of pulling a badly
 // hurt unit back, `skip` the chance per think of a moment of inattention, `guard` 1: it defends on a threat before the first hit.
 
-import { RULES } from './rules.js';
+import { RULES, maxOf } from './rules.js';
 import { KINDS } from './kinds.js';
 import { allows } from './loadout.js';
 
@@ -35,7 +35,7 @@ export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at mos
 export const GROUP_AT = [120, 330]; // seconds into the match over which the attack group grows from groupFirst to groupLast
 export const ARTY_AFTER = 5; // fighting units before the Scorpion
 /** The weight of each unit kind in the buying mix: the share of the army it should be (0: only its own rule buys it). */
-export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, laser: 0, raider: 0, buggy: 0, artillery: 0 };
+export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, laser: 0, raider: 0, picket: 0, buggy: 0, artillery: 0 };
 const FALLBACK_WEIGHT = 1; // the weight of a kind with weight 0 when the loadout has no kind with a weight above 0
 /** The difficulty's rule parameters (RULES.bot; an unknown name plays 'normal'). */
 export const levelOf = (difficulty) => (Object.hasOwn(RULES.bot, difficulty) ? RULES.bot[difficulty] : RULES.bot.normal);
@@ -62,7 +62,7 @@ export function mixOf(loadout, artillery = true) {
 /** Whether facts `f` let it buy one `kind` now: within its loadout and the caps, a finished maker, the money past what is owed. */
 export function canBuy(f, kind) {
   if (!allows(f.loadout, kind) || !canMake(f, kind)) return false;
-  if (KINDS[kind].max && (f.own[kind] ?? 0) >= KINDS[kind].max) return false;
+  if ((f.own[kind] ?? 0) >= maxOf(kind)) return false;
   return f.money - f.owed >= RULES.cost[kind];
 }
 
@@ -74,7 +74,7 @@ export function buyChoice(f) {
   }
   let best = null, bestScore = Infinity;
   for (const [kind, w] of mixOf(f.loadout, !f.noArtillery)) {
-    if (!canMake(f, kind) || (KINDS[kind].max && (f.own[kind] ?? 0) >= KINDS[kind].max)) continue;
+    if (!canMake(f, kind) || ((f.own[kind] ?? 0) >= maxOf(kind))) continue;
     const score = ((f.own[kind] ?? 0) + 1) / w;
     if (score < bestScore || (score === bestScore && RULES.cost[kind] < RULES.cost[best])) { best = kind; bestScore = score; }
   }

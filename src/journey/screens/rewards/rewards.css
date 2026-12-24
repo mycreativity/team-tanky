@@ -7,10 +7,21 @@
 .rw-count .parts-plate { width: 156px; height: 52px; }
 
 .rewards { position: absolute; inset: 0; }
-.rw-backdrop { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); } /* as the sheets' */
+.rw-backdrop { position: absolute; inset: 0; animation: j-fade var(--j-move); } /* as dark as the sheets' */
+/* A new look (#484): the dark lifts off the figure, left of the panel. Two grounds over each other, of which only the opacity changes. */
+.rw-panel.has-look { top: 68px; height: 318px; }
+.has-look .rw-lines { height: 92px; }
+.has-look .rw-rank { top: 148px; }
+.has-look .rw-road { top: 168px; }
+.rw-line.is-far .rw-value { color: var(--on-glass); font-size: 13.5px; white-space: nowrap; }
+.rw-line.is-new .rw-value { opacity: 0; }
+.is-told .rw-line.is-new .rw-value { opacity: 1; }
 /* A tap beside the panel is a tap on the backdrop: the boxes that hold the panel and the plate cover the screen, so they let it through (#382). */
 .rewards .j-safe { pointer-events: none; }
 .rw-panel, .rw-pane { pointer-events: auto; }
+.rw-backdrop i { position: absolute; inset: 0; background: var(--j-scrim-lift); }
+.rw-backdrop i + i { background: var(--j-scrim-drop); transition: opacity 300ms ease-out; }
+.is-lifted .rw-backdrop i + i { opacity: 0; }
 .rw-close { position: absolute; z-index: 1; top: 4px; right: 6px; width: 44px; height: 44px; background-size: contain; }
 .rw-close .j-icon svg { width: 24px; height: 24px; }
 /* J10a and J10b */
@@ -83,6 +94,10 @@
 /* the old figure keeps his face in view beside the new one's head: tall enough for that, never further left than 0.14 of the new height */
 .rw-was { left: max(var(--fig-h) * -0.14, var(--fig-x) - var(--fig-h) * 0.333); width: calc(var(--fig-h) * 0.455); height: calc(var(--fig-h) * 0.9); animation: rw-back 700ms ease-out both; }
 .rw-now { left: var(--fig-x); width: calc(var(--fig-h) * 0.533); height: var(--fig-h); filter: var(--j-plate-shadow); animation: rw-forward 700ms 150ms ease-out both; }
+/* ... or in the last look he reached (#484): from the ratio of that picture, behind the new one's shoulder */
+.rw-was.rf { inset: 0; width: auto; height: auto; --d: calc(var(--fig-h) * 0.896 / var(--h, 1)); --u: var(--d); transform-origin: 50px 60%; }
+.rw-was.rf > .rf-body { left: calc(var(--fig-x) + var(--fig-h) * 0.102 - var(--w, 1) * var(--u) / 2); top: auto; bottom: calc(var(--fig-h) * 0.136 - var(--safe-b)); }
+@media (min-height: 500px) { .rw-was.rf { --d: calc(var(--fig-h) * 1.032 / var(--h, 1)); } .rw-was.rf > .rf-body { bottom: calc(0px - var(--safe-b)); } } /* a tablet: his head at the same height, and down to the screen's bottom, or his cut edge shows (#489) */
 @keyframes rw-back { from { filter: none; translate: 40px 0; scale: 1.15; } }
 @keyframes rw-forward { from { opacity: 0; filter: brightness(0.4); } }
 .rw-pane.is-calm > * { animation: none; }
@@ -142,13 +157,24 @@
 .rewards[data-step="rank"] .rw-pane .rw-buttons .plate { flex: 0 1 auto; min-width: 0; }
 .rewards[data-step="rank"] .rw-pane .rw-buttons .plate-label { font-size: min(21px, var(--col-w) * 0.056); }
 /* a little lower than the design: 667 x 375 */
-@media (max-height: 385px) { .rw-panel { top: 77px; height: 292px; } .rw-road { top: 142px; } .rw-rank-text { top: 5px; } }
+@media (max-height: 385px) { .rw-panel { top: 77px; height: 292px; } .rw-panel.has-look { top: 60px; height: 311px; } .rw-road { top: 142px; } .has-look .rw-road { top: 161px; } .has-look .rw-rank { top: 145px; } .rw-rank-text { top: 5px; } }
 /* the lowest screens (568 x 320) */
 @media (max-height: 340px) {
   .rw-panel { top: 74px; zoom: 0.82; }
+  .rw-panel.has-look { top: 74px; }
   .rw-buttons .plate { --plate-h: 44px; }
   .rw-text:is(.rw-rank-text, .rw-deed-text) { zoom: 0.82; top: 10px; }
 }
 @media (max-width: 700px) { .is-tight .rw-card-picture { width: 52px; } .is-tight .rw-card-picture .road-art:not(.road-cloth) { left: 2px; width: 48px; } .is-tight .rw-card-words { left: 59px; } }
 
 .rw-tile .road-art.is-emote { left: 9px; top: 5px; width: 62px; height: 62px; } /* #503, J10x */
+/* A new look on a narrow screen (J10aa to J10ac): he stands where he stands in the hangar, over the dark; then the panel comes in over him. The parts are on the hangar's own plate. */
+.is-first .rw-backdrop i { background: var(--j-scrim-first); }
+.is-first .rw-backdrop i + i { display: none; }
+.is-first .rw-count { display: none; }
+.is-first .rw-earned { animation: j-fade var(--j-move); }
+@media (min-height: 341px) {
+  .is-first .rw-panel.has-look { top: 48px; height: 318px; }
+  .is-first .has-look .rw-road { top: 168px; }
+  .is-first .has-look .rw-rank { top: 148px; }
+}

@@ -1,7 +1,7 @@
 // The messages of the player journey (#268), next to those of src/net/protocol.js on the same WebSocket. Pure: the page
 // (src/journey/link.js), the server (server/journey/) and the tests share it. The old page does not load this file.
 //
-//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 117, app?}   the first message; without `journey` it is today's lobby;
+//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 118, app?}   the first message; without `journey` it is today's lobby;
 //        without `ranks` (how many ranks this page knows, #452) it is an app from when there were ten: it is told ten (server/journey/views.js);
 //        `camos`: how many camos it knows (#472): a battle shows it no newer ones (looks.js knownTo)
 //        `emotes`: how many emotes it knows (#503): without it a page hears nothing of emotes, not on the road either
@@ -17,9 +17,10 @@
 //
 // Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
 //         stickers: [id], camos: [id], emotes: [id] (#503), stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account,
-//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}, hits, hitsTaken, built}}
+//         loopAt, paidAhead?: [id], roadNews?: RoadNews, counts: {hqs, wonWith: {kind: n}, hits, hitsTaken, built, look: {rank, n, ago}}}
 //   counts (#472): enemy HQs that fell, and battles won in which the player bought this unit: for the looks with those deeds
 //   hits, hitsTaken, built (#496): shots that landed, the other side's that did, and units ordered; kept for #484, no page shows them yet
+//   look (#484): the units destroyed since this rank began, and the seconds since the last battle as this was sent (null: none yet): the rank figure and its fire (src/journey/data/rank_looks.js)
 //   loopAt (#452): the rank points of the last stop without end that was paid, 0 before the first; the next one is at max(loopAt, catalog.loop.from) + catalog.loop.step
 //   paidAhead (#452): stops this player was paid that lie above its points now (moved up in /admin since; normally absent): show them as had,
 //         they are not paid again
@@ -67,7 +68,9 @@
 //   {type: 'result', ...Result}                                              to every connection of the player
 //   A room also sends the battle's own welcome (state 'playing' | 'ended', no `token`), full, snap and refused of protocol.js. The match id
 //   in `full` is the battle's id, so a hello with `resume.match` = `battle` goes straight back into it.
-// Person {name, rank, sticker, camo}   Running {id, level, side, foe: Person, looks?, elapsed}
+// Person {name, rank, sticker, camo, figure?: Figure}   Running {id, level, side, foe: Person, looks?, elapsed}
+// Figure {look: 1 to 4, ago} (#484): how the rank figure of another player looks, and about how many seconds ago that player's last battle was (steps of 5 minutes, after an hour of an hour; a week at most): its fire. A server from
+//        before does not send it: look 1. Never told of the computer in another way than of a person
 // Result {id, score?: Score, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', why?: 'hq'|'damage' (with 'time'), seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
 //        'left' with a win: the other one gave up. 'left' with a loss: gave up, or away 2 minutes when the battle had to make room. 'server' is always a 'draw': the server went down for an update, nobody lost.
 // Numbers {damage, destroyed, lost, shots, hits, buildingsLost: [kind], baseDamage, hq}   `damage`: health taken off enemy units and buildings
@@ -83,7 +86,8 @@
 //   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
 //        units, stickers, camos, emotes: [id] new, stops: [id] of the rank road passed (a rank's too), loops: how many without end, roadParts: what those
-//        stops gave (#452; in after.parts, not in `parts`), less?: 'left' | 'computer': the win paid rewards.leftWin of the catalog, because the other one left before
+//        stops gave (#452; in after.parts, not in `parts`), look?: {rank, from, to, n, destroyed, next: n | null} (#484: the rank of before, its look before and after, the units destroyed in
+//        that rank and in this battle, how many to the next look; absent for a rank with one look and against the computer by choice), less?: 'left' | 'computer': the win paid rewards.leftWin of the catalog, because the other one left before
 //        it was a battle; or the player chose to fight the computer, which gives no rank points (never told of a stand-in)}. The units are the player's at once and are not put in the loadout.
 // The asks and pushes of #393 (server/journey/friends.js). `friend`: a player's id, which only friends get.
 //   app.front      front: bool         -> {}. The app is on the screen, or went to the back. After every welcome with a player, and at each

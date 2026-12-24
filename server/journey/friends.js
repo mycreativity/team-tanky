@@ -55,9 +55,9 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     LEFT JOIN challenges c ON c.a = least(f.player, f.friend) AND c.b = greatest(f.player, f.friend) AND c.yes_at > $1`;
   const ago = (at) => Math.max(0, Math.round((wall() - at) / 1000));
   function view(r) {
-    const state = stateOf(r.id);
+    const state = stateOf(r.id), rank = rankOf(r.rp, catalog().ranks);
     return {
-      id: r.id, name: r.name, rank: rankOf(r.rp, catalog().ranks), state, seen: state === 'away' ? ago(since.has(r.id) ? wall() : r.seen) : 0,
+      id: r.id, name: r.name, rank, state, seen: state === 'away' ? ago(since.has(r.id) ? wall() : r.seen) : 0,
       challenge: r.yes_by === null ? null : { state: r.yes_by === r.viewer ? 'waiting' : 'ask', first: r.by !== r.viewer, now: alive(r.yes_by, r.yes_by === r.viewer ? r.id : r.viewer), ago: ago(r.yes_at) },
     };
   }

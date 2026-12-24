@@ -16,6 +16,9 @@
 // #496, kept from the first battle on for #484, raw, also not against the computer by choice: `hits` and `hitsTaken` (the `hits` of the Result's
 // me and foe, src/sim/stats.js) and `built` (units ordered and paid for in battles).
 //
+// `look` {rank, n, at} (#484, rank_looks.js): the units destroyed since this rank began, and when the last battle was stored (ms), any battle. Read for another rank, or not
+// there yet: n is 0. No migration, and no column.
+//
 // A token is a player's secret: only its hash is kept.
 
 import crypto from 'node:crypto';
@@ -23,6 +26,7 @@ import { loadoutError } from '../../src/net/journey_protocol.js';
 import { LOADOUT_PLACES, catalogOf, earned, loopStops, rankOf } from '../../src/journey/data/progress.js';
 import { STICKERS, CAMOS } from '../../src/journey/data/looks.js';
 import { emotesOf } from '../../src/journey/data/emotes.js';
+import { lookCount } from '../../src/journey/data/rank_looks.js';
 import { GIVES } from '../../src/journey/data/road.js';
 import { isTaken } from '../db.js';
 
@@ -44,15 +48,16 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     const own = { unit: [], sticker: [], camo: [] };
     for (const [what, thing] of r.own) own[what].push(thing);
     const c = catalog(), ahead = c.stops.filter((s) => s.points > r.rp && r.stops.includes(s.id)).map((s) => s.id);
+    const rank = rankOf(r.rp, c.ranks);
     return {
-      rev: r.rev, id: r.id, name: r.name, setup: r.setup, rp: r.rp, rank: rankOf(r.rp, c.ranks), parts: r.parts,
+      rev: r.rev, id: r.id, name: r.name, setup: r.setup, rp: r.rp, rank, parts: r.parts,
       units: order(own.unit, c.stops.flatMap((s) => s.units ?? [])), loadout: r.loadout,
       sticker: r.sticker, camo: r.camo, stickerColour: r.sticker_colour, settings: r.settings,
       stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)), emotes: emotesOf(r.stops), // #503: of the stops it passed, nowhere else
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
       lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account, paused: r.paused_until?.getTime() ?? null, // #466; written by player_acts.js, never here
       stops: r.stops, loopAt: r.loop_at, road: r.road, roadNews: r.road_news,
-      counts: { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0, ...r.counts },
+      counts: { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0, ...r.counts, look: lookCount(r.counts?.look, rank) },
       ...(ahead.length && { paidAhead: ahead }), // paid, and moved up behind the player since (/admin): the road page shows them as had
     };
   }
@@ -91,7 +96,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
   /** A mistake in the server's own code must not reach the file: throws, and the transaction is rolled back. */
   function demand(p, was) {
     const whole = (n) => Number.isSafeInteger(n) && n >= 0;
-    if (![p.rp, p.parts, p.stats.battles, p.stats.won, p.stats.destroyed, p.stats.parts, ...p.lastParts, p.counts.hqs, p.counts.hits, p.counts.hitsTaken, p.counts.built, ...Object.values(p.counts.wonWith)].every(whole)) throw new Error('a number of the player is not a whole number from 0');
+    if (![p.rp, p.parts, p.stats.battles, p.stats.won, p.stats.destroyed, p.stats.parts, ...p.lastParts, p.counts.hqs, p.counts.hits, p.counts.hitsTaken, p.counts.built, p.counts.look?.n ?? 0, p.counts.look?.at ?? 0, ...Object.values(p.counts.wonWith)].every(whole)) throw new Error('a number of the player is not a whole number from 0');
     if (was && p.rp < was.rp) throw new Error('rank points never go down');
     if (was && (p.loopAt < was.loopAt || p.road < was.road || was.stops.some((id) => !p.stops.includes(id)))) throw new Error('a stop that was paid stays paid');
     if (was && ['units', 'stickers', 'camos'].some((l) => was[l].some((id) => !p[l].includes(id)))) throw new Error('a player never loses what it has');

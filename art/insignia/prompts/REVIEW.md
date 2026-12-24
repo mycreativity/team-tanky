@@ -53,3 +53,13 @@ Result of game-patch-4: seven of eight usable, all machines right; picked cells 
 ## game-stencil-3 (#486)
 Call: 1:1 1K, 2 x 2, 1 ref (game/stencil-ref-3.png). The prompt of game-stencil plus light faces for the machines: they are dark in the patches and would vanish on dark paint.
 Prediction: the same four silhouettes in flat paint, the machines light. Risk: the red dots of the launcher may turn ochre.
+
+## game-patch-5 (#431)
+The Armadillo: the animal with the unit's own plates, short gun and blade. Four versions on one 2 x 2 sheet, so one call gives a choice.
+Call: 1:1 1K, 2 refs: img/raw/patch-set-8.png (thread only) and game/ref-4.png (the model in plain grey from the front and the rear, shapes only).
+Prediction: cells 1 and 3 good; cell 2 may turn into a rat; cell 4 may lose the barrel. Pick the one that is clearest at 30 px.
+Result of game-patch-5: all four usable, the best round yet; picked cell 1 (turret, plates and earth: digs in and fires), the others stay in reserve.
+
+## game-stencil-4 (#431)
+Call: 1:1 1K, 2 x 2, 1 ref (the raw sheet game-patch-5 itself). The prompt of game-stencil-3 with light plates and ochre earth.
+Prediction: the same four silhouettes in flat paint. Risk: too many small rivets and claws for 30 px.

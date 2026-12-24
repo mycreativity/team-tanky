@@ -32,7 +32,7 @@
 // createBuyPanel.
 
 import { tickText } from './tick_text.js';
-import { RULES } from '../sim/rules.js';
+import { RULES, maxOf } from '../sim/rules.js';
 import { canAfford, rateAt } from '../sim/money.js';
 import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { unitPicture } from './unit_pictures.js';
@@ -86,7 +86,7 @@ export function liveOf(units, side) {
 }
 
 /** Whether the side is at `kind`'s per-side maximum (kinds.js `max`) with `owned` of them alive or queued. */
-export const atMax = (kind, owned = 0) => !!KINDS[kind]?.max && owned >= KINDS[kind].max;
+export const atMax = (kind, owned = 0) => owned >= maxOf(kind);
 
 /** The kinds of building that make units, each with a menu of its own. */
 export const PRODUCERS = Object.keys(DOORS_OF);
@@ -110,7 +110,7 @@ export const isLocked = (kind, levels = null, owned = 0) => lacks(kind, levels) 
 /** The locked button's line: "Needs Wheeled extension" without the building that makes it, "Max 1" at its maximum; '' when not locked. */
 export function lockNote(kind, levels = null, owned = 0) {
   if (lacks(kind, levels)) return `Needs ${structureName(KINDS[kind].buyAt)}`;
-  return atMax(kind, owned) ? `Max ${KINDS[kind].max}` : '';
+  return atMax(kind, owned) ? `Max ${maxOf(kind)}` : '';
 }
 
 /** Units of `kind` of `side` the page knows of: alive among `units`, and in its queues `build` (the server's ownedCount also counts those waiting to drive out). */
@@ -268,7 +268,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
       queueInfoInto(at, _q);
       for (const k of buttons) {
         if (k.b.hidden) continue; // another building's, or outside the loadout
-        const owned = KINDS[k.kind].max ? ownedOf(k.kind, units, side, build) : 0; // story 01: one Scorpion a side
+        const owned = maxOf(k.kind) < Infinity ? ownedOf(k.kind, units, side, build) : 0; // story 01: one Scorpion a side
         const s = buyStateInto(cash, live, k.kind, _s, queued, levels, owned);
         const note = lockNote(k.kind, levels, owned);
         if (s.state !== k.state || note !== k.note) {
@@ -278,7 +278,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           describe(k.b, `unit:${k.kind}`, note);
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
           if (k.price.textContent === '') k.price.textContent = formatPrice(RULES.cost[k.kind]);
-          k.b.setAttribute('aria-label', s.state === 'locked' ? `${unitName(k.kind)}: ${note.startsWith('Max') ? `at most ${KINDS[k.kind].max} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${unitName(k.kind)}: you have the most tanks` : s.state === 'queue' ? `${unitName(k.kind)}: the build queue is full` : `Buy ${article(unitName(k.kind))} ${unitName(k.kind)} for ${formatPrice(RULES.cost[k.kind])}`);
+          k.b.setAttribute('aria-label', s.state === 'locked' ? `${unitName(k.kind)}: ${note.startsWith('Max') ? `at most ${maxOf(k.kind)} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${unitName(k.kind)}: you have the most tanks` : s.state === 'queue' ? `${unitName(k.kind)}: the build queue is full` : `Buy ${article(unitName(k.kind))} ${unitName(k.kind)} for ${formatPrice(RULES.cost[k.kind])}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
         const p = _q.head === k.kind ? _q.progress : -1;

@@ -47,6 +47,7 @@ for (const kind of players) for (const lod of [0, 1]) {
     const { json } = readGlb(name);
     assert.equal(parts.length, json.nodes.filter((n) => n.mesh !== undefined).length, 'the loader drops no node');
     for (const part of parts) {
+      if (kind === 'picket' && part.name === 'hull') continue; // the Armadillo's (#431) without its bank of earth: below
       assert.equal(of(part).length, parts.filter((p) => p.geometry === part.geometry).length, `${part.name} is drawn once`); // the Owl's two wings are one mesh
       if (!MOVED[kind]?.test(part.name)) assert.ok(same(of(part)[0].matrixWorld, part.matrix), `${part.name} is at its place`);
       assert.equal(of(part)[0].material, unit.material, `${part.name} has the unit's material`);
@@ -64,6 +65,17 @@ test('the Vulture (#437): the cart is its one model in the hall, whatever is ask
   assert.equal(await loadCard('heavy'), await loadUnit('heavy', 1), 'a unit has the same model for both');
   const wide = (g) => { g.computeBoundingBox(); return g.boundingBox.max.z - g.boundingBox.min.z; };
   assert.ok(wide(await shapeOf('airstrike')) < 6, 'its shadow is the cart\'s, not the wings\'');
+});
+
+test('the Armadillo (#431): in the hangar its hull has no bank of earth, in either model', async () => {
+  for (const lod of [0, 1]) {
+    const all = (await loadKitModel(modelName(UNITS, 'picket', lod))).parts.find((p) => p.name === 'hull').geometry, { meshes } = onStage(await loadUnit('picket', lod));
+    const tags = (g) => new Set(Array.from({ length: g.getAttribute('_part').count }, (_, i) => Math.round(g.getAttribute('_part').getX(i))));
+    assert.equal(tags(all).has(17), lod === 1, 'the battle\'s file has it, the hangar\'s finer one never had');
+    for (const mesh of meshes) assert.ok(!tags(mesh.geometry).has(17), `lod${lod}: ${mesh.name}`);
+    const low = (g) => { g.computeBoundingBox(); return g.boundingBox.min.y; };
+    assert.ok((lod === 0 || low(all) < -0.5) && meshes.every((mesh) => low(mesh.geometry) > -0.5), 'so nothing hangs under the floor');
+  }
 });
 
 const part = async (kind, name) => (await loadKitModel(modelName(UNITS, kind, 1))).parts.find((p) => p.name === name);

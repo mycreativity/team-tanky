@@ -63,6 +63,7 @@ test('a shooter out of sight: by what its shell does there. More than a bullet d
   assert.deepEqual(now, {
     buggy: all(null),
     light: [null, 'hit', 'hit', 'hit'], gunTurret: [null, 'hit', 'hit', 'hit'], // 4 and 5.5 on light armour, a bullet does 9
+    picket: [null, 'hit', 'hit', null], // the Armadillo (#431): 7, 7, 3.5 and 1.4
     raider: [null, null, 'hit', 'hit'], // the Fox (#429): one rocket of six does 8, 6, 12 and 6
     lynx: all('hit'), heavy: all('hit'), breaker: all('hit'), dragonfly: all('hit'), rocketTurret: all('hit'),
     mortar: all('burst'), howitzer: all('burst'), artillery: all('burst'), // by their splash
@@ -322,7 +323,7 @@ test('an explosive shell that lands beside its target bursts there, in the middl
   }
   assert.deepEqual(explosive, ['mortar', 'artillery', 'howitzer', 'atgm', 'dragonfly', 'rocketTurret', 'hq']);
   assert.ok(across.artillery > 1.4 * across.atgm && across.howitzer > across.mortar, `the further its splash reaches, the larger its fire: ${JSON.stringify(across)}`);
-  assert.deepEqual(plain, ['light', 'heavy', 'lynx', 'breaker', 'gunTurret']);
+  assert.deepEqual(plain, ['light', 'heavy', 'lynx', 'breaker', 'picket', 'gunTurret']);
   assert.deepEqual(bits, ['buggy', 'raider'], 'a bullet, and one of the Fox\'s six small rockets (#429; their own picture comes with its model): only bits of earth');
   const dark = (from, hole = true) => { // the same of a shooter out of sight; `hole`: with the crater that tells of it
     const s = scene({ kindOf: () => undefined }), { crater } = rule(from);
@@ -331,7 +332,7 @@ test('an explosive shell that lands beside its target bursts there, in the middl
     return s.films().map((f) => (f.film === 'earth' ? 'earth' : f.fire > 0.7 * BLAST_SIZES.burst.fire ? 'fire' : 'less'));
   };
   for (const from of ['mortar', 'artillery', 'howitzer', 'atgm']) assert.deepEqual(dark(from), ['earth', 'fire'], `a ${from} out of sight`);
-  for (const from of ['light', 'heavy', 'lynx', 'breaker', 'gunTurret']) assert.deepEqual(dark(from), ['earth'], `a ${from} out of sight`);
+  for (const from of ['light', 'heavy', 'lynx', 'breaker', 'picket', 'gunTurret']) assert.deepEqual(dark(from), ['earth'], `a ${from} out of sight`);
   assert.deepEqual([dark('buggy'), dark('buggy', false), dark('atgm', false)], [[], ['earth'], ['earth']], 'without a crater nothing tells a missile: no fire');
   assert.equal(land('artillery', { water: true, y: 0 }).films().length, 0, 'in the water: the splash of old');
 });

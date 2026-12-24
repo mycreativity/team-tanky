@@ -1,0 +1,15 @@
+A 16:9 character sheet for a mobile tank strategy game, on flat pure magenta: one person, painted twice, side by side, large, cut off at the knees by the lower edge.
+
+Image 1 shows this person twice in the same, earlier look: a slim young adult man with thick dark eyebrows and a padded brown tank crew helmet. Take from image 1 the face, age, skin, hair and build, the realistic painting style, the size of the body and the light. The clothes, the gear and the pose must change clearly: this is a person who grows into something fiercer and more extreme, and more and more unlike anybody else in the game.
+
+The idea of this person: the daredevil. The recruit who found out that he loves rockets and has no fear at all.
+
+Left, ruthless: his khaki tank crew overalls, worn open over a dark undershirt with the sleeves torn off, a light canvas chest rig with four slim rockets in it, the patch above them, bandages wound round his wrists, a dark green rocket launcher tube held low in both hands across his hips. The helmet straps hang loose. He leans forward a little, chin low, a dangerous lopsided grin.
+
+Right, the final look, the most extreme, most imposing and most brutal: the overalls hang from his waist, tied by the sleeves; lean, wiry, sooty arms with a few rough fresh tattoos of rockets; a scorched canvas harness with the patch in the middle of the chest; a tall pack full of rockets whose pointed tips rise like a fan behind both shoulders; a huge launcher with four tubes carried on the shoulder on the right side of the picture; cracked goggles over the blackened helmet. Wild wide open eyes, a mad laugh, teeth bared.
+
+The two must be clearly different from each other in outline, and from a standard soldier: no standard black plate carrier with three magazine pouches, no black combat uniform, no cartridge belt running diagonally over a vest. Everything is still real, heavy, worn, practical gear with believable weight, straps and buckles. The colours are dark and dusty, but with the own colour of this person clearly readable: khaki brown. Soft cool highlights on the outer edges. Clear neutral daylight from the upper left; no orange or red light, no coloured rim.
+
+On the chest of each of the two, in a place where nothing covers it, sits one blank round dark grey cloth patch with a thin stitched edge, about 100 pixels wide, flat, seen from the front, empty. The game puts an emblem on it. No strap, belt, hand, hair or weapon lies over it.
+
+An adult, human and unharmed: no blood, no fresh wounds. No headset, no eye patch. No flames, smoke or sparks in the air. The whole background stays one flat, even, pure magenta (#FF00FF), without shadow or gradient, with a wide clear magenta gap between the two and free space round every weapon. No cape, no knight's armour, no spikes, no skulls. No text, no lettering, no numbers, no logos, no crosses, no flags, no watermark, no interface, no border.

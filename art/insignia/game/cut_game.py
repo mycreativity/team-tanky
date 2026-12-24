@@ -3,6 +3,7 @@
     python3 art/insignia/game/cut_game.py refs       ->  game/patch-<id>.png, game/stencil-ref-<1|2>.png (4 x 2)
     python3 art/insignia/game/cut_game.py stencils   ->  game/stencil-<id>.png, from img/raw/game-stencil-<1|2>.png
     python3 art/insignia/game/cut_game.py numbers     ->  copies them to img/patch-<n>.png and img/stencil-<n>.png, n from 101 on (src/journey/data/looks.js)
+    python3 art/insignia/game/cut_game.py cells-431   ->  game/patch-dugin.png and game/stencil-dugin.png, from game-patch-5 and game-stencil-4
     python3 art/insignia/game/cut_game.py refs-486 | stencils-486   ->  the same for the sheet of #486: NEW below, stencil-ref-3.png (2 x 2)
 
 A redrawn one has a file of its own (patch-<id>-2.png), so the first drawing stays here; img/patch-<n>.png is only a copy of the one in use.
@@ -22,7 +23,8 @@ MORE = {'oneonone': ('game-patch-3', 1, 2), 'poppedtop': ('game-patch-3', 1, 4),
 
 NEW = {'foxfire': ('game-patch-4', 1, 0), 'flanker-2': ('game-patch-4', 0, 1), 'longshot-2': ('game-patch-4', 0, 2), 'steelwing-2': ('game-patch-4', 0, 3)}  # #486
 AGAIN = {'flanker': 'flanker-2', 'longshot': 'longshot-2', 'steelwing': 'steelwing-2'}  # which drawing is in use
-ORDER = [*PICK, 'foxfire']  # 101, 102, ...: new ones at the end
+DUG = {'dugin': (0, 0)}  # #431, the Armadillo: the same cell of game-patch-5 and of game-stencil-4
+ORDER = [*PICK, 'foxfire', 'dugin']  # 101, 102, ...: new ones at the end
 
 
 def rows(sheet):
@@ -81,6 +83,9 @@ if __name__ == '__main__':
     if sys.argv[1] == 'numbers':
         for k, i in enumerate(ORDER):
             for kind in ('patch', 'stencil'): shutil.copyfile(os.path.join(HERE, f'{kind}-{AGAIN.get(i, i)}.png'), os.path.join(HERE, '..', 'img', f'{kind}-{101 + k}.png'))
+    elif sys.argv[1] == 'cells-431':
+        for i, (r, c) in DUG.items():
+            for kind, sheet in (('patch', 'game-patch-5'), ('stencil', 'game-stencil-4')): rows(sheet)[r][c].save(os.path.join(HERE, f'{kind}-{i}.png'))
     elif sys.argv[1] == 'refs-486':
         ref = Image.new('RGB', (2 * 450 + 36, 2 * 450 + 36), (255, 0, 255))
         for k, (i, (s, r, c)) in enumerate(NEW.items()):

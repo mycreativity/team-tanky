@@ -4,6 +4,7 @@
 import { h, cx, glyph, rankGlyph, grouped } from './dom.js';
 import { icon } from '../../ui/icons.js';
 import { rankInfo } from '../data/ranks.js';
+import { setHead } from './rank_figure.js';
 
 /** The plate's picture: ends, even middle, scratches and whole bolts, at any width from 1.8 times the height (ui.css .plate-art). */
 const art = () => h('span', { class: 'plate-art', 'aria-hidden': 'true' }, h('i'));
@@ -47,11 +48,12 @@ export function partsPlate({ parts = 0, onTap = null, disabled = false } = {}) {
 export const nameSize = (name) => Math.round(Math.min(20, 160 / (Math.max(1, [...name].length) * 0.54)) * 10) / 10;
 
 /** The player: portrait, name, rank and points. The whole plate is one button. */
-export function profilePlate({ name, rank, rp, bar = null, toNext = null, onTap = null, disabled = false, state = '' }) {
-  const r = rankInfo(rank);
+export function profilePlate({ name, rank, face = { rank, look: 1 }, rp, bar = null, toNext = null, onTap = null, disabled = false, state = '' }) {
+  const r = rankInfo(rank), head = h('img', { alt: '' }), frame = h('span', { class: 'profile-face' }, head);
+  setHead(frame, head, face.rank, face.look); // the look the figure wears (#484)
   return h('button', { type: 'button', class: cx('profile-plate', 'is-seamless', state), disabled, onclick: onTap, 'aria-label': `${name}, ${r.name}, ${grouped(rp)} rank points` },
     art(), h('span', { class: 'plate-face' },
-      h('span', { class: 'profile-face' }, h('img', { src: r.portrait, alt: '' })),
+      frame,
       h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, rankGlyph(rank, 14), `${r.name} · ${grouped(rp)} RP`),
         bar !== null && h('span', { class: 'profile-bar', 'aria-hidden': 'true' }, h('i', { style: `width: ${Math.round(bar * 1000) / 10}%` })), // always drawn, empty at 0 RP (#342)
         toNext && h('span', { class: 'profile-next' }, toNext)),

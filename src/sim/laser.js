@@ -22,6 +22,7 @@
 // a beam (not a tick), here, because the page is not told of a beam by an event: the beam is state (protocol.js `beams`), so a player who
 // joins in the middle sees it.
 
+import { dugShare } from './dig.js';
 import { RULES, damageFactor, damageReloadOf, hurtShare, revealTimeOf } from './rules.js';
 import { armourOf, weaponOf } from './kinds.js';
 import { SIM_DT } from './drive.js';
@@ -123,7 +124,7 @@ export function stepBeam(match, t, target, due, drone = false, part = null) {
 export function landBeams(match, due, dead) {
   for (const { shooter: t, target: o, part = o, amount } of due) {
     if (o.hp <= 0 || o.ruin) continue; // another beam of this step was first
-    const fixed = isBuildingId(o.id), damage = amount * damageFactor(weaponOf(t.kind), fixed ? 'building' : armourOf(o.kind)) * (fixed ? hqFactor(match, o) : 1);
+    const fixed = isBuildingId(o.id), damage = amount * damageFactor(weaponOf(t.kind), fixed ? 'building' : armourOf(o.kind)) * (fixed ? hqFactor(match, o) : dugShare(o, false));
     countDamage(match, t.side, o, damage);
     const at = fixed ? baseAimPoint(part, t.x, t.z) : o, d = Math.hypot(at.x - t.x, at.z - t.z) || 1;
     const where = { x: at.x, y: sampleHeight(match.level, at.x, at.z) + HIT_HEIGHT, z: at.z };

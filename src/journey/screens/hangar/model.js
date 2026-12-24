@@ -3,6 +3,9 @@
 import { isShown } from '../../../sim/kinds.js';
 import { rankInfo } from '../../data/ranks.js';
 import { view as profileView } from '../profile/model.js';
+import { fierceness, grows, ownFigure } from '../../data/rank_looks.js';
+import { stickerOf } from '../../data/looks.js';
+import { lookOfBattle } from '../result/model.js';
 import { asking } from '../../friends.js';
 import { OLD_WORDS, openLine, switchesOf, usable, whyNot } from '../../switches.js';
 
@@ -10,14 +13,31 @@ export const TURNTABLE_KEY = 'wolfram.turntable'; // the unit that stood on the 
 export const PARKED_MAX = 5; // the bays that show (J03a)
 const DEFAULT_UNIT = 'light'; // the Jackal: a new player's first unit on the turntable
 
+/**
+ * The figure of the player (#484) for ui/rank_figure.js, with `place` 'hangar' | 'rewards'; null for a rank with one look. `state.figure` {rank, look, moment?, held?, over?} is what the
+ * rewards show while they are open; `over`: they draw him themselves (a narrow screen). Before they are, a battle that is not told yet leaves him as he was: the change is seen where it is told.
+ */
+export function figureView(state, now = Date.now()) {
+  const { player, figure, results } = state;
+  if (!player) return null;
+  const own = ownFigure(player, now), wait = figure ? null : (results ?? []).map(lookOfBattle).find((k) => k && (k.to > k.from || k.rank !== player.rank));
+  const f = figure ?? (wait ? { rank: wait.rank, look: wait.from } : own);
+  if (!grows(f.rank)) return null;
+  const s = stickerOf(player.sticker);
+  return {
+    place: figure && !figure.over ? 'rewards' : 'hangar', ...(figure?.over && { over: true }),
+    is: { rank: f.rank, look: f.look, sticker: s ? `assets/ui/journey/${s.file}` : null, fire: f.look < 2 || f.moment === 'blast' ? 0 : figure ? 1 : Math.round(fierceness(own.ago) * 100) / 100, sides: 'both', moment: f.moment ?? null, held: !!f.held },
+  };
+}
+
 /** What the hangar draws, from the state. `empty`: no player to show yet ('opening' | 'offline' | 'maintenance'). */
-export function view(state) {
+export function view(state, now = Date.now()) {
   const { player, conn, busy } = state;
   if (!player) return { empty: conn === 'offline' ? 'offline' : conn === 'maintenance' ? 'maintenance' : 'opening', offline: true };
   const offline = conn !== 'online', { closed } = switchesOf(state);
   return {
-    empty: null, offline,
-    name: player.name, rank: player.rank, rankName: rankInfo(player.rank).name, figure: rankInfo(player.rank).figure, rp: player.rp, parts: player.parts,
+    empty: null, offline, figure: figureView(state, now),
+    name: player.name, rank: player.rank, rankName: rankInfo(player.rank).name, plain: rankInfo(player.rank).figure, rp: player.rp, parts: player.parts,
     bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, // the profile plate's bar and line (#342)
     asking: asking(state.friends), // the number on the people button (#399)
     newLoadout: !!player.news?.loadout, newLook: !!player.news?.look,

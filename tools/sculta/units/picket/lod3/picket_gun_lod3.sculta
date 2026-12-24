@@ -1,0 +1,3 @@
+# The Armadillo's gun (#431), far: as the near one's (../lod1), in the vehicle's frame.
+p3_barrel = box(0.8, 0.2, 0.2, at=(1.4, 0, 1.58)) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p3_brake = box(0.3, 0.28, 0.28, at=(1.9, 0, 1.58)) | mat("p3_army2", color=(0.33, 0.36, 0.27))

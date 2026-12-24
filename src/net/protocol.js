@@ -292,9 +292,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * draw the battle, but say that the HQ's damage decides, and show neither the score nor why the money doubles.
  * 35 (#437): the Vulture: `flights` and `strike` in full and snap, the order 'strike' and its refusal, its events, RULES.airstrike, and `airstrike` in a loadout. A page of 34
  * would not show the aircraft that bombs it.
+ * 36 (#431): the Armadillo, a new kind `picket` (track code 19, the damage row `picket`); its hole rides on the tank tuple's deploy and unfold. A page of 35 would not
+ * draw it.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 35;
+export const PROTOCOL_VERSION = 36;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

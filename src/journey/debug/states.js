@@ -6,6 +6,7 @@
 import { isShown } from '../../sim/kinds.js';
 import { STICKERS, battleLooks, camoOf } from '../data/looks.js';
 import { catalogOf, earned as rights } from '../data/progress.js';
+import { lookOf, stepsOfRank, toNextLook } from '../data/rank_looks.js';
 import { NONE as OPEN } from '../switches.js';
 import { BROKEN_TEXT, NEEDED_TEXT, STORE_TEXT } from '../../platform/live_update.js';
 
@@ -167,7 +168,52 @@ const REFUND = freeze({ stops: [], loops: 0, parts: 0, units: [], stickers: [], 
 const BOTH_NEWS = freeze({ ...NEWS, back: 3700, refund: { parts: 3500, units: ['heavy', 'breaker', 'atgm', 'airdefence', 'howitzer'] } }); // J10i, then J10f
 const MORE_NEWS = freeze({ ...NEWS, parts: 6150, units: ['laser'], stickers: given(12100, 'stickers').slice(8), camos: given(12100, 'camos').slice(3) });
 
+// The rank figure that grows (#484): each rank as the design draws it, `n` units destroyed in it, `ago` seconds after the last battle.
+const GROWS = { rookie: [30, 90], gunner: [75, 210], corporal: [205, 310], sergeant: [470, 920], demolisher: [720, 1240], marine: [1150, 1420] };
+const fought = (rp, parts, n, over = {}, ago = 0) => { const p = traveller(rp, parts, { account: 'apple', sticker: 'anchor', ...over }); return freeze({ ...p, counts: { look: { rank: p.rank, n, ago } } }); };
+const inLook = (name, look, over = {}, ago = 0) => { const [rp, parts] = GROWS[name], id = CATALOG.ranks.find((r) => r.points > rp).id - 1; return fought(rp, parts, look > 1 ? stepsOfRank(id)[look - 2] : 0, over, ago); };
+const grownHangar = (name, look, over, ago) => ({ route: 'hangar', state: online(inLook(name, look, over, ago)), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } });
+/** A battle of rank `rank` from `was` to `n` units destroyed in it; `up`: the new rank it brought. */
+const grew = (outcome, damage, [rp, rank, parts], was, n, up = null) => {
+  const d = n - was, look = freeze({ rank, from: lookOf(rank, was), to: lookOf(rank, n), n, destroyed: d, next: toNextLook(rank, n) });
+  return fight(`b-look-${rank}-${n}`, outcome, 'buildings', 702, numbers(damage, d, 4), numbers(2100, 4, d), gains(outcome, damage, [rp, rank, parts], { look, ...up }));
+};
+const told = (r, rp, parts, n, step = 'done', held = null, over = {}) => earned(r, step, fought(rp, parts, n, over), held ? { held } : {});
+const NEAR = grew('loss', 1000, [205, 3, 310], 12, 13), THIRD = grew('win', 3240, [235, 3, 343], 13, 20), ALL_FOUR = grew('loss', 1000, [490, 4, 987], 26, 30), TWO_LOOKS = grew('loss', 1000, [44, 2, 117], 0, 5);
+const GUNNER_TOP = grew('win', 1000, [44, 2, 117], 5, 8), PROMOTED = grew('win', 3240, [317, 3, 451], 20, 26, { ranks: [4], units: ['heavy'], camos: ['city'], stops: ['sergeant'] });
+const GUNNER = { name: COMMANDER.name, rank: 2, sticker: 'wolf', camo: 'woodland' }, DEMOLISHER = { name: 'Kestrel_77', rank: 5, sticker: 'skull', camo: 'brush' };
+const looksMeet = (me, foe, over = {}) => ({ route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, me: { ...GUNNER, figure: me }, foe: { ...DEMOLISHER, figure: foe }, score: EVEN, ...over } }, state: online(COMMANDER) });
+const TOP = { look: 4, ago: 0 };
+
+/** Every rank that grows in its last look, reached in this battle: behind the rewards (`J10-top-gunner`), and stepping back at the promotion (`J10-up-gunner`). */
+const LAST_LOOKS = Object.fromEntries(Object.entries(GROWS).flatMap(([name, [rp, parts]]) => {
+  const { id } = CATALOG.ranks.findLast((r) => r.points <= rp), n = stepsOfRank(id)[2], next = CATALOG.ranks[id];
+  return [[`J10-top-${name}`, told(grew('win', 1000, [rp - 1, id, parts], n - 1, n), rp, parts, n, 'done', { look: 4, moment: 'stand' })],
+    [`J10-up-${name}`, told(grew('win', 3240, [next.points - 5, id, parts], n - 1, n, { ranks: [id + 1], units: [], camos: [], stops: [] }), next.points + 77, parts, 0, `rank:${id + 1}`)]];
+}));
+
 export const STATES = {
+  ...LAST_LOOKS,
+  J03t: grownHangar('rookie', 4), J03u: grownHangar('gunner', 4), J03v: grownHangar('corporal', 4), J03w: grownHangar('sergeant', 4), J03x: grownHangar('demolisher', 4),
+  J03y: grownHangar('corporal', 1), J03z: grownHangar('corporal', 2), J03aa: grownHangar('corporal', 3),
+  J03ab: grownHangar('rookie', 4, { name: 'WWWWWWWWWWWWWWWW' }), J03ad: grownHangar('demolisher', 4, { name: 'WWWWWWWWWWWWWWWW' }), // 667 x 375; J03ac and J03ae are these with &insets=0,59,21,59
+  J03af: grownHangar('marine', 2), J03ag: grownHangar('marine', 3), J03ah: grownHangar('marine', 4), J03ai: grownHangar('marine', 4, { name: 'WWWWWWWWWWWWWWWW' }),
+  'J03z-day': grownHangar('corporal', 2, {}, 86400), 'J03z-week': grownHangar('corporal', 2, {}, 604800), // the fire a day and a week after the last battle
+  J07g: looksMeet(TOP, TOP), // J07h is this one with 667,375
+  'J07g-old': looksMeet(undefined, undefined), // a server from before #484: today's figures
+  'J07g-mixed': looksMeet({ look: 2, ago: 3600 }, undefined, { foe: KESTREL }), // against a rank with one look
+  'J07g-rematch': looksMeet({ look: 3, ago: 0 }, { look: 3, ago: 40 }, { rematch: { battle: 'b-win', rp: 25, parts: 124 } }),
+  J10n: told(NEAR, 235, 343, 13),
+  J10o: told(THIRD, 317, 451, 20, 'done', { look: 2, moment: 'lit' }), J10p: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'blast' }), J10q: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'stand' }),
+  J10aa: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'blast' }), J10ab: told(THIRD, 317, 451, 20, 'done', { look: 3, moment: 'stand' }), J10ac: told(THIRD, 317, 451, 20), // at 667 x 375
+  J10r: told(ALL_FOUR, 520, 1020, 30),
+  J10s: told(TWO_LOOKS, 74, 150, 5, 'done', { look: 2, moment: 'lit' }), J10t: told(TWO_LOOKS, 74, 150, 5, 'done', { look: 3, moment: 'stand' }),
+  J10v: told(PROMOTED, 399, 559, 0, 'done', { look: 4, moment: 'stand' }), J10w: told(PROMOTED, 399, 559, 0, 'rank:4', null, { news: { loadout: true, look: true } }),
+  'J10t-top': told(GUNNER_TOP, 98, 150, 8, 'done', { look: 4, moment: 'stand' }), // the Gunner with his machine gun, as small as in the hangar
+  'J10o-count': told(THIRD, 317, 451, 20, 'count'), 'J10s-count': told(TWO_LOOKS, 74, 150, 5, 'count'), 'J10v-count': told(PROMOTED, 399, 559, 0, 'count'), // they play by themselves
+  J05ao: { route: 'profile', state: online(fought(205, 310, 12, { stats: { battles: 5, won: 2, destroyed: 43, parts: 400 } })) },
+  'J05ao-top': { route: 'profile', state: online(inLook('demolisher', 4, { name: 'WWWWWWWWWWWWWWWW', stats: { battles: 1141, won: 984, destroyed: 11010, parts: 113900 } })) },
+  J05ap: { route: 'road', state: online(fought(205, 310, 12)) }, 'J05ap-wide': { route: 'road', state: online(inLook('demolisher', 4)) },
   J11a: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }) },
   'J11a-many': { route: 'friends', state: online(COMMANDER, { friends: HUNDREDS }) },
   'J11a-offline': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS, conn: 'offline' }) },
@@ -256,6 +302,11 @@ export const STATES = {
   'J04p-locked': unitCode('raider'),
   'J04p-out': unitCode('raider', {}, { out: true }),
   'J04p-rear': unitCode('raider', {}, { out: true }, { stage: { show: 'raider', view: { az: 150, el: 16 } } }),
+  J04w: unitCode('picket', { rp: 1350, rank: 6 }, { tab: 'field' }), // the Armadillo (#431): its words; the design's J04w is a sheet, its panel is this one
+  'J04w-main': unitCode('picket', { rp: 1350, rank: 6 }),
+  'J04w-locked': unitCode('picket'),
+  'J04w-out': unitCode('picket', {}, { out: true }),
+  'J04w-rear': unitCode('picket', {}, { out: true }, { stage: { show: 'picket', view: { az: 150, el: 16 } } }),
   J04t: unitCode('airstrike', VULTURE), // the Vulture (#437): its cart on the lift
   'J04t-field': unitCode('airstrike', VULTURE, { tab: 'field' }),
   'J04t-out': unitCode('airstrike', VULTURE, { out: true }),
@@ -285,6 +336,8 @@ export const STATES = {
   J05i: road(0, 0),
   J05j: road(4430, 1980),
   J05k: road(17420, 5310, { loopAt: 17300 }),
+  J05n: road(1300, 840), // the Armadillo's stop (#431) is the next one
+  'J05n-stop': road(1300, 840, { over: at('armadillo') }),
   J05l: road(2215, 1240, { over: { route: 'road_stop', params: { key: 'lieutenant' } } }),
   J05m: road(2215, 1240),
   J05p: road(2215, 1240, { over: at('commander') }),

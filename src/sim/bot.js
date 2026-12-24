@@ -124,15 +124,16 @@
 // player order carried out and no chase waiting in the match's route-search queue
 // (src/sim/plans.js), and with the same order credit as a player (3 a second).
 
-import { RULES } from './rules.js';
+import { RULES, maxOf } from './rules.js';
 import { isFinal, leaderOf } from './final_phase.js';
 import { scoreOf } from './result.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderDeploy } from './match.js';
-import { KINDS, hasTubes } from './kinds.js';
+import { KINDS, digs, hasTubes } from './kinds.js';
 import { allows } from './loadout.js';
 import { createViperBrain, viperBuy, viperSaw, viperStep } from './bot_viper.js';
 import { createRaiderBrain, raiderBuy, raiderSaw, raiderStep } from './bot_raider.js';
+import { createPicketBrain, dugIn, picketBuy, picketSaw, picketStep } from './bot_picket.js';
 import { createLaserBrain, laserBuy, laserCover, laserStep } from './bot_laser.js';
 import { DEFEND_FOR, THREAT_FOR, canMake, levelOf, macroDecide } from './bot_macro.js';
 import { baseRules, createBase, danger } from './bot_base.js';
@@ -260,6 +261,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   const viper = createViperBrain(); // the Viper's hand-written rules (issue #262, bot_viper.js) until #251
+  const picket = createPicketBrain(); // the Armadillo's (issue #431, bot_picket.js)
   const fox = createRaiderBrain(); // the Fox's hand-written rules (issue #429, bot_raider.js)
   const laser = createLaserBrain(); // the Gecko's hand-written rules (issue #349, bot_laser.js)
   let hqHurtAt = -Infinity; // match time of the last hit on its base (issue #385: whatever part of it, the HQ loses the health)
@@ -360,13 +362,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet
-    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer' && t.kind !== 'atgm'); // the Beetle and the Heron: beetleStep; the Viper: viperStep
+    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer' && t.kind !== 'atgm' && !digs(t.kind)); // the Beetle and the Heron: beetleStep; the Viper: viperStep; the Armadillo: picketStep
     const scouts = mine.filter((t) => t.kind === 'buggy');
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
     scoutsSeen = buggies;
     const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0 && !(t.exit && !t.exit.arrived) && seesTank(match, side, t)) // nobody sees (or can target) a unit still inside the bay
-      .map((t) => ({ id: t.id, kind: t.kind, x: t.x, z: t.z, hp: t.hp, share: t.hp / RULES[t.kind].hp, speed: t.speed, at: now }));
+      .map((t) => ({ id: t.id, kind: t.kind, x: t.x, z: t.z, hp: t.hp, share: t.hp / RULES[t.kind].hp, speed: t.speed, at: now, dug: digs(t.kind) && t.deploy === 2 }));
     // Decisions about the enemy use what was seen a think ago (a reaction delay); a tank that
     // has died or left its vision since is left out (an attack needs sight).
     const alive = new Set(seenNow.map((e) => e.id));
@@ -379,6 +381,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     bomberSaw(condor, seenNow, now); // what stands together (issue #375)
     radarSaw(owl, match, side); // what its radar told (issue #403)
     raiderSaw(fox, seenNow, now, ownedCount(match, side, 'raider')); // Bisons and Vipers: it buys Foxes (issue #429)
+    picketSaw(picket, seenNow, now, ownedCount(match, side, 'picket')); // light and fast ones, and what breaks it (issue #431)
     viperSaw(viper, seenNow); // the Bisons it has seen: two make it buy Vipers (issue #262)
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const [id, e] of lastSeen) if (!match.tanks.some((t) => t.id === id && t.hp > 0) && visibleTo(match, side, e.x, e.z)) lastSeen.delete(id); // gone, and nothing where it was
@@ -387,7 +390,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const home = ownHq(match), foeHq = enemyHq(match);
     if (seenNow.some((e) => distTo(e, home) <= THREAT_R)) threatAt = now;
     const ws = (match.structures).find((k) => k.side === side && k.kind === 'extWheeled' && !k.ruin) ?? null; // its wheeled extension (#295), finished or rising
-    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer' && e.kind !== 'atgm').length; // as `combat`: no scouts, no Beetles, no Herons, no Vipers
+    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer' && e.kind !== 'atgm' && !digs(e.kind)).length; // as `combat`: no scouts, no Beetles, no Herons, no Vipers, no Armadillos
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
     // Hits on its base since the last think (a fact for the macro rules; a defence answers them).
@@ -427,7 +430,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
     }
 
-    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length, owlFrom) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty) ?? raiderBuy(fox, match, side, match.money[side] - reserve, combat.filter((t) => !hasTubes(t.kind)).length); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
+    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length, owlFrom) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty) ?? raiderBuy(fox, match, side, match.money[side] - reserve, combat.filter((t) => !hasTubes(t.kind)).length)
+      ?? picketBuy(picket, match, side, match.money[side] - reserve, combat.length, known); // issue #431: an Armadillo, or what breaks a row of them
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
     const before = orders.length;
@@ -472,7 +476,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       // Enemies in sight of one of its tanks in range first, then the weakest.
       const hidden = new Map(candidates.map((e) => [e.id, fighting.some((t) => inRange(t, e) && canSee(match.level, t, e, sightBoxes(match))) ? 0 : 1]));
       const rhino = (e) => (e.kind === 'breaker' ? 0 : 1); // issue #180: an enemy Rhino in range first
-      candidates.sort((a, b) => rhino(a) - rhino(b) || hidden.get(a.id) - hidden.get(b.id) || a.share - b.share || a.id - b.id);
+      candidates.sort((a, b) => rhino(a) - rhino(b) || (a.dug ? 1 : 0) - (b.dug ? 1 : 0) || // a dug-in Armadillo last: what is above it does that (issue #431)
+        hidden.get(a.id) - hidden.get(b.id) || a.share - b.share || a.id - b.id);
       const pick = candidates.length > 1 && rng() < level.sloppy ? candidates[1 + Math.floor(rng() * (candidates.length - 1))] : candidates[0];
       const ids = fighting.filter((t) => !used.has(t.id) && t.target !== pick.id && inRange(t, pick)
         && !(mem.get(t.id).role === 'hold' && t.path && distTo(t, geo.site) > geo.site.r)) // a holder on its way keeps going
@@ -485,6 +490,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
     // 2b. The Lynx against a seen Badger (issue #140): it holds outside the Badger's reach and fires from there.
     if (now >= defendUntil) lynxHold(match, fighting, used, now);
+    picketStep(picket, match, { geo, mine, known, used, usable, orders, max: MAX_ORDERS }); // the Armadillos to their place (issue #431)
     viperStep(viper, match, { geo, mine, seenNow, used, usable, orders, max: MAX_ORDERS, owl: servesOwl(match, side, difficulty) }); // 2c. the Vipers to their ambush, the Hares after an enemy one (issue #262)
 
     // 3. Strike or muster: who goes for the enemy HQ.
@@ -832,7 +838,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
    */
   function ruleBuy(match, f, combat, now) {
     if (f.pending > 0 || f.live + f.pending >= RULES.unitCap) return null; // one unit in the queue at a time, as the mix's buys (bot_macro.js)
-    const can = (k) => allows(f.loadout, k) && ownedCount(match, side, k) < (KINDS[k].max ?? Infinity) && f.money - f.owed >= RULES.cost[k];
+    const can = (k) => allows(f.loadout, k) && ownedCount(match, side, k) < maxOf(k) && f.money - f.owed >= RULES.cost[k];
     if (can('breaker') && savingRhino) return 'breaker';
     if (can('howitzer') && canMake(f, 'howitzer') && ownedCount(match, side, 'howitzer') < 1 && f.fighting > 0) { // #298: a fighting unit of its own spots for it (no scout bought)
       let turrets = 0;
@@ -973,7 +979,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
       if (flee) return;
       let goal = null, why = null, inBand = false;
-      const prey = striking ? liveStructure(match, strikeTarget) : null, besieged = badgers.length ? badgers : prey ? [prey] : [];
+      const prey = striking ? liveStructure(match, strikeTarget) : null, dug = badgers.length ? [] : dugIn([...lastSeen.values()]), besieged = badgers.length ? badgers : dug.length ? dug : prey ? [prey] : []; // a dug-in Armadillo as a turret (issue #431)
       if (!goal && besieged.length) {
         // Siege of a turret, or of the strike's goal (issue #237: without it few strikes end a match): out of a Badger's reach, behind its own unit nearest the turret (the spotter), so its side sees what it shells; never
         // where a seen Hornet or the enemy HQ's launcher reaches (range plus the full height bonus).
@@ -1121,12 +1127,13 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
         queue = fresh; // what the bot sees now replaces what it had not sent yet
       }
       // An order whose tanks (or target) died since the think is dropped: the bot would not give it now.
-      // So is an attack on a tank that left the side's vision since (a player could not order it: lobby.js refuses it).
+      // So is an attack or a drone's strike on a tank that left the side's vision since (a player could not order it: lobby.js refuses it).
       const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
       const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
       const targetGone = (id) => (isBuildingId(id) ? !targetOf(match, id) : gone(id) || unseen(id));
       const faded = (o) => !(match.radar?.[bot.side]?.contacts ?? []).some((c) => Math.hypot(c.x - o.x, c.z - o.z) <= RULES.radar.contactReach); // a contact lives one turn of the beam (#403)
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attackContact' && faded(queue[0])) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
+      const noRoom = (o) => o.type === 'buy' && liveCount(match, bot.side) + pendingCount(match, bot.side) >= RULES.unitCap; // the think's other buy took the last place (#431)
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || noRoom(queue[0]) || (queue[0].type === 'attackContact' && faded(queue[0])) || ((queue[0].type === 'attack' || (queue[0].type === 'drone' && queue[0].target != null)) && targetGone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;

@@ -5,6 +5,24 @@
 .hangar { --fig-w: max(209px, min(21vw, 44vh)); }
 .hangar-figure-box { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; bottom: 0; width: var(--fig-w); display: flex; flex-direction: column; pointer-events: none; }
 .hangar-figure { flex: none; width: 100%; margin-top: auto; }
+/* A rank that grows (#484). The face stands 132 px from the edge, further left when what he carries would reach the tank, never under the buttons at the top left; with a
+   notch 59 px further. He stands on the foot of the screen: on a low one it cuts him off. The Gunner with his machine gun is smaller and all there. */
+.hangar-rf { --d: 372px; --foot: 45px; --least: max(96px, 108px - var(--safe-l)); --end: max(282px, 332px - var(--safe-l)); --fy: max(93px, 100% - var(--d));
+  --fx: calc(var(--safe-l) + max(var(--least), min(132px, var(--end) - (var(--w, 1) - var(--x, 0)) * var(--u)))); }
+.hangar-rf.is-feet { --u: 309.3px; --fx: calc(var(--safe-l) + 155px); --fy: calc(100% - var(--u)); }
+.hangar-rf[data-place="rewards"] { --u: calc(var(--d) * var(--b, 1)); --fx: calc(var(--safe-l) + 108px); --fy: max(93px, 100% - var(--d)); } /* the panel stands beside the face */
+.hangar-rf.is-feet[data-place="rewards"] { --u: 309.3px; --fy: max(93px, 100% - var(--u)); }
+.hangar-rf .rf-smoke { opacity: 0.65; }
+@media (max-width: 700px) {
+  .hangar-rf { --least: 96px; --end: 282px; }
+  .hangar-rf.is-feet:not([data-place="rewards"]) { --fx: calc(var(--safe-l) + 140px); }
+  .hangar-rf .rf-side { --fl: var(--fl6, 0px); --fr: var(--fr6, 0px); }
+}
+@media (min-height: 500px) { /* a tablet: he grows with the screen, as the other ranks do (#489), and stays clear of the unit on the lift */
+  .hangar-rf { --d: max(372px, min(37.4vw, 78.3vh)); --least: 108px; --end: calc(var(--d) * 0.892); --fx: calc(var(--safe-l) + max(var(--least), min(var(--d) * 0.355, var(--end) - (var(--w, 1) - var(--x, 0)) * var(--u)))); }
+  .hangar-rf.is-feet:not([data-place="rewards"]) { --u: calc(var(--d) * 0.831); --fx: calc(var(--safe-l) + var(--d) * 0.417); }
+  .hangar-rf.is-feet[data-place="rewards"] { --u: calc(var(--d) * 0.831); }
+}
 .hangar .j-safe > * { position: absolute; }
 .hangar-menu { top: 6px; left: 6px; }
 .hangar-friends { top: 64px; left: 6px; } /* #399 */

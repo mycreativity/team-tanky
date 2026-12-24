@@ -61,6 +61,7 @@
 //               and the Scorpion at 6 (as before).
 
 import { GROUND_SPEED } from '../world/level.js';
+import { KINDS } from './kinds.js'; // it imports nothing itself
 
 // The light tank, "Jackal", named here so RULES.dodgeSpeed can be derived from its speed below.
 const light = { hp: 130, speedFactor: 1.3, range: 35, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0.5, splashShare: 0.2, splashFriendly: 0, accel: 4, turnRate: 1.6, turnRadius: 3.5, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.8, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 };
@@ -179,6 +180,10 @@ export const RULES = {
   // off costs the full reload too (as every burst). Its launcher turns about a point `muzzlePivot` m behind the middle and comes up in `liftTime` s before a burst (combat.js
   // stepLift); the muzzle numbers are the model's, launcher up (render/raider_pose.js).
   raider: { hp: 60, speedFactor: 1.45, range: 40, minRange: 12, damage: 8, reload: 10, liftTime: 0.25, shellSpeed: 60, bodyRadius: 2, turretRate: 2, muzzleForward: 0.88, muzzlePivot: -1.01, muzzleHeight: 2.08, crater: 0.4, uphillK: 1.4, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, turnRadius: 3, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.8, accuracyFalloff: 0.4, moveFire: 0.6, size: 0.9, salvo: 6, salvoGap: 0.12, revealTime: 0, stealth: 1 },
+  // The Armadillo (issue #431; dig.js; wiki Spec-2026-12-23-armadillo-design): standing it digs itself in over `digTime` s, on a route it comes out first in
+  // `outTime` s. It fires only dug in; then what flies straight does `dugShare` of its damage, what comes from above all of it. At most `max` a side. Its
+  // turret turns `muzzlePivot` m ahead of the middle; the muzzle's height is that of the hull in its hole (render/picket_pose.js).
+  picket: { hp: 70, speedFactor: 0.7, range: 45, damage: 7, reload: 1.4, digTime: 4, outTime: 1.5, dugShare: 0.5, max: 4, shellSpeed: 100, bodyRadius: 2.4, turretRate: 1.5, muzzleForward: 1.5, muzzlePivot: 0.55, muzzleHeight: 1.03, crater: 0.6, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.4, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -209,6 +214,7 @@ export const RULES = {
     laser: { light: 1, medium: 0.52, heavy: 0.25, building: 0.25 }, // the Gecko's beam (#349): burns light units, barely warms a tank
     bomb: { light: 1, medium: 1, heavy: 1, building: 1.5 }, // the Condor's drone (#375); the HQ takes RULES.bomber.hqDamage instead
     rocket: { light: 1, medium: 0.75, heavy: 1.5, building: 0.75 }, // the Fox (#429): a hunter of Bisons. medium 0.75: at 0.8 three that stood still beat two Jackals too often
+    picket: { light: 1, medium: 1, heavy: 0.5, building: 0.2 }, // the Armadillo (#431): a small gun that holds ground and takes none: next to nothing against buildings, no answer to a Bison
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },
@@ -285,6 +291,7 @@ export const RULES = {
     bomber: 200000, // the Condor (#375), one drone aboard; a new drone: bomber.droneCost
     radar: 180000, // the Owl (#390)
     raider: 70000, // the Fox (#429)
+    picket: 70000, // the Armadillo (#431)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 15, // live tanks plus queued units a side may have at most
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
@@ -294,6 +301,7 @@ export const RULES = {
     bomber: 8, // the Condor (#375)
     radar: 7, // the Owl (#390)
     raider: 4, // the Fox (#429)
+    picket: 4, // the Armadillo (#431)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   doorTime: 1, // seconds the garage door takes to open, and to close
@@ -306,6 +314,7 @@ export const RULES = {
     bomber: 40, // the Condor (#375); its drone sees nothing
     radar: 40, // the Owl (#390): what it sees itself; its beam: radar.radius
     raider: 60, // the Fox (#429)
+    picket: 55, // the Armadillo (#431): past its range, so it finds its own targets
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
@@ -352,6 +361,8 @@ export const dodgeOf = (kind) => RULES[kind]?.dodge ?? RULES.movingDodge;
 /** Shots per burst and the gap between them (issue #166); a turret or the HQ launcher has no kind rule and fires single shots. */
 export const salvoOf = (kind) => RULES[kind]?.salvo ?? 1;
 export const salvoGapOf = (kind) => RULES[kind]?.salvoGap ?? 0.25;
+/** At most this many units of `kind` a side may have, alive, queued or driving out: its RULES `max` (the Armadillo, #431: in /admin), else its KINDS max, else no limit but unitCap. */
+export const maxOf = (kind) => RULES[kind]?.max ?? KINDS[kind]?.max ?? Infinity;
 /** The rockets in a Fox's launcher (issue #429): what a running burst still has to fire, none while it reloads, else all. */
 export const tubesOf = (t) => t.aboard ?? (t.burst ? t.burst.left : t.reload > 0 ? 0 : salvoOf(t.kind)); // `aboard`: as sent to a page or remembered; nothing known: loaded
 // Issue #167: the factor on an enemy's vision radius at which this kind is seen (1 = as today), and the seconds a shot reveals it (0 = none).

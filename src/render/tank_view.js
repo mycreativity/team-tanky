@@ -107,6 +107,7 @@ import { bakeAt, CLEAR_SOFT, LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from
 import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
+import { EARTH, RISE, SINK, dugOf } from './picket_pose.js';
 import { RADAR_TURN as VIPER_RADAR_TURN, atgmPose, emptyPose as emptyAtgmPose } from './atgm_pose.js';
 import { liftOf } from './raider_pose.js';
 import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, stepRig } from './unit_rigs.js';
@@ -118,7 +119,7 @@ import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../worl
 import { RULES, bodyRadiusOf, tubesOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { HOVER_R } from '../sim/uav.js';
-import { UNIT_KINDS, hasTubes, isStrike } from '../sim/kinds.js';
+import { UNIT_KINDS, digs, hasTubes, isStrike } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, STENCIL, colourOf, onViewer, paintOf } from '../ui/sides.js';
@@ -170,6 +171,7 @@ export const STICKERS_AT = {
   radar: [['hull', [1.2, 1.238, 0], TOP, 0.4]], // the Owl (#404): the deck's front cover only; its sides slope at 45 degrees over the wheels, with no clean flat 0.25 m
   raider: [['turret', [0.80, 0.02, 0.49], lean(0, 1), 0.38], ['turret', [0.695, 0.339, 0], TOP, 0.38]], // the launcher's sides and lid (in the launcher's own frame: its `gun` is a mesh of its own)
   laser: [['hull', [-0.10, 0.69, 1.11], lean(0, 1), 0.25]],
+  picket: [['hull', [0.72, 0.61, 1.325], lean(0, 1), 0.25], ['turret', [-0.28, 0.62, 0], TOP, 0.36]], // the Armadillo (#431): the front skirt, the turret's roof behind its sight
 };
 export const FLAG_LOGO = 0.85; // a look's sticker on a building's flag (#450): this share of its plate; the hangar's flag likewise (journey/stage/flag.js)
 const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)
@@ -211,7 +213,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 5.9, W: 2.5, H: 1.45, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, raider: { L: 3.94, W: 2.48, H: 1.1, gun: 0.91 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 5.9, W: 2.5, H: 1.45, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, raider: { L: 3.94, W: 2.48, H: 1.1, gun: 0.91 }, picket: { L: 4.57, W: 2.66, H: 0.95, gun: 1.5 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
@@ -225,6 +227,7 @@ const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 
   'bomber', // the Condor (#375)
   'radar', // the Owl (#404)
   'raider', // the Fox (#429)
+  'picket', // the Armadillo (#431)
 ];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
@@ -452,7 +455,7 @@ uniform vec2 uMud;  // band height (m), darkness at the ground (a single mesh; a
 #ifdef USE_INSTANCING
 attribute vec4 aTankBake;  // ground y under the tank, sun-clear height (m), bake sun, bake sky
 attribute vec4 aTankLook;  // mud darkness, char, fade, memory
-attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), heat of the wings (0..1, a Gecko's: _part 8) or the rockets left (0..6, a Fox's: _part 11 to 16)
+attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), heat of the wings (0..1, a Gecko's: _part 8) or the rockets left (0..6, a Fox's: _part 11 to 16) or how far it is dug in (0..1, an Armadillo's: _part 17)
 #else
 uniform vec4 uBake; // ground y under the tank, sun-clear height (m), bake sun, bake sky
 uniform float uChar, uFade, uMemory, uNumber;
@@ -498,7 +501,8 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankMarked = part == 7.0 ? 1.0 : 0.0;
     #ifdef USE_INSTANCING
       if (part == 8.0) vTankMarked = -aTankPlate.w; // the Gecko's cooling wings (#349): minus their heat
-      if (part > 10.5 && part - 10.0 > aTankPlate.w + 0.5) transformed = vec3(0.0); // a Fox's fired rocket (#429): its triangles fold into one point, so the rockets need no draw of their own
+      if (part == ${EARTH}.0) transformed.y += ${RISE.toFixed(2)} * aTankPlate.w; // the Armadillo's bank of earth (#431): up out of the ground as it digs in
+      else if (part > 10.5 && part - 10.0 > aTankPlate.w + 0.5) transformed = vec3(0.0); // a Fox's fired rocket (#429): its triangles fold into one point, so the rockets need no draw of their own
     #endif
     vTankUv = uv;
     #ifdef USE_UV1
@@ -1420,9 +1424,9 @@ const OUTLINE_ALPHA = 0.55; // the rim's strength; the unit's own colour is not 
 function createOutlineMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { uAlpha: { value: OUTLINE_ALPHA } },
-    vertexShader: `attribute vec3 aTint; varying vec3 vTint; varying vec3 vN; varying vec3 vV;
+    vertexShader: `attribute vec3 aTint; attribute float _part; varying vec3 vTint; varying vec3 vN; varying vec3 vV;
       void main() {
-        vec4 p = vec4(position, 1.0); vec3 n = normal;
+        vec4 p = vec4(_part > 16.5 ? vec3(0.0) : position, 1.0); vec3 n = normal; // not an Armadillo's bank, stored under the ground (#431)
         #ifdef USE_INSTANCING
           p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
         #endif
@@ -1865,6 +1869,7 @@ export function createTankView(stage, level, models, opts = {}) {
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
       bakeV: [0, 0, 1, 1], mud: 0, char: 0, fade: 1, memory: 0, heat: 0,
+      digs: digs(unit.kind), // the Armadillo (#431): `heat` then holds how far it is dug in
       tubes: hasTubes(unit.kind), // the Fox (#429): `heat` then holds the rockets left
       number: kit.mask && digits ? plateNumber(unit) : -1,
       logoOn: 1,
@@ -1914,7 +1919,8 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t && (t.side !== u.side || t.kind !== u.kind)) { disposeTank(t); t = null; }
       if (!t) { t = buildTank(u); tanks.set(u.id, t); }
       const pose = tankPose(u, alpha, heightAt, t.size, _pose);
-      t.lod.position.set(pose.x, pose.y - (t.shotAt ? recoilDip(wall - t.shotAt) : 0), pose.z); // the pools take the dip from the lod's matrix
+      if (t.digs) t.heat = dugOf(unfoldOf(u)); // the Armadillo sinks behind its bank of earth (#431)
+      t.lod.position.set(pose.x, pose.y - (t.shotAt ? recoilDip(wall - t.shotAt) : 0) - (t.digs ? SINK * t.heat : 0), pose.z); // the pools take the dip from the lod's matrix
       _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
       _qy.setFromAxisAngle(_up, -pose.heading); // the sim's heading is atan2(dz, dx), the model's front +X
       t.lod.quaternion.copy(_q).multiply(_qy);
@@ -1945,7 +1951,7 @@ export function createTankView(stage, level, models, opts = {}) {
       t.mud = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.fade = fadeOf ? fadeOf(u.id) : 1;
       t.memory = u.memory ? 1 : 0;
-      if (!t.tubes) { // a Gecko's (#349)
+      if (!t.tubes && !t.digs) { // a Gecko's (#349)
         t.heat = u.heat ?? 0;
         if (t.heat > 0) working = true;
       }

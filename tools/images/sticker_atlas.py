@@ -8,7 +8,7 @@ the emblem atlas's cell size and margin (src/ui/logos.js EMBLEM_CELL, EMBLEM_MAR
 samples it as it samples the emblems:
 
   COLS x ROWS cells of CELL px, row by row from the top left; cell n - 1 is stencil-<n>.png (src/journey/data/looks.js `file`):
-  - the upper half, cells 0 to 119 (117 in use; at 120 the grid needs a row more, in both halves): the stencil in full colour, RGBA (straight alpha). Under alpha 0 the colour of the nearest edge
+  - the upper half, cells 0 to 119 (118 in use; at 120 the grid needs a row more, in both halves): the stencil in full colour, RGBA (straight alpha). Under alpha 0 the colour of the nearest edge
     is carried outward, so filtering and the mips give no dark fringe where a decoder keeps it (WebKit premultiplies and loses it:
     the shader cuts at alpha 0.5, so only the anti-aliased edge is a little darker there).
   - the lower half, from cell 120: the one-colour mark in the emblem atlas's code, opaque (alpha 255): R the ink, G the keyline area.
@@ -25,7 +25,7 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ART = os.path.join(ROOT, 'art', 'insignia', 'img')
 OUT = os.path.join(ROOT, 'assets', 'models', 'units', '_shared', 'stickers.webp')
-COUNT = 117
+COUNT = 118
 COLS, ROWS, CELL, MARGIN = 10, 24, 64, 3  # = STICKER_GRID, EMBLEM_CELL, EMBLEM_MARGIN (src/ui/logos.js)
 HALF = COLS * ROWS // 2  # the cell of the first mark
 WORK = 512  # the working size of a sticker before the downsample
