@@ -10,7 +10,8 @@
 // unit id -> time of its last contact, foeOwl: {x, z, at} | null}, the contacts at most a turn old: what an order on a contact is checked against, never sent whole. `foeOwl` is the last
 // 'radarSeen' this side was told, for the computer (bot_radar.js), which hears no events.
 // An order on a contact (orderContact) makes each selected Viper that can turn its launcher to that place and fire one missile at it (`t.mark`, combat.js fireAtPlace). Nothing
-// about it may tell what stands there: not the answer, not the shot, not how it lands (combat.js landAtPlace), not the kill.
+// about it may tell what stands there: not the answer, not the shot, not how it lands (combat.js landAtPlace), not the kill. One thing does since #356: the score, which goes up by the
+// damage at once (the owner's choice), so the side knows that it struck something, and for how much.
 // Events, `side` (the Owl's) not enumerable, so it is never sent: {type: 'contact', x, z} for its own side; {type: 'radarSeen', x, z} for the other side only, the place of a
 // working Owl, once a turn. Neither goes to an onlooker, nor after the result (protocol.js encodeSnap). No match.rng draw.
 

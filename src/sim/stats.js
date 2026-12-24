@@ -22,8 +22,10 @@
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
 //     other's lost;
 // `damageDone` (#269) is the health the side really took off enemy units and buildings: no more than was left, nothing for hits on
-// its own units. combat.js counts it where the health goes down (countDamage), as a 'hit' event does not say how much was left. It
-// never goes to a page before the result (protocol.js statsOf): it would tell of hits in the fog.
+// its own units, nothing for a hall whose HQ is gone. combat.js and laser.js count it where the health goes down (countDamage), as a 'hit' event does not say how much was left.
+// It is the score that decides on the clock (issue #356, result.js scoreOf); both sides are told both totals all through the match (protocol.js `score`),
+// hits in the fog too (the owner, 23 December 2026): that something was hit and how much it lost, never what or where. A side that has one shot in the air (a Viper's missile at a radar contact, combat.js landAtPlace)
+// knows by that which shot it was, and may guess the armour from the number.
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result; the seconds the battle plays on (aftermath.js) count for nothing.
 
 import { UNIT_KINDS } from './kinds.js';
@@ -38,7 +40,7 @@ export function createStats() {
 
 /** `side` is about to take `amount` off the health of `victim` (a unit or a building). */
 export function countDamage(match, side, victim, amount) {
-  if (!match.stats?.[side] || victim.side === side) return;
+  if (!match.stats?.[side] || victim.side === side || isExtension(victim.kind)) return; // a hall is hit as its HQ; one that outlives it (the same step) has only a share as hp
   match.stats[side].damageDone = (match.stats[side].damageDone ?? 0) + Math.max(0, Math.min(amount, victim.hp));
 }
 

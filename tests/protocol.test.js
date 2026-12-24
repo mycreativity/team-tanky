@@ -79,7 +79,7 @@ test('snap round-trips tank tuples', () => {
     assert.ok(Math.abs(u.mud - t.mud) <= 0.0005);
   }
   assert.ok(Math.abs(snap.t - match.time) < 1e-3);
-  for (const k of ['points', 'capture', 'score']) assert.equal(k in snap, false, `snap has no ${k}`);
+  for (const k of ['points', 'capture']) assert.equal(k in snap, false, `snap has no ${k}`);
   assert.equal(typeof snap.time, 'number'); // the duel clock: seconds left
   assert.deepEqual(snap.events, [{ type: 'halted', id: a.id }]);
 
@@ -124,7 +124,7 @@ test('full carries scorch, craters, shells, stamps, and result', () => {
   assert.equal('wrecks' in full, false, 'no wrecks (#294)');
   assert.deepEqual(full.craters, [{ x: 210.5, z: 133.25, r: 1.2 }]);
   assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, arc: 0, splash: 0, lob: false, aa: false }]);
-  for (const k of ['points', 'capture', 'score']) assert.equal(k in full, false, `full has no ${k}`);
+  for (const k of ['points', 'capture']) assert.equal(k in full, false, `full has no ${k}`);
   const snap = decodeSnap(wire(encodeSnap(match, [], 0, 0)));
   assert.deepEqual(full.result, { winner: 0, reason: 'base' });
   assert.equal(full.stamps.from, 0);

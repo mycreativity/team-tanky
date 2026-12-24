@@ -28,9 +28,9 @@ test('the end screen\'s title and reason', () => {
   assert.equal(resultTitle(null, 0), '');
   assert.match(reasonText(won, 0, 100), /The enemy HQ is destroyed/);
   assert.match(reasonText(won, 1, 100), /Your HQ is destroyed/);
-  assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy HQ had taken more damage/);
-  assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your HQ had taken more damage/);
-  assert.match(reasonText({ winner: null, reason: 'damage' }, 0, 900), /equal damage/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /You did more damage/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /They did more damage/);
+  assert.match(reasonText({ winner: null, reason: 'damage' }, 0, 900), /The damage is equal/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 120), /same moment/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 900), /same moment/, 'a wipe in the clock\'s last step is still a wipe (the reason decides, not the time)');
   assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'That\'s the show.');
@@ -200,5 +200,5 @@ test('#294: the end card names the HQ, never a Mule, a Workshop or a Tank Works'
     assert.ok(text.length > 0 && !/Mule|Workshop|Tank Works|never built/.test(text), text);
   }
   assert.equal(reasonText({ winner: 1, reason: 'base' }, 0, 100), 'Your HQ is destroyed.');
-  assert.equal(reasonText({ winner: 1, reason: 'damage' }, 1, 100), 'Time ran out; the enemy HQ had taken more damage.');
+  assert.equal(reasonText({ winner: 1, reason: 'damage' }, 1, 100), 'Time is up. You did more damage.');
 });

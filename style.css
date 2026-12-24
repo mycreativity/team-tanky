@@ -145,6 +145,7 @@
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
+  --money-more: 34px;             /* wider by this while the final phase multiplies the money: the mark x2 and a longer rate (#356) */
   --money-w: 226px;               /* the money slot of the top dock: coin, amount, rate, groove, units up to "15/15" (#381) and 22 px to the edge, so that an iPhone's round corner leaves the last digit whole (fixed: the dock never changes width) */
   /* No room is kept free for a phone's rounded corners, notch or home bar (#323, the owner): the interface uses the whole screen and a corner may
      cut a little off. The one place that decides it; &insets=T,R,B,L in the address sets them for a try. */
@@ -169,8 +170,8 @@
   --dur-arm: 0.7s;                /* [Rematch] fading in before it is armed */
   --dur-fade: 0.2s;               /* a hint or card fading in or out */
   --dur-pulse: 0.6s;              /* an edge marker's one pulse at a hit */
-  --dur-loss: 0.8s;               /* a force-count pip dimming when its tank is lost */
-  --dur-banner: 0.4s;             /* the loading screen fading out */
+  --dur-banner: 0.4s;             /* the opening banner fading in and out */
+  --dur-lead: 2.5s;               /* a change of lead (#356; ui/moments.js LEAD_SHOWN_S) */
   --dur-wait: 1.6s;               /* one sweep of the waiting card's progress mark */
   /* hand-made touches: the marker circle round the chosen island (a mask, coloured by --accent) and the Host's eye */
   --scribble-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60' preserveAspectRatio='none'%3E%3Cpath d='M58 5C30 3 6 12 5 30c-1 16 22 25 54 25 34 0 57-9 56-26C114 13 90 4 52 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
@@ -968,7 +969,7 @@ html:has(#build-bar:not([hidden])) #battle-log, #controls:has(#build-bar:not([hi
 html[data-lobby]:not([data-lobby="playing"]) :is(#build-sheet, #build-bar, #build-title, #build-reason) { display: none; }
 
 /* ---- The match HUD (ui/match_hud.js): the top dock's plate (see the menu button above). Left to right: your side (a slot for
-   the avatar and name of issue #109, the force count beside the name), your bar, the clock, the enemy's bar
+   the avatar and name of issue #109, the score under the name), your bar, the clock, the enemy's bar
    and side; then the plate's reserved end under the money and the menu button. Solid: it takes taps. ---- */
 #match-hud {
   position: fixed;
@@ -992,10 +993,10 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#build-sheet, #build-bar, #buil
 }
 /* An ended online match hides the money (above): the panel's reserved end shrinks to a small padding. */
 html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
-/* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count beside it, one line. */
-#match-hud .match-player { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
+/* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the score under it. */
+#match-hud .match-player { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; }
 #match-hud .match-player > :not(.player-face) { min-width: 0; }
-/* Issue #109: the avatar beside the name and the force count; a name too long for the slot ends in an ellipsis. */
+/* Issue #109: the avatar beside the name; a name too long for the slot ends in an ellipsis. */
 #match-hud .player-face { flex: none; display: block; width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; }
 #match-hud .player-face[hidden] { display: none; }
 #match-hud .side-label { max-width: var(--name-hud); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1010,23 +1011,31 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-hud .match-clock { flex: none; min-width: 5ch; text-align: center; }
 #match-hud .match-time { font-size: var(--text-dock-clock); line-height: 1; }
 #match-hud .match-clock-late { color: var(--alert); }
-/* The force count (ui/force_count.js) beside each name, on its line: a pip per tank, a heavy's larger; a lost tank's pip dims. */
-#match-hud .force { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 3px; overflow: hidden; }
-#match-hud .force-enemy { flex-direction: row-reverse; }
-#match-hud .force:empty { display: none; }
-#match-hud .pip { flex: none; border-radius: var(--radius-round); corner-shape: round; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
-#match-hud .force-enemy .pip { background: var(--enemy); }
-#match-hud .pip-light { width: 6px; height: 6px; }
-#match-hud .pip-heavy { width: 9px; height: 9px; }
-#match-hud .pip-buggy { width: 4px; height: 4px; }
-#match-hud .pip-lost { display: none; } /* the dock counts what is left; one row, never clipped */
-/* issue #138: 20 pips a side, narrow screens (a phone in landscape, 844 px): smaller pips and gap so the plate, which grows leftwards from the menu button, stays on the screen */
-@media (max-width: 900px) {
-  #match-hud .force { gap: 1px 2px; }
-  #match-hud .pip-light { width: 4px; height: 4px; }
-  #match-hud .pip-heavy { width: 6px; height: 6px; }
-  #match-hud .pip-buggy { width: 3px; height: 3px; }
-}
+/* The score under each name (issue #356, J08v): the damage that side did. Whoever is ahead has it on a plate in his colour. Digits of one width: the box changes only when
+   the final phase starts. */
+#match-hud .player-words { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-width: 5ch; }
+#match-hud .player-enemy .player-words { align-items: flex-end; }
+#match-hud .match-score { box-sizing: border-box; border-radius: var(--radius-xs); font: var(--weight-label) var(--text-xs)/13px var(--font-mono); color: var(--you); }
+#match-hud .player-enemy .match-score { color: var(--enemy); }
+#match-hud[data-ahead="you"] .player-you .match-score { padding: 0 3.5px; background: var(--you); color: var(--glass-solid); }
+#match-hud[data-ahead="enemy"] .player-enemy .match-score { padding: 0 3.5px; background: var(--enemy); color: var(--glass-solid); }
+/* The final phase (J08w): the scores in the names' place, the clock on a red plate that hangs out of the bar, room for the mark of the money. */
+#match-hud[data-final] .side-label { display: none; }
+#match-hud[data-final] .match-player { overflow: visible; }
+#match-hud[data-final] .player-words { width: calc(5 * 0.6 * 17px + 10px); }
+#match-hud[data-final] .match-score { font-size: 17px; line-height: 22px; }
+#match-hud[data-final][data-wide] .match-score { font-size: 14.5px; }
+#match-hud[data-final]:is([data-ahead="you"], [data-ahead="enemy"]) .match-score { padding: 0 5px; }
+#match-hud[data-final] .hq-meter { width: 39px; }
+#match-hud[data-final] .match-clock { --cut: 5px; align-self: flex-start; box-sizing: border-box; width: 60px; height: 37px; background: var(--alert); color: var(--glass-solid);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+#match-hud[data-final] .match-time { font-size: 20.5px; font-weight: var(--weight-label); line-height: 37px; }
+#match-hud[data-beat] .match-clock { transform-origin: 50% 0; animation: clock-beat 1s ease-out infinite; }
+@keyframes clock-beat { 0% { transform: scale(1.14); } 40%, 100% { transform: scale(1.06); } }
+#match-hud[data-more] { padding-right: calc(var(--money-w) + var(--money-more)); }
+#money[data-more] { width: calc(var(--money-w) + var(--money-more)); }
+#money .money-factor { min-width: 22px; box-sizing: border-box; padding: 0 3px; border-radius: var(--radius-xs); background: var(--money); color: var(--glass-solid); font: var(--weight-label) var(--text-xs)/15px var(--font-mono); text-align: center; }
+#money .money-factor[hidden] { display: none; }
 
 /* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
    menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). The
@@ -1094,10 +1103,52 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
    layer, so the HUD's box (an edge-marker keep-out) never changes; only an attack takes a tap. Motion is a CSS fade: no canvas frame is asked for. ---- */
 #match-moments { position: fixed; inset: 0; z-index: 17; pointer-events: none; }
 #match-moments[hidden] { display: none; }
+/* The banner (#186, brand Components "Banner"): no panel and no stripe, words straight on the island as the alert line below it:
+   Big Shoulders Display capitals held readable by the HUD shadow, then the goal. */
+#match-moments .match-banner {
+  position: absolute;
+  left: 50%;
+  top: max(34%, calc(var(--top) + var(--hud-h) + 98px)); /* never up under the line on a short screen */
+  transform: translate(-50%, -50%);
+  max-width: 90%;
+  box-sizing: border-box;
+  color: var(--on-glass);
+  text-align: center;
+  text-shadow: var(--text-shadow-hud);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 var(--rise);
+  transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out, visibility 0s linear var(--dur-banner);
+}
+#match-moments .match-banner.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out; }
+#match-moments .match-banner-name { font-size: var(--text-banner); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
+#match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass); }
 #match-moments .msg { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--msg-row)); transform: translateX(-50%); max-width: 94%; visibility: hidden; opacity: 0; transition: opacity var(--dur-fade), visibility 0s var(--dur-fade); }
 #match-moments .msg:is([data-tone="attack"], [data-tone="building"]) { margin-top: -1px; }
 #match-moments .msg.on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #match-moments .msg.on .msg-go-tap { pointer-events: auto; }
+/* The final phase (issue #356): the clock's plate hangs out of the bar, so what stands under the clock stands lower; nothing beside its banner (J08w). */
+html[data-final] { --under-hud: calc(var(--safe-t) + 50px); --msg-row: 50px; }
+#match-moments .match-final { position: absolute; left: 50%; top: var(--under-hud); width: min(470px, 94%); box-sizing: border-box; transform: translateX(-50%); padding: 5px var(--space-3) 9px; background: rgba(var(--glass-rgb), 0.85); color: var(--on-glass); text-align: center;
+  --cut: 8px; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  opacity: 0; visibility: hidden; transition: opacity var(--dur-banner) ease-out, visibility 0s linear var(--dur-banner); }
+#match-moments .match-final.on { opacity: 1; visibility: visible; transition: opacity var(--dur-banner) ease-out; }
+#match-moments .match-final-title { font: 900 30px/36px var(--font-display); text-transform: uppercase; white-space: nowrap; }
+#match-moments .match-final-sub { font: var(--weight-label) 13.5px/17px var(--font-body); }
+/* A change of lead (J08x): in the place of the line, with a look of its own. Its plate: battle_steel.css. */
+#match-moments .match-lead { --side: var(--you); position: absolute; left: 50%; top: var(--under-hud); transform: translateX(-50%); max-width: 94%; box-sizing: border-box; height: 42px; padding: 0 18px 0 17px;
+  display: flex; align-items: center; gap: 13px; color: var(--on-glass); font: var(--weight-display) 19.6px/1.1 var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; white-space: nowrap; opacity: 0; }
+#match-moments .match-lead[data-line="leadEnemy"] { --side: var(--enemy); }
+#match-moments .icon-lead { flex: none; color: var(--side); }
+/* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
+#match-moments .match-lead.on[data-run="a"] { animation: moment-lead-a var(--dur-lead) ease-out both; }
+#match-moments .match-lead.on[data-run="b"] { animation: moment-lead-b var(--dur-lead) ease-out both; }
+@keyframes moment-lead-a { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes moment-lead-b { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+#match-moments :is(.match-final, .match-lead).on ~ .msg { transition: none; } /* one thing at a time: a line does not fade out under them */
+/* No hint beside a banner; the answer to a tap (red) shows, at the foot. */
+html:is([data-final="banner"], :has(#match-moments:not([hidden]) .match-banner.on)) #hint:not([data-tone="red"]) { visibility: hidden; opacity: 0; transition: none; }
 
 /* ---- Health bars (ui/health_bars.js): positioned by transform at the point above the tank; the
    bar is centred on it and sits just above. Thin, with a dark edge, readable on any ground. ---- */

@@ -161,8 +161,8 @@ test('the notice lies under the windows, and a check that changes nothing writes
 const attack = (id, hq = false) => ({ id, hq, name: hq ? null : 'Plant', x: id, z: 2 });
 const news = (more) => ({ ready: null, name: null, ids: [], ...more });
 
-test('the order of the lines: an attack, the last minute, what is ready, ranks, the goal', () => {
-  assert.deepEqual(LINE_ORDER, ['hqHit', 'buildingHit', 'lastMinute', 'extWheeledReady', 'extTrackedReady', 'rankUp', 'opening']);
+test('the order of the lines: an attack, the last minute, a lead, what is ready, ranks', () => {
+  assert.deepEqual(LINE_ORDER, ['hqHit', 'buildingHit', 'lastMinute', 'leadYou', 'leadEnemy', 'extWheeledReady', 'extTrackedReady', 'rankUp']);
 });
 
 test('everything in one frame: the highest shows, the others wait their turn, 4 s at most', () => {

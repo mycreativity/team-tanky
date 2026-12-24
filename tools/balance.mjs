@@ -46,7 +46,7 @@
 // bought by kind (light / heavy / Beetle / Lynx / Scorpion / Mantis / Viper / Kestrel), the Scorpion volleys fired and how many
 // HQs fell (both sides, all duels); also the win share per side, the base-kill share (duels won by destroying the base, reason 'base') and the median length.
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
-// RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
+// RULES.matchTime (10 min) the side that did the most damage, to units and buildings, wins ('damage'; equal: no winner; #356).
 // Salvage tanks tow wrecks home for money; the HQ has a rocket defence (RULES.hq.defence).
 
 import fs from 'node:fs';

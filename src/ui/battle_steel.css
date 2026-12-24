@@ -17,7 +17,7 @@
 }
 
 /* ---- A cut shape that works in every browser: the fill and the line are layers. */
-.bs-box, #settings-sheet .sheet-tab {
+.bs-box, #match-moments .match-lead, #settings-sheet .sheet-tab {
   --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
   --k: calc(var(--cut) + var(--line) * 0.414);
   --n: calc(100% - var(--line));
@@ -72,6 +72,12 @@
   .bs-progress i { left: 35%; }
   .bs-plate-art, .bs-plate-face { transition: none; }
 }
+
+/* ---- J08x: the lead changes in the final phase (#356). A plate in the colour of whoever takes it; nothing to tap. */
+#match-moments .match-lead { --cut: 8px; --line: 1.4px; isolation: isolate; }
+#match-moments .match-lead::before, #match-moments .match-lead::after { content: ""; position: absolute; inset: 0; z-index: -1; }
+#match-moments .match-lead::before { clip-path: polygon(var(--o)); background: rgba(var(--glass-rgb), 0.88); }
+#match-moments .match-lead::after { clip-path: var(--ring); background: var(--side); }
 
 /* ---- J08h: the settings sheet in the new look. The battle goes on behind it; the head, the tabs and the rows are steel, the main values yellow. */
 #settings-sheet .sheet-panel { background: linear-gradient(var(--bs-dialog-foot), var(--bs-edge)); border-left: 1px solid var(--bs-line); }

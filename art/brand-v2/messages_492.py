@@ -160,7 +160,7 @@ def masters():
     master('Battle/Word', 1212, 968, 'No route there', fill=None)
     words(root, 'Label · NOTICE AND WORD', 'NOTICE · WORD · ATTACK · DARK GLASS, AS WIDE AS THEIR WORDS · A RED DOT WHEN IT IS WRONG (J12a, J08aq)', 960, 1044, 11, DIM, 400)
 masters()
-# what the family replaces: on the page with the atoms the new line and word stand in the place of the old alert and banner, then the old masters go
+# what the family replaces: on the page with the atoms the new line and word stand in the place of the old alert, then the old masters go; the banner stays (#356)
 atoms = next(p['id'] for p in one('page.list') if p['name'].endswith('· Atoms'))
 def everywhere(i, name):
     n = get(i)
@@ -169,7 +169,7 @@ def everywhere(i, name):
 on(atoms)
 top = kids(atoms)[0]['id']
 for island in everywhere(top, 'On the island'):
-    for before, kind, x, y in (('Toast/Alert', 'Toast/Attack', 624, 48), ('Banner', 'Toast/Word', 640, 210)):
+    for before, kind, x, y in (('Toast/Alert', 'Toast/Attack', 624, 48),):
         for i in [k['id'] for k in kids(island) if k['name'] == before]:
             drop(i); one('instance.create', component=MASTER[kind], x=x, y=y, parent=island)
 on(page)
@@ -283,12 +283,9 @@ clear(ba, 'Alert ground', 'Toast/Alert', 'Line · attack')
 attack(ba)
 note(ba, 'J08f · Your HQ is hit where you do not look (#280). The line approved by the owner on 24 December 2026 (#492): the only message on red, 31 px high (the tap is 44). A tap goes there. 4 seconds, at most once in 10. Another building of yours: the same line in glass with a red sign. A sign over a unit (Hidden, No power, a bar) that would lie under a line is not drawn while the line is there, as under the bar at the top.')
 
-# J08a says the goal in a line of glass; the names stand in the bar at the top already
-b0 = find('J08a · Battle')
-clear(b0, 'Banner', 'Line'); line(b0, 'Destroy the enemy HQ')
-note(b0, "J08a · The start. Your HQ stands and the camera is on it. A line under the clock says what to do, 4 seconds (#492; the names stand in the bar at the top already); the first hint stands at the foot: 'Tap your HQ, then an extension' (J08al). A tap on the HQ opens its menu (J08c). The two bars beside the clock are the health of both HQs. Top right, under the money: the power your buildings use and what you make.")
+# J08a, the opening, is #356's (df7f3ba2): its banner with the names and the goal stays.
 bh = copy('J08a · Battle', OWN['J08al'])
-clear(bh, 'Line'); answer(bh, 'Tap your HQ, then an extension')
+clear(bh, 'Banner', 'Line'); answer(bh, 'Tap your HQ, then an extension')
 note(bh, 'J08al · A hint (#492): only words, 13 px, with a small yellow dot and the shadow of the other loose words; no plate, no picture of the Host. At the foot in the middle, 22 px from the edge. It goes when you have done it. At most two lines.')
 bn = copy('J08f ', OWN['J08am'])
 clear(bn, 'Line'); answer(bn, 'No route there', refused=True)
@@ -322,7 +319,6 @@ bs = copy('J08l ', TMP + ' strike')
 lay(bs, 'Battle/Word', 'Drive the Condor closer', 'Word', right=774, y=163, tone=RED)
 bb = copy('J08f ', TMP + ' building')
 clear(bb, 'Line'); attack(bb, 'Your Badger is under attack', hq=False)
-bg = copy('J08a · Battle', TMP + ' opening')
 
 bv = copy('J08u ', TMP + ' small'); clear(bv, 'Dock/Actions', 'Power line'); answer(bv, 'No route there', refused=True)
 bw = copy('J08n ', TMP + ' launch'); answer(bw, 'Only at a place you see', refused=True, bar=True)
@@ -361,8 +357,8 @@ def paste(b, name, img, x, y, w, h):
     path = os.path.join(SHOTS, '.board-492.jpg'); img.resize((round(w * 2), round(h * 2)), Image.LANCZOS).save(path, quality=88)
     r = new('rectangle', b, 'Picture · ' + name, x, y, w, h); picture(r, path); os.remove(path)
 t2 = copy('J03b · Hub', TMP + ' refused'); word(t2, 'That did not work. Try again.', refused=True, cx=422, bottom=296)
-shots = {'stop': shoot(find('J00d ')), 'window': shoot(find('J11c ')), 'notice': shoot(j), 'lost': shoot(l), 'word': shoot(m), 'refused': shoot(t2), 'closed': shoot(k), 'attack': shoot(ba), 'hint': shoot(bh), 'no': shoot(bn), 'rank': shoot(bl), 'busy': shoot(bo), 'busy667': shoot(bp), 'strike': shoot(bs), 'badger': shoot(bb), 'open': shoot(bg), 'small': shoot(bv), 'launch': shoot(bw), 'foot': shoot(br), 'sand': shoot(bt), 'sand667': shoot(bu)}
-drop(t2, bs, bb, bg, bv, bw)
+shots = {'stop': shoot(find('J00d ')), 'window': shoot(find('J11c ')), 'notice': shoot(j), 'lost': shoot(l), 'word': shoot(m), 'refused': shoot(t2), 'closed': shoot(k), 'attack': shoot(ba), 'hint': shoot(bh), 'no': shoot(bn), 'rank': shoot(bl), 'busy': shoot(bo), 'busy667': shoot(bp), 'strike': shoot(bs), 'badger': shoot(bb), 'lead': shoot(find('J08x ')), 'small': shoot(bv), 'launch': shoot(bw), 'foot': shoot(br), 'sand': shoot(bt), 'sand667': shoot(bu)}
+drop(t2, bs, bb, bv, bw)
 
 b = board('J12a', 1240, 1130, 3560)
 head(b, 'FIVE KINDS OF MESSAGES', 24, 18, 26)
@@ -427,15 +423,15 @@ small(3, 776, 'A small phone, no bar', 'small', wide(227, 172), 'In the middle o
 small(0, 994, 'The launch bar open', 'launch', wide(328, 152, 516), 'Over the bar, left of its own line. The tile Deploy counts as a bar.')
 small(1, 994, 'A selected unit stands there', 'foot', wide(202, 0), 'J08ar. Then under the clock, as today.')
 small(2, 994, 'A tap on a strike button', 'strike', wide(404, 0), 'Its answer stays beside the button, with the dot, 4 seconds.')
-head(e, 'THE LINES: THESE STAY IN GLASS', 24, 1204, 20)
+head(e, 'THE LINES: IN GLASS, BUT FOR THE LEAD', 24, 1204, 20)
 small(0, 1236, 'Your HQ: approved', 'attack', wide(202, 0), 'J08f. The only one on red; a tap goes there.')
 small(1, 1236, 'Another building of yours', 'badger', wide(202, 0), 'In glass, with a red sign. A tap goes there.')
 small(2, 1236, 'Something happened', 'rank', wide(202, 0), 'J08an. A new rank, an extension ready, one minute left.')
-small(3, 1236, 'The opening', 'open', wide(202, 0), 'One line in place of the large names, which the bar at the top has already.')
+small(3, 1236, 'You take the lead', 'lead', wide(202, 0), 'J08x (#356). A look of its own, in the same place, 2.5 seconds.')
 head(e, 'THE RULES', 24, 1456, 20)
-para(e, 'Rules', '1. Under the clock one line: what happened. HQ attacked, building attacked, one minute left, extension ready, new rank. The higher one takes the place at once; a lower one waits, at most 4 seconds.\n2. At the foot one word: the answer to you. An answer to a tap goes before a hint; the hint comes back. A new hint waits while an attack is announced.\n3. The same again: the time starts again, nothing blinks. Several units with a new rank become one line.\n4. The word never stands over a selected unit: then it goes under the clock, below the line. For a target of the Owl it rises, as today. With a bar or the tile Deploy open it stands above that.\n5. The answer of a strike button and a word never show together: the newest stays. The window Connection lost hides both.\n6. A sign over a unit is not drawn under a line.', 24, 1484, 588, 13, BONE, 400)
+para(e, 'Rules', '1. Under the clock one line: what happened. HQ attacked, building attacked, one minute left, extension ready, new rank. The higher one takes the place at once; a lower one waits, at most 4 seconds. Last 3 minutes (J08w): nothing over it. A lead waits for the line that shows.\n2. At the foot one word: the answer to you. An answer to a tap goes before a hint; the hint comes back. A new hint waits while an attack is announced.\n3. The same again: the time starts again, nothing blinks. Several units with a new rank become one line.\n4. The word never stands over a selected unit: then it goes under the clock, below the line. For a target of the Owl it rises, as today. With a bar or the tile Deploy open it stands above that.\n5. The answer of a strike button and a word never show together: the newest stays. The window Connection lost hides both.\n6. A sign over a unit is not drawn under a line.', 24, 1484, 588, 13, BONE, 400)
 head(e, 'WHAT GOES', 628, 1456, 20)
-para(e, 'Goes', 'The plate and the picture of the Host in a hint. The plate of a refusal. The capitals under the clock. The large names at the start.', 628, 1484, 588, 13, BONE, 400)
+para(e, 'Goes', 'The plate and the picture of the Host in a hint. The plate of a refusal. The capitals under the clock, but for a lead.', 628, 1484, 588, 13, BONE, 400)
 head(e, 'WHAT STAYS', 628, 1550, 20)
 para(e, 'Stays', 'The log, as it is: eight lines, the clock times, everything it says today. The signs on the thing itself: the markers at the edge of the screen, No power, Hidden, the reason beside a building that cannot stand there, the words at the launch and build bars, what is selected. The window Connection lost (J08j).', 628, 1578, 588, 13, BONE, 400)
 note(e, 'J08aq · Not a screen: the messages of a battle before and after #492, and their rules. Approved by the owner on 24 December 2026.')
@@ -454,7 +450,7 @@ for start, says in (('The Host speaks', 'Only words, no plate. It goes away when
 for old, says in (('No route there (red edge)', None), ('YOUR HQ IS UNDER ATTACK (J08f)', 'Your HQ is under attack (J08f)\nYour Badger is under attack\nWheeled extension ready\nTracked extension ready\nBison #15 reached rank 1\nOne minute left')):
     t = named(old); put(t, characters=says or get(t)['characters'].replace(' (red edge)', ''))
 
-shown = {'J08a': b0, 'J08g': old_g, 'J08o': older['J08o '], 'J08r': older['J08r '], 'J08t': old_t, 'J08ah': old_o, 'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J08ar': br, 'J08as': bt, 'J08at': bu, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w}
+shown = {'J08g': old_g, 'J08o': older['J08o '], 'J08r': older['J08r '], 'J08t': old_t, 'J08ah': old_o, 'J08f': ba, 'J08aa': aa, 'J08al': bh, 'J08am': bn, 'J08an': bl, 'J08ao': bo, 'J08ap': bp, 'J08aq': e, 'J08ar': br, 'J08as': bt, 'J08at': bu, 'J12a': b, 'J12b': c, 'J03j': j, 'J03k': k, 'J03l': l, 'J03m': m, 'J03n': s, 'J02d': d, 'J04u': u, 'J05af': v, 'J05ag': w}
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
@@ -466,7 +462,7 @@ for i in shown.values():
             sys.exit(f'"{name}" lies on "{other}": move it; nothing was saved')
 
 on(comps)                                        # nothing uses them any more
-clear(root, 'Toast/Hint', 'Toast/Alert', 'Banner')
+clear(root, 'Toast/Hint', 'Toast/Alert')
 on(page)
 tool('save_file', path=FILE)
 

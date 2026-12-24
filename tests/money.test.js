@@ -43,7 +43,7 @@ test('issue #90: income rises in a straight line from RULES.income (4K/s) at 0:0
   } finally { Object.assign(RULES, { income, incomeEnd }); }
 });
 
-test('issue #90: in a duel the step credits the clock\'s rate: match.rate is incomeAt(match.time), the same for both sides', () => {
+test('issue #90: in a duel the step credits the clock\'s rate: match.rate is rateAt(match.time), the same for both sides', () => {
   const m = duel(single);
   m.tanks = [];
   m.time = 300 - SIM_DT; // the step brings the clock to 5:00
@@ -52,7 +52,7 @@ test('issue #90: in a duel the step credits the clock\'s rate: match.rate is inc
   assert.ok(Math.abs(m.rate[0] - 5000) <= 1, `about 5000 at 5:00 (${m.rate[0]}; the float clock)`);
   m.time = 600 - 2 * SIM_DT;
   stepMatch(m);
-  assert.ok(Math.abs(m.rate[0] - 6000) <= 1, `about 6000 at 10:00 (${m.rate[0]})`);
+  assert.ok(Math.abs(m.rate[0] - 12000) <= 2, `about 2 x 6000 at 10:00 (#356: the last three minutes) (${m.rate[0]})`);
 });
 
 test('money stays a whole number: every step pays whole units and a second pays exactly the rate', () => {

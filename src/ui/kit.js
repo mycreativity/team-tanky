@@ -30,6 +30,7 @@ import { createHealthBars } from './health_bars.js';
 import { helpText } from './help.js';
 import { HINTS } from './hints.js';
 import { createMessage, showStop } from './messages.js';
+import { finalStart, moneyFactor } from '../sim/final_phase.js';
 import { RULES } from '../sim/rules.js';
 
 // A made-up damage table (the values proposed in the wiki's Research-2026-12-12-unit-balance), so the kit shows the strong / weak
@@ -193,8 +194,9 @@ const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7 }, { des
 function hudIn(box, args) {
   const hud = createMatchHud({});
   into(box, hud.element, hud.momentsElement, hud.endElement);
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  hud.update({ time: 49, side: 0, score: [2303, 1160], hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
+  hud.update({ time: 49, side: 0, score: [2303, 1160], hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  delete document.documentElement.dataset.final; // one page, many stages: only a battle moves its lines down
   return hud;
 }
 
@@ -243,13 +245,20 @@ function match(root) {
     edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
   }
 
-  let box = stage(grid, 'The opening (4 s): the goal, a line of the family of messages', 'light');
+  let box = stage(grid, 'The opening (3 s): the names and the goal', 'light');
   hudIn(box, { time: 1 });
   controlsIn(box, 0, undefined, false);
   box = stage(grid, 'The last minute: the clock and the alert line; your base meter low', 'dark');
   hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.structure.hq.hp * 0.2, RULES.structure.hq.hp], then: { time: RULES.matchTime - 59 } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute', 'red');
+  const late = finalStart(), rich = { money: 96000, rate: 10800, factor: moneyFactor(late), units: units(5, 0) };
+  box = stage(grid, 'The last three minutes begin (J08w, #356): the banner, the scores, the red clock, x2', 'dark');
+  hudIn(box, { time: late - 1, score: [4170, 4193], then: { time: late + 0.1 } });
+  controlsIn(box, 0, rich, false);
+  box = stage(grid, 'The lead changes in them (J08x, #356)', 'light');
+  hudIn(box, { time: RULES.matchTime - 47.1, score: [5312, 5180], then: { time: RULES.matchTime - 47, lead: 0 } });
+  controlsIn(box, 0, rich, false);
   box = stage(grid, 'An alert line about an attack on a building away from the base', 'light');
   hudIn(box, { hq: [RULES.structure.hq.hp * 0.6, RULES.structure.hq.hp], then: { hqHit: false, buildingHit: 'Plant' } });
   controlsIn(box, 0, undefined, false);

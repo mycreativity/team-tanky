@@ -11,6 +11,8 @@
 //   2. attack  not striking yet, from `firstStrike` s on, and at least groupAt(now) fighting units ready: the group grows from `groupFirst` to
 //              `groupLast` over GROUP_AT (the first raids are small, the later strikes bigger). With firstStrike 110 the first shots of a duel come at
 //              about 1:55, the spec's first contact at about 2:00. bot.js picks the target (an enemy Plant that feeds something, else the base).
+//              Behind on the score in the final phase (issue #356; the score stands in every player's bar) it does not wait for the big group:
+//              it goes with `groupFirst` units, for a side that is behind when the clock runs out has lost.
 //   3. volley  an own Scorpion is ready (bot.js artyStep places it behind the front).
 //   4. buy     one unit while nothing is queued: the kind of its loadout's mix (mixOf) it has least of for its weight, made by a finished
 //              extension of its own; it saves for that kind (no cheaper kind instead), so heavy units come too. The Scorpion once it has
@@ -88,7 +90,7 @@ export function macroDecide(f, p) {
   const raided = f.now < f.hqHurtAt + DEFEND_FOR && f.raiderNear;
   const threat = p.guard > 0 && f.raiderNear && f.now - f.threatAt < 1e-9 + 2 * p.macro;
   if (f.fighting > 0 && f.now >= f.defendUntil && (raided || threat)) return { act: 'defend' };
-  if (!f.striking && f.strikeable && f.now >= p.firstStrike && f.fit >= Math.max(2, groupAt(f.now, p))) return { act: 'attack' };
+  if (!f.striking && f.strikeable && f.now >= p.firstStrike && f.fit >= Math.max(2, f.behind ? p.groupFirst : groupAt(f.now, p))) return { act: 'attack' };
   if (!f.noArtillery && f.artyReady > 0) return { act: 'volley' };
   const kind = buyChoice(f);
   if (kind) return { act: 'buy', kind };

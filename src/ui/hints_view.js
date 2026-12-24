@@ -16,7 +16,7 @@ const AVOID_PX = 40; // clear space around a selected tank's centre
 const TARGET_PX = 22; // the same around a target's centre: its ring and a little
 const FOOT = 22, SIDE = 8, WIDE = 800, LOG = 260 + SIDE; // the log's column (style.css #battle-log)
 const OVER_BAR = 9, OVER_WORDS = 3; // above a bar, above the words beside it
-const TOP_ROW = 78; // under the line under the clock
+const TOP_ROW = 78, TOP_ROWS = { on: 98, banner: 120 }; // under the line under the clock; in the final phase (#356, html data-final) lower: under the clock's plate and a change of lead, under the banner
 const BARS = ['build-menu', 'options', 'launch-dock'], WORDS = '.context-status, .menu-line, .launch-hint, #buy-note';
 const TOP_PX = 60; // a line does not rise further than this from the top edge: there the match's top bar is
 const SETTLE = 60; // frames without a target under the low place before a risen line comes down again
@@ -113,7 +113,7 @@ export function createHintsView({ getSetting, onSettingChange, onAnswer = () => 
   /** Writes where it stands, only when that is another place. */
   function stand() {
     if (!rect) measure();
-    const w = rect.right - rect.left, to = covered ? `translate(${Math.round((wide - w) / 2)}px, ${TOP_ROW}px)` : `translate(${rect.left}px, ${Math.round(rect.top - lift)}px)`;
+    const w = rect.right - rect.left, to = covered ? `translate(${Math.round((wide - w) / 2)}px, ${TOP_ROWS[document.documentElement.dataset.final] ?? TOP_ROW}px)` : `translate(${rect.left}px, ${Math.round(rect.top - lift)}px)`;
     if (to !== at) { at = to; element.style.transform = to; }
   }
 

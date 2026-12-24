@@ -14,7 +14,7 @@ export const BY_KEY = {
   damageSlow: 'Damage', splashFriendly: 'Damage', damageTable: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
   trees: 'Trees', build: 'Buildings', structure: 'Buildings', turretCap: 'Turrets', power: 'Power',
-  soot: 'Wear', wreckage: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player', rank: 'Ranks',
+  soot: 'Wear', wreckage: 'Wear', matchTime: 'Match', finalPhase: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player', rank: 'Ranks',
 };
 /** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
 export const groupOf = (key, sub) => (key === 'structure' && /Turret$/.test(sub ?? '') ? 'Turrets' : GROUPS[key] ?? BY_KEY[key] ?? 'Other');
@@ -152,7 +152,10 @@ const E = {
   treeCover: 'How much lower the chance to hit is when the target stands among trees (0.4 = 40 % lower). Higher: forests protect more; 0: trees give no cover.',
   movingDodge: 'How much harder a moving target is to hit, at full speed (0.35 = 35 % lower hit chance). Higher: moving is a stronger defence; 0: standing still costs nothing.',
   dodgeSpeed: 'Target speed in m/s at which the moving-dodge bonus is full. Higher: tanks must go faster to dodge well; lower: even slow tanks dodge fully.',
-  matchTime: 'Length of a duel in seconds (600 = 10 minutes). When it runs out the match is decided on points. Higher: longer matches.',
+  matchTime: 'Length of a duel in seconds (600 = 10 minutes). When it runs out the side that did most damage wins (units and buildings). The last minutes (finalPhase) and the rise of the money go along with it. Higher: longer matches.',
+  'finalPhase.seconds': 'How long before the end of the clock the last phase of a duel starts (180 = the last 3 minutes): the banner, the red clock and the two factors below. As long as the match or longer: all of it; 0: no last phase.',
+  'finalPhase.money': 'What the income of both sides is multiplied by in the last phase (2 = double). Higher: more units and a busier end; 1: as before it.',
+  'finalPhase.hq': 'What a hit on an HQ, or on a hall of it, is multiplied by in the last phase (2 = double); the score counts what the HQ loses. Higher: more battles end with an HQ that falls; 1: as before it.',
   'duelStart.light': `${U.light}s each side starts the match with, round its start point. Higher: a bigger opening force and a faster fight.`,
   'duelStart.heavy': `${U.heavy}s each side starts the match with. Higher: a stronger opening force; 0: no heavies at the start.`,
   'soot.factor': 'Size of the scorch mark a destroyed tank leaves, as a multiple of its body radius. Higher: bigger marks. Looks only.',
@@ -194,7 +197,7 @@ const E = {
   'cost.artillery': `Price of a ${U.artillery}. Higher: rarer artillery.`,
   'buildTime.artillery': `Seconds the wheeled extension needs to build one ${U.artillery}. Higher: it arrives later.`,
   'vision.hq': 'Metres round a finished HQ that its side sees. Higher: attackers are spotted further out.',
-  'structure.hq.hp': 'Health of the base: a hit on the HQ or on one of its two extensions comes off this number, and they fall together. The side whose HQ falls has lost (on time: the side whose HQ lost more). Higher: fights run longer; lower: quicker rushes win.',
+  'structure.hq.hp': 'Health of the base: a hit on the HQ or on one of its two extensions comes off this number, and they fall together. The side whose HQ falls has lost; on time the most damage wins, this included. Higher: longer fights; lower: quicker rushes win.',
   'structure.hq.ruinHeight': 'Metres the ruin of an HQ stands high: lower shots are stopped by it, higher ones pass over. The broken walls and the fallen tower stand about this high, as high as the HQ itself counts.',
   'structure.extWheeled.cost': `Price of the wheeled extension, bought from the HQ menu; it makes the wheeled units (${U.buggy}, ${U.raider}, ${U.light}, ${U.mortar}, ${U.artillery}). Higher: a later first unit.`,
   'structure.extWheeled.buildTime': 'Seconds the wheeled extension takes to rise once bought. Higher: a later first unit.',
