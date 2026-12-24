@@ -33,7 +33,8 @@ def download():
     want = [(r, x['path']) for r in (GUITARS, BASSES, DRUMS) for x in json.loads(subprocess.run(['curl', '-sfL', f'https://api.github.com/repos/sfzinstruments/{r}/git/trees/main?recursive=1'], capture_output=True, check=True).stdout)['tree'] if needed(r, x['path'])]
     def one(a):
         f = SAMPLES / a[0] / a[1]; f.parent.mkdir(parents=True, exist_ok=True)
-        if not f.exists(): subprocess.run(['curl', '-sfL', '-o', f, f'https://raw.githubusercontent.com/sfzinstruments/{a[0]}/main/{a[1]}'], check=True)
+        part = f.with_name(f.name + '.part')
+        if not f.exists(): subprocess.run(['curl', '-sfL', '-o', part, f'https://raw.githubusercontent.com/sfzinstruments/{a[0]}/main/{a[1]}'], check=True); part.rename(f) # half a file is fetched again
     with ThreadPoolExecutor(12) as pool: list(pool.map(one, want))
 if '--get' in sys.argv: download()
 cache = {}

@@ -17,5 +17,5 @@ steps = [('file.newProject', dict(name='Wolfram Valley trailer')),
          ('timeline.place', dict(item=2, track='V2', seconds=13.5, insert=False, audio=False)),
          ('timeline.place', dict(item=3, track='A1', seconds=0, insert=False, video=False)),
          ('file.exportMedia', dict(path=str(OUT / f'{NAME}.mp4'), format='h264', width=w, height=h, fps=30, bitrateMode='vbr1Pass', bitrateKbps=16000 if h > 700 else 5000, wait=True))]
-script = OUT / f'{NAME}.jsonl'; script.write_text(''.join(json.dumps(dict(id=i, params=p)) + '\n' for i, p in steps))
+OUT.mkdir(parents=True, exist_ok=True); script = OUT / f'{NAME}.jsonl'; script.write_text(''.join(json.dumps(dict(id=i, params=p)) + '\n' for i, p in steps))
 subprocess.run([CLI, 'run', str(script), '--save-as', str(OUT / f'{NAME}.fcproj')], check=True)

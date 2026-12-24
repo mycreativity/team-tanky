@@ -1,6 +1,6 @@
 // The cinematic of the Play Store (#488) on Dry River: 17 seconds, cut on the bars of the music (tools/film/store_music.py, a bar is 1.5 s). A trailer: the places,
 // the speed, the health and the moments are staged; the driving and the shooting are the game's.
-//   node tools/film/film.mjs store_cinematic.js <folder> --cinema --blur 24 --size 960,540 --before 3 --from 0 --seconds 17 --query "preset=high&frames=1"
+//   node tools/film/film.mjs store_cinematic.js <folder> --cinema --blur 24 --size 960,540 --before 3 --from 0 --seconds 17 --quality 95 --mp4 <film.mp4> --query "preset=high&frames=1"
 //  0    to  7.5 s: a fall out of the sky, then low and fast through the battle, between the player's tanks as they drive and fire; Foxes let their rockets go past the lens;
 //                  the Condor overtakes the camera from the upper left and hits the other side (6 s); slow, through the fire, up over the wrecks
 //  7.5  to 10.5 s: the other side's HQ: along a Rhino that fires, then Foxes that empty their launchers from a distance

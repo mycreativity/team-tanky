@@ -16,15 +16,15 @@ const SCENES = {
   clash: { zoom: 88, look: [106, 127], hp: 2, doomed: [3, 1.2], // they meet in the river bed
     0: [['heavy', 92, 150, [94, 129]], ['heavy', 124, 148, [119, 130]], ['lynx', 108, 156, [107, 138]], ['light', 140, 146, [135, 122]], ['raider', 78, 148, [80, 138]]],
     1: [['heavy', 98, 88, [99, 106]], ['heavy', 128, 94, [124, 107]], ['light', 78, 96, [84, 114]], ['lynx', 114, 95, [112, 116]]] },
-  siege: { zoom: 72, look: [105, 66], hp: 2.4, halls: 1,
+  siege: { zoom: 72, look: [105, 66], hp: 2.4,
     0: [['breaker', 104, 92, [105, 78]], ['heavy', 128, 100, [125, 82]], ['laser', 84, 92, [89, 76]], ['raider', 78, 104, [80, 87]]],
     1: [['light', 138, 62, [132, 66]], ['heavy', 78, 54, [80, 63]]] },
   base: { zoom: 120, look: [105, 180], hp: 1,
     0: [['heavy', 105, 178, [103, 150]], ['heavy', 118, 184, [114, 158]], ['light', 88, 172, [80, 146]], ['raider', 130, 188, [128, 164]], ['airdefence', 74, 190], ['howitzer', 142, 196, [144, 180]]],
     1: [] },
-  barrage: { zoom: 60, look: [110, 131], hp: 1.5, // the Foxes empty their launchers at moment 0
-    0: [['raider', 103, 152, [104, 143]], ['raider', 114, 156, [113, 146]], ['heavy', 125, 148, [122, 136]]],
-    1: [['heavy', 99, 104, [101, 117]], ['light', 119, 98, [115, 114]]] },
+  barrage: { zoom: 64, look: [111, 131], hp: 1.5, // the Heron and the Scorpion fire at moment 0; the Bison sees for them
+    0: [['howitzer', 104, 143], ['artillery', 115, 145], ['heavy', 129, 142, [126, 130]]],
+    1: [['heavy', 99, 100, [101, 112]], ['light', 119, 98, [116, 112]]] },
 };
 const at = SCENES[scene], zoom = num('zoom', at.zoom);
 const look = q.get('at')?.split(',').map(Number) ?? at.look;
@@ -58,6 +58,6 @@ export async function setup() {
 }
 
 export function go() {
-  for (const t of m.tanks) if (t.kind === 'raider') t.reload = 0;
+  for (const t of m.tanks) if (['raider', 'howitzer', 'artillery'].includes(t.kind)) t.reload = 0;
   if (at.doomed) { const [i, s] = at.doomed, t = m.tanks.filter((u) => u.side === 1)[i]; setTimeout(() => { t.hp = 1; }, s * 1000); } // the next hit is the last
 }

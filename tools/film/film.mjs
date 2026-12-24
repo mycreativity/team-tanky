@@ -40,7 +40,7 @@ const [WIDTH, HEIGHT] = opt('size', '844,390').split(',').map(Number), hud = arg
 const cinema = args.includes('--cinema') && args.splice(args.indexOf('--cinema'), 1).length > 0, blur = Number(opt('blur', 0)), shutter = Number(opt('shutter', 0.5));
 const root = path.resolve(opt('root', path.join(HERE, '..', '..')));
 const query = opt('query', 'preset=medium'), view = opt('view', ''), scale = Number(opt('scale', 2));
-const before = Number(opt('before', 3)), seconds = Number(opt('seconds', 6)), from = Number(opt('from', -0.5)), every = Number(opt('every', 1));
+const before = Number(opt('before', 3)), seconds = Number(opt('seconds', 6)), from = Number(opt('from', -0.5)), quality = Number(opt('quality', 86)), every = Number(opt('every', 1));
 const times = (name) => opt(name, '').split(',').filter(Boolean).map(Number), count = times('count'), keep = times('keep'), mp4 = opt('mp4', '');
 const [sceneArg, out] = args;
 if (!sceneArg || !out) { console.error('usage: node tools/film/film.mjs <scene.js> <out dir> [--root dir] [--query q] [--view x,z,width] [--before s] [--seconds s] [--from s] [--every n] [--keep t,t] [--count t,t] [--mp4 file] [--scale n]'); process.exit(2); }
@@ -133,7 +133,7 @@ try {
   console.log(await run(`import('/__film/scene.js').then((s) => s.setup())`) ?? '');
   const counts = [];
   let n = 0;
-  const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: Number(opt('quality', 86)) })).data, 'base64'));
+  const picture = async (name) => fs.writeFileSync(path.join(out, name), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality })).data, 'base64'));
   const step = async (moment) => {
     const kept = !keep.length || keep.some((t) => Math.abs(t - moment) < 0.5 / FPS);
     if (blur > 1 && kept && moment >= from) await run(`import('/__film/cinema.js').then((c) => c.exposure(${1000 / FPS}, ${blur}, ${shutter}))`);
