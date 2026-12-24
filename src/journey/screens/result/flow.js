@@ -28,7 +28,7 @@ import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 export const SEEN_KEY = 'wolfram.results.done';
 export const LATER_KEY = 'wolfram.results.later';
 export const ROAD_KEY = 'wolfram.road.news'; // the news of the road that was shown last (J10f)
-export const REFUND_KEY = 'wolfram.road.refund'; // the same for the parts that came back (J10i)
+export const REFUND_KEY = 'wolfram.road.refund'; // the refund that was shown (J10i): that alone, as the rest of the news can grow while it is on screen
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
 export const FAST_MS = 50; // a dialog that answers within this did not open
@@ -87,7 +87,8 @@ export function createResultFlow({
     const { player, battle } = store.get(), news = player?.roadNews;
     if (!news || !idle() || inBattle() || battle) return;
     const word = JSON.stringify([player.id, news]); // two accounts on one phone may have the same news
-    const had = (key) => { try { return shown[key] === word || storage?.getItem(key) === word; } catch { return shown[key] === word; } };
+    const words = { [ROAD_KEY]: word, [REFUND_KEY]: JSON.stringify([player.id, news.refund ?? null]) };
+    const had = (key) => { try { return shown[key] === words[key] || storage?.getItem(key) === words[key]; } catch { return shown[key] === words[key]; } };
     const next = refundView(news) && !had(REFUND_KEY) ? { route: 'road_refund', key: REFUND_KEY } : newsView(news) && !had(ROAD_KEY) ? { route: 'road_news', key: ROAD_KEY } : null;
     if (!next) { tell(word); return; }
     const by = { player: false }; // the screen says so when the player closed it: an answer of null is also a file that did not come, or something else that took it away
@@ -95,9 +96,10 @@ export function createResultFlow({
     const answer = await showing;
     showing = null;
     if (!by.player) return; // not seen: it comes the next time the hangar is up
-    shown[next.key] = word;
-    try { storage?.setItem(next.key, word); } catch { /* as above */ }
-    if (next.route === 'road_news' || !newsView(news) || had(ROAD_KEY)) tell(word);
+    shown[next.key] = words[next.key];
+    try { storage?.setItem(next.key, words[next.key]); } catch { /* as above */ }
+    const same = JSON.stringify(store.get().player?.roadNews) === JSON.stringify(news); // what came in while J10i was open has not been shown: the server keeps it, and check() goes on with it
+    if (next.route === 'road_news' || (same && (!newsView(news) || had(ROAD_KEY)))) tell(word);
     if (answer === 'road') await router.open('road');
     else if (answer === 'camos') await router.open('look', { what: 'camo' }); // what is left comes when the hangar is back
     check();

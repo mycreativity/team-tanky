@@ -12,7 +12,7 @@ import { createAnswers, toPlayer } from '../server/journey/ask.js';
 import { catalogOf, earned, lookAt } from '../src/journey/data/progress.js';
 import { CAMOS, STICKERS, camoOf, deedOf, lookMet, lookProgress, stickerOf } from '../src/journey/data/looks.js';
 import { STOPS, stopOfLook } from '../src/journey/data/road.js';
-import { newsView } from '../src/journey/screens/road/model.js';
+import { newsView, refundView } from '../src/journey/screens/road/model.js';
 import { partsTable } from '../tools/parts_table.mjs';
 import { testSchema } from './helpers/db.js';
 
@@ -21,6 +21,8 @@ const SOLD = ['heavy', 'atgm', 'airdefence', 'raider', 'howitzer', 'uav', 'radar
 const EARLY = { heavy: 0, atgm: 0, airdefence: 0, howitzer: 0, uav: 0, radar: 0, bomber: 0, artillery: 2000, breaker: 2000 }; // what schema 10 wrote for who was here
 const FIRST = ['buggy', 'light', 'mortar', 'lynx', 'laser'];
 const NOW = '2026-12-23T12:00:00Z';
+/** The parts on J10f as the app of before #487 adds them up (newsView in road/model.js at ab5913b6): it knows `parts` and `back`, and nothing of `refund`. */
+const partsInOldApp = (news) => (news.parts ?? 0) + (news.back ?? 0);
 const UNDO = fs.readFileSync(new URL('../tools/db/undo_units_given.sql', import.meta.url), 'utf8');
 
 /** A database of schema 10 with `rows` {rp, parts, earned, units: {kind: since} | [kind], camos, early, stops, road, news, loadout}: p0, p1, ... */
@@ -64,7 +66,8 @@ test('the live ones: 0, 162 and 179 points with bought units, looks and a full l
   const news = toPlayer(got[1]).roadNews;
   assert.deepEqual([news.back, news.refund, news.parts], [500 + 1100, { parts: 1100, units: ['atgm', 'heavy'] }, 250], 'what waited to be told is still told');
   assert.equal(got[0].roadNews, null);
-  assert.equal(newsView(news, catalogOf()).parts, 1850, 'an app of before shows the parts too');
+  assert.equal(partsInOldApp(news), 1850, 'an app of before shows all of it on its one screen');
+  assert.deepEqual([refundView(news).parts, newsView(news).parts], [1600, 250], 'this one shows the same parts, on two');
 });
 
 test('the refund comes once: two servers at once, the migration again, the game opened again, and the news gone after it was seen', async (t) => {

@@ -704,6 +704,18 @@ test('the flow: the parts that came back (J10i) once, before the rest (J10f), an
   alone.wipe(); await tick();
   assert.equal(roads(alone).filter((r) => r === 'road_refund').length, 1);
 
+  // a stop is passed elsewhere while J10i is open: the refund is seen, what came in meanwhile is shown and only then told
+  for (const parts of [0, 100]) {
+    const grows = rig({ storage: memoryStorage() });
+    grows.store.set({ player: player({ roadNews: { ...refund, parts } }) }); await tick();
+    grows.store.set({ player: player({ roadNews: { ...refund, parts: parts + 150, stops: ['parts-20', 'parts-150'] } }) }); await tick();
+    grows.answer(null); await tick();
+    assert.deepEqual([roads(grows), grows.told], [['road_refund', 'road_news'], []]);
+    assert.equal(grows.opened.at(-1)[1].news.parts, parts + 150);
+    grows.answer(null); await tick();
+    assert.deepEqual([roads(grows), grows.told], [['road_refund', 'road_news'], ['road']]);
+  }
+
   const none = rig({ storage: memoryStorage() });
   none.store.set({ player: player({ roadNews: { ...refund, back: 0, refund: undefined } }) }); await tick();
   assert.deepEqual(roads(none), ['road_news'], 'nobody without a refund sees J10i');
