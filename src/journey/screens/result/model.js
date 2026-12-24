@@ -4,7 +4,7 @@
 
 import { structureName, unitName } from '../../../ui/names.js';
 import { rankInfo, RANKS } from '../../data/ranks.js';
-import { figureFile, grows, portraitFile } from '../../data/rank_looks.js';
+import { LOOKS, figureFile, grows, portraitFile } from '../../data/rank_looks.js';
 import { STICKERS, CAMOS, deedOf } from '../../data/looks.js';
 import { stopOfLook } from '../../data/road.js';
 import { piece, roadOf, giftWords, giftsOfRanks, lookGift } from '../road/model.js';
@@ -143,7 +143,8 @@ const pointsOf = (catalog, id) => catalog?.ranks?.find((x) => x.id === id)?.poin
 /** What the units of this battle did for the rank figure (#484): {rank, from, to, n, destroyed, next, promoted}, or null (a rank with one look, a server from before, the computer). */
 export function lookOfBattle(r) {
   const k = r?.rewards?.look;
-  if (!k || !grows(k.rank) || ![k.from, k.to, k.destroyed].every(Number.isInteger)) return null;
+  const count = (v) => Number.isSafeInteger(v) && v >= 0, look = (v) => count(v) && v >= 1 && v <= LOOKS;
+  if (!k || !grows(k.rank) || !look(k.from) || !look(k.to) || k.to < k.from || !count(k.destroyed) || !(k.next === null || (count(k.next) && k.next > 0))) return null; // a wrong one: no line and no change
   return { ...k, promoted: (r.rewards.after?.rank ?? k.rank) !== k.rank };
 }
 /** The looks this battle brought, in turn: [3] or [2, 3]. */
