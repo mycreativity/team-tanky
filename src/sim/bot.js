@@ -124,7 +124,7 @@
 // player order carried out and no chase waiting in the match's route-search queue
 // (src/sim/plans.js), and with the same order credit as a player (3 a second).
 
-import { RULES } from './rules.js';
+import { RULES, maxOf } from './rules.js';
 import { isFinal, leaderOf } from './final_phase.js';
 import { scoreOf } from './result.js';
 import { mulberry32 } from './rng.js';
@@ -832,7 +832,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
    */
   function ruleBuy(match, f, combat, now) {
     if (f.pending > 0 || f.live + f.pending >= RULES.unitCap) return null; // one unit in the queue at a time, as the mix's buys (bot_macro.js)
-    const can = (k) => allows(f.loadout, k) && ownedCount(match, side, k) < (KINDS[k].max ?? Infinity) && f.money - f.owed >= RULES.cost[k];
+    const can = (k) => allows(f.loadout, k) && ownedCount(match, side, k) < maxOf(k) && f.money - f.owed >= RULES.cost[k];
     if (can('breaker') && savingRhino) return 'breaker';
     if (can('howitzer') && canMake(f, 'howitzer') && ownedCount(match, side, 'howitzer') < 1 && f.fighting > 0) { // #298: a fighting unit of its own spots for it (no scout bought)
       let turrets = 0;

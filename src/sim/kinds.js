@@ -13,11 +13,12 @@
 // indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139; the Heron, #179)
 // holds: true = it never drives after an enemy by itself, only on an order; from its place it fires by itself (the Heron, #365; combat.js)
 // tubes: true = the Fox (#429): both players see how many rockets are in its launcher (rules.js tubesOf)
+// digs: true = the Armadillo (#431): it digs in where it stands and fires only from its hole (dig.js); at most RULES.picket.max a side
 // noAir: true = its gun cannot hit a flying unit (air.js canHitAir; the Rhino, #180)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
 //        'he' (explosive) | 'demo' (the Rhino's demolition gun, #180) | 'missile' (the Viper, #262) | 'drone' (the Kestrel, #263) |
-//        'bomb' (the Condor, #375) | 'howitzer' (the Heron's shell, #345) | 'laser' (the Gecko, #349) | 'rocket' (the Fox, #429) | 'turret' (the Badger's gun, #345, STRUCTURE_WEAPON) | null. A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
+//        'bomb' (the Condor, #375) | 'howitzer' (the Heron's shell, #345) | 'laser' (the Gecko, #349) | 'rocket' (the Fox, #429) | 'picket' (the Armadillo's short gun, #431) | 'turret' (the Badger's gun, #345, STRUCTURE_WEAPON) | null. A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
 export const KINDS = {
   light:   { class: 'vehicle', armour: 'medium', weapon: 'ap', gun: 'cannon', buyAt: 'extWheeled', code: 1, engine: 'light', shot: 'light' },
   heavy:   { class: 'vehicle', armour: 'heavy', weapon: 'ap', gun: 'cannon', buyAt: 'extTracked', code: 2, engine: 'heavy', shot: 'heavy', fells: true },
@@ -60,6 +61,9 @@ export const KINDS = {
   // The Fox (issue #429; wiki Spec-2026-12-23-fox-design): a low, closed four-wheeled raider. Six straight rockets in one burst (RULES salvo), then a long reload in which
   // it can only drive. The rockets fly no arc, so a Mantis lets them pass. Code 14 is the Bat's (#264), 17 the Owl's (#390).
   raider: { class: 'vehicle', armour: 'light', weapon: 'rocket', gun: 'rockets', buyAt: 'extWheeled', code: 18, engine: 'light', shot: 'rocket', tubes: true },
+  // The Armadillo (issue #431; src/sim/dig.js; wiki Spec-2026-12-23-armadillo-design): a low tracked wedge that digs itself in where it stands and holds that place.
+  // It fires only from its hole, where what flies straight does half and what falls from above does all of its damage. Slow, and helpless while it drives.
+  picket: { class: 'vehicle', armour: 'medium', weapon: 'picket', gun: 'cannon', buyAt: 'extTracked', code: 19, engine: 'light', shot: 'light', digs: true, holds: true },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
@@ -79,6 +83,7 @@ export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo',
   'laser', // the Gecko's beam (issue #349)
   'bomb', // the Condor's drone (issue #375)
   'rocket', // the Fox's rockets (issue #429)
+  'picket', // the Armadillo's short gun (issue #431)
 ]; // its rows
 /** The weapon type of a unit or structure kind (null: none, e.g. an extension). */
 export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
@@ -113,6 +118,8 @@ export const isBomber = (kind) => KINDS[kind]?.bomber === true;
 export const isRadar = (kind) => KINDS[kind]?.radar === true;
 /** True for the Fox (issue #429): a launcher whose rockets both players can count (rules.js tubesOf). */
 export const hasTubes = (kind) => KINDS[kind]?.tubes === true;
+/** True for the Armadillo (issue #431): it digs in where it stands and fires only from its hole (dig.js). */
+export const digs = (kind) => KINDS[kind]?.digs === true;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
@@ -127,6 +134,7 @@ const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medi
   bomber: 'medium', // the Condor (#375): 200K
   radar: 'medium', // the Owl (#390): 180K
   raider: 'light', // the Fox (#429): 70K
+  picket: 'light', // the Armadillo (#431): 70K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
 /** What a loadout may hold beside units (issue #437): the Vulture, a bomber on request (airstrike.js). No unit: no building, body or model on the ground, so it has no row in KINDS. */

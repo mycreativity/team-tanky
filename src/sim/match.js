@@ -105,7 +105,7 @@ import { mainRegion, regionAt, segmentClear, speedAt, nearestDrivable } from '..
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { nextSerial } from './unit_numbers.js';
-import { RULES, damageSlowOf, hurtShare } from './rules.js';
+import { RULES, damageSlowOf, hurtShare, maxOf } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, standOf, stepDrive } from './drive.js';
@@ -123,8 +123,9 @@ import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
 import { stepRail } from './bomber.js';
 import { stepMast, stepRadar } from './radar.js';
-import { isAmbush } from './kinds.js';
+import { digs, isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
+import { stepDig } from './dig.js';
 import { updatePower } from './power.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
@@ -325,7 +326,7 @@ export function orderMove(match, side, ids, x, z) {
 /**
  * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
  * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'max' | 'cap' | 'queue' | 'money'} (nothing changes). 'max' (story 01): the side already
- * has KINDS[kind].max of the kind alive, queued or waiting to drive out (ownedCount). 'locked': the side has no finished, live building
+ * has maxOf(kind) (rules.js) of the kind alive, queued or waiting to drive out (ownedCount). 'locked': the side has no finished, live building
  * of KINDS[kind].buyAt (its HQ extension, issue #295). 'queue' counts the queue of that building only.
  */
 export function orderBuy(match, side, kind) {
@@ -336,7 +337,7 @@ export function orderBuy(match, side, kind) {
   if (isAir(kind)) return orderBuyAir(match, side, null, kind); // at its own Airbase (air.js)
   const building = finishedOf(match, side, KINDS[kind].buyAt);
   if (!building) return { ok: false, reason: 'locked' };
-  if (KINDS[kind].max && ownedCount(match, side, kind) >= KINDS[kind].max) return { ok: false, reason: 'max' }; // story 01: one Scorpion a side
+  if (ownedCount(match, side, kind) >= maxOf(kind)) return { ok: false, reason: 'max' }; // story 01: one Scorpion a side
   if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
   if (building.build.queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };
   if (!canAfford(match.money[side], kind)) return { ok: false, reason: 'money' };
@@ -521,6 +522,7 @@ export function stepField(match) {
     if (isBomber(t.kind) && stepRail(match, t)) continue; // the Condor's rail comes up while it stands loaded and goes down before it drives (issue #375, bomber.js)
     if (isRadar(t.kind) && stepMast(match, t)) continue; // the Owl's mast comes up while it stands and goes down before it drives (issue #390, radar.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
+    if (digs(t.kind) && stepDig(t)) continue; // the Armadillo digs in where it stands and comes out before it drives (dig.js, issue #431)
     if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
     const speedFactor = RULES[t.kind].speedFactor * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const halted = stepDrive(match.nav, t, speedFactor, grid, match.tracks, mayPlan, fell);
