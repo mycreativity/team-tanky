@@ -1,0 +1,15 @@
+A sheet of six separate painted pieces for one short game animation, a 3:2 image: a grid of exactly 3 columns and 2 rows, all cells the same size, separated by straight flat pure magenta (#FF00FF) gutters 24 pixels wide, with the same magenta margin around the whole sheet. Nothing crosses a gutter.
+
+Image 1 is the paint reference. Take only its way of painting and its kind of steel: broad confident brush strokes, dark worn blue-grey steel with scratched paint, rust and soot, hard warm light from below, cold dim light from above. Image 2 is a piece of the same series: match its scale of detail, its outline and its light. Take the subject of neither.
+
+The three cells of the upper row have a flat pure magenta (#FF00FF) background, exactly the colour of the gutters, evenly flat, without shadow or glow on it. Each piece stands alone in the middle, whole, with clear magenta space on all sides:
+1. Upper left: a heavy tank turret in exact side view, facing right, compact and tall, thick angular armour plates with rivets and bolts, a hatch on top. It has no gun: at its right end only a round steel gun mount, like a big thick disc.
+2. Upper middle: only the gun barrel, exactly horizontal, in exact side view, spanning almost the whole width of the cell: very thick, short and massive, the root at the left end, a fat middle sleeve, and a big slotted muzzle brake at the right end. Steel that has fired many times, soot at the muzzle.
+3. Upper right: a torn plume of pale grey gun smoke, drifting, rounder below and thinner above, with a clearly outlined painted edge.
+
+The three cells of the lower row have a flat pure black (#000000) background, evenly black up to the gutters:
+4. Lower left: the muzzle flash of a heavy gun fired to the right, in side view: a white-hot core at the left, a long orange tongue to the right and two shorter ones slanting up and down, ragged edges, on the black.
+5. Lower middle: a shock wave: one thin round ring of pale dust and hot air, almost white, broken and brushed at the edge, brighter at some places, empty and black inside, filling most of the cell.
+6. Lower right: a few glowing embers and small burning scraps that fly up to the right, on the black.
+
+The steel is blank and unmarked and carries no pink or magenta light. No person, no text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.
