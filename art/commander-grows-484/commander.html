@@ -21,7 +21,7 @@ const el = (tag, css = '', cls = '', html = '') => { const e = document.createEl
 const img = (src, css = '', cls = '') => { const e = el('img', css, cls); e.src = src; return e; };
 const rnd = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
 // how much of the fire a step may show at all; 1: today's figure, none
-const MOST = { d1: 0, d2: .18, d3: .5, d4: .75, d5: 1, v5: 1, w5: 1, gen: 0, e2: .12, e3: .35, e4: .6 };
+const MOST = { d1: 0, d2: .18, d3: .5, d4: .75, d5: 1, v5: 1, w5: 1, gen: 0, e2: .12, e3: .35, e4: .6, f2: 0, f3: 0, f4: 0 };
 // where flames stand, in px of the sheet from the middle of the cap's top edge: [x, y of the foot, height], behind him unless the fourth says front
 const SPOT = [[-175, 1275, 250, 1], [190, 1285, 260, 1], [-225, 590, 360], [225, 590, 380], [-200, 960, 440], [205, 960, 450], [-130, 470, 520], [150, 480, 540], [20, 1330, 210, 1], [-215, 1230, 470], [215, 1230, 480], [-10, 420, 460]];
 // the first flames to come and the last to go stand first; a figure without the long coat has them behind him
@@ -79,7 +79,7 @@ SC.vs = () => {
 const stand = (id, x = 126) => { const p = person(id, x, 41, K); S.append(p.e); return p; };
 const button = () => crop('J03b', 0, 342, 186, 48, 0, 342);
 SC.hangar = () => {
-  S.append(img('../brand-v2/screens/J03b.jpg', '', 'full')); const p = stand(q.me || 'd4'); button(); crop('J03b', 0, 0, 58, 110, 0, 0);
+  S.append(img('img/web/hangar-empty.jpg', '', 'full')); const p = stand(q.me || 'd4', +(q.x || 126)); button(); crop('J03b', 0, 0, 58, 117, 0, 0);
   const warm = el('div', 'inset:0;background:radial-gradient(ellipse 60% 100% at 15% 60%, rgba(255,140,50,.5), rgba(255,110,20,0));mix-blend-mode:screen', 'abs'); S.append(warm);
   const w = el('div', 'left:300px;top:96px;font-size:46px', 'abs big'), wh = el('div', 'inset:0;background:radial-gradient(ellipse at 15% 55%, #fff, rgba(255,210,120,.75) 24%, rgba(255,150,40,0) 58%)', 'abs'); if (q.time) S.append(w); S.append(wh);
   const sp = burst(126, 190, 40, 4.12, 230);

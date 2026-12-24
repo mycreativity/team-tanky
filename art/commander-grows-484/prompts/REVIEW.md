@@ -21,3 +21,12 @@ Risks: a demon or cartoon villain (ruled out), another person (features named), 
 Result of `commander-evil`: as predicted, the same man, a clear climb from cold to wicked, no costume. The right man is wider by coat and shell, his head is not
 lowered. In the hangar (`evil.json`, `shots/ha-e2..4.jpg`) all three fit; the tip of the shell goes behind the two buttons at the top left. The fire light is painted
 on him, so a dying fire needs the calm light too: `commander-brute` has the same clothes in that light. Both calls together $0.12.
+
+The owner on `commander-evil`: too little colour, the red-orange glow is far too strong, the long coat is no good; the headset may go.
+`commander-colour.txt`: an edit of `commander-brute` (calm light), 16:9, 2K, one reference. Expected: daylight, camouflage, brass and yellow as accents, no headset,
+the last one short-jacketed and broader, the shell on the free side of his head (in the hangar the left side is under two buttons).
+Risks: a bodybuilder cartoon (realistic painting kept), the evil look lost with the light (said per man), the shell too tall for the sheet.
+
+Result of `commander-colour`: colour, daylight, no headset, no coat; the last one is clearly the most massive. Different from the prediction: the shell still lies
+across behind his head (so he stands 24 px further right in the hangar), a thin orange rim was left on the middle man (taken out in `colour.py`), and the grin is
+more cheerful than wicked. $0.06.
