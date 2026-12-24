@@ -1,17 +1,18 @@
-// The column of strike buttons at the right edge (issues #378, #395; design wiki screens J08l to J08q): one button per strike weapon at a fixed
-// place (0 above 1), so one that comes or goes never moves another. A button shows while its side has such a unit, without words, and changes its
+// The column of strike buttons at the right edge (issues #378, #395, #437; design wiki screens J08l to J08q, J08ad to J08ag): one button per strike weapon at a fixed
+// place (0 above 1 above 2), so one that comes or goes never moves another. A button shows while its side has such a unit, without words, and changes its
 // state in place:
 //   ready     the icon, with a number or none. A tap arms it (one at a time) and the next tap on the map is its own; a second tap puts it away.
 //             Arming deselects (deselect(), #457): the next tap is the weapon's, no order to a unit. Nothing else does, and the old selection does not return.
 //   empty     grey, with the price of the next: a tap buys it (the button's buy()); red with too little money, and a tap says so.
 //   loading   grey, with a bar that fills. A tap says how long, or buys for a second empty unit (`more`).
 //   waiting   grey with nothing under it: nothing to buy or to wait for; a tap says why.
+// A weapon that is paid when it is sent (the Vulture, #437) has a `fee`: ready and armed show it; with too little money the button waits, the price red.
 // What a tap says stands in a line beside the button. The page is written to only when a value changes, a loading button once a second: the bar is
 // then sent to where it will be a second later and CSS moves it there. The accessible name (aria-label) carries the number, the price or the seconds.
 //
 //   const strikes = createStrikeButtons(controls, { buttons: [kestrel.strike, condor.strike], deselect(), onArm(id), onRefused(id, state) });
-//   strikes.update(id, state);   // every frame: null (hidden) or {count} | {price, short} | {seconds, total, more, short} | {reason}, all with
-//                                // `loads`, how many are loading. True when it came or went.
+//   strikes.update(id, state);   // every frame: null (hidden) or {count} | {price, short} | {seconds, total, more, short} | {reason} | {fee, short, reason}, all with
+//                                // `loads`, how many are loading, `place` when it has no fixed one, and `hint`, a line beside it while it stays armed. True when it came or went.
 //   strikes.tap(at);             // a tap on the map: true when a button was armed and took it (`at` goes to its tap(), which returns
 //                                // true to stay armed)
 //   strikes.armed; strikes.disarm(); strikes.say(id, text); // say: false when that button is not on the screen
@@ -58,13 +59,13 @@ export function pickDroneTap(x, y, units, side, screenOf, ground, reach = null) 
 export const strikeIcon = (body) => `<svg viewBox="0 0 44 44" fill="none" stroke="currentColor" aria-hidden="true">${body}</svg>`;
 
 /** What the page shows of `state`: 'ready' | 'empty' | 'loading' | 'waiting'. */
-const lookOf = (state) => (state.seconds !== undefined ? 'loading' : state.price !== undefined ? 'empty' : state.reason ? 'waiting' : 'ready');
+const lookOf = (state) => (state.seconds !== undefined ? 'loading' : state.price !== undefined ? 'empty' : state.fee !== undefined ? (state.short ? 'waiting' : 'ready') : state.reason ? 'waiting' : 'ready');
 /** Whole seconds left, at least 1. */
 const whole = (s) => Math.max(1, Math.ceil(s - 1e-6));
 
 /**
  * @param {HTMLElement} parent the controls element
- * @param {{buttons: {id, name, icon, place: 0|1, title?, armedTitle?, waits?, buys?, tap?(at): boolean|void, onArm?(on): void, buy?(): boolean}[],
+ * @param {{buttons: {id, name, icon, place: 0|1|2, title?, armedTitle?, waits?, buys?, tap?(at): boolean|void, onArm?(on): void, buy?(): boolean}[],
  *   deselect?(): void, onArm?(id: string|null): void, onRefused?(id: string, short: boolean): void}} opts
  *   deselect: a button was armed, any of them: the page drops what is selected
  *   waits: what the seconds are for ("Next drone"); buys: what the price is for ("Buy a new drone"); buy(): orders one, false when that could not be sent;
@@ -72,16 +73,23 @@ const whole = (s) => Math.max(1, Math.ceil(s - 1e-6));
  */
 export function createStrikeButtons(parent, { buttons, deselect = () => {}, onArm = () => {}, onRefused = () => {}, now = () => performance.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
   const slots = new Map();
-  let armed = null, said = null, timer = null;
+  let armed = null, said = null, timer = null, hinted = null, hintText = '';
   const line = document.createElement('div');
   line.className = 'strike-reason';
   line.hidden = true;
 
+  function put(id, text) { line.textContent = text; line.dataset.place = String(slots.get(id).place); line.hidden = false; }
   function hush() {
     if (said === null) return;
     said = null;
-    line.hidden = true;
     clearTimer(timer);
+    if (hinted !== null) put(hinted, hintText); else line.hidden = true;
+  }
+  /** The line that stays while button `id` is armed; what a tap says goes before it. */
+  function hint(id, text) {
+    if (text ? hinted === id && hintText === text : hinted !== id) return;
+    hinted = text ? id : null; hintText = text;
+    if (said === null) { if (text) put(id, text); else line.hidden = true; }
   }
   function say(id, text) {
     const s = slots.get(id);
@@ -89,20 +97,18 @@ export function createStrikeButtons(parent, { buttons, deselect = () => {}, onAr
     if (!s || !s.shown || !text) return false;
     hush();
     said = id;
-    line.textContent = text;
-    line.dataset.place = String(s.def.place);
-    line.hidden = false;
+    put(id, text);
     timer = setTimer(hush, REASON_MS);
     return true;
   }
-  const isShort = (s) => s.short && (s.more || s.look === 'empty');
+  const isShort = (s) => s.short && (s.more || s.look === 'empty' || (s.look === 'waiting' && s.fee !== undefined));
   /** Why a tap does nothing now; '' when it does something. */
-  const whyOf = (s) => (s.look === 'waiting' ? s.reason : isShort(s) ? 'Not enough money' : s.look === 'loading' ? `${s.def.waits} in ${s.left} s` : '');
+  const whyOf = (s) => (isShort(s) ? 'Not enough money' : s.look === 'waiting' ? s.reason : s.look === 'loading' ? `${s.def.waits} in ${s.left} s` : '');
   function name(s) {
     const { def } = s, text = armed === def.id ? def.armedTitle ?? def.name
-      : s.look === 'ready' ? `${def.title ?? def.name}${s.count === undefined ? '' : `: ${s.count} ready`}`
+      : s.look === 'ready' ? `${def.title ?? def.name}${s.fee === undefined ? '' : `, ${formatPrice(s.fee)}`}${s.count === undefined ? '' : `: ${s.count} ready`}`
         : s.look === 'empty' ? `${def.buys}, ${formatPrice(s.price)}${s.short ? ': not enough money' : ''}`
-          : s.look === 'loading' ? `${def.waits} in ${s.left} s${s.more ? `. ${def.buys}, ${formatPrice(s.price)}` : ''}` : `${def.name}: ${s.reason}`;
+          : s.look === 'loading' ? `${def.waits} in ${s.left} s${s.more ? `. ${def.buys}, ${formatPrice(s.price)}` : ''}` : s.fee !== undefined ? `${def.title ?? def.name}, ${formatPrice(s.fee)}: not enough money` : `${def.name}: ${s.reason}`;
     if (text !== s.name) { s.name = text; s.el.title = text; s.el.setAttribute('aria-label', text); }
   }
   function show(s, on) {
@@ -146,13 +152,14 @@ export function createStrikeButtons(parent, { buttons, deselect = () => {}, onAr
     el.hidden = true;
     el.setAttribute('aria-pressed', 'false');
     el.innerHTML = `<span class="strike-icon">${def.icon}</span><span class="strike-text" aria-hidden="true"></span><span class="strike-bar" aria-hidden="true"><span class="strike-fill"></span></span>`;
-    const s = { def, el, text: el.querySelector('.strike-text'), fill: el.querySelector('.strike-fill'), shown: false, look: 'ready', under: 'none', said: '', name: '', count: undefined, price: undefined, short: false, more: false, reason: '',
+    const s = { def, el, text: el.querySelector('.strike-text'), fill: el.querySelector('.strike-fill'), shown: false, look: 'ready', under: 'none', said: '', name: '', count: undefined, price: undefined, fee: undefined, place: def.place, short: false, more: false, reason: '',
       left: 0, loads: 0, at: -Infinity, ordered: null, orderedAt: 0 };
     slots.set(def.id, s);
     el.addEventListener('click', (e) => {
       e.stopPropagation();
       if (s.look !== 'ready') { press(s); return; }
       hush();
+      if (s.reason && armed !== def.id) { onRefused(def.id, false); say(def.id, s.reason); return; } // it could not be sent now
       arm(armed === def.id ? null : def.id);
     });
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -163,28 +170,31 @@ export function createStrikeButtons(parent, { buttons, deselect = () => {}, onAr
   return {
     update(id, state) {
       const s = slots.get(id);
-      const on = !!state, changed = on !== s.shown;
-      if (changed) { s.shown = on; s.el.hidden = !on; }
+      const on = !!state, moved = on && state.place !== undefined && state.place !== s.place, changed = on !== s.shown || moved;
+      if (moved) { s.place = state.place; s.el.dataset.place = String(s.place); }
+      if (on !== s.shown) { s.shown = on; s.el.hidden = !on; }
       if (!on) {
         s.ordered = null;
         if (armed === id) arm(null);
+        hint(id, '');
         if (said === id) hush();
         return changed;
       }
       const look = lookOf(state), was = s.look, why = said === id && was !== 'ready' ? whyOf(s) : null, turned = look !== was;
-      const { count, price, short = false, more = false, reason = '', loads = 0 } = state, left = look === 'loading' ? whole(state.seconds) : 0, ticked = left !== s.left;
+      const { count, price, fee, short = false, more = false, reason = '', loads = 0 } = state, left = look === 'loading' ? whole(state.seconds) : 0, ticked = left !== s.left;
       if (s.ordered !== null && (loads > s.ordered || look === 'ready')) s.ordered = null; // the match has it
       s.loads = loads;
-      if (!turned && !changed && !ticked && count === s.count && price === s.price && short === s.short && more === s.more && reason === s.reason) return false;
+      hint(id, armed === id && look === 'ready' ? state.hint ?? '' : '');
+      if (!turned && !changed && !ticked && count === s.count && price === s.price && fee === s.fee && short === s.short && more === s.more && reason === s.reason) return false;
       if (short !== s.short) s.el.classList.toggle('short', short);
-      s.look = look; s.count = count; s.price = price; s.short = short; s.more = more; s.reason = reason; s.left = left;
+      s.look = look; s.count = count; s.price = price; s.fee = fee; s.short = short; s.more = more; s.reason = reason; s.left = left;
       if (turned) {
         s.el.dataset.look = look;
         s.el.classList.toggle('grey', look !== 'ready');
         if (look !== 'ready' && armed === id) arm(null);
         if (was === 'ready') s.at = now(); // that tap was meant to launch
       }
-      const text = look === 'ready' ? (count === undefined ? '' : String(count)) : look === 'empty' ? formatPrice(price) : '', under = look === 'loading' ? 'bar' : text ? 'text' : 'none';
+      const text = look === 'loading' ? '' : fee !== undefined ? formatPrice(fee) : look === 'ready' ? (count === undefined ? '' : String(count)) : look === 'empty' ? formatPrice(price) : '', under = look === 'loading' ? 'bar' : text ? 'text' : 'none';
       if (text !== s.said) { s.said = text; s.text.textContent = text; }
       if (under !== s.under) { s.under = under; s.el.dataset.under = under; }
       if (look === 'loading' && (ticked || turned)) s.fill.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 - (left - 1) / state.total)).toFixed(3)})`; // where it is when this second is over

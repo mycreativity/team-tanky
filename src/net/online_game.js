@@ -126,7 +126,9 @@ import { hqStatus, optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
 import { createCondor } from '../ui/condor.js';
+import { createVulture } from '../ui/vulture.js';
 import { createCondorMarks } from '../render/condor_marks.js';
+import { createStrikeMarks } from '../render/strike_marks.js';
 import { createOwl } from '../ui/owl.js';
 import { createContactMarks } from '../render/contact_marks.js';
 import { visibleTo } from '../sim/vision.js';
@@ -179,6 +181,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
   stage.scene.add(condorMarks.group);
+  const strikeMarks = createStrikeMarks(terrain.uniforms); // a Vulture's strips (#437)
+  stage.scene.add(strikeMarks.group);
   const contactMarks = createContactMarks(level); // what an Owl's radar finds, and the enemy's Owl (#390)
   stage.scene.add(contactMarks.group);
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
@@ -436,6 +440,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
       if (msg.drone) { cues?.fire('refused'); kestrel.refused(msg.reason); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
       if (msg.launch || msg.load) { cues?.fire('refused'); if (msg.launch) condor.refused(msg.reason); else if (hasDrones(kinds.get(msg.load))) kestrel.notLoaded(msg.reason); else condor.notLoaded(msg.reason); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
+      if (msg.strike) { cues?.fire('refused'); vulture.refused(msg.reason); requestRender(); return; } // issue #437
       if (msg.contact) { owl.refused(msg.reason); requestRender(); return; } // a missile at a radar contact (issue #390)
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
@@ -578,13 +583,16 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   // The Condor's button and plan (#375, ui/condor.js), as the sandbox's.
   const sightOf = { level, tanks: null, structures: null, drones: null }; // what vision.js reads of a match
+  /** As bomber.js maySeePlace, on what the page knows; the server decides. */
+  function seesPlace(x, z) {
+    sightOf.tanks = units; sightOf.structures = structures; sightOf.drones = flying;
+    return visibleTo(sightOf, side, x, z) || structures.some((s) => s.side !== side && hqGap(s, x, z) <= 1e-6);
+  }
   const condor = createCondor({
-    level, launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues?.fire(name), notice: (text) => flash(text), refusedAt: tanks.showOrder,
-    visible(x, z) { // as bomber.js maySeePlace, on what the page knows; the server decides
-      sightOf.tanks = units; sightOf.structures = structures; sightOf.drones = flying;
-      return visibleTo(sightOf, side, x, z) || structures.some((s) => s.side !== side && hqGap(s, x, z) <= 1e-6);
-    },
+    level, visible: seesPlace, launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues?.fire(name), notice: (text) => flash(text), refusedAt: tanks.showOrder,
   });
+  // The Vulture's button and strip (#437, ui/vulture.js), as the sandbox's.
+  const vulture = createVulture({ level, visible: seesPlace, send: (o) => play.strike(o), cue: (name) => cues?.fire(name), notice: (text) => flash(text) });
   let flying = []; // the drones of the last frame
   // The Kestrel's button, its taps and its marks (#396, #397, ui/kestrel.js), as the sandbox's.
   const kestrel = createKestrel({
@@ -601,7 +609,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const seenFoe = (id) => { if (isBuildingId(id)) { const k = structures.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } return units.find((u) => u.id === id && u.hp > 0); };
 
   const play = {
-    condor, kestrel, owl,
+    condor, kestrel, owl, vulture,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     tanks, structView, selection, view, client, combat,
     /**
@@ -611,7 +619,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     prewarm() {
       placeGrid();
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, strikeMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
         textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },
@@ -631,6 +639,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (o.bend) msg.bend = { x: o.bend.x, z: o.bend.z };
       if (o.ids?.length) msg.ids = o.ids.slice(0, MAX_IDS);
       const ok = client.send(msg);
+      cues?.fire(ok ? 'attack' : 'refused');
+      return { ok, reason: ok ? null : 'offline' };
+    },
+    /** A Vulture (issue #437): its strip from (x, z) in the direction `heading`. The server answers a refusal. */
+    strike(o) {
+      const ok = seated() && state === 'playing' && !result && client.send({ type: 'strike', x: o.x, z: o.z, heading: o.heading });
       cues?.fire(ok ? 'attack' : 'refused');
       return { ok, reason: ok ? null : 'offline' };
     },
@@ -812,11 +826,14 @@ export function createOnline(level, stage, terrain, models, wear, {
       drones.update(play.inSight.drones, nowS());
       if (play.strikes) { // the column's buttons (#378): what the server says of each own truck
         flying = f.drones ?? [];
-        if (f.newMatch) play.strikes.disarm(); // ids repeat
+        if (f.newMatch) { play.strikes.disarm(); vulture.reset(); } // ids repeat
         condor.frame(units, canBuild ? side : null, flying);
         if (play.strikes.update('condor', condor.button(money[side] ?? 0))) play.barChanged = true;
-        if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
+        vulture.frame(canBuild ? side : null, f.strike, f.flights);
+        if (play.strikes.update('vulture', vulture.button(money[side] ?? 0, buyArgs.loadout, client.connected))) play.barChanged = true;
+        if (play.launchDock.set(condor.plan ? 'condor' : vulture.plan ? 'vulture' : null)) play.barChanged = true;
         condorMarks.update(condor.look);
+        strikeMarks.update(vulture.look);
         for (const e of events) if (e.type === 'launchDropped' && e.side === side) condor.dropped(); else if (e.type === 'droneDropped' && e.side === side) kestrel.refused(e.reason);
         if (play.strikes.update('drone', kestrel.button(money[side] ?? 0))) play.barChanged = true;
       }

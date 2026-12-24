@@ -99,6 +99,9 @@ export const targetUntil = (f) => letGoAt(f, f.strip.bombs.length - 1);
 /** Whether a Mantis may shoot at flight `f` at match time `t`. */
 export const flightTarget = (f, t) => f.phase === 'fly' && t < targetUntil(f) - EPS;
 
+/** Whether bombs of flight `f` are still to land on its strip. */
+export const stripLive = (f) => f.landed < (f.phase === 'fly' ? f.strip.bombs.length : f.letGo);
+
 /** Seconds until `side` may send its next flight. */
 export const strikeWait = (match, side) => Math.max(0, (match.strikeAt?.[side] ?? 0) - match.time);
 /** The match times from which each side may send, at the start of a match with `loadouts`. */

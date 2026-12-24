@@ -121,6 +121,7 @@ import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from './sim/vision.js';
 import { dronesShown, orderDrone, readyOf, waitingOf } from './sim/uav.js';
 import { maySeePlace, orderLaunch } from './sim/bomber.js';
+import { orderAirstrike, strikeWait, stripLive } from './sim/airstrike.js';
 import { emptyOf, orderLoad } from './sim/loading.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { networkOf } from './sim/power.js';
@@ -177,8 +178,10 @@ import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createStrikeButtons } from './ui/strike_buttons.js';
 import { createKestrel } from './ui/kestrel.js';
 import { createCondor } from './ui/condor.js';
+import { createVulture } from './ui/vulture.js';
 import { createLaunchDock } from './ui/launch_dock.js';
 import { createCondorMarks } from './render/condor_marks.js';
+import { createStrikeMarks } from './render/strike_marks.js';
 import { createContactMarks } from './render/contact_marks.js';
 import { createOwl, TARGET } from './ui/owl.js';
 import { orderContact } from './sim/radar.js';
@@ -1010,11 +1013,13 @@ async function main() {
     requestRender();
   }
   const gestures = createGestures({
-    claim: (x, y, type, t) => !!play?.placeDown && (play.placeDown(x, y) || (play.condor.down(x, y, t) && 'yield')), // the outline of a building, or a Condor's route (#375)
+    claim: (x, y, type, t) => !!play?.placeDown && (play.placeDown(x, y) || ((play.condor.down(x, y, t) || play.vulture.down(x, y)) && 'yield')), // the outline of a building, a Condor's route (#375) or a Vulture's strip (#437)
     onClaim(phase, x, y, t) {
       if (play.condor.holding) {
         if (phase === 'move') play.condor.move(x, y);
         else if (play.condor.up(t, phase === 'cancel')) tapAt(x, y); // a tap on the line moves the target there
+      } else if (play.vulture.holding) {
+        if (phase === 'move') play.vulture.move(x, y); else play.vulture.up(phase === 'cancel');
       } else if (phase === 'move') play.placeMove(x, y); else play.placeUp();
       requestRender();
     },
@@ -1095,17 +1100,17 @@ async function main() {
     }
     // The strike buttons at the right edge (ui/strike_buttons.js, issue #378): [Drone] while the side has a Kestrel; the play's tap asks them first.
     if (play.drone) play.strikes = createStrikeButtons(controls.element, {
-      buttons: [play.kestrel.strike, play.condor.strike],
+      buttons: [play.kestrel.strike, play.condor.strike, play.vulture.strike],
       deselect: () => play.deselect(), // aiming: the units and an own building, so the next tap is the weapon's (#457)
       onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused(id, short) { audio.unlock(); cues.fire('refused'); if (short) cues.voice?.say('funds_low'); requestRender(); },
     });
-    // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch.
-    play.condor.strikes = play.strikes; play.kestrel.strikes = play.strikes;
-    play.condor.env = placeEnv;
+    // The Condor (#375, ui/condor.js) and the Vulture (#437, ui/vulture.js): the cross and the tick of what is planned; only one is armed.
+    play.condor.strikes = play.strikes; play.kestrel.strikes = play.strikes; play.vulture.strikes = play.strikes;
+    play.condor.env = placeEnv; play.vulture.env = placeEnv;
     play.launchDock = createLaunchDock(controls.element, {
-      onCancel() { play.condor.cancel(); requestRender(); },
-      onConfirm() { audio.unlock(); play.condor.confirm(); requestRender(); },
+      onCancel() { play.condor.cancel(); play.vulture.cancel(); requestRender(); },
+      onConfirm() { audio.unlock(); (play.vulture.plan ? play.vulture : play.condor).confirm(); requestRender(); },
     });
     // The options bar (ui/options_bar.js): the selected units' and building's options, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
@@ -1493,6 +1498,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const beamList = []; // the Geckos' beams drawn this frame (#349)
   const condorMarks = createCondorMarks(level, terrain.uniforms); // a Condor's reach, route and target (#375)
   stage.scene.add(condorMarks.group);
+  const strikeMarks = createStrikeMarks(terrain.uniforms); // a Vulture's strips (#437)
+  stage.scene.add(strikeMarks.group);
   const contactMarks = createContactMarks(level); // what an Owl's radar finds, and the enemy's Owl (#390)
   stage.scene.add(contactMarks.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
@@ -1612,6 +1619,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const condor = createCondor({
     level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
   });
+  // The Vulture's button and strip (#437, ui/vulture.js), as online.
+  const vulture = createVulture({
+    level, visible: (x, z) => maySeePlace(match, side, x, z), send: (o) => play.strike(o), stripFor: (f) => (stripLive(f) ? f.strip : null), cue: (name) => cues.fire(name), notice: build.flash,
+  });
   // The Kestrel's button, its taps and its marks (#396, #397, ui/kestrel.js), as online.
   const kestrel = createKestrel({
     send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
@@ -1625,7 +1636,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   /** What the side sees now under `id`: a unit, or a building it knows. */
   const seenFoe = (id) => { if (isBuildingId(id)) { const k = build.known.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } const t = match.tanks.find((u) => u.id === id && u.hp > 0); return t && seesTank(match, side, t) ? t : undefined; };
   const play = {
-    condor, kestrel, owl, isSeen,
+    condor, kestrel, owl, vulture, isSeen,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     get match() { return match; },
     get nav() { return nav; },
@@ -1633,7 +1644,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** As online_game.js prewarm (#415). */
     prewarm() {
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, strikeMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
         textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },
@@ -1747,8 +1758,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.strikes) {
         condor.frame(match.tanks, match.result ? null : side, match.drones); known();
         if (play.strikes.update('condor', condor.button(match.money[side]))) play.barChanged = true;
-        if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
+        vulture.frame(match.result ? null : side, strikeWait(match, side), match.flights);
+        if (play.strikes.update('vulture', vulture.button(match.money[side], match.loadouts?.[side] ?? null))) play.barChanged = true;
+        if (play.launchDock.set(condor.plan ? 'condor' : vulture.plan ? 'vulture' : null)) play.barChanged = true;
         condorMarks.update(condor.look);
+        strikeMarks.update(vulture.look);
         for (const e of news) if (e.type === 'launchDropped' && e.side === side) condor.dropped(); else if (e.type === 'droneDropped' && e.side === side) kestrel.refused(e.reason);
         if (play.strikes.update('drone', kestrel.button(match.money[side]))) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
@@ -1811,7 +1825,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     rematch() {
       cues.voice?.reset();
-      this.strikes?.disarm();
+      this.strikes?.disarm(); vulture.reset();
       nav = buildNavGrid(level);
       match = newMatch();
       air.reset();
@@ -1898,6 +1912,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const result = orderLaunch(match, side, o);
       cues.fire(result.ok ? 'attack' : 'refused');
       if (result.ok) wake(); else if (Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: false });
+      return result;
+    },
+    /** A Vulture (issue #437): its strip from (x, z) in the direction `heading` (sim/airstrike.js orderAirstrike). */
+    strike(o) {
+      const result = orderAirstrike(match, side, o);
+      cues.fire(result.ok ? 'attack' : 'refused');
+      if (result.ok) wake();
       return result;
     },
     /** New drones for the empty Condor or Kestrel `id` (issues #375 and #396, sim/loading.js orderLoad). */

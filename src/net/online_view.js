@@ -49,6 +49,8 @@
 //   newMatch  true with rebuild when that full state began a new match (rematch): its time or
 //             stamp count went back, or it has no result where this view had one; clear the
 //             wear map first
+//   flights   the Vultures in the air (issue #437; protocol.js `flights`), the newest snapshot's; none after the result
+//   strike    seconds until the own side may send its next Vulture, the newest snapshot's
 //   side      the player's side from the last full state (null before one)
 // Events, scorch, craters and stamps are applied when their snapshot's time is drawn, so a unit
 // blows up the moment it vanishes, not 100 ms before. While no frames are drawn,
@@ -124,9 +126,10 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   // The own drone orders that wait for a truck and the drones with what they were sent at (#397: {side, kind, aim}), both the newest snapshot's, so a mark goes from the one to the other without a gap.
   let orders = NO_DRONES, aimed = NO_DRONES;
+  let flights = NO_DRONES, strike = 0; // the Vultures in the air and the seconds until the own side's next (#437), the newest snapshot's
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null, orders: null, aimed: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null, orders: null, aimed: null, flights: null, strike: 0 }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   // The Kestrels' drones in the air (issue #263): a buffer of their own, interpolated as the tanks are (a drone as a tank: its height in `hp`,
   // diving in `mud`, the hits a Condor's can still take in `aboard`), and handed out as {x, y, z, heading, side, dive, kind ('uav' | 'bomber', #375), aim ({x, z} of an own Condor's drone, else null)} in `drones`, reused every frame.
@@ -170,7 +173,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
     craters = [];
     soot = [];
     felled = [];
-    ghosts = []; orders = aimed = NO_DRONES;
+    ghosts = []; orders = aimed = flights = NO_DRONES; strike = 0;
     structures = [];
     eased.clear(); easedAt[0] = NaN;
     routes = {};
@@ -269,7 +272,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       buffer.reset();
       buffer.push(f, arrival);
       droneBuffer.reset(); aims.clear();
-      pushDrones(f, arrival); orders = f.orders; aimed = f.drones;
+      pushDrones(f, arrival); orders = f.orders; aimed = f.drones; flights = f.flights; strike = f.strike;
       if (kept) log.append(msg.stamps); else { log.reset(msg.stamps); restamp = true; }
       matchId = typeof msg.match === 'string' ? msg.match : null;
       logId = typeof msg.stamps?.log === 'string' ? msg.stamps.log : null;
@@ -304,7 +307,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       if (!hasMatch) return;
       const s = decodeSnap(msg);
       if (!buffer.push(s, arrival)) return;
-      pushDrones(s, arrival); orders = s.orders; aimed = s.drones;
+      pushDrones(s, arrival); orders = s.orders; aimed = s.drones; flights = s.flights; strike = s.strike;
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
       if (s.structures) structures = s.structures; // absent: unchanged (protocol 5, issue #114)
@@ -362,7 +365,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.clock = result ? Math.min(view.t, resultT ?? view.t) : view.t; view.time = time;
       view.rest = !!result && (lastT === null || rt > lastT + REST_AFTER); view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.scorch = scorch; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events; view.drones = view.rest ? NO_DRONES : dronesOut; view.orders = result ? NO_DRONES : orders; view.aimed = result ? NO_DRONES : aimed;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events; view.drones = view.rest ? NO_DRONES : dronesOut; view.orders = result ? NO_DRONES : orders; view.aimed = result ? NO_DRONES : aimed; view.flights = result ? NO_DRONES : flights; view.strike = strike;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;

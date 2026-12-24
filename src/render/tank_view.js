@@ -1265,6 +1265,18 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       }
       for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
     },
+    /** A filled strip with round ends (a flat tint) that follows the ground: from the middle (x, z) of its first end `length` metres in the direction `heading`, `r` metres to either side: a Vulture's bombs (#437). */
+    capsule(x, z, heading, length, r, hex, alpha, across = 8) {
+      const cap = 8, mid = Math.max(1, Math.ceil((length - 2 * r) / FILL_STEP)), n = 2 * cap + mid, per = across + 1; // rows in a round end and between them
+      if (verts + (n + 1) * per > capacity) return;
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace), base = verts, cos = Math.cos(heading), sin = Math.sin(heading);
+      for (let i = 0; i <= n; i++) {
+        const k = Math.min(1, i / cap, (n - i) / cap), a = (k * Math.PI) / 2, w = r * Math.sin(a), in_ = r * (1 - Math.cos(a)); // half the width here, and how far in from its end
+        const u = i < cap ? in_ : i > cap + mid ? length - in_ : r + ((length - 2 * r) * (i - cap)) / mid;
+        for (let j = 0; j <= across; j++) { const v = w * ((2 * j) / across - 1); vertex(x + u * cos - v * sin, z + u * sin + v * cos, 0, 0, 0, 0, 0, 2, rgb, alpha); }
+      }
+      for (let i = 0; i < n; i++) for (let j = 0; j < across; j++) { const a = base + i * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
     /** #172: a selected shooter's range rings round (x, z): `max` metres solid in the selection yellow, `min` metres (when > 0) dashed red. No allocation. */
     rangeRings(x, z, max, min) {
       if (max > 0) builder.ring(x, z, max, RANGE_RING.minPx, RANGE_RING.halfPx, MARK, RANGE_RING.alpha);
