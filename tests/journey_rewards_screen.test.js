@@ -276,7 +276,7 @@ test('on a narrow screen he changes first, alone; the panel comes 0.4 s after th
   r.beside.click(); assert.deepEqual(r.calls, ['seen', 'closed']);
 });
 
-test('on a narrow screen a tap skips to the panel and does nothing else; a new rank comes without it; without a new look all is as on a wide one', (t) => {
+test('on a narrow screen a tap skips to the panel and does nothing else; a new rank comes after it; without a new look all is as on a wide one', (t) => {
   for (const ms of [0, LIT_MS, LOOK_MS * 2 + 10]) { // while it plays, and while he stands and the panel is not there yet
     const r = narrow(t, 'J10s-count');
     for (let left = ms; left > 0; left -= 10) t.mock.timers.tick(10);
@@ -288,10 +288,14 @@ test('on a narrow screen a tap skips to the panel and does nothing else; a new r
   }
   const up = narrow(t, 'J10v-count');
   t.mock.timers.tick(LIT_MS); t.mock.timers.tick(LOOK_MS - LIT_MS);
-  t.mock.timers.tick(STAND_MS - 1); assert.deepEqual([up.screen.step, up.panel()], ['count', false]);
-  t.mock.timers.tick(1); assert.equal(up.screen.step, 'rank:4');
+  t.mock.timers.tick(PANEL_MS - 1); assert.deepEqual([up.screen.step, up.panel()], ['count', false]);
+  t.mock.timers.tick(1); assert.deepEqual([up.screen.step, up.panel(), up.lines()], ['count', true, 4], 'what he earned first');
+  t.mock.timers.tick(NEXT_MS - 1); assert.equal(up.screen.step, 'count');
+  t.mock.timers.tick(1); assert.deepEqual([up.screen.step, up.panel()], ['rank:4', false]);
   t.mock.timers.reset();
-  const tapped = narrow(t, 'J10v-count'); tapped.beside.click(); assert.equal(tapped.screen.step, 'rank:4');
+  const tapped = narrow(t, 'J10v-count'); tapped.beside.click(); assert.deepEqual([tapped.screen.step, tapped.panel()], ['count', true], 'one tap: the panel');
+  tapped.beside.click(); assert.deepEqual([tapped.screen.step, tapped.calls], ['rank:4', []], 'the next one: the rank');
+  t.mock.timers.tick(10 * NEXT_MS); assert.equal(tapped.screen.step, 'rank:4');
   t.mock.timers.reset();
   const back = narrow(t, 'J10s-count'); assert.equal(back.screen.back(), false); assert.deepEqual(back.calls, ['seen'], 'closing never waits');
   t.mock.timers.reset();

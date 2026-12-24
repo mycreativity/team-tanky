@@ -119,14 +119,13 @@ export default {
       timer = setTimeout(begin, PICTURES_MS);
       ready.then(begin);
     }
-    /** He stands: what is next. Alone, the panel, or J10c for who has a new rank; a tap until then skips to it. */
+    /** He stands: what is next. Alone, the panel, also before a new rank (J10c comes after it, as on a wide screen); a tap until then skips to it. */
     function told() {
       if (!first) { after(STAND_MS); return; }
       playing = true;
-      timer = setTimeout(goOn, promoted() ? STAND_MS : PANEL_MS);
+      timer = setTimeout(goOn, PANEL_MS);
     }
-    const promoted = () => !!steps[at + 1]?.startsWith('rank:');
-    function goOn() { timer = 0; playing = false; if (promoted()) next(); else { alone(false); after(NEXT_MS); } }
+    function goOn() { playing = false; alone(false); after(NEXT_MS); }
     /** J10c or J10d comes by itself. */
     function after(ms) { timer = more() ? setTimeout(() => { timer = 0; next(); }, ms) : 0; }
 
