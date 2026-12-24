@@ -310,8 +310,8 @@ def goals(f, rp, W, H):
     art = lambda w, k: (lambda x: picture(bar, 'coin' if w == 'parts' else w, '' if w == 'parts' else k, x, 6, 52, 42))
     cell(0, 'NEXT STOP', art(what, i), words_of(what, i).upper(), nxt[0] - rp, (rp - before) / (nxt[0] - before), i if what == 'unit' else None)
     new('rectangle', bar, 'Seam', half - 1, 8, 2, 38, fill='#4A535B')
-    unit = next(((s[0], g[1]) for s in STOPS if s[0] > rp for g in s[1:] if g[0] == 'unit'), None)
-    if unit and unit[0] == nxt[0]: unit = next(((s[0], g[1]) for s in STOPS if s[0] > unit[0] for g in s[1:] if g[0] == 'unit'), None)
+    unit = next(((s[0], g[1]) for s in STOPS if s[0] > rp for g in s[1:] if g[0] == 'unit' and g[1] not in EARLY), None)
+    if unit and unit[0] == nxt[0]: unit = next(((s[0], g[1]) for s in STOPS if s[0] > unit[0] for g in s[1:] if g[0] == 'unit' and g[1] not in EARLY), None)
     if unit:
         last = max(s[0] for s in STOPS if s[0] <= rp and any(g[0] == 'unit' for g in s[1:]))
         cell(half, 'NEXT UNIT' if what != 'unit' else 'THE UNIT AFTER IT', art('unit', unit[1]), UNITS[unit[1]][0].upper(), unit[0] - rp, (rp - last) / (unit[0] - last), unit[1])
@@ -381,9 +381,9 @@ R['J05m'] = road_screen('J05m', 2215, 1240, at=plan(2215, 3)[1] - 285, W=667, H=
 
 # ---- J05l, J05p, J05q: a tap on a stop
 SAYS = node("import { adviceOf } from 'ROOT/src/journey/data/advice.js'; console.log(JSON.stringify(Object.fromEntries(['howitzer', 'atgm'].map((k) => [k, adviceOf(k).how]))));")  # the unit page's own words (In the field)
-def dialog(code, head, name, art, button=None):
-    f = R[code] = screen(code, 2215, 1240)
-    spots, me, end = plan(2215, 3); road(f, 2215, me - 844 * .36, 844, 3); goals(f, 2215, 844, 390)
+def dialog(code, head, name, art, button=None, rp=2215, parts=1240):
+    f = R[code] = screen(code, rp, parts)
+    spots, me, end = plan(rp, 3); road(f, rp, max(0, me - 844 * .36), 844, 3); goals(f, rp, 844, 390)
     new('rectangle', f, 'Scrim · over the road', 0, 0, 844, 390, fill='#0A0B0C', opacity=.72)
     d = box(f, 'The stop', 132, 58, 580, 274, down('#4A5661', '#23292F'), 12, '#8B949C', 2, clip=True)
     new('rectangle', d, 'Window', 2, 2, 292, 270, fills=down('#D2D0C9', '#A5A49E')); picture(d, *art, 14, 40, 268, 190)
@@ -734,9 +734,7 @@ renote(find('J08c '), HALLS + ' Without one: J08ak.'); shown['J08c'] = find('J08
 # ---- J05x, J05y: a player from before the fifteen ranks may buy seven units before their stop
 EARLY.update(u for u in ('heavy', 'atgm', 'airdefence', 'howitzer', 'uav', 'radar', 'bomber'))
 R['J05x'] = road_screen('J05x', 162, 700, at=next(x for x, _, s, _ in plan(162, 3)[0] if s[0] == 350) - 300, note_text="J05x · The road of a player from before the fifteen ranks (#453), who may buy seven units before their stop (#452). The stop keeps its lock, because its camo is still to come; the unit has BUY with its price on yellow, as in the loadout. The bar's next unit skips what is for sale or yours. A tap: J05y.")
-drop(kid(R['J05x'], 'Your goals (stays)')); STOPS_ALL = STOPS[:]; STOPS[:] = [(s[0], *[g for g in s[1:] if not (g[0] == 'unit' and g[1] in EARLY and s[0] > 162)]) for s in STOPS]
-goals(R['J05x'], 162, 844, 390); STOPS[:] = STOPS_ALL
-f, d = dialog('J05y', 'LIEUTENANT · RANK 8', 'HERON', ('unit', 'howitzer'), 'SEE THE HERON → J04e')
+f, d = dialog('J05y', 'LIEUTENANT · RANK 8', 'HERON', ('unit', 'howitzer'), 'SEE THE HERON → J04e', rp=162, parts=700)
 drop(kid(d, 'Yours'), kid(d, 'Tick')); type_line(d, 'howitzer', 312, 92); text(d, SAYS['howitzer'], 312, 112, 13, BONE, w=250, lineHeight='130%')
 text(d, 'To unlock:', 312, 193, 13, BONE); coin(d, UNITS['howitzer'][4], 384, 190, 16, plus=False)
 picture(d, 'swatch', 'arctic', 452, 185, 28, 28, cornerRadius=4, cornerStyle='chamfer'); text(d, 'Arctic', 486, 184, 12); text(d, 'at 3 500 RP', 486, 199, 12, GREY)
