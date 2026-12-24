@@ -31,3 +31,7 @@ Result: colour and trade now start at Hardened; the Gunner's gun is whole; the R
 fists on the patch, and the Corporal a headset and the long apron of step 3; `hardened-c` (edit, $0.06) put that right. `gunner-fix` lost the left man's patch and
 neck belt, so step 3 stays the one from `gunner-own`, with the patch moved in `final.py`. The figures used are in `img/final/`.
 In the hangar at 844 x 390: all fit when kept within 290 px wide, but the widest then get lower: the Demolisher's last look is 292 px high against 370 for his first.
+
+The Marine (the owner: "take the Marine along"): `marine-own`, one call, 16:9, 2K, three figures, reference: twice today's figure. The jungle hunter, moss green. Risks: leaves
+over the patch (said), a loose outline that keys badly (dark, no magenta inside), the rifle off the sheet (upright, close to the body), the paint reads as another skin colour (own reference).
+Result: strong, the most own outline of all; \$0.06. The rifle lay over the patch of look 4: a whole patch, 40 px to the left, drawn in `final.py`.

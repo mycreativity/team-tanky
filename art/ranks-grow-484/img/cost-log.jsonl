@@ -13,3 +13,4 @@
 {"name": "rookie-fix", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "2K", "refs": 1, "cost": 0.0555165, "credit_delta": 0.0, "credit_left": 4.6629705, "seconds": 22.8, "files": ["img/raw/rookie-fix.png"]}
 {"name": "gunner-fix", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "2K", "refs": 1, "cost": 0.055803, "credit_delta": 0.0, "credit_left": 4.6629705, "seconds": 23.8, "files": ["img/raw/gunner-fix.png"]}
 {"name": "hardened-c", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "2K", "refs": 1, "cost": 0.0570585, "credit_delta": 0.0, "credit_left": 4.6629705, "seconds": 16.6, "files": ["img/raw/hardened-c.png"]}
+{"name": "marine-own", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "2K", "refs": 1, "cost": 0.0585015, "credit_delta": 0.0, "credit_left": 4.372305, "seconds": 19.4, "files": ["img/raw/marine-own.png"]}
