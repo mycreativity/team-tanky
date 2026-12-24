@@ -19,6 +19,8 @@ import { LIGHT_PARS } from './materials.js';
 const DIR = 'assets/models/hangar/';
 const FLOOR = [-7, -33, 35, 41]; // x, z of the floor atlas' corner and its size (hangar.py FLOOR)
 export const DOOR_UP = 6.76; // m the curtain goes up
+/** Drawn from the front to the back, the units first (0): what is hidden costs the graphics chip nothing then, and the floor's shine is dear (#495). */
+const BEHIND = { shell: 2, floor: 3 }, FAR_ORDER = 4;
 const GROUPS = { floor: 'floor', shell: 'shell', steel: 'steel', gear: 'gear', curtain: 'moving', platform: 'moving', rim: 'moving', shaft: 'moving' };
 
 /** GLSL: the hall's own picture curve: the baked light is linear and goes over 1 by the lamps. Units are lit in the picture's own range and do not take it. */
@@ -175,6 +177,7 @@ export function createHall({ light, occ, onChange = () => {}, onPicture = () => 
   const plain = new THREE.MeshBasicMaterial({ vertexColors: true }); // what glows, and whatever has no group
   const far = new THREE.Mesh(new THREE.PlaneGeometry(90, 40), outsideMaterial(outside.value, state));
   far.position.set(7, 12, -46);
+  far.renderOrder = FAR_ORDER;
   const lamps = halos(state);
   const bare = new THREE.BufferGeometry();
   for (const [name, size] of Object.entries(HALL_BARE)) bare.setAttribute(name, new THREE.BufferAttribute(new Float32Array(size), size));
@@ -193,6 +196,7 @@ export function createHall({ light, occ, onChange = () => {}, onPicture = () => 
       if (group) mesh.material.uniforms.uTops.value.set(tops[`${group}_base`] ?? 1, tops[`${group}_door`] ?? 1);
       mesh.castShadow = mesh.receiveShadow = false;
       mesh.userData.y = mesh.position.y;
+      mesh.renderOrder = BEHIND[mesh.name] ?? 1;
       parts[mesh.name] = mesh;
       root.add(mesh);
     }

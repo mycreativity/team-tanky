@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, AUTO_EXPIRY_MS, PIXEL_RATIO_CAP, PIXEL_RATIO_START,
-  PRESETS, PRESET_NAMES, choosePreset, isPhone, isWeakGpu, isPreset, zoomLimits, ZOOM_LIMITS,
+  PRESETS, PRESET_NAMES, choosePreset, isPhone, isWeakGpu, isMidGpu, isPreset, zoomLimits, ZOOM_LIMITS,
 } from '../src/render/quality.js';
 
 test('quality defaults are the highest levels', () => {
@@ -87,7 +87,7 @@ test('preset choice: URL, then stored, then by device', () => {
 });
 
 test('weak GPUs by their WebGL renderer name (#89)', () => {
-  for (const weak of ['ANGLE (Qualcomm, Adreno (TM) 640, OpenGL ES 3.2)', 'Adreno (TM) 530', 'Adreno (TM) 610',
+  for (const weak of ['ANGLE (Qualcomm, Adreno (TM) 640, OpenGL ES 3.2)', 'Adreno (TM) 530', 'Adreno (TM) 610', 'Adreno (TM) 619L',
     'Mali-G57 MC2', 'ANGLE (ARM, Mali-G52 MC2, OpenGL ES 3.2)', 'Mali-T880', 'Mali-G78 MP14', 'PowerVR Rogue GE8320']) {
     assert.equal(isWeakGpu(weak), true, weak);
   }
@@ -96,6 +96,11 @@ test('weak GPUs by their WebGL renderer name (#89)', () => {
     'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', '', null, undefined]) {
     assert.equal(isWeakGpu(fine), false, String(fine));
   }
+});
+
+test('the Adreno 642L plays medium, with the light ground (#497)', () => {
+  for (const name of ['Adreno (TM) 642L', 'ANGLE (Qualcomm, Adreno (TM) 642L, OpenGL ES 3.2)']) assert.deepEqual([isMidGpu(name), isWeakGpu(name)], [true, false], name);
+  for (const other of ['Adreno (TM) 640', 'Adreno (TM) 740', 'Apple GPU', null, undefined]) assert.equal(isMidGpu(other), false, String(other));
 });
 
 test('a weak GPU starts at low, on a phone or a tablet, unless the URL or a stored choice says otherwise', () => {
@@ -138,9 +143,9 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   assert.equal(PRESETS.medium.geometry, 'screen');
   assert.equal(PRESETS.low.geometry, 'screen');
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
-  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked', groundShadow: 'mask', shadowTaps: 'screen' });
   assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked', groundShadow: 'mask', shadowTaps: 'screen' });
 });
 
 test('trees and farProps layers (#87, #210): the phone presets draw impostors and switch to far props by screen size; high as designed', () => {
@@ -270,12 +275,27 @@ test('groundFar layer (#213): the far bake on medium and low, high keeps the sha
   assert.equal(formatQuality({ ...PRESETS.low, groundFar: 'shader' }, PRESETS.low), 'groundFar:shader');
 });
 
-test('groundShadow layer (#214): taps on every preset (no gain measured), the mask as an opt-in', () => {
+test('groundShadow (#214) and shadowTaps (#116): the cheaper shadows on medium and low since #497, high as designed', () => {
   assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'groundShadow'), { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' });
-  assert.equal(PRESETS.high.groundShadow, 'taps');
-  assert.equal(PRESETS.medium.groundShadow, 'taps');
-  assert.equal(PRESETS.low.groundShadow, 'taps');
-  // the phone's shadows before #214, for comparison
-  assert.equal(parseQuality('groundShadow:mask', PRESETS.medium).groundShadow, 'mask');
-  assert.equal(formatQuality({ ...PRESETS.low, groundShadow: 'mask' }, PRESETS.low), 'groundShadow:mask');
+  assert.deepEqual([PRESETS.high.groundShadow, PRESETS.high.shadowTaps], ['taps', 'full']);
+  for (const name of ['medium', 'low']) assert.deepEqual([PRESETS[name].groundShadow, PRESETS[name].shadowTaps], ['mask', 'screen'], name);
+  // the phone's shadows before, for comparison
+  const before = parseQuality('groundShadow:taps,shadowTaps:full', PRESETS.medium);
+  assert.deepEqual([before.groundShadow, before.shadowTaps], ['taps', 'full']);
+});
+
+test('the light ground of an Adreno 642L: on medium only, and ?q= wins (#497)', async () => {
+  const { pageQuality } = await import('../src/render/preset_choice.js');
+  const was = { window: globalThis.window, screen: globalThis.screen, document: globalThis.document };
+  Object.assign(globalThis, {
+    window: { matchMedia: () => ({ matches: true }) }, screen: { width: 384, height: 854 },
+    document: { createElement: () => ({ getContext: () => ({ RENDERER: 1, getExtension: () => null, getParameter: () => 'Adreno (TM) 642L' }) }) },
+  });
+  try {
+    const of = (q) => { const { preset, quality } = pageQuality(new URLSearchParams(q)); return [preset.name, quality.ground]; };
+    assert.deepEqual(of(''), ['medium', 'light']);
+    assert.deepEqual(of('q=ground:full'), ['medium', 'full']);
+    assert.deepEqual(of('preset=low'), ['low', 'light']);
+    assert.deepEqual(of('preset=high'), ['high', 'full']);
+  } finally { Object.assign(globalThis, was); }
 });
