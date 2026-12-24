@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The lead line in the family's dark glass, and the app update text on more screens (#498): J08x, J08y, the boards J08aq, J12a and J12b, and new J01c and J02e.
+# The lead line in the family's dark glass, and the app update text on more screens (#498): J08x, J08y, the boards J08aq, J12a and J12b, and new J01c, J02e and J00f (too old for the server).
 #
 #   python3 art/brand-v2/lead_line_498.py
 #
@@ -95,7 +95,7 @@ def copy(start, name):
     return f
 
 # ====  the change  ====================================================================================================
-OWN = {'J01c': 'J01c · Start · update the app', 'J02e': 'J02e · First run · your name, update the app'}
+OWN = {'J01c': 'J01c · Start · update the app', 'J02e': 'J02e · First run · your name, update the app', 'J00f': 'J00f · Too old for the server'}
 for name in OWN.values():                      # what an earlier run made goes first, so a second run makes no doubles
     drop(*[k['id'] for k in kids(page) if k['name'] == name])
 
@@ -168,20 +168,28 @@ swap(aq, 'Goes', (' The capitals under the clock, but for a lead.', ' The capita
 WHOLE, SHORT = 'Update the app in the Play Store', 'Update the app'
 s1 = copy('J01 · Start', OWN['J01c'])
 lay(s1, 'Toast/Notice', WHOLE, 'Notice · update', 8, cx=422)
-note(s1, 'J01c · The app is too old for the files of the server (#498): the notice of the hangar, at the top in the middle, with its whole line. Nothing to tap, and it stays. On an iPhone: Install a new build of the app. The other lines of the app stand here too: Update ready: close and reopen the app, The server has a broken update; try again later, and Updating… (only when the server speaks another protocol, never at a normal start). No connection goes first.')
+note(s1, 'J01c · The app is too old for the files of the server (#498): the notice of the hangar, at the top in the middle, with its whole line. Nothing to tap, and it stays. On an iPhone: Install a new build of the app. The other lines of the app stand here too: Update ready: close and reopen the app, The server has a broken update; try again later, and, only when the server is on another version, Updating… (while it looks) and Update needed: close and reopen the app. No connection goes first when the connection is really gone; when the server answers and the app is too old for it, this notice stands there. A new player who cannot begin sees J00f.')
 s2 = copy('J02a ', OWN['J02e'])
 lay(s2, 'Toast/Notice', SHORT, 'Notice · update', 15, right=830)
 note(s2, 'J02e · The same while the name is chosen (#498), in the place of No connection (J02d). On 667 x 375 there is room for a few words only, so every screen but the hangar and the start has the short words: Update the app, Reopen the app, Update failed, Updating…')
 
+# ---- too old for the server, and no player yet: the stop of J00e with the true reason
+f = copy('J00e ', OWN['J00f'])
+put(like(f, 'STEEL'), characters='UPDATE THE GAME')
+put(like(f, 'Building'), characters='This version is too old for the server.')
+put(like(f, 'It tries'), characters='Does it not work? Close the game and open it again.')
+note(f, 'J00f · The server answers, but it is on another version of the game, and this player cannot begin without it (#498). A stop, never No connection. Update looks for the new version again: then the download, J00b. It goes by itself when the server is on this version again. Someone with a player on the phone sees the hangar with the notice (J12b). In the app only: a browser gets the new version by itself, or the stop New version with Reload. The other words: J12b. J00e is another thing: the owner sets there which version may still play.')
+
 a = find('J12a ')
 swap(a, 'Text · NOTICE · NO CONNECTION', ('On the other screens only “No connection” (J12b).', 'On the other screens only “No connection”; the app update stands there too, in short words (J12b).'))
+swap(a, next(k['name'] for k in kids(a) if 'then our message.' in get(k['id']).get('characters', '')), ('no connection, then the app update, then our message.', 'no connection, then the app update, then our message. An app too old for the server is not “no connection”.'))
 
 b = find('J12b ')
 clear(b, '#498')
-put(b, height=1880)
+put(b, height=2420)
 n8 = lambda s: '#498 · ' + s
 head(b, n8('Title'), 'THE APP IS TOO OLD, OUTSIDE THE HANGAR', 24, 716, 26)
-para(b, n8('Lead'), 'The app update text (#498) stands in the place of “No connection”, with a yellow dot; “No connection” goes first. The start has the whole line, as the hangar has. The other screens have room for a few words only. Tried on the screens of the running game: 844 x 390, and under it 667 x 375.', 24, 750, 1192, 14, DIM)
+para(b, n8('Lead'), 'The app update text (#498) stands in the place of “No connection”, with a yellow dot; “No connection” goes first, but only when the connection is really gone. The start has the whole line, as the hangar has. The other screens have room for a few words only. Tried on the screens of the running game: 844 x 390, and under it 667 x 375.', 24, 750, 1192, 14, DIM)
 SCREENS = (('START', 'start', 'The whole line, in the middle (J01c).'), ('NAME', 'name', 'Over Next (J02e).'), ('FIRST LOOK', 'first-look', 'Under both lines of the title.'), ('LOOK', 'look', 'Against the panel.'),
            ('UNIT PAGE', 'unit', 'Against the panel.'), ('PROFILE', 'profile', 'At the foot of the figure.'), ('FRIENDS', 'friends', 'Beside the title.'), ('TOUR OF DUTY', 'tour', 'Beside the title.'), ('SETTINGS', 'settings', 'Over the dark part.'))
 for n, (title, file, where) in enumerate(SCREENS):
@@ -192,12 +200,26 @@ for n, (title, file, where) in enumerate(SCREENS):
         r = new('rectangle', b, n8(f'Picture {title} {size}'), x, y + dy, 286, round(286 * im.height / im.width)); picture(r, path)
 x, y = 326, 804 + 2 * 358
 head(b, n8('Words head'), 'THE WORDS', x, y, 18)
-para(b, n8('Words'), 'Update the app in the Play Store  /  Install a new build of the app (iPhone)  →  Update the app\nUpdate ready: close and reopen the app  →  Reopen the app\nThe server has a broken update; try again later  →  Update failed\nUpdating…  →  Updating…', x, y + 26, 890, 14)
-head(b, n8('Not head'), 'WHERE IT DOES NOT STAND', x, y + 124, 18)
-para(b, n8('Not'), 'The loadout: it would cover the two lines about the extensions and the first unit, and there is no other free place in the head on 667 x 375. The result: a window over the battlefield. A battle and the screen before it: never. Behind every other window it waits in the dark.', x, y + 150, 890, 14)
+para(b, n8('Words'), 'Update the app in the Play Store  /  Install a new build of the app (iPhone)  →  Update the app\nUpdate ready: close and reopen the app  →  Reopen the app\nUpdate needed: close and reopen the app  →  Reopen the app\nThe server has a broken update; try again later  →  Update failed\nUpdating…  →  Updating…', x, y + 26, 890, 14)
+head(b, n8('Not head'), 'WHERE IT DOES NOT STAND', x, y + 144, 18)
+para(b, n8('Not'), 'The loadout and the result, as long as the app can still play with this server: in the loadout it would cover the two lines about the extensions and the first unit. A battle and the screen before it: never. Behind every other window it waits in the dark.', x, y + 170, 890, 14)
+y = 804 + 3 * 358 + 20
+head(b, n8('Old title'), 'TOO OLD FOR THE SERVER', 24, y, 26)
+para(b, n8('Old'), 'The server answers, but it is on another version. That is never “No connection”: the update text takes its place, on every screen, for as long as it lasts, so on the loadout and the result too. A grey button that is tapped says: “Update the game first.” It goes by itself when the server is on this version again. Someone who has no player yet cannot go on: the stop, J00f.', 24, y + 34, 1192, 14, DIM)
+y += 104
+for n, (title, file, where) in enumerate((('LOADOUT', 'loadout', 'In the place of the two lines.'), ('RESULT', 'result', 'Beside the window.'))):
+    x = 24 + n * 302
+    head(b, n8('Name ' + title), title, x, y, 18); para(b, n8('Where ' + title), where, x, y + 24, 286, 13, '#C9C3B6')
+    for size, dy in (('844', 44), ('667', 184)):
+        path = os.path.join(IMG, f'update-{file}-{size}.jpg'); im = Image.open(path)
+        r = new('rectangle', b, n8(f'Picture {title} {size}'), x, y + dy, 286, round(286 * im.height / im.width)); picture(r, path)
+x = 628
+head(b, n8('Name START STOP'), 'NO PLAYER YET', x, y, 18); para(b, n8('Where START STOP'), 'The stop, J00f.', x, y + 24, 286, 13, '#C9C3B6')
+paste(new('rectangle', b, n8('Picture START STOP'), x, y + 44, 286, 132), shoot(f), 286, 132)
+para(b, n8('Stop words'), 'The words of the stop, for what the app found:\nA new version, or none yet: This version is too old for the server.  UPDATE looks again, then the download (J00b). Under it: Does it not work? Close the game and open it again. While it looks: Updating…\nThe new version does not work on this phone: The server has a broken update. Try again later.  TRY AGAIN\nOnly a newer app can load it, Android: This app is too old. Download the new one and open it to install.  DOWNLOAD (from our server)\niPhone: This app is too old. Install a new build.  TRY AGAIN\nIt starts only after closing: The update is ready. Close the game and open it again.  TRY AGAIN', x, y + 186, 588, 13)
 note(b, 'J12b · Not a screen: where “No connection” (#492) and the app update text (#498) stand on every screen but the hangar.')
 
-shown = {'J08x': x8, 'J08y': y8, 'J08aq': aq, 'J01c': s1, 'J02e': s2, 'J12a': a, 'J12b': b}
+shown = {'J08x': x8, 'J08y': y8, 'J08aq': aq, 'J01c': s1, 'J02e': s2, 'J00f': f, 'J12a': a, 'J12b': b}
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
