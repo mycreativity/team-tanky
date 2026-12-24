@@ -200,7 +200,7 @@ def many(rows):
 many([(0, 'sub_drop'), (0, 'dive'), (.35, 'shot_howitzer_a1', -12, .2, 5000), (.8, 'shot_heavy_b1', -11, -.4, 4000)]) # the fall out of the sky
 many([(1.5, 'pass'), (1.62, 'shot_heavy_b2', -3, -.7), (2.1, 'miss_land_a1', -4, .6), (2.45, 'shot_heavy_b3', -3, .7), (2.8, 'destroyed_a3', -5, -.6), (3.1, 'shot_rocket_a1', -2, -.5), (3.2, 'shot_rocket_a2', -2, .5), (3.35, 'shot_rocket_a1', -3, .2), (3.5, 'shot_rocket_a2', -3, -.2),
       (3.7, 'miss_land_a1', -5, -.5), (3.95, 'shot_heavy_b1', -2, .8), (4.2, 'destroyed_a1', -5, .4)]) # through the battle
-many([(4.55, 'bomber_howl_a1', -5, -.7), (4.6, 'swell'), (6, 'bomb_blast_a1', 3), (6, 'hq_blast_a1', 2), (6, 'sub_drop'), (6.1, 'destroyed_a2', -3, .4), (6.25, 'ring')]) # the Condor
+many([(4.7, 'bomber_howl_a1', -2, -.7), (5.02, 'pass'), (4.6, 'swell'), (6, 'bomb_blast_a1', 3), (6, 'hq_blast_a1', 2), (6, 'sub_drop'), (6.1, 'destroyed_a2', -3, .4), (6.25, 'ring')]) # the Condor
 many([(7.55, 'shot_breaker_a1', 0, -.3), (8.3, 'hit_armour_a1', -6, .4), (8.75, 'destroyed_building_a1', -7, .2), (9.05, 'shot_rocket_a1', -1, -.6), (9.18, 'shot_rocket_a2', -1, -.2), (9.31, 'shot_rocket_a1', -2, .2), (9.44, 'shot_rocket_a2', -2, .5), (10.2, 'destroyed_building_a2', -7, .3),
       (10.5, 'beam_hum_a1', -4, .3), (10.55, 'pass'), (11.3, 'shot_breaker_a2', -5, -.4), (12.1, 'shot_heavy_b2', -9, -.3, 5000), (12.1, 'swell'), (13.5, 'hq_blast_a1', 2), (13.5, 'sub_drop'), (13.55, 'destroyed_building_a2', -4, .2)]) # the HQ
 

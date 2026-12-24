@@ -21,13 +21,13 @@ import { sampleHeight } from '/src/world/level.js';
 const m = globalThis.wolfram.sandbox.match, N = -Math.PI / 2, S = Math.PI / 2;
 export const view = [105, 126, 120];
 const HIT = 6, CUT = 7.5, FALL = 13.5, PACE = 1.25; // seconds of the film; how fast the battle runs
-const BOOM = [108, 98], FLIGHT = 2.6; // where the Condor lands, and how long the film sees it fly
+const BOOM = [108, 98], FLIGHT = 1.6, DIVE = 0.55; // where the Condor lands, how long it flies, and the last part of that in which its nose goes down
 
 // ---- the camera: [seconds, x, y, z]; `lens`: [seconds, metres to what is sharp, how open]; `wide`: [seconds, degrees]
 const SHOTS = [
   { from: 0,
-    eye: path([[0, 62, 150, 285], [0.7, 90, 84, 246], [1.3, 116, 27, 211], [1.8, 109, 7.5, 188], [2.3, 104, 3.4, 175], [2.9, 106.5, 2.8, 160], [3.4, 108, 3, 147], [3.9, 106, 3.2, 135], [4.4, 104, 3.4, 126], [4.9, 104, 4.2, 122.5], [5.5, 105, 5, 119], [6, 107, 6, 115], [6.5, 111, 8.5, 109], [7, 117, 13, 100], [7.5, 125, 22, 90]]),
-    aim: path([[0, 98, 0, 178], [0.7, 103, 0, 170], [1.3, 105, 2, 166], [1.8, 105, 3, 160], [2.3, 106, 3.6, 146], [2.9, 108, 3.6, 130], [3.4, 107, 4, 118], [3.9, 106, 4.4, 107], [4.9, 105, 7.4, 98], [5.5, 106, 7.2, 97], [6, 108, 6, 96], [6.5, 109, 3, 98], [7, 109, 1, 100], [7.5, 108, 0, 101]]),
+    eye: path([[0, 62, 150, 285], [0.7, 90, 84, 246], [1.3, 116, 27, 211], [1.8, 109, 7.5, 188], [2.3, 104, 3.4, 175], [2.9, 106.5, 2.8, 160], [3.4, 108, 3, 147], [3.9, 106, 3.2, 135], [4.4, 104, 3.4, 126], [4.9, 104, 4.1, 124.5], [5.5, 104.8, 4.6, 121.5], [6, 106.5, 5.6, 117], [6.5, 111, 8.5, 109], [7, 117, 13, 100], [7.5, 125, 22, 90]]),
+    aim: path([[0, 98, 0, 178], [0.7, 103, 0, 170], [1.3, 105, 2, 166], [1.8, 105, 3, 160], [2.3, 106, 3.6, 146], [2.9, 108, 3.6, 130], [3.4, 107, 4, 118], [3.9, 106, 4.4, 107], [4.9, 104.5, 7, 98], [5.4, 104, 12.5, 98], [5.7, 106, 10, 97], [6, 108, 6, 96], [6.5, 109, 3, 98], [7, 109, 1, 100], [7.5, 108, 0, 101]]),
     lens: path([[0, 140, 0.1], [1.3, 45, 0.12], [2.3, 14, 0.1], [3.9, 18, 0.1], [4.9, 22, 0.14], [6, 17, 0.14], [7.5, 24, 0.2]]), wide: path([[0, 46], [1.3, 60], [2.3, 68], [3.9, 68], [5, 56], [6, 48], [7.5, 56]]),
     roll: path([[0, 0.5], [0.7, 0.32], [1.3, -0.1], [1.9, -0.2], [2.5, 0.1], [3.1, 0.12], [3.7, -0.12], [4.4, -0.06], [5, 0], [6, 0], [6.8, 0.14], [7.5, 0.05]]) },
   { from: CUT, // along the Rhino's barrel
@@ -86,7 +86,7 @@ export async function setup() {
   at(2.8, () => { doomed[1].maxHp = 100; doomed[1].hp = 1; }); at(3.9, () => { doomed[0].maxHp = 100; doomed[0].hp = 1; });
   for (const [t, i] of [[1.6, 0], [2.4, 1], [2.9, 0], [3.9, 2], [4.2, 1]]) at(t, () => { heavies[i].reload = 0; });
   at(4.45, () => { for (const t of m.tanks) if (t.side === 0) t.reload = 99; }); // the guns fall silent, as the band does: only the Condor
-  at(HIT - FLIGHT - 0.1, condor);
+  at(HIT - FLIGHT, condor);
   at(HIT - 0.25, () => { for (const t of foes) if (Math.hypot(t.x - BOOM[0], t.z - BOOM[1]) < 15) { t.maxHp = 200; t.hp = 90; } });
 
   film.rate = (t) => (t >= HIT && t < CUT ? t < HIT + 0.4 ? 0.3 : Math.min(2.2, 0.3 + (t - HIT - 0.4) * 5) : t > FALL ? 0.85 : PACE);
@@ -109,11 +109,13 @@ export async function setup() {
 
 /** The Condor comes from the upper left, over the camera's shoulder, and dives on the other line. */
 function condor() {
-  const way = path([[0, 74, 22, 172], [0.9, 90, 13.5, 139], [1.3, 95.5, 10.6, 126], [1.6, 98.5, 9.4, 117], [2, 102, 8.2, 108.5], [2.35, 105.5, 6, 101.5], [FLIGHT, BOOM[0], 3, BOOM[1]]]), knots = [];
-  for (let i = 0, s = 0, last = null; i <= ROUTE_KNOTS; i++) { const [x, y, z] = way((FLIGHT * i) / ROUTE_KNOTS); if (last) s += Math.hypot(x - last.x, z - last.z); knots.push(last = { x, y, z, s }); }
-  const length = knots[ROUTE_KNOTS].s, flight = FLIGHT * PACE, a = knots[0];
+  const back = (s, ...at) => [FLIGHT - s, ...at], way = path([back(FLIGHT, 48, 24, 186), back(1, 74, 17.5, 148), back(0.68, 87, 14.6, 128.5), back(0.5, 94, 13, 118.5), back(0.33, 99.7, 10.8, 111), back(0.16, 104.4, 6.8, 104.5), back(0, BOOM[0], 1.5, BOOM[1])]), knots = [];
+  // The game flies a route at one speed, by the metres `s` of its points; here `s` is time, so that it gathers speed as it falls. The nose goes down over the last RULES.bomber.diveRun of `s`.
+  const flight = FLIGHT * PACE, speed = RULES.bomber.diveRun / (DIVE * PACE);
+  for (let i = 0; i <= ROUTE_KNOTS; i++) { const [x, y, z] = way((FLIGHT * i) / ROUTE_KNOTS); knots.push({ x, y, z, s: (speed * flight * i) / ROUTE_KNOTS }); }
+  const a = knots[0];
   m.drones ??= [];
-  m.drones.push(drone = { id: m.nextId++, kind: 'bomber', side: 0, truck: 0, mode: 'bomb', target: null, phase: 'fly', path: knots, from: null, to: { x: BOOM[0], y: 3, z: BOOM[1] }, speed: length / flight, t0: m.time, flight, flown: 0,
+  m.drones.push(drone = { id: m.nextId++, kind: 'bomber', side: 0, truck: 0, mode: 'bomb', target: null, phase: 'fly', path: knots, from: null, to: { x: BOOM[0], y: 3, z: BOOM[1] }, speed, t0: m.time, flight, flown: 0,
     x: a.x, y: a.y, z: a.z, prevX: a.x, prevY: a.y, prevZ: a.z, heading: -1, hits: 99, inbound: 0, downed: false, by: null });
 }
 
