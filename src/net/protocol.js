@@ -143,7 +143,7 @@
 //            An own Kestrel's (#397) has [..., 0, target or -1, x, z] while it is not on its way back: the enemy it was sent at with the place it goes for it, or the place
 //            it was sent to (uav.js aimOf). The enemy never gets that.
 //   orders   (issue #397, full and snap; absent when none, and for no side) [target or -1, x, z] per own drone order that waits for a truck to send it (its rack still opens)
-//   flights  (issue #437, full and snap; absent when none) [id, side, x, y, z, heading, hits, falling 0/1(, stripX, stripZ, stripHeading)] per Vulture in the air, both sides', to everyone:
+//   flights  (issue #437, full and snap; absent when none) [id, side, x, y, z, heading, hits, falling 0/1, bay -1..8 (airstrike.js bayOf)(, stripX, stripZ, stripHeading)] per Vulture in the air, both sides', to everyone:
 //            the aircraft is never hidden. Its strip only to its own side, until the last bomb (airstrike.js stripOf makes it from these); the enemy never gets it, in no field and no event
 //   strike   (issue #437, full and snap; absent when 0) the seconds until the receiver may send its next Vulture (1/10): own only
 //   beams    (issue #349, full and snap; absent when none) [id, target or -1, power 0..1, heat 0..1, hot 0/1] per Gecko in `tanks` that fires or is warm (src/sim/laser.js).
@@ -212,7 +212,7 @@ import { RULES, tubesOf } from '../sim/rules.js';
 import { hasDrones, hasTubes, isAmbush, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
 import { launcherBusy } from '../sim/atgm.js';
 import { aimOf, noseAt, readyOf, seesDrone, waitingOf } from '../sim/uav.js';
-import { strikeWait, stripLive } from '../sim/airstrike.js'; // the Vulture (issue #437)
+import { bayOf, strikeWait, stripLive } from '../sim/airstrike.js'; // the Vulture (issue #437)
 import { emptyOf } from '../sim/loading.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
@@ -397,10 +397,10 @@ function dronesFor(match, side) {
   return out;
 }
 /** The Vultures in the air (issue #437): both sides' to everyone, the strip only for its own side (and with the whole match) until its last bomb. */
-const flightsFor = (match, side) => (match.flights ?? []).filter((f) => f.phase !== 'gone').map((f) => [f.id, f.side, r2(f.x), r2(f.y), r2(f.z), r3(f.heading), f.hits, f.phase === 'fall' ? 1 : 0,
+const flightsFor = (match, side) => (match.flights ?? []).filter((f) => f.phase !== 'gone').map((f) => [f.id, f.side, r2(f.x), r2(f.y), r2(f.z), r3(f.heading), f.hits, f.phase === 'fall' ? 1 : 0, bayOf(f, match.time),
   ...(stripLive(f) && ((side !== 0 && side !== 1) || f.side === side) ? [r2(f.strip.x), r2(f.strip.z), r3(f.strip.heading)] : [])]);
 const NO_FLIGHTS = [];
-const decodeFlights = (list) => (list?.length ? list.map((a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], hits: a[6], falling: a[7] === 1, strip: a.length > 8 ? { x: a[8], z: a[9], heading: a[10] } : null })) : NO_FLIGHTS);
+const decodeFlights = (list) => (list?.length ? list.map((a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], hits: a[6], falling: a[7] === 1, bay: a[8], strip: a.length > 9 ? { x: a[9], z: a[10], heading: a[11] } : null })) : NO_FLIGHTS);
 /** Where a Condor's drone was sent: the end of its route, also while it falls short of it (`to` is then where it comes down). */
 const sentTo = ({ path }) => { const p = path[path.length - 1]; return [r2(p.x), r2(p.z)]; };
 /** What an own Kestrel drone was sent at, for the end of its tuple (#397); nothing on its way back. */

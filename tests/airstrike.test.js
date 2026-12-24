@@ -233,7 +233,7 @@ test('the enemy is told where the aircraft is, and nothing of the strip, the loa
     const foe = encodeSnap(m, events, 0, 1), own = encodeSnap(m, events, 0, 0), full = encodeFull(m, 1);
     for (const msg of [foe, full]) {
       assert.equal('strike' in msg, false);
-      for (const f of msg.flights ?? []) assert.equal(f.length, 8);
+      for (const f of msg.flights ?? []) assert.equal(f.length, 9);
     }
     assert.equal(foe.events.some((e) => e.type === 'strikeSent'), false);
     for (const e of foe.events) if (/^strike/.test(e.type)) assert.deepEqual(Object.keys(e).filter((k) => !['type', 'id', 'side', 'by', 'flight', 'x', 'y', 'z', 'r'].includes(k)), []);

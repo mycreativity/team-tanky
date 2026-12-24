@@ -16,7 +16,7 @@
 // Shooting it down: only a Mantis (airdefence.js), `hits` rockets; Hares and Geckos never look at match.flights. Once its last bomb is let go it is no target any more.
 // Down: it falls on for fallTime s and burns out, without damage; the bombs still aboard are gone.
 //
-// What the enemy may know: the aircraft, always (place, height, heading, hits), never the strip. Events: {type: 'strikeSent', id, side} its own side only;
+// What the enemy may know: the aircraft, always (place, height, heading, hits, its bay), never the strip. Events: {type: 'strikeSent', id, side} its own side only;
 // {type: 'strikeHit' | 'strikeDown', id, side, by, x, y, z} and {type: 'strikeBomb', side, flight, x, y, z, r} both sides.
 // No randomness here.
 
@@ -36,6 +36,7 @@ export const TURN_R = 30; // metres, the turn before the straight course
 const TURN_STEP = Math.PI / 12, TURNS = 12; // the turns tried: 0 to 180 degrees either way, in steps of 15
 const OUT = 25; // metres outside the field where a flight begins and ends: more than its nose or a wing tip reaches
 const CLEAR = 15; // metres it stays above the highest ground under it
+const BAY = 1.4; // seconds the bay doors begin to open before the first bomb is let go
 const SOOT_SHARE = 0.6; // the soot mark's radius, of the blast's
 
 const ground = (level, x, z) => (level ? sampleHeight(level, x, z) : 0);
@@ -101,6 +102,22 @@ export const flightTarget = (f, t) => f.phase === 'fly' && t < targetUntil(f) - 
 
 /** Whether bombs of flight `f` are still to land on its strip. */
 export const stripLive = (f) => f.landed < (f.phase === 'fly' ? f.strip.bombs.length : f.letGo);
+
+/** How far the bay of flight `f` is at match time `t`: -1 shut, else the bombs let go so far; it opens BAY s before the first. Everybody sees it, as the aircraft. */
+export const bayOf = (f, t) => (f.letGo > 0 ? f.letGo : f.phase === 'fly' && t >= letGoAt(f, 0) - BAY ? 0 : -1);
+
+/** The aircraft to draw, `alpha` of a step past the last: [{id, side, x, y, z, heading, hits, falling, bay}] into `out`, its records from `pool`. Both sides': they are never hidden. */
+export function flightsShown(match, alpha, out, pool) {
+  out.length = 0;
+  for (const f of match.flights ?? []) {
+    if (f.phase === 'gone') continue;
+    const o = pool[out.length] ??= { id: 0, side: 0, x: 0.5, y: 0.5, z: 0.5, heading: 0.5, hits: 0, falling: false, bay: -1 };
+    o.id = f.id; o.side = f.side; o.heading = f.heading; o.hits = f.hits; o.falling = f.phase === 'fall'; o.bay = bayOf(f, match.time);
+    o.x = f.prevX + (f.x - f.prevX) * alpha; o.y = f.prevY + (f.y - f.prevY) * alpha; o.z = f.prevZ + (f.z - f.prevZ) * alpha;
+    out.push(o);
+  }
+  return out;
+}
 
 /** Seconds until `side` may send its next flight. */
 export const strikeWait = (match, side) => Math.max(0, (match.strikeAt?.[side] ?? 0) - match.time);

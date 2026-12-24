@@ -83,6 +83,7 @@ import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
+import { createAirstrikeView } from '../render/airstrike_view.js';
 import { createDroneView } from '../render/drone_view.js';
 import { createKestrel } from '../ui/kestrel.js';
 import { buildingBar, unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
@@ -186,6 +187,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const contactMarks = createContactMarks(level); // what an Owl's radar finds, and the enemy's Owl (#390)
   stage.scene.add(contactMarks.group);
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
+  const aircraft = createAirstrikeView(stage, models, (x, z) => sampleHeight(level, x, z)); // the Vultures (#437): everybody's
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, kinds, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
@@ -611,7 +613,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const play = {
     condor, kestrel, owl, vulture,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
-    tanks, structView, selection, view, client, combat,
+    tanks, structView, aircraft, selection, view, client, combat,
     /**
      * What the loading screen makes ready for a battle (#415; main.js prepare, once structView.ready has settled): `once` and
      * `textures` are prewarm.js's, for every kind of unit and building there is; the placing grid is built now too.
@@ -619,8 +621,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     prewarm() {
       placeGrid();
       return {
-        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), condorMarks.group, strikeMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
-        textures: [...tanks.prewarmTextures(), ...structView.prewarmTextures()],
+        once: [combat.group, combat.prewarmPieces(tanks.kinds), ...drones.prewarm(), ...aircraft.prewarm(), condorMarks.group, strikeMarks.group, contactMarks.group, ...structView.prewarm(), ...tanks.prewarmOnce()].filter(Boolean),
+        textures: [...tanks.prewarmTextures(), ...aircraft.prewarmTextures(), ...structView.prewarmTextures()],
       };
     },
     /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
@@ -683,7 +685,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a match, and once nothing moves any more after it (#355). */
     get engineUnits() { return inMatch() && view.hasMatch && !rest ? units : null; },
-    inSight: { units: [], drones: [] }, // for the Condors' sounds (#375): what the server shows this side
+    inSight: { units: [], drones: [], flights: [] }, // for the Condors' sounds (#375): what the server shows this side
     /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks and events, and the side
      *  to mark for (null unless this player plays a running match). */
     get units() { return units; },
@@ -761,7 +763,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || combat.filming || nowS() < settleUntil || tanks.animating || drones.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
+    busy() { return state === 'playing' || combat.filming || nowS() < settleUntil || tanks.animating || drones.animating || aircraft.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
@@ -824,6 +826,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(drawn, 1, viewRect, f.t);
       play.inSight.units = units; play.inSight.drones = f.drones ?? [];
       drones.update(play.inSight.drones, nowS());
+      if (f.newMatch) aircraft.reset();
+      play.inSight.flights = f.aircraft ?? [];
+      aircraft.update(play.inSight.flights, nowS(), dt, camera);
       if (play.strikes) { // the column's buttons (#378): what the server says of each own truck
         flying = f.drones ?? [];
         if (f.newMatch) { play.strikes.disarm(); vulture.reset(); } // ids repeat
@@ -837,7 +842,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         for (const e of events) if (e.type === 'launchDropped' && e.side === side) condor.dropped(); else if (e.type === 'droneDropped' && e.side === side) kestrel.refused(e.reason);
         if (play.strikes.update('drone', kestrel.button(money[side] ?? 0))) play.barChanged = true;
       }
-      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), f.drones); // units: only what the side sees, so no smoke from the fog
+      combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), f.drones, f.aircraft); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         const news = told(events); // without what happened after the result (#355)
         hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = f.result ? null : units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);

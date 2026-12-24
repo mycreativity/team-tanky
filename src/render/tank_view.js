@@ -1702,7 +1702,18 @@ export function createTankView(stage, level, models, opts = {}) {
   }
   for (const kind of KINDS) for (const side of [0, 1]) lookFor(kind, kits.get(kind), side);
   // What drone_view.js needs to draw a Condor's drone in the air as it lay on its truck (#375): the kind's material and the drawn ground.
-  stage.unitLook = { materialOf: (kind, side) => lookFor(kind, kits.get(kind), side).material, terrain: opts.terrain?.uniforms ?? null };
+  // A kind that is no unit (the Vulture, #437) has no kit here: its material alone, with its own mask.
+  const flying = new Map();
+  const flyingMaterial = (kind, side) => {
+    const key = `${kind}|${side}`;
+    if (!flying.has(key)) {
+      const m = createTankMaterial(shared, side, models.get(maskName(UNITS, kind, 1)) ?? null, digits, { kind, emblems, sootMap }), compile = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, renderer) => { compile(shader, renderer); shader.uniforms.uFogAmt = { value: 0 }; }; // it flies over the fog of war, and is the warning: never greyed. The program stays the units'
+      flying.set(key, m);
+    }
+    return flying.get(key);
+  };
+  stage.unitLook = { materialOf: (kind, side) => (kits.has(kind) ? lookFor(kind, kits.get(kind), side).material : flyingMaterial(kind, side)), terrain: opts.terrain?.uniforms ?? null };
   // Pack at every render with its camera; update only packs itself without the hook (repack).
   const renderHook = stage.onRender?.((camera) => packAll(camera)) ?? null;
   const repack = () => { if (!renderHook) packAll(); };
@@ -2283,6 +2294,7 @@ export function createTankView(stage, level, models, opts = {}) {
       renderHook?.();
       for (const p of pools) { group.remove(p.mesh); p.mesh.dispose(); p.geometry.dispose(); }
       for (const look of lookOf.values()) look.material.dispose();
+      for (const m of flying.values()) m.dispose();
       silhouette?.dispose(); hiddenMaterial.dispose(); dropSoot();
       for (const o of [marks?.mesh, blobs?.mesh]) if (o) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
     },
