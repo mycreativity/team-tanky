@@ -20,3 +20,14 @@ Result of the `-own` sheets: five different people, trades and outlines; colour 
 Weak: the Gunner's gun runs off the sheet (step 4) and his round belt touches the patch (step 3); the Rookie's patch floats on bare skin (step 4); step 2 is now greyer
 than step 3, so the Corporal and the Demolisher lose their colour and get it back. Several are wide: at the size of today's figure the Gunner of step 3 is about 357 px
 wide in the hangar, where about 268 px is free beside the tank.
+
+The owner: yes, change Hardened and the small mistakes. The Commander stays exactly as approved ("commander is al goed hoor, die is dik").
+Four calls, 16:9, 2K. `hardened-a` (Rookie, Corporal, Demolisher) and `hardened-b` (Gunner, Sergeant): one reference a person, today's figure beside Ruthless, and the
+step in between is asked for. `gunner-fix` and `rookie-fix`: edits of the `-own` sheets with one change each.
+Predicted: own colour from step 2 on, calmer than Ruthless. Risks: the model paints both copies of a reference (said: one time each), gear moves between people (said),
+Hardened too close to Ruthless, an edit that also changes the faces (compare).
+
+Result: colour and trade now start at Hardened; the Gunner's gun is whole; the Rookie's patch sits on leather. $0.23. `hardened-a` gave the Rookie a second tube with his
+fists on the patch, and the Corporal a headset and the long apron of step 3; `hardened-c` (edit, $0.06) put that right. `gunner-fix` lost the left man's patch and
+neck belt, so step 3 stays the one from `gunner-own`, with the patch moved in `final.py`. The figures used are in `img/final/`.
+In the hangar at 844 x 390: all fit when kept within 290 px wide, but the widest then get lower: the Demolisher's last look is 292 px high against 370 for his first.
