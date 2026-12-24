@@ -44,7 +44,7 @@
   --fuel: #f2b233;                         /* a helicopter's fuel bar under its health bar (the Dragonfly trial, issue #265) */
   --fuel-low-rim: rgba(240, 90, 68, 0.75);  /* its rim when low or empty (--alert at 75 %); the fill is --alert then */
   --paper: #f1ece2;                         /* a sticker's ground: bone */
-  /* colour: the two sides. SIDE_COLOR in src/ui/sides.js (tests/sides.test.js); the factions are paused, so the
+  /* colour: the player at the screen and the opponent (#481). OWN and OPPONENT in src/ui/sides.js (tests/sides.test.js); the factions are paused, so the
      team colours below are not wired to anything yet */
   --you: #38a6ee;
   --enemy: #eef0f3;
@@ -712,7 +712,7 @@ button, input { font-family: inherit; }
   text-align: center;
   white-space: nowrap;
 }
-/* The rectangle being dragged (main.js): the player's side colour, a faint fill; catches no taps. */
+/* The rectangle being dragged (main.js): the player's colour, a faint fill; catches no taps. */
 #box-select {
   position: fixed;
   z-index: 17;

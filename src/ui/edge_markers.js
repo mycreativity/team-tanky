@@ -14,7 +14,7 @@
 // is read to restart it.
 
 import { MARKER_MAX, MARKER_R } from './awareness.js';
-import { SIDE_COLOR } from './sides.js';
+import { colourOf } from './sides.js';
 
 export const LABEL = { hit: 'Your tank under fire', hq: 'Your base is under attack', lost: 'Your tank lost', truck: 'Your Condor with a drone', selected: 'Your selected tanks' };
 const KEEP_OUT = ['#match-hud', '#menu-button', '#select-box', '#small-map', '#side-switch', '#hud', '#money', '#build-menu', '#options', '#launch-dock', '#launch-dock .launch-hint', '#build-bar', '#build-title', '#controls .context-status', '#island', '.strike-button[data-place="0"]', '.strike-button[data-place="1"]'];
@@ -51,7 +51,7 @@ export function createEdgeMarkers({ onTap, parent = document.body }) {
   const ring = { left: 0, top: 0, right: 0, bottom: 0 };
   const keepouts = KEEP_OUT.map(() => ({ left: 0, top: 0, right: 0, bottom: 0 }));
   const layoutOut = { ring, keepouts, keepCount: keepouts.length };
-  let originX = 0, originY = 0, shownSide = -1;
+  let originX = 0, originY = 0, shownColour = null;
   let dirty = true;
   const measure = () => { dirty = true; };
   addEventListener('resize', measure);
@@ -83,10 +83,11 @@ export function createEdgeMarkers({ onTap, parent = document.body }) {
     measure,
     /** Shows the first `count` of `markers` (createAwareness().markers) and hides the rest; `side` picks the colours. */
     update(markers, count, side = 0) {
-      if (count && side !== shownSide) { // as the match HUD: your colour and the enemy's follow the side
-        shownSide = side;
-        element.style.setProperty('--you', SIDE_COLOR[side === 1 ? 1 : 0]);
-        element.style.setProperty('--enemy', SIDE_COLOR[side === 1 ? 0 : 1]);
+      const you = colourOf(side === 1 ? 1 : 0);
+      if (count && you !== shownColour) { // as the match HUD
+        shownColour = you;
+        element.style.setProperty('--you', you.mark);
+        element.style.setProperty('--enemy', colourOf(side === 1 ? 0 : 1).mark);
       }
       for (let i = 0; i < MARKER_MAX; i++) {
         const s = slots[i];

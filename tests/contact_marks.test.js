@@ -6,7 +6,7 @@ import { register } from 'node:module';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAST, ORDER, TARGET } from '../src/ui/owl.js';
-import { SIDE_COLOR } from '../src/ui/sides.js';
+import { OPPONENT, OWN, setViewer } from '../src/ui/sides.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createContactMarks, MARKS_MAX } = await import('../src/render/contact_marks.js');
@@ -32,10 +32,12 @@ test('one draw call for all marks and none while nothing shows', () => {
   assert.equal(m.mesh.geometry.instanceCount, MARKS_MAX);
 });
 
-test('they wear the colour of the enemy, for both sides', () => {
+test('they wear the colour of the enemy: white for a player of either side, also when the seat came after the marks were made (#481)', () => {
   const m = createContactMarks(level);
-  for (const foe of [0, 1]) {
-    m.update({ count: 1, foe, marks: [mark(TARGET, 1, 1)] });
-    assert.equal(m.mesh.material.uniforms.uInk.value.getHexString(THREE.LinearSRGBColorSpace), SIDE_COLOR[foe].slice(1));
-  }
+  const ink = (foe) => { m.update({ count: 1, foe, marks: [mark(TARGET, 1, 1)] }); return `#${m.mesh.material.uniforms.uInk.value.getHexString(THREE.LinearSRGBColorSpace)}`; };
+  try {
+    for (const side of [1, 0, 1]) { setViewer(side); assert.equal(ink(1 - side), OPPONENT.mark, `playing side ${side}`); }
+    setViewer(null); // the sandbox, which orders either side: its colours stay with the side
+    assert.deepEqual([ink(1), ink(0)], [OPPONENT.mark, OWN.mark]);
+  } finally { setViewer(null); }
 });

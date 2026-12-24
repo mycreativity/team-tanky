@@ -5,8 +5,8 @@ import { register } from 'node:module';
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { DIVE, DRONE_MODEL, createDroneView, droneMatrix } = await import('../src/render/drone_view.js');
-const { sideAccent, setSideLogo } = await import('../src/render/tank_view.js');
-const { DEFAULT_LOGOS } = await import('../src/ui/logos.js');
+const { sideAccent } = await import('../src/render/tank_view.js');
+const { OPPONENT, OWN, setViewer } = await import('../src/ui/sides.js');
 
 const nose = (d, t = 0) => new THREE.Vector3(1, 0, 0).transformDirection(droneMatrix(d, t, new THREE.Matrix4()));
 const model = () => {
@@ -34,7 +34,7 @@ test('the hover bobs gently round the sim\'s height and stops in a dive', () => 
   assert.deepEqual(p.toArray(), [3, 16, 4]);
 });
 
-test('one mesh for every drone, grown when more fly, the mark in the side\'s logo colour; dispose takes it away', () => {
+test('one mesh for every drone, grown when more fly, the mark in its player\'s colour (#481); dispose takes it away', () => {
   const s = scene(), view = createDroneView(s, model());
   view.update([], 0);
   assert.equal(s.meshes().length, 0, 'nothing until a drone flies');
@@ -49,10 +49,14 @@ test('one mesh for every drone, grown when more fly, the mark in the side\'s log
   assert.equal(view.mesh.count, 24);
   view.update([], 3);
   assert.ok(!view.animating && !view.mesh.visible);
-  setSideLogo(1, { emblem: DEFAULT_LOGOS[0].emblem, colour: DEFAULT_LOGOS[0].colour });
-  view.update(list.slice(0, 2), 4);
-  assert.deepEqual(rgb(1), want(0), 'a player\'s own colour');
-  setSideLogo(1, DEFAULT_LOGOS[1]);
+  const paint = (c) => new THREE.Color(c.hex).toArray().map((v) => +v.toFixed(5));
+  try {
+    for (const side of [1, 0, null]) { // the seat comes after the drones were made; a rematch; a spectator
+      setViewer(side);
+      view.update(list.slice(0, 2), 4);
+      assert.deepEqual([rgb(side ?? 0), rgb(1 - (side ?? 0))], [paint(OWN), paint(OPPONENT)], `playing side ${side}`);
+    }
+  } finally { setViewer(null); }
   view.dispose();
   assert.equal(s.meshes().length, 0);
 });

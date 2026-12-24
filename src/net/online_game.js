@@ -85,6 +85,7 @@ import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
 import { createKestrel } from '../ui/kestrel.js';
+import { setViewer, viewerSide } from '../ui/sides.js';
 import { buildingBar, unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection, foesOf, partDisc, ringOf } from '../input/selection.js';
 import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
@@ -401,6 +402,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         leavePlacement(); structView.reset(); bases?.reset(); combat.reset(); selStructure = null; gridKey = null; // the fires of a fallen HQ go with it (#355)
         selection.clear(); tanks.setSelection([]);
       }
+      if (!view.hasMatch) setViewer(side); // a battle still on screen keeps its colours until the new one is there (onFull): a rematch may change the sides (#481)
       if (seated() && side !== focusedSide) focusOwn(null);
       else seatView(side); // the seat is gone (Leave match): an onlooker's view; or taken again
       showLobby();
@@ -410,6 +412,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       matchId = msg.match ?? null;
       const { newMatch, lost } = view.applyFull(msg, nowS());
       if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
+      setViewer(side);
       buyArgs.loadout = msg.loadout ?? null; // #271: the units this seat may buy (journey battles); none: every unit
       if (msg.looks || looksOn) { looksOn = !!msg.looks; import('../render/battle_looks.js').then((m) => m.applyLooks(msg.looks ?? null, requestRender)); } // #275: only a journey battle sends looks
       settleUntil = nowS() + SETTLE_S;
@@ -822,7 +825,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (play.strikes.update('drone', kestrel.button(money[side] ?? 0))) play.barChanged = true;
       }
       combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), f.drones); // units: only what the side sees, so no smoke from the fog
-      if (hud && inMatch() && view.hasMatch) {
+      if (hud && inMatch() && view.hasMatch && viewerSide() === side) { // not while the last battle is on screen and the seat is the next one's
         const news = told(events); // without what happened after the result (#355)
         hudArgs.time = f.clock; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(news, side); hudArgs.buildingHit = ownBuildingHit(news, side, structures); hudArgs.news = workshopNews(news, side);
         if (!(fallAfter(f.result) > 0)) hqLeftInto(hudArgs.hq, structures); // an HQ that only falls after the result keeps its meter
