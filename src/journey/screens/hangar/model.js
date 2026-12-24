@@ -4,7 +4,7 @@ import { isKind } from '../../../sim/kinds.js';
 import { rankInfo } from '../../data/ranks.js';
 import { view as profileView } from '../profile/model.js';
 import { asking } from '../../friends.js';
-import { openLine, switchesOf, usable } from '../../switches.js';
+import { OLD_WORDS, openLine, switchesOf, usable, whyNot } from '../../switches.js';
 
 export const TURNTABLE_KEY = 'wolfram.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
 export const PARKED_MAX = 5; // the bays that show (J03a)
@@ -27,7 +27,7 @@ export function view(state) {
 }
 
 /** What a grey button says when it is tapped. */
-export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.', off: 'Your units are off for now. Pick another one first.' });
+export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.', old: OLD_WORDS, off: 'Your units are off for now. Pick another one first.' });
 
 /** The buttons whose screens change things on the server: without it they are grey, and a tap says why. */
 export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look', 'parts']); // the parts plate opens the camos: they are what parts buy (#487)
@@ -39,7 +39,7 @@ export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look', 'parts']
 export function tap(state, what) {
   const v = view(state), { player } = state;
   if (v.empty) return what === 'menu' ? { open: 'settings' } : null;
-  if (NEEDS_SERVER.includes(what) && v.offline) return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
+  if (NEEDS_SERVER.includes(what) && v.offline) return { say: whyNot(state.conn) };
   if (what === 'battle' && !v.closed && player.loadout.some(Boolean) && !usable(player.loadout, state).length) return { say: 'off', open: 'loadout' };
   if (what === 'battle') return v.battle?.busy || v.closed ? null : { battle: true };
   const route = { menu: 'settings', friends: 'friends', profile: 'profile', road: 'road', loadout: 'loadout', parts: 'look', look: 'look' }[what];

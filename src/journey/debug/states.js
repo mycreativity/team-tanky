@@ -7,6 +7,7 @@ import { isKind } from '../../sim/kinds.js';
 import { STICKERS, battleLooks, camoOf } from '../data/looks.js';
 import { catalogOf, earned as rights } from '../data/progress.js';
 import { NONE as OPEN } from '../switches.js';
+import { BROKEN_TEXT, NEEDED_TEXT, STORE_TEXT } from '../../platform/live_update.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
@@ -356,6 +357,9 @@ export const STATES = {
   J00d: { loading: { mode: 'closed', closed: { at: TONIGHT } }, state: {} },
   'J00d-soon': { loading: { mode: 'closed', closed: { at: null } }, state: {} },
   J00e: { loading: { mode: 'old' }, state: {} },
+  J00f: { loading: { mode: 'old', text: NEEDED_TEXT }, state: {} }, // #498
+  'J00f-broken': { loading: { mode: 'old', text: BROKEN_TEXT }, state: {} },
+  'J00f-app': { loading: { mode: 'old', text: STORE_TEXT }, state: {} },
   J01: { route: 'start', state: online(null) },
   J02a: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: free },
   J02c: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: taken },
@@ -380,5 +384,7 @@ export const STATES = {
   'J05c-won': lookCode({ what: 'sticker', inspect: 'mine' }), // a deed: 'Win 59 battles · 34 of 59'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };
+// #498 (J12b): too old for the server: '<code>-old'. No connection never shows then; the loadout and the result have the text too.
+for (const code of ['J03l', 'J04u', 'J09a']) STATES[`${code}-old`] = { ...STATES[code], state: { ...STATES[code].state, conn: 'old' }, update: NEEDED_TEXT };
 // #498 (J12b): the app's line on every other screen: '<code>-update'. The loadout and the result show none.
 for (const code of ['J02b', 'J05b', 'J04e', 'J05d', 'J11a', 'J05h', 'J03e', 'J04d', 'J09a']) STATES[`${code}-update`] = { ...STATES[code], update: 'Update the app in the Play Store', ...(code === 'J04e' && { say: ['The server did not answer. Try again.'] }) };

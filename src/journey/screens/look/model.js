@@ -4,7 +4,7 @@
 // (player.stickers, player.camos).
 // Some camos are for sale for parts (#472, J05r to J05v), and they are all that parts buy (#487): one plate, a question, then the server.
 
-import { switchesOf } from '../../switches.js';
+import { switchesOf, whyNot } from '../../switches.js';
 import { STICKERS, CAMOS, deedOf, roadPoints } from '../../data/looks.js';
 import { TABS, howWords, orWords, progressWords, roadWords } from '../first_look/model.js';
 import { isKind } from '../../../sim/kinds.js';
@@ -85,7 +85,7 @@ export function question(state, id) {
  *   buy   buy it now (actions.buyLook; a second one while it runs sends nothing: the store's `busy`)
  */
 export function buyTap(state, local, what) {
-  const b = view(state, local).sale, offline = state.conn !== 'online', server = state.conn === 'maintenance' ? 'maintenance' : 'offline';
+  const b = view(state, local).sale, offline = state.conn !== 'online', server = whyNot(state.conn);
   if (!b || b.mode === 'locked') return null; // a plate, not a button
   if (what.button === 'main') {
     if (b.mode === 'short') return { click: 'dull' }; // the button does nothing but a dull click (J05t)
@@ -106,7 +106,7 @@ export function afterBuy(answer) {
   if (answer.error === 'timeout' || answer.error === 'offline') return { say: SAY.unsure, resync: true };
   if (answer.error === 'parts') return { say: SAY.parts };
   if (answer.error === 'locked') return { say: SAY.locked(answer.rank ?? RANKS.length) };
-  if (answer.error === 'maintenance') return { say: SAY.maintenance };
+  if (answer.error === 'maintenance' || answer.error === 'old') return { say: SAY[answer.error] };
   return { say: SAY.failed };
 }
 

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import {
   decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId, runningBundle,
-  needsRestart, STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT, IOS_SWITCH_KEY,
+  needsRestart, STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, NEEDED_TEXT, RESTART_TEXT, IOS_SWITCH_KEY,
 } from '../src/platform/live_update.js';
 import { showUpdateNotice } from '../src/platform/update_notice.js';
 import { fakeDom } from './helpers/fake_dom.js';
@@ -242,13 +242,13 @@ test('appReload (redeploy): no new bundle → location.reload()', async () => {
   assert.ok(!LiveUpdate.names().includes('reload'));
 });
 
-test('appReload (protocol mismatch): no new bundle → "Updating…", Play held, no reload of the same files', async () => {
+test('appReload (protocol mismatch): no new bundle → a new start looks again, Play held, no reload of the same files', async () => {
   const LiveUpdate = fakeLiveUpdate({ downloadFails: true });
   const g = fakeApp(LiveUpdate, { latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
   const notices = [];
   let held = 0;
   await appReload({ g, getLobbyState: () => null, notice: (t) => notices.push(t), holdPlay: () => held++, outdated: true });
-  assert.deepEqual(notices, [UPDATING_TEXT]);
+  assert.deepEqual(notices, [UPDATING_TEXT, NEEDED_TEXT], 'Updating… only while it looks (#498)');
   assert.equal(UPDATING_TEXT, 'Updating…');
   assert.equal(held, 1);
   assert.deepEqual(g.reloads, []);
@@ -261,7 +261,7 @@ test('appReload (protocol mismatch): blocked bundle → the broken text, store �
   await appReload({ g: fakeApp(LiveUpdate, { latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } }), notice: (t) => notices.push(t), outdated: true });
   const L2 = fakeLiveUpdate();
   await appReload({ g: fakeApp(L2, { latest: { ...LATEST, minShell: 9 } }), notice: (t) => notices.push(t), outdated: true });
-  assert.deepEqual(notices, [BROKEN_TEXT, STORE_TEXT]);
+  assert.deepEqual(notices, [UPDATING_TEXT, BROKEN_TEXT, UPDATING_TEXT, STORE_TEXT]);
 });
 
 test('appReload: a bundle set earlier (start-up, mid-match) is switched to even when the re-download is refused', async () => {
@@ -458,7 +458,7 @@ test('iOS: appReload on a protocol mismatch checks and switches in-process, no l
   let held = 0, closed = 0;
   await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, closeSocket: () => closed++, outdated: true });
   assert.equal(LiveUpdate.names().at(-1), 'reload');
-  assert.deepEqual(notices, []);
+  assert.deepEqual(notices, [UPDATING_TEXT]);
   assert.equal(held, 0);
   assert.equal(closed, 1);
   assert.deepEqual(g.reloads, []);
@@ -472,7 +472,7 @@ test('iOS: appReload on a protocol mismatch for a bundle whose switch rolled bac
   await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, outdated: true });
   assert.ok(LiveUpdate.names().includes('setNextBundle'));
   assert.ok(!LiveUpdate.names().includes('reload'));
-  assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.deepEqual(notices, [UPDATING_TEXT, RESTART_TEXT]);
   assert.equal(held, 1);
   assert.deepEqual(g.reloads, []);
 });

@@ -40,9 +40,10 @@ export const MANIFEST_FILE = 'capawesome-live-update-manifest.json';
 export const STORE_TEXT = 'Update the app in the Play Store';
 export const STORE_TEXT_IOS = 'Install a new build of the app';
 export const BROKEN_TEXT = 'The server has a broken update; try again later';
-export const UPDATING_TEXT = 'Updating…';
+export const UPDATING_TEXT = 'Updating…'; // while the app looks for the version of a server on another protocol
+export const NEEDED_TEXT = 'Update needed: close and reopen the app'; // it found none, or the download failed or was put off: a new start looks again (#498)
 export const RESTART_TEXT = 'Update ready: close and reopen the app';
-const SHORT_TEXTS = { [STORE_TEXT]: 'Update the app', [STORE_TEXT_IOS]: 'Update the app', [BROKEN_TEXT]: 'Update failed', [RESTART_TEXT]: 'Reopen the app' };
+const SHORT_TEXTS = { [STORE_TEXT]: 'Update the app', [STORE_TEXT_IOS]: 'Update the app', [BROKEN_TEXT]: 'Update failed', [RESTART_TEXT]: 'Reopen the app', [NEEDED_TEXT]: 'Reopen the app' };
 /** The same in a few words, for a screen without room for the whole line (#498, J12b). */
 export const shortOf = (text) => SHORT_TEXTS[text] ?? text;
 export const IOS_SWITCH_KEY = 'wolfram.update.ios'; // 'try:<id>' while an in-process switch runs, 'restart:<id>' once it rolled back (#304)
@@ -330,7 +331,7 @@ export async function startLiveUpdates({ g = globalThis, getLobbyState = () => n
 /**
  * onRestart and onOutdated in the app: a check, then LiveUpdate.reload() when a bundle was set
  * (now or earlier), else location.reload(). `outdated` (a server on another protocol) with no new
- * bundle does not reload the same files: the store or broken text, else "Updating…", and Play held.
+ * bundle does not reload the same files: the store or broken text, else NEEDED_TEXT, and Play held; "Updating…" while it looks.
  * The lobby state is not consulted: after a redeploy or a protocol change the match is gone.
  * iOS checks only when the app starts: a redeploy waits for a start-up check that still runs, but starts none,
  * and the page it reloads skips its own. Outside the app: location.reload(), as before.
@@ -339,6 +340,7 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
   const LiveUpdate = isApp(g) ? plugin('LiveUpdate', g) : null;
   if (!LiveUpdate) { reload(); return; }
   delete opts.getLobbyState;
+  if (outdated) notice(UPDATING_TEXT);
   const noCheck = isIOSApp(g) && !outdated;
   const r = await (noCheck ? checking.get(LiveUpdate) : check(LiveUpdate, g, opts));
   if (r?.action === 'download' || nextSet.has(LiveUpdate)) {
@@ -360,7 +362,7 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
     reload();
     return;
   }
-  notice(r?.action === 'store' ? (isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT) : r?.action === 'broken' ? BROKEN_TEXT : UPDATING_TEXT);
+  notice(r?.action === 'store' ? (isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT) : r?.action === 'broken' ? BROKEN_TEXT : NEEDED_TEXT);
   holdPlay();
   return r?.action; // 'store': the page may open it (#480)
 }

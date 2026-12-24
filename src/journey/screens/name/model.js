@@ -2,16 +2,17 @@
 // checkName, server/journey/ask.js), so a name that passes here is not refused for its form there.
 
 import { checkName, nameFromProfile, NAME_MIN, NAME_MAX } from '../../../net/journey_protocol.js';
+import { OLD_WORDS } from '../../switches.js';
 
 export const HELP = `${NAME_MIN} to ${NAME_MAX} letters, digits or _`;
 export const CHECK_MS = 350; // a pause in the typing before the name is asked
 export const WORDS = {
   refused: 'This name is not allowed.', short: 'Too short', long: 'Too long', chars: 'Only letters, digits and _',
   offline: 'No connection. Trying again…', maintenance: 'Back in a moment. We are working on the game.',
-  timeout: 'The server did not answer. Trying again…', rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.',
+  timeout: 'The server did not answer. Trying again…', rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.', old: OLD_WORDS,
 };
 export const takenWords = (name) => `${name} is taken. How about one of these?`;
-const WAITING = new Set(['offline', 'timeout', 'maintenance']); // they are tried again when the connection is back
+const WAITING = new Set(['offline', 'timeout', 'maintenance', 'old']); // they are tried again when the connection is back
 
 /** A name from today's game ('wolfram.profile'), in the form of the journey; null when there is none that fits. */
 export function nameFromStorage(storage) {

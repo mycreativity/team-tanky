@@ -8,10 +8,10 @@
 //   messages.check();                       // after a change of screen or window
 
 import { createMessage, createWord, hug, noticeOf } from '../ui/messages.js';
-import { shortOf } from '../platform/live_update.js';
+import { UPDATING_TEXT, shortOf } from '../platform/live_update.js';
 import { dismiss, messageOf } from './switches.js';
 
-/** Where the app's line stands, and whether there is room for all of it (#498, J12b). Not here: it does not show (the loadout and the result: it would cover something; a battle: never). */
+/** Where the app's line stands, and whether there is room for all of it (#498, J12b). Not here: it does not show (the loadout and the result, unless the app is too old for the server; a battle: never). */
 export const UPDATE_ROOM = Object.freeze({ hangar: 'whole', start: 'whole', name: 'short', first_look: 'short', look: 'short', unit: 'short', profile: 'short', friends: 'short', road: 'short', settings: 'short' });
 
 export function createNotices({ root, store, storage = null, doc = document }) {
@@ -25,9 +25,9 @@ export function createNotices({ root, store, storage = null, doc = document }) {
   const toast = createWord(root.querySelector('.j-notes'), { doc, busy: () => root.classList.contains('has-over') });
 
   function check() {
-    const state = store.get(), message = messageOf(state, storage), { place } = root.dataset;
-    const n = noticeOf({ conn: state.conn, update, message: message && message.id !== gone ? message : null, home: place === 'hangar', room: UPDATE_ROOM[place] ?? 'none' });
-    root.classList.toggle('is-lost', n?.kind === 'connection');
+    const state = store.get(), message = messageOf(state, storage), { place } = root.dataset, old = state.conn === 'old'; // old: the server answers and this version is too old for it (#498): never No connection, and the update text stands wherever that would
+    const n = noticeOf({ conn: state.conn, update: update ?? (old ? { text: UPDATING_TEXT, short: UPDATING_TEXT } : null), message: message && message.id !== gone ? message : null, home: place === 'hangar', room: UPDATE_ROOM[place] ?? (old ? 'short' : 'none') });
+    root.classList.toggle('is-lost', n?.kind === 'connection' || (old && !!n)); // the loadout's two lines make place
     root.classList.toggle('has-notice', !!n); // the word of the unit page stands under it
     const now = n ? `${place}|${n.kind}|${n.text}` : '';
     if (now !== key) {

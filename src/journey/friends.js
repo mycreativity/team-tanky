@@ -85,7 +85,7 @@ export function createFriendsFlow({ store, link, router, toast, free, onError = 
     opening = true;
     const mine = code, a = await link.ask('invite.open', { code: mine });
     opening = false;
-    if (!a.ok && ['offline', 'timeout', 'server', 'rate', 'setup', 'in-battle', 'no-player'].includes(a.error)) { if (a.error === 'rate') { onError(a.error); again = now() + RATE_MS; wait(use, RATE_MS); } return; } // tried again after the next welcome or battle
+    if (!a.ok && ['offline', 'old', 'timeout', 'server', 'rate', 'setup', 'in-battle', 'no-player'].includes(a.error)) { if (a.error === 'rate') { onError(a.error); again = now() + RATE_MS; wait(use, RATE_MS); } return; } // tried again after the next welcome or battle
     if (code === mine) { code = null; keep(null); }
     if (a.ok) { if (a.state !== 'battle') say(a.fresh ? 'welcome' : a.state, a.friend.name); }
     else if (SAY[a.error]) say(a.error); // 'own': nothing, the app is open

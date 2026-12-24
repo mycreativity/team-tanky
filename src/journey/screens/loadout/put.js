@@ -1,7 +1,7 @@
 // PUT IN LOADOUT in one tap (#487), from the unit page (J04e), a stop of the Tour of Duty (J05p) and a new rank (J10c).
 
 import { unitName } from '../../../ui/names.js';
-import { switchesOf } from '../../switches.js';
+import { switchesOf, whyNot } from '../../switches.js';
 import { TURNTABLE_KEY } from '../hangar/model.js';
 import { firstFree, rowOf, SAY } from './model.js';
 
@@ -29,7 +29,7 @@ export const inWords = (state, kind) => `The ${unitName(kind)} is in your loadou
 export async function putInLoadout({ store, actions, router, toast }, kind, params = {}) {
   const { player, conn } = store.get();
   if (!player || has(store, kind)) return (await isSaved(store, kind)) ? 'in' : 'failed';
-  if (conn !== 'online') { toast?.(SAY[conn === 'maintenance' ? 'maintenance' : 'offline']); return 'off'; }
+  if (conn !== 'online') { toast?.(SAY[whyNot(conn)]); return 'off'; }
   const row = firstFree(rowOf(player), kind);
   if (!row) { router.open('loadout', { ...params, pending: kind, put: true }); return 'full'; }
   remember(kind);

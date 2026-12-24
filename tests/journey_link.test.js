@@ -184,6 +184,47 @@ test('a server on another protocol: outdated, no welcome', () => {
   assert.deepEqual(got, [PROTOCOL_VERSION + 1]);
 });
 
+const OLD = { protocol: PROTOCOL_VERSION + 1 };
+test('a server on another protocol did answer: never offline, however long it lasts (#498)', async () => {
+  const env = world(), conns = [];
+  env.link.on('conn', (c) => conns.push(c));
+  env.up(OLD);
+  env.pass(60000);
+  assert.deepEqual([env.link.conn, conns], ['old', ['old']]);
+  assert.deepEqual(await env.link.ask('player.get'), { ok: false, error: 'old' });
+  assert.equal(env.sockets.length, 1, 'the connection stays, nothing is tried over and over');
+});
+
+test('a deploy raises the protocol under a page that was online: maintenance while it is away, then old, not maintenance for good', () => {
+  const env = world();
+  let restarts = 0;
+  env.link.on('restart', () => restarts++);
+  env.up();
+  env.ws.close(1001);
+  assert.equal(env.link.conn, 'maintenance');
+  env.pass(3000);
+  env.up(OLD);
+  env.pass(60000);
+  assert.deepEqual([env.link.conn, restarts], ['old', 0]);
+});
+
+test('too old, and the connection is really lost: offline after the grace; then old again, maintenance, or online on this version', () => {
+  const env = world();
+  env.up(OLD);
+  env.ws.close(1006);
+  assert.equal(env.link.conn, 'connecting');
+  env.pass(1500);
+  assert.equal(env.link.conn, 'offline');
+  env.pass(3000);
+  env.up(OLD);
+  assert.equal(env.link.conn, 'old');
+  env.welcome({ state: 'maintenance' });
+  assert.equal(env.link.conn, 'maintenance');
+  env.pass(10000);
+  env.up();
+  assert.equal(env.link.conn, 'online');
+});
+
 test('the battle over the same socket: only its room\'s messages, its orders, its cursor at a reconnect; the hangar\'s go on', () => {
   const env = world();
   env.up();

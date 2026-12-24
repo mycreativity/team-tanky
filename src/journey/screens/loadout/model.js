@@ -16,7 +16,7 @@ import { loadoutSummary, needsLine, LOADOUT_MAX } from '../../../sim/loadout.js'
 import { unitName, structureName } from '../../../ui/names.js';
 import { STOPS } from '../../data/road.js';
 import { grouped } from '../../ui/dom.js';
-import { switchesOf, usable } from '../../switches.js';
+import { OLD_WORDS, switchesOf, usable, whyNot } from '../../switches.js';
 
 export const PLACES = LOADOUT_MAX;
 export const LEVELS = ['light', 'medium', 'heavy'];
@@ -25,7 +25,7 @@ export const LEVEL_BARS = { light: 1, medium: 2, heavy: 3 };
 export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', howitzer: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', breaker: 'Breaker', artillery: 'Rockets', atgm: 'Tank hunter', uav: 'Drones', laser: 'Laser', bomber: 'Big drone', radar: 'Radar', raider: 'Striker' });
 /** The order in the lists: that of the rank road (#453), so what comes next stands next; a kind that is not on it comes after, in the order it is given. */
 export const ORDER = Object.freeze([...STOPS].sort((a, b) => a.points - b.points).flatMap((s) => s.units ?? []));
-export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
+export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.', old: OLD_WORDS });
 export const SUMMARY_SLOW = ', a slow start';
 export const TAP_A_UNIT = 'Tap a unit, then a place.';
 export const ALL_IN = 'All in your loadout';
@@ -142,7 +142,7 @@ export function tap(state, local, what, table = unitTable()) {
   const row = rowOf(player);
   const chosen = chosenOf(row, local);
   const save = (next, placed) => {
-    if (state.conn !== 'online') return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
+    if (state.conn !== 'online') return { say: whyNot(state.conn) };
     return { loadout: next, ...(placed && { placed }), local: { chosen: null, pending: null } }; // nothing is chosen afterwards
   };
   const detail = (kind) => ({ open: { route: 'unit', params: { kind } } });

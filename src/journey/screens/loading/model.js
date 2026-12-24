@@ -1,6 +1,7 @@
 // What J00a, J00b and J00c say (#273), without DOM. The numbers and the words; loading.js draws them on #loading.
 
 import { openLine } from '../../switches.js';
+import { BROKEN_TEXT, RESTART_TEXT, STORE_TEXT, STORE_TEXT_IOS, UPDATING_TEXT } from '../../../platform/live_update.js';
 
 export const RETRY_S = 10; // J00c tries again by itself this often
 export const ASK_MB = 20; // J00b asks before a download of more than this, on every kind of connection (the plan: the kind cannot be read)
@@ -34,6 +35,16 @@ export const needsAsk = (bytes) => bytes > ASK_MB * 1e6;
 export const closedView = (closed, time) => ({ head: 'Closed for a moment', line: ['We are working on the game.', openLine(closed, time)].filter(Boolean).join(' '), button: 'Try again', foot: 'The game opens by itself when we are done.' });
 /** J00e (#480): older than the oldest version that may play. */
 export const OLD_VIEW = Object.freeze({ head: 'Update the game', line: 'This version is too old to play with others.', button: 'Update', foot: 'You keep your rank, your units and your look.' });
+
+/** J00f (#498): the server answers on another protocol and there is no player to show. `text`: the app's line, what it found (platform/live_update.js). `get`: the button downloads the app itself. */
+export function tooOldView(text) {
+  const head = 'Update the game', again = 'Try again';
+  if (text === BROKEN_TEXT) return { head, line: 'The server has a broken update. Try again later.', button: again, foot: '' };
+  if (text === STORE_TEXT) return { head, line: 'This app is too old. Download the new one and open it to install.', button: 'Download', foot: '', get: true };
+  if (text === STORE_TEXT_IOS) return { head, line: 'This app is too old. Install a new build.', button: again, foot: '' };
+  if (text === RESTART_TEXT) return { head, line: 'The update is ready. Close the game and open it again.', button: again, foot: '' };
+  return { head, line: text === UPDATING_TEXT ? UPDATING_TEXT : 'This version is too old for the server.', button: 'Update', foot: 'Does it not work? Close the game and open it again.' };
+}
 
 /** J00c: `conn` 'offline' | 'maintenance'; `seconds` until the next try. */
 export function offlineView({ conn = 'offline', seconds = RETRY_S } = {}) {
