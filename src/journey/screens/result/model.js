@@ -138,7 +138,7 @@ const pointsOf = (catalog, id) => catalog?.ranks?.find((x) => x.id === id)?.poin
  * J10a and b: the lines, the bar and the plate, before and after the count. `counting`: the count before J10c, when the battle gave a new
  * rank: the rank of before, its bar filling up to its end (the new rank comes with J10c; after it, without `counting`, the new one shows).
  */
-export function rewardsView(r, catalog = null, { counting = false } = {}) {
+export function rewardsView(r, catalog = null, { counting = false, player = null } = {}) {
   const w = r?.rewards;
   if (!w) return null;
   const rp = w.rp ?? { result: 0, score: 0 };
@@ -161,7 +161,7 @@ export function rewardsView(r, catalog = null, { counting = false } = {}) {
     lines, nothing: nothing ? 'Nothing earned this time.' : '',
     rankLine: `${rankInfo(rank).name} \u00b7 ${grouped(after.rp)} RP`,
     toNext: up ? `${rankInfo(after.rank).name} reached` : top ? 'Highest rank' : next === null ? '' : `${grouped(Math.max(0, next - after.rp))} RP to ${rankInfo(rank + 1).name}`,
-    road: roadPiece(r, catalog),
+    road: roadPiece(r, catalog, player),
     parts: { from: before.parts, to: after.parts }, // the plate counts from one to the other: `to` is the server's total
   };
 }
@@ -172,13 +172,13 @@ const FROM = 20, ONE = [152, 330], NEXT = 243, MANY = [60, 152, 244], AFTER = 33
  * The piece of the rank road of this battle: {tiles: [{x, gift, state: 'done' | 'far', head, line}], more, from, to, rail}: the tiles' middles, and the shares of the rail that were yellow
  * before the battle and are now. A stop passed is 'New'; the next one says how far it is.
  */
-export function roadPiece(r, catalog = null) {
+export function roadPiece(r, catalog = null, player = null) {
   const w = r?.rewards, before = w?.before?.rp ?? 0, after = w?.after?.rp ?? before;
-  const p = piece(catalog, before, after, {}, { stops: w?.stops ?? null });
+  const p = piece(catalog, before, after, { units: player?.units, rank: w?.after?.rank }, { stops: w?.stops ?? null });
   const at = p.passed.length === 1 ? [ONE[0]] : MANY.slice(0, p.passed.length), last = p.passed.length === 0 ? NEXT : p.passed.length === 1 ? ONE[1] : AFTER;
   const words = (g) => (g.what === 'parts' ? `${grouped(g.parts)} parts` : g.name);
   const tiles = p.passed.map((i, k) => ({ x: at[k], key: i.key, gift: i.gives[0], state: 'done', head: 'New', line: words(i.gives[0]) }));
-  if (p.next) tiles.push({ x: last, key: p.next.key, gift: p.next.gives[0], state: 'far', head: words(p.next.gives[0]), line: `${grouped(p.next.points - after)} RP to go` });
+  if (p.next) tiles.push({ x: last, key: p.next.key, gift: p.next.main, state: 'far', head: words(p.next.main), line: `${grouped(p.next.points - after)} RP to go` });
   const marks = [[p.start, FROM], ...p.passed.map((i, k) => [i.points, at[k]]), ...(p.next ? [[p.next.points, last]] : [])].filter(([v], i, l) => i === 0 || v > l[i - 1][0]);
   const place = (v) => { // the points between two marks in proportion; past the last one: the end of the rail
     for (let i = 1; i < marks.length; i++) if (v <= marks[i][0]) { const [a, xa] = marks[i - 1], [b, xb] = marks[i]; return xa + ((xb - xa) * Math.max(0, v - a)) / (b - a); }
@@ -197,7 +197,8 @@ export const CARDS = 4;
 export function rankView(r, id, catalog = null, player = null) {
   const w = r.rewards ?? {}, now = rankInfo(id), ids = (w.ranks ?? [id]).filter((x) => x <= id);
   const was = rankInfo(Math.max(1, Math.min(w.before?.rank ?? id - 1, id - 1)));
-  const fresh = { unit: (g) => (w.units ?? []).includes(g.kind) || (g.price > 0 && !player?.units?.includes(g.kind)), camo: (g) => (w.camos ?? []).includes(g.id), sticker: (g) => (w.stickers ?? []).includes(g.id), parts: () => (w.roadParts ?? 0) > 0 };
+  const opens = roadOf(catalog).opens ?? {}; // for sale before this battle already (who was here before the road): not new
+  const fresh = { unit: (g) => (w.units ?? []).includes(g.kind) || (g.price > 0 && !player?.units?.includes(g.kind) && !(opens[g.kind] <= was.id)), camo: (g) => (w.camos ?? []).includes(g.id), sticker: (g) => (w.stickers ?? []).includes(g.id), parts: () => (w.roadParts ?? 0) > 0 };
   const gifts = giftsOfRanks(catalog, ids).filter((g) => fresh[g.what](g));
   const unit = gifts.find((g) => g.what === 'unit' && g.price > 0) ?? gifts.find((g) => g.what === 'unit'), look = gifts.find((g) => g.what === 'camo' || g.what === 'sticker');
   return {

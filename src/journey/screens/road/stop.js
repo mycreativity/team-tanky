@@ -24,7 +24,7 @@ export default {
       if (i < 0) i = pageAt(pages, at.split('|')[0]); // a stop without end that has moved on
       i = Math.max(0, Math.min(pages.length - 1, i + from));
       at = keyOf(pages[i]);
-      const v = pageView(pages[i], p, player), k = JSON.stringify(v);
+      const v = pageView(pages[i], p), k = JSON.stringify(v);
       if (k === drawn) return;
       drawn = k;
       const art = giftPicture(v.art, v.art.what === 'parts' ? 'is-parts' : '');
