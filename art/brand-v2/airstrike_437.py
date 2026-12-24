@@ -257,7 +257,7 @@ line(ae, 'Hint', 'Drag again to change it', 836, 294)
 # ---- J08af: every state; the right part of the 844 screen at 1:1
 PW, PH, COLS = 400, 200, 3
 boxes = [get(k['id'])['absoluteBounds'] for k in kids(page)]
-panels = ['Ready: a tap arms it, nothing is paid yet', 'Too little money: tapped', 'Loading, also from 0:00 to 1:00: tapped',
+panels = ['Ready: a tap arms it, nothing is paid yet', 'Too little money: tapped', 'Loading, also from 0:00 to 2:00: tapped',
           'Middle of the strip out of sight: SEND refused', 'With a Kestrel and a Condor in the loadout', 'Sent: your strip stays until the last bomb',
           'The opponent: only the aircraft and its shadow', 'Hit by a Mantis: smoke', 'No connection: tapped']
 af = new('frame', page, OWN['J08af'], max(b['x'] + b['width'] for b in boxes) + 120, get(ae)['absoluteBounds']['y'], 16 + COLS * (PW + 16), 8 + 3 * (PH + 40), fill='#101112', clip=True)
@@ -280,10 +280,10 @@ for i, caption in enumerate(panels):
     say = lambda s, left=bx: line(p, 'Reason', s, left - 10, by + 16)
     if i == 0: button(p, bx, by)
     if i == 1: button(p, bx, by, 'short'); say('Not enough money')
-    if i == 2: button(p, bx, by, 'loading', 0.6); say('Ready in 24 s')
+    if i == 2: button(p, bx, by, 'loading', 0.8); say('Ready in 24 s')
     if i == 3: strip(p, (40, 150), -14, col='#D9483B'); button(p, bx, by, 'armed'); say('Your side must see the middle')
     if i == 4: borrow(drone, p, bx, by); borrow(condor, p, bx, LOW - 76); button(p, bx, LAST - 76)
-    if i == 5: strip(p, (30, 160), -10); button(p, bx, by, 'loading', 0.12)
+    if i == 5: strip(p, (30, 160), -10); button(p, bx, by, 'loading', 0.06)
     if i in (6, 7):
         a = math.radians(66)                   # nose up in the icon: this way it flies as the strip of J08ad
         vulture(p, 205, 146, REAL, ARMY, a, KY, flat='#00000066')
@@ -294,12 +294,12 @@ for i, caption in enumerate(panels):
 
 # ---- J08ag: the smallest screen with all three
 ag = copy('J08q · Battle', OWN['J08ag'])
-button(ag, 667 - EDGE - BW, LAST, 'loading', 14 / 60)   # the clock says 9:46
+button(ag, 667 - EDGE - BW, LAST, 'loading', 14 / 120)   # the clock says 9:46
 
 goto(bad, find('J08l · Battle')); goto(bae, find('J08l · Battle')); goto(cancel, find('J08l · Battle')); goto(send, find('J08l · Battle'))
 note(ad, "J08ad · The Vulture's button tapped (#437): it is armed (yellow ring) and nothing is paid. The button is there from the start of the battle when the Vulture is in the loadout. Press where the strip begins and drag the way the bomber must fly: the strip turns with the finger. Its length is fixed, 80 x 24 m with the blasts; the dots are the 8 bombs, the arrow the way it flies. While the button is armed one finger draws; two fingers still move and zoom the camera. A strip that would leave the field moves inwards. A second tap on the button puts it away.")
 note(ae, "J08ae · The finger is up: the strip lies there. A new press and drag replaces it. Tick: 250K is paid and the bomber comes; the first bomb falls 10 s later and there is no calling it back. Cross, or a tap on the button: stop, nothing is paid. Only your own side sees the strip, until the last bomb.")
-note(af, "J08af · Every state of the Vulture's button, without words. Ready and armed show the price of a flight. Too little money: grey, the price red. Loading: grey with a bar, 60 s from the payment, and from 0:00 to 1:00 for the first flight. What a tap says stands in one line beside it. The middle of the strip must be a place your side sees, or an enemy building it has seen; else the strip is red and Send says why. It is 48 x 48 px as the others and has a place of its own, the third in the column at 204 px from the top; without a Kestrel and a Condor in the loadout it stands in the upper one (5). The opponent sees the aircraft and its shadow from the request on, also over the fog, and hears it; never the strip (7).")
+note(af, "J08af · Every state of the Vulture's button, without words. Ready and armed show the price of a flight. Too little money: grey, the price red. Loading: grey with a bar, 120 s from the payment (the owner, 24 December 2026; first 60 s), and from 0:00 to 2:00 for the first flight. What a tap says stands in one line beside it. The middle of the strip must be a place your side sees, or an enemy building it has seen; else the strip is red and Send says why. It is 48 x 48 px as the others and has a place of its own, the third in the column at 204 px from the top; without a Kestrel and a Condor in the loadout it stands in the upper one (5). The opponent sees the aircraft and its shadow from the request on, also over the fog, and hears it; never the strip (7).")
 note(ag, "J08ag · The smallest screen, 667 x 375, with a build bar open and all three strike weapons in the loadout. The column ends at 252 px, 20 px above the bar's name line at 272 px.")
 
 shown = {**changed, 'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag}
