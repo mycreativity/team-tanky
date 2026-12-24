@@ -1,20 +1,17 @@
-// The unit page (#277, J04e to J04l): its words for every unit, its numbers from RULES, every state of the main button, and buying once.
+// The unit page (#277, J04e to J04l): its words for every unit, its numbers from RULES, and the one plate: PUT IN LOADOUT, or where it unlocks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import { ADVICE, TYPED, PARTS, adviceOf, pathsOf, valueAt } from '../src/journey/data/advice.js';
-import { view, tap, numbersOf, buildingLine, question, afterBuy, shortLine, SAY } from '../src/journey/screens/unit/model.js';
+import { view, tap, numbersOf, buildingLine } from '../src/journey/screens/unit/model.js';
 import { unitTable } from '../src/journey/screens/loadout/model.js';
 import { catalogOf } from '../src/journey/data/progress.js';
-import { createStore } from '../src/journey/store.js';
-import { createActions } from '../src/journey/actions.js';
-import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { createUnitSounds } from '../src/journey/screens/unit/sounds.js';
 
 const NB = '\u00a0';
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
-const CATALOG = { rev: 1, ranks: [{ id: 1, units: STARTERS }, { id: 7, units: ['artillery'] }], prices: { heavy: 1000 }, opens: {} };
+const CATALOG = { rev: 1, ranks: [{ id: 1, units: STARTERS }, { id: 4, units: ['heavy'] }, { id: 7, units: ['artillery'] }], prices: { heavy: 1000 }, opens: {} }; // the prices of a server from before #487: read by nothing
 const row = (...k) => [...k, ...Array(6 - k.length).fill(null)];
 const player = (over = {}) => ({ rev: 1, id: 'p', name: 'Marten', setup: 'done', rp: 180, rank: 2, parts: 1200, units: STARTERS, loadout: row(...STARTERS), sticker: 'anchor', camo: 'woodland', stickers: [], camos: [], stats: { battles: 10, won: 5, destroyed: 1, parts: 900 }, lastParts: [86, 92, 95, 88, 89], news: { loadout: false, look: false }, account: null, ...over });
 const st = (over, extra = {}) => ({ conn: 'online', catalog: CATALOG, player: player(over), busy: null, ...extra });
@@ -122,24 +119,17 @@ test('a changed number in RULES shows on the page without another change', () =>
   assert.equal(V(s, 'heavy').numbers[2].value, '55 m', 'and back');
 });
 
-test('the plate in every state', () => {
-  const b = (state, kind) => V(state, kind).button;
-  assert.deepEqual(b(st(), 'heavy'), { mode: 'buy', label: `Buy \u00b7 1${NB}000`, tone: 'yellow', off: false, busy: false });
-  const short = V(st({ parts: 640 }), 'heavy');
-  assert.equal(short.button.mode, 'short');
-  assert.equal(short.button.off, true);
-  assert.equal(short.button.label, `Buy \u00b7 1${NB}000`, 'the price stays readable');
-  assert.equal(short.short, '360 short: about 4 battles.', 'from the parts of the last five battles');
-  assert.equal(shortLine(360, []), '360 short.', 'no battles yet: nothing about battles');
-  assert.equal(shortLine(50, [90]), '50 short: about 1 battle.');
-  assert.equal(b(st({ units: [...STARTERS, 'heavy'] }), 'heavy'), null, 'owned: into the loadout goes in the loadout (#427)');
-  assert.equal(b(st(), 'mortar'), null, 'in the loadout: out of it goes there too');
-  const fox = b({ ...st(), catalog: catalogOf() }, 'raider');
-  assert.deepEqual([fox.mode, fox.label], ['locked', 'Opens at 2\u00a0850 RP'], 'the Fox (#429) opens between two ranks: the points, not the next rank');
-  assert.deepEqual(b(st(), 'artillery'), { mode: 'locked', label: 'Opens at Commander', tone: 'steel', lock: true, rank: 7 });
-  assert.equal(b(st({}, { conn: 'offline' }), 'heavy').off, true, 'without a connection the button is grey');
-  assert.equal(b(st({}, { busy: 'buy:heavy' }), 'heavy').busy, true);
+test('the plate in every state: PUT IN LOADOUT, where it unlocks, or none (J04e to J04i)', () => {
+  const b = (state, kind) => V(state, kind).button, mine = { units: [...STARTERS, 'heavy'] };
+  assert.deepEqual(b(st(mine), 'heavy'), { mode: 'put', label: 'Put in loadout', tone: 'yellow', off: false });
+  assert.equal(b(st(mine, { conn: 'offline' }), 'heavy').off, true, 'without a connection the plate is grey');
+  assert.equal(b(st(), 'mortar'), null, 'in the loadout: out of it goes there (#427)');
   assert.equal(V(st(), 'mortar').placed, true, 'In loadout beside the name');
+  assert.deepEqual(b(st(), 'heavy'), { mode: 'locked', label: 'Unlocks at Sergeant', tone: 'steel', lock: true, rank: 4 }, 'not for sale, however many parts');
+  assert.deepEqual(b(st(), 'artillery'), { mode: 'locked', label: 'Unlocks at Commander', tone: 'steel', lock: true, rank: 7 });
+  const fox = b({ ...st(), catalog: catalogOf() }, 'raider');
+  assert.deepEqual([fox.mode, fox.label], ['locked', `Unlocks at 2${NB}850 RP`], 'the Fox (#429) opens between two ranks: the points, not the next rank');
+  for (const kind of levelled) for (const parts of [0, 1200, 1e6]) assert.ok(['put', 'locked', undefined].includes(b(st({ parts }), kind)?.mode), `${kind}: nothing to buy`);
 });
 
 test('the page of a unit: its tab, its texts; an unknown unit does not throw', () => {
@@ -153,48 +143,12 @@ test('the page of a unit: its tab, its texts; an unknown unit does not throw', (
   assert.equal(view(st(), { kind: 'nothing' }).empty, true, 'an unknown unit does not throw');
 });
 
-test('what the plate does', () => {
-  assert.deepEqual(T(st(), 'heavy', { button: 'main' }), { ask: 'unit_buy' });
-  assert.deepEqual(T(st({ parts: 640 }), 'heavy', { button: 'main' }), { click: 'dull' }, 'too few parts: a dull click and nothing else');
-  assert.equal(T(st(), 'mortar', { button: 'main' }), null, 'nothing to do for a unit the player has (#427)');
-  assert.equal(T(st(), 'artillery', { button: 'main' }), null, 'locked: a plate, not a button');
-  assert.deepEqual(T(st({}, { conn: 'offline' }), 'heavy', { button: 'main' }), { click: 'dull', say: 'offline' });
-  assert.deepEqual(T(st(), 'heavy', { buy: 'yes' }), { buy: 'heavy' });
-  assert.equal(T(st({}, { busy: 'buy:heavy' }), 'heavy', { buy: 'yes' }), null, 'already on its way: nothing more');
-  assert.equal(T(st({ units: [...STARTERS, 'heavy'] }), 'heavy', { buy: 'yes' }), null, 'bought in the meantime');
-});
-
-test('the question before buying says what is left (J04k)', () => {
-  const q = question(st(), 'heavy');
-  assert.equal(q.title, 'Buy the Bison?');
-  assert.equal(q.text, `1${NB}000 parts. You keep 200. The Bison is yours for good; it is not in your loadout yet.`);
-  assert.equal(question(st({ parts: 640 }), 'heavy'), null);
-});
-
-test('buying twice quickly buys once; a refused purchase leaves the parts as they were', async () => {
-  let release;
-  const link = createFakeLink({ 'unit.buy': () => new Promise((r) => { release = () => r({ ok: true, player: player({ rev: 2, parts: 200, units: [...STARTERS, 'heavy'] }) }); }) });
-  const store = createStore({ initial: st() });
-  const actions = createActions({ store, link });
-  const first = actions.buy('heavy');
-  assert.equal(T(store.get(), 'heavy', { buy: 'yes' }), null, 'the page sends no second one while the first runs');
-  assert.deepEqual(await actions.buy('heavy'), { ok: false, error: 'busy' });
-  release();
-  assert.equal((await first).ok, true);
-  assert.equal(link.asked.filter((a) => a.do === 'unit.buy').length, 1);
-  assert.equal(store.get().player.parts, 200);
-  assert.equal(V(store.get(), 'heavy').button, null, 'bought: the plate goes (J04f)');
-
-  const refused = createFakeLink({ 'unit.buy': () => ({ ok: false, error: 'parts', missing: 360, price: 1000 }) });
-  const s2 = createStore({ initial: st() });
-  const a2 = createActions({ store: s2, link: refused });
-  const answer = await a2.buy('heavy');
-  assert.equal(s2.get().player.parts, 1200, 'nothing was taken off');
-  assert.equal(s2.get().busy, null);
-  assert.deepEqual(afterBuy(answer), { say: SAY.parts });
-  assert.equal(afterBuy({ ok: false, error: 'owned' }), null, 'owned: the first ask bought it');
-  assert.deepEqual(afterBuy({ ok: false, error: 'locked', rank: 7 }), { say: 'This unit opens at Commander.' });
-  assert.deepEqual(afterBuy({ ok: false, error: 'server' }), { say: SAY.failed }, 'a refusal the server sent: nothing was paid');
+test('what the plate does: one tap puts it in; a locked one is a plate, not a button', () => {
+  const mine = { units: [...STARTERS, 'heavy'] };
+  assert.deepEqual(T(st(mine), 'heavy', { button: 'main' }), { put: 'heavy' });
+  assert.deepEqual(T(st(mine, { conn: 'offline' }), 'heavy', { button: 'main' }), { say: 'offline' });
+  assert.deepEqual(T(st(mine, { conn: 'maintenance' }), 'heavy', { button: 'main' }), { say: 'maintenance' });
+  for (const kind of ['heavy', 'artillery', 'mortar']) assert.equal(T(st(), kind, { button: 'main' }), null, kind);
 });
 
 test('the clang and the dull click are made on the interface bus, and nothing plays before the first tap', () => {
@@ -211,35 +165,4 @@ test('the clang and the dull click are made on the interface bus, and nothing pl
   createUnitSounds({ graph: () => null }).clang(); // before the first tap
   createUnitSounds(null).dull(); // no engine (made-up states)
   createUnitSounds({ graph: () => { throw new Error('gone'); } }).clang(); // never throws
-});
-
-test('no answer, or a connection that dropped during the purchase, never says nothing was paid: the page asks the server again', async () => {
-  for (const error of ['timeout', 'offline']) {
-    const out = afterBuy({ ok: false, error });
-    assert.deepEqual(out, { say: 'Not sure it went through. Check your parts.', resync: true }, error);
-    assert.doesNotMatch(out.say, /Nothing was paid/);
-  }
-  // it did go through on the server: player.get brings the bought unit and the parts that are left
-  const link = createFakeLink({ 'unit.buy': () => ({ ok: false, error: 'timeout' }), 'player.get': () => ({ ok: true, player: player({ rev: 2, parts: 200, units: [...STARTERS, 'heavy'] }) }) });
-  const store = createStore({ initial: st() });
-  const actions = createActions({ store, link });
-  const answer = await actions.buy('heavy');
-  assert.equal(store.get().player.parts, 1200, 'nothing changes on a missing answer');
-  assert.equal(afterBuy(answer).resync, true);
-  await actions.refreshPlayer();
-  assert.equal(store.get().player.parts, 200);
-  assert.equal(V(store.get(), 'heavy').button, null);
-  assert.deepEqual(link.asked.map((a) => a.do), ['unit.buy', 'player.get']);
-});
-
-test('shortOffer (#342): the cheapest unit for sale, not owned, not locked by rank, out of reach; else nothing', async () => {
-  const { shortOffer } = await import('../src/journey/screens/unit/model.js');
-  const s = shortOffer(st({ parts: 640 }));
-  assert.equal(s.kind, 'heavy');
-  assert.equal(s.missing, 360);
-  assert.equal(s.text, `${unitTable().find((u) => u.kind === 'heavy').name}: 360 short, about 4 battles`);
-  assert.equal(shortOffer(st({ parts: 1000 })), null, 'can pay it: nothing');
-  assert.equal(shortOffer(st({ parts: 640, units: [...STARTERS, 'heavy'] })), null, 'owned: nothing');
-  assert.equal(shortOffer(st({ parts: 640 }, { catalog: { ...CATALOG, opens: { heavy: 5 } } })), null, 'locked by rank: nothing');
-  assert.match(shortOffer(st({ parts: 640, lastParts: [] })).text, /: 360 short$/, 'no battles yet: no estimate');
 });

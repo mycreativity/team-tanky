@@ -163,10 +163,10 @@ test('settings: the AI difficulty row (#302) is a choice of three, Normal by def
   assert.deepEqual(row({ aiDifficulty: 'hard' }).choices.filter((c) => c.pressed).map((c) => c.id), ['hard']);
 });
 
-test('the parts plate opens the loadout like the Loadout button; offline it says why (#342)', async () => {
+test('the parts plate opens the camos of Your look, what parts buy; offline it says why (#487)', async () => {
   const { tap } = await import('../src/journey/screens/hangar/model.js');
   const base = { player: { name: 'a', rank: 2, rp: 0, parts: 5, units: [], loadout: [], news: {} }, catalog: null };
-  assert.deepEqual(tap({ ...base, conn: 'online' }, 'parts'), { open: 'loadout' });
+  assert.deepEqual(tap({ ...base, conn: 'online' }, 'parts'), { open: 'look', params: { what: 'camo' } });
   assert.deepEqual(tap({ ...base, conn: 'offline' }, 'parts'), { say: 'offline' });
 });
 
@@ -188,13 +188,9 @@ test('isTap: under 8 px and 300 ms (#343)', async () => {
   assert.equal(isTap(d, { x: 10, y: 10, t: TAP_MS + 1 }), false, 'held: not a tap');
 });
 
-test('view().short: the cheapest unit for sale, not owned, not locked by rank, out of reach (#342)', () => {
-  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, heavy: 1000, mortar: 300 }, opens: { heavy: 9 } };
-  const p = (over) => ({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [], ...over });
-  const short = (player, cat = catalog) => view(online(player, { catalog: cat })).short;
-  assert.match(short(p()), /: 200 short$/, 'mortar at 300 is the cheapest; heavy is locked by rank');
-  assert.equal(short(p({ parts: 5000 })), null, 'payable');
-  assert.equal(short(p(), null), null, 'no catalog');
-  assert.equal(short(p(), { ranks: [], prices: {}, opens: {} }), null, 'no price');
-  assert.equal(short(p({ units: ['buggy', 'mortar', 'light', 'heavy'] })), null, 'all owned');
+test('no unit is for sale in the hangar: nothing about parts that are short, whatever a server from before says (#487)', () => {
+  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { light: 500, mortar: 300 }, opens: {} };
+  const v = view(online({ ...COMMANDER, parts: 100, units: ['buggy'], loadout: ['buggy'], lastParts: [] }, { catalog }));
+  assert.equal('short' in v, false);
+  assert.doesNotMatch(JSON.stringify(v), /short|[Bb]uy/);
 });

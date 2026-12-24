@@ -6,7 +6,7 @@ import { catalogOf, lookAt } from '../src/journey/data/progress.js';
 import { createStore } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
-import { view, tap, buyTap, question, stickersToPreload, earnedWords, lockedWords, SAVED } from '../src/journey/screens/look/model.js';
+import { view, tap, buyTap, question, stickersToPreload, earnedWords, lockedWords, afterBuy, shortLine, SAY, SAVED } from '../src/journey/screens/look/model.js';
 
 const player = { rank: 4, sticker: 'wolf', camo: 'woodland', stickers: ['anchor', 'wolf', 'skull'], camos: ['woodland', 'desert'], stats: { battles: 3, won: 1, destroyed: 5 } };
 const state = { player, conn: 'online' };
@@ -42,7 +42,7 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
   const v = view(state, { what: 'sticker', inspect: 'eagle' });
   assert.equal(v.head.name, 'Eagle');
   assert.equal(v.head.locked, true);
-  assert.equal(v.head.line, 'On the rank road at 7\u00a0600 RP');
+  assert.equal(v.head.line, 'On your Tour of Duty at 7\u00a0600 RP');
   assert.equal(v.preview, true);
   assert.equal(v.status, 'You keep wearing Wolf.');
   assert.deepEqual(v.look, { sticker: 'eagle', camo: 'woodland' }, 'the stage and the cards show the locked one, with the worn camo');
@@ -58,9 +58,9 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
 test('the words say where a look came from and how a locked one opens', () => {
   const by = (get) => STICKERS.concat(CAMOS).find((l) => Object.keys(l.get)[0] === get);
   assert.equal(earnedWords(by('start')), 'Yours from the start');
-  assert.equal(earnedWords(STICKERS.find((s) => s.id === 'wolf')), 'Earned on the rank road, 820 RP');
-  assert.equal(earnedWords(CAMOS.find((c) => c.id === 'carbon')), 'Earned on the rank road, 8\u00a0000 RP');
-  assert.equal(lockedWords(CAMOS.find((c) => c.id === 'carbon'), player), 'On the rank road at 8\u00a0000 RP');
+  assert.equal(earnedWords(STICKERS.find((s) => s.id === 'wolf')), 'Earned on your Tour of Duty, 820 RP');
+  assert.equal(earnedWords(CAMOS.find((c) => c.id === 'carbon')), 'Earned on your Tour of Duty, 8\u00a0000 RP');
+  assert.equal(lockedWords(CAMOS.find((c) => c.id === 'carbon'), player), 'On your Tour of Duty at 8\u00a0000 RP');
   const deed = by('won');
   if (deed) {
     assert.match(lockedWords(deed, player), / · 1 of /);
@@ -105,17 +105,34 @@ test('a camo for sale: yours, then what can be bought with its price, then the l
   assert.equal(view(at(), { what: 'camo', inspect: null }).sale, null);
 });
 
-test('the question and the taps are the unit page\'s: once, not without a connection, and dull when there are too few parts', () => {
+test('the question and the taps before buying a camo: once, not without a connection, and dull when there are too few parts', () => {
   assert.deepEqual(question(at(), 'patchwork'), { title: 'Buy Patchwork?', text: '300 parts. You keep 940. The Patchwork camo is yours for good, and your whole army wears it at once.', label: 'Buy · 300' });
   for (const id of ['galaxy', 'zebra', 'woodland', 'wolf', 'nope']) assert.equal(question(at(), id), null, id);
   assert.equal(question(at({ parts: 299 }), 'patchwork'), null);
-  assert.deepEqual(buyTap(at(), looking('patchwork'), { button: 'main' }), { ask: 'unit_buy' });
+  assert.deepEqual(buyTap(at(), looking('patchwork'), { button: 'main' }), { ask: 'camo_buy' });
   assert.deepEqual(buyTap(at(), looking('patchwork'), { buy: 'yes' }), { buy: 'patchwork' });
   assert.deepEqual(buyTap(at({ parts: 0 }), looking('patchwork'), { button: 'main' }), { click: 'dull' });
   assert.deepEqual(buyTap(at({}, { conn: 'offline' }), looking('patchwork'), { button: 'main' }), { click: 'dull', say: 'offline' });
   assert.equal(buyTap(at({}, { busy: 'buy:patchwork' }), looking('patchwork'), { buy: 'yes' }), null);
   assert.equal(buyTap(at(), looking('galaxy'), { button: 'main' }), null);
   assert.equal(buyTap(at(), looking(null), { button: 'main' }), null);
+});
+
+test('both ways to a look with two (J05ad, #487): the Tour first, then the deed with how far it is; had, it says the way it came', () => {
+  const p = (over = {}) => at({ stats: { battles: 60, won: 34, destroyed: 5 }, ...over });
+  const v = view(p(), looking('toxic')), plain = (x) => x.replace(/\u00a0/g, ' ');
+  assert.deepEqual([plain(v.head.line), v.head.or, v.sale], ['On your Tour of Duty at 9 550 RP,', 'or win 125 battles \u00b7 34 of 125', null]);
+  assert.equal(view(p(), looking('zebra')).head.or, null, 'one way: one line');
+  const toxic = CAMOS.find((c) => c.id === 'toxic'), { stops } = catalogOf();
+  assert.equal(earnedWords(toxic, stops, 2215), 'Earned for winning 125 battles');
+  assert.equal(plain(earnedWords(toxic, stops, 9600)), 'Earned on your Tour of Duty, 9 550 RP');
+});
+
+test('no answer, or a connection that dropped while a camo was bought, never says nothing was paid: the page asks the server again', () => {
+  for (const error of ['timeout', 'offline']) assert.deepEqual(afterBuy({ ok: false, error }), { say: 'Not sure it went through. Check your parts.', resync: true }, error);
+  for (const answer of [{ ok: true }, { ok: false, error: 'owned' }, { ok: false, error: 'busy' }]) assert.equal(afterBuy(answer), null);
+  assert.deepEqual([afterBuy({ ok: false, error: 'parts' }), afterBuy({ ok: false, error: 'locked', rank: 7 }), afterBuy({ ok: false, error: 'server' })], [{ say: SAY.parts }, { say: 'This camo opens at Commander.' }, { say: SAY.failed }]);
+  assert.deepEqual([shortLine(360, [90, 90, 90]), shortLine(50, [90]), shortLine(360, [])], ['360 short: about 4 battles.', '50 short: about 1 battle.', '360 short.']);
 });
 
 test('two taps send one look.buy', async () => {

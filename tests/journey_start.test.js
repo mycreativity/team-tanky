@@ -226,7 +226,7 @@ test('J02b: a tap on an own look sets it at once; a locked one only shows how to
   assert.equal(lookTap(s, { what: 'sticker' }, 'nonsense'), null);
   const v = lookView(s, { what: 'sticker', inspect: 'wolf' });
   assert.equal(v.head.name, 'Wolf');
-  assert.equal(v.head.line, 'On the rank road at 820 RP');
+  assert.equal(v.head.line, 'On your Tour of Duty at 820 RP');
   assert.equal(v.head.locked, true);
   assert.equal(lookView(s, { what: 'sticker', inspect: 'star' }).head.name, 'Anchor', 'an own look is not inspected: the chosen one shows');
 });

@@ -4,11 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resultView, lineOf, scoreView, rematchView, rewardsView, stepsOf, passedStops, roadPiece, rankView, looksView, short, clock } from '../src/journey/screens/result/model.js';
-import { createResultFlow, ROAD_KEY, SEEN_KEY } from '../src/journey/screens/result/flow.js';
+import { createResultFlow, ROAD_KEY, REFUND_KEY, SEEN_KEY } from '../src/journey/screens/result/flow.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
-import { STICKERS } from '../src/journey/data/looks.js';
+import { STICKERS, CAMOS, deedOf } from '../src/journey/data/looks.js';
+import { catalogOf, earned } from '../src/journey/data/progress.js';
 import { PLAIN, endTimes } from '../src/ui/battle_end.js';
 import { STATES } from '../src/journey/debug/states.js';
 
@@ -83,7 +84,7 @@ test('a deed\'s look (the Flame after five battles, no new rank) gets its own J1
   assert.deepEqual(stepsOf(deed), ['count', 'looks', 'done']);
   const k = looksView(deed);
   assert.deepEqual([k.code, k.kicker, k.title, k.looks.map((x) => x.id)], ['J10d', 'Deed done', 'New insignia', ['flame']]);
-  const both = R('win', 'buildings', { rewards: REWARDS({ ranks: [6], stickers: ['wolf', 'flame'], camos: ['fleck', 'ice'] }) });
+  const both = R('win', 'buildings', { rewards: REWARDS({ ranks: [6], units: ['atgm'], stickers: ['wolf', 'flame'], camos: ['fleck', 'ice'] }) });
   assert.deepEqual(stepsOf(both), ['count', 'rank:6', 'looks', 'done']);
   assert.deepEqual(rankView(both, 6, CATALOG).gifts.map((g) => g.name), ['Viper', 'Fleck'], 'the Wolf is a small stop\'s: it stands on the count');
   assert.deepEqual(looksView(both).looks.map((x) => x.id), ['flame', 'ice']);
@@ -146,7 +147,7 @@ test('the piece of the road on the count: the design\'s places, up to three stop
   const one = of(2215, 2297, { stops: ['parts-2250'] });
   assert.deepEqual(at(one), [[152, 'parts-2250', 'done', 'New', '250 parts'], [330, 'tank', 'far', 'Tank', '253 RP to go']]);
   assert.ok(one.from < one.passedAt[0] && one.passedAt[0] < one.to);
-  const many = of(0, 1000, { stops: ['parts-20', 'gunner', 'chevrons', 'corporal', 'parts-150', 'shell', 'swamp', 'binoculars'] });
+  const many = of(0, 1000, { stops: ['parts-20', 'gunner', 'chevrons', 'corporal', 'parts-150', 'shell', 'swamp', 'binoculars'], stickers: ['chevrons', 'shell', 'binoculars'], camos: ['swamp'] });
   assert.deepEqual([many.tiles.length, many.more], [4, 3]);
   for (let i = 1; i < many.tiles.length; i++) assert.ok(many.tiles[i].x - many.tiles[i - 1].x >= 88, 'none over another');
   assert.deepEqual(at(of(17250, 17332, { loops: 1 })).map((t) => t[1]), ['loop-17300', 'loop-17600']);
@@ -160,14 +161,15 @@ test('the steps: one J10c for the highest new rank, with the units and looks of 
   assert.deepEqual(stepsOf(R('win', 'time')), [], 'no rewards (a server before #270): the result alone');
   const k = rankView(two, 3);
   assert.deepEqual([k.name, k.line, k.gifts.map((g) => g.name)], ['Corporal', 'You have left the rookies behind.', ['Lynx', 'Gecko', 'Desert', 'Snow']]);
-  assert.deepEqual(k.button, { label: 'To the loadout', route: 'loadout', news: 'loadout' }, 'free units');
-  const marine = R('win', 'time', { rewards: REWARDS({ ranks: [6], stickers: ['wolf', 'paw'], camos: ['fleck'] }) });
-  assert.deepEqual(rankView(marine, 6).gifts.map((g) => [g.name, g.price]), [['Viper', 600], ['Fleck', undefined]]);
-  assert.equal(rankView(marine, 6).button.label, 'See the Viper');
-  assert.deepEqual(rankView(marine, 6, null, { units: ['atgm'] }).button, { label: 'Show my look', route: 'look', news: 'look' }, 'bought before: not new');
-  const general = R('win', 'time', { rewards: REWARDS({ before: { rp: 16940, rank: 14, parts: 0 }, ranks: [15], stickers: ['goldeagle'], camos: ['gold'], roadParts: 2000 }) });
-  assert.deepEqual(rankView(general, 15).gifts.map((g) => g.name ?? g.parts), ['Gold', 'Golden eagle', 2000]);
-  const all = R('win', 'time', { rewards: REWARDS({ before: { rp: 0, rank: 1, parts: 0 }, ranks: [2, 3, 4, 5], units: ['lynx', 'laser', 'breaker'], camos: ['desert', 'snow', 'city', 'rust'] }) });
+  assert.deepEqual(k.button, { label: 'To the loadout', route: 'loadout', news: 'loadout' }, 'more units at once: the loadout');
+  const marine = R('win', 'time', { rewards: REWARDS({ ranks: [6], units: ['atgm'], stickers: ['wolf', 'paw'], camos: ['fleck'] }) });
+  assert.deepEqual(rankView(marine, 6).gifts.map((g) => g.name), ['Viper', 'Fleck']);
+  assert.deepEqual(rankView(marine, 6).button, { label: 'Put in loadout', put: 'atgm' }, 'one new unit: into the loadout in one tap (#487)');
+  const had = rankView(R('win', 'time', { rewards: { ...marine.rewards, units: [] } }), 6);
+  assert.deepEqual([had.gifts.map((g) => g.name), had.button], [['Fleck'], { label: 'Show my look', route: 'look', news: 'look' }], 'who had the Viper above his rank: it is not new');
+  const general = R('win', 'time', { rewards: REWARDS({ before: { rp: 16940, rank: 14, parts: 0 }, ranks: [15], stickers: ['goldeagle'], camos: ['gold'], roadParts: 1000 }) });
+  assert.deepEqual(rankView(general, 15).gifts.map((g) => g.name ?? g.parts), ['Gold', 'Golden eagle', 1000]);
+  const all = R('win', 'time', { rewards: REWARDS({ before: { rp: 0, rank: 1, parts: 0 }, ranks: [2, 3, 4, 5], units: ['lynx', 'laser', 'heavy', 'breaker'], camos: ['desert', 'snow', 'city', 'rust'] }) });
   assert.deepEqual([rankView(all, 5).gifts.length, rankView(all, 5).more], [3, 5]);
   assert.equal(rankView(R('win', 'time', { rewards: REWARDS({ before: { rp: 9990, rank: 11, parts: 0 }, ranks: [12] }) }), 12).line, 'You have left the spies behind.');
   assert.equal(passedStops(two), true);
@@ -518,14 +520,25 @@ test('the card tells the battle where it lies when it comes in sight, once: the 
   delete globalThis.innerWidth;
 });
 
-test('the rewards pill (#342): worked out from the parts after the battle; nothing without a catalog', async () => {
-  const { shortOffer } = await import('../src/journey/screens/unit/model.js');
-  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { mortar: 300 }, opens: {} };
-  const player = { rank: 1, parts: 5000, units: ['buggy'], loadout: ['buggy'], lastParts: [] };
-  const state = { conn: 'online', catalog, player };
-  assert.equal(shortOffer(state), null, 'the store holds the total after the battle: payable');
-  assert.match(shortOffer({ ...state, player: { ...player, parts: 100 } }).text, /: 200 short$/);
-  assert.equal(shortOffer({ ...state, catalog: null, player: { ...player, parts: 100 } }), null, 'no catalog: no pill');
+test('a look with two ways (#487): by its deed it has its J10d, at its stop it is on the count, and never on both', () => {
+  const C = catalogOf(), two = [...CAMOS, ...STICKERS].filter((l) => l.get.road && deedOf(l));
+  assert.deepEqual(two.map((c) => c.id).sort(), ['dazzle', 'leopard', 'owl', 'toxic']);
+  const battle = (was, now) => { // what the server's rules say a battle brings, from before and after it
+    const a = earned(was, C), b = earned(now, C), had = [...a.camos, ...(was.camos ?? [])], fresh = (list, old) => list.filter((x) => !old.includes(x));
+    return R('win', 'time', { rewards: REWARDS({ before: { rp: was.rp, rank: a.rank, parts: 0 }, after: { rp: now.rp, rank: b.rank, parts: 0 }, camos: fresh(b.camos, had), stickers: fresh(b.stickers, a.stickers), units: fresh(b.units, a.units), stops: fresh(b.stops.map((s) => s.id), a.stops.map((s) => s.id)) }) });
+  };
+  for (const look of two) {
+    const [k, need] = Object.entries(deedOf(look)).find(([x]) => x !== 'road'), stop = C.stops.find((s) => [...(s.camos ?? []), ...(s.stickers ?? [])].includes(look.id)), n = (v) => ({ stats: { battles: 0, won: 0, destroyed: 0, [k]: v } });
+    const onCount = (r) => roadPiece(r, C).tiles.filter((t) => t.state === 'done' && t.gift.id === look.id).length, onDeeds = (r) => (stepsOf(r).includes('looks') ? looksView(r).looks.filter((l) => l.id === look.id).length : 0);
+    const seen = (r) => [onDeeds(r), onCount(r)];
+    assert.deepEqual(seen(battle({ rp: 2215, ...n(need - 1) }, { rp: 2240, ...n(need) })), [1, 0], `${look.id}: the deed, far before its stop`);
+    assert.deepEqual(seen(battle({ rp: stop.points - 5, ...n(1) }, { rp: stop.points + 5, ...n(2) })), [0, 1], `${look.id}: its stop`);
+    assert.deepEqual(seen(battle({ rp: stop.points - 5, ...n(need - 1) }, { rp: stop.points + 5, ...n(need) })), [0, 1], `${look.id}: both in one battle`);
+    assert.deepEqual(seen(battle({ rp: stop.points - 5, ...n(need) }, { rp: stop.points + 5, ...n(need + 1) })), [0, 0], `${look.id}: its stop, long after the deed: nothing new`);
+    assert.deepEqual(seen(battle({ rp: stop.points + 5, ...n(need - 1) }, { rp: stop.points + 30, ...n(need) })), [0, 0], `${look.id}: the deed after the stop`);
+  }
+  const k = looksView(battle({ rp: 2215, stats: { won: 124 } }, { rp: 2240, stats: { won: 125 } }));
+  assert.ok(k.looks.some((l) => l.id === 'toxic') && /won 125 battles/.test(k.text[0]));
 });
 
 // --- the rematch and the score (#354) ---
@@ -655,11 +668,45 @@ test('the flow: the news of the road (J10f) comes once, after the results, only 
   assert.deepEqual([roads(b), b.told], [[], []]);
   b.store.set({ conn: 'online' }); await tick();
   assert.deepEqual([roads(b), b.told], [[], ['road']]);
-  b.store.set({ player: player({ roadNews: { ...news, parts: 600, back: 500 } }) }); await tick();
+  b.store.set({ player: player({ roadNews: { ...news, parts: 600 } }) }); await tick();
   assert.deepEqual(roads(b), ['road_news'], 'something new: again');
   const c = rig({ scene: 'battle' });
   c.store.set({ player: player() }); await tick();
   assert.deepEqual(roads(c), [], 'never over a battle');
+});
+
+test('the flow: the parts that came back (J10i) once, before the rest (J10f), and the server hears it after both (#487)', async () => {
+  const refund = { stops: ['parts-20'], loops: 0, parts: 100, back: 1700, refund: { parts: 1700, units: ['heavy', 'atgm'] }, units: [], stickers: [], camos: [] }, player = (over) => ({ id: 'A', rp: 2215, rank: 7, parts: 0, roadNews: refund, ...over });
+  const roads = (x) => x.opened.map(([route]) => route), storage = memoryStorage();
+  const a = rig({ storage });
+  a.store.set({ player: player() }); await tick();
+  assert.deepEqual([roads(a), a.told], [['road_refund'], []]);
+  assert.deepEqual(JSON.parse(storage.getItem(REFUND_KEY) ?? 'null'), null, 'not answered: not seen');
+  a.answer(null); await tick(); // Later
+  assert.deepEqual([roads(a), a.told], [['road_refund', 'road_news'], []], 'the rest of the news still waits: the server keeps it');
+  a.answer(null); await tick();
+  assert.deepEqual([roads(a), a.told], [['road_refund', 'road_news'], ['road']]);
+  const again = rig({ storage }); // the app again before the server let go of it
+  again.store.set({ player: player() }); await tick();
+  assert.deepEqual([roads(again), again.told], [[], ['road']], 'once');
+
+  const half = memoryStorage(), b = rig({ storage: half }); // closed between the two
+  b.store.set({ player: player() }); await tick();
+  b.answer(null); await tick();
+  const c = rig({ storage: half });
+  c.store.set({ player: player() }); await tick();
+  assert.deepEqual(roads(c), ['road_news'], 'only what was not seen');
+
+  const alone = rig({ storage: memoryStorage() });
+  alone.store.set({ player: player({ roadNews: { ...refund, stops: [], parts: 0 } }) }); await tick();
+  alone.answer('camos'); await tick();
+  assert.deepEqual([alone.opened.map(([route, params]) => [route, params?.what]).at(-1), alone.told], [['look', 'camo'], ['road']], 'SEE CAMOS opens the camos');
+  alone.wipe(); await tick();
+  assert.equal(roads(alone).filter((r) => r === 'road_refund').length, 1);
+
+  const none = rig({ storage: memoryStorage() });
+  none.store.set({ player: player({ roadNews: { ...refund, back: 0, refund: undefined } }) }); await tick();
+  assert.deepEqual(roads(none), ['road_news'], 'nobody without a refund sees J10i');
 });
 
 test('the flow: J10f is seen only when the player closed it, and each account on a phone has its own', async () => {

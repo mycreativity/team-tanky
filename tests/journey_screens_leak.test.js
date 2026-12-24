@@ -75,7 +75,7 @@ function rig(code = 'J03b') {
   const offs = { made: 0, called: 0 }; // on() and turnable() hand back an off(): each must be called by unmount
   const off = () => { offs.made++; let done = false; return () => { if (!done) { done = true; offs.called++; } }; };
   const stage = new Proxy({}, { get: (_, k) => (...a) => { calls.push(k); return k === 'on' || k === 'turnable' || k === 'cards' ? off() : Promise.resolve('done'); } });
-  const ctx = { store, stage, actions: { seen() {}, setLoadout: async () => ({ ok: true }), buy: async () => ({ ok: true }) }, router: { open: async () => true, back() {}, dialog: async () => null, stack: ['hangar'] }, toast() {}, battle() {}, close() {}, params: STATES[code].params ?? {} };
+  const ctx = { store, stage, actions: { seen() {}, setLoadout: async () => ({ ok: true }), buyLook: async () => ({ ok: true }) }, router: { open: async () => true, back() {}, dialog: async () => null, stack: ['hangar'] }, toast() {}, battle() {}, close() {}, params: STATES[code].params ?? {} };
   return { store, ctx, subs: () => subs, calls, offs };
 }
 
@@ -197,28 +197,48 @@ test('Your look: the panel slides out like the unit page\'s, Back stays, and a p
   screen.el.remove();
 });
 
-test('the unit page: a purchase still on its way when the player goes back draws, sounds and counts nothing', async () => {
-  const r = rig('J04e');
-  let frames = 0, toasts = 0, release;
-  globalThis.requestAnimationFrame = () => { frames++; return 1; };
-  globalThis.cancelAnimationFrame = () => {};
+test('Your look: a camo still being bought when the player goes back draws, sounds and says nothing', async () => {
+  const r = rig('J05r');
+  let toasts = 0, release;
   r.ctx.router.dialog = async () => 'yes';
   r.ctx.toast = () => { toasts++; };
-  r.ctx.actions.buy = () => new Promise((done) => { release = done; });
-  const screen = unit.create(r.ctx);
+  r.ctx.actions.buyLook = () => new Promise((done) => { release = done; });
+  const screen = look.create(r.ctx);
   doc.body.append(screen.el);
   screen.mount(r.ctx.params);
-  find(screen.el, 'un-plate').click(); // Buy, the question says yes, unit.buy is on its way
+  find(screen.el, 'un-plate').click(); // Buy, the question says yes, look.buy is on its way
   for (let i = 0; i < 5; i++) await null;
   assert.equal(typeof release, 'function', 'the purchase was asked');
   screen.unmount();
   screen.el.remove();
-  r.store.setPlayer({ ...r.store.get().player, rev: 9, parts: 200, units: [...r.store.get().player.units, 'heavy'] });
-  release({ ok: true, player: r.store.get().player });
+  release({ ok: false, error: 'server' });
   for (let i = 0; i < 5; i++) await null;
-  assert.equal(frames, 0, 'no count-down on a page that is gone');
   assert.equal(toasts, 0);
-  delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame;
+});
+
+test('the unit page: PUT IN LOADOUT is one tap into the first free place; with six the loadout opens with the unit chosen (J04e, J04s)', () => {
+  const press = (loadout, over = {}) => {
+    const r = rig('J04e'), saved = [], opened = [], said = [];
+    r.store.set({ ...over, player: { ...r.store.get().player, loadout } });
+    r.ctx.actions.setLoadout = (row) => { saved.push(row); r.store.set({ player: { ...r.store.get().player, loadout: row } }); };
+    r.ctx.router.open = async (...a) => { opened.push(a); return true; };
+    r.ctx.toast = (x) => said.push(x);
+    const screen = unit.create(r.ctx);
+    doc.body.append(screen.el);
+    screen.mount(r.ctx.params);
+    const plate = find(screen.el, 'un-plate');
+    plate.click(); plate.click(); // also a double tap: once
+    screen.refresh(r.store.get());
+    const left = !!find(screen.el, 'un-plate');
+    screen.unmount(); screen.el.remove();
+    return { saved, opened, said, left };
+  };
+  assert.deepEqual(press(['buggy', null, 'light', null, null, null]), { saved: [['buggy', 'heavy', 'light', null, null, null]], opened: [], said: [], left: false });
+  assert.deepEqual(press(Array(6).fill(null)).saved, [['heavy', null, null, null, null, null]], 'an empty loadout');
+  const full = press(['buggy', 'mortar', 'lynx', 'light', 'breaker', 'laser']);
+  assert.deepEqual([full.saved, full.opened[0][0], full.opened[0][1].pending, full.opened[0][1].put, full.left], [[], 'loadout', 'heavy', true, true]);
+  const off = press(['buggy', null, null, null, null, null], { conn: 'offline' });
+  assert.deepEqual([off.saved, off.opened, off.said[0]], [[], [], 'No connection. This needs the server.']);
 });
 
 test('your look: a locked look is shown and never sent; leaving puts the worn one and the bays back (#322)', async () => {
@@ -238,7 +258,7 @@ test('your look: a locked look is shown and never sent; leaving puts the worn on
   screen.mount({});
   const worn = { sticker: player.sticker, camo: player.camo }, own = player.loadout.filter(Boolean);
   assert.deepEqual(shown.look, worn);
-  find(screen.el, 'is-locked').click();
+  find(find(screen.el, 'look-grid'), 'is-locked').click();
   assert.notEqual(shown.look.sticker, worn.sticker);
   assert.equal(shown.look.camo, worn.camo);
   assert.deepEqual(shown.cards, [own, shown.look], 'the cards show it too');
