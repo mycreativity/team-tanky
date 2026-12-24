@@ -66,10 +66,15 @@ base.lynx_gear = lambda geo, lod: None  # wheels of its own, in the hull's part
 
 
 def place(geo, node, lod, rockets):
-    """The Sculta part of `node`, only its rockets or all but them."""
+    """The Sculta part of `node`, only its rockets or all but them. On the hub model the wheels come last; returns their first face there, else None."""
     name = "%s_%s%s" % (ID, node, base.suffix(lod))
-    for mat, pos, tris in tanks.sculta_part(name, os.path.join(base.PARTS, "lod%d" % lod)):
+    meshes, first = tanks.sculta_part(name, os.path.join(base.PARTS, "lod%d" % lod)), None
+    if lod == 0:
+        meshes = sorted(meshes, key=lambda m: m[0].startswith("p1_"))
+    for mat, pos, tris in meshes:
         part, _, tone = mat.partition("_")
+        if lod == 0 and part == "p1" and first is None:
+            first = len(geo.f)
         k = int(part[1:])
         if (k > ROCKET) != rockets:
             continue
@@ -77,6 +82,7 @@ def place(geo, node, lod, rockets):
         for a, b, c in tris:
             if (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]]).length > 1e-7:
                 geo.tri(ids[a], ids[b], ids[c], base.TONES["tip%d" % lod if tone == "tip" and lod > 1 else tone], "smooth")
+    return first
 
 
 def join(geo, other):
@@ -116,8 +122,10 @@ def build(lod):
     out = {}
     for node in NODES:
         g = out[node] = kit.Geo()
-        place(g, node, lod, False)
-        base.cull(g, node, backs=lod == 0)  # without the rockets: what lies behind them shows once they are gone
+        wheels = place(g, node, lod, False)
+        # without the rockets: what lies behind them shows once they are gone. The hub's wheels keep all that can be seen, also the tread blocks'
+        # inner ends and the top of the rim's dish, which looks down (#479)
+        base.cull(g, node, gear=wheels)
         if node == "gun":
             r = kit.Geo()
             place(r, node, lod, True)
