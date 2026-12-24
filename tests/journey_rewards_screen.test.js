@@ -183,6 +183,15 @@ test('a new unit that is switched off (#480) goes in all the same, and the line 
   r.button('Put in loadout').click();
   await settle();
   assert.deepEqual([r.saved.length, r.said, r.calls.slice(-1)], [1, ['The Viper is in your loadout, off for now.'], ['closed']]);
+  t.mock.timers.reset();
+  const full = open(t, 'J10c-full', (s) => ({ ...s, switches: { ...NONE, off: ['atgm'] } })); // by way of J04s
+  full.cross.click();
+  full.button('Put in loadout').click();
+  await settle();
+  full.store.set({ player: { ...full.store.get().player, loadout: ['buggy', 'light', 'heavy', 'breaker', 'lynx', 'atgm'] } });
+  full.screen.refresh(full.store.get());
+  await settle();
+  assert.deepEqual([full.said, full.calls.slice(-1)], [['The Viper is in your loadout, off for now.'], ['closed']]);
 });
 
 test('a tap beside the panel reaches the backdrop: what holds the panel covers the screen and lets it through', () => {

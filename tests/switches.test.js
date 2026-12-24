@@ -15,7 +15,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { NONE, dismiss, messageOf, openLine, wallOf } from '../src/journey/switches.js';
 import { closedView } from '../src/journey/screens/loading/model.js';
 import { view as hangarView, tap as hangarTap } from '../src/journey/screens/hangar/model.js';
-import { view as loadoutView } from '../src/journey/screens/loadout/model.js';
+import { view as loadoutView, tap as loadoutTap } from '../src/journey/screens/loadout/model.js';
 import { inWords } from '../src/journey/screens/loadout/put.js';
 import { view as unitView } from '../src/journey/screens/unit/model.js';
 import { view as lookView } from '../src/journey/screens/look/model.js';
@@ -302,6 +302,16 @@ test('a unit that is off keeps its page, its stop on the Tour of Duty and its bu
   assert.ok(lookView(with_(sale.state, own), local).units.every((u) => u.off), 'its card says OFF');
   assert.equal(inWords(with_(state, []), 'heavy'), 'The Bison is in your loadout.');
   assert.equal(inWords(with_(state, ['heavy']), 'heavy'), 'The Bison is in your loadout, off for now.');
+});
+
+test('a unit that is off, with six in the loadout (J04s): its tile and then its place say OFF, and it is saved (#487)', () => {
+  const { state } = STATES['J10c-full'], off = { ...state, switches: { ...NONE, off: ['atgm'] } }, local = { pending: 'atgm', put: true };
+  const tile = loadoutView(off, local).columns.flatMap((c) => c.tiles).find((x) => x.kind === 'atgm');
+  assert.deepEqual([tile.off, tile.selected], [true, true]);
+  const r = loadoutTap(off, local, { place: 6 });
+  assert.equal(r.loadout[5], 'atgm');
+  const after = loadoutView({ ...off, player: { ...off.player, loadout: r.loadout } }, r.local);
+  assert.deepEqual(after.places.filter((p) => p.off).map((p) => p.kind), ['atgm']);
 });
 
 test('the store follows the welcome and the pushes', () => {
