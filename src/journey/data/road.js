@@ -66,7 +66,7 @@ export const STOPS = Object.freeze([
   { id: 'frostbite', points: 8750, camos: ['frostbite'] },
   { id: 'moonwolf', points: 9150, stickers: ['moonwolf'] },
   { id: 'toxic', points: 9550, camos: ['toxic'] },
-  { id: 'major', points: 10000, rank: 'Major', camos: ['tiger'], parts: 500 },
+  { id: 'major', points: 10000, rank: 'Major', units: ['airstrike'], camos: ['tiger'] },
   { id: 'laurel', points: 10400, stickers: ['laurel'] },
   { id: 'thunder', points: 10800, camos: ['thunder'] },
   { id: 'lion', points: 11200, stickers: ['lion'] },

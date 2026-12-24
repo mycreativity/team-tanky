@@ -287,6 +287,8 @@ export const STATES = {
   J05aa: road(2215, 1240, { loadout: row(['buggy', 'light', 'heavy', 'breaker', 'airdefence']), over: at('commander') }),
   J05ab: road(9200, 3120, WON_TOXIC),
   J05ac: road(9200, 3120, { ...WON_TOXIC, over: at('toxic') }),
+  'J05l-vulture': road(9200, 3120, { ...WON_TOXIC, over: at('major') }), // the Vulture (#437), still to come
+  'J05aa-vulture': road(10040, 3120, { ...WON_TOXIC, units: VULTURE.units, over: at('major') }), // and given
   'J05l-two': road(2215, 1240, { stats: { ...COMMANDER.stats, won: 34 }, over: at('toxic') }), // locked, with two ways
   J05z: road(2215, 1240, { params: { key: 'ace' } }),
   J05ae: road(16480, 28750, { params: { key: 'colonel' } }),

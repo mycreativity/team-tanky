@@ -4,7 +4,7 @@ import { TUNING, TUNING_LIMITS, battlesTo, checkTuning, rankOf, tuningOf } from 
 import { CAMOS, STICKERS } from '../journey/data/looks.js';
 import { RANKS } from '../journey/data/ranks.js';
 import { STOPS } from '../journey/data/road.js';
-import { isKind } from '../sim/kinds.js';
+import { isShown } from '../sim/kinds.js';
 import { unitName } from '../ui/names.js';
 
 export const REWARDS = {
@@ -60,4 +60,4 @@ export function between(to, from, values, counts) {
   const first = rankOf(a, ladder), last = b === Infinity ? RANKS.length : rankOf(b, ladder) - (rankAt(from) ? 1 : 0);
   return { n: counts.filter((c) => c.rank >= first && c.rank <= last).reduce((sum, c) => sum + c.n, 0), exact: !!rankAt(to) && (!from || !!rankAt(from)) };
 }
-export const isReal = (kind) => isKind(kind);
+export const isReal = (kind) => isShown(kind);

@@ -2,7 +2,7 @@
 // dialog say. A player reads "Tour of Duty". Everything comes from the server's catalog (`stops`, `loop`) and the player; nothing names a stop, so a stop or a
 // look that is added, or moved in /admin, needs no change here. Places are the design's, in px at 844 x 390 (art/brand-v2/tour_of_duty_487.py).
 
-import { KINDS, isKind } from '../../../sim/kinds.js';
+import { isShown, levelOf } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
 import { rankInfo } from '../../data/ranks.js';
 import { STICKERS, CAMOS } from '../../data/looks.js';
@@ -26,12 +26,12 @@ let known = null;
 export const roadOf = (catalog) => (catalog?.stops?.length ? catalog : (known ??= catalogOf()));
 
 const lookOf = (all, id) => { const l = all.find((x) => x.id === id); return l ? { id, name: l.name, src: PICTURES + l.file } : null; };
-const unitOf = (kind) => ({ kind, name: unitName(kind), role: ROLES[kind] ?? 'New unit', level: LEVEL_NAMES[KINDS[kind].level] ?? '', bars: LEVEL_BARS[KINDS[kind].level] ?? 0, src: `${PICTURES}road/unit-${kind}.webp` });
+const unitOf = (kind) => ({ kind, name: unitName(kind), role: ROLES[kind] ?? 'New unit', level: LEVEL_NAMES[levelOf(kind)] ?? '', bars: LEVEL_BARS[levelOf(kind)] ?? 0, src: `${PICTURES}road/unit-${kind}.webp` });
 
 /** What a stop gives, the most important first: [{what: 'unit' | 'parts' | 'camo' | 'sticker', ...}]. A camo's `src` is its pattern, never a painted unit (#487). */
 function givesOf(stop) {
   return [
-    ...(stop.units ?? []).filter(isKind).map((k) => ({ what: 'unit', ...unitOf(k) })),
+    ...(stop.units ?? []).filter(isShown).map((k) => ({ what: 'unit', ...unitOf(k) })),
     ...(stop.parts > 0 ? [{ what: 'parts', parts: stop.parts }] : []),
     ...(stop.camos ?? []).map((id) => lookGift('camo', id)).filter(Boolean),
     ...(stop.stickers ?? []).map((id) => lookGift('sticker', id)).filter(Boolean),
@@ -45,7 +45,7 @@ export function giftsOfRanks(catalog, ids) {
 }
 /** A look as a gift, by its id; null for one this page does not know. */
 export const lookGift = (what, id) => { const g = lookOf(what === 'camo' ? CAMOS : STICKERS, id); return g && { what, ...g }; };
-export const unitGift = (kind) => (isKind(kind) ? { what: 'unit', ...unitOf(kind) } : null);
+export const unitGift = (kind) => (isShown(kind) ? { what: 'unit', ...unitOf(kind) } : null);
 
 /** The words for one gift: '+250 parts', 'Heron', 'Wolf insignia', 'Dune camo'. */
 export const giftWords = (g) => (g.what === 'parts' ? `+${grouped(g.parts)} parts` : g.what === 'unit' ? g.name : `${g.name} ${g.what === 'camo' ? 'camo' : 'insignia'}`);

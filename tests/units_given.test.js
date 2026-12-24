@@ -222,9 +222,9 @@ test('who passed the changed stops already: nobody pays back, a paid stop pays n
   assert.deepEqual([deed.stickers.includes('owl'), stop.got, stop.player.stickers.length - deed.stickers.length], [true, { stops: ['owl'], loops: 0, parts: 0 }, 0]);
 });
 
-test('the part stops: 500 at Major, 750 at Brigadier, 1 000 at General, then 100 every 300 points', () => {
+test('the part stops: 750 at Brigadier, 1 000 at General, then 100 every 300 points', () => {
   const c = catalogOf(), parts = (id) => c.stops.find((s) => s.id === id).parts;
-  assert.deepEqual([parts('major'), parts('brigadier'), parts('general'), c.loop], [500, 750, 1000, { from: 17000, step: 300, parts: 100 }]);
+  assert.deepEqual([parts('brigadier'), parts('general'), c.loop], [750, 1000, { from: 17000, step: 300, parts: 100 }]);
 });
 
 test('parts earned against camos for sale, for who wins half: from Corporal on one can be bought, and at General not all of them', () => {
