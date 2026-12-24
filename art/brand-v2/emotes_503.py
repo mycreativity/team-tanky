@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Emotes (#503): a mark on your own portrait in every battle, new J08av, J08aw, J08ax, J08ay, J09h, J05aq, J05ar, J10x and J10y; the choice on J09a to J09e; a row in J03e and J08h.
+# Emotes (#503): a mark on your own portrait in every battle, new J08av, J08aw, J08ax, J08ay, J09h, J05as, J05ar, J10x and J10y; the choice on J09a to J09e; a row in J03e and J08h.
 #
 #   python3 art/brand-v2/emotes_503.py
 #
@@ -97,7 +97,7 @@ def copy(start, name):
 # ====  the change  ====================================================================================================
 OWN = {'J08av': 'J08av · Battle · emotes: the choice', 'J08aw': 'J08aw · Battle · emotes: what both players see', 'J08ax': 'J08ax · Battle · emotes on 667 x 375',
        'J08ay': 'J08ay · Battle · the four emotes, step by step', 'J09h': 'J09h · End · emotes, the buttons count down',
-       'J05aq': 'J05aq · Tour of Duty · a tap on an emote', 'J05ar': 'J05ar · Tour of Duty · the emotes on the road', 'J10x': 'J10x · Rewards · an emote earned', 'J10y': 'J10y · Rewards · emotes, for who was past their stops'}
+       'J05as': 'J05as · Tour of Duty · a tap on an emote', 'J05ar': 'J05ar · Tour of Duty · the emotes on the road', 'J10x': 'J10x · Rewards · an emote earned', 'J10y': 'J10y · Rewards · emotes, for who was past their stops'}
 for name in OWN.values():                      # what an earlier run made goes first, so a second run makes no doubles
     drop(*[k['id'] for k in kids(page) if k['name'] == name])
 
@@ -172,7 +172,7 @@ grid(f, 336, 36, [e for e, _ in EMOTES], 64)
 note(f, 'J08av · A tap on your own portrait (it and your name, 44 px high) opens the emotes you have, two by two under it: 44 px each. Only what is yours; one you do not have is on the Tour of Duty, not here. It closes after a choice, a tap beside it or 4 seconds. The small mark on the portrait says it can be tapped; there is no new button on the map. For 4 seconds after an emote the mark is grey and the portrait does nothing. No portrait in a battle against yourself or in a replay: then no mark.')
 f = copy('J08e · Battle', OWN['J08aw'])
 emote(f, 'locked', 336 - 84, 36, 84, 'Emote · yours'); emote(f, 'skull', 608, 36, 84, 'Emote · theirs')
-note(f, 'J08aw · Both players see both, each on his own side: yours under your portrait at the left, theirs under their portrait at the right. 84 px, nothing behind it, 2.4 seconds: it hits within 0.3 seconds, holds and is gone. It plays outside the lines under the clock, so it covers no message; taps go through it to the field. While a banner stands (the opening, the last minutes) it plays under the banner. With reduced motion a still, for as long. One emote per player per 4 seconds; the server counts. With "Opponent\'s emotes" off (J08h) theirs is not shown and not heard.')
+note(f, 'J08aw · Both players see both, each on his own side: yours under your portrait at the left, theirs under their portrait at the right. 84 px, nothing behind it, 2.4 seconds: it hits within 0.3 seconds, holds and is gone. It plays outside the lines under the clock, so it covers no message; taps go through it to the field. While the banner of the last three minutes stands (J08w) it plays under that; the opening banner is lower and stays free. With reduced motion a still, for as long. One emote per player per 4 seconds; the server counts. With "Opponent\'s emotes" off (J08h) theirs is not shown and not heard.')
 f = copy('J08aj ', OWN['J08ax'])
 clear(f, 'Range', 'Blast', 'Route', 'Target', 'Handle', 'Strike', 'Hint', 'Dock/Actions')
 grid(f, 147, 36, [e for e, _ in EMOTES], 64); emote(f, 'crushed', 419, 36, 84, 'Emote · theirs')
@@ -216,13 +216,13 @@ for c in ('J08h ', 'J03e '):
 note(find('J08h '), "J08h · Settings in a battle. Since #503 \"Opponent's emotes\" (on): off, and their emotes are not shown and not heard; you can still send yours. Kept on this device.")
 
 # ---- the road: a tap on an emote, and the three stops
-f = copy('J05q ', OWN['J05aq'])
+f = copy('J05q ', OWN['J05as'])
 d = like(f, 'The stop'); put(like(d, 'Pattern'), name='Window · emote', fill='#1B2129')
 emote(d, 'skull', 47, 37, 200)
 put(like(d, 'ON YOUR TOUR'), characters='ON YOUR TOUR AT 4 100 RP'); put(like(d, 'SHADOW'), characters='IRON SKULL'); put(like(d, 'CAMO'), characters='EMOTE')
 put(next(k['id'] for k in kids(d) if k['name'].startswith('Shown on')), characters='Tap your portrait in a battle to send it. You both see it.')
 b = like(d, 'Button · SHOW'); put(b, name='Button · PLAY IT', interactions=[]); put(kids(b)[0]['id'], characters='PLAY IT')
-note(f, 'J05aq · A tap on an emote on the road, yours or not yet: the picture stands still; it plays once when this opens and again with "Play it", with its sound. Not yet yours: the RP to go instead of "Yours".')
+note(f, 'J05as · A tap on an emote on the road, yours or not yet: the picture stands still; it plays once when this opens and again with "Play it", with its sound. Not yet yours: the RP to go instead of "Yours".')
 
 spots = [get(k['id'])['absoluteBounds'] for k in kids(page)]; s = get(find('J05q '))['absoluteBounds']
 f = one('node.create', type='frame', parent=page, name=OWN['J05ar'], x=max(b['x'] + b['width'] for b in spots) + 120, y=s['y'], width=844, height=300, props={'fill': '#14181D'}, select=False)['id']

@@ -187,7 +187,7 @@
 #journey:has(.road-dialog:not([hidden])) .j-notes .msg-dot { margin-top: 0; }
 #journey:has(.road-dialog:not([hidden])):has(.j-notes .msg:not([hidden])) .road-goals { visibility: hidden; } /* no half of their words above the strip on a phone with a home bar */
 
-/* the emotes (#503, J05aq, J05ar): the still, and where it plays in the dialog */
+/* the emotes (#503, J05as, J05ar): the still, and where it plays in the dialog */
 .is-small .is-emote { top: 4px; width: 68px; height: 68px; }
 .road-window .is-emote, .road-emote { position: absolute; left: 47px; top: 37px; width: 200px; height: 200px; }
 .road-goal-art .is-emote { object-fit: contain; }

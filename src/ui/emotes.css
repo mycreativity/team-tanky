@@ -24,5 +24,5 @@ html[data-lobby]:not([data-lobby="playing"]) #emote-layer .emote-choice, html[da
 .emote-box { position: absolute; top: var(--top); width: 84px; height: 84px; }
 .emote-box.is-you { left: calc(var(--you-r) - 84px); }
 .emote-box.is-enemy { left: var(--enemy-l); }
-/* a banner stands there: under it */
-html[data-final="banner"] .emote-box, html:has(#match-moments:not([hidden]) .match-banner.on) .emote-box { top: calc(var(--safe-t) + 128px); }
+/* the banner of the last minutes stands there: under it. The opening banner is lower and stays free of both places */
+html[data-final="banner"] .emote-box { top: calc(var(--safe-t) + 128px); }

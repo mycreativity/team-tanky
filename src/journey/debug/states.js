@@ -302,8 +302,8 @@ export const STATES = {
   J05ae: road(16480, 28750, { params: { key: 'colonel' } }),
   'J05h-above': road(2215, 1240, { units: [...HAVE, 'howitzer', 'uav'] }), // bought before #487: two units of ranks to come
   'J05l-above': road(2215, 1240, { units: [...HAVE, 'howitzer', 'uav'], over: at('lieutenant') }),
-  J05aq: road(4300, 1240, { over: { route: 'road_stop', params: { key: 'iron-skull' } } }), // #503
-  'J05aq-far': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'iron-skull' } } }),
+  J05as: road(4300, 1240, { over: { route: 'road_stop', params: { key: 'iron-skull' } } }), // #503
+  'J05as-far': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'iron-skull' } } }),
   J05ar: road(1090, 640),
   J05q: road(2215, 1240, { over: { route: 'road_stop', params: { key: 'shadow' } } }),
   'J05l-yours': road(2215, 1240, { over: { route: 'road_stop', params: { key: 'sergeant' } } }),

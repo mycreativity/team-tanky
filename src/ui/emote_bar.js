@@ -2,8 +2,8 @@
 // portrait of who sent it. No new button on the map: only a small mark on the portrait. Made once, when the journey lends the battle its emotes (host.js).
 //
 //   - a layer of its own (#emote-layer) that takes no taps but on the tiles, so the bar's box, a keep-out for the signs at the edge, stays what it is;
-//   - outside the lines under the clock: yours ends at your portrait's right edge, theirs begins at the left edge of their portrait. While a banner stands (the
-//     opening, the last minutes) it plays under that (emotes.css);
+//   - outside the lines under the clock: yours ends at your portrait's right edge, theirs begins at the left edge of their portrait. While the banner of the
+//     last minutes stands it plays under that; the opening banner is lower and in nobody's way (emotes.css);
 //   - the choice goes after a pick, a tap beside it or OPEN_MS;
 //   - the places are read when one opens or plays, never per frame.
 import { EMOTES } from '../journey/data/emotes.js';

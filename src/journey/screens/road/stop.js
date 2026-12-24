@@ -20,7 +20,7 @@ export default {
     const answer = (a) => { if (done) return; done = true; close(a); };
     const sounds = createUnitSounds(sound);
     let putAt = -Infinity;
-    let shown = null; // the emote that plays in the window (J05aq)
+    let shown = null; // the emote that plays in the window (J05as)
     const play = (id) => { const still = card.querySelector('.road-window .is-emote'), box = card.querySelector('.road-emote'); if (!box || !emotes) return; shown?.stop(); const now = shown = emotes.play(box, id); if (now) { still.hidden = true; now.done.then(() => { if (shown === now) { still.hidden = false; shown = null; } }); } };
     const press = (b) => {
       if (b.play) { play(b.play); return; }
