@@ -4,7 +4,7 @@
 //   - a layer of its own (#emote-layer) that takes no taps but on the tiles, so the bar's box, a keep-out for the signs at the edge, stays what it is;
 //   - outside the lines under the clock: yours ends at your portrait's right edge, theirs begins at the left edge of their portrait. While the banner of the
 //     last minutes stands it plays under that; over the opening banner it is 64 px, not 84 (emotes.css);
-//   - the choice goes after a pick, a tap beside it or OPEN_MS;
+//   - the choice goes after a pick, a tap beside it or OPEN_MS; that tap does nothing else on the map;
 //   - the places are read when one opens or plays, never per frame.
 import { EMOTES } from '../journey/data/emotes.js';
 import { createChoice } from './emote_choice.js';
@@ -24,7 +24,7 @@ export function createEmoteBar({ hud, emotes, doc = document }) {
   open.type = 'button';
   open.setAttribute('aria-label', 'Emotes');
   open.setAttribute('aria-expanded', 'false');
-  let choice = null, timer = null;
+  let choice = null, timer = null, spent = false; // spent: the touch that is down has closed the choice
 
   /** Where the portraits stand, for the layer's css. */
   function place() {
@@ -38,9 +38,11 @@ export function createEmoteBar({ hud, emotes, doc = document }) {
     choice.el.remove();
     choice = null;
     open.setAttribute('aria-expanded', 'false');
-    doc.removeEventListener('pointerdown', beside, true);
   }
-  const beside = (e) => { if (!choice.el.contains(e.target) && e.target !== open) close(); };
+  doc.addEventListener('pointerdown', (e) => {
+    spent = !!choice && !choice.el.contains(e.target) && e.target !== open;
+    if (spent) close();
+  }, true);
   function show() {
     const ids = emotes.owned();
     if (!ids.length || !emotes.ready) return;
@@ -49,7 +51,6 @@ export function createEmoteBar({ hud, emotes, doc = document }) {
     choice.el.dataset.n = ids.length;
     layer.append(choice.el);
     open.setAttribute('aria-expanded', 'true');
-    doc.addEventListener('pointerdown', beside, true);
     timer = setTimeout(close, OPEN_MS);
   }
   open.addEventListener('click', () => { if (choice) close(); else show(); });
@@ -64,5 +65,7 @@ export function createEmoteBar({ hud, emotes, doc = document }) {
   });
   // the pictures of the tiles, before the first tap
   for (const { id } of EMOTES) if (emotes.owned().includes(id)) new Image().src = `assets/ui/emotes/${id}.webp`;
-  return { close, element: layer };
+  /** Asked for a tap on the map: true when it was the one that closed the choice, and then it orders nothing. A drag or a pinch gives no tap. */
+  const swallows = () => { const was = spent; spent = false; return was; };
+  return { close, swallows, element: layer };
 }

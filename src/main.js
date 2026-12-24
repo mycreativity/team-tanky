@@ -1009,7 +1009,7 @@ async function main() {
     // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
     // the match's level (net/levels.js) starts without a tap on [Play].
     audio.unlock();
-    if (play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [Build] or [Cancel], or on a launch's tick
+    if (emoteBar?.swallows() || play.placeSwallow?.(x, y, performance.now()) || play.launchDock?.swallows(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [Build] or [Cancel], or on a launch's tick
     play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
     requestRender();
   }

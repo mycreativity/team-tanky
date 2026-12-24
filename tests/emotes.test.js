@@ -133,3 +133,33 @@ test('a battle taken up again without a search (J03f) loads the emotes too', asy
   assert.equal(loads, 1);
   delete globalThis.wolframHost; delete globalThis.tankyHost;
 });
+
+test('the tap beside the open choice only closes it; the next one is for the map again', async () => {
+  const { createEmoteBar } = await import('../src/ui/emote_bar.js');
+  const downs = [];
+  const el = () => {
+    const on = {}, e = { children: [], dataset: {}, style: { setProperty() {} }, classList: { toggle() {}, add() {} }, setAttribute() {}, toggleAttribute() {},
+      append(...c) { e.children.push(...c); }, remove() {}, contains: (t) => t === e, addEventListener: (type, fn) => { on[type] = fn; }, click: () => on.click?.({}),
+      getBoundingClientRect: () => ({ left: 0, right: 0 }), querySelector: () => el() };
+    return e;
+  };
+  const made = [];
+  const doc = { body: el(), createElement: () => { const e = el(); made.push(e); return e; }, createElementNS: () => el(), addEventListener: (type, fn) => { if (type === 'pointerdown') downs.push(fn); }, removeEventListener() {}, querySelector: () => null };
+  globalThis.Image = class {};
+  const emotes = { owned: () => ['salute'], ready: true, onReady() {}, onShow() {}, send() {} };
+  const bar = createEmoteBar({ hud: el(), emotes, doc });
+  const open = made.find((e) => e.className === 'emote-open');
+  const down = (target) => { for (const fn of downs) fn({ target }); };
+  const map = el();
+  down(map);
+  assert.equal(bar.swallows(), false, 'nothing open');
+  open.click();
+  down(map);
+  assert.equal(bar.swallows(), true);
+  assert.equal(bar.swallows(), false, 'once');
+  open.click();
+  down(map); // a drag: no tap is asked about
+  down(map);
+  assert.equal(bar.swallows(), false, 'the touch after it is the map\'s');
+  delete globalThis.Image;
+});
