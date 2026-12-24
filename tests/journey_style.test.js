@@ -44,9 +44,10 @@ test('an iPhone does not make the text bigger by itself', () => {
 });
 
 // 4 MB until #453 and #472: the wide camos of J07 (#456), the rank road's small pictures (0.8 MB) and the 41 looks of #472. A screen loads only what is near the view.
-test('the images are at most 5.8 MB together', () => {
+// 5.8 MB until #484: the 18 figures of the growing rank figure with their heads and the fire (1.3 MB; a page fetches the one or two it shows).
+test('the images are at most 6.8 MB together', () => {
   const total = walk('assets/ui/journey').reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
-  assert.ok(total <= 5.8e6, `${(total / 1e6).toFixed(2)} MB`);
+  assert.ok(total <= 6.8e6, `${(total / 1e6).toFixed(2)} MB`);
 });
 
 test('the old page names the journey only behind the switch', () => {
