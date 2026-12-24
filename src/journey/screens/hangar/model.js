@@ -4,7 +4,7 @@ import { isKind } from '../../../sim/kinds.js';
 import { rankInfo } from '../../data/ranks.js';
 import { view as profileView } from '../profile/model.js';
 import { asking } from '../../friends.js';
-import { shortOffer } from '../unit/model.js';
+import { openLine, switchesOf, usable } from '../../switches.js';
 
 export const TURNTABLE_KEY = 'wolfram.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
 export const PARKED_MAX = 5; // the bays that show (J03a)
@@ -14,32 +14,34 @@ const DEFAULT_UNIT = 'light'; // the Jackal: a new player's first unit on the tu
 export function view(state) {
   const { player, conn, busy } = state;
   if (!player) return { empty: conn === 'offline' ? 'offline' : conn === 'maintenance' ? 'maintenance' : 'opening', offline: true };
-  const offline = conn !== 'online';
+  const offline = conn !== 'online', { closed } = switchesOf(state);
   return {
     empty: null, offline,
     name: player.name, rank: player.rank, rankName: rankInfo(player.rank).name, figure: rankInfo(player.rank).figure, rp: player.rp, parts: player.parts,
-    bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, short: shortOffer(state)?.text ?? null, // the profile plate's bar and line, the pill of the cheapest unit out of reach (#342)
+    bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, // the profile plate's bar and line (#342)
     asking: asking(state.friends), // the number on the people button (#399)
     newLoadout: !!player.news?.loadout, newLook: !!player.news?.look,
-    battle: { disabled: offline, busy: busy === 'search' }, loadout: { disabled: offline }, look: { disabled: offline },
+    closed: closed && { head: 'Closed for a moment', line: openLine(closed) }, // J03k (#480)
+    battle: { disabled: offline || !!closed, busy: busy === 'search' }, loadout: { disabled: offline }, look: { disabled: offline },
   };
 }
 
 /** What a grey button says when it is tapped. */
-export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
+export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.', off: 'Your units are off for now. Pick another one first.' });
 
 /** The buttons whose screens change things on the server: without it they are grey, and a tap says why. */
 export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look', 'parts']); // the parts plate opens the loadout (#342)
 
 /**
- * What a tap does: {open: route, seen?: 'loadout' | 'look'}, {battle: true} or {say: 'offline' | 'maintenance'} (grey: the screen tells
- * why); null when nothing happens.
+ * What a tap does: {open: route, seen?: 'loadout' | 'look'}, {battle: true}, {say: 'offline' | 'maintenance'} (grey: the screen tells
+ * why) or {say: 'off', open: 'loadout'} (#480: every unit of the loadout is off); null when nothing happens.
  */
 export function tap(state, what) {
-  const v = view(state);
+  const v = view(state), { player } = state;
   if (v.empty) return what === 'menu' ? { open: 'settings' } : null;
   if (NEEDS_SERVER.includes(what) && v.offline) return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
-  if (what === 'battle') return v.battle?.busy ? null : { battle: true };
+  if (what === 'battle' && !v.closed && player.loadout.some(Boolean) && !usable(player.loadout, state).length) return { say: 'off', open: 'loadout' };
+  if (what === 'battle') return v.battle?.busy || v.closed ? null : { battle: true };
   const route = { menu: 'settings', friends: 'friends', profile: 'profile', road: 'road', loadout: 'loadout', parts: 'loadout', look: 'look' }[what];
   if (!route) return null;
   const seen = ((what === 'loadout' || what === 'parts') && v.newLoadout) || (what === 'look' && v.newLook) ? (what === 'parts' ? 'loadout' : what) : null;

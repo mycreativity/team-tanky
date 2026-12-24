@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-# The Vulture, a bomber on request (#437): J08ad to J08ag. And every strike button 48 x 48 in place of 64 x 64, on the Condor's and the Owl's screens too.
+# The Vulture, a bomber on request (#437): J08ad to J08ag in the battle, J04s in the hangar. And every strike button 48 x 48 in place of 64 x 64, on the Condor's and the Owl's screens too.
+# Its button is a meter that fighting fills; it is used once a battle and costs no money (the owner, 24 December 2026).
+# img/vulture-hangar.jpg is the game's hangar with the cart on the lift, img/vulture-card.webp the unit's card as the hangar draws it.
 # After condor_375.py or owl_390.py, run this one again: they make the buttons at the old size.
 #
 #   python3 art/brand-v2/airstrike_437.py
@@ -95,7 +97,8 @@ def copy(start, name):
 
 # ====  the change  ====================================================================================================
 OWN = {'J08ad': 'J08ad · Battle · Vulture: drawing the strip', 'J08ae': 'J08ae · Battle · Vulture: the strip lies, send it',
-       'J08af': 'J08af · Battle · Vulture: every state, and what the opponent sees', 'J08ag': 'J08ag · Battle · Vulture: three strike buttons on 667 x 375, a build bar open'}
+       'J08af': 'J08af · Battle · Vulture: every state, and what the opponent sees', 'J08ag': 'J08ag · Battle · Vulture: three strike buttons on 667 x 375, a build bar open',
+       'J04s': 'J04s · Unit · the Vulture: its page, its places in the loadout and its words'}
 
 for name in OWN.values():                      # what an earlier run made goes first, so a second run makes no doubles
     drop(*[k['id'] for k in kids(page) if k['name'] == name])
@@ -143,26 +146,25 @@ def vulture(f, x, y, k, col, a=0.0, ky=1.0, flat=None):
     if flat:
         for name, pts in [('Wing', WING), ('Tail', TAIL), ('Body', BODY)] + [('Engine', e) for e in ENGINES]: p('Shadow · ' + name, pts, fill=flat)
         return
-    side = {PALE: '#B7B2A8', ARMY: '#4A573C'}.get(col, '#66625B')
+    side = {PALE: '#B7B2A8', ARMY: '#4A573C', DARK: '#34383C'}.get(col, '#66625B')
     for pts in ENGINES: p('Engine', pts, fill=col)
     p('Wing', WING, fill=side)
     p('Tail', TAIL, fill=side)
     p('Body', BODY, fill=col, stroke=DARK, strokeWeight=min(1.2 * k, 1.5))
-    p('Fin', FIN, fill=DARK)
+    p('Fin', FIN, fill=YELLOW if col == DARK else DARK)
     if k > 1:
         for pts in TIPS: p('Player colour', pts, fill='#4FB7F5')
 
-def button(parent, x, y, state='ready', far=0.5):
-    """[Vulture], without a word: its price in every state but loading, then a bar."""
-    grey, armed = state in ('short', 'loading'), state == 'armed'
-    f = new('frame', parent, f'Strike · Vulture · {state}', x, y, BW, BW, fill='#1C1F22E6', clip=True, cornerRadius=6, cornerStyle='chamfer',
-            stroke=YELLOW if armed else '#50575E', strokeWeight=3 if armed else 1, strokeAlign='inside')
-    vulture(f, BW / 2, 17, 28 / 44, GREY if grey else PALE)
-    if state == 'loading':
-        new('rectangle', f, 'Bar track', 7, 36, 34, 5, fill='#4A4F54')
-        new('rectangle', f, 'Bar', 7, 36, 34 * far, 5, fill=YELLOW)
-    else:
-        new('text', f, 'Price', 0, 30, BW, text='250K', fontFamily='Chivo', fontWeight=700, fontSize=12, fill=RED if state == 'short' else YELLOW, textAlign='center', textAutoResize='height')
+def button(parent, x, y, state='full', far=1.0):
+    """[Vulture], without a word. `filling`: a grey aircraft before a level that rises with the fighting; `full`: the whole button yellow; `armed`: as the others; `gone`: in the air, grey."""
+    armed, full = state == 'armed', state == 'full'
+    f = new('frame', parent, f'Strike · Vulture · {state}', x, y, BW, BW, fill=YELLOW if full else '#1C1F22E6', clip=True, cornerRadius=6, cornerStyle='chamfer',
+            stroke=YELLOW if armed or full else '#50575E', strokeWeight=3 if armed else 1, strokeAlign='inside')
+    if state == 'filling' and far:
+        top = round((BW - 2) * (1 - far), 1) + 1
+        new('rectangle', f, 'Level', 1, top, BW - 2, BW - 1 - top, fill=YELLOW + '59')
+        new('rectangle', f, 'Level line', 1, top, BW - 2, 2, fill=YELLOW)
+    vulture(f, BW / 2, BW / 2, 38 / 44, DARK if full else PALE if armed else GREY)
     return f
 
 def strip(parent, start, deg, metres=LONG, col=YELLOW):
@@ -212,7 +214,6 @@ def battle(name):
     drop(*[k['id'] for k in kids(f) if k['name'].startswith(gone)])
     b = kid(f, 'Background')                   # J08n stands on another ground since #446: the strip was drawn on this one
     one('image.replace', ids=[b], path=os.path.join(IMG, 'match-wide.jpg'))
-    put(deep(f, '201K'), characters='301K')    # enough for a flight
     return f
 
 def goto(i, dest):
@@ -250,16 +251,16 @@ strip(ae, START, DEG)
 bae = button(ae, RIGHT, TOP, 'armed')
 dock = kid(ae, 'Dock/Actions')
 cancel, send = (next(k['id'] for k in kids(dock) if w in k['name']) for w in ('CANCEL', 'LAUNCH'))
-put(kid(send, 'LAUNCH'), characters='SEND · 250K', name='SEND')
+put(kid(send, 'LAUNCH'), characters='SEND', name='SEND')
 put(send, name='Tile · SEND')
 line(ae, 'Hint', 'Drag again to change it', 836, 294)
 
 # ---- J08af: every state; the right part of the 844 screen at 1:1
 PW, PH, COLS = 400, 200, 3
 boxes = [get(k['id'])['absoluteBounds'] for k in kids(page)]
-panels = ['Ready: a tap arms it, nothing is paid yet', 'Too little money: tapped', 'Loading, also from 0:00 to 2:00: tapped',
+panels = ['0:00: the meter is empty', 'Fighting fills it: tapped', 'Full: it may go, once this battle',
           'Middle of the strip out of sight: SEND refused', 'With a Kestrel and a Condor in the loadout', 'Sent: your strip stays until the last bomb',
-          'The opponent: only the aircraft and its shadow', 'Hit by a Mantis: smoke', 'No connection: tapped']
+          'After the last bomb: the button is gone', 'The opponent: only the aircraft and its shadow', 'Hit by a Mantis: smoke']
 af = new('frame', page, OWN['J08af'], max(b['x'] + b['width'] for b in boxes) + 120, get(ae)['absoluteBounds']['y'], 16 + COLS * (PW + 16), 8 + 3 * (PH + 40), fill='#101112', clip=True)
 condor, drone = (kid(find('J08l · Battle'), f'Strike · {k} · ready') for k in ('Condor', 'Drone'))
 
@@ -278,31 +279,121 @@ for i, caption in enumerate(panels):
     put(b, name='Background', x=PW - 844, y=-76, width=844, height=390)
     bx, by = PW - EDGE - BW, TOP - 76
     say = lambda s, left=bx: line(p, 'Reason', s, left - 10, by + 16)
-    if i == 0: button(p, bx, by)
-    if i == 1: button(p, bx, by, 'short'); say('Not enough money')
-    if i == 2: button(p, bx, by, 'loading', 0.8); say('Ready in 24 s')
+    if i == 0: button(p, bx, by, 'filling', 0)
+    if i == 1: button(p, bx, by, 'filling', 0.62); say('Fight to fill it · 62%')
+    if i == 2: button(p, bx, by); say('Vulture ready')
     if i == 3: strip(p, (40, 150), -14, col='#D9483B'); button(p, bx, by, 'armed'); say('Your side must see the middle')
-    if i == 4: borrow(drone, p, bx, by); borrow(condor, p, bx, LOW - 76); button(p, bx, LAST - 76)
-    if i == 5: strip(p, (30, 160), -10); button(p, bx, by, 'loading', 0.06)
-    if i in (6, 7):
+    if i == 4: borrow(drone, p, bx, by); borrow(condor, p, bx, LOW - 76); button(p, bx, LAST - 76, 'filling', 0.35)
+    if i == 5: strip(p, (30, 160), -10); button(p, bx, by, 'gone')
+    if i in (7, 8):
         a = math.radians(66)                   # nose up in the icon: this way it flies as the strip of J08ad
         vulture(p, 205, 146, REAL, ARMY, a, KY, flat='#00000066')
-        if i == 7:
+        if i == 8:
             for n in range(6): new('ellipse', p, 'Smoke', 88 - 17 * n, 96 + 6 * n, 20 + 5 * n, 18 + 4 * n, fill=f'#2A2826{0xC0 - 0x1C * n:02X}')
         vulture(p, 150, 78, REAL, ARMY, a, KY)
-    if i == 8: button(p, bx, by); say('Not connected')
 
 # ---- J08ag: the smallest screen with all three
 ag = copy('J08q · Battle', OWN['J08ag'])
-button(ag, 667 - EDGE - BW, LAST, 'loading', 14 / 120)   # the clock says 9:46
+button(ag, 667 - EDGE - BW, LAST, 'filling', 0.12)   # 14 s played
 
 goto(bad, find('J08l · Battle')); goto(bae, find('J08l · Battle')); goto(cancel, find('J08l · Battle')); goto(send, find('J08l · Battle'))
-note(ad, "J08ad · The Vulture's button tapped (#437): it is armed (yellow ring) and nothing is paid. The button is there from the start of the battle when the Vulture is in the loadout. Press where the strip begins and drag the way the bomber must fly: the strip turns with the finger. Its length is fixed, 80 x 24 m with the blasts; the dots are the 8 bombs, the arrow the way it flies. While the button is armed one finger draws; two fingers still move and zoom the camera. A strip that would leave the field moves inwards. A second tap on the button puts it away.")
-note(ae, "J08ae · The finger is up: the strip lies there. A new press and drag replaces it. Tick: 250K is paid and the bomber comes; the first bomb falls 10 s later and there is no calling it back. Cross, or a tap on the button: stop, nothing is paid. Only your own side sees the strip, until the last bomb.")
-note(af, "J08af · Every state of the Vulture's button, without words. Ready and armed show the price of a flight. Too little money: grey, the price red. Loading: grey with a bar, 120 s from the payment (the owner, 24 December 2026; first 60 s), and from 0:00 to 2:00 for the first flight. What a tap says stands in one line beside it. The middle of the strip must be a place your side sees, or an enemy building it has seen; else the strip is red and Send says why. It is 48 x 48 px as the others and has a place of its own, the third in the column at 204 px from the top; without a Kestrel and a Condor in the loadout it stands in the upper one (5). The opponent sees the aircraft and its shadow from the request on, also over the fog, and hears it; never the strip (7).")
+note(ad, "J08ad · The Vulture's button tapped (#437): it is armed (yellow ring). The button is there from the start of the battle, only for a player who has the Vulture in the loadout; it can be armed when its meter is full (J08af), and it costs no money. Press where the strip begins and drag the way the bomber must fly: the strip turns with the finger. Its length is fixed, 80 x 24 m with the blasts; the dots are the 8 bombs, the arrow the way it flies. While the button is armed one finger draws; two fingers still move and zoom the camera. A strip that would leave the field moves inwards. A second tap on the button puts it away.")
+note(ae, "J08ae · The finger is up: the strip lies there. A new press and drag replaces it. Tick: the bomber comes; the first bomb falls 10 s later, there is no calling it back, and it was the only one of this battle. Cross, or a tap on the button: stop, the meter stays full. Only your own side sees the strip, until the last bomb.")
+note(af, "J08af · The Vulture's button (the owner, 24 December 2026: earned by fighting, once a battle, no money). Only who has the Vulture in the loadout has it. The meter fills the button from the bottom: damage you do to enemy units and buildings fills it, damage you take fills it 1.5 times as fast; damage by your own side does not count. A tap before it is full says how far it is (2). Full: the whole button is yellow, pulses three times, and 'Vulture ready' stands beside it for 4 s (3); it waits as long as you like. Sent: grey while it flies and your strip stays, then the button is gone for the rest of the battle, also when it was shot down (6, 7). The middle of the strip must be a place your side sees, or an enemy building it has seen; else the strip is red and Send says why (4). It is 48 x 48 px as the others, the third in the column at 204 px from the top; without a Kestrel and a Condor in the loadout it stands in the upper one (5). Without a connection a tap says 'Not connected', as the others. The opponent sees the aircraft and its shadow from the request on, also over the fog, and hears it; never the strip or the meter (8).")
 note(ag, "J08ag · The smallest screen, 667 x 375, with a build bar open and all three strike weapons in the loadout. The column ends at 252 px, 20 px above the bar's name line at 272 px.")
 
-shown = {**changed, 'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag}
+# ---- J04s: the unit page, both tabs; its tiles; its words. After owl_390.py's J04q
+NB = '\u00a0'
+def begins(i, start): return next(k['id'] for k in kids(i) if k['name'].startswith(start))
+def say_as(i, old, s, **props):
+    k = kid(i, old)
+    put(k, characters=s, name=s, **props)
+    return k
+def quiet(i):
+    """Nothing in a copy on a sheet goes to another screen."""
+    n = get(i)
+    if n.get('interactions'): put(i, interactions=[])
+    for k in n.get('children', []): quiet(k['id'])
+def lay(i, parent, name, x, y):
+    d = one('edit.duplicate', ids=[i], map=True)['map'][str(i)]
+    one('node.reparent', ids=[d], parent=parent)
+    put(d, name=name, x=x, y=y)
+    quiet(d)
+    return d
+def picture(i):
+    k = begins(i, 'Picture')
+    one('image.replace', ids=[k], path=os.path.join(IMG, 'vulture-card.webp'))
+    put(k, name='Picture · Vulture')
+def pairs(parent, rows, x, y, w):
+    for title, body in rows:
+        words(parent, title, title, x, y, size=12, color=YELLOW)
+        t = new('text', parent, 'Text · ' + title, x, y + 17, w, text=body, fontFamily='Chivo', fontWeight=400, fontSize=12, fill=PALE, textAutoResize='height')
+        y += 17 + get(t)['height'] + 10
+
+boxes = [get(k['id'])['absoluteBounds'] for k in kids(page)]
+hs = new('frame', page, OWN['J04s'], max(b['x'] + b['width'] for b in boxes) + 120, get(find('J04o · Unit'))['absoluteBounds']['y'], 1180, 704, fill='#101112', clip=True)
+head = lambda s, x, y: words(hs, 'Caption', s, x, y, color='#A8A296')
+head('1 · Unit page, numbers (J04e)', 16, 14)
+page1 = lay(find('J04e · Unit'), hs, 'Screen · the Vulture, to buy', 16, 40)
+one('image.replace', ids=[begins(page1, 'Hangar')], path=os.path.join(IMG, 'vulture-hangar.jpg'))
+glass = begins(page1, 'Panel (glass)')
+put(glass, name='Panel (glass) · Vulture · numbers')
+layers = kids(glass)
+order = [k['id'] for k in layers]
+values, tracks = ([k['id'] for k in layers if k['name'] == n] for n in ('Value', 'Track'))
+figures = [order[order.index(v) + 1] for v in values]
+for (old, label), figure, value in zip((('HEALTH', 'BOMBS'), ('DAMAGE', 'DAMAGE'), ('RANGE', 'STRIP'), ('SPEED', 'ARRIVES'), ('SIGHT', 'HEALTH')), figures,
+                                       ('8', f'160 a bomb, 12{NB}m round', f'80 x 24{NB}m, where you see', f'after 10{NB}s', '3 hits of a Mantis')):
+    say_as(glass, old, label + ' ')            # the space keeps a new HEALTH from being found as the old one
+    put(figure, x=100, width=176, characters=value, name=value)
+drop(*values, *tracks)                         # nothing here compares with a unit on the ground: no bars
+say_as(glass, 'BISON', 'VULTURE')
+say_as(glass, 'HEAVY · BATTLE TANK', 'HEAVY · BOMBER')
+say_as(glass, 'Most health of all units, and fells single pines.', 'Eight heavy bombs in a row, on the place and in the direction you draw.')
+say_as(glass, 'One of the slowest units.', 'Only one a battle, and you must earn it first.')
+say_as(glass, 'Tank Works · 250K · 15 s', 'No building, no money: fill its meter')
+buy = begins(page1, 'Button · BUY')
+put(buy, name='Button · BUY · 1 000')
+say_as(buy, next(k['name'] for k in kids(buy) if k['name'].startswith('BUY')), 'BUY · 1 000')
+
+head('2 · In the field (J04f)', 876, 14)
+glass = lay(begins(find('J04f · Unit'), 'Panel (glass)'), hs, 'Panel (glass) · Vulture · field', 876, 40)
+say_as(glass, 'BISON', 'VULTURE')
+say_as(glass, 'HEAVY · BATTLE TANK', 'HEAVY · BOMBER')
+say_as(glass, 'Tracked extension · price · time', 'No building, no money: fill its meter')
+layers = kids(glass)
+y = get(kid(glass, 'HOW TO USE IT'))['y']
+for title, body in (('HOW TO USE IT', 'Damage you do and damage you take fill its button. Full? Tap it and draw the strip over what stands still.'),
+                    ('GOOD WITH', 'A Hare in front: you must see the middle of the strip.'),
+                    ('WATCH OUT', f'You have one a battle. The first bomb falls after 10{NB}s and everybody hears it come. The bombs hit your own units too.')):
+    n = [k['name'] for k in layers].index(title)
+    put(layers[n]['id'], y=y)
+    put(layers[n + 1]['id'], characters=body, name=body, y=y + 17)
+    y += 17 + get(layers[n + 1]['id'])['height'] + 10
+assert y - 10 <= 317, ('the field text ends at', y - 10)
+
+head('3 · Loadout (J04a): the heavy units, and in the rack', 16, 448)
+load = find('J04a · Loadout')
+column = lay(kid(load, 'Level · Heavy'), hs, 'Level · Heavy', 16, 474)
+board = kid(column, 'List')
+tiles = [k['id'] for k in kids(board) if k['name'].startswith('Tile/Unit')]
+tile = lay(tiles[-1], board, 'Tile/Unit · Vulture', min(get(t)['x'] for t in tiles), max(get(t)['y'] for t in tiles) + 88)
+say_as(tile, 'SCORPION', 'VULTURE')
+say_as(tile, 'RANK 13', 'RANK 12')
+picture(kid(tile, 'Window'))
+heavy = next(k['id'] for k in kids(kid(find('J04d · Loadout'), 'Loadout · six places')) if 'Bison' in k['name'])
+place = lay(heavy, hs, 'Place 6 · Vulture', 306, 474)
+say_as(place, 'BISON', 'VULTURE')
+say_as(place, '3', '6')
+picture(place)
+
+head('4 · Its other words', 420, 448)
+pairs(hs, [('TIP (before a battle, J07)', 'Damage you do and damage you take fill the Vulture. You have one a battle: keep it for the moment that counts.')], 420, 474, 356)
+pairs(hs, [('ITS BUTTON, HELD (battle)', f'A heavy bomber, once a battle. Fighting fills its button: damage you do, and damage you take even faster. Full? Tap it, then drag a strip of 80 x 24{NB}m: where the bombs fall and which way it flies. Your side must see the middle. '
+           f'The first bomb falls 10{NB}s later. The bombs hit friend and foe, not your own buildings. A Mantis shoots it down with 3 hits.')], 800, 474, 364)
+note(hs, "J04s · Not a screen: what the Vulture (#437) adds to the hangar's screens. No new button, plate or gesture: 1 is J04e, 2 is J04f's panel, 3 is J04a's column and a place of the rack. It is a unit as the others: for sale for 1000 parts, one of the six places of the loadout, and only who has it in the loadout has its button in the battle (J08af). On the lift stands a cart with its eight bombs and a sign that shows what it does, for the aircraft is 30 m wide; the tile, the rack and the button show the aircraft. Its page has no bars: none of its numbers compares with a unit on the ground. It opens at rank 12, Major, which gives no unit today and gives the 1000 parts it costs [call].")
+
+shown = {**changed, 'J08ad': ad, 'J08ae': ae, 'J08af': af, 'J08ag': ag, 'J04s': hs}
 # ======================================================================================================================
 
 tool('save_file', path=FILE)

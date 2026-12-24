@@ -27,9 +27,9 @@ const newCode = () => Array.from({ length: 12 }, () => LETTERS[crypto.randomInt(
 
 /**
  * `players` (players.js), `manager()` the battles (manager.js), `send(conn, message)`, `now()` seconds, `wall()` the time in ms, `catalog()`,
- * `track(promise)`: index.js waits for it in settled(). `open(conn)`: whether the connection is still there.
+ * `shut(c)`: why nobody (or not this page) gets into a battle now, 'closed' | 'old', or null (#480). `track(promise)`: index.js waits for it in settled(). `open(conn)`: whether the connection is still there.
  */
-export function createFriends({ players, manager, send, now, wall = Date.now, catalog, track, tally = NO_TALLY, open: connected = () => true, log = () => {} }) {
+export function createFriends({ players, manager, send, now, wall = Date.now, catalog, track, tally = NO_TALLY, shut = () => null, open: connected = () => true, log = () => {} }) {
   const { db } = players;
   const pages = new Map(); // player -> Map(c -> in front?): the connections that said app.front
   const since = new Map(); // player -> when its last connection in front went; gone after AWAY
@@ -137,10 +137,10 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
   async function sayYes(c, out) {
     if (out.error) return out;
     const me = c.id, friend = out.friend.id;
-    if (here(me) && !manager().inBattle(me)) yeses.set(key(me, friend), { player: me, friend, at: now(), c });
+    if (!shut(c) && here(me) && !manager().inBattle(me)) yeses.set(key(me, friend), { player: me, friend, at: now(), c });
     let go = null;
     try { go = await meet(me, friend); } catch (err) { log(`friends: ${errorText(err)}`, 'friends.failed', { err }); } // the yes is kept: it stands as said, without a battle now
-    const state = go || manager().together(me, friend) ? 'battle' : manager().inBattle(friend) ? 'busy' : here(friend) ? 'asked' : 'told';
+    const state = go || manager().together(me, friend) ? 'battle' : manager().inBattle(friend) ? 'busy' : here(friend) && !shut(c) ? 'asked' : 'told';
     return { ...out, state, after: () => showPair(me, friend) };
   }
 
@@ -209,6 +209,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
     async 'challenge.send'(c, { friend }, { allowed }) {
       if (!allowed(c, 'challenge')) return { error: 'rate' };
       if (manager().inBattle(c.id)) return { error: 'in-battle' };
+      if (shut(c)) return { error: shut(c) };
       const out = await keepYes(c.id, friend);
       if (!out.error) tally.note(c.id, 'challenge');
       return sayYes(c, out);
@@ -216,6 +217,7 @@ export function createFriends({ players, manager, send, now, wall = Date.now, ca
 
     async 'challenge.answer'(c, { friend, yes }, { allowed }) {
       if (!allowed(c, 'challenge')) return { error: 'rate' };
+      if (yes && shut(c)) return { error: shut(c) };
       if (yes) return manager().inBattle(c.id) ? { error: 'in-battle' } : sayYes(c, await keepYes(c.id, friend, true));
       if (manager().together(c.id, friend)) return { error: 'in-battle' };
       // Before the wait and after it: a Play now of the other one meanwhile finds no yes here, and its own goes with the challenge.

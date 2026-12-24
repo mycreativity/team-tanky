@@ -1,12 +1,15 @@
 // The messages of the player journey (#268), next to those of src/net/protocol.js on the same WebSocket. Pure: the page
 // (src/journey/link.js), the server (server/journey/) and the tests share it. The old page does not load this file.
 //
-//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 116}   the first message; without `journey` it is today's lobby;
+//   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 116, app?}   the first message; without `journey` it is today's lobby;
 //        without `ranks` (how many ranks this page knows, #452) it is an app from when there were ten: it is told ten (server/journey/views.js);
 //        `camos`: how many camos it knows (#472): a battle shows it no newer ones (looks.js knownTo)
 //   <- {type: 'welcome', token, protocol, side: null, state: 'hub', level: null, rules?, player: Player | null, catalog, battle, results}
 //        `player` null: this token has no player yet (J01); a hello never makes one. state 'maintenance' in place of 'hub': the server
 //        cannot reach its player store; then `player` is null too and says NOTHING about this token, so never show J01 on it.
+//        `app` (#480): the version of the page's files, '' when it does not know it (yet); a page from before does not say it.
+//        `switches` in the welcome (#480), and {type: 'switches', switches} after a change, but never in a battle: then it comes when that is over:
+//        {closed: null | {at: ms | null}, message: null | {id, text}, off: [kind], ai, old} (server/switches.js)
 //   -> {type: 'ask', id, do, ...}                                    `id` 1, 2, ... per connection
 //   <- {type: 'answer', id, ok: true, player?, ...} | {type: 'answer', id, ok: false, error, ...}
 //   <- {type: 'player', player}                                      the player changed on another connection, or by a battle
@@ -34,7 +37,7 @@
 //   news.seen      what: 'loadout'|'look'|'road' -> player
 // The asks of #269 (what happens: server/journey/manager.js):
 //   search.start   vs: 'any'|'computer', difficulty?: 'easy'|'normal'|'hard' (#302: the computer's, only read for vs 'computer') -> {}, then `search`. Again: the same search goes on, on the connection that asked last.
-//                                         'in-battle' (with `battle`: Running), 'restarting'
+//                                         'in-battle' (with `battle`: Running), 'restarting', 'closed', 'old', 'ai-off' (#480)
 //   search.stop                        -> {}; also while found. 'started': the countdown runs, the battle comes
 //   battle.ready   battle              -> {}; the level is there and drawn. 'over'
 //   battle.back    battle              -> {}, then the room's welcome and full state. 'over': there is a result
@@ -48,6 +51,9 @@
 // The asks of #464 (server/crash_log.js); the page reads no answer:
 //   app.open                           -> {}: the app was opened; only counted
 //   app.crash      crash, battle?      -> {}: what went wrong (src/perf/crash_record.js); 'bad', 'rate'
+// The asks of #480; both also without a player:
+//   switches.get                       -> switches
+//   app.version    v                   -> switches: the page knows its version now (as `app` in the hello)
 // The pushes of #269:
 //   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
 //                                         a search.stop: another device took it over, or the server goes down
@@ -85,7 +91,7 @@
 //   invite.open    code                -> friend: {id, name, rank}, fresh: were they no friends yet, state. Friends, and a yes as challenge.send.
 //                                         'no-invite', 'own', 'setup' (a name and a look first), 'full', 'in-battle', 'rate'
 //   friend.remove  friend              -> {}. That player cannot use this one's link any more
-//   challenge.send friend              -> friend, state. 'no-friend', 'in-battle', 'rate'
+//   challenge.send friend              -> friend, state. 'no-friend', 'in-battle', 'rate', 'closed', 'old'
 //   challenge.answer friend, yes: bool -> yes: as challenge.send; no: {}, also for a challenge of one's own. 'over': there is none any more
 //                                         `state`: 'battle' (`found` comes, before or after the answer) | 'asked' (the other one is asked now) |
 //                                         'busy' (in a battle, asked after it) | 'told' (not there: hears it later)
@@ -161,9 +167,13 @@ export const ASKS = {
   'challenge.answer': { need: { friend: isText, yes: isYesNo } },
   'battle.speed': { need: { battle: isText, speed: isObject } }, // #384: what of it is kept: src/perf/speed_record.js
   'hangar.speed': { need: { speed: isObject } }, // #445: the same, of a visit to the hangar
+  'switches.get': {}, // #480
+  'app.version': { need: { v: (v) => isVersion(v) } },
   'app.open': {}, // #464
   'app.crash': { need: { crash: isObject }, may: { battle: isText } }, // what of it is kept: src/perf/crash_record.js
 };
+
+const isVersion = (v) => typeof v === 'string' && /^(app )?\w{0,16}$/.test(v);
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */
 function parseAsk(m) {
@@ -186,7 +196,7 @@ export function parseJourneyMessage(text) {
   if (m.type === 'ask') return parseAsk(m);
   if (m.type !== 'hello' || m.journey !== 1) return null;
   const hello = parseClientMessage(text); // the same checks as any hello
-  return hello && { ...hello, journey: 1, ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }) };
+  return hello && { ...hello, journey: 1, ...(isVersion(m.app) && { app: m.app }), ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }) };
 }
 
 /**

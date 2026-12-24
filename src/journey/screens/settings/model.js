@@ -9,7 +9,7 @@ export const DIFFICULTY_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' }
 export const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 
 /**
- * env: {aiDifficulty ('easy' | 'normal' | 'hard', #302), isApp, fullscreen (the browser has it), vibrate, offline, preset: {name, source}, account: null | 'apple' | 'google' | 'play',
+ * env: {ai: false when the owner switched Fight the AI off (#480), aiDifficulty ('easy' | 'normal' | 'hard', #302), isApp, fullscreen (the browser has it), vibrate, offline, preset: {name, source}, account: null | 'apple' | 'google' | 'play',
  *       accountRow: false until #282 is done, developer: ?debug or localStorage wolfram.dev (ui/settings_sheet.js developerVisible)}.
  * A row: {id, type: 'slider' | 'switch' | 'choice' | 'action', label, key?, value?, choices?, note?, disabled?}.
  */
@@ -34,8 +34,8 @@ export function rowsOf(tab, env) {
   return [
     ...(env.accountRow ? [{ id: 'account', type: 'action', label: 'Account', note: env.account ? 'Signed in' : 'Not signed in', value: env.account ? 'Open' : 'Sign in' }] : []),
     { id: 'howto', type: 'action', label: 'How to play', value: 'Open' },
-    { id: 'ai', type: 'action', label: 'Fight the AI', note: 'Earns parts, no rank points', value: 'Start', disabled: !!env.offline },
-    { id: 'aiDifficulty', type: 'choice', label: 'AI difficulty', choices: AI_DIFFICULTIES.map((id) => ({ id, label: DIFFICULTY_LABEL[id], pressed: id === (env.aiDifficulty ?? 'normal') })) },
+    ...(env.ai === false ? [] : [{ id: 'ai', type: 'action', label: 'Fight the AI', note: 'Earns parts, no rank points', value: 'Start', disabled: !!env.offline },
+    { id: 'aiDifficulty', type: 'choice', label: 'AI difficulty', choices: AI_DIFFICULTIES.map((id) => ({ id, label: DIFFICULTY_LABEL[id], pressed: id === (env.aiDifficulty ?? 'normal') })) }]), // off (#480): neither row, the difficulty is of nothing else
     { id: 'hints', type: 'switch', label: 'Hints', key: 'hints' },
     { id: 'battleLog', type: 'switch', label: 'Battle log', key: 'battleLog' },
     { id: 'hintsAgain', type: 'action', label: 'Show hints again', value: 'Reset' },

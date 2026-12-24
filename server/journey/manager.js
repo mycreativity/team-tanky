@@ -52,6 +52,9 @@
 //   The stand-in answers as a person would (STAND_IN) with the same messages: NOTHING here may tell the page it is the computer. The computer
 //   the player chose says yes within a second and never asks first.
 // The score (#354) goes with `found`: what a player has against this opponent, read when the search began, only when they finished a battle.
+// The owner's switches (#480, server/switches.js): closed, nobody gets into a battle: no search, no friend, no rematch; what was found and does not
+//   count down yet is undone, and from the countdown on a battle is played to its end. A unit that is off is left out of every loadout when a room is
+//   made, the computer's too. Without Fight the AI nobody finds the computer by choice. A battle that runs notices nothing of any of them.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -91,6 +94,8 @@ export const STAND_IN = { leaves: 0.2, leavesAt: [4, 10], asks: 0.2, asksAt: [4,
 export const COMPUTER_ANSWERS = [0.4, 1]; // the computer the player chose: yes, after this
 const NOT_IN_A_ROOM = new Set(['hello', 'play', 'playBot', 'rematch', 'profile']); // the lobby's own: who sits where is decided here
 const REASONS = { base: 'buildings', draw: 'buildings', damage: 'time', left: 'left' };
+
+const OPEN = Object.freeze({ closed: false, ai: true, off: Object.freeze([]) });
 
 /** Seconds after found until the computer is "ready": as a phone that loads, from 0.5 s on; mostly quick (a second battle), sometimes slow. */
 export function botReady(random) {
@@ -132,7 +137,8 @@ export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, note = () => {}, seal = () => null, gameLog = () => {},
   knownOf = () => KNOWN, // (player): {camos, insignia}, how many of them all its pages know
   friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
-  rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(), wall = Date.now,
+  rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(), wall = Date.now, switches = OPEN,
+  tooOld = () => false, // (conn): its page is older than the oldest version that may play (#480)
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0, me: the player, standIn: the computer's person once picked, picking, pickAt}
   const battles = new Map(); // id -> {id, stage, vs, seats: [2], foundAt, zeroAt, lobby, rules, over, inStep}
@@ -212,7 +218,7 @@ export function createManager({
 
   /** Looks for opponents for everybody in the line, the longest waiting first. */
   function match() {
-    if (!searches.size || stopping) return;
+    if (!searches.size || stopping || switches.closed) return;
     const t = now();
     const line = [...searches.values()].filter((s) => s.conn).sort((a, b) => a.since - b.since);
     let free = cap - battles.size - others();
@@ -269,7 +275,7 @@ export function createManager({
       if (b.direct) { if (s.player !== leaver) for (const conn of s.conns) stopped(conn); continue; }
       const conn = [...s.conns].at(-1) ?? null;
       if (s.player === leaver || !conn) continue;
-      if (stopping) { stopped(conn); continue; }
+      if (stopping || switches.closed || tooOld(conn) || (s.search.vs === 'computer' && !switches.ai)) { stopped(conn); continue; }
       const again = { ...s.search, conn, place: 0, me: s.me, standIn: null, picking: false, botAt: Math.max(s.search.botAt, now() + 3 + 5 * random()) }; // not the next moment: that would look odd
       searches.set(s.player, again);
       tell(again);
@@ -337,15 +343,17 @@ export function createManager({
    * normalises to [] (only kinds the game no longer has) falls back to the player's own units, then to botLoadout of them (never empty).
    */
   function loadoutOf(b, seat) {
+    const on = (kinds) => (kinds ?? []).filter((k) => !switches.off.includes(k)); // #480: as it is when the room is made
+    const some = (kinds) => (on(kinds).length ? on(kinds) : kinds); // every one of them off (the first rank got other units since): then these, never one that is not theirs
     const seed = seedOf(`${b.id}:${seat.person.name}`);
     if (seat.player !== null) {
-      const p = seat.me, saved = normalLoadout(p?.loadout ?? []);
+      const p = seat.me, saved = normalLoadout(on(p?.loadout));
       if (saved.length) return saved;
-      const own = normalLoadout(p?.units ?? []);
-      return own.length ? own : botLoadout(p?.rank ?? 1, p?.units ?? [], { seed });
+      const own = normalLoadout(on(p?.units));
+      return own.length ? own : botLoadout(p?.rank ?? 1, some(p?.units), { seed });
     }
     const rank = seat.person.rank ?? 1;
-    return botLoadout(rank, botUnits(catalog(), rank), { seed });
+    return botLoadout(rank, some(botUnits(catalog(), rank)), { seed });
   }
   /** The look `seat` brings to battle (#275): a player's own as it is now, the computer's from its person. */
   function lookOf(seat) {
@@ -449,6 +457,7 @@ export function createManager({
     Object.assign(s, { score: done.result.score, rewards: done.result.rewards, me: done.player ?? s.me });
     if (--o.waiting) return;
     o.ready = true;
+    if (noRematch(o)) { closeRematch(o, 'off'); return; }
     const away = o.seats.every((x) => x.player !== null) && o.seats.find(paused); // paused during the battle: not against this person again
     if (away) { closeRematch(o, 'gone', away.player); return; }
     const c = computerOf(o);
@@ -461,6 +470,9 @@ export function createManager({
     }
     tryRematch(o);
   }
+
+  /** Whether the owner's switches hold back rematch `o` (#480). */
+  const noRematch = (o) => switches.closed || (o.vs === 'computer' && !switches.ai);
 
   /** The person asked: how the computer of the other seat answers, and when. Silent: it does nothing, and the 20 s say it (no earlier leaving). */
   function asked(o, c) {
@@ -476,6 +488,7 @@ export function createManager({
     const conns = new Map();
     for (const s of people(o)) {
       const conn = [s.yes.conn, ...(liveOf.get(s.player) ?? [])].find((x) => live.has(x) && friends.front(s.player, new Set([x])));
+      if (conn && tooOld(conn)) { closeRematch(o, 'off'); return; }
       if (!conn || !friends.here(s.player) || battleOf.has(s.player)) { closeRematch(o, 'gone', s.player); return; }
       conns.set(s, conn);
     }
@@ -624,7 +637,7 @@ export function createManager({
           for (const s of humans(b)) for (const conn of s.conns) send(conn, { type: 'countdown', battle: b.id, ms: COUNTDOWN_MS });
         } else if (late) undo(b);
       } else if (b.stage === 'countdown' && t >= b.zeroAt - 1e-6) {
-        if (b.direct && !humans(b).every((s) => friends.front(s.player, s.conns))) b.stage = 'found'; // locked or gone in these seconds: held again, and counted again when it is back
+        if (b.direct && !humans(b).every((s) => friends.front(s.player, s.conns))) { b.stage = 'found'; if (switches.closed) undo(b); } // locked or gone in these seconds: held again, and counted again when it is back; not in a game that closed meanwhile
         else start(b);
       }
     }
@@ -643,6 +656,9 @@ export function createManager({
       if (stopping || !live.has(c.conn) || !me || leaving.has(c.id)) return { error: 'restarting' }; // or the connection went meanwhile
       const b = battleOf.get(c.id);
       if (b?.stage === 'running') return { error: 'in-battle', battle: runningOf(b, c.id) };
+      if (switches.closed && !b) return { error: 'closed' }; // #480
+      if (c.outdated && !b) return { error: 'old' };
+      if (vs === 'computer' && !switches.ai && !b) return { error: 'ai-off' };
       if (b) { // found already, and asked again after a break or on another device: this connection has it now
         const s = seatOf(b, c.id);
         for (const conn of s.conns) if (conn !== c.conn) stopped(conn);
@@ -687,6 +703,7 @@ export function createManager({
     async 'result.seen'(c, { battle }) { await results.seen(c.id, battle); return { after: () => leave(c, battle) }; }, // an app without a rematch left its card
     'rematch.want'(c, { battle }) {
       const o = offerOf.get(c.id);
+      if (o?.id === battle && (noRematch(o) || c.outdated)) return { error: 'over', state: 'off' };
       if (!o || o.id !== battle || stopping) {
         const m = closed.get(c.id);
         return { error: 'over', ...(m?.id === battle && { state: m.state }) };
@@ -740,7 +757,7 @@ export function createManager({
     together: (a, b) => battleOf.has(a) && battleOf.get(a) === battleOf.get(b),
     /** A battle for two friends ({player, conn, me} each) and what tells them `found`; null when it cannot be. It ends a search of either. Not held back by `cap`. */
     direct(a, b) {
-      if (stopping || [a, b].some((x) => paused(x) || leaving.has(x.player) || battleOf.has(x.player) || !live.has(x.conn))) return null;
+      if (stopping || switches.closed || [a, b].some((x) => paused(x) || leaving.has(x.player) || battleOf.has(x.player) || !live.has(x.conn) || tooOld(x.conn))) return null;
       const t = now();
       for (const x of [a, b]) {
         const s = searches.get(x.player);
@@ -752,6 +769,17 @@ export function createManager({
     },
     /** What the welcome says: Running or null. */
     battleOf: (player) => { const b = running(player); return b ? runningOf(b, player) : null; },
+    /** The owner turned a switch (#480): who searches, was found or thinks about a rematch hears it now. A battle from its countdown on goes on. */
+    switched() {
+      for (const b of [...battles.values()]) if (b.stage === 'found' && (switches.closed || (!switches.ai && humans(b).some((s) => s.search.vs === 'computer')))) undo(b);
+      for (const s of [...searches.values()]) if (switches.closed || (s.vs === 'computer' && !switches.ai)) { stopped(s.conn); searches.delete(s.player); }
+      for (const o of [...offers.values()]) if (o.ready && offers.get(o.id) === o && noRematch(o)) closeRematch(o, 'off');
+    },
+    /** The page on `conn` turned out to be too old: it does not get the battle it looks for or was found for. */
+    outdated(conn) {
+      for (const b of [...battles.values()]) if (b.stage === 'found' && humans(b).some((s) => s.conns.has(conn))) undo(b);
+      for (const s of [...searches.values()]) if (s.conn === conn) { stopped(conn); searches.delete(s.player); }
+    },
     /** Other values from now on (controls.js): a search that runs keeps the moment it got. */
     tune({ wait, most }) { if (wait) botAfter = wait; if (most) cap = most; },
     /** The side and level of `player` in battle `id`, running or over (since the server started), else null. */

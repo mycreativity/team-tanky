@@ -105,9 +105,9 @@ export function createChanges({ q, one, now, release }) {
       };
     },
 
-    /** The versions the players had in their last measured battle of the last 7 days, the newest release first (#467). */
+    /** The versions the players had in their last measured battle of the last 7 days, the newest release first (#467); `releases`: those that can be the oldest that may play (#480). */
     async 'controls/all'() {
-      return { versions: await q(`SELECT r.id, count(*)::int AS n FROM (SELECT DISTINCT ON (p.player) s.record->>'v' AS v FROM speeds s JOIN plays p USING (battle, side) WHERE s.at >= $1 AND s.record->>'v' IS NOT NULL ORDER BY p.player, s.at DESC) x
+      return { releases: (await q('SELECT id, at FROM releases ORDER BY at DESC LIMIT 12')).map((r) => ({ id: r.id, at: iso(r.at) })), versions: await q(`SELECT r.id, max(r.at) AS at, count(*)::int AS n FROM (SELECT DISTINCT ON (p.player) s.record->>'v' AS v FROM speeds s JOIN plays p USING (battle, side) WHERE s.at >= $1 AND s.record->>'v' IS NOT NULL ORDER BY p.player, s.at DESC) x
         LEFT JOIN LATERAL (SELECT id, at FROM releases WHERE id = x.v OR app = x.v ORDER BY at DESC LIMIT 1) r ON true GROUP BY r.id, r.at ORDER BY r.at DESC NULLS LAST LIMIT 8`, [new Date(now() - 7 * 86400000)]) };
     },
 

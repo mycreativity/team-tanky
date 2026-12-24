@@ -62,7 +62,7 @@ export default {
 
     function tileOf(t) {
       const el = unitTile({
-        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, state: t.status === 'buy' && !t.canPay ? 'is-short' : '', // a price out of reach is grey (#342)
+        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, off: t.off, state: t.status === 'buy' && !t.canPay ? 'is-short' : '', // a price out of reach is grey (#342)
         onTap: () => { if (held === t.kind) { held = null; return; } go({ unit: t.kind }); },
         onInfo: () => go({ info: t.kind }),
       });
@@ -125,7 +125,7 @@ export default {
       needs.hidden = !v.needs; // no line before the first battle (#342)
       first.textContent = v.first;
       first.classList.toggle('is-slow', v.marked);
-      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected, t.canPay])]), v.places, v.side, v.offline]);
+      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected, t.canPay, t.off])]), v.places, v.side, v.offline]);
       if (next === key) return;
       key = next;
       stop(); // a tile that is about to be replaced must not open a page afterwards
@@ -147,7 +147,7 @@ export default {
       rackEl.querySelector('.lo-places')?.remove();
       const slots = h('div', { class: 'lo-places' },
         ...v.places.map((p) => {
-          const bay = place({ n: p.n, name: p.kind ? p.name : null, kind: isKind(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : p.offer ? 'is-open' : '', onTap: () => go({ place: p.n }) });
+          const bay = place({ n: p.n, name: p.kind ? p.name : null, kind: isKind(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, off: p.off, state: p.pulse ? 'is-pulse' : p.offer ? 'is-open' : '', onTap: () => go({ place: p.n }) });
           if (p.kind) bay.dataset.lo = p.kind;
           return bay;
         }),

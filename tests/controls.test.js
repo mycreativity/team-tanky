@@ -3,7 +3,7 @@ import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNumbers } from '../server/admin_numbers.js';
-import { createControls } from '../server/controls.js';
+import { NO_SWITCH, createControls } from '../server/controls.js';
 import { createJourney } from '../server/journey/index.js';
 import { createPlayers } from '../server/journey/players.js';
 import { startServer } from '../server/main.js';
@@ -16,7 +16,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { testDb, testSchema } from './helpers/db.js';
 import { hqMatch } from './helpers/hq.js';
 
-const START = { wait: 15, cap: null, logs: true }, NOW = Date.UTC(2026, 11, 23, 12);
+const START = { wait: 15, cap: null, logs: true, ...NO_SWITCH }, NOW = Date.UTC(2026, 11, 23, 12);
 const place = (db, more = {}) => { const got = [], c = createControls({ db, start: START, apply: (own) => got.push(own), ...more }); return { c, got, set: (set) => db.transaction(() => c.set({ set }, { db, now: () => NOW })) }; };
 
 test('what the owner sets is kept, only that, and counts again after a restart', async (t) => {
@@ -31,7 +31,7 @@ test('what the owner sets is kept, only that, and counts again after a restart',
   assert.deepEqual((await a.set({ cap: 20 })).error, 'nothing is changed');
   const b = place(db, { start: { ...START, wait: 30 } });
   await b.c.load();
-  assert.deepEqual([b.c.values, b.got], [{ wait: 30, cap: 20, logs: true }, [{ cap: 20 }]]);
+  assert.deepEqual([b.c.values, b.got], [{ ...START, wait: 30, cap: 20 }, [{ cap: 20 }]]);
 });
 
 test('what is no value of a switch is refused, and left out when it is stored', async (t) => {
@@ -99,14 +99,14 @@ test('the whole server: a switch works at once, is in the change log, and is sti
   assert.equal((await one.on('act', { do: 'control', set: { cap: 5 } })).status, 400, 'no reason');
   for (const set of [{ cap: 5 }, { logs: false }]) assert.equal((await one.on('act', { do: 'control', reason: 'the server is slow', set })).status, 200);
   const now = await one.on('now');
-  assert.deepEqual([now.controls, now.cap], [{ wait: 15, cap: 5, logs: false }, 5]);
+  assert.deepEqual([now.controls, now.cap], [{ ...START, cap: 5, logs: false }, 5]);
   const lines = (await one.on('changes/all?tab=controls')).lines;
   assert.deepEqual(lines.map((l) => [l.kind, wordsOf(l)[0], partsOf(l)]), [['control', 'Logs and crash reports: off', [['Logs and crash reports', 'on', 'off']]], ['control', 'Most battles at once: 5', [['Most battles at once', 'no limit', '5']]]]);
   await one.s.close();
   const two = await start();
   t.after(() => two.s.close());
   const again = await two.on('now');
-  assert.deepEqual([again.controls, again.cap], [{ wait: 15, cap: 5, logs: false }, 5]);
+  assert.deepEqual([again.controls, again.cap], [{ ...START, cap: 5, logs: false }, 5]);
 });
 
 test('the versions of this week: a player counts once, with the newest battle; the app and the website of one release together', async (t) => {
@@ -115,5 +115,5 @@ test('the versions of this week: a player counts once, with the newest battle; t
   await db.query("INSERT INTO releases (id, at, app) VALUES ('aaaaaaa', $1, 'app-a'), ('bbbbbbb', $2, 'app-b')", [new Date(NOW - 9e8), new Date(NOW - 4e8)]);
   const fought = async (i, battle, daysAgo, v) => { const at = new Date(NOW - daysAgo * 86400000); await db.query("INSERT INTO plays (player, battle, at, side, vs, outcome, reason, seconds, direct) VALUES ($1, $2, $3, 0, 'person', 'win', 'base', 100, false)", [ids[i], battle, at]); await db.query("INSERT INTO speeds (battle, side, at, level, fps, record) VALUES ($1, 0, $2, 'x', 50, $3)", [battle, at, JSON.stringify({ v })]); };
   await fought(0, 'b1', 3, 'aaaaaaa'); await fought(0, 'b2', 1, 'bbbbbbb'); await fought(1, 'b3', 1, 'app-b'); await fought(2, 'b4', 1, 'strange'); await fought(3, 'b5', 8, 'aaaaaaa');
-  assert.deepEqual((await createNumbers(db, { catalog: () => catalogOf(), now: () => NOW })['controls/all']()).versions, [{ id: 'bbbbbbb', n: 2 }, { id: null, n: 1 }]);
+  assert.deepEqual((await createNumbers(db, { catalog: () => catalogOf(), now: () => NOW })['controls/all']()).versions, [{ id: 'bbbbbbb', at: new Date(NOW - 4e8), n: 2 }, { id: null, at: null, n: 1 }]);
 });

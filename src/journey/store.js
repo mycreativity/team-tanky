@@ -11,6 +11,7 @@
 //   rematch   null | {battle, state: 'asked' | 'wants' | 'gone' | 'silent' | 'lapsed' | 'off', until?}: the rematch of one result (#354). 'asked':
 //             this player's yes, counting until `until` (this page's clock); 'lapsed': the other one's went by unanswered; 'off': no rematch
 //   friends   null (not known yet) | the player's friends (friends.js, #399)
+//   switches  what the owner switched (switches.js, #480)
 //   busy      null | the name of the action that waits for the server ('name', 'buy:heavy', 'search')
 //
 // An open change (change) shows at once and lies on top of the server's player until its answer (settle): an error drops it
@@ -20,6 +21,8 @@
 // followLink(store, link) fills it from the socket. `link` (link.js, #268; debug/fake_link.js for made-up states):
 //   link.ask(do, args)   Promise of the answer {ok: true, ...} | {ok: false, error, ...}; never rejects ('timeout', 'offline')
 //   link.on(type, fn)    'conn' (fn(conn)) and every message by its type: 'welcome', 'player', 'catalog', 'search', 'found', 'countdown', 'result'
+
+import { NONE } from './switches.js';
 
 const KEY = 'wolfram.player';
 
@@ -43,7 +46,7 @@ export function createStore({ storage = null, initial = {} } = {}) {
   let lastId = 0;
   const listeners = new Set();
   const shown = () => (base ? Object.freeze(changes.reduce((p, c) => ({ ...p, ...c.apply(p) }), base)) : null);
-  let state = Object.freeze({ conn: 'connecting', catalog: null, search: null, battle: null, results: [], rematch: null, friends: null, busy: null, ...initial, player: shown() });
+  let state = Object.freeze({ conn: 'connecting', catalog: null, search: null, battle: null, results: [], rematch: null, friends: null, busy: null, switches: NONE, ...initial, player: shown() });
 
   function set(patch) {
     state = Object.freeze({ ...state, ...patch });
@@ -97,9 +100,10 @@ export function followLink(store, link, { now = () => performance.now() } = {}) 
     link.on('welcome', (m) => {
       if (m.state === 'maintenance') { store.set({ conn: 'maintenance' }); return; } // says nothing about the player: never J01 on it
       store.setPlayer(m.player ?? null);
-      store.set({ conn: 'online', catalog: m.catalog ?? store.get().catalog, battle: m.battle ? { ...m.battle, phase: 'running' } : null, results: m.results ?? [], search: null });
+      store.set({ conn: 'online', catalog: m.catalog ?? store.get().catalog, battle: m.battle ? { ...m.battle, phase: 'running' } : null, results: m.results ?? [], search: null, switches: m.switches ?? NONE });
       if (store.get().rematch?.state === 'wants') store.set({ rematch: null }); // the server says it again after the welcome, if it still holds (#354)
     }),
+    link.on('switches', (m) => store.set({ switches: m.switches })), // #480
     link.on('player', (m) => store.setPlayer(m.player)),
     link.on('catalog', (m) => { if (!(m.catalog?.rev < store.get().catalog?.rev)) store.set({ catalog: m.catalog }); }), // an older one that comes late: kept out (#270)
     link.on('search', (m) => store.set({ search: m.state === 'stopped' ? null : { state: m.state, elapsed: m.elapsed ?? 0, at: now() } })),

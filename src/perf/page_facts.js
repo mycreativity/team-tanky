@@ -13,6 +13,8 @@ export function pageVersion() {
   ).then((v) => { found = v ?? undefined; }).catch(() => {});
   return () => found;
 }
+/** When the question of pageVersion() has its answer, whatever that is. */
+export const versionAsked = () => { pageVersion(); return asked; };
 
 /** The unsafe edges [top, right, bottom, left] in CSS pixels. */
 function safeEdges() {
