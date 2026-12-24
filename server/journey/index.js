@@ -62,14 +62,14 @@ export function createJourney({
   const catalogOfPage = (c, all = catalog()) => catalogFor(all, { early: c.early, old: c.ten }); // #452
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
-    ...(switches && { switches }), send, log, note, seal, now, wall, random, rates: progress?.rates, catalog, ...battles, players,
+    ...(switches && { switches, tooOld: (conn) => !!conns.get(conn)?.outdated }), send, log, note, seal, now, wall, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random }),
     push, changed: (player) => pushPlayer(toPlayer(player)), knownOf: (id) => leastKnown([...conns.values()].filter((c) => c.id === id).map((c) => c.known)),
     friends: { here: (p) => friends.here(p), front: (p, conns) => friends.front(p, conns), moved: (p) => { friends.moved(p); catchUp(p); }, began: (seats) => friends.began(seats), fell: (...a) => friends.fell(...a), tick: () => friends.tick() },
   });
   const friends = manager && createFriends({ players, manager: () => manager, send, now, wall, catalog, track, tally, shut: (c) => (switches?.closed ? 'closed' : c.outdated ? 'old' : null), open: (conn) => conns.has(conn), log }); // #393
   // #480. `c.app`: the version the page says it is, `c.outdated`: too old to play, `c.behind`: something was switched while its player was in a battle.
-  const age = async (c) => { c.outdated = await switches.tooOld(c.app); };
+  const age = async (c) => { c.outdated = await switches.tooOld(c.app); if (c.outdated && conns.get(c.conn) === c) manager?.outdated(c.conn); };
   const switchAsks = switches && {
     'switches.get': (c) => ({ switches: switches.view(c.outdated) }),
     'app.version': async (c, { v }) => { c.app = v; await age(c); return { switches: switches.view(c.outdated) }; }, // it did not know it yet at its hello

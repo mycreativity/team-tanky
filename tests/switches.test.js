@@ -103,6 +103,7 @@ async function world(t) {
   env.use = async (v) => { switches.use(v); await journey.settled(); };
   env.pass = async (s) => { for (const end = env.t + s; env.t < end;) { env.t += 0.25; journey.battles.tick(); await journey.settled(); } };
   env.fight = async (a, b) => { for (const c of [a, b]) await env.ask(c, 'search.start', { vs: 'any' }); const { battle } = last(a, 'found'); for (const c of [a, b]) await env.ask(c, 'battle.ready', { battle }); await env.pass(8); return battle; };
+  env.win = async (battle, winner = 0) => { const m = journey.battles; m.battles.find((b) => b.id === battle).lobby.match.result = { winner, reason: 'base' }; m.step(); await journey.settled(); await env.pass(1); };
   return env;
 }
 const last = (c, type) => c.got.findLast((m) => m.type === type);
@@ -123,11 +124,10 @@ test('closed: who searches stops, who was found goes back, a battle runs on and 
   assert.equal((await env.ask(e, 'search.start', { vs: 'any' })).error, 'closed');
   assert.equal((await env.ask(e, 'search.start', { vs: 'computer' })).error, 'closed');
   assert.deepEqual((await env.ask(e, 'switches.get')).switches.closed, { at: NOW + HOUR });
-  await env.ask(a, 'battle.giveUp', { battle });
-  env.journey.battles.step(); await env.journey.settled(); await env.pass(1);
+  await env.win(battle);
   assert.ok(last(a, 'result') && last(b, 'result'), 'played to its end');
   assert.deepEqual([last(a, 'switches')?.switches.closed, last(b, 'switches')?.switches.closed], [{ at: NOW + HOUR }, { at: NOW + HOUR }]);
-  assert.equal((await env.ask(a, 'rematch.ask', { battle })).ok, false);
+  assert.equal((await env.ask(a, 'rematch.want', { battle })).error, 'over', 'no rematch');
   await env.use({});
   assert.equal(last(e, 'switches').switches.closed, null);
   assert.equal((await env.ask(e, 'search.start', { vs: 'any' })).ok, true);
@@ -185,6 +185,52 @@ test('too old: told in the welcome, no battle; a page from before is made to get
   await env.use({ oldest: 'bbbbbbb' });
   const again = await env.join('Dirk', {});
   assert.ok(again.welcome.battle && again.welcome.protocol === PROTOCOL_VERSION, 'its battle first');
+});
+
+test('too old while it searches, is found or said yes to a rematch: no battle, whatever its page does', async (t) => {
+  const env = await world(t), [a, b, c] = [await env.join('Anna', { app: 'aaaaaaa' }), await env.join('Bobby', { app: 'bbbbbbb' }), await env.join('Carla', { app: 'aaaaaaa' })];
+  await env.ask(c, 'search.start', { vs: 'any' });
+  await env.use({ oldest: 'bbbbbbb' });
+  assert.equal(last(c, 'search').state, 'stopped');
+  await env.pass(30);
+  assert.equal(count(c, 'found'), 0);
+  await env.use({});
+  for (const x of [a, b]) await env.ask(x, 'search.start', { vs: 'any' });
+  assert.ok(last(a, 'found') && last(b, 'found'));
+  await env.use({ oldest: 'bbbbbbb' });
+  assert.equal(last(a, 'search').state, 'stopped');
+  assert.notEqual(last(b, 'search').state, 'stopped', 'the other one searches on');
+  await env.ask(b, 'search.stop');
+  await env.use({});
+  for (const x of [a, b]) await env.ask(x, 'app.front', { front: true });
+  const battle = await env.fight(a, b);
+  await env.win(battle);
+  assert.equal((await env.ask(a, 'rematch.want', { battle })).ok, true);
+  const found = count(a, 'found');
+  await env.use({ oldest: 'bbbbbbb' });
+  await env.ask(b, 'rematch.want', { battle });
+  await env.pass(3);
+  assert.equal(last(b, 'rematch').state, 'off');
+  assert.equal(count(a, 'found'), found);
+});
+
+test('Fight the AI off: a computer battle that was found but has not begun goes back, and is not looked for again', async (t) => {
+  const env = await world(t), a = await env.join('Anna');
+  await env.ask(a, 'search.start', { vs: 'computer' });
+  assert.ok(last(a, 'found'));
+  await env.use({ ai: false });
+  assert.equal(last(a, 'search').state, 'stopped');
+  await env.pass(30);
+  assert.equal(count(a, 'found'), 1);
+});
+
+test('every unit of a player off after the first rank changed: it plays with its own', async (t) => {
+  const env = await world(t), a = await env.join('Anna'), { units } = (await env.ask(a, 'player.get')).player;
+  await env.use({ off: units });
+  await env.ask(a, 'search.start', { vs: 'computer' });
+  await env.ask(a, 'battle.ready', { battle: last(a, 'found').battle }); await env.pass(8);
+  const mine = env.made.at(-1).loadouts[0];
+  assert.ok(mine.length > 0 && mine.every((k) => units.includes(k)), String(mine));
 });
 
 // --- the page ---

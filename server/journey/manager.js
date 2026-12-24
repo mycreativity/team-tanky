@@ -138,6 +138,7 @@ export function createManager({
   knownOf = () => KNOWN, // (player): {camos, insignia}, how many of them all its pages know
   friends = { here: () => true, front: () => true, moved() {}, began() {}, fell() {}, tick() {} },
   rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(), wall = Date.now, switches = OPEN,
+  tooOld = () => false, // (conn): its page is older than the oldest version that may play (#480)
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0, me: the player, standIn: the computer's person once picked, picking, pickAt}
   const battles = new Map(); // id -> {id, stage, vs, seats: [2], foundAt, zeroAt, lobby, rules, over, inStep}
@@ -274,7 +275,7 @@ export function createManager({
       if (b.direct) { if (s.player !== leaver) for (const conn of s.conns) stopped(conn); continue; }
       const conn = [...s.conns].at(-1) ?? null;
       if (s.player === leaver || !conn) continue;
-      if (stopping || switches.closed) { stopped(conn); continue; }
+      if (stopping || switches.closed || tooOld(conn) || (s.search.vs === 'computer' && !switches.ai)) { stopped(conn); continue; }
       const again = { ...s.search, conn, place: 0, me: s.me, standIn: null, picking: false, botAt: Math.max(s.search.botAt, now() + 3 + 5 * random()) }; // not the next moment: that would look odd
       searches.set(s.player, again);
       tell(again);
@@ -343,15 +344,16 @@ export function createManager({
    */
   function loadoutOf(b, seat) {
     const on = (kinds) => (kinds ?? []).filter((k) => !switches.off.includes(k)); // #480: as it is when the room is made
+    const some = (kinds) => (on(kinds).length ? on(kinds) : kinds); // every one of them off (the first rank got other units since): then these, never one that is not theirs
     const seed = seedOf(`${b.id}:${seat.person.name}`);
     if (seat.player !== null) {
       const p = seat.me, saved = normalLoadout(on(p?.loadout));
       if (saved.length) return saved;
       const own = normalLoadout(on(p?.units));
-      return own.length ? own : botLoadout(p?.rank ?? 1, on(p?.units), { seed });
+      return own.length ? own : botLoadout(p?.rank ?? 1, some(p?.units), { seed });
     }
     const rank = seat.person.rank ?? 1;
-    return botLoadout(rank, on(botUnits(catalog(), rank)), { seed });
+    return botLoadout(rank, some(botUnits(catalog(), rank)), { seed });
   }
   /** The look `seat` brings to battle (#275): a player's own as it is now, the computer's from its person. */
   function lookOf(seat) {
@@ -486,6 +488,7 @@ export function createManager({
     const conns = new Map();
     for (const s of people(o)) {
       const conn = [s.yes.conn, ...(liveOf.get(s.player) ?? [])].find((x) => live.has(x) && friends.front(s.player, new Set([x])));
+      if (conn && tooOld(conn)) { closeRematch(o, 'off'); return; }
       if (!conn || !friends.here(s.player) || battleOf.has(s.player)) { closeRematch(o, 'gone', s.player); return; }
       conns.set(s, conn);
     }
@@ -634,7 +637,7 @@ export function createManager({
           for (const s of humans(b)) for (const conn of s.conns) send(conn, { type: 'countdown', battle: b.id, ms: COUNTDOWN_MS });
         } else if (late) undo(b);
       } else if (b.stage === 'countdown' && t >= b.zeroAt - 1e-6) {
-        if (b.direct && !humans(b).every((s) => friends.front(s.player, s.conns))) b.stage = 'found'; // locked or gone in these seconds: held again, and counted again when it is back
+        if (b.direct && !humans(b).every((s) => friends.front(s.player, s.conns))) { b.stage = 'found'; if (switches.closed) undo(b); } // locked or gone in these seconds: held again, and counted again when it is back; not in a game that closed meanwhile
         else start(b);
       }
     }
@@ -754,7 +757,7 @@ export function createManager({
     together: (a, b) => battleOf.has(a) && battleOf.get(a) === battleOf.get(b),
     /** A battle for two friends ({player, conn, me} each) and what tells them `found`; null when it cannot be. It ends a search of either. Not held back by `cap`. */
     direct(a, b) {
-      if (stopping || switches.closed || [a, b].some((x) => paused(x) || leaving.has(x.player) || battleOf.has(x.player) || !live.has(x.conn))) return null;
+      if (stopping || switches.closed || [a, b].some((x) => paused(x) || leaving.has(x.player) || battleOf.has(x.player) || !live.has(x.conn) || tooOld(x.conn))) return null;
       const t = now();
       for (const x of [a, b]) {
         const s = searches.get(x.player);
@@ -768,9 +771,14 @@ export function createManager({
     battleOf: (player) => { const b = running(player); return b ? runningOf(b, player) : null; },
     /** The owner turned a switch (#480): who searches, was found or thinks about a rematch hears it now. A battle from its countdown on goes on. */
     switched() {
-      if (switches.closed) for (const b of [...battles.values()]) if (b.stage === 'found') undo(b);
+      for (const b of [...battles.values()]) if (b.stage === 'found' && (switches.closed || (!switches.ai && humans(b).some((s) => s.search.vs === 'computer')))) undo(b);
       for (const s of [...searches.values()]) if (switches.closed || (s.vs === 'computer' && !switches.ai)) { stopped(s.conn); searches.delete(s.player); }
       for (const o of [...offers.values()]) if (o.ready && offers.get(o.id) === o && noRematch(o)) closeRematch(o, 'off');
+    },
+    /** The page on `conn` turned out to be too old: it does not get the battle it looks for or was found for. */
+    outdated(conn) {
+      for (const b of [...battles.values()]) if (b.stage === 'found' && humans(b).some((s) => s.conns.has(conn))) undo(b);
+      for (const s of [...searches.values()]) if (s.conn === conn) { stopped(conn); searches.delete(s.player); }
     },
     /** Other values from now on (controls.js): a search that runs keeps the moment it got. */
     tune({ wait, most }) { if (wait) botAfter = wait; if (most) cap = most; },

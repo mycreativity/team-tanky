@@ -170,7 +170,7 @@ async function updateNow() {
   trip?.mark();
   try {
     if (!isApp()) { location.reload(); return; }
-    const how = await appReload({ ...updates, outdated: true });
+    const how = await appReload({ ...updates, outdated: true, holdPlay() {} }); // without a new version J00e stays, and the server says when it may play again
     if (how === 'store' && !isIOSApp()) window.open(PLAY_PAGE, '_blank');
   } finally { updating = false; }
 }
