@@ -30,6 +30,7 @@
 //     A burst shot also waits for the turret to point within AIM_TOLERANCE of the target, so the real gap can be longer than salvoGap.
 //     The burst keeps firing at its own target while that is alive, in range and in sight, even when the auto-pick would now choose a
 //     nearer enemy; a tank with an open burst is busy (matchBusy), so the sandbox does not sleep mid-burst.
+//     A Fox (issue #429, kinds.js `tubes`) raises its launcher before the first shot of a burst (stepLift): both players see it come.
 //   - What it aims at: its ordered target when that is in range and in sight; else the
 //     nearest enemy in range and in sight; else (an ordered target out of range or out of
 //     sight) it keeps its turret on the ordered target, without firing; else the turret turns
@@ -167,7 +168,7 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, dodgeOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
-import { KINDS, armourOf, holdsPlace, isAmbush, hasArcRamp, hasDrones, isBomber, isAntiAir, isBeam, isIndirect, isManual, isRadar, weaponOf } from './kinds.js';
+import { KINDS, armourOf, hasTubes, holdsPlace, isAmbush, hasArcRamp, hasDrones, isBomber, isAntiAir, isBeam, isIndirect, isManual, isRadar, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
@@ -667,7 +668,9 @@ export function stepCombat(match) {
       continue;
     }
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
-    if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t))) {
+    const tubes = hasTubes(t.kind);
+    if (tubes) stepLift(t, rule, aim !== null && (t.burst !== null || t.reload <= EPS));
+    if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t)) && (!tubes || t.unfold >= 1)) {
       const shell = fireShell(match, t, aim, rule, null, part);
       if (ambush) arm(t, shell); // its missile, on a wire (atgm.js)
     }
@@ -925,6 +928,12 @@ function setReload(match, shooter, rule) {
   shooter.reload = rule.reload * hurt * rank * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
 }
 
+/** A Fox's launcher (issue #429): `unfold` 0 level .. 1 up. It comes up in `liftTime` s while it is `wanted` (loaded, a target in reach) and sinks back in twice that; it fires only when it is up. */
+function stepLift(t, rule, wanted) {
+  const step = rule.liftTime > 0 ? SIM_DT / rule.liftTime : 1;
+  t.unfold = wanted ? (t.unfold + step > 1 - 1e-9 ? 1 : t.unfold + step) : Math.max(0, t.unfold - step / 2);
+}
+
 /** A burst cut off before its last shot: the full reload starts now. */
 function endBurst(match, t, rule) {
   t.burst = null;
@@ -1036,7 +1045,7 @@ export function matchBusy(match) {
   if (match.shells.length || dronesBusy(match) || bombsBusy(match) || buildBusy(match) || treesFalling(match) || hallsFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : isRadar(t.kind) ? radarBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (combat && hasTubes(t.kind) && t.unfold > 0) || (isBeam(t.kind) && beamBusy(t)) || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(t) : isBomber(t.kind) ? railBusy(match, t) : isRadar(t.kind) ? radarBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's

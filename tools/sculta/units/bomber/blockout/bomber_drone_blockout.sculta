@@ -1,3 +1,4 @@
+# HISTORY: the first size (#375). The owner found it far too big; #469 made the truck 5.9 x 2.5 m and the drone 3.5 x 2.5 m. The models in use: ../lod0 to ../lod3.
 # Block-out of the Condor's drone (#375): a delta wing with fins on its tips, 5.8 m long and 6.6 m wide, used once. Flies +X first.
 # Frame: Z up, metres, the body centred on the origin. The propeller is two blades here; in the air a dark see-through disc.
 def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)

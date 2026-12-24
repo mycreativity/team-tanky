@@ -3,6 +3,8 @@ src/render/tank_view.js lookShaped (the ten shapes of looks.js CAMO_SHAPES) on a
 Then `python3 tools/images/journey_assets.py camos` makes the webp. The camos without a shape are camo-woodland.png in their tones.
 
     python3 tools/images/camo_swatches.py
+
+camo_wide.py (#456) draws the same shapes larger, for the versus screen.
 """
 import os, re
 import numpy as np
@@ -17,9 +19,8 @@ def noise(x, y, z):
     L = lambda a, b, t: a + (b - a) * t
     c = lambda dx, dy, dz: h3(ix + dx, iy + dy, iz + dz)
     return L(L(L(c(0,0,0), c(1,0,0), fx), L(c(0,1,0), c(1,1,0), fx), fy), L(L(c(0,0,1), c(1,0,1), fx), L(c(0,1,1), c(1,1,1), fx), fy), fz)
-N, M = 192, 3.0
-y, x = np.mgrid[0:N, 0:N] * (M / N); y = M - y; z = np.zeros_like(x)
-def shape(name):
+def shape(name, x, y, z):
+    """The tone (0, 1, 2) of the camo shape `name` at the points x, y, z (metres)."""
     if name == 'digital':
         s = 1.6
         qx, qy, qz = [(np.floor(a / 0.15) + 0.5) * 0.15 * s for a in (x, y, z)]
@@ -63,8 +64,14 @@ def shape(name):
 hexrgb = lambda h: [int(h[i:i + 2], 16) for i in (1, 3, 5)]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 looks = open(os.path.join(ROOT, 'src', 'journey', 'data', 'looks.js')).read()
-for m in re.finditer(r"'camo-(\d+)\.webp', \{[^}]*\}, \[([^\]]*)\], '(\w+)'", looks):
-    num, tones, name = int(m[1]), re.findall(r"'(#[0-9a-f]{6})'", m[2]), m[3]
-    k = shape(name); pal = np.array([hexrgb(t) for t in tones], np.uint8)
-    Image.fromarray(pal[k]).save(os.path.join(ROOT, 'art', 'brand-v2', 'img', f'camo-{num}.jpg'), quality=92)
-    print(f'camo-{num}', name, [round(float((k == i).mean()), 2) for i in range(3)])
+CAMOS = [(int(m[2]), m[1], re.findall(r'#[0-9a-f]{6}', m[3]), m[4]) for m in  # number, id, tones, shape (None: the mask's bands)
+         re.finditer(r"look\('(\w+)', '[^']*', 'camo-(\d+)\.webp', \{[^}]*\}, \[([^\]]*)\](?:, '(\w+)')?", looks)]
+def paint(tones, zone): return np.array([hexrgb(t) for t in tones], np.uint8)[zone]
+if __name__ == '__main__':
+    N, M = 192, 3.0
+    y, x = np.mgrid[0:N, 0:N] * (M / N); y = M - y; z = np.zeros_like(x)
+    for num, _, tones, name in CAMOS:
+        if not name: continue
+        k = shape(name, x, y, z)
+        Image.fromarray(paint(tones, k)).save(os.path.join(ROOT, 'art', 'brand-v2', 'img', f'camo-{num}.jpg'), quality=92)
+        print(f'camo-{num}', name, [round(float((k == i).mean()), 2) for i in range(3)])

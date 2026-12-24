@@ -60,7 +60,7 @@ test('the store keeps an append-only history in the database, also from two serv
   assert.equal(ids[1].note.length, MAX_NOTE);
 });
 
-test('without the database: no publish and no crash; the oldest versions are dropped past the cap', async (t) => {
+test('without the database: no publish and no crash; past the cap the oldest versions are only in the database', async (t) => {
   const place = await testSchema(t), db = place.open(), logs = [];
   await db.close();
   const s = createRulesStore({ db, log: (m) => logs.push(m) });
@@ -74,7 +74,7 @@ test('without the database: no publish and no crash; the oldest versions are dro
   assert.equal(mem.current().id, MAX_VERSIONS + 3);
   const kept = await stored(t, [{ id: 1, diff: {}, moneyScale: MONEY_SCALE }, { id: MAX_VERSIONS, diff: {}, moneyScale: MONEY_SCALE }]);
   await kept.s.publish({});
-  assert.deepEqual((await kept.db.query('SELECT id FROM published ORDER BY id')).map((r) => r.id), [MAX_VERSIONS, MAX_VERSIONS + 1]);
+  assert.deepEqual((await kept.db.query('SELECT id FROM published ORDER BY id')).map((r) => r.id), [1, MAX_VERSIONS, MAX_VERSIONS + 1]);
 });
 
 test('the client sync applies a published diff and takes it off again', () => {

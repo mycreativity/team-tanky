@@ -66,15 +66,16 @@ import { createWreckageView } from './wreckage_view.js';
 import { DEBRIS, createDebris } from './blast_debris.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, PLUME, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, spawn, emitShotEvent, emitRocketTrail, tubeTrailShare, emitBlast, emitChimney, emitCollapse, PLUME, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
   emitDebrisTrail,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
 import { createBomberFx } from './bomber_fx.js';
-import { armourOf, isAmbush, shotOf } from '../sim/kinds.js';
+import { armourOf, hasTubes, isAmbush, shotOf } from '../sim/kinds.js';
+import { createTubes, tubeTip } from './raider_pose.js';
 
-export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
+export const TRACER_MAX = 96; // shells drawn at once (#138: 20 tanks a side; #429: fifteen Foxes that fire together have 72 rockets in the air)
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
 // FX_PRESET, with the point cap and the view thinning): laptops get the full effect; phones
 // keep as much as their fill allows.
@@ -420,7 +421,7 @@ export function createCombatView(stage, level, opts = {}) {
   const markBig = (id, shooter) => {
     const kind = knownKind(shooter), shot = shotOf(kind);
     if (kind === undefined) return; // a shooter out of sight: what its shell does will say how big it is (shellSize)
-    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
+    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : hasTubes(kind) ? 'tube' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); 'tube': a Fox's little rocket (#429), straight too; false: an ordinary shell, asked once
     firedBy.set(id, kind);
     for (const m of [bigShells, firedBy]) if (m.size > 256) m.delete(m.keys().next().value);
   };
@@ -429,10 +430,16 @@ export function createCombatView(stage, level, opts = {}) {
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
   const shooterOf = (id) => (isBuildingId(id) ? kindOf(id) : null); // the building kind that fired
+  const keepTip = (id, t) => { tips.set(id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); };
+  const tubes = createTubes(); // the Foxes' rockets, each from its own tube (#429)
+  const foxTip = (shooter, shell, time, from, to) => tubeTip(tubes.rocketOf(shooter, shell, time), to.x - from.x, to.z - from.z, RULES.raider);
   const tipOf = (sh) => {
-    if (!isBuildingId(sh.shooter)) return null;
-    let t = tips.get(sh.id);
-    if (t === undefined) { t = barrelTip(sh, shooterOf(sh.shooter)); tips.set(sh.id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); }
+    let t = tips.get(sh.id); // online a shell carries no shooter: the Fox's shot event has set its tube
+    if (t !== undefined) return t;
+    const fox = hasTubes(kindOf(sh.shooter));
+    if (!fox && !isBuildingId(sh.shooter)) return null;
+    t = fox ? foxTip(sh.shooter, sh.id, sh.t0, sh.from, sh.to) : barrelTip(sh, shooterOf(sh.shooter));
+    keepTip(sh.id, t);
     return t;
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
@@ -502,6 +509,7 @@ export function createCombatView(stage, level, opts = {}) {
   // Rockets (a shell with an arc: the base's Hornet) shed a smoke trail and a small exhaust flame at their head (combat_fx.js
   // emitRocketTrail); a Beetle's mortar round (sh.lob, #143) has an arc too but is no rocket: nothing.
   const TRAIL_RATE = 80; // smoke puffs a second per rocket
+  const TUBE_TRAIL_SIZE = 0.75; // a Fox's (#429)
   let trailDebt = 0;
   const prev = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function rocketTrail(shells, now, dt, camera) {
@@ -510,13 +518,18 @@ export function createCombatView(stage, level, opts = {}) {
     const n = Math.floor(trailDebt);
     trailDebt -= n;
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let little = 0; // the Foxes' rockets in the air (#429): together they share the smoke of a few big ones
+    for (let k = 0; k < shells.length; k++) if (bigShells.get(shells[k].id) === 'tube') little++;
+    const share = tubeTrailShare(little);
     for (let k = 0; k < shells.length; k++) {
       const sh = shells[k];
-      const missile = bigShells.get(sh.id) === 'missile'; // a Viper's missile near minRange flies straight (arc 0) and still has its trail (#341)
+      const tube = bigShells.get(sh.id) === 'tube', missile = tube || bigShells.get(sh.id) === 'missile'; // a Viper's missile near minRange flies straight (arc 0) and still has its trail (#341)
       if (!(sh.arc > 0 || missile) || sh.lob || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
+      const puffs = tube ? Math.floor(n * share + Math.random()) : n;
+      if (tube && !puffs) continue; // and no flame this frame: it flickers
       if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(seg.hx, seg.hy, seg.hz), 6))) continue; // off screen: no smoke
       tracerAt(sh, now - dt, 1, prev, tipOf(sh)); // where the head was last frame: the puffs fill the path between
-      emitRocketTrail(fx, sh, seg, prev, n, groundAt(seg.hx, seg.hz), Math.random, missile);
+      emitRocketTrail(fx, sh, seg, prev, puffs, groundAt(seg.hx, seg.hz), Math.random, missile, tube ? TUBE_TRAIL_SIZE : 1);
     }
   }
 
@@ -574,7 +587,9 @@ export function createCombatView(stage, level, opts = {}) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
           }
-          const tip = e.to ? barrelTip(e, shooterOf(e.id)) : null; // the flash and smoke at the barrel tip, along the shot from there
+          const fox = !!e.to && e.x !== undefined && hasTubes(kindOf(e.id));
+          const tip = !e.to ? null : fox ? foxTip(e.id, e.shell, lastNow, e, e.to) : barrelTip(e, shooterOf(e.id)); // the flash and smoke at the barrel tip, along the shot from there
+          if (fox) keepTip(e.shell, tip); // its rocket flies from the same tube
           emitShotEvent(fx, e, kindOf(e.id), tip, groundAt, Math.random); // a Beetle's: the mortar flame and puff (#143); a Scorpion's: its backblast too
           break;
         }
@@ -780,6 +795,11 @@ export function createCombatView(stage, level, opts = {}) {
       for (const f of b.fires ?? []) setFire(f.x, groundAt(f.x, f.z) + f.up, f.z, f.size); // on top of its ruin
       lightNew();
     },
+    /** Behind the result (#454): what burns goes on burning (`on`), or burns out from now on. `spots` [{x, z, size}]: burnt-out places that catch fire again. */
+    embers(on, spots = []) {
+      fires.keep = on;
+      if (films.ready) for (const s of spots) setFire(s.x, groundAt(s.x, s.z), s.z, s.size, { spot: true });
+    },
     /** The film of the explosions has loaded: {texture, meta} (textures.js loadBlastFilm, makeBlastFilmTexture). */
     setFilm(sheet) { films.setSheet(sheet); },
     /** The wreckage of every kind of unit, cut now (#415; wreckage_view.js prewarm): what prewarm.js draws once. */
@@ -796,6 +816,7 @@ export function createCombatView(stage, level, opts = {}) {
       films.reset();
       debris.reset();
       fires.clear();
+      fires.keep = false;
       bombers.reset();
       wreckage.reset();
       chimneys = [];
@@ -809,7 +830,7 @@ export function createCombatView(stage, level, opts = {}) {
       bigShells.clear();
       firedBy.clear();
       droneIds.clear();
-      tips.clear();
+      tips.clear(); tubes.clear();
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a burnt-out spot smokes or a hurt tank smokes (the page keeps drawing). */

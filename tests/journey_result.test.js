@@ -20,22 +20,21 @@ const REWARDS = (over = {}) => ({ rp: { result: 20, score: 5 }, parts: 124, dama
 
 test('every ending shows the right card and the right line', () => {
   const cases = [
-    ['win', 'buildings', 'J09a', 'Victory', 'Their HQ, Wheeled extension and Tracked extension are gone.', 'end-victory'],
-    ['win', 'time', 'J09a', 'Victory', 'Time is up. Their HQ took more damage.', 'end-victory'],
-    ['win', 'left', 'J09a', 'Victory', 'They left the battle.', 'end-victory'],
-    ['loss', 'buildings', 'J09b', 'Defeat', 'Your HQ is gone.', 'end-defeat'],
-    ['loss', 'time', 'J09b', 'Defeat', 'Time is up. Your HQ took more damage.', 'end-defeat'], // the plan's decision 8 (owner)
-    ['loss', 'left', 'J09b', 'Defeat', 'You left the battle.', 'end-defeat'],
-    ['draw', 'buildings', 'J09c', 'Draw', 'Both HQs fell in the same moment.', 'match-wide'],
-    ['draw', 'time', 'J09c', 'Draw', 'Time is up. The damage is equal.', 'match-wide'],
-    ['draw', 'server', 'J09c', 'Draw', 'The server had to stop the battle. You keep what you earned.', 'match-wide'],
+    ['win', 'buildings', 'J09a', 'Victory', 'Their HQ, Wheeled extension and Tracked extension are gone.'],
+    ['win', 'time', 'J09a', 'Victory', 'Time is up. Their HQ took more damage.'],
+    ['win', 'left', 'J09a', 'Victory', 'They left the battle.'],
+    ['loss', 'buildings', 'J09b', 'Defeat', 'Your HQ is gone.'],
+    ['loss', 'time', 'J09b', 'Defeat', 'Time is up. Your HQ took more damage.'], // the plan's decision 8 (owner)
+    ['loss', 'left', 'J09b', 'Defeat', 'You left the battle.'],
+    ['draw', 'buildings', 'J09c', 'Draw', 'Both HQs fell in the same moment.'],
+    ['draw', 'time', 'J09c', 'Draw', 'Time is up. The damage is equal.'],
+    ['draw', 'server', 'J09c', 'Draw', 'The server had to stop the battle. You keep what you earned.'],
   ];
-  for (const [outcome, reason, code, title, line, picture] of cases) {
+  for (const [outcome, reason, code, title, line] of cases) {
     const v = resultView(R(outcome, reason));
     assert.equal(v.code, code, `${outcome}/${reason}`);
     assert.equal(v.title, title);
     assert.equal(v.line, line, `${outcome}/${reason}`);
-    assert.match(v.picture, new RegExp(`${picture}\\.webp$`));
   }
   assert.equal(lineOf(R('loss', 'buildings', { foe: { name: 'K', ...N(20000, 1, 1) } })), 'Your HQ is gone. They did more damage, too.');
   assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, ['hq']) } })), 'Their HQ is gone.');
@@ -202,17 +201,42 @@ test('the flow: after the battle J09 opens over it once the HQ has gone up; take
   a.later(1);
   await tick();
   assert.equal(a.opened[0][0], 'result');
-  assert.equal(a.opened[0][1].wait, times.picture - times.card, 'the battle in sight behind the card');
+  assert.equal(a.opened[0][1].field, true, 'the battlefield is behind the card');
   a.opened[0][1].flow.beside(0.03, 0.53); // result.js says where its card lies
   assert.deepEqual(a.cards, [[0.03, 0.53]], 'the battle hears it, and moves its ruin out from behind it');
   a.setScene('hangar');
   a.flow.beside(0.03, 0.53);
   assert.equal(a.cards.length, 1, 'not once the battle is off the screen');
+  a.later(1000);
   a.wipe(); // the trip goes home (#279: router.home())
   await tick();
   assert.equal(a.opened.length, 2);
   assert.equal(a.opened[1][0], 'result');
-  assert.equal(a.opened[1][1].wait, 0, 'the picture at once');
+  assert.equal(a.opened[1][1].field, false, 'over the hangar now');
+});
+
+test('the flow: J09 that is taken away over the battlefield is put back there, however long it was open; one that cannot open is not tried in a loop (#454)', async () => {
+  const r = { ...R('win', 'buildings'), rewards: REWARDS() };
+  const a = rig({ scene: 'battle', current: r.id });
+  a.store.set({ results: [r] });
+  a.flow.ended({ winner: 0, reason: 'base' });
+  a.later(endTimes(r).card);
+  await tick();
+  for (let i = 0; i < 3; i++) {
+    a.later(120000); // two minutes on the card, then the phone's own back
+    a.answer(null);
+    await tick();
+    assert.deepEqual([a.opened.length, a.opened.at(-1)[0], a.opened.at(-1)[1].field], [i + 2, 'result', true]);
+  }
+  const b = rig({ scene: 'battle', current: r.id });
+  let n = 0;
+  b.router.dialog = () => { n++; return Promise.resolve(null); };
+  b.store.set({ results: [r] });
+  b.flow.ended({ winner: 0, reason: 'base' });
+  b.later(endTimes(r).card);
+  for (let i = 0; i < 50; i++) await tick();
+  assert.equal(n, 1, 'one try; the trip takes the player to the hangar');
+  assert.deepEqual(b.seen, []);
 });
 
 test('the flow: a push that comes late does not hold J09 back again; the hangar in sight meanwhile shows it there', async () => {
@@ -232,7 +256,7 @@ test('the flow: a push that comes late does not hold J09 back again; the hangar 
   b.setScene('hangar'); // the player left the battle while the HQ went up
   b.flow.check();
   await tick();
-  assert.deepEqual(b.opened.map(([route, p]) => [route, p.wait]), [['result', 0]]);
+  assert.deepEqual(b.opened.map(([route, p]) => [route, p.field]), [['result', false]]);
 });
 
 test('the flow: the server going down ends the battle with a push and no last state: J09 (a draw, reason server) over the battle all the same (#283)', async () => {
@@ -251,7 +275,7 @@ test('the flow: the server going down ends the battle with a push and no last st
   a.later(1);
   await tick();
   assert.equal(a.opened.length, 1);
-  assert.deepEqual([a.opened[0][0], a.opened[0][1].id, a.opened[0][1].wait], ['result', r.id, 2000], 'this battle\'s result first, with the battle in sight');
+  assert.deepEqual([a.opened[0][0], a.opened[0][1].id, a.opened[0][1].field], ['result', r.id, true], 'this battle\'s result first, with the battle in sight');
 });
 
 test('the flow: a result without rewards shows J09 alone', async () => {
@@ -412,7 +436,7 @@ test('the rewards: no button on J10a, the hangar\'s are behind it (#382); the X,
   k.done();
 });
 
-test('opened and closed 20 times, the count running and J09 waiting for its picture: no timer, frame or subscription is left', async () => {
+test('opened and closed 20 times, the count running and J09 over the battlefield: no timer, frame or subscription is left', async () => {
   const { default: result } = await import('../src/journey/screens/result/result.js');
   let frames = 0;
   const pending = new Set();
@@ -426,7 +450,7 @@ test('opened and closed 20 times, the count running and J09 waiting for its pict
     let subs = 0; const on = store.on.bind(store); store.on = (p, f) => { subs++; const off = on(p, f); return () => { subs--; off(); }; };
     globalThis.setTimeout = (fn, ms) => { const id = realSet(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
     globalThis.clearTimeout = (id) => { timers.delete(id); realClear(id); };
-    const j = result.create({ store, params: { id: s.over.params.id, wait: 2000 }, close() {} });
+    const j = result.create({ store, params: { id: s.over.params.id, field: true }, close() {} });
     j.mount();
     j.unmount();
     globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;
@@ -445,8 +469,8 @@ test('the card tells the battle where it lies when it comes in sight, once: the 
   globalThis.innerWidth = 844;
   const s = STATES.J09a, store = createStore({ initial: s.state }), layer = new El('div'), told = [];
   const view = createView({ root: Object.assign(new El('div'), { querySelector: () => layer, contains: () => true, ownerDocument: document, parentElement: null }), store });
-  const open = (wait) => {
-    const screen = result.create({ store, params: { id: s.over.params.id, wait, flow: { beside: (...at) => told.push(at) } }, close() {} });
+  const open = (field) => {
+    const screen = result.create({ store, params: { id: s.over.params.id, field, flow: { beside: (...at) => told.push(at) } }, close() {} });
     screen.el.all('rs-card')[0].getBoundingClientRect = () => (screen.el.hidden ? { left: 0, right: 0 } : { left: 29, right: 447 });
     const entry = { kind: 'dialog', module: result, screen };
     view.add(entry); screen.mount(); // as router.js build()
@@ -456,8 +480,8 @@ test('the card tells the battle where it lies when it comes in sight, once: the 
     screen.unmount();
     return told.splice(0);
   };
-  assert.deepEqual(open(2000), [[29 / 844, 447 / 844]], 'the ruin burns beside the card');
-  assert.deepEqual(open(0), [], 'the picture is there at once: no battle in sight');
+  assert.deepEqual(open(true), [[29 / 844, 447 / 844]], 'the ruin burns beside the card');
+  assert.deepEqual(open(false), [], 'over the hangar: no battle in sight');
   delete globalThis.innerWidth;
 });
 
@@ -598,6 +622,7 @@ test('Back on J09 after the trip went home under it: the J07 that was kept goes 
   await tick();
   assert.equal(a.opened.at(-1)[0], 'result');
   a.setScene('hangar'); // trip.home(): the battle is parked, the dialog stays
+  a.later(1000);
   a.answer(null); // Back
   await tick();
   assert.deepEqual(a.router.stack, ['hangar', 'result']);

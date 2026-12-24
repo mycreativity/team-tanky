@@ -19,9 +19,9 @@ export const PLACES = LOADOUT_MAX;
 export const LEVELS = ['light', 'medium', 'heavy'];
 export const LEVEL_NAMES = { light: 'Light', medium: 'Medium', heavy: 'Heavy' };
 export const LEVEL_BARS = { light: 1, medium: 2, heavy: 3 };
-export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', howitzer: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', breaker: 'Breaker', artillery: 'Rockets', atgm: 'Tank hunter', uav: 'Drones', laser: 'Laser', bomber: 'Big drone', radar: 'Radar' });
+export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', howitzer: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', breaker: 'Breaker', artillery: 'Rockets', atgm: 'Tank hunter', uav: 'Drones', laser: 'Laser', bomber: 'Big drone', radar: 'Radar', raider: 'Striker' });
 /** The order of the design (the table of Spec-2026-12-17-unit-field-advice; the Mantis with the medium units since #379); a kind it does not name comes after, in the order it is given. */
-export const ORDER = Object.freeze(['buggy', 'mortar', 'laser', 'lynx', 'light', 'howitzer', 'airdefence', 'heavy', 'breaker', 'artillery', 'atgm', 'uav', 'bomber', 'radar']); // the Viper (#262), the Kestrel (#263), the Condor (#375) and the Owl (#390): after the design's table
+export const ORDER = Object.freeze(['buggy', 'mortar', 'raider', 'laser', 'lynx', 'light', 'howitzer', 'airdefence', 'heavy', 'breaker', 'artillery', 'atgm', 'uav', 'bomber', 'radar']); // the Viper (#262), the Kestrel (#263), the Condor (#375) and the Owl (#390): after the design's table
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
 export const SUMMARY_SLOW = ', a slow start';
 export const TAP_A_UNIT = 'Tap a unit, then a place.';

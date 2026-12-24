@@ -8,7 +8,7 @@
 
 import crypto from 'node:crypto';
 import { loadoutError } from '../../src/net/journey_protocol.js';
-import { LOADOUT_PLACES, catalogOf, earned, rankOf } from '../../src/journey/data/progress.js';
+import { LOADOUT_PLACES, catalogOf, earned, firstLoadout, rankOf } from '../../src/journey/data/progress.js';
 import { STICKERS, CAMOS } from '../../src/journey/data/looks.js';
 import { isTaken } from '../db.js';
 
@@ -35,7 +35,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       sticker: r.sticker, camo: r.camo, stickerColour: r.sticker_colour, settings: r.settings,
       stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)),
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
-      lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account,
+      lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account, paused: r.paused_until?.getTime() ?? null, // #466; written by player_acts.js, never here
     };
   }
 
@@ -109,7 +109,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
         const at = new Date(now());
         const p = { id: crypto.randomUUID(), rp: 0, parts: 0, units: [], stickers: [], camos: [], news: {}, lastParts: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 } };
         settle(p, { news: false });
-        p.loadout = Array.from({ length: LOADOUT_PLACES }, (_, i) => p.units[i] ?? null);
+        p.loadout = firstLoadout(p.units);
         [p.sticker] = p.stickers;
         [p.camo] = p.camos;
         demand(p, null);

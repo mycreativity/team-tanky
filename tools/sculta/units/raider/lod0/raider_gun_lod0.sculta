@@ -1,0 +1,34 @@
+# The Fox (id raider, #429), hub: the node gun, the launcher box, as ../lod1/raider_gun.sculta, with tubes open at both ends, bolts and lids.
+# It tilts about Y at (-1.56, 0, 1.72); the parts p11 to p16 are the six rockets.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+LX = -1.01
+LZ = 1.72
+def put(m) = m | move(LX, 0, LZ)
+HOLES = [(-0.31, 0.155), (0, 0.155), (0.31, 0.155), (-0.31, -0.155), (0, -0.155), (0.31, -0.155)]
+def oct(w, h, c) = [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)]
+_back = cyl(0.112, 0.4, segs=18, axis="x", at=[(-0.96, y, z) for (y, z) in HOLES])
+p2_box = put(loft([(-0.86, oct(0.49, 0.335, 0.05)), (0.775, oct(0.49, 0.335, 0.05))]) | rot(90, 0, 90) | cut(_back)) | mat("p2_box", color=(0.25, 0.28, 0.21))
+_bores = cyl(0.13, 0.4, segs=18, axis="x", at=[(0.84, y, z) for (y, z) in HOLES])
+p2_frame = put(box(0.16, 1.1, 0.74, at=(0.84, 0, 0)) | bevel(outer_rim, 0.012) | cut(_bores)) | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p5_liners = put([pipe(0.134, 0.118, 0.15, segs=18) | rot(0, 90, 0) | move(0.862, y, z) for (y, z) in HOLES]) | smooth(40) | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p5_plugs = put(cyl(0.128, 0.02, segs=18, axis="x", at=[(0.782, y, z) for (y, z) in HOLES])) | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p2_tail = put(slab_y([(-0.94, -0.24), (-0.85, -0.36), (-0.8, -0.36), (-0.8, 0.36), (-0.94, 0.36)], -0.52, 0.52) | cut(_back)) | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p5_back_rims = put([pipe(0.13, 0.108, 0.03, segs=18) | rot(0, 90, 0) | move(-0.945, y, z) for (y, z) in [(-0.31, 0.155), (0, 0.155), (0.31, 0.155)]]) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_back_liners = put([pipe(0.1125, 0.1, 0.14, segs=18) | rot(0, 90, 0) | move(-0.868, y, z) for (y, z) in HOLES]) | smooth(40) | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p5_back_plugs = put(cyl(0.106, 0.02, segs=18, axis="x", at=[(-0.83, y, z) for (y, z) in HOLES])) | mat("p5_dark", color=(0.06, 0.07, 0.08))
+p2_rib = put(box(0.08, 1.02, 0.72, at=(-0.22, 0, 0)) | bevel(outer_rim, 0.01)) | mat("p2_army2", color=(0.36, 0.38, 0.28))
+p6_band = put(box(0.1, 1.03, 0.725, at=(0.52, 0, 0))) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p2_lid = put(box(0.4, 0.68, 0.024, at=(-0.525, 0, 0.341)) | bevel(vertical, 0.012)) | mat("p2_box", color=(0.25, 0.28, 0.21))
+p5_lid_fit = put([box(0.05, 0.07, 0.022, at=(x, y, 0.357)) for (x, y) in [(-0.71, 0.22), (-0.71, -0.22), (-0.345, 0.22), (-0.345, -0.22)]]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_lift_eyes = put([box(0.08, 0.02, 0.05, at=(x, s * 0.4, 0.352)) for (x, s) in [(-0.62, 1), (-0.62, -1), (0.36, 1), (0.36, -1)]]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_clamps = put([box(0.1, 0.02, 0.05, at=(0.72, s * 0.498, z)) for (s, z) in [(1, 0.2), (1, -0.2), (-1, 0.2), (-1, -0.2)]]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_sight = put(slab_y([(0.6, 0.33), (0.86, 0.33), (0.86, 0.47), (0.76, 0.49), (0.61, 0.4)], 0.22, 0.42) | bevel(all, 0.01)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_sight_hood = put(box(0.05, 0.18, 0.014, at=(0.88, 0.32, 0.472))) | mat("p5_steel2", color=(0.20, 0.21, 0.22))
+p5_sight_eye = put(box(0.03, 0.14, 0.07, at=(0.86, 0.32, 0.43))) | mat("p5_glass", color=(0.10, 0.14, 0.16))
+def tip(y, z) = put(revolve([(0, 0.8), (0.108, 0.8), (0.108, 0.9), (0.104, 0.905), (0.104, 0.92), (0.107, 0.925), (0.1, 0.96), (0.082, 1.01), (0.05, 1.07), (0.022, 1.1), (0.014, 1.115), (0, 1.115)], segs=18) | smooth(35) | rot(0, 90, 0) | move(0, y, z))
+p11_rocket = tip(-0.31, 0.155) | mat("p11_tip", color=(0.58, 0.155, 0.11))
+p12_rocket = tip(0.31, -0.155) | mat("p12_tip", color=(0.58, 0.155, 0.11))
+p13_rocket = tip(0.31, 0.155) | mat("p13_tip", color=(0.58, 0.155, 0.11))
+p14_rocket = tip(-0.31, -0.155) | mat("p14_tip", color=(0.58, 0.155, 0.11))
+p15_rocket = tip(0, 0.155) | mat("p15_tip", color=(0.58, 0.155, 0.11))
+p16_rocket = tip(0, -0.155) | mat("p16_tip", color=(0.58, 0.155, 0.11))

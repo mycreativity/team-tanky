@@ -6,6 +6,7 @@ export const UNIT_NAMES = { light: 'Jackal', heavy: 'Bison', buggy: 'Hare', mort
   laser: 'Gecko', // issue #349
   bomber: 'Condor', // issue #375
   radar: 'Owl', // issue #390
+  raider: 'Fox', // issue #429
 }; // the Scorpion: "HIMARS" is never shown on screen (owner)
 export const DEFENCE_NAME = 'Hornet';
 export const STRUCTURE_NAMES = { hq: 'HQ', extWheeled: 'Wheeled extension', extTracked: 'Tracked extension', plant: 'Plant', gunTurret: 'Badger', rocketTurret: 'Hornet', airbase: 'Airbase' }; // placed buildings (story 09; the turrets of story 05, the Badger and the Hornet in the README)

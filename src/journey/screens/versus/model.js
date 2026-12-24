@@ -11,7 +11,7 @@ import { KINDS, UNIT_KINDS } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
 import { fill } from '../../data/advice.js';
 import { rankInfo } from '../../data/ranks.js';
-import { stickerOf } from '../../data/looks.js';
+import { camoOf, fileNumber, knownLook, stickerOf } from '../../data/looks.js';
 import { battleLine } from '../search/model.js';
 import { grouped, scoreView } from '../result/model.js';
 
@@ -28,6 +28,7 @@ export const TIPS = Object.freeze({
   uav: 'A {name} sends drones up to {uav.strikeRange} m away, and they attack what they meet. Park the truck behind the front.', // issue #263
   bomber: 'A {name} flies to a place {bomber.reachMin} to {bomber.reachMax} m away and blows up what stands there. Aim where enemies stand together.', // issue #375
   radar: 'An {name} finds units up to {radar.radius} m away, also in the fog. It has no gun: park it behind your front and let its mast come up.', // issue #390
+  raider: 'A {name} fires {raider.salvo} rockets, then reloads for {raider.reload} s. Hit a Bison, drive away, and come back loaded.', // issue #429
   laser: 'A {name} burns harder the longer it stays on one target, for {laser.heatTime} s at a time. Pick a Hare or a Beetle and stay on it.', // issue #349
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
   breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
@@ -49,9 +50,12 @@ export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {
   return tips[seedOf(battle) % tips.length];
 }
 
+/** A camo for half the screen (#456): its large picture (tools/images/camo_wide.py), and its base tone for as long as that is not there. */
+const wide = (c) => (c ? { src: `assets/ui/journey/wide-${fileNumber(c)}.webp`, tone: c.tones[0] } : null);
+
 const side = (p, own, look) => {
   const r = rankInfo(p?.rank ?? 1), s = stickerOf(look?.sticker ?? p?.sticker);
-  return { name: p?.name ?? '', rank: r.name, figure: r.figure, portrait: r.portrait, sticker: s ? `assets/ui/journey/${s.file}` : null, camo: look?.camo ?? p?.camo ?? null, own };
+  return { name: p?.name ?? '', rank: r.name, figure: r.figure, sticker: s ? `assets/ui/journey/${s.file}` : null, camo: wide(camoOf(look?.camo ?? p?.camo)), own };
 };
 
 /** The look the battle shows for one side (#275, after the server's clash rule): `battle.looks` by side, when `found` brought them. */
@@ -59,6 +63,14 @@ export const lookOf = (battle, own) => {
   const k = battle?.side === 0 || battle?.side === 1 ? (own ? battle.side : 1 - battle.side) : null;
   return k === null ? null : battle?.looks?.[k] ?? null;
 };
+
+/** J07c (#456): your camo is another one in this battle, because the two were too alike (looks.js battleLooks). Said to the player whose camo changed, not to the other one. */
+export function changedCamo(battle, player) {
+  const look = lookOf(battle, true), c = look?.mark ? camoOf(look.camo) : null;
+  if (!c) return '';
+  const why = knownLook(battle.me).camo === knownLook(battle.foe).camo ? 'Same camo' : 'Camos alike';
+  return player?.camos && !player.camos.includes(c.id) ? `${why}: ${c.name}, lent for this battle` : `${why}: you wear ${c.name} this battle`;
+}
 
 /** The foe's line on J07 in a battle the player chose against the computer (Fight the AI), in place of the rank. */
 export const COMPUTER = 'The computer';
@@ -76,9 +88,13 @@ export function view({ battle, player = null, count = null }) {
     counting: count !== null && count > 0,
     score: scoreView(battle?.score, battle?.foe?.name), // #354: not on a first battle against each other
     gain: [[battle?.rematch?.rp, 'RP'], [battle?.rematch?.parts, 'parts']].filter(([v]) => v > 0).map(([v, what]) => `+${grouped(v)} ${what}`).join(' \u00b7 '), // J07b: what the battle before gave; nothing that is zero
+    note: changedCamo(battle, player),
     tip: tipOf(player?.loadout, battle?.id),
   };
 }
+
+/** The pictures of a view, to ask for them before the screen opens (app.js `meet`). */
+export const picturesOf = ({ me, foe }) => [...new Set([me, foe].flatMap((p) => [p.camo?.src, p.figure, p.sticker]).filter(Boolean))];
 
 /** Whole seconds left of a countdown that ends at `endsAt` (the page's clock), 3 at most. */
 export const countOf = (endsAt, now) => (Number.isFinite(endsAt) ? Math.min(3, Math.ceil((endsAt - now) / 1000)) : null);

@@ -116,7 +116,7 @@
 // stays; it moves on only when the spot moved more than AA_MOVE m and no shell came for AA_QUIET s, and an enemy gun within ARTY_FLEE m sends it home. While
 // the side has a Scorpion or a Beetle, a seen enemy Mantis gets an attack order from up to AA_HUNT of its fast units (Hare, Jackal, Lynx) within ARTY_HUNT_R m.
 // The Kestrel (issue #263) is not in the mix either: bot_kestrel.js buys it, places its truck behind the front, sends its drones
-// (orders of type 'drone'). The Owl (issue #403) the same: bot_radar.js buys and places it, lets Vipers fire at its contacts and hunts an enemy one. The Condor (issue #375) the same: bot_bomber.js buys it, launches it and gets its units out of the way of an enemy one.
+// (orders of type 'drone'). The Owl (issue #403) the same: bot_radar.js buys and places it, lets Vipers fire at its contacts and hunts an enemy one. The Condor (issue #375) the same: bot_bomber.js buys it, launches it and gets its units out of the way of an enemy one. The Fox (issue #429): bot_raider.js.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -127,9 +127,10 @@
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderDeploy } from './match.js';
-import { KINDS } from './kinds.js';
+import { KINDS, hasTubes } from './kinds.js';
 import { allows } from './loadout.js';
 import { createViperBrain, viperBuy, viperSaw, viperStep } from './bot_viper.js';
+import { createRaiderBrain, raiderBuy, raiderSaw, raiderStep } from './bot_raider.js';
 import { createLaserBrain, laserBuy, laserCover, laserStep } from './bot_laser.js';
 import { DEFEND_FOR, THREAT_FOR, canMake, levelOf, macroDecide } from './bot_macro.js';
 import { baseRules, createBase, danger } from './bot_base.js';
@@ -167,7 +168,7 @@ const SLOT_R = 5.5; // metres from the muster centre to a holder's slot
 const MUSTER_AHEAD = 40; // metres from the own base towards the island centre to the muster point
 const RETREAT_AHEAD = 45; // metres from the own base towards the muster point to the retreat point
 const RETREAT_REST = 12; // seconds a pulled-back unit rests at the retreat point before it fights again, never to pull back a second time (issue #298: nothing repairs it)
-export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25, laser: 0.35 }; // health share below which a tank pulls back
+export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25, laser: 0.35, raider: 0.35 }; // health share below which a tank pulls back
 const HOLD_LEASH = 18; // metres beyond the muster radius a holder may be pulled by a fight
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
@@ -255,6 +256,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   const viper = createViperBrain(); // the Viper's hand-written rules (issue #262, bot_viper.js) until #251
+  const fox = createRaiderBrain(); // the Fox's hand-written rules (issue #429, bot_raider.js)
   const laser = createLaserBrain(); // the Gecko's hand-written rules (issue #349, bot_laser.js)
   let hqHurtAt = -Infinity; // match time of the last hit on its base (issue #385: whatever part of it, the HQ loses the health)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own base
@@ -370,6 +372,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     for (const e of seenNow) lastSeen.set(e.id, e);
     bomberSaw(condor, seenNow, now); // what stands together (issue #375)
     radarSaw(owl, match, side); // what its radar told (issue #403)
+    raiderSaw(fox, seenNow, now, ownedCount(match, side, 'raider')); // Bisons and Vipers: it buys Foxes (issue #429)
     viperSaw(viper, seenNow); // the Bisons it has seen: two make it buy Vipers (issue #262)
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const [id, e] of lastSeen) if (!match.tanks.some((t) => t.id === id && t.hp > 0) && visibleTo(match, side, e.x, e.z)) lastSeen.delete(id); // gone, and nothing where it was
@@ -417,7 +420,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
     }
 
-    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length, owlFrom) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
+    const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length, owlFrom) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty) ?? raiderBuy(fox, match, side, match.money[side] - reserve, combat.filter((t) => !hasTubes(t.kind)).length); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
     const before = orders.length;
@@ -451,6 +454,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     heronHunt(match, { mine, seenNow, used }); // issue #179: fast units go for an enemy Heron that showed itself // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
 
     radarStep(owl, match, { side, geo, mine, fighting, seenNow, foeHq, striking, used, usable, orders, max: MAX_ORDERS, difficulty }); // issue #403: the Owl's place, Vipers at its contacts, the hunt for an enemy one
+    raiderStep(match, { geo, fighting, seenNow, used, usable, orders, max: MAX_ORDERS, difficulty }); // issue #429: the Foxes in, and away while they reload
     laserStep(match, { geo, fighting, seenNow, used, usable, orders, max: MAX_ORDERS }); // issue #349: the Geckos after light units, away from Bisons
 
     // 2. Focus fire on the weakest enemy in range.

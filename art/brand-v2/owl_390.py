@@ -596,7 +596,7 @@ card(place, 'Owl', (-6, 14, 93.4, 58.4))   # as large as the others: the card ha
 
 caption(q, '4 · Its other words', 420, 448)
 words(q, [('TIP (before a battle, J07)', f'An Owl finds units up to {RADAR}{NB}m away, also in the fog. It has no gun: park it behind your front and let its mast come up.'),
-          ('THE WHEELED EXTENSION, HELD', f'An extension of your HQ that builds the wheeled units: Hare, Jackal, Beetle, Scorpion, Mantis, Kestrel, Condor and Owl.')], 420, 474, 356)
+          ('THE WHEELED EXTENSION, HELD', f'An extension of your HQ that builds the wheeled units: Hare, Fox, Jackal, Beetle, Scorpion, Mantis, Kestrel, Condor and Owl.')], 420, 474, 356)
 words(q, [('ITS TILE, HELD (battle)', f'Radar vehicle, unarmed. Where it stands its mast comes up by itself in 4{NB}s. Then it finds enemy units within {RADAR}{NB}m, also in the fog, '
            f'and the small map shows where they are, not what they are. A deployed Mantis and set-up Vipers in that circle add their own. A set-up Viper can fire at what it finds, up to {REACH[1]}{NB}m away. '
            f'It finds no drones and no Viper that hides. The enemy sees where a working radar stands. The mast goes down before it drives. Only one a side. Built at the wheeled extension.')], 800, 474, 364)

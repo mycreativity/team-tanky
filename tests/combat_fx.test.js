@@ -631,3 +631,20 @@ test('a larger fire (a ruin, #355): larger flames over a wider foot, not more of
   assert.equal(one.n, two.n);
   assert.ok(two.across > one.across * 1.5 && two.wide > one.wide);
 });
+
+test('#429 a Fox\'s rocket: a small flash at its tube, one puff out of its back, fewer particles than a cannon\'s shot; its smoke shrinks as more Foxes fire', async () => {
+  const { emitShotEvent, emitRocketTrail, tubeTrailShare, TUBE_SHOT, TUBE_TRAIL } = await import('../src/render/combat_fx.js');
+  const fox = createFx(), jackal = createFx(), all = (fx) => ['matte', 'glow'].reduce((n, pool) => n + [...fx[pool].kind].filter((k) => k !== -1).length, 0);
+  emitShotEvent(fox, shotEvent(5), 'raider', null, flat, mulberry32(4));
+  emitShotEvent(jackal, shotEvent(5), 'light', null, flat, mulberry32(4));
+  assert.ok(all(fox) <= 3 && all(fox) < all(jackal), `${all(fox)} particles, a Jackal's ${all(jackal)}`);
+  const lane = fox.matte.lanes.muzzle;
+  assert.ok(Math.abs(fox.matte.x[lane.start] - (10 - TUBE_SHOT.behind)) < 1e-4 && fox.matte.vx[lane.start] < 0, 'the smoke leaves the back of the tube, away from the shot');
+  assert.equal(tubeTrailShare(1), TUBE_TRAIL.share);
+  for (const rockets of [6, 30, 90]) assert.ok(rockets * tubeTrailShare(rockets) <= TUBE_TRAIL.most + 1e-9, `${rockets} rockets`);
+  const big = createFx(), small = createFx(), straight = { ...rocketShell, arc: 0 }, head = {}, prev = {};
+  tracerAt(straight, 1, 1, head); tracerAt(straight, 0.98, 1, prev);
+  emitRocketTrail(big, straight, head, prev, 1, 0, mulberry32(3), true); emitRocketTrail(small, straight, head, prev, 1, 0, mulberry32(3), true, 0.6);
+  const at = big.matte.lanes.trail.start;
+  assert.ok(Math.abs(small.matte.size[at] / big.matte.size[at] - 0.6) < 1e-4, 'a smaller trail');
+});

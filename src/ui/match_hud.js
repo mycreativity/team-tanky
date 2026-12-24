@@ -19,7 +19,7 @@
 //   - the end screen once there is a result (brand B, #108): "Match result · m:ss", "Victory" / "Defeat" /
 //     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
 //     destroyed, tanks bought, hit rate; left out without them), and [Fight again] (calls
-//     onRematch); behind it the victory or the defeat picture (style.css #match-end[data-outcome]). The card appears
+//     onRematch); behind it the battlefield, dimmed (#454). The card appears
 //     after the HQ has gone up (battle_end.js endTimes, #355; a draw on the clock: END_DELAY_MS) when this page saw the match run, at once on a reconnect into an ended
 //     match (a timer, since frames stop once the smoke is gone), so it follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
 //     the card appears (it fades in meanwhile), so a thumb still tapping orders when the
@@ -148,9 +148,6 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime, hq =
  *   update({time, side, result, units, stats, hq, hqHit}): void}}
  */
 export function createMatchHud({ onRematch, onAlert = null } = {}) {
-  // the end card's two pictures (style.css --art-victory, --art-defeat), fetched a little after the HUD is made, so a win or a
-  // loss never shows its card on bare steel first and the picture after (#108 review)
-  setTimeout(() => { for (const f of ['victory', 'defeat']) { const img = new Image(); img.decoding = 'async'; img.src = `./assets/ui/end/${f}.jpg`; } }, 8000);
   const element = document.createElement('div');
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');

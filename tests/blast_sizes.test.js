@@ -62,6 +62,7 @@ test('a shooter out of sight: by what its shell does there. More than a bullet d
   assert.deepEqual(now, {
     buggy: all(null),
     light: [null, 'hit', 'hit', 'hit'], gunTurret: [null, 'hit', 'hit', 'hit'], // 4 and 5.5 on light armour, a bullet does 9
+    raider: [null, null, 'hit', 'hit'], // the Fox (#429): one rocket of six does 8, 6, 12 and 6
     lynx: all('hit'), heavy: all('hit'), breaker: all('hit'), dragonfly: all('hit'), rocketTurret: all('hit'),
     mortar: all('burst'), howitzer: all('burst'), artillery: all('burst'), // by their splash
     atgm: all('burst'), uav: all('burst'), hq: all('burst'), // by what they do without one
@@ -304,7 +305,7 @@ test('an explosive shell that lands beside its target bursts there, in the middl
   assert.deepEqual(explosive, ['mortar', 'artillery', 'howitzer', 'atgm', 'dragonfly', 'rocketTurret', 'hq']);
   assert.ok(across.artillery > 1.4 * across.atgm && across.howitzer > across.mortar, `the further its splash reaches, the larger its fire: ${JSON.stringify(across)}`);
   assert.deepEqual(plain, ['light', 'heavy', 'lynx', 'breaker', 'gunTurret']);
-  assert.deepEqual(bits, ['buggy'], 'a bullet: only bits of earth');
+  assert.deepEqual(bits, ['buggy', 'raider'], 'a bullet, and one of the Fox\'s six small rockets (#429; their own picture comes with its model): only bits of earth');
   const dark = (from, hole = true) => { // the same of a shooter out of sight; `hole`: with the crater that tells of it
     const s = scene({ kindOf: () => undefined }), { crater } = rule(from);
     s.view.onEvents([{ type: 'shot', shell: 900, to: { x: 90, y: 5, z: 90 } }]); s.step();

@@ -22,12 +22,14 @@ const object = (fields) => (v) => {
 const oneOf = (values) => (v) => (values.includes(v) ? v : undefined);
 const list = (max, check) => (v) => (Array.isArray(v) ? v.slice(0, max).map(check).filter((x) => x !== undefined) : undefined);
 
+export { object as fields, list as listOf, oneOf, int as whole }; // crash_record.js
+
 const FPS = num(0, 1000), MS = num(0, 10000), PIXELS = int(0, 20000), RATIO = num(0, 10), COUNT = int(0, 1e7), BEHIND = num(0, 99);
 /** Frame rate and frame times of a stretch of the battle: `secs` drawn, `p95` ms that 95 % of the frames stay within, `work` the mean ms a frame of the page's own script, `card` the ms the graphics process went on after it, `behind` how many frames later the chip had finished (card_probe.js). */
 const stretch = object({ frames: COUNT, secs: num(0, 86400), fps: FPS, p50: MS, p95: MS, p99: MS, work: MS, card: MS, behind: BEHIND, lowFps: FPS, under30: COUNT, stalls: COUNT, stallMax: MS });
 
 const RECORD_LAYERS = object(Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, text])));
-const RECORD_DEVICE = object({
+export const RECORD_DEVICE = object({
   app: bool, system: text, version: text, browser: text, model: text, gpu: text, cores: int(1, 1024), memory: num(0, 4096),
   screenW: PIXELS, screenH: PIXELS, winW: PIXELS, winH: PIXELS, dpr: RATIO, safe: list(4, num(0, 1000)),
 });

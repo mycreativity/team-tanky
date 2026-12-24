@@ -3,6 +3,8 @@
 // enough to judge. Days and weeks (from Monday) are the owner's (Europe/Amsterdam). Played = a row in `plays`; gone = GONE days without.
 // Nothing of `tokens`, and of `account` only whether there is one.
 import { rankOf } from '../src/journey/data/progress.js';
+import { createChanges } from './admin_changes.js';
+import { createTrace } from './admin_trace.js';
 import { dayOf } from './tally.js';
 
 export const GONE = 14, QUIET = 7; // days without a battle
@@ -105,9 +107,12 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
   /** What was published and the first battle of each release, the newest first. */
   const changes = async (limit = 20) => q(`SELECT * FROM (
       SELECT kind, ${moment('at')} AS at, id::text AS id, note, (SELECT count(*) FROM jsonb_object_keys(diff))::int AS parts FROM published
-      UNION ALL SELECT 'release', ${moment('min(ended)')}, release, NULL, NULL FROM games WHERE release IS NOT NULL AND release <> 'dev' GROUP BY release) c ORDER BY at DESC LIMIT $1`, [limit]);
+      UNION ALL SELECT 'release', ${moment('at')}, id, NULL, NULL FROM releases) c ORDER BY at DESC LIMIT $1`, [limit]);
 
   const numbers = {
+    ...createTrace({ q, one, period, from, now }),
+    ...createChanges({ q, one, now, release }),
+
     async overview(ask) {
       const p = period(ask.days);
       const active = async (a, b) => one(`SELECT count(DISTINCT y.player)::int AS n FROM plays y WHERE y.at >= ${from('$1')} AND y.at < ${till('$2')}`, [a, b]);
@@ -274,7 +279,7 @@ export function createNumbers(db, { catalog, now = Date.now, release = null }) {
 
     /** Everything about one player, null for nobody. */
     async 'players/one'(ask) {
-      const p = await one(`SELECT id, name, greatest(width_bucket(rp, $2::int[]), 1) AS rank, rp, parts, battles, sticker, camo, account IS NOT NULL AS signed, ${moment('created')} AS joined, $3::date - ${day('created')} + 1 AS span,
+      const p = await one(`SELECT id, name, greatest(width_bucket(rp, $2::int[]), 1) AS rank, rp, parts, battles, sticker, camo, ${moment('CASE WHEN paused_until > now() THEN paused_until END')} AS paused, account IS NOT NULL AS signed, ${moment('created')} AS joined, $3::date - ${day('created')} + 1 AS span,
         (SELECT i.name FROM players i WHERE i.id = p.invited_by) AS inviter, (SELECT count(*)::int FROM friends f WHERE f.player = p.id) AS friends FROM players p WHERE id = $1`, [ask.player, points(), dayOf(now())]);
       if (!p) return null;
       const numbersOf = (who) => one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE outcome = 'win')::int AS won, count(*) FILTER (WHERE outcome = 'loss' AND reason = 'left')::int AS walked, ${median('seconds')} AS length, ${moment('max(at)')} AS last

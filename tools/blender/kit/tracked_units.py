@@ -159,10 +159,11 @@ def place(geo, ident, node, lod, table):
                 geo.tri(ids[a], ids[b], ids[c], table[tone], "smooth")  # Sculta splits the vertices along its sharp edges
 
 
-def cull(geo, node, reach=0.4):
+def cull(geo, node, reach=0.4, hub=False):
     """Drop the faces no one ever sees: every ray from several points of the face hits the same node within `reach` (a box's foot in what it
     stands on); the tracks' and wheels' inner sides; the undersides of small parts. Sculta's parts are closed, so there are many. Large
-    undersides stay: the shadow pass draws the back faces."""
+    undersides stay: the shadow pass draws the back faces. `hub`: the running gear (part 1) is seen from inside and from below, so of it only
+    what the rays never leave goes (#479)."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep, dirs = [], kit._ao_dirs()
@@ -172,9 +173,10 @@ def cull(geo, node, reach=0.4):
         c = (p[0] + p[1] + p[2]) / 3.0
         area = (p[1] - p[0]).cross(p[2] - p[0]).length / 2
         part = int(round(geo.part[f[0]]))
-        if part == 1 and n.y * (1 if c.y > 0 else -1) < -0.8:
+        gear = hub and part == 1
+        if not gear and part == 1 and n.y * (1 if c.y > 0 else -1) < -0.8:
             continue
-        if n.z < -0.9 and area < 0.1 and (part == 1 or c.z > 0.5):
+        if not gear and n.z < -0.9 and area < 0.1 and (part == 1 or c.z > 0.5):
             continue
         rot = n.to_track_quat("Z", "Y").to_matrix()
         spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
@@ -567,7 +569,7 @@ class Unit:
         for node in self.u["nodes"]:
             g = out[node] = Geo()
             place(g, self.id, node, lod, self.tones)
-            cull(g, node, 0.6 if node == "hull" else 0.4)
+            cull(g, node, 0.6 if node == "hull" else 0.4, hub=lod == 0)
         print("%s lod%d: %s" % (self.id, lod, ", ".join("%s %d" % (k, len(g.f)) for k, g in out.items())), sum(len(g.f) for g in out.values()), flush=True)
         if lod < 3:
             PLATES[self.id](out, lod, self.tones["army"])

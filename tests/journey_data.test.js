@@ -50,7 +50,7 @@ test('the catalog names only kinds the game has, never the Mule; the start units
   const kinds = [...c.ranks.flatMap((r) => r.units), ...Object.keys(c.prices)];
   for (const k of kinds) assert.ok(isKind(k) && k !== 'salvage', k);
   assert.equal(new Set(kinds).size, kinds.length, 'given or sold, not both');
-  assert.deepEqual(c.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light', 'laser']);
+  assert.deepEqual(c.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light', 'laser', 'raider']);
   assert.ok(c.ranks[4].units.includes('artillery'));
   assert.equal(c.prices.heavy, 1000);
   assert.deepEqual([c.ranks[0].stickers.length, c.ranks[0].camos.length], [6, 1]);

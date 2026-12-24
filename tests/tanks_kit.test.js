@@ -44,6 +44,8 @@ const KINDS = {
     plates: { 'hull top': 0.42, 'hull back': 0.26 }, logos: { 'turret top': 0.58, 'turret left': 0.34, 'turret right': 0.34 } },
   artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, mid: 1800, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
     plates: { 'hull top': 0.5, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'gun top': 1.25, 'gun left': 0.8, 'gun right': 0.8 } },
+  raider: { length: [3.6, 4.0], maxWidth: 2.5, near: 3500, mid: 1400, far: 700, accent: true, wear: 0.6, mask: true, rockets: 6, // the Fox (#429; tools/blender/kit/raider.py)
+    plates: { 'gun left': 0.24, 'gun right': 0.24 }, logos: { 'gun top': 0.5 } },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 // the plate cover check: barycentric points across a plate's triangle (inset from its edges), how far in front of it
@@ -205,7 +207,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(Math.abs(h.max[0] + h.min[0]) <= 0.6, 'the hull is centred on the origin along x');
       assert.ok(Math.abs(m.max[2] + m.min[2]) <= 0.05, 'the model is centred on the origin along z');
       const muzzle = m.nodes.muzzle.world;
-      if (kind !== 'salvage' && kind !== 'artillery' && kind !== 'mortar') { // the salvage tank's hook hangs over the cab, the Scorpion's pod lies on its bed, the Beetle's tube points up: own tests below
+      if (kind !== 'salvage' && kind !== 'artillery' && kind !== 'mortar' && kind !== 'raider') { // the salvage tank's hook hangs over the cab, the Scorpion's pod lies on its bed, the Beetle's tube points up: own tests below; the Fox's launcher stands behind the cab: raider_pose.test.js
       if (kind !== 'buggy') assert.ok(muzzle[0] > h.max[0], // the Hare's gun stands in a ring on the roof, not past the nose
         `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
       assert.ok(Math.abs(muzzle[0] - m.nodes.gun.mesh.max[0]) <= 0.05, 'the muzzle is at the barrel tip');
@@ -266,7 +268,7 @@ test('tanks: the Lynx is the Bison\'s lighter cousin (owner, #140: it must read 
 });
 
 test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForward and muzzleHeight, within 0.15 m)', () => {
-  for (const kind of Object.keys(KINDS).filter((k) => k !== 'salvage' && k !== 'artillery')) { // the salvage tank has no muzzle fields; the Scorpion's is the raised pod (below)
+  for (const kind of Object.keys(KINDS).filter((k) => k !== 'salvage' && k !== 'artillery' && k !== 'raider')) { // the salvage tank has no muzzle fields; the Scorpion's is the raised pod (below), the Fox's the lifted launcher (raider_pose.test.js)
     const m = model(modelName(UNITS, kind, 1)).nodes.muzzle.world; // forward along x from the hull centre, up along y
     assert.ok(Math.abs(m[0] - RULES[kind].muzzleForward) <= 0.15, `${kind}: muzzle ${m[0].toFixed(2)} m forward, RULES ${RULES[kind].muzzleForward}`);
     assert.ok(Math.abs(m[1] - RULES[kind].muzzleHeight) <= 0.15, `${kind}: muzzle ${m[1].toFixed(2)} m up, RULES ${RULES[kind].muzzleHeight}`);
@@ -341,7 +343,8 @@ test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (
 
 test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the player\'s colour (6: the accents of the kinds made since #241), marked metal (7: the Mule\'s rims)', () => {
   for (const kind of Object.keys(KINDS)) for (const name of [modelName(UNITS, kind, 1), modelName(UNITS, kind, 2)]) {
-    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6, 7].includes(p), `${name} _PART ${p}`);
+    const rockets = Array.from({ length: KINDS[kind].rockets ?? 0 }, (_, k) => 11 + k); // the Fox's: 11 is rocket 1 (src/render/raider_pose.js)
+    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6, 7, ...rockets].includes(p), `${name} _PART ${p}`);
     assert.equal(model(name).parts.has(6), !!KINDS[kind].accent, `${name}: _PART 6 on the kinds with accents`);
   }
   for (const name of [modelName(UNITS, 'salvage', 1), modelName(UNITS, 'salvage', 2)]) {
@@ -435,7 +438,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); it keeps its
 // markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber', 'radar']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav', 'laser', 'buggy', 'bomber', 'radar', 'raider']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = {}; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -739,7 +742,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
 // match, `<id>_lod0.glb` with its own 1024 x 1024 mask `<id>_lod0_mask.png`. The same nodes, pivots and
 // muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
 // position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
-const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 }, lynx: { tris: 14000 }, buggy: { tris: 10000 }, bomber: { tris: 16000, camoOn: ['hull', 'drone'], parts: [0, 1, 4, 5, 6, 7] } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026), the Lynx's (#449) as the Jackal's, the Hare's (#376) 10 000 (20 December 2026)
+const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 }, lynx: { tris: 14000 }, buggy: { tris: 10000 }, bomber: { tris: 16000, camoOn: ['hull', 'drone'], parts: [0, 1, 4, 5, 6, 7] }, raider: { tris: 16000, camoOn: ['hull'], parts: [0, 1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16] } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026), the Lynx's (#449) as the Jackal's, the Hare's (#376) 10 000 (20 December 2026)
 for (const [kind, spec] of Object.entries(HUB)) {
   const base = modelName(UNITS, kind, 1), name = modelName(UNITS, kind, 0);
 
