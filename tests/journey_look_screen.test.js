@@ -92,23 +92,23 @@ const looking = (inspect) => ({ what: 'camo', inspect, kind: 'heavy' });
 
 test('a camo for sale: yours, then what can be bought with its price, then the locked ones; the header and the plate say how', () => {
   const v = view(at(), looking('patchwork'));
-  assert.deepEqual(v.tiles.slice(0, 6).map((t) => [t.id, t.price, t.locked]), [['woodland', null, false], ['desert', null, false], ['drybed', 400, false], ['patchwork', 600, false], ['burnt', 600, false], ['snow', null, true]]);
-  assert.deepEqual([v.head.line, v.sale.mode, v.sale.label, v.preview], ['For sale for 600 parts', 'buy', 'Buy · 600', true]);
-  const short = view(at({ parts: 240 }), looking('patchwork'));
-  assert.deepEqual([short.head.line, short.sale.mode, short.sale.off], ['360 short: about 4 battles.', 'short', true]);
+  assert.deepEqual(v.tiles.slice(0, 6).map((t) => [t.id, t.price, t.locked]), [['woodland', null, false], ['desert', null, false], ['drybed', 150, false], ['patchwork', 300, false], ['burnt', 450, false], ['rattler', 650, false]]);
+  assert.deepEqual([v.head.line, v.sale.mode, v.sale.label, v.preview], ['For sale for 300 parts', 'buy', 'Buy · 300', true]);
+  const short = view(at({ parts: 60 }), looking('patchwork'));
+  assert.deepEqual([short.head.line, short.sale.mode, short.sale.off], ['240 short: about 3 battles.', 'short', true]);
   const later = view(at(), looking('galaxy'));
-  assert.deepEqual([later.head.line, later.sale.mode, later.sale.label], ['For sale for 2\u00a0000 parts, from Colonel', 'locked', 'Opens at Colonel']);
+  assert.deepEqual([later.head.line, later.sale.mode, later.sale.label], ['For sale for 3\u00a0300 parts, from Colonel', 'locked', 'Opens at Colonel']);
   assert.equal(later.tiles.find((t) => t.id === 'galaxy').locked, true);
   const own = view(at({ camos: ['woodland', 'desert', 'patchwork'], camo: 'patchwork' }), looking('patchwork'));
-  assert.deepEqual([own.head.line, own.sale, own.preview], ['Bought for 600 parts', null, false]);
+  assert.deepEqual([own.head.line, own.sale, own.preview], ['Bought for 300 parts', null, false]);
   assert.equal(view(at(), looking('zebra')).sale, null, 'a deed is not for sale');
   assert.equal(view(at(), { what: 'camo', inspect: null }).sale, null);
 });
 
 test('the question and the taps are the unit page\'s: once, not without a connection, and dull when there are too few parts', () => {
-  assert.deepEqual(question(at(), 'patchwork'), { title: 'Buy Patchwork?', text: '600 parts. You keep 640. The Patchwork camo is yours for good, and your whole army wears it at once.', label: 'Buy · 600' });
+  assert.deepEqual(question(at(), 'patchwork'), { title: 'Buy Patchwork?', text: '300 parts. You keep 940. The Patchwork camo is yours for good, and your whole army wears it at once.', label: 'Buy · 300' });
   for (const id of ['galaxy', 'zebra', 'woodland', 'wolf', 'nope']) assert.equal(question(at(), id), null, id);
-  assert.equal(question(at({ parts: 599 }), 'patchwork'), null);
+  assert.equal(question(at({ parts: 299 }), 'patchwork'), null);
   assert.deepEqual(buyTap(at(), looking('patchwork'), { button: 'main' }), { ask: 'unit_buy' });
   assert.deepEqual(buyTap(at(), looking('patchwork'), { buy: 'yes' }), { buy: 'patchwork' });
   assert.deepEqual(buyTap(at({ parts: 0 }), looking('patchwork'), { button: 'main' }), { click: 'dull' });

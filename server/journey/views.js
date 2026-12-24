@@ -1,9 +1,7 @@
-// What a page gets of the ranks (#452). Two pages get something else than the plain catalog:
-//
-//   - one of a player with `early` rights (it played before the rank road): the units that were open to it then are open in its catalog too;
-//   - an older app, from when there were ten ranks: until it has renewed itself (src/platform/live_update.js) it must read ten. Its hello does not say
-//     `ranks` (journey_protocol.js). It gets everything, only not the road: each rank is told as the highest of the ten it is past, and a unit
-//     or a look as opening at the first of the ten that is past its stop.
+// What a page gets of the ranks (#452). An older app, from when there were ten ranks, gets something else than the plain catalog: until it has renewed
+// itself (src/platform/live_update.js) it must read ten. Its hello does not say `ranks` (journey_protocol.js). It gets everything, only not the
+// road: each rank is told as the highest of the ten it is past, and a unit or a look as opening at the first of the ten that is past its stop.
+// An app of the road from before #487 reads `prices` and `opens` too: they are there, and empty (progress.js catalogOf).
 //
 // `PROTOCOL_VERSION` stays as it was: raising it puts every older page in maintenance.
 import { rankFrom } from '../../src/journey/data/progress.js';
@@ -17,17 +15,13 @@ export const oldRank = (id) => Math.max(1, OLD_RANKS.findLastIndex((x) => x <= i
 /** The first of the ten that is not below rank `id`. */
 const oldRankFrom = (id) => { const i = OLD_RANKS.findIndex((x) => x >= id); return i < 0 ? OLD_RANKS.length : i + 1; };
 
-/** `catalog` for a page: with the player's `early` rights in it, and with `old` for an older app. The same object when neither is the case. */
-export function catalogFor(catalog, { early = null, old = false } = {}) {
-  if (!early && !old) return catalog;
-  const ranks = catalog.ranks.filter((r) => !old || OLD_RANKS.includes(r.id)).map((r) => ({ ...r, id: old ? oldRank(r.id) : r.id, units: [] }));
-  const opens = {};
-  for (const s of catalog.stops) for (const kind of s.units ?? []) {
-    const r = rankFrom(Math.min(s.points, early?.[kind] ?? Infinity), ranks);
-    if (catalog.prices[kind]) opens[kind] = r.id; else r.units.push(kind);
-  }
+/** `catalog` for a page: the same object, or with `old` that of an older app. */
+export function catalogFor(catalog, { old = false } = {}) {
+  if (!old) return catalog;
+  const ranks = catalog.ranks.filter((r) => OLD_RANKS.includes(r.id)).map((r) => ({ ...r, id: oldRank(r.id), units: [] }));
+  for (const s of catalog.stops) for (const kind of s.units ?? []) rankFrom(s.points, ranks).units.push(kind);
   const { stops, loop, ...rest } = catalog;
-  return { ...rest, ranks, opens, ...(!old && { stops, loop }) };
+  return { ...rest, ranks };
 }
 
 const TOLD = new Set(['welcome', 'answer', 'player', 'catalog', 'found', 'result', 'friend']); // what names a rank; a battle's own messages have ranks of units, which stay

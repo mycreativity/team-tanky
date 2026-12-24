@@ -47,7 +47,7 @@ export function addressOf(req) {
  * prices and rewards that count now. `more`: the answers of later parts (ask.js). `battles`: what the battles need of the server
  * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward` for a test. `progress` (#270, progress.js createProgress):
  * (`ready()`: false while what was published is not read yet; nobody is let in on the default ladder, as nothing it opens is taken back)
- * the catalog, the rewards of a battle, unit.buy, and the push 'catalog' after a change in /admin; without it the defaults and no rewards.
+ * the catalog, the rewards of a battle, look.buy, and the push 'catalog' after a change in /admin; without it the defaults and no rewards.
  * `tally` (server/tally.js, #460) counts visits, links and challenges for /admin. `log(text, what, fields)` and `note(what, fields)`: with a line for its
  * log (server/log_book.js, #464); `seal`: manager.js. `taken()`: whether crash reports are taken now (the logs are on).
  */
@@ -55,10 +55,10 @@ export function createJourney({
   progress = null, players = null, send: sendTo, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
   limits, more, wall = Date.now, ready = () => true, battles = null, reward = progress?.reward ?? null, tally = NO_TALLY, note = () => {}, seal, taken = () => true,
 }) {
-  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome, ten: an app from when there were ten ranks, early: its player's rights from before the road (views.js), known: how many camos and insignia it knows (#472)}
+  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome, ten: an app from when there were ten ranks, known: how many camos and insignia it knows (#472)}
   const work = new Set(); // promises not done yet
   const send = (conn, message) => sendTo(conn, conns.get(conn)?.ten ? forOldApp(message) : message);
-  const catalogOfPage = (c, all = catalog()) => catalogFor(all, { early: c.early, old: c.ten }); // #452
+  const catalogOfPage = (c, all = catalog()) => catalogFor(all, { old: c.ten }); // #452
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
     send, log, note, seal, now, wall, random, rates: progress?.rates, catalog, ...battles, players,
@@ -97,7 +97,6 @@ export function createJourney({
         if (c.id !== null) {
           const out = await players.change(c.id); // a rank that gives more than when the player was last here
           player = toPlayer(out.player);
-          c.early = out.player.early;
           if (out.changed) pushPlayer(player, conn);
           if (manager) { results = await manager.resultsOf(c.id); battle = manager.battleOf(c.id); }
         }
@@ -148,7 +147,7 @@ export function createJourney({
       let c = conns.get(conn);
       if (!c) {
         if (msg?.type !== 'hello') return false;
-        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, ten: !(msg.ranks >= RANK_COUNT), early: null, known: { camos: Math.max(KNOWN_BEFORE.camos, msg.camos ?? 0), insignia: Math.max(KNOWN_BEFORE.insignia, msg.insignia ?? 0) }, line: Promise.resolve(), held: null };
+        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, ten: !(msg.ranks >= RANK_COUNT), known: { camos: Math.max(KNOWN_BEFORE.camos, msg.camos ?? 0), insignia: Math.max(KNOWN_BEFORE.insignia, msg.insignia ?? 0) }, line: Promise.resolve(), held: null };
         conns.set(conn, c);
         inLine(c, () => welcome(conn, c, msg.resume ?? null));
       } else if (msg?.type === 'hello') inLine(c, () => welcome(conn, c)); // known already: its standing again, as in the lobby

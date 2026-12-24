@@ -4,7 +4,8 @@
 //   get                     how it opens, exactly one of {start: true} | {road: true} | {battles: n} | {won: n} | {destroyed: n} | {wonWith: n, kind} |
 //                           {hqs: n} | {price: parts, from: rank}. `road`: a stop of the rank road gives it (road.js, #452). The next five are deeds:
 //                           `wonWith` battles won in which the player built that unit, `hqs` enemy HQs that fell (#472). `price`: for sale for that many
-//                           parts from that rank on (server/journey/progress.js look.buy), never given by itself
+//                           parts from that rank on (server/journey/progress.js look.buy), never given by itself.
+//                           Two sources (#487): {road: true, <deed>: n}, `road` first: the stop or the deed, whichever comes first gives it, once (deedOf)
 //   tones (camos)           the three tones [base, second, third] (sRGB hex) a unit's camo takes (src/render/tank_view.js: the mask's R zones,
 //                           and the pattern of the units and buildings without camo bands): the three largest colours of the camo's picture
 //                           (k-means by area, #272); the design's own for woodland and desert
@@ -57,7 +58,7 @@ export const STICKERS = Object.freeze([
   look('raven', 'Raven', 'sticker-21.webp', { won: 75 }), // 150
   look('wire', 'Barbed wire', 'sticker-46.webp', { won: 80 }), // 160
   look('mortar', 'Mortar', 'sticker-47.webp', { destroyed: 2900 }), // 171
-  look('owl', 'Owl', 'sticker-48.webp', { battles: 180 }), // 180
+  look('owl', 'Owl', 'sticker-48.webp', { road: true, battles: 180 }), // or 180
   look('grenade', 'Grenade', 'sticker-23.webp', { road: true }),
   look('boot', 'Boot', 'sticker-49.webp', { won: 100 }), // 200
   look('hornet', 'Hornet', 'sticker-50.webp', { destroyed: 3550 }), // 209
@@ -163,17 +164,17 @@ export const CAMOS = Object.freeze([
   look('storm', 'Storm', 'camo-31.webp', { destroyed: 3050 }, ['#6a5a7e', '#2a2238', '#d8d0e8'], 'brushstroke'), // 180 (#331)
   look('rust', 'Rust', 'camo-7.webp', { road: true }, ['#925c3b', '#623a27', '#372721']),
   look('splinter', 'Splinter', 'camo-32.webp', { road: true }, ['#4a5a3a', '#8a6a3a', '#e8d8a8'], 'splinter'), // #331
-  look('toxic', 'Toxic', 'camo-19.webp', { won: 125 }, ['#c8e01e', '#2b2f12', '#7a8a10'], 'tiger'), // 250 (#313)
+  look('toxic', 'Toxic', 'camo-19.webp', { road: true, won: 125 }, ['#c8e01e', '#2b2f12', '#7a8a10'], 'tiger'), // 250 (#313)
   look('hive', 'Hive', 'camo-33.webp', { road: true }, ['#c08418', '#3a2a10', '#f0d060'], 'hex'), // #331
   look('crimson', 'Crimson', 'camo-14.webp', { battles: 300 }, ['#7a2e28', '#4a2522', '#1d1515'], 'splinter'), // 300 (#311)
   look('brick', 'Brick', 'camo-34.webp', { destroyed: 5300 }, ['#8a2e22', '#d8c8b0', '#3a1a14'], 'urban'), // 312 (#331)
   look('shadow', 'Shadow', 'camo-8.webp', { road: true }, ['#2c3033', '#3f4346', '#1a1d1e']),
-  look('leopard', 'Leopard', 'camo-35.webp', { battles: 330 }, ['#d2a860', '#7a5230', '#141010'], 'leopard'), // 330 (#331)
+  look('leopard', 'Leopard', 'camo-35.webp', { road: true, battles: 330 }, ['#d2a860', '#7a5230', '#141010'], 'leopard'), // 330 (#331)
   look('navy', 'Navy', 'camo-36.webp', { road: true }, ['#1d2b45', '#d8dde2', '#5a6f8f'], 'dazzle'), // #331
   look('panther', 'Pink panther', 'camo-20.webp', { destroyed: 5900 }, ['#e05a9b', '#9e2f69', '#2a1420'], 'splinter'), // 347 (#313)
   look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 6200 }, ['#aeb097', '#6f7c61', '#43503e']), // 365
   look('carbon', 'Carbon', 'camo-37.webp', { road: true }, ['#1e1f21', '#3c3e40', '#b0b4b8'], 'hex'), // #331
-  look('dazzle', 'Dazzle', 'camo-21.webp', { battles: 400 }, ['#e8e2d0', '#2b2b2b', '#b5452f'], 'dazzle'), // 400 (#313)
+  look('dazzle', 'Dazzle', 'camo-21.webp', { road: true, battles: 400 }, ['#e8e2d0', '#2b2b2b', '#b5452f'], 'dazzle'), // 400 (#313)
   look('reef', 'Reef', 'camo-38.webp', { battles: 410 }, ['#1f9aa0', '#0c3c4c', '#f0b060'], 'ripple'), // 410 (#331)
   look('savanna', 'Savanna', 'camo-10.webp', { won: 215 }, ['#b9a17b', '#7c816a', '#514638']), // 430
   look('snowleopard', 'Snow leopard', 'camo-39.webp', { won: 220 }, ['#e0d8c4', '#8a7a60', '#1a1612'], 'leopard'), // 440 (#331)
@@ -191,31 +192,31 @@ export const CAMOS = Object.freeze([
   look('gold', 'Gold', 'camo-25.webp', { road: true }, ['#c9a23a', '#8a6a1e', '#f0d77a'], 'splinter'), // #313
   look('sunset', 'Sunset', 'camo-45.webp', { won: 485 }, ['#5a2a6a', '#f07a2a', '#f2d26a'], 'dazzle'), // 970 (#331)
   // #472: 25 more, from sober to special; ten on the rank road, fifteen for sale
-  look('drybed', 'Dry bed', 'camo-46.webp', { price: 400, from: 4 }, ['#cd9b6f', '#d59e6a', '#4e250d'], 'cracked'),
+  look('drybed', 'Dry bed', 'camo-46.webp', { price: 150, from: 3 }, ['#cd9b6f', '#d59e6a', '#4e250d'], 'cracked'),
   look('drizzle', 'Drizzle', 'camo-47.webp', { road: true }, ['#4e554a', '#9e978f', '#b5b4a5'], 'rain'), // at 1250
-  look('patchwork', 'Patchwork', 'camo-48.webp', { price: 600, from: 7 }, ['#834325', '#7da2a9', '#141616'], 'plates'),
-  look('burnt', 'Burnt out', 'camo-49.webp', { price: 600, from: 7 }, ['#6b7058', '#2b211b', '#a8532a'], 'scorched'),
+  look('patchwork', 'Patchwork', 'camo-48.webp', { price: 300, from: 4 }, ['#834325', '#7da2a9', '#141616'], 'plates'),
+  look('burnt', 'Burnt out', 'camo-49.webp', { price: 450, from: 5 }, ['#6b7058', '#2b211b', '#a8532a'], 'scorched'),
   look('arrowhead', 'Arrowhead', 'camo-50.webp', { road: true }, ['#5a5f45', '#34382a', '#d0c090'], 'chevron'), // at 3070
-  look('rattler', 'Rattler', 'camo-51.webp', { price: 800, from: 8 }, ['#c8b48c', '#6a4428', '#ece2c4'], 'diamond'),
+  look('rattler', 'Rattler', 'camo-51.webp', { price: 650, from: 6 }, ['#c8b48c', '#6a4428', '#ece2c4'], 'diamond'),
   look('chart', 'Chart', 'camo-52.webp', { road: true }, ['#b9cc8a', '#ded6ae', '#8a5228'], 'contour'), // at 3950
-  look('patina', 'Patina', 'camo-53.webp', { price: 800, from: 9 }, ['#58b096', '#7a4a2a', '#2c2018'], 'scorched'),
+  look('patina', 'Patina', 'camo-53.webp', { price: 900, from: 7 }, ['#58b096', '#7a4a2a', '#2c2018'], 'scorched'),
   look('fjord', 'Fjord', 'camo-54.webp', { road: true }, ['#31505c', '#5f8a90', '#e6eee8'], 'contour'), // at 4960
-  look('giraffe', 'Giraffe', 'camo-55.webp', { price: 1000, from: 10 }, ['#b06a2a', '#8e4f1e', '#f0e0b8'], 'cracked'),
-  look('regatta', 'Regatta', 'camo-56.webp', { price: 1000, from: 10 }, ['#e8e4d8', '#1f6f78', '#e0602c'], 'chevron'),
+  look('giraffe', 'Giraffe', 'camo-55.webp', { price: 1100, from: 8 }, ['#b06a2a', '#8e4f1e', '#f0e0b8'], 'cracked'),
+  look('regatta', 'Regatta', 'camo-56.webp', { price: 1300, from: 9 }, ['#e8e4d8', '#1f6f78', '#e0602c'], 'chevron'),
   look('reptile', 'Reptile', 'camo-57.webp', { road: true }, ['#2f5a24', '#6f8f2a', '#0c140a'], 'scales'), // at 6350
-  look('nightfall', 'Nightfall', 'camo-58.webp', { price: 1200, from: 11 }, ['#e07a3a', '#8a3a6a', '#14162c'], 'fade'),
-  look('jade', 'Jade', 'camo-59.webp', { price: 1200, from: 11 }, ['#2f9a6a', '#1c6a4a', '#e0f4d8'], 'veins'),
+  look('nightfall', 'Nightfall', 'camo-58.webp', { price: 1500, from: 10 }, ['#e07a3a', '#8a3a6a', '#14162c'], 'fade'),
+  look('jade', 'Jade', 'camo-59.webp', { price: 1800, from: 11 }, ['#2f9a6a', '#1c6a4a', '#e0f4d8'], 'veins'),
   look('frostbite', 'Frostbite', 'camo-60.webp', { road: true }, ['#0d172c', '#295f7c', '#8de4ff'], 'cracked'), // at 8750
-  look('harlequin', 'Harlequin', 'camo-61.webp', { price: 1500, from: 12 }, ['#7a1f6a', '#e8dcc0', '#1a1418'], 'diamond'),
-  look('peacock', 'Peacock', 'camo-62.webp', { price: 1500, from: 12 }, ['#0b6a6e', '#1a3f9a', '#e0b83a'], 'scales'),
+  look('harlequin', 'Harlequin', 'camo-61.webp', { price: 2100, from: 11 }, ['#7a1f6a', '#e8dcc0', '#1a1418'], 'diamond'),
+  look('peacock', 'Peacock', 'camo-62.webp', { price: 2400, from: 12 }, ['#0b6a6e', '#1a3f9a', '#e0b83a'], 'scales'),
   look('thunder', 'Thunder', 'camo-63.webp', { road: true }, ['#2a3f9a', '#16204e', '#f0f6ff'], 'veins'), // at 10800
-  look('koi', 'Koi', 'camo-64.webp', { price: 2000, from: 13 }, ['#f0ece0', '#e2572b', '#2a2a30'], 'scales'),
-  look('galaxy', 'Galaxy', 'camo-65.webp', { price: 2000, from: 13 }, ['#130f2e', '#3c2375', '#f3eeff'], 'stars'),
+  look('koi', 'Koi', 'camo-64.webp', { price: 2800, from: 13 }, ['#f0ece0', '#e2572b', '#2a2a30'], 'scales'),
+  look('galaxy', 'Galaxy', 'camo-65.webp', { price: 3300, from: 13 }, ['#130f2e', '#3c2375', '#f3eeff'], 'stars'),
   look('magma', 'Magma', 'camo-66.webp', { road: true }, ['#3a1c16', '#54281c', '#ff6a1a'], 'cracked'), // at 13200
-  look('hotrod', 'Hot rod', 'camo-67.webp', { price: 2500, from: 14 }, ['#1565b0', '#f0501c', '#ffe070'], 'flames'),
+  look('hotrod', 'Hot rod', 'camo-67.webp', { price: 4000, from: 14 }, ['#1565b0', '#f0501c', '#ffe070'], 'flames'),
   look('ghostfire', 'Ghost fire', 'camo-68.webp', { road: true }, ['#14181c', '#2aa8a0', '#c8fff0'], 'flames'), // at 15300
   look('onyx', 'Onyx', 'camo-69.webp', { road: true }, ['#0c0c0f', '#1f1f27', '#e0b448'], 'veins'), // at 16100
-  look('wyvern', 'Wyvern', 'camo-70.webp', { price: 4000, from: 15 }, ['#8a1420', '#c8302c', '#e0b040'], 'scales'),
+  look('wyvern', 'Wyvern', 'camo-70.webp', { price: 6000, from: 15 }, ['#8a1420', '#c8302c', '#e0b040'], 'scales'),
 ]);
 
 const index = (list) => new Map(list.map((l) => [l.id, l]));
@@ -232,14 +233,20 @@ export function roadPoints(look, stops = STOPS) {
   return stop ? (stops.find((s) => s.id === stop.id) ?? stop).points : null;
 }
 
+/** The deed that also gives a look of the road (#487), as a rule of its own: {battles: 180}; null for every other look. */
+export function deedOf(look) {
+  const { road, ...deed } = look.get;
+  return road && Object.keys(deed).length ? deed : null;
+}
+
 /**
  * {what, have, need} of a look's rule for a player's rank points `rp`, `stats` {battles, won, destroyed} and `counts` {hqs, wonWith: {kind: n}}
- * ("6 of 10"); a start look needs nothing, one that is for sale is never met by playing.
+ * ("6 of 10"); a start look needs nothing, one that is for sale is never met by playing. A look with two sources: the road's, with the deed's {what, have, need} in `or`.
  */
 export function lookProgress(look, { rp = 0, stats = {}, counts = {} }, stops = STOPS) {
-  const [what] = Object.keys(look.get);
+  const [what] = Object.keys(look.get), deed = deedOf(look);
   if (what === 'start') return { what, have: 0, need: 0 };
-  if (what === 'road') return { what, have: rp, need: roadPoints(look, stops) ?? Infinity };
+  if (what === 'road') return { what, have: rp, need: roadPoints(look, stops) ?? Infinity, ...(deed && { or: lookProgress({ ...look, get: deed }, { stats, counts }) }) };
   if (what === 'price') return { what, have: 0, need: Infinity };
   if (what === 'wonWith') return { what, have: counts?.wonWith?.[look.get.kind] ?? 0, need: look.get.wonWith };
   return { what, have: (what === 'hqs' ? counts?.hqs : stats[what]) ?? 0, need: look.get[what] };
@@ -247,8 +254,8 @@ export function lookProgress(look, { rp = 0, stats = {}, counts = {} }, stops = 
 
 /** Whether the rule of `look` is met. (What a player has is `player.stickers` and `player.camos`: those never close again.) */
 export function lookMet(look, player, stops = STOPS) {
-  const { have, need } = lookProgress(look, player, stops);
-  return have >= need;
+  const { have, need, or } = lookProgress(look, player, stops);
+  return have >= need || (!!or && or.have >= or.need);
 }
 
 /** The number of a look's picture (sticker-<n>.webp, camo-<n>.webp: the source's number in art/brand-v2/img). */

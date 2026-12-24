@@ -31,23 +31,22 @@ const ADMIN = 'a'.repeat(40);
 
 // --- the numbers ---
 
-test('the defaults: the ladder of the wiki, the Bison for parts at Sergeant, the Scorpion at Colonel, rates from the measurement', async () => {
+test('the defaults: the ladder of the wiki, the Bison at Sergeant, the Scorpion at Colonel, rates from the measurement', async () => {
   const stop = (id) => PROGRESS.stops.find((s) => s.id === id);
   assert.deepEqual(PROGRESS.stops.filter((s) => s.rank).map((r) => r.points), [0, 40, 100, 350, 600, 900, 2000, 3500, 4500, 5500, 8000, 10000, 12000, 14500, 17000]);
   assert.deepEqual([stop('rookie').units, stop('gunner').units, stop('sergeant').units, stop('colonel').units], [['buggy', 'light', 'mortar'], ['lynx'], ['heavy'], ['artillery']]);
-  assert.deepEqual(PROGRESS.prices, { heavy: 500, howitzer: 600, airdefence: 600, raider: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }); // the Viper (#262): the Heron's price // the Kestrel (#263)
   assert.deepEqual(PROGRESS.rewards, { win: 50, draw: 30, loss: 20, payFrom: 100, leftWin: 10, leftDamage: 1000, leftSeconds: 180, rpPer: 100, partsPer: 30 });
   const c = catalogOf();
-  assert.deepEqual([c.prices, c.opens, c.ranks[12].units], [PROGRESS.prices, { heavy: 4, atgm: 6, airdefence: 7, raider: 8, howitzer: 8, uav: 9, radar: 10, bomber: 11 }, ['artillery']], 'the Heron and the Rhino (#179, #180), the Mantis (#246) the Viper (#262) and the Kestrel (#263) are kinds');
+  assert.deepEqual([c.prices, c.opens, c.ranks[3].units, c.ranks[7].units, c.ranks[12].units], [{}, {}, ['heavy'], ['raider', 'howitzer'], ['artillery']], 'nothing is for sale (#487); the Heron and the Rhino (#179, #180), the Mantis (#246) the Viper (#262) and the Kestrel (#263) are kinds');
 });
 
 test('a diff of the numbers: whole numbers in their limits, the ladder rises, unknown parts refused', async () => {
   assert.deepEqual(checkTuning({ rewards: { partsPer: 40 }, points: { gunner: 40 } }), { diff: { rewards: { partsPer: 40 } }, problems: [] });
-  for (const bad of [{ rewards: { partsPer: 0 } }, { rewards: { win: 2.5 } }, { points: { corporal: 40 } }, { points: { 3: 90 } }, { prices: { salvage: 5 } }, { opens: { heavy: 'nowhere' } }, { opens: { heavy: 4 } }, { nope: {} }, { rewards: 5 }, []]) {
+  for (const bad of [{ rewards: { partsPer: 0 } }, { rewards: { win: 2.5 } }, { points: { corporal: 40 } }, { points: { 3: 90 } }, { prices: { heavy: 5 } }, { opens: { heavy: 'nowhere' } }, { opens: { heavy: 4 } }, { nope: {} }, { rewards: 5 }, []]) {
     assert.ok(checkTuning(bad).problems.length, JSON.stringify(bad));
   }
-  const p = progressOf(tuningOf({ opens: { artillery: 'rookie', heavy: 'marine' }, prices: { artillery: 500 } })), c = catalogOf(p);
-  assert.deepEqual([p.prices.artillery, c.opens.heavy, c.opens.artillery, c.ranks[0].units.includes('artillery')], [500, 6, 1, false]);
+  const p = progressOf(tuningOf({ opens: { artillery: 'rookie', heavy: 'marine' } })), c = catalogOf(p);
+  assert.deepEqual([c.ranks[5].units.includes('heavy'), c.ranks[0].units.includes('artillery')], [true, true]);
 });
 
 test('about N battles for the parts still missing, from the last five', async () => {
@@ -233,37 +232,25 @@ test('a change in /admin: every page gets the catalog at once; a running battle 
   assert.equal(c.got[0].catalog.rev, 2, 'a welcome has the new one too');
 });
 
-test('buying with parts: missing parts, locked, owned, unknown; a unit bought or given stays when /admin changes the ladder', async (t) => {
+test('asked to buy: owned, locked, unknown, and never a part paid; a unit that was given stays when /admin changes the ladder', async (t) => {
   const env = await journey(t);
   const a = await env.join('Marten');
-  assert.deepEqual([(await env.ask(a, 'unit.buy', { kind: 'heavy' })).error, (await env.ask(a, 'unit.buy', { kind: 'heavy' })).rank], ['locked', 3], 'for sale from Sergeant on: the third of the ten ranks an app of before #452 knows');
-  await env.players.change(a.id, (p) => { p.rp = 350; });
-  await env.players.change(a.id, (p) => { p.parts = 0; });
-  let r = await env.ask(a, 'unit.buy', { kind: 'heavy' });
-  assert.deepEqual([r.ok, r.error, r.missing, r.price], [false, 'parts', 500, 500]);
-  assert.deepEqual([(await env.ask(a, 'unit.buy', { kind: 'artillery' })).error, (await env.ask(a, 'unit.buy', { kind: 'artillery' })).rank], ['locked', 9]);
-  assert.equal((await env.ask(a, 'unit.buy', { kind: 'mantis' })).error, 'unknown', 'not a kind yet');
-  assert.equal((await env.ask(a, 'unit.buy', { kind: 'salvage' })).error, 'unknown');
-  assert.equal((await env.ask(a, 'unit.buy', { kind: 'light' })).error, 'owned');
-  await env.players.change(a.id, (p) => { p.parts = 1000; });
-  r = await env.ask(a, 'unit.buy', { kind: 'heavy' });
-  assert.deepEqual([r.ok, r.player.parts, r.player.units.includes('heavy'), r.player.loadout.includes('heavy')], [true, 500, true, false]);
-  r = await env.ask(a, 'unit.buy', { kind: 'heavy' });
-  assert.deepEqual([r.error, r.player.parts], ['owned', 500], 'a second tap pays nothing');
+  await env.players.change(a.id, (p) => { p.parts = 5000; });
+  const asked = async (kind) => { const r = await env.ask(a, 'unit.buy', { kind }); return [r.ok, r.error, r.rank, r.player?.parts]; };
+  assert.deepEqual([await asked('heavy'), await asked('artillery'), await asked('light')], [[false, 'locked', 3, undefined], [false, 'locked', 9, undefined], [false, 'owned', undefined, 5000]], 'in the ten ranks an app of before #452 knows');
+  assert.deepEqual([await asked('mantis'), await asked('salvage')], Array(2).fill([false, 'unknown', undefined, undefined]));
+  const { player } = await env.players.change(a.id, (p) => { p.rp = 350; });
+  assert.ok(player.units.includes('heavy') && !player.loadout.includes('heavy'));
+  assert.deepEqual((await asked('heavy')).slice(1), ['owned', undefined, player.parts]);
 
   await env.progress.store.publish({ opens: { heavy: 'captain', artillery: 'rookie' } });
   env.progress.published(); await env.journey.settled();
   let p = (await env.ask(a, 'player.get')).player;
-  assert.ok(p.units.includes('heavy') && p.units.includes('artillery'), 'bought stays; opened earlier: given');
+  assert.ok(p.units.includes('heavy') && p.units.includes('artillery'), 'given stays; opened earlier: given');
   await env.progress.store.publish({});
   env.progress.published(); await env.journey.settled();
   p = (await env.ask(a, 'player.get')).player;
-  assert.ok(p.units.includes('heavy') && p.units.includes('artillery'), 'given stays when it moves back');
-  await env.progress.store.publish({ opens: { heavy: 'corporal' } });
-  env.progress.published(); await env.journey.settled();
-  const b = await env.join('Raven');
-  await env.players.change(b.id, (q) => { q.parts = 5000; });
-  assert.deepEqual([(await env.ask(b, 'unit.buy', { kind: 'heavy' })).error, (await env.ask(b, 'unit.buy', { kind: 'heavy' })).rank], ['locked', 2]);
+  assert.ok(p.units.includes('heavy') && p.units.includes('artillery'), 'and when it moves back');
 });
 
 test('nothing a page sends sets points, parts or ownership', async (t) => {
@@ -280,50 +267,24 @@ test('nothing a page sends sets points, parts or ownership', async (t) => {
   await env.ask(a, 'battle.giveUp', { battle });
   const after = (await env.ask(a, 'player.get')).player;
   assert.deepEqual([after.rp, after.parts, after.units], [before.rp, before.parts, before.units]);
-  assert.equal(env.progress.catalog().prices.heavy, 500);
 });
 
 // --- two buys at once, each on a database connection of its own (as two server processes would be) ---
 
 const buyer = (db, progress = createProgress()) => createAnswers({ players: createPlayers(db, { catalog: progress.catalog }), now: () => 0, more: progress.asks, limits: { create: {}, name: {}, write: { conn: { burst: 1e9, per: 1 } } } });
-const buy = (answer, id, kind) => answer({ id, token: 'x', address: '' }, { do: 'unit.buy', args: { kind } });
-
-test('buys at the same moment from separate servers: one unit for the parts of one, paid once, never below zero', async (t) => {
-  const place = await testSchema(t), players = createPlayers(place.open());
-  const servers = Array.from({ length: 4 }, () => buyer(place.open()));
-  for (let round = 0; round < 12; round++) {
-    const { id } = (await players.create({ token: `secret_token_round_${round}`.padEnd(24, 'x'), name: `Buyer_${round}`, setup: 'done' })).player;
-    await players.change(id, (p) => { p.rp = 350; });
-    await players.change(id, (p) => { p.parts = 500; });
-    const got = await Promise.all([...servers, ...servers].map((s) => buy(s, id, 'heavy')));
-    assert.equal(got.filter((g) => !g.error).length, 1, JSON.stringify(got));
-    assert.ok(got.filter((g) => g.error).every((g) => g.error === 'owned'), JSON.stringify(got));
-    const p = await players.read(id);
-    assert.deepEqual([p.parts, p.units.filter((k) => k === 'heavy').length], [0, 1]);
-  }
-  // Two different units for the parts of one: one bought, the other told how many it misses.
-  const progress = createProgress();
-  await progress.store.publish({ opens: { artillery: 'rookie', heavy: 'rookie' }, prices: { artillery: 500 } });
-  const { id } = (await players.create({ token: 'secret_token_two_units_x', name: 'Buyer_two', setup: 'done' })).player;
-  await players.change(id, (p) => { p.parts = 500; });
-  const got = await Promise.all(['heavy', 'artillery'].map((kind) => buy(buyer(place.open(), progress), id, kind)));
-  assert.deepEqual(got.map((g) => g.error ?? 'ok').sort(), ['ok', 'parts']);
-  assert.equal(got.find((g) => g.error).missing, 500);
-  assert.equal((await players.read(id)).parts, 0);
-});
 
 test('look.buy (#472): from its rank on, with enough parts, not owned, worn at once; paid once from separate servers', async (t) => {
   const place = await testSchema(t), players = createPlayers(place.open()), servers = Array.from({ length: 3 }, () => buyer(place.open()));
   const { id } = (await players.create({ token: 'secret_token_camo_buyer_', name: 'Painter', setup: 'done' })).player;
   const ask = (camo, s = servers[0]) => s({ id, token: 'x', address: '' }, { do: 'look.buy', args: { camo } });
   const set = (fn) => players.change(id, fn);
-  assert.deepEqual(await ask('patchwork'), { error: 'locked', rank: 7 });
+  assert.deepEqual(await ask('patchwork'), { error: 'locked', rank: 4 });
   assert.deepEqual([await ask('zebra'), await ask('drizzle'), await ask('nope')], [{ error: 'locked' }, { error: 'locked' }, { error: 'unknown' }], 'a deed and a look of the road are never sold');
   assert.equal((await ask('woodland')).error, 'owned');
   await set((p) => { p.rp = 2000; });
-  await set((p) => { p.parts = 599; });
-  assert.deepEqual(await ask('patchwork'), { error: 'parts', missing: 1, price: 600 });
-  await set((p) => { p.parts = 1240; });
+  await set((p) => { p.parts = 299; });
+  assert.deepEqual(await ask('patchwork'), { error: 'parts', missing: 1, price: 300 });
+  await set((p) => { p.parts = 940; });
   const got = await Promise.all([...servers, ...servers, ...servers].map((s) => ask('patchwork', s)));
   assert.equal(got.filter((g) => !g.error).length, 1, JSON.stringify(got.map((g) => g.error)));
   assert.ok(got.filter((g) => g.error).every((g) => g.error === 'owned' && g.player.parts === 640));
@@ -331,7 +292,7 @@ test('look.buy (#472): from its rank on, with enough parts, not owned, worn at o
   assert.deepEqual([p.parts, p.camo, p.camos.filter((c) => c === 'patchwork').length, p.stats.parts >= 0], [640, 'patchwork', 1, true]);
   await set((q) => { q.camo = 'woodland'; });
   assert.equal((await ask('patchwork')).player.camo, 'woodland', 'an ask that comes again changes nothing');
-  await set((q) => { q.parts = 700; });
+  await set((q) => { q.parts = 500; });
   assert.deepEqual((await Promise.all(['burnt', 'drybed'].map((c, k) => ask(c, servers[k])))).map((g) => g.error ?? 'ok').sort(), ['ok', 'parts'], 'two camos for the parts of one');
 });
 
@@ -404,25 +365,24 @@ test('the real server: /admin/api/progress publishes with the token, kept in the
 
   assert.equal((await request(server.port, 'POST', '/admin/api/progress', { diff: { rewards: { partsPer: 20 } } })).status, 401);
   assert.equal((await request(server.port, 'POST', '/admin/api/progress', { diff: { points: { corporal: 30 } } }, ADMIN)).status, 400);
-  const ok = await request(server.port, 'POST', '/admin/api/progress', { diff: { opens: { artillery: 'rookie', heavy: 'rookie' }, prices: { artillery: 500 } }, note: 'a Scorpion for parts' }, ADMIN);
+  const ok = await request(server.port, 'POST', '/admin/api/progress', { diff: { opens: { artillery: 'rookie' } }, note: 'a Scorpion for all' }, ADMIN);
   assert.equal(ok.status, 200);
   const pushed = await b.next((m) => m.type === 'catalog');
-  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 500, howitzer: 600, artillery: 500, airdefence: 600, raider: 600, atgm: 600, uav: 600, bomber: 600, radar: 600 }]);
-  assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for parts');
-  assert.ok(logs.some((l) => /^progress published: version 1 at \S+: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
+  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices, pushed.catalog.ranks[0].units.includes('artillery')], [2, {}, true]);
+  assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for all');
+  assert.ok(logs.some((l) => /^progress published: version 1 at \S+: .*artillery.*a Scorpion for all/.test(l)), logs.join('\n'));
   assert.ok(!logs.join('\n').includes(ADMIN), 'never the token');
   assert.equal((await request(server.port, 'GET', '/admin/api/rules')).json.history.length, 0, 'the battle rules are apart');
 
-  await server.journey.players.change(player.id, (p) => { p.parts = 500; });
-  const [x, y] = await Promise.all([a.ask('unit.buy', { kind: 'heavy' }), b.ask('unit.buy', { kind: 'artillery' })]);
-  assert.deepEqual([x.ok, y.ok].sort(), [false, true]);
-  assert.equal([x, y].find((r) => !r.ok).missing, 500);
+  await server.journey.players.change(player.id, (p) => { p.rp = 350; p.parts = 300; });
+  const [x, y] = await Promise.all([a.ask('look.buy', { camo: 'drybed', price: 150 }), b.ask('look.buy', { camo: 'patchwork', price: 300 })]); // 550 with the stops: enough for both
+  assert.deepEqual([x.ok, y.ok], [true, true]);
 
   await server.close();
   server = await startServer({ ...opts, db: place.open() });
   const c = await client(server.port);
   const back = await c.hello(token);
-  assert.deepEqual([back.catalog.rev, back.catalog.prices.artillery, back.player.parts], [2, 500, 0]);
+  assert.deepEqual([back.catalog.rev, back.player.units.includes('artillery'), back.player.parts], [2, true, 100]);
   assert.deepEqual(TUNING.rewards, PROGRESS.rewards);
 });
 
@@ -430,8 +390,8 @@ test('/admin Progress: every number has a name, a value and limits; the form mak
   const { between, diffOf, flatTuning, limitsOf, nameOf, paceOf, stopName } = await import('../src/admin/progress_values.js');
   const all = flatTuning({ rewards: { partsPer: 25 } });
   assert.deepEqual([all['rewards.partsPer'], flatTuning()['rewards.partsPer'], limitsOf('rewards.partsPer')[0]], [25, 30, 1]);
-  for (const k of Object.keys(all)) assert.ok((k.startsWith('opens.') ? stopName(all[k]) !== 'not opened' : Number.isFinite(all[k]) && limitsOf(k).length === 2) && !/undefined/.test(nameOf(k)), k);
-  assert.deepEqual([nameOf('points.commander'), nameOf('parts.parts-2250'), nameOf('points.swamp'), nameOf('opens.breaker'), nameOf('prices.breaker')], ['Commander: points', 'Parts at 2 250: parts', 'Swamp camo: points', 'Rhino: stop', 'Rhino: price']);
+  for (const k of Object.keys(all)) assert.ok((k.startsWith('opens.') ? stopName(all[k]) !== 'not given' : Number.isFinite(all[k]) && limitsOf(k).length === 2) && !/undefined/.test(nameOf(k)), k);
+  assert.deepEqual([nameOf('points.commander'), nameOf('parts.parts-2250'), nameOf('points.swamp'), nameOf('opens.breaker')], ['Commander: points', 'Parts at 2 250: parts', 'Swamp camo: points', 'Rhino: stop']);
   assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 50 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });
   assert.ok(diffOf({ 'points.corporal': 30 }).problems.length);
   assert.deepEqual(diffOf(flatTuning()), { diff: {}, problems: [] });
@@ -443,7 +403,7 @@ test('/admin Progress: every number has a name, a value and limits; the form mak
 test('a publish that would leave a new player without units, or a draw worth more than a win, is refused', async () => {
   const none = checkTuning({ opens: { buggy: '', mortar: '', light: '' } });
   assert.match(none.problems.join(), /the first stop must give at least one unit/);
-  assert.match(checkTuning({ opens: { buggy: 'gunner', mortar: 'gunner' }, prices: { light: 100 } }).problems.join(), /the first stop/, 'one for sale is no loadout');
+  assert.match(checkTuning({ opens: { buggy: 'gunner', mortar: 'gunner', light: '' } }).problems.join(), /the first stop/);
   assert.deepEqual(checkTuning({ opens: { buggy: '', mortar: '', lynx: '' } }).problems, []);
   assert.match(checkTuning({ rewards: { draw: 60 } }).problems.join(), /draw must be at most/);
   const store = createProgress();
