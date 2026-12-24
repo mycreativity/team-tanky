@@ -12,6 +12,9 @@ import { STICKERS, CAMOS, deedOf } from '../src/journey/data/looks.js';
 import { catalogOf, earned } from '../src/journey/data/progress.js';
 import { PLAIN, endTimes } from '../src/ui/battle_end.js';
 import { STATES } from '../src/journey/debug/states.js';
+import { createRouter } from '../src/journey/router.js';
+import { createPageHistory } from '../src/platform/page_history.js';
+import { browserHistory } from './helpers/browser_history.js';
 
 const POINTS = [0, 40, 100, 350, 600, 900, 2000, 3500, 4500, 5500, 8000, 10000, 12000, 14500, 17000];
 const CATALOG = { rev: 1, ranks: POINTS.map((points, i) => ({ id: i + 1, points, units: [], stickers: [], camos: [] })) };
@@ -781,9 +784,39 @@ test('a J09 that is put back (Back took it away) shows where the rematch stands 
   assert.equal(bar.hidden, false);
   const delay = Number.parseFloat(bar.children[0].style.animationDelay); // 12 of the 20 s are gone
   assert.ok(delay <= -12000 && delay > -12500, `${delay}`);
-  assert.equal(sc.back, undefined, 'the router never asks a dialog without keepsBack: Back closes it, and the flow puts it back');
   sc.unmount();
 });
+
+const real = (ms) => new Promise((r) => realSet(r, ms));
+// J09h (#503): Back is Continue. It waits while Continue counts; on the real router, the history stays level with what is shown.
+for (const safari of [false, true]) {
+  test(`Back on J09: nothing while the buttons count, then Continue; at once when the other one left (${safari ? 'Safari' : 'Chrome'})`, async (t) => {
+    const { default: result } = await import('../src/journey/screens/result/result.js');
+    let clock = 0;
+    t.mock.method(performance, 'now', () => clock);
+    const s = STATES.J09a;
+    for (const { rematch, waits } of [{ rematch: null, waits: true }, { rematch: { battle: s.over.params.id, state: 'left' }, waits: false }]) {
+      const history = browserHistory({ safari }), store = createStore({ initial: s.state }), answers = [];
+      store.set({ rematch });
+      const load = async (route) => (route === 'result' ? result : { create: () => ({ el: new El('div') }) });
+      const view = { add() {}, show() {}, hide() {}, remove() {} };
+      const router = createRouter({ history: createPageHistory(history, history.listen), load, view, context: { store } });
+      await router.start('hangar');
+      const memo = {};
+      router.dialog('result', { id: s.over.params.id, field: true, flow: { memo: () => memo, leaveBattle() {} } }).then((a) => answers.push(a));
+      await real(20);
+      for (const back of [() => history.press(), () => router.back()]) {
+        if (!waits) break;
+        back(); await real(20);
+        assert.deepEqual([router.stack, history.at, answers], [['hangar', 'result'], 1, []], 'the card stays while it counts');
+      }
+      clock += 3000;
+      history.press(); await real(20);
+      assert.deepEqual([router.stack, history.at, answers], [['hangar'], 0, ['continue']]);
+      assert.equal(history.left, false);
+    }
+  });
+}
 
 test('J07b names only what the battle before gave; nothing at all when it gave nothing', async () => {
   const { view } = await import('../src/journey/screens/versus/model.js');

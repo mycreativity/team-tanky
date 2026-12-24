@@ -43,8 +43,9 @@ export default {
     const locked = (id) => { const s = roadOf(store.get().catalog).stops.find((x) => x.id === stopOfEmote(id)); toast(s ? `${emoteName(id)}: on your Tour of Duty at ${grouped(s.points)} RP` : giftWords(emoteGift(id))); };
     const choice = emotes && params.field && createChoice({ ids: EMOTES.map((e) => e.id), owned: emotes.owned(), onPick: (id) => { emotes.send(id); }, onLocked: locked });
     let until = null;
+    const countAt = (m) => params.count ?? countOf(from, performance.now(), m.state);
     function ask(now = store.get()) {
-      const m = rematchView(r, now.rematch), n = params.count ?? countOf(from, performance.now(), m.state);
+      const m = rematchView(r, now.rematch), n = countAt(m);
       clearTimeout(tick); tick = null;
       if (n > 0 && !params.count) tick = setTimeout(() => { if (!leaving) ask(); }, Math.max(20, from + COUNT_MS - (n - 1) * 1000 - performance.now() + 5));
       if (choice) { choice.el.hidden = !here(m.state); choice.set(emotes.ready && now.conn === 'online'); }
@@ -97,6 +98,12 @@ export default {
     const el = h('div', { class: `result is-${v.outcome}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rs-title', 'data-code': params.field ? v.code : 'J09g' }, h('div', { class: 'j-safe' }, card));
     return {
       el,
+      keepsBack: true,
+      /** Back is Continue, so it waits as Continue does. The router keeps the step, and Continue runs after it has: it takes it back itself. */
+      back() {
+        if (!countAt(rematchView(r, store.get().rematch))) queueMicrotask(go);
+        return true;
+      },
       refresh(state) {
         if (leaving) return;
         place();
