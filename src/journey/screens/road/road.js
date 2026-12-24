@@ -37,10 +37,10 @@ export default {
 
     function item(i) {
       const g = i.main, box = h('button', { type: 'button', class: `road-stop ${i.big ? 'is-rank' : `is-small is-${g.what}`} is-${i.state}`, 'data-key': i.key,
-        'aria-label': `${i.big ? `${i.name}, rank ${i.rank}: ` : ''}${i.gives.map(said).join(', ')}, ${grouped(i.points)} rank points, ${i.state === 'done' ? 'yours' : `${grouped(i.points - p.rp)} to go`}`, onclick: (e) => tap(i, e) });
+        'aria-label': `${i.big ? `${i.name}, rank ${i.rank}: ` : ''}${i.gives.map(said).join(', ')}, ${grouped(i.points)} rank points, ${i.state === 'done' ? (i.gives.some(forSale) ? 'reached' : 'yours') : `${grouped(i.points - p.rp)} to go`}`, onclick: (e) => tap(i, e) });
       const inside = h('span', { class: 'j-cut road-box' });
       if (i.big) rank(i, inside);
-      else inside.append(giftPicture(g), ...(g.what === 'parts' ? [h('span', { class: 'road-plus' }, `+${grouped(g.parts)}`)] : []));
+      else inside.append(giftPicture(g), ...(g.what === 'parts' ? [h('span', { class: 'road-plus' }, `+${grouped(g.parts)}`)] : g.what === 'unit' && !g.have ? [unitPrice(g)] : []));
       inside.append(...[mark(i.state)].filter(Boolean));
       box.append(inside);
       const out = h('div', { class: `road-item is-${i.state}` }, i.big ? null : h('i', { class: 'road-post' }), box, h('i', { class: 'road-bolt' }), h('span', { class: 'road-points' }, grouped(i.points)), h('span', { class: 'road-under' }, underOf(i)));

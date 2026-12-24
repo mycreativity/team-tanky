@@ -20,7 +20,7 @@ export const PLACES = LOADOUT_MAX;
 export const LEVELS = ['light', 'medium', 'heavy'];
 export const LEVEL_NAMES = { light: 'Light', medium: 'Medium', heavy: 'Heavy' };
 export const LEVEL_BARS = { light: 1, medium: 2, heavy: 3 };
-export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', howitzer: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', breaker: 'Breaker', artillery: 'Rockets', atgm: 'Tank hunter', uav: 'Drones', laser: 'Laser', bomber: 'Big drone', radar: 'Radar' });
+export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', howitzer: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', breaker: 'Breaker', artillery: 'Rockets', atgm: 'Tank hunter', uav: 'Drones', laser: 'Laser', bomber: 'Big drone', radar: 'Radar', raider: 'Striker' });
 /** The order in the lists: that of the rank road (#453), so what comes next stands next; a kind that is not on it comes after, in the order it is given. */
 export const ORDER = Object.freeze([...STOPS].sort((a, b) => a.points - b.points).flatMap((s) => s.units ?? []));
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
@@ -43,7 +43,10 @@ export function catalogOf(catalog) {
   const prices = catalog?.prices ?? {}, opens = catalog?.opens ?? {};
   const given = new Map();
   for (const r of catalog?.ranks ?? []) for (const k of r.units ?? []) given.set(k, r.id);
-  return { price: (k) => (Number.isFinite(prices[k]) ? prices[k] : null), opens: (k) => opens[k] ?? 1, givenAt: (k) => given.get(k) ?? null };
+  const from = (k) => catalog?.stops?.find((s) => s.units?.includes(k)), start = (rank) => catalog?.ranks?.find((r) => r.id === rank)?.points ?? Infinity;
+  /** The points of a stop between two ranks that opens `k` sooner than `rank` does (the Fox, #429); null: the rank is what opens it. */
+  const between = (k, rank) => { const s = from(k); return s && !s.rank && s.points < start(rank) ? s.points : null; };
+  return { price: (k) => (Number.isFinite(prices[k]) ? prices[k] : null), opens: (k) => opens[k] ?? 1, givenAt: (k) => given.get(k) ?? null, between };
 }
 
 /** The row of six as the model holds it: places 1..6, null for free. */
@@ -62,9 +65,14 @@ export function tileOf(unit, player, cat, row) {
   const base = { kind, name: unit.name, level: unit.level, src: unit.src ?? null, place: placeOf(row, kind) || null };
   if (player.units.includes(kind)) return base.place ? { ...base, status: 'placed', line: `Place ${base.place}` } : { ...base, status: 'own', line: unit.role };
   const given = cat.givenAt(kind), price = cat.price(kind), opens = cat.opens(kind);
-  if (given && given > player.rank) return { ...base, status: 'locked', rank: given, line: `Rank ${given}` };
+  const wait = (rank) => { // null: open. A rank opens it, or a stop on the way to that rank
+    if (rank <= player.rank) return null;
+    const points = cat.between?.(kind, rank) ?? null;
+    return points === null ? { ...base, status: 'locked', rank, line: `Rank ${rank}` } : points <= player.rp ? null : { ...base, status: 'locked', rank, points, line: `${grouped(points)} RP` };
+  };
+  if (given && wait(given)) return wait(given);
   if (price === null) return null; // neither given nor sold: not shown
-  if (opens > player.rank) return { ...base, status: 'locked', rank: opens, line: `Rank ${opens}` };
+  if (wait(opens)) return wait(opens);
   return { ...base, status: 'buy', price, canPay: player.parts >= price, line: `Buy ${grouped(price)}` };
 }
 

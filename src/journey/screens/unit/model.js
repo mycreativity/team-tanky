@@ -99,7 +99,7 @@ export function buttonOf(state, tile) {
   const offline = state.conn !== 'online';
   const busy = state.busy === `buy:${tile.kind}`;
   if (tile.status === 'soon') return { mode: 'locked', label: tile.soon, tone: 'steel', lock: true, soon: true }; // the Rhino until #249: nothing to do
-  if (tile.status === 'locked') return { mode: 'locked', label: `Opens at ${rankInfo(tile.rank).name}`, tone: 'steel', lock: true, rank: tile.rank };
+  if (tile.status === 'locked') return { mode: 'locked', label: `Opens at ${tile.points ? `${grouped(tile.points)} RP` : rankInfo(tile.rank).name}`, tone: 'steel', lock: true, rank: tile.rank };
   const short = Math.max(0, tile.price - state.player.parts);
   const label = `Buy \u00b7 ${grouped(tile.price)}`;
   return short > 0 ? { mode: 'short', label, tone: 'steel', off: true, short } : { mode: 'buy', label, tone: 'yellow', off: offline || busy, busy };

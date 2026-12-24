@@ -141,7 +141,7 @@ const ABOUT = { camo: 'Shown on all your units, to you and to the one you play a
 export function pageView({ item, gift }, p) {
   const unit = gift.what === 'unit', passed = unit ? gift.open : item.state === 'done', at = unit ? gift.opensAt : item.points; // a unit may be open before its stop (rightTo)
   const has = unit ? gift.have : passed;
-  const camo = gift.what === 'unit' ? item.gives.find((g) => g.what === 'camo') : null, parts = gift.what !== 'parts' ? item.gives.find((g) => g.what === 'parts') : null;
+  const camo = gift.what === 'unit' ? item.gives.find((g) => g.what === 'camo') ?? null : null, parts = gift.what !== 'parts' ? item.gives.find((g) => g.what === 'parts') : null;
   const out = {
     kicker: item.big ? `${item.name} \u00b7 rank ${item.rank}` : `On the road at ${grouped(item.points)} RP`,
     name: gift.what === 'parts' ? `+${grouped(gift.parts)}` : gift.name,

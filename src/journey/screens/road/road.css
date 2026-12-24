@@ -60,6 +60,8 @@
 .is-small .road-art { left: 50%; top: 7px; width: 40px; height: 40px; translate: -50% 0; object-fit: contain; }
 .is-small .road-pin { top: 11px; width: 54px; height: 54px; }
 .is-small.is-camo .road-art, .is-small.is-unit .road-art { top: 6px; width: 104px; height: 72px; }
+.is-small .road-art:has(~ .road-price).road-art { top: 4px; height: 58px; } /* the Fox (#429): a unit between two ranks, with its price */
+.is-small .road-price { left: 50%; bottom: 4px; translate: -50% 0; }
 .is-small .is-other { border-radius: 6px; object-fit: cover; }
 .road-plus { inset: 51px 0 auto; text-align: center; font-size: 15px; line-height: 16px; font-weight: 700; }
 .road-mark { right: 7px; top: 8px; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1.2px solid var(--road-far); border-radius: 50%; corner-shape: round; background: var(--j-free); color: var(--on-glass); }
