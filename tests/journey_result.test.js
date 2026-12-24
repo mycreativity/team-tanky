@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resultView, lineOf, scoreView, rematchView, rewardsView, stepsOf, passedStops, roadPiece, rankView, looksView, short, clock } from '../src/journey/screens/result/model.js';
-import { createResultFlow, SEEN_KEY } from '../src/journey/screens/result/flow.js';
+import { createResultFlow, ROAD_KEY, SEEN_KEY } from '../src/journey/screens/result/flow.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
@@ -185,7 +185,7 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online', 
   const router = {
     get stack() { return stack; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    dialog(route, params) { opened.push([route, params]); stack = [...stack, route]; changed(); return new Promise((r) => { answer = (a) => { stack = stack.filter((x) => x !== route); r(a); changed(); }; }); },
+    dialog(route, params) { opened.push([route, params]); stack = [...stack, route]; changed(); return new Promise((r) => { answer = (a, byPlayer = true) => { if (byPlayer && params?.by) params.by.player = true; stack = stack.filter((x) => x !== route); r(a); changed(); }; }); },
     async open(route, params) { opened.push([route, params]); stack = [...stack, route]; changed(); return true; },
     async home() { stack = ['hangar']; changed(); },
   };
@@ -194,7 +194,7 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online', 
   let clock = 1000;
   const timers = [], cards = [];
   const flow = createResultFlow({ store, router, actions, storage, beside: (...at) => cards.push(at), inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn, ms) => { timers.push({ fn, at: clock + ms }); } });
-  return { store, router, flow, seen, left, told, opened, cards, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
+  return { store, router, flow, seen, left, told, opened, cards, answer: (a, byPlayer) => answer(a, byPlayer), wipe() { stack = ['hangar']; answer?.(null, false); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
 }
 const tick = async () => { for (let i = 0; i < 10; i++) await null; };
 const memoryStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -658,6 +658,50 @@ test('the flow: the news of the road (J10f) comes once, after the results, only 
   const c = rig({ scene: 'battle' });
   c.store.set({ player: player() }); await tick();
   assert.deepEqual(roads(c), [], 'never over a battle');
+});
+
+test('the flow: J10f is seen only when the player closed it, and each account on a phone has its own', async () => {
+  const roadNews = { stops: ['parts-20'], loops: 0, parts: 250, units: [], stickers: [], camos: ['snow'] }, storage = memoryStorage();
+  const a = rig({ storage });
+  a.store.set({ player: { id: 'A', rp: 162, rank: 3, roadNews } }); await tick();
+  a.later(400);
+  a.answer(null, false); await tick(); // its files did not come, long after the 50 ms
+  assert.deepEqual([a.told, storage.getItem(ROAD_KEY)], [[], null]);
+  assert.equal(a.opened.length, 1, 'and it does not try again at once');
+  a.flow.check(); await tick();
+  assert.equal(a.opened.length, 2, 'the next time it does');
+  a.answer(null); await tick(); // Later
+  assert.deepEqual([a.told.length, a.opened.length], [1, 2]);
+  const b = rig({ storage });
+  b.store.set({ player: { id: 'B', rp: 179, rank: 3, roadNews } }); await tick();
+  assert.deepEqual(b.opened.map(([route]) => route), ['road_news'], 'the same news for another player');
+});
+
+test('the flow with the real router: what a tap on J10 opens comes first, and J10f once, back in the hangar', async () => {
+  for (const [route, ways] of [['road', 1], ['unit', 1], ['look', 1], ['road', 2]]) {
+    let pop, states = [{ wolfram: 0 }], i = 0, busy = false;
+    const wait = [], close = {}, told = [];
+    const history = { get state() { return states[i]; }, get busy() { return busy; }, still: () => (busy ? new Promise((ok) => wait.push(ok)) : Promise.resolve()), pushState(x) { states = states.slice(0, ++i); states.push(x); }, replaceState(x) { states[i] = x; },
+      go(n) { busy = true; setTimeout(() => { i += n; busy = false; pop(states[i], { last: true }); for (const w of wait.splice(0)) w(); }, 5); }, back() { this.go(-1); }, onPop(fn) { pop = fn; } };
+    const { createRouter } = await import('../src/journey/router.js');
+    const router = createRouter({ history, view: { add() {}, show() {}, hide() {}, remove() {} }, load: async (name) => ({ route: name, kind: ['result', 'rewards', 'road_news'].includes(name) ? 'dialog' : 'screen', create: (o) => { close[name] = o; return { el: {} }; } }) });
+    await router.start('hangar');
+    const store = createStore({ initial: { conn: 'online', results: [] } }), rest = () => new Promise((ok) => setTimeout(ok, 40));
+    const flow = createResultFlow({ store, router, storage: memoryStorage(), actions: { roadSeen: () => told.push(1), resultSeen() {}, leaveRematch() {} } });
+    store.set({ player: { id: 'A', rp: 162, rank: 3, roadNews: { stops: ['x'], parts: 100 } }, results: [{ ...R('win', 'time', { id: 'b' }), rewards: REWARDS() }] });
+    await rest();
+    close.result.close('continue'); await rest();
+    assert.deepEqual(router.stack, ['hangar', 'rewards']);
+    if (ways === 1) { flow.finish('b', null); close.rewards.close(null); router.open(route); } else flow.finish('b', route); // as rewards.js finish(); as finish(id, then)
+    await rest();
+    if (ways === 2 && router.stack.length > 2) assert.fail(router.stack.join());
+    assert.deepEqual([router.stack, close.road_news], [['hangar', route], undefined], `${route}: nothing over it`);
+    router.back(); await rest();
+    assert.deepEqual(router.stack, ['hangar', 'road_news'], `${route}: then the news, over the hangar`);
+    close.road_news.params.by.player = true; close.road_news.close(null); await rest();
+    assert.deepEqual([router.stack, told.length], [['hangar'], 1], 'once');
+    flow.stop();
+  }
 });
 
 test('a J09 that is put back (Back took it away) shows where the rematch stands and what is left of its bar', async () => {
