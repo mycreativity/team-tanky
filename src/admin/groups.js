@@ -475,8 +475,8 @@ for (const kind of UNIT_KINDS) {
 }
 // The Vulture (issue #437, src/sim/airstrike.js): a bomber on request, no unit.
 const STRIKE = {
-  cost: `Price of one flight of the ${U.airstrike}, paid when it is sent. Higher: fewer strikes in a match.`,
-  loadTime: 'Seconds after a payment before the next flight may be sent; the first one also loads this long from the start of the match. Higher: fewer strikes.',
+  fill: `Health points of damage that fill the meter of the ${U.airstrike}; full, a side may send one, once a match. Higher: it comes later in a match, or never.`,
+  takenShare: 'How many times damage a side takes counts for its meter; damage it does to an enemy it sees counts once. Higher: the side that is losing gets it sooner.',
   leadTime: 'Seconds from the order to the first bomb. Higher: more warning for the enemy, and a longer way to fly (speed times this).',
   straightTime: 'Seconds of that in a straight line towards the strip: from then on the enemy can read the line and drive out. Higher: easier to escape.',
   speed: 'Metres a second it flies. Higher: the bombs follow each other faster and a Mantis has it in reach for a shorter time.',

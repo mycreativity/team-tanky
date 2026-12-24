@@ -3,15 +3,14 @@
 //   - Send (strikeStep): only with a Vulture in its loadout. When UNITS enemies that stayed within STAYS m for STILL s in sight (strikeSaw: a fight shifts a little, a strip is 24 m wide), or TURRETS turrets it has seen,
 //     lie in one strip, along the line through two of them that catches the most (by price). Never with an own unit within SAFE m, never at the HQ. On normal and hard not where a
 //     Mantis it has seen has it in reach for longer than UNDER s before half its bombs are gone.
-//   - It pays from what is left after its cheapest unit; with ESCORT fighting units and AHEAD more than the enemy shows it saves for one that is loaded within SOON s (strikeSaves), once it has seen such a target.
-//     Measured (tools/airstrike_trials.mjs): saving while level with the enemy costs it the match (about 30 % won in place of 50), so in an even match it seldom sends one.
+//     It is free and there is one a match (airstrike.js), so it goes at the first such target once its meter is full.
 //   - Against one (strikeDodge): once the aircraft has flown straight for REACT s its units ahead in its line drive out sideways; a deployed Mantis stays and shoots.
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
-import { strikeWait, stripLength, stripOf } from './airstrike.js';
+import { strikeFill, stripLength, stripOf } from './airstrike.js';
 import { maySeePlace } from './bomber.js';
-import { AHEAD, ESCORT, SAVE_FROM, STILL } from './bot_bomber.js';
+import { STILL } from './bot_bomber.js';
 import { hqGap } from './hq.js';
 
 export const UNITS = 3, TURRETS = 2; // in one strip worth a flight
@@ -19,9 +18,7 @@ export const SAFE = 12; // metres from the strip to the nearest own unit
 export const REACT = { easy: 2.5, normal: 1.5, hard: 0.5 }; // seconds of straight flight before its units move
 const WIDE = 9; // metres beside the strip's middle line that still count as in it
 const UNDER = 1.5; // seconds in a Mantis's reach it accepts
-const HOLD = 180000; // with this much saved it goes on, also when the enemy comes
 const STAYS = 5; // metres a unit may shift and still count as staying
-const SOON = 30; // seconds before it is loaded that it begins to save
 const CLEAR = 7; // metres past the blast a unit drives
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -30,12 +27,10 @@ const isTurret = (b) => b.kind === 'gunTurret' || b.kind === 'rocketTurret';
 const inLine = (s, p) => { const c = Math.cos(s.heading), n = Math.sin(s.heading), dx = p.x - s.x, dz = p.z - s.z; return { a: dx * c + dz * n, b: -dx * n + dz * c }; };
 
 /** The rules' state of one bot. */
-export const createStrikeBrain = () => ({ wanted: false, still: new Map(), seen: new Map(), dodged: new Map() });
+export const createStrikeBrain = () => ({ still: new Map(), seen: new Map(), dodged: new Map() });
 
 /** Whether `side` has a Vulture to send: only with one in its loadout (never without a loadout: the bot's old matches stay as they were). */
 const has = (match, side) => !!match.loadouts?.[side]?.includes('airstrike');
-/** What it keeps for its next unit: its cheapest one. */
-const nextUnit = (match, side) => Math.min(...match.loadouts[side].filter((k) => KINDS[k]).map((k) => RULES.cost[k]), RULES.cost.light);
 
 /** What the rules remember of the enemies in sight (`seenNow`), once a think. */
 export function strikeSaw(s, seenNow, now) {
@@ -80,19 +75,12 @@ function underOf(s, g) {
   return Math.max(0, Math.min(s.length / 2, a + w) - Math.max(from, a - w)) / rule.speed;
 }
 
-/** Its flight this think, on `orders`; returns what it costs. `spare` the money it may spend. */
-export function strikeStep(s, match, { side, known, orders, max, spare, difficulty }) {
-  if (!has(match, side) || strikeWait(match, side) > SOON) return 0;
+/** Its flight this think, on `orders`. */
+export function strikeStep(s, match, { side, known, orders, max, difficulty }) {
+  if (!has(match, side) || strikeFill(match, side) < 100 || orders.length >= max) return;
   const at = bestStrike(match, side, s.still, known, difficulty);
-  if (!at) return 0;
-  s.wanted = true;
-  if (strikeWait(match, side) > 0 || orders.length >= max || spare < RULES.airstrike.cost + nextUnit(match, side)) return 0;
-  orders.push({ type: 'strike', x: round(at.x), z: round(at.z), heading: Math.round(at.heading * 1e4) / 1e4, why: 'vulture' });
-  return RULES.airstrike.cost;
+  if (at) orders.push({ type: 'strike', x: round(at.x), z: round(at.z), heading: Math.round(at.heading * 1e4) / 1e4, why: 'vulture' });
 }
-
-/** Whether the mix's unit buys wait so that a flight can be paid (as bot_bomber.js bomberSaves). */
-export const strikeSaves = (s, match, side, { fighters, foes, calm }) => has(match, side) && s.wanted && strikeWait(match, side) <= SOON && fighters >= ESCORT && fighters >= foes + AHEAD && match.money[side] >= (calm ? SAVE_FROM : HOLD);
 
 /** Own units out of the line of an enemy aircraft: move orders on `orders`; returns the ids that are on their way out, which the other rules leave alone. */
 export function strikeDodge(s, match, { side, mine, usable, orders, max, difficulty }) {

@@ -251,17 +251,20 @@ test('aiming deselects (#457): arming any button of the column, a third one too,
   assert.deepEqual([strikes.armed, selection.ids()], ['vulture', []], 'from one armed button to another');
 });
 
-test('a weapon paid when it is sent (#437): its price while ready and armed, grey and red for want of money, a reason instead of arming, a place that moves and a line that stays', () => {
+test('a weapon that is earned (#437): a level that rises, yellow when full, three pulses and a line once, a reason instead of arming, a place that moves and a line that stays', () => {
   globalThis.document = { createElement: fakeElement };
   const parent = fakeElement('div'), refused = [];
-  let sayNothing = () => {};
-  const strikes = createStrikeButtons(parent, { buttons: [{ id: 'v', name: 'V', icon: '', place: 2, title: 'Send a V', waits: 'Ready', tap: () => true }], onRefused: (id, short) => refused.push(short), now: () => 0, setTimer: (fn) => { sayNothing = fn; return 1; }, clearTimer() {} });
-  const b = parent.children.find((e) => e.tag === 'button'), line = parent.children.find((e) => e.className === 'strike-reason'), READY = { fee: 250000, short: false, place: 2 };
-  strikes.update('v', READY);
-  assert.deepEqual([b.dataset.look, shownNumber(b), label(b)], ['ready', '250K', 'Send a V, 250K']);
+  let sayNothing = () => {}, ms = 0;
+  const strikes = createStrikeButtons(parent, { buttons: [{ id: 'v', name: 'V', icon: '', place: 2, title: 'Send the V', tap: () => true }], onRefused: (id, short) => refused.push(short), now: () => 0, setTimer: (fn, t) => { sayNothing = fn; ms = t; return 1; }, clearTimer() {} });
+  const b = parent.children.find((e) => e.tag === 'button'), line = parent.children.find((e) => e.className === 'strike-reason'), READY = { level: 100, reason: '', place: 2 };
+  const rise = () => b.querySelector('.strike-rise').style.transform, is = (c) => b.classList.contains(c), at = (level) => ({ ...READY, level, reason: `${level}%` });
+  strikes.update('v', at(62)); b.fire('click');
+  assert.deepEqual([b.dataset.look, rise(), label(b), line.textContent, refused.at(-1), strikes.armed, is('grey'), is('full')], ['waiting', 'translateY(38%)', 'V: 62%', '62%', false, null, true, false]);
+  strikes.update('v', at(63)); assert.equal(line.textContent, '63%', 'the line counts with it');
+  strikes.announce('v', 'V ready'); strikes.update('v', READY);
+  assert.deepEqual([b.dataset.look, b.dataset.under, label(b), line.textContent, ms, is('full'), is('pulse')], ['ready', 'none', 'Send the V', 'V ready', 4000, true, true]);
+  sayNothing(); assert.equal(line.hidden, true);
   assert.equal(strikes.update('v', { ...READY, place: 0 }), true, 'the edge markers measure again'); assert.equal(b.dataset.place, '0');
-  strikes.update('v', { ...READY, short: true }); b.fire('click');
-  assert.deepEqual([b.dataset.look, shownNumber(b), line.textContent, refused.at(-1), strikes.armed], ['waiting', '250K', 'Not enough money', true, null]);
   strikes.update('v', { ...READY, reason: 'Not connected' }); b.fire('click');
   assert.deepEqual([b.dataset.look, line.textContent, refused.at(-1), strikes.armed], ['ready', 'Not connected', false, null]);
   strikes.update('v', READY); b.fire('click');
@@ -271,6 +274,6 @@ test('a weapon paid when it is sent (#437): its price while ready and armed, gre
   sayNothing(); assert.deepEqual([line.textContent, line.hidden], ['Drag', false], 'back after what a tap said');
   strikes.update('v', { ...READY, hint: '' }); assert.equal(line.hidden, true);
   strikes.update('v', HINT); strikes.disarm(); strikes.update('v', HINT); assert.equal(line.hidden, true, 'only while armed');
-  strikes.update('v', { ...READY, seconds: 24, total: 60 }); b.fire('click');
-  assert.deepEqual([b.dataset.under, line.textContent], ['bar', 'Ready in 24 s']);
+  strikes.update('v', { ...READY, level: 0 });
+  assert.deepEqual([rise(), is('grey'), is('pulse'), label(b)], ['translateY(100%)', true, false, 'V'], 'sent');
 });

@@ -51,7 +51,7 @@
 //             wear map first
 //   flights   the Vultures in the air (issue #437; protocol.js `flights`), the newest snapshot's; none after the result
 //   aircraft  the same as they are drawn: interpolated (sim/airstrike.js flightsShown's records), until the picture is at rest
-//   strike    seconds until the own side may send its next Vulture, the newest snapshot's
+//   strike    how full the own side's meter of the Vulture is, 0 to 100, or -1 once it is sent, the newest snapshot's
 //   side      the player's side from the last full state (null before one)
 // Events, scorch, craters and stamps are applied when their snapshot's time is drawn, so a unit
 // blows up the moment it vanishes, not 100 ms before. While no frames are drawn,
@@ -127,7 +127,7 @@ export function createOnlineView({ delay = INTERP_DELAY, adapt = false } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   // The own drone orders that wait for a truck and the drones with what they were sent at (#397: {side, kind, aim}), both the newest snapshot's, so a mark goes from the one to the other without a gap.
   let orders = NO_DRONES, aimed = NO_DRONES;
-  let flights = NO_DRONES, strike = 0; // the Vultures in the air and the seconds until the own side's next (#437), the newest snapshot's
+  let flights = NO_DRONES, strike = 0; // the Vultures in the air and how full the own side's meter is (#437), the newest snapshot's
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
   const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null, orders: null, aimed: null, flights: null, aircraft: null, strike: 0 }; // frame()'s result, reused (read it within the frame)

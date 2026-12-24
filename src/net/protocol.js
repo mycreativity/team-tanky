@@ -37,7 +37,7 @@
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
 //   {type: 'launch', target?, x?, z?, bend?, ids?}  issue #375: a Condor's drone flies to the place (x, z), or to where the enemy `target` stands now; `bend` {x, z} the
 //                                  point its route curves through (absent: straight); `ids` the sender's Condors that may send it (absent: any; bomber.js orderLaunch)
-//   {type: 'strike', x, z, heading}  issue #437: the sender pays for a Vulture that drops its strip of bombs from (x, z) in the direction `heading` (airstrike.js orderAirstrike)
+//   {type: 'strike', x, z, heading}  issue #437: the sender sends its one Vulture, that drops its strip of bombs from (x, z) in the direction `heading` (airstrike.js orderAirstrike)
 //   {type: 'attackContact', ids, x, z}  issue #390: the sender's set-up Vipers `ids` fire a missile at the radar contact at (x, z), a place its Owl gave it (radar.js orderContact)
 //   {type: 'load', id}             issues #375, #396: the sender's empty Condor or Kestrel `id` buys a drone for each empty place, wherever it is (loading.js orderLoad)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
@@ -101,7 +101,7 @@
 //   {type: 'refused', reason, launch: true, x?, z?}
 //       A launch refused (bomber.js orderLaunch, issue #375): 'invalid' | 'drones' (no loaded Condor) | 'near' | 'range' | 'seen' | 'long' (the bend); x and z when it named a place.
 //   {type: 'refused', reason, strike: true}
-//       A Vulture refused (airstrike.js orderAirstrike, issue #437): 'loadout' | 'invalid' | 'loading' | 'money' | 'seen' (the middle of the strip).
+//       A Vulture refused (airstrike.js orderAirstrike, issue #437): 'loadout' | 'invalid' | 'used' | 'filling' (its meter) | 'seen' (the middle of the strip).
 //   {type: 'refused', reason, contact: true, x, z}
 //       An order on a radar contact refused (radar.js orderContact, issue #390): 'invalid' | 'old' (no contact there any more) | 'setup' | 'reload' | 'far' | 'near', the last four of the nearest Viper.
 //       Never a word on what stands there.
@@ -145,7 +145,8 @@
 //   orders   (issue #397, full and snap; absent when none, and for no side) [target or -1, x, z] per own drone order that waits for a truck to send it (its rack still opens)
 //   flights  (issue #437, full and snap; absent when none) [id, side, x, y, z, heading, hits, falling 0/1, bay -1..8 (airstrike.js bayOf)(, stripX, stripZ, stripHeading)] per Vulture in the air, both sides', to everyone:
 //            the aircraft is never hidden. Its strip only to its own side, until the last bomb (airstrike.js stripOf makes it from these); the enemy never gets it, in no field and no event
-//   strike   (issue #437, full and snap; absent when 0) the seconds until the receiver may send its next Vulture (1/10): own only
+//   strike   (issue #437, full and snap; absent when 0) how full the receiver's meter is, whole percents (100: it may send its Vulture), -1 once it has sent it (airstrike.js strikeFill): own only. It never counts damage
+//            to what the receiver does not see
 //   beams    (issue #349, full and snap; absent when none) [id, target or -1, power 0..1, heat 0..1, hot 0/1] per Gecko in `tanks` that fires or is warm (src/sim/laser.js).
 //   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
 //            A Kestrel's route also carries `drones` (how many it can send now), `aboard`, `load` (whole seconds of loading left, 0 none) and `empty` (the places a tap
@@ -212,7 +213,7 @@ import { RULES, tubesOf } from '../sim/rules.js';
 import { hasDrones, hasTubes, isAmbush, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
 import { launcherBusy } from '../sim/atgm.js';
 import { aimOf, noseAt, readyOf, seesDrone, waitingOf } from '../sim/uav.js';
-import { bayOf, strikeWait, stripLive } from '../sim/airstrike.js'; // the Vulture (issue #437)
+import { bayOf, strikeFill, stripLive } from '../sim/airstrike.js'; // the Vulture (issue #437)
 import { emptyOf } from '../sim/loading.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
@@ -662,13 +663,13 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
 }
 
 /** The tanks the `side` sees as tuples, and (issue #263) the Kestrels' drones in the air it sees and the racks of its own Kestrels (an enemy's
- * rack count is never sent: the page shows it full), its waiting drone orders (#397), the Vultures and its own loading (#437): {tanks, beams?, drones?, racks?, orders?, flights?, strike?}. */
+ * rack count is never sent: the page shows it full), its waiting drone orders (#397), the Vultures and its own meter (#437): {tanks, beams?, drones?, racks?, orders?, flights?, strike?}. */
 function seenTanks(match, side) {
   const eyes = eyesOf(match, side);
   const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, eyes, t)), racks = racksOf(side === 0 || side === 1 ? seen.filter((t) => t.side === side) : seen), drones = dronesFor(match, eyes);
-  const flights = flightsFor(match, eyes), strike = side === 0 || side === 1 ? Math.ceil(strikeWait(match, side) * 10 - 1e-6) / 10 : 0; // #437
+  const flights = flightsFor(match, eyes), strike = side === 0 || side === 1 ? strikeFill(match, side) : 0; // #437
   const beams = beamsOf(seen), orders = waitingOf(match, side).map((o) => [o.target ?? -1, r2(o.x), r2(o.z)]);
-  return { tanks: seen.map(tankTuple), ...(beams.length && { beams }), ...(drones.length && { drones }), ...(racks.length && { racks }), ...(orders.length && { orders }), ...(flights.length && { flights }), ...(strike > 0 && { strike }) };
+  return { tanks: seen.map(tankTuple), ...(beams.length && { beams }), ...(drones.length && { drones }), ...(racks.length && { racks }), ...(orders.length && { orders }), ...(flights.length && { flights }), ...(strike !== 0 && { strike }) };
 }
 
 /** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank}. */

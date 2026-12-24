@@ -238,7 +238,7 @@ async function play([a, b], m, side) {
     const { hitFlight, orderAirstrike } = await from('src/sim/airstrike.js');
     const at = spot(44, 0), send = (who) => {
       if (m.loadouts) m.loadouts = m.loadouts.map((l) => l && [...l, 'airstrike']);
-      m.strikeAt[who] = 0;
+      m.strikeCharge[who] = RULES.airstrike.fill; m.strikeUsed[who] = false;
       const sent = orderAirstrike(m, who, { x: at.x, z: at.z, heading: fwd + Math.PI / 2 });
       if (!sent.ok) throw new Error(`the Vulture was not sent: ${sent.reason}`);
       return m.flights.find((f) => f.id === sent.id);

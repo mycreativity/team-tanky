@@ -1,8 +1,10 @@
-// The Vulture (issue #437; wiki Spec-2026-12-23-vulture-design): a bomber on request. A side pays for one flight that drops a strip of bombs where and in the
+// The Vulture (issue #437; wiki Spec-2026-12-23-vulture-design): a bomber on request. A side earns one flight a match that drops a strip of bombs where and in the
 // direction it chose. Pure JavaScript (no DOM, no Three.js), part of the match's step: the server and the page run the same rules. The numbers are RULES.airstrike.
 //
-// It is no unit (kinds.js STRIKES, not KINDS): no building, no body, none of the unit places. match.strikeAt[side] is the match time from which the side may send
-// (with a Vulture in its loadout the first flight loads from 0:00; without a loadout, the sandbox, it is ready at once); each payment moves it loadTime on.
+// It is no unit (kinds.js STRIKES, not KINDS): no building, no body, none of the unit places. It costs no money: match.strikeCharge[side] fills with the fighting
+// (chargeStrike, called by stats.js countDamage before the health goes down) and at `fill` the side may send, once: match.strikeUsed[side]. Damage a side does counts once, damage it
+// takes takenShare times, what it does to itself never. Damage it does to what it does not see does not count: the meter would tell of a hit in the fog.
+// Only a side that may have a Vulture fills one (loadout.js allows: with it in the loadout, or a match without loadouts).
 //
 // The strip (stripOf, pure; the page draws the same one): from its first edge (x, z) in the direction `heading`, `bombs` bombs `gap` m apart with the first one
 // blastRadius in, so its length is (bombs - 1) * gap + 2 * blastRadius. One that would leave the field is moved inwards. Its middle must be a place the side sees
@@ -26,9 +28,10 @@ import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
 import { addSoot } from './hq.js';
 import { fellNear } from './trees.js';
-import { frontDir } from './structures.js';
 import { allows } from './loadout.js';
 import { maySeePlace } from './bomber.js';
+import { seesTank } from './vision.js';
+import { footprintSeen, frontDir, isBuildingId } from './structures.js';
 import { blast } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
@@ -119,26 +122,30 @@ export function flightsShown(match, alpha, out, pool) {
   return out;
 }
 
-/** Seconds until `side` may send its next flight. */
-export const strikeWait = (match, side) => Math.max(0, (match.strikeAt?.[side] ?? 0) - match.time);
-/** The match times from which each side may send, at the start of a match with `loadouts`. */
-export const firstStrikes = (loadouts) => [0, 1].map((side) => (loadouts?.[side]?.includes('airstrike') ? RULES.airstrike.loadTime : 0));
-/** Whether flights still fly or load (combat.js matchBusy). */
-export const flightsBusy = (match) => match.flights.length > 0 || match.strikeAt.some((t) => t > match.time);
+const mayFill = (match, side) => (side === 0 || side === 1) && !match.strikeUsed[side] && match.strikeCharge[side] < RULES.airstrike.fill && allows(match.loadouts?.[side], 'airstrike');
+/** `side` takes `amount` off the health of `victim` (a unit or a building) of the other side: both meters fill (see the header). */
+export function chargeStrike(match, side, victim, amount) {
+  if (!match.strikeCharge || victim.side === side) return;
+  const { fill, takenShare } = RULES.airstrike, done = Math.max(0, Math.min(amount, victim.hp)), charge = match.strikeCharge;
+  if (mayFill(match, victim.side)) charge[victim.side] = Math.min(fill, charge[victim.side] + done * takenShare);
+  if (mayFill(match, side) && (isBuildingId(victim.id) ? footprintSeen(match, side, victim) : seesTank(match, side, victim))) charge[side] = Math.min(fill, charge[side] + done);
+}
+/** How full the meter of `side` is, in whole percents (100: it may send); -1 once it has sent its flight. */
+export const strikeFill = (match, side) => (match.strikeUsed[side] ? -1 : match.strikeCharge[side] >= RULES.airstrike.fill ? 100 : Math.min(99, Math.floor((100 * match.strikeCharge[side]) / RULES.airstrike.fill)));
+/** Whether flights still fly (combat.js matchBusy). */
+export const flightsBusy = (match) => match.flights.length > 0;
 
-/** `side` pays for a flight along the strip from (x, z) in the direction `heading`: {ok: true, id} or {ok: false, reason}: 'ended', 'loadout', 'invalid', 'loading', 'money', 'seen' (its middle). */
+/** `side` sends its flight along the strip from (x, z) in the direction `heading`: {ok: true, id} or {ok: false, reason}: 'ended', 'loadout', 'invalid', 'used', 'filling', 'seen' (its middle). */
 export function orderAirstrike(match, side, { x, z, heading } = {}) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (side !== 0 && side !== 1) return { ok: false, reason: 'invalid' };
   if (!allows(match.loadouts?.[side], 'airstrike')) return { ok: false, reason: 'loadout' };
   const rule = RULES.airstrike, L = match.level, strip = stripOf(L, x, z, heading, rule);
   if (!strip) return { ok: false, reason: 'invalid' };
-  if (strikeWait(match, side) > EPS) return { ok: false, reason: 'loading' };
-  if (match.money[side] < rule.cost) return { ok: false, reason: 'money' };
+  const full = strikeFill(match, side);
+  if (full < 100) return { ok: false, reason: full < 0 ? 'used' : 'filling' };
   if (!maySeePlace(match, side, strip.middle.x, strip.middle.z)) return { ok: false, reason: 'seen' };
-  match.money[side] -= rule.cost;
-  match.strikeAt[side] = match.time + rule.loadTime;
-  if (match.stats) { const s = match.stats[side]; s.spent += rule.cost; s.strikes = (s.strikes ?? 0) + 1; }
+  match.strikeUsed[side] = true;
   const f = { id: match.nextId++, side, phase: 'fly', strip, first: strip.bombs[0], heading0: heading, turn: turnOf(L, side, strip, rule), t0: match.time, lead: rule.leadTime, straight: rule.straightTime * rule.speed,
     speed: rule.speed, gap: rule.gap, bombFall: rule.bombFall, alt: 0, landed: 0, letGo: 0, hits: rule.hits, inbound: 0, downAt: null, by: null };
   f.alt = heightOf(match, f, rule);

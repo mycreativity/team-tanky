@@ -1,4 +1,4 @@
-// The Vulture (issue #437; src/sim/airstrike.js): paying and loading, the strip and its sight rule, the way the aircraft flies, the bombs, the HQ, a Mantis that shoots it down,
+// The Vulture (issue #437; src/sim/airstrike.js): the meter that fighting fills, once a match, the strip and its sight rule, the way the aircraft flies, the bombs, the HQ, a Mantis that shoots it down,
 // what the enemy may know, driving out of it, and a match with nothing but a Vulture in the loadout.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,12 +10,13 @@ import { sampleHeight } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderBuy, orderMove, placeStartHq, stepMatch } from '../src/sim/match.js';
-import { matchBusy } from '../src/sim/combat.js';
+import { blast, matchBusy } from '../src/sim/combat.js';
+import { countDamage } from '../src/sim/stats.js';
 import { hqOf } from '../src/sim/structures.js';
 import { isKind } from '../src/sim/kinds.js';
 import { visibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
-import { TURN_R, firstStrikes, flightAt, orderAirstrike, stripLength, stripOf, strikeWait, targetUntil, turnOf } from '../src/sim/airstrike.js';
+import { TURN_R, flightAt, orderAirstrike, strikeFill, stripLength, stripOf, targetUntil, turnOf } from '../src/sim/airstrike.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const A = RULES.airstrike;
@@ -28,7 +29,7 @@ const near = (a, b, d, what = '') => assert.ok(Math.abs(a - b) <= d, `${what} ${
 function setup({ seed = 1, hq = false, loadouts = null } = {}) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed, ...(loadouts && { loadouts }) });
   if (hq) { placeStartHq(m, 0); placeStartHq(m, 1); }
-  m.tanks = []; m.nextId = 701; m.money = [1e7, 1e7];
+  m.tanks = []; m.nextId = 701; m.money = [1e7, 1e7]; m.strikeCharge = [A.fill, A.fill];
   const add = (side, kind, x, z, more = {}) => { const t = Object.assign(createTank({ id: m.nextId++, side, kind, x, z, heading: 0 }), { reload: 1e9 }, more); m.tanks.push(t); return t; };
   return { m, add };
 }
@@ -46,25 +47,44 @@ test('it is no unit: not for sale at a building, and it needs none', () => {
   assert.equal(orderBuy(m, 0, 'airstrike').ok, false);
 });
 
-test('paying: only when it is sent, once a flight; then loadTime s of loading, and the first loads from 0:00', () => {
-  assert.deepEqual(firstStrikes([['airstrike'], ['light']]), [A.loadTime, 0]);
+test('the meter: damage a side does and sees counts once, damage it takes takenShare times, its own never; full, it may send one flight, free, and never again', () => {
   const { m, add } = setup();
-  add(0, 'light', X, Z);
-  m.strikeAt[0] = A.loadTime;
-  const o = over(X, Z + 20);
-  assert.equal(orderAirstrike(m, 0, o).reason, 'loading');
-  m.time = A.loadTime; m.money[0] = A.cost - 1;
-  assert.equal(orderAirstrike(m, 0, o).reason, 'money');
-  m.money[0] = 2 * A.cost;
+  m.strikeCharge = [0, 0];
+  const own = add(0, 'light', X, Z), foe = add(1, 'heavy', X, Z + 20), hidden = add(1, 'heavy', X, Z + 110), o = over(X, Z + 20);
+  countDamage(m, 0, foe, 100);
+  assert.deepEqual(m.strikeCharge, [100, 100 * A.takenShare]);
+  countDamage(m, 0, foe, 1e6);
+  assert.deepEqual(m.strikeCharge, [100 + foe.hp, (100 + foe.hp) * A.takenShare], 'no more than was left');
+  const was = [...m.strikeCharge];
+  countDamage(m, 0, own, 50);
+  assert.deepEqual(m.strikeCharge, was, 'its own units');
+  countDamage(m, 0, hidden, 100);
+  assert.deepEqual(m.strikeCharge, [was[0], was[1] + 100 * A.takenShare], 'a hit in the fog is not told to who did it');
+  m.strikeCharge = [A.fill - 1, 0];
+  assert.equal(strikeFill(m, 0), 99);
+  assert.equal(orderAirstrike(m, 0, o).reason, 'filling');
+  blast(m, foe.x, foe.z, 10, 40, 1, 0, own.id, null, []);
+  assert.equal(strikeFill(m, 0), 100);
+  assert.equal(m.strikeCharge[0], A.fill, 'and no more');
   assert.equal(orderAirstrike(m, 0, { ...o, heading: NaN }).reason, 'invalid');
-  assert.equal(m.money[0], 2 * A.cost, 'a refusal costs nothing');
+  assert.equal(strikeFill(m, 0), 100, 'a refusal keeps it full');
+  const money = m.money[0];
   assert.equal(orderAirstrike(m, 0, o).ok, true);
-  assert.equal(m.money[0], A.cost);
-  assert.equal(orderAirstrike(m, 0, o).reason, 'loading');
-  assert.equal(m.money[0], A.cost);
-  assert.equal(strikeWait(m, 0), A.loadTime);
-  assert.equal(strikeWait(m, 1), 0);
+  assert.deepEqual([m.money[0], strikeFill(m, 0)], [money, -1]);
+  countDamage(m, 0, foe, 1e6);
+  assert.equal(orderAirstrike(m, 0, o).reason, 'used');
   assert.equal(matchBusy(m), true);
+});
+
+test('only a side with a Vulture in its loadout has a meter', () => {
+  const { m, add } = setup({ loadouts: [['light'], ['airstrike', 'light']] });
+  m.strikeCharge = [0, 0];
+  add(0, 'light', X, Z);
+  countDamage(m, 0, add(1, 'light', X, Z + 20), 50);
+  assert.deepEqual(m.strikeCharge, [0, 50 * A.takenShare]);
+  assert.equal('strike' in encodeSnap(m, [], 0, 0), false);
+  assert.equal(encodeSnap(m, [], 0, 1).strike, Math.floor((100 * 50 * A.takenShare) / A.fill));
+  assert.equal('strike' in encodeSnap(m, [], 0, null), false, 'who watches gets none');
 });
 
 test('a loadout without it refuses it', () => {
@@ -221,7 +241,7 @@ test('after its last bomb is let go no rocket goes to it any more', () => {
   assert.deepEqual(run(m, 5).filter((e) => e.type === 'shot' && e.aa), []);
 });
 
-test('the enemy is told where the aircraft is, and nothing of the strip, the loading or that it was sent; its own side is told all of it', () => {
+test('the enemy is told where the aircraft is, and nothing of the strip, the meter or that it was sent; its own side is told all of it', () => {
   const { m, add } = setup();
   add(0, 'light', X, Z - 30); add(1, 'light', X, Z + 60);
   run(m, 0.2);
@@ -232,7 +252,7 @@ test('the enemy is told where the aircraft is, and nothing of the strip, the loa
     const events = m.events.splice(0);
     const foe = encodeSnap(m, events, 0, 1), own = encodeSnap(m, events, 0, 0), full = encodeFull(m, 1);
     for (const msg of [foe, full]) {
-      assert.equal('strike' in msg, false);
+      assert.ok((msg.strike ?? 0) === Math.max(0, strikeFill(m, 1)), 'only its own');
       for (const f of msg.flights ?? []) assert.equal(f.length, 9);
     }
     assert.equal(foe.events.some((e) => e.type === 'strikeSent'), false);
@@ -240,7 +260,7 @@ test('the enemy is told where the aircraft is, and nothing of the strip, the loa
     if (i === 0) {
       assert.equal(own.events.some((e) => e.type === 'strikeSent'), true);
       const d = decodeSnap(own);
-      near(d.flights[0].strip.x, o.x, 0.01); near(d.flights[0].strip.heading, 0, 0.001); near(d.strike, A.loadTime, 0.11);
+      near(d.flights[0].strip.x, o.x, 0.01); near(d.flights[0].strip.heading, 0, 0.001); assert.equal(d.strike, -1);
       assert.equal(decodeSnap(foe).flights[0].strip, null);
       assert.equal(decodeFull(encodeFull(m, 0)).flights.length, 1, 'who reconnects sees it');
     }
@@ -264,15 +284,9 @@ test('driving off 2 s after the last straight course begins, every unit that nee
   }
 });
 
-test('a match with nothing but a Vulture in the loadout runs to its end', () => {
+test('a match with nothing but a Vulture in the loadout runs to its end; without a fight no meter fills', () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, loadouts: [['airstrike'], ['airstrike']] });
-  assert.deepEqual(m.strikeAt, [A.loadTime, A.loadTime]);
-  let sent = 0;
-  for (let i = 0; i < (RULES.matchTime + 5) / SIM_DT && !m.result; i++) {
-    stepMatch(m); m.events.length = 0;
-    if (i % 20 === 0) { const hq = hqOf(m, 1); if (hq) { hq.seen[0] = true; if (orderAirstrike(m, 0, over(hq.x, hq.z)).ok) sent++; } }
-  }
+  for (let i = 0; i < (RULES.matchTime + 5) / SIM_DT && !m.result; i++) { stepMatch(m); m.events.length = 0; }
   assert.ok(m.result, 'it ends');
-  assert.ok(sent >= 1 && sent <= 9, `${sent} flights`);
-  assert.equal(m.result.winner, 0);
+  assert.deepEqual([strikeFill(m, 0), strikeFill(m, 1)], [0, 0]);
 });

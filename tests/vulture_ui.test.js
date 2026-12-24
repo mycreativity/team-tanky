@@ -19,19 +19,19 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const { CAPACITY, createStrikeMarks } = await import('../src/render/strike_marks.js');
 const source = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
-const PX = 4, RULE = RULES.airstrike, RICH = RULE.cost, FIELD = { minX: 0, minZ: 0, width: 400, depth: 400 };
+const PX = 4, RULE = RULES.airstrike, FIELD = { minX: 0, minZ: 0, width: 400, depth: 400 };
 const flat = { ground: (x, y) => ({ x: x / PX, z: y / PX }) };
 
 /** The model on a column that records what it says. `drag` in metres on the ground. */
 function page({ seen = () => true, answer = { ok: true } } = {}) {
-  const log = { said: [], sent: [], cues: [] };
+  const log = { said: [], sent: [], cues: [], news: [] };
   let t = 0, armed = false;
-  const p = { log, wait: 0, flights: [], side: 0, money: RICH };
+  const p = { log, fill: 100, flights: [], side: 0 };
   const v = p.v = createVulture({ level: FIELD, visible: (x, z) => seen(x, z), send: (o) => { log.sent.push(o); return answer; }, cue: (n) => log.cues.push(n), now: () => t });
   const set = (on) => { if (on !== armed) { armed = on; v.strike.onArm(on); } };
-  v.strikes = { say: (id, s) => { assert.equal(id, 'vulture'); if (s) log.said.push(s); return true; }, disarm: () => set(false) };
+  v.strikes = { say: (id, s) => { assert.equal(id, 'vulture'); if (s) log.said.push(s); return true; }, announce: (id, s) => log.news.push(s), disarm: () => set(false) };
   v.env = flat;
-  p.frame = (dt = 0.02) => { t += dt; v.frame(p.side, p.wait, p.flights); p.button = v.button(p.money, p.loadout ?? null, p.online ?? true); };
+  p.frame = (dt = 0.02) => { t += dt; v.frame(p.side, p.fill, p.flights); p.button = v.button(p.loadout ?? null, p.online ?? true); };
   p.arm = () => { set(true); p.frame(); };
   p.press = (x, z) => v.down(x * PX, z * PX);
   p.pull = (x, z) => { v.move(x * PX, z * PX); p.frame(); };
@@ -40,15 +40,23 @@ function page({ seen = () => true, answer = { ok: true } } = {}) {
   return p;
 }
 
-test('the button: only with a Vulture in the loadout, in the upper place without a Kestrel and a Condor, with price, want of money, loading and no connection', () => {
+test('the button: only with a Vulture in the loadout, in the upper place without a Kestrel and a Condor, a meter that says how far it is, and no connection', () => {
   const p = page();
-  assert.deepEqual([p.button.fee, p.button.short, p.button.reason, p.button.seconds, p.button.place], [RULE.cost, false, '', undefined, 2]);
+  assert.deepEqual([p.button.level, p.button.reason, p.button.place], [100, '', 2]);
   for (const [loadout, place] of [[['airstrike', 'light'], 0], [['airstrike', 'uav'], 2], [['airstrike', 'bomber'], 2]]) { p.loadout = loadout; p.frame(); assert.equal(p.button.place, place, loadout.join()); }
   p.loadout = ['light']; p.frame(); assert.equal(p.button, null);
-  p.loadout = null; p.money = RICH - 1; p.frame(); assert.equal(p.button.short, true);
+  p.loadout = null; p.fill = 62; p.frame(); assert.deepEqual([p.button.level, p.button.reason], [62, 'Fight to fill it · 62%']);
   p.online = false; p.frame(); assert.equal(p.button.reason, 'Not connected');
-  p.wait = 24; p.frame(); assert.deepEqual([p.button.seconds, p.button.total], [24, RULE.loadTime]);
   p.side = null; p.frame(); assert.equal(p.button, null, 'the match is over');
+});
+
+test('it says once that it is full: when it fills, not to a page that comes back to a full one', () => {
+  const p = page();
+  assert.deepEqual(p.log.news, []);
+  p.fill = 99; p.frame(); p.fill = 100; p.frame(); p.frame();
+  assert.deepEqual(p.log.news, ['Vulture ready']);
+  p.v.reset(); p.frame();
+  assert.equal(p.log.news.length, 1);
 });
 
 test('press and drag draws the strip: it begins at the press, turns with the finger, has a fixed length and waits for the tick', () => {
@@ -70,7 +78,7 @@ test('press and drag draws the strip: it begins at the press, turns with the fin
   p.drag(200, 200, 150, 200);
   assert.equal(p.v.look.strips.length, 1, 'a new drag replaces it');
   assert.ok(Math.abs(Math.abs(p.v.plan.heading) - Math.PI) < 1e-9);
-  assert.deepEqual(p.log.sent, [], 'nothing is sent or paid yet');
+  assert.deepEqual(p.log.sent, [], 'nothing is sent yet');
 });
 
 test('a tap draws nothing; a second finger gives the earlier strip back', () => {
@@ -95,22 +103,22 @@ test('the tick sends the strip and disarms; it stays until the match says it, an
   assert.equal(p.v.confirm(), true); p.frame();
   assert.deepEqual(p.log.sent, [{ x: 100, z: 100, heading: 0 }]);
   assert.equal(p.v.armed, false); assert.equal(p.v.look.strips.length, 1);
-  assert.equal(p.button.seconds, RULE.loadTime, 'it loads at once, before the match answered');
-  p.wait = 59; p.flights = [{ id: 7, side: 0, strip: { x: 100, z: 100, heading: 0 } }, { id: 8, side: 1, strip: null }]; p.frame();
-  assert.equal(p.v.look.strips.length, 1, 'one, not two'); assert.equal(p.button.seconds, 59);
+  assert.deepEqual([p.button.level, p.button.reason], [0, ''], 'grey at once, before the match answered');
+  p.fill = -1; p.flights = [{ id: 7, side: 0, strip: { x: 100, z: 100, heading: 0 } }, { id: 8, side: 1, strip: null }]; p.frame();
+  assert.equal(p.v.look.strips.length, 1, 'one, not two'); assert.equal(p.button.level, 0);
   const rev = p.v.look.rev;
   p.flights = p.flights.map((f) => ({ ...f, strip: f.strip && { ...f.strip } })); p.frame(SENT_S + 1);
   assert.equal(p.v.look.rev, rev, 'the same strip is not drawn again');
   p.flights = [{ id: 7, side: 0, strip: null }]; p.frame();
-  assert.equal(p.v.look.strips.length, 0);
+  assert.equal(p.v.look.strips.length, 0); assert.equal(p.button, null, 'gone for the rest of the match');
 });
 
 test('a tick the match never answered is forgotten, and one it refused says why', () => {
   const p = page();
   p.arm(); p.drag(100, 100, 150, 100); p.v.confirm(); p.frame(SENT_S + 0.1); p.frame();
-  assert.equal(p.v.look.strips.length, 0); assert.equal(p.button.seconds, undefined);
-  p.arm(); p.drag(100, 100, 150, 100); p.v.confirm(); p.v.refused('money'); p.frame();
-  assert.equal(p.v.look.strips.length, 0); assert.equal(p.log.said.at(-1), 'Not enough money');
+  assert.equal(p.v.look.strips.length, 0); assert.equal(p.button.level, 100);
+  p.arm(); p.drag(100, 100, 150, 100); p.v.confirm(); p.v.refused('filling'); p.frame();
+  assert.equal(p.v.look.strips.length, 0); assert.equal(p.log.said.at(-1), 'Fight to fill it · 100%');
   const q = page({ answer: { ok: false, reason: 'offline' } });
   q.arm(); q.drag(100, 100, 150, 100); assert.equal(q.v.confirm(), false); q.frame();
   assert.equal(q.log.said.at(-1), 'Not connected'); assert.ok(q.v.plan, 'the strip still lies there');
@@ -134,17 +142,17 @@ test('the cross: nothing is sent; another side starts clean', () => {
   assert.equal(p.v.plan, null);
 });
 
-test('online: the own strip and the seconds arrive, the strip goes with the last bomb, the other side never gets either', async () => {
+test('online: the own strip and the own meter arrive, the strip goes with the last bomb, the other side never gets the strip', async () => {
   const level = await loadLevelFromDisk(fileURLToPath(new URL('..', import.meta.url)), 'valley_04'), match = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
-  match.money[0] = 1e6;
+  match.strikeCharge = [RULE.fill, RULE.fill / 2];
   placeStartHq(match, 0); placeStartHq(match, 1);
   const home = match.structures.find((b) => b.side === 0 && b.kind === 'hq'), s = stripOf(level, home.x - stripLength() / 2, home.z + 25, 0);
   const r = orderAirstrike(match, 0, s);
   assert.equal(r.ok, true, r.reason);
   const views = [0, 1].map((side) => { const v = createOnlineView({ delay: 0 }); v.applyFull(encodeFull(match, side, 0), 0); return v; });
   const [own, other] = views.map((v) => v.frame(0));
-  assert.ok(Math.abs(own.flights[0].strip.x - s.x) < 0.01); assert.equal(own.strike, RULE.loadTime);
-  assert.equal(other.flights.length, 1); assert.equal(other.flights[0].strip, null); assert.equal(other.strike, 0);
+  assert.ok(Math.abs(own.flights[0].strip.x - s.x) < 0.01); assert.equal(own.strike, -1);
+  assert.equal(other.flights.length, 1); assert.equal(other.flights[0].strip, null); assert.equal(other.strike, 50, 'its own meter');
   const f = match.flights[0], last = targetUntil(f) + RULE.bombFall;
   while (match.time < last - 0.1) stepMatch(match);
   assert.equal(stripLive(f), true);
@@ -173,7 +181,7 @@ test('the dock says what each weapon does', () => {
   try {
     const dock = createLaunchDock({ querySelector: () => null, append() {} }, { onCancel() {}, onConfirm() {} });
     const says = () => [el.hidden, el.attrs['aria-label'], found.get('.launch-hint')?.textContent, found.get('.launch-ok span')?.textContent];
-    assert.equal(dock.set('vulture'), true); assert.deepEqual(says(), [false, 'Send the Vulture', 'Drag again to change it', 'Send · 250K']);
+    assert.equal(dock.set('vulture'), true); assert.deepEqual(says(), [false, 'Send the Vulture', 'Drag again to change it', 'Send']);
     assert.equal(dock.set('vulture'), false);
     dock.set('condor'); assert.deepEqual(says(), [false, 'Launch the Condor', 'Drag the line to bend it', 'Launch']);
     assert.equal(dock.set(null), true); assert.equal(el.hidden, true);

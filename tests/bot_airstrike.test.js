@@ -11,7 +11,7 @@ import { createMatch, orderMove, placeStartHq, stepMatch } from '../src/sim/matc
 import { hqOf } from '../src/sim/structures.js';
 import { orderAirstrike, stripOf } from '../src/sim/airstrike.js';
 import { STILL } from '../src/sim/bot_bomber.js';
-import { SAFE, createStrikeBrain, strikeDodge, strikeSaves, strikeSaw, strikeStep } from '../src/sim/bot_airstrike.js';
+import { SAFE, createStrikeBrain, strikeDodge, strikeSaw, strikeStep } from '../src/sim/bot_airstrike.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -23,18 +23,18 @@ const usable = (m, t, p) => p;
 function field({ n = 4, loadout = ['light', 'airstrike'] } = {}) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 3, loadouts: [loadout, null] });
   placeStartHq(m, 0); placeStartHq(m, 1);
-  m.tanks = []; m.strikeAt = [0, 0];
+  m.tanks = []; m.strikeCharge = [A.fill, A.fill];
   const add = (side, kind, x, z) => { const t = createTank({ id: m.nextId++, side, kind, x, z, heading: 0 }); t.reload = 1e9; m.tanks.push(t); return t; };
   for (let i = 0; i < n; i++) add(1, 'light', X - 13 + 9 * i, Z);
   add(0, 'buggy', X, Z + 40);
   stepMatch(m); m.events.length = 0;
   const brain = createStrikeBrain(), foes = m.tanks.filter((t) => t.side === 1);
   strikeSaw(brain, foes, 0); m.time = STILL + 0.1; strikeSaw(brain, foes, m.time);
-  const ask = (more = {}) => { const orders = []; const cost = strikeStep(brain, m, { side: 0, known: [], orders, max: 9, spare: 1e6, difficulty: 'normal', ...more }); assert.equal(cost, orders.length * A.cost); return orders; };
+  const ask = (more = {}) => { const orders = []; strikeStep(brain, m, { side: 0, known: [], orders, max: 9, difficulty: 'normal', ...more }); return orders; };
   return { m, add, ask, brain };
 }
 
-test('it lays the strip along three or more units that stood still in a line, with money for its next unit left; not for two, not while loading, not without one in the loadout', () => {
+test('it lays the strip along three or more units that stood still in a line; not for two, not before its meter is full or a second time, not without one in the loadout', () => {
   const { m, ask } = field();
   const [o] = ask();
   assert.equal(o.type, 'strike');
@@ -42,8 +42,9 @@ test('it lays the strip along three or more units that stood still in a line, wi
   const s = stripOf(level, o.x, o.z, o.heading);
   for (const t of m.tanks.filter((k) => k.side === 1)) assert.ok(Math.min(...s.bombs.map((b) => Math.hypot(b.x - t.x, b.z - t.z))) < 6);
   assert.equal(orderAirstrike(m, 0, o).ok, true, 'the rules accept it');
-  assert.deepEqual(ask(), [], 'loading');
-  assert.deepEqual(field().ask({ spare: A.cost + RULES.cost.light - 1 }), []);
+  assert.deepEqual(ask(), [], 'one a match');
+  const early = field(); early.m.strikeCharge[0] = A.fill - 1;
+  assert.deepEqual(early.ask(), []);
   assert.deepEqual(field({ n: 2 }).ask(), []);
   assert.deepEqual(field({ loadout: ['light'] }).ask(), []);
 });
@@ -60,16 +61,6 @@ test('never with an own unit within SAFE m of the strip, never at the HQ, and on
   const c = field(), known = [{ id: 9, kind: 'airdefence', x: X, z: Z + 20 }];
   assert.deepEqual(c.ask({ known }), []);
   assert.equal(c.ask({ known, difficulty: 'easy' }).length, 1);
-});
-
-test('it saves for a flight only once it has seen a target, with an escort and calm', () => {
-  const { m } = field(), s = createStrikeBrain(), ok = { fighters: 6, foes: 2, calm: true };
-  m.money[0] = 150000;
-  assert.equal(strikeSaves(s, m, 0, ok), false);
-  s.wanted = true;
-  assert.equal(strikeSaves(s, m, 0, ok), true);
-  assert.equal(strikeSaves(s, m, 0, { ...ok, fighters: 3, foes: 0 }), false);
-  assert.equal(strikeSaves(s, m, 0, { ...ok, calm: false }), false);
 });
 
 test('its units drive out of the line of an enemy aircraft; on hard none is hit, a deployed Mantis stays', () => {

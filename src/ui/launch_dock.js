@@ -2,13 +2,11 @@
 // tick, with a line of help above them. Plain DOM, written to only when it comes or goes. While it shows, the building menu and the option tiles make way (style.css).
 
 import { icon } from './icons.js';
-import { formatPrice } from './money_format.js';
-import { RULES } from '../sim/rules.js';
 
 const SWALLOW_MS = 400; // as ui/place_screen.js: a double tap on the tick is not also a tap on the map
 const WORDS = {
-  condor: { group: 'Launch the Condor', hint: 'Drag the line to bend it', ok: () => 'Launch' },
-  vulture: { group: 'Send the Vulture', hint: 'Drag again to change it', ok: () => `Send · ${formatPrice(RULES.airstrike.cost)}` },
+  condor: { group: 'Launch the Condor', hint: 'Drag the line to bend it', ok: 'Launch' },
+  vulture: { group: 'Send the Vulture', hint: 'Drag again to change it', ok: 'Send' },
 };
 
 /** @param {HTMLElement} parent the game's buttons layer (ui/hud.js) @param {{onCancel(): void, onConfirm(): void}} o */
@@ -33,7 +31,7 @@ export function createLaunchDock(parent, { onCancel, onConfirm }) {
       const w = WORDS[weapon];
       el.setAttribute('aria-label', w.group);
       el.querySelector('.launch-hint').textContent = w.hint;
-      el.querySelector('.launch-ok span').textContent = w.ok();
+      el.querySelector('.launch-ok span').textContent = w.ok;
       return true;
     },
     /** Whether a tap at (x, y) falls on the dock that has just gone. */

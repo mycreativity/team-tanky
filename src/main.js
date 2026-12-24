@@ -121,7 +121,7 @@ import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from './sim/vision.js';
 import { dronesShown, orderDrone, readyOf, waitingOf } from './sim/uav.js';
 import { maySeePlace, orderLaunch } from './sim/bomber.js';
-import { flightsShown, orderAirstrike, strikeWait, stripLive } from './sim/airstrike.js';
+import { flightsShown, orderAirstrike, strikeFill, stripLive } from './sim/airstrike.js';
 import { emptyOf, orderLoad } from './sim/loading.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { networkOf } from './sim/power.js';
@@ -1761,8 +1761,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.strikes) {
         condor.frame(match.tanks, match.result ? null : side, match.drones); known();
         if (play.strikes.update('condor', condor.button(match.money[side]))) play.barChanged = true;
-        vulture.frame(match.result ? null : side, strikeWait(match, side), match.flights);
-        if (play.strikes.update('vulture', vulture.button(match.money[side], match.loadouts?.[side] ?? null))) play.barChanged = true;
+        vulture.frame(match.result ? null : side, strikeFill(match, side), match.flights);
+        if (play.strikes.update('vulture', vulture.button(match.loadouts?.[side] ?? null))) play.barChanged = true;
         if (play.launchDock.set(condor.plan ? 'condor' : vulture.plan ? 'vulture' : null)) play.barChanged = true;
         condorMarks.update(condor.look);
         strikeMarks.update(vulture.look);

@@ -835,7 +835,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         condor.frame(units, canBuild ? side : null, flying);
         if (play.strikes.update('condor', condor.button(money[side] ?? 0))) play.barChanged = true;
         vulture.frame(canBuild ? side : null, f.strike, f.flights);
-        if (play.strikes.update('vulture', vulture.button(money[side] ?? 0, buyArgs.loadout, client.connected))) play.barChanged = true;
+        if (play.strikes.update('vulture', vulture.button(buyArgs.loadout, client.connected))) play.barChanged = true;
         if (play.launchDock.set(condor.plan ? 'condor' : vulture.plan ? 'vulture' : null)) play.barChanged = true;
         condorMarks.update(condor.look);
         strikeMarks.update(vulture.look);

@@ -1880,7 +1880,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 
 /* ---- The strike buttons at the right edge (issue #378, ui/strike_buttons.js; design screens J08l to J08q, J08ad to J08ag): 48 x 48 px each (#437; first 64), at fixed places
    (0 is [Drone], 1 below it [Condor], 2 [Vulture]), so one that comes or goes never moves the other. Armed: a 3 px yellow ring inside. Grey: empty, with
-   the price of the next, or loading, with a bar that fills. No words (#395). They stand at half height, so they keep clear of a camera island on the right (#324). ---- */
+   the price of the next, or loading, with a bar that fills; the Vulture's, a level that rises with the fighting, and full the whole button is yellow (J08af). No words (#395). They stand at half height, so they keep clear of a camera island on the right (#324). ---- */
 #controls .strike-button {
   position: absolute;
   right: max(var(--edge) + var(--safe-r), var(--island-r));
@@ -1903,8 +1903,15 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 #controls .strike-button[hidden] { display: none; }
 #controls .strike-button.armed { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); } /* with the border: 3 px */
 #controls .strike-button.grey { color: var(--strike-off); }
+#controls .strike-button.full:not(.armed) { border-color: var(--accent); background: var(--accent); color: rgb(var(--glass-rgb)); }
+#controls .strike-button.full:not(.armed) :is(.gap, .edge) { --glass-rgb: var(--accent-rgb); }
+#controls .strike-button.pulse { animation: strike-full 0.6s ease-in-out 3; }
+@keyframes strike-full { 50% { transform: scale(1.18); } }
 /* The places inside are the design's, from the button's edge (its 1 px border taken off). */
 #controls .strike-button > span { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; pointer-events: none; }
+#controls .strike-button > .strike-level { top: 0; bottom: 0; overflow: hidden; border-radius: calc(var(--radius-tile) - 1px); }
+#controls .strike-button.full > .strike-level { display: none; }
+.strike-level .strike-rise { position: absolute; inset: 0; box-sizing: border-box; border-top: 2px solid var(--accent); background: rgba(var(--accent-rgb), 0.35); transform: translateY(100%); transition: transform 0.4s ease-out; }
 #controls .strike-button .strike-icon { top: 2px; height: 28px; }
 #controls .strike-button .strike-icon svg { display: block; width: 28px; height: 28px; margin: 0 auto; }
 #controls .strike-button[data-under="none"] .strike-icon { top: 4px; height: 38px; } /* nothing under it: larger */
@@ -1917,7 +1924,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 #controls .strike-button > .strike-bar { top: 35px; left: 6px; right: 6px; height: 5px; background: var(--strike-track); overflow: hidden; }
 #controls .strike-button:not([data-under="bar"]) > .strike-bar { display: none; } /* so it is there at once when it comes, without sliding in */
 .strike-bar .strike-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; transition: transform 1s linear; } /* one step a second (ui/strike_buttons.js) */
-@media (prefers-reduced-motion: reduce) { .strike-bar .strike-fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .strike-bar .strike-fill, .strike-level .strike-rise { transition: none; } #controls .strike-button.pulse { animation: none; } }
 /* Why a button did nothing, in one line 10 px left of it, level with it. */
 #controls .strike-reason { position: absolute; right: calc(max(var(--edge) + var(--safe-r), var(--island-r)) + 58px); top: calc(var(--safe-t) + 116px); transform: translateY(-50%); color: var(--on-glass); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); text-shadow: var(--text-shadow-hud); white-space: nowrap; pointer-events: none; }
 #controls .strike-reason[data-place="1"] { top: calc(var(--safe-t) + 172px); }

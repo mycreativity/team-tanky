@@ -156,7 +156,7 @@ import { createKestrelBrain, kestrelBuy, kestrelSaves, kestrelStep } from './bot
 import { orderDrone } from './uav.js';
 import { bomberBuy, bomberDodge, bomberSaves, bomberSaw, bomberStep, createBomberBrain } from './bot_bomber.js';
 import { orderLaunch, orderLoad } from './bomber.js';
-import { createStrikeBrain, strikeDodge, strikeSaves, strikeSaw, strikeStep } from './bot_airstrike.js';
+import { createStrikeBrain, strikeDodge, strikeSaw, strikeStep } from './bot_airstrike.js';
 import { orderAirstrike } from './airstrike.js';
 import { createRadarBrain, radarBuy, radarLook, radarSaves, radarSaw, radarStep, servesOwl, shortOf } from './bot_radar.js';
 import { orderContact } from './radar.js';
@@ -435,7 +435,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const loads = orders.length;
     bomberStep(condor, match, { side, geo, mine, fighting, known, used, usable, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent, difficulty }); // issue #375: the Condor's place, launches and drones
     for (let i = loads; i < orders.length; i++) if (orders[i].type === 'load') spent += RULES.bomber.droneCost;
-    spent += strikeStep(vulture, match, { side, known, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent, difficulty }); // issue #437: a Vulture
+    strikeStep(vulture, match, { side, known, orders, max: MAX_ORDERS, difficulty }); // issue #437: a Vulture
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
@@ -447,12 +447,10 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
       if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
-      const flight = !policy && strikeSaves(vulture, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }); // issue #437: save for a Vulture, also from the rules' own buys
-      if (flight && d?.act === 'buy') d = null;
       if (!policy && d?.act === 'buy' && (kestrel.fight || seenNow.length) && kestrelSaves(match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 })) d = null; // issue #396: and for an empty rack
       if (!policy && d?.act === 'buy' && radarSaves(owl, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20, from: owlFrom }, difficulty)) d = null; // issue #403: save for an Owl
       macroAt = Math.max(macroAt + level.macro, now); macros++;
-      const rule = !policy && !flight && heronRhino && (!d || d.act === 'buy') ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
+      const rule = !policy && heronRhino && (!d || d.act === 'buy') ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
       lastAction = rule ? `buy_${rule}` : !d ? 'wait' : d.act === 'buy' ? `buy_${d.kind}` : d.act;
       const o = rule ? { type: 'buy', kind: rule, why: 'buy-rule' } : d ? act(match, d, now, scouts, foeHq) : null;
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
