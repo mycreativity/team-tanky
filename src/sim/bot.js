@@ -1132,7 +1132,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
       const targetGone = (id) => (isBuildingId(id) ? !targetOf(match, id) : gone(id) || unseen(id));
       const faded = (o) => !(match.radar?.[bot.side]?.contacts ?? []).some((c) => Math.hypot(c.x - o.x, c.z - o.z) <= RULES.radar.contactReach); // a contact lives one turn of the beam (#403)
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attackContact' && faded(queue[0])) || ((queue[0].type === 'attack' || (queue[0].type === 'drone' && queue[0].target != null)) && targetGone(queue[0].target)))) queue.shift();
+      const noRoom = (o) => o.type === 'buy' && liveCount(match, bot.side) + pendingCount(match, bot.side) >= RULES.unitCap; // the think's other buy took the last place (#431)
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || noRoom(queue[0]) || (queue[0].type === 'attackContact' && faded(queue[0])) || ((queue[0].type === 'attack' || (queue[0].type === 'drone' && queue[0].target != null)) && targetGone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;
