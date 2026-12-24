@@ -53,6 +53,7 @@ export function createHost({
       }).catch(() => { fetched = false; });
     },
     start() {
+      emotes?.load(); // also the way back after a reload (J03f): no search, so no preload()
       starting ??= (loaded ?? load()).then((m) => m.startBattle()).then((b) => (battle = b), (err) => { starting = null; throw err; });
       return starting;
     },

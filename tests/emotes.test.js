@@ -123,3 +123,13 @@ test('the Tour of Duty: an emote has a stop, a page that plays it, and its news 
   assert.deepEqual(newsView({ parts: 0, units: [], stickers: [], camos: [], emotes: ['locked', 'crushed'] }).big.map((g) => g.id), ['locked', 'crushed']);
   assert.deepEqual([knowsEmote(0, 'salute'), knowsEmote(4, 'skull'), knowsEmote(4, 'none')], [false, true, false]);
 });
+
+test('a battle taken up again without a search (J03f) loads the emotes too', async () => {
+  (await import('node:module')).register('./helpers/three_loader.mjs', import.meta.url);
+  const { createHost } = await import('../src/journey/host.js');
+  let loads = 0;
+  const host = createHost({ canvas: {}, page: { quality: {} }, renderer: {}, audio: {}, emotes: { load: () => { loads++; } }, load: async () => ({ startBattle: async () => ({}) }) });
+  await host.start(); // trip.js rejoin(): no preload() before it
+  assert.equal(loads, 1);
+  delete globalThis.wolframHost; delete globalThis.tankyHost;
+});
