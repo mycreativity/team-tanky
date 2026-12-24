@@ -41,6 +41,25 @@
 .vs-tally i { font-style: normal; }
 .vs-caption, .vs-draws { font-size: 12px; line-height: 15px; }
 .vs-draws { color: var(--on-glass-dim); }
+/* #484: with a figure that grows everything stands between the notches, the insignia a little smaller, and the band lower, so that it never covers the patch on a chest. */
+.vs-in { position: absolute; inset: 0; }
+.vs-in.is-looks { inset-inline: var(--safe-l) var(--safe-r); container-type: inline-size; }
+.is-looks > * { --edge: 22px; --band: 112px; --face: 130px; --d: 356px; --eyes: 72px; --patch: 228px; --patch-w: 118px; --patch-h: 130px; --patch-y: 40px; }
+.vs-rf { --fx: var(--face); --fy: var(--eyes); --foot: max(48px, 100% - 342px); animation: vs-land 380ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.vs-rf.is-foe { --from: 46px; }
+.vs-rf.is-feet { --u: 287.2px; --fy: calc(var(--y, 0) * var(--u, 0px)); }
+.vs-rf .rf-side { --fl: var(--fv, 0px); }
+.vs-rf > .rf-body { -webkit-mask-image: linear-gradient(black 66%, transparent 96%); mask-image: linear-gradient(black 66%, transparent 96%); }
+.vs-rf.is-feet > .rf-body { -webkit-mask-image: linear-gradient(black 88%, transparent 102%); mask-image: linear-gradient(black 88%, transparent 102%); }
+@keyframes vs-land { from { transform: translateX(var(--from, -46px)) scale(1.06); opacity: 0; } 40% { opacity: 1; } }
+.is-looks > .vs-band { top: calc(268px + min(0px, 100dvh - 390px) * 1.2); }
+.is-looks > .vs-band.is-tall { top: calc(256px + min(0px, 100dvh - 390px) * 1.2); }
+.is-looks.has-note > .vs-band { top: calc(210px + var(--drop)); }
+@container (max-width: 749px) {
+  .is-looks > * { --face: 108px; --d: 340px; --eyes: 68px; --edge: 8px; --band: 88px; --patch: 188px; --patch-w: 80px; --patch-h: 88px; }
+  .vs-rf.is-feet { --u: 281.7px; }
+  .vs-rf .rf-side { --fl: var(--fv6, 0px); }
+}
 /* J07c: your camo changed. A tab under the band, on your own half only */
 .vs-note { position: absolute; top: 100%; left: -6px; box-sizing: border-box; width: max-content; max-width: calc(50% - var(--lean) + 60px); padding: 3px 10px 5px; border-left: 6px solid var(--you); background: var(--j-army-band); font-weight: 600; font-size: 13px; line-height: 16px; text-wrap: balance; }
 .vs-load { position: absolute; bottom: max(8px, var(--safe-b)); left: 50%; translate: -50% 0; width: 400px; text-align: center; }

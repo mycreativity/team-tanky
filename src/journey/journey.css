@@ -57,6 +57,12 @@
   --j-army-dim: rgba(10, 12, 14, 0.26);        /* over each camo, not over the front between them */
   --j-army-band: rgba(16, 18, 20, 0.88);       /* the band with the names and the score */
   --j-army-patch: drop-shadow(0 0 1px rgba(0, 0, 0, 1)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.6));
+  --j-head-ground: linear-gradient(#70767a, #44494c); /* behind the small head of a rank's look (#484) */
+  --j-head-dark: #22272b;                      /* ... of one that is not reached: a dark shape with an edge */
+  --j-head-shape: brightness(0) drop-shadow(1px 0 0 #6b727a) drop-shadow(-1px 0 0 #6b727a) drop-shadow(0 -1px 0 #6b727a);
+  --j-shadow-man: brightness(0.14);               /* the new look in its blast, for half a second (#484) */
+  --j-scrim-lift: linear-gradient(90deg, rgba(13, 16, 19, 0.14) calc(50% - 257px), rgba(13, 16, 19, 0.66) calc(50% - 187px)); /* the rewards' dark, off the figure */
+  --j-scrim-drop: linear-gradient(90deg, rgba(13, 16, 19, 0.605) calc(50% - 257px), rgba(13, 16, 19, 0) calc(50% - 187px)); /* ... and over it until a new look comes: together as dark as the rest */
   --j-army-vs: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.7);
   --j-end-win: linear-gradient(90deg, rgba(20, 14, 6, 0.5) 0%, rgba(20, 14, 6, 0.34) 48%, rgba(20, 14, 6, 0) 66%), radial-gradient(ellipse 75% 95% at 74% 52%, rgba(245, 166, 40, 0) 45%, rgba(214, 120, 20, 0.3) 100%); /* behind J09: warm at the edges */
   --j-end-loss: linear-gradient(90deg, rgba(8, 12, 18, 0.62) 0%, rgba(8, 12, 18, 0.46) 48%, rgba(8, 12, 18, 0.04) 66%), radial-gradient(ellipse 70% 90% at 74% 52%, rgba(26, 48, 82, 0.2) 40%, rgba(10, 18, 32, 0.5) 100%); /* ... cold and darker */

@@ -93,6 +93,8 @@
 .road-glow { left: -110px; top: 62px; width: 220px; height: 220px; background: var(--road-halo); }
 .road-figure { left: -84px; top: 54px; width: 168px; height: 212px; object-fit: contain; object-position: 50% 100%; }
 .road-stand { left: -46px; top: 261px; width: 92px; height: 24px; background: var(--accent); clip-path: polygon(8px 0, 84px 0, 100% 100%, 0 100%); }
+/* a look further on (#484): the person as large as he was, what he carries beside him, cut off where he stands on the line */
+.road-rf { --d: 185px; --fx: 0px; --fy: 84px; inset: 0 auto auto 0; width: 0; height: 266px; clip-path: inset(0 -260px); }
 .road-you-points { left: -60px; top: 284px; width: 120px; height: 25px; border-radius: 6px; background: var(--road-here); color: var(--j-ink); font-size: 14px; line-height: 25px; font-weight: 900; text-align: center; text-transform: uppercase; white-space: nowrap; }
 .road-distance { left: 74px; top: 62px; white-space: nowrap; }
 .road-distance > * { display: block; }

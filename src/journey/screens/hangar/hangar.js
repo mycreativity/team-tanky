@@ -3,9 +3,10 @@
 // only and never waits for it, so every button works from the first frame and the drive-in never holds anything up.
 // The DOM is made once and then updated where something changed, so a focus or a drag in a sheet over it is never lost.
 
-import { h, plate, iconButton, loadoutBay, playerBlock, battleBay, badge, glyph } from '../../ui/index.js';
-import { view, tap, tapUnit, isTap, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
+import { h, plate, iconButton, loadoutBay, playerBlock, battleBay, badge, glyph, rankFigure } from '../../ui/index.js';
+import { view, figureView, tap, tapUnit, isTap, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
 
+const FIRE_MS = 30000; // how often the fire looks at the clock: it dies down over hours
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** A grey button that can still be tapped: the tap says why. */
@@ -21,6 +22,7 @@ export default {
     let mode = null; // 'player' | the reason there is none
     let parts = {}; // the elements of the player's hangar, once made
     let who = ''; // what the profile plate shows
+    let clock = 0;
 
     function go(what) {
       const state = store.get();
@@ -80,7 +82,9 @@ export default {
 
     function make(v, state) {
       mode = 'player';
-      parts.figure = h('img', { class: 'hangar-figure', alt: '' });
+      parts.plain = h('img', { class: 'hangar-figure', alt: '' }); // a rank with one look
+      parts.grown = rankFigure('hangar-rf'); // a rank that grows (#484)
+      parts.figure = parts.plain;
       parts.figureTap = h('button', { type: 'button', class: 'hangar-figure-tap', 'aria-label': 'Profile', onclick: () => go('profile') }); // a real button: the stage's turnable() leaves it alone, a drag over it still turns the unit (#342)
       parts.look = plate({ label: 'Change look', size: 's', seamless: true, icon: glyph('brush', 20), onTap: () => go('look') });
       const loadout = loadoutBay({ onTap: () => go('loadout') });
@@ -111,18 +115,22 @@ export default {
         offs.push(store.on((s) => JSON.stringify(stageOf(s.player, last())), stageNow));
         const offTurn = stage?.turnable?.(el); // drag the hangar to look round it (J03a); the buttons over it stay buttons (#272)
         if (typeof offTurn === 'function') offs.push(offTurn);
+        clock = setInterval(() => { const f = !el.hidden && mode === 'player' ? figureView(store.get()) : null; if (f) parts.grown.show(f.is); }, FIRE_MS);
       },
-      unmount() { for (const off of offs.splice(0)) off(); },
+      unmount() { clearInterval(clock); for (const off of offs.splice(0)) off(); },
       refresh(state) {
         if (stale && !el.hidden) { stale = false; stageNow(); }
         const v = view(state);
         if (v.empty) { if (mode !== v.empty) none(v); return; }
         if (mode !== 'player') make(v, state);
-        if (parts.figure.getAttribute('src') !== v.figure) parts.figure.src = v.figure;
-        const key = `${v.name}|${v.rank}|${v.rp}|${v.bar}|${v.toNextLine}`;
+        const f = v.figure, figure = f ? parts.grown : parts.plain;
+        if (f) { parts.grown.show(f.is); parts.grown.dataset.place = f.place; } else if (parts.plain.getAttribute('src') !== v.plain) parts.plain.setAttribute('src', v.plain);
+        if (figure !== parts.figure) { parts.figure.replaceWith(figure); parts.figure = figure; }
+        const face = f ? { rank: f.is.rank, look: f.is.look } : { rank: v.rank, look: 1 }; // the head on the plate goes with the figure
+        const key = `${v.name}|${v.rank}|${v.rp}|${v.bar}|${v.toNextLine}|${face.rank}|${face.look}`;
         if (key !== who) { // the name, the rank or the points: the block is made again (rare); the parts alone are set in place
           who = key;
-          parts.block = playerBlock({ ...state.player, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('road'), onParts: () => go('parts') });
+          parts.block = playerBlock({ ...state.player, face, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('road'), onParts: () => go('parts') });
           parts.player.replaceChildren(parts.block);
         } else parts.block.setParts(v.parts);
         grey(parts.block.parts, v.look.disabled); // it opens the look, on its camos (#487)

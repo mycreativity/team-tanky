@@ -21,7 +21,7 @@
 //   after.check()        look again; it follows the store's results and connection and the router by itself
 //   after.busy           a result or its rewards are on screen
 
-import { stepsOf, passedStops } from './model.js';
+import { stepsOf, passedStops, newLooks } from './model.js';
 import { newsView, refundView } from '../road/model.js';
 import { PLAIN, endTimes } from '../../../ui/battle_end.js';
 
@@ -110,7 +110,7 @@ export function createResultFlow({
     const m = memo.get(r.id) ?? { step: 'result', field: false, counted: false };
     memo.set(r.id, m);
     if (later_.has(r.id)) { // J09 and the count were passed by with the rematch: from the first new thing on
-      if (m.step === 'result') Object.assign(m, passedStops(r, store.get().catalog) ? { step: 0 } : { step: 1, counted: true }); // a small stop shows on the count itself (J10e)
+      if (m.step === 'result') Object.assign(m, passedStops(r, store.get().catalog) || newLooks(r).length ? { step: 0 } : { step: 1, counted: true }); // a small stop and a new look (#484) show on the count itself (J10e)
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; }
     }
     if (m.step === 'result') {
@@ -205,7 +205,7 @@ export function createResultFlow({
       if (!r || done.has(id)) return;
       memo.delete(id);
       if (open === id) open = null;
-      if (stepsOf(r).length > 2 || passedStops(r, store.get().catalog)) { later_.add(id); keep(LATER_KEY, later_); } else finish(id, null);
+      if (stepsOf(r).length > 2 || passedStops(r, store.get().catalog) || newLooks(r).length) { later_.add(id); keep(LATER_KEY, later_); } else finish(id, null);
     },
   };
   check(); // results the welcome brought before this was made: the app was closed after a battle
