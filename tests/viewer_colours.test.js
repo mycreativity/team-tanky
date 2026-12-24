@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { register } from 'node:module';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { OPPONENT, OWN, setViewer } from '../src/ui/sides.js';
 
 /** An element that takes whatever the page's code does to it and keeps its custom properties; every query gives one of its own. */
@@ -44,4 +46,44 @@ test('the online page says whose screen it is: at the welcome when no battle is 
   assert.ok(welcome.indexOf('view.clear()') < welcome.indexOf('setViewer'), 'after a battle that is gone was cleared');
   assert.ok(full.indexOf('view.applyFull') < full.indexOf('setViewer(side)'), 'with the new battle, before it is drawn');
   assert.doesNotMatch(src('main.js'), /setViewer/);
+});
+
+test('the edge markers of a page that starts on either side: you blue, the opponent white (a marker keeps its colours, so each side has a new one)', () => {
+  const first = (side) => { const edge = createEdgeMarkers({ onTap() {} }); edge.update([marker], 1, side); return { ...edge.element.css }; };
+  try {
+    for (const side of [0, 1]) { setViewer(side); assert.deepEqual(first(side), BLUE, `playing side ${side}`); }
+    setViewer(null); // the sandbox, which orders either side
+    assert.deepEqual(first(0), BLUE);
+    assert.deepEqual(first(1), { '--you': OPPONENT.mark, '--enemy': OWN.mark });
+  } finally { setViewer(null); }
+});
+
+test('the outline of a building that is being placed has the colour of its player: blue on both sides of the map', async () => {
+  register('./helpers/three_loader.mjs', import.meta.url);
+  const { createStructureView } = await import('../src/render/structure_view.js');
+  const view = createStructureView(fixtureLevel(), null, { uniforms: {} }, { loadModel: () => new Promise(() => {}) }), spot = { x: 100, z: 100, heading: 0, length: 12, width: 8, height: 4 };
+  const seen = () => { const list = []; view.group.traverseVisible((o) => { if (o.isMesh) list.push(o); }); return list; };
+  const before = new Set(seen());
+  const colour = (side) => { view.setGhost(spot, side); const [ghost, ...more] = seen().filter((o) => !before.has(o)); assert.ok(ghost && !more.length, 'one mesh: the outline'); return `#${ghost.material.color.getHexString()}`; };
+  try {
+    for (const side of [0, 1, 0]) { setViewer(side); assert.equal(colour(side), OWN.mark, `playing side ${side}`); assert.equal(colour(1 - side), OPPONENT.mark, `the other one, playing side ${side}`); }
+    setViewer(null); // the sandbox, which orders either side
+    assert.deepEqual([colour(0), colour(1)], [OWN.mark, OPPONENT.mark]);
+  } finally { setViewer(null); }
+});
+
+// main.js and online_game.js need the whole page (WebGL, a server), so these two read the source.
+const source = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+
+test('source text only: the online page updates the bar only while the colours are those of its seat, not over the last battle when the seat is the next one\'s', () => {
+  const online = source('net/online_game.js'), at = online.indexOf('hudArgs.side = side;');
+  assert.ok(at > 0 && online.indexOf('hudArgs.side = side;', at + 1) < 0, 'one place fills the bar');
+  const gate = online.slice(0, at).match(/\n\s*if \(hud && [^\n]*/g)?.at(-1) ?? '';
+  assert.match(gate, /^\s*if \(hud && inMatch\(\) && view\.hasMatch && viewerSide\(\) === side\) \{/);
+});
+
+test('source text only: the box that selects units has the colour of the side that is played', () => {
+  const set = source('main.js').match(/[^\n]*'--box-color'[^\n]*/g);
+  assert.equal(set?.length, 1, 'one place sets it');
+  assert.match(set[0], /^\s*boxEl\.style\.setProperty\('--box-color', colourOf\(play\.side \?\? 0\)\.mark\);/);
 });
