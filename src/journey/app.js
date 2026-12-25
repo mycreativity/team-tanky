@@ -522,7 +522,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     preload: () => { if (!held) (host ?? makeHost()).preload(); },
     /** Whether this page has built another level than `level` (#500): only a reload changes it. */
     elsewhere: (level) => !!host?.level && !!level && level !== host.level,
-    reload: () => location.reload(),
+    reload: () => pageHistory().still().then(() => location.reload()), // a step of the history on its way would cancel the reload
     start(level) {
       if (held) return Promise.reject(new Error('held: the server bundle is broken or on another protocol'));
       return (host ?? makeHost()).start(level);

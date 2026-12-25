@@ -364,6 +364,7 @@ test('a battle on another level than the page has built (#500): it reloads once 
   w.trip.search();
   w.link.say('found', { ...found(), level: 'valley_05' });
   w.pass(HORN_MS);
+  await tick();
   assert.equal(reloads.length, 1);
   assert.equal(JSON.parse(reloads[0]).id, 'b1', 'marked before the reload');
   assert.ok(!w.log.includes('start') && !w.asked().includes('battle.ready'));
@@ -373,6 +374,21 @@ test('a battle on another level than the page has built (#500): it reloads once 
   same.link.say('found', { ...found(), level: 'valley_04' });
   same.pass(HORN_MS);
   assert.ok(same.log.includes('start') && reloads.length === 1);
+});
+
+test('that reload waits until J07 is up (#500): a step back in the history, as J06 goes, would cancel it', async () => {
+  const w = setup({ built: true }), log = [];
+  let up;
+  Object.assign(w.host, { elsewhere: () => true, reload: () => log.push('reload') });
+  w.ui.versus = () => new Promise((done) => { up = done; });
+  w.trip.search();
+  w.link.say('found', { ...found(), level: 'valley_05' });
+  w.pass(HORN_MS);
+  await tick();
+  assert.deepEqual(log, [], 'J07 is still on its way');
+  up();
+  await tick();
+  assert.deepEqual(log, ['reload']);
 });
 
 test('a reload that stays (a new version) in a battle: straight back after it, no J03f; the mark is used up', async () => {

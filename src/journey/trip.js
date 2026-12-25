@@ -138,16 +138,21 @@ export function createTrip({
     const show = () => {
       if (token !== mine) return;
       shown = true; // first: J07 takes J06's place, which then answers null
-      ui.versus(b);
+      const up = ui.versus(b);
       loading();
-      load(mine);
+      load(mine, up);
     };
     const fade = () => { if (token !== mine) return; const f = ui.fade?.(); if (f) f.then(show); else show(); }; // J06 and Cancel stay through the fade; the level loads after it
     if (fromSearch) { ui.horn(); later(fade, hornMs); } else show();
   }
 
-  function load(mine) {
-    if (host.elsewhere?.(b.level)) { mark(); host.reload(); return; } // #500: the page was built for the other valley; the new one goes straight back here
+  /** `up`: J07 on its way up. */
+  function load(mine, up = null) {
+    if (host.elsewhere?.(b.level)) { // #500: the page was built for the other valley; the new one goes straight back here
+      const go = () => { if (token === mine) { mark(); host.reload(); } };
+      Promise.resolve(up).then(go, go); // not before J07 is up: J06 going takes a step back in the history, and that step cancels a reload
+      return;
+    }
     let started;
     try { started = Promise.resolve(host.start(b.level)); } catch (err) { started = Promise.reject(err); }
     started.then(() => {
@@ -282,8 +287,9 @@ export function createTrip({
         check();
         return;
       }
-      if (!host.built) { shown = true; ui.versus(b); loading(); } // the first battle of this page: J07 while it loads
-      load(mine);
+      let up = null;
+      if (!host.built) { shown = true; up = ui.versus(b); loading(); } // the first battle of this page: J07 while it loads
+      load(mine, up);
     });
   }
 

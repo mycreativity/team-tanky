@@ -8,7 +8,7 @@
 // The tables are on Forgejo #298. On valley_03 (#357, 3200 duels): south base 48.2 % / north 51.8 %, side index 49.1 / 50.9 %, 7.3 % ended on the clock, half of them within 5.0 minutes.
 // On valley_04 (#388, 6400 duels, half of them with the bases swapped): south base 46.7 % / north 53.3 %, half of them within 4.96 minutes. Its two sides differ on
 // purpose and the owner accepted that lean, so the sample below is held against it and not against 50 % (FIRST).
-// On valley_05 (#500, LEAN5 duels): west base SHARE5 %, half of them within MED5 minutes.
+// On valley_05 (#500, 4800 duels): west base 53.5 %, half of them within 5.6 minutes.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { DEFAULT_LEVEL, LEVELS } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
-import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { extensionSpot } from '../src/sim/structures.js';
@@ -60,7 +60,7 @@ function duel(lvl, grid, seed, diffs = ['normal', 'normal']) {
 /** Whether side `s` of match `m` starts at the level's first base, the 'bay' of level.json: the south on valley_04, the west on valley_05. */
 const atFirst = (m, s) => (s === 0) === (m.level === grounds.get(m.level.name).level);
 
-const FIRST = { valley_04: 0.467, valley_05: 0.53 }; // the share of the decided duels the first base wins, measured offline (see the header); a new level brings its own
+const FIRST = { valley_04: 0.467, valley_05: 0.535 }; // the share of the decided duels the first base wins, measured offline (see the header); a new level brings its own
 
 /** The chance of at most `k` wins in `n` duels when each is won with chance `p`. */
 function atMost(k, n, p) {
