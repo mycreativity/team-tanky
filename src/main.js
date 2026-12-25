@@ -597,6 +597,7 @@ async function main() {
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
   await loading.step('Getting the tanks ready');
   const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints, bases, alertInView) : startOnline(await tankModels);
+  const showRangeCircles = (on) => { play?.tanks.setRangeCircles(on); play?.structView.setRangeCircles(on); }; // #524
   const fog = createFogView(level); // fog of war: the vision texture the island's materials sample (render/fog_view.js)
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
@@ -1148,6 +1149,7 @@ async function main() {
     play.bars = createHealthBars(document.body, { avoid: play.hud.element, line: () => play.hud.lineBox }); // no bar over the HUD's labels, nor under the line of the battle
     play.symbols = createUnitSymbols((look) => createSymbolView(stage.renderer, look), { avoid: play.hud.element }); // #260, #364: made only while the setting is on
     play.symbols.setEnabled(getSetting('unitSymbols'));
+    showRangeCircles(getSetting('rangeCircles'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
     smallMap = createSmallMap({ level, name: levelName, onTap: (x, z) => glideTo(x, z) });
   }
@@ -1242,6 +1244,7 @@ async function main() {
   if (sandbox) back?.sync(); // the sandbox and ?vsbot battle runs from the start: back opens the question there too
   onSettingChange((key, value) => {
     if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once
+    if (key === 'rangeCircles') { showRangeCircles(value); requestRender(); return; } // #524: at once
     if (key !== 'showFps') return;
     hud.element.hidden = !readoutOn();
     marks?.measure(); // the frame-rate line is a keep-out
