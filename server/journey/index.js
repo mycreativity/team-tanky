@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { HUB, MAINTENANCE, parseJourneyMessage } from '../../src/net/journey_protocol.js';
 import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js';
 import { KNOWN_BEFORE, leastKnown } from '../../src/journey/data/looks.js';
+import { FIRST_LEVEL } from '../../src/net/levels.js';
 import { EMOTES } from '../../src/journey/data/emotes.js';
 import { RANK_COUNT, catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
@@ -66,6 +67,7 @@ export function createJourney({
   const catalogOfPage = (c, all = catalog()) => catalogFor(catalogKnown(all, c.known.emotes), { old: c.ten }); // #452, #503
   const track = (promise) => { work.add(promise); promise.finally(() => work.delete(promise)); return promise; }; // of a promise that never rejects
   const manager = players && battles && createManager({
+    pageOf: (conn) => conns.get(conn) ?? { levels: [FIRST_LEVEL], built: null }, // #500
     ...(switches && { switches, tooOld: (conn) => !!conns.get(conn)?.outdated }), send, log, note, seal, now, wall, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish, log }), computers: createComputers(players, { random, log }),
     push, changed: (player) => pushPlayer(toPlayer(player)), knownOf: (id) => leastKnown([...conns.values()].filter((c) => c.id === id).map((c) => c.known)),
@@ -162,7 +164,7 @@ export function createJourney({
       let c = conns.get(conn);
       if (!c) {
         if (msg?.type !== 'hello') return false;
-        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, app: msg.app, outdated: false, behind: false, ten: !(msg.ranks >= RANK_COUNT), known: { camos: Math.max(KNOWN_BEFORE.camos, msg.camos ?? 0), insignia: Math.max(KNOWN_BEFORE.insignia, msg.insignia ?? 0), emotes: msg.emotes ?? 0 }, line: Promise.resolve(), held: null };
+        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION, app: msg.app, outdated: false, behind: false, ten: !(msg.ranks >= RANK_COUNT), known: { camos: Math.max(KNOWN_BEFORE.camos, msg.camos ?? 0), insignia: Math.max(KNOWN_BEFORE.insignia, msg.insignia ?? 0), emotes: msg.emotes ?? 0 }, levels: msg.levels ?? [FIRST_LEVEL], built: msg.level ?? null, line: Promise.resolve(), held: null };
         conns.set(conn, c);
         inLine(c, () => welcome(conn, c, msg.resume ?? null));
       } else if (msg?.type === 'hello') inLine(c, () => welcome(conn, c)); // known already: its standing again, as in the lobby

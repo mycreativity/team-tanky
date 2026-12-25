@@ -68,6 +68,58 @@ const count = (c, type) => c.got.filter((m) => m.type === type).length;
 const nothing = { searches: 0, battles: 0, players: 0, rooms: 0, unsaved: 0 };
 const size = (env) => { const { conns, ...rest } = env.m.size; return rest; };
 
+// --- the level of a battle (#500) ---
+
+const BOTH = ['valley_04', 'valley_05'];
+const turns = (t, more = {}) => setup(t, { level: 'valley_04', levels: BOTH, ...more });
+
+test('the level: a page keeps the one it has built; an app that starts again gets the other one; found, the room, the welcome and the log name the same (#500)', async (t) => {
+  const env = await turns(t), a = await env.join('Marten', null, { levels: BOTH }), went = [];
+  for (let i = 0; i < 3; i++) {
+    const { battle, level: at } = last(await env.solo(a).then(() => a), 'found');
+    went.push(at);
+    assert.deepEqual([last(a, 'welcome').level, last(a, 'full').level, env.m.played(a.id, battle).level], [at, at, at]);
+    await env.win(battle, 0);
+    await env.pass(10);
+  }
+  assert.equal(new Set(went).size, 1, `one page, one level: ${went}`);
+  assert.equal(env.games.at(-1).level, went[0]);
+  env.drop(a);
+  const again = await env.join('Marten', null, { levels: BOTH });
+  await env.solo(again);
+  assert.equal(last(again, 'found').level, BOTH.find((l) => l !== went[0]), 'the app was closed: the other valley');
+  const other = await env.join('Raven', null, { levels: BOTH, level: 'valley_05' }); // its hello says what it built before the connection broke
+  await env.solo(other);
+  assert.equal(last(other, 'found').level, 'valley_05');
+});
+
+test('the level: an app from before valley_05 plays valley_04, also when the other one has both; two pages with different levels meet on one of them (#500)', async (t) => {
+  const env = await turns(t), old = await env.join('Marten'), b = await env.join('Raven', null, { levels: BOTH, level: 'valley_05' });
+  await env.fight(old, b);
+  assert.deepEqual([last(old, 'found').level, last(b, 'found').level], ['valley_04', 'valley_04']);
+  const c = await env.join('Otter', null, { levels: BOTH, level: 'valley_04' }), d = await env.join('Puma', null, { levels: BOTH, level: 'valley_05' });
+  await env.fight(c, d);
+  assert.equal(last(c, 'found').level, last(d, 'found').level);
+  assert.ok(BOTH.includes(last(c, 'found').level));
+  const e = await env.join('Wren', null, { levels: ['nowhere', 'island_03'] });
+  await env.solo(e);
+  assert.equal(last(e, 'found').level, 'valley_04', 'names the server does not play count for nothing');
+});
+
+test('the level: a rematch stays where the battle was (#500)', async (t) => {
+  const env = await turns(t), a = await env.join('Marten', null, { levels: BOTH }), b = await env.join('Raven', null, { levels: BOTH });
+  for (const c of [a, b]) await env.ask(c, 'app.front', { front: true });
+  await env.fight(a, b);
+  const { battle, level: at } = last(a, 'found');
+  await env.win(battle, 0);
+  await env.pass(9);
+  for (const c of [a, b]) await env.ask(c, 'rematch.want', { battle });
+  await env.pass(1);
+  const next = last(a, 'found');
+  assert.notEqual(next.battle, battle);
+  assert.equal(next.level, at);
+});
+
 // --- the looks of #472 and pages that do not know them ---
 
 const NOW = { ranks: 15, camos: 70, insignia: 117 };

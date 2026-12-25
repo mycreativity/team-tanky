@@ -4,9 +4,10 @@
 // for the first time: buildings rise, the outline, every unit, a selection, a fight, wrecks, a drone, the end of an HQ.
 // Before it page `a` has every unit in the hangar once, from each of its views (#416).
 //
-//   node tools/first_times.mjs [--preset medium|low] [--slow 4] [--start] [--root <checkout>] [--out shots/first-times]
+//   node tools/first_times.mjs [--preset medium|low] [--level valley_05] [--slow 4] [--start] [--root <checkout>] [--out shots/first-times]
 //        [--webkit [--cold] [--heavy]]
 //
+// --level: the battle on that level of the game; without it the server chooses one (#500).
 // --slow: the pages' processor that many times slower; --start: only the first seconds of the battle (20 s, not 2 min);
 // --root: play another checkout, for a before and after. It needs the test database of the README (or TEST_DATABASE_URL).
 // Prints per stage the programs, textures and buffers that went to the graphics card in page `a` and its worst frame,
@@ -33,7 +34,7 @@ import { openWebKit, waitsForChip, webkitMissing } from './webkit/window.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: opt } = parseArgs({ options: {
-  preset: { type: 'string', default: 'medium' }, slow: { type: 'string', default: '1' }, start: { type: 'boolean', default: false },
+  preset: { type: 'string', default: 'medium' }, level: { type: 'string' }, slow: { type: 'string', default: '1' }, start: { type: 'boolean', default: false },
   root: { type: 'string', default: HERE }, out: { type: 'string', default: path.join(HERE, 'shots/first-times') },
   webkit: { type: 'boolean', default: false }, cold: { type: 'boolean', default: false }, heavy: { type: 'boolean', default: false },
 } });
@@ -312,7 +313,8 @@ function printWait([loading, battle]) {
 fs.mkdirSync(out, { recursive: true });
 await admin(`CREATE SCHEMA ${schema}`);
 const db = openDb(`${DB}?options=${encodeURIComponent(`-c search_path=${schema}`)}`);
-const server = await startServer({ port: 0, host: '127.0.0.1', root, db, log: () => {} });
+const played = opt.level && { levelName: opt.level, levels: new Map([[opt.level, await (await from('server/level_fs.js')).loadLevelFromDisk(root, opt.level)]]) }; // that one alone (#500)
+const server = await startServer({ port: 0, host: '127.0.0.1', root, db, log: () => {}, ...played });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wolfram-first-times-'));
 const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--mute-audio',
   '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });

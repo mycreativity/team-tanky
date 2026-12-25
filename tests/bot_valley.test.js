@@ -7,17 +7,18 @@
 // Hard against easy (400 duels, hard on either side and either base): hard wins 74 %; normal against easy 67 %, hard against normal 58 %.
 // The tables are on Forgejo #298. On valley_03 (#357, 3200 duels): south base 48.2 % / north 51.8 %, side index 49.1 / 50.9 %, 7.3 % ended on the clock, half of them within 5.0 minutes.
 // On valley_04 (#388, 6400 duels, half of them with the bases swapped): south base 46.7 % / north 53.3 %, half of them within 4.96 minutes. Its two sides differ on
-// purpose and the owner accepted that lean, so the sample below is held against it and not against 50 % (SOUTH).
+// purpose and the owner accepted that lean, so the sample below is held against it and not against 50 % (FIRST).
+// On valley_05 (#500, 4800 duels): west base 53.5 %, half of them within 5.6 minutes.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { DEFAULT_LEVEL } from '../src/net/levels.js';
+import { DEFAULT_LEVEL, LEVELS } from '../src/net/levels.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
-import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { extensionSpot } from '../src/sim/structures.js';
@@ -27,11 +28,14 @@ import { swapBases } from '../tools/balance.mjs';
 RULES.power.hq = REAL_HQ_POWER; // helpers/hq.js raises it for its staged tests: these duels are the real game
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-let level, swapped, nav, navSwapped;
+let level, swapped, nav, navSwapped; // of DEFAULT_LEVEL
+const grounds = new Map(); // every level of the game: {level, swapped, nav, navSwapped}
 before(async () => {
-  level = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL);
-  swapped = swapBases(level);
-  nav = buildNavGrid(level); navSwapped = buildNavGrid(swapped);
+  for (const { name } of LEVELS) {
+    const as = await loadLevelFromDisk(ROOT, name), other = swapBases(as);
+    grounds.set(name, { level: as, swapped: other, nav: buildNavGrid(as), navSwapped: buildNavGrid(other) });
+  }
+  ({ level, swapped, nav, navSwapped } = grounds.get(DEFAULT_LEVEL));
 });
 
 /** One duel on `lvl` with seed `seed`, the difficulties `diffs` by side index, on a copy of `grid` (a match changes its grid: what the last duel built would stand in the way of this one's, #400). Returns {match, events, drivers, bots, firstShot, buys}. */
@@ -53,10 +57,10 @@ function duel(lvl, grid, seed, diffs = ['normal', 'normal']) {
   return { match, events, drivers, bots, firstShot, buys };
 }
 
-/** The base ('S' or 'N') side `s` of match `m` starts at. */
-const baseName = (m, s) => (baseOf(m.level, s).z > baseOf(m.level, 1 - s).z ? 'S' : 'N');
+/** Whether side `s` of match `m` starts at the level's first base, the 'bay' of level.json: the south on valley_04, the west on valley_05. */
+const atFirst = (m, s) => (s === 0) === (m.level === grounds.get(m.level.name).level);
 
-const SOUTH = 0.467; // the share of the decided duels the south base wins, measured offline on the level played (see the header); a new level brings its own
+const FIRST = { valley_04: 0.467, valley_05: 0.535 }; // the share of the decided duels the first base wins, measured offline (see the header); a new level brings its own
 
 /** The chance of at most `k` wins in `n` duels when each is won with chance `p`. */
 function atMost(k, n, p) {
@@ -70,8 +74,9 @@ const chanceOf = (a, b, p = 0.5) => Math.min(atMost(a, a + b, p), atMost(b, a + 
 const N = 48; // seeds each way round: 96 duels (about 35 s); the 45 to 55 % band is checked offline on 2000 (see the header): 48 duels a way
 // swing by 7 points (seeds 1-24 alone gave the south base 30 of 44)
 
-test(`bot against bot on the level played, ${N} seeds each way round: every duel ends by an HQ kill or at 10:00, valid orders, no base or side favoured`, () => {
-  const byBase = { S: 0, N: 0 }, bySide = [0, 0], reasons = {}, shots = [];
+for (const { name: played } of LEVELS) test(`bot against bot on ${played}, ${N} seeds each way round: every duel ends by an HQ kill or at 10:00, valid orders, no base or side favoured`, () => {
+  const { level, swapped, nav, navSwapped } = grounds.get(played);
+  const byBase = [0, 0], bySide = [0, 0], reasons = {}, shots = [];
   for (const [lvl, grid] of [[level, nav], [swapped, navSwapped]]) {
     for (let seed = 1; seed <= N; seed++) {
       const { match, drivers, firstShot, buys } = duel(lvl, grid, seed);
@@ -81,7 +86,7 @@ test(`bot against bot on the level played, ${N} seeds each way round: every duel
       const early = match.time < RULES.matchTime - 1e-6;
       assert.ok(early ? reason === 'base' || reason === 'draw' : reason === 'damage', `${name}: an HQ kill (or both at once, a draw) before 10:00, else the damage at 10:00 (${reason} at ${match.time})`);
       reasons[reason] = (reasons[reason] ?? 0) + 1;
-      if (winner !== null) { bySide[winner]++; byBase[baseName(match, winner)]++; }
+      if (winner !== null) { bySide[winner]++; byBase[atFirst(match, winner) ? 0 : 1]++; }
       if (firstShot !== null) shots.push(firstShot);
       for (const d of drivers) {
         assert.equal(d.stats.invalid, 0, `${name}: no order ignored as invalid (${JSON.stringify(d.stats.invalidWhy)})`);
@@ -92,8 +97,8 @@ test(`bot against bot on the level played, ${N} seeds each way round: every duel
   }
   shots.sort((a, b) => a - b);
   const median = shots[Math.floor(shots.length / 2)];
-  console.log(`# ${DEFAULT_LEVEL} bot duels: base S / N ${byBase.S} / ${byBase.N}, side index 0 / 1 ${bySide[0]} / ${bySide[1]}, ${JSON.stringify(reasons)}, first shot median ${median.toFixed(1)} s`);
-  assert.ok(chanceOf(byBase.S, byBase.N, SOUTH) >= 0.01, `neither base wins much more than measured offline: ${byBase.S} / ${byBase.N}`);
+  console.log(`# ${played} bot duels: first / second base ${byBase.join(' / ')}, side index 0 / 1 ${bySide[0]} / ${bySide[1]}, ${JSON.stringify(reasons)}, first shot median ${median.toFixed(1)} s`);
+  assert.ok(chanceOf(byBase[0], byBase[1], FIRST[played]) >= 0.01, `neither base wins much more than measured offline: ${byBase.join(' / ')}`);
   assert.ok(chanceOf(bySide[0], bySide[1]) >= 0.01, `neither side index wins much more: ${bySide[0]} / ${bySide[1]}`);
   assert.ok((reasons.base ?? 0) >= N, `most duels end by an HQ kill: ${reasons.base ?? 0} of ${2 * N}`);
   // valley_02 had 116 s; on valley_03 the road runs straight through the village: 86 s (#357), on valley_04 90 s

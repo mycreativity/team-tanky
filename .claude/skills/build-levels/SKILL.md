@@ -7,7 +7,7 @@ description: Use when making a new level for Wolfram Valley, changing the layout
 
 This skill says **what a level must be and how to prove it**. Numbers of the game, files, commands and the go-live list are in [reference.md](reference.md).
 
-The example is `levels/valley_04` ("Dry River", the only level in the game). Read its `build.py` and issue #388 before you start.
+The example is `levels/valley_04` ("Dry River"; since #500 beside `valley_05`, "Three Roads", which a script cut out of `valley_01` without Blender). Read its `build.py` and issue #388 before you start.
 
 ## The owner's rules
 

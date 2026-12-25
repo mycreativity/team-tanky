@@ -27,6 +27,7 @@
 import { connectGame } from '../net/client.js';
 import { HUB, MAINTENANCE } from '../net/journey_protocol.js';
 import { KNOWN } from './data/looks.js';
+import { LEVELS } from '../net/levels.js';
 import { EMOTES } from './data/emotes.js';
 import { RANK_COUNT } from './data/progress.js';
 
@@ -146,7 +147,7 @@ export function createLink({
   const toBattle = (name) => (msg) => { heard++; if (battle) battle[name](msg); else missed = true; };
 
   const net = open({
-    ...rest, url, journey: true, ranks: RANK_COUNT, ...KNOWN, emotes: EMOTES.length, WebSocket: Socket, setTimeout: later, clearTimeout: cancel,
+    ...rest, url, journey: true, ranks: RANK_COUNT, ...KNOWN, emotes: EMOTES.length, levels: LEVELS.map((l) => l.name), WebSocket: Socket, setTimeout: later, clearTimeout: cancel,
     resume, onConnection, onWelcome,
     onFull(msg) { if (current && msg.match === current.id) current.side = msg.side; toBattle('onFull')(msg); }, onSnap: toBattle('onSnap'), onRefused: toBattle('onRefused'),
     onRestart() { goingDown = false; emit('restart'); },

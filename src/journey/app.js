@@ -243,7 +243,7 @@ async function boot() {
   const { toast } = messages;
   const version = pageVersion();
   let said = ''; // the version in the last hello
-  link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage, app: () => (said = version() ?? '') });
+  link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage, app: () => (said = version() ?? ''), built: () => host?.level ?? null });
   emotes = createEmoteService({ link, store, art: createEmotes({ sound: (id) => audio().play(`emote_${id}`) }), wants: () => getSetting('foeEmotes'), calm: calmNow });
   if (!made) { // before anything else is waited for: the welcome must find its listeners
     followLink(store, link);
@@ -520,9 +520,16 @@ function makeTrip({ root, store, stage, router, toast }) {
   const battle = {
     get built() { return !!host?.battle; },
     preload: () => { if (!held) (host ?? makeHost()).preload(); },
-    start() {
+    /** Whether this page has built another level than `level` (#500): only a reload changes it. */
+    elsewhere: (level) => !!host?.level && !!level && level !== host.level,
+    reload(wanted) { // a step of the history cancels a reload: it waits for ours, and asks again after one of the player's (the back button in that instant)
+      const go = () => pageHistory().still().then(() => { if (wanted()) location.reload(); });
+      window.addEventListener('popstate', go);
+      return go();
+    },
+    start(level) {
       if (held) return Promise.reject(new Error('held: the server bundle is broken or on another protocol'));
-      return (host ?? makeHost()).start();
+      return (host ?? makeHost()).start(level);
     },
     progress: () => progress.fraction(),
     warm() { host.battle?.warm?.(); },

@@ -3,6 +3,7 @@
 // length, first damage, units destroyed a minute, quiet spells, who leads and whether that side wins, money left, what is bought and what it earns.
 //
 //   node tools/match_stats.mjs run <file.jsonl> [battles, default 100] [--from 1] [--level valley_04] [--units light,heavy,...] [--fix a+b+c/d+e+f] [--mirror] [--difficulty normal[/easy]]
+//   node tools/match_stats.mjs line <files...>       one line a file
 //   node tools/match_stats.mjs show <file.jsonl[,more]> [other.jsonl[,more]]       one short table; with a second set: before and after, the same seeds
 //
 // Seeds go in pairs: 2n and 2n + 1 are the same two loadouts with the sides changed over, so a side's ground does not count for a loadout. The loadouts are what the

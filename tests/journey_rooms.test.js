@@ -38,7 +38,7 @@ function page(port, storage = memory()) {
   const note = (type) => (m) => { heard.push({ type, m }); for (const e of [...ears]) e(); };
   const link = createLink({ url: `ws://127.0.0.1:${port}/ws`, connect, WebSocket, storage, document: null, navigator: null, window: null });
   for (const type of ['welcome', 'search', 'found', 'countdown', 'result', 'conn', 'restart']) link.on(type, note(type));
-  const battle = () => link.connect({ level: DEFAULT_LEVEL, onWelcome: note('room'), onFull: note('full'), onSnap: note('snap') });
+  const battle = (level = DEFAULT_LEVEL) => link.connect({ level, onWelcome: note('room'), onFull: note('full'), onSnap: note('snap') });
   const next = (type, pred = () => true, ms = 8000) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => { ears.delete(look); reject(new Error(`no ${type}; heard ${[...new Set(heard.map((h) => h.type))]}`)); }, ms);
     const look = () => { const i = heard.findIndex((h) => h.type === type && pred(h.m)); if (i < 0) return; ears.delete(look); clearTimeout(timer); resolve(heard.splice(i, 1)[0].m); };
@@ -143,9 +143,9 @@ test('SIGTERM during a battle: the result is sent and stored before the process 
   await p.next('welcome');
   await p.next('conn', (c) => c === 'online');
   const { player } = await p.link.ask('player.create', { name: 'Marten' });
-  p.battle();
   await p.link.ask('search.start', { vs: 'computer' });
-  const { battle } = await p.next('found');
+  const { battle, level } = await p.next('found');
+  p.battle(level); // the whole game runs here, so the server chooses the valley (#500)
   await p.link.ask('battle.ready', { battle });
   await p.next('snap', () => true, 20000);
   const gone = new Promise((r) => child.once('exit', (code) => r([code, Date.now()])));
