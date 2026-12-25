@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The balance of all units and prices (#501): what a second earns (every battle screen), the prices of the Plant and the turrets (the HQ's dock), the hint about
+# The balance of all units and prices (#501): what a second earns (every battle screen), the prices of the Plant and the turrets (the HQ's dock), the Bison's damage a second (J04e, J04v), the hint about
 # the Plant (J08g, J08aa), the words beside the HQ's dock clear of the log (J08az, new) and an edge marker beside the battle's word (J08am).
 #
 #   python3 art/brand-v2/balance_501.py
@@ -115,6 +115,7 @@ PRICE = {'Tile · PLANT': '60K', 'Tile · BADGER': '120K', 'Tile · HORNET': '16
 MONEY = {'172K': '152K', '167K': '147K'}       # so that the Hornet of 160K is still the one that costs too much
 HINT = ('Power is used up: build a Plant', 'Turrets need power: build a Plant first')
 
+screens_unit = [find('J04e · Unit'), find('J04v · Unit')]
 screens = [k['id'] for k in kids(page) if re.match(r'J08|Edge · Battle', k['name'])]
 for f in screens:
     rates = [i for i in one('node.find', root=f, type='text', text='K/s', limit=20)['ids']]
@@ -134,6 +135,14 @@ for f in screens:
 y = find('J08y · Battle')
 for i, s in zip(sorted(one('node.find', root=y, type='text', text='K/s', limit=20)['ids'], key=lambda i: get(i)['absoluteBounds']['y']), ('+5K/s', '+6.2K/s', '+6.4K/s', '+13K/s', '+13.8K/s', '+14K/s'), strict=True): put(i, characters=s)
 show(y)
+
+# The Bison fires once in 2.9 s, not 2.6: its damage a second on the unit page.
+for i in screens_unit:
+    for t in one('node.find', root=i, type='text', text='19.2 /s', limit=9)['ids']: put(t, characters='17.2 /s', name='17.2 /s')
+    row = [get(k) for k in one('node.find', root=i, type='text', text='17.2 /s', limit=9)['ids']]
+    for n in walk(i):
+        if n['name'] == 'Value' and any(abs(n['absoluteBounds']['y'] - r['absoluteBounds']['y'] - 5) < 2 for r in row): put(n['id'], width=95)
+    show(i)
 
 # J08az: the HQ's words in two lines, always right of the log.
 f = copy('J08c · Battle', OWN['J08az'])
