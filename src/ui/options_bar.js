@@ -8,7 +8,7 @@
 //
 // Nothing is repaired (#294: no repair, no Mule; units and buildings keep their damage). No building levels or upgrades (#295).
 // A selected HQ extension's line (structureStatus) says what it builds ("Building: Bison 60 % · Queue: 2"); the HQ's (hqStatus, issue #295)
-// the side's power sum and what stopped for want of power, the building finished last first ("Power: 5 of 4 used · Stopped: Hornet").
+// the side's power sum and what stopped for want of power, the building finished last first ("Power: 5 of 4 used", "Stopped: Hornet").
 import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { UNIT_NAMES, structureName } from './names.js';
@@ -96,15 +96,15 @@ function workStatus(s, build) {
 
 /**
  * The HQ menu's line (issue #295): the power sum of `side` over `structures` (the match's or the page's known ones: {side, kind, built, ruin, powered,
- * done}) and the buildings that stopped for want of it, the one finished last first: "Power: 3 of 4 used", "Power: 5 of 2 used · Stopped: Hornet,
- * Badger". '' without an HQ that stands.
+ * done}) and the buildings that stopped for want of it, the one finished last first: "Power: 3 of 4 used", "Power: 5 of 2 used", and on
+ * a second line "Stopped: Hornet, Badger" (J08az). '' without an HQ that stands.
  */
 export function hqStatus(structures, side) {
   if (!structures?.some((s) => s.side === side && s.kind === 'hq' && !s.ruin)) return '';
   const { made, used } = sidePower({ structures }, side);
   const stopped = structures.filter((s) => s.side === side && !s.ruin && s.built >= 1 && !isSource(s.kind) && s.powered === false)
     .sort((a, b) => (b.done ?? b.id) - (a.done ?? a.id));
-  return `Power: ${used} of ${made} used${stopped.length ? ` · Stopped: ${stopped.map((s) => structureName(s.kind)).join(', ')}` : ''}`;
+  return `Power: ${used} of ${made} used${stopped.length ? `\nStopped: ${stopped.map((s) => structureName(s.kind)).join(', ')}` : ''}`;
 }
 
 /**

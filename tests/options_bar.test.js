@@ -121,7 +121,7 @@ test('#295: the HQ menu line: the power sum and what stopped, the one finished l
   assert.equal(hqStatus([b(2, 'extWheeled')], 0), '', 'no HQ');
   assert.equal(hqStatus([hq], 0), `Power: 0 of ${RULES.power.hq} used`);
   const list = [hq, b(2, 'extWheeled'), b(3, 'extTracked'), b(4, 'gunTurret', { powered: false }), b(5, 'rocketTurret', { powered: false }), b(6, 'gunTurret', { side: 1, powered: false })];
-  assert.equal(hqStatus(list, 0), `Power: 4 of ${RULES.power.hq} used · Stopped: Hornet, Badger`);
+  assert.equal(hqStatus(list, 0), `Power: 4 of ${RULES.power.hq} used\nStopped: Hornet, Badger`);
   assert.equal(hqStatus([...list, b(7, 'plant')], 0).startsWith(`Power: 4 of ${RULES.power.hq + RULES.power.plant} used`), true);
   assert.equal(hqStatus([hq, b(2, 'extWheeled', { built: 0.5, powered: false })], 0), `Power: 1 of ${RULES.power.hq} used`, 'a rising one counts but has not stopped');
 });

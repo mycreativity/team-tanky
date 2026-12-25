@@ -6,7 +6,7 @@
 // so a player who jumps ahead, or knows it from another match (the seen list), never sees it. They need `game` (the last argument of frame):
 //   workshop  "Tap your HQ, then an extension"     until an HQ extension stands or rises (the HQ stands from the start, #294; #295)
 //   buy       "Tap your extension to buy a unit"   once an extension stands, until a unit is bought
-//   plant     "Build a Plant for more power"       when the side's power is used up, until a Plant stands or rises
+//   plant     "Turrets need power: build a Plant first"       when the side's power is used up, until a Plant stands or rises
 //   scorpion  a Scorpion on its own never fires (it sees 30 m, hits nothing nearer than 25 m): shows while one stands without another unit
 //   viper     a Viper fires only once it has stood still for its set-up time, then it hides (issue #262): shows while one lives and none is set up
 //   noRoute  "No route there"    the first time a red ring appears (event 'refused'); over any other hint
@@ -52,7 +52,7 @@ export const HINTS = {
   note: { text: '', ms: 4000 }, // the same
   workshop: { text: 'Tap your HQ, then an extension', ms: 60000 },
   buy: { text: 'Tap your extension to buy a unit', ms: 60000 },
-  plant: { text: 'Power is used up: build a Plant', ms: 60000 },
+  plant: { text: 'Turrets need power: build a Plant first', ms: 60000 },
   scorpion: { text: `A ${U.artillery} alone never fires: it sees ${RULES.vision.artillery} m, hits nothing nearer than ${RULES.artillery.minRange} m`, ms: 12000 },
   viper: { text: `A ${U.atgm} fires after ${RULES.atgm.setupTime} s standing still, then hides: park it where Bisons come`, ms: 12000 }, // issue #262
   select: { text: 'Tap one of your tanks to select it', ms: 30000 },

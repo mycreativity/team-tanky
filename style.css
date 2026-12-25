@@ -756,6 +756,8 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 }
 /* The sandbox: right of the West / East switch (two halves of 88 px and the 2 px between them). */
 #controls:has(#side-switch) .context-row { left: calc(calc(var(--edge) + var(--safe-l)) + 2 * 88px + 2px + var(--space-4)); }
+/* The HQ's or a hall's dock (#501, J08az): the row begins right of the log's column, so its words never run over the log; without room they go above the dock. */
+#controls:has(#build-menu:not([hidden])) .context-row { left: calc(260px + var(--space-2) + var(--safe-l)); }
 #controls .context-status {
   order: 1; /* left of the dock: the row runs from the right */
   flex: 0 1 auto;
@@ -769,6 +771,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   color: var(--on-glass);
   font: var(--weight-strong) var(--text-m)/1.2 var(--font-body);
   text-align: right;
+  white-space: pre-line; /* what stopped for want of power is a line of its own (options_bar.js hqStatus) */
   text-shadow: var(--text-shadow-hud);
   pointer-events: none;
 }

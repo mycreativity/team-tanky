@@ -492,7 +492,7 @@ async function main() {
     has: (sound) => audio.has(sound), // a cue asked before its file is decoded plays when it is (the first click)
   });
   // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet; in the journey from its settings).
-  const hintsView = createHintsView({ getSetting, onSettingChange, onAnswer: () => play?.strikes?.hush() }); // the newest answer stays: this one, or the one beside a strike button
+  const hintsView = createHintsView({ getSetting, onSettingChange, onAnswer: () => play?.strikes?.hush(), onMove: () => marks?.measure() }); // the newest answer stays: this one, or the one beside a strike button
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
   // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). A buy button (data-own-cue) the buy or refused cue. After the button's own handler (which

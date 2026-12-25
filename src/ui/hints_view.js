@@ -59,12 +59,13 @@ function readSeen(storage) {
 }
 
 /**
- * @param {{getSetting(k): any, onSettingChange(fn): any, onAnswer?: () => void, storage?: Storage | null}} opts onAnswer: an answer to a tap comes on the screen
+ * @param {{getSetting(k): any, onSettingChange(fn): any, onAnswer?: () => void, onMove?: () => void, storage?: Storage | null}} opts onAnswer: an answer to a tap comes on the screen; onMove: the word comes, goes or
+ *   stands elsewhere (the edge markers keep off it, #501)
  * @returns {{model: object, element: HTMLElement, begin(): void, covers(x: number, y: number): void, target(x: number, y: number): void, place(): void}}
  *   model: createHints' object. Per frame, only while a word shows: begin() / covers(x, y) for each selected tank's screen centre / target(x, y) for each
  *   target of the Owl / place() moves the word out of the way.
  */
-export function createHintsView({ getSetting, onSettingChange, onAnswer = () => {}, storage = typeof localStorage === 'undefined' ? null : localStorage }) {
+export function createHintsView({ getSetting, onSettingChange, onAnswer = () => {}, onMove = () => {}, storage = typeof localStorage === 'undefined' ? null : localStorage }) {
   const element = createMessage('bare');
   element.id = 'hint';
   document.body.appendChild(element);
@@ -85,6 +86,7 @@ export function createHintsView({ getSetting, onSettingChange, onAnswer = () => 
       if (id) { element.set({ text: model.textOf(id), tone: model.tone }); hug(element); rect = null; low = false; lift = 0; covered = false; stand(); } // the old words stay while they fade out, where they stood
       element.classList.toggle('on', !!id);
       element.dataset.hint = id ?? '';
+      onMove();
     },
   });
   onSettingChange((key) => { if (key === 'hints') model.refresh(); });
@@ -114,7 +116,7 @@ export function createHintsView({ getSetting, onSettingChange, onAnswer = () => 
   function stand() {
     if (!rect) measure();
     const w = rect.right - rect.left, to = covered ? `translate(${Math.round((wide - w) / 2)}px, ${TOP_ROWS[document.documentElement.dataset.final] ?? TOP_ROW}px)` : `translate(${rect.left}px, ${Math.round(rect.top - lift)}px)`;
-    if (to !== at) { at = to; element.style.transform = to; }
+    if (to !== at) { at = to; element.style.transform = to; onMove(); }
   }
 
   return {

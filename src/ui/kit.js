@@ -320,7 +320,7 @@ function menus(root) {
   menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
     { open: true, money: 900000, live: (k) => (k === 'extWheeled' ? 99 : 0), missing: () => null });
   box = stage(grid, 'HQ menu status (#295): the power sum and the building that stopped', 'light');
-  menuIn(box, { money: 130000, rate: 2500, units: units(2, 0), menu: 'hq', status: 'Power: 3 of 2 used · Stopped: Gun turret', levels: { hq: 1 } },
+  menuIn(box, { money: 130000, rate: 2500, units: units(2, 0), menu: 'hq', status: 'Power: 3 of 2 used\nStopped: Badger', levels: { hq: 1 } },
     { open: true, money: 130000, live: (k) => (k === 'extWheeled' ? 1 : 0), missing: () => null });
   box = stage(grid, 'Wheeled extension menu: a unit being built', 'light');
   menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'extWheeled', levels: { extWheeled: 1 }, status: 'Building: Hare 20 % · Queue: 2',
