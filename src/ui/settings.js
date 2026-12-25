@@ -7,7 +7,7 @@
 export const SETTINGS_KEY = 'wolfram.settings';
 
 /** Every key with its default; the default's type is the key's type. Sliders are 0 to 1. */
-export const SETTING_DEFAULTS = Object.freeze({ sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, foeEmotes: true, voice: true, unitSymbols: true, aiDifficulty: 'normal' });
+export const SETTING_DEFAULTS = Object.freeze({ sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, foeEmotes: true, voice: true, unitSymbols: true, rangeCircles: true, aiDifficulty: 'normal' });
 /** #302: the computer's difficulties, as src/net/protocol.js DIFFICULTIES (tests/lobby_difficulty.test.js keeps the two equal). */
 export const AI_DIFFICULTIES = Object.freeze(['easy', 'normal', 'hard']);
 

@@ -28,6 +28,7 @@ export function rowsOf(tab, env) {
       { id: 'quality', type: 'choice', label: 'Quality', choices: QUALITY_CHOICES.map((id) => ({ id, label: QUALITY_LABEL[id], pressed: id === pressed })) },
       { id: 'showFps', type: 'switch', label: 'Show frame rate', key: 'showFps' },
       { id: 'unitSymbols', type: 'switch', label: 'Unit symbols when zoomed out', key: 'unitSymbols' },
+      { id: 'rangeCircles', type: 'switch', label: 'Range circles', key: 'rangeCircles' },
       ...(!env.isApp && env.fullscreen ? [{ id: 'fullscreen', type: 'switch', label: 'Full screen' }] : []),
     ];
   }

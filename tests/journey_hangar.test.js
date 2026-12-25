@@ -106,8 +106,8 @@ test('settings: the battle sheet\'s three tabs, in order', () => assert.deepEqua
 test('settings: Sound and Display have the battle sheet\'s rows', () => {
   assert.deepEqual(ids('Sound', env()), ['sound', 'ambience', 'voice', 'haptics']);
   assert.deepEqual(ids('Sound', env({ vibrate: false })), ['sound', 'ambience', 'voice']);
-  assert.deepEqual(ids('Display', env()), ['quality', 'showFps', 'unitSymbols', 'fullscreen']);
-  assert.deepEqual(ids('Display', env({ isApp: true })), ['quality', 'showFps', 'unitSymbols']);
+  assert.deepEqual(ids('Display', env()), ['quality', 'showFps', 'unitSymbols', 'rangeCircles', 'fullscreen']);
+  assert.deepEqual(ids('Display', env({ isApp: true })), ['quality', 'showFps', 'unitSymbols', 'rangeCircles']);
   const q = rowsOf('Display', env())[0].choices;
   assert.deepEqual(q.map((c) => c.id), ['auto', 'high', 'medium', 'low']);
   assert.deepEqual(q.filter((c) => c.pressed).map((c) => c.id), ['high']);
