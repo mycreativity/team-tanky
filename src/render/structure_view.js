@@ -435,11 +435,11 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   const marks = terrain ? createGroundMarks(terrain.uniforms, 4096) : null;
   if (marks) group.add(marks.mesh);
   /** The selected turret's range ring and every selection mark of `s` (a footprint {x, z, heading, length, width}, `kind` for the turret ring); null clears them. */
-  let selKey = '';
+  let selKey = '', rangesOn = true; // setRangeCircles
   const _rr = { max: 0, min: 0, foot: false };
   function drawSelection(s) {
     if (!marks) return;
-    const key = s ? `${s.id}|${s.x}|${s.z}|${s.heading}|${s.kind}|${s.ruin ? 1 : 0}` : '';
+    const key = s ? `${s.id}|${s.x}|${s.z}|${s.heading}|${s.kind}|${s.ruin ? 1 : 0}|${rangesOn}` : '';
     if (key === selKey) return; // the marks stay in the buffers until the selection or its footprint changes
     selKey = key;
     const m = marks.builder;
@@ -447,7 +447,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     if (s) {
       m.fillRect(s, SEL_GROW, SELECT_COLOR, 0.1); // #122: the same flat 10 % tint as a tank's ring
       m.outlineRect(s, SEL_GROW, 1.4, SELECT_COLOR, 0.95);
-      if (!s.ruin) { // #172: the turret's or HQ's rings, measured to the footprint's edge as the sim does
+      if (!s.ruin && rangesOn) { // #172: the turret's or HQ's rings, measured to the footprint's edge as the sim does
         rangeRings(s.kind, _rr);
         m.footprintRings(s, _rr.max, _rr.min);
       }
@@ -479,6 +479,8 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       }
       return false;
     },
+    /** #524: the setting Range circles; off, a selected turret or HQ has no rings (from the next update on). */
+    setRangeCircles(on) { rangesOn = !!on; },
     /**
      * The known structures [{id, side, kind, x, z, heading, hp, built, ruin, length, width, height}]; `selectedId` gets the outline; `dt` seconds for the dust;
      * `doors` Map id -> [build] wanted (an extension's roller door).

@@ -135,6 +135,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   rows.append(quality);
   toggle('Show frame rate', 'showFps');
   toggle('Unit symbols when zoomed out', 'unitSymbols'); // #260: a small shape over each unit that tells its type; on by default since #364
+  toggle('Range circles', 'rangeCircles'); // #524: the range rings of selected units and turrets
 
   if (!isApp() && fullscreenSupported(document)) {
     const row = el('button', 'sheet-row sheet-switch');
