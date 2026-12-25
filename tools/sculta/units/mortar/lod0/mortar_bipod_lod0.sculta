@@ -1,0 +1,13 @@
+# The Beetle's bipod for the hub model (id mortar, #201), node gun. Its own frame: the breech pivot at the origin, Z up, +X ahead (the vehicle's
+# directions). From the collar (0.48, 0, 0.831) two legs down to feet at (0.72, +-0.42, -0.2) on the turntable: a sleeve over each leg, a cross
+# screw with its hand wheel, a yoke with the elevating screw, round feet.
+def leg(s, a) = (0.48 + 0.24 * a, s * (0.1 + 0.32 * a), 0.7 - 0.89 * a)
+p5_legs = [tube([leg(s, 0.0), leg(s, 1.0)], r=0.027, segs=8) for s in [1, -1]] | smooth(50) | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_sleeves = [tube([leg(s, 0.05), leg(s, 0.52)], r=0.041, segs=10) for s in [1, -1]] | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_nuts = [tube([leg(s, 0.5), leg(s, 0.57)], r=0.053, segs=8) for s in [1, -1]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_yoke = box(0.1, 0.34, 0.09, at=(0.49, 0, 0.68)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_screw = cyl(0.032, 0.2, segs=8, at=(0.49, 0, 0.6)) | smooth(50) | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_cross = cyl(0.02, 0.54, segs=6, axis="y", at=(0.624, 0, 0.166)) | smooth(50) | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_wheel = revolve([(0.075, -0.012), (0.095, -0.012), (0.095, 0.012), (0.075, 0.012), (0.075, -0.012)], segs=12) | rot(90, 0, 0) | move(0.624, 0.12, 0.166) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_wheel_spokes = [box(0.17, 0.012, 0.018, at=(0.624, 0.12, 0.166), rot=(0, a, 0)) for a in [0, 90]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_feet = [revolve([(0, 0), (0.075, 0), (0.07, 0.025), (0.035, 0.045), (0, 0.05)], segs=10) | smooth(40) | move(0.72, s * 0.42, -0.222) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

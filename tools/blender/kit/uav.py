@@ -65,16 +65,9 @@ def wheel_shader(c):
     return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
 
 
-def wheel_tone(tone, dust, lo=0.5):
-    """A tone of a hub model's wheels: `tone` with `dust` on the lower half, dark where the occlusion is deep."""
-    return lambda c: mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust * (1.0 - kit.smooth(0.1, 0.9, c.p.z))), kit.lerp(lo, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+HUB_WHEEL_Y = 1.04  # the hub wheels' middle (tanks.truck_wheels)
+cull, truck_wheels = tanks.cull, tanks.truck_wheels  # shared with tanks.py's own kinds (#201); bomber.py and others take them from here
 
-
-HUB_WHEEL_Y, HUB_WHEEL_SCALE = 1.04, 0.9  # the wheel part has a radius of 0.6 m
-HUB_WHEEL_TONES = {  # the tones of bomber_wheel_lod0, for every truck that has it
-    "tyre": wheel_tone(hexc("#34322f"), 0.45), "tread": wheel_tone(hexc("#3b3935"), 0.55, 0.7), "rim": wheel_tone(hexc("#7b7f66"), 0.3, 0.6),
-    "nut": wheel_tone(hexc("#a3a495"), 0.2, 0.75), "hole": wheel_tone(hexc("#1a1a18"), 0.0),
-}
 
 TONES = {
     "army": paint(grime=0.22), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.15), "fit": paint(tone=tanks.NEUTRAL, grime=0.1),
@@ -120,45 +113,6 @@ def place(geo, part, lod, m=None, under=True):
     return geo
 
 
-def _closed(q, tone):
-    """A corner of the wheel part, moved so that nothing gapes where faces are left out, for no extra triangles: the inner tread blocks slope down to
-    the tyre at the truck's side, the rim's lip lies level with the tyre's bead."""
-    if tone == "tread" and q.y < -0.18:
-        r = math.hypot(q.x, q.z)
-        k = min(1.0, 0.571 / r)
-        return Vector((q.x * k, max(q.y, -0.195), q.z * k))
-    if tone == "rim" and q.y > 0.2125:
-        return Vector((q.x, 0.2125, q.z))
-    return q
-
-
-def truck_wheels(geo, places, wheel_y, tones=HUB_WHEEL_TONES, scale=HUB_WHEEL_SCALE, closed=False):
-    """A hub model's truck wheels (bomber_wheel_lod0) at `places` (x, height, ..), both sides, `wheel_y` out, without the faces inside them: the blocks'
-    and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre. The tyre's back stays (#479). `closed`: see _closed."""
-    for mat, pos, tris in tanks.sculta_part("bomber_wheel_lod0", os.path.join(kit.ROOT, "tools", "sculta", "units", "bomber", "lod0")):
-        tone = mat.partition("_")[2]
-        keep = []
-        for a, b, c in tris:
-            n = (pos[b] - pos[a]).cross(pos[c] - pos[a])
-            if n.length < 1e-9:
-                continue
-            n.normalize()
-            m = (pos[a] + pos[b] + pos[c]) / 3.0
-            r = math.hypot(m.x, m.z)
-            out = (n.x * m.x + n.z * m.z) / max(r, 1e-6)  # 1: away from the axle
-            inside = {"tread": out < -0.7 or n.y < -0.7 or n.y > 0.7 and m.y < 0.1, "nut": n.y < -0.7, "hole": n.y < 0.7, "rim": n.y < -0.7 or out > 0.7 and r > 0.36,
-                      "tyre": out < -0.7 and r < 0.4 or n.y > 0.7 and r < 0.37}[tone]
-            if not inside:
-                keep.append((a, b, c))
-        if closed:
-            pos = [_closed(q, tone) for q in pos]
-        for x, z, _r in places:
-            for s in (1, -1):
-                ids = [geo.vert(Vector((x + s * scale * q.x, s * (wheel_y + scale * q.y), z + scale * q.z)), 1) for q in pos]
-                for a, b, c in keep:
-                    geo.tri(ids[a], ids[b], ids[c], tones[tone], "smooth")
-
-
 def shared_parts(geo):
     """The hub model's fittings from units/_shared/lod0: tow hooks in front and behind, the rear lamps, the aerial on the cab."""
     for s in (1, -1):
@@ -176,35 +130,6 @@ def rack_matrix(node):
     at = Vector(NODES[node][1])
     turn = 90.0 if NODES[node][0] == "bank_l" else -90.0  # + about x turns the drone's top (+z) to -y: inwards for the left bank
     return Matrix.Translation(at) @ Matrix.Rotation(math.radians(turn), 4, "X") @ Matrix.Scale(RACK_SCALE, 4)
-
-
-def cull(geo, node, reach=0.4):
-    """Drop the faces no one ever sees (atgm.py's rule): every ray from several points of the face hits the same node within `reach`; the
-    wheels' inner sides; the undersides of small parts. Large undersides stay: the shadow pass draws the back faces."""
-    from mathutils.bvhtree import BVHTree
-    bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
-    keep, dirs = [], kit._ao_dirs()
-    for i, f in enumerate(geo.f):
-        n = paint_mask._face_normal(geo, i)
-        p = [geo.v[k] for k in f]
-        c = (p[0] + p[1] + p[2]) / 3.0
-        area = (p[1] - p[0]).cross(p[2] - p[0]).length / 2
-        part = int(round(geo.part[f[0]]))
-        if part == 1 and node == "hull" and n.y * (1 if c.y > 0 else -1) < -0.9:
-            continue
-        if node == "hull" and n.z < -0.9 and area < 0.1 and c.z > 0.1:
-            continue
-        rot = n.to_track_quat("Z", "Y").to_matrix()
-        spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
-        if any(bvh.ray_cast(s + n * 0.004, rot @ d, reach)[0] is None for s in spots for d in dirs[::2]):
-            keep.append(i)
-    for name, per in (("f", 1), ("shader", 1), ("nmode", 1), ("cid", 1), ("uv", 3), ("uv2", 3)):
-        old = getattr(geo, name)
-        setattr(geo, name, [old[i * per + k] for i in keep for k in range(per)])
-    used = sorted({k for f in geo.f for k in f})
-    new = {k: i for i, k in enumerate(used)}
-    geo.v, geo.part = [geo.v[k] for k in used], [geo.part[k] for k in used]
-    geo.f = [tuple(new[k] for k in f) for f in geo.f]
 
 
 def plates(geos, lod):

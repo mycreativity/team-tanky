@@ -275,9 +275,9 @@ def unit_glb(name):
 
 
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_mortar", "tank_lynx", "tank_artillery"]
-HUB_KINDS = ["tank_light", "tank_heavy", "tank_lynx"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
+HUB_KINDS = ["tank_light", "tank_heavy", "tank_lynx", "tank_mortar"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
 HUB_DIGITS_SCALE = 4  # #196: units/_shared/digits_lod0.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
-HUB_LIMITS = {"tank_heavy": 16000, "tank_light": 14000, "tank_lynx": 14000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: the Bison 16 000, was 12 000; 20 Dec 2026: the Jackal 14 000; #449: the Lynx as the Jackal)
+HUB_LIMITS = {"tank_heavy": 16000, "tank_light": 14000, "tank_lynx": 14000, "tank_mortar": 12000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: the Bison 16 000, was 12 000; 20 Dec 2026: the Jackal 14 000; #449: the Lynx as the Jackal; the Beetle 12 000, #201)
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
 LOD3_KINDS = [k for k in KINDS if mf.has_lod3(mf.UNITS, mf.unit_id(k))]  # #238: kinds with a third match level, `_far3` (its limit: model_files.py LOD3)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
@@ -689,6 +689,7 @@ HUB_TONES = {
     "roadwheel": wheel_shader(WHEEL_DISC),  # each road wheel's copy gets its own road_wheel_shader (tyre and disc by radius)
     "steel": metal(METAL), "steellight": metal(METAL_LIGHT), "grille": metal(GRILLE), "dark": metal(CAGE),
     "glass": glow(GLASS), "lamp": glow(LAMP), "rearlamp": glow(REAR_LAMP),
+    "round": metal(hexc("#8a8770"), ao_lo=0.6),  # #201: the Beetle's mortar rounds
     "armsteel": metal(METAL_LIGHT, ao_lo=0.7), "rust": metal(hexc("#5b463a")),  # #449: the Lynx's suspension arms, its exhaust
 }
 _SCULTA = {}
@@ -771,6 +772,86 @@ def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide
             g.tri(ids[a], ids[b], ids[d], shader, "smooth")
             count += 1
     return count
+
+
+def wheel_tone(tone, dust, lo=0.5):
+    """A tone of a hub model's wheels: `tone` with `dust` on the lower half, dark where the occlusion is deep."""
+    return lambda c: mul3(kit.lerp3(tone, TRACK_MUD, dust * (1.0 - kit.smooth(0.1, 0.9, c.p.z))), kit.lerp(lo, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+
+
+HUB_WHEEL_SCALE = 0.9  # the wheel part has a radius of 0.6 m
+HUB_WHEEL_TONES = {  # the tones of bomber_wheel_lod0, for every truck that has it
+    "tyre": wheel_tone(hexc("#34322f"), 0.45), "tread": wheel_tone(hexc("#3b3935"), 0.55, 0.7), "rim": wheel_tone(hexc("#7b7f66"), 0.3, 0.6),
+    "nut": wheel_tone(hexc("#a3a495"), 0.2, 0.75), "hole": wheel_tone(hexc("#1a1a18"), 0.0),
+}
+
+
+def _closed(q, tone):
+    """A corner of the wheel part, moved so that nothing gapes where faces are left out, for no extra triangles: the inner tread blocks slope down to
+    the tyre at the truck's side, the rim's lip lies level with the tyre's bead."""
+    if tone == "tread" and q.y < -0.18:
+        r = math.hypot(q.x, q.z)
+        k = min(1.0, 0.571 / r)
+        return Vector((q.x * k, max(q.y, -0.195), q.z * k))
+    if tone == "rim" and q.y > 0.2125:
+        return Vector((q.x, 0.2125, q.z))
+    return q
+
+
+def truck_wheels(geo, places, wheel_y, tones=HUB_WHEEL_TONES, scale=HUB_WHEEL_SCALE, closed=False):
+    """A hub model's truck wheels (bomber_wheel_lod0) at `places` (x, height, ..), both sides, `wheel_y` out, without the faces inside them: the blocks'
+    and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre. The tyre's back stays (#479). `closed`: see _closed."""
+    for mat, pos, tris in sculta_part("bomber_wheel_lod0", os.path.join(kit.ROOT, "tools", "sculta", "units", "bomber", "lod0")):
+        tone = mat.partition("_")[2]
+        keep = []
+        for a, b, c in tris:
+            n = (pos[b] - pos[a]).cross(pos[c] - pos[a])
+            if n.length < 1e-9:
+                continue
+            n.normalize()
+            m = (pos[a] + pos[b] + pos[c]) / 3.0
+            r = math.hypot(m.x, m.z)
+            out = (n.x * m.x + n.z * m.z) / max(r, 1e-6)  # 1: away from the axle
+            inside = {"tread": out < -0.7 or n.y < -0.7 or n.y > 0.7 and m.y < 0.1, "nut": n.y < -0.7, "hole": n.y < 0.7, "rim": n.y < -0.7 or out > 0.7 and r > 0.36,
+                      "tyre": out < -0.7 and r < 0.4 or n.y > 0.7 and r < 0.37}[tone]
+            if not inside:
+                keep.append((a, b, c))
+        if closed:
+            pos = [_closed(q, tone) for q in pos]
+        for x, z, _r in places:
+            for s in (1, -1):
+                ids = [geo.vert(Vector((x + s * scale * q.x, s * (wheel_y + scale * q.y), z + scale * q.z)), 1) for q in pos]
+                for a, b, c in keep:
+                    geo.tri(ids[a], ids[b], ids[c], tones[tone], "smooth")
+
+
+def cull(geo, node, reach=0.4):
+    """Drop the faces no one ever sees (atgm.py's rule): every ray from several points of the face hits the same node within `reach`; the
+    wheels' inner sides; the undersides of small parts. Large undersides stay: the shadow pass draws the back faces."""
+    from mathutils.bvhtree import BVHTree
+    bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
+    keep, dirs = [], kit._ao_dirs()
+    for i, f in enumerate(geo.f):
+        n = paint_mask._face_normal(geo, i)
+        p = [geo.v[k] for k in f]
+        c = (p[0] + p[1] + p[2]) / 3.0
+        area = (p[1] - p[0]).cross(p[2] - p[0]).length / 2
+        part = int(round(geo.part[f[0]]))
+        if part == 1 and node == "hull" and n.y * (1 if c.y > 0 else -1) < -0.9:
+            continue
+        if node == "hull" and n.z < -0.9 and area < 0.1 and c.z > 0.1:
+            continue
+        rot = n.to_track_quat("Z", "Y").to_matrix()
+        spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
+        if any(bvh.ray_cast(s + n * 0.004, rot @ d, reach)[0] is None for s in spots for d in dirs[::2]):
+            keep.append(i)
+    for name, per in (("f", 1), ("shader", 1), ("nmode", 1), ("cid", 1), ("uv", 3), ("uv2", 3)):
+        old = getattr(geo, name)
+        setattr(geo, name, [old[i * per + k] for i in keep for k in range(per)])
+    used = sorted({k for f in geo.f for k in f})
+    new = {k: i for i, k in enumerate(used)}
+    geo.v, geo.part = [geo.v[k] for k in used], [geo.part[k] for k in used]
+    geo.f = [tuple(new[k] for k in f) for f in geo.f]
 
 
 # ---------------------------------------------------------------------------
@@ -1827,6 +1908,18 @@ def mort_wheel(g, x, side, far, mid=False):
     return count
 
 
+def mort_hub_fittings(g, deck):
+    """#201: the hub model's parts on the cab and the bed (tools/sculta/units/mortar/lod0/ and the shared ones)."""
+    fore, aft, down = (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, -1.0)
+    for name in ("mortar_cab_lod0", "mortar_bed_lod0"):
+        hub_part(g, name, unit="mortar")
+    for side in (1, -1):
+        hub_part(g, "tow_hook", (2.995, side * 0.62, 0.84), scale=0.75, hide=aft, unit=SHARED)
+        hub_part(g, "tow_hook", (-2.41, side * 0.42, 0.9), _FACE_BACK, scale=0.65, hide=fore, unit=SHARED)
+        hub_part(g, "rear_lamp", (MORT_WALL[0] - MORT_WALL[3], side * 0.95, 1.2), _FACE_BACK, scale=0.95, hide=fore, unit=SHARED)
+    hub_part(g, "antenna", (1.12, -0.8, 2.5), scale=0.85, hide=down, unit=SHARED)
+
+
 def mort_fender(g, x, side, part, shader, segs=4):
     """A flared wheel arch over a tyre: a plate bent round it (seen from the side, an arc about the axle), standing a little
     out from the body (the sheet's arches)."""
@@ -1880,31 +1973,8 @@ def mort_rack(g, x, side, far, mid=False):
     box_at(g, (x, y, deck + 0.3), (0.5, 0.04, 0.04), P_METAL, steel)  # the strap across the noses
 
 
-def mort_hull(s, far, mid=False):
-    """`mid` (#252, medium): the near cab and bed; 12-sided drum tyres, boxes for walls, crates, racks and lamps, the wheel arches in
-    two segments, no door steps or grille frame."""
-    g = Geo()
-    deck = s["deck"]
-    pt = paint()
-    fit = paint(grime=0.0, ao_lo=0.5)
-    steel = metal(METAL)
-    glass = glow(GLASS)
-    for side in (1, -1):
-        for x in MORT_WHEELS_X:
-            mort_wheel(g, x, side, far, mid=mid)
-    loft_bands(g, mort_cab_sections(far), P_HULL, pt, soft=() if far else (0, 2, 5), crease=ARTY_CREASE)
-    loft_bands(g, mort_bed_sections(far), P_HULL, pt, soft=() if far else (0,), crease=ARTY_CREASE)
-    # the bed's low walls (the sides and the tailgate): plates on the deck's edges
-    x0, x1, wh, wt = MORT_WALL
-    wall = box_at if far or mid else shapes.bevel_box
-    kw = {} if far or mid else {"bevel": 0.02}
-    for side in (1, -1):
-        wall(g, ((x0 + x1) / 2, side * (MORT_W - wt / 2), deck + wh / 2), (x1 - x0, wt, wh), P_HULL, pt, **kw)
-    wall(g, (x0 - wt / 2, 0.0, deck + (wh - 0.02) / 2), (wt, 2 * MORT_W, wh + 0.02), P_HULL, pt, **kw)
-    # the bumper (it sets the front) and the tow hitch (the rear), the whip at the cab's back corner (the height)
-    (box_at if far or mid else shapes.bevel_box)(g, (2.92, 0.0, 0.86), (0.16, 2.3, 0.3), P_METAL, steel, **({} if far or mid else {"bevel": 0.04}))
-    box_at(g, (x0 - wt - 0.035, 0.0, 0.86), (0.07, 0.4, 0.14), P_METAL, steel)
-    whip(g, 1.12, -0.8, 2.5, 1.3)
+def mort_slits(g, glass):
+    """The slit windows' panes."""
     # the slit windows: two in the armoured windscreen, one in each upper side (kept far: they make it a cab)
     (wx0, wz0), (wx1, wz1) = (2.04, 2.43), (2.42, 1.97)
     nx, nz = wz0 - wz1, wx1 - wx0
@@ -1920,6 +1990,11 @@ def mort_hull(s, far, mid=False):
         if side > 0:  # the slit's long edge runs so that normal x edge points up the face
             a, b = b, a
         slit(g, a, b, (0.0, side * ny, nz2), 0.11, glass)
+
+
+def mort_plates(g, deck, pt):
+    """The number and logo plates."""
+    x0, x1, wh, wt = MORT_WALL
     # #111: the tactical number big on the cab's roof (read from the rear) beside the side's logo, the number on the bed walls'
     # sides and the tailgate, the logo on the doors
     number_plate(g, (1.46, -0.38, 2.5), UP, 0.5, P_HULL, pt, right=(0.0, -1.0, 0.0))
@@ -1928,6 +2003,56 @@ def mort_hull(s, far, mid=False):
         number_plate(g, (-1.25, side * MORT_W, deck + wh / 2), (0.0, side, 0.0), 0.3, P_HULL, pt)
         logo_plate(g, (1.47, side * MORT_W, 1.51), (0.0, side, 0.0), 0.42, P_HULL, pt)
     number_plate(g, (x0 - wt, 0.0, deck + wh / 2 - 0.01), (-1.0, 0.0, 0.0), 0.3, P_HULL, pt)
+
+
+def mort_grille_frame(g, pt):
+    """The frame standing proud round the painted grille."""
+    (gx, gy, gz), (_, sy, sz) = MORT_GRILLE
+    for zz in (gz - sz / 2 - 0.02, gz + sz / 2 + 0.02):
+        box_at(g, (gx + 0.015, gy, zz), (0.03, sy + 0.08, 0.04), P_HULL, pt)
+    for yy in (gy - sy / 2 - 0.02, gy + sy / 2 + 0.02):
+        box_at(g, (gx + 0.015, yy, gz), (0.03, 0.04, sz), P_HULL, pt)
+
+
+def mort_hull(s, far, mid=False, hub=False):
+    """`mid` (#252, medium): the near cab and bed; 12-sided drum tyres, boxes for walls, crates, racks and lamps, the wheel arches in
+    two segments, no door steps or grille frame. `hub` (#201): the hub level: the near cab, bed, walls and (rounder) arches, all else Sculta's
+    parts (mort_hub_fittings), the wheels the trucks' shared one (truck_wheels), its faces no one sees left out (cull)."""
+    g = Geo()
+    deck = s["deck"]
+    pt = paint()
+    fit = paint(grime=0.0, ao_lo=0.5)
+    steel = metal(METAL)
+    glass = glow(GLASS)
+    for side in (1, -1):
+        for x in MORT_WHEELS_X if not hub else ():
+            mort_wheel(g, x, side, far, mid=mid)
+    loft_bands(g, mort_cab_sections(far), P_HULL, pt, soft=() if far else (0, 2, 5), crease=ARTY_CREASE)
+    loft_bands(g, mort_bed_sections(far), P_HULL, pt, soft=() if far else (0,), crease=ARTY_CREASE)
+    # the bed's low walls (the sides and the tailgate): plates on the deck's edges
+    x0, x1, wh, wt = MORT_WALL
+    wall = box_at if far or mid else shapes.bevel_box
+    kw = {} if far or mid else {"bevel": 0.02}
+    for side in (1, -1):
+        wall(g, ((x0 + x1) / 2, side * (MORT_W - wt / 2), deck + wh / 2), (x1 - x0, wt, wh), P_HULL, pt, **kw)
+    wall(g, (x0 - wt / 2, 0.0, deck + (wh - 0.02) / 2), (wt, 2 * MORT_W, wh + 0.02), P_HULL, pt, **kw)
+    if hub:
+        for side in (1, -1):
+            for x in MORT_WHEELS_X:
+                mort_fender(g, x, side, P_HULL, pt, segs=9)
+        mort_grille_frame(g, pt)
+        mort_hub_fittings(g, deck)
+        cull(g, "hull")
+        truck_wheels(g, [(x, MORT_WHEEL_R, MORT_WHEEL_R) for x in MORT_WHEELS_X], MORT_WHEEL_Y, scale=1.0, closed=True)
+        mort_slits(g, glass)
+        mort_plates(g, deck, pt)
+        return g
+    # the bumper (it sets the front) and the tow hitch (the rear), the whip at the cab's back corner (the height)
+    (box_at if far or mid else shapes.bevel_box)(g, (2.92, 0.0, 0.86), (0.16, 2.3, 0.3), P_METAL, steel, **({} if far or mid else {"bevel": 0.04}))
+    box_at(g, (x0 - wt - 0.035, 0.0, 0.86), (0.07, 0.4, 0.14), P_METAL, steel)
+    whip(g, 1.12, -0.8, 2.5, 1.3)
+    mort_slits(g, glass)
+    mort_plates(g, deck, pt)
     # behind the bed, on the walls by the cab: two bomb racks; at the rear corners: ammunition crates (all off the turntable's
     # sweep: the tube, its bipod and baseplate turn within 0.75 m of the origin)
     for side in (1, -1):
@@ -1952,25 +2077,22 @@ def mort_hull(s, far, mid=False):
         box_at(g, (1.18, side * 1.08, 0.78), (0.26, 0.28, 0.05), P_METAL, metal(METAL_LIGHT))
         shapes.tube(g, (2.86, side * 0.8, 1.44), (2.91, side * 0.8, 1.44), 0.1, 8, P_METAL, glow(LAMP))
         box_at(g, (x0 - wt - 0.01, side * 0.95, 1.16), (0.03, 0.18, 0.1), P_METAL, glow(REAR_LAMP))
-    (gx, gy, gz), (_, sy, sz) = MORT_GRILLE
-    for zz in (gz - sz / 2 - 0.02, gz + sz / 2 + 0.02) if not mid else ():
-        box_at(g, (gx + 0.015, gy, zz), (0.03, sy + 0.08, 0.04), P_HULL, pt)
-    for yy in (gy - sy / 2 - 0.02, gy + sy / 2 + 0.02) if not mid else ():
-        box_at(g, (gx + 0.015, yy, gz), (0.03, 0.04, sz), P_HULL, pt)
+    if not mid:
+        mort_grille_frame(g, pt)
     # a fuel tank under each side of the bed between the axles (the sheet's green drums)
     for side in (1, -1):
         shapes.tube(g, (-0.62, side * 0.98, 0.88), (0.62, side * 0.98, 0.88), 0.2, 8 if mid else 10, P_FIT, fit)
     return g
 
 
-def mort_turntable(s, far, ring_p, mid=False):
+def mort_turntable(s, far, ring_p, mid=False, hub=False):
     """The turntable: a low round base on the bed (a soft bevel round its top, a band round it) and the mortar's square
     baseplate on it under the breech."""
     g = Geo()
     deck = s["deck"]
     pt = paint(grime=0.0, ao_lo=0.5)
     _, gun_p, _ = pivots(s)
-    n = 8 if far else 12 if mid else 16
+    n = 8 if far else 12 if mid else 32 if hub else 16
 
     def ring(z, r):
         return [Vector((ring_p.x + math.cos(TAU * i / n) * r, math.sin(TAU * i / n) * r, z)) for i in range(n)]
@@ -1984,11 +2106,15 @@ def mort_turntable(s, far, ring_p, mid=False):
         box_at(g, (gun_p.x, 0.0, deck + 0.135), (0.64, 0.64, 0.07), P_TURRET, pt)
         return g
     shapes.loft(g, [ring(deck + 0.015, 0.675), ring(deck + 0.065, 0.675)], P_TURRET, pt, close_ends=False, crease=set())
+    if hub:  # #201: Sculta's baseplate, ribbed, with its cup, clamps and grips
+        hub_part(g, "mortar_plate_lod0", (gun_p.x, 0.0, deck + 0.1), hide=-UP, unit="mortar")
+        cull(g, "turret")
+        return g
     shapes.bevel_box(g, (gun_p.x, 0.0, deck + 0.135), (0.64, 0.64, 0.07), P_TURRET, pt, bevel=0.025)
     return g
 
 
-def mort_gun(s, far, gun_p, mid=False):
+def mort_gun(s, far, gun_p, mid=False, hub=False):
     """The mortar (its origin the breech pivot on the baseplate): a short fat tube raised MORT_TUBE's elevation toward the
     front, a rounded breech cap, a clamp collar, a flared mouth with a dark bore (the muzzle at the mouth's centre), a bipod
     from the collar down to the turntable ahead of the breech and a sight on the collar's left. It turns with the turret and
@@ -2000,6 +2126,11 @@ def mort_gun(s, far, gun_p, mid=False):
     pt = paint(grime=0.0, ao_lo=0.55)
     d = Vector((math.cos(el), 0.0, math.sin(el)))
     dark = glow(GRILLE)
+    if hub:  # #201: Sculta's tube (along +X, turned up here) and bipod
+        hub_part(g, "mortar_tube_lod0", gun_p, Matrix.Rotation(-el, 3, "Y"), unit="mortar")
+        hub_part(g, "mortar_bipod_lod0", gun_p, unit="mortar")
+        cull(g, "gun")
+        return g
     if far:
         shapes.revolve(g, gun_p, d, [(0.15, -0.16), (r + 0.03, -0.06, True), (r, 0.0), (r, L - 0.2, True), (r + 0.03, L - 0.2), (r + 0.03, L)],
                        8, P_FIT, pt, cap_bottom=True, cap_top=False)
@@ -2980,16 +3111,18 @@ def run(kinds, cam=None, render=None):
     if "props" in bpy.data.materials:
         kit._MATS.setdefault("props", bpy.data.materials["props"])
     names = []
-    paint_mask.bake_digits(mf.shared_png("digits_lod1.png"))
-    bake_masks(kinds)
+    match = [] if "--hub-only" in kit.ARGS else kinds  # -- --hub-only: the hub models alone, the match's files stay as they are
+    if match:
+        paint_mask.bake_digits(mf.shared_png("digits_lod1.png"))
+        bake_masks(match)
     for far in (False, True):
-        for kind in kinds:
+        for kind in match:
             name = kind + ("_far" if far else "")
             _, objs = make_tank(kind, far)
             kit.export(objs, unit_glb(name), texcoords=kind in MASKED)
             remove_tank(objs)
             names.append(name)
-    for kind in kinds:  # #238: the third match level of the kinds that declare one
+    for kind in match:  # #238: the third match level of the kinds that declare one
         if kind in LOD3_KINDS:
             _, objs = make_tank(kind, 3)
             kit.export(objs, unit_glb(kind + "_far3"), texcoords=kind in MASKED)
