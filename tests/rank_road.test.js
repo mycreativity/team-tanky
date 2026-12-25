@@ -31,6 +31,7 @@ test('the road: 15 ranks, each id once, everything on it exists and stands there
   const once = (list) => { assert.equal(new Set(list).size, list.length); return [...list].sort(); };
   once(STOPS.map((s) => s.id));
   assert.deepEqual(once(STOPS.flatMap((s) => s.units ?? [])), [...SHOWN_KINDS].sort(), 'every unit');
+  assert.deepEqual(once(STOPS.flatMap((s) => s.emotes ?? [])), EMOTES.slice(1).map((e) => e.id).sort(), 'every emote but the first, which is everybody\'s');
   for (const [list, looks] of [['stickers', STICKERS], ['camos', CAMOS]]) {
     assert.deepEqual(once(STOPS.flatMap((s) => s[list] ?? [])), looks.filter((l) => l.get.road || l.get.start).map((l) => l.id).sort(), 'the looks with get.road, and no other');
     for (const l of looks) assert.equal(!!stopOfLook(list, l.id), !!(l.get.road || l.get.start), l.id);
