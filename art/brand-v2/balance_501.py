@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The balance of all units and prices (#501): what a second earns (every battle screen), the prices of the Plant and the turrets (the HQ's dock), the Bison's damage a second (J04e, J04v), the hint about
+# The balance of all units and prices (#501): what a second earns (every battle screen), the prices of the Plant and the turrets (the HQ's dock), the power one Plant gives, the Bison's damage a second (J04e, J04v), the hint about
 # the Plant (J08g, J08aa), the words beside the HQ's dock clear of the log (J08az, new) and an edge marker beside the battle's word (J08am).
 #
 #   python3 art/brand-v2/balance_501.py
@@ -130,6 +130,17 @@ for f in screens:
             if tile['name'] in PRICE: put([k for k in kids(tile['id']) if 'characters' in get(k['id'])][-1]['id'], characters=PRICE[tile['name']]); show(f)
         for n in walk(f):
             if n.get('characters') in MONEY: put(n['id'], characters=MONEY[n['characters']])
+
+# A Plant makes 2 (4 before): one Plant and the HQ feed 4. J08w and J08x use 5 of 6: that is two Plants, so it stays.
+for f in screens:
+    for q in (' / 6', 'of 6 used'):
+        for i in one('node.find', root=f, type='text', text=q, limit=20)['ids']:
+            if not text(i).startswith('5'): put(i, characters=text(i).replace(' / 6', ' / 4').replace('of 6 used', 'of 4 used')); show(f)
+
+parts = next(p['id'] for p in one('page.list') if p['name'].endswith('· Components'))
+one('page.select', id=parts)
+for i in one('node.find', root=parts, type='text', text='2 / 6', limit=20)['ids']: put(i, characters='2 / 4')
+one('page.select', id=page)
 
 # J08y has every state of the bar, among them 5.4K at 7:00, which is a new value elsewhere: its six are set in order.
 y = find('J08y · Battle')
