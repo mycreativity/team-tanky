@@ -13,7 +13,7 @@ the other GLBs are left as they are).
 
 Output (assets/models/, only these files are written; props.py leaves them alone):
     near + _far: rock_tor_a..c, rock_coast_a/b, boulder_a/b, stone_a..c,
-                 cliff_a, cliff_b, cliff_c, cliff_corner_a, cliff_top_a, cliff_big_a, cliff_big_b,
+                 cliff_a, cliff_b, cliff_c, cliff_top_a, cliff_big_a, cliff_big_b,
                  massif_a, massif_b, massif_small
 Check images go to shots/rocks/ (the cliff wall to shots/rocks/cliffs/, the massifs with a 7 m
 tank for scale to shots/rocks/massifs/: per massif the game camera at the sheet's side and at the
@@ -42,7 +42,6 @@ meet there are clefts, not interpenetrating boulders.
     cliff_b  about 10 m wide, 6 m high      for faces 4 to 6.5 m high
     cliff_a  about 12 m wide, 9 m high      for faces 6.5 to 9.5 m high
     cliff_c  about 14 m wide, 11 m high     for faces 9 to 12 m high
-    cliff_corner_a  outer corner, about 13 x 13 m, 8.5 m high, faces on local +Z and +X
     cliff_top_a     crown for the top edge, about 12 x 5 m, 2.5 m high
   Local frame (three.js / glTF): the face looks along local +Z, the hill lies behind (-Z), the
   base reaches 1 m (big pieces 1.5 m) below local y = 0, the back is rough and must stay buried in the hill.
@@ -50,7 +49,7 @@ meet there are clefts, not interpenetrating boulders.
   a face with cliff_big_a/b first (alternating, overlapping 25 to 40 % of their width, i.e.
   centres 0.6 to 0.75 x the width apart, sunk 1 to 2 m: their base already reaches 1.5 m below
   local 0, lower y by 0 to 0.5 m more on uneven foot ground), and use the small pieces only to
-  close gaps, at ends and for low stretches; cliff_corner_a at convex turns, cliff_top_a
+  close gaps, at ends and for low stretches; cliff_top_a
   sparingly on the crest. For every piece:
     - orientation: local +Z = the outward face normal (nx, nz) in the ground plane, so with
       level.js's convention (local z -> (sin rot, cos rot)) rot = atan2(nx, nz); add a yaw
@@ -65,8 +64,6 @@ meet there are clefts, not interpenetrating boulders.
     - scale 0.8 to 1.3, chosen so the piece's height is the face height plus 0 to 2 m.
     - no mirroring: props.json has one scalar scale, and a negative scale on instanced meshes
       turns the faces inside out (back-face culling).
-    - cliff_corner_a at convex turns of more than about 50 degrees: its +Z face continues the
-      face on the left, its +X face the face on the right (seen from outside, facing the rock).
     - cliff_top_a on the top edge: the origin 2 to 4 m behind the crest, same orientation as
       the face below, y = the ground height there; one per two or three wall pieces.
     - all cliff kinds block (level_lib PROP_FAMILIES "cliff_", COLLIDERS per kind).
@@ -140,7 +137,7 @@ LIMITS = {
     "massif": (4000, 450),
 }
 KINDS = ["rock_tor_a", "rock_tor_b", "rock_tor_c", "rock_coast_a", "rock_coast_b", "boulder_a", "boulder_b",
-         "stone_a", "stone_b", "stone_c", "cliff_a", "cliff_b", "cliff_c", "cliff_corner_a", "cliff_top_a",
+         "stone_a", "stone_b", "stone_c", "cliff_a", "cliff_b", "cliff_c", "cliff_top_a",
          "cliff_big_a", "cliff_big_b", "massif_a", "massif_b", "massif_small"]
 CLIFF_FAMILIES = ("cliff", "cliff_big")
 FAMILIES = tuple(LIMITS)
@@ -1265,14 +1262,6 @@ CLIFFS = {
         (N3, (8.0, 5.0, 3.6), (2.6, 2.6), 110, 2, "d", "z"),
         (M2[3], (3.4, 3.0, 2.6), (5.8, -2.4), 90, 8, "g", "z"),
     ]),
-    # outer corner: faces towards -Y and +X, the hill in the -X/+Y quadrant; about 13 x 13 m
-    "cliff_corner_a": dict(fuse=1400, far_fuse=280, seed=7404, grass=1.1, stones=6, tris=440, far_tris=120, crev=0.4, style=(8, 0.3),
-                           boulders=[
-        (N4, (10.0, 9.6, 9.4), (0.0, 0.0), 45, 2, "g", "z"),
-        (N3, (7.6, 4.8, 6.6), (-5.8, 1.0), -5, 2, "g", "z"),
-        (M1[0], (5.0, 7.6, 6.6), (1.4, 6.0), 90, 2, "g", "z"),
-        (M2[3], (3.0, 2.6, 2.2), (3.6, -3.4), 60, 8, "g", "z"),
-    ]),
     # big fused masses (the board's massif outcrops): 16 to 24 m wide, one mass after the voxel
     # union, deep vertical clefts where the masses meet, stepped shoulders, a rounded top
     "cliff_big_a": dict(fuse=2500, far_fuse=330, voxel=0.35, seed=7606, grass=1.3, stones=8, tris=520, far_tris=150,
@@ -2149,7 +2138,7 @@ def _hill(name, heights, front=1.0, rise=7.0, x0=-45.0, x1=45.0, y1=50.0):
 # A short face for the check renders: (kind, x, y, yaw degrees, scale) along a face looking at -Y,
 # overlapping, then crown pieces on the top edge (z from the hill height there, sunk 1 m).
 CLIFF_WALL = [("cliff_b", -22.5, 0.4, 8.0, 0.95), ("cliff_a", -13.0, 0.0, -6.0, 1.0), ("cliff_c", -1.5, 0.6, 4.0, 1.0),
-              ("cliff_a", 9.5, 0.2, 14.0, 1.15), ("cliff_corner_a", 18.5, 0.8, 0.0, 1.0)]
+              ("cliff_a", 9.5, 0.2, 14.0, 1.15)]
 CLIFF_HILL = [(-30.0, 5.6), (-23.0, 6.0), (-13.0, 7.6), (-2.0, 9.6), (10.0, 8.6), (18.0, 7.6), (30.0, 7.0)]
 BIG_WALL = [("cliff_big_b", -20.0, 0.6, 6.0, 1.0), ("cliff_big_a", -4.0, 0.0, -5.0, 1.0),
             ("cliff_big_b", 12.0, 0.8, 192.0 - 180.0, 1.15), ("cliff_c", 24.0, 0.4, 4.0, 1.0)]
@@ -2182,8 +2171,8 @@ def render_cliffs(cam, out_dir):
     remove_objects(objs)
     for i, (far, name) in enumerate(((False, "cliffs.png"), (True, "cliffs_far.png"))):
         objs = []
-        xs = [-48.0, -33.0, -18.0, -3.0, 11.0, 32.0, 56.0]
-        for j, k in enumerate(["cliff_a", "cliff_b", "cliff_c", "cliff_corner_a", "cliff_top_a", "cliff_big_a",
+        xs = [-33.0, -18.0, -3.0, 11.0, 32.0, 56.0]
+        for j, k in enumerate(["cliff_a", "cliff_b", "cliff_c", "cliff_top_a", "cliff_big_a",
                                "cliff_big_b"]):
             objs += place_kind(k, (xs[j], 0, 0), 0.0, far=far, prefix="c%d%d_" % (i, j))
         frame_camera(cam, objs, res=(1800, 700), margin=1.05)

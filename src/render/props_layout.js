@@ -153,7 +153,7 @@ export function propFamily(kind) {
   return f ? f[1] : 'rock';
 }
 
-/** The pines (the same list as tools/blender/kit/props.py MID_KINDS, which builds their mid models). */
+/** The trees without the palms: pine_tall_* is a broadleaf tree, pine_dense_* a spruce (= tools/blender/kit/trees.py SPEC, #526). */
 export const PINE_KINDS = Object.freeze(['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']);
 /** island_04's kinds (#217; = tools/blender/kit/desert.py KINDS). */
 export const DESERT_KINDS = Object.freeze(['palm_a', 'palm_b', 'palm_c', 'house_adobe_a', 'house_adobe_b', 'house_adobe_ruin', 'lighthouse',

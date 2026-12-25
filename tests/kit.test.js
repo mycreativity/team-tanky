@@ -267,28 +267,23 @@ test('kit: the renderer draws the ruin and the bridge as granite with their far 
   assert.ok(hasFarModel('ruin_tower') && hasFarModel('bridge_old'));
 });
 
-// The pines' mid models (props_layout.js PINE_KINDS = props.py MID_KINDS, drawn by the phone
-// presets between the screen distance and the far switch): the near tree without its clumps'
-// undersides.
+// The trees' mid models (props_layout.js PINE_KINDS = trees.py SPEC, drawn by the phone presets between the screen
+// distance and the far switch): the same boughs with fewer leaves (#526).
 for (const kind of PINE_KINDS) {
-  test(`kit: ${kind}_mid is the near tree with fewer triangles: same parts, attributes and box`, () => {
+  test(`kit: ${kind}: mid and far have fewer triangles, the near tree's height and outline; its foliage is numbered for the breaking`, () => {
     assert.ok(hasMidModel(kind));
-    const near = model(kind);
-    const mid = model(`${kind}_mid`);
-    for (const a of mid.attributes) assert.deepEqual(a, ATTRIBUTES, `${kind}_mid attributes`);
+    const near = model(kind), mid = model(`${kind}_mid`), far = model(`${kind}_far`);
+    for (const m of [near, mid, far]) for (const a of m.attributes) assert.deepEqual(a, ATTRIBUTES, `${kind} attributes`);
     assert.deepEqual([...mid.parts].sort((a, b) => a - b), [...near.parts].sort((a, b) => a - b));
-    assert.ok(mid.tris < 0.8 * near.tris && mid.tris > 0.6 * near.tris, `mid ${mid.tris} triangles vs near ${near.tris}`);
-    for (let i = 0; i < 3; i++) {
-      const sn = near.max[i] - near.min[i];
-      assert.ok(Math.abs(mid.max[i] - near.max[i]) <= 0.02 * sn && Math.abs(mid.min[i] - near.min[i]) <= 0.02 * sn,
-        `${'xyz'[i]}: mid ${mid.min[i].toFixed(2)}..${mid.max[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}..${near.max[i].toFixed(2)}`);
+    for (const p of far.parts) assert.ok(p === 0 || p === 15 || p <= 4, `far part ${p}`);
+    assert.ok(near.tris <= 1000 && mid.tris < 0.75 * near.tris && far.tris <= 260, `${near.tris}, ${mid.tris}, ${far.tris} triangles`);
+    for (const [name, m, side] of [['mid', mid, 0.6], ['far', far, 1.2]]) {
+      for (let i = 0; i < 3; i++) {
+        const tol = i === 1 ? 0.02 * (near.max[1] - near.min[1]) : side; // sideways: a leaf tip may go
+        assert.ok(Math.abs(m.max[i] - near.max[i]) <= tol && Math.abs(m.min[i] - near.min[i]) <= tol,
+          `${'xyz'[i]}: ${name} ${m.min[i].toFixed(2)}..${m.max[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}..${near.max[i].toFixed(2)}`);
+      }
     }
-    // apex, top plate and rim of every clump, trunk and branches are the near tree's own
-    // vertices (exact positions); only the clumps' bottom points may differ
-    const corners = new Set(triangles(kind).flat().map((p) => p.map((c) => c.toFixed(4)).join(',')));
-    const midCorners = [...new Set(triangles(`${kind}_mid`).flat().map((p) => p.map((c) => c.toFixed(4)).join(',')))];
-    const shared = midCorners.filter((k) => corners.has(k)).length;
-    assert.ok(shared / midCorners.length > 0.9, `${(100 * shared / midCorners.length).toFixed(1)} % of the mid vertices are near vertices`);
   });
 }
 // The other mid models (#217): island_04's kinds (desert.py) and the older kinds' ones made from the near file (mids.py).
@@ -310,11 +305,9 @@ test('kit: the mid files are exactly MID_KINDS, the Python lists agree, and ever
   for (const kind of ['bush_a', 'cliff_big_a', 'boulder_a']) assert.equal(hasMidModel(kind), false, kind);
   const files = readdirSync(MODELS).filter((f) => f.endsWith('_mid.glb')).map((f) => f.slice(0, -'_mid.glb'.length)).sort();
   assert.deepEqual(files, [...MID_KINDS].sort());
-  // props.py keeps its own copy of the list (Python); it must say the same
-  const py = readFileSync(fileURLToPath(new URL('../tools/blender/kit/props.py', import.meta.url)), 'utf8');
-  const pyList = JSON.parse(py.match(/^MID_KINDS = (\[[^\]]*\])/m)[1].replaceAll("'", '"'));
-  assert.deepEqual(pyList, [...PINE_KINDS]);
   const kit = (f) => readFileSync(fileURLToPath(new URL(`../tools/blender/kit/${f}`, import.meta.url)), 'utf8');
+  // the Python scripts keep their own lists; they must say the same
+  assert.deepEqual([...kit('trees.py').matchAll(/^    "(pine_\w+)": dict\(/gm)].map((m) => m[1]), [...PINE_KINDS]);
   const derived = [...kit('mids.py').match(/^KINDS = \{([^}]*)\}/m)[1].matchAll(/"(\w+)":/g)].map((m) => m[1]);
   assert.deepEqual(derived, [...DERIVED_MID_KINDS]);
   const desert = kit('desert.py').match(/^KINDS = PALMS \+ (\[[^\]]*\])/m)[1];

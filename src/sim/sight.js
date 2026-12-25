@@ -46,7 +46,7 @@ const BIN = 16; // metres, the blockers' grid
  * the highest vertex; tests/sight.test.js checks the table against the files).
  */
 export const PROP_TOP = {
-  cliff_a: 8.52, cliff_b: 5.98, cliff_c: 10.69, cliff_big_a: 13.34, cliff_big_b: 8.89, cliff_corner_a: 8.33, cliff_top_a: 2.4,
+  cliff_a: 8.52, cliff_b: 5.98, cliff_c: 10.69, cliff_big_a: 13.34, cliff_big_b: 8.89, cliff_top_a: 2.4,
   hut_fisher: 4.36, hut_woodcutter: 3.61, ruin_tower: 10.55,
   massif_a: 11.65, massif_b: 10.1, massif_small: 7.75,
   rock_coast_a: 4.58, rock_coast_b: 3.83, rock_tor_a: 8.85, rock_tor_b: 6.46, rock_tor_c: 6.3,

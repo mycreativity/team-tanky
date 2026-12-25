@@ -128,7 +128,7 @@ change; levels built before the change keep the old circles in props.json until 
     tuft_         0.3 m               no
     pebbles_      0.2 m               no
     rubble_       0.5 m               no
-    scrap_        2.2 m               no       a wreck (scrap_car, scrap_heap): a loose prop, tanks drive over it
+    scrap_        2.2 m               no       a wreck (scrap_car): a loose prop, tanks drive over it
     hut_          3.5 m               yes      the fisherman's hut (but see COLLIDERS)
     ruin_         3.2 m               yes      the signal tower ruin (COLLIDERS)
     bridge_       11 m (half length)  no       the old bridge: its deck is a raised strip of ground;
@@ -251,8 +251,6 @@ COLLIDERS = {
     "cliff_a": [(-5.6, 1.1, 1.4), (-3.3, 1.9, 1.0), (-2.7, -0.1, 3.5), (-1.2, 2.5, 1.0), (2.6, -0.6, 3.3)],
     "cliff_b": [(-4.9, 2.0, 1.1), (-3.4, 1.8, 1.2), (-2.3, -0.1, 2.9), (2.4, -0.2, 3.1), (3.6, 0.2, 2.2)],
     "cliff_c": [(-4.8, 1.2, 2.7), (-3.3, 1.1, 3.5), (-2.8, 0.1, 2.7), (3.5, -0.9, 3.8), (5.7, 2.4, 1.6)],
-    "cliff_corner_a": [(-7.8, -0.8, 2.4), (-4.6, -0.9, 2.5), (-3.4, -0.8, 3.9), (0.0, -5.3, 2.3), (1.8, -0.0, 3.7),
-                       (3.1, -6.1, 2.4), (3.6, 3.5, 1.4)],
     "cliff_top_a": [(-6.6, -0.9, 1.2), (-5.8, 0.2, 1.0), (-3.6, 0.1, 2.3), (-1.1, -0.0, 2.3), (1.7, -0.8, 1.9),
                     (3.3, 0.1, 1.8), (5.9, 0.2, 1.9)],
     "cliff_big_a": [(-10.8, -1.9, 2.9), (-9.8, 1.0, 3.7), (-3.4, 1.3, 2.9), (-2.7, -0.5, 4.3), (2.7, -0.8, 4.4),

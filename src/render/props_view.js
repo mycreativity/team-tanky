@@ -27,8 +27,8 @@
 // so even where a far silhouette differs (the dense pines) nothing pops. The switch is the
 // same on every preset: on a phone the far models read differently too (props_layout.js,
 // screenDistanceFor). With geometry:screen (the phone presets) the trees have a third model in
-// between, `<kind>_mid` (props_layout.js MID_KINDS; a pine's is the near tree without its clumps'
-// undersides, about 70 % of the triangles): near up to the screen distance (where a tree is as
+// between, `<kind>_mid` (props_layout.js MID_KINDS; a tree's has the same boughs with
+// fewer leaves, about 70 % of the triangles): near up to the screen distance (where a tree is as
 // small on the phone as on the laptop at 300 m) or, for the pines, the big rocks and the
 // buildings, up to 0.45 of it (midShareOf, #357), mid from there to 300 m, far beyond, with a
 // short dithered band into the mid model (MID_BAND) and the usual one out of it. The mid model

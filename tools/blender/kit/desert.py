@@ -75,7 +75,7 @@ def pick(lod, near, mid, far):
 # A slim trunk ringed with the scars of old leaves, a knob of cut leaf bases under the crown, some thirty arching
 # feathered leaves (a rib with separate pointed leaflets: sky shows between them and the shadow on the sand is a
 # palm's), a few dry ones hanging against the trunk and bunches of dates. Meshes, break point and _PART as the pines
-# (props.py tree_parts): 0 trunk, 1..12 leaves from low to high (one per crown clump of src/sim/destruction.js CLUMPS; far: 1..4), 15 the break surface.
+# (trees.py): 0 trunk, 1..12 leaves from low to high (one per crown clump of src/sim/destruction.js CLUMPS; far: 1..4), 15 the break surface.
 
 PALM_SPEC = {
     # trunks: [(foot x, y), (top x, y), height of the crown's heart, belly (how far the middle bows sideways), size]
@@ -1912,7 +1912,7 @@ def build_kind(kind, lod):
     if (kind, lod) not in _BUILT:
         out = BUILDERS[kind](kind, lod)
         if kind in PALMS:
-            kit.finalize([g for _, g, _ in out], 0.0, 2.2, crown_w=(0.3, 0.15, 0.55))
+            kit.finalize([g for _, g, _ in out], 0.0, 1.5)
         else:
             kit.finalize([g for _, g, _ in out], 0.0, 2.5)
         _BUILT[(kind, lod)] = out

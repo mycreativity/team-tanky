@@ -1,4 +1,4 @@
-"""The trees that look like trees (issue #526): broadleaf tree, dense pine and palm, three of each.
+"""The trees that look like trees (issue #526): broadleaf tree and dense pine, three of each (the palms are in desert.py).
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
         --python tools/blender/kit/trees.py -- [--only pine_tall_b] [--out <dir>]
@@ -19,7 +19,6 @@ import sys
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import desert  # noqa: E402
 import props as kit  # noqa: E402
 
 Geo, lerp, lerp3, mul3, smooth, clamp01, hash01 = kit.Geo, kit.lerp, kit.lerp3, kit.mul3, kit.smooth, kit.clamp01, kit.hash01
@@ -42,8 +41,10 @@ SPEC = {
     "pine_dense_a": dict(seed=4421, height=15.0, lean=0.6, curve=0.08, tiers=11, crown_from=0.13, radius=3.7),
     "pine_dense_b": dict(seed=5527, height=13.0, lean=2.5, curve=0.15, tiers=10, crown_from=0.16, radius=3.2),
     "pine_dense_c": dict(seed=6637, height=16.5, lean=1.0, curve=0.1, tiers=12, crown_from=0.11, radius=4.0),
-    **desert.PALM_SPEC,
 }
+KINDS = list(SPEC)
+NAMES = [k + s for k in KINDS for s in ("", "_mid", "_far")]  # exported files, without .glb
+LIMITS = {"near": 1000, "mid": 700, "far": 260}  # triangles
 
 
 def pick(lod, near, mid, far):
@@ -280,24 +281,51 @@ def build(kind, lod):
     return [("stump", stump, Vector((0, 0, 0))), ("upper", up, tr.at(tr.h_break) * k)]
 
 
-def build_palm(kind, lod):
-    """The palm as it was (it reads well), its leaves one-sided and its trunk with fewer rings."""
-    parts = desert.build_palm(kind, lod)
-    kit.finalize([g for _, g, _ in parts], 0.0, 1.5)
-    return parts
+def problems(kind, lod, near):
+    """What is wrong with an exported model (`near`: the inspected near model): size, parts, height, break point, box."""
+    info = kit.inspect_glb(os.path.join(OUT, file_name(kind, lod)))
+    out = []
+    if info["tris"] > LIMITS[lod]:
+        out.append("over %d triangles" % LIMITS[lod])
+    if sorted(info["meshes"]) != ["stump", "upper"] or info["materials"] != 1 or info["textures"]:
+        return info, out + ["meshes, materials or textures"]
+    st, up = info["meshes"]["stump"], info["meshes"]["upper"]
+    for m in (st, up):
+        if m["attrs"] != {"POSITION", "NORMAL", "COLOR_0", "_PART"} or m["bad_normals"]:
+            out.append("attributes or normals")
+    leaves = up["parts"] - {0.0, 15.0}
+    if st["parts"] != {0.0, 15.0} or not leaves or not {0.0, 15.0} <= up["parts"] or not leaves <= set(range(1, 5 if lod == "far" else 15)):
+        out.append("_PART %s %s" % (sorted(st["parts"]), sorted(up["parts"])))
+    if abs(info["ymax"] - near["ymax"]) > 0.02 * near["ymax"]:
+        out.append("height %.2f, near %.2f" % (info["ymax"], near["ymax"]))
+    if up["translation"] != near["meshes"]["upper"]["translation"]:
+        out.append("break point differs from near")
+    return info, out
+
+
+def file_name(kind, lod):
+    return kind + {"near": "", "mid": "_mid", "far": "_far"}[lod] + ".glb"
+
+
+OUT = kit.ARGS[kit.ARGS.index("--out") + 1] if "--out" in kit.ARGS else kit.OUT_DIR
 
 
 def main():
-    out = kit.ARGS[kit.ARGS.index("--out") + 1] if "--out" in kit.ARGS else kit.OUT_DIR
-    os.makedirs(out, exist_ok=True)
+    os.makedirs(OUT, exist_ok=True)
     kit.setup_scene()
-    for kind in [k for k in SPEC if not kit.ONLY or k in kit.ONLY]:
+    ok = True
+    for kind in [k for k in KINDS if not kit.ONLY or k in kit.ONLY]:
+        near = None
         for lod in LODS:
-            parts = build_palm(kind, lod) if kind.startswith("palm") else build(kind, lod)
-            objs = [kit.make_object(n, g, o) for n, g, o in parts]
-            kit.export(objs, os.path.join(out, kind + {"near": "", "mid": "_mid", "far": "_far"}[lod] + ".glb"))
+            objs = [kit.make_object(n, g, o) for n, g, o in build(kind, lod)]
+            kit.export(objs, os.path.join(OUT, file_name(kind, lod)))
             kit.remove_objects(objs)
-            print("TREE", kind, lod, sum(g.tris() for _, g, _ in parts))
+            near = near or kit.inspect_glb(os.path.join(OUT, file_name(kind, lod)))
+            info, bad = problems(kind, lod, near)
+            print("TREE %-14s %-4s %5d tris  height %.2f  %s" % (kind, lod, info["tris"], info["ymax"], "!! " + ", ".join(bad) if bad else "ok"))
+            ok = ok and not bad
+    if not ok:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

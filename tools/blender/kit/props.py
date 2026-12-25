@@ -1,4 +1,4 @@
-"""Kit props in the board's style: trees, bushes, rock piles, coast rocks, boulders, stones and ground detail.
+"""Kit props in the board's style: bushes, rock piles, coast rocks, boulders, stones and ground detail.
 
 Run headless from the repository root:
 
@@ -12,23 +12,21 @@ Pass `-- --only <kind>[,<kind>...]` to build just those kinds (near and far), e.
 The structures `ruin_tower` and `bridge_old` are built by tools/blender/kit/structures.py (with
 their metadata, see there); this script runs it for them, in a full run or with `--only`.
 
-Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py, the
+Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py, the trees of trees.py, the
 tanks of tanks.py, the HQ and the other Sculta-made buildings of power_buildings.py, the turrets of buildings.py and the neutral scrap of scrap.py):
-    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter,
+    near + _far: bush_a..c, hut_fisher, hut_woodcutter,
                  ruin_tower and bridge_old (from structures.py, with ruin_tower.json, bridge_old.json)
-    _mid:        pine_tall_a..c, pine_dense_a..c (the phone presets draw them between the screen
-                 distance and the far switch; see MID below)
     near only:   tuft_a..c, pebbles_a/b, rubble_a/b
 Rock piles, coast rocks, boulders and stones come from tools/blender/kit/rocks.py (run it too);
-the group renders here place them through rocks.build_kind.
+the group renders here place them through rocks.build_kind, and the trees through trees.build.
 Check images go to shots/props/ (one per kind plus group renders per family).
 
 Every model: Blender Z-up exported as glTF Y-up, base at the origin, metres, one material, no
 textures, attributes POSITION, NORMAL, COLOR_0 and the float attribute _PART (GLTFLoader reads it
 as `_part`).
     trees:      meshes `stump` and `upper`; the origin of `upper` is the break point; _PART 0 trunk
-                and branches, 1..14 foliage clumps (far: at most 4 numbers), 15 splintered break
-                surface (hidden inside the intact trunk); the mid model has the near model's parts
+                and branches, 1..14 foliage (far: at most 4 numbers), 15 splintered break
+                surface (hidden inside the intact trunk): trees.py, and the palms of desert.py
     rock piles: _PART per boulder (1..n); foot stones and grass tufts carry the part of the
                 boulder they belong to
     coast rocks: mesh `<kind>` (rock, bottom 2 m below local 0) plus mesh `foam`, a flat ring at
@@ -79,20 +77,8 @@ ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else None  
 TAU = math.tau
 UP = Vector((0.0, 0.0, 1.0))
 
-# Mid models (trees only, mobile-geometry task): the near tree with every clump's underside ring
-# left out (the rim closes straight to the clump's bottom point), about 70 % of the near
-# triangles. Apex, top plate and rim come from the clump's random numbers before the underside
-# does, so they are the near model's own vertices; trunk, branches, core, parts, scale and break
-# point are the near model's. From the game camera (50 degrees down) the underside is mostly
-# hidden by the rim: on a phone at 130-300 m the mid wood measured the near wood's mean
-# lightness within 0.5 % and read the same in 2x crops (report). Triangle limit: MID_LIMIT.
-MID_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]  # = props_layout.js PINE_KINDS; other kinds' mid models: desert.py, mids.py
-MID_LIMIT = 1800
-
 # Triangle limits (near, far); keyed by the kind prefix.
 LIMITS = {
-    "pine_tall": (2500, 300),
-    "pine_dense": (2500, 300),
     "bush": (400, 60),
     "rock_tor": (2000, 250),
     "rock_coast": (1200, 150),
@@ -170,10 +156,7 @@ def face_jitter(i, amount, seed=0):
 
 
 # Palette (sRGB), read from the board and the reference sheets
-TRUNK_TALL = hexc("#3a2c22")
-TRUNK_DENSE = hexc("#4a3226")
 WOOD = hexc("#d8c08a")
-NEEDLE_LIT = hexc("#56723a")
 NEEDLE_MID = hexc("#2c4024")
 NEEDLE_DEEP = hexc("#111a0f")
 BUSH_LIT = hexc("#5f7438")
@@ -447,284 +430,6 @@ def finalize(geos, ground_z=0.0, ao_dist=3.0, crown_geos=None, crown_w=(0.45, 0.
         g.colours = colours
 
 
-# ---------------------------------------------------------------------------
-# Trees
-# ---------------------------------------------------------------------------
-
-TREES = {
-    # tall coastal pines (art/reference-sheets/pine_tall*.jpeg): a long bare dark trunk; crooked
-    # branches in the upper part each carry one big, wide, flat pad (a lit faceted top over a
-    # ragged, near-black skirt), sometimes with a smaller twin beside it, with sky between the
-    # pads. a: full crown, b: sparse and high, c: young and thin.
-    "pine_tall_a": dict(family="tall", seed=1101, height=17.0, lean=3.0, curve=0.35, crown_from=0.5,
-                        branches=7, reach=2.4, pad_r=1.85, twins=0.55, tint=(1.0, 1.0, 1.0)),
-    "pine_tall_b": dict(family="tall", seed=2207, height=18.0, lean=3.5, curve=0.5, crown_from=0.6,
-                        branches=5, reach=2.3, pad_r=1.8, twins=0.4, tint=(0.95, 0.99, 1.03)),
-    "pine_tall_c": dict(family="tall", seed=3313, height=15.5, lean=1.5, curve=0.3, crown_from=0.5,
-                        branches=7, reach=2.1, pad_r=1.5, twins=0.3, tint=(1.05, 1.03, 0.94)),
-    # dense conifers (art/reference-sheets/pine_dense.jpeg): a narrow cone with a pointed top,
-    # whorls of drooping flat boughs with jagged, pointed edges that overlap like shingles, a dark
-    # inside and a short thick trunk showing below the lowest whorl
-    "pine_dense_a": dict(family="dense", seed=4421, height=15.0, lean=0.0, curve=0.1, crown_from=0.13,
-                         radius=3.9, tiers=11, apex=0.25, tint=(1.0, 1.0, 1.0)),
-    "pine_dense_b": dict(family="dense", seed=5527, height=13.0, lean=2.5, curve=0.15, crown_from=0.15,
-                         radius=3.5, tiers=10, apex=0.2, tint=(0.93, 0.97, 1.0)),
-    "pine_dense_c": dict(family="dense", seed=6637, height=16.5, lean=1.0, curve=0.1, crown_from=0.12,
-                         radius=4.2, tiers=11, apex=0.3, tint=(1.04, 1.02, 0.95)),
-}
-
-_TREE_SCALE = {}
-_TREE_CROWN = {}
-# tree foliage (sRGB): the palette the game's foliage light was calibrated with (Task 8)
-CLUMP_LIT = NEEDLE_LIT
-CLUMP_MID = NEEDLE_MID
-CLUMP_DEEP = NEEDLE_DEEP
-
-
-def clump_shader(tint, expo, ao_w, gain=1.0, dark=False):
-    """Foliage colour of one clump, direction-free. `expo` (0..1) is the clump's exposure from the
-    layout (how far out and how high it sits in the crown envelope), shared by the near and the
-    far model, so both carry the same value; ray-cast AO only modulates it (weight `ao_w`).
-    Up-facing faces (the flat tops) are olive, the sides darker, undersides almost black. `dark`
-    (dense pines): sides, undersides and the inside of the crown go much darker, towards the
-    board's near-black greens; only the top faces stay olive."""
-    lit = mul3(CLUMP_LIT, mul3(tint, gain))
-    mid = mul3(CLUMP_MID, mul3(tint, gain))
-    deep = mul3(CLUMP_DEEP, tint)
-
-    def sh(c):
-        lo, hi = c.cl if c.cl else (c.p, c.p)
-        t = clamp01((c.p.z - lo.z) / max(0.05, hi.z - lo.z))  # height within the clump
-        ao = lerp(1.0, c.ao, ao_w)
-        up = c.fn.z
-        if up > 0.45:  # top facets: patches of light and shade, as the painted pads and boughs
-            f = (0.3 + 0.6 * expo * lerp(0.8, 1.0, t)) * lerp(0.74, 1.06, hash01(c.face, 977))
-        elif up > -0.15:  # sides
-            f = (0.05 + 0.2 * expo * t) if dark else (0.16 + 0.32 * expo * t)
-        else:  # undersides
-            f = 0.0 if dark else 0.03 + 0.04 * expo
-        f *= lerp(0.3, 1.0, ao ** 1.5) if dark else lerp(0.3, 1.0, ao ** 1.5)
-        f = clamp01(f)
-        if f < 0.45:
-            return lerp3(deep, mid, f / 0.45)
-        return lerp3(mid, lit, (f - 0.45) / 0.55)
-
-    return sh
-
-
-def leader_shader(tint):
-    """The dense pine's top spike: steep faces that would fall in the clump shader's dark side
-    band; on the sheet the tip is a lit green point, so it takes the mid-to-lit range."""
-    lit = mul3(CLUMP_LIT, tint)
-    mid = mul3(CLUMP_MID, tint)
-
-    def sh(c):
-        return lerp3(mid, lit, clamp01(0.25 + 0.45 * c.ao + 0.2 * max(0.0, c.fn.z)))
-
-    return sh
-
-
-def core_shader(tint):
-    deep = mul3(CLUMP_DEEP, tint)
-    mid = mul3(CLUMP_MID, tint)
-
-    def sh(c):
-        return lerp3(mul3(deep, 0.7), mid, 0.1 * c.ao)
-
-    return sh
-
-
-def tree_parts(kind, far, mid=False):
-    """Return (stump_geo, upper_geo, break_point, axis). `mid`: the near tree without the clumps'
-    underside rings (MID_KINDS)."""
-    spec = TREES[kind]
-    H = spec["height"]
-    trng = random.Random(spec["seed"] * 10 + 7)  # shared by near and far: trunk, lean, break
-    lean = math.radians(spec["lean"])
-    lean_dir = trng.uniform(0, TAU)
-    lx, ly = math.cos(lean_dir) * math.tan(lean), math.sin(lean_dir) * math.tan(lean)
-    curve_dir = lean_dir + trng.uniform(1.2, 2.0)
-    cx, cy = math.cos(curve_dir) * spec["curve"], math.sin(curve_dir) * spec["curve"]
-    tall = spec["family"] == "tall"
-
-    def axis(z):
-        u = z / H
-        bend = 1.0 - 0.25 * u
-        s = math.sin(math.pi * u * (1.6 if tall else 1.0))
-        return Vector((lx * z * bend + cx * s, ly * z * bend + cy * s, z))
-
-    r0 = 0.34 if tall else 0.38  # the sheets' tall trunk is about H/23 across at the foot
-    r_top = 0.1 if tall else 0.1
-
-    def radius(z):
-        flare = (0.08 if tall else 0.12) * max(0.0, 1.0 - z / 0.9)
-        return lerp(r0, r_top, z / H) + flare
-
-    h_break = trng.uniform(1.35, 1.65)
-    sides = 4 if far else 7
-    rot = trng.uniform(0, TAU)
-    trunk_col = TRUNK_TALL if tall else TRUNK_DENSE
-
-    def trunk_shader(c):
-        k = lerp(0.62, 1.0, c.ao) * lerp(0.75, 1.0, smooth(0.0, 1.0, c.p.z))  # darker foot (L5)
-        return mul3(trunk_col, k * lerp(1.0, 1.15, smooth(2.0, 9.0, c.p.z)))
-
-    def wood_shader(c):
-        rr = math.hypot(c.p.x - axis(c.p.z).x, c.p.y - axis(c.p.z).y)
-        return mul3(WOOD, lerp(1.04, 0.86, clamp01(rr / radius(h_break))))
-
-    def ring(geo, z, part, rfac=1.0, n=sides):
-        cc = axis(z)
-        r = radius(z) * rfac
-        return [geo.vert((cc.x + r * math.cos(rot + TAU * k / n), cc.y + r * math.sin(rot + TAU * k / n), z), part)
-                for k in range(n)]
-
-    def walls(geo, zs):
-        rings = [ring(geo, z, 0) for z in zs]
-        for z_lo, z_hi, lo, hi in zip(zs, zs[1:], rings, rings[1:]):
-            ctr = (axis(z_lo) + axis(z_hi)) / 2  # the straight segment's middle (the axis curves)
-            for k in range(sides):
-                k2 = (k + 1) % sides
-                geo.tri(lo[k], lo[k2], hi[k2], trunk_shader, "smooth", centre=ctr)
-                geo.tri(lo[k], hi[k2], hi[k], trunk_shader, "smooth", centre=ctr)
-        return rings
-
-    def break_cap(geo, direction):
-        """Jagged splintered surface at the break, reaching into the other part (hidden)."""
-        brng = random.Random(spec["seed"] * 10 + 8 + (1 if direction < 0 else 0))
-        cc = axis(h_break)
-        outer = ring(geo, h_break, 15, rfac=0.97)
-        up = Vector((0, 0, direction))
-        if far:
-            tip = geo.vert(cc + up * 0.25, 15)
-            for k in range(sides):
-                geo.tri(outer[k], outer[(k + 1) % sides], tip, wood_shader, "flat", outward=up)
-            return
-        n_in = 2 * sides
-        tear = brng.uniform(0, TAU)
-        inner = []
-        for k in range(n_in):
-            a = rot + TAU * (k + 0.5) / n_in + brng.uniform(-0.15, 0.15)
-            rr = radius(h_break) * brng.uniform(0.38, 0.86)
-            lift = 0.5 + 0.5 * math.cos(a - tear)
-            spike = brng.uniform(0.25, 0.55) * lift if k % 2 == 0 else brng.uniform(0.03, 0.16)
-            hz = h_break + direction * (0.04 + spike)
-            ci = axis(hz)
-            inner.append(geo.vert((ci.x + rr * math.cos(a), ci.y + rr * math.sin(a), hz), 15))
-        mid = geo.vert(cc + up * brng.uniform(0.08, 0.2), 15)
-        for k in range(sides):
-            k2 = (k + 1) % sides
-            i0, i1, i2 = inner[2 * k], inner[2 * k + 1], inner[(2 * k + 2) % n_in]
-            geo.tri(outer[k], outer[k2], i1, wood_shader, "flat", outward=up)
-            geo.tri(outer[k], i1, i0, wood_shader, "flat", outward=up)
-            geo.tri(outer[k2], i2, i1, wood_shader, "flat", outward=up)
-        for k in range(n_in):
-            geo.tri(inner[k], inner[(k + 1) % n_in], mid, wood_shader, "flat", outward=up)
-
-    stump = Geo()
-    walls(stump, [0.0, h_break])
-    break_cap(stump, +1.0)
-
-    upper = Geo()
-    if tall:
-        trunk_top = H * 0.9
-        zs = [h_break] + ([H * 0.5, trunk_top] if far else [3.5, 6.0, 8.5, H * 0.62, H * 0.76, trunk_top])
-    else:
-        trunk_top = H * (0.6 if far else 0.72)  # the far crown is sparser: keep its trunk tip inside
-        zs = [h_break] + ([trunk_top] if far else [H * 0.35, H * 0.6, trunk_top])
-    rings = walls(upper, zs)
-    top = upper.vert(axis(trunk_top + (0.2 if tall else 0.5)), 0)
-    for k in range(sides):
-        upper.tri(rings[-1][k], rings[-1][(k + 1) % sides], top, trunk_shader, "smooth",
-                  centre=axis(trunk_top - 0.2))
-    break_cap(upper, -1.0)
-
-    # crown: one layout per tree from its seed alone; near and far mesh the same list
-    if tall:
-        clumps, limbs = tall_layout(spec, axis)
-        for (a, b, r, lift) in limbs:  # the far tree keeps its main limbs (cheap, and they show)
-            branch(upper, a, b, r, trunk_shader, mid_lift=lift, sides=3)
-        if not far:
-            srng = random.Random(spec["seed"] * 10 + 5)  # dead branch stubs on the bare trunk
-            for s_ in range(3):
-                z = lerp(3.0, spec["crown_from"] * H - 1.0, (s_ + 0.5) / 3) + srng.uniform(-0.4, 0.4)
-                a = srng.uniform(0, TAU)
-                p0 = axis(z)
-                branch(upper, p0, p0 + Vector((math.cos(a), math.sin(a), 0.25)) * srng.uniform(0.35, 0.6), 0.06,
-                       trunk_shader)
-        nparts = 4 if far else 14
-        n = len(clumps)
-        for i, cl in enumerate(clumps):
-            # ordered by height, so parts are coherent; with fewer pads than numbers, one each
-            cl["part"] = 1 + i * min(nparts, n) // n
-        if far:
-            used = sum(len(g.f) for g in (stump, upper))
-            far_detail(clumps, LIMITS[family(kind)][1] - used - 6)
-        for i, cl in enumerate(clumps):
-            if cl.get("far_n", 1) == 0:
-                continue
-            # the far mesh is sparser, so its ray-cast AO comes out lighter: full AO weight and a
-            # slightly lower gain keep its value on the near model's (checked by render)
-            sh = clump_shader(spec["tint"], cl["expo"], 1.0, 0.97 if far else 1.0)
-            clump_mesh(upper, cl, cl["part"], i, sh, far, mid)
-    else:
-        boughs, tiers, core = dense_layout(spec, axis)
-        nparts = 4 if far else 14
-        if far:
-            for i, t in enumerate(tiers):
-                t["part"] = 1 + i * nparts // len(tiers)
-                # solid skirts catch more light than the near model's overlapping boughs: a lower
-                # gain keeps the far value on the near one (checked by render)
-                sh = clump_shader(spec["tint"], t["expo"], 1.0, 0.86, dark=True)
-                tier_skirt(upper, t, t["part"], i, sh)
-        else:
-            n = len(boughs)
-            for i, bo in enumerate(boughs):
-                bo["part"] = 1 + i * nparts // n  # ordered by height
-                sh = clump_shader(spec["tint"], bo["expo"], 1.0, 1.0, dark=True)
-                if bo.get("leader"):
-                    leader_mesh(upper, bo, bo["part"], i, leader_shader(spec["tint"]))
-                else:
-                    bough_mesh(upper, bo, bo["part"], i, sh, mid)
-            # a cheap dark core inside the boughs, so the crown never shows sky through its middle;
-            # hulled in three overlapping bands (a damaged tree loses its core band by band)
-            csh = core_shader(spec["tint"])
-            for b in range(3):
-                pts = core[b] + core[b + 1]
-                zm = sum(p.z for p in pts) / len(pts)
-                part = min(boughs, key=lambda bo: (abs(bo["c"].z - zm), bo["seed"]))["part"]
-                add_hull(upper, pts, part, csh, "crown", n + b)
-
-    # exact height: the near tree is scaled about its foot so its top is at `height`; the far
-    # tree reuses that scale (shared trunk) and only its crown is stretched to the height
-    if far or mid:
-        if kind not in _TREE_SCALE:
-            tree_parts(kind, far=False)
-        k = _TREE_SCALE[kind]
-    else:
-        k = H / max(p.z for p in upper.v)
-        _TREE_SCALE[kind] = k
-    for g in (stump, upper):
-        g.transform(lambda p: p * k)
-    crown = [i for i, part in enumerate(upper.part) if 1 <= part <= 14]
-    lo = Vector((min(upper.v[i].x for i in crown), min(upper.v[i].y for i in crown), min(upper.v[i].z for i in crown)))
-    hi = Vector((max(upper.v[i].x for i in crown), max(upper.v[i].y for i in crown), max(upper.v[i].z for i in crown)))
-    if mid:
-        pass  # the near tree's own scale and crown: its shared vertices stay where they are
-    elif not far:
-        _TREE_CROWN[kind] = (lo, hi)
-    else:
-        # the far crown takes the near crown's box (x, y) and reaches the full height (z)
-        lo_n, hi_n = _TREE_CROWN[kind]
-        kx = (hi_n.x - lo_n.x) / (hi.x - lo.x)
-        ky = (hi_n.y - lo_n.y) / (hi.y - lo.y)
-        kz = (H - lo.z) / (hi.z - lo.z)
-        for i in crown:
-            p = upper.v[i]
-            upper.v[i] = Vector((lo_n.x + (p.x - lo.x) * kx, lo_n.y + (p.y - lo.y) * ky, lo.z + (p.z - lo.z) * kz))
-    return stump, upper, axis(h_break) * k, (lambda z: axis(z / k) * k)
-
-
 def branch(geo, a, b, r, shader, mid_lift=0.0, sides=3):
     """Thin prism from a to b (optionally bending up in the middle), open ends (hidden)."""
     pts = [a, (a + b) * 0.5 + Vector((0, 0, mid_lift)), b] if mid_lift else [a, b]
@@ -747,343 +452,6 @@ def branch(geo, a, b, r, shader, mid_lift=0.0, sides=3):
             k2 = (k + 1) % sides
             geo.tri(rings[j][k], rings[j][k2], rings[j + 1][k2], shader, "smooth", centre=mid)
             geo.tri(rings[j][k], rings[j + 1][k2], rings[j + 1][k], shader, "smooth", centre=mid)
-
-
-# A clump record (from a layout): c centre, R radius, T thickness, out (azimuth the clump faces),
-# tilt (radians its outer side hangs down), n rim points (near), seed, expo (0..1 exposure).
-
-
-def clump_mesh(geo, cl, part, cid, shader, far, mid=False):
-    """One chunky faceted clump with a flattened top: a ragged rim of teeth and notches, a raised
-    inner ring and a low apex (so the top reads as a flat, faceted plate), and a shallow underside.
-    Near: 6n triangles. Mid: the near clump without the underside ring, the rim closed straight to
-    the bottom point, 4n triangles (the same apex, top and rim vertices: the underside's random
-    numbers come last). Far: a rim of `far_n` points with a top and a bottom fan, 2 far_n
-    triangles, from the same centre, size and tilt."""
-    rng = random.Random(cl["seed"])
-    R, T = cl["R"], cl["T"]
-    out = Vector((math.cos(cl["out"]), math.sin(cl["out"]), 0.0))
-    tang = UP.cross(out)
-    # positive tilt: the outer side hangs down; a random roll about the outward axis keeps the flat
-    # tops from lining up into horizontal bands
-    M = Matrix.Rotation(cl["tilt"], 3, tang) @ Matrix.Rotation(cl.get("roll", 0.0), 3, out)
-    c = cl["c"]
-    rot = rng.uniform(0, TAU)
-
-    def P(x, y, z):
-        return c + M @ Vector((x, y, z))
-
-    if far:
-        n = cl["far_n"]
-        top = geo.vert(P(0, 0, T * 0.55 * cl.get("peak", 1.0)), part)
-        bot = geo.vert(P(0, 0, -T * 0.5), part)
-        rim = []
-        for k in range(n):
-            a = rot + TAU * k / n
-            r = R * 1.06 * (1.0 if k % 2 == 0 else 0.9)
-            rim.append(geo.vert(P(math.cos(a) * r, math.sin(a) * r, -T * 0.05), part))
-        for k in range(n):
-            k2 = (k + 1) % n
-            geo.tri(top, rim[k], rim[k2], shader, "crown", cid, centre=c)
-            geo.tri(bot, rim[k2], rim[k], shader, "crown", cid, centre=c)
-        return 2 * n
-    n = cl["n"]
-    ang = [rot + TAU * (k + rng.uniform(-0.28, 0.28)) / n for k in range(n)]
-    # an irregular cushion outline: two or three broad lobes (low-frequency waves round the rim)
-    # with small teeth on them, so a pad seen from above reads as a ragged lump, not a star
-    ph1, ph2 = rng.uniform(0, TAU), rng.uniform(0, TAU)
-    # teeth at irregular places (never two side by side), so the rim is ragged without a regular
-    # star of creases when seen from above
-    rr, teeth = [], []
-    for k in range(n):
-        th = TAU * k / n
-        lobe = 1.0 + 0.16 * math.sin(2 * th + ph1) + 0.1 * math.sin(3 * th + ph2)
-        tooth = (not teeth or not teeth[-1]) and rng.random() < 0.55
-        teeth.append(tooth)
-        rr.append(R * lobe * (rng.uniform(1.04, 1.18) if tooth else rng.uniform(0.84, 0.96)))
-    if teeth[0] and teeth[-1]:
-        teeth[-1] = False
-    hang = [rng.uniform(0.15, 0.4) for _ in range(n)]
-    stretch = rng.uniform(1.0, 1.15)  # a little wider along the tangent than outwards
-
-    def ring(f, zlo, zhi, jit=0.0):
-        pts = []
-        for k in range(n):
-            a = ang[k] + jit * rng.uniform(-1, 1)
-            r = rr[k] * f * rng.uniform(0.9, 1.1)
-            pts.append(geo.vert(P(math.cos(a) * r, math.sin(a) * r * stretch, T * rng.uniform(zlo, zhi)), part))
-        return pts
-
-    # a near-flat, faceted top: the inner ring almost at the apex height and the apex off centre,
-    # so the top reads as a plate of uneven facets, not a parasol of creases
-    apex = geo.vert(P(R * rng.uniform(-0.25, 0.25), R * rng.uniform(-0.25, 0.25),
-                      T * rng.uniform(0.5, 0.56) * cl.get("peak", 1.0)), part)
-    top = ring(0.62, 0.38, 0.54, 0.3)
-    rim = ring(1.0, -0.14, 0.06)
-    for k in range(n):  # the teeth hang: a ragged skirt of points round the pad
-        if teeth[k]:
-            geo.v[rim[k]] = geo.v[rim[k]] - M @ Vector((0.0, 0.0, T * hang[k]))
-    if mid:
-        bot = geo.vert(P(0, 0, -T * 0.55), part)
-        for k in range(n):
-            k2 = (k + 1) % n
-            geo.tri(apex, top[k], top[k2], shader, "crown", cid, centre=c)
-            geo.tri(top[k], rim[k], rim[k2], shader, "crown", cid, centre=c)
-            geo.tri(top[k], rim[k2], top[k2], shader, "crown", cid, centre=c)
-            geo.tri(rim[k], bot, rim[k2], shader, "crown", cid, centre=c)
-        return 4 * n
-    und = ring(0.62, -0.5, -0.38, 0.1)
-    bot = geo.vert(P(0, 0, -T * 0.55), part)
-    for k in range(n):
-        k2 = (k + 1) % n
-        geo.tri(apex, top[k], top[k2], shader, "crown", cid, centre=c)
-        geo.tri(top[k], rim[k], rim[k2], shader, "crown", cid, centre=c)
-        geo.tri(top[k], rim[k2], top[k2], shader, "crown", cid, centre=c)
-        geo.tri(rim[k], und[k], und[k2], shader, "crown", cid, centre=c)
-        geo.tri(rim[k], und[k2], rim[k2], shader, "crown", cid, centre=c)
-        geo.tri(und[k], bot, und[k2], shader, "crown", cid, centre=c)
-    return 6 * n
-
-
-def far_detail(clumps, budget):
-    """Choose a rim size per clump for the far model inside the triangle budget: every clump gets
-    a 4-point rim (8 triangles) in order of priority (big, exposed clumps first; the hidden inner
-    ones are dropped when the budget runs out), then the most visible ones are upgraded to 5 and 6."""
-    order = sorted(range(len(clumps)), key=lambda i: (-clumps[i]["R"] * (0.4 + clumps[i]["expo"]), i))
-    for cl in clumps:
-        cl["far_n"] = 0
-    left = budget
-    for i in order:
-        if left >= 8:
-            clumps[i]["far_n"] = 4
-            left -= 8
-    for target in (5, 6):
-        for i in order:
-            if clumps[i]["far_n"] == target - 1 and left >= 2:
-                clumps[i]["far_n"] = target
-                left -= 2
-
-
-def dense_layout(spec, axis):
-    """Boughs of a dense conifer (art/reference-sheets/pine_dense.jpeg): a narrow cone, widest a
-    little above the lowest whorl, ending in a pointed top. `tiers` whorls up the crown; each whorl
-    has drooping flat boughs (fewer and shorter going up), turned against the whorl below and
-    jittered in angle, length, height and droop, so the boughs overlap like shingles and nothing
-    reads as a stack of cones. The top is a leader spike. Returns (boughs ordered by height, the
-    far model's whorls, core rings)."""
-    H = spec["height"]
-    rng = random.Random(spec["seed"] * 10 + 3)
-    seed = spec["seed"]
-    z0 = spec["crown_from"] * H
-    z1 = H * 0.91  # the top whorl; a short leader reaches the height
-    Rmax = spec["radius"]
-    nt = spec["tiers"]
-    aa = rng.uniform(0, TAU)
-    lean = Vector((math.cos(aa), math.sin(aa), 0.0)) * spec["apex"]
-
-    def zat(u):
-        return lerp(z0, z1, u)
-
-    def centre(u):
-        return axis(zat(u)) + lean * u ** 1.5
-
-    def cone_r(u):
-        return Rmax * (1.0 - 0.7 * u ** 1.8) * min(1.0, 0.86 + u * 1.2)  # full almost to the top
-
-    boughs, tiers = [], []
-    rot = rng.uniform(0, TAU)
-    for i in range(nt):
-        u = (i + rng.uniform(-0.1, 0.1)) / (nt - 1) if 0 < i < nt - 1 else i / (nt - 1)
-        u = clamp01(u) ** 0.8  # whorls closer together towards the top, as on the sheet
-        r = cone_r(u) * rng.uniform(0.9, 1.08)
-        nb = max(4, int(round(lerp(6.6, 4.0, u))))
-        rot += math.pi / nb + rng.uniform(-0.4, 0.4)
-        droop = lerp(0.42, 0.5, u) * rng.uniform(0.85, 1.15)
-        expo = lerp(0.6, 1.0, u)
-        c = centre(u)
-        tiers.append(dict(c=c, r=r, n=min(nb, 7 if u < 0.5 else 5), rot=rot, droop=droop, expo=expo, u=u,
-                          top=(axis(H) + lean * 1.1) if i == nt - 1 else centre(min(1.0, u + 1.25 / (nt - 1)))))
-        for k in range(nb):
-            a = rot + TAU * (k + rng.uniform(-0.22, 0.22)) / nb
-            L = max(0.85, r * rng.uniform(0.85, 1.05))
-            W = min(L * rng.uniform(1.05, 1.25), max(1.2, TAU * r / nb * 2.3))
-            dz = rng.uniform(-0.18, 0.18) * (z1 - z0) / nt
-            base = c + Vector((math.cos(a), math.sin(a), 0.0)) * min(0.25, 0.1 * L) + Vector((0, 0, dz + 0.1 * L))
-            boughs.append(dict(c=base, out=a, L=L, W=W, T=0.15 * L, droop=droop * rng.uniform(0.85, 1.15),
-                               rise=lerp(0.08, 0.2, u) * rng.uniform(0.7, 1.2),
-                               expo=clamp01(expo * rng.uniform(0.85, 1.1)), u=u, seed=seed * 1000 + len(boughs)))
-    # the leader: a narrow faceted spike from inside the top whorl to the full height
-    top = centre(1.0)
-    boughs.append(dict(c=top - Vector((0, 0, 0.2)), tip=axis(H) + lean * 1.1, r=0.6, leader=True, out=aa, L=0.0,
-                       expo=1.0, u=1.0, seed=seed * 1000 + len(boughs)))
-    boughs.sort(key=lambda bo: (bo["c"].z, bo["seed"]))
-    # core: coarse rings well inside the cone (four heights: three overlapping bands)
-    core = []
-    for j, u in enumerate((0.0, 0.3, 0.6, 0.85)):
-        ring = []
-        for q in range(6):
-            a = TAU * (q + 0.5 * j) / 6
-            ring.append(centre(u) + Vector((math.cos(a), math.sin(a), 0.0)) * cone_r(u) * (0.5 if u < 0.8 else 0.4)
-                        - Vector((0, 0, 0.35 * cone_r(u) * 0.5)))
-        core.append(ring)
-    return boughs, tiers, core
-
-
-def bough_mesh(geo, bo, part, cid, shader, mid=False):
-    """One drooping flat bough with a jagged outline: along each side three sharp teeth (pushed
-    outwards and hanging a little) between notches, ending in a pointed tip. The top is a fan from
-    a raised spine of three points (lit facets), the underside a fan to a lowered spine (dark).
-    Near: 36 triangles. Mid: the same outline as a flat plate (a strip on top, one below), 26 (the
-    outline is the near model's: the spines are drawn after it and take no random numbers)."""
-    rng = random.Random(bo["seed"])
-    a = bo["out"]
-    out = Vector((math.cos(a), math.sin(a), 0.0))
-    side = UP.cross(out)
-    base, L, W, T = bo["c"], bo["L"], bo["W"], bo["T"]
-    droop, rise = bo["droop"], bo["rise"]
-    curl = rng.uniform(-0.12, 0.12)  # a little sideways sweep
-
-    def P(x, y, dz=0.0):
-        u = x / L
-        z = rise * x - droop * L * u ** 1.7
-        return base + out * x + side * (y + curl * L * u * u) + Vector((0.0, 0.0, z + dz))
-
-    # (x along the bough, half width) as fractions of L and W/2, and whether it is a tooth
-    prof = [(0.0, 0.3, False), (0.2, 0.62, False), (0.36, 0.95, True), (0.48, 0.62, False), (0.64, 1.0, True),
-            (0.76, 0.56, False), (0.9, 0.78, True)]
-    sides = []
-    for sgn in (-1.0, 1.0):
-        pts, xs = [], []
-        for s, (xf, wf, tooth) in enumerate(prof):
-            xj = xf + (rng.uniform(-0.03, 0.03) if s else 0.0) + (rng.uniform(0.05, 0.11) if tooth else 0.0)
-            w = wf * rng.uniform(0.85, 1.18) * W * 0.5
-            pts.append(geo.vert(P(xj * L, sgn * w, -0.35 * T if tooth else 0.0), part))
-            xs.append(xj)
-        sides.append((pts, xs))
-    tip = geo.vert(P(L * rng.uniform(1.0, 1.08), W * rng.uniform(-0.08, 0.08), -0.2 * T), part)
-    (lp, lx), (rp, rx) = sides
-    upv = Vector((0.0, 0.0, 1.0))
-    dnv = Vector((0.0, 0.0, -1.0))
-    if mid:
-        for s in range(len(prof) - 1):
-            geo.tri(lp[s], lp[s + 1], rp[s + 1], shader, "crown", cid, outward=upv)
-            geo.tri(lp[s], rp[s + 1], rp[s], shader, "crown", cid, outward=upv)
-        geo.tri(lp[-1], tip, rp[-1], shader, "crown", cid, outward=upv)
-        # below: a fan from the outline to one lowered point (a plate with both sides on the same
-        # corners would be merged into one side on export)
-        low = geo.vert(P(0.45 * L, 0.0, -0.8 * T * 0.64), part)
-        for pts in (lp, rp):
-            for s in range(len(pts) - 1):
-                geo.tri(pts[s], pts[s + 1], low, shader, "crown", cid, outward=dnv)
-            geo.tri(pts[-1], tip, low, shader, "crown", cid, outward=dnv)
-        return 27
-    sx = (0.1, 0.45, 0.78)
-
-    def which(x):
-        return 0 if x < 0.3 else 1 if x < 0.62 else 2
-
-    for dz, nrm in ((T, upv), (-0.8 * T, dnv)):
-        sp = [geo.vert(P(f * L, 0.0, dz * (1.0 - 0.8 * f)), part) for f in sx]
-        for pts, xs in ((lp, lx), (rp, rx)):
-            for s in range(len(pts) - 1):
-                j0, j1 = which(xs[s]), which(xs[s + 1])
-                geo.tri(pts[s], pts[s + 1], sp[j1], shader, "crown", cid, outward=nrm)
-                if j0 != j1:
-                    geo.tri(pts[s], sp[j1], sp[j0], shader, "crown", cid, outward=nrm)
-        geo.tri(lp[-1], tip, sp[2], shader, "crown", cid, outward=nrm)
-        geo.tri(sp[2], tip, rp[-1], shader, "crown", cid, outward=nrm)
-    return 36
-
-
-def leader_mesh(geo, bo, part, cid, shader):
-    """The dense pine's pointed top: a five-sided faceted spike with a small skirt of teeth."""
-    rng = random.Random(bo["seed"])
-    c, tip, r = bo["c"], bo["tip"], bo["r"]
-    n = 5
-    rot = rng.uniform(0, TAU)
-    ring = []
-    for k in range(n):
-        a = rot + TAU * k / n
-        rr = r * rng.uniform(0.85, 1.15)
-        ring.append(geo.vert(c + Vector((math.cos(a) * rr, math.sin(a) * rr, rng.uniform(-0.1, 0.1))), part))
-    t = geo.vert(tip, part)
-    b = geo.vert(c - Vector((0, 0, 0.4)), part)
-    mid = (c + tip) / 2
-    for k in range(n):
-        geo.tri(ring[k], ring[(k + 1) % n], t, shader, "crown", cid, centre=mid)
-        geo.tri(ring[k], b, ring[(k + 1) % n], shader, "crown", cid, centre=mid)
-    return 2 * n
-
-
-def tier_skirt(geo, t, part, cid, shader):
-    """The far model of one whorl: a star-shaped skirt from a point on the axis above down to a
-    rim of alternating bough tips and notches, closed below by a shallow fan (4 n triangles)."""
-    n, r, c = t["n"], t["r"], t["c"]
-    rim = []
-    for k in range(2 * n):
-        a = t["rot"] + math.pi * k / n
-        tipk = k % 2 == 0
-        rr = r * (1.0 if tipk else 0.62)
-        dz = -t["droop"] * rr * (1.0 if tipk else 0.8)
-        rim.append(geo.vert(c + Vector((math.cos(a) * rr, math.sin(a) * rr, dz)), part))
-    top = geo.vert(t["top"], part)
-    bot = geo.vert(c - Vector((0, 0, 0.15 * r)), part)
-    for k in range(2 * n):
-        k2 = (k + 1) % (2 * n)
-        geo.tri(top, rim[k], rim[k2], shader, "crown", cid, outward=UP)
-        geo.tri(bot, rim[k2], rim[k], shader, "crown", cid, outward=-UP)
-    return 4 * n
-
-
-def tall_layout(spec, axis):
-    """Pads of a tall coastal pine (art/reference-sheets/pine_tall*.jpeg).
-
-    `branches` crooked limbs leave the upper trunk at irregular heights, alternating round the
-    trunk (golden angle with jitter), and rise outwards; each ends under one big wide flat pad,
-    with now and then (`twins`) a smaller pad beside it that makes the lobe compound. A pad crowns
-    the leader. Pads get smaller and limbs shorter going up. Returns (pads ordered by height,
-    limbs as (start, end, radius, mid lift))."""
-    H = spec["height"]
-    rng = random.Random(spec["seed"] * 10 + 3)
-    seed = spec["seed"]
-    z_lo = spec["crown_from"] * H
-    z_hi = H * 0.77  # the leader's pad crowns the tree; the limb pads stay below it
-    nb = spec["branches"]
-    a0 = rng.uniform(0, TAU)
-    Rp = spec["pad_r"]
-    clumps, limbs = [], []
-
-    def add(c, R, out, tilt, expo, n):
-        clumps.append(dict(c=c, R=R, T=R * rng.uniform(0.78, 0.9), out=out, tilt=tilt, roll=rng.uniform(-0.12, 0.12),
-                           n=n, seed=seed * 1000 + len(clumps), expo=expo))
-
-    for b in range(nb):
-        u = b / (nb - 1)
-        z = lerp(z_lo, z_hi, u) + rng.uniform(-0.45, 0.45)
-        a = a0 + b * 2.4 + rng.uniform(-0.45, 0.45)
-        out = Vector((math.cos(a), math.sin(a), 0.0))
-        L = spec["reach"] * lerp(1.0, 0.4, u) * rng.uniform(0.85, 1.15)  # the top stays near the trunk
-        rise = L * rng.uniform(0.55, 0.95)
-        start = axis(z)
-        end = start + out * L + Vector((0, 0, rise))
-        R = Rp * lerp(1.0, 0.72, u) * rng.uniform(0.88, 1.12)
-        limbs.append((start, end - Vector((0, 0, 0.15 * R)), 0.14 * lerp(1.0, 0.7, u), rng.uniform(-0.1, 0.25) * L))
-        expo = lerp(0.8, 1.0, u)
-        # the pad sits on the limb's end, shifted a little further out (its inner edge near the trunk)
-        add(end + out * R * 0.25 + Vector((0, 0, 0.1 * R)), R, a, rng.uniform(0.0, 0.1), expo, 24 if R > 1.4 else 20)
-        if rng.random() < spec["twins"]:
-            sd = 1 if rng.random() < 0.5 else -1
-            a2 = a + sd * rng.uniform(0.6, 1.1)
-            R2 = R * rng.uniform(0.55, 0.72)
-            off = Vector((math.cos(a2), math.sin(a2), 0.0)) * R * rng.uniform(0.75, 0.95)
-            add(end + off + Vector((0, 0, rng.uniform(-0.5, 0.35) * R)), R2, a2, rng.uniform(0.0, 0.12),
-                expo * rng.uniform(0.9, 1.0), 16)
-    # the leader's pad, a little off the axis
-    a = a0 + rng.uniform(0, TAU)
-    out = Vector((math.cos(a), math.sin(a), 0.0))
-    add(axis(H * 0.93) + out * Rp * 0.2, Rp * 0.72, a, 0.05, 1.0, 20)
-    clumps.sort(key=lambda cl: (cl["c"].z, cl["seed"]))
-    return clumps, limbs
 
 
 # ---------------------------------------------------------------------------
@@ -1970,8 +1338,7 @@ def build_woodcutter(kind, far):
 # Kinds
 # ---------------------------------------------------------------------------
 
-KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c",
-         "bush_a", "bush_b", "bush_c", "hut_fisher", "hut_woodcutter"]  # rock kinds: rocks.KINDS
+KINDS = ["bush_a", "bush_b", "bush_c", "hut_fisher", "hut_woodcutter"]  # rock kinds: rocks.KINDS; trees: trees.KINDS
 SINGLE = ["tuft_a", "tuft_b", "tuft_c", "pebbles_a", "pebbles_b", "rubble_a", "rubble_b"]
 
 
@@ -2006,18 +1373,14 @@ def fit_far(far_geo, near_geo, extras=()):
         g.transform(lambda p: m(p, z=False))
 
 
-def build_kind(kind, far, mid=False):
-    """Return a list of (mesh name, geo, origin, double_sided), shading finalized. `mid`: the
-    tree's mid model (MID_KINDS)."""
+def build_kind(kind, far):
+    """Return a list of (mesh name, geo, origin, double_sided), shading finalized."""
+    if kind.startswith("pine"):  # built (and exported) by trees.py; used here for the group renders
+        import trees  # noqa: E402
+        return [(n, g, o, False) for n, g, o in trees.build(kind, "far" if far else "near")]
     fam = family(kind)
     if fam in rocks.FAMILIES:  # built (and exported) by rocks.py; used here for the group renders
         return rocks.build_kind(kind, far)
-    if fam.startswith("pine"):
-        # near and far share trunk, break point and scale; the far crown is stretched to the height
-        stump, upper, bp, _ = tree_parts(kind, far, mid)
-        # dense crowns keep more of the face normal: faceted lumps rather than puffy rings
-        finalize([stump, upper], 0.0, 3.0, crown_w=(0.25, 0.3, 0.45) if fam == "pine_dense" else (0.3, 0.3, 0.4))
-        return [("stump", stump, Vector((0, 0, 0)), False), ("upper", upper, bp, False)]
     if fam == "bush":
         out = build_bush(kind, far)
     elif fam == "rubble":
@@ -2212,10 +1575,8 @@ def inspect_glb(path):
 
 
 def expected_meshes(name):
-    kind = name[:-4] if name.endswith(("_far", "_mid")) else name
+    kind = name[:-4] if name.endswith("_far") else name
     fam = family(kind)
-    if fam.startswith("pine"):
-        return ["stump", "upper"]
     if fam == "rock_coast":
         return sorted(["foam", kind])
     return [kind]
@@ -2228,8 +1589,7 @@ def _extent(info, skip=("foam",)):
 
 
 def near_far_problems(name, far_info):
-    """The far model must not pop: same box as the near model (within 6 %, glTF axes), and for
-    trees the same break point. Rock piles compare height only (the near pile adds foot stones
+    """The far model must not pop: same box as the near model (within 6 %, glTF axes). Rock piles compare height only (the near pile adds foot stones
     and grass tufts around and on top of the same boulders) and allow 8 %."""
     kind = name[:-4]
     near_info = inspect_glb(os.path.join(OUT_DIR, kind + ".glb"))
@@ -2243,31 +1603,6 @@ def near_far_problems(name, far_info):
         sn, sf = hi_n[i] - lo_n[i], hi_f[i] - lo_f[i]
         if abs(sf - sn) > tol * sn:
             out.append("far %s extent %.2f vs near %.2f" % ("xyz"[i], sf, sn))
-    if fam.startswith("pine"):
-        if near_info["meshes"]["upper"]["translation"] != far_info["meshes"]["upper"]["translation"]:
-            out.append("far break point differs from near")
-    return out
-
-
-def near_mid_problems(name, mid_info):
-    """The mid tree: fewer triangles than the near one, the same parts, break point and height,
-    and its box within 2 % of the near box (only the clumps' undersides differ)."""
-    kind = name[:-4]
-    near_info = inspect_glb(os.path.join(OUT_DIR, kind + ".glb"))
-    out = []
-    if mid_info["tris"] >= 0.8 * near_info["tris"]:
-        out.append("mid %d tris vs near %d (want under 80 %%)" % (mid_info["tris"], near_info["tris"]))
-    for m in ("stump", "upper"):
-        if mid_info["meshes"][m]["parts"] != near_info["meshes"][m]["parts"]:
-            out.append("mid %s _PART differs from near" % m)
-    if near_info["meshes"]["upper"]["translation"] != mid_info["meshes"]["upper"]["translation"]:
-        out.append("mid break point differs from near")
-    lo_n, hi_n = _extent(near_info)
-    lo_m, hi_m = _extent(mid_info)
-    for i in range(3):
-        sn = hi_n[i] - lo_n[i]
-        if abs(hi_m[i] - hi_n[i]) > 0.02 * sn or abs(lo_m[i] - lo_n[i]) > 0.02 * sn:
-            out.append("mid %s extent [%.2f, %.2f] vs near [%.2f, %.2f]" % ("xyz"[i], lo_m[i], hi_m[i], lo_n[i], hi_n[i]))
     return out
 
 
@@ -2276,11 +1611,12 @@ def verify_all(names, full=True):
     ok = True
     import structures  # noqa: E402  (the ruin and the bridge: structures.py builds, checks and exports them)
     import desert  # noqa: E402  (island_04's props: desert.py builds them; kept here)
+    import trees  # noqa: E402  (the trees: trees.py builds, checks and exports them; kept here)
     import mids  # noqa: E402  (mid models made from exported near models: mids.py; kept here)
     import tanks  # noqa: E402  (the tanks: tanks.py builds, checks and exports them; kept here)
     import scrap  # noqa: E402  (the neutral scrap: scrap.py builds it; kept here)
     import buildings  # noqa: E402  (the placed buildings, the Workshop: buildings.py builds them; kept here)
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES + mids.NAMES)  # the units' and buildings' files are in folders (model_files.py): not flat, not listed
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES + trees.NAMES + mids.NAMES)  # the units' and buildings' files are in folders (model_files.py): not flat, not listed
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2288,10 +1624,9 @@ def verify_all(names, full=True):
     for name in names:
         info = inspect_glb(os.path.join(OUT_DIR, name + ".glb"))
         far = name.endswith("_far")
-        mid = name.endswith("_mid")
-        kind = name[:-4] if far or mid else name
+        kind = name[:-4] if far else name
         fam = family(kind)
-        lim = MID_LIMIT if mid else LIMITS[fam][1 if far else 0]
+        lim = LIMITS[fam][1 if far else 0]
         problems = []
         if info["tris"] > lim:
             problems.append("over triangle limit")
@@ -2306,23 +1641,7 @@ def verify_all(names, full=True):
                 problems.append("%s attributes %s" % (mname, sorted(mi["attrs"])))
             if mi["bad_normals"]:
                 problems.append("%s has %d non-unit normals" % (mname, mi["bad_normals"]))
-        if fam.startswith("pine"):
-            st = info["meshes"].get("stump", {"parts": set()})
-            up = info["meshes"].get("upper", {"parts": set(), "translation": [0, 0, 0]})
-            if st["parts"] != {0.0, 15.0}:
-                problems.append("stump _PART %s" % sorted(st["parts"]))
-            clumps = sorted(p for p in up["parts"] if 1 <= p <= 14)
-            if 0.0 not in up["parts"] or 15.0 not in up["parts"] or not clumps:
-                problems.append("upper _PART %s" % sorted(up["parts"]))
-            if any(p != int(p) or p < 0 or p > 15 for p in up["parts"]):
-                problems.append("upper _PART not integral 0..15")
-            if far and len(clumps) > 4:
-                problems.append("far tree uses %d clump numbers" % len(clumps))
-            if not (1.0 < up["translation"][1] < 2.2):
-                problems.append("upper origin not at the break point")
-            if not (11.5 <= info["ymax"] <= 18.5):
-                problems.append("height %.2f outside 12..18 m" % info["ymax"])
-        elif fam in ("rock_tor", "bush", "rock_coast"):
+        if fam in ("rock_tor", "bush", "rock_coast"):
             parts = sorted(set().union(*[m["parts"] for m in info["meshes"].values()]))
             if any(p < 1 or p > 14 or p != int(p) for p in parts):
                 problems.append("_PART values %s" % parts)
@@ -2345,8 +1664,6 @@ def verify_all(names, full=True):
                 problems.append("height %.2f outside %.1f..%.1f m" % (info["ymax"], lo, hi))
         if far:
             problems += near_far_problems(name, info)
-        if mid:
-            problems += near_mid_problems(name, info)
         desc = "; ".join("%s(%d tris, _PART %s)" % (k, m["tris"], [int(p) if p == int(p) else p for p in sorted(m["parts"])])
                          for k, m in sorted(info["meshes"].items()))
         print("%-16s %6d %6d %8.2f %8.2f  %s%s" % (name, info["tris"], lim, info["ymin"], info["ymax"], desc,
@@ -2477,28 +1794,26 @@ def render(path):
 _BUILT = {}
 
 
-def built(kind, far=False, mid=False):
-    key = (kind, far, mid)
-    if key not in _BUILT:
-        _BUILT[key] = build_kind(kind, far, mid) if mid else build_kind(kind, far)
-    return _BUILT[key]
+def built(kind, far=False):
+    if (kind, far) not in _BUILT:
+        _BUILT[(kind, far)] = build_kind(kind, far)
+    return _BUILT[(kind, far)]
 
 
-def place_kind(kind, loc, yaw=0.0, scale=1.0, far=False, tint=None, prefix="", mid=False):
+def place_kind(kind, loc, yaw=0.0, scale=1.0, far=False, tint=None, prefix=""):
     m = Matrix.Translation(Vector(loc)) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(scale, 4)
     objs = []
-    for (nm, geo, origin, ds) in built(kind, far, mid):
+    for (nm, geo, origin, ds) in built(kind, far):
         o = make_object(prefix + kind + "_" + nm, geo, origin, ds, tint)
         o.matrix_world = m @ Matrix.Translation(origin)
         objs.append(o)
     return objs
 
 
-def lineup(cam, kinds, path, far=False, spacing=10.0, res=(1600, 800), margin=1.08, mid=False):
+def lineup(cam, kinds, path, far=False, spacing=10.0, res=(1600, 800), margin=1.08):
     objs = []
     for i, kind in enumerate(kinds):
-        objs += place_kind(kind, ((i - (len(kinds) - 1) / 2) * spacing, 0, 0), 0.0, 1.0, far=far, prefix="l%d_" % i,
-                           mid=mid)
+        objs += place_kind(kind, ((i - (len(kinds) - 1) / 2) * spacing, 0, 0), 0.0, 1.0, far=far, prefix="l%d_" % i)
     frame_camera(cam, objs, res=res, margin=margin)
     render(path)
     remove_objects(objs)
@@ -2509,8 +1824,6 @@ def render_groups(cam):
     trees = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]
     lineup(cam, trees, os.path.join(SHOT_DIR, "trees.png"), spacing=9.0)
     lineup(cam, trees, os.path.join(SHOT_DIR, "trees_far.png"), far=True, spacing=9.0)
-    # the mid models (MID_KINDS), framed as trees.png, to compare with the near lineup
-    lineup(cam, MID_KINDS, os.path.join(SHOT_DIR, "trees_mid.png"), spacing=9.0, mid=True)
     lineup(cam, ["bush_a", "bush_b", "bush_c", "bush_a", "bush_b", "bush_c"], os.path.join(SHOT_DIR, "bushes.png"),
            spacing=3.6, res=(1600, 600))
     lineup(cam, ["rock_tor_a", "rock_tor_b", "rock_tor_c"], os.path.join(SHOT_DIR, "rocks.png"), spacing=15.0,
@@ -2578,81 +1891,6 @@ def scene_group(cam):
     remove_objects(objs)
 
 
-def render_damaged(cam):
-    stump, upper, bp, _ = tree_parts("pine_dense_a", False)
-    hidden = {float(p) for p in range(1, 15, 2)}
-    keep = [i for i, f in enumerate(upper.f) if upper.part[f[0]] not in hidden]
-    finalize([stump, upper], 0.0, 3.0)
-    upper.f = [upper.f[i] for i in keep]
-    upper.uv = [t for i in keep for t in upper.uv[3 * i:3 * i + 3]]
-    upper.uv2 = [t for i in keep for t in upper.uv2[3 * i:3 * i + 3]]
-    upper.normals = [n for i in keep for n in upper.normals[3 * i:3 * i + 3]]
-    upper.colours = [c for i in keep for c in upper.colours[3 * i:3 * i + 3]]
-    so = make_object("dmg_stump", stump)
-    uo = make_object("dmg_upper", upper, bp)
-    fall_dir = Vector((math.cos(math.radians(-20.0)), math.sin(math.radians(-20.0)), 0.0))
-    rot_axis = UP.cross(fall_dir)
-    uo.matrix_world = Matrix.Translation(bp) @ Matrix.Rotation(math.radians(80.0), 4, rot_axis)
-    ref = place_kind("pine_dense_a", (-8.0, 4.0, 0), 0.0, 1.0, prefix="dmg_ref_")
-    objs = [so, uo] + ref
-    frame_camera(cam, objs, res=(1400, 1000), margin=1.1)
-    render(os.path.join(SHOT_DIR, "damaged.png"))
-    frame_camera(cam, [so], res=(900, 900), width=3.2, target=bp + Vector((0.2, 0.0, -0.2)))
-    render(os.path.join(SHOT_DIR, "damaged_closeup.png"))
-    remove_objects(objs)
-
-
-TREE_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]
-# a board-like stand: dense pines merging into one mass, taller in the middle, tall coastal pines
-# beside it, bushes at the edge (kind, x, y, scale)
-TREE_STAND = [("pine_dense_a", 0, 2, 1.1), ("pine_dense_c", -5, 7, 1.05), ("pine_dense_b", 5, 8, 1.0),
-              ("pine_dense_a", -8, -1, 0.95), ("pine_dense_c", 6, -2, 0.92), ("pine_dense_b", -2, -6, 0.85),
-              ("pine_dense_a", 10, 4, 0.95), ("pine_dense_b", -11, 6, 0.9), ("pine_dense_c", 1, 12, 1.0),
-              ("pine_dense_b", -14, 1, 0.8), ("pine_tall_a", 18, 9, 1.0), ("pine_tall_b", 23, 3, 0.95),
-              ("pine_tall_c", 27, 10, 1.0), ("pine_tall_a", 31, 4, 0.9), ("pine_tall_c", 21, 15, 0.92),
-              ("bush_a", -12, -7, 1.0), ("bush_b", 3, -10, 1.1), ("bush_c", 11, -6, 1.0), ("bush_b", -6, -10, 0.9),
-              ("bush_a", 16, -2, 1.0)]
-
-
-def render_trees(cam):
-    """Tree check images: every tree's near and far model side by side at the same scale
-    (`trees_near_far.png`), and the board-like stand at the game's camera and default view width,
-    130 m (`trees_wide.png` near models, `trees_wide_far.png` far models), plus a close view."""
-    objs = []
-    for i, kind in enumerate(TREE_KINDS):
-        for j, far in enumerate((False, True)):
-            objs += place_kind(kind, ((2 * i + j - 5.5) * 11.0, 0, 0), 0.0, far=far, prefix="nf%d%d_" % (i, j))
-    frame_camera(cam, objs, res=(2200, 700), margin=1.04)
-    render(os.path.join(SHOT_DIR, "trees_near_far.png"))
-    remove_objects(objs)
-    # per tree: near and far side by side in one frame, then each alone with the very same camera
-    # (`lod/<kind>_near.png`, `lod/<kind>_far.png`) for comparing silhouette and value
-    for kind in TREE_KINDS:
-        objs = place_kind(kind, (-5.5, 0, 0), prefix="p0_") + place_kind(kind, (5.5, 0, 0), far=True, prefix="p1_")
-        frame_camera(cam, objs, res=(1400, 900), margin=1.08)
-        render(os.path.join(SHOT_DIR, "lod", kind + "_pair.png"))
-        remove_objects(objs)
-        objs = place_kind(kind, (0, 0, 0), prefix="n_")
-        frame_camera(cam, objs, res=(800, 900), margin=1.15)
-        render(os.path.join(SHOT_DIR, "lod", kind + "_near.png"))
-        remove_objects(objs)
-        objs = place_kind(kind, (0, 0, 0), far=True, prefix="f_")
-        render(os.path.join(SHOT_DIR, "lod", kind + "_far.png"))
-        remove_objects(objs)
-    for far in (False, True):
-        rng = random.Random(4243)
-        objs = []
-        for i, (k, x, y, s) in enumerate(TREE_STAND):
-            tint = (rng.uniform(0.94, 1.06), rng.uniform(0.95, 1.05), rng.uniform(0.94, 1.04))
-            objs += place_kind(k, (x, y, 0), rng.uniform(0, TAU), s, far=far, tint=tint, prefix="ts%d_" % i)
-        if not far:
-            frame_camera(cam, objs, res=(1600, 1000), margin=1.05)
-            render(os.path.join(SHOT_DIR, "trees_stand.png"))
-        game_camera(cam, (8.0, 4.0, 0.0), 130.0)
-        render(os.path.join(SHOT_DIR, "trees_wide_far.png" if far else "trees_wide.png"))
-        remove_objects(objs)
-
-
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -2700,24 +1938,24 @@ def render_hut(cam):
     remove_objects(objs + [tank])
 
 
-def job_name(kind, far, mid=False):
-    return kind + ("_far" if far else "_mid" if mid else "")
+def job_name(kind, far):
+    return kind + ("_far" if far else "")
 
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     cam = setup_scene()
     names = []
-    jobs = ([(k, False, False) for k in KINDS] + [(k, True, False) for k in KINDS] + [(k, False, False) for k in SINGLE]
-            + [(k, False, True) for k in MID_KINDS])
+    jobs = [(k, False) for k in KINDS] + [(k, True) for k in KINDS] + [(k, False) for k in SINGLE]
     import structures  # noqa: E402  (imports this file as the module `props` for its helpers)
     import desert  # noqa: E402  (island_04's props, built by desert.py: kept, not built here)
+    import trees  # noqa: E402  (the trees, built by trees.py: kept, not built here)
     import mids  # noqa: E402  (mid models of existing kinds, made by mids.py: kept, not built here)
     import tanks  # noqa: E402  (the tanks, built by tanks.py: kept, not built here)
     import scrap  # noqa: E402  (the neutral scrap, built by scrap.py: kept, not built here)
     import buildings  # noqa: E402  (the placed buildings, built by buildings.py: kept, not built here)
     keep = sorted([job_name(*job) + ".glb" for job in jobs]
-                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES + mids.NAMES])  # the units' and buildings' files are in folders: the clean below lists only flat files
+                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES + trees.NAMES + mids.NAMES])  # the units' and buildings' files are in folders: the clean below lists only flat files
     built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
         jobs = [job for job in jobs if job[0] in ONLY]
@@ -2725,13 +1963,13 @@ def main():
     for f in sorted(os.listdir(OUT_DIR)) if keep else []:
         if f.endswith(".glb") and f not in keep:
             os.remove(os.path.join(OUT_DIR, f))
-    for kind, far, mid in jobs:
-        name = job_name(kind, far, mid)
-        parts = built(kind, far, mid)
+    for kind, far in jobs:
+        name = job_name(kind, far)
+        parts = built(kind, far)
         objs = [make_object(nm, geo, origin, ds) for (nm, geo, origin, ds) in parts]
         export(objs, os.path.join(OUT_DIR, name + ".glb"))
         names.append(name)
-        if RENDER and not far and not mid:
+        if RENDER and not far:
             frame_camera(cam, objs)
             render(os.path.join(SHOT_DIR, kind + ".png"))
         remove_objects(objs)
@@ -2743,8 +1981,6 @@ def main():
     if RENDER and not ONLY:
         render_groups(cam)
         scene_group(cam)
-        render_damaged(cam)
-        render_trees(cam)
     if not ok:
         raise SystemExit(1)
 
