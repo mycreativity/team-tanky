@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # The balance of all units and prices (#501): what a second earns (every battle screen), the prices of the Plant and the turrets (the HQ's dock), the power one Plant gives, the Bison's damage a second (J04e, J04v), the hint about
-# the Plant (J08g, J08aa), the words beside the HQ's dock clear of the log (J08az, new) and an edge marker beside the battle's word (J08am).
+# the Plant (J08g, J08aa), the words beside the HQ's dock clear of the log (J08az, new) an edge marker beside the battle's word (J08am), and that a Viper
+# needs somebody to see for it (J04j).
 #
 #   python3 art/brand-v2/balance_501.py
 #
@@ -183,6 +184,25 @@ one('node.reparent', ids=[mark], parent=am)
 word = next(get(k['id']) for k in kids(am) if k['name'] == 'Word')
 put(mark, name='Edge marker · beside the word (#501)', x=word['x'] + word['width'] + 8, y=390 - 44)
 show(f); show(am)
+
+# J04j: a gun fires only at what its side sees, so the Hare lets the Viper shoot further; the Viper gets its card.
+t = find('J04j · Texts')
+drop(*[k['id'] for k in kids(t) if k['name'] == 'Panel (glass) · Viper · field'])
+for i in one('node.find', root=t, type='text', text='Beetle and Scorpion: they', limit=9)['ids']: put(i, characters='Beetle, Viper and Scorpion: they fire at what the Hare sees.')
+src = get(kid(t, 'Panel (glass) · Lynx · field'))
+v = one('edit.duplicate', ids=[src['id']], dx=992 - src['x'], dy=306 - src['y'], map=True)['map'][str(src['id'])]
+put(v, name='Panel (glass) · Viper · field')
+says = ['VIPER', 'MEDIUM · AMBUSH', None, 'Park it where Bisons will come, and leave it. After 5\xa0s it is set up and hidden. It fires by itself at Bisons first, then medium units.',
+        None, 'A Hare in front: the Viper shoots 70\xa0m but sees only 50\xa0m. A Lynx, to keep Hares off it.',
+        None, 'Each shot shows it for 4\xa0s. Blind inside 15\xa0m.']
+top = None
+for k, word_ in zip([get(k['id']) for k in kids(v) if 'characters' in get(k['id'])], says, strict=True):
+    if word_: put(k['id'], characters=word_, name=word_)
+    if k['y'] > 60:                              # the texts under each other, 6 px between two parts
+        top = k['y'] if top is None else top
+        put(k['id'], y=top)
+        top += get(k['id'])['height'] + (6 if word_ else -1.5)
+show(t)
 # ======================================================================================================================
 
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
