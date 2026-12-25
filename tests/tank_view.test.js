@@ -153,7 +153,7 @@ test('#316, #450: a look\'s sticker on the unit, only with a look and a box (a s
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser', 'bomber', 'radar', 'raider', 'picket']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
+  for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav', 'laser', 'bomber', 'radar', 'raider', 'picket', 'superheavy']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
   // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
   const dir = new URL('../assets/models/units/', import.meta.url);
   const files = fs.readdirSync(dir).filter((id) => !['_shared', 'salvage', 'airstrike'].includes(id)).flatMap( // the Mule's model stays on disk, unused since #294; the Vulture (#437) is no tank and brings its own mask

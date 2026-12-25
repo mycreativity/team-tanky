@@ -42,6 +42,7 @@ export const BAR_ABOVE = { light: 3.6, heavy: 4.2, buggy: 3.2, mortar: 4.2, lynx
   laser: 3.1, // the Gecko (#349): over its wings (2.07 m)
   bomber: 4.1, // the Condor (#375, its size #469): over the nose of the drone on its raised rail (3.75 m, over the truck's middle): a loaded one that stands raises it
   radar: 4.5, // the Owl (#404): over its antenna with the mast up (4.17 m)
+  superheavy: 4.6, // the Bear (#433): over its roof gun (3.7 m)
   picket: 3.0, // the Armadillo (#431): over its turret (1.93 m), driving
   raider: 2.9, // the Fox (#429): over its launcher (1.85 m)
 }; // the Viper (#262): over its raised launcher (3.65 m)

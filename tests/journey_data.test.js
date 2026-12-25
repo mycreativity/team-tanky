@@ -10,10 +10,10 @@ import { UNIT_KINDS, isKind, isShown } from '../src/sim/kinds.js';
 
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
-test('118 insignia (#330, #472, #486, #431) and 70 camos (#331, #472), each with its own id, name and picture and one rule, or the road and a deed', () => {
+test('119 insignia (#330, #472, #486, #431, #433) and 70 camos (#331, #472), each with its own id, name and picture and one rule, or the road and a deed', () => {
   const whole = (n) => Number.isInteger(n) && n > 0;
   const rules = { start: (g) => g.start === true, road: (g) => g.road === true, price: (g) => whole(g.price) && whole(g.from) && g.from <= 15, wonWith: (g) => whole(g.wonWith) && isKind(g.kind) };
-  for (const [list, n, kind] of [[STICKERS, 118, 'sticker'], [CAMOS, 70, 'camo']]) {
+  for (const [list, n, kind] of [[STICKERS, 119, 'sticker'], [CAMOS, 70, 'camo']]) {
     assert.equal(list.length, n);
     for (const key of ['id', 'name']) assert.equal(new Set(list.map((l) => l[key])).size, n, key);
     assert.deepEqual(list.map((l) => l.file).sort(), Array.from({ length: n }, (_, i) => `${kind}-${i + 1}.webp`).sort());
@@ -51,7 +51,7 @@ test('the looks of #472: ten camos on the road and fifteen for sale from Corpora
   assert.deepEqual(counted.map((s) => s.get.kind).sort(), [...UNIT_KINDS].sort(), 'every unit once: a new unit is finished with its insignia (skill build-units)');
   const most = { rp: 1e6, stats: { battles: 1e6, won: 1e6, destroyed: 1e6 }, counts: { hqs: 1e6, wonWith: Object.fromEntries(UNIT_KINDS.map((k) => [k, 1e6])) } };
   const all = earned(most, catalogOf());
-  assert.deepEqual([all.stickers.length, all.camos.length], [118, 55], 'what is for sale is never given');
+  assert.deepEqual([all.stickers.length, all.camos.length], [119, 55], 'what is for sale is never given');
   const one = earned({ rp: 0, stats: {}, counts: { hqs: 9, wonWith: { buggy: 5, light: 4 } } }, catalogOf()).stickers;
   assert.ok(one.includes('roadhare') && !one.includes('flanker') && !one.includes('hqdown'));
   assert.deepEqual(lookProgress(stickerOf('roadhare'), { counts: { hqs: 0, wonWith: { buggy: 2 } } }), { what: 'wonWith', have: 2, need: 5 });

@@ -106,6 +106,9 @@ export const CASES = [
   { name: '1 Heron + Hare v 3 Lynx, 100 m', sides: [['howitzer', 'buggy'], ['lynx', 'lynx', 'lynx']], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 4B, 100 m', sides: [['howitzer', 'buggy'], ['buggy', 'buggy', 'buggy', 'buggy']], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 3 Beetle, 100 m', sides: [['howitzer', 'buggy'], ['mortar', 'mortar', 'mortar']], d: 100, still: ['buggy'] },
+  { name: '1 Bear v 4L, 60 m', sides: [['superheavy'], lights(4)], d: 60 }, // the Bear (#433): 400K; more fights and mixed armies in tools/bear_trials.mjs
+  { name: '1 Bear v 2H, 60 m', sides: [['superheavy'], heavies(2)], d: 60 },
+  { name: '1 Bear v 5 Beetle, 60 m', sides: [['superheavy'], Array(5).fill('mortar')], d: 60 },
   { name: '1 Rhino v 3L, 50 m', sides: [['breaker'], lights(3)], d: 50 },
   { name: '1 Rhino v 5B, 50 m', sides: [['breaker'], Array(5).fill('buggy')], d: 50 },
   { name: '1 Rhino v 3 Lynx, 50 m', sides: [['breaker'], Array(3).fill('lynx')], d: 50 },

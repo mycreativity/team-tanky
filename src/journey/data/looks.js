@@ -145,6 +145,7 @@ export const STICKERS = Object.freeze([
   look('dryriver', 'Dry River', 'sticker-116.webp', { battles: 100 }), // 100; at the end, as every new look (KNOWN_BEFORE)
   look('foxfire', 'Foxfire', 'sticker-117.webp', { wonWith: 5, kind: 'raider' }), // #486; the next unit's below it
   look('dugin', 'Dug in', 'sticker-118.webp', { wonWith: 5, kind: 'picket' }), // #431
+  look('roar', 'Roar', 'sticker-119.webp', { wonWith: 5, kind: 'superheavy' }), // #433
 ]);
 
 export const CAMOS = Object.freeze([

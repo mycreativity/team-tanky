@@ -64,6 +64,7 @@ export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'how
   'bomber', // the Condor (#375)
   'radar', // the Owl (#404)
   'raider', // the Fox (#429)
+  'superheavy', // the Bear (#433)
   'picket', // the Armadillo (#431)
   'airstrike', // the Vulture (#437)
 ];

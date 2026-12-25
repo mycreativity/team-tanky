@@ -57,7 +57,7 @@ const cellsOf = (nav, p) => {
 
 test('the rules: trees.* leaves with their defaults, and only the Bison fells', () => {
   assert.deepEqual(RULES.trees, { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, cannonShells: 1, mortarShells: 1 });
-  assert.deepEqual(Object.keys(KINDS).filter((k) => KINDS[k].fells), ['heavy', 'breaker']); // the Bison and the Rhino (#180)
+  assert.deepEqual(Object.keys(KINDS).filter((k) => KINDS[k].fells), ['heavy', 'breaker', 'superheavy']); // the Bison, the Rhino (#180) and the Bear (#433)
 });
 
 test('fellable: a single or sparse pine is, a pine of a wood (denseCount others within denseRadius) is not', () => {

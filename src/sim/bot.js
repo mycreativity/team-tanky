@@ -433,7 +433,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       }
     }
 
-    bearSaves(bear, match, side, { others: combat.filter((t) => t.kind !== 'superheavy').length, foes: foeGuns, calm: now - threatAt > THREAT_FOR, money: match.money[side], now }); // issue #433
+    if (savingRhino) bear.saving = false; // one at a time: who saves for a Rhino goes on (issue #180)
+    else bearSaves(bear, match, side, { others: combat.filter((t) => t.kind !== 'superheavy').length, foes: foeGuns, calm: now - threatAt > THREAT_FOR, money: match.money[side], now }); // issue #433
     const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve, servesOwl(match, side, difficulty)) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? radarBuy(owl, match, side, match.money[side] - reserve, combat.length, owlFrom) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty) ?? raiderBuy(fox, match, side, match.money[side] - reserve, combat.filter((t) => !hasTubes(t.kind)).length)
       ?? bearBuy(bear, match, side, match.money[side] - reserve, now) // issue #433: a Bear, or what answers one
       ?? picketBuy(picket, match, side, match.money[side] - reserve, combat.length, known); // issue #431: an Armadillo, or what breaks a row of them
@@ -455,7 +456,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       const f = macroFacts(match, { ws, combat, fighting, fit, scouts, known, foes, foeGuns, home, foeHq, now, ready });
       f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
       let d = policy ? policy(f) : macroDecide(f, level);
-      savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
+      savingRhino = !policy && heronRhino && !bear.saving && rhinoWanted(match, f, combat, now);
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
       if (!policy && bear.saving && d?.act === 'buy') d = null; // issue #433: save for a Bear
       if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone

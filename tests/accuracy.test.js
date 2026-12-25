@@ -41,6 +41,7 @@ const SET = {
   artillery: [0.95, 0.5, 1, 1.2], howitzer: [0.95, 0.5, 0.5, 1], // the Heron hits half as often while driving (#179)
   atgm: [0.95, 0.15, 1, 1], // the Viper (#262): a guided missile loses little with distance
   raider: [0.8, 0.4, 0.6, 0.9], // the Fox (#429)
+  superheavy: [0.9, 0.4, 0.4, 1.35], // the Bear (#433)
   picket: [0.95, 0.4, 0.5, 1], // the Armadillo (#431): it never fires while it drives
   laser: [1, 0, 1, 1], // the Gecko (#349): a beam never misses
   breaker: [0.95, 0.8, 1, 1.3], // the Rhino (#345): a big hull, and its short gun loses much over its range

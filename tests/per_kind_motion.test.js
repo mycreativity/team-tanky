@@ -34,7 +34,7 @@ function withLight(field, value, fn) {
 
 // Issue #170 (wiki Research-2026-12-12-unit-balance): [accel, turnRate, damageSlow, damageReload] per kind; a kind not named keeps 4, 1.6, 0.2, 0.25.
 // The Hare 8 and 3 (#340, the owner: twice as agile as every other ground unit), so no other kind turns or speeds up faster than 4 and 1.6.
-const MOTION = { buggy: [8, 3, 0.4, 0.1], heavy: [2.5, 1, 0.1, 0.2], mortar: [3, 1.4, 0.3, 0.3], lynx: [4, 1.6, 0.2, 0.3], artillery: [2.5, 1, 0.2, 0.25] };
+const MOTION = { buggy: [8, 3, 0.4, 0.1], heavy: [2.5, 1, 0.1, 0.2], mortar: [3, 1.4, 0.3, 0.3], lynx: [4, 1.6, 0.2, 0.3], artillery: [2.5, 1, 0.2, 0.25], superheavy: [2, 0.7, 0.1, 0.2] };
 test('every kind has the motion and damage effects of #170 (the Hare 8 and 3, #340), and no repair rate (#294)', () => {
   for (const k of UNIT_KINDS) {
     const want = MOTION[k] ?? [4, 1.6, 0.2, 0.25];

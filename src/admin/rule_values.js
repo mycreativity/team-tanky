@@ -1,6 +1,6 @@
 // How the Rules page (#462) names and orders the numbers of RULES: a short name, a measure and a block for each. The explanation itself is
 // in groups.js (EXPLAIN). A number that is not here still shows, with its key as the name: a new rule never goes missing. Pure.
-import { UNIT_KINDS, KINDS } from '../sim/kinds.js';
+import { UNIT_KINDS, KINDS, roofOf } from '../sim/kinds.js';
 import { isMoneyPath } from '../sim/rules_limits.js';
 import { unitName, structureName } from '../ui/names.js';
 import { EXPLAIN, groupOf } from './groups.js';
@@ -30,6 +30,8 @@ export const SECTIONS = [
 ];
 const sectionOf = (key) => (SECTIONS.find((s) => s.keys?.includes(key)) ?? SECTIONS[3]).id;
 
+const MOUNTED = Object.fromEntries(UNIT_KINDS.filter(roofOf).map((k) => [roofOf(k), k])); // a small gun on a unit has numbers of its own (RULES.roofGun): on that unit's page, under what only it can do (#433)
+
 /** Groups of groups.js that are not a unit, in blocks of the list. */
 export const BATTLE = [
   ['money', 'Match and money', ['Match', 'Money and buying', 'Build queue', 'Ranks']],
@@ -43,10 +45,10 @@ export const BATTLE = [
 export function valuesOf(defaults) {
   return numberPaths(defaults).map(([path, def]) => {
     const key = path.join('.'), [first, second] = path;
-    const unit = KINDS[first] ? first : ['cost', 'buildTime', 'vision'].includes(first) && KINDS[second] ? second : null; // price, building time and sight are of the unit
-    const own = unit ? (first === unit ? path.slice(1).join('.') : first) : path.at(-1);
+    const unit = KINDS[first] ? first : MOUNTED[first] ? MOUNTED[first] : ['cost', 'buildTime', 'vision'].includes(first) && KINDS[second] ? second : null; // price, building time and sight are of the unit
+    const own = unit ? (first === unit ? path.slice(1).join('.') : MOUNTED[first] ? path.join('.') : first) : path.at(-1);
     const group = unit ? null : groupOf(first, second), money = isMoneyPath(key);
-    const [name, measure] = VALUES[key] ?? VALUES[own] ?? [words(own), ''];
+    const [plain, measure] = VALUES[key] ?? VALUES[own] ?? VALUES[MOUNTED[first] && path.at(-1)] ?? [words(own), ''], name = MOUNTED[first] ? `${words(first)}: ${plain.toLowerCase()}` : plain;
     let title = name;
     if (!unit) { // "Badger: damage", "Easy: think", "Mg against light"
       const inside = path.slice(0, -1).filter((p) => !['structure', 'bot', 'damageTable', 'cost', 'buildTime', 'vision', 'airstrike'].includes(p));
