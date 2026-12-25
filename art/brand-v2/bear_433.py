@@ -120,7 +120,7 @@ GAME = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', 
 HOW, GOOD, WATCH = (p['text'] for p in GAME['page']['field'])
 
 above = get(find('J04w · Unit'))['absoluteBounds']   # in the column of the unit's screens, under the Armadillo's sheet, its last one
-sheet = one('node.create', type='frame', name=OWN, x=above['x'], y=above['y'] + above['height'] + 60, width=844, height=858,
+sheet = one('node.create', type='frame', name=OWN, x=above['x'], y=above['y'] + above['height'] + 60, width=844, height=1180,
             props={'fills': [{'type': 'solid', 'color': '#101112'}], 'clip': True}, select=False)['id']
 
 # ---- 1: the unit page's second tab (J04f's panel)
@@ -218,6 +218,41 @@ patch = new('rectangle', sheet, 'Insignia · Roar', 16, 748, 104, 88, fill='#2B3
 one('image.place', path=os.path.join(HERE, '..', '..', 'assets', 'ui', 'journey', 'sticker-119.webp'), target=patch, mode='fit')
 text('Name', 'Roar', 136, 764, size=16, weight=700)
 text('Rule', 'Win 5 battles with the Bear.', 136, 788, 600)
+
+# ---- 7: its stop's popup on the Tour of Duty (J05l): the only stop with a unit, parts and a camo; the parts stand beside the camo, the row ends where the text ends
+text('Caption', '7 · Its stop on the Tour of Duty, tapped (J05l): parts beside the camo', 16, 856, color='#A8A296', weight=700)
+stop = copy(kid(find('J05l · Tour of Duty'), 'The stop'), 'The stop · Bear', 132, 882)
+def inside(name):
+    return kid(stop, name)
+def words_of(start, s):
+    k = next(k['id'] for k in kids(stop) if k['name'].startswith(start))
+    put(k, characters=s, name=s)
+    return k
+art = next(k['id'] for k in kids(stop) if k['name'].startswith('unit ·'))
+assert one('image.replace', ids=[art], data=base64.b64encode(open(os.path.join(IMG, 'bear-card.webp'), 'rb').read()).decode())['changed']
+put(art, name='unit · superheavy')
+words_of('LIEUTENANT', 'BRIGADIER · RANK 14')
+words_of('HERON', 'BEAR')
+words_of('Type ·', 'HEAVY · BIG GUN')
+for b in kids(stop):
+    if b['name'] == 'Level bar': put(b['id'], fill='#F5C400')
+words_of('Stop it beyond', HOW)
+words_of('Heron unlocks', 'Bear unlocks at 14 500 RP')
+words_of('1 285 RP', '400 RP to go')
+put(inside('Way · done'), width=50)
+swatch = next(k['id'] for k in kids(stop) if k['name'].startswith('Pattern ·'))
+royal = next(i for i in one('node.find', name='Pattern · royal', limit=50)['ids'])
+new_swatch = copy(royal, 'Pattern · royal', 0, 0)
+one('node.reparent', ids=[new_swatch], parent=stop)
+put(new_swatch, x=494, y=230, width=28, height=28, cornerRadius=4)
+one('edit.delete', ids=[swatch])
+words_of('Arctic', 'Royal')
+for n, x in (('Royal', 528), ('camo', 528)):
+    put(inside(n), x=x)
+coin = copy(kid(kid(find('J05l · Tour of Duty'), 'Parts'), 'Icon/Coin'), 'Icon/Coin', 0, 0)
+one('node.reparent', ids=[coin], parent=stop)
+put(coin, x=424, y=235, width=17, height=17)
+new('text', stop, '+750', 447, 235, text='+750', fontFamily='Chivo', fontWeight=700, fontSize=15, fill='#F1ECE2', textAlign='left')
 
 if get(sheet).get('annotations'): one('annotation.remove', id=sheet)
 one('annotation.add', id=sheet, category='custom-1', label="J04x · Not a screen: what the Bear (#433) adds to screens that exist. No new button, plate or gesture. The panel is J04f's, the tiles are J04a's and J08d's; it stands with the heavy units and comes at Brigadier on the Tour of Duty, 14 500 points (J05n). The picture on the tiles is its own card, as the game draws it from the model. New is only the reason on its tile in the battle: it needs a Plant, the building that gives power, and says so with the words every waiting tile has. The gun on the roof picks light units by itself; nobody taps for it. Every number comes from RULES: when one changes, the text follows. The symbol is a broad hull with its gun.")
