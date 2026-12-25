@@ -463,9 +463,10 @@ export function emitShotEvent(fx, e, kind, tip, groundAt, rand) {
   dx /= l; dz /= l;
   if (shot === 'breaker') { emitBreakerShot(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); return; }
   if (hasTubes(kind)) { emitTubeShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, groundAt(e.x, e.z), rand); return; }
+  if (e.roof) { emitShot(fx, e.x, e.y, e.z, dx, dz, false, groundAt(e.x, e.z), rand, 0.5); return; } // the Bear's small gun (#433): a small flash
   const tank = SHOT_SMOKE.kinds.has(kind); // a Bison, Jackal or Lynx: one flash and smoke for all three (#146, the Jackal's); the gun turret keeps the heavy gun's
   emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, !tank && shot === 'heavy', groundAt(e.x, e.z), rand, shot === 'mg' ? 0.45 : undefined);
-  if (tank) emitShotSmoke(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); // #146: the wisp that lingers (units only: a turret's kind is not in the set)
+  if (tank || kind === 'superheavy') emitShotSmoke(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); // #146: the wisp that lingers (units only: a turret's kind is not in the set)
   if (kind === 'artillery') emitBackblast(fx, e.x, e.z, dx, dz, groundAt(e.x - dx * BACKBLAST.behind, e.z - dz * BACKBLAST.behind), rand); // the Scorpion's launch throws dust behind the pod (story 01)
 }
 

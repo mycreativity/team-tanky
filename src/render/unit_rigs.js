@@ -1,9 +1,10 @@
-// The Heron's and the Rhino's moving parts in tank_view.js (#179 howitzer, #180 breaker): which nodes of their models are drawn on their own, and
-// what moves them in the match. The poses themselves are howitzer_pose.js and breaker_pose.js (pure, shared with the kit and the tests).
+// The Heron's, the Rhino's and the Bear's moving parts in tank_view.js (#179 howitzer, #180 breaker, #433 superheavy): which nodes of their models are drawn on their own, and
+// what moves them in the match. The poses themselves are howitzer_pose.js, breaker_pose.js and bear_pose.js (pure, shared with the kit and the tests).
 //
 // Nodes (tools/blender/kit/tracked_units.py UNITS): hull > turret > gun > barrel, and on the hull the Heron's travel_lock and spade, the Rhino's blade
 // (the ram) and blade_lift (its cylinders, which turn and stretch). Each is a mesh of its own in tank_view.js's pools: hull, turret, gun, barrel and the
 // two hull pieces, six draws per kind, side and level. Both kinds are at most two a side (kinds.js max), so this is a fixed handful of draws.
+// The Bear has hull > turret > gun (the barrel, which slides in the turret's shield) and turret > roof_gun: four draws, one a side.
 // A model without these nodes (the stand-in boxes) is drawn as any tank: hull and turret with the gun merged.
 //
 // The state comes from what every page has (no field of its own on the wire): the unit's own movement between frames, the turret's angle,
@@ -14,15 +15,18 @@
 //          The gun takes the elevation of its last shot (the shell's launch direction); the barrel recoils and the hull rocks on each shot.
 //   Rhino: the ram goes down while it shoots at a building, up while it fells pines (breaker_pose.js ramTarget), at its
 //          RAM_SPEED; the gun takes its last shot's elevation (over the gun floor) and the barrel recoils.
+//   Bear:  the gun recoils on a shot of the large gun (one without `roof`); the roof gun points where the sim says (bear_pose.js roofAngle).
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { howitzerPose, emptyPose as emptyHeron, recoilOf as heronRecoil, SPADE_DOWN, RECOIL as HERON_RECOIL } from './howitzer_pose.js';
 import { breakerPose, emptyPose as emptyRhino, ramTarget, ramStep, RAM, RECOIL as RHINO_RECOIL } from './breaker_pose.js';
+import { recoilOf as bearRecoil, roofAngle, RECOIL as BEAR_RECOIL } from './bear_pose.js';
 import { isBuildingId } from '../sim/structures.js';
 
 /** The kinds with a rig, and the nodes on the hull that move (besides turret, gun and barrel). */
-export const RIGS = { howitzer: ['travel_lock', 'spade'], breaker: ['blade', 'blade_lift'] };
+export const RIGS = { howitzer: ['travel_lock', 'spade'], breaker: ['blade', 'blade_lift'], superheavy: [] };
+const ROOF = 'roof_gun'; // the Bear's own node on the turret
 export const RIG_KINDS = new Set(Object.keys(RIGS));
 
 export const ENGAGED = 12; // s after its last shot a Heron stays ready to fire (its reload is 7 s)
@@ -43,13 +47,21 @@ const at = (p) => new THREE.Vector3().setFromMatrixPosition(p.matrix);
  * The parts of a rigged kind's level, or null (not a rig kind, or a model without the nodes): {turret, gun: {geometry, at}, barrel: {geometry, at},
  * pieces: [{name, geometry, at, rotation, scale}], rest}. `at` is in the parent's frame (gun in the turret's, barrel in the gun's, the pieces in the hull's);
  * a piece's rest rotation (about z) and stretch (x) are its node's (the Rhino's blade_lift is turned and stretched in the model). `rest` is the turret, gun
- * and barrel merged in the turret's frame, for the bounds.
+ * and barrel merged in the turret's frame, for the bounds. The Bear has no barrel (null) but a `roof` {geometry, at}, in the turret's frame.
  */
 export function rigParts(model, kind) {
   const names = RIGS[kind];
   if (!names || !model) return null;
   const find = (n) => model.parts.find((p) => p.name === n) ?? null;
   const turret = find('turret'), gun = find('gun'), barrel = find('barrel'), pieces = names.map(find);
+  if (kind === 'superheavy') {
+    const roof = find(ROOF);
+    if (!turret || !gun || !roof) return null;
+    const g = { geometry: gun.geometry, at: at(gun).sub(at(turret)) }, o = { geometry: roof.geometry, at: at(roof).sub(at(turret)) };
+    const rest = mergeGeometries([turret.geometry, ...[g, o].map((p) => p.geometry.clone().translate(p.at.x, p.at.y, p.at.z))]);
+    rest.computeBoundingBox();
+    return { turret: turret.geometry, gun: g, barrel: null, roof: o, pieces: [], rest };
+  }
   if (!turret || !gun || !barrel || pieces.some((p) => !p)) return null;
   const tAt = at(turret), gAt = at(gun), bAt = at(barrel);
   const q = new THREE.Quaternion(), s = new THREE.Vector3(), e = new THREE.Euler(), v = new THREE.Vector3();
@@ -64,15 +76,16 @@ export function rigParts(model, kind) {
   };
 }
 
-/** The rig's geometries in the order buildRig makes its nodes (tank_view.js partGeometries): after hull and turret, the gun, the barrel, the pieces. */
+/** The rig's geometries in the order buildRig makes its nodes (tank_view.js partGeometries): after hull and turret, the gun, the barrel or the roof gun, the pieces. */
 export function rigGeometries(r) {
-  return [r.gun.geometry, r.barrel.geometry, ...r.pieces.map((p) => p.geometry)];
+  return [r.gun.geometry, (r.barrel ?? r.roof).geometry, ...r.pieces.map((p) => p.geometry)];
 }
 
-/** The pose nodes of one level: the gun under `top` (the turret), the barrel under the gun, the pieces under `hull`; pushed to `nodes` in rigGeometries' order. */
+/** The pose nodes of one level: the gun under `top` (the turret), the barrel under the gun (the Bear's roof gun under the turret), the pieces under `hull`; pushed to `nodes` in rigGeometries' order. */
 export function buildRig(r, hull, top, nodes, material) {
   const mesh = (geometry, parent, p) => { const o = new THREE.Mesh(geometry, material); o.position.copy(p); parent.add(o); nodes.push(o); return o; };
   const gun = mesh(r.gun.geometry, top, r.gun.at);
+  if (r.roof) return { hull, top, gun, gunX: r.gun.at.x, roof: mesh(r.roof.geometry, top, r.roof.at) };
   const barrel = mesh(r.barrel.geometry, gun, r.barrel.at);
   const pieces = {};
   for (const p of r.pieces) {
@@ -85,11 +98,12 @@ export function buildRig(r, hull, top, nodes, material) {
 
 /** A tank's rig state (one per tank, reused): see the header. */
 export function createRigState() {
-  return { ready: 0, spade: 0, gun: 0, gunTo: 0, ram: RAM.drive, shotAt: -Infinity, aimAt: -Infinity, buildingAt: -Infinity, pineAt: -Infinity, still: 0, speed: 0, pose: null };
+  return { ready: 0, spade: 0, gun: 0, gunTo: 0, ram: RAM.drive, shotAt: -Infinity, aimAt: -Infinity, buildingAt: -Infinity, pineAt: -Infinity, still: 0, speed: 0, roof: 0, pose: null };
 }
 
 /** What a shot event `e` of this unit tells its rig: when, how steep (the shell's launch direction), and whether at a building. `now` wall seconds. */
 export function rigShot(s, e, now) {
+  if (e.roof) return; // the Bear's small gun: only the large one slides back
   s.shotAt = now;
   if (e.to) {
     const dx = e.to.x - e.x, dz = e.to.z - e.z, dy = e.to.y - e.y + 4 * (e.arc ?? 0);
@@ -106,14 +120,20 @@ export function rigFelled(s, ux, uz, heading, x, z, now) {
 }
 
 const approach = (v, to, step) => v + Math.max(-step, Math.min(step, to - v));
+const _bear = { turret: 0, gunBack: 0, roof: 0 }; // read at once by poseRigs
 const _heron = emptyHeron(), _rhino = emptyRhino();
 const _hIn = { ready: 0, turret: 0, gun: 0, sinceShot: undefined }, _rIn = { turret: 0, gun: 0, ram: 0, sinceShot: undefined }, _ram = { breaking: false, pines: false };
 
 /**
  * Steps the state `s` of a unit `u` of `kind` by `dt` s at wall time `now`: `speed` its drawn speed (m/s), `turret` the turret against the hull (rad,
- * + to the left: the model's frame). Returns whether anything still moves (the view keeps drawing).
+ * + to the left: the model's frame), `alpha` how far the page is between the sim's last two steps, `aim` the turret's sim angle as drawn. Returns whether anything still moves (the view keeps drawing).
  */
-export function stepRig(s, kind, u, speed, turret, dt, now) {
+export function stepRig(s, kind, u, speed, turret, dt, now, alpha = 1, aim = 0) {
+  if (kind === 'superheavy') {
+    s.roof = -(roofAngle(u, alpha, aim) - aim);
+    s.pose = _bear; _bear.turret = turret; _bear.gunBack = BEAR_RECOIL.back * bearRecoil(now - s.shotAt); _bear.roof = s.roof;
+    return now - s.shotAt < BEAR_RECOIL.time;
+  }
   s.speed = speed;
   s.still = speed > MOVING ? 0 : s.still + dt;
   let busy = false;
@@ -149,6 +169,7 @@ export function poseRigs(rigs, kind, s) {
   if (!p) return;
   for (let k = 0; k < rigs.length; k++) {
     const r = rigs[k];
+    if (kind === 'superheavy') { r.top.rotation.y = p.turret; r.gun.position.x = r.gunX - p.gunBack; r.roof.rotation.y = p.roof; continue; }
     r.top.rotation.y = p.turret.y;
     r.gun.rotation.z = p.gun.z;
     r.barrel.position.x = r.barrelX + p.barrel.dx;

@@ -163,6 +163,7 @@ export const STICKERS_AT = {
   lynx: [['turret', [-0.31, 0.31, 0.815], lean(0.043, 0.999), 0.4], ['turret', [-0.74, 0.62, 0.03], TOP, 0.4]],
   artillery: [['hull', [2.27, 1.53, 1.36], lean(0, 1), 0.5], ['hull', [2.05, 2.55, -0.07], TOP, 0.5]],
   howitzer: [['turret', [1.47, 0.61, 1.49], lean(0, 1), 0.5], ['turret', [-0.10, 1.70, 0], TOP, 0.5]],
+  superheavy: [['hull', [-1.32, 1.3, 2.2], lean(0, 1), 0.5], ['turret', [0.1, 1.031, -0.08], TOP, 0.4]],
   breaker: [['turret', [0.21, 0.58, 1.655], lean(0.276, 0.961), 0.5], ['turret', [0.49, 1.14, 0], TOP, 0.48]],
   airdefence: [['hull', [4.85, 1.65, 1.42], lean(0, 1), 0.5]], // its roof is all hatches
   atgm: [['hull', [-0.95, 0.87, 1.35], lean(0, 1), 0.36]], // open on top
@@ -213,7 +214,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 5.9, W: 2.5, H: 1.45, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, raider: { L: 3.94, W: 2.48, H: 1.1, gun: 0.91 }, picket: { L: 4.57, W: 2.66, H: 0.95, gun: 1.5 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+export const HULL_DIMS = { superheavy: { L: 8.6, W: 4.4, H: 2.0, gun: 4.8 }, light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.9, W: 2.16, H: 1.4, gun: 0.5 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 5.6, W: 2.7, H: 1.2, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 }, laser: { L: 3.8, W: 2.2, H: 0.94, gun: 0.93 }, bomber: { L: 5.9, W: 2.5, H: 1.45, gun: 1.0 }, radar: { L: 4.78, W: 2.37, H: 1.78, gun: 1.0 }, raider: { L: 3.94, W: 2.48, H: 1.1, gun: 0.91 }, picket: { L: 4.57, W: 2.66, H: 0.95, gun: 1.5 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
@@ -228,6 +229,7 @@ const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 
   'radar', // the Owl (#404)
   'raider', // the Fox (#429)
   'picket', // the Armadillo (#431)
+  'superheavy', // the Bear (#433)
 ];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
@@ -1931,7 +1933,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t.arms.length) poseAtgm(t, unfoldOf(u), -(pose.turret - pose.heading), wall - t.launchAt, dt); // the Viper's arm and launcher (#262)
       if (t.rig) { // the Heron's and the Rhino's moving parts (unit_rigs.js); before t.drawn moves on: its speed is from the drawn positions
         const step = Math.hypot(pose.x - t.drawn.x, pose.z - t.drawn.z), speed = dt > 0 && step < 5 ? step / dt : 0; // (a jump of 5 m is a new place, not a drive)
-        if (stepRig(t.rig, t.kind, u, speed, -(pose.turret - pose.heading), dt, wall)) rigging = true;
+        if (stepRig(t.rig, t.kind, u, speed, -(pose.turret - pose.heading), dt, wall, alpha, pose.turret)) rigging = true;
         poseRigs(t.rigs, t.kind, t.rig);
       }
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
@@ -2298,7 +2300,7 @@ export function createTankView(stage, level, models, opts = {}) {
     wreckParts(kind) {
       const k = kits.get(kind), p = k?.levels[0];
       if (p?.owl) return { hull: p.hull, top: p.owl.pieces.find((q) => q.name === 'panel').geometry, turretAt: new THREE.Vector3(0, 2, 0) }; // the Owl (#404) throws its middle panel, from between folded and up
-      return p ? { hull: p.hull, top: p.jib ? withJib(p) : p.top, turretAt: p.turretAt } : null;
+      return p ? { hull: p.hull, top: p.jib ? withJib(p) : p.rig?.roof ? p.rig.rest : p.top, turretAt: p.turretAt } : null;
     },
     dispose() {
       for (const t of tanks.values()) disposeTank(t);
