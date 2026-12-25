@@ -27,9 +27,9 @@ test('groupAt: the attack group grows from groupFirst to groupLast over GROUP_AT
 
 test('the mix: no loadout buys Jackals, Lynxes, Bisons and Beetles; a loadout keeps to its kinds; one with nothing weighted buys what it has', () => {
   assert.deepEqual(mixOf(null).map(([k]) => k).sort(), ['heavy', 'light', 'lynx', 'mortar']);
-  assert.deepEqual(mixOf(['light', 'buggy', 'atgm']), [['light', 3]]);
-  assert.deepEqual(mixOf(['atgm', 'uav']), [['atgm', 1]], 'only a gun kind of the rest');
-  assert.deepEqual(mixOf(['buggy']), [['buggy', 1]], 'only the scout: scouts');
+  assert.deepEqual(mixOf(['light', 'buggy', 'atgm', 'radar']), [['light', RULES.botMix.light], ['buggy', RULES.botMix.buggy], ['atgm', RULES.botMix.atgm]], 'all it can fight or scout with (#501); the Owl has a rule of its own');
+  assert.deepEqual(mixOf(['airdefence', 'radar']), [['airdefence', 1], ['radar', 1]], 'nothing weighted: what it has');
+  assert.deepEqual(mixOf(['buggy']).map(([k]) => k), ['buggy'], 'only the scout: scouts');
 });
 
 test('buying: the kind it has least of for its weight, from a standing extension, saving for it, one at a time, never past the cap', () => {
@@ -42,7 +42,8 @@ test('buying: the kind it has least of for its weight, from a standing extension
   assert.equal(buyChoice(facts({ ws: null, tankWorks: false })), null, 'no extension: nothing');
   assert.equal(buyChoice(facts({ pending: 1 })), null, 'one in the queue');
   assert.equal(buyChoice(facts({ live: RULES.unitCap })), null, 'the cap');
-  assert.equal(buyChoice(facts({ loadout: ['mortar', 'buggy'] })), 'mortar', 'within its loadout');
+  assert.equal(buyChoice(facts({ loadout: ['mortar', 'buggy'], own: { buggy: 1 } })), 'mortar', 'within its loadout');
+  assert.equal(buyChoice(facts({ foe: { light: 5 }, combat: 3, live: 3, own: { lynx: 1, heavy: 1, light: 1 }, loadout: ['light', 'lynx', 'buggy', 'laser'] })), 'buggy', 'against Jackals it wants Hares (#501)');
   assert.equal(buyChoice(facts({ combat: 5, fighting: 5 })), 'artillery', 'with five fighting units and its price to spare: the Scorpion');
   assert.equal(buyChoice(facts({ combat: 5, money: 400000 })), 'lynx', 'not saved for: the mix goes on');
   assert.notEqual(buyChoice(facts({ combat: 5, noArtillery: true })), 'artillery');

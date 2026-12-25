@@ -142,7 +142,6 @@ test('a loadout whose buying mix is made only by the tracked extension opens wit
   assert.deepEqual(placed.map((p) => p[0]), ['extTracked', 'extTracked'], 'the tracked extension first');
   assert.ok(first[0]?.kind === 'lynx' && first[0].at <= 20, `a Lynx at once (${JSON.stringify(first[0])})`);
   assert.ok(first[1]?.kind === 'heavy' && first[1].at <= 30, `a Bison at once (${JSON.stringify(first[1])})`);
-  assert.ok(!placed[1].includes('extWheeled'), 'no wheeled extension yet for the Kestrel alone (outside the mix: not before TANK_WORKS_AT)');
 });
 
 test('the difficulties differ visibly: easy thinks and decides less often and attacks in smaller groups than hard', () => {

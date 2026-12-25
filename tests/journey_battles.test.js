@@ -16,7 +16,7 @@ import { RULES } from '../src/sim/rules.js';
 import { setRules } from '../src/sim/rules_diff.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { createMatch, orderMove } from '../src/sim/match.js';
-import { createBot } from '../src/sim/bot.js';
+import { createBot, standInDifficulty } from '../src/sim/bot.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
@@ -1055,7 +1055,7 @@ test('#279: a page that left its battle while connected (J08j in the hangar) and
 });
 
 // #302: the pick of Fight the AI reaches the bot of a computer battle; a stand-in stays normal.
-test('Fight the AI: the difficulty picked reaches createBot and the game log; no pick and a stand-in are normal', async (t) => {
+test('Fight the AI: the difficulty picked reaches createBot and the game log; no pick is normal; a stand-in follows the rank of the player (#501)', async (t) => {
   const made = [];
   const env = await setup(t, { createBot: (side, o) => { made.push(o?.difficulty); return createBot(side, { seed: 1, ...o }); } });
   const run = async (c, args, vs = 'computer') => {
@@ -1070,9 +1070,10 @@ test('Fight the AI: the difficulty picked reaches createBot and the game log; no
   await run(await env.join('Marten'), { difficulty: 'hard' });
   await run(await env.join('Raven'), { difficulty: 'easy' });
   await run(await env.join('Otter'), {});
-  await run(await env.join('Puma'), { difficulty: 'hard' }, 'any'); // a stand-in: whatever was asked
+  await run(await env.join('Puma'), { difficulty: 'hard' }, 'any'); // a stand-in: whatever was asked, easy for a new player
   await run(await env.join('Wren'), { difficulty: 'bogus' });
-  assert.deepEqual(made, ['hard', 'easy', 'normal', 'normal', 'normal']);
+  assert.deepEqual(made, ['hard', 'easy', 'normal', 'easy', 'normal']);
+  assert.deepEqual([1, 3, 4, 9, 10, 15].map(standInDifficulty), ['easy', 'easy', 'normal', 'normal', 'hard', 'hard']);
   assert.deepEqual(env.games.map((g) => g.difficulty), ['hard', 'easy', 'normal', undefined, 'normal'], 'a computer battle notes it; a stand-in does not');
   assert.deepEqual(env.games.map((g) => g.mode), ['computer', 'computer', 'computer', 'auto-bot', 'computer']);
 });

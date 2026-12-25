@@ -70,7 +70,7 @@ test('the texts stay short: at most 9 lines of about 42 characters in the field,
 
 test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', () => {
   const values = (k) => numbersOf(k).map((r) => r.value);
-  assert.deepEqual(values('heavy'), ['200', '19.2 /s', '55 m', '20 km/h', '55 m']);
+  assert.deepEqual(values('heavy'), ['200', '17.2 /s', '55 m', '20 km/h', '55 m']);
   assert.deepEqual(values('mortar'), ['70', '4 /s', '12\u201360 m', '25 km/h', '40 m']);
   assert.deepEqual(values('artillery'), ['90', '120 / 20 s', '25\u201390 m', '23 km/h', '30 m']);
   const bars = Object.fromEntries(numbersOf('heavy').map((r) => [r.id, r.bar]));

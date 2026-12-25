@@ -50,7 +50,7 @@ test('every unit kind has an armour class; every gun kind, turret and the HQ lau
   // #170 (wiki Research-2026-12-12-unit-balance, "Results (#170), rebuilt 21 December 2026"): the four rows of the proposal, tuned in tools/duel_matrix.mjs.
   assert.deepEqual(RULES.damageTable.mg, { light: 1.5, medium: 1, heavy: 0.25, building: 0.25 });
   assert.deepEqual(RULES.damageTable.auto, { light: 1.5, medium: 1, heavy: 0.5, building: 1.5 });
-  assert.deepEqual(RULES.damageTable.ap, { light: 0.4, medium: 1.25, heavy: 1.5, building: 1 });
+  assert.deepEqual(RULES.damageTable.ap, { light: 0.4, medium: 1.1, heavy: 1.5, building: 1 });
   assert.deepEqual(RULES.damageTable.he, { light: 1, medium: 1, heavy: 1.5, building: 1.5 });
   // The Rhino's demolition gun (#180, wiki Spec-2026-12-17-heron-and-rhino-design) is new, so it starts at its own row: a breaker of buildings.
   assert.deepEqual(RULES.damageTable.demo, { light: 0.25, medium: 0.8, heavy: 1, building: 2.5 }); // #345: light 0.5 -> 0.25
@@ -280,7 +280,7 @@ test('strong / weak against comes from the table: a flat row says nothing; the t
   assert.equal(counterText('howitzer'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Heron (#345)');
   assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino, Bear). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Badger (#345)');
   assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
-  const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };
+  const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.1, heavy: 1.5, building: 0.75 } };
   assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
   assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino, Bear). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), buildings.');
   assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');

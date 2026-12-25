@@ -376,7 +376,10 @@ test('cost: think() decides in well under 1 ms on average on island_01', () => {
     `average think ${avg.toFixed(3)} ms (longest ${max.toFixed(2)} ms, not asserted: a GC pause on a busy runner)`);
 });
 
-test('buying (#298): by the mix, from the extension that makes it, saving for a Bison when it is due, never past the unit cap', () => {
+test('buying (#298): by the mix, from the extension that makes it, saving for a Bison when it is due, never past the unit cap', (t) => {
+  const taste = RULES.botTaste;
+  t.after(() => { RULES.botTaste = taste; });
+  RULES.botTaste = 1; // #501: the mix itself, without this battle's own taste
   const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 4 });
   const bot = createBot(0, { seed: 5, artillery: false });
   m.tanks = m.tanks.filter((t) => t.side === 1);

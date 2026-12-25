@@ -1,7 +1,7 @@
 // The computer and the Fox (issue #429; wiki Spec-2026-12-23-fox-design, "The computer opponent"): hand-written rules, part of bot.js's think. They draw nothing
 // from the bot's rng, and without a Fox or a seen Bison or Viper they do nothing, so such a match plays as before.
 //   - Buy: with a finished wheeled extension and LINE other fighting units it keeps GROUP Foxes while it saw a Bison or a Viper in the last FORGET s; after a loss not
-//     again for AGAIN s. bot_macro.js MIX 0: nothing else buys them. They were three at once and bought again at once: then both computers shot each other's
+//     again for AGAIN s. The buying mix asks for them too (RULES.botMix, #501). They were three at once and bought again at once: then both computers shot each other's
 //     Bisons for so long that a match took 9.3 minutes instead of 5.0, and 55 % ended by an HQ kill instead of 81 % (400 duels); now 5.6 minutes and 75 %.
 //   - Fight (raiderStep), in this order: empty, it drives away from the nearest enemy gun that can nearly reach it, until it is almost loaded (on easy it stands);
 //     a target in its reach is attacked, first one it can hit (not inside RULES.raider.minRange); with an enemy that is too near and no such target it makes room; it keeps off Hares, Geckos and Lynxes; a target within HUNT m is attacked. Else bot.js's other rules drive it.

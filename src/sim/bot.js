@@ -136,7 +136,7 @@ import { createRaiderBrain, raiderBuy, raiderSaw, raiderStep } from './bot_raide
 import { bearBuy, bearNeeds, bearSaves, bearSaw, createBearBrain } from './bot_bear.js';
 import { createPicketBrain, dugIn, picketBuy, picketSaw, picketStep } from './bot_picket.js';
 import { createLaserBrain, laserBuy, laserCover, laserStep } from './bot_laser.js';
-import { DEFEND_FOR, THREAT_FOR, canMake, fights, levelOf, macroDecide } from './bot_macro.js';
+import { DEFEND_FOR, THREAT_FOR, canMake, fights, levelOf, macroDecide, oddArmy, tasteOf } from './bot_macro.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { pickSite } from './bot_build.js';
 import { lookAtPower, plantGoal } from './bot_raid.js';
@@ -172,9 +172,11 @@ const FIRST_THINK = [1, 3]; // seconds into the match of the first think (drawn)
 const MAX_ORDERS = 3; // orders one think returns at most
 const SLOT_R = 5.5; // metres from the muster centre to a holder's slot
 const MUSTER_AHEAD = 40; // metres from the own base towards the island centre to the muster point
+const REGROUP_AHEAD = 16; // the same while it is outgunned: under its HQ's launcher, so new units join the others instead of meeting the enemy one by one (issue #501)
+const OUTGUNNED = 1.35, EVEN = 1.05; // the enemy guns it knows of are worth this many times its own fighting units: it falls back, breaks off a strike; below EVEN it comes forward again
 const RETREAT_AHEAD = 45; // metres from the own base towards the muster point to the retreat point
 const RETREAT_REST = 12; // seconds a pulled-back unit rests at the retreat point before it fights again, never to pull back a second time (issue #298: nothing repairs it)
-export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25, laser: 0.35, raider: 0.35, superheavy: 0.25 }; // health share below which a tank pulls back
+export const RETREAT_SHARE = { light: 0.35, buggy: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25, laser: 0.35, raider: 0.35, superheavy: 0.25 }; // health share below which a tank pulls back
 const HOLD_LEASH = 18; // metres beyond the muster radius a holder may be pulled by a fight
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
@@ -228,6 +230,9 @@ const AA_NEAR = 60, AA_PRESSURE = 240, AA_WINDOW = 120; // the Mantis (issue #24
 const AA_RECENT = 40, AA_REACH = 90, AA_AT = 10, AA_MOVE = 40, AA_QUIET = 20, AA_SETTLE = 20, AA_RESEND = 4, AA_HUNT = 2; // seconds of landings its spot follows, metres from home at most, deploy distance, metres before a new spot is worth folding for, seconds without shells before it moves, seconds it stays deployed at least, seconds between moves, units sent after an enemy Mantis
 const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half its footprint and a little) a sieging Beetle keeps
 
+/** How well the computer plays that stands in for a person against a player of `rank` (issue #501): one who is new meets the easy one. */
+export const standInDifficulty = (rank) => (rank <= RULES.standIn.easyTo ? 'easy' : rank <= RULES.standIn.normalTo ? 'normal' : 'hard');
+
 /**
  * A computer player for `side`. `seed` seeds its randomness. Returns {side, think(match) ->
  * orders, report(order, result)}: think decides and returns at most MAX_ORDERS orders (the
@@ -242,6 +247,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const rng = mulberry32(seed);
   const level = levelOf(difficulty); // the difficulty's rule parameters (RULES.bot)
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
+  const taste = tasteOf(mulberry32((seed ^ 0x2c1b3c6d) >>> 0)); // what it likes this battle (issue #501), a stream of its own
   let savingRhino = false; // issue #180: saving for a Rhino (rhinoWanted), the mix's unit buys wait
   let via = null; // the point {x, z} beside the straight road this strike drives through first, or null
   let macroAt = null; // the next macro tick
@@ -266,6 +272,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   const picket = createPicketBrain(); // the Armadillo's (issue #431, bot_picket.js)
   const fox = createRaiderBrain(); // the Fox's hand-written rules (issue #429, bot_raider.js)
   const laser = createLaserBrain(); // the Gecko's hand-written rules (issue #349, bot_laser.js)
+  let regroup = false; // it is outgunned and waits near its HQ (issue #501)
   let hqHurtAt = -Infinity; // match time of the last hit on its base (issue #385: whatever part of it, the HQ loses the health)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own base
   let threatAt = -Infinity; // the last match time an enemy was seen within THREAT_R of its HQ
@@ -293,7 +300,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const ux0 = enemy.x - own.x, uz0 = enemy.z - own.z, len = Math.hypot(ux0, uz0) || 1;
     const ahead = Math.min(MUSTER_AHEAD, len * 0.3);
     const ux = ux0 / len, uz = uz0 / len;
-    geo = { site: { x: own.x + ux * ahead, z: own.z + uz * ahead, r: 12.5 }, own, enemy, ux, uz, nx: -uz, nz: ux };
+    geo = { far: ahead, site: { x: own.x + ux * ahead, z: own.z + uz * ahead, r: 12.5 }, own, enemy, ux, uz, nx: -uz, nz: ux };
     nextAt = FIRST_THINK[0] + rng() * (FIRST_THINK[1] - FIRST_THINK[0]);
     macroAt = nextAt;
   }
@@ -364,8 +371,10 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet
-    const combat = mine.filter((t) => fights(t.kind)); // the Beetle and the Heron: beetleStep; the Viper: viperStep; the Armadillo: picketStep
-    const scouts = mine.filter((t) => t.kind === 'buggy');
+    const odd = oddArmy(match.loadouts?.[side] ?? null); // nothing for the line in its loadout (issue #501): what it has holds and strikes as tanks do
+    const first = mine.find((t) => t.kind === 'buggy')?.id ?? null; // the first Hare scouts, the others fight
+    const combat = mine.filter((t) => fights(t.kind) || (t.kind === 'buggy' && t.id !== first) || (odd && RULES[t.kind].range > 0 && !KINDS[t.kind].manual)); // the Beetle and the Heron: beetleStep; the Viper: viperStep; the Armadillo: picketStep
+    const scouts = odd ? [] : mine.filter((t) => t.id === first);
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
     scoutsSeen = buggies;
@@ -406,8 +415,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     if (match.flights?.length) for (const id of strikeDodge(vulture, match, { side, mine: mine.filter((t) => !ducking.has(t.id)), usable, orders, max: MAX_ORDERS, difficulty })) ducking.add(id); // issue #437: out of a Vulture's line
     const free = ducking.size ? mine.filter((t) => !ducking.has(t.id)) : mine;
     for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (!ducking.has(t.id) && toured.has(t.id)) scoutStep(match, t, seenNow, now); }
-    beetleStep(match, free, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
-    beetleStep(match, free, seenNow, now, true, HERON); // issue #179: the Heron the same way, with its own numbers
+    if (!odd) beetleStep(match, free, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
+    if (!odd) beetleStep(match, free, seenNow, now, true, HERON); // issue #179: the Heron the same way, with its own numbers
 
     const used = new Set(ducking); // tanks with an order this think
     const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
@@ -497,10 +506,20 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
 
     // 2b. The Lynx against a seen Badger (issue #140): it holds outside the Badger's reach and fires from there.
     if (now >= defendUntil) lynxHold(match, fighting, used, now);
-    picketStep(picket, match, { geo, mine, known, used, usable, orders, max: MAX_ORDERS }); // the Armadillos to their place (issue #431)
-    viperStep(viper, match, { geo, mine, seenNow, used, usable, orders, max: MAX_ORDERS, owl: servesOwl(match, side, difficulty) }); // 2c. the Vipers to their ambush, the Hares after an enemy one (issue #262)
+    if (!odd) picketStep(picket, match, { geo, mine, known, used, usable, orders, max: MAX_ORDERS }); // the Armadillos to their place (issue #431)
+    if (!odd) viperStep(viper, match, { geo, mine, seenNow, used, usable, orders, max: MAX_ORDERS, owl: servesOwl(match, side, difficulty) }); // 2c. the Vipers to their ambush, the Hares after an enemy one (issue #262)
 
-    // 3. Strike or muster: who goes for the enemy HQ.
+    // 3. Strike or muster: who goes for the enemy HQ. Outgunned (issue #501; not on easy, never in the last minutes): home, together.
+    const worth = (list) => list.reduce((n, t) => n + RULES.cost[t.kind] * (t.share ?? t.hp / RULES[t.kind].hp), 0);
+    const own = worth(fighting), guns = worth(known.filter((e) => hasGun(e.kind)));
+    const was = regroup;
+    regroup = difficulty !== 'easy' && !isFinal(match) && guns > (was ? EVEN : OUTGUNNED) * own + 50000;
+    if (regroup !== was) {
+      const d = regroup ? Math.min(REGROUP_AHEAD, geo.far) : geo.far;
+      geo.site.x = geo.own.x + geo.ux * d; geo.site.z = geo.own.z + geo.uz * d;
+      for (const m of mem.values()) if (m.role === 'hold') m.goal = null;
+    }
+    if (regroup) striking = false;
     const goalUp = (id) => (id === null ? foeHq.hp > 0 && foeHq.id === null : !!liveStructure(match, id));
     const strikers = fighting.filter((t) => mem.get(t.id).role === 'strike').length;
     striking = striking && foeHq.hp > 0 && fighting.length >= 2 && (begun || strikers >= STRIKE_LEFT); // started by attack_enemy, on while enough of those that went fight
@@ -608,8 +627,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
         if (sendHome(match, t, m, goalOk ? 'again' : 'goal')) used.add(t.id);
       }
     }
-    beetleStep(match, free, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
-    beetleStep(match, free, seenNow, now, false, HERON); // issue #179
+    if (!odd) beetleStep(match, free, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
+    if (!odd) beetleStep(match, free, seenNow, now, false, HERON); // issue #179
     return orders.splice(0, MAX_ORDERS);
   }
 
@@ -821,10 +840,11 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       now, money: match.money?.[side] ?? 0, owed: 0, own, foe: foeKinds, pending: pendingCount(match, side), live: liveCount(match, side),
       combat: combat.length, fighting: fighting.length, fit, foeGuns,
       ws: ws ? { built: ws.built } : null, tankWorks: !!finishedOf(match, side, 'extTracked'), // its HQ extensions (#295)
-      threatAt, raiderNear: foes.some((e) => distTo(e, home) <= HQ_DEFEND_R), hqHurtAt, defendUntil, striking, strikeable: foeHq.hp > 0,
+      threatAt, raiderNear: foes.some((e) => distTo(e, home) <= HQ_DEFEND_R), hqHurtAt, defendUntil, striking, strikeable: foeHq.hp > 0 && !regroup,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length,
       noArtillery: !artillery, artyReady: ready.length,
       behind: isFinal(match) && leaderOf(scoreOf(match)) === 1 - side, // issue #356: behind on the score in the final phase, as the bar shows a player
+      taste, // issue #501
       loadout: match.loadouts?.[side] ?? null, // issue #271: the units it may buy (createMatch `loadouts`; null: every unit)
     };
   }

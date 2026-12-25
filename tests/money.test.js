@@ -18,21 +18,21 @@ const single = fixtureLevel({ sites: [BIG] });
 const shop = (m, side) => { const p = extensionSpot(hqOf(m, side), 'extWheeled'); return giveBuilding(m, side, 'extWheeled', p.x, p.z, p.dir); };
 const duel = (level) => { const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); shop(m, 0); shop(m, 1); return m; };
 
-test('income starts at RULES.income (4000, issue #297) a second for both sides; prices are x1000 (issue #32)', () => {
-  assert.equal(RULES.income, 4000);
-  assert.equal(incomeRate(), 4000);
+test('income starts at RULES.income (5000, #501) a second for both sides; prices are x1000 (issue #32)', () => {
+  assert.equal(RULES.income, 5000);
+  assert.equal(incomeRate(), 5000);
   assert.deepEqual(RULES.cost, { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 150000, dragonfly: 300000, atgm: 120000, uav: 200000, laser: 60000, bomber: 200000, radar: 180000, raider: 70000, picket: 70000, superheavy: 400000 }); // the Mantis (#246): 150K (#379) // the Bison 220K (#170) // dragonfly: the sandbox-only trial (issue #265) // the Scorpion (story 01; owner decision of 9 December 2026): 450K
 });
 
-test('issue #90: income rises in a straight line from RULES.income (4K/s) at 0:00 to RULES.incomeEnd (6K/s) at 10:00, and stays there', () => {
-  assert.equal(RULES.incomeEnd, 6000);
+test('issue #90: income rises in a straight line from RULES.income (5K/s) at 0:00 to RULES.incomeEnd (7K/s) at 10:00, and stays there', () => {
+  assert.equal(RULES.incomeEnd, 7000);
   assert.equal(RULES.matchTime, 600);
-  assert.equal(incomeAt(0), 4000, '0:00');
-  assert.equal(incomeAt(300), 5000, '5:00');
-  assert.equal(incomeAt(600), 6000, '10:00');
-  assert.equal(incomeAt(90), 4300, '1:30');
-  assert.equal(incomeAt(1000), 6000, 'after the clock: the end rate');
-  assert.equal(incomeAt(-5), 4000, 'never below the start');
+  assert.equal(incomeAt(0), 5000, '0:00');
+  assert.equal(incomeAt(300), 6000, '5:00');
+  assert.equal(incomeAt(600), 7000, '10:00');
+  assert.equal(incomeAt(90), 5300, '1:30');
+  assert.equal(incomeAt(1000), 7000, 'after the clock: the end rate');
+  assert.equal(incomeAt(-5), 5000, 'never below the start');
   for (let t = 0; t < 600; t += 7.5) assert.ok(incomeAt(t + 7.5) >= incomeAt(t) && Number.isInteger(incomeAt(t)), `rising and whole at ${t} s`);
   const { income, incomeEnd } = RULES;
   try {
@@ -49,10 +49,10 @@ test('issue #90: in a duel the step credits the clock\'s rate: match.rate is rat
   m.time = 300 - SIM_DT; // the step brings the clock to 5:00
   stepMatch(m);
   assert.deepEqual(m.rate, [incomeAt(m.time), incomeAt(m.time)]);
-  assert.ok(Math.abs(m.rate[0] - 5000) <= 1, `about 5000 at 5:00 (${m.rate[0]}; the float clock)`);
+  assert.ok(Math.abs(m.rate[0] - 6000) <= 1, `about 6000 at 5:00 (${m.rate[0]}; the float clock)`);
   m.time = 600 - 2 * SIM_DT;
   stepMatch(m);
-  assert.ok(Math.abs(m.rate[0] - 12000) <= 2, `about 2 x 6000 at 10:00 (#356: the last three minutes) (${m.rate[0]})`);
+  assert.ok(Math.abs(m.rate[0] - 14000) <= 2, `about 2 x 7000 at 10:00 (#356: the last three minutes) (${m.rate[0]})`);
 });
 
 test('money stays a whole number: every step pays whole units and a second pays exactly the rate', () => {
@@ -75,7 +75,7 @@ test('money stays a whole number: every step pays whole units and a second pays 
   } finally { Object.assign(RULES, { income, incomeEnd }); }
 });
 
-test('the step credits the rate every SIM_DT: the first ten seconds pay 40K and a little (the rate rises 3.3 a second)', () => {
+test('the step credits the rate every SIM_DT: the first ten seconds pay 50K and a little (the rate rises 3.3 a second)', () => {
   const m = duel(single);
   assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
   assert.deepEqual(m.rate, [RULES.income, RULES.income]);
@@ -85,10 +85,10 @@ test('the step credits the rate every SIM_DT: the first ten seconds pay 40K and 
   for (let i = 0; i < Math.round(10 / SIM_DT); i++) { stepMatch(m); owed += incomeAt(m.time); }
   assert.equal(m.result, null);
   assert.deepEqual(m.rate, [incomeAt(m.time), incomeAt(m.time)]);
-  assert.equal(m.rate[0], 4033);
+  assert.equal(m.rate[0], 5033);
   const paid = Math.floor(owed / STEPS_PER_SECOND);
   assert.deepEqual(m.money, [100000 + paid, 100000 + paid]);
-  assert.ok(paid > 40000 && paid < 40300, `${paid}`);
+  assert.ok(paid > 50000 && paid < 50300, `${paid}`);
 });
 
 test('a buy takes the money, queues, and the tank appears at the spawn spot in front of the base building after its build time', () => {

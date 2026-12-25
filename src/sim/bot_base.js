@@ -21,7 +21,7 @@ import { RULES } from './rules.js';
 import { capCount, finishedOf, placeTerms } from './structures.js';
 import { makesAt } from './loadout.js';
 import { KINDS } from './kinds.js';
-import { mixOf } from './bot_macro.js';
+import { fights, mixOf } from './bot_macro.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the tracked extension at the latest: before that, as soon as a first gun unit is bought
@@ -77,8 +77,8 @@ function wanted(match, side, now, state) {
 const EXTENSION_KINDS = ['extWheeled', 'extTracked'];
 /** The HQ extensions that make a kind of the buying mix of `loadout` (null: every unit), the cheapest first (#298). */
 const mixExtensions = (loadout) => {
-  const at = new Set(mixOf(loadout).map(([k]) => KINDS[k].buyAt));
-  return EXTENSION_KINDS.filter((b) => at.has(b)).sort((a, b) => RULES.structure[a].cost - RULES.structure[b].cost);
+  const mix = mixOf(loadout), at = new Set(mix.map(([k]) => KINDS[k].buyAt)), line = new Set(mix.filter(([k]) => fights(k)).map(([k]) => KINDS[k].buyAt)); // one that makes units for the line first (#501)
+  return EXTENSION_KINDS.filter((b) => at.has(b)).sort((a, b) => line.has(b) - line.has(a) || RULES.structure[a].cost - RULES.structure[b].cost);
 };
 
 /** The money kept back for `kind`, wanted since `state.since` (see the header); `calm`: no enemy near its base lately. */

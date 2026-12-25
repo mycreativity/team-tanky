@@ -297,9 +297,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * draw it.
  * 37 (#433): the Bear, a new kind `superheavy` (track code 21), the field `roofs` (its roof gun's angle) and `roof` on that gun's shot events. A page of 36 would
  * draw it as a Jackal, hear its small gun as a large one, and know none of its numbers.
+ * 38 (#501): no message changed, the rules did: a gun fires only at a unit its side sees, 5000 to 7000 a second, a Plant of 60K for 2 power, turrets of 120K and 160K. A page
+ * of 37 has the old prices and maximum power on its buttons.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 37;
+export const PROTOCOL_VERSION = 38;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

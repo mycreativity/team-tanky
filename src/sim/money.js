@@ -3,14 +3,14 @@
 // duel's step (src/sim/match.js, before the result). No randomness. Buying (orderBuy) and the
 // spawn spot live in match.js, beside the other orders.
 //
-// The rule (issue #90): every side earns a rate that grows with the match clock, always: RULES.income (2500) a second
-// at 0:00, rising in a straight line to RULES.incomeEnd (4000) at RULES.matchTime (15:00), and staying there after it
+// The rule (issue #90): every side earns a rate that grows with the match clock, always: RULES.income (5000) a second
+// at 0:00, rising in a straight line to RULES.incomeEnd (7000) at RULES.matchTime (10:00), and staying there after it
 // (incomeAt). It is a pure function of match.time, so the server, a replay and the bot all get the same money; the page
 // is sent the rate (match.rate, in every full state and snapshot) and does not compute it.
 // Money is a whole number (issue #32: every amount x1000, shown with K by src/ui/money_format.js). The income
 // of a second is spread over its STEPS_PER_SECOND steps with an integer carry per side (match.moneyCarry,
 // in 1/STEPS_PER_SECOND units of money): each step adds the rate to the carry and pays the whole units in
-// it, so money stays an integer and a second pays exactly the rate (2500 a second: 83 or 84 a step).
+// it, so money stays an integer and a second pays exactly the rate (5000 a second: 166 or 167 a step).
 // It starts at RULES.startMoney.
 // In the final phase (issue #356, final_phase.js) the rate is RULES.finalPhase.money times that of the clock (rateAt).
 

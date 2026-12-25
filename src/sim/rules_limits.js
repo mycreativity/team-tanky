@@ -102,6 +102,8 @@ export const LIMITS = {
   'picket.digTime': NONNEG, 'picket.outTime': NONNEG, 'picket.dugShare': SHARE, 'picket.max': COUNT, 'picket.muzzlePivot': { min: -10, max: 10 }, 'cost.picket': POS, 'buildTime.picket': { min: 0.5 }, 'vision.picket': NONNEG,
   // The Gecko (issue #349, laser.js): its beam and its heat.
   'laser.droneReach': NONNEG, 'laser.droneTime': NONNEG, 'laser.beamStart': NONNEG, 'laser.rampTime': NONNEG, 'laser.tick': { min: 0.05, max: 1 }, 'laser.heatTime': { min: 0.5 }, 'cost.laser': POS, 'buildTime.laser': { min: 0.5 }, 'vision.laser': NONNEG,
+  'standIn.easyTo': { min: 0, max: 99, integer: true }, 'standIn.normalTo': { min: 0, max: 99, integer: true }, // issue #501
+  ...Object.fromEntries(UNIT_KINDS.map((k) => [`botMix.${k}`, { min: 0, max: 20 }])), botTaste: { min: 1, max: 5 }, // issue #501
   ...Object.fromEntries(['easy', 'normal', 'hard'].flatMap((d) => Object.entries({ firstStrike: { min: 0, max: 600 }, think: { min: 0.2, max: 10 }, macro: { min: 0.5, max: 20 }, groupFirst: { min: 2, max: 15, integer: true },
     groupLast: { min: 2, max: 15, integer: true }, sloppy: SHARE, notice: SHARE, skip: { min: 0, max: 0.9 }, guard: { min: 0, max: 1, integer: true } }).map(([f, l]) => [`bot.${d}.${f}`, l]))), // issue #298
 };

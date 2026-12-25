@@ -1,6 +1,6 @@
 // The computer and the Gecko (issue #349; wiki Spec-2026-12-22-gecko-design, "The computer opponent"): hand-written rules, part of bot.js's think.
 //   - Buy: with the tracked extension first (no finished wheeled one) it opens with OPEN Geckos (easy one fewer). Later it keeps KEEP while it has seen PREY_SEEN different
-//     enemy light units (light armour with a job in the field: Hares, Beetles, Vipers), and no Geckos otherwise (bot_macro.js MIX 0).
+//     enemy light units (light armour with a job in the field: Hares, Beetles, Vipers), and no Geckos otherwise beyond the buying mix (RULES.botMix).
 //   - Fight (laserStep): a Gecko goes for the nearest seen prey within HUNT m, takes no focus order on a tank, and leaves a Bison or a Rhino that comes
 //     within KEEP_OFF m, unless prey is in its reach.
 //   - Answer (laserCover): an own light unit under a seen enemy beam past HOT of its strength drives behind the nearest cover. Whether it notices is one draw of the bot's

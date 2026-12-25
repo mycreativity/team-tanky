@@ -176,6 +176,7 @@ for (const loadout of [['buggy', 'superheavy'], ['superheavy'], ['mortar', 'supe
   test(`the computer with ${loadout.join(' and ')} builds its Bear instead of hoarding`, () => {
     const open = fixtureLevel({ shape: () => 2 }), m = createMatch(open, buildNavGrid(open), { mode: 'duel', seed: 1, loadouts: [loadout, ['light']] }), bot = createBotDriver(createBot(0, { seed: 31 }));
     let bear = null;
+    hqAt(m, 1).hp = 1e9; // nobody plays side 1: without this its Hares win before the Bear is due (#501)
     while (!m.result && m.time < FROM + 90 && bear === null) {
       bot.step(m); stepMatch(m);
       if (drainEvents(m).some((e) => e.type === 'built' && e.kind === 'superheavy')) bear = m.time;

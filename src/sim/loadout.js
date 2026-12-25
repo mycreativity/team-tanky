@@ -115,9 +115,8 @@ export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RU
     pool = [all.find((k) => kinds[k].gun === 'cannon' && kinds[k].level !== 'heavy') ?? all[0]];
   }
   if (seed !== null) { const rng = mulberry32(seed); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
-  pool = [...pool.filter((k) => !kinds[k].ambush), ...pool.filter((k) => kinds[k].ambush)]; // the Viper (#262) only in a place nothing else takes: the trained bot cannot buy it yet (#251), only its hand rules (bot_viper.js)
   const fighter = (k) => kinds[k].gun === 'cannon';
-  const core = pool.find((k) => fighter(k) && kinds[k].level !== 'heavy') ?? pool.find(fighter);
+  const core = pool.find((k) => fighter(k) && kinds[k].level !== 'heavy' && !kinds[k].digs) ?? pool.find(fighter); // an Armadillo holds ground, it takes none (#501)
   const out = core ? [core] : [];
   let heavies = core && kinds[core].level === 'heavy' ? 1 : 0;
   const cap = Math.max(botHeavyMax(rank), heavies);

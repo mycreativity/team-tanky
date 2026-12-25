@@ -38,14 +38,14 @@ function unit(m, kind, x, z, side = 0) { const t = createTank({ id: m.nextId++, 
 test('a side has what its sources make; each other building uses 1, wherever it stands; the other side is apart', () => {
   const m = based(), hq = hqOf(m, 0), ws = put(m, 'extWheeled', 30, 0), plant = put(m, 'plant', 160, 0), gun = put(m, 'gunTurret', 80, 0);
   const foe = put(m, 'gunTurret', 200, 60, 1);
-  assert.deepEqual(networkOf(m, hq), { made: 6, used: 2 });
+  assert.deepEqual(networkOf(m, hq), { made: 4, used: 2 });
   assert.deepEqual(networkOf(m, ws), networkOf(m, gun), 'no cables: one sum a side');
-  assert.deepEqual(sidePower(m, 0), { made: 6, used: 2 });
+  assert.deepEqual(sidePower(m, 0), { made: 4, used: 2 });
   assert.deepEqual(sidePower(m, 1), { made: 0, used: 1 });
   assert.ok([hq, ws, plant, gun].every((s) => powered(m, s)));
   assert.equal(powered(m, foe), false, 'side 1 has no source');
   assert.equal(plant.feeds, 2);
-  assert.deepEqual([RULES.power.hq, RULES.power.plant, RULES.power.use], [2, 4, 1]);
+  assert.deepEqual([RULES.power.hq, RULES.power.plant, RULES.power.use], [2, 2, 1]);
 });
 
 test('it is worked out again only when a building is placed, finished or lost', () => {
@@ -61,21 +61,21 @@ test('it is worked out again only when a building is placed, finished or lost', 
 
 test('a Plant lost: the buildings finished last stop first, and come back in the same order; a ruin drops out', () => {
   const m = based(), plant = put(m, 'plant', 0, 40), list = [];
-  for (let i = 0; i < 5; i++) list.push(put(m, i % 2 ? 'gunTurret' : 'rocketTurret', 30 + 12 * i, 0));
+  for (let i = 0; i < 4; i++) list.push(put(m, i % 2 ? 'gunTurret' : 'rocketTurret', 30 + 12 * i, 0));
   const on = () => list.map((s) => +powered(m, s)).join('');
-  assert.equal(on(), '11111');
+  assert.equal(on(), '1111');
   damageStructure(m, plant, 1e4, null);
-  assert.equal(on(), '11000', 'the HQ feeds two');
+  assert.equal(on(), '1100', 'the HQ feeds two');
   assert.equal(plant.feeds, 0);
   const again = put(m, 'plant', 0, -40);
   again.built = 0.5;
-  assert.equal(on(), '11000', 'a rising Plant makes nothing yet');
-  assert.equal(powerOf(m.structures.filter((s) => s.side === 0), { promised: true }).nets[0].made, 6, 'promised: it counts as soon as it rises');
+  assert.equal(on(), '1100', 'a rising Plant makes nothing yet');
+  assert.equal(powerOf(m.structures.filter((s) => s.side === 0), { promised: true }).nets[0].made, 4, 'promised: it counts as soon as it rises');
   again.built = 1;
-  assert.equal(on(), '11111');
+  assert.equal(on(), '1111');
   damageStructure(m, again, 1e4, null);
   damageStructure(m, list[0], 1e4, null);
-  assert.equal(on(), '0110' + '0', 'the ruin uses nothing: the next two get the HQ\'s');
+  assert.equal(on(), '0110', 'the ruin uses nothing: the next two get the HQ\'s');
 });
 
 test('a turret without power does not fire, and fires again with it', () => {

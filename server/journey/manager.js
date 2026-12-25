@@ -71,6 +71,7 @@ import { catalogOf, looksOfRank } from '../../src/journey/data/progress.js';
 import { KNOWN, battleLooks, knownTo, leastKnown } from '../../src/journey/data/looks.js';
 import { everHq, isExtension } from '../../src/sim/structures.js';
 import { scoreOf } from '../../src/sim/result.js';
+import { standInDifficulty } from '../../src/sim/bot.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -333,7 +334,7 @@ export function createManager({
         for (const conn of seat.conns) { rooms.set(conn, { battle: b, seat, welcome: null }); enter(lobby, seat, conn); }
         enter(lobby, seat, away.get(seat)); // also for a player who just dropped: it has a seat all the same
       }
-      for (const seat of order) lobby.message(away.get(seat), { type: bot ? 'playBot' : 'play', level, ...(bot && b.vs === 'computer' && b.difficulty && { difficulty: b.difficulty }) });
+      for (const seat of order) lobby.message(away.get(seat), { type: bot ? 'playBot' : 'play', level, ...(bot && { difficulty: b.vs === 'computer' ? b.difficulty ?? 'normal' : standInDifficulty(seat.person.rank) }) }); // #501: a stand-in plays as well as the player's rank asks
       for (const conn of away.values()) lobby.close(conn);
       if (!lobby.match) throw new Error('no match');
     });

@@ -16,11 +16,11 @@
 //   3. volley  an own Scorpion is ready (bot.js artyStep places it behind the front).
 //   4. buy     one unit while nothing is queued: the kind of its loadout's mix (mixOf) it has least of for its weight, made by a finished
 //              extension of its own; it saves for that kind (no cheaper kind instead), so heavy units come too. The Scorpion once it has
-//              ARTY_AFTER fighting units and its price to spare (it never saves for it). No scout (Hare) unless the loadout has nothing else:
-//              on valley_02 a scout bought at about 1:00 tipped bot duels to the north base (57 to 61 % over 500 to 1000 duels; 49 to 51 % without).
+//              ARTY_AFTER fighting units and its price to spare (it never saves for it). Since #501 the mix is the whole loadout (RULES.botMix), with a
+//              taste of its own each battle (tasteOf) and more of what beats the units it has seen (answerTo); the first Hare scouts, the others fight.
 //   5. scout   a scout waits at home: it goes on its tour.
-// The Heron, the Rhino, the Viper, the Gecko, the Fox, the Kestrel and the Mantis keep their own buy rules in bot.js and its helpers (they answer what the enemy
-// shows); a loadout with nothing else to fight with buys them by the mix as well (FALLBACK_WEIGHT).
+// The Heron, the Rhino, the Viper, the Gecko, the Fox, the Kestrel and the Mantis keep their own buy rules in bot.js and its helpers too (they answer what the enemy
+// shows). A loadout with nothing that fights in the line attacks with what it has (oddArmy).
 // Difficulty (RULES.bot[difficulty]): `think` and `macro` seconds between two thinks and two macro ticks (its reaction), `groupFirst`, `groupLast` the attack
 // group size, `firstStrike` the match second of its first attack at the earliest, `sloppy` the share of focus fire on another enemy in range than the weakest, `notice` the chance per think of pulling a badly
 // hurt unit back, `skip` the chance per think of a moment of inattention, `guard` 1: it defends on a threat before the first hit.
@@ -34,14 +34,35 @@ export const THREAT_FOR = 20; // seconds an enemy seen near the HQ counts as a t
 export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at most
 export const GROUP_AT = [120, 330]; // seconds into the match over which the attack group grows from groupFirst to groupLast
 export const ARTY_AFTER = 5; // fighting units before the Scorpion
-/** The weight of each unit kind in the buying mix: the share of the army it should be (0: only its own rule buys it). */
-export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, breaker: 0, atgm: 0, uav: 0, airdefence: 0, laser: 0, raider: 0, picket: 0, superheavy: 0, buggy: 0, artillery: 0 };
 const FALLBACK_WEIGHT = 1; // the weight of a kind with weight 0 when the loadout has no kind with a weight above 0
+export const MIX_MAX = { atgm: 2, picket: 1, uav: 1, howitzer: 1, breaker: 1, buggy: 3 }; // so many at once by the mix (bot_viper.js has two places; two Armadillos hold up its own attack, #431)
+const BIG = 200000, BIG_FROM = 3; // a unit of this price, or one that only supports, waits for so many fighting units
+/** What beats what at equal money (tools/duel_matrix.mjs; wiki Review-2026-12-gameplay-and-balance): the computer buys more of what beats the units it has seen, and less of what they beat. */
+export const BEATS = {
+  light: ['heavy', 'lynx', 'laser', 'atgm', 'howitzer', 'breaker', 'raider', 'picket'], heavy: ['lynx', 'buggy', 'laser', 'howitzer', 'breaker', 'picket', 'superheavy'],
+  buggy: ['light', 'mortar', 'atgm', 'raider', 'howitzer', 'breaker'], mortar: ['heavy', 'atgm', 'howitzer', 'breaker', 'superheavy', 'raider', 'picket'],
+  lynx: ['buggy', 'mortar', 'atgm', 'raider', 'howitzer', 'breaker', 'picket', 'laser'], laser: ['buggy', 'mortar', 'atgm', 'raider', 'howitzer', 'breaker'],
+  raider: ['heavy', 'atgm', 'howitzer', 'breaker'], atgm: ['heavy', 'breaker', 'superheavy', 'howitzer'], picket: ['buggy', 'atgm', 'raider', 'breaker'], howitzer: ['picket', 'breaker'], breaker: [], uav: ['mortar', 'howitzer', 'picket'],
+};
+const ANSWER = 2, AVOID = 0.6; // how much more of what beats all it has seen, and how much less of what all of it beats
 /** The difficulty's rule parameters (RULES.bot; an unknown name plays 'normal'). */
 export const levelOf = (difficulty) => (Object.hasOwn(RULES.bot, difficulty) ? RULES.bot[difficulty] : RULES.bot.normal);
 
 /** Whether a unit of `kind` counts among the computer's fighting units (bot.js): not the scout, nor a kind with its own rules (the Scorpion, the Beetle, the Heron, the Viper, the Armadillo). */
 export const fights = (kind) => RULES[kind].range > 0 && !KINDS[kind].manual && kind !== 'buggy' && kind !== 'mortar' && kind !== 'howitzer' && kind !== 'atgm' && !digs(kind);
+
+/** Whether the mix of `loadout` holds nothing that fights by the usual rules (only Beetles, Herons, Vipers, Armadillos): then what it has goes on the attack itself (issue #501). */
+export const oddArmy = (loadout) => !mixOf(loadout).some(([k]) => fights(k));
+
+/** The taste of one computer for one battle: a factor per kind, between 1 / RULES.botTaste and RULES.botTaste. */
+export const tasteOf = (rng) => Object.fromEntries(Object.keys(RULES.botMix).map((k) => [k, RULES.botTaste ** (rng() * 2 - 1)]));
+
+/** The factor for what the enemy shows: `foe` {kind: count} of the units it knows of. */
+export function answerTo(kind, foe) {
+  let all = 0, good = 0, bad = 0;
+  for (const [k, n] of Object.entries(foe ?? {})) { all += n; if (BEATS[kind]?.includes(k)) good += n; else if (BEATS[k]?.includes(kind)) bad += n; }
+  return all ? 1 + (ANSWER * good - AVOID * bad) / all : 1;
+}
 
 /** Whether facts `f` show a finished own building that makes `kind` (kinds.js buyAt). */
 export const canMake = (f, kind) => (KINDS[kind].buyAt === 'extWheeled' ? f.ws?.built >= 1 : KINDS[kind].buyAt === 'extTracked' ? !!f.tankWorks : false);
@@ -52,10 +73,11 @@ export function groupAt(now, p) {
   return Math.round(p.groupFirst + (p.groupLast - p.groupFirst) * k);
 }
 
-/** The mix of loadout `loadout` (null: every unit): [[kind, weight]] of the kinds it buys by weight. */
+const PLAIN = ['light', 'heavy', 'lynx', 'mortar']; // without a loadout (the sandbox, tests; every real battle has one): the tanks and the Beetle
+/** The mix of loadout `loadout` (null: every unit may be bought, by the mix those of PLAIN): [[kind, weight]] of the kinds it buys by weight (RULES.botMix). */
 export function mixOf(loadout, artillery = true) {
-  const kinds = Object.keys(MIX).filter((k) => KINDS[k] && allows(loadout, k) && !(k === 'artillery' && !artillery));
-  const weighted = kinds.filter((k) => MIX[k] > 0);
+  const MIX = RULES.botMix, kinds = Object.keys(MIX).filter((k) => KINDS[k] && allows(loadout, k) && !(k === 'artillery' && !artillery));
+  const weighted = kinds.filter((k) => MIX[k] > 0 && (loadout || PLAIN.includes(k)));
   if (weighted.length) return weighted.map((k) => [k, MIX[k]]);
   const guns = kinds.filter((k) => k !== 'buggy' && k !== 'artillery' && !KINDS[k].needs && KINDS[k].gun);
   const free = kinds.filter((k) => !KINDS[k].needs), rest = free.filter((k) => k !== 'buggy'); // the Bear (#433) needs a Plant: bot_bear.js saves for it, the mix cannot buy it
@@ -76,9 +98,11 @@ export function buyChoice(f) {
     if (canBuy(f, 'artillery')) return 'artillery'; // from money to spare: it does not save for it (the army comes first)
   }
   let best = null, bestScore = Infinity;
-  for (const [kind, w] of mixOf(f.loadout, !f.noArtillery)) {
-    if (!canMake(f, kind) || ((f.own[kind] ?? 0) >= maxOf(kind))) continue;
-    const score = ((f.own[kind] ?? 0) + 1) / w;
+  const mix = mixOf(f.loadout, !f.noArtillery), front = mix.some(([k]) => fights(k) && canMake(f, k)), others = f.live - f.combat; // others: what does not fight in the line
+  for (const [kind, weight] of mix) {
+    if (!canMake(f, kind) || (f.own[kind] ?? 0) >= Math.min(maxOf(kind), front ? MIX_MAX[kind] ?? Infinity : Infinity)) continue;
+    if (front && (!fights(kind) || (RULES.cost[kind] > BIG && kind !== 'heavy')) && (f.combat < BIG_FROM || (!fights(kind) && others >= f.combat))) continue; // the line first
+    const w = weight * (f.taste?.[kind] ?? 1) * answerTo(kind, f.foe), score = ((f.own[kind] ?? 0) + 1) / w;
     if (score < bestScore || (score === bestScore && RULES.cost[kind] < RULES.cost[best])) { best = kind; bestScore = score; }
   }
   if (!best) return null;

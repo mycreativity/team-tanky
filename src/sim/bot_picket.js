@@ -1,7 +1,7 @@
 // The computer and the Armadillo (issue #431; wiki Spec-2026-12-23-armadillo-design, "The computer opponent"): hand-written rules, part of bot.js's think. They draw
 // nothing from the bot's rng, and without an Armadillo on either side, or a loadout with one, they do nothing, so such a match plays as before.
 //   - Buy: with a finished tracked extension and LINE other fighting units it keeps GROUP Armadillo while the enemy's guns it knows of outnumber its own and it saw more
-//     units that one stops (Hares, Geckos, Jackals, Foxes) than units that break it (Beetles, Herons, Bisons, Scorpions) in the last FORGET s; after a loss not again for AGAIN s. bot_macro.js MIX 0: nothing else buys them.
+//     units that one stops (Hares, Geckos, Jackals, Foxes) than units that break it (Beetles, Herons, Bisons, Scorpions) in the last FORGET s; after a loss not again for AGAIN s. The buying mix may ask for one too (RULES.botMix, #501).
 //   - Place: it drives to its spot AHEAD metres in front of the muster on the enemy's way and stays there: it digs itself in and fires by itself (dig.js). When an enemy
 //     with a gun comes within STOP_AT metres while it drives, it stops and digs in where it is. A second one would stand SPREAD to the other side.
 //     It is no combat tank of bot.js: no muster, no strike, no focus, no defence order.

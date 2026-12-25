@@ -37,7 +37,7 @@ function flat(fn) {
 // Issue #170 (wiki Research-2026-12-12-unit-balance, "Results (#170), rebuilt 21 December 2026"): the values per kind.
 // [accuracy, accuracyFalloff, moveFire, size]; a kind not named keeps the values before #170 (0.95, 0.5, 1, 1).
 const SET = {
-  buggy: [0.8, 0.6, 0.9, 0.75], heavy: [0.9, 0.4, 0.6, 1.2], lynx: [0.95, 0.3, 0.5, 0.9], mortar: [0.7, 0.3, 0, 1], light: [0.95, 0.5, 0.8, 1],
+  buggy: [0.8, 0.6, 0.9, 0.75], heavy: [0.9, 0.4, 0.6, 1.2], lynx: [0.95, 0.3, 0.7, 0.9], mortar: [0.7, 0.3, 0, 1], light: [0.95, 0.5, 0.8, 1],
   artillery: [0.95, 0.5, 1, 1.2], howitzer: [0.95, 0.5, 0.5, 1], // the Heron hits half as often while driving (#179)
   atgm: [0.95, 0.15, 1, 1], // the Viper (#262): a guided missile loses little with distance
   raider: [0.8, 0.4, 0.6, 0.9], // the Fox (#429)

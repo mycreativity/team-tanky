@@ -68,7 +68,7 @@ const light = { hp: 130, speedFactor: 1.3, range: 35, damage: 10, reload: 1.0, s
 
 export const RULES = {
   light,
-  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, splash: 1.5, splashShare: 0.4, splashFriendly: 0, accel: 2.5, turnRate: 1.0, damageSlow: 0.1, damageReload: 0.2, accuracy: 0.9, accuracyFalloff: 0.4, moveFire: 0.6, size: 1.2, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1.2},
+  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.9, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, splash: 1.5, splashShare: 0.4, splashFriendly: 0, accel: 2.5, turnRate: 1.0, damageSlow: 0.1, damageReload: 0.2, accuracy: 0.9, accuracyFalloff: 0.4, moveFire: 0.6, size: 1.2, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1.2},
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
   // droneReach, droneChance (issue #263): its machine gun shoots by itself at an enemy drone within droneReach metres (over the ground) when it is
   // ready to fire; each burst downs the drone with droneChance (one match.rng draw) and costs it droneReload seconds (#170: its ground burst of
@@ -81,7 +81,7 @@ export const RULES = {
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
   // #170: range 48 (it still outranges a Badger, 45) with 10 damage and 90 health, so the Jackal and the Bison beat it at equal money.
-  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 10, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0.5, splashShare: 0.2, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.3, accuracy: 0.95, accuracyFalloff: 0.3, moveFire: 0.5, size: 0.9, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 0.9},
+  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 10, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0.5, splashShare: 0.2, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.3, accuracy: 0.95, accuracyFalloff: 0.3, moveFire: 0.7, size: 0.9, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 0.9},
   // The Scorpion (story 01; src/sim/artillery.js; issue #231): rocket artillery that supports the front from behind it. Deployed, it fires by itself
   // at the seen enemy units and buildings from `minRange` out to `range` 90 m (issue #297; the HQs on the valley stand 150 m apart), only where its side sees
   // right now (no fog memory). Its rockets are slow (`shellSpeed` 55 on a 0.35 arc: about 3.5 s in the air at 150 m) and land where the target was at launch, so it
@@ -208,7 +208,7 @@ export const RULES = {
   damageTable: {
     mg: { light: 1.5, medium: 1, heavy: 0.25, building: 0.25 },
     auto: { light: 1.5, medium: 1, heavy: 0.5, building: 1.5 },
-    ap: { light: 0.4, medium: 1.25, heavy: 1.5, building: 1 },
+    ap: { light: 0.4, medium: 1.1, heavy: 1.5, building: 1 }, // medium 1.1 (#501; 1.25 before): with 1.25 the Jackal and the Bison won 7 in 10 battles for whoever brought them
     he: { light: 1, medium: 1, heavy: 1.5, building: 1.5 },
     missile: { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 }, // the Viper (issue #262): strong against heavy armour only; no other kind fires it
     demo: { light: 0.25, medium: 0.8, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units (#345: light 0.25, was 0.5)
@@ -265,28 +265,29 @@ export const RULES = {
     hq: { hp: 2000, ruinHeight: 3.6 }, // was 1500 with halls of 800 and 900 beside it; now every hit on the base counts, and 500 duels of the computer last as long as before (#385)
     extWheeled: { cost: 80000, buildTime: 6, ruinHeight: 3.1 }, // issue #295; the spec's 80K and 6 s
     extTracked: { cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
-    plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3 },
+    plant: { hp: 500, cost: 60000, buildTime: 9, ruinHeight: 5.3 }, // #501: 60K for 2 power, was 100K for 4: one Plant fed all four turrets, so a second was never worth it
     airbase: { hp: 600, cost: 150000, buildTime: 9 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
-    // #170: the Badger's damage 10 (was 14): its AP does x 1.25 on medium armour, so a Lynx that starts inside its reach can still get out.
+    // #170: the Badger's damage 10 (was 14): its AP does x 1.1 on medium armour, so a Lynx that starts inside its reach can still get out.
   // #345: it fires its own row, damageTable.turret (AP, but x 0.55 on light armour: four Badgers beat the same money of Hares).
-    gunTurret: { hp: 350, cost: 150000, buildTime: 9, range: 45, damage: 10, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
-    rocketTurret: { hp: 300, cost: 200000, buildTime: 11, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
+    gunTurret: { hp: 350, cost: 120000, buildTime: 9, range: 45, damage: 10, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
+    rocketTurret: { hp: 300, cost: 160000, buildTime: 11, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
   },
   // Power (issue #234, #294, #295; src/sim/power.js): a sum per side, no cables. The HQ makes `hq`, a Plant `plant`; each extension and turret uses `use`
   // (the HQ's own launcher none). Short of power the building finished most recently stops first.
-  power: { hq: 2, plant: 4, use: 1 },
+  power: { hq: 2, plant: 2, use: 1 }, // #501: a Plant makes 2 (was 4), so every pair of turrets asks for one
   turretCap: 4, // turrets per side in all (issue #295: 4 on the small valley; 10 before)
   hq: {
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
     // enemy tank within `range` and beyond `minRange` metres of the footprint (issue #171) and in sight from the launcher, `muzzleHeight` metres
     // above the floor; `damage` per hit (splash 0: none yet; issue #164), `reload` seconds, rockets fly an arc `arc` * the distance high at its apex, at `shellSpeed` m/s along it, and leave `crater` m craters.
-    defence: { range: 35, minRange: 12, damage: 20, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3, splash: 0, splashShare: 0 },
+    // #501: damage 14 (was 20): with 20 it broke a first attack by itself
+    defence: { range: 35, minRange: 12, damage: 14, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3, splash: 0, splashShare: 0 },
   },
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js). Every money amount is a whole number (issue #32:
   // all amounts x1000 of the old scale, shown with K: src/ui/money_format.js; MONEY_SCALE below marks the scale for stored diffs and the game log):
-  income: 4000, // money a second every side earns at 0:00 (owner, 8 December 2026: 2500, was 2000 on the new scale; 5000 rose too fast on its own)
-  incomeEnd: 6000, // money a second at RULES.matchTime (10:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
-  // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
+  income: 5000, // money a second every side earns at 0:00 (2500 on 8 December 2026 for a match of 15 minutes, 4000 for the 10 of today)
+  incomeEnd: 7000, // (#501: 5000 and 7000, were 4000 and 6000: a side that lost its first fight has an army again before the next one)
+  // money a second at RULES.matchTime (10:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   startMoney: 300000, // money per side at the start (issue #297: 300K)
   // #170: the Bison 220K (was 250K), a little over two Jackals.
   cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 150000, dragonfly: 300000, // the Mantis: 150K since #379 (was 250K): less than the drone or the rocket truck it stops
@@ -336,10 +337,16 @@ export const RULES = {
   // fire on another enemy in range than the weakest, `notice` the chance per think of pulling a badly hurt unit back, `skip` the chance per think
   // of a moment of inattention, `guard` 1: it defends against an enemy seen near its HQ before the first hit.
   bot: {
-    easy: { firstStrike: 110, think: 2.2, macro: 4, groupFirst: 2, groupLast: 3, sloppy: 0.6, notice: 0.25, skip: 0.25, guard: 0 },
-    normal: { firstStrike: 110, think: 1, macro: 1.5, groupFirst: 3, groupLast: 6, sloppy: 0.2, notice: 0.65, skip: 0.08, guard: 0 },
-    hard: { firstStrike: 110, think: 0.6, macro: 1, groupFirst: 4, groupLast: 7, sloppy: 0.05, notice: 0.9, skip: 0.02, guard: 1 },
+    easy: { firstStrike: 100, think: 2.2, macro: 4, groupFirst: 2, groupLast: 3, sloppy: 0.6, notice: 0.25, skip: 0.25, guard: 0 },
+    normal: { firstStrike: 80, think: 1, macro: 1.5, groupFirst: 3, groupLast: 6, sloppy: 0.2, notice: 0.65, skip: 0.08, guard: 0 },
+    hard: { firstStrike: 75, think: 0.6, macro: 1, groupFirst: 4, groupLast: 7, sloppy: 0.05, notice: 0.9, skip: 0.02, guard: 1 },
   },
+  // The computer that stands in for a person nobody found (issue #501): easy up to the player's rank `easyTo`, normal up to `normalTo`, hard above it.
+  standIn: { easyTo: 3, normalTo: 9 },
+  // What the computer buys (issue #501; bot_macro.js buyChoice): the share of its army each unit of its loadout should be (0: only a rule of its own buys it).
+  // Before each battle it draws its own taste, between 1 / botTaste and botTaste times these, so two battles are not alike.
+  botMix: { light: 3, heavy: 1.5, buggy: 1, mortar: 1, lynx: 3, artillery: 0, howitzer: 0.5, breaker: 0.5, airdefence: 0, atgm: 0.5, uav: 0.5, laser: 0.75, bomber: 0, radar: 0, raider: 0.75, picket: 0.25, superheavy: 0 },
+  botTaste: 2,
 };
 
 /**
