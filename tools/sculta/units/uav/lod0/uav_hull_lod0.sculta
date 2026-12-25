@@ -47,7 +47,7 @@ p0_dome_base = box(0.6, 0.6, 0.12, at=(2.32, 0.42, 2.56)) | bevel(top_rim, 0.025
 p5_dome_ring = cyl(0.31, 0.05, segs=18, at=(2.32, 0.42, 2.64)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_dome_bolts = [cyl(0.02, 0.02, segs=6, at=(2.32 + a * 0.255, 0.42 + b * 0.255, 2.63)) for (a, b) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] | mat("p5_galv", color=(0.45, 0.46, 0.45))
 p4_dome = revolve([(0, 0), (0.29, 0), (0.29, 0.09), (0.265, 0.165), (0.21, 0.23), (0.12, 0.275), (0, 0.29)], segs=18) | smooth(50) | move(2.32, 0.42, 2.62) | mat("p4_fit", color=(0.52, 0.48, 0.33))
-p5_dome_cable = tube([(2.03, 0.42, 2.56), (1.95, 0.42, 2.55), (1.92, 0.42, 2.45), (1.92, 0.42, 2.0)], r=0.02, segs=6) | smooth(60) | mat("p5_hose", color=(0.08, 0.08, 0.08))
+p5_dome_cable = tube([(2.03, 0.42, 2.56), (1.95, 0.42, 2.55), (1.93, 0.42, 2.45), (1.955, 0.42, 2.0)], r=0.02, segs=6) | smooth(60) | mat("p5_hose", color=(0.08, 0.08, 0.08))
 p5_beacon_foot = cyl(0.06, 0.03, segs=12, at=(2.82, 0.95, 2.51)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_beacon = revolve([(0, 0), (0.05, 0), (0.048, 0.08), (0.03, 0.105), (0, 0.11)], segs=12) | smooth(50) | move(2.82, 0.95, 2.525) | mat("p5_amber", color=(0.70, 0.42, 0.12))
 p5_horns = [revolve([(0, 0), (0.022, 0), (0.022, 0.18), (0.055, 0.27), (0, 0.255)], segs=6) | smooth(50) | rot(0, 90, 0) | move(2.74, y, 2.565) for y in [0.02, 0.16]] + [box(0.04, 0.24, 0.06, at=(2.8, 0.09, 2.52))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
@@ -87,7 +87,7 @@ p5_panel_red = box(0.04, 0.04, 0.012, at=(-2.72, 0.12, 1.52)) | mat("p5_rearlamp
 # ---- the rear mudguards with a lip, the flaps on their bars ----
 p0_rear_guards = [box(2.3, 0.5, 0.05, at=(-1.95, s * 1.04, 1.135)) for s in [1, -1]] + [box(2.3, 0.03, 0.09, at=(-1.95, s * 1.275, 1.115)) for s in [1, -1]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
 p5_flaps = [box(0.03, 0.44, 0.4, at=(-3.32, s * 1.04, 0.62)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
-p5_flap_bars = [box(0.05, 0.6, 0.05, at=(-3.32, s * 0.98, 0.84)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_flap_bars = [box(0.05, 0.82, 0.05, at=(-3.32, s * 0.87, 0.84)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 # ---- under the bed on the left: the generator, its louvres, door and exhaust ----
 p4_generator = box(1.0, 0.44, 0.5, at=(0.25, 0.97, 0.83)) | bevel(all, 0.03) | mat("p4_fit", color=(0.52, 0.48, 0.33))
 p5_gen_vent = box(0.42, 0.02, 0.36, at=(0.48, 1.186, 0.83)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
@@ -95,15 +95,17 @@ p4_gen_slats = [box(0.44, 0.04, 0.028, at=(0.48, 1.195, z), rot=(-24, 0, 0)) for
 p4_gen_door = box(0.4, 0.02, 0.38, at=(0.0, 1.196, 0.83)) | mat("p4_fit", color=(0.52, 0.48, 0.33))
 p5_gen_latch = [box(0.035, 0.03, 0.09, at=(0.14, 1.21, 0.83))] + [box(0.05, 0.028, 0.05, at=(-0.19, 1.205, z)) for z in [0.71, 0.95]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_gen_pipe = tube([(-0.2, 0.9, 0.7), (-0.32, 0.9, 0.7), (-0.36, 0.98, 0.66), (-0.36, 1.16, 0.6)], r=0.032, segs=8) | smooth(50) | mat("p5_rust", color=(0.36, 0.27, 0.21))
-# the air tanks behind the cab on the left, the silencer that feeds the exhaust stack
+# the air tanks behind the cab on the left, in two plates on the frame; the exhaust stack on the cab's back, its pipe from under the frame
 p5_air = [revolve([(0, -0.32), (0.07, -0.3), (0.1, -0.24), (0.1, 0.24), (0.07, 0.3), (0, 0.32)], segs=10) | rot(0, 90, 0) | smooth(50) | move(1.14, 1.04, z) for z in [0.72, 0.96]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p5_air_straps = [box(0.04, 0.24, 0.5, at=(x, 1.02, 0.84)) for x in [0.96, 1.32]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_air_straps = [box(0.04, 0.7, 0.5, at=(x, 0.79, 0.84)) for x in [0.96, 1.32]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_stack = cyl(0.052, 1.3, segs=12, at=(1.86, 1.2, 1.8)) | smooth(40) | mat("p5_rust", color=(0.36, 0.27, 0.21))
+p5_stack_brackets = [box(0.12, 0.13, 0.03, at=(1.9, 1.13, z)) for z in [1.42, 2.3]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_stack_shield = revolve([(0.066, 0), (0.08, 0), (0.08, 0.66), (0.066, 0.66), (0.066, 0)], segs=12) | smooth(40) | move(1.86, 1.2, 1.56) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_stack_cap = cyl(0.06, 0.012, segs=12, at=(1.845, 1.2, 2.47), rot=(0, -20, 0)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
-p5_stack_foot = tube([(1.86, 1.2, 1.18), (1.84, 1.14, 1.08), (1.7, 0.95, 1.02), (1.5, 0.8, 1.0)], r=0.052, segs=8) | smooth(50) | mat("p5_rust", color=(0.36, 0.27, 0.21))
+p5_stack_foot = tube([(1.86, 1.2, 1.18), (1.84, 1.14, 1.08), (1.72, 0.9, 1.0), (1.64, 0.46, 0.93)], r=0.052, segs=8) | smooth(50) | mat("p5_rust", color=(0.36, 0.27, 0.21))
 # ---- on the right: the stowage box with its lid, the fuel tank in its straps ----
 p0_stowage = box(1.0, 0.42, 0.46, at=(0.25, -0.99, 0.85)) | bevel(all, 0.025) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_hangers = [box(0.8, 0.3, 0.12, at=(0.25, 0.92, 1.11)), box(0.8, 0.3, 0.12, at=(0.25, -0.95, 1.11)), box(0.5, 0.42, 0.1, at=(1.16, -0.64, 0.84))] | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p0_stowage_lid = box(0.9, 0.02, 0.34, at=(0.25, -1.203, 0.84)) | mat("p0_army", color=(0.27, 0.33, 0.23))
 p5_stowage_latches = [box(0.06, 0.03, 0.11, at=(x, -1.22, 0.95)) for x in [-0.05, 0.55]] + [box(0.09, 0.025, 0.035, at=(x, -1.216, 0.69)) for x in [-0.08, 0.25, 0.58]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_fuel_tank = revolve([(0, -0.36), (0.17, -0.36), (0.22, -0.32), (0.22, 0.32), (0.17, 0.36), (0, 0.36)], segs=18) | rot(0, 90, 0) | smooth(40) | move(1.16, -0.98, 0.84) | mat("p5_steel", color=(0.28, 0.29, 0.30))
