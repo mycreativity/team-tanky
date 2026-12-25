@@ -4,15 +4,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES, maxOf } from '../src/sim/rules.js';
-import { KINDS, UNIT_KINDS, needsOf, roofOf, weaponOf } from '../src/sim/kinds.js';
+import { KINDS, UNIT_KINDS, digs, needsOf, roofOf, weaponOf } from '../src/sim/kinds.js';
 import { createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, orderBuild, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
-import { matchBusy, orderAttack } from '../src/sim/combat.js';
-import { finishedOf, hqOf as hqAt } from '../src/sim/structures.js';
+import { hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
+import { addStructure, finishedOf, footprint, hqOf as hqAt } from '../src/sim/structures.js';
 import { checkDiff } from '../src/sim/rules_diff.js';
 import { maskEvent, seesTank } from '../src/sim/vision.js';
 import { encodeSnap, decodeSnap } from '../src/net/protocol.js';
 import { createBearBrain, bearBuy, bearNeeds, bearSaves, bearSaw, ANSWER, ESCORT, FROM, START } from '../src/sim/bot_bear.js';
+import { fights } from '../src/sim/bot_macro.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
@@ -182,3 +183,18 @@ for (const loadout of [['buggy', 'superheavy'], ['superheavy'], ['mortar', 'supe
     assert.ok(bear !== null, `no Bear after ${Math.round(m.time)} s, ${Math.round(m.money[0] / 1000)}K unspent`);
   });
 }
+
+test('the Scorpion is no fighting unit of the computer: it fires by its own rules', () => {
+  assert.equal(fights('artillery'), false);
+  for (const k of UNIT_KINDS) if (RULES[k]?.range !== undefined) assert.equal(fights(k), hasGun(k) && !['buggy', 'mortar', 'howitzer', 'atgm'].includes(k) && !digs(k), k);
+});
+
+test('with one place left under the unit cap the computer does not save for a Bear it cannot put there', () => {
+  const { m } = field();
+  m.loadouts = [['mortar', 'superheavy'], null];
+  for (const [i, kind] of ['extTracked', 'plant'].entries()) { const h = hqAt(m, 0), b = addStructure(m, 0, kind, footprint(m.level, kind, 100 + i * 30, 160, 0), { cost: 0, buildTime: 1 }); b.built = 1; assert.ok(h); }
+  m.tanks = Array.from({ length: RULES.unitCap - 1 }, (_, i) => createTank({ id: 600 + i, side: 0, kind: 'mortar', x: 40 + i * 8, z: 100 }));
+  assert.equal(bearSaves(createBearBrain(), m, 0, { others: 0, foes: 0, calm: true, money: 2e6, now: FROM }), false);
+  m.tanks.pop();
+  assert.equal(bearSaves(createBearBrain(), m, 0, { others: 0, foes: 0, calm: true, money: 2e6, now: FROM }), true);
+});

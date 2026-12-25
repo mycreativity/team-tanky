@@ -40,8 +40,8 @@ const FALLBACK_WEIGHT = 1; // the weight of a kind with weight 0 when the loadou
 /** The difficulty's rule parameters (RULES.bot; an unknown name plays 'normal'). */
 export const levelOf = (difficulty) => (Object.hasOwn(RULES.bot, difficulty) ? RULES.bot[difficulty] : RULES.bot.normal);
 
-/** Whether a unit of `kind` counts among the computer's fighting units (bot.js): not the scout, nor a kind with its own rules (the Beetle, the Heron, the Viper, the Armadillo). */
-export const fights = (kind) => RULES[kind].range > 0 && kind !== 'buggy' && kind !== 'mortar' && kind !== 'howitzer' && kind !== 'atgm' && !digs(kind);
+/** Whether a unit of `kind` counts among the computer's fighting units (bot.js): not the scout, nor a kind with its own rules (the Scorpion, the Beetle, the Heron, the Viper, the Armadillo). */
+export const fights = (kind) => RULES[kind].range > 0 && !KINDS[kind].manual && kind !== 'buggy' && kind !== 'mortar' && kind !== 'howitzer' && kind !== 'atgm' && !digs(kind);
 
 /** Whether facts `f` show a finished own building that makes `kind` (kinds.js buyAt). */
 export const canMake = (f, kind) => (KINDS[kind].buyAt === 'extWheeled' ? f.ws?.built >= 1 : KINDS[kind].buyAt === 'extTracked' ? !!f.tankWorks : false);

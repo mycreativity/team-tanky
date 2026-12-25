@@ -34,7 +34,7 @@ const escortsOf = (loadout) => mixOf(loadout, false).reduce((n, [kind]) => n + (
 /** Whether the bot of `side` saves for a Bear now. `others` its other fighting units, `foes` the enemy guns it knows of, `calm` no enemy near its base lately, `money` what it may spend. */
 export function bearSaves(s, match, side, { others, foes, calm, money, now }) {
   const loadout = match.loadouts?.[side] ?? null, need = Math.min(ESCORT, escortsOf(loadout)), few = need < ESCORT;
-  const may = allows(loadout, ID) && ownedCount(match, side, ID) < maxOf(ID) && !!finishedOf(match, side, KINDS[ID].buyAt)
+  const may = allows(loadout, ID) && ownedCount(match, side, ID) < maxOf(ID) && liveCount(match, side) + 1 < RULES.unitCap /* as bearBuy: the last place stays free */ && !!finishedOf(match, side, KINDS[ID].buyAt)
     && others >= need && (few || (now >= FROM && calm && others + BEHIND >= foes));
   return s.saving = may && (few || s.saving || money >= START);
 }
