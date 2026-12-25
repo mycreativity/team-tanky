@@ -1,0 +1,45 @@
+# The fittings of the Beetle's bed for the hub model (id mortar, #201), in the vehicle's frame (as mortar_cab_lod0.sculta). The bed, its walls and
+# arches are the kit's (tanks.py mort_hull). Here: the walls' stakes and lashing rings, the tailgate's hinges and latches with a jerrycan, the two
+# bomb racks, the ammunition crates, the fuel tanks in their straps, axles and springs, mud flaps. On the bed all of it keeps out of the
+# turntable's sweep (0.75 m round the origin); the walls' and the tailgate's numbers stay free.
+# ---- the walls: stakes (the near model paints them), lashing rings, a rail on top ----
+p0_stakes = [box(0.075, 0.03, 0.4, at=(x, s * 1.211, 1.57)) for (x, s) in [(-1.808, 1), (-1.808, -1), (-0.705, 1), (-0.705, -1), (-0.153, 1), (-0.153, -1), (0.398, 1), (0.398, -1)]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p0_rails = [box(3.31, 0.095, 0.03, at=(-0.705, s * 1.168, 1.79)) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p5_rings = [box(0.08, 0.026, 0.07, at=(x, s * 1.21, 1.45)) for (x, s) in [(-2.1, 1), (-2.1, -1), (-0.43, 1), (-0.43, -1), (0.67, 1), (0.67, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- the tailgate: three hinges, corner latches, a jerrycan in its holder ----
+p5_gate_hinges = [cyl(0.03, 0.18, segs=8, axis="y", at=(-2.445, y, 1.39)) for y in [0.85, 0, -0.85]] | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_gate_latches = [box(0.045, 0.06, 0.16, at=(-2.445, y, 1.66)) for y in [1.1, -1.1]] + [box(0.16, 0.03, 0.05, at=(-2.36, s * 1.212, 1.68)) for s in [1, -1]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p4_can = box(0.13, 0.32, 0.38, at=(-2.51, -0.7, 1.6)) | bevel(all, 0.03) | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p5_can_grip = [box(0.03, 0.2, 0.025, at=(-2.51, -0.72, 1.835)), box(0.03, 0.03, 0.05, at=(-2.51, -0.8, 1.805)), box(0.03, 0.03, 0.05, at=(-2.51, -0.64, 1.805))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_can_strap = box(0.15, 0.335, 0.035, at=(-2.51, -0.7, 1.58)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_can_shelf = box(0.16, 0.36, 0.03, at=(-2.51, -0.7, 1.4)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- the rear: hitch, two hooks' plate, mud flaps on their bars ----
+p5_hitch = [box(0.05, 0.4, 0.2, at=(-2.44, 0, 0.88)), box(0.07, 0.1, 0.07, at=(-2.49, 0, 0.86)), cyl(0.026, 0.17, segs=8, at=(-2.51, 0, 0.88))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_flap_bars = [box(0.05, 0.5, 0.05, at=(-2.15, s * 0.97, 1.24)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_flaps = [box(0.025, 0.42, 0.66, at=(-2.15, s * 1.01, 0.91)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_lamp_plates = [box(0.08, 0.21, 0.17, at=(-2.392, s * 0.95, 1.215)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- a locker under the bed on each side, between the fuel tank and the steps, its lid with a latch ----
+p0_lockers = [box(0.27, 0.42, 0.5, at=(0.8, s * 0.97, 1.02)) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p0_locker_lids = [box(0.22, 0.02, 0.4, at=(0.8, s * 1.187, 1.02)) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p5_locker_latches = [box(0.09, 0.024, 0.04, at=(0.8, s * 1.205, 1.13)) for s in [1, -1]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+# ---- the bomb racks: an open frame, six rounds upright in it with their fins, a strap ----
+p4_rack_floor = [box(0.46, 0.34, 0.06, at=(0.62, s * 0.83, 1.388)) for s in [1, -1]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p4_rack_posts = [box(0.04, 0.04, 0.28, at=(0.62 + a * 0.21, s * 0.83 + b * 0.15, 1.51)) for (a, b, s) in [(1, 1, 1), (1, -1, 1), (-1, 1, 1), (-1, -1, 1), (1, 1, -1), (1, -1, -1), (-1, 1, -1), (-1, -1, -1)]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p4_rack_rails = [box(0.46, 0.03, 0.05, at=(0.62, s * 0.83 + b * 0.158, 1.61)) for (b, s) in [(1, 1), (-1, 1), (1, -1), (-1, -1)]] + [box(0.03, 0.3, 0.05, at=(0.62 + a * 0.218, s * 0.83, 1.61)) for (a, s) in [(1, 1), (-1, 1), (1, -1), (-1, -1)]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
+_bomb = revolve([(0, 0), (0.03, 0), (0.03, 0.08), (0.06, 0.18), (0.06, 0.28), (0.034, 0.37), (0.018, 0.42), (0, 0.43)], segs=9) | smooth(50) | mat("p5_round", color=(0.54, 0.53, 0.44))
+def six(cy) = [(0.62 + i * 0.14, cy + j * 0.075, 1.43) for (i, j) in [(-1, 1), (0, 1), (1, 1), (-1, -1), (0, -1), (1, -1)]]
+bombs = inst(_bomb, at=six(0.83) + six(-0.83))  # one call: a second inst() of the same prototype takes the first one's names
+# ---- the crates at the rear corners: planked boxes with a lid, two straps, a rope grip at the end ----
+p4_crates = [box(0.62, 0.42, 0.33, at=(-1.82, 0.68, 1.525)), box(0.42, 0.32, 0.22, at=(-1.78, 0.66, 1.84)), box(0.5, 0.38, 0.29, at=(-1.82, -0.7, 1.505)), box(0.36, 0.26, 0.22, at=(-1.2, -0.78, 1.47))] | bevel(vertical, 0.015) | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p4_lids = [box(0.65, 0.45, 0.05, at=(-1.82, 0.68, 1.715)), box(0.45, 0.35, 0.04, at=(-1.78, 0.66, 1.97)), box(0.53, 0.41, 0.05, at=(-1.82, -0.7, 1.675)), box(0.39, 0.29, 0.04, at=(-1.2, -0.78, 1.6))] | bevel(top_rim, 0.012) | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p5_crate_latches = [box(0.05, 0.03, 0.09, at=(x, y, z)) for (x, y, z) in [(-1.98, 0.465, 1.68), (-1.66, 0.465, 1.68), (-1.9, 0.495, 1.94), (-1.66, 0.495, 1.94), (-1.96, -0.505, 1.64), (-1.68, -0.505, 1.64), (-1.2, -0.645, 1.57)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_crate_grips = [box(0.03, 0.16, 0.035, at=(x, y, z)) for (x, y, z) in [(-1.495, 0.68, 1.58), (-1.555, 0.66, 1.86), (-1.555, -0.7, 1.55), (-1.005, -0.78, 1.5)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- under the bed: a fuel tank each side in straps on a cradle, one with its filler; axles, springs, the drive shaft ----
+p4_tanks = [revolve([(0, -0.62), (0.155, -0.62), (0.2, -0.58), (0.2, 0.58), (0.155, 0.62), (0, 0.62)], segs=16) | rot(0, 90, 0) | move(0, s * 0.98, 0.88) for s in [1, -1]] | smooth(40) | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p5_straps = [cyl(0.21, 0.05, segs=16, axis="x", at=(x, s * 0.98, 0.88)) for (x, s) in [(-0.36, 1), (0.36, 1), (-0.36, -1), (0.36, -1)]] | smooth(40) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_cradles = [box(0.07, 0.46, 0.2, at=(x, s * 0.9, 1.16)) for (x, s) in [(-0.36, 1), (0.36, 1), (-0.36, -1), (0.36, -1)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_fillers = [cyl(0.05, 0.06, segs=10, at=(0.1, s * 1.09, 1.055), rot=(s * -32, 0, 0)) for s in [1, -1]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_axles = cyl(0.08, 1.8, segs=8, axis="y", at=[(1.95, 0, 0.6), (-1.45, 0, 0.6)]) | smooth(50) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+_diff = revolve([(0, -0.2), (0.2, -0.08), (0.2, 0.08), (0, 0.2)], segs=8) | rot(90, 0, 0) | smooth(50) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+diffs = inst(_diff, at=[(1.95, 0, 0.6), (-1.45, 0, 0.6)])
+p5_springs = [box(0.8, 0.08, 0.05, at=(x, s * 0.74, 0.72)) for (x, s) in [(1.95, 1), (1.95, -1), (-1.45, 1), (-1.45, -1)]] + [box(0.06, 0.08, 0.2, at=(x, s * 0.74, 0.82)) for (x, s) in [(1.58, 1), (1.58, -1), (2.32, 1), (2.32, -1), (-1.08, 1), (-1.08, -1), (-1.82, 1), (-1.82, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

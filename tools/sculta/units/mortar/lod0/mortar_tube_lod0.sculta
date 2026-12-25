@@ -1,0 +1,13 @@
+# The Beetle's mortar tube for the hub model (id mortar, #201), node gun. Its own frame: the breech pivot at the origin, the tube along +X, 1.9 m to
+# the mouth, radius 0.2 (tanks.py MORT_TUBE; the kit raises it 60 degrees). The near model's profile, rounder: a ball breech, a finned lower
+# half, a two-part clamp collar with its bolts, a flared mouth, a real bore 0.5 m deep; the sight with its eyepiece on the collar's left.
+p4_tube = revolve([(0, -0.2), (0.11, -0.2), (0.17, -0.185), (0.2, -0.16), (0.235, -0.08), (0.235, 0.04), (0.2, 0.12), (0.2, 1.68), (0.23, 1.71), (0.235, 1.88), (0.225, 1.9), (0.175, 1.9), (0.175, 1.4), (0, 1.4)], segs=22) | smooth(35) | rot(0, 90, 0) | mat("p4_paintclean", color=(0.45, 0.44, 0.30))
+p5_bore = cyl(0.172, 0.01, segs=22, axis="x", at=(1.405, 0, 0)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p4_fins = cyl(0.222, 0.028, segs=22, axis="x", at=[(0.24, 0, 0), (0.33, 0, 0), (0.42, 0, 0), (0.51, 0, 0), (0.6, 0, 0)]) | smooth(35) | mat("p4_paintclean", color=(0.45, 0.44, 0.30))
+p5_collar = cyl(0.238, 0.16, segs=22, axis="x", at=(0.96, 0, 0)) | smooth(35) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_collar_ears = [box(0.14, 0.09, 0.05, at=(0.96, s * 0.27, z)) for (s, z) in [(1, 0.032), (1, -0.032), (-1, 0.032), (-1, -0.032)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_collar_bolts = [cyl(0.018, 0.16, segs=6, at=(x, s * 0.285, 0)) for (x, s) in [(0.925, 1), (0.995, 1), (0.925, -1), (0.995, -1)]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_sight = [box(0.17, 0.09, 0.11, at=(1.02, 0.34, 0.09)), box(0.05, 0.05, 0.12, at=(1.02, 0.31, 0.03))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_sight_tube = cyl(0.03, 0.2, segs=10, axis="x", at=(0.98, 0.34, 0.17)) | smooth(50) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_sight_glass = cyl(0.024, 0.01, segs=10, axis="x", at=(1.082, 0.34, 0.17)) | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p5_carry = tube([(1.3, 0, 0.19), (1.3, 0, 0.26), (1.55, 0, 0.26), (1.55, 0, 0.19)], r=0.014, segs=6) | smooth(50) | mat("p5_steellight", color=(0.40, 0.41, 0.40))

@@ -110,7 +110,7 @@ def place(geo, part, lod, at=(0.0, 0.0, 0.0)):
 
 
 def wheels(geo):
-    """The hub model's six wheels (uav.py truck_wheels, which leaves out the faces inside them)."""
+    """The hub model's six wheels (tanks.py truck_wheels, which leaves out the faces inside them)."""
     uav.truck_wheels(geo, WHEELS, WHEEL_Y, scale=WHEEL_SCALE)
 
 

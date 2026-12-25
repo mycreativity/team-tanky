@@ -1,0 +1,44 @@
+# The fittings of the Beetle's cab for the hub model (id mortar, #201), in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X, +Y
+# left). The cab itself is the kit's loft (tanks.py mort_cab_sections); these parts stand on it: armoured frames round the slits, doors' ironwork,
+# mirrors, grille slats, lamps behind bars, bumper, steps, the roof hatch's hinges and grips (its outline is in the mask, round the number and the
+# insignia). The places of the stickers (tank_view.js STICKERS_AT: doors and the roof's middle) stay free.
+# ---- the windscreen, 39.6 degrees back: a frame round each slit with a hinged armour flap over it, a wiper ----
+p0_screen_frames = [extrude2d([(-0.38, -0.105), (0.38, -0.105), (0.38, 0.105), (-0.38, 0.105)], -0.01, 0.035, holes=[[(-0.325, -0.052), (0.325, -0.052), (0.325, 0.052), (-0.325, 0.052)]]) | rot(90, 0, 90) | rot(0, -39.6, 0) | move(2.26, s * 0.45, 2.163) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p0_flaps = [box(0.022, 0.72, 0.13, at=(0.075, 0, 0.17), rot=(0, 32, 0)) | rot(0, -39.6, 0) | move(2.26, s * 0.45, 2.163) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p5_flap_hinges = [cyl(0.018, 0.12, segs=6, axis="y", at=(0.035, y, 0.115)) | rot(0, -39.6, 0) | move(2.26, 0, 2.163) for y in [0.25, 0.65, -0.25, -0.65]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_wipers = [box(0.012, 0.36, 0.02, at=(0.045, s * 0.42, -0.02), rot=(9, 0, 0)) | rot(0, -39.6, 0) | move(2.26, 0, 2.163) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- the side slits, 18.2 degrees in: a frame each ----
+_side = extrude2d([(1.19, -0.1), (1.91, -0.1), (1.91, 0.1), (1.19, 0.1)], -0.032, 0.01, holes=[[(1.25, -0.048), (1.85, -0.048), (1.85, 0.048), (1.25, 0.048)]]) | rot(90, 0, 0) | rot(18.2, 0, 0) | move(0, 1.078, 2.132) | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p0_side_frames = _side | mirror(y) | mat("p0_paint", color=(0.30, 0.35, 0.25))
+# ---- the doors: handle on its plate, two hinges, a grab rail behind ----
+p5_handle_plates = [box(0.16, 0.014, 0.08, at=(1.78, s * 1.203, 1.68)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_handles = [box(0.13, 0.03, 0.028, at=(1.78, s * 1.222, 1.685)) for s in [1, -1]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_hinges = [cyl(0.024, 0.13, segs=8, at=(1.06, s * 1.212, z)) for (s, z) in [(1, 1.42), (-1, 1.42), (1, 1.66), (-1, 1.66)]] | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_hinge_straps = [box(0.15, 0.016, 0.055, at=(1.13, s * 1.204, z)) for (s, z) in [(1, 1.42), (-1, 1.42), (1, 1.66), (-1, 1.66)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- mirrors on two arms ----
+p0_mirrors = [box(0.07, 0.13, 0.27, at=(2.12, s * 1.235, 2.03)) | bevel(vertical, 0.02) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p5_mirror_glass = [box(0.01, 0.1, 0.22, at=(2.081, s * 1.235, 2.03)) for s in [1, -1]] | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p5_mirror_arms = [box(0.024, 0.2, 0.024, at=(2.12, s * 1.11, z)) for (s, z) in [(1, 2.11), (-1, 2.11), (1, 1.95), (-1, 1.95)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- the roof: the hatch's hinges and grips, a searchlight at the front corner, a vent ----
+p5_roof_hinges = [cyl(0.026, 0.2, segs=8, axis="y", at=(1.08, y, 2.505)) for y in [0.5, 0.0, -0.5]] | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_roof_grips = [box(0.03, 0.18, 0.03, at=(1.8, y, 2.525)) for y in [0.4, -0.4]] + [box(0.03, 0.03, 0.04, at=(1.8, y, 2.505)) for y in [0.32, 0.48, -0.32, -0.48]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_light_foot = [cyl(0.05, 0.04, segs=10, at=(1.86, 0.8, 2.51)), box(0.03, 0.03, 0.08, at=(1.86, 0.8, 2.55))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_light = revolve([(0, 0), (0.05, 0.01), (0.085, 0.06), (0.085, 0.13), (0, 0.13)], segs=12) | smooth(40) | rot(0, 90, 0) | move(1.8, 0.8, 2.655) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_light_lens = cyl(0.072, 0.012, segs=12, axis="x", at=(1.933, 0.8, 2.655)) | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+# ---- the hood: a raised lid with two latches, side louvres ----
+p0_hood_lid = loft([(0, [(-0.17, -0.42), (0.17, -0.4), (0.17, 0.4), (-0.17, 0.42)]), (0.028, [(-0.15, -0.39), (0.15, -0.37), (0.15, 0.37), (-0.15, 0.39)])]) | rot(0, 13.3, 0) | move(2.61, 0, 1.924) | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p5_hood_latches = [box(0.07, 0.05, 0.025, at=(0.12, y, 0.012)) | rot(0, 13.3, 0) | move(2.61, 0, 1.924) for y in [0.46, -0.46]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_louvres = [box(0.022, 0.03, 0.15, at=(x, s * 1.196, 1.6), rot=(0, 0, s * 25)) for (x, s) in [(2.2, 1), (2.27, 1), (2.34, 1), (2.2, -1), (2.27, -1), (2.34, -1)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- the nose: the grille's slats, round lamps in rings behind two bars ----
+p0_slats = [box(0.035, 0.9, 0.028, at=(2.895, 0, z), rot=(0, 22, 0)) for z in [1.225, 1.273, 1.32, 1.367, 1.415]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p5_lamp_rings = [revolve([(0, 0), (0.125, 0), (0.125, 0.045), (0.1, 0.055), (0.1, 0.03), (0, 0.03)], segs=14) | rot(0, 90, 0) | move(2.86, s * 0.8, 1.44) for s in [1, -1]] | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_lamps = [cyl(0.095, 0.014, segs=14, axis="x", at=(2.893, s * 0.8, 1.44)) for s in [1, -1]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+p5_guards = [box(0.014, 0.28, 0.014, at=(2.93, s * 0.8, z)) for (s, z) in [(1, 1.41), (1, 1.47), (-1, 1.41), (-1, 1.47)]] + [box(0.07, 0.014, 0.1, at=(2.9, y, 1.44)) for y in [0.66, 0.94, -0.66, -0.94]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- the bumper: bevelled, a dark step, bolts, the arms that carry it, a towing bar between the hooks ----
+p5_bumper = box(0.16, 2.3, 0.3, at=(2.92, 0, 0.86)) | bevel(all, 0.035) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_bumper_step = box(0.014, 0.6, 0.12, at=(3.003, 0, 0.88)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_bumper_bolts = [cyl(0.024, 0.02, segs=6, axis="x", at=(3.004, y, z)) for (y, z) in [(1.02, 0.93), (-1.02, 0.93), (1.02, 0.79), (-1.02, 0.79)]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_bumper_arms = [box(0.3, 0.12, 0.16, at=(2.74, s * 0.5, 0.86)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- two steps under each door on hangers from the sill ----
+p5_steps = [box(0.24, 0.24, 0.035, at=(1.13, s * 1.06, z)) for (s, z) in [(1, 0.5), (-1, 0.5), (1, 0.8), (-1, 0.8)]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_step_hangers = [box(0.03, 0.2, 0.78, at=(x, s * 1.06, 0.89)) for (x, s) in [(1.0, 1), (1.0, -1), (1.26, 1), (1.26, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

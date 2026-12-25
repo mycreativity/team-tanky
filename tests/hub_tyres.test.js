@@ -21,6 +21,7 @@ const WHEELS = {
   raider: [...row([1.27], 0.5, 0.93), ...row([-1.22], 0.5, 1.02)],
   bomber: row([0.85, -1.08, -2.2], 0.54, 1.02),
   uav: row([2.55, -1.3, -2.6], 0.54, 1.04), // the Kestrel (#290)
+  mortar: row([1.95, -1.45], 0.6, 1.02), // the Beetle (#201)
   // the Lynx's gear, moved back 0.33 (atgm.py GEAR_DX): road wheels, idler, sprocket; `deep`: the rays start between the arms and the wheels
   atgm: [...row([1.27, 0.37, -0.53, -1.43], 0.395, 1.07, 'hull', [0, 0], 0.3), ...row([2.02], 0.55, 1.07, 'hull', [0, 0], 0.18),
     ...row([-2.16], 0.62, 1.07, 'hull', [0, 0], 0.24)].map((w) => ({ ...w, deep: 0.18 })),

@@ -1231,7 +1231,42 @@ def _lynx_hub_marks(p, n, part, texel):
     return NONE_G if g is None else g
 
 
-HUB_MARKS = {"tank_heavy": _heavy_hub_marks, "tank_light": _light_hub_marks, "tank_lynx": _lynx_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
+def _mortar_hub_marks(p, n, part, texel):
+    """The Beetle's hub model's G (#201): the near model's markings (_mortar_marks) on the same places in the hub's tones, without what is modelled now
+    (the walls' stakes, the tailgate's latches, the hood's lid); and what the near mask has no room for: the roof hatch round the number and
+    the insignia with its bolts, bolts down the doors and along the bed's edge, planks and scuffs on the bed's floor, a weld at the roof's front."""
+    x, y, z, ay = p.x, p.y, p.z, abs(p.y)
+    deck, (x0, x1, wh, wy) = MORT_DECK, MORT_WALL
+    if part == 0 and n.z > 0.95 and z > 2.49 and 1.0 < x < 1.92:  # the roof: the hatch
+        d = max(abs(x - 1.44) - 0.32, ay - 0.86)
+        return _first(_hub_seam(d, texel), _hub_bolt(_along(y, 0.0, 0.16), x - 1.86, texel) if ay < 0.95 else None, NONE_G)
+    if part == 0 and abs(n.y) > 0.6 and 1.0 < x < 1.95 and z > 1.27:  # the doors
+        d = max(abs(x - 1.47) - 0.4, abs(z - 1.8) - 0.5)
+        return _first(_hub_seam(d, texel), _hub_bolt(_along(z, 1.33, 0.12), x - 1.91, texel), NONE_G)
+    if part == 0 and n.z > 0.85 and n.x > 0.05 and 2.42 < x < 2.86 and z < 2.0:  # the hood round its lid
+        if _chevron(x - 2.61, y + 0.5, half=0.24, depth=0.12):
+            return SIGN_G
+        return _first(_hub_bolt(_along(x, 2.5, 0.11), ay - 0.92, texel), _hub_seam(ay - 0.8, texel), NONE_G)
+    if part == 0 and n.z > 0.9 and abs(z - deck) < 0.02 and x0 < x < x1:  # the bed's floor: planks along it, three seams across
+        return _first(*(_hub_seam(x - sx, texel, 0) for sx in (-1.62, -0.84, 0.72)), _hub_seam(_along(y, 0.0, 0.2), texel * 0.6, 0),
+                      _hub_bolt(_along(y, 0.1, 0.2), abs(abs(x + 0.45) - 1.24), texel), NONE_G)
+    if part == 0 and abs(n.y) > 0.9 and abs(ay - wy) < 0.01 and x0 < x < x1 and z > 1.27:  # the walls' outer sides
+        if z > deck:
+            return _first(_hub_seam(z - (deck + 0.035), texel), _hub_bolt(_along(x, -2.25, 0.276), z - 1.72, texel), NONE_G)
+        return _first(_hub_bolt(_along(x, -2.25, 0.184), z - 1.315, texel), NONE_G)
+    if part == 0 and n.x < -0.9 and x < x0 - 0.06 and z > deck - 0.03:  # the tailgate
+        return _first(_hub_seam(max(ay - 1.05, abs(z - 1.57) - 0.16), texel), _hub_bolt(_along(y, 0.0, 0.21), z - 1.755, texel), NONE_G)
+    if part == 2 and abs(n.z) < 0.5 and z < deck + 0.08:  # the turntable's band: bolts every 15 degrees
+        a = math.atan2(y, x)
+        return _first(_hub_bolt(_along(a, 0.0, math.pi / 12) * 0.67, z - (deck + 0.04), texel * 0.8), NONE_G)
+    if part == 2 and n.z > 0.9 and z < deck + 0.11:  # its top: a seam, bolts round it
+        r, a = math.hypot(x, y), math.atan2(y, x)
+        return _first(_hub_seam(r - 0.5, texel), _hub_bolt(_along(a, 0.0, math.pi / 10) * 0.56, r - 0.56, texel), NONE_G)
+    g = _mortar_marks(p, n, part, texel)
+    return {RIM_G: HUB_SEAM_G, LINE_G: HUB_SEAM_G, EDGE_G: HUB_LIT_G}.get(g, g)
+
+
+HUB_MARKS = {"tank_heavy": _heavy_hub_marks, "tank_light": _light_hub_marks, "tank_lynx": _lynx_hub_marks, "tank_mortar": _mortar_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
 MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, 
          "tank_mortar": _mortar_marks, "tank_lynx": _lynx_marks, "tank_artillery": _arty_marks}
 

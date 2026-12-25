@@ -1,0 +1,9 @@
+# The Beetle's mortar baseplate for the hub model (id mortar, #201), on the turntable (node turret). Its own frame: the breech pivot's foot point on
+# the turntable's top at the origin (x -0.22, z 1.46 in the vehicle), Z up, the tube leaning to +X. The near model's 0.64 m square plate with
+# ribs, a cup for the breech, four clamps and two carrying grips.
+p2_plate = box(0.64, 0.64, 0.05, at=(0, 0, 0.025)) | bevel(top_rim, 0.018) | mat("p2_paintclean", color=(0.30, 0.35, 0.25))
+p2_ribs = [box(0.5, 0.035, 0.04, at=(0, 0, 0.06), rot=(0, 0, a)) for a in [0, 45, 90, 135]] | mat("p2_paintclean", color=(0.30, 0.35, 0.25))
+p5_cup = revolve([(0, 0.04), (0.2, 0.04), (0.17, 0.12), (0.12, 0.13), (0, 0.13)], segs=16) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_clamps = [box(0.1, 0.1, 0.07, at=(a * 0.3, b * 0.3, 0.035), rot=(0, 0, 45)) for (a, b) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_clamp_bolts = [cyl(0.022, 0.03, segs=6, at=(a * 0.3, b * 0.3, 0.08)) for (a, b) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_grips = [tube([(-0.1, s * 0.3, 0.045), (-0.1, s * 0.3, 0.1), (0.1, s * 0.3, 0.1), (0.1, s * 0.3, 0.045)], r=0.014, segs=6) for s in [1, -1]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
