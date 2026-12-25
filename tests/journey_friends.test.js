@@ -20,7 +20,7 @@ const level = fixtureLevel(), nav = buildNavGrid(level);
 const tokenOf = (name) => `secret_token_of_${name.toLowerCase()}_`.padEnd(24, 'x');
 const START = Date.UTC(2026, 11, 22, 20, 0, 0);
 
-async function setup(t, { db = null, t0 = 0, limits } = {}) {
+async function setup(t, { db = null, t0 = 0, limits, levels } = {}) {
   const env = { t: t0, logs: [], all: [] };
   const wall = () => START + env.t * 1000;
   env.db = db ?? await testDb(t);
@@ -28,16 +28,16 @@ async function setup(t, { db = null, t0 = 0, limits } = {}) {
   env.journey = createJourney({
     players: env.players, log: (l) => env.logs.push(l), now: () => env.t, wall, random: mulberry32(1), limits,
     send: (c, m) => { const copy = JSON.parse(JSON.stringify(m)); c.got.push(copy); env.all.push([c, copy]); return true; },
-    battles: { createMatch: () => hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1 }), createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', cap: 20 },
+    battles: { createMatch: () => hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1 }), createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', cap: 20, ...(levels && { levels }) },
   });
   env.m = env.journey.battles;
   env.say = async (c, m) => { env.journey.take(c, JSON.stringify(m), c.address); await env.journey.settled(); };
   let id = 0;
   env.ask = async (c, what, args = {}) => { const n = ++id; await env.say(c, { type: 'ask', id: n, do: what, ...args }); return c.got.find((m) => m.type === 'answer' && m.id === n); };
   /** A phone of `name`: a player with a look, in the hangar, with the app in front. */
-  env.join = async (name, { front = true, done = true } = {}) => {
+  env.join = async (name, { front = true, done = true, hello = {} } = {}) => {
     const c = { got: [], name, address: `10.0.0.${name.length}` };
-    await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name) });
+    await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name), ...hello });
     if (!c.got[0].player) { await env.ask(c, 'player.create', { name }); if (done) await env.ask(c, 'setup.done', { what: 'look' }); }
     c.id = await env.players.idOf(tokenOf(name));
     if (front) await env.ask(c, 'app.front', { front: true });
@@ -469,6 +469,25 @@ test('a phone that does not load ends it: no battle, the challenge open', async 
   await env.pass(2);
   assert.deepEqual([env.size().battles, count(a, 'full'), count(b, 'full')], [0, 0, 0]);
   assert.ok((await env.friends(a))[0].challenge);
+});
+
+test('two friends whose pages have built different levels (#500): the one that reloads has as long as a phone that loads slowly', async (t) => {
+  const levels = ['valley_04', 'valley_05'], env = await setup(t, { levels });
+  const [a, b] = [await env.join('Marten', { hello: { levels, level: 'valley_04' } }), await env.join('Raven', { hello: { levels, level: 'valley_05' } })];
+  await env.pair(a, b);
+  await env.ask(a, 'challenge.send', { friend: b.id });
+  await env.ask(b, 'challenge.answer', { friend: a.id, yes: true });
+  const { battle, level: at } = last(a, 'found'), [goes, stays] = at === 'valley_04' ? [b, a] : [a, b];
+  await env.ask(stays, 'battle.ready', { battle });
+  await env.drop(goes);
+  await env.pass(AWAY + 8);
+  assert.equal(env.size().battles, 1, 'still held');
+  const c = { got: [], name: goes.name, address: goes.address };
+  await env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(goes.name), levels });
+  await env.ask(c, 'app.front', { front: true });
+  await env.ask(c, 'battle.ready', { battle });
+  await env.pass(COUNTDOWN_MS / 1000 + 0.5);
+  assert.deepEqual([count(c, 'full'), count(stays, 'full')], [1, 1]);
 });
 
 test('a player whose connection dropped hears that the battle did not start when it is back', async (t) => {

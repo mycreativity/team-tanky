@@ -189,8 +189,9 @@ export function createManager({
    * one costs it a reload; two pages with different ones: either. With nothing built yet: not the one they played last, so an app that starts again brings
    * the other valley. A rematch does not come here: it stays where it was.
    */
+  const builtOf = (conn) => builtOn.get(conn) ?? pageOf(conn).built;
   function levelFor(seats) {
-    const pages = seats.flatMap((s) => [...s.conns]).map((conn) => { const p = pageOf(conn); return { ...p, built: builtOn.get(conn) ?? p.built }; });
+    const pages = seats.flatMap((s) => [...s.conns]).map((conn) => { const p = pageOf(conn); return { ...p, built: builtOf(conn) }; });
     const can = levels.filter((name) => pages.every((p) => p.levels.includes(name)));
     if (can.length < 2) return can[0] ?? level;
     const one = (list) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
@@ -209,6 +210,7 @@ export function createManager({
       : { player: null, side: 1 - side, person: computerPerson(a.standIn, wall()), standIn: a.standIn, readyAt: t + (a.vs === 'computer' ? 0 : a.again ? between(STAND_IN.ready) : botReady(random)) };
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
     battle.level = a.level ?? levelFor(humans(battle)); // #500: `level` from a rematch
+    for (const s of humans(battle)) s.reloads = [...s.conns].some((conn) => builtOf(conn) && builtOf(conn) !== battle.level); // its page starts again for this level: a while without a connection
     battle.looks = looksOf(battle); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     if (direct) battle.direct = true;
@@ -700,7 +702,7 @@ export function createManager({
     for (const [player, s] of searches) if (!s.conn && t - s.goneAt >= AWAY) searches.delete(player);
     for (const b of [...battles.values()]) {
       if (b.stage === 'running') botPlays(b, t);
-      if (b.stage === 'found' && b.direct && !humans(b).every((s) => friends.here(s.player))) undo(b);
+      if (b.stage === 'found' && b.direct && !humans(b).every((s) => friends.here(s.player) || s.reloads)) undo(b); // one that reloads for the level (#500) has DIRECT_GRACE
       else if (b.stage === 'found') {
         const here = humans(b).every((s) => s.conns.size && (!b.direct || friends.front(s.player, s.conns))), late = t - b.foundAt >= (b.direct ? DIRECT_GRACE : GRACE);
         if (here && ((late && !b.direct) || b.seats.every((s) => (s.player === null ? t >= s.readyAt : s.ready)))) {

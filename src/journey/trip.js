@@ -30,7 +30,7 @@
 // the player's own choice, Fight the AI (search({vs: 'computer'}), #283): no search to pretend (no J06, no horn), the server finds the
 // computer at once, J07 says so (battle.vs) and the 3, 2, 1 follows.
 //
-// host: {built, elsewhere?(level) and reload() (#500), start(level) -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
+// host: {built, elsewhere?(level) and reload(wanted) (#500; wanted(): whether this battle still is the one), start(level) -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), meet?(battle) (its pictures, asked for before J07), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
 //        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away),
 //        resultUp?() -> boolean (J09 is on the screen)}
@@ -149,7 +149,7 @@ export function createTrip({
   /** `up`: J07 on its way up. */
   function load(mine, up = null) {
     if (host.elsewhere?.(b.level)) { // #500: the page was built for the other valley; the new one goes straight back here
-      const go = () => { if (token === mine) { mark(); host.reload(); } };
+      const go = () => { if (token === mine) { mark(); host.reload(() => token === mine); } };
       Promise.resolve(up).then(go, go); // not before J07 is up: J06 going takes a step back in the history, and that step cancels a reload
       return;
     }
