@@ -193,8 +193,8 @@ src = get(kid(t, 'Panel (glass) · Lynx · field'))
 v = one('edit.duplicate', ids=[src['id']], dx=992 - src['x'], dy=306 - src['y'], map=True)['map'][str(src['id'])]
 put(v, name='Panel (glass) · Viper · field')
 says = ['VIPER', 'MEDIUM · AMBUSH', None, 'Park it where Bisons will come, and leave it. After 5\xa0s it is set up and hidden. It fires by itself at Bisons first, then medium units.',
-        None, 'A Hare in front: the Viper shoots 70\xa0m but sees only 50\xa0m. A Lynx, to keep Hares off it.',
-        None, 'Each shot shows it for 4\xa0s. Blind inside 15\xa0m.']
+        None, 'A Hare in front: the Viper sees 50\xa0m and shoots 70\xa0m. A Lynx keeps Hares off.',
+        None, 'Each shot shows it for 4\xa0s. Blind inside 15\xa0m; fast Hares dodge it.']
 top = None
 for k, word_ in zip([get(k['id']) for k in kids(v) if 'characters' in get(k['id'])], says, strict=True):
     if word_: put(k['id'], characters=word_, name=word_)
