@@ -1,0 +1,31 @@
+/* The emotes (#503): the choice (J08av, J09h), the mark on your portrait and the places where one plays (J08aw, J08ax). Sizes: art/brand-v2/screens/J08av.jpg, 2 x. */
+.emote-choice { display: grid; grid-auto-flow: column; gap: 4px; padding: 4px; box-sizing: border-box; border: 1px solid #56616e; border-radius: 8px; background: rgba(20, 24, 29, .92); pointer-events: auto; }
+.emote-tile { position: relative; display: block; width: 44px; height: 44px; margin: 0; padding: 0; overflow: hidden; border: 1px solid #56616e; border-radius: 6px; background: #2a323c; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.emote-tile img { position: absolute; left: -6px; top: -6px; width: 54px; height: 54px; pointer-events: none; }
+.emote-tile:active:not(.is-locked) { border-color: var(--accent, #f5c400); }
+.emote-tile:focus-visible, .emote-open:focus-visible { outline: 2px solid var(--accent, #f5c400); outline-offset: 1px; }
+.emote-tile.is-locked img { opacity: .3; }
+.emote-lock { position: absolute; right: 1px; top: 1px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #0b0e12; color: #f1ece2; }
+.emote-choice[data-wait] .emote-tile:not(.is-locked) { opacity: .45; }
+
+/* the battle */
+#match-hud .player-you { position: relative; }
+.emote-mark { position: absolute; left: calc(var(--face-hud) - 8px); top: calc(var(--hud-h) - 13px); width: 13px; height: 12px; }
+.emote-mark svg { display: block; fill: #f1ece2; stroke: #14181d; stroke-width: 1; }
+.emote-mark g { fill: #14181d; stroke: none; }
+#match-hud[data-emote-wait] .emote-mark { opacity: .35; }
+#match-hud:not([data-emotes]) :is(.emote-mark, .emote-open), html[data-lobby]:not([data-lobby="playing"]) #match-hud :is(.emote-mark, .emote-open) { display: none; }
+/* 44 px high, over your portrait and your name; the bar itself does not grow */
+.emote-open { position: absolute; left: 0; top: var(--safe-t); width: 110px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#emote-layer { --top: calc(var(--safe-t) + var(--hud-h) + 4px); position: fixed; inset: 0; z-index: 18; pointer-events: none; }
+html[data-lobby]:not([data-lobby="playing"]) #emote-layer .emote-choice, html[data-scene="hangar"] #emote-layer { display: none; }
+#emote-layer .emote-choice { --w: 102px; position: absolute; top: var(--top); left: max(calc(var(--safe-l) + 64px), calc(var(--you-r) - var(--w))); width: var(--w); grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+#emote-layer .emote-choice[data-n="1"] { --w: 54px; grid-template-columns: 1fr; }
+.emote-box { --e: 84px; position: absolute; top: var(--top); width: var(--e); height: var(--e); }
+.emote-box.is-you { left: max(var(--safe-l), calc(var(--you-r) - var(--e))); }
+.emote-box.is-enemy { left: var(--enemy-l); }
+/* a small phone: your portrait stands so far left there that the emote would lie on the box button; it starts right of it, as the choice does */
+@media (max-width: 740px) { .emote-box.is-you { left: max(calc(var(--safe-l) + 64px), calc(var(--you-r) - var(--e))); } }
+/* the banner of the last minutes stands there: under it. The opening banner is lower: one that starts over it is smaller (is-small), so two long names stay free */
+.emote-box.is-small { --e: 64px; }
+html[data-final="banner"] .emote-box { top: calc(var(--safe-t) + 128px); }

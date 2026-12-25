@@ -38,6 +38,7 @@ export function rowsOf(tab, env) {
     { id: 'aiDifficulty', type: 'choice', label: 'AI difficulty', choices: AI_DIFFICULTIES.map((id) => ({ id, label: DIFFICULTY_LABEL[id], pressed: id === (env.aiDifficulty ?? 'normal') })) }]), // off (#480): neither row, the difficulty is of nothing else
     { id: 'hints', type: 'switch', label: 'Hints', key: 'hints' },
     { id: 'battleLog', type: 'switch', label: 'Battle log', key: 'battleLog' },
+    { id: 'foeEmotes', type: 'switch', label: "Opponent's emotes", key: 'foeEmotes' }, // #503
     { id: 'hintsAgain', type: 'action', label: 'Show hints again', value: 'Reset' },
     ...(env.developer ? [{ id: 'oldGame', type: 'action', label: 'Developer', note: 'The battle page alone, watching', value: 'Open' }] : []), // #283: a test page only
   ];

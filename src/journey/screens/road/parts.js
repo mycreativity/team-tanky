@@ -12,7 +12,7 @@ export function img(src, cls, other = null) {
 }
 export const coin = (size = 16) => { const el = img(COIN, 'road-coin'); el.width = el.height = size; return el; };
 /** The picture of a gift (road/model.js): the unit, a camo's own pattern that fills its box and never a painted unit (#487), the patch, the coin. */
-export const giftPicture = (g, cls = '') => (g.what === 'unit' ? img(g.src, `road-art ${cls}`, unitPicture(g.kind)) : g.what === 'parts' ? img(COIN, `road-art ${cls}`) : img(g.src, `road-art ${g.what === 'camo' ? 'road-cloth' : 'road-pin'} ${cls}`));
+export const giftPicture = (g, cls = '') => (g.what === 'unit' ? img(g.src, `road-art ${cls}`, unitPicture(g.kind)) : g.what === 'parts' ? img(COIN, `road-art ${cls}`) : img(g.src, `road-art ${g.what === 'camo' ? 'road-cloth' : 'road-pin'}${g.what === 'emote' ? ' is-emote' : ''} ${cls}`));
 /** "MEDIUM · HOWITZER" behind the bars of the level. */
 export const typeLine = (g) => h('span', { class: 'road-type' }, levelBars(g.bars), g.level ? `${g.level} \u00b7 ${g.role}` : g.role);
 const TICK = '<svg viewBox="0 0 11 10" width="11" height="10" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 5L4.2 8.2L10 1.6"/></svg>';

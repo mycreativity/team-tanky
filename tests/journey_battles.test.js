@@ -644,7 +644,7 @@ test('after the end who is in the battle keeps getting it for 8 seconds, against
     await env.pass(AFTER + 1);
     here.forEach((c, i) => {
       const snaps = snapsOf(c, from[i]);
-      assert.deepEqual([...new Set(c.got.slice(from[i]).map((m) => m.type))], ['snap'], vs);
+      assert.deepEqual([...new Set(c.got.slice(from[i]).map((m) => m.type))].filter((type) => type !== 'rematch'), ['snap'], vs); // a stand-in may ask for one by then
       assert.ok(Math.abs(snaps.length - AFTER * SNAPS) <= 1, `${snaps.length} snapshots`);
       assert.ok(Math.abs(snaps.at(-1).t - end - AFTER) < 0.04, `until ${snaps.at(-1).t - end} s after it`);
       assert.equal(fallsOf(c, 1 - side, from[i]), 1, 'the HQ of who lost goes up');

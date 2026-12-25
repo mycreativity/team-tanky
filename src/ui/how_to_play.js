@@ -247,7 +247,7 @@ export function hintActions({ settings, hints }) {
  * not turn hints on).
  * @returns {{rows: HTMLElement[], refresh(): void}} refresh: call when the sheet opens
  */
-export function makeHintRows({ settings, hints, howToPlay, closeSheet }) {
+export function makeHintRows({ settings, hints, howToPlay, closeSheet, emotes = false }) {
   const act = hintActions({ settings, hints });
   const row = (cls, labelText, valueText) => {
     const b = document.createElement('button');
@@ -276,14 +276,19 @@ export function makeHintRows({ settings, hints, howToPlay, closeSheet }) {
   const log = row('sheet-switch', 'Battle log'); // #189: the log's only switch ('battleLog'); the log itself has no tab
   log.setAttribute('role', 'switch');
   log.append(Object.assign(document.createElement('span'), { className: 'sheet-track' }));
+  const theirs = emotes ? row('sheet-switch', "Opponent's emotes") : null; // #503: off, and theirs are not shown and not heard; only in the journey, where there are any
+  theirs?.setAttribute('role', 'switch');
+  theirs?.append(Object.assign(document.createElement('span'), { className: 'sheet-track' }));
   const again = row('sheet-action', 'Show hints again', 'Reset');
   const refresh = () => {
     toggle.setAttribute('aria-checked', String(!!settings.getSetting('hints')));
     log.setAttribute('aria-checked', String(!!settings.getSetting('battleLog')));
+    theirs?.setAttribute('aria-checked', String(!!settings.getSetting('foeEmotes')));
   };
   toggle.addEventListener('click', () => { act.toggle(); refresh(); });
   log.addEventListener('click', () => { settings.setSetting('battleLog', !settings.getSetting('battleLog')); refresh(); });
+  theirs?.addEventListener('click', () => { settings.setSetting('foeEmotes', !settings.getSetting('foeEmotes')); refresh(); });
   again.addEventListener('click', () => { act.showAgain(); refresh(); });
   refresh();
-  return { rows: [open, toggle, log, again], refresh };
+  return { rows: [open, toggle, log, ...(theirs ? [theirs] : []), again], refresh };
 }

@@ -6,6 +6,7 @@ import { isShown, levelOf } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
 import { rankInfo } from '../../data/ranks.js';
 import { STICKERS, CAMOS } from '../../data/looks.js';
+import { emoteName, isEmote } from '../../data/emotes.js';
 import { catalogOf } from '../../data/progress.js';
 import { adviceOf } from '../../data/advice.js';
 import { grouped } from '../../ui/dom.js';
@@ -16,7 +17,7 @@ import { wonBy } from '../look/model.js';
 export const RAIL = 262, TOP = 60, FIRST = 24, GAP = 22; // the rail and the panels' top; the first stop; between two
 // the player's own place on the line, and the room the distance beside him needs before the card of a rank
 const ME = 160, ROOM = 172;
-const SMALL = { camo: 100, unit: 116, parts: 80, sticker: 80 }; // the width of a small stop
+const SMALL = { camo: 100, unit: 116, parts: 80, sticker: 80, emote: 80 }; // the width of a small stop
 export const FIGURE = 84; // half of the player's figure: nearer to the edge than this it is still in sight
 const AHEAD = 3, AHEAD_TOP = 4; // stops without end to come: before the highest rank, and at it
 const PICTURES = 'assets/ui/journey/';
@@ -28,27 +29,30 @@ export const roadOf = (catalog) => (catalog?.stops?.length ? catalog : (known ??
 const lookOf = (all, id) => { const l = all.find((x) => x.id === id); return l ? { id, name: l.name, src: PICTURES + l.file } : null; };
 const unitOf = (kind) => ({ kind, name: unitName(kind), role: ROLES[kind] ?? 'New unit', level: LEVEL_NAMES[levelOf(kind)] ?? '', bars: LEVEL_BARS[levelOf(kind)] ?? 0, src: `${PICTURES}road/unit-${kind}.webp` });
 
-/** What a stop gives, the most important first: [{what: 'unit' | 'parts' | 'camo' | 'sticker', ...}]. A camo's `src` is its pattern, never a painted unit (#487). */
+/** What a stop gives, the most important first: [{what: 'unit' | 'parts' | 'camo' | 'sticker' | 'emote', ...}]. A camo's `src` is its pattern, never a painted unit (#487). */
 function givesOf(stop) {
   return [
     ...(stop.units ?? []).filter(isShown).map((k) => ({ what: 'unit', ...unitOf(k) })),
     ...(stop.parts > 0 ? [{ what: 'parts', parts: stop.parts }] : []),
     ...(stop.camos ?? []).map((id) => lookGift('camo', id)).filter(Boolean),
     ...(stop.stickers ?? []).map((id) => lookGift('sticker', id)).filter(Boolean),
+    ...(stop.emotes ?? []).map(emoteGift).filter(Boolean),
   ];
 }
 
 /** What the big stops of the ranks `ids` give together: [{what, ...}], the units first. */
 export function giftsOfRanks(catalog, ids) {
   const c = roadOf(catalog), all = c.stops.filter((s) => ids.includes(s.rank)).flatMap(givesOf);
-  return ['unit', 'camo', 'sticker', 'parts'].flatMap((what) => all.filter((g) => g.what === what));
+  return ['unit', 'camo', 'sticker', 'emote', 'parts'].flatMap((what) => all.filter((g) => g.what === what));
 }
 /** A look as a gift, by its id; null for one this page does not know. */
 export const lookGift = (what, id) => { const g = lookOf(what === 'camo' ? CAMOS : STICKERS, id); return g && { what, ...g }; };
+/** An emote (#503) as a gift. */
+export const emoteGift = (id) => (isEmote(id) ? { what: 'emote', id, name: emoteName(id), src: `assets/ui/emotes/${id}.webp` } : null);
 export const unitGift = (kind) => (isShown(kind) ? { what: 'unit', ...unitOf(kind) } : null);
 
 /** The words for one gift: '+250 parts', 'Heron', 'Wolf insignia', 'Dune camo'. */
-export const giftWords = (g) => (g.what === 'parts' ? `+${grouped(g.parts)} parts` : g.what === 'unit' ? g.name : `${g.name} ${g.what === 'camo' ? 'camo' : 'insignia'}`);
+export const giftWords = (g) => (g.what === 'parts' ? `+${grouped(g.parts)} parts` : g.what === 'unit' ? g.name : `${g.name} ${{ camo: 'camo', emote: 'emote' }[g.what] ?? 'insignia'}`);
 
 /** The stops without end as the player sees them: the last one passed and the ones to come. */
 function loopsOf(loop, rp, loopAt) {
@@ -60,7 +64,7 @@ function loopsOf(loop, rp, loopAt) {
 }
 
 /** Whether the player has gift `g` already: a unit that was given or bought sooner, a look by its deed. Never parts: those are paid at the stop. */
-const owns = (g, player) => !!({ unit: player?.units, camo: player?.camos, sticker: player?.stickers }[g.what]?.includes(g.kind ?? g.id));
+const owns = (g, player) => !!({ unit: player?.units, camo: player?.camos, sticker: player?.stickers, emote: player?.emotes }[g.what]?.includes(g.kind ?? g.id));
 /** What there is still to go for at a stop: its first gift that the player has not; else its first. */
 const mainOf = (gives) => gives.find((g) => !g.have) ?? gives[0] ?? null;
 
@@ -126,7 +130,7 @@ export function underOf(item) {
   const g = item.gives[0];
   if (item.big) return `Rank ${item.rank}`;
   if (aheadAndYours(item)) return `${g.what === 'parts' ? 'Parts' : g.name} \u00b7 yours`;
-  return g.what === 'parts' ? 'Parts' : g.what === 'unit' ? `${g.name} \u00b7 unit` : g.what === 'camo' ? giftWords(g) : g.name;
+  return g.what === 'parts' ? 'Parts' : g.what === 'unit' ? `${g.name} \u00b7 unit` : g.what === 'camo' || g.what === 'emote' ? giftWords(g) : g.name;
 }
 /** A stop that lies ahead, but is ticked: its look came by a deed, or it was paid before it moved up. */
 export const aheadAndYours = (item) => item.state === 'done' && item.ahead;
@@ -138,7 +142,7 @@ export const pagesOf = (p) => p.items.flatMap((item) => {
   return item.gives.length ? [{ item, gift: item.gives.find((g) => g.what === 'camo') ?? item.gives[0] }] : [];
 });
 
-const ABOUT = { camo: 'Shown on all your units, to you and to the one you play against.', sticker: 'Shown on all your units and on your flag, to you and to the one you play against.', parts: 'Parts buy camos for your army.' };
+const ABOUT = { camo: 'Shown on all your units, to you and to the one you play against.', sticker: 'Shown on all your units and on your flag, to you and to the one you play against.', parts: 'Parts buy camos for your army.', emote: 'Tap your portrait in a battle to send it. You both see it.' };
 /**
  * What the dialog says about a page (J05l, J05p, J05q, J05aa, J05ac): {kicker, name, type, bars, text, art, camo, parts, yours, at?, or?, toGo?, share?, button?}. `yours`: null while it is locked, else the
  * words beside the tick. `or`: the deed that gives the look too. `button`: {label, route, params} or {label, put: kind} for a unit that is not in the loadout yet. `player`: for the loadout and the deeds.
@@ -146,18 +150,19 @@ const ABOUT = { camo: 'Shown on all your units, to you and to the one you play a
 export function pageView({ item, gift }, p, player = null, stops = undefined) {
   const { what } = gift, unit = what === 'unit', placed = unit && !!player?.loadout?.includes(gift.kind);
   const camo = unit ? item.gives.find((g) => g.what === 'camo') ?? null : null, parts = what !== 'parts' ? item.gives.find((g) => g.what === 'parts') : null;
-  const deed = !unit && what !== 'parts' && gift.have && item.points > p.rp ? wonBy(what, gift.id) : null; // it lies ahead: the deed gave it
+  const deed = !unit && what !== 'parts' && what !== 'emote' && gift.have && item.points > p.rp ? wonBy(what, gift.id) : null; // it lies ahead: the deed gave it
   const out = {
     kicker: item.big ? `${item.name} \u00b7 rank ${item.rank}` : `On your Tour at ${grouped(item.points)} RP`,
     name: what === 'parts' ? `+${grouped(gift.parts)}` : gift.name,
-    type: unit ? `${gift.level} \u00b7 ${gift.role}` : { parts: 'Parts', camo: 'Camo', sticker: 'Insignia' }[what],
+    type: unit ? `${gift.level} \u00b7 ${gift.role}` : { parts: 'Parts', camo: 'Camo', sticker: 'Insignia', emote: 'Emote' }[what],
     bars: unit ? gift.bars : 0,
     text: unit ? (adviceOf(gift.kind)?.how ?? '').replace(/(\d) (?=[ms]\b)/g, '$1\u00a0') : ABOUT[what],
     art: gift, camo, parts: parts?.parts ?? 0, camoAt: camo && gift.have && !camo.have ? item.points : 0, button: null, or: null,
     yours: !gift.have ? null : placed ? 'In your loadout' : deed ? `Yours, for ${deed}` : 'Yours',
   };
-  if (!gift.have) Object.assign(out, { at: `${what === 'parts' ? giftWords(gift) : `${gift.name} unlocks`} at ${grouped(item.points)} RP`, or: orWords(what, gift.id, player, stops), toGo: item.points - p.rp, share: share(p.rp, p.before, item.points) });
+  if (!gift.have) Object.assign(out, { at: `${what === 'parts' ? giftWords(gift) : `${gift.name} unlocks`} at ${grouped(item.points)} RP`, or: what === 'emote' ? null : orWords(what, gift.id, player, stops), toGo: item.points - p.rp, share: share(p.rp, p.before, item.points) });
   else if (unit) out.button = placed ? { label: 'To the loadout', route: 'loadout' } : { label: 'Put in loadout', put: gift.kind };
+  else if (what === 'emote') out.button = { label: 'Play it', play: gift.id };
   else if (what !== 'parts') out.button = { label: 'Show my look', route: 'look', params: { what } };
   return out;
 }
@@ -204,10 +209,10 @@ export function piece(catalog, before, after, player, { most = 3, stops = null }
 const PINS = 2, BIG = 3;
 /** At most `BIG` of `list`, the last place for how many more there are. */
 const few = (list) => { const show = list.length > BIG ? list.slice(0, BIG - 1) : list; return { show, more: list.length - show.length }; };
-/** J10f: what the road gave outside a battle ({parts, units, stickers, camos}), as one screen shows it: {parts, pins: [2], big: [3], more}; null when that is nothing. What came back for units that were bought has its own screen (refundView);
+/** J10f: what the road gave outside a battle ({parts, units, stickers, camos, emotes}), as one screen shows it: {parts, pins: [2], big: [3], more}; null when that is nothing. What came back for units that were bought has its own screen (refundView);
  * parts given back earlier (#452, a unit that cost less: `back` without `refund`) count here, as they did. */
 export function newsView(news) {
-  const gifts = [...(news?.units ?? []).map(unitGift), ...(news?.camos ?? []).map((id) => lookGift('camo', id))].filter(Boolean);
+  const gifts = [...(news?.units ?? []).map(unitGift), ...(news?.camos ?? []).map((id) => lookGift('camo', id)), ...(news?.emotes ?? []).map(emoteGift)].filter(Boolean);
   const pins = (news?.stickers ?? []).map((id) => lookGift('sticker', id)).filter(Boolean), { show, more } = few([...gifts, ...pins.slice(PINS)]);
   const parts = (news?.parts ?? 0) + (news?.refund ? 0 : news?.back ?? 0);
   return parts > 0 || pins.length || show.length ? { parts, pins: pins.slice(0, PINS), big: show, more } : null;

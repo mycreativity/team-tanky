@@ -1,0 +1,15 @@
+A sheet of six separate painted pieces for one short game animation, a 3:2 image: a grid of exactly 3 columns and 2 rows, all cells the same size, separated by straight flat pure magenta (#FF00FF) gutters 24 pixels wide, with the same magenta margin around the whole sheet. Nothing crosses a gutter.
+
+Image 1 is the paint reference. Take only its way of painting and its kind of steel: broad confident brush strokes, dark worn blue-grey steel with scratched paint, rust and soot, hard warm light from below, cold dim light from above. Image 2 is a piece of the same series: match its scale of detail, its outline and its light. Take the subject of neither.
+
+The three cells of the upper row have a flat pure magenta (#FF00FF) background, exactly the colour of the gutters, evenly flat, without shadow or glow on it. Each piece stands alone in the middle, whole, with clear magenta space on all sides:
+1. Upper left: the front end of a very heavy tank's running gear in exact side view, moving to the right: a thick steel track with big cleats that runs around a large toothed front wheel at the right, two big road wheels, and a slab of side armour above. The left end is cut off straight and vertical at the cell's left side, and it fills the height of the cell. Mud and scratched steel.
+2. Upper middle: a small burnt-out enemy tank in side view, facing left, black and rust-brown, its turret askew, its gun drooping, torn plates. It stands on a flat bottom line.
+3. Upper right: the same small tank pressed completely flat: a low wide heap of crumpled, folded rusty plates with the bent gun sticking out on one side and one loose wheel, a quarter as high as it is wide, on the same bottom line.
+
+The three cells of the lower row have a flat pure black (#000000) background, evenly black up to the gutters:
+4. Lower left: a wide burst of pale sand-brown dust thrown up from the ground, to the left and to the right, low and wide, densest at the bottom edge, on the black.
+5. Lower middle: a hard impact flash with sparks: a small white-yellow core at the bottom centre and thin orange streaks that fly up and out in a half circle, on the black.
+6. Lower right: five small torn pieces of glowing hot steel plate, apart from each other, orange at their edges, on the black.
+
+The steel is blank and unmarked and carries no pink or magenta light. No person, no text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

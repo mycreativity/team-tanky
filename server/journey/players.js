@@ -25,6 +25,7 @@ import crypto from 'node:crypto';
 import { loadoutError } from '../../src/net/journey_protocol.js';
 import { LOADOUT_PLACES, catalogOf, earned, loopStops, rankOf } from '../../src/journey/data/progress.js';
 import { STICKERS, CAMOS } from '../../src/journey/data/looks.js';
+import { emotesOf } from '../../src/journey/data/emotes.js';
 import { lookCount } from '../../src/journey/data/rank_looks.js';
 import { GIVES } from '../../src/journey/data/road.js';
 import { isTaken } from '../db.js';
@@ -52,7 +53,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
       rev: r.rev, id: r.id, name: r.name, setup: r.setup, rp: r.rp, rank, parts: r.parts,
       units: order(own.unit, c.stops.flatMap((s) => s.units ?? [])), loadout: r.loadout,
       sticker: r.sticker, camo: r.camo, stickerColour: r.sticker_colour, settings: r.settings,
-      stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)),
+      stickers: order(own.sticker, STICKERS.map((l) => l.id)), camos: order(own.camo, CAMOS.map((l) => l.id)), emotes: emotesOf(r.stops), // #503: of the stops it passed, nowhere else
       stats: { battles: r.battles, won: r.won, destroyed: r.destroyed, parts: r.parts_earned },
       lastParts: r.last_parts, news: { loadout: r.news_loadout, look: r.news_look }, account: r.account, paused: r.paused_until?.getTime() ?? null, // #466; written by player_acts.js, never here
       stops: r.stops, loopAt: r.loop_at, road: r.road, roadNews: r.road_news,
@@ -70,6 +71,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
     p.rank = right.rank;
     const passed = right.stops.filter((s) => !p.stops.includes(s.id) && (!s.parts || s.points > p.road));
     p.stops.push(...passed.map((s) => s.id));
+    p.emotes = emotesOf(p.stops);
     p.loopAt = loop.loopAt;
     p.road = Math.max(p.road, p.rp); // points go down only by hand in the database: then nothing is taken back, and nothing paid again
     const due = passed.reduce((n, s) => n + (s.parts ?? 0), 0) + loop.n * c.loop.parts, parts = Math.max(0, Math.min(due, MOST_PARTS - Math.max(p.parts, p.stats.parts)));
@@ -85,7 +87,7 @@ export function createPlayers(db, { now = Date.now, catalog = () => catalogOf() 
   /** Notes what the road gave `p` outside a battle, on top of what still waits to be shown. A stop that gave nothing new is no news. */
   function tell(p, was, got) {
     const fresh = (list, all) => p[list].filter((id) => !was[list].includes(id) && (!all || all.some((l) => l.id === id && l.get.road)));
-    const now = { stops: got.stops, loops: got.loops, parts: got.parts, units: fresh('units'), stickers: fresh('stickers', STICKERS), camos: fresh('camos', CAMOS) };
+    const now = { stops: got.stops, loops: got.loops, parts: got.parts, units: fresh('units'), stickers: fresh('stickers', STICKERS), camos: fresh('camos', CAMOS), emotes: fresh('emotes') };
     if (!now.parts && !GIVES.some((list) => now[list].length)) return;
     const old = p.roadNews ?? {};
     p.roadNews = { ...old, ...Object.fromEntries(Object.entries(now).map(([k, v]) => [k, Array.isArray(v) ? [...old[k] ?? [], ...v] : (old[k] ?? 0) + v])) };

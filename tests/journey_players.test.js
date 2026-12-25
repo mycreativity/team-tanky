@@ -25,7 +25,7 @@ test('a new player: the start units in the loadout, six stickers, one camo, noth
   assert.deepEqual(p, {
     rev: 1, id: p.id, name: 'Marten', setup: 'look', rp: 0, rank: 1, parts: 0, units: ['buggy', 'light', 'mortar'],
     loadout: ['buggy', 'light', 'mortar', null, null, null], sticker: 'anchor', camo: 'woodland', stickerColour: null, settings: {},
-    stickers: ['anchor', 'mountain', 'bolt', 'star', 'crosshair', 'shield'], camos: ['woodland'],
+    stickers: ['anchor', 'mountain', 'bolt', 'star', 'crosshair', 'shield'], camos: ['woodland'], emotes: ['salute'],
     stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null, paused: null,
     stops: ['rookie'], loopAt: 0, road: 0, roadNews: null, counts: { hqs: 0, wonWith: {}, hits: 0, hitsTaken: 0, built: 0, look: { rank: 1, n: 0, at: 0 } },
   });

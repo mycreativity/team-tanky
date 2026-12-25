@@ -1,0 +1,15 @@
+A sheet of six separate painted pieces for one short game animation, a 3:2 image: a grid of exactly 3 columns and 2 rows, all cells the same size, separated by straight flat pure magenta (#FF00FF) gutters 24 pixels wide, with the same magenta margin around the whole sheet. Nothing crosses a gutter.
+
+Image 1 is the paint reference. Take only its way of painting and its kind of steel: broad confident brush strokes, dark worn blue-grey steel with scratched paint, rust and soot, hard warm light from below, cold dim light from above. Image 2 is a piece of the same series: match its scale of detail, its outline and its light. Take the subject of neither.
+
+The three cells of the upper row have a flat pure magenta (#FF00FF) background, exactly the colour of the gutters, evenly flat, without shadow or glow on it. Each piece stands alone in the middle, whole, with clear magenta space on all sides:
+1. Upper left: a heavy tank turret seen exactly from the front, symmetrical, its gun pointing straight at the viewer: broad angular armour plates to both sides, the gun mount in the exact middle, and before it the muzzle end-on: a big thick steel ring with a deep black round hole, as wide as a third of the turret. Menacing, low and wide.
+2. Upper middle: the same turret in the same scale and light, turned to its side: it faces left, its thick gun barrel points to the left and a little towards the viewer.
+3. Upper right: the muzzle alone, end-on, very large, filling most of the cell: a massive round steel ring with bolts, scratches, soot and heat discolouration, fine rifling grooves just inside the rim, and a deep pure black hole in the middle.
+
+The three cells of the lower row have a flat pure black (#000000) background, evenly black up to the gutters:
+4. Lower left: a red laser aimed at the viewer: one small intensely bright red point with a white core and a soft round red glow around it, in the centre of the cell, on the black.
+5. Lower middle: a ring of fierce orange fire light, as it would glow deep in a gun bore: a soft bright orange ring with a hot yellow inner edge, black in its centre and outside.
+6. Lower right: one thin horizontal streak of red light across the whole width of the cell, brightest in the middle and fading to both ends, on the black.
+
+The steel is blank and unmarked and carries no pink or magenta light. No person, no text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

@@ -138,7 +138,7 @@ export default {
       parts.textContent = grouped(player.parts);
       const f = figureView(state)?.is ?? { rank: r.id, look: 1 }; // the look he wears (#484); no fire here
       for (const i of [face, mine]) setHead(i, i, f.rank, f.look);
-      const k = JSON.stringify([f.rank, f.look, f.sticker,player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, player.units, player.stickers, player.camos]);
+      const k = JSON.stringify([f.rank, f.look, f.sticker,player.rp, player.rank, player.loopAt, player.paidAhead, catalog?.rev, player.units, player.stickers, player.camos, player.emotes]);
       if (k === key) return;
       key = k;
       const old = p, held = old && width ? keepsAt(old) : null;

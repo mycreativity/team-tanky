@@ -20,6 +20,8 @@ import { createRouter } from './router.js';
 import { createView } from './view.js';
 import { pageHistory } from '../platform/page_history.js';
 import { createHost } from './host.js';
+import { createEmoteService } from './emotes.js';
+import { createEmotes } from '../ui/emotes.js';
 import { SCREENS } from './screens/index.js';
 import { createResultFlow } from './screens/result/flow.js';
 import { view as versusView, picturesOf } from './screens/versus/model.js';
@@ -92,6 +94,7 @@ function unlockOnFirstTap() {
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
 let friends = null; // friends.js (#399)
+let emotes = null; // emotes.js (#503): the battle, the end screen and the Tour of Duty play them
 let crash = null; // perf/crash_watch.js (#464)
 let after = null; // #281: the result and the rewards (screens/result/flow.js)
 
@@ -241,6 +244,7 @@ async function boot() {
   const version = pageVersion();
   let said = ''; // the version in the last hello
   link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage, app: () => (said = version() ?? '') });
+  emotes = createEmoteService({ link, store, art: createEmotes({ sound: (id) => audio().play(`emote_${id}`) }), wants: () => getSetting('foeEmotes'), calm: calmNow });
   if (!made) { // before anything else is waited for: the welcome must find its listeners
     followLink(store, link);
     followRules(store, link); // #277: the published rules in the hangar too
@@ -278,7 +282,7 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), shared: () => friends?.shared(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
+    context: { store, actions, emotes, friends: { link: () => friends?.link() ?? link.ask('invite.link'), renew: () => friends?.renew(), shared: () => friends?.shared(), remove: (f) => friends?.remove(f), challenge: (f) => friends?.challenge(f), answer: (f, yes) => friends?.answer(f, yes) }, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
   router.onChange((top) => { root.dataset.route = top?.route ?? ''; if (top && (top.kind !== 'dialog' || top.route === 'result')) root.dataset.place = top.route; messages.check(); trip?.check(); friends?.check(); wall(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
@@ -433,6 +437,7 @@ function makeHost() {
     loading: battleLoading, connect: (opts) => link.connect(opts), // the battle over the hangar's socket: its room's messages only (link.js)
     onRestart: () => renew(false), onOutdated: () => renew(true),
     onResult: (result) => after?.ended(result), // J09 over the battle (#281)
+    emotes,
     onSpeed: (battle, speed) => link.ask('battle.speed', { battle, speed }), // #384: any answer will do; an older server says 'unknown-ask'
     toHangar: () => trip?.away(), // J08j: the connection stayed away for 60 s, or the button
     beforeReload: () => trip?.mark(), // another preset or quality in the battle's settings: straight back after the reload
@@ -494,7 +499,7 @@ function makeTrip({ root, store, stage, router, toast }) {
       met = [];
       fader.classList.remove('is-on');
       crash?.hangar();
-      if (!after?.busy) router.home(); // the result and the rewards (#281) stay: the battle goes from under them
+      if (after) after.home(); else router.home(); // the result and the rewards (#281) stay: the battle goes from under them
       if (!away) return;
       away = false;
       stage.resume();

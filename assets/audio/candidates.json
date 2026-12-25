@@ -894,6 +894,38 @@
       "bus": "interface",
       "gain": 0.9,
       "late": true
+    },
+    {
+      "name": "emote_salute/a",
+      "files": [
+        "emote_salute_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "emote_locked/a",
+      "files": [
+        "emote_locked_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "emote_crushed/a",
+      "files": [
+        "emote_crushed_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "emote_skull/a",
+      "files": [
+        "emote_skull_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
     }
   ],
   "board": [

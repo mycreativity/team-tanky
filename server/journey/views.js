@@ -4,6 +4,7 @@
 // An app of the road from before #487 reads `prices` and `opens` too: they are there, and empty (progress.js catalogOf).
 //
 // `PROTOCOL_VERSION` stays as it was: raising it puts every older page in maintenance.
+import { isEmote, knowsEmote } from '../../src/journey/data/emotes.js';
 import { rankFrom } from '../../src/journey/data/progress.js';
 import { RANKS } from '../../src/journey/data/ranks.js';
 
@@ -22,6 +23,35 @@ export function catalogFor(catalog, { old = false } = {}) {
   for (const s of catalog.stops) for (const kind of s.units ?? []) rankFrom(s.points, ranks).units.push(kind);
   const { stops, loop, ...rest } = catalog;
   return { ...rest, ranks };
+}
+
+/** `catalog` for a page that knows the first `n` emotes (#503): without the others, and without a stop that gives nothing else. */
+export function catalogKnown(catalog, n) {
+  const later = (s) => s.emotes?.some((id) => !knowsEmote(n, id));
+  if (!catalog.stops?.some(later)) return catalog;
+  return { ...catalog, stops: catalog.stops.flatMap((s) => {
+    if (!later(s)) return [s];
+    const { emotes, ...rest } = s, known = emotes.filter((id) => knowsEmote(n, id));
+    return known.length || rest.rank || rest.parts || rest.units || rest.stickers || rest.camos ? [{ ...rest, ...(known.length && { emotes: known }) }] : [];
+  }) };
+}
+
+/** What waits to be shown (RoadNews) split for such a page: {told: what it can show, or null, held: the emotes it cannot, for a newer page}. */
+export function newsKnown(news, n) {
+  const held = news?.emotes?.filter((id) => !knowsEmote(n, id)) ?? [];
+  if (!held.length) return { told: news ?? null, held };
+  const told = { ...news, emotes: news.emotes.filter((id) => knowsEmote(n, id)) };
+  const something = Object.entries(told).some(([k, v]) => k !== 'stops' && k !== 'loops' && (Array.isArray(v) ? v.length : v));
+  return { told: something ? told : null, held };
+}
+
+/** `message` for such a page, or null: not for it. The same object when there is nothing to leave out. */
+export function forKnown(message, n) {
+  if (message.type === 'emote' && isEmote(message.id)) return knowsEmote(n, message.id) ? message : null;
+  const news = message.player?.roadNews;
+  if (!news?.emotes?.length) return message;
+  const { told } = newsKnown(news, n), { roadNews, ...player } = message.player;
+  return { ...message, player: { ...player, ...(told && { roadNews: told }) } };
 }
 
 const TOLD = new Set(['welcome', 'answer', 'player', 'catalog', 'found', 'result', 'friend']); // what names a rank; a battle's own messages have ranks of units, which stay

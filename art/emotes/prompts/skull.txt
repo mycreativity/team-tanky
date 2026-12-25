@@ -1,0 +1,15 @@
+A sheet of six separate painted pieces for one short game animation, a 3:2 image: a grid of exactly 3 columns and 2 rows, all cells the same size, separated by straight flat pure magenta (#FF00FF) gutters 24 pixels wide, with the same magenta margin around the whole sheet. Nothing crosses a gutter.
+
+Image 1 is the paint reference. Take only its way of painting: broad confident brush strokes, dark worn blue-grey steel with scratched paint, rust and soot, hard warm light from below, cold dim light from above. Take nothing of its subject.
+
+The three cells of the upper row have a flat pure magenta (#FF00FF) background, exactly the colour of the gutters, evenly flat, without shadow or glow on it. Each piece stands alone in the middle, whole, with clear magenta space on all sides:
+1. Upper left: the upper part of a heavy skull built from riveted armour plate, seen straight from the front, symmetrical, filling three quarters of the cell. Thick welded steel plates form the brow, the cheekbones and the crown, with large round rivets, weld seams, a deep scar and dents. The two eye sockets and the nose hole are deep and black, empty. A row of upper teeth made of square steel blocks ends the piece at the bottom. The lower jaw is absent. The brow is heavy and angled down to the middle: menacing and cold.
+2. Upper middle: only the lower jaw that belongs to that same skull, in the same scale and the same light, seen straight from the front: a broad U-shaped jaw of riveted armour plate with a row of square steel block teeth along its top edge and two short hinge arms rising at the left and right end.
+3. Upper right: a thick burst of dark charcoal smoke, almost black, billowing, wider than it is high, with a torn, clearly outlined edge and a little dull orange light deep inside.
+
+The three cells of the lower row have a flat pure black (#000000) background, evenly black up to the gutters:
+4. Lower left: one fierce flame as it would burn inside an eye socket: a compact white-yellow core at the lower middle, orange tongues that sweep up and outward to the upper right. It is alone on the black.
+5. Lower middle: a shower of hot sparks from grinding steel: a few dozen thin bright yellow-orange streaks that fly out from the centre of the cell to all sides, uneven, some long and some short, on the black.
+6. Lower right: a wide low tongue of fire and embers, bright orange and yellow at the bottom edge, thin rising flames above it, on the black.
+
+The steel is blank and unmarked and carries no pink or magenta light. No person, no text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

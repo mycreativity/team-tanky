@@ -70,7 +70,7 @@ export function createProgress({ db = null, log = () => {} } = {}) {
     const ranks = [];
     for (let id = was.rank + 1; id <= player.rank; id++) ranks.push(id);
     const at = (p) => ({ rp: p.rp, rank: p.rank, parts: p.parts });
-    return { ...rewards, before: at(was), after: at(player), ranks, units: fresh('units'), stickers: fresh('stickers'), camos: fresh('camos'), stops: got.stops, loops: got.loops, roadParts: got.parts };
+    return { ...rewards, before: at(was), after: at(player), ranks, units: fresh('units'), stickers: fresh('stickers'), camos: fresh('camos'), emotes: fresh('emotes'), stops: got.stops, loops: got.loops, roadParts: got.parts };
   }
 
   /** The asks look.buy and unit.buy (ask.js `more`). */

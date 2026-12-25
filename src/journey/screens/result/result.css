@@ -48,7 +48,20 @@
 .rs-go { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 15px; }
 .rs-go .plate-label { font-size: 26px; letter-spacing: 0.05em; }
 .rs-go .plate { --plate-h: 52px; width: 100%; min-width: 0; }
+/* #503 (J09h): the buttons count down first; the emotes beside the card, and where they play */
+.rs-go .plate.is-counting .plate-art { filter: brightness(.62) saturate(.8); }
+.rs-go .plate.is-counting .plate-face { opacity: 1; }
+.rs-go .plate-yellow.is-counting .plate-face { color: var(--j-ink); text-shadow: none; }
+.rs-go .plate.is-counting .plate-label { font-variant-numeric: tabular-nums; }
+.rs-who { position: relative; }
+/* J09h draws the stills 84 px, with their margin; a playing emote fills its box, so 64 px here: the same size on the screen, in the same place over the portrait */
+.rs-emote { position: absolute; right: -16px; bottom: calc(100% + 39px); width: 64px; height: 64px; pointer-events: none; }
+/* theirs stands a little left of its portrait: the smoke of a playing emote is wider than its box, and ends at the card's edge */
+.rs-foe .rs-emote { right: -8px; }
+.rs-card .emote-choice { position: absolute; left: calc(100% + 9px); bottom: 5px; }
+.rs-card .emote-choice[hidden] { display: none; }
 /* a small phone: the card leaves two fifths of the battlefield free, not a third */
 @media (max-width: 740px) {
   .rs-card { left: max(4px, calc(16px - var(--safe-l))); width: 380px; padding: 18px 18px 0; }
+  .rs-foe .rs-emote { right: -4px; }
 }

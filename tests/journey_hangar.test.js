@@ -116,7 +116,7 @@ test('settings: Sound and Display have the battle sheet\'s rows', () => {
 
 test('settings: Game has the hangar\'s rows, no Leave the battle, no Account before #282', () => {
   const game = ids('Game', env());
-  assert.deepEqual(game.slice(0, 6), ['howto', 'ai', 'aiDifficulty', 'hints', 'battleLog', 'hintsAgain']);
+  assert.deepEqual(game.slice(0, 7), ['howto', 'ai', 'aiDifficulty', 'hints', 'battleLog', 'foeEmotes', 'hintsAgain']);
   assert.ok(!game.includes('account') && !game.includes('leave'));
   assert.ok(ids('Game', env({ accountRow: true })).includes('account'));
 });
