@@ -148,6 +148,7 @@
 //            the aircraft is never hidden. Its strip only to its own side, until the last bomb (airstrike.js stripOf makes it from these); the enemy never gets it, in no field and no event
 //   strike   (issue #437, full and snap; absent when 0) how full the receiver's meter is, whole percents (100: it may send its Vulture), -1 once it has sent it (airstrike.js strikeFill): own only. It never counts damage
 //            to what the receiver does not see
+//   roofs    (issue #433, full and snap; absent when none) [id, angle] per Bear in `tanks` whose roof gun points another way than its turret (src/sim/roof_gun.js).
 //   beams    (issue #349, full and snap; absent when none) [id, target or -1, power 0..1, heat 0..1, hot 0/1] per Gecko in `tanks` that fires or is warm (src/sim/laser.js).
 //   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
 //            A Kestrel's route also carries `drones` (how many it can send now), `aboard`, `load` (whole seconds of loading left, 0 none) and `empty` (the places a tap
@@ -214,7 +215,7 @@
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES, tubesOf } from '../sim/rules.js';
-import { hasDrones, hasTubes, isAmbush, isAntiAir, isBeam, isBomber, isKind } from '../sim/kinds.js';
+import { hasDrones, hasTubes, isAmbush, isAntiAir, isBeam, isBomber, isKind, roofOf } from '../sim/kinds.js';
 import { launcherBusy } from '../sim/atgm.js';
 import { scoreOf } from '../sim/result.js';
 import { aimOf, noseAt, readyOf, seesDrone, waitingOf } from '../sim/uav.js';
@@ -294,9 +295,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
  * would not show the aircraft that bombs it.
  * 36 (#431): the Armadillo, a new kind `picket` (track code 19, the damage row `picket`); its hole rides on the tank tuple's deploy and unfold. A page of 35 would not
  * draw it.
+ * 37 (#433): the Bear, a new kind `superheavy` (track code 21), the field `roofs` (its roof gun's angle) and `roof` on that gun's shot events. A page of 36 would
+ * draw it as a Jackal, hear its small gun as a large one, and know none of its numbers.
  */
 export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
-export const PROTOCOL_VERSION = 36;
+export const PROTOCOL_VERSION = 37;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -429,6 +432,13 @@ const beamsOf = (tanks) => tanks.filter((t) => isBeam(t.kind) && (t.beam || t.he
 function withBeams(tanks, beams) {
   const m = new Map((beams ?? []).map((b) => [b[0], b]));
   for (const t of tanks) if (isBeam(t.kind)) { const b = m.get(t.id); t.beam = b && b[1] !== -1 ? { target: b[1], power: b[2] } : null; t.heat = b?.[3] ?? 0; t.hot = b?.[4] === 1; }
+  return tanks;
+}
+/** The roof gun of each Bear in `tanks` that points another way than its turret: [[id, angle], ...] (issue #433). */
+const roofsOf = (tanks) => tanks.filter((t) => t.roofGun && r3(t.roofGun.turret) !== r3(t.turret)).map((t) => [t.id, r3(t.roofGun.turret)]);
+/** `tanks` (decoded) with `roofTurret`, the angle of a Bear's roof gun, from `roofs`; without an entry (at rest, or remembered) that of its turret. */
+function withRoofs(tanks, roofs) {
+  for (const t of tanks) if (roofOf(t.kind)) t.roofTurret = roofs?.find((r) => r[0] === t.id)?.[1] ?? t.turret;
   return tanks;
 }
 /** The drones aboard each Kestrel in `tanks` (the tuples sent): [[id, aboard], ...] (issue #263: the rack's cells). */
@@ -678,13 +688,13 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
 }
 
 /** The tanks the `side` sees as tuples, and (issue #263) the Kestrels' drones in the air it sees and the racks of its own Kestrels (an enemy's
- * rack count is never sent: the page shows it full), its waiting drone orders (#397), the Vultures and its own meter (#437): {tanks, beams?, drones?, racks?, orders?, flights?, strike?}. */
+ * rack count is never sent: the page shows it full), its waiting drone orders (#397), the Vultures and its own meter (#437): {tanks, beams?, roofs?, drones?, racks?, orders?, flights?, strike?}. */
 function seenTanks(match, side) {
   const eyes = eyesOf(match, side);
   const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, eyes, t)), racks = racksOf(side === 0 || side === 1 ? seen.filter((t) => t.side === side) : seen), drones = dronesFor(match, eyes);
   const flights = flightsFor(match, eyes), strike = side === 0 || side === 1 ? strikeFill(match, side) : 0; // #437
-  const beams = beamsOf(seen), orders = waitingOf(match, side).map((o) => [o.target ?? -1, r2(o.x), r2(o.z)]);
-  return { tanks: seen.map(tankTuple), ...(beams.length && { beams }), ...(drones.length && { drones }), ...(racks.length && { racks }), ...(orders.length && { orders }), ...(flights.length && { flights }), ...(strike !== 0 && { strike }) };
+  const beams = beamsOf(seen), roofs = roofsOf(seen), orders = waitingOf(match, side).map((o) => [o.target ?? -1, r2(o.x), r2(o.z)]);
+  return { tanks: seen.map(tankTuple), ...(beams.length && { beams }), ...(roofs.length && { roofs }), ...(drones.length && { drones }), ...(racks.length && { racks }), ...(orders.length && { orders }), ...(flights.length && { flights }), ...(strike !== 0 && { strike }) };
 }
 
 /** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank}. */
@@ -705,14 +715,14 @@ const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memo
 
 /** A received snap with its tanks and shells as objects (ghosts always a list; structures and scorch only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: withBeams(withRacks(msg.tanks.map(decodeTank), msg.racks), msg.beams), drones: (msg.drones ?? []).map(decodeDrone), orders: decodeOrders(msg.orders), flights: decodeFlights(msg.flights), strike: msg.strike ?? 0, ghosts: withRacks(decodeGhosts(msg.ghosts), null), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.scorch && { scorch: msg.scorch.map(decodeMark) }) };
+  return { ...msg, tanks: withRoofs(withBeams(withRacks(msg.tanks.map(decodeTank), msg.racks), msg.beams), msg.roofs), drones: (msg.drones ?? []).map(decodeDrone), orders: decodeOrders(msg.orders), flights: decodeFlights(msg.flights), strike: msg.strike ?? 0, ghosts: withRacks(decodeGhosts(msg.ghosts), null), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.scorch && { scorch: msg.scorch.map(decodeMark) }) };
 }
 
 /** A received full state with its tanks, shells, craters and marks as objects. */
 export function decodeFull(msg) {
   return {
     ...msg,
-    tanks: withBeams(withRacks(msg.tanks.map(decodeTank), msg.racks), msg.beams),
+    tanks: withRoofs(withBeams(withRacks(msg.tanks.map(decodeTank), msg.racks), msg.beams), msg.roofs),
     drones: (msg.drones ?? []).map(decodeDrone),
     orders: decodeOrders(msg.orders),
     flights: decodeFlights(msg.flights), strike: msg.strike ?? 0,

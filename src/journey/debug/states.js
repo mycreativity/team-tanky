@@ -307,6 +307,11 @@ export const STATES = {
   'J04w-locked': unitCode('picket'),
   'J04w-out': unitCode('picket', {}, { out: true }),
   'J04w-rear': unitCode('picket', {}, { out: true }, { stage: { show: 'picket', view: { az: 150, el: 16 } } }),
+  J04x: unitCode('superheavy', { rp: 14500, rank: 14 }, { tab: 'field' }), // the Bear (#433): its words; the design's J04x is a sheet, its panel is this one
+  'J04x-main': unitCode('superheavy', { rp: 14500, rank: 14 }),
+  'J04x-locked': unitCode('superheavy'),
+  'J04x-out': unitCode('superheavy', {}, { out: true }),
+  'J04x-rear': unitCode('superheavy', {}, { out: true }, { stage: { show: 'superheavy', view: { az: 150, el: 16 } } }),
   J04t: unitCode('airstrike', VULTURE), // the Vulture (#437): its cart on the lift
   'J04t-field': unitCode('airstrike', VULTURE, { tab: 'field' }),
   'J04t-out': unitCode('airstrike', VULTURE, { out: true }),
@@ -350,6 +355,8 @@ export const STATES = {
   J05ac: road(9200, 3120, { ...WON_TOXIC, over: at('toxic') }),
   'J05l-vulture': road(9200, 3120, { ...WON_TOXIC, over: at('major') }), // the Vulture (#437), still to come
   'J05aa-vulture': road(10040, 3120, { ...WON_TOXIC, units: VULTURE.units, over: at('major') }), // and given
+  'J05l-bear': road(14100, 5200, { over: at('brigadier') }), // the Bear (#433), still to come, with a camo and parts
+  'J05h-bear': road(14100, 5200),
   'J05l-two': road(2215, 1240, { stats: { ...COMMANDER.stats, won: 34 }, over: at('toxic') }), // locked, with two ways
   J05z: road(2215, 1240, { params: { key: 'ace' } }),
   J05ae: road(16480, 28750, { params: { key: 'colonel' } }),

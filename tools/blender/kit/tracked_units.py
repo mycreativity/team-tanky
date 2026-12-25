@@ -1,16 +1,16 @@
-"""The Rhino (unit id breaker, #180) and the Heron (unit id howitzer, #179): two heavy tracked units, from their Sculta parts to the game's files.
+"""The Rhino (unit id breaker, #180), the Heron (howitzer, #179) and the Bear (superheavy, #433): heavy tracked units, from their Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/tracked_units.py -- \\
         --only breaker [--no-render] [--save-blend shots/blend/breaker/NN-<step>.blend]
 
-A module of its own beside tanks.py, because these two have more moving nodes than a tank (a ram, a recoiling barrel, a travel lock, a spade).
+A module of its own beside tanks.py, because they have more moving nodes than a tank (a ram, a recoiling barrel, a travel lock, a spade, a roof gun).
 Sculta makes the shapes: one file per node and per level, tools/sculta/units/<id>/lod<N>/<id>_<node>.sculta (lod0, lod2 and lod3:
 <id>_<node>_lod<N>), in the vehicle's frame, as it drives (a cylinder that stretches, *_lift: along +X from its own origin). This script adds
 _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the number and logo plates, the camouflage and paint mask with their UVs,
 the node tree and the export. Files as every unit's (model_files.py): <id>_lod0.glb (hub) with its 1024 px mask, _lod1.glb (near), _lod2.glb
 (medium) and _lod3.glb (far) with one 512 px mask, and assets/ui/units/<id>.png.
 
-How the nodes move: src/render/breaker_pose.js and howitzer_pose.js, whose numbers are the twins of those in UNITS here.
+How the nodes move: src/render/breaker_pose.js, howitzer_pose.js and bear_pose.js, whose numbers are the twins of those in UNITS here.
 """
 
 import math
@@ -35,8 +35,8 @@ SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 # x of the mouth), the movers shaded together, and the numbers of the pose
 # ---------------------------------------------------------------------------
 
-LIMITS = {"breaker": (6000, 2400), "howitzer": (6000, 2400)}  # triangles, near and medium (far: model_files.py LOD3)
-HUB_LIMITS = {"breaker": 20000, "howitzer": 20000}
+LIMITS = {"breaker": (6000, 2400), "howitzer": (6000, 2400), "superheavy": (6000, 2400)}  # triangles, near and medium (far: model_files.py LOD3)
+HUB_LIMITS = {"breaker": 20000, "howitzer": 20000, "superheavy": 20000}
 
 UNITS = {
     "breaker": {
@@ -73,6 +73,19 @@ UNITS = {
         # the pose: how far the travel lock folds forward and the spade swings back and down, the recoil
         "lock": 101.0, "spade": 118.0,
         "recoil": 0.7,
+    },
+    "superheavy": {
+        "nodes": {
+            "hull": (None, (0.0, 0.0, 0.0)),
+            "turret": ("hull", (-0.6, 0.0, 2.02)),
+            "gun": ("turret", (1.5, 0.0, 2.48)),  # the barrel: it slides back in its shield, which is part of the turret
+            "roof_gun": ("turret", (-1.5, -0.72, 3.12)),
+        },
+        "muzzle": (6.3, 0.0, 2.48),
+        "wheels": [(-3.1 + 0.98 * i, 0.52, 0.42) for i in range(7)],
+        "bore": (2.48, 0.125, 6.3),
+        "ground": {"hull": 0.0, "turret": 2.01, "gun": None, "roof_gun": None},
+        "recoil": 0.5,
     },
 }
 MUD = hexc("#6a5a45")
@@ -216,7 +229,24 @@ def howitzer_plates(g, lod, sh):
     tanks.logo_plate(g["turret"], (-1.52, 0.0, 3.3), (0, 0, 1), 0.64, 2, sh, right=(0, -1, 0))
 
 
-PLATES = {"breaker": breaker_plates, "howitzer": howitzer_plates}
+def superheavy_plates(g, lod, sh):
+    """The number on both sides of the bustle and on the right plate of the front, the side's logo on its left plate, the second skirts and the roof."""
+    for s in (1, -1):
+        tanks.logo_plate(g["hull"], (-1.32, s * 2.2, 1.3), (0, s, 0), 0.66, 0, sh)
+    a = math.radians(16.9)
+    n = (math.sin(a), 0, math.cos(a))
+    tanks.number_plate(g["hull"], (2.98 + 0.08 * n[0], -1.26, 1.74 + 0.08 * n[2]), n, 0.5, 0, sh)
+    tanks.logo_plate(g["hull"], (2.98 + 0.08 * n[0], 1.26, 1.74 + 0.08 * n[2]), n, 0.66, 0, sh)
+    for s in (1, -1):
+        lean = math.atan2(0.42, 0.55)  # the turret's upper side, at x = -2.2
+        c, d = math.cos(lean), math.sin(lean)
+        yaw = 0.16
+        n = Vector((-yaw * c, s * c, d)).normalized()
+        tanks.number_plate(g["turret"], (-2.35, s * 1.52, 2.775), n, 0.46, 2, sh)
+    tanks.logo_plate(g["turret"], (-2.3, -0.1, 3.05), (0, 0, 1), 0.7, 2, sh, right=(0, -1, 0))
+
+
+PLATES = {"breaker": breaker_plates, "howitzer": howitzer_plates, "superheavy": superheavy_plates}
 
 # ---------------------------------------------------------------------------
 # The masks' markings (G), functions of the place in the vehicle's frame, as it drives
@@ -524,7 +554,100 @@ def _howitzer_marks(p, n, part, texel):
     return NONE_G
 
 
-MARKERS = {"breaker": _breaker_marks, "howitzer": _howitzer_marks}
+def _superheavy_marks(p, n, part, texel):
+    x, y, z = p.x, p.y, p.z
+    ay, sy = abs(y), 1 if y > 0 else -1
+    w, b = max(0.018, 1.05 * texel), max(0.02, 0.85 * texel) if texel > 0.025 else 1.5 * texel
+    side, top = abs(n.y) > 0.6, n.z > 0.7
+    if part == 0:
+        if side and ay > 2.1:  # the skirts: blocks bolted on, a seam across, a lifting slot
+            c, hw = min(((-3.3, 0.9), (-1.32, 0.94), (0.62, 0.94), (2.4, 0.78)), key=lambda q: abs(x - q[0]))
+            u = x - c
+            if _row(u, z, -hw + 0.12, hw - 0.12, 7, 1.84, b) and z < 1.94 - max(0.0, x - 1.75) * 0.303 - 0.05:
+                return BOLT_G
+            if _row(u, z, -hw + 0.12, hw - 0.12, 7, 0.72, b):
+                return BOLT_G
+            if c != -1.32 and abs(z - 1.3) < w / 2:
+                return LINE_G
+            if c != -1.32 and abs(u) < w / 2 and z < 1.7:
+                return LINE_G
+            if c == 0.62 and _stencil(u * -sy, z, -0.75, 1.42, 0.12, (3, 5)):
+                return PALE_G
+            if abs(abs(u) - 0.45) < 0.08 and abs(z - 1.68) < 0.028 and x < 2.0:
+                return SLAT_G
+            return NONE_G
+        if n.x > 0.2 and n.z > 0.6 and x > 1.8:  # the front's plates
+            u = (x - 2.98) / 0.957
+            if 0.65 < ay < 1.87:
+                v = ay - 1.26
+                if _corners(u, v, 0.74, 0.5, b * 1.25) or _corners(u, v, 0.74, 0.0, b * 1.25) or _corners(u, v, 0.0, 0.5, b * 1.25):
+                    return BOLT_G
+                return LINE_G if _rect(u, v, -0.66, 0.66, -0.42, 0.42, w) else NONE_G
+            if ay < 0.57:
+                return LINE_G if abs(y) < w / 2 else BOLT_G if _corners(x - 3.26, ay, 0.4, 0.46, b) else NONE_G
+            return NONE_G
+        if n.x < -0.6:
+            return BOLT_G if _row(y, z, -1.9, 1.9, 20, 1.4, b) else NONE_G
+        if not top:
+            return LINE_G if side and z > 2.0 and abs(z - 2.15) < w / 2 else NONE_G
+        d = math.hypot(x - 1.95, y)
+        if d < 0.37:  # the driver's hatch
+            return BOLT_G if _ring(x - 1.95, y, 0.31, 10, b) else RIM_G if 0.24 < d < 0.27 else NONE_G
+        if z > 2.15:  # the bins' lids
+            return LINE_G if abs(x + 3.5) < w / 2 else NONE_G
+        f = math.hypot(x + 3.72, ay - 0.68)
+        if f < 0.52:
+            return BOLT_G if _ring(x + 3.72, ay - 0.68, 0.45, 12, b) else NONE_G
+        if -3.1 < x < -2.35 and ay < 1.25:  # the louvres in front of the fans
+            return LINE_G if ay < w / 2 or ay > 1.25 - w else SLAT_G if (x / 0.1) % 1.0 < 0.45 else EDGE_G
+        if ay > 1.62:
+            return LINE_G if ay < 1.62 + w else _tread(x, y, texel)
+        if abs(x + 2.28) < w / 2 or abs(x - 1.35) < w / 2 or (x < -3.1 and ay < w / 2):
+            return LINE_G
+        return BOLT_G if _row(y, x, -1.5, 1.5, 16, 1.5, b) or _row(y, x, -1.5, 1.5, 16, -4.18, b) else NONE_G
+    if part == 2:
+        if z > 3.2 and top:
+            return LINE_G if _rect(x, y, -0.56, -0.28, -0.78, -0.46, w) or (abs(math.hypot(x + 1.2, y - 0.66) - 0.2) < w / 2) else NONE_G
+        if n.z > 0.8 and z > 3.02:  # the roof: weld seams, hatches, bolts
+            a = math.hypot(x + 1.2, y - 0.66)
+            if a < 0.62:
+                return BOLT_G if _ring(x + 1.2, y - 0.66, 0.54, 16, b) else NONE_G
+            if _ring(x + 1.5, y + 0.72, 0.47, 14, b):
+                return BOLT_G
+            if _rect(x, y, -2.75, -1.95, 0.4, 1.06, w) or abs(x + 0.28) < w / 2 or (abs(x + 2.82) < w / 2 and ay < 1.1):
+                return LINE_G
+            return _tread(x, y, texel) if -0.2 < x < 0.3 and ay < 0.42 else NONE_G
+        if n.x > 0.35 and n.z > 0.2:  # the wedge: bolted plates, a seam between
+            return LINE_G if abs(z - 2.62) < w / 2 else BOLT_G if _row(ay, z, 0.6, 1.5, 6, 2.72, b) or _row(ay, z, 0.5, 1.3, 6, 2.95, b) else NONE_G
+        if side or ay > 1.2:
+            if n.z > 0 and -1.24 < x < 0.0 and ay > 1.5 + (2.79 - z) * 0.72:  # the hung plates
+                return BOLT_G if _corners(x + 0.62, z - 2.8, 0.48, 0.15, b * 1.3) else NONE_G
+            if n.z > 0 and (abs(x + 1.6) < w / 2 or (x < -1.7 and _row(x, z, -3.2, -1.8, 9, 2.98, b))):
+                return LINE_G if abs(x + 1.6) < w / 2 else BOLT_G
+            if x < -2.72 and _stencil(-x * sy, z, 2.78 if sy > 0 else -3.2, 2.72, 0.08, (4,)):
+                return PALE_G
+            return LINE_G if abs(z - 2.32) < w / 2 else NONE_G
+        return LINE_G if n.x < -0.5 and abs(z - 2.8) < w / 2 else NONE_G
+    if part == 3:  # the gun's shield
+        if n.x > 0.5:
+            return BOLT_G if _row(y, z, -0.36, 0.36, 5, 2.7, b) or _row(y, z, -0.36, 0.36, 5, 2.27, b) else RIM_G if 0.27 < math.hypot(y, z - 2.48) < 0.3 else NONE_G
+        if top:
+            return BOLT_G if _row(y, x, -0.36, 0.36, 5, 1.2, b) else LINE_G if abs(x - 1.32) < w / 2 else NONE_G
+        return LINE_G if side and abs(x - 1.32) < w / 2 else NONE_G
+    if part == 7 and x < -3.0:  # the exhausts: a pierced box
+        return SLAT_G if top and (x / 0.07) % 1.0 < 0.5 else NONE_G
+    if part == 7 and x > 1.0:  # the barrel
+        for c in (2.0, 2.45, 3.7, 4.1, 4.9):
+            if abs(x - c) < w / 2:
+                return LINE_G
+        if abs(x - 3.0) < 0.035 or abs(x - 3.13) < 0.035:
+            return PALE_G
+        if x > 5.4 and side:
+            return SLAT_G if min(abs(x - 5.62), abs(x - 6.1)) < 0.09 and abs(z - 2.48) < 0.12 else NONE_G
+    return NONE_G
+
+
+MARKERS = {"breaker": _breaker_marks, "howitzer": _howitzer_marks, "superheavy": _superheavy_marks}
 
 
 def _by_texel(marks):
@@ -664,10 +787,17 @@ class Unit:
         os.makedirs(SHOT_DIR, exist_ok=True)
         paint_mask.write_preview(os.path.join(SHOT_DIR, "%s_lod%d_mask_channels.png" % (self.id, lods[0])), img, size)
 
-    def pose(self, o, yaw=0.0, up=0.0, recoil=0.0, ram=0.0, dug_in=0.0):
-        """Pose the objects (check images; in the game <id>_pose.js): angles in degrees, recoil and dug_in (the Heron's lock and spade) 0..1."""
+    def pose(self, o, yaw=0.0, up=0.0, recoil=0.0, ram=0.0, dug_in=0.0, roof=0.0):
+        """Pose the objects (check images; in the game <id>_pose.js): angles in degrees, recoil and dug_in (the Heron's lock and spade) 0..1. The
+        Bear's roof gun turns by `roof` against the turret, and its whole gun slides back."""
         o["turret"].rotation_euler.z = math.radians(yaw)
         o["gun"].rotation_euler.y = -math.radians(up)
+        if self.id == "superheavy":
+            nodes = self.u["nodes"]
+            o["gun"].location.x = nodes["gun"][1][0] - nodes["turret"][1][0] - self.u["recoil"] * recoil
+            o["roof_gun"].rotation_euler.z = math.radians(roof)
+            bpy.context.view_layer.update()
+            return
         o["barrel"].location.x = -self.u["recoil"] * recoil
         if self.id == "breaker":
             o["blade"].rotation_euler.y = math.radians(ram)

@@ -263,7 +263,7 @@ test('an app from before #472 is shown no insignia it does not have: the Anchor,
   assert.deepEqual([STICKERS[KNOWN_BEFORE.insignia - 1].get.wonWith, STICKERS[KNOWN_BEFORE.insignia].id, KNOWN], [undefined, 'roadhare', { camos: CAMOS.length, insignia: STICKERS.length }], 'new insignia go at the end of the list');
   for (const [i, s] of STICKERS.entries()) assert.equal(knownTo({ sticker: s.id, camo: 'galaxy' }, KNOWN_BEFORE).sticker, i < KNOWN_BEFORE.insignia ? s.id : 'anchor', s.id);
   assert.deepEqual(knownTo({ sticker: 'roadhare', camo: 'galaxy' }, { ...KNOWN, insignia: 100 }), { sticker: 'anchor', camo: 'galaxy' });
-  assert.deepEqual([...STICKERS.slice(-2)].map((s) => knownTo({ sticker: s.id, camo: 'galaxy' }, { ...KNOWN, insignia: 117 }).sticker), ['foxfire', 'anchor'], 'an app from before the Armadillo\'s (#431)');
+  assert.deepEqual([...STICKERS.slice(-3)].map((s) => knownTo({ sticker: s.id, camo: 'galaxy' }, { ...KNOWN, insignia: 117 }).sticker), ['foxfire', 'anchor', 'anchor'], 'an app from before the Armadillo\'s (#431)');
   assert.deepEqual([leastKnown([]), leastKnown([KNOWN, KNOWN_BEFORE, { camos: 50, insignia: 90 }])], [KNOWN, { camos: 45, insignia: 90 }]);
 });
 

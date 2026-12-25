@@ -37,7 +37,7 @@ function with_(kind, fields, f) {
 }
 
 test('the values of #170: stealth 0.8 the Hare, 0.9 the Lynx, 1.2 the Bison, else 1; direct-fire kinds revealTime 0, the Beetle and the Scorpion 6', () => {
-  for (const k of UNIT_KINDS) assert.equal(RULES[k].stealth, { buggy: 0.8, lynx: 0.9, heavy: 1.2 }[k] ?? 1, k);
+  for (const k of UNIT_KINDS) assert.equal(RULES[k].stealth, { buggy: 0.8, lynx: 0.9, heavy: 1.2, superheavy: 1.3 }[k] ?? 1, k);
   for (const k of ['light', 'heavy', 'buggy', 'lynx']) assert.equal(RULES[k].revealTime, 0, k);
   assert.equal(RULES.mortar.revealTime, 6);
   assert.equal(RULES.artillery.revealTime, 6);

@@ -165,7 +165,7 @@
 .road-yours { top: 187px; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 17px; font-weight: 700; white-space: nowrap; color: var(--j-here); }
 .road-with { left: 166px; top: 230px; height: 28px; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .road-with.is-high { top: 180px; }
-.road-with.is-later { left: auto; right: 0; } /* its longer line ends where the text and the button end */
+.road-with.is-later { left: auto; right: 0; } /* a longer line, or parts beside a camo (#433: the Bear's stop), ends where the text and the button end */
 .road-with-parts, .road-with-camo { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 13px; }
 .road-with-parts { font-size: 15px; font-weight: 700; }
 .road-with-camo small { display: block; font-size: 12px; color: var(--on-glass-2); }

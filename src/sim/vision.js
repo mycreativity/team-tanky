@@ -274,7 +274,7 @@ export function maskEvent(match, side, e) {
   }
   // A hidden unit shooter (#167): its shot without id, muzzle, flight, arc and lob, its hit without the shell's way (dx, dz): bearing x flight
   // time x shell speed would give the muzzle away. Only the impact shows.
-  if (e.type === 'shot' && shooterHidden(match, side, e.id, e.x, e.z)) { const { id, x, y, z, flight, arc, lob, ...rest } = e; return rest; }
+  if (e.type === 'shot' && shooterHidden(match, side, e.id, e.x, e.z)) { const { id, x, y, z, flight, arc, lob, roof, ...rest } = e; return rest; }
   if (e.type === 'hit' && 'shooter' in e) { // combat.js: a non-enumerable field, so the copy drops it
     const shooter = e.shooter, rest = { ...e };
     const t = isTankId(shooter) ? match.tanks.find((k) => k.id === shooter) : null;

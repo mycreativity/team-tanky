@@ -61,7 +61,7 @@ const EXPLOSIVE = new Set(['he', 'howitzer', 'missile', 'drone']);
 export function hitSize(kind, onBuilding = false) {
   const weapon = weaponOf(kind);
   if (!weapon) return undefined;
-  if (weapon === 'mg') return null;
+  if (weapon === 'mg' || kind === 'roofGun') return null; // the Bear's small gun (#433): sparks, as a bullet
   if (weapon === 'demo') return onBuilding ? 'burst' : 'hit';
   return EXPLOSIVE.has(weapon) ? 'burst' : 'hit';
 }

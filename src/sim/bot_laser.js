@@ -23,7 +23,7 @@ const RETREAT = 30; // metres it backs off
 const COVER_AT = [10, 18, 28]; // metres round the unit where it looks for cover
 const COVER_FOR = 4; // seconds a unit that ducked is left alone
 const PREY = new Set(['buggy', 'mortar', 'atgm']);
-const BIG = new Set(['heavy', 'breaker']);
+const BIG = new Set(['heavy', 'breaker', 'superheavy']);
 
 /** The rules' state of one bot. */
 export const createLaserBrain = () => ({ prey: new Set(), asked: new Map(), ducked: new Map() });

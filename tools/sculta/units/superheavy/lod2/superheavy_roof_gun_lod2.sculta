@@ -1,0 +1,8 @@
+# The Bear (#433), medium: the node roof_gun.
+p5_post = cyl(0.24, 0.16, segs=8, at=(-1.5, -0.72, 3.2)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p2_cradle = box(0.5, 0.56, 0.4, at=(-1.5, -0.74, 3.43)) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p5_body = box(0.86, 0.24, 0.26, at=(-1.4, -0.74, 3.54)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p7_barrel = cyl(0.065, 1.4, segs=6, axis="x", at=(-0.3, -0.74, 3.52)) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p2_ammo = box(0.46, 0.3, 0.36, at=(-1.52, -0.32, 3.42)) | mat("p2_block", color=(0.32, 0.36, 0.26))
+p2_eye = box(0.34, 0.24, 0.28, at=(-1.38, -1.14, 3.52)) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p5_eye_glass = box(0.02, 0.17, 0.18, at=(-1.205, -1.14, 3.52)) | mat("p5_glass", color=(0.16, 0.21, 0.22))

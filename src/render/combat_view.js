@@ -75,7 +75,7 @@ import {
 import { RULES } from '../sim/rules.js';
 import { createBomberFx } from './bomber_fx.js';
 import { createDigFx } from './dig_fx.js';
-import { armourOf, hasTubes, isAmbush, shotOf } from '../sim/kinds.js';
+import { armourOf, hasTubes, isAmbush, roofOf, shotOf, weaponOf } from '../sim/kinds.js';
 import { createTubes, tubeTip } from './raider_pose.js';
 
 export const TRACER_MAX = 96; // shells drawn at once (#138: 20 tanks a side; #429: fifteen Foxes that fire together have 72 rockets in the air)
@@ -88,6 +88,7 @@ const TRACER = {
   trail: { length: 7, halfPx: 0.85, color: '#ebe3cf', alpha: 0.55 }, // fading to nothing behind it
   lob: { length: 0.25, headPx: 2.5, trailPx: 0.5, trailAlpha: 0.3 }, // a Beetle's mortar round (#143): a short round dark slug, only a faint thread behind it
   howitzer: { length: 0.8, headPx: 3, trailPx: 0.6, trailAlpha: 0.3 }, // a Heron's shell (#179): a long dark shell, a faint thread behind it
+  roof: { length: 0.7, headPx: 1.6, trailPx: 0.6, trailAlpha: 0.35 }, // the small gun on a Bear's roof (#433): thinner than any shell
   breaker: { length: 1.1, headPx: 4, trailPx: 1.1, trailAlpha: 0.4 }, // a Rhino's (#180): fat and slow enough to see
   minPx: 3, // the slug is at least this long on screen
 };
@@ -428,13 +429,15 @@ export function createCombatView(stage, level, opts = {}) {
   const splashOf = new Map(); // shell id -> splash radius, seen in flight: sizes the landing blast whatever the event carries
   const lobbed = new Set(); // ids of Beetle mortar rounds (#143), from shells in flight and shot events: their hit and miss events carry no lob
   const markLob = (id) => { lobbed.add(id); if (lobbed.size > 256) lobbed.delete(lobbed.values().next().value); };
-  const bigShells = new Map(); // shell id -> 'howitzer' | 'breaker' | false (#179, #180): from shells in flight and shot events; their hits and misses carry no kind
+  const bigShells = new Map(); // shell id -> 'howitzer' | 'breaker' | 'roof' | false (#179, #180, #433): from shells in flight and shot events; their hits and misses carry no kind
   const firedBy = new Map(); // shell id -> the kind that fired it (#359: how big its burst is)
-  const markBig = (id, shooter) => {
+  const markBig = (id, shooter, weapon) => {
     const kind = knownKind(shooter), shot = shotOf(kind);
     if (kind === undefined) return; // a shooter out of sight: what its shell does will say how big it is (shellSize)
-    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : hasTubes(kind) ? 'tube' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); 'tube': a Fox's little rocket (#429), straight too; false: an ordinary shell, asked once
-    firedBy.set(id, kind);
+    const roof = weapon && roofOf(kind); // the Bear's small gun (#433), by its shell's weapon or its shot event
+    if (roof && weapon === weaponOf(roof)) { bigShells.set(id, 'roof'); firedBy.set(id, roof); }
+    else { bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kind) ? 'missile' : hasTubes(kind) ? 'tube' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); 'tube': a Fox's little rocket (#429), straight too; false: an ordinary shell, asked once
+    firedBy.set(id, kind); }
     for (const m of [bigShells, firedBy]) if (m.size > 256) m.delete(m.keys().next().value);
   };
   const droneIds = new Set(); // every drone seen in the air in this match (#263): one that strikes lands as a shell with its own id (uav.js), and is gone from the list by then; no event says that it was one
@@ -456,7 +459,7 @@ export function createCombatView(stage, level, opts = {}) {
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera, beams) {
-    for (const sh of shells ?? []) { if (sh.splash > 0) splashOf.set(sh.id, sh.splash); if (sh.lob && !lobbed.has(sh.id)) markLob(sh.id); if (sh.shooter !== undefined && !bigShells.has(sh.id)) markBig(sh.id, sh.shooter); }
+    for (const sh of shells ?? []) { if (sh.splash > 0) splashOf.set(sh.id, sh.splash); if (sh.lob && !lobbed.has(sh.id)) markLob(sh.id); if (sh.shooter !== undefined && !bigShells.has(sh.id)) markBig(sh.id, sh.shooter, sh.weapon); }
     if (splashOf.size > 256) splashOf.delete(splashOf.keys().next().value);
     let n = 0;
     const isMg = (sh) => shotOf(kindOf(sh.shooter)) === 'mg';
@@ -595,7 +598,7 @@ export function createCombatView(stage, level, opts = {}) {
       switch (e.type) {
         case 'shot': {
           if (e.lob && e.shell !== undefined) markLob(e.shell);
-          if (e.shell !== undefined && e.id !== undefined && !bigShells.get(e.shell)) markBig(e.shell, e.id);
+          if (e.shell !== undefined && e.id !== undefined && !bigShells.get(e.shell)) markBig(e.shell, e.id, e.roof ? 'auto' : undefined);
           if (e.x === undefined && e.id === undefined) break; // a hidden shooter's shot (vision.js maskEvent, #167): no muzzle, no flash; only its impact shows
           if (shotOf(kindOf(e.id)) === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.

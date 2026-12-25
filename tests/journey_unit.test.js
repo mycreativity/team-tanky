@@ -74,8 +74,8 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.deepEqual(values('mortar'), ['70', '4 /s', '12\u201360 m', '25 km/h', '40 m']);
   assert.deepEqual(values('artillery'), ['90', '120 / 20 s', '25\u201390 m', '23 km/h', '30 m']);
   const bars = Object.fromEntries(numbersOf('heavy').map((r) => [r.id, r.bar]));
-  assert.equal(bars.health, Math.round((200 / RULES.breaker.hp) * 1000) / 1000, 'against the most health, the Rhino\'s (#180; 450 since #345)');
-  assert.equal(bars.damage, 1);
+  assert.equal(bars.health, Math.round((200 / RULES.superheavy.hp) * 1000) / 1000, 'against the most health, the Bear\'s (#433)');
+  assert.equal(bars.damage, Math.round((RULES.heavy.damage / RULES.heavy.reload) / (RULES.superheavy.damage / RULES.superheavy.reload) * 1000) / 1000, 'against the most damage a second, the Bear\'s large gun (#433)');
   assert.equal(bars.range, Math.round((55 / 95) * 1000) / 1000, 'against the best range but the Scorpion\'s, the Heron 95 m (#179); the Scorpion does not count');
   assert.equal(numbersOf('artillery')[2].bar, Math.round((90 / 95) * 1000) / 1000, 'the Scorpion\'s 90 m against the Heron\'s 95 m (#297)');
   assert.equal(numbersOf('salvage'), null, 'the Mule has no page');
@@ -85,9 +85,9 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.deepEqual([num('bomber', 'damage').value, num('bomber', 'range').value], ['250 a drone', '80\u2013150 m'], 'the Condor (#375): one blast a drone, and its reach');
   assert.equal(num('bomber', 'range').bar, 1, 'further than any gun (#446), as the Kestrel');
   const cycle = RULES.bomber.loadTime + RULES.bomber.openTime + RULES.bomber.reachMax / RULES.bomber.flySpeed; // 43 s
-  assert.equal(num('bomber', 'damage').bar, part(250 / cycle / (RULES.heavy.damage / RULES.heavy.reload)), 'per second as every bar: a drone over the least time between two');
+  assert.equal(num('bomber', 'damage').bar, part(250 / cycle / (RULES.superheavy.damage / RULES.superheavy.reload)), 'per second as every bar: a drone over the least time between two');
   assert.deepEqual([num('uav', 'damage').value, num('uav', 'range').value], ['40 a drone', '120 m'], 'the Kestrel (#263)');
-  assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / ((RULES.uav.loadTime + RULES.uav.strikeRange / RULES.uav.strikeSpeed) / 4) / (RULES.heavy.damage / RULES.heavy.reload)), 1], 'a full rack loaded and flown, over its four drones (#396); further than any gun');
+  assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / ((RULES.uav.loadTime + RULES.uav.strikeRange / RULES.uav.strikeSpeed) / 4) / (RULES.superheavy.damage / RULES.superheavy.reload)), 1], 'a full rack loaded and flown, over its four drones (#396); further than any gun');
   assert.deepEqual(numbersOf('radar').map((r) => r.value), ['70', 'none', '120 m, by radar', '25 km/h', '40 m'], 'the Owl (#390, J04q)');
   assert.deepEqual([num('radar', 'damage').bar, num('radar', 'range').bar], [0, 1], 'no damage at all; a full bar for its radar');
   assert.equal(buildingLine({ kind: 'radar' }), 'Wheeled extension \u00b7 180K \u00b7 7 s');

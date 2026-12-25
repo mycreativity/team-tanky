@@ -266,23 +266,23 @@ test('strong / weak against comes from the table: a flat row says nothing; the t
   for (const k of UNIT_KINDS) assert.equal(counterText(k, ONES), '', `${k}: a 1.0 table has nothing to tell`);
   for (const k of UNIT_KINDS) assert.doesNotMatch(helpText(`unit:${k}`, ONES), /(Strong|Weak) against|every armour/);
   // #170's table: every gun now has a line.
-  assert.equal(counterText('buggy'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox). Weak against heavy armour (Bison, Rhino), buildings.', 'the Hare');
-  assert.equal(counterText('light'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Jackal');
-  assert.equal(counterText('lynx'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), buildings. Weak against heavy armour (Bison, Rhino).', 'the Lynx');
-  assert.equal(counterText('mortar'), 'Strong against heavy armour (Bison, Rhino), buildings.', 'the Beetle');
+  assert.equal(counterText('buggy'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox). Weak against heavy armour (Bison, Rhino, Bear), buildings.', 'the Hare');
+  assert.equal(counterText('light'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino, Bear). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Jackal');
+  assert.equal(counterText('lynx'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), buildings. Weak against heavy armour (Bison, Rhino, Bear).', 'the Lynx');
+  assert.equal(counterText('mortar'), 'Strong against heavy armour (Bison, Rhino, Bear), buildings.', 'the Beetle');
   assert.equal(counterText('breaker'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), medium armour (Jackal, Lynx, Heron, Gecko, Armadillo).', 'the Rhino (#180)');
   assert.equal(counterText('atgm'), 'Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), buildings.', 'the Viper (#262)');
-  assert.equal(counterText('uav'), 'Strong against buildings. Weak against heavy armour (Bison, Rhino).', 'the Kestrel (#263)');
+  assert.equal(counterText('uav'), 'Strong against buildings. Weak against heavy armour (Bison, Rhino, Bear).', 'the Kestrel (#263)');
   assert.equal(counterText('bomber'), 'Strong against buildings.', 'the Condor (#375)');
-  assert.equal(counterText('raider'), 'Strong against heavy armour (Bison, Rhino). Weak against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), buildings.', 'the Fox (#429)');
-  assert.equal(counterText('picket'), 'Weak against heavy armour (Bison, Rhino), buildings.', 'the Armadillo (#431)');
+  assert.equal(counterText('raider'), 'Strong against heavy armour (Bison, Rhino, Bear). Weak against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), buildings.', 'the Fox (#429)');
+  assert.equal(counterText('picket'), 'Weak against heavy armour (Bison, Rhino, Bear), buildings.', 'the Armadillo (#431)');
   assert.match(helpText('unit:breaker'), /Strong against buildings\./);
   assert.equal(counterText('howitzer'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Heron (#345)');
-  assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Badger (#345)');
+  assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino, Bear). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox).', 'the Badger (#345)');
   assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
   const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };
   assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
-  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), buildings.');
+  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Lynx, Heron, Gecko, Armadillo), heavy armour (Bison, Rhino, Bear). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox), buildings.');
   assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');
   assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis, Viper, Kestrel, Condor, Owl, Fox\)\. Weak against/);
   assert.match(helpText('structure:gunTurret', { ...sample, turret: sample.ap }), /Strong against medium armour/); // #345: the Badger fires its own row

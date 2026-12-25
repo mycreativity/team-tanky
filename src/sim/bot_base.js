@@ -40,12 +40,12 @@ export const danger = (known, p, now) => known.some((e) => RULES[e.kind].range >
  * looked for now), calm (no enemy near its base lately), hurtAt, siteless(kind) (the last search found no place), site(kind) -> a place order or null}.
  * Returns {order: the order or null, reserve: money to leave alone, tried: the kind a site was looked for}.
  */
-export function baseRules(match, side, { now, state, placing, calm, hurtAt, canTry, siteless, site }) {
+export function baseRules(match, side, { now, state, placing, calm, hurtAt, canTry, siteless, site, extra = null }) {
   const money = match.money[side];
   for (const s of match.structures) if (s.side === side && s.built >= 1) state.had.add(s.kind);
   if (match.tanks.some((t) => t.side === side && t.hp > 0 && RULES[t.kind].range > 0 && t.kind !== 'buggy')) state.armed = true;
   if (hurtAt > state.raidAt + RAID_GAP) { state.raids++; state.raidAt = hurtAt; }
-  const kind = wanted(match, side, now, state);
+  const kind = wanted(match, side, now, state) ?? extra; // `extra`: a building something it saves for needs (the Bear's Plant, #433)
   if (kind !== state.wanted) { state.wanted = kind; state.since = now; state.kept = 0; }
   const reserve = kind && !siteless(kind) ? saved(match, side, kind, state, now, calm) : 0;
   if (placing) return { order: null, reserve };

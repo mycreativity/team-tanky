@@ -71,7 +71,7 @@ import { fixtureLevel } from './level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-export const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9, laser: 8, raider: 8, picket: 8 }; // metres between neighbours in a line
+export const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9, laser: 8, raider: 8, picket: 8, superheavy: 13 }; // metres between neighbours in a line
 
 /**
  * side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders,
@@ -106,6 +106,9 @@ export const CASES = [
   { name: '1 Heron + Hare v 3 Lynx, 100 m', sides: [['howitzer', 'buggy'], ['lynx', 'lynx', 'lynx']], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 4B, 100 m', sides: [['howitzer', 'buggy'], ['buggy', 'buggy', 'buggy', 'buggy']], d: 100, still: ['buggy'] },
   { name: '1 Heron + Hare v 3 Beetle, 100 m', sides: [['howitzer', 'buggy'], ['mortar', 'mortar', 'mortar']], d: 100, still: ['buggy'] },
+  { name: '1 Bear v 4L, 60 m', sides: [['superheavy'], lights(4)], d: 60 }, // the Bear (#433): 400K; more fights and mixed armies in tools/bear_trials.mjs
+  { name: '1 Bear v 2H, 60 m', sides: [['superheavy'], heavies(2)], d: 60 },
+  { name: '1 Bear v 5 Beetle, 60 m', sides: [['superheavy'], Array(5).fill('mortar')], d: 60 },
   { name: '1 Rhino v 3L, 50 m', sides: [['breaker'], lights(3)], d: 50 },
   { name: '1 Rhino v 5B, 50 m', sides: [['breaker'], Array(5).fill('buggy')], d: 50 },
   { name: '1 Rhino v 3 Lynx, 50 m', sides: [['breaker'], Array(3).fill('lynx')], d: 50 },
@@ -284,7 +287,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0, radar: 0, raider: 0, picket: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0, laser: 0, bomber: 0, radar: 0, raider: 0, picket: 0, superheavy: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {

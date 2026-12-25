@@ -38,7 +38,7 @@ import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { unitPicture } from './unit_pictures.js';
 import { article, structureName, tileName, unitName } from './names.js';
 import { DOORS_OF } from '../sim/doors.js';
-import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
+import { KINDS, UNIT_KINDS, needsOf } from '../sim/kinds.js';
 import { allows } from '../sim/loadout.js';
 import { describe, hideHelp } from './help.js';
 import { icon } from './icons.js';
@@ -95,21 +95,25 @@ export const isProducer = (kind) => Object.hasOwn(DOORS_OF, kind);
 /** Whether the tile of `kind` is in the open menu `open` with `loadout` (#271; null: every kind): made there, and in the loadout. */
 export const tileShown = (kind, open, loadout = null) => KINDS[kind].buyAt === open && allows(loadout, kind);
 
-/** 1 for each own building that makes units and stands finished, else 0, into `out`; `own(kind)` gives the finished building or null. */
+const NEEDED = [...new Set(UNIT_KINDS.map(needsOf).filter(Boolean))]; // buildings a unit asks for besides the one that makes it: the Bear's Plant (#433)
+
+/** 1 for each own building that makes units, or that a unit needs (needsOf), and stands finished, else 0, into `out`; `own(kind)` gives the finished building or null. */
 export function levelsInto(out, own) {
   for (const k of PRODUCERS) out[k] = own(k) ? 1 : 0;
+  for (const k of NEEDED) out[k] = own(k) ? 1 : 0;
   return out;
 }
 
-/** Whether the building that makes `kind` is missing in `levels` (null: never). */
-const lacks = (kind, levels) => !!levels && !((levels[KINDS[kind].buyAt] ?? 0) >= 1);
+/** The building `kind` waits for in `levels` (null: none): the one that makes it, else the one it needs besides (the Bear's Plant, #433); null when both stand. */
+const lacks = (kind, levels) => (levels ? [KINDS[kind].buyAt, needsOf(kind)].find((b) => b && !((levels[b] ?? 0) >= 1)) ?? null : null);
 
 /** Whether `kind` is locked with the side's buildings `levels` (levelsInto; null: never for that) and `owned` of the kind (its max). */
-export const isLocked = (kind, levels = null, owned = 0) => lacks(kind, levels) || atMax(kind, owned);
+export const isLocked = (kind, levels = null, owned = 0) => !!lacks(kind, levels) || atMax(kind, owned);
 
-/** The locked button's line: "Needs Wheeled extension" without the building that makes it, "Max 1" at its maximum; '' when not locked. */
+/** The locked button's line: "Needs Wheeled extension" without the building that makes it, "Needs Plant" for a Bear without one, "Max 1" at its maximum; '' when not locked. */
 export function lockNote(kind, levels = null, owned = 0) {
-  if (lacks(kind, levels)) return `Needs ${structureName(KINDS[kind].buyAt)}`;
+  const waits = lacks(kind, levels);
+  if (waits) return `Needs ${structureName(waits)}`;
   return atMax(kind, owned) ? `Max ${maxOf(kind)}` : '';
 }
 

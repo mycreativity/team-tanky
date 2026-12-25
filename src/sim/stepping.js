@@ -23,7 +23,7 @@ export function stillAt(match, still = { since: 0 }) {
   return still;
 }
 
-const changed = (t) => t.x !== t.prevX || t.z !== t.prevZ || t.heading !== t.prevHeading || t.turret !== t.prevTurret;
+const changed = (t) => t.x !== t.prevX || t.z !== t.prevZ || t.heading !== t.prevHeading || t.turret !== t.prevTurret || (t.roofGun != null && t.roofGun.turret !== t.roofGun.prev); // a Bear's roof gun (#433)
 
 /** Whether `match` is to be stepped on (see the header); updates `still.since`. */
 export function keepStepping(match, still) {

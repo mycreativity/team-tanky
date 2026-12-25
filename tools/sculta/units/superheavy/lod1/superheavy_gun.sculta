@@ -1,0 +1,8 @@
+# The Bear (id superheavy, #433), near: the node gun, pivot (1.5, 0, 2.48), in the vehicle's frame: the long barrel, which slides back in its shield. Its mouth is at x = 6.3.
+def seg(x0, x1, r, n) = cyl(r, x1 - x0, segs=n, axis="x", at=((x0 + x1) / 2, 0, 2.48))
+p7_root = seg(1.5, 2.6, 0.24, 14) | smooth(30) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p7_tube = seg(2.55, 5.45, 0.16, 14) | smooth(30) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p7_sleeve = seg(3.55, 4.25, 0.23, 14) | smooth(30) | mat("p7_gunlight", color=(0.33, 0.36, 0.28))
+p7_brake = [box(0.36, 0.56, 0.4, at=(5.62, 0, 2.48)) | bevel(sharp, 0.05), box(0.36, 0.56, 0.4, at=(6.1, 0, 2.48)) | bevel(sharp, 0.05)] | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p7_neck = seg(5.4, 6.3, 0.2, 14) | smooth(30) | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p5_bore = cyl(0.13, 0.02, segs=14, axis="x", at=(6.302, 0, 2.48)) | mat("p5_bore", color=(0.04, 0.04, 0.04))

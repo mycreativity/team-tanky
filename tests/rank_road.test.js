@@ -178,6 +178,19 @@ test('the Armadillo (#431) came later: who is past its stop has it at the next v
   assert.equal(put.player.loadout[1], 'picket');
 });
 
+test('the Bear (#433) came to a stop that was there already, Brigadier: who is past it has it at the next visit and is told so', async (t) => {
+  const old = progressOf().stops.map((s) => (s.units.includes('superheavy') ? { ...s, units: [] } : s));
+  let c = catalogOf({ ...progressOf(), stops: old });
+  const players = createPlayers(await testDb(t), { catalog: () => c });
+  const { player: { id } } = await players.create({ token: 't'.repeat(24), name: 'Marten', setup: 'done' });
+  await players.change(id, (p) => { p.rp = 15_000; });
+  const { player: before } = await players.change(id, (p) => { p.roadNews = null; });
+  assert.ok(!before.units.includes('superheavy'));
+  c = catalogOf();
+  const { player } = await players.change(id);
+  assert.deepEqual([player.units.includes('superheavy'), player.roadNews?.units, player.parts], [true, ['superheavy'], before.parts]);
+});
+
 test('what is counted for the deeds to come: fallen HQs and the units bought in a won battle; not the computer by choice, not a win that paid less; no page gets them', async (t) => {
   const db = await testDb(t), s = await store(db), results = createResults(s.players, { reward: s.progress.reward, finish: s.progress.finish });
   const save = (outcome, reason, more = {}, vs = 'person', units = ['light', 'buggy']) => { const r = end(outcome, 0, reason); return results.save({ player: s.id, side: 0, vs, play: { units }, result: { ...r, ...more, foe: { ...r.foe, ...more.foe } } }); };

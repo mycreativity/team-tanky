@@ -204,12 +204,12 @@ def portraits():
 
 
 def stickers():
-    """The 118 insignia (#330, #472, #486, #431): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp; and small/sticker-<n>.webp
+    """The 119 insignia (#330, #472, #486, #431, #433): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp; and small/sticker-<n>.webp
     for the lists, whose tiles are 40 px: 120 px at 3x, a quarter of the bytes and of the memory."""
-    for i in range(1, 119):
+    for i in range(1, 120):
         im = load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA')
         if i > 100: im.thumbnail((408, 408), Image.LANCZOS)  # #472: 136 px at 3x, the largest a screen shows (J07)
-        if i > 117: im.thumbnail((280, 280), Image.LANCZOS)  # #431: a dense drawing; at 408 px and quality 80 it was 39 KB, twice the others, and the menu pictures have a limit (now 12 KB)
+        if i > 117: im.thumbnail((280, 280), Image.LANCZOS)  # #431, #433: a dense drawing; at 408 px and quality 80 it was 39 KB, twice the others, and the menu pictures have a limit (now 12 KB)
         save(im, f'sticker-{i}', *((80, 90) if i < 118 else (46, 40)))
         k = 120 / max(im.size)
         save(im.convert('RGBa').resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'), f'small/sticker-{i}', 60, 60)

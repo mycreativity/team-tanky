@@ -47,6 +47,8 @@ function turrets(m) {
   for (const dz of [-12, 12]) giveBuilding(m, 0, 'gunTurret', hq.x + 30, hq.z + dz).seen[BOT] = true;
 }
 
+RULES.superheavy.max = 0; // the Bear (#433) has tests of its own: whoever saves for one does not save for a Rhino
+
 test('it buys one Heron when it has seen two enemy turrets and has a fighting unit to spot for it (#298: no scout needed); not without one, never a second', () => {
   const m = setup({ tanks: [{ kind: 'light', x: 340, z: 150 }], foe: turrets });
   assert.equal(bought(run(m, 60), 'howitzer'), 1);

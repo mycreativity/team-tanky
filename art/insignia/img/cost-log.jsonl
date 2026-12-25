@@ -43,3 +43,5 @@
 {"name": "game-stencil-3", "model": "google/gemini-nano-banana-2.1", "aspect": "1:1", "size": "1K", "refs": 1, "cost": 0.03951, "credit_delta": 0.04416, "credit_left": 4.269648, "seconds": 9.9, "files": ["img/raw/game-stencil-3.png"]}
 {"name": "game-patch-5", "model": "google/gemini-nano-banana-2.1", "aspect": "1:1", "size": "1K", "refs": 2, "cost": 0.0439725, "credit_delta": 0.0, "credit_left": 4.056504, "seconds": 12.5, "files": ["img/raw/game-patch-5.png"]}
 {"name": "game-stencil-4", "model": "google/gemini-nano-banana-2.1", "aspect": "1:1", "size": "1K", "refs": 1, "cost": 0.035889, "credit_delta": 0.04397, "credit_left": 4.0125315, "seconds": 17.0, "files": ["img/raw/game-stencil-4.png"]}
+{"name": "game-patch-6", "model": "google/gemini-nano-banana-2.1", "aspect": "1:1", "size": "1K", "refs": 2, "cost": 0.042498, "credit_delta": 0, "credit_left": 6, "seconds": 10.8, "files": ["img/raw/game-patch-6.png"]}
+{"name": "game-stencil-5", "model": "google/gemini-nano-banana-2.1", "aspect": "1:1", "size": "1K", "refs": 1, "cost": 0.040734, "credit_delta": 0.0425, "credit_left": 5.957502, "seconds": 11.3, "files": ["img/raw/game-stencil-5.png"]}

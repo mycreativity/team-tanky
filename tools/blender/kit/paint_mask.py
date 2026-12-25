@@ -445,6 +445,7 @@ CAMO = {
     "tank_airdefence": {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 71,
                         "turn": (0.55, 0.2, -0.12)},  # the Mantis (airdefence.py)
     "tank_breaker": {"style": "bands", "cell": 2.0, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 71, "turn": (0.6, 0.2, -0.1)},
+    "tank_superheavy": {"style": "bands", "cell": 2.2, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 433, "turn": (0.6, 0.2, 0.12)},  # the Bear
     "tank_howitzer": {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 117, "turn": (0.5, -0.2, 0.14)},
     "tank_atgm": {"style": "bands", "cell": 1.3, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 5,
                   "turn": (-0.52, 0.2, 0.12)},  # the Viper (atgm.py)

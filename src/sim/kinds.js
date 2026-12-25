@@ -14,6 +14,9 @@
 // holds: true = it never drives after an enemy by itself, only on an order; from its place it fires by itself (the Heron, #365; combat.js)
 // tubes: true = the Fox (#429): both players see how many rockets are in its launcher (rules.js tubesOf)
 // digs: true = the Armadillo (#431): it digs in where it stands and fires only from its hole (dig.js); at most RULES.picket.max a side
+// roof: the Bear (#433): a second, small gun on its turret's roof that aims and fires by itself (roof_gun.js), its numbers in RULES[roof]; its weapon is in MOUNT_WEAPON
+// heavyFirst: true = without an order its large gun takes the enemy with the thickest armour in reach, not the nearest (the Bear, #433)
+// needs: the kind of building its side must have standing, besides the one that builds it (match.js orderBuy refuses 'needs'; the Bear a Plant, #433)
 // noAir: true = its gun cannot hit a flying unit (air.js canHitAir; the Rhino, #180)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
@@ -64,6 +67,9 @@ export const KINDS = {
   // The Armadillo (issue #431; src/sim/dig.js; wiki Spec-2026-12-23-armadillo-design): a low tracked wedge that digs itself in where it stands and holds that place.
   // It fires only from its hole, where what flies straight does half and what falls from above does all of its damage. Slow, and helpless while it drives.
   picket: { class: 'vehicle', armour: 'medium', weapon: 'picket', gun: 'cannon', buyAt: 'extTracked', code: 19, engine: 'light', shot: 'light', digs: true, holds: true },
+  // The Bear (issue #433; src/sim/roof_gun.js; wiki Spec-2026-12-23-bear-design): the largest tank. Its large gun takes the thickest armour in reach, a small gun on
+  // the turret's roof fires at light units by itself, also while it drives. Slow, dear, one a side (RULES.superheavy.max), and only with a Plant standing (`needs`).
+  superheavy: { class: 'vehicle', armour: 'heavy', weapon: 'ap', gun: 'cannon', buyAt: 'extTracked', needs: 'plant', code: 21, engine: 'heavy', shot: 'heavy', fells: true, noAir: true, roof: 'roofGun', heavyFirst: true },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
@@ -74,6 +80,8 @@ export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocket
 /** The shot sound of a unit or structure kind ('light', 'heavy', 'mg'), undefined when it has none. */
 // The weapon type of the structure kinds that fire (issue #164): the gun turret "Badger" AP, the rocket turret "Hornet" and the HQ's launcher HE.
 export const STRUCTURE_WEAPON = { gunTurret: 'turret', rocketTurret: 'he', hq: 'he' }; // #345: the Badger its own row ('turret'), AP but for light armour
+/** The weapon type of a gun that rides on a unit and is none itself (the Bear's roof gun, #433). */
+export const MOUNT_WEAPON = { roofGun: 'auto' };
 export const ARMOURS = ['light', 'medium', 'heavy', 'building']; // the columns of RULES.damageTable
 export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo',
   'missile', // the Viper's guided missile (issue #262)
@@ -86,7 +94,7 @@ export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo',
   'picket', // the Armadillo's short gun (issue #431)
 ]; // its rows
 /** The weapon type of a unit or structure kind (null: none, e.g. an extension). */
-export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
+export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? MOUNT_WEAPON[kind] ?? null;
 /** The armour class of a unit kind; every other kind (the HQ 'hq', the extensions, the turrets) is a building. */
 export const armourOf = (kind) => KINDS[kind]?.armour ?? 'building';
 export const shotOf = (kind) => KINDS[kind]?.shot ?? STRUCTURE_SHOTS[kind]?.shot;
@@ -120,6 +128,10 @@ export const isRadar = (kind) => KINDS[kind]?.radar === true;
 export const hasTubes = (kind) => KINDS[kind]?.tubes === true;
 /** True for the Armadillo (issue #431): it digs in where it stands and fires only from its hole (dig.js). */
 export const digs = (kind) => KINDS[kind]?.digs === true;
+/** The key in RULES of a unit kind's second gun (the Bear's 'roofGun', #433), undefined for one without. */
+export const roofOf = (kind) => KINDS[kind]?.roof;
+/** The kind of building a side needs besides the one that builds `kind` (the Bear: 'plant', #433), null for none. */
+export const needsOf = (kind) => KINDS[kind]?.needs ?? null;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
@@ -135,6 +147,7 @@ const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medi
   radar: 'medium', // the Owl (#390): 180K
   raider: 'light', // the Fox (#429): 70K
   picket: 'light', // the Armadillo (#431): 70K
+  superheavy: 'heavy', // the Bear (#433): 400K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
 /** What a loadout may hold beside units (issue #437): the Vulture, a bomber on request (airstrike.js). No unit: no building, body or model on the ground, so it has no row in KINDS. */
