@@ -354,7 +354,7 @@ test('#387 a guided missile hits most of the time, also a target at full speed; 
 
 // ---- With an Owl (issue #390, #401; src/sim/radar.js rangeOf)
 
-/** Forty seconds of three Vipers and their escort against tanks on a level with heights; every shot in it, to the last digit. */
+/** Forty seconds of three Vipers and their escort against tanks on a level with heights; every shot in it. */
 function viperFight() {
   const on = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) + 4 * Math.sin(x / 25) ** 2 }), m = hqMatch(on, buildNavGrid(on), { mode: 'sandbox', seed: 11 });
   hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
@@ -363,11 +363,11 @@ function viperFight() {
   m.events.length = 0;
   orderMove(m, 1, [505, 506], 130, 105); run(m, 12); orderAttack(m, 0, [500, 501], 507); run(m, 28);
   const fired = m.events.filter((e) => e.type === 'shot' && !e.aa);
-  return { n: fired.length, missiles: fired.filter((e) => [500, 501, 502, 509].includes(e.id)).length, digest: createHash('sha256').update(JSON.stringify(fired)).digest('hex').slice(0, 16) };
+  return { n: fired.length, missiles: fired.filter((e) => [500, 501, 502, 509].includes(e.id)).length, digest: createHash('sha256').update(JSON.stringify(fired, (_, x) => (typeof x === 'number' ? Number(x.toFixed(4)) : x))).digest('hex').slice(0, 16) }; // to a tenth of a millimetre: the last digits differ between ARM and x86 (CI)
 }
 
 test('without an Owl a Viper fires as it did before there was one: the same shots in a whole fight', () => {
-  assert.deepEqual(viperFight(), { n: 42, missiles: 8, digest: '4bc25bd93dfffc53' }); // recorded with the balance of #501; a change of the balance numbers changes it: record it again
+  assert.deepEqual(viperFight(), { n: 42, missiles: 8, digest: 'f46ada10d96ee5d1' }); // recorded with the balance of #501; a change of the balance numbers changes it: record it again
 });
 
 /** A set-up Viper at (100, 100), a Bison 85 m off, an Owl of its side at `owl` (null: none) and, when `seen`, a Mantis beside the Bison that sees it. */
