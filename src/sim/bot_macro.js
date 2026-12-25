@@ -78,8 +78,10 @@ const PLAIN = ['light', 'heavy', 'lynx', 'mortar']; // without a loadout (the sa
 export function mixOf(loadout, artillery = true) {
   const MIX = RULES.botMix, kinds = Object.keys(MIX).filter((k) => KINDS[k] && allows(loadout, k) && !(k === 'artillery' && !artillery));
   const weighted = kinds.filter((k) => MIX[k] > 0 && (loadout || PLAIN.includes(k)));
-  if (weighted.length) return weighted.map((k) => [k, MIX[k]]);
-  const guns = kinds.filter((k) => k !== 'buggy' && k !== 'artillery' && !KINDS[k].needs && KINDS[k].gun);
+  const byWeight = weighted.map((k) => [k, MIX[k]]);
+  if (weighted.some((k) => KINDS[k].gun && maxOf(k) === Infinity)) return byWeight;
+  const armed = kinds.filter((k) => !KINDS[k].needs && KINDS[k].gun), guns = armed.filter((k) => k !== 'buggy' && k !== 'artillery');
+  if (weighted.length) return [...byWeight, ...(guns.length ? guns : armed).filter((k) => !weighted.includes(k)).map((k) => [k, FALLBACK_WEIGHT])]; // only what has a maximum or no gun (Rhinos, Herons, Kestrels): the Fox or the Scorpion too
   const free = kinds.filter((k) => !KINDS[k].needs), rest = free.filter((k) => k !== 'buggy'); // the Bear (#433) needs a Plant: bot_bear.js saves for it, the mix cannot buy it
   return (guns.length ? guns : rest.length ? rest : free.length ? free : kinds).map((k) => [k, FALLBACK_WEIGHT]); // only the scout: it buys scouts
 }
@@ -97,16 +99,22 @@ export function buyChoice(f) {
   if (!f.noArtillery && allows(f.loadout, 'artillery') && (f.own.artillery ?? 0) < ARTY_MAX && f.combat >= ARTY_AFTER && canMake(f, 'artillery')) {
     if (canBuy(f, 'artillery')) return 'artillery'; // from money to spare: it does not save for it (the army comes first)
   }
+  const mix = mixOf(f.loadout, !f.noArtillery), front = mix.some(([k]) => fights(k) && canMake(f, k));
+  const best = (front && leastOf(f, mix, true)) || leastOf(f, mix, false); // the line first; when that leaves nothing to buy (a Rhino is all it has for the line), whatever it can
+  return best && f.money - f.owed >= RULES.cost[best] ? best : null;
+}
+
+/** The kind of `mix` that `f` has least of for its weight, or null. `line`: with the caps of MIX_MAX, and what is dear or only supports after BIG_FROM fighting units. */
+function leastOf(f, mix, line) {
   let best = null, bestScore = Infinity;
-  const mix = mixOf(f.loadout, !f.noArtillery), front = mix.some(([k]) => fights(k) && canMake(f, k)), others = f.live - f.combat; // others: what does not fight in the line
+  const others = f.live - f.combat; // what does not fight in the line
   for (const [kind, weight] of mix) {
-    if (!canMake(f, kind) || (f.own[kind] ?? 0) >= Math.min(maxOf(kind), front ? MIX_MAX[kind] ?? Infinity : Infinity)) continue;
-    if (front && (!fights(kind) || (RULES.cost[kind] > BIG && kind !== 'heavy')) && (f.combat < BIG_FROM || (!fights(kind) && others >= f.combat))) continue; // the line first
+    if (!canMake(f, kind) || (f.own[kind] ?? 0) >= Math.min(maxOf(kind), line ? MIX_MAX[kind] ?? Infinity : Infinity)) continue;
+    if (line && (!fights(kind) || (RULES.cost[kind] > BIG && kind !== 'heavy')) && (f.combat < BIG_FROM || (!fights(kind) && others >= f.combat))) continue;
     const w = weight * (f.taste?.[kind] ?? 1) * answerTo(kind, f.foe), score = ((f.own[kind] ?? 0) + 1) / w;
     if (score < bestScore || (score === bestScore && RULES.cost[kind] < RULES.cost[best])) { best = kind; bestScore = score; }
   }
-  if (!best) return null;
-  return f.money - f.owed >= RULES.cost[best] ? best : null;
+  return best;
 }
 
 /**

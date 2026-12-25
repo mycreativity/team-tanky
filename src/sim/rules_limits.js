@@ -97,7 +97,7 @@ export const LIMITS = {
   // The Armadillo (issue #431, dig.js): its gun numbers as a tank's, plus its hole and how many a side may have.
   // The Bear (issue #433, roof_gun.js): how many a side may have, where its turret turns, and its roof gun.
   'superheavy.max': COUNT, 'superheavy.muzzlePivot': { min: -10, max: 10 }, 'cost.superheavy': POS, 'buildTime.superheavy': { min: 0.5 }, 'vision.superheavy': NONNEG,
-  ...Object.fromEntries(['range', 'damage', 'reload', 'salvo', 'salvoGap', 'turretRate', 'accuracy', 'accuracyFalloff', 'moveFire', 'shellSpeed', 'crater', 'muzzleForward', 'muzzleHeight'].map((f) => [`roofGun.${f}`, GUN_TANK[f]])),
+  ...Object.fromEntries(['range', 'damage', 'reload', 'salvo', 'salvoGap', 'turretRate', 'accuracy', 'accuracyFalloff', 'moveFire', 'shellSpeed', 'crater', 'muzzleForward', 'muzzleHeight', 'revealTime'].map((f) => [`roofGun.${f}`, GUN_TANK[f]])),
   'roofGun.mountForward': { min: -10, max: 10 }, 'roofGun.mountSide': { min: -10, max: 10 },
   'picket.digTime': NONNEG, 'picket.outTime': NONNEG, 'picket.dugShare': SHARE, 'picket.max': COUNT, 'picket.muzzlePivot': { min: -10, max: 10 }, 'cost.picket': POS, 'buildTime.picket': { min: 0.5 }, 'vision.picket': NONNEG,
   // The Gecko (issue #349, laser.js): its beam and its heat.

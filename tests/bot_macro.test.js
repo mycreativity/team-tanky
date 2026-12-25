@@ -2,7 +2,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, maxOf } from '../src/sim/rules.js';
+import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
+import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { DEFEND_FOR, GROUP_AT, buyChoice, groupAt, levelOf, macroDecide, mixOf } from '../src/sim/bot_macro.js';
 
 const NORMAL = RULES.bot.normal;
@@ -78,4 +83,29 @@ test('#356: behind on the score in the final phase it attacks with its first gro
   assert.deepEqual(macroDecide(facts({ ...late, behind: true }), NORMAL), { act: 'attack' });
   assert.equal(macroDecide(facts({ ...late, behind: true, fit: 1 }), NORMAL), null, 'never a single unit');
   assert.deepEqual(macroDecide(facts({ ...late, behind: true, raiderNear: true, hqHurtAt: 495 }), NORMAL), { act: 'defend' });
+});
+
+const LOADABLE = UNIT_KINDS.filter((k) => KINDS[k].level), armed = (k) => RULES[k].range > 0;
+const PAIRS = LOADABLE.flatMap((a, i) => LOADABLE.slice(i).map((b) => (a === b ? [a] : [a, b])));
+
+test('no loadout leaves it without buying: every pair of kinds with a gun gets a unit with a gun (#501)', () => {
+  for (const pair of PAIRS) {
+    if (!pair.some((k) => armed(k) && !KINDS[k].needs)) continue; // the Bear has its own rule (bot_bear.js; the battles below)
+    const own = {}, bought = [];
+    for (let i = 0; i < 6; i++) {
+      const live = bought.length, combat = bought.filter((k) => armed(k) && k !== 'buggy').length, kind = buyChoice(facts({ loadout: pair, own, live, combat }));
+      if (!kind) break;
+      assert.ok(pair.includes(kind) && (own[kind] ?? 0) < maxOf(kind), `${pair}: ${kind}`);
+      own[kind] = (own[kind] ?? 0) + 1; bought.push(kind);
+    }
+    assert.ok(bought.some(armed), `${pair}: ${bought}`);
+  }
+});
+test('in a battle too: with a Rhino, a Fox, a Scorpion or a Bear and nothing else for the line it buys what fights (#501)', () => {
+  const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }), nav = buildNavGrid(level);
+  for (const loadout of [['breaker', 'mortar'], ['breaker', 'buggy'], ['breaker', 'uav'], ['breaker', 'raider'], ['breaker'], ['uav', 'raider'], ['artillery', 'uav'], ['superheavy', 'radar']]) {
+    const m = createMatch(level, structuredClone(nav), { mode: 'duel', seed: 7, loadouts: [loadout, ['light']] }), driver = createBotDriver(createBot(0, { seed: 7 })), bought = [];
+    while (!m.result && m.time < 240 && !bought.some(armed)) { driver.step(m); stepMatch(m); for (const e of drainEvents(m)) if (e.type === 'queued' && e.side === 0) bought.push(e.kind); }
+    assert.ok(bought.some(armed), `${loadout}: ${bought}, ${Math.round(m.money[0] / 1000)}K left`);
+  }
 });

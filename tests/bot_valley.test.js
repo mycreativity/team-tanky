@@ -82,7 +82,7 @@ for (const { name: played } of LEVELS) test(`bot against bot on ${played}, ${N} 
   const { level, swapped, nav, navSwapped } = grounds.get(played);
   const byBase = [0, 0], bySide = [0, 0], reasons = {}, shots = [];
   for (const [lvl, grid] of [[level, nav], [swapped, navSwapped]]) {
-    for (let seed = 1; seed <= N; seed++) {
+    for (let seed = 1 + (lvl === swapped ? 1000 : 0), last = seed + N; seed < last; seed++) { // other seeds the second way: the same loadouts and draws twice are no 96 duels but 48 (#501: 36 / 60 on valley_05 and 40 / 56 on valley_04 by side index, 1159 / 1241 over 2400)
       const { match, drivers, firstShot, buys } = duel(lvl, grid, seed, undefined, loadoutsOf(seed, ALL));
       const name = `${lvl === swapped ? 'swapped' : 'as built'} seed ${seed}`;
       assert.ok(match.result, `${name} ends`);

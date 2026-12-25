@@ -48,7 +48,10 @@ export function stepRoofGun(match, t, live, ground, i, grid) {
   g.target = aim ? aim.id : null;
   if (g.burst && aim?.id !== g.burst.target) endBurst(match, g, rule);
   const left = turnTurret(g, aim ? Math.atan2(aim.z - t.z, aim.x - t.x) : t.turret, rule.turretRate);
-  if (aim && g.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, g, aim, rule, roofMuzzle(match, t, rule));
+  if (aim && g.reload <= EPS && left <= AIM_TOLERANCE) {
+    fireShell(match, g, aim, rule, roofMuzzle(match, t, rule));
+    if (g.revealUntil > (t.revealUntil ?? -Infinity)) t.revealUntil = g.revealUntil; // its shot shows the tank (#501), never shorter than the large gun's did
+  }
 }
 
 /** Where the roof gun's shells leave it: it stands beside the turret's pivot and turns about its own foot. */

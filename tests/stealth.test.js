@@ -8,11 +8,12 @@ import { RULES } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { eventVisibleTo, maskEvent, muzzleSeen, seesTank, shellVisibleTo, tanksById } from '../src/sim/vision.js';
 import { fireShell } from '../src/sim/combat.js';
-import { SIM_DT, STAMP_FLOATS, createTrackLog } from '../src/sim/drive.js';
+import { SIM_DT, STAMP_FLOATS, createTank, createTrackLog } from '../src/sim/drive.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { stepMatch } from '../src/sim/match.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
@@ -36,9 +37,10 @@ function with_(kind, fields, f) {
   try { f(); } finally { Object.assign(RULES[kind], old); }
 }
 
-test('the values of #170: stealth 0.8 the Hare, 0.9 the Lynx, 1.2 the Bison, else 1; direct-fire kinds revealTime 0, the Beetle and the Scorpion 6', () => {
+test('the values of #170: stealth 0.8 the Hare, 0.9 the Lynx, 1.2 the Bison, else 1; a shot shows every gun unit (#501), the Beetle and the Scorpion for 6 s', () => {
   for (const k of UNIT_KINDS) assert.equal(RULES[k].stealth, { buggy: 0.8, lynx: 0.9, heavy: 1.2, superheavy: 1.3 }[k] ?? 1, k);
-  for (const k of ['light', 'heavy', 'buggy', 'lynx']) assert.equal(RULES[k].revealTime, 0, k);
+  for (const k of ['light', 'heavy', 'buggy', 'lynx', 'breaker', 'picket', 'superheavy']) assert.ok(RULES[k].revealTime >= 2 && RULES[k].revealTime > RULES[k].reload * (1 + RULES.reloadJitter), `${k}: seen on until its next shot, so it does not flicker`);
+  assert.deepEqual([RULES.raider.revealTime, RULES.roofGun.revealTime], [2, 2]);
   assert.equal(RULES.mortar.revealTime, 6);
   assert.equal(RULES.artillery.revealTime, 6);
 });
@@ -93,9 +95,11 @@ test('the wire: snapshots and full states to the enemy carry no unit hidden by s
 
 test('a direct-fire kind with revealTime is seen for that time after it fires, wherever it stands; with 0 firing reveals nothing', () => {
   const { m, a, b } = duel(1.5 * R); // b is outside a's vision
-  fireShell(m, b, a);
-  assert.equal(seesTank(m, 0, b), false, 'revealTime 0: no reveal, not even for one step');
-  assert.equal(b.revealUntil, undefined);
+  with_('light', { revealTime: 0 }, () => {
+    fireShell(m, b, a);
+    assert.equal(seesTank(m, 0, b), false, 'revealTime 0: no reveal, not even for one step');
+    assert.equal(b.revealUntil, undefined);
+  });
   with_('light', { revealTime: 3 }, () => {
     const t0 = m.time;
     fireShell(m, b, a);
@@ -131,10 +135,10 @@ test('the fog memory follows the same rule: a stealthy unit\'s ghost is cleared 
 
 test('stealth and revealTime work in a published rules diff, within their limits', () => {
   const defaults = JSON.parse(JSON.stringify(RULES)), rules = JSON.parse(JSON.stringify(RULES));
-  const diff = { buggy: { stealth: 0.7 }, light: { revealTime: 2 }, uav: { stealth: 0.9 } };
+  const diff = { buggy: { stealth: 0.7 }, light: { revealTime: 5 }, uav: { stealth: 0.9 } };
   assert.deepEqual(validateDiff(diff, defaults), { diff });
   assert.equal(applyDiff(rules, defaults, diff), 3);
-  assert.deepEqual([rules.buggy.stealth, rules.light.revealTime, rules.uav.stealth], [0.7, 2, 0.9]);
+  assert.deepEqual([rules.buggy.stealth, rules.light.revealTime, rules.uav.stealth], [0.7, 5, 0.9]);
   for (const bad of [{ stealth: -0.1 }, { stealth: 3.5 }, { revealTime: -1 }]) assert.ok(validateDiff({ light: bad }, defaults).error, JSON.stringify(bad));
   assert.ok(validateDiff({ salvage: { stealth: 0.9 } }, defaults).error, 'the Mule is gone (#294): its rules are refused');
 });
@@ -211,4 +215,37 @@ test('a hidden shooter\'s shot carries no flight, arc or lob and its hit no dx, 
     assert.equal('shooter' in shown[1], false, 'the shooter field never goes to a side');
     assert.equal(wire(encodeSnap(m, [hit], 0, null)).events[0].dx, -1, 'a spectator gets all');
   });
+});
+
+/** `mine` (side 0, idle, at x 100) and `theirs` (side 1, `d` m away on ground `hill` m higher), nobody else: {shots by side, m, a, b} after `s` s. */
+function shotAt(mine, theirs, d, hill = 0, s = 12) {
+  const lvl = fixtureLevel({ shape: (x) => (x > 100 + d - 6 ? 1.5 + hill : 1.5) }), m = hqMatch(lvl, buildNavGrid(lvl), { mode: 'sandbox', seed: 5, scrap: false });
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
+  const a = createTank({ id: 500, side: 0, kind: mine, x: 100, z: 100 }), b = createTank({ id: 501, side: 1, kind: theirs, x: 100 + d, z: 100, heading: Math.PI });
+  if (mine === 'atgm') Object.assign(a, { deploy: 2, unfold: 1 }); // set up
+  m.tanks = [a, b]; m.events.length = 0;
+  const shots = [0, 0], first = [null, null];
+  while (m.time < s) { stepMatch(m); for (const e of m.events) if (e.type === 'shot') { shots[e.id - 500]++; first[e.id - 500] ??= m.time; } m.events.length = 0; }
+  return { shots, first, m, a, b };
+}
+
+test('who fires gives itself away: a unit shot at by one it does not see answers by itself (#501)', () => {
+  const bear = shotAt('superheavy', 'lynx', 47), bison = shotAt('heavy', 'lynx', 52, 12);
+  for (const [name, r] of [['the Bear, a Lynx at 47 m', bear], ['the Bison, a Lynx at 52 m on a hill', bison]]) {
+    assert.ok(r.shots[0] >= 3, `${name}: it answers (${r.shots})`);
+    assert.ok(r.first[1] < r.first[0], `${name}: the first shot is the Lynx's`);
+  }
+  with_('lynx', { revealTime: 0 }, () => assert.equal(shotAt('superheavy', 'lynx', 47).shots[0], 0, 'without the rule it only takes the shots'));
+  const viper = shotAt('atgm', 'heavy', 48);
+  assert.ok(viper.first[0] !== null && (viper.first[1] === null || viper.first[0] <= viper.first[1]), 'a Viper in hiding is still not fired at before its first missile');
+});
+
+test('the roof gun shows its Bear, and never ends the large gun\'s reveal early (#501)', () => {
+  const { m, a, b } = shotAt('superheavy', 'buggy', 33, 0, 0.1);
+  b.reload = 1e9; b.hp = 1e6; a.reload = 1e9; a.revealUntil = undefined;
+  while (m.time < 3) stepMatch(m);
+  assert.ok(a.revealUntil > m.time, 'its small gun fires');
+  a.revealUntil = m.time + 100;
+  while (m.time < 8) stepMatch(m);
+  assert.ok(a.revealUntil > m.time + 90);
 });

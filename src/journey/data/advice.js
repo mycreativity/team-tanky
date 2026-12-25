@@ -27,7 +27,7 @@ export const ADVICE = Object.freeze({
     plus: 'Sees furthest of all units, and is the fastest.',
     minus: 'The least health of all units.',
     how: 'Send it ahead of your tanks. It sees {vision.buggy} m but shoots only {buggy.range} m, so look and drive on.',
-    good: 'Beetle and Scorpion: they fire at what the Hare sees.',
+    good: 'Beetle, Viper and Scorpion: they fire at what the Hare sees.',
     watch: '{buggy.hp} health is gone in a moment. Keep it moving: that makes it hard to hit. Its gun hardly scratches a Bison.',
     holds: [
       ['hardly scratches heavy armour', (R) => R.damageTable.mg.heavy <= 0.25],
@@ -80,12 +80,13 @@ export const ADVICE = Object.freeze({
     plus: 'Hidden once set up; its missile hits a Bison hard.',
     minus: 'Cannot fire while it drives.',
     how: 'Park it where Bisons will come, and leave it. After {atgm.setupTime} s it is set up and hidden. It fires by itself at Bisons first, then medium units.',
-    good: 'A Lynx in front, to keep Hares off it.',
+    good: 'A Hare in front: the Viper sees {vision.atgm} m and shoots {atgm.range} m. A Lynx keeps Hares off.',
     watch: 'Each shot shows it for {atgm.revealTime} s. Blind inside {atgm.minRange} m; fast Hares dodge it. Hares, Jackals and Beetles beat it.',
     holds: [
       ['hidden: seen from less than half as far', (R) => R.atgm.hiddenStealth < 0.5],
       ['hits a Bison hard: half its health in one missile', (R) => R.atgm.damage * R.damageTable.missile.heavy >= R.heavy.hp / 2],
       ['fires by itself at heavy, then medium', (R, K) => K.atgm.ambush === true],
+      ['shoots further than it sees, and a Hare sees that far', (R) => R.atgm.range > R.vision.atgm && R.vision.buggy > R.atgm.range],
     ],
   },
   uav: { // the Kestrel (#263; wiki Spec-2026-12-17-viper-and-kestrel-design), written for it in the same voice

@@ -151,7 +151,7 @@
 // and never at one nearer than RULES[kind].minRange (a unit's centre distance, a building's gap): it then holds its fire, also on
 // an attack order. Chase, soft pick, orderAttack and matchBusy ask the same. Its shells and 'shot' events carry `lob: true`, and each
 // shot reveals it to the enemy for RULES[kind].revealTime s (`revealUntil`, as the Scorpion's volley). No extra match.rng draw.
-// Issue #167: every gun kind's own shot does the same when its revealTime is above 0 (0, no reveal, for the direct-fire kinds by default).
+// Issue #167: every gun kind's own shot does the same when its revealTime is above 0 (0: no reveal). Since #501 it is for every gun, so who is shot at sees the shooter.
 //
 // A tank without a gun (hasGun: RULES[kind].range 0: the Mantis, the Kestrel, the Condor) takes no attack order, never
 // aims or fires (its turret follows its hull), has effectiveRange 0, and is shot at like any tank.

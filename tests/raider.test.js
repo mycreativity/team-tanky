@@ -42,7 +42,7 @@ test('the Fox: a light raider of the wheeled extension, its own weapon row, no l
   const K = KINDS.raider;
   assert.deepEqual([K.buyAt, K.level, K.armour, K.weapon, K.code, K.max], ['extWheeled', 'light', 'light', 'rocket', 18, undefined]);
   assert.deepEqual([RULES.cost.raider, RULES.buildTime.raider, R.hp, R.speedFactor, RULES.vision.raider, R.minRange, R.range], [70000, 4, 60, 1.45, 60, 12, 40]);
-  assert.deepEqual([R.salvo, R.salvoGap, R.damage, R.reload, R.splash, R.splashShare, R.revealTime], [6, 0.12, 8, 10, 2, 0.3, 0]);
+  assert.deepEqual([R.salvo, R.salvoGap, R.damage, R.reload, R.splash, R.splashShare, R.revealTime], [6, 0.12, 8, 10, 2, 0.3, 2]);
   assert.deepEqual(RULES.damageTable.rocket, { light: 1, medium: 0.75, heavy: 1.5, building: 0.75 });
   assert.deepEqual(UNIT_KINDS.filter(hasTubes), ['raider']);
   assert.ok(R.speedFactor < RULES.buggy.speedFactor && R.speedFactor > RULES.light.speedFactor, 'between the Hare and the Jackal');
@@ -124,7 +124,7 @@ test('both players see the rockets in it, a remembered one shows them as last se
   run(m, 2, () => !f.burst);
   assert.deepEqual([seen(0).aboard, seen(1).aboard], [0, 0]);
   memory.update(m);
-  f.x = 20; f.z = 20; f.prevX = 20; f.prevZ = 20; f.reload = 0; // away in the fog, loaded again
+  f.x = 20; f.z = 20; f.prevX = 20; f.prevZ = 20; f.reload = 0; f.revealUntil = undefined; // away in the fog, loaded again, its last shot long ago
   foes[0].x = foes[0].prevX = 300; // and nobody looks at where it stood (seen empty, the memory would go)
   memory.update(m);
   assert.equal(memory.ghosts.find((g) => g.id === f.id)?.aboard, 0);
