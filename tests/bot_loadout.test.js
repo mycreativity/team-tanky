@@ -27,7 +27,10 @@ const BATTLES = 20;
 // and the scout with tracked units only
 const BY_HAND = [['buggy', 'mortar', 'lynx'], ['light', 'heavy', 'artillery'], ['lynx'], ['buggy', 'light'], ['heavy'], ['lynx', 'heavy'], ['buggy', 'mortar'],
   ['buggy', 'lynx'], ['buggy', 'heavy'], ['buggy', 'lynx', 'heavy']];
-const IDLE = 1e6; // money a side may have left at the end at most: stuck bots ended with 1.5 to 2.8 million
+const IDLE = 1e6; // money with which a side that has a free place must buy: stuck bots ended with 1.5 to 2.8 million
+// Seconds in a row a side may hold IDLE with a place free. Not judged on the last tick alone: an army at the unit cap saves up, and one that lost two units
+// just before the end looked stuck (CI on x86, #433). Over 25 seeds of that battle: at most 28 s in a whole match, with half the money.
+const IDLE_FOR = 30;
 // Seconds by which each side has a fighting unit (not the scout). Was 240 (#294: up to 221 s with the trained model). #298 (hand-written macro on
 // the level played, the first extension the one that makes a kind of its buying mix): at most 28 s measured over these battles.
 const FIRST_GUN = 45;
@@ -50,14 +53,18 @@ function battle(level, seed, loadouts) {
     bot.report = (o, r, m) => { if (!r.ok && r.reason === 'loadout') refusedLoadout++; return report(o, r, m); };
     return createBotDriver(bot);
   });
-  const events = [], firstGun = [null, null];
+  const events = [], firstGun = [null, null], idleSince = [null, null], idleFor = [0, 0];
   while (!match.result && match.time < RULES.matchTime + 1) {
     for (const d of drivers) d.step(match);
     stepMatch(match);
     for (const e of drainEvents(match)) events.push(e);
     for (const s of [0, 1]) if (firstGun[s] === null && match.tanks.some((t) => t.side === s && t.hp > 0 && t.kind !== 'buggy')) firstGun[s] = match.time;
+    for (const s of [0, 1]) {
+      if (match.money[s] < IDLE || liveCount(match, s) + pendingCount(match, s) >= RULES.unitCap) idleSince[s] = null;
+      else idleFor[s] = Math.max(idleFor[s], match.time - (idleSince[s] ??= match.time));
+    }
   }
-  return { match, buys, refusedLoadout, drivers, events, firstGun };
+  return { match, buys, refusedLoadout, drivers, events, firstGun, idleFor };
 }
 
 test('maskOf: a buy outside the loadout and a wheeled extension with nothing to make there are masked, an upgrade always (#295); without a loadout as before', () => {
@@ -127,7 +134,7 @@ test(`${BATTLES} bot-against-bot battles on the level played with mixed loadouts
   let length = 0, stalls = 0;
   for (let i = 0; i < BATTLES; i++) {
     const seed = 101 + i, loadouts = loadoutsOf(i);
-    const { match, buys, refusedLoadout, drivers, events, firstGun } = battle(valley, seed, loadouts);
+    const { match, buys, refusedLoadout, drivers, events, firstGun, idleFor } = battle(valley, seed, loadouts);
     const name = `battle ${i} (seed ${seed}, ${loadouts.map((l) => l.join('+')).join(' vs ')})`;
     assert.ok(match.result, `${name}: ends`);
     const stalled = match.stats.every((x) => !(x.shots > 0));
@@ -143,8 +150,7 @@ test(`${BATTLES} bot-against-bot battles on the level played with mixed loadouts
       assert.ok(firstGun[s] !== null && firstGun[s] <= FIRST_GUN, `${name}: side ${s} has a fighting unit by ${FIRST_GUN} s (${firstGun[s]?.toFixed(0)})`);
       worstGun = Math.max(worstGun, firstGun[s] ?? Infinity);
       if (liveCount(match, s) + pendingCount(match, s) < RULES.unitCap) mostLeft = Math.max(mostLeft, match.money[s]);
-      const full = liveCount(match, s) + pendingCount(match, s) >= RULES.unitCap; // at the unit cap money may pile up
-      assert.ok(full || match.money[s] < IDLE, `${name}: side ${s} spends its money (${Math.round(match.money[s])} left, ${liveCount(match, s)} units)`);
+      assert.ok(idleFor[s] < IDLE_FOR, `${name}: side ${s} spends its money (${idleFor[s].toFixed(0)} s in a row with ${IDLE} or more and a place free)`);
     }
     assert.equal(refusedLoadout, 0, `${name}: the match never had to refuse a buy for the loadout`);
     assert.ok(stalled || events.some((e) => e.type === 'destroyed'), `${name}: units are destroyed`);
