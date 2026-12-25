@@ -1,4 +1,4 @@
-"""The trees that look like trees (issue #526): tall pine, dense pine and palm, three of each.
+"""The trees that look like trees (issue #526): broadleaf tree, dense pine and palm, three of each.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
         --python tools/blender/kit/trees.py -- [--only pine_tall_b] [--out <dir>]
@@ -6,7 +6,7 @@
 Conventions of props.py (its helpers are used): meshes `stump` and `upper`, `upper`'s origin is the break point, _PART 0
 wood, 1..14 foliage from low to high (far: 1..4), 15 the break surface; opaque, vertex colours, no texture.
 
-Foliage is made of single blades: a triangle, dark at its root and light at its tip, so needles read without a texture.
+Foliage is made of single blades: a triangle, dark at its root and light at its tip, so needles and leaves read without a texture.
 A blade is one-sided here; the game draws foliage from both sides (props_view.js createPropMaterial) and lights it by the
 normal in the file, so the back of a blade is never paid for twice.
 """
@@ -27,15 +27,17 @@ hexc, TAU, UP = kit.hexc, kit.TAU, kit.UP
 GOLDEN = 2.39996
 LODS = ("near", "mid", "far")
 
-BARK_LOW, BARK_HIGH = hexc("#3f3026"), hexc("#7a4a2c")  # a Scots pine: grey-brown foot, orange-brown top
 SPRUCE_BARK = hexc("#4a3226")
+LEAF_BARK = hexc("#54463a")
+LEAF_LIT, LEAF_MID, LEAF_DEEP = hexc("#6b8340"), hexc("#3a5429"), hexc("#16210f")
 LIT, MID, DEEP = hexc("#64803f"), hexc("#304826"), hexc("#121c10")
 
 SPEC = {
-    # tall pines: a full crown, b sparse and high, c young and thin
-    "pine_tall_a": dict(seed=1101, height=17.0, lean=2.5, curve=0.4, pads=9, crown_from=0.48, reach=2.8, pad_r=2.0),
-    "pine_tall_b": dict(seed=2207, height=18.0, lean=3.5, curve=0.55, pads=7, crown_from=0.58, reach=2.8, pad_r=2.05),
-    "pine_tall_c": dict(seed=3313, height=15.5, lean=1.5, curve=0.3, pads=8, crown_from=0.46, reach=2.2, pad_r=1.65),
+    # broadleaf trees (owner, 25 December 2026: this is no pine but a leafy tree; the files keep the name pine_tall, the levels
+    # place them by it): a wide and full, b tall with a high crown, c young and narrow
+    "pine_tall_a": dict(seed=1101, height=17.0, lean=2.0, curve=0.35, crown_from=0.36, radius=5.0, ring=6, tone=(1.0, 1.0, 0.95)),
+    "pine_tall_b": dict(seed=2207, height=18.0, lean=3.0, curve=0.5, crown_from=0.46, radius=4.6, ring=5, tone=(1.02, 1.01, 0.92)),
+    "pine_tall_c": dict(seed=3313, height=15.5, lean=1.5, curve=0.3, crown_from=0.38, radius=3.6, ring=4, tone=(0.95, 1.0, 1.0)),
     # dense pines: a the standard, b smaller and leaning, c tall and wide
     "pine_dense_a": dict(seed=4421, height=15.0, lean=0.6, curve=0.08, tiers=11, crown_from=0.13, radius=3.7),
     "pine_dense_b": dict(seed=5527, height=13.0, lean=2.5, curve=0.15, tiers=10, crown_from=0.16, radius=3.2),
@@ -116,54 +118,41 @@ class Trunk:
         return stump, upper
 
 
-def blade(geo, root, d, length, width, side, part, cid, shader, face):
-    """One needle spray: a narrow triangle from a wide foot to a point; `face`: the side its normal looks to."""
-    ids = [geo.vert(p, part) for p in (root - side * width / 2, root + side * width / 2, root + d * length)]
-    geo.tri(*ids, shader, "crown", cid, outward=face)
+def leaf_ramp(f):
+    f = clamp01(f)
+    return lerp3(LEAF_DEEP, LEAF_MID, f / 0.45) if f < 0.45 else lerp3(LEAF_MID, LEAF_LIT, (f - 0.45) / 0.55)
 
 
-def pad_shader(c0, r, expo, tone):
-    """The cushion under the needles: lit on top, near-black below, patchy so no facet reads as a plate."""
-    def sh(c):
-        up = clamp01((c.p.z - c0.z) / (0.3 * r) * 0.5 + 0.5)
-        rim = clamp01(Vector((c.p.x - c0.x, c.p.y - c0.y)).length / r)
-        f = lerp(0.06, 0.62, up) * lerp(0.62, 1.0, expo) * lerp(1.0, 0.8, rim) * lerp(0.85, 1.12, hash01(c.face, 31))
-        return mul3(ramp(f * lerp(0.55, 1.0, c.ao)), tone)
-    return sh
+def cloud(geo, c, r, rz, leaves, rng, part, cid, expo, tone, core_n):
+    """A cloud of leaves: a round dark core under a coat of small leaf sprays (a triangle each) that lie over each other like
+    shingles and stand off a little, so the outline is uneven but round."""
+    def core(cx):
+        up = clamp01((cx.p.z - c.z) / rz * 0.5 + 0.5)
+        return mul3(leaf_ramp(lerp(0.05, 0.62, up) * lerp(0.6, 1.0, expo) * lerp(0.5, 1.0, cx.ao)), tone)
 
+    pts = [c + Vector((p.x * r * 0.86, p.y * r * 0.86, p.z * rz * 0.86)) for p in kit.fib_sphere(core_n, rng, 0.2)]
+    kit.add_hull(geo, pts, part, core, "crown", cid)
+    for i in range(leaves):
+        z = lerp(0.96, -0.5, (i + 0.5) / leaves) + rng.uniform(-0.06, 0.06)  # none on the underside, which the camera never sees
+        q = math.sqrt(max(0.0, 1.0 - min(1.0, z * z)))
+        a = i * GOLDEN + rng.uniform(-0.3, 0.3)
+        n = Vector((math.cos(a) * q, math.sin(a) * q, z)).normalized()
+        down = -UP - n * (-UP).dot(n)
+        down = down.normalized() if down.length > 0.2 else Vector((math.cos(a), math.sin(a), 0))
+        turn = rng.uniform(-1.3, 1.3)
+        d = (down * math.cos(turn) + n.cross(down) * math.sin(turn) + n * rng.uniform(0.02, 0.3)).normalized()
+        s = n.cross(d).normalized()
+        size = r * (46 / leaves) ** 0.42 * rng.uniform(0.75, 1.25)
+        foot = c + Vector((n.x * r, n.y * r, n.z * rz)) * 0.88 - d * size * 0.22
+        length, half = size * 0.54, size * 0.2
+        light = clamp01((0.3 + 0.34 * z + 0.24 * expo) * rng.uniform(0.92, 1.08))
 
-def tuft(geo, c, r, blades, rng, part, cid, expo, tone, core_n):
-    """A pine's cloud of needles: a wide, flat, uneven cushion with short needle sprays standing out of it, most at the rim."""
-    a0, squash = rng.uniform(0, TAU), rng.uniform(0.62, 0.88)  # an oval, never a disc
-    ex, ey = Vector((math.cos(a0), math.sin(a0), 0)), Vector((-math.sin(a0), math.cos(a0), 0)) * squash
-    th = 0.3 * r
+        def sh(cx, foot=foot, length=length, light=light):
+            t = clamp01((cx.p - foot).length / length)
+            return mul3(leaf_ramp(light * lerp(0.72, 1.08, t) * lerp(0.5, 1.0, cx.ao)), tone)
 
-    def on(a, k, z):
-        return c + (ex * math.cos(a) + ey * math.sin(a)) * r * k + UP * z
-
-    bumps = [rng.uniform(0.62, 1.0) for _ in range(core_n)]
-    pts = [on(TAU * i / core_n, bumps[i], th * rng.uniform(-0.35, 0.1)) for i in range(core_n)]
-    nt = 4 if core_n > 5 else 2
-    pts += [on(TAU * (i + 0.5) / nt, 0.42, th * rng.uniform(0.75, 1.1)) for i in range(nt)] + [c - UP * th * 0.8]
-    kit.add_hull(geo, pts, part, pad_shader(c, r, expo, tone), "crown", cid)
-    rim = round(blades * 0.62)
-    for i in range(blades):
-        if i < rim:
-            a = TAU * (i + rng.uniform(-0.8, 0.8)) / rim
-            k, el, z = rng.uniform(0.55, 0.8), rng.uniform(-0.5, 0.25), th * rng.uniform(-0.25, 0.45)
-            reach = r * rng.uniform(0.2, 0.3) * (2.0 if rng.random() < 0.3 else 1.25)
-        else:
-            a = (i - rim) * GOLDEN + rng.uniform(-0.6, 0.6)
-            k = 0.52 * math.sqrt((i - rim + 0.5) / (blades - rim))
-            el, z, reach = rng.uniform(0.25, 0.85), th * 0.72, r * rng.uniform(0.26, 0.42)
-        out = (ex * math.cos(a) + ey * math.sin(a)).normalized()
-        a2 = a0 + a + rng.uniform(-0.5, 0.5)
-        flat = (out + Vector((math.cos(a2), math.sin(a2), 0)) * 0.6).normalized()
-        d = flat * math.cos(el) + UP * math.sin(el)
-        side = (Vector((-flat.y, flat.x, 0)) + UP * rng.uniform(-0.3, 0.3)).normalized()
-        root = on(a, k, z)
-        blade(geo, root, d, reach, r * 0.3 * (34 / blades) ** 0.4, side, part, cid,
-              blade_shader(root - d * reach * 0.75, reach * 2.05, clamp01(expo + (0.0 if i < rim else 0.1)), tone), UP + out * 0.45)
+        ids = [geo.vert(v, part) for v in (foot - s * half * rng.uniform(0.7, 1.2), foot + d * length * rng.uniform(0.0, 0.3) + s * half, foot + d * length)]
+        geo.tri(*ids, sh, "crown", cid, outward=n)
 
 
 def limb(geo, pts, r, colour, sides=3):
@@ -171,46 +160,42 @@ def limb(geo, pts, r, colour, sides=3):
         kit.branch(geo, a, b, r * (1 - 0.35 * i), colour, sides=sides)
 
 
-def build_tall(spec, lod):
-    H = spec["height"]
+def build_broad(spec, lod):
+    """A broadleaf tree: a trunk that forks into rising limbs, each under a cloud of leaves; the clouds run into one round crown."""
+    H, R = spec["height"], spec["radius"]
 
     def bark(c):
-        t = smooth(3.0, H * 0.62, c.p.z)
-        return mul3(lerp3(BARK_LOW, BARK_HIGH, t), lerp(0.55, 1.0, c.ao) * lerp(0.75, 1.0, smooth(0, 1, c.p.z)))
+        return mul3(LEAF_BARK, lerp(0.5, 1.0, c.ao) * lerp(0.72, 1.0, smooth(0, 1.2, c.p.z)) * lerp(1.0, 1.16, smooth(2.0, 8.0, c.p.z)))
 
-    tr = Trunk(spec, 0.36, 0.09, 0.12, 1.5, pick(lod, 7, 6, 4), bark, H * 0.93)
-    stump, up = tr.build(pick(lod, [4.0, 7.0, 10.0, 13.0, H * 0.84], [5.0, 9.0, 13.0, H * 0.84], [H * 0.5, H * 0.84]))
+    z0 = H * spec["crown_from"]
+    tr = Trunk(spec, 0.42, 0.12, 0.2, 1.5, pick(lod, 7, 6, 4), bark, H * 0.8)
+    stump, up = tr.build(pick(lod, [3.5, z0, H * 0.62], [3.5, z0, H * 0.62], [H * 0.6]))
     rng = random.Random(spec["seed"] * 10 + 1)
-    n, nparts = spec["pads"], pick(lod, 14, 14, 4)
-    for i in range(n):
-        u = i / (n - 1)
-        prng = random.Random(spec["seed"] * 100 + i)  # its own numbers, so every level has the same crown
-        a = tr.rot + i * GOLDEN + prng.uniform(-0.35, 0.35)
-        out = Vector((math.cos(a), math.sin(a), 0))
-        z = lerp(H * spec["crown_from"], H * 0.86, u ** 0.9)
-        reach = spec["reach"] * lerp(1.0, 0.42, u ** 1.4) * prng.uniform(0.85, 1.12)
-        r = spec["pad_r"] * lerp(1.05, 0.86, u) * prng.uniform(0.88, 1.12)
-        a0 = tr.at(z)
-        if i == n - 1:
-            c = tr.at(H * 0.93) + UP * 0.1
-        else:
-            c = a0 + out * reach + UP * (0.55 + 0.35 * reach)
-            knee = a0 + out * reach * 0.5 + UP * 0.12
-            limb(up, [a0, c - UP * 0.15] if lod == "far" else [a0, knee, c - UP * 0.15], 0.11, bark)
-        part = 1 + i * min(nparts, n) // n
-        tone = lerp3((0.94, 0.98, 1.0), (1.1, 1.05, 0.9), prng.random())
-        expo = lerp(0.72, 1.0, u)
-        tuft(up, c, r, pick(lod, 46, 28, 5), prng, part, i, expo, tone, pick(lod, 8, 7, 5))
-        if i < n - 1 and lod != "far" and i % 3 != 2:  # a smaller twin beside it, on a fork of the same limb
-            s = Vector((-out.y, out.x, 0)) * (1 if prng.random() < 0.5 else -1)
-            c2 = a0 + out * reach * 0.62 + s * r * 1.15 + UP * (0.25 + 0.2 * reach)
-            limb(up, [a0 + out * reach * 0.42 + UP * 0.1, c2], 0.07, bark)
-            tuft(up, c2, r * 0.7, pick(lod, 26, 16, 0), prng, part, i + 50, expo * 0.95, tone, 6)
-    if lod == "near":  # dead stubs on the bare trunk
-        for i in range(4):
-            z = lerp(4.0, H * 0.46, i / 3)
-            a = rng.uniform(0, TAU)
-            kit.branch(up, tr.at(z), tr.at(z) + Vector((math.cos(a), math.sin(a), 0.2)) * rng.uniform(0.5, 1.0), 0.05, bark)
+    depth = H - z0
+    clouds = []  # (centre, radius, half height): the same in every level
+    n = spec["ring"]
+    for i in range(n):  # the wide lower ring
+        a = tr.rot + TAU * (i + rng.uniform(-0.2, 0.2)) / n
+        z = z0 + depth * ((0.2 if i % 2 else 0.42) + rng.uniform(-0.05, 0.07))  # by turns low and high: no storeys
+        r = R * rng.uniform(0.42, 0.54)
+        clouds.append((tr.at(z) + Vector((math.cos(a), math.sin(a), 0)) * (R * rng.uniform(0.92, 1.06) - r), r, r * 0.88))
+    for i in range(3):  # the shoulders
+        a = tr.rot + 0.6 + TAU * (i + rng.uniform(-0.18, 0.18)) / 3
+        z = z0 + depth * (0.5 + 0.12 * i + rng.uniform(-0.03, 0.03))
+        r = R * rng.uniform(0.46, 0.54)
+        clouds.append((tr.at(z) + Vector((math.cos(a), math.sin(a), 0)) * R * 0.36, r, r * 0.95))
+    r = R * 0.5
+    clouds.append((tr.at(H - r * 0.86), r, r * 0.84))  # the top
+    nparts = pick(lod, 14, 14, 4)
+    for i, (c, r, rz) in enumerate(clouds):
+        crng = random.Random(spec["seed"] * 100 + i)
+        u = clamp01((c.z - z0) / depth)
+        if i < len(clouds) - 1:
+            a0 = tr.at(lerp(z0 - 0.6, H * 0.6, u * 0.8))
+            end = c - UP * rz * 0.35
+            limb(up, [a0, end] if lod != "near" else [a0, a0.lerp(end, 0.5) - UP * 0.25, end], 0.17, bark)
+        cloud(up, c, r, rz, pick(lod, 52, 32, 9), crng, 1 + i * min(nparts, len(clouds)) // len(clouds), i, lerp(0.35, 1.0, u),
+              mul3(spec["tone"], crng.uniform(0.93, 1.07)), pick(lod, 12, 10, 6))
     return stump, up, tr
 
 
@@ -280,9 +265,9 @@ _K = {}
 
 def build(kind, lod):
     spec = SPEC[kind]
-    stump, up, tr = (build_tall if kind.startswith("pine_tall") else build_dense)(spec, lod)
+    stump, up, tr = (build_broad if kind.startswith("pine_tall") else build_dense)(spec, lod)
     if kind not in _K:
-        s, u, _ = (stump, up, tr) if lod == "near" else (build_tall if kind.startswith("pine_tall") else build_dense)(spec, "near")
+        s, u, _ = (stump, up, tr) if lod == "near" else (build_broad if kind.startswith("pine_tall") else build_dense)(spec, "near")
         _K[kind] = spec["height"] / max(p.z for p in u.v)
     k = _K[kind]
     for g in (stump, up):
@@ -291,7 +276,7 @@ def build(kind, lod):
         z0 = spec["height"] * 0.8
         f = (spec["height"] - z0) / (max(p.z for p in up.v) - z0)
         up.transform(lambda p: Vector((p.x, p.y, z0 + (p.z - z0) * f)) if p.z > z0 else p)
-    kit.finalize([stump, up], 0.0, 2.2, crown_w=(0.42, 0.28, 0.3) if kind.startswith("pine_tall") else (0.4, 0.1, 0.5))
+    kit.finalize([stump, up], 0.0, 2.2, crown_w=(0.25, 0.55, 0.2) if kind.startswith("pine_tall") else (0.4, 0.1, 0.5))
     return [("stump", stump, Vector((0, 0, 0))), ("upper", up, tr.at(tr.h_break) * k)]
 
 
