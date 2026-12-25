@@ -71,11 +71,6 @@ WHEEL_Y = 1.02
 WHEEL_SCALE = 0.9  # the hub model's wheel part has a radius of 0.6 m
 
 
-def wheel_tone(tone, dust, lo=0.5):
-    """A tone of the hub model's wheels: `tone` with `dust` on the lower half, dark where the occlusion is deep."""
-    return lambda c: mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust * (1.0 - kit.smooth(0.1, 0.9, c.p.z))), kit.lerp(lo, 1.06, kit.smooth(0.08, 0.6, c.ao)))
-
-
 TONES = {
     # the truck a shade darker than the drone on it; the deck's floor and the rail in colours of their own (_PART 7: the mask's markings and
     # wear, no camouflage), pale on both sides, so an empty truck shows a light rail on a pale floor between dark sides
@@ -85,9 +80,8 @@ TONES = {
     "fit": paint(tone=tanks.NEUTRAL, grime=0.15), "wheel": wheel_shader, "steel2": metal(tanks.METAL), "chrome": metal(hexc("#c9cac6"), 0.8),
     "dark": metal(hexc("#232627"), 0.7), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP), "rearlamp": glow(tanks.REAR_LAMP),
     "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6), "drone": paint(grime=0.0, ao_lo=0.6), "drone2": paint(tone=mul3(tanks.NEUTRAL, 0.97), grime=0.0, ao_lo=0.6),
-    # the hub model's own: its wheels, rubber pads, bolts, hoses, the rusty exhausts, the beacon
-    "tyre": wheel_tone(hexc("#34322f"), 0.45), "tread": wheel_tone(hexc("#3b3935"), 0.55, 0.7), "rim": wheel_tone(hexc("#7b7f66"), 0.3, 0.6), "nut": wheel_tone(hexc("#a3a495"), 0.2, 0.75),
-    "hole": wheel_tone(hexc("#1a1a18"), 0.0), "pad": metal(hexc("#2a2927"), 0.8), "galv": metal(hexc("#7f827f"), 0.8), "hose": metal(hexc("#1c1c1b"), 0.8),
+    # the hub model's own: rubber pads, bolts, hoses, the rusty exhausts, the beacon
+    "pad": metal(hexc("#2a2927"), 0.8), "galv": metal(hexc("#7f827f"), 0.8), "hose": metal(hexc("#1c1c1b"), 0.8),
     "rust": metal(hexc("#453a32"), 0.75), "side": paint(tone=mul3(tanks.NEUTRAL, 0.82), grime=0.0, ao_lo=1.0),  # "side" is one even tone: a shade per corner runs in stripes over the long sides
     "amber": glow(hexc("#b46a1e")),
     "blade": metal(hexc("#1f2122"), 0.9),
@@ -116,27 +110,8 @@ def place(geo, part, lod, at=(0.0, 0.0, 0.0)):
 
 
 def wheels(geo):
-    """The hub model's six wheels, without the faces inside them: the blocks' and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre."""
-    for mat, pos, tris in tanks.sculta_part("%s_wheel_lod0" % ID, os.path.join(PARTS, "lod0")):
-        tone = mat.partition("_")[2]
-        keep = []
-        for a, b, c in tris:
-            n = (pos[b] - pos[a]).cross(pos[c] - pos[a])
-            if n.length < 1e-9:
-                continue
-            n.normalize()
-            m = (pos[a] + pos[b] + pos[c]) / 3.0
-            r = math.hypot(m.x, m.z)
-            out = (n.x * m.x + n.z * m.z) / max(r, 1e-6)  # 1: away from the axle
-            inside = {"tread": out < -0.7 or n.y < -0.7 or n.y > 0.7 and m.y < 0.1, "nut": n.y < -0.7, "hole": n.y < 0.7, "rim": n.y < -0.7 or out > 0.7 and r > 0.36,
-                      "tyre": out < -0.7 and r < 0.4 or n.y > 0.7 and r < 0.37}[tone]
-            if not inside:
-                keep.append((a, b, c))
-        for x, z, _r in WHEELS:
-            for s in (1, -1):
-                ids = [geo.vert(Vector((x + s * WHEEL_SCALE * q.x, s * (WHEEL_Y + WHEEL_SCALE * q.y), z + WHEEL_SCALE * q.z)), 1) for q in pos]
-                for a, b, c in keep:
-                    geo.tri(ids[a], ids[b], ids[c], TONES[tone], "smooth")
+    """The hub model's six wheels (uav.py truck_wheels, which leaves out the faces inside them)."""
+    uav.truck_wheels(geo, WHEELS, WHEEL_Y, scale=WHEEL_SCALE)
 
 
 def shared_parts(geo):

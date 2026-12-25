@@ -1,0 +1,31 @@
+# The Kestrel's left launch bank (#263) for the hub model (#290): the node bank_l, standing closed on the bed, in the vehicle's frame (Z up, metres,
+# the front +X, +Y left); the kit mirrors it for bank_r. The shape of lod1/uav_bank.sculta to the centimetre. In the hall the rack stands open: the
+# cells face the sky, so what is new is mostly in them: flanged walls, a raised pad with four holding claws a drone, plugs with their cables, and on
+# the back (seen from below when it is open) channels, hinge arms and gussets. It turns about the line along x at (y 0.58, z 1.52).
+p0_back = box(4.05, 0.12, 2.0, at=(-1.275, 0.52, 2.55)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_walls = [box(0.08, 0.42, 1.84, at=[(0.71, 0.25, 2.55), (-1.275, 0.25, 2.55), (-3.26, 0.25, 2.55)])] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_beams = [box(4.05, 0.42, 0.08, at=[(-1.275, 0.25, 1.59), (-1.275, 0.25, 3.51)])] | mat("p0_army", color=(0.27, 0.33, 0.23))
+# the walls' lip: a flat strip 11 cm wide round each cell's mouth
+p0_lip_long = [box(4.07, 0.022, 0.11, at=[(-1.275, 0.034, 1.6), (-1.275, 0.034, 3.5)])] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_lip_cross = [box(0.12, 0.022, 1.79, at=[(0.7, 0.034, 2.55), (-1.275, 0.034, 2.55), (-3.25, 0.034, 2.55)])] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+# in each cell: two rails with their bolts, four claws that hold the drone's arms, a plug with its cable to the wall
+p5_rails = box(1.8, 0.04, 0.06, at=[(-0.26, 0.44, 2.22), (-0.26, 0.44, 2.88), (-2.29, 0.44, 2.22), (-2.29, 0.44, 2.88)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+def claws(cx) = [(cx + a * 0.3, 2.55 + b * 0.3) for (a, b) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]]
+p5_claws = [box(0.09, 0.27, 0.09, at=(x, 0.335, z), rot=(0, 45, 0)) for (x, z) in claws(-0.26) + claws(-2.29)] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p5_pads = [box(0.24, 0.05, 0.24, at=(cx + a * 0.62, 0.44, 2.55 + b * 0.7)) for (cx, a, b) in [(-0.26, 1, 1), (-0.26, 1, -1), (-0.26, -1, 1), (-0.26, -1, -1), (-2.29, 1, 1), (-2.29, 1, -1), (-2.29, -1, 1), (-2.29, -1, -1)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_plugs = [box(0.16, 0.12, 0.12, at=(cx + 0.82, 0.42, 1.72)) for cx in [-0.26, -2.29]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_cables = [tube([(cx + 0.74, 0.41, 1.72), (cx + 0.55, 0.42, 1.74), (cx + 0.35, 0.43, 1.86), (cx + 0.2, 0.43, 2.05)], r=0.018, segs=6) for cx in [-0.26, -2.29]] | smooth(60) | mat("p5_hose", color=(0.08, 0.08, 0.08))
+p5_lights = [box(0.05, 0.05, 0.03, at=(cx - 0.8, 0.12, 3.46)) for cx in [-0.26, -2.29]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+# the back: two channels along, two across, a frame's corner gussets
+p5_ribs = [box(4.05, 0.06, 0.1, at=[(-1.275, 0.61, 1.95), (-1.275, 0.61, 3.15)]), box(0.12, 0.06, 1.98, at=[(-2.85, 0.61, 2.55), (0.3, 0.61, 2.55)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rib_plates = [box(0.24, 0.02, 0.24, at=(x, 0.65, z)) for (x, z) in [(-2.85, 1.95), (-2.85, 3.15), (0.3, 1.95)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+def four(x, z) = [(x + a, z + b) for (a, b) in [(0.085, 0.085), (0.085, -0.085), (-0.085, 0.085), (-0.085, -0.085)]]
+p5_rib_bolts = [box(0.034, 0.016, 0.034, at=(x, 0.665, z)) for (x, z) in four(-2.85, 1.95) + four(-2.85, 3.15) + four(0.3, 1.95)] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+# the hinge: round knuckles, an arm from each to the back
+p5_knuckles = cyl(0.08, 0.3, segs=10, axis="x", at=[(0.5, 0.58, 1.52), (-1.15, 0.58, 1.52), (-2.8, 0.58, 1.52)]) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_arms = box(0.2, 0.05, 0.34, at=[(0.5, 0.605, 1.7), (-1.15, 0.605, 1.7), (-2.8, 0.605, 1.7)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# lifting lugs with their eye, and the latch that holds the two banks together on the road
+def lug(x) = [(x - 0.07, 3.54), (x + 0.07, 3.54), (x + 0.07, 3.6), (x + 0.035, 3.66), (x - 0.035, 3.66), (x - 0.07, 3.6)]
+p5_lugs = [extrude2d(lug(x), -0.43, -0.37, holes=[[(x - 0.03, 3.58), (x + 0.03, 3.58), (x + 0.03, 3.625), (x - 0.03, 3.625)]]) | rot(90, 0, 0) for x in [0.4, -2.95]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_latches = [box(0.16, 0.14, 0.04, at=(x, 0.12, 3.565)) for x in [-0.3, -2.25]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
+p6_plate = box(0.62, 0.03, 0.38, at=(0.2, 0.655, 3.3)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

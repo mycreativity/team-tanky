@@ -1,0 +1,25 @@
+# The Kestrel's drone (#263) for the hub model (#290): the shape, frame and tones of lod1/uav_drone.sculta, four of them in the rack at 0.75 of
+# this size (tools/blender/kit/uav.py). Frame: Z up, metres, the body's middle at the origin, flying +X. It stands still here, so where the near
+# model has a disc for the turning rotor this one has a guard ring of the same size with two blades in it. Dark olive body with a lid and a vent,
+# near-black arms, the charge with its nose and fins under the belly, a camera in front. No underside: the kit leaves out what faces the tray.
+p5_body = loft([(-0.1, [(-0.58, -0.17), (-0.38, -0.26), (0.28, -0.26), (0.62, -0.1), (0.62, 0.1), (0.28, 0.26), (-0.38, 0.26), (-0.58, 0.17)]), (-0.03, [(-0.62, -0.2), (-0.4, -0.3), (0.3, -0.3), (0.68, -0.12), (0.68, 0.12), (0.3, 0.3), (-0.4, 0.3), (-0.62, 0.2)]), (0.07, [(-0.62, -0.2), (-0.4, -0.3), (0.3, -0.3), (0.68, -0.12), (0.68, 0.12), (0.3, 0.3), (-0.4, 0.3), (-0.62, 0.2)]), (0.14, [(-0.55, -0.14), (-0.37, -0.22), (0.27, -0.22), (0.56, -0.07), (0.56, 0.07), (0.27, 0.22), (-0.37, 0.22), (-0.55, 0.14)])]) | mat("p5_drone", color=(0.22, 0.25, 0.19))
+p5_lid = loft([(0.13, [(-0.14, -0.15), (0.25, -0.15), (0.25, 0.15), (-0.14, 0.15)]), (0.165, [(-0.12, -0.13), (0.23, -0.13), (0.23, 0.13), (-0.12, 0.13)])]) | mat("p5_drone2", color=(0.28, 0.31, 0.24))
+p5_screws = [box(0.03, 0.03, 0.012, at=(x, y, 0.17)) for (x, y) in [(-0.09, 0.1), (0.2, -0.1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_vents = [box(0.02, 0.17, 0.014, at=(x, 0, 0.145)) for x in [0.33, 0.38, 0.43]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_arms = [box(2.04, 0.1, 0.07, at=(0, 0, 0.035)) | rot(0, 0, a) for a in [45, -45]] | mat("p5_grey", color=(0.16, 0.17, 0.17))
+p5_clamps = [box(0.1, 0.15, 0.11, at=(0.44, 0, 0.04)) | rot(0, 0, a) for a in [45, 135, 225, 315]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+_motor = revolve([(0, 0.02), (0.085, 0.02), (0.085, 0.1), (0.03, 0.13), (0, 0.15)], segs=6) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+motors = inst(_motor, at=[(0.72, 0.72, 0), (0.72, -0.72, 0), (-0.72, 0.72, 0), (-0.72, -0.72, 0)])
+_ring = revolve([(0.428, 0.055), (0.46, 0.055), (0.46, 0.115), (0.428, 0.115), (0.428, 0.055)], segs=14) | smooth(40) | mat("p5_grey", color=(0.16, 0.17, 0.17))
+rings = inst(_ring, at=[(0.72, 0.72, 0), (0.72, -0.72, 0), (-0.72, 0.72, 0), (-0.72, -0.72, 0)])
+def air(c, t, a) = [(u * c * cos(a) - v * t * sin(a), u * c * sin(a) + v * t * cos(a)) for (u, v) in [(-0.5, 0), (0, -1), (0.5, 0), (0, 1)]]
+_blade = loft([(0.02, air(0.05, 0.012, 0.6)), (0.17, air(0.095, 0.01, 0.4)), (0.415, air(0.045, 0.004, 0.2))]) | mat("p5_rotor", color=(0.05, 0.05, 0.05))
+_b1 = _blade | rot(90, 0, 0) | mat("p5_rotor", color=(0.05, 0.05, 0.05))
+_b2 = _blade | rot(90, 0, 0) | rot(0, 0, 180) | mat("p5_rotor", color=(0.05, 0.05, 0.05))
+blades_a = inst(_b1, at=[(0.72, 0.72, 0.13), (0.72, -0.72, 0.13), (-0.72, 0.72, 0.13), (-0.72, -0.72, 0.13)], rot=[(0, 0, 25), (0, 0, -25), (0, 0, -25), (0, 0, 25)])
+blades_b = inst(_b2, at=[(0.72, 0.72, 0.13), (0.72, -0.72, 0.13), (-0.72, 0.72, 0.13), (-0.72, -0.72, 0.13)], rot=[(0, 0, 25), (0, 0, -25), (0, 0, -25), (0, 0, 25)])
+p5_charge = revolve([(0, -0.31), (0.13, -0.24), (0.13, 0.16), (0, 0.34)], segs=8) | rot(0, 90, 0) | smooth(40) | move(0.08, 0, -0.2) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_camera = box(0.09, 0.14, 0.1, at=(0.67, 0, 0.0)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_eye = cyl(0.036, 0.02, segs=8, axis=x, at=(0.72, 0, 0.0)) | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p5_whip = [box(0.012, 0.012, 0.13, at=(-0.5, y, 0.18)) for y in [0.07, -0.07]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p6_mark = box(0.2, 0.2, 0.03, at=(-0.32, 0, 0.15)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
