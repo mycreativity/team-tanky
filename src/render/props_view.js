@@ -38,7 +38,7 @@
 // model, whose instances are ordered so that those of the 128 m cells casting at that level
 // come first; a cell casts far by the same rule as a 128 m sector on the laptop (casterFar), so
 // the cached map never holds more near-model triangles than with 128 m sectors, and the trees
-// cast from their mid models, which differ from the near ones only in the clumps' undersides.
+// cast from their mid models, which have the near ones' boughs with fewer leaves.
 // Each sector mesh
 // draws only its instances in its LOD range and in the view (props_cull.js: the instances are
 // reordered so those come first, whenever the camera has moved a few metres). Shadows come
@@ -93,7 +93,7 @@ import { ATLASES, atlasNamesFor, IMPOSTOR_AZIMUTHS, IMPOSTOR_BAND, IMPOSTOR_ELEV
 
 const MODEL_DIR = './assets/models/';
 // Metres of cross-fade from a tree's near to its mid model (geometry:screen). Short: the two
-// share every visible vertex (only the clumps' undersides differ), and in a 20 m band both are
+// have the same boughs and outline, and in a 20 m band both are
 // drawn, which at the opening view (most trees 100-200 m away) cost more than the mid saved.
 const MID_BAND = 2;
 const FOAM_Y = 0.04; // metres; the foam ring floats just above the sea plane at y = 0

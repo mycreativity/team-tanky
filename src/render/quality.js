@@ -48,8 +48,8 @@ export const PIXEL_RATIO_START = { low: 1.5, medium: 1.5, high: 2 };
  *   sectors instead of 128 m (fewer draw calls); only the decals in view are drawn; and beyond
  *   the screen distance, where a prop has no more pixels on the phone than on the laptop at the
  *   300 m switch (props_layout.js screenDistanceFor: about 130 m on an iPhone in landscape at
- *   medium, about 100 m at low), the trees use their mid models (the near tree without its
- *   clumps' undersides, about 70 % of the triangles) and the small contact blobs 4 x 4 quads
+ *   medium, about 100 m at low), the trees use their mid models (the same boughs with fewer
+ *   leaves, about 70 % of the triangles) and the small contact blobs 4 x 4 quads
  *   instead of 8 x 8. The pines, the big rocks and the buildings take their mid models at 0.45 of
  *   that distance already, and the blobs their 4 x 4 quads (props_layout.js midShareOf, #357). The near-to-far switch stays at 300 m as on the laptop: earlier far
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
