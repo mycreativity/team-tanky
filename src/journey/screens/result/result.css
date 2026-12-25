@@ -56,9 +56,12 @@
 .rs-who { position: relative; }
 /* J09h draws the stills 84 px, with their margin; a playing emote fills its box, so 64 px here: the same size on the screen, in the same place over the portrait */
 .rs-emote { position: absolute; right: -16px; bottom: calc(100% + 39px); width: 64px; height: 64px; pointer-events: none; }
+/* theirs stands a little left of its portrait: the smoke of a playing emote is wider than its box, and ends at the card's edge */
+.rs-foe .rs-emote { right: -8px; }
 .rs-card .emote-choice { position: absolute; left: calc(100% + 9px); bottom: 5px; }
 .rs-card .emote-choice[hidden] { display: none; }
 /* a small phone: the card leaves two fifths of the battlefield free, not a third */
 @media (max-width: 740px) {
   .rs-card { left: max(4px, calc(16px - var(--safe-l))); width: 380px; padding: 18px 18px 0; }
+  .rs-foe .rs-emote { right: -4px; }
 }
