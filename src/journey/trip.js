@@ -23,12 +23,14 @@
 // battle after the reload, without J03f: sessionStorage BACK_KEY holds {id, at} for BACK_MS (the plan: `sessionStorage['wolfram.back']`).
 // Closing the app ends the session, so it opens on J03f, as the design says.
 //
+// #500: a page draws one level. A battle on another one than it has built (two people whose pages have different ones) is such a reload too.
+//
 // A late answer, a late `found` or a level that finishes loading after the player has gone elsewhere changes nothing (`token`).
 // Nothing here knows whether the opponent is a person or the computer, and nothing may (#269): one path for both. The one exception is
 // the player's own choice, Fight the AI (search({vs: 'computer'}), #283): no search to pretend (no J06, no horn), the server finds the
 // computer at once, J07 says so (battle.vs) and the 3, 2, 1 follows.
 //
-// host: {built, start() -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
+// host: {built, elsewhere?(level) and reload() (#500), start(level) -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), meet?(battle) (its pictures, asked for before J07), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
 //        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away),
 //        resultUp?() -> boolean (J09 is on the screen)}
@@ -145,8 +147,9 @@ export function createTrip({
   }
 
   function load(mine) {
+    if (host.elsewhere?.(b.level)) { mark(); host.reload(); return; } // #500: the page was built for the other valley; the new one goes straight back here
     let started;
-    try { started = Promise.resolve(host.start()); } catch (err) { started = Promise.reject(err); }
+    try { started = Promise.resolve(host.start(b.level)); } catch (err) { started = Promise.reject(err); }
     started.then(() => {
       if (token !== mine) return;
       loaded = true;

@@ -4,6 +4,8 @@
 //   -> {type: 'hello', token?, v, level?, resume?, journey: 1, ranks: 15, camos: 70, insignia: 118, app?}   the first message; without `journey` it is today's lobby;
 //        without `ranks` (how many ranks this page knows, #452) it is an app from when there were ten: it is told ten (server/journey/views.js);
 //        `camos`: how many camos it knows (#472): a battle shows it no newer ones (looks.js knownTo)
+//        `levels` (#500): the names of the levels it has the files of; without it valley_04 alone. `level`: the one it has built, when it has. The server
+//        gives a battle a level that both pages have (server/journey/manager.js levelFor)
 //        `emotes`: how many emotes it knows (#503): without it a page hears nothing of emotes, not on the road either
 //   <- {type: 'welcome', token, protocol, side: null, state: 'hub', level: null, rules?, player: Player | null, catalog, battle, results}
 //        `player` null: this token has no player yet (J01); a hello never makes one. state 'maintenance' in place of 'hub': the server
@@ -131,6 +133,7 @@
 // can send points or parts along), 'unknown-ask', 'server' (the store failed; nothing changed); on the page also 'timeout' and 'offline'.
 
 import { parseClientMessage } from './protocol.js';
+import { isLevel } from './levels.js';
 import { NAME_MIN, NAME_MAX } from './profile.js';
 import { isShown } from '../sim/kinds.js';
 import { LOADOUT_PLACES } from '../journey/data/progress.js';
@@ -208,7 +211,7 @@ export function parseJourneyMessage(text) {
   if (m.type === 'ask') return parseAsk(m);
   if (m.type !== 'hello' || m.journey !== 1) return null;
   const hello = parseClientMessage(text); // the same checks as any hello
-  return hello && { ...hello, journey: 1, ...(isVersion(m.app) && { app: m.app }), ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }), ...(Number.isInteger(m.emotes) && { emotes: m.emotes }) };
+  return hello && { ...hello, journey: 1, ...(isVersion(m.app) && { app: m.app }), ...(Number.isInteger(m.ranks) && { ranks: m.ranks }), ...(Number.isInteger(m.camos) && { camos: m.camos }), ...(Number.isInteger(m.insignia) && { insignia: m.insignia }), ...(Number.isInteger(m.emotes) && { emotes: m.emotes }), ...(Array.isArray(m.levels) && { levels: m.levels.filter(isLevel) }) };
 }
 
 /**

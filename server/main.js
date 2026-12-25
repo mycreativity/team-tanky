@@ -295,7 +295,7 @@ export async function startServer({
   const switches = db && createSwitches({ db, release, app: ownApp, log, changed: () => journey.switched() }); // #480
   const journey = createJourney({ switches, progress, players, tally, note: book.note, taken: () => book.on, seal: sealer(adminToken), ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
     battles: {
-      createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
+      createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, levels: [...all.keys()], others: () => (lobby.state === 'playing' ? 1 : 0),
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
     } });
 

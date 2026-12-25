@@ -7,8 +7,9 @@
 //                                emotes: emotes.js of the journey (#503), for the bar of the battle
 //                                onSpeed(battle, record): how fast a battle ran (#384), for the server
 //   host.renderer, host.page     the page's renderer and its quality (render/preset_choice.js); the hangar draws with both
-//   host.preload()               J06 (#279): the battle's code, and the level's files into the HTTP cache; nothing is built
-//   await host.start()           imports and builds the battle behind the loading bar; a second call changes nothing
+//   host.preload()               J06 (#279): the battle's code, and the files of every level into the HTTP cache (which one it will be, `found` says); nothing is built
+//   await host.start(level)      imports and builds the battle on that level behind the loading bar; a second call changes nothing
+//   host.level                   the level of start(), null before it: another one needs a new page (#500, trip.js)
 //   host.enter(), host.park()    the battle takes the canvas, or gives it back
 //   host.parked, host.battle     battle: what startBattle resolved, null before start()
 //
@@ -17,7 +18,7 @@
 // sun): the battle does it in enter(), the hangar in its resume().
 
 import { createRenderer } from '../render/stage.js';
-import { DEFAULT_LEVEL } from '../net/levels.js';
+import { DEFAULT_LEVEL, LEVELS } from '../net/levels.js';
 import { pageQuality } from '../render/preset_choice.js';
 import { createAudio } from '../audio/engine.js';
 import { getSetting, onSettingChange } from '../ui/settings.js';
@@ -28,7 +29,7 @@ export const noOverlay = () => ({ set() {}, model: null, pictures: () => Promise
 export function createHost({
   canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload, onSpeed, emotes = null,
   load = () => import('../main.js'), // a test passes its own
-  level = DEFAULT_LEVEL, fetchFn = (url) => globalThis.fetch(url, { priority: 'low' }),
+  levels = LEVELS.map((l) => l.name), fetchFn = (url) => globalThis.fetch(url, { priority: 'low' }),
   page = pageQuality(params),
   renderer = createRenderer(canvas, { antialias: page.quality.effects !== 'on' }), // fixed for the renderer's life, as in createStage
   audio = createAudio({ phone: page.phone, settings: { getSetting, onSettingChange } }),
@@ -48,11 +49,13 @@ export function createHost({
       loaded.catch(() => {}); // start() says it
       if (fetched || battle) return;
       fetched = true;
-      fetchFn(`levels/${level}/sizes.json`).then((r) => (r.ok ? r.json() : null)).then((list) => {
+      for (const level of levels) fetchFn(`levels/${level}/sizes.json`).then((r) => (r.ok ? r.json() : null)).then((list) => {
         for (const path of Object.keys(list?.files ?? {})) fetchFn(path).then((r) => r.arrayBuffer()).catch(() => {}); // only for the cache
       }).catch(() => { fetched = false; });
     },
-    start() {
+    get level() { return starting ? lent.level : null; },
+    start(level = DEFAULT_LEVEL) {
+      if (!starting) lent.level = level; // main.js reads it
       emotes?.load(); // also the way back after a reload (J03f): no search, so no preload()
       starting ??= (loaded ?? load()).then((m) => m.startBattle()).then((b) => (battle = b), (err) => { starting = null; throw err; });
       return starting;

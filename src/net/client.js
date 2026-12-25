@@ -175,6 +175,7 @@ export function connectGame({
   emotes = 0, // ... and emotes (#503)
   journey = false, // #267: the page runs the player journey; the hello says so and the server answers as for one
   onOther, // (msg) => void: every message type this file does not know (the journey's, src/net/journey_protocol.js)
+  levels = null, built = null, // #500: the names of the levels the page has the files of, and () => the one it has built (or null)
   app = null, // #480: () => the version of the page's files ('' while it is not known), sent in every hello
   profile = () => null, // issue #109: the player's {name, avatar} (src/ui/profile_store.js), sent in every hello
   WebSocket: WS = globalThis.WebSocket, storage = defaultStorage(),
@@ -221,6 +222,9 @@ export function connectGame({
       try { have = held?.() ?? null; } catch { /* no cursor: every stamp again */ }
       if (have) hello.resume = { match: have.match, log: have.log, count: have.count };
       if (journey) { hello.journey = 1; hello.ranks = ranks; hello.camos = camos; hello.insignia = insignia; hello.emotes = emotes; }
+      if (levels) hello.levels = levels;
+      const shown = built?.();
+      if (shown) hello.level = shown;
       if (app) hello.app = app();
       const p = profile();
       if (p) hello.profile = p;

@@ -357,6 +357,24 @@ test('J03f does not come back over its own give-up question, whatever the router
   assert.ok(w.log.includes('question'));
 });
 
+test('a battle on another level than the page has built (#500): it reloads once J07 is up, marked to come straight back, and says ready only on the new page', async () => {
+  const kept = new Map(), session = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  const w = setup({ built: true, session, wall: () => 5000 }), reloads = [];
+  Object.assign(w.host, { elsewhere: (level) => level !== 'valley_04', reload: () => reloads.push(kept.get(BACK_KEY)) });
+  w.trip.search();
+  w.link.say('found', { ...found(), level: 'valley_05' });
+  w.pass(HORN_MS);
+  assert.equal(reloads.length, 1);
+  assert.equal(JSON.parse(reloads[0]).id, 'b1', 'marked before the reload');
+  assert.ok(!w.log.includes('start') && !w.asked().includes('battle.ready'));
+  const same = setup({ built: true });
+  Object.assign(same.host, { elsewhere: (level) => level !== 'valley_04', reload: () => reloads.push('again') });
+  same.trip.search();
+  same.link.say('found', { ...found(), level: 'valley_04' });
+  same.pass(HORN_MS);
+  assert.ok(same.log.includes('start') && reloads.length === 1);
+});
+
 test('a reload that stays (a new version) in a battle: straight back after it, no J03f; the mark is used up', async () => {
   const session = memory();
   const w = setup({ built: true, session });

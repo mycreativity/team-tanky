@@ -31,11 +31,11 @@ const level = fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 
 const WAIT = 15;
 const TRIO = ['island_01', 'island_02', 'valley_01']; // the lobby tests choose among three; the game lists one
 
-test('the level list: only valley_04 (#388), also the default; a stored or other level is not one; the choice remembered in try/catch', () => {
-  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['valley_04', 'Small']]);
+test('the level list: valley_04 (#388), also the default, and valley_05 (#500); a stored or other level is not one; the choice remembered in try/catch', () => {
+  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['valley_04', 'Small'], ['valley_05', 'Small']]);
   assert.equal(DEFAULT_LEVEL, 'valley_04');
   assert.ok(!isLevel('island_01') && !isLevel('island_02') && !isLevel('island_03') && !isLevel('island_04'), 'every island left the game');
-  assert.deepEqual(LEVELS.map((l) => l.title), ['Dry River']);
+  assert.deepEqual(LEVELS.map((l) => l.title), ['Dry River', 'Three Roads']);
   assert.ok(!isLevel('valley_01') && !isLevel('valley_02') && !isLevel('valley_03'), 'the three valleys of before left the game (#293, #357, #388)');
   assert.ok(isLevel('valley_04') && !isLevel('test_patch') && !isLevel(null) && !isLevel('__proto__'));
   const m = new Map();
@@ -473,9 +473,9 @@ async function until(cond, what, ms = 5000) {
   }
 }
 
-test('server: only the valley is at hand; a page on another island is moved to it; a Play naming an island that left plays the valley', async () => {
+test('server: the two valleys are at hand; a page on another island is moved to it; a Play naming an island that left plays the valley', async () => {
   await withServer({}, async (server) => {
-    assert.deepEqual([...server.levels.keys()], ['valley_04']);
+    assert.deepEqual([...server.levels.keys()], ['valley_04', 'valley_05']);
     const b = page(server.port, 'valley_04'), c = page(server.port, 'valley_04');
     await until(() => b.welcome() && c.welcome(), 'both welcomed');
     b.client.send({ type: 'play', level: 'island_03' }); // a remembered choice of Tableland: dropped

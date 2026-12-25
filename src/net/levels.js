@@ -1,10 +1,10 @@
 // The levels a match can be played on, shared by the server (server/main.js loads them all at
 // start), the protocol (a Play's `level` must be one of them) and the Play overlay (a choice
-// row only when there are two or more). The one level is valley_04 (#388, owner, 23 December
-// 2026); island_01 to island_04 and valley_01 to valley_03 left the game (their folders stay in levels/), so any other
+// row only when there are two or more). The levels are valley_04 (#388) and valley_05 (#500,
+// the middle of valley_01); island_01 to island_04 and valley_01 to valley_03 left the game (their folders stay in levels/), so any other
 // level a Play, a hello or a stored 'wolfram.level' names is not one of them and falls back to
 // DEFAULT_LEVEL, with no error. Today's lobby (server/lobby.js, the battle page alone) starts the
-// match on the level its first player asks for; the journey's battles are on DEFAULT_LEVEL.
+// match on the level its first player asks for; the journey's server chooses one a battle (server/journey/manager.js levelFor).
 // Pure, no browser or Node APIs.
 //
 // A welcome naming another level than the page shows moves the page there (client.js onLevel;
@@ -18,8 +18,11 @@
 
 export const LEVELS = [
   { name: 'valley_04', label: 'Small', title: 'Dry River', blurb: 'A shot-up village on a dry riverbed, green on one bank and desert on the other. One road through it, a way round it on either side, with shelter on the flanks.' },
+  { name: 'valley_05', label: 'Small', title: 'Three Roads', blurb: 'Grassland in the west, desert in the east and a dry riverbed between them. Three roads cross it, the middle one through a shot-up village.' },
 ];
 export const DEFAULT_LEVEL = 'valley_04'; // Small
+/** The only level of an app that does not say which ones it has (#500, a bundle from before valley_05). */
+export const FIRST_LEVEL = 'valley_04';
 /** Levels that left the choice (#221, #293, #357, #388): their folders stay, but only a sandbox or debug page opens them by ?level. */
 export const RETIRED_LEVELS = ['island_01', 'island_02', 'island_03', 'island_04', 'valley_01', 'valley_02', 'valley_03'];
 export const LEVEL_KEY = 'wolfram.level';

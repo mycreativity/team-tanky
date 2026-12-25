@@ -293,7 +293,7 @@ async function main() {
   // The painted ground and the decal atlas load alongside (textures:high or medium); if they cannot
   // be loaded the ground falls back to flat colours, with a console note.
   const painted = quality.textures !== 'low';
-  const levelName = pageLevel(params, defaultStorage(), DEFAULT_LEVEL);
+  const levelName = host?.level ?? pageLevel(params, defaultStorage(), DEFAULT_LEVEL); // a battle of the journey: the one the server chose (#500)
   // The size lists are fetched alongside the first files, not before them (no extra round trip): the
   // progress model takes sizes registered late (the total grows, the bar waits), and the lists
   // are awaited before the models are chosen.
