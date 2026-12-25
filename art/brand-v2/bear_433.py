@@ -115,7 +115,7 @@ def own_picture(window):
 NB = '\u00a0'
 # The words, with the numbers of RULES in them: the unit page, the help and the tip come from one place, so the design and the game never differ.
 js = """const at = (f) => import('%s/src/' + f + '.js'); const { STATES } = await at('journey/debug/states'), { view } = await at('journey/screens/unit/model');
-const { helpText, ...H } = await at('ui/help'), s = STATES.J04x; console.log(JSON.stringify({ page: view(s.state, s.params), role: H.ROLE.superheavy }));""" % os.path.abspath(os.path.join(HERE, '..', '..'))
+const { helpText, ...H } = await at('ui/help'), s = STATES.J04x; console.log(JSON.stringify({ page: view(s.state, s.params), role: H.ROLE.superheavy, all: Object.fromEntries(['heavy', 'mortar', 'artillery'].map((k) => [k, view(s.state, { ...s.params, kind: k, tab: 'main' })])) }));""" % os.path.abspath(os.path.join(HERE, '..', '..'))
 GAME = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js]))
 HOW, GOOD, WATCH = (p['text'] for p in GAME['page']['field'])
 
@@ -226,6 +226,20 @@ for i in one('node.find', name='An extension of your HQ that builds the tracked 
     t = get(i).get('characters') or ''
     if 'Heron and Rhino' in t: put(i, characters=t.replace('Heron and Rhino', 'Heron, Rhino and Bear'))
 
+# ---- the pages with numbers: the bars are measured against the most of all units, and that is the Bear now (health, damage)
+PAGES = {'J04e': ('J04e · Unit', 'heavy'), 'J04h': ('J04h · Unit', 'mortar'), 'J04i': ('J04i · Unit', 'artillery'), 'J04v': ('J04v · Unit', 'heavy')}
+for start, kind in PAGES.values():
+    v, panel2 = GAME['all'][kind], next(k['id'] for k in kids(find(start)) if k['name'].startswith('Panel (glass)'))
+    layers, rows = kids(panel2), {n['name'].upper(): n for n in v['numbers']}
+    for n, k in enumerate(layers):
+        if k['name'] in rows and layers[n + 1]['name'] == 'Track':
+            row = rows[k['name']]
+            put(layers[n + 2]['id'], width=round(122 * row['bar'], 1))
+            put(layers[n + 3]['id'], characters=row['value'], name=row['value'])
+        if k['name'] in ('Plus', 'Minus'): put(layers[n + 1]['id'], characters=v[k['name'].lower()], name=v[k['name'].lower()])
+    last = next((k for k in layers if re.search(r' · \d+K · ', k['name'])), None)
+    if last: put(last['id'], characters=v['building'], name=v['building'])
+
 # A screen on top of another one is invisible in `info`: stop before the file is saved.
 boxes = {k['id']: (k['name'], get(k['id'])['absoluteBounds']) for k in kids(screens_page)}
 a = boxes[sheet][1]
@@ -241,6 +255,8 @@ def jpeg(png, quality):
 
 png = base64.b64decode(one('file.export', ids=[sheet], format='png', scale=2)['data'])
 open(os.path.join(SHOTS, 'J04x.jpg'), 'wb').write(jpeg(png, 86))
+for code, (start, _) in PAGES.items():
+    open(os.path.join(SHOTS, code + '.jpg'), 'wb').write(jpeg(base64.b64decode(one('file.export', ids=[find(start)], format='png', scale=2)['data']), 86))
 if args.no_prototype:
     server.stdin.close(); server.wait(); sys.exit()
 print(one('file.exportPrototypeHtml', page=screens_page, path=PROTO).get('warnings'))
