@@ -322,7 +322,7 @@ export const RULES = {
     radar: 40, // the Owl (#390): what it sees itself; its beam: radar.radius
     raider: 60, // the Fox (#429)
     picket: 55, // the Armadillo (#431): past its range, so it finds its own targets
-    superheavy: 45, // the Bear (#433): short of its range; something else has to see for it
+    superheavy: 50, // the Bear (#433): as far as its gun, so on open ground it does not shoot a unit of ordinary stealth that its side cannot see
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,

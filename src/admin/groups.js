@@ -570,7 +570,7 @@ Object.assign(EXPLAIN, {
   'vision.raider': `Metres round a ${U.raider} that its side sees. Above its range: it finds its own targets.`,
   'cost.superheavy': `Price of a ${U.superheavy} (tracked extension, with a ${structureName('plant')} standing). Lower: it comes earlier and more often.`,
   'buildTime.superheavy': `Seconds the tracked extension needs to build one ${U.superheavy}. It builds nothing else meanwhile, so whoever saves for one can be attacked. With 16 an attack at once lost to it.`,
-  'vision.superheavy': `Metres round a ${U.superheavy} that its side sees. Below its range: something else has to see for it.`,
+  'vision.superheavy': `Metres round a ${U.superheavy} that its side sees. As far as its range: below that it shoots what its side cannot see.`,
   'cost.picket': `Price of a ${U.picket} (tracked extension). Higher: a row costs more than what breaks it.`,
   'buildTime.picket': `Seconds the tracked extension needs to build one ${U.picket}. Higher: the first ones arrive later.`,
   'vision.picket': `Metres round a ${U.picket} that its side sees. Above its range: it finds its own targets.`,

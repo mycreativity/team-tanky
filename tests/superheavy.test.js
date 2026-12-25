@@ -10,7 +10,7 @@ import { createMatch, drainEvents, orderBuild, orderBuy, orderMove, stepMatch } 
 import { matchBusy, orderAttack } from '../src/sim/combat.js';
 import { finishedOf, hqOf as hqAt } from '../src/sim/structures.js';
 import { checkDiff } from '../src/sim/rules_diff.js';
-import { maskEvent } from '../src/sim/vision.js';
+import { maskEvent, seesTank } from '../src/sim/vision.js';
 import { encodeSnap, decodeSnap } from '../src/net/protocol.js';
 import { createBearBrain, bearBuy, bearNeeds, bearSaves, bearSaw, ANSWER, ESCORT, FROM, START } from '../src/sim/bot_bear.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -153,4 +153,18 @@ test('on the wire: the roof gun\'s angle only while it points another way, its s
   a.x = a.z = -900; // out of side 1's sight
   const told = maskEvent(m, 1, { ...e, x: -900, z: -900 });
   assert.deepEqual([told.id, told.roof], [undefined, undefined]);
+});
+
+test('on flat open ground the Bear never fires at a unit of ordinary stealth that its side does not see: it sees as far as it fires', () => {
+  const flat = fixtureLevel({ shape: () => 2 }), flatNav = buildNavGrid(flat), kinds = UNIT_KINDS.filter((k) => RULES[k]?.stealth === 1 && RULES[k].hp && !RULES[k].hiddenStealth); // a set-up Viper hides: not ordinary
+  for (const kind of kinds) for (const d of [34, 44, 46, 48, 49.9, 50.1, 55]) {
+    const m = hqMatch(flat, flatNav, { mode: 'sandbox', seed: 5, scrap: false });
+    for (const side of [0, 1]) hqOf(m, side).x = hqOf(m, side).z = -1000 * (side + 1);
+    const a = createTank({ id: 500, side: 0, kind: 'superheavy', x: 100, z: 100 }), f = Object.assign(createTank({ id: 501, side: 1, kind, x: 100 + d, z: 100, heading: Math.PI }), { reload: 1e9, hp: 1e6 });
+    if (f.roofGun) f.roofGun.reload = 1e9;
+    m.tanks = [a, f];
+    let fired = 0;
+    while (m.time < 8) { stepMatch(m); for (const e of drainEvents(m)) if (e.type === 'shot' && e.id === 500) { fired++; assert.ok(seesTank(m, 0, m.tanks[1]), `a ${kind} at ${d} m is shot at unseen`); } }
+    if (d < R.range && !KINDS[kind].air) assert.ok(fired, `a ${kind} at ${d} m is shot at`);
+  }
 });
