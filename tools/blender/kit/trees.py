@@ -244,7 +244,7 @@ def build_dense(spec, lod):
             expo = clamp01(lerp(0.34, 1.0, u) + rng.uniform(-0.1, 0.12))
             root = tr.at(z + rng.uniform(-0.2, 0.2)) + Vector((math.cos(az), math.sin(az), 0)) * 0.05
             tone = lerp3((0.9, 0.98, 1.04), (1.1, 1.05, 0.88), rng.random())
-            part = 1 + int(u * 0.999 * nparts)
+            part = 1 + min(nparts - 1, int((j + i / nb) / tiers * nparts))  # low to high, every number in use
             bough(up, root, az, length, min(1.25, TAU * R / nb * 0.5 + 0.12), lerp(0.62, 0.3, u), pick(lod, 5, 4, 2) if u < 0.7 else pick(lod, 3, 3, 1),
                   part, cid, blade_shader(root, length, expo, tone), rng)
             cid += 1

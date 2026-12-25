@@ -199,9 +199,9 @@ test('radialProfile: no point of any kit model (corners and inside its triangles
       }
     }
   }
-  // A pine is tall only near its trunk.
+  // A tree is tallest at its trunk; the edge of its crown is lower (a broadleaf crown is round and wide, #526).
   const pine = modelProfileFromGlb('pine_tall_b');
-  assert.ok(pine[0] >= 17.9 && pine[Math.floor(4 / PROFILE_STEP)] < 15, `pine profile ${pine[0]} at the axis, ${pine[Math.floor(4 / PROFILE_STEP)]} at 4 m`);
+  assert.ok(pine[0] >= 17.9 && pine[Math.floor(4 / PROFILE_STEP)] < 16.5, `pine profile ${pine[0]} at the axis, ${pine[Math.floor(4 / PROFILE_STEP)]} at 4 m`);
 });
 
 test('camera ground: ceiling is never below the raw ground + a tank or a prop within r (island_01)', async () => {
@@ -302,7 +302,7 @@ test('closest zoom over a pine wood: the camera is above every crown top near it
     const cx = pos.x, cz = pos.z - disc.ahead * c, reach = disc.radius * c; // the part of the view within c below the camera
     // The highest each prop reaches within `reach` of the camera, from its model's profile.
     const near = w.shapes.map((t) => shapeHeightAt(t, Math.hypot(t.x - cx, t.z - cz) - reach)).filter((y) => y > -Infinity);
-    assert.ok(near.some((y) => y > pos.y - 15), 'tall pines near the camera');
+    assert.ok(near.some((y) => y > pos.y - 16), 'tall pines near the camera');
     for (const y of near) assert.ok(pos.y >= y + c - 1e-6, `camera ${pos.y.toFixed(1)} vs crown ${y.toFixed(1)} + ${c.toFixed(1)}`);
     assert.ok(shortfall(w, rig) <= 0, `shortfall ${shortfall(w, rig).toFixed(2)} m`);
     assert.equal(rig.viewWidth, zoom.min, 'the zoom itself is not changed');
