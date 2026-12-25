@@ -189,6 +189,9 @@ export function matrix(arena, kinds = KINDS_IN, seeds = 10, budget = 900000, onP
   return win;
 }
 
+/** The Plants that feed `n` turrets (#501: a Plant feeds two); they are part of what the turrets cost. */
+const plantsFor = (n) => Math.ceil(n * RULES.power.use / RULES.power.plant);
+
 /**
  * The Badger trial (#345): `badgers` powered Badgers (RULES.structure.gunTurret, a Plant far behind them so the power suffices) stand in a row
  * across the centre line of `arena`, finished, at full health; `kind` bought with the same money (badgers x the Badger's cost; whole units)
@@ -217,9 +220,9 @@ export function badgerTrial(arena, kind, seed, badgers = 4) {
     const across = (i - (badgers - 1) / 2) * 12;
     row.push(place('gunTurret', bx - spot.dz * across, bz + spot.dx * across));
   }
-  place('plant', bx + dir * spot.dx * 40, bz + dir * spot.dz * 40);
+  for (let i = 0; i < plantsFor(badgers); i++) place('plant', bx + dir * spot.dx * (40 + 12 * i), bz + dir * spot.dz * (40 + 12 * i)); // power for all of them (#501: a Plant feeds two)
   updatePower(m);
-  const n = countFor(kind, badgers * RULES.structure.gunTurret.cost), gap = SPACING[kind] ?? 9;
+  const n = countFor(kind, badgers * RULES.structure.gunTurret.cost + plantsFor(badgers) * RULES.structure.plant.cost), gap = SPACING[kind] ?? 9;
   const cx = spot.x - dir * spot.dx * GAP_M / 2, cz = spot.z - dir * spot.dz * GAP_M / 2, heading = Math.atan2(dir * spot.dz, dir * spot.dx);
   for (let i = 0; i < n; i++) {
     const r = Math.floor(i / ROW), inRow = Math.min(ROW, n - r * ROW), col = i % ROW;
@@ -283,7 +286,7 @@ export function siegeTrial(arena, kind, target, seed) {
       return b;
     };
     for (let i = 0; i < 4; i++) { const across = (i - 1.5) * 12; row.push(place('gunTurret', bx - spot.dz * across, bz + spot.dx * across)); }
-    place('plant', bx + dir * spot.dx * 40, bz + dir * spot.dz * 40);
+    for (let i = 0; i < plantsFor(4); i++) place('plant', bx + dir * spot.dx * (40 + 12 * i), bz + dir * spot.dz * (40 + 12 * i)); // power for all of them (#501: a Plant feeds two)
     updatePower(m);
   } else {
     const n = countFor('heavy', SIEGE_MONEY), gap = SPACING.heavy ?? 9;

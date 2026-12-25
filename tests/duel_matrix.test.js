@@ -80,7 +80,7 @@ test('#345: the Badger trial: four powered Badgers beat the same money of Hares;
   assert.ok(runs('buggy').filter((r) => r.winner === 'badger').length >= 2, 'Hares');
   assert.ok(runs('mortar').every((r) => r.winner === 'attack'), 'Beetles');
   assert.ok(runs('breaker').every((r) => r.winner === 'attack'), 'Rhinos');
-  assert.equal(badgerTrial(arena, 'buggy', 3).n, 10, '600K buys 10 Hares');
+  assert.equal(badgerTrial(arena, 'buggy', 3).n, 10, '600K, the Badgers and their two Plants, buys 10 Hares');
 });
 
 test('#345: the siege trial: two Herons with a Hare break four powered Badgers and most of a holding Bison line (heavy x1.0); two Rhinos break the Badgers', () => {
