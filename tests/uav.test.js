@@ -266,6 +266,7 @@ test('a drone sent at a target attacks nothing else (#397): another enemy on its
 test('a target destroyed out of its side\'s sight tells nothing: the drone comes back at the same moment as when it only drove off; in sight it turns back on arrival', () => {
   const back = (change, seen) => {
     const { m, foes: [f] } = setup({ enemy: [['light', 100, 0]] }), eye = spot(m, f);
+    f.reload = 1e9; // a shot would show it (#501)
     assert.equal(orderDrone(m, 0, { target: f.id }).ok, true);
     run(m, 1);
     if (!seen) { eye.x = eye.z = -80; run(m, 0.5); }

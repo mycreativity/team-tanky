@@ -8,6 +8,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { decodeSnap, encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { createOnlineView, createSceneSync } from '../src/net/online_view.js';
 import { BLAST_SIZES, burstScale } from '../src/render/blast_sizes.js';
+import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { fireShell } from '../src/sim/combat.js';
 import { drainEvents, stepMatch } from '../src/sim/match.js';
@@ -96,7 +97,17 @@ test('a turret in sight: the page knows it among the buildings, so its shell bur
   assert.ok(seen.some((p) => p.film !== 'earth' && near(p.fire, HIT, 0.02)), JSON.stringify(seen));
 });
 
-test('hit out of the dark: the page is not told by whom, and draws the shell by what it did', () => {
+test('hit by a unit in the fog: its shot shows it, by whom and where (#501)', () => {
+  for (const kind of ['heavy', 'lynx']) {
+    const b = battle(0, [[0, 'mortar', 100, 100], [1, kind, 160, 100]]), [beetle, enemy] = b.tanks;
+    b.fire(enemy, beetle); b.run(1.5);
+    const shot = b.got.find((e) => e.type === 'shot');
+    assert.deepEqual([shot.id, 'x' in shot, b.kinds.has(enemy.id)], [enemy.id, true, true], kind);
+  }
+});
+
+test('hit out of the dark, by a unit whose shots show nothing (revealTime 0): the page is not told by whom, and draws the shell by what it did', (t) => {
+  for (const k of ['heavy', 'lynx']) { const old = RULES[k].revealTime; RULES[k].revealTime = 0; t.after(() => { RULES[k].revealTime = old; }); }
   for (const [kind, away, muzzle] of [['heavy', 60, false], ['lynx', 60, false], ['heavy', 50, true]]) { // a Beetle sees 40 m, a Bison at 48: at 50 m its muzzle, and not the unit itself
     const b = battle(0, [[0, 'mortar', 100, 100], [1, kind, 100 + away, 100]]), [beetle, enemy] = b.tanks;
     b.fire(enemy, beetle);

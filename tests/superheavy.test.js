@@ -152,7 +152,7 @@ test('on the wire: the roof gun\'s angle only while it points another way, its s
   assert.equal(raw().roofs.length, 1);
   assert.ok(Math.abs(snap().tanks.find((t) => t.id === 500).roofTurret - a.roofGun.turret) < 0.002);
   const e = { type: 'shot', id: 500, shell: 1, x: 100, y: 5, z: 100, to: { x: 1, y: 1, z: 1 }, flight: 1, arc: 0, roof: true, target: 501 };
-  a.x = a.z = -900; // out of side 1's sight
+  a.x = a.z = -900; a.revealUntil = undefined; // out of side 1's sight, its last shot long ago
   const told = maskEvent(m, 1, { ...e, x: -900, z: -900 });
   assert.deepEqual([told.id, told.roof], [undefined, undefined]);
 });
