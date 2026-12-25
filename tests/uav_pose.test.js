@@ -32,14 +32,14 @@ test('the drones in the rack: drone_N shows while N <= aboard; undefined is a fu
   assert.deepEqual(uavPose({}).show, [true, true, true, true]);
 });
 
-test('every match level has the hull, both banks and the four drones, each bank\'s drones its children, with the same pivots', () => {
+test('every level, the hub model (#290) too, has the hull, both banks and the four drones, each bank\'s drones its children, with the same pivots', () => {
   const read = (lod) => {
     const buf = readFileSync(new URL(`../assets/models/${modelName(UNITS, 'uav', lod)}.glb`, import.meta.url));
     const len = buf.readUInt32LE(12);
     return JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
   };
   let first = null;
-  for (const lod of [1, 2, 3]) {
+  for (const lod of [1, 2, 3, 0]) {
     assert.ok(existsSync(new URL(`../assets/models/${modelName(UNITS, 'uav', lod)}.glb`, import.meta.url)));
     const js = read(lod), byName = Object.fromEntries(js.nodes.map((n, i) => [n.name, { ...n, i }]));
     for (const n of ['hull', 'bank_l', 'bank_r', ...DRONES]) assert.ok(byName[n], `lod${lod}: ${n}`);

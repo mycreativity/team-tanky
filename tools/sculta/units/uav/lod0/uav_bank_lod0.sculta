@@ -3,6 +3,8 @@
 # cells face the sky, so what is new is mostly in them: flanged walls, a raised pad with four holding claws a drone, plugs with their cables, and on
 # the back (seen from below when it is open) channels, hinge arms and gussets. It turns about the line along x at (y 0.58, z 1.52).
 p0_back = box(4.05, 0.12, 2.0, at=(-1.275, 0.52, 2.55)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+# the cells' floors: plates of their own, so the kit can give them an even tone (the baked occlusion would make the whole floor black)
+p0_trays = [box(1.945, 0.012, 1.84, at=(x, 0.455, 2.55)) for x in [-0.2825, -2.2675]] | mat("p0_tray", color=(0.35, 0.39, 0.29))
 p0_walls = [box(0.08, 0.42, 1.84, at=[(0.71, 0.25, 2.55), (-1.275, 0.25, 2.55), (-3.26, 0.25, 2.55)])] | mat("p0_army", color=(0.27, 0.33, 0.23))
 p0_beams = [box(4.05, 0.42, 0.08, at=[(-1.275, 0.25, 1.59), (-1.275, 0.25, 3.51)])] | mat("p0_army", color=(0.27, 0.33, 0.23))
 # the walls' lip: a flat strip 11 cm wide round each cell's mouth

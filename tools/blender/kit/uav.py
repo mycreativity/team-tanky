@@ -85,6 +85,8 @@ TONES = {
     "drone": metal(hexc("#3a4130"), 0.85), "grey": metal(hexc("#26282a"), 0.8), "rotor": metal(hexc("#1b1c1d"), 0.9),
     # the hub model's own: the drone's lid, bright steel, bolts, hoses, the rusty exhaust, the beacon
     "drone2": metal(hexc("#464e3b"), 0.85), "steellight": metal(tanks.METAL_LIGHT), "galv": metal(hexc("#7f827f"), 0.8), "hose": metal(hexc("#1c1c1b"), 0.8),
+    "tray": paint(tone=mul3(tanks.NEUTRAL, 1.05), grime=0.0, ao_lo=1.0),  # the cells' floors: one even tone in the shade of the walls
+    "case": paint(grime=0.0, ao_lo=0.85), "case2": paint(tone=mul3(tanks.NEUTRAL, 0.88), grime=0.0, ao_lo=0.8),  # the launch console
     "rust": metal(hexc("#453a32"), 0.75), "amber": glow(hexc("#b46a1e")),
 }
 
@@ -118,9 +120,21 @@ def place(geo, part, lod, m=None, under=True):
     return geo
 
 
-def truck_wheels(geo, places, wheel_y, tones=HUB_WHEEL_TONES, scale=HUB_WHEEL_SCALE):
+def _closed(q, tone):
+    """A corner of the wheel part, moved so that nothing gapes where faces are left out, for no extra triangles: the inner tread blocks slope down to
+    the tyre at the truck's side, the rim's lip lies level with the tyre's bead."""
+    if tone == "tread" and q.y < -0.18:
+        r = math.hypot(q.x, q.z)
+        k = min(1.0, 0.571 / r)
+        return Vector((q.x * k, max(q.y, -0.195), q.z * k))
+    if tone == "rim" and q.y > 0.2125:
+        return Vector((q.x, 0.2125, q.z))
+    return q
+
+
+def truck_wheels(geo, places, wheel_y, tones=HUB_WHEEL_TONES, scale=HUB_WHEEL_SCALE, closed=False):
     """A hub model's truck wheels (bomber_wheel_lod0) at `places` (x, height, ..), both sides, `wheel_y` out, without the faces inside them: the blocks'
-    and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre. The tyre's back stays (#479)."""
+    and nuts' undersides, the blocks' ends at the tyre's middle and on the truck's side, the rim's back in the tyre. The tyre's back stays (#479). `closed`: see _closed."""
     for mat, pos, tris in tanks.sculta_part("bomber_wheel_lod0", os.path.join(kit.ROOT, "tools", "sculta", "units", "bomber", "lod0")):
         tone = mat.partition("_")[2]
         keep = []
@@ -136,6 +150,8 @@ def truck_wheels(geo, places, wheel_y, tones=HUB_WHEEL_TONES, scale=HUB_WHEEL_SC
                       "tyre": out < -0.7 and r < 0.4 or n.y > 0.7 and r < 0.37}[tone]
             if not inside:
                 keep.append((a, b, c))
+        if closed:
+            pos = [_closed(q, tone) for q in pos]
         for x, z, _r in places:
             for s in (1, -1):
                 ids = [geo.vert(Vector((x + s * scale * q.x, s * (wheel_y + scale * q.y), z + scale * q.z)), 1) for q in pos]
@@ -434,7 +450,7 @@ def build(lod):
         if node in ("hull", "bank_l", "bank_r") or lod == 0:
             cull(g, node)
     if lod == 0:  # after the cull, which would take the tyres' backs (#479)
-        truck_wheels(out["hull"], WHEELS, HUB_WHEEL_Y)
+        truck_wheels(out["hull"], WHEELS, HUB_WHEEL_Y, closed=True)
         shared_parts(out["hull"])
     plates(out, lod)
     # occlusion per mover: the hull alone; each bank with its own two drones, baked alone (closed, the banks' cells face each other a hand's
