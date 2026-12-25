@@ -110,7 +110,7 @@ STOPS = [
     (13200, ('camo', 'magma')),
     (13650, ('insignia', 'phoenix')),
     (14050, ('camo', 'dazzle')),
-    (14500, ('parts', 750), ('camo', 'royal')),
+    (14500, ('unit', 'superheavy'), ('camo', 'royal'), ('parts', 750)),  # the Bear (#433); the parts stay, or a player at General would have too few for the camos
     (14900, ('insignia', 'griffin')),
     (15300, ('camo', 'ghostfire')),
     (15700, ('insignia', 'samurai')),
@@ -131,10 +131,10 @@ RATES = {'win': 50, 'draw': 30, 'loss': 20, 'rpPer': 100, 'partsPer': 30, 'lossF
 # place of parts; fifteen more are for sale for parts (src/journey/data/looks.js `price`).
 
 # Units in the making: the stop where each would come. Not in the pictures.
-LATER = [('Weasel', 260, 'on hold (#348)'), ('Porcupine', 3950, '#432; Chart moves one stop'), ('Bear', 14500, '#433')]
+LATER = [('Weasel', 260, 'on hold (#348)'), ('Porcupine', 3950, '#432; Chart moves one stop')]
 ANSWERS = [  # what a unit brings, and the units that answer it
     ('heavy', ['light', 'mortar', 'atgm']), ('breaker', ['light', 'mortar', 'lynx', 'buggy']), ('atgm', ['buggy', 'light', 'lynx']), ('mortar', ['buggy', 'lynx']), ('lynx', ['light']), ('laser', ['light']),
-    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('raider', ['buggy', 'laser', 'lynx']), ('picket', ['mortar', 'heavy']), ('artillery', ['airdefence', 'buggy'])]
+    ('howitzer', ['buggy', 'light', 'airdefence']), ('uav', ['buggy', 'laser', 'airdefence']), ('bomber', ['airdefence', 'buggy']), ('radar', ['buggy', 'light']), ('raider', ['buggy', 'laser', 'lynx']), ('picket', ['mortar', 'heavy']), ('superheavy', ['mortar', 'atgm', 'light']), ('artillery', ['airdefence', 'buggy'])]
 
 RANK_AT = {p: n for n, p in RANKS}
 def rank_at(rp): return [n for n, p in RANKS if p <= rp][-1]
