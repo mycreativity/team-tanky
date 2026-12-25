@@ -17,10 +17,15 @@ p5_can_shelf = box(0.16, 0.36, 0.03, at=(-2.51, -0.7, 1.4)) | mat("p5_steel", co
 p5_hitch = [box(0.05, 0.4, 0.2, at=(-2.44, 0, 0.88)), box(0.07, 0.1, 0.07, at=(-2.49, 0, 0.86)), cyl(0.026, 0.17, segs=8, at=(-2.51, 0, 0.88))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_flap_bars = [box(0.05, 0.5, 0.05, at=(-2.15, s * 0.97, 1.24)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_flaps = [box(0.025, 0.42, 0.66, at=(-2.15, s * 1.01, 0.91)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_lamp_plates = [box(0.08, 0.21, 0.17, at=(-2.392, s * 0.95, 1.215)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- a locker under the bed on each side, between the fuel tank and the steps, its lid with a latch ----
+p0_lockers = [box(0.27, 0.42, 0.5, at=(0.8, s * 0.97, 1.02)) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p0_locker_lids = [box(0.22, 0.02, 0.4, at=(0.8, s * 1.187, 1.02)) for s in [1, -1]] | mat("p0_paint", color=(0.30, 0.35, 0.25))
+p5_locker_latches = [box(0.09, 0.024, 0.04, at=(0.8, s * 1.205, 1.13)) for s in [1, -1]] | mat("p5_steellight", color=(0.40, 0.41, 0.40))
 # ---- the bomb racks: an open frame, six rounds upright in it with their fins, a strap ----
-p4_rack_floor = [box(0.46, 0.34, 0.06, at=(0.62, s * 0.83, 1.4)) for s in [1, -1]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p4_rack_floor = [box(0.46, 0.34, 0.06, at=(0.62, s * 0.83, 1.388)) for s in [1, -1]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
 p4_rack_posts = [box(0.04, 0.04, 0.28, at=(0.62 + a * 0.21, s * 0.83 + b * 0.15, 1.51)) for (a, b, s) in [(1, 1, 1), (1, -1, 1), (-1, 1, 1), (-1, -1, 1), (1, 1, -1), (1, -1, -1), (-1, 1, -1), (-1, -1, -1)]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
-p4_rack_rails = [box(0.46, 0.03, 0.05, at=(0.62, s * 0.83 + b * 0.155, 1.61)) for (b, s) in [(1, 1), (-1, 1), (1, -1), (-1, -1)]] + [box(0.03, 0.3, 0.05, at=(0.62 + a * 0.215, s * 0.83, 1.61)) for (a, s) in [(1, 1), (-1, 1), (1, -1), (-1, -1)]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
+p4_rack_rails = [box(0.46, 0.03, 0.05, at=(0.62, s * 0.83 + b * 0.158, 1.61)) for (b, s) in [(1, 1), (-1, 1), (1, -1), (-1, -1)]] + [box(0.03, 0.3, 0.05, at=(0.62 + a * 0.218, s * 0.83, 1.61)) for (a, s) in [(1, 1), (-1, 1), (1, -1), (-1, -1)]] | mat("p4_paint", color=(0.45, 0.44, 0.30))
 _bomb = revolve([(0, 0), (0.03, 0), (0.03, 0.08), (0.06, 0.18), (0.06, 0.28), (0.034, 0.37), (0.018, 0.42), (0, 0.43)], segs=9) | smooth(50) | mat("p5_round", color=(0.54, 0.53, 0.44))
 def six(cy) = [(0.62 + i * 0.14, cy + j * 0.075, 1.43) for (i, j) in [(-1, 1), (0, 1), (1, 1), (-1, -1), (0, -1), (1, -1)]]
 bombs = inst(_bomb, at=six(0.83) + six(-0.83))  # one call: a second inst() of the same prototype takes the first one's names

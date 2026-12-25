@@ -1244,10 +1244,10 @@ def _mortar_hub_marks(p, n, part, texel):
         d = max(abs(x - 1.47) - 0.4, abs(z - 1.8) - 0.5)
         return _first(_hub_seam(d, texel), _hub_bolt(_along(z, 1.33, 0.12), x - 1.91, texel), NONE_G)
     if part == 0 and n.z > 0.85 and n.x > 0.05 and 2.42 < x < 2.86 and z < 2.0:  # the hood round its lid
-        if _chevron(x - 2.61, y + 0.5, half=0.24, depth=0.12) and ay < 0.36:
+        if _chevron(x - 2.61, y + 0.5, half=0.24, depth=0.12):
             return SIGN_G
         return _first(_hub_bolt(_along(x, 2.5, 0.11), ay - 0.92, texel), _hub_seam(ay - 0.8, texel), NONE_G)
-    if part == 0 and n.z > 0.9 and abs(z - deck) < 0.02 and x0 < x < x1:  # the bed's floor: planks along it, two seams across
+    if part == 0 and n.z > 0.9 and abs(z - deck) < 0.02 and x0 < x < x1:  # the bed's floor: planks along it, three seams across
         return _first(*(_hub_seam(x - sx, texel, 0) for sx in (-1.62, -0.84, 0.72)), _hub_seam(_along(y, 0.0, 0.2), texel * 0.6, 0),
                       _hub_bolt(_along(y, 0.1, 0.2), abs(abs(x + 0.45) - 1.24), texel), NONE_G)
     if part == 0 and abs(n.y) > 0.9 and abs(ay - wy) < 0.01 and x0 < x < x1 and z > 1.27:  # the walls' outer sides

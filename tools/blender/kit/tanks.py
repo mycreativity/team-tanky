@@ -26,7 +26,7 @@ assets/ui/units/light.png was spoiled (issue #59). A full run therefore prints a
 buy pictures; look at them before keeping them (git checkout assets/ui to drop a spoiled set).
 
 Options after `--` as for props.py: `--no-render` skips the check images, `--only tank_light`
-(or a comma list) builds just those kinds; `--hub-checks` renders only the hub models' check images (with
+(or a comma list) builds just those kinds; `--hub-only` only their hub models (the match's files stay as they are); `--hub-checks` renders only the hub models' check images (with
 `--no-render`; a full render run already includes them); `--save-blend <path>` also saves the built tanks (near
 and far, side 0 paint, vertex colours shown) to a .blend. The helpers (geometry, shading, export, the GLB
 reader, the check scene) come from props.py, imported as a module. The files live in one folder per unit
@@ -825,13 +825,17 @@ def truck_wheels(geo, places, wheel_y, tones=HUB_WHEEL_TONES, scale=HUB_WHEEL_SC
                     geo.tri(ids[a], ids[b], ids[c], tones[tone], "smooth")
 
 
-def cull(geo, node, reach=0.4):
+def cull(geo, node, reach=0.4, solid=0):
     """Drop the faces no one ever sees (atgm.py's rule): every ray from several points of the face hits the same node within `reach`; the
-    wheels' inner sides; the undersides of small parts. Large undersides stay: the shadow pass draws the back faces."""
+    wheels' inner sides; the undersides of small parts. Large undersides stay: the shadow pass draws the back faces. The first `solid` faces all stay: a body whose
+    small undersides a low camera sees through."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep, dirs = [], kit._ao_dirs()
     for i, f in enumerate(geo.f):
+        if i < solid:
+            keep.append(i)
+            continue
         n = paint_mask._face_normal(geo, i)
         p = [geo.v[k] for k in f]
         c = (p[0] + p[1] + p[2]) / 3.0
@@ -1908,7 +1912,7 @@ def mort_wheel(g, x, side, far, mid=False):
     return count
 
 
-def mort_hub_fittings(g, deck):
+def mort_hub_fittings(g):
     """#201: the hub model's parts on the cab and the bed (tools/sculta/units/mortar/lod0/ and the shared ones)."""
     fore, aft, down = (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, -1.0)
     for name in ("mortar_cab_lod0", "mortar_bed_lod0"):
@@ -2040,9 +2044,10 @@ def mort_hull(s, far, mid=False, hub=False):
         for side in (1, -1):
             for x in MORT_WHEELS_X:
                 mort_fender(g, x, side, P_HULL, pt, segs=9)
+        body = len(g.f)
         mort_grille_frame(g, pt)
-        mort_hub_fittings(g, deck)
-        cull(g, "hull")
+        mort_hub_fittings(g)
+        cull(g, "hull", solid=body)
         truck_wheels(g, [(x, MORT_WHEEL_R, MORT_WHEEL_R) for x in MORT_WHEELS_X], MORT_WHEEL_Y, scale=1.0, closed=True)
         mort_slits(g, glass)
         mort_plates(g, deck, pt)
@@ -2092,7 +2097,7 @@ def mort_turntable(s, far, ring_p, mid=False, hub=False):
     deck = s["deck"]
     pt = paint(grime=0.0, ao_lo=0.5)
     _, gun_p, _ = pivots(s)
-    n = 8 if far else 12 if mid else 32 if hub else 16
+    n = 8 if far else 12 if mid else 24 if hub else 16
 
     def ring(z, r):
         return [Vector((ring_p.x + math.cos(TAU * i / n) * r, math.sin(TAU * i / n) * r, z)) for i in range(n)]
@@ -2105,7 +2110,8 @@ def mort_turntable(s, far, ring_p, mid=False, hub=False):
     if mid:  # no band; the baseplate a plain box
         box_at(g, (gun_p.x, 0.0, deck + 0.135), (0.64, 0.64, 0.07), P_TURRET, pt)
         return g
-    shapes.loft(g, [ring(deck + 0.015, 0.675), ring(deck + 0.065, 0.675)], P_TURRET, pt, close_ends=False, crease=set())
+    band = [ring(deck + 0.01, 0.655), ring(deck + 0.018, 0.675), ring(deck + 0.062, 0.675), ring(deck + 0.07, 0.655)] if hub else [ring(deck + 0.015, 0.675), ring(deck + 0.065, 0.675)]
+    shapes.loft(g, band, P_TURRET, pt, close_ends=False, crease=set())
     if hub:  # #201: Sculta's baseplate, ribbed, with its cup, clamps and grips
         hub_part(g, "mortar_plate_lod0", (gun_p.x, 0.0, deck + 0.1), hide=-UP, unit="mortar")
         cull(g, "turret")
