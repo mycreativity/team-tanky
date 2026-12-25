@@ -47,7 +47,7 @@ export default {
         h('div', { class: 'road-page' }, h('p', { class: 'road-kicker' }, v.kicker), h('h2', { class: 'road-big' }, v.name),
           h('p', { class: 'road-type' }, v.bars > 0 && levelBars(v.bars), v.type), h('p', { class: 'road-text' }, v.text),
           v.yours ? h('p', { class: 'road-yours', role: 'status' }, tick(), v.yours) : [h('p', { class: 'road-at' }, lock(), v.at), v.or && h('p', { class: 'road-or' }, v.or), way(v.share), h('p', { class: 'road-go' }, `${grouped(v.toGo)} RP to go`)],
-          h('div', { class: `road-with${v.yours ? ' is-high' : ''}${v.camoAt ? ' is-later' : ''}` }, parts, camo),
+          h('div', { class: `road-with${v.yours ? ' is-high' : ''}${v.camoAt || (parts && camo) ? ' is-later' : ''}` }, parts, camo),
           v.button && h('button', { type: 'button', class: `road-act${v.button.route === 'loadout' ? ' is-steel' : ''}`, onclick: () => press(v.button) }, v.button.label))),
       h('button', { type: 'button', class: 'road-close', 'aria-label': 'Close', onclick: () => answer(null), html: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="4"><path d="M2 2L18 18M18 2L2 18"/></svg>' }));
       shown?.stop();
