@@ -2,13 +2,13 @@
 // Nothing here can tell a person from the computer that steps in (#269): the clock runs on until `found`, whoever it is.
 
 import { RULES } from '../../../sim/rules.js';
-import { levelOf, DEFAULT_LEVEL } from '../../../net/levels.js';
+import { levelOf } from '../../../net/levels.js';
 
 /** 7 -> "0:07", 75 -> "1:15". */
 export const clock = (s) => { const n = Math.max(0, Math.floor(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 
-/** "Rock Valley · 1 against 1 · up to 15 min": the level, the sides, the length (RULES.matchTime). */
-export const battleLine = (level = DEFAULT_LEVEL) => `${levelOf(level)?.title ?? levelOf(DEFAULT_LEVEL).title} · 1 against 1 · up to ${Math.round(RULES.matchTime / 60)} min`;
+/** "Dry River · 1 against 1 · up to 10 min": the level once the server chose one (#500: not while it searches), the sides, the length (RULES.matchTime). */
+export const battleLine = (level = null) => `${levelOf(level) ? `${levelOf(level).title} · ` : ''}1 against 1 · up to ${Math.round(RULES.matchTime / 60)} min`;
 
 /** 1 -> "1st", 2 -> "2nd", 11 -> "11th". */
 const nth = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
