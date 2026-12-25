@@ -119,12 +119,13 @@ def field(f, picture):
     data = base64.b64encode(open(os.path.join(IMG, picture + '.jpg'), 'rb').read()).decode()
     one('image.replace', ids=[kid(f, 'Background')], data=data)
 
-def bar(f, clock, money, units):
-    """The words of the top bar: against 'Training', never a made-up person."""
+def bar(f, money, units):
+    """The words of the top bar: against 'Training', without a face and without a clock (nothing runs out here)."""
     top = kid(kid(f, 'Top row'), 'Dock/Top')
     match = kid(top, 'Match')
+    drop(kid(match, 'Avatar/enemy'), kid(match, 'Emote mark (tap your portrait)'))
     put(kid(match, 'Name/enemy'), characters='Training')
-    put(kid(match, 'Clock'), characters=clock)
+    put(kid(match, 'Clock'), characters='VS')
     put(kid(top, '201K'), characters=money)
     put(kid(top, '3/8'), characters=units)
 
@@ -164,38 +165,38 @@ def wheeled_only(f):
     return get(d)['x']
 
 X = 6468
-ba = at('J08a ', 'J08ba', X); field(ba, 'guide-start'); bar(ba, '10:00', '300K', '0/15')
+ba = at('J08a ', 'J08ba', X); field(ba, 'guide-start'); bar(ba, '300K', '0/15')
 guide(ba, 1, 'Tap your HQ', 'You build everything from here.'); skip(ba, 844); arrow(ba, 422, 156)
 note(ba, 'J08ba · The first battle of a new player (#520): Into battle opens it by itself, once. For 3 seconds the banner says YOUR FIRST BATTLE · Destroy their HQ, we show you how. '
      'Then eight steps, one at a time. The panel says what to do and why; the yellow arrow points at the thing to tap and moves up and down. A step goes on only when it is done. '
-     'Skip asks once, then the hangar; the next Into battle finds a real opponent. The opponent is called Training: it is never shown as a person.')
+     'Skip asks once, then the hangar; the next Into battle finds a real opponent. The opponent is called Training and has no face: it is never shown as a person. There is no clock: nothing runs out.')
 
-bb = at('J08c ', 'J08bb', X + 964); bar(bb, '9:54', '300K', '0/15')
+bb = at('J08c ', 'J08bb', X + 964); bar(bb, '300K', '0/15')
 left = wheeled_only(bb)
 guide(bb, 2, 'Tap Wheeled', 'This building makes your units.'); skip(bb, 844); arrow(bb, left + 42, 306)
 line = next(k['id'] for k in kids(bb) if k['name'].startswith('Power:')); put(line, x=get(line)['x'] + 20)
 note(bb, 'J08bb · Step 2 of 8. The arrow stands over the tile. The other tiles are dim: only this one can be tapped now. Step 3 is Build, on the bar of J08b, with the arrow over BUILD: the outline is already at a good spot.')
 
-bc = at('J08a ', 'J08bc', X + 1928); field(bc, 'guide-start'); bar(bc, '9:46', '240K', '0/15')
+bc = at('J08a ', 'J08bc', X + 1928); field(bc, 'guide-start'); bar(bc, '240K', '0/15')
 guide(bc, 4, 'Drag to look around', 'Use two fingers to zoom.'); skip(bc, 844)
 y = 300
 for d, x in (('M14 0V24L0 12Z', 352), ('M0 0V24L14 12Z', 478)):
     v = one('vector.create', path=d, parent=bc, name='Way', x=0, y=0, props={'fill': GOLD, 'stroke': 'none'}, select=False)['id']; put(v, x=x, y=y - 12); shade(v)
 shade(new('rectangle', bc, 'Trail', 370, y - 1.5, 104, 3, fill=GOLD))
 shade(new('ellipse', bc, 'Finger', 400, y - 22, 44, 44, fill='#F1ECE255', stroke=PALE, strokeWeight=2))
-note(bc, 'J08bc · Step 4 of 8, while the building goes up (6 s): no waiting. The finger moves from side to side. Done after a drag of a third of the screen; the zoom is said, not asked. '
-     'Then step 5: tap the new building, then JACKAL, twice (arrow on the building, then on the tile of J08d). Step 6: double tap a Jackal to select both, then tap the ground at the arrow.')
+note(bc, 'J08bc · Step 4 of 8, while the building goes up (6 s): no waiting. The finger moves from side to side. Done after a drag of a third of the screen; the zoom is said, not asked. The camera then goes back to the new building. '
+     'Then step 5: tap the new building, then JACKAL, twice (arrow on the building, then on the tile of J08d; the other tiles are dim). Step 6: double tap a Jackal to select both, then tap the ground at the arrow.')
 
-bd = at('J08a ', 'J08bd', X + 2892); field(bd, 'guide-hare'); bar(bd, '8:52', '160K', '2/15'); power(bd, '1 / 2')
+bd = at('J08a ', 'J08bd', X + 2892); field(bd, 'guide-hare'); bar(bd, '160K', '2/15'); power(bd, '1 / 2')
 guide(bd, 7, 'Tap the enemy Hare', 'Your Jackals drive up and attack it.'); skip(bd, 844); arrow(bd, 415, 62)
-note(bd, 'J08bd · Step 7 of 8. The directed moment: as soon as the two Jackals arrive, one enemy Hare drives up the road. It shoots, but cannot destroy a Jackal. The arrow follows it. With nothing selected the panel first says: Double tap a Jackal.')
+note(bd, 'J08bd · Step 7 of 8. The directed moment: as soon as the two Jackals arrive, one enemy Hare drives up the road. It shoots, but cannot destroy a Jackal. The arrow follows it. With nothing selected the panel first says: Double tap a Jackal. The step is done when the Hare is destroyed, also when the Jackals did it by themselves.')
 
-be = at('J08a ', 'J08be', X + 3856); field(be, 'guide-hq'); bar(be, '8:20', '330K', '2/15'); power(be, '1 / 2')
+be = at('J08a ', 'J08be', X + 3856); field(be, 'guide-hq'); bar(be, '330K', '2/15'); power(be, '1 / 2')
 guide(be, 8, 'Tap the enemy HQ', 'Destroy it and you win.'); skip(be, 844); arrow(be, 482, 124, 'left')
 note(be, 'J08be · Step 8 of 8. After the Hare the camera flies to the enemy HQ once and back; when the HQ is off the screen the arrow stands at the edge and a tap on it goes there. Where the bar leaves no room above, the arrow stands beside. '
      'This HQ has less health and does not shoot; it falls with the big blast of every HQ. Then J09a, the rewards (J10c: Gunner, with the Lynx and the Desert camo), and the hangar.')
 
-bf = at('J08q ', 'J08bf', X + 4820); bar(bf, '9:54', '300K', '0/15')
+bf = at('J08q ', 'J08bf', X + 4820); bar(bf, '300K', '0/15')
 left = wheeled_only(bf)
 guide(bf, 2, 'Tap Wheeled', 'This building makes your units.'); skip(bf, 667); arrow(bf, left + 42, 291)
 note(bf, 'J08bf · The smallest screen, 667 x 375: the panel, Skip, the arrow and the open bar stay clear of each other.')
