@@ -23,7 +23,7 @@ function makeRoot() {
   const files = {
     'index.html': '<html></html>', 'style.css': 'body{}', 'version.txt': 'abc',
     'src/main.js': 'export {};', 'src/.hidden.js': 'x', 'vendor/three.js': 'three', 'assets/a.png': 'png',
-    'levels/valley_04/level.json': '{}', 'levels/valley_03/level.json': '{}', 'levels/valley_02/level.json': '{}', 'levels/valley_01/level.json': '{}', 'levels/island_04/level.json': '{}', 'levels/island_03/level.json': '{}', 'levels/island_01/level.json': '{}', 'ai/rts_bot.onnx': 'onnx', 'server/main.js': 'srv',
+    'levels/valley_05/level.json': '{}', 'levels/valley_04/level.json': '{}', 'levels/valley_03/level.json': '{}', 'levels/valley_02/level.json': '{}', 'levels/valley_01/level.json': '{}', 'levels/island_04/level.json': '{}', 'levels/island_03/level.json': '{}', 'levels/island_01/level.json': '{}', 'ai/rts_bot.onnx': 'onnx', 'server/main.js': 'srv',
   };
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -32,12 +32,12 @@ function makeRoot() {
   return root;
 }
 
-test('listBundleFiles: the browser files with the level of the level choice (valley_04), sorted, without version.txt, ai/, the levels that left, or dotfiles', async () => {
+test('listBundleFiles: the browser files with the levels of the game (valley_04, valley_05), sorted, without version.txt, ai/, the levels that left, or dotfiles', async () => {
   const root = makeRoot();
   const list = await listBundleFiles(root);
-  assert.deepEqual(list, ['assets/a.png', 'index.html', 'levels/valley_04/level.json', 'src/main.js', 'style.css', 'vendor/three.js']);
+  assert.deepEqual(list, ['assets/a.png', 'index.html', 'levels/valley_04/level.json', 'levels/valley_05/level.json', 'src/main.js', 'style.css', 'vendor/three.js']);
   const real = await listBundleFiles(ROOT);
-  for (const f of ['index.html', 'style.css', 'src/main.js', 'levels/valley_04/level.json', 'assets/levels/valley_04.jpg']) assert.ok(real.includes(f), f);
+  for (const f of ['index.html', 'style.css', 'src/main.js', 'levels/valley_04/level.json', 'assets/levels/valley_04.jpg', 'levels/valley_05/ground_far_1.tktx', 'assets/levels/valley_05_map.jpg']) assert.ok(real.includes(f), f);
   for (const f of ['src/platform/app.js', 'src/platform/live_update.js', 'src/platform/update_notice.js']) assert.ok(real.includes(f), `the app's live update ships in the bundle: ${f}`);
   assert.ok(!real.includes('version.txt'));
   assert.ok(!real.some((f) => f.startsWith('levels/island_0') || /^levels\/valley_0[123]\//.test(f) || f.startsWith('ai/') || f.split('/').some((p) => p.startsWith('.'))));
