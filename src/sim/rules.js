@@ -345,7 +345,7 @@ export const RULES = {
   standIn: { easyTo: 3, normalTo: 9 },
   // What the computer buys (issue #501; bot_macro.js buyChoice): the share of its army each unit of its loadout should be (0: only a rule of its own buys it).
   // Before each battle it draws its own taste, between 1 / botTaste and botTaste times these, so two battles are not alike.
-  botMix: { light: 3, heavy: 1.5, buggy: 1, mortar: 1, lynx: 3, artillery: 0, howitzer: 0.5, breaker: 0.5, airdefence: 0, atgm: 0.5, uav: 0.5, laser: 0.75, bomber: 0, radar: 0, raider: 0.75, picket: 0.25, superheavy: 0 },
+  botMix: { light: 3, heavy: 1.5, buggy: 1, mortar: 1, lynx: 3, artillery: 0, howitzer: 0.5, breaker: 0.5, airdefence: 0, atgm: 0.5, uav: 0.5, laser: 0.75, bomber: 0, radar: 0, raider: 0, picket: 0.25, superheavy: 0 },
   botTaste: 2,
 };
 
