@@ -389,7 +389,8 @@ export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], l
   if (felled) own.uUntilt = { value: new THREE.Matrix3() };
   const vertexMain = mid ? PROP_VERTEX_MAIN.replace(LOD_KEEP, impostorOut ? FAR_IMPOSTOR_KEEP : MID_KEEP) : PROP_VERTEX_MAIN;
   const dithering = solid ? '' : mid ? LOD_DITHER.replace(LOD_DISCARD, MID_DISCARD) : LOD_DITHER;
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Foliage is drawn from both sides: its blades are single triangles (#526), lit by the file's normal (vPropN) on either side.
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: family === 'foliage' ? THREE.DoubleSide : THREE.FrontSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, own);
     shader.vertexShader = (mid ? MID_VERTEX_PARS : '') + PROP_VERTEX_PARS + shader.vertexShader
@@ -415,16 +416,21 @@ export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], l
   return material;
 }
 
-/** Depth material for the shadow pass: hidden parts (aPartMask) cast nothing. */
-function createPropDepthMaterial() {
+const FOLIAGE_SHADOW_BACK = 0.4; // metres
+/**
+ * Depth material for the shadow pass: hidden parts (aPartMask) cast nothing. `foliage`: drawn from both sides, so its lit
+ * faces are in the shadow map themselves; moved FOLIAGE_SHADOW_BACK from the sun, or they would shade themselves in stripes (#526).
+ */
+function createPropDepthMaterial(foliage = false) {
   const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = 'attribute float _part;\nattribute float aPartMask;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n  transformed *= float((int(aPartMask + 0.5) >> int(_part + 0.5)) & 1);',
     );
+    if (foliage) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${FOLIAGE_SHADOW_BACK.toFixed(2)}, 0.0));`);
   };
-  material.customProgramCacheKey = () => 'kit prop depth';
+  material.customProgramCacheKey = () => (foliage ? 'kit prop depth foliage' : 'kit prop depth');
   return material;
 }
 
@@ -1017,7 +1023,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const screen = quality.geometry === 'screen';
   const smallKinds = quality.farProps === 'screen'; // #228: the bushes by size on screen, as the trees' mid switch
   const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
-  const depthMaterial = createPropDepthMaterial();
+  const depthMaterial = createPropDepthMaterial(), foliageDepth = createPropDepthMaterial(true);
   // trees:impostors (issue #87): the far trees hand over to impostors, one atlas per family the level has enough
   // trees of (the pines, the palms; atlasNamesFor); without its atlas a tree stays a model
   const atlases = quality.trees === 'impostors'
@@ -1128,7 +1134,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           // the near casters stand in for the mid model; geometry:screen casts from shadow-only copies (below)
           mesh.castShadow = casts && !foam && role !== 'mid' && !screen;
           if (mesh.castShadow) {
-            mesh.customDepthMaterial = depthMaterial;
+            mesh.customDepthMaterial = family === 'foliage' ? foliageDepth : depthMaterial;
             opts.staticCaster?.(mesh);
             // Far models cast only once the sector casts far (casterFar), near ones until then.
             if (isFar) { mesh.userData.shadowCount = 0; sector.farCasters.push(mesh); }
@@ -1166,7 +1172,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
             mesh.userData.shadowCount = isFar ? 0 : n;
             mesh.castShadow = true;
             mesh.receiveShadow = false;
-            mesh.customDepthMaterial = depthMaterial;
+            mesh.customDepthMaterial = family === 'foliage' ? foliageDepth : depthMaterial;
             opts.staticCaster?.(mesh);
             group.add(mesh);
             set.meshes.push(mesh);
@@ -1344,7 +1350,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       mesh.name = `${p.kind}/${part.name} felled ${p.id}`;
       mesh.geometry.getAttribute('aGround').array.fill(0); // lying, the whole tree is "near the ground": no darker foot band
       mesh.castShadow = casters.some((c) => p.kind.startsWith(c));
-      mesh.customDepthMaterial = depthMaterial;
+      mesh.customDepthMaterial = family === 'foliage' ? foliageDepth : depthMaterial;
       mesh.frustumCulled = false; // a single instance; its upright bounding sphere would not hold the lying tree
       f.base.push(propMatrix(p, d.y ?? p.y, new THREE.Matrix4(), d.normal).multiply(part.matrix));
       f.meshes.push(mesh);

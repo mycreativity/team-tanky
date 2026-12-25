@@ -17,12 +17,14 @@ const W = CELL_W * SUPERSAMPLE, H = CELL_H * SUPERSAMPLE;
 const round = (v) => Math.round(v * 1e4) / 1e4;
 
 const COLOR_PASS = new THREE.ShaderMaterial({
+  side: THREE.DoubleSide, // foliage blades are single triangles, drawn from both sides as in the game (#526)
   vertexColors: true,
   vertexShader: `varying vec3 vC;
     void main() { vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }',
 });
 const NORMAL_PASS = new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
   uniforms: { uDcam: { value: 0 }, uR: { value: 1 } },
   vertexShader: `uniform float uDcam, uR; varying vec3 vN; varying float vD;
     void main() {

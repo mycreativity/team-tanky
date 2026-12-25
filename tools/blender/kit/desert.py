@@ -146,11 +146,9 @@ def palm_leaf(geo, root, az, el, length, width, droop, twist, teeth, part, cid, 
         s = (side0 * math.cos(twist) + nrm * math.sin(twist)).normalized()
         return d, s, nrm
 
-    def two_sided(a, b, c, nrm):
+    def two_sided(a, b, c, nrm):  # one triangle: the game draws foliage from both sides (props_view.js createPropMaterial, #526)
         ids = [geo.vert(p, part) for p in (a, b, c)]
         geo.tri(*ids, shader, "crown", cid, outward=nrm)
-        ids = [geo.vert(p, part) for p in (a, b, c)]
-        geo.tri(*ids, shader, "crown", cid, outward=-nrm)
 
     if teeth == 0:
         a, m1, tip = rib(0.04), rib(0.55), rib(1.0)
@@ -179,10 +177,10 @@ def palm_leaf(geo, root, az, el, length, width, droop, twist, teeth, part, cid, 
 def build_palm(kind, lod):
     spec = PALM_SPEC[kind]
     far = lod == "far"
-    sides = pick(lod, 7, 6, 4)
+    sides = pick(lod, 6, 5, 4)
     stump, upper = Geo(), Geo()
     cid = 0
-    rings_n = pick(lod, 15, 9, 3)
+    rings_n = pick(lod, 10, 7, 3)
 
     def trunk_shader(c):
         k = lerp(0.6, 1.0, c.ao) * lerp(0.72, 1.0, smooth(0.0, 0.9, c.p.z)) * lerp(0.86, 1.12, hash01(c.face // 2, 7))
