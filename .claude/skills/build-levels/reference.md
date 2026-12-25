@@ -140,10 +140,11 @@ A picture with the debug panel (draw calls, triangles, pixel ratio) on the lapto
 tools/screenshot.sh "sandbox&debug&level=<name>&preset=medium&view=105,126,270" <name>-medium.jpg --phone --time
 ```
 
+- `node tools/level_speed.mjs` (#500) plays the same busy fight on several levels in turn, a few rounds, and prints ms, draw calls, triangles and GPU memory side by side. A page draws one level for life, so it opens a new one each time.
 - `--time` gives ms per render. Run it several times, and `valley_04` in turn with yours: runs differ.
 - A battle for the fight: with `?debug&sandbox`, `wolfram.sandbox.spawn(side, kind, x, z)`, then `attack` or `fight` (`src/main.js`).
 - `node tools/film/film.mjs busy_fight.js <folder> --query preset=medium` films 15 against 15; `--count` gives layers, calls and triangles. Its coordinates are for one level: check the scene first.
-- `node tools/first_times.mjs` (2 min, needs the test database) must end with exit code 0 on the new live level: nothing is made for the first time in a battle. Its spots are set for `valley_04`.
+- `node tools/first_times.mjs` (2 min, needs the test database) must end with exit code 0 on the new live level: nothing is made for the first time in a battle. `--level <name>` picks the level (without it the server chooses). Its spots are set for `valley_04`.
 - **On an Android phone:** `tools/phone/phone.mjs`, `match.mjs` and `split.mjs` expect Chrome's DevTools forwarded to port 9333 (`adb forward tcp:9333 localabstract:chrome_devtools_remote`) and the page at `localhost:8189` on the phone (`adb reverse tcp:8189 tcp:<server port>`). `phone.mjs <tabId> "<query>"` times frames; `split.mjs` times a render with each top part of the scene hidden in turn (ms per render, not fight fps).
 - Put both numbers in the issue. Slower than `valley_04`: fix it in the same issue, first what a small screen cannot show.
 
@@ -153,8 +154,8 @@ The list comes from the commit that made `valley_04` live (`47305715`) and its n
 
 | Place | Change |
 |---|---|
-| `src/net/levels.js` | new entry in `LEVELS` (`title`, `label`, `blurb`), `DEFAULT_LEVEL`, the old one into `RETIRED_LEVELS`. Server and app bundle follow it. |
-| `src/net/protocol.js` | `PROTOCOL_VERSION` one higher than on `origin/main`, with a line in the comment: an old app has no files of the level |
+| `src/net/levels.js` | new entry in `LEVELS` (`title`, `label`, `blurb`). Server and app bundle follow it. Beside the others: nothing more, the server chooses per battle a level that every page in it has (`levelFor` in `server/journey/manager.js`, #500). In the place of another: also `DEFAULT_LEVEL`, and the old one into `RETIRED_LEVELS`. |
+| `src/net/protocol.js` | `PROTOCOL_VERSION` one higher than on `origin/main`, with a line in the comment, **only when `FIRST_LEVEL` leaves the game**: an app that names no levels gets that one, and every newer app says which it has |
 | `style.css` | `--level-still` |
 | `src/journey/debug/states.js` | the two states that name the level |
 | `art/brand-v2` | the screens that show the picture or name, in the design first; `Design: <hash>` in the commit |
