@@ -13,6 +13,7 @@ import { checkDiff } from '../src/sim/rules_diff.js';
 import { maskEvent, seesTank } from '../src/sim/vision.js';
 import { encodeSnap, decodeSnap } from '../src/net/protocol.js';
 import { createBearBrain, bearBuy, bearNeeds, bearSaves, bearSaw, ANSWER, ESCORT, FROM, START } from '../src/sim/bot_bear.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
@@ -168,3 +169,16 @@ test('on flat open ground the Bear never fires at a unit of ordinary stealth tha
     if (d < R.range && !KINDS[kind].air) assert.ok(fired, `a ${kind} at ${d} m is shot at`);
   }
 });
+
+// A loadout that cannot make four escorts left the computer without a Bear and with millions in the bank.
+for (const loadout of [['buggy', 'superheavy'], ['superheavy'], ['mortar', 'superheavy'], ['breaker', 'superheavy'], ['airdefence', 'superheavy']]) {
+  test(`the computer with ${loadout.join(' and ')} builds its Bear instead of hoarding`, () => {
+    const open = fixtureLevel({ shape: () => 2 }), m = createMatch(open, buildNavGrid(open), { mode: 'duel', seed: 1, loadouts: [loadout, ['light']] }), bot = createBotDriver(createBot(0, { seed: 31 }));
+    let bear = null;
+    while (!m.result && m.time < FROM + 90 && bear === null) {
+      bot.step(m); stepMatch(m);
+      if (drainEvents(m).some((e) => e.type === 'built' && e.kind === 'superheavy')) bear = m.time;
+    }
+    assert.ok(bear !== null, `no Bear after ${Math.round(m.time)} s, ${Math.round(m.money[0] / 1000)}K unspent`);
+  });
+}

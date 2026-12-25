@@ -26,7 +26,7 @@
 // hurt unit back, `skip` the chance per think of a moment of inattention, `guard` 1: it defends on a threat before the first hit.
 
 import { RULES, maxOf } from './rules.js';
-import { KINDS } from './kinds.js';
+import { KINDS, digs } from './kinds.js';
 import { allows } from './loadout.js';
 
 export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the base (defend)
@@ -39,6 +39,9 @@ export const MIX = { light: 3, lynx: 3, heavy: 1.5, mortar: 1, howitzer: 0, brea
 const FALLBACK_WEIGHT = 1; // the weight of a kind with weight 0 when the loadout has no kind with a weight above 0
 /** The difficulty's rule parameters (RULES.bot; an unknown name plays 'normal'). */
 export const levelOf = (difficulty) => (Object.hasOwn(RULES.bot, difficulty) ? RULES.bot[difficulty] : RULES.bot.normal);
+
+/** Whether a unit of `kind` counts among the computer's fighting units (bot.js): not the scout, nor a kind with its own rules (the Beetle, the Heron, the Viper, the Armadillo). */
+export const fights = (kind) => RULES[kind].range > 0 && kind !== 'buggy' && kind !== 'mortar' && kind !== 'howitzer' && kind !== 'atgm' && !digs(kind);
 
 /** Whether facts `f` show a finished own building that makes `kind` (kinds.js buyAt). */
 export const canMake = (f, kind) => (KINDS[kind].buyAt === 'extWheeled' ? f.ws?.built >= 1 : KINDS[kind].buyAt === 'extTracked' ? !!f.tankWorks : false);
@@ -55,8 +58,8 @@ export function mixOf(loadout, artillery = true) {
   const weighted = kinds.filter((k) => MIX[k] > 0);
   if (weighted.length) return weighted.map((k) => [k, MIX[k]]);
   const guns = kinds.filter((k) => k !== 'buggy' && k !== 'artillery' && !KINDS[k].needs && KINDS[k].gun);
-  const rest = kinds.filter((k) => k !== 'buggy');
-  return (guns.length ? guns : rest.length ? rest : kinds).map((k) => [k, FALLBACK_WEIGHT]); // only the scout: it buys scouts
+  const free = kinds.filter((k) => !KINDS[k].needs), rest = free.filter((k) => k !== 'buggy'); // the Bear (#433) needs a Plant: bot_bear.js saves for it, the mix cannot buy it
+  return (guns.length ? guns : rest.length ? rest : free.length ? free : kinds).map((k) => [k, FALLBACK_WEIGHT]); // only the scout: it buys scouts
 }
 
 /** Whether facts `f` let it buy one `kind` now: within its loadout and the caps, a finished maker, the money past what is owed. */

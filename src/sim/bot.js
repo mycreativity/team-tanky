@@ -136,7 +136,7 @@ import { createRaiderBrain, raiderBuy, raiderSaw, raiderStep } from './bot_raide
 import { bearBuy, bearNeeds, bearSaves, bearSaw, createBearBrain } from './bot_bear.js';
 import { createPicketBrain, dugIn, picketBuy, picketSaw, picketStep } from './bot_picket.js';
 import { createLaserBrain, laserBuy, laserCover, laserStep } from './bot_laser.js';
-import { DEFEND_FOR, THREAT_FOR, canMake, levelOf, macroDecide } from './bot_macro.js';
+import { DEFEND_FOR, THREAT_FOR, canMake, fights, levelOf, macroDecide } from './bot_macro.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { pickSite } from './bot_build.js';
 import { lookAtPower, plantGoal } from './bot_raid.js';
@@ -364,7 +364,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet
-    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer' && t.kind !== 'atgm' && !digs(t.kind)); // the Beetle and the Heron: beetleStep; the Viper: viperStep; the Armadillo: picketStep
+    const combat = mine.filter((t) => fights(t.kind)); // the Beetle and the Heron: beetleStep; the Viper: viperStep; the Armadillo: picketStep
     const scouts = mine.filter((t) => t.kind === 'buggy');
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
