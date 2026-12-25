@@ -9,6 +9,8 @@
 // On valley_04 (#388, 6400 duels, half of them with the bases swapped): south base 46.7 % / north 53.3 %, half of them within 4.96 minutes. Its two sides differ on
 // purpose and the owner accepted that lean, so the sample below is held against it and not against 50 % (FIRST).
 // On valley_05 (#500, 4800 duels): west base 53.5 %, half of them within 5.6 minutes.
+// Since #501 with the loadouts a computer gets in a real battle (tools/match_stats.mjs loadoutsOf; before, both had every unit to choose from, which no battle has):
+// 1600 battles on each: valley_04 south 50 %, 76 % by an HQ; valley_05 west 52 %, 83 %. Two computers with the same four units hold each other up (34 of 96 by an HQ).
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,10 +22,11 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
-import { KINDS } from '../src/sim/kinds.js';
+import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { extensionSpot } from '../src/sim/structures.js';
 import { REAL_HQ_POWER } from './helpers/hq.js';
 import { swapBases } from '../tools/balance.mjs';
+import { loadoutsOf } from '../tools/match_stats.mjs';
 
 RULES.power.hq = REAL_HQ_POWER; // helpers/hq.js raises it for its staged tests: these duels are the real game
 
@@ -38,9 +41,9 @@ before(async () => {
   ({ level, swapped, nav, navSwapped } = grounds.get(DEFAULT_LEVEL));
 });
 
-/** One duel on `lvl` with seed `seed`, the difficulties `diffs` by side index, on a copy of `grid` (a match changes its grid: what the last duel built would stand in the way of this one's, #400). Returns {match, events, drivers, bots, firstShot, buys}. */
-function duel(lvl, grid, seed, diffs = ['normal', 'normal']) {
-  const match = createMatch(lvl, structuredClone(grid), { mode: 'duel', seed });
+/** One duel on `lvl` with seed `seed`, the difficulties `diffs` and the `loadouts` by side index, on a copy of `grid` (a match changes its grid: what the last duel built would stand in the way of this one's, #400). Returns {match, events, drivers, bots, firstShot, buys}. */
+function duel(lvl, grid, seed, diffs = ['normal', 'normal'], loadouts = undefined) {
+  const match = createMatch(lvl, structuredClone(grid), { mode: 'duel', seed, ...(loadouts && { loadouts }) });
   const bots = [0, 1].map((s) => createBot(s, { seed: seed * 31 + s, difficulty: diffs[s] }));
   const drivers = bots.map((b) => createBotDriver(b));
   const events = [], buys = [[], []];
@@ -60,7 +63,7 @@ function duel(lvl, grid, seed, diffs = ['normal', 'normal']) {
 /** Whether side `s` of match `m` starts at the level's first base, the 'bay' of level.json: the south on valley_04, the west on valley_05. */
 const atFirst = (m, s) => (s === 0) === (m.level === grounds.get(m.level.name).level);
 
-const FIRST = { valley_04: 0.467, valley_05: 0.535 }; // the share of the decided duels the first base wins, measured offline (see the header); a new level brings its own
+const FIRST = { valley_04: 0.5, valley_05: 0.52 }; // the share of the decided duels the first base wins, measured offline (see the header); a new level brings its own
 
 /** The chance of at most `k` wins in `n` duels when each is won with chance `p`. */
 function atMost(k, n, p) {
@@ -71,6 +74,7 @@ function atMost(k, n, p) {
 /** The chance of a sample as lopsided as `a` against `b`, or more, on its own side, when `a` wins with chance `p`. */
 const chanceOf = (a, b, p = 0.5) => Math.min(atMost(a, a + b, p), atMost(b, a + b, 1 - p));
 
+const ALL = [...UNIT_KINDS, 'airstrike']; // what a loadout may hold
 const N = 48; // seeds each way round: 96 duels (about 35 s); the 45 to 55 % band is checked offline on 2000 (see the header): 48 duels a way
 // swing by 7 points (seeds 1-24 alone gave the south base 30 of 44)
 
@@ -79,7 +83,7 @@ for (const { name: played } of LEVELS) test(`bot against bot on ${played}, ${N} 
   const byBase = [0, 0], bySide = [0, 0], reasons = {}, shots = [];
   for (const [lvl, grid] of [[level, nav], [swapped, navSwapped]]) {
     for (let seed = 1; seed <= N; seed++) {
-      const { match, drivers, firstShot, buys } = duel(lvl, grid, seed);
+      const { match, drivers, firstShot, buys } = duel(lvl, grid, seed, undefined, loadoutsOf(seed, ALL));
       const name = `${lvl === swapped ? 'swapped' : 'as built'} seed ${seed}`;
       assert.ok(match.result, `${name} ends`);
       const { winner, reason } = match.result;

@@ -66,10 +66,10 @@ test('the Rhino: with the tracked extension (no level since #295), after minute 
   assert.equal(bought(run(setup({ tanks: army }), 40, { from: 100 }), 'breaker'), 0, 'too early');
   assert.equal(bought(run(setup({ tanks: army.slice(0, 2) }), 4, { from: 500 }), 'breaker'), 0, 'no escort (#298: within the seconds before the mix has bought more)');
   assert.equal(bought(run(setup({ tanks: army, money: 150000 }), 40, { from: 500 }), 'breaker'), 0, 'too little money to start saving');
-  const poor = setup({ tanks: army, money: 210000 }); // a little income here: it saves (its base rules still build), then 400K in hand pays the Rhino
+  const poor = setup({ tanks: army, money: 210000 }); // a little income here: it saves (its base rules still build), then 320K in hand pays the Rhino
   const saving = run(poor, 5, { from: 500 }); // 5 s: with the doubled money of the last three minutes (#356) it has the price within 10
   assert.deepEqual(saving.filter((e) => e.type === 'queued' && e.side === BOT && e.kind !== 'salvage').map((e) => e.kind), [], 'while it saves for the Rhino it buys no other unit');
-  poor.money[BOT] = 400000;
+  poor.money[BOT] = 320000;
   assert.equal(bought(run(poor, 20, { from: poor.time }), 'breaker'), 1, 'saved up: it buys the Rhino');
 });
 

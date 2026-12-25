@@ -72,7 +72,7 @@ test('a shooter out of sight: by what its shell does there. More than a bullet d
   });
   const rank = (size) => BLAST_SIZES[size]?.rank ?? 0;
   for (const kind of GUNS) ARMOURS.forEach((a, k) => assert.ok(rank(now[kind][k]) <= rank(hitSize(kind, a === 'building')), `${kind} on ${a}`));
-  for (const kind of GUNS) assert.equal(unseenSize(told(kind, 'light')), now[kind][0], `${kind}: on something the page does not know either, the highest limits`);
+  for (const kind of GUNS) assert.equal(unseenSize(told(kind, 'light')), kind === 'hq' ? 'hit' : now[kind][0], /* the HQ's rocket does 14 since #501 */ `${kind}: on something the page does not know either, the highest limits`);
   const lands = Object.fromEntries(GUNS.map((kind) => [kind, unseenSize({ ...told(kind), crater: rule(kind).crater })]));
   assert.deepEqual(Object.keys(lands).filter((kind) => lands[kind] === 'burst'), ['mortar', 'artillery', 'howitzer', 'atgm'], 'in the ground: by their splash, and a missile by its crater; an HQ\'s rocket and a drone leave one as a gun does');
   assert.deepEqual([unseenSize({}), unseenSize({ damage: 0, blast: 4 }), unseenSize({ damage: 0 }, 'heavy')], [null, 'burst', null], 'what it struck was gone already');

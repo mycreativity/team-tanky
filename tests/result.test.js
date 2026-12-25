@@ -18,7 +18,7 @@ const kill = (m, side) => { for (const t of m.tanks) if (t.side === side) t.hp =
 
 test('RULES has no capture or score keys', () => {
   for (const k of ['captureTime', 'captureTimeSmall', 'scoreTarget', 'incomePerPoint', 'incomeBonus2']) assert.equal(k in RULES, false, k);
-  assert.equal(RULES.income, 4000);
+  assert.equal(RULES.income, 5000);
 });
 
 test('a match has no points, capture, score or scoring', () => {
@@ -30,8 +30,8 @@ test('income is the same for both sides, always: RULES.income at the start, risi
   const m = duel();
   for (let i = 0; i < 30; i++) stepMatch(m);
   assert.deepEqual(m.rate, [incomeAt(m.time), incomeAt(m.time)]);
-  assert.equal(m.rate[0], 4003, 'one second in: 4000 + 2000 / 600, rounded down');
-  assert.equal(incomeRate(), 4000);
+  assert.equal(m.rate[0], 5003, 'one second in: 5000 + 2000 / 600, rounded down');
+  assert.equal(incomeRate(), 5000);
 });
 
 test('a side with no tank and no money is not eliminated: the HQ is the life', () => {

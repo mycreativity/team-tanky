@@ -78,7 +78,7 @@ test('the score is health taken off: overkill, a dead unit, own fire and a hall 
 test('the phase: from 3:00 left the money is doubled and a hit on an HQ counts double, on nothing else', () => {
   assert.equal(finalStart(), 420);
   assert.deepEqual([419.9, 420, 600].map(inFinal), [false, true, true]);
-  assert.deepEqual([419, 420, 600].map(rateAt), [incomeAt(419), 2 * incomeAt(420), 12000]);
+  assert.deepEqual([419, 420, 600].map(rateAt), [incomeAt(419), 2 * incomeAt(420), 14000]);
   const hit = (time) => {
     const m = duel(time), hq = hqOf(m, 1), plant = giveBuilding(m, 1, 'plant', hq.x + 60, hq.z);
     for (const b of [hq, plant]) { const hp = b.hp; blast(m, b.x, b.z, 3, 40, 1, 0, null, null, []); b.lost = hp - b.hp; }
@@ -130,10 +130,10 @@ test('/admin: the phase follows the match time and its own values, and may be sw
   RULES.matchTime = 900; assert.equal(finalStart(), 720);
   RULES.matchTime = 120; assert.equal(finalStart(), 0, 'longer than the match: all of it');
   RULES.matchTime = 600; RULES.finalPhase.seconds = 60; assert.equal(finalStart(), 540);
-  RULES.finalPhase.money = 3; assert.equal(rateAt(600), 18000);
+  RULES.finalPhase.money = 3; assert.equal(rateAt(600), 21000);
   RULES.finalPhase.money = 1.5; assert.equal(rateAt(541), Math.floor(1.5 * incomeAt(541)), 'whole money');
   RULES.finalPhase.seconds = 0; assert.equal(inFinal(600), false);
-  assert.equal(rateAt(600), 6000);
+  assert.equal(rateAt(600), 7000);
   for (const [k, v, ok] of [['seconds', 0, true], ['seconds', -1, false], ['money', 1, true], ['money', 0.5, false], ['hq', 11, false], ['hq', 3, true]]) assert.equal(limitError(`finalPhase.${k}`, v) === null, ok, `${k} ${v}`);
 });
 

@@ -220,9 +220,9 @@ test('HQ shots are deterministic per seed and deal RULES.hq.defence.damage per h
   assert.notDeepEqual(run(underFire(15, { seed: 7 }), 600), a);
 });
 
-test('Hornet rockets fly an arc: apex scales with distance, flight time is the arc length over the speed, damage 20', () => {
+test('Hornet rockets fly an arc: apex scales with distance, flight time is the arc length over the speed, damage 14', () => {
   const d = RULES.hq.defence;
-  assert.equal(d.damage, 20);
+  assert.equal(d.damage, 14);
   const m = underFire(25);
   const shots = hqShots(run(m, 100));
   assert.ok(shots.length >= 1);

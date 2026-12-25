@@ -163,8 +163,8 @@ test('without power an extension\'s queue pauses; with power back it goes on', (
   }
 });
 
-test('the HQ makes 2, a Plant 4, each extension and turret uses 1', () => {
-  assert.deepEqual(RULES.power, { hq: 2, plant: 4, use: 1 });
+test('the HQ makes 2, a Plant 2, each extension and turret uses 1', () => {
+  assert.deepEqual(RULES.power, { hq: 2, plant: 2, use: 1 });
   assert.equal(RULES.turretCap, 4);
   assert.equal(RULES.build.hqRadius, 40);
 });
