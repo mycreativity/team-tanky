@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Tour of Duty check (#504): the emotes of J08aw, J08ax and J09h at the size the game shows them.
+# Tour of Duty check (#504): the emotes of J08aw and J08ax at the size the game shows them.
 #
 #   python3 art/brand-v2/emote_size_504.py
 #
@@ -96,6 +96,7 @@ def copy(start, name):
 # ====  the change  ====================================================================================================
 # A still (assets/ui/emotes) is 348 px with a margin round it: the emote's box, what the game draws at 84 px, is the 252 px in its middle (100 units of 2.52 px,
 # src/ui/emote_parts.js). So the picture's layer is 348 / 252 of the box, round the same middle.
+# Not on the end card: there the game plays them in 64 px (result.css .rs-emote), which is what a still of 84 px with its margin shows. J09h keeps 84.
 BOX, STILL = 84, 348 / 252
 SPOTS = {'J08aw': {'Emote · yours': (336 - 84, 36), 'Emote · theirs': (608, 36)},       # the box of each: left, top (emotes_503.py)
          'J08ax': {'Emote · theirs': (419, 36)},
@@ -104,7 +105,7 @@ shown = {}
 for code, spots in SPOTS.items():
     shown[code] = find(code + ' ')
     for name, (x, y) in spots.items():
-        side = round(BOX * STILL)
+        side = BOX if code == 'J09h' else round(BOX * STILL)
         one('node.set', ids=[kid(shown[code], name)], props={'x': x - (side - BOX) / 2, 'y': y - (side - BOX) / 2, 'width': side, 'height': side})
 OWN = {}
 # ======================================================================================================================
