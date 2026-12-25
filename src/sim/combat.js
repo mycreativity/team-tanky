@@ -17,7 +17,8 @@
 // range. orderAttack and matchBusy ask sight.js directly and never write the cache, so asking
 // them cannot change a fight. A tank with an attack order keeps whether it sees its target in
 // `sight` (true, false, or null without a target; the page draws the attack ring dashed while
-// it is false).
+// it is false). Since #501 the side of the shooter must see the unit too (spotted): a gun that reaches further than its own eyes, such as a Viper's (70 m
+// against 50) or a Bison's from a hill, needs a scout. Before, it hit units its player could not see.
 //
 // Aiming and firing, every step, for every live tank (match.tanks order):
 //   - Its gun reloads: `reload` counts down to 0 (loaded).
@@ -494,7 +495,17 @@ export function sees(match, t, o) {
  * sees `o` now (sideSees), any other one whether it sees `o` itself (sees, cached).
  */
 export function looks(match, t, o) {
-  return isIndirect(t.kind) ? sideSees(match, t, o) : sees(match, t, o);
+  return isIndirect(t.kind) ? sideSees(match, t, o) : sees(match, t, o) && spotted(match, t, o);
+}
+
+/**
+ * Whether a unit `t` has a clear line to is one its side sees now (issue #501: a direct gun fires at nothing its player does not see; a Viper reaches 70 m and sees 50). With a clear line
+ * its own sight radius settles it; past that somebody else of its side must see `o`. A building: as before, its own rules (`seen`).
+ */
+export function spotted(match, t, o) {
+  if (isFixed(o.id) || o.side === t.side) return true;
+  const r = (RULES.vision[t.kind] ?? 0) * stealthOfUnit(o);
+  return (t.x - o.x) ** 2 + (t.z - o.z) ** 2 <= r * r || seesTank(match, t.side, o);
 }
 
 /** Whether the side of `t` sees `o` now (vision.js; a building, or the part of a base at hand, at its centre): never the fog memory `b.seen`, never cached. */
@@ -591,7 +602,7 @@ export function stepCombat(match) {
     let aim = null, ordered = null, best = Infinity, part = null; // part: of a building in `aim` the part it fires at (issue #385), else null
     const beam = isBeam(t.kind);
     beamNear.length = 0;
-    const heavyFirst = KINDS[t.kind].heavyFirst === true;
+    const heavyFirst = KINDS[t.kind].heavyFirst === true, sightR = RULES.vision[t.kind] ?? 0;
     const to = t.target === null ? undefined : index.get(t.target);
     if (to !== undefined && live[to].side !== t.side && !(live[to].exit && !live[to].exit.arrived)) ordered = live[to]; // at any distance
     if (t.target !== null && t.lost?.id === t.target) ordered = t.lost; // its turret points where it goes (pinChases)
@@ -605,7 +616,7 @@ export function stepCombat(match) {
       const d = Math.hypot(o.x - t.x, o.z - t.z);
       if (d > reachMax || d < minRange) continue;
       if (d > rangeOver(rule.range, ground[i] - ground[j]) && !(owl && d <= rangeOver(rangeOf(match, t, o, owl), ground[i] - ground[j]))) continue;
-      if (!(indirect ? seesLive(t.side, j) : sees(match, t, o))) continue;
+      if (!(indirect ? seesLive(t.side, j) : sees(match, t, o) && (d <= sightR * stealthOfUnit(o) || seesLive(t.side, j)))) continue; // spotted(), with the side's sight worked out once (#501)
       if (beam && seesLive(t.side, j)) beamNear.push(o); // not a hidden Viper: the beam's target is told to the page
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (ambush) { const w = AUTO_ARMOUR[armourOf(o.kind)]; if (w && w * 1e4 + d < best) { aim = o; best = w * 1e4 + d; } } // the Viper: heavy, then medium armour only
@@ -1072,7 +1083,7 @@ export function matchBusy(match) {
 function reaches(match, a, b, d) {
   if (d > effectiveRange(match, a, b)) return false;
   if (d < (RULES[a.kind].minRange ?? 0)) return false; // inside its minRange it holds its fire (every kind that has one, issue #341)
-  return isIndirect(a.kind) ? sideSees(match, a, b) : seesNow(match, a, b);
+  return isIndirect(a.kind) ? sideSees(match, a, b) : seesNow(match, a, b) && spotted(match, a, b);
 }
 
 /**

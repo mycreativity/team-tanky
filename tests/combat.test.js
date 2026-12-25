@@ -160,6 +160,7 @@ test('without an order, a tank fires at the nearest enemy in range', () => {
 });
 
 test('height bonus extends range by 1% per metre up to 30%', (t) => {
+  const sight = RULES.vision.heavy; RULES.vision.heavy = 100; t.after(() => { RULES.vision.heavy = sight; }); // somebody sees that far: a gun fires only at what its side sees (#501)
   const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   for (const { h, bonus } of [{ h: 12, bonus: 0.12 }, { h: 45, bonus: 0.3 }]) {
     const level = raised(h);

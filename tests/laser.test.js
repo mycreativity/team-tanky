@@ -41,7 +41,7 @@ test('the Gecko: a cheap light-level unit of the tracked extension, the only one
 
 test('kill times of the design page, with the stops to cool', () => {
   for (const [kind, s] of [['buggy', 4.6], ['atgm', 5.2], ['mortar', 5.9], ['lynx', 17.9], ['light', 28.2], ['heavy', 90]]) {
-    const { m, foes } = field([{ kind, x: 120, z: 100 }]);
+    const { m, foes } = field([{ kind, x: kind === 'atgm' ? 114 : 120, z: 100 }]); // a set-up Viper is seen only close by, and what is not seen is not shot at (#501)
     near(run(m, 120, () => foes[0].hp <= 0), s, 0.5, kind);
   }
 });

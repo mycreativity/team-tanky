@@ -14,7 +14,7 @@ import { armourOf } from './kinds.js';
 import { SIM_DT, turnTurret } from './drive.js';
 import { mayAim } from './air.js';
 import { sampleHeight } from '../world/level.js';
-import { endBurst, fireShell, rangeOver, sees } from './combat.js';
+import { endBurst, fireShell, rangeOver, sees, spotted } from './combat.js';
 
 const AIM_TOLERANCE = 0.05; // rad, as combat.js
 const EPS = 1e-6;
@@ -39,7 +39,7 @@ export function stepRoofGun(match, t, live, ground, i, grid) {
     const j = ids[k], o = live[j];
     if (o.side === t.side || (o.exit && !o.exit.arrived) || !mayAim(t.kind, o)) continue;
     const d = Math.hypot(o.x - t.x, o.z - t.z);
-    if (d > rangeOver(rule.range, ground[i] - ground[j]) || !sees(match, t, o)) continue;
+    if (d > rangeOver(rule.range, ground[i] - ground[j]) || !sees(match, t, o) || !spotted(match, t, o)) continue;
     const w = roofClass(o) * STEP;
     if (o.id === g.target) { kept = o; kw = w; }
     if (w + d < bw) { best = o; bw = w + d; }

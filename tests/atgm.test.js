@@ -33,6 +33,8 @@ function field(enemies = [], viper = { x: 100, z: 100 }, on = { level, nav }) {
   return { m, v, foes: m.tanks.slice(1) };
 }
 const run = (m, s, until = () => false) => { for (let i = 0; i < Math.round(s / SIM_DT); i++) { stepMatch(m); if (until()) return true; } return false; };
+/** Somebody of its side sees all round for the length of test `t`: a gun fires only at what its side sees (#501). */
+const spotter = (t) => { const v = RULES.vision.atgm; RULES.vision.atgm = 200; t.after(() => { RULES.vision.atgm = v; }); };
 const shots = (m, id) => m.events.filter((e) => e.type === 'shot' && e.id === id);
 
 test('the Viper is a tracked-extension unit (#327) with its own missile row and the numbers of the design page', () => {
@@ -81,7 +83,8 @@ test('by itself it fires at heavy, then medium armour; never at a light unit or 
   assert.equal(shots(lone.m, lone.v.id).length, 1, 'ordered, it fires at the Hare');
 });
 
-test('set up it is hidden: an enemy sees it only within hiddenStealth of its vision, and for revealTime s after a shot', () => {
+test('set up it is hidden: an enemy sees it only within hiddenStealth of its vision, and for revealTime s after a shot', (t) => {
+  spotter(t);
   const R = RULES.vision.buggy, near = 0.9 * RULES.atgm.hiddenStealth * R, far = 0.5 * R;
   for (const [d, seen] of [[far, false], [near, true]]) {
     const { m, v } = field([{ kind: 'buggy', x: 100 + d, z: 100 }]);
@@ -106,7 +109,8 @@ test('set up it is hidden: an enemy sees it only within hiddenStealth of its vis
   assert.equal(seesTank(m, 1, v), false, `hidden again ${RULES.atgm.revealTime} s later`);
 });
 
-test('a move folds it first (foldTime s), waits while its missile flies, and it drives once folded', () => {
+test('a move folds it first (foldTime s), waits while its missile flies, and it drives once folded', (t) => {
+  spotter(t);
   const { m, v, foes } = field([{ kind: 'heavy', x: 168, z: 100 }]);
   foes[0].reload = 1e9;
   run(m, RULES.atgm.setupTime + 1, () => shots(m, v.id).length > 0);
@@ -124,7 +128,8 @@ test('a move folds it first (foldTime s), waits while its missile flies, and it 
   assert.equal(v.deploy, 0); assert.ok(Math.hypot(v.x - x, v.z - z) > 1, 'it drives once folded');
 });
 
-test('the wire: a missile in the air misses when its Viper is destroyed, and falls where it was', () => {
+test('the wire: a missile in the air misses when its Viper is destroyed, and falls where it was', (t) => {
+  spotter(t);
   const { m, v, foes } = field([{ kind: 'heavy', x: 168, z: 100 }]);
   foes[0].reload = 1e9;
   run(m, RULES.atgm.setupTime + 1, () => shots(m, v.id).length > 0);
@@ -240,7 +245,8 @@ test('the fog: the enemy hears of a set-up Viper\'s death only where it would ha
   }
 });
 
-test('a deployed Mantis stops a missile in the air for 1 s or longer (from beyond about 45 m), not a shorter one; a Viper\'s missile ranks after a Scorpion rocket', async () => {
+test('a deployed Mantis stops a missile in the air for 1 s or longer (from beyond about 45 m), not a shorter one; a Viper\'s missile ranks after a Scorpion rocket', async (t) => {
+  spotter(t);
   const { interceptable, priorityOf, MISSILE_FLIGHT } = await import('../src/sim/airdefence.js');
   assert.equal(MISSILE_FLIGHT, 1);
   assert.ok(priorityOf({ arty: true }) > priorityOf({ missile: true }) && priorityOf({ missile: true }) > priorityOf({}) && priorityOf({}) > priorityOf({ lob: true }));
@@ -282,7 +288,8 @@ test('#341 it holds its fire at a target inside minRange, by itself and on an or
   assert.equal(shots(hare.m, hare.v.id).length, 1, 'and a Hare on an order');
 });
 
-test('#341 the missile flies straight at minRange and peaks at arc x distance at full range, a share of that between', () => {
+test('#341 the missile flies straight at minRange and peaks at arc x distance at full range, a share of that between', (t) => {
+  spotter(t);
   const r = RULES.atgm, mid = (r.minRange + r.range) / 2;
   const fire = (d) => { // the missile of a set-up Viper at a Bison exactly d m from its centre (a miss lands off the target, so only the arc is checked, never its end)
     const { m, v } = field([{ kind: 'heavy', x: 100 + d, z: 100 }]);
@@ -360,7 +367,7 @@ function viperFight() {
 }
 
 test('without an Owl a Viper fires as it did before there was one: the same shots in a whole fight', () => {
-  assert.deepEqual(viperFight(), { n: 32, missiles: 7, digest: 'ace46a63d020dd4d' }); // recorded on 44f8665f, before #401; a change of the balance numbers changes it: record it again
+  assert.deepEqual(viperFight(), { n: 42, missiles: 8, digest: '4bc25bd93dfffc53' }); // recorded with the balance of #501; a change of the balance numbers changes it: record it again
 });
 
 /** A set-up Viper at (100, 100), a Bison 85 m off, an Owl of its side at `owl` (null: none) and, when `seen`, a Mantis beside the Bison that sees it. */
@@ -380,7 +387,8 @@ test('with a working Owl a set-up Viper fires at 85 m by itself, at what its sid
   const out = reach85({ owl: { x: 60, z: 100 } }); assert.deepEqual(firesAt(out), [], 'outside the Owl\'s own circle (the Viper\'s own small radar does not count)');
   const far = reach85({ at: 202 }); assert.deepEqual(firesAt(far), [], '102 m');
   const none = reach85({ owl: null }); assert.deepEqual(firesAt(none), []);
-  const near = reach85({ at: 165, seen: false }); assert.deepEqual(firesAt(near), [near.foe.id], 'up to 70 m a clear line is enough, as before');
+  const near = reach85({ at: 165, seen: false }); assert.deepEqual(firesAt(near), [], 'nor at 65 m, inside its own reach: a clear line is not enough (#501)');
+  const spotted = reach85({ at: 165, owl: null }); assert.deepEqual(firesAt(spotted), [spotted.foe.id], '65 m, seen by the Mantis');
 });
 
 test('not once the Owl folds or dies, nor while the Viper itself is not set up; an ordered target and a building at 85 m too', () => {
